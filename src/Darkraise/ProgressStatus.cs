@@ -7,8 +7,6 @@ public enum ProgressStatus
     Running,
     Completed,
     Paused,
-    Canceled,
+    Cancelled,
     Failed,
-    SubTaskRunning,
-    SubTaskFinished,
 }
