@@ -1,0 +1,28 @@
+﻿using System;
+
+namespace Darkraise.Text.Epub;
+
+internal class Href
+{
+    public readonly string Path;
+    public readonly string HashLocation;
+
+    public Href(string href)
+    {
+        if (string.IsNullOrWhiteSpace(href))
+        {
+            throw new ArgumentNullException(nameof(href));
+        }
+
+        var contentSourceAnchorCharIndex = href.IndexOf('#');
+        if (contentSourceAnchorCharIndex == -1)
+        {
+            Path = href;
+        }
+        else
+        {
+            Path = href[..contentSourceAnchorCharIndex];
+            HashLocation = href[(contentSourceAnchorCharIndex + 1)..];
+        }
+    }
+}
