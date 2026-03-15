@@ -16,7 +16,7 @@ public static class EpubReader
     {
         ArgumentNullException.ThrowIfNull(filePath);
 
-        encoding ??= Constants.DefaultEncoding;
+        encoding ??= Format.Constants.DefaultEncoding;
 
         return !File.Exists(filePath)
             ? throw new FileNotFoundException("Specified epub file not found.", filePath)
@@ -25,7 +25,7 @@ public static class EpubReader
 
     public static EpubBook Read(byte[] epubData, Encoding encoding = null)
     {
-        encoding ??= Constants.DefaultEncoding;
+        encoding ??= Format.Constants.DefaultEncoding;
         return Read(new MemoryStream(epubData), false, encoding);
     }
 
@@ -33,12 +33,12 @@ public static class EpubReader
     {
         ArgumentNullException.ThrowIfNull(stream);
 
-        encoding ??= Constants.DefaultEncoding;
+        encoding ??= Format.Constants.DefaultEncoding;
 
         using var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen, encoding);
-        var format = new EpubFormat { Ocf = OcfReader.Read(archive.LoadXml(Constants.OcfPath)) };
+        var format = new EpubFormat { Ocf = OcfReader.Read(archive.LoadXml(Format.Constants.OcfPath)) };
 
-        format.Paths.OcfAbsolutePath = Constants.OcfPath;
+        format.Paths.OcfAbsolutePath = Format.Constants.OcfPath;
 
         format.Paths.OpfAbsolutePath = format.Ocf.RootFilePath;
         if (format.Paths.OpfAbsolutePath == null)
@@ -180,7 +180,7 @@ public static class EpubReader
             {
                 Title = navigationPoint.NavLabelText,
                 Parent = parentChapter,
-                Previous = previous
+                Previous = previous,
             };
 
             if (previous != null)
@@ -207,9 +207,7 @@ public static class EpubReader
         foreach (var item in book.Format.Opf.Manifest.Items)
         {
             var path = item.Href.ToAbsolutePath(book.Format.Paths.OpfAbsolutePath);
-            var entry =
-                epubArchive.GetEntryImproved(path)
-                ?? throw new EpubParseException($"file {path} not found in archive.");
+            var entry = epubArchive.GetEntryImproved(path) ?? throw new EpubParseException($"file {path} not found in archive.");
             if (entry.Length > int.MaxValue)
             {
                 throw new EpubParseException($"file {path} is bigger than 2 Gb.");
@@ -238,7 +236,7 @@ public static class EpubReader
                         AbsolutePath = path,
                         Href = href,
                         MimeType = mimeType,
-                        ContentType = contentType
+                        ContentType = contentType,
                     };
 
                     resources.All.Add(file);
@@ -269,7 +267,7 @@ public static class EpubReader
                         AbsolutePath = path,
                         Href = href,
                         MimeType = mimeType,
-                        ContentType = contentType
+                        ContentType = contentType,
                     };
 
                     resources.All.Add(file);
@@ -318,11 +316,11 @@ public static class EpubReader
         {
             Ocf = new EpubTextFile
             {
-                AbsolutePath = Constants.OcfPath,
-                Href = Constants.OcfPath,
+                AbsolutePath = Format.Constants.OcfPath,
+                Href = Format.Constants.OcfPath,
                 ContentType = EpubContentType.Xml,
                 MimeType = ContentType.ContentTypeToMimeType[EpubContentType.Xml],
-                Content = epubArchive.LoadBytes(Constants.OcfPath)
+                Content = epubArchive.LoadBytes(Format.Constants.OcfPath),
             },
             Opf = new EpubTextFile
             {
@@ -330,19 +328,15 @@ public static class EpubReader
                 Href = book.Format.Paths.OpfAbsolutePath,
                 ContentType = EpubContentType.Xml,
                 MimeType = ContentType.ContentTypeToMimeType[EpubContentType.Xml],
-                Content = epubArchive.LoadBytes(book.Format.Paths.OpfAbsolutePath)
+                Content = epubArchive.LoadBytes(book.Format.Paths.OpfAbsolutePath),
             },
-            HtmlInReadingOrder = new List<EpubTextFile>()
+            HtmlInReadingOrder = new List<EpubTextFile>(),
         };
 
-        var htmlFiles = book.Format
-            .Opf
-            .Manifest
-            .Items
-            .Where(
-                item =>
-                    ContentType.MimeTypeToContentType.ContainsKey(item.MediaType)
-                    && ContentType.MimeTypeToContentType[item.MediaType] == EpubContentType.Xhtml11
+        var htmlFiles = book
+            .Format.Opf.Manifest.Items.Where(item =>
+                ContentType.MimeTypeToContentType.ContainsKey(item.MediaType)
+                && ContentType.MimeTypeToContentType[item.MediaType] == EpubContentType.Xhtml11
             )
             .ToDictionary(item => item.Id, item => item.Href);
 

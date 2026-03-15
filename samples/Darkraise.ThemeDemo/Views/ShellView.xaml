@@ -1,0 +1,95 @@
+<Window
+    x:Class="Darkraise.ThemeDemo.Views.ShellView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:wpfex="clr-namespace:Darkraise.WpfEx;assembly=Darkraise.WpfEx"
+    Title="{Binding DisplayName}"
+    Width="1100"
+    Height="750"
+    Style="{DynamicResource Darkraise.Style.Window}">
+
+    <wpfex:OverlayDialogHost>
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- Header Bar -->
+            <Border
+                Grid.Row="0"
+                Padding="16,10"
+                Background="{DynamicResource Darkraise.Brush.Surface}">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                        <TextBlock
+                            Margin="0,0,8,0"
+                            VerticalAlignment="Center"
+                            Foreground="{DynamicResource Darkraise.Brush.Foreground.Secondary}"
+                            Text="Vertical Tabs" />
+                        <ToggleButton
+                            Margin="0,0,16,0"
+                            IsChecked="{Binding UseVerticalTabs}"
+                            Style="{DynamicResource Darkraise.Style.ToggleButton.Switch}" />
+                        <TextBlock
+                            Margin="0,0,8,0"
+                            VerticalAlignment="Center"
+                            Foreground="{DynamicResource Darkraise.Brush.Foreground.Secondary}"
+                            Text="Dark / Light" />
+                        <ToggleButton
+                            Command="{Binding ToggleThemeCommand}"
+                            Style="{DynamicResource Darkraise.Style.ToggleButton.Switch}" />
+                    </StackPanel>
+                    <TextBlock
+                        VerticalAlignment="Center"
+                        FontSize="{DynamicResource Darkraise.FontSize.Subtitle}"
+                        FontWeight="{DynamicResource Darkraise.FontWeight.SemiBold}"
+                        Foreground="{DynamicResource Darkraise.Brush.Foreground}"
+                        Text="Darkraise Theme Gallery" />
+                </DockPanel>
+            </Border>
+
+            <!-- Tab Navigation -->
+            <TabControl
+                Grid.Row="1"
+                Margin="8"
+                ItemsSource="{Binding Items}"
+                SelectedItem="{Binding ActiveItem}">
+                <TabControl.Style>
+                    <Style TargetType="TabControl" BasedOn="{StaticResource {x:Type TabControl}}">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding UseVerticalTabs}" Value="True">
+                                <Setter Property="TabStripPlacement" Value="Left" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </TabControl.Style>
+                <TabControl.ItemTemplate>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding DisplayName}" />
+                    </DataTemplate>
+                </TabControl.ItemTemplate>
+                <TabControl.ContentTemplate>
+                    <DataTemplate>
+                        <ContentControl Content="{Binding}" />
+                    </DataTemplate>
+                </TabControl.ContentTemplate>
+            </TabControl>
+
+            <!-- StatusBar -->
+            <StatusBar Grid.Row="2">
+                <StatusBarItem>
+                    <TextBlock Text="Ready" />
+                </StatusBarItem>
+                <Separator />
+                <StatusBarItem>
+                    <TextBlock Text="{Binding ThemeStatusText}" />
+                </StatusBarItem>
+                <StatusBarItem HorizontalAlignment="Right">
+                    <TextBlock Text="Darkraise Theme Framework v1.0" />
+                </StatusBarItem>
+            </StatusBar>
+        </Grid>
+    </wpfex:OverlayDialogHost>
+</Window>

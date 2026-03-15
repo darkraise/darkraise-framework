@@ -37,8 +37,8 @@ public class EpubBook
         var builder = new StringBuilder();
         foreach (var html in SpecialResources.HtmlInReadingOrder)
         {
-             builder.Append(Html.GetContentAsPlainText(html.TextContent));
-             builder.Append('\n');
+            builder.Append(Html.GetContentAsPlainText(html.TextContent));
+            builder.Append('\n');
         }
         return builder.ToString().Trim();
     }
@@ -103,7 +103,7 @@ public class EpubByteFile : EpubFile
             ContentType = ContentType,
             AbsolutePath = AbsolutePath,
             Href = Href,
-            MimeType = MimeType
+            MimeType = MimeType,
         };
     }
 }
@@ -112,7 +112,7 @@ public class EpubTextFile : EpubFile
 {
     public string TextContent
     {
-        get => Constants.DefaultEncoding.GetString(Content, 0, Content.Length);
-        set => Content = Constants.DefaultEncoding.GetBytes(value);
+        get => Format.Constants.DefaultEncoding.GetString(Content, 0, Content.Length);
+        set => Content = Format.Constants.DefaultEncoding.GetBytes(value);
     }
 }

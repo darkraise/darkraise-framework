@@ -1,0 +1,413 @@
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!--
+        ToolBar.xaml
+        ============
+        ToolBarTray (implicit)
+          StackPanel (Horizontal) of ToolBars. Background=Transparent.
+
+        ToolBar (implicit)
+          Border "Chrome" (Surface, CornerRadius.Medium, BorderBrush=Border)
+            Grid (3 cols)
+              Col 0 (Auto): Thumb "Grip"   — vertical drag handle, Cursor=SizeAll
+              Col 1 (*):    ToolBarPanel   — main items host
+              Col 2 (Auto): ToggleButton "OverflowButton" — chevron down,
+                              visible only when HasOverflowItems=True
+          Popup "OverflowPopup" anchored to overflow button.
+
+        Grip visual: 3 pairs of small rounded rectangles arranged vertically.
+        Overflow popup: Border (Surface.Elevated, CornerRadius.Medium, 1px border)
+          → WrapPanel of overflow items.
+
+        ToolBar item styles (Button, ToggleButton, Separator) are trimmed
+        within ToolBar.Resources so they don't bleed into the global scope.
+
+        All brushes: DynamicResource
+        All dimensions: StaticResource
+        No VisualStateManager. No DropShadowEffect.
+    -->
+
+    <!-- ============================================================
+         ToolBarTray (implicit)
+    ============================================================ -->
+    <Style TargetType="{x:Type ToolBarTray}">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+    </Style>
+
+    <!-- ============================================================
+         Overflow toggle button (internal, keyed)
+    ============================================================ -->
+    <Style x:Key="Darkraise.Style.ToolBar.OverflowButton" TargetType="{x:Type ToggleButton}">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Width" Value="16" />
+        <Setter Property="Padding" Value="2" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type ToggleButton}">
+                    <Border
+                        x:Name="OverflowBd"
+                        Background="{TemplateBinding Background}"
+                        Padding="{TemplateBinding Padding}"
+                        SnapsToDevicePixels="True">
+                        <Path
+                            x:Name="Arrow"
+                            Width="10"
+                            Height="10"
+                            HorizontalAlignment="Center"
+                            VerticalAlignment="Center"
+                            Data="{DynamicResource Darkraise.Geometry.ChevronDown}"
+                            Stretch="Uniform"
+                            Stroke="{DynamicResource Darkraise.Brush.Foreground.Secondary}"
+
+                            StrokeLineJoin="Round"
+                            StrokeThickness="{DynamicResource Darkraise.Icon.StrokeThickness}" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="OverflowBd" Property="Background" Value="{DynamicResource Darkraise.Brush.Control.Background.Hover}" />
+                            <Setter TargetName="Arrow" Property="Stroke" Value="{DynamicResource Darkraise.Brush.Foreground}" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="OverflowBd" Property="Background" Value="{DynamicResource Darkraise.Brush.Control.Background.Pressed}" />
+                            <Setter TargetName="Arrow" Property="Stroke" Value="{DynamicResource Darkraise.Brush.Foreground}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ============================================================
+         ToolBar (implicit)
+    ============================================================ -->
+    <Style TargetType="{x:Type ToolBar}">
+        <Setter Property="Background" Value="{DynamicResource Darkraise.Brush.Surface}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Darkraise.Brush.Border}" />
+        <Setter Property="BorderThickness" Value="{DynamicResource Darkraise.BorderThickness}" />
+        <Setter Property="Foreground" Value="{DynamicResource Darkraise.Brush.Foreground}" />
+        <Setter Property="FontFamily" Value="{DynamicResource Darkraise.FontFamily}" />
+        <Setter Property="FontSize" Value="{DynamicResource Darkraise.FontSize.Body}" />
+        <Setter Property="Padding" Value="2" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type ToolBar}">
+                    <Border
+                        x:Name="Chrome"
+                        Background="{TemplateBinding Background}"
+                        BorderBrush="{TemplateBinding BorderBrush}"
+                        BorderThickness="{TemplateBinding BorderThickness}"
+                        CornerRadius="{DynamicResource Darkraise.CornerRadius.Medium}"
+                        Padding="{TemplateBinding Padding}"
+                        SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <!-- Drag grip -->
+                                <ColumnDefinition Width="Auto" />
+                                <!-- Main toolbar content -->
+                                <ColumnDefinition Width="*" />
+                                <!-- Overflow toggle -->
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <!--
+                                Grip: a Thumb that allows the toolbar to be
+                                repositioned within a ToolBarTray.
+                                Visual: 3 pairs of 2×2 rounded rectangles
+                                arranged in a 2-col × 3-row dot grid.
+                            -->
+                            <Thumb
+                                x:Name="PART_ToolBarThumb"
+                                Grid.Column="0"
+                                Width="10"
+                                Margin="2,0"
+                                Cursor="SizeAll"
+                                OverridesDefaultStyle="True"
+                                SnapsToDevicePixels="True">
+                                <Thumb.Template>
+                                    <ControlTemplate TargetType="{x:Type Thumb}">
+                                        <Border Background="Transparent" Padding="1,4">
+                                            <Grid Width="6">
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="Auto" />
+                                                    <RowDefinition Height="Auto" />
+                                                    <RowDefinition Height="Auto" />
+                                                </Grid.RowDefinitions>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <!-- Row 0 -->
+                                                <Border Grid.Row="0" Grid.Column="0" Width="2" Height="2" Margin="0,1.5,1.5,0" Background="{DynamicResource Darkraise.Brush.Foreground.Hint}" CornerRadius="0.5" />
+                                                <Border Grid.Row="0" Grid.Column="1" Width="2" Height="2" Margin="1.5,1.5,0,0" Background="{DynamicResource Darkraise.Brush.Foreground.Hint}" CornerRadius="0.5" />
+                                                <!-- Row 1 -->
+                                                <Border Grid.Row="1" Grid.Column="0" Width="2" Height="2" Margin="0,1.5,1.5,0" Background="{DynamicResource Darkraise.Brush.Foreground.Hint}" CornerRadius="0.5" />
+                                                <Border Grid.Row="1" Grid.Column="1" Width="2" Height="2" Margin="1.5,1.5,0,0" Background="{DynamicResource Darkraise.Brush.Foreground.Hint}" CornerRadius="0.5" />
+                                                <!-- Row 2 -->
+                                                <Border Grid.Row="2" Grid.Column="0" Width="2" Height="2" Margin="0,1.5,1.5,0" Background="{DynamicResource Darkraise.Brush.Foreground.Hint}" CornerRadius="0.5" />
+                                                <Border Grid.Row="2" Grid.Column="1" Width="2" Height="2" Margin="1.5,1.5,0,0" Background="{DynamicResource Darkraise.Brush.Foreground.Hint}" CornerRadius="0.5" />
+                                            </Grid>
+                                        </Border>
+                                    </ControlTemplate>
+                                </Thumb.Template>
+                            </Thumb>
+
+                            <!--
+                                Main toolbar items panel.
+                                PART_ToolBarPanel is the mandatory WPF name; the
+                                framework routes overflow items through it.
+                            -->
+                            <ToolBarPanel
+                                x:Name="PART_ToolBarPanel"
+                                Grid.Column="1"
+                                Margin="2,0"
+                                IsItemsHost="True"
+                                SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />
+
+                            <!--
+                                Overflow toggle button.
+                                Hidden when there are no overflow items.
+                            -->
+                            <ToggleButton
+                                x:Name="OverflowButton"
+                                Grid.Column="2"
+                                ClickMode="Press"
+                                Focusable="False"
+                                IsChecked="{Binding IsOverflowOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
+                                IsEnabled="{TemplateBinding HasOverflowItems}"
+                                Style="{DynamicResource Darkraise.Style.ToolBar.OverflowButton}"
+                                Visibility="Collapsed" />
+
+                            <!-- Overflow popup -->
+                            <Popup
+                                x:Name="OverflowPopup"
+                                AllowsTransparency="True"
+                                Focusable="False"
+                                IsOpen="{Binding IsOverflowOpen, RelativeSource={RelativeSource TemplatedParent}}"
+                                Placement="Bottom"
+                                PlacementTarget="{Binding ElementName=OverflowButton}"
+                                PopupAnimation="Slide"
+                                StaysOpen="False">
+                                <Border
+                                    MinWidth="120"
+                                    Padding="4"
+                                    Background="{DynamicResource Darkraise.Brush.Surface.Elevated}"
+                                    BorderBrush="{DynamicResource Darkraise.Brush.Border}"
+                                    BorderThickness="1"
+                                    CornerRadius="{DynamicResource Darkraise.CornerRadius.Medium}"
+                                    SnapsToDevicePixels="True">
+                                    <ToolBarOverflowPanel
+                                        x:Name="PART_ToolBarOverflowPanel"
+                                        FocusVisualStyle="{x:Null}"
+                                        KeyboardNavigation.DirectionalNavigation="Cycle"
+                                        KeyboardNavigation.TabNavigation="Cycle"
+                                        WrapWidth="200" />
+                                </Border>
+                            </Popup>
+                        </Grid>
+                    </Border>
+
+                    <ControlTemplate.Triggers>
+                        <!-- Show overflow button when there are overflow items -->
+                        <Trigger Property="HasOverflowItems" Value="True">
+                            <Setter TargetName="OverflowButton" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <!-- Hide grip when toolbar is not in a tray (standalone) -->
+                        <Trigger Property="ToolBarTray.IsLocked" Value="True">
+                            <Setter TargetName="PART_ToolBarThumb" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="{DynamicResource Darkraise.Opacity.Disabled}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+
+                    <!--
+                        ToolBar.Resources scopes these button/separator overrides
+                        to toolbar items only, preventing them from leaking into
+                        the global implicit style scope.
+                    -->
+                    <ControlTemplate.Resources>
+
+                        <!-- Button inside ToolBar: compact icon-style, no border, hover background -->
+                        <Style x:Key="{x:Static ToolBar.ButtonStyleKey}" TargetType="{x:Type Button}">
+                            <Setter Property="Background" Value="Transparent" />
+                            <Setter Property="BorderThickness" Value="0" />
+                            <Setter Property="Padding" Value="6,4" />
+                            <Setter Property="MinHeight" Value="0" />
+                            <Setter Property="HorizontalContentAlignment" Value="Center" />
+                            <Setter Property="VerticalContentAlignment" Value="Center" />
+                            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                            <Setter Property="Cursor" Value="Hand" />
+                            <Setter Property="SnapsToDevicePixels" Value="True" />
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="{x:Type Button}">
+                                        <Border
+                                            x:Name="Bd"
+                                            Background="{TemplateBinding Background}"
+                                            CornerRadius="{DynamicResource Darkraise.CornerRadius.Small}"
+                                            Padding="{TemplateBinding Padding}"
+                                            SnapsToDevicePixels="True">
+                                            <ContentPresenter
+                                                HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                                RecognizesAccessKey="True"
+                                                TextElement.Foreground="{DynamicResource Darkraise.Brush.Foreground}" />
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Darkraise.Brush.Control.Background.Hover}" />
+                                            </Trigger>
+                                            <Trigger Property="IsPressed" Value="True">
+                                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Darkraise.Brush.Control.Background.Pressed}" />
+                                            </Trigger>
+                                            <Trigger Property="IsEnabled" Value="False">
+                                                <Setter Property="Opacity" Value="{DynamicResource Darkraise.Opacity.Disabled}" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+
+                        <!-- ToggleButton inside ToolBar: same compact style, checked = subtle fill -->
+                        <Style x:Key="{x:Static ToolBar.ToggleButtonStyleKey}" TargetType="{x:Type ToggleButton}">
+                            <Setter Property="Background" Value="Transparent" />
+                            <Setter Property="BorderThickness" Value="0" />
+                            <Setter Property="Padding" Value="6,4" />
+                            <Setter Property="MinHeight" Value="0" />
+                            <Setter Property="HorizontalContentAlignment" Value="Center" />
+                            <Setter Property="VerticalContentAlignment" Value="Center" />
+                            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                            <Setter Property="Cursor" Value="Hand" />
+                            <Setter Property="SnapsToDevicePixels" Value="True" />
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="{x:Type ToggleButton}">
+                                        <Border
+                                            x:Name="Bd"
+                                            Background="{TemplateBinding Background}"
+                                            CornerRadius="{DynamicResource Darkraise.CornerRadius.Small}"
+                                            Padding="{TemplateBinding Padding}"
+                                            SnapsToDevicePixels="True">
+                                            <ContentPresenter
+                                                HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                                RecognizesAccessKey="True"
+                                                TextElement.Foreground="{DynamicResource Darkraise.Brush.Foreground}" />
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsChecked" Value="True">
+                                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Darkraise.Brush.Primary.Subtle}" />
+                                            </Trigger>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Darkraise.Brush.Control.Background.Hover}" />
+                                            </Trigger>
+                                            <Trigger Property="IsPressed" Value="True">
+                                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Darkraise.Brush.Control.Background.Pressed}" />
+                                            </Trigger>
+                                            <Trigger Property="IsEnabled" Value="False">
+                                                <Setter Property="Opacity" Value="{DynamicResource Darkraise.Opacity.Disabled}" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+
+                        <!-- Separator inside ToolBar: vertical 1-px hairline with side margins -->
+                        <Style x:Key="{x:Static ToolBar.SeparatorStyleKey}" TargetType="{x:Type Separator}">
+                            <Setter Property="Background" Value="{DynamicResource Darkraise.Brush.Border}" />
+                            <Setter Property="Width" Value="1" />
+                            <Setter Property="Margin" Value="4,4" />
+                            <Setter Property="SnapsToDevicePixels" Value="True" />
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="{x:Type Separator}">
+                                        <Border
+                                            Width="{TemplateBinding Width}"
+                                            Margin="{TemplateBinding Margin}"
+                                            Background="{TemplateBinding Background}"
+                                            SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+
+                        <!-- TextBox inside ToolBar: themed text input -->
+                        <Style x:Key="{x:Static ToolBar.TextBoxStyleKey}" TargetType="{x:Type TextBox}">
+                            <Setter Property="Background" Value="{DynamicResource Darkraise.Brush.Control.Background}" />
+                            <Setter Property="BorderBrush" Value="{DynamicResource Darkraise.Brush.Border}" />
+                            <Setter Property="BorderThickness" Value="{DynamicResource Darkraise.BorderThickness}" />
+                            <Setter Property="Foreground" Value="{DynamicResource Darkraise.Brush.Foreground}" />
+                            <Setter Property="FontFamily" Value="{DynamicResource Darkraise.FontFamily}" />
+                            <Setter Property="FontSize" Value="{DynamicResource Darkraise.FontSize.Body}" />
+                            <Setter Property="Padding" Value="6,4" />
+                            <Setter Property="MinHeight" Value="0" />
+                            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                            <Setter Property="SnapsToDevicePixels" Value="True" />
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="{x:Type TextBox}">
+                                        <Border
+                                            x:Name="Bd"
+                                            Background="{TemplateBinding Background}"
+                                            BorderBrush="{TemplateBinding BorderBrush}"
+                                            BorderThickness="{TemplateBinding BorderThickness}"
+                                            CornerRadius="{DynamicResource Darkraise.CornerRadius.Small}"
+                                            Padding="{TemplateBinding Padding}"
+                                            SnapsToDevicePixels="True">
+                                            <ScrollViewer x:Name="PART_ContentHost" />
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Darkraise.Brush.Border.Strong}" />
+                                            </Trigger>
+                                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Darkraise.Brush.Border.Focus}" />
+                                            </Trigger>
+                                            <Trigger Property="IsEnabled" Value="False">
+                                                <Setter Property="Opacity" Value="{DynamicResource Darkraise.Opacity.Disabled}" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+
+                        <!-- CheckBox inside ToolBar: compact, no border -->
+                        <Style x:Key="{x:Static ToolBar.CheckBoxStyleKey}" TargetType="{x:Type CheckBox}">
+                            <Setter Property="Foreground" Value="{DynamicResource Darkraise.Brush.Foreground}" />
+                            <Setter Property="FontFamily" Value="{DynamicResource Darkraise.FontFamily}" />
+                            <Setter Property="FontSize" Value="{DynamicResource Darkraise.FontSize.Body}" />
+                            <Setter Property="Padding" Value="6,4" />
+                            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                            <Setter Property="SnapsToDevicePixels" Value="True" />
+                        </Style>
+
+                        <!-- RadioButton inside ToolBar: compact -->
+                        <Style x:Key="{x:Static ToolBar.RadioButtonStyleKey}" TargetType="{x:Type RadioButton}">
+                            <Setter Property="Foreground" Value="{DynamicResource Darkraise.Brush.Foreground}" />
+                            <Setter Property="FontFamily" Value="{DynamicResource Darkraise.FontFamily}" />
+                            <Setter Property="FontSize" Value="{DynamicResource Darkraise.FontSize.Body}" />
+                            <Setter Property="Padding" Value="6,4" />
+                            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+                            <Setter Property="SnapsToDevicePixels" Value="True" />
+                        </Style>
+
+                    </ControlTemplate.Resources>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+</ResourceDictionary>

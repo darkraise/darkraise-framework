@@ -7,7 +7,7 @@ internal static class ByteArrayExt
 {
     public static byte[] TrimEncodingPreamble(this byte[] data)
     {
-        var preamble = Constants.DefaultEncoding.GetPreamble();
+        var preamble = Format.Constants.DefaultEncoding.GetPreamble();
         if (data.Length < preamble.Length)
         {
             return data;

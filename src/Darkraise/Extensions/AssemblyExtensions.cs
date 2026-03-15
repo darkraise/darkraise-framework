@@ -21,7 +21,7 @@ public static class AssemblyExtensions
         var location = assembly.Location;
         if (allowCodeBase && string.IsNullOrEmpty(location))
         {
-            location = new Uri(assembly.Location).LocalPath;
+            return null;
         }
         return location;
     }

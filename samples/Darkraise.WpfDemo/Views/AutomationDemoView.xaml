@@ -1,0 +1,474 @@
+<UserControl
+    x:Class="Darkraise.WpfDemo.Views.AutomationDemoView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
+    mc:Ignorable="d">
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel>
+            <!-- Header -->
+            <TextBlock
+                Text="Automation Demo"
+                Style="{StaticResource MaterialDesignHeadline4TextBlock}"
+                Margin="0,0,0,8" />
+            <TextBlock
+                Text="Window management, mouse/keyboard input, screen capture, UI inspection, and triggers"
+                Style="{StaticResource MaterialDesignBody1TextBlock}"
+                Opacity="0.7"
+                Margin="0,0,0,24" />
+
+            <!-- Card 1: Window Explorer -->
+            <materialDesign:Card Margin="0,0,0,16" Padding="16">
+                <StackPanel>
+                    <TextBlock
+                        Text="Window Explorer"
+                        Style="{StaticResource MaterialDesignHeadline6TextBlock}"
+                        Margin="0,0,0,16" />
+
+                    <!-- Search Row -->
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox
+                            materialDesign:HintAssist.Hint="Filter by window name"
+                            Text="{Binding WindowSearchName, UpdateSourceTrigger=PropertyChanged}"
+                            Style="{StaticResource MaterialDesignOutlinedTextBox}"
+                            Margin="0,0,8,0" />
+                        <Button
+                            Grid.Column="1"
+                            Content="Refresh"
+                            Command="{Binding RefreshWindowsCommand}"
+                            Style="{StaticResource MaterialDesignRaisedButton}"
+                            Margin="0,0,8,0" />
+                        <Button
+                            Grid.Column="2"
+                            Content="Find"
+                            Command="{Binding FindWindowsCommand}"
+                            Style="{StaticResource MaterialDesignOutlinedButton}" />
+                    </Grid>
+
+                    <!-- Windows List and Details -->
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <ListBox
+                            Grid.Column="0"
+                            ItemsSource="{Binding Windows}"
+                            SelectedItem="{Binding SelectedWindow}"
+                            MaxHeight="250"
+                            Margin="0,0,8,0"
+                            Style="{StaticResource MaterialDesignListBox}">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+
+                        <TextBox
+                            Grid.Column="1"
+                            materialDesign:HintAssist.Hint="Window Details"
+                            Text="{Binding WindowDetails, Mode=OneWay}"
+                            IsReadOnly="True"
+                            FontFamily="Consolas"
+                            FontSize="12"
+                            AcceptsReturn="True"
+                            TextWrapping="Wrap"
+                            MaxHeight="250"
+                            VerticalScrollBarVisibility="Auto"
+                            Margin="8,0,0,0"
+                            Style="{StaticResource MaterialDesignOutlinedTextBox}" />
+                    </Grid>
+
+                    <!-- Action Buttons -->
+                    <WrapPanel>
+                        <Button
+                            Content="Activate"
+                            Command="{Binding ActivateWindowCommand}"
+                            Style="{StaticResource MaterialDesignRaisedButton}"
+                            Margin="0,0,4,4" />
+                        <Button
+                            Content="Minimize"
+                            Command="{Binding MinimizeWindowCommand}"
+                            Style="{StaticResource MaterialDesignOutlinedButton}"
+                            Margin="0,0,4,4" />
+                        <Button
+                            Content="Maximize"
+                            Command="{Binding MaximizeWindowCommand}"
+                            Style="{StaticResource MaterialDesignOutlinedButton}"
+                            Margin="0,0,4,4" />
+                        <Button
+                            Content="Restore"
+                            Command="{Binding RestoreWindowCommand}"
+                            Style="{StaticResource MaterialDesignOutlinedButton}"
+                            Margin="0,0,4,4" />
+                        <Button
+                            Content="EnsureInScreen"
+                            Command="{Binding EnsureInScreenCommand}"
+                            Style="{StaticResource MaterialDesignOutlinedButton}"
+                            Margin="0,0,4,4" />
+                        <Button
+                            Content="Close"
+                            Command="{Binding CloseWindowCommand}"
+                            Style="{StaticResource MaterialDesignOutlinedButton}"
+                            Foreground="{DynamicResource MaterialDesignValidationErrorBrush}"
+                            Margin="0,0,4,4" />
+                        <Button
+                            Content="Kill"
+                            Command="{Binding KillWindowCommand}"
+                            Style="{StaticResource MaterialDesignOutlinedButton}"
+                            Foreground="{DynamicResource MaterialDesignValidationErrorBrush}"
+                            Margin="0,0,4,4" />
+                    </WrapPanel>
+                </StackPanel>
+            </materialDesign:Card>
+
+            <!-- Card 2: Mouse & Keyboard -->
+            <materialDesign:Card Margin="0,0,0,16" Padding="16">
+                <StackPanel>
+                    <TextBlock
+                        Text="Mouse &amp; Keyboard"
+                        Style="{StaticResource MaterialDesignHeadline6TextBlock}"
+                        Margin="0,0,0,16" />
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Left: Live Tracking -->
+                        <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                            <TextBlock Text="Live Tracking" Style="{StaticResource MaterialDesignSubtitle1TextBlock}" Margin="0,0,0,8" />
+
+                            <TextBox
+                                materialDesign:HintAssist.Hint="Mouse Position"
+                                Text="{Binding MousePosition, Mode=OneWay}"
+                                IsReadOnly="True"
+                                FontFamily="Consolas"
+                                FontSize="12"
+                                Margin="0,0,0,8"
+                                Style="{StaticResource MaterialDesignOutlinedTextBox}" />
+
+                            <TextBox
+                                materialDesign:HintAssist.Hint="Key States"
+                                Text="{Binding KeyStates, Mode=OneWay}"
+                                IsReadOnly="True"
+                                FontFamily="Consolas"
+                                FontSize="12"
+                                Margin="0,0,0,8"
+                                Style="{StaticResource MaterialDesignOutlinedTextBox}" />
+
+                            <StackPanel Orientation="Horizontal">
+                                <Button
+                                    Content="Start Tracking"
+                                    Command="{Binding StartTrackingCommand}"
+                                    Style="{StaticResource MaterialDesignRaisedButton}"
+                                    Margin="0,0,8,0" />
+                                <Button
+                                    Content="Stop"
+                                    Command="{Binding StopTrackingCommand}"
+                                    Style="{StaticResource MaterialDesignOutlinedButton}" />
+                            </StackPanel>
+                        </StackPanel>
+
+                        <!-- Right: Send Keys & Clipboard -->
+                        <StackPanel Grid.Column="1" Margin="8,0,0,0">
+                            <TextBlock Text="Send Keys &amp; Clipboard" Style="{StaticResource MaterialDesignSubtitle1TextBlock}" Margin="0,0,0,8" />
+
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox
+                                    materialDesign:HintAssist.Hint="Keys (e.g. Ctrl+A)"
+                                    Text="{Binding SendKeysText, UpdateSourceTrigger=PropertyChanged}"
+                                    Style="{StaticResource MaterialDesignOutlinedTextBox}"
+                                    Margin="0,0,8,0" />
+                                <Button
+                                    Grid.Column="1"
+                                    Content="Send"
+                                    Command="{Binding SendKeysCommand}"
+                                    Style="{StaticResource MaterialDesignRaisedButton}" />
+                            </Grid>
+
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox
+                                    materialDesign:HintAssist.Hint="Text to type"
+                                    Text="{Binding TypeText, UpdateSourceTrigger=PropertyChanged}"
+                                    Style="{StaticResource MaterialDesignOutlinedTextBox}"
+                                    Margin="0,0,8,0" />
+                                <Button
+                                    Grid.Column="1"
+                                    Content="Type"
+                                    Command="{Binding TypeTextCommand}"
+                                    Style="{StaticResource MaterialDesignRaisedButton}" />
+                            </Grid>
+
+                            <TextBox
+                                materialDesign:HintAssist.Hint="Clipboard text"
+                                Text="{Binding ClipboardText, UpdateSourceTrigger=PropertyChanged}"
+                                FontFamily="Consolas"
+                                FontSize="12"
+                                AcceptsReturn="True"
+                                TextWrapping="Wrap"
+                                MinHeight="40"
+                                Margin="0,0,0,8"
+                                Style="{StaticResource MaterialDesignOutlinedTextBox}" />
+
+                            <StackPanel Orientation="Horizontal">
+                                <Button
+                                    Content="Get"
+                                    Command="{Binding GetClipboardCommand}"
+                                    Style="{StaticResource MaterialDesignRaisedButton}"
+                                    Margin="0,0,8,0" />
+                                <Button
+                                    Content="Set"
+                                    Command="{Binding SetClipboardCommand}"
+                                    Style="{StaticResource MaterialDesignOutlinedButton}"
+                                    Margin="0,0,8,0" />
+                                <Button
+                                    Content="Clear"
+                                    Command="{Binding ClearClipboardCommand}"
+                                    Style="{StaticResource MaterialDesignOutlinedButton}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </materialDesign:Card>
+
+            <!-- Card 3: Screen & Display -->
+            <materialDesign:Card Margin="0,0,0,16" Padding="16">
+                <StackPanel>
+                    <TextBlock
+                        Text="Screen &amp; Display"
+                        Style="{StaticResource MaterialDesignHeadline6TextBlock}"
+                        Margin="0,0,0,16" />
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Monitor Info -->
+                        <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                            <Button
+                                Content="Refresh Monitor Info"
+                                Command="{Binding RefreshScreenInfoCommand}"
+                                Style="{StaticResource MaterialDesignRaisedButton}"
+                                HorizontalAlignment="Left"
+                                Margin="0,0,0,8" />
+
+                            <TextBox
+                                materialDesign:HintAssist.Hint="Monitor Info"
+                                Text="{Binding ScreenInfoText, Mode=OneWay}"
+                                IsReadOnly="True"
+                                FontFamily="Consolas"
+                                FontSize="12"
+                                AcceptsReturn="True"
+                                TextWrapping="Wrap"
+                                MinHeight="80"
+                                VerticalScrollBarVisibility="Auto"
+                                Style="{StaticResource MaterialDesignOutlinedTextBox}" />
+                        </StackPanel>
+
+                        <!-- Pixel Color -->
+                        <StackPanel Grid.Column="1" Margin="8,0,0,0">
+                            <Button
+                                Content="Get Pixel at Cursor"
+                                Command="{Binding GetPixelColorCommand}"
+                                Style="{StaticResource MaterialDesignRaisedButton}"
+                                HorizontalAlignment="Left"
+                                Margin="0,0,0,8" />
+
+                            <TextBox
+                                materialDesign:HintAssist.Hint="Pixel Color"
+                                Text="{Binding PixelColor, Mode=OneWay}"
+                                IsReadOnly="True"
+                                FontFamily="Consolas"
+                                FontSize="12"
+                                TextWrapping="Wrap"
+                                MinHeight="40"
+                                Style="{StaticResource MaterialDesignOutlinedTextBox}" />
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </materialDesign:Card>
+
+            <!-- Card 4: UI Element Inspector -->
+            <materialDesign:Card Margin="0,0,0,16" Padding="16">
+                <StackPanel>
+                    <TextBlock
+                        Text="UI Element Inspector"
+                        Style="{StaticResource MaterialDesignHeadline6TextBlock}"
+                        Margin="0,0,0,16" />
+
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                        <Button
+                            Content="Inspect Element (2s delay)"
+                            Command="{Binding InspectElementCommand}"
+                            Style="{StaticResource MaterialDesignRaisedButton}"
+                            Margin="0,0,8,0" />
+                        <TextBlock
+                            Text="Click, then move cursor over any element within 2 seconds"
+                            Style="{StaticResource MaterialDesignBody2TextBlock}"
+                            VerticalAlignment="Center"
+                            Opacity="0.6" />
+                    </StackPanel>
+
+                    <ProgressBar
+                        IsIndeterminate="True"
+                        Visibility="{Binding IsInspecting, Converter={StaticResource BooleanToVisibilityConverter}}"
+                        Margin="0,0,0,8" />
+
+                    <TextBox
+                        materialDesign:HintAssist.Hint="Element Info"
+                        Text="{Binding ElementInfo, Mode=OneWay}"
+                        IsReadOnly="True"
+                        FontFamily="Consolas"
+                        FontSize="12"
+                        AcceptsReturn="True"
+                        TextWrapping="Wrap"
+                        MinHeight="80"
+                        VerticalScrollBarVisibility="Auto"
+                        Margin="0,0,0,8"
+                        Style="{StaticResource MaterialDesignOutlinedTextBox}" />
+
+                    <StackPanel Orientation="Horizontal">
+                        <Button
+                            Content="Expand"
+                            Command="{Binding ExpandElementCommand}"
+                            Style="{StaticResource MaterialDesignOutlinedButton}"
+                            Margin="0,0,4,0" Padding="8,4" />
+                        <Button
+                            Content="Collapse"
+                            Command="{Binding CollapseElementCommand}"
+                            Style="{StaticResource MaterialDesignOutlinedButton}"
+                            Margin="0,0,4,0" Padding="8,4" />
+                        <Button
+                            Content="Toggle"
+                            Command="{Binding ToggleElementCommand}"
+                            Style="{StaticResource MaterialDesignOutlinedButton}"
+                            Margin="0,0,4,0" Padding="8,4" />
+                    </StackPanel>
+                </StackPanel>
+            </materialDesign:Card>
+
+            <!-- Card 5: Triggers -->
+            <materialDesign:Card Margin="0,0,0,16" Padding="16">
+                <StackPanel>
+                    <TextBlock
+                        Text="Triggers"
+                        Style="{StaticResource MaterialDesignHeadline6TextBlock}"
+                        Margin="0,0,0,16" />
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <!-- Left: Trigger Setup -->
+                        <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                            <TextBlock Text="Hotkey" Style="{StaticResource MaterialDesignSubtitle1TextBlock}" Margin="0,0,0,8" />
+                            <Grid Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox
+                                    materialDesign:HintAssist.Hint="e.g. Ctrl+F1"
+                                    Text="{Binding HotkeyText, UpdateSourceTrigger=PropertyChanged}"
+                                    Style="{StaticResource MaterialDesignOutlinedTextBox}"
+                                    Margin="0,0,8,0" />
+                                <Button
+                                    Grid.Column="1"
+                                    Content="Add"
+                                    Command="{Binding AddHotkeyCommand}"
+                                    Style="{StaticResource MaterialDesignRaisedButton}" />
+                            </Grid>
+
+                            <TextBlock Text="Autotext" Style="{StaticResource MaterialDesignSubtitle1TextBlock}" Margin="0,0,0,8" />
+                            <TextBox
+                                materialDesign:HintAssist.Hint="Trigger text"
+                                Text="{Binding AutotextTriggerText, UpdateSourceTrigger=PropertyChanged}"
+                                Style="{StaticResource MaterialDesignOutlinedTextBox}"
+                                Margin="0,0,0,8" />
+                            <Grid Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBox
+                                    materialDesign:HintAssist.Hint="Replacement text"
+                                    Text="{Binding AutotextReplacementText, UpdateSourceTrigger=PropertyChanged}"
+                                    Style="{StaticResource MaterialDesignOutlinedTextBox}"
+                                    Margin="0,0,8,0" />
+                                <Button
+                                    Grid.Column="1"
+                                    Content="Add"
+                                    Command="{Binding AddAutotextCommand}"
+                                    Style="{StaticResource MaterialDesignRaisedButton}" />
+                            </Grid>
+
+                            <StackPanel Orientation="Horizontal">
+                                <Button
+                                    Content="Start Triggers"
+                                    Command="{Binding StartTriggersCommand}"
+                                    Style="{StaticResource MaterialDesignRaisedButton}"
+                                    Margin="0,0,8,0" />
+                                <Button
+                                    Content="Stop"
+                                    Command="{Binding StopTriggersCommand}"
+                                    Style="{StaticResource MaterialDesignOutlinedButton}" />
+                            </StackPanel>
+                        </StackPanel>
+
+                        <!-- Right: Event Log -->
+                        <StackPanel Grid.Column="1" Margin="8,0,0,0">
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Event Log" Style="{StaticResource MaterialDesignSubtitle1TextBlock}" VerticalAlignment="Center" />
+                                <Button
+                                    Grid.Column="1"
+                                    Content="Clear"
+                                    Command="{Binding ClearLogCommand}"
+                                    Style="{StaticResource MaterialDesignOutlinedButton}"
+                                    Padding="8,4" />
+                            </Grid>
+
+                            <ListBox
+                                ItemsSource="{Binding TriggerLog}"
+                                MaxHeight="250"
+                                Style="{StaticResource MaterialDesignListBox}">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding}" FontFamily="Consolas" FontSize="12" />
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </materialDesign:Card>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

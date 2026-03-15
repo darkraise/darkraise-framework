@@ -1,0 +1,133 @@
+using Darkraise.Automation.Interop;
+using Darkraise.Automation.Windows;
+
+namespace Darkraise.Automation.Elements;
+
+/// <summary>
+/// Builder for finding UI elements using IAccessible.
+/// </summary>
+public sealed class UIElementFinder
+{
+    readonly WindowHandle _window;
+    ElementRole? _role;
+    string? _name;
+    string? _value;
+    ElementState? _stateMask;
+    ElementState? _stateValue;
+    int _maxDepth = 20;
+    FindWindowFlags _matchFlags;
+
+    public UIElementFinder(WindowHandle window)
+    {
+        _window = window;
+    }
+
+    /// <summary>Filter by role.</summary>
+    public UIElementFinder WithRole(ElementRole role) { _role = role; return this; }
+
+    /// <summary>Filter by name (supports wildcards).</summary>
+    public UIElementFinder WithName(string name) { _name = name; return this; }
+
+    /// <summary>Filter by value.</summary>
+    public UIElementFinder WithValue(string value) { _value = value; return this; }
+
+    /// <summary>Filter by state flags that must be set.</summary>
+    public UIElementFinder WithState(ElementState state) { _stateMask = state; _stateValue = state; return this; }
+
+    /// <summary>Maximum depth to search. Default 20.</summary>
+    public UIElementFinder MaxDepth(int depth) { _maxDepth = depth; return this; }
+
+    /// <summary>Set matching flags (case-sensitive, regex, etc.).</summary>
+    public UIElementFinder MatchFlags(FindWindowFlags flags) { _matchFlags = flags; return this; }
+
+    /// <summary>Finds the first matching element.</summary>
+    public UIElement? Find()
+    {
+        var root = UIElement.FromWindow(_window);
+        if (root is null) return null;
+
+        if (Matches(root)) return root;
+        var found = SearchChildren(root, 0);
+        root.Dispose(); // always dispose root — found element has its own IAccessible
+        return found;
+    }
+
+    /// <summary>Finds all matching elements.</summary>
+    public UIElement[] FindAll()
+    {
+        var results = new List<UIElement>();
+        var root = UIElement.FromWindow(_window);
+        if (root is null) return [];
+
+        if (Matches(root))
+            results.Add(root);
+        else
+        {
+            CollectChildren(root, 0, results);
+            root.Dispose(); // dispose root if it wasn't a match
+        }
+        return [.. results];
+    }
+
+    /// <summary>Waits for a matching element to appear.</summary>
+    public UIElement Wait(double timeoutSeconds)
+    {
+        var result = AutomationWait.WaitFor<UIElement>(timeoutSeconds, Find);
+        return result ?? throw new TimeoutException($"UI element not found within {timeoutSeconds}s");
+    }
+
+    UIElement? SearchChildren(UIElement parent, int depth)
+    {
+        if (depth >= _maxDepth) return null;
+
+        foreach (var child in parent.Children)
+        {
+            if (Matches(child)) return child;
+            var found = SearchChildren(child, depth + 1);
+            if (found is not null)
+            {
+                child.Dispose(); // dispose non-matching intermediate node
+                return found;
+            }
+            child.Dispose(); // dispose non-matching leaf node
+        }
+        return null;
+    }
+
+    void CollectChildren(UIElement parent, int depth, List<UIElement> results)
+    {
+        if (depth >= _maxDepth) return;
+
+        foreach (var child in parent.Children)
+        {
+            if (Matches(child))
+                results.Add(child);
+            else
+            {
+                CollectChildren(child, depth + 1, results);
+                child.Dispose(); // dispose non-matching intermediate node
+            }
+        }
+    }
+
+    bool Matches(UIElement element)
+    {
+        if (_role.HasValue && element.Role != _role.Value)
+            return false;
+
+        if (_name is not null && !WildcardMatcher.IsMatch(element.Name, _name, _matchFlags))
+            return false;
+
+        if (_value is not null && !WildcardMatcher.IsMatch(element.Value, _value, _matchFlags))
+            return false;
+
+        if (_stateMask.HasValue && _stateValue.HasValue)
+        {
+            var state = element.State;
+            if ((state & _stateMask.Value) != _stateValue.Value)
+                return false;
+        }
+
+        return true;
+    }
+}

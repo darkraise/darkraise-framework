@@ -1,0 +1,210 @@
+<UserControl
+    x:Class="Darkraise.WpfDemo.Views.NetworkDemoView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
+    mc:Ignorable="d">
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel>
+            <!-- Header -->
+            <TextBlock
+                Text="Network Demo"
+                Style="{StaticResource MaterialDesignHeadline4TextBlock}"
+                Margin="0,0,0,8" />
+            <TextBlock
+                Text="Ping, DNS resolution, continuous ping watch, and route tracing"
+                Style="{StaticResource MaterialDesignBody1TextBlock}"
+                Opacity="0.7"
+                Margin="0,0,0,24" />
+
+            <!-- Ping & DNS Row -->
+            <Grid Margin="0,0,0,16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Ping -->
+                <materialDesign:Card Grid.Column="0" Margin="0,0,8,0" Padding="16">
+                    <StackPanel>
+                        <TextBlock
+                            Text="Ping"
+                            Style="{StaticResource MaterialDesignHeadline6TextBlock}"
+                            Margin="0,0,0,16" />
+
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox
+                                materialDesign:HintAssist.Hint="Host or IP"
+                                Text="{Binding PingHost, UpdateSourceTrigger=PropertyChanged}"
+                                Style="{StaticResource MaterialDesignOutlinedTextBox}"
+                                Margin="0,0,8,0" />
+                            <Button
+                                Grid.Column="1"
+                                Content="Ping"
+                                Command="{Binding PingCommand}"
+                                Style="{StaticResource MaterialDesignRaisedButton}" />
+                        </Grid>
+
+                        <TextBox
+                            materialDesign:HintAssist.Hint="Ping Result"
+                            Text="{Binding PingResult, Mode=OneWay}"
+                            IsReadOnly="True"
+                            FontFamily="Consolas"
+                            FontSize="12"
+                            TextWrapping="Wrap"
+                            MinHeight="40"
+                            Style="{StaticResource MaterialDesignOutlinedTextBox}" />
+                    </StackPanel>
+                </materialDesign:Card>
+
+                <!-- DNS -->
+                <materialDesign:Card Grid.Column="1" Margin="8,0,0,0" Padding="16">
+                    <StackPanel>
+                        <TextBlock
+                            Text="DNS Resolution"
+                            Style="{StaticResource MaterialDesignHeadline6TextBlock}"
+                            Margin="0,0,0,16" />
+
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox
+                                materialDesign:HintAssist.Hint="Hostname or IP"
+                                Text="{Binding DnsHost, UpdateSourceTrigger=PropertyChanged}"
+                                Style="{StaticResource MaterialDesignOutlinedTextBox}"
+                                Margin="0,0,8,0" />
+                            <Button
+                                Grid.Column="1"
+                                Content="Resolve"
+                                Command="{Binding DnsResolveCommand}"
+                                Style="{StaticResource MaterialDesignRaisedButton}" />
+                        </Grid>
+
+                        <TextBox
+                            materialDesign:HintAssist.Hint="DNS Result"
+                            Text="{Binding DnsResult, Mode=OneWay}"
+                            IsReadOnly="True"
+                            FontFamily="Consolas"
+                            FontSize="12"
+                            AcceptsReturn="True"
+                            TextWrapping="Wrap"
+                            MinHeight="40"
+                            Style="{StaticResource MaterialDesignOutlinedTextBox}" />
+                    </StackPanel>
+                </materialDesign:Card>
+            </Grid>
+
+            <!-- Ping Watcher -->
+            <materialDesign:Card Margin="0,0,0,16" Padding="16">
+                <StackPanel>
+                    <TextBlock
+                        Text="Ping Watcher (Continuous)"
+                        Style="{StaticResource MaterialDesignHeadline6TextBlock}"
+                        Margin="0,0,0,16" />
+
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox
+                            materialDesign:HintAssist.Hint="Host or IP to watch"
+                            Text="{Binding WatchHost, UpdateSourceTrigger=PropertyChanged}"
+                            Style="{StaticResource MaterialDesignOutlinedTextBox}"
+                            Margin="0,0,8,0" />
+                        <Button
+                            Grid.Column="1"
+                            Content="Start"
+                            Command="{Binding StartWatchCommand}"
+                            Style="{StaticResource MaterialDesignRaisedButton}"
+                            Margin="0,0,8,0" />
+                        <Button
+                            Grid.Column="2"
+                            Content="Stop"
+                            Command="{Binding StopWatchCommand}"
+                            Style="{StaticResource MaterialDesignOutlinedButton}" />
+                    </Grid>
+
+                    <ProgressBar
+                        IsIndeterminate="True"
+                        Visibility="{Binding IsWatching, Converter={StaticResource BooleanToVisibilityConverter}}"
+                        Margin="0,0,0,8" />
+
+                    <TextBox
+                        materialDesign:HintAssist.Hint="Watch Stats"
+                        Text="{Binding WatchStats, Mode=OneWay}"
+                        IsReadOnly="True"
+                        FontFamily="Consolas"
+                        FontSize="12"
+                        AcceptsReturn="True"
+                        TextWrapping="Wrap"
+                        MinHeight="80"
+                        Style="{StaticResource MaterialDesignOutlinedTextBox}" />
+                </StackPanel>
+            </materialDesign:Card>
+
+            <!-- Route Tracer -->
+            <materialDesign:Card Margin="0,0,0,16" Padding="16">
+                <StackPanel>
+                    <TextBlock
+                        Text="Route Tracer (Traceroute)"
+                        Style="{StaticResource MaterialDesignHeadline6TextBlock}"
+                        Margin="0,0,0,16" />
+
+                    <Grid Margin="0,0,0,8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox
+                            materialDesign:HintAssist.Hint="Destination host"
+                            Text="{Binding TraceHost, UpdateSourceTrigger=PropertyChanged}"
+                            Style="{StaticResource MaterialDesignOutlinedTextBox}"
+                            Margin="0,0,8,0" />
+                        <Button
+                            Grid.Column="1"
+                            Content="Trace"
+                            Command="{Binding StartTraceCommand}"
+                            Style="{StaticResource MaterialDesignRaisedButton}"
+                            Margin="0,0,8,0" />
+                        <Button
+                            Grid.Column="2"
+                            Content="Stop"
+                            Command="{Binding StopTraceCommand}"
+                            Style="{StaticResource MaterialDesignOutlinedButton}" />
+                    </Grid>
+
+                    <ProgressBar
+                        IsIndeterminate="True"
+                        Visibility="{Binding IsTracing, Converter={StaticResource BooleanToVisibilityConverter}}"
+                        Margin="0,0,0,8" />
+
+                    <TextBox
+                        materialDesign:HintAssist.Hint="Trace Result"
+                        Text="{Binding TraceResult, Mode=OneWay}"
+                        IsReadOnly="True"
+                        FontFamily="Consolas"
+                        FontSize="12"
+                        AcceptsReturn="True"
+                        TextWrapping="NoWrap"
+                        MinHeight="120"
+                        MaxHeight="400"
+                        VerticalScrollBarVisibility="Auto"
+                        HorizontalScrollBarVisibility="Auto"
+                        Style="{StaticResource MaterialDesignOutlinedTextBox}" />
+                </StackPanel>
+            </materialDesign:Card>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

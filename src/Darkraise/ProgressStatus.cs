@@ -1,5 +1,8 @@
 ﻿namespace Darkraise;
 
+/// <summary>
+/// Represents the status of a progress operation.
+/// </summary>
 public enum ProgressStatus
 {
     Unknown = 0,
@@ -9,4 +12,6 @@ public enum ProgressStatus
     Paused,
     Cancelled,
     Failed,
+    SubTaskRunning,
+    SubTaskFinished,
 }

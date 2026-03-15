@@ -1,0 +1,30 @@
+<Solution>
+  <Folder Name="/.github/">
+    <File Path=".github/copilot-instructions.md" />
+  </Folder>
+  <Folder Name="/Solution Items/">
+    <File Path=".csharpierrc" />
+    <File Path=".editorconfig" />
+    <File Path=".gitignore" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/Darkraise.Api/Darkraise.Api.csproj" />
+    <Project Path="src/Darkraise.DataProvider.EFCore.MySql/Darkraise.DataProvider.EFCore.MySql.csproj" />
+    <Project Path="src/Darkraise.DataProvider.EFCore.Postgresql/Darkraise.DataProvider.EFCore.Postgresql.csproj" />
+    <Project Path="src/Darkraise.DataProvider.EFCore.Sqlite/Darkraise.DataProvider.EFCore.Sqlite.csproj" />
+    <Project Path="src/Darkraise.DataProvider.EFCore.SqlServer/Darkraise.DataProvider.EFCore.SqlServer.csproj" />
+    <Project Path="src/Darkraise.DataProvider.EFCore/Darkraise.DataProvider.EFCore.csproj" />
+    <Project Path="src/Darkraise.Jobs.EFCore/Darkraise.Jobs.EFCore.csproj" />
+    <Project Path="src/Darkraise.Logging.OpenTelemetry/Darkraise.Logging.OpenTelemetry.csproj" />
+    <Project Path="src/Darkraise.Logging.Serilog/Darkraise.Logging.Serilog.csproj" />
+    <Project Path="src/Darkraise.WpfEx/Darkraise.WpfEx.csproj" />
+    <Project Path="src/Darkraise/Darkraise.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Darkraise.Tests/Darkraise.Tests.csproj" />
+  </Folder>
+  <Folder Name="/samples/">
+    <Project Path="samples/Darkraise.AutomationHelper/Darkraise.AutomationHelper.csproj" />
+    <Project Path="samples/Darkraise.ThemeDemo/Darkraise.ThemeDemo.csproj" />
+  </Folder>
+</Solution>

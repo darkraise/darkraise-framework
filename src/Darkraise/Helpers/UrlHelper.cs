@@ -1,6 +1,6 @@
 ﻿using System;
 
-namespace Darkraise.Extensions.Helpers;
+namespace Darkraise.Helpers;
 
 public static class UrlHelper
 {
@@ -22,7 +22,8 @@ public static class UrlHelper
         try
         {
             var uri = new Uri(url);
-            return uri.Host.Replace("www.", "");
+            var host = uri.Host;
+            return host.StartsWith("www.") ? host[4..] : host;
         }
         catch
         {

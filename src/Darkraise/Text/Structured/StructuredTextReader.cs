@@ -13,13 +13,13 @@ namespace Darkraise.Text.Structured;
 internal class StructuredTextReader : IStructuredTextReader
 {
     long deep = 0;
-    protected Configuration Configuration { get; }
-    protected Configuration.RegexPattern RegexPattern { get; }
+    protected StructuredTextOptions Configuration { get; }
+    protected StructuredTextOptions.RegexPattern RegexPattern { get; }
 
-    internal StructuredTextReader(Configuration config)
+    internal StructuredTextReader(StructuredTextOptions config)
     {
         Configuration = config;
-        RegexPattern = new Configuration.RegexPattern(config);
+        RegexPattern = new StructuredTextOptions.RegexPattern(config);
     }
 
     public IEnumerable<ParseData> ReadFromText(string content)
@@ -68,7 +68,9 @@ internal class StructuredTextReader : IStructuredTextReader
 
     public IEnumerable<ParseData> ReadFromStream(Stream stream)
     {
-        throw new NotImplementedException();
+        ArgumentNullException.ThrowIfNull(stream);
+        using var reader = new StreamReader(stream, Configuration.Encoding, detectEncodingFromByteOrderMarks: true, leaveOpen: true);
+        return ReadFromText(reader.ReadToEnd());
     }
 
     public string GetBlockName(string blockContent)
@@ -95,7 +97,6 @@ internal class StructuredTextReader : IStructuredTextReader
         int currentLevel
     )
     {
-        Console.WriteLine(++deep);
         if (open == null && opens.Count > 0)
         {
             open = opens[0];
@@ -118,8 +119,8 @@ internal class StructuredTextReader : IStructuredTextReader
                     Content = content.Substring(open.Index, close.Index - open.Index + 1),
                 };
                 //result.ContentBuilder.Append(content.Substring(result.StartIndex, result.Length));
-                 opens.Remove(open);
-                 closes.Remove(close);
+                opens.Remove(open);
+                closes.Remove(close);
                 yield return result;
 
                 foreach (var pd in PopulateParseData(prevOpen, nextClose, content, opens, closes, currentLevel - 1))
@@ -148,15 +149,13 @@ internal class StructuredTextReader : IStructuredTextReader
                     //var l = content.Length;
                     //var meow = content.Substring(result.StartIndex, result.Length);
                     //result.ContentBuilder = new StringBuilder(meow);
-                     opens.Remove(open);
-                     closes.Remove(close);
+                    opens.Remove(open);
+                    closes.Remove(close);
                     yield return result;
 
                     if (nextOpen.Index > nextClose.Index)
                     {
-                        foreach (
-                            var pd in PopulateParseData(prevOpen, nextClose, content, opens, closes, currentLevel - 1)
-                        )
+                        foreach (var pd in PopulateParseData(prevOpen, nextClose, content, opens, closes, currentLevel - 1))
                         {
                             yield return pd;
                         }
@@ -187,7 +186,6 @@ internal class StructuredTextReader : IStructuredTextReader
         int count = 0;
         while (open != null && close != null)
         {
-            Console.WriteLine(++count);
             var nextOpen = opens.FirstOrDefault(m => m.Index > open.Index);
             var nextClose = closes.FirstOrDefault(m => m.Index > close.Index);
             var prevOpen = opens.LastOrDefault(m => m.Index < open.Index);
@@ -202,8 +200,8 @@ internal class StructuredTextReader : IStructuredTextReader
                     Length = close.Index - open.Index + 1,
                 };
                 //result.ContentBuilder.Append(content.Substring(result.StartIndex, result.Length));
-                 opens.Remove(open);
-                 closes.Remove(close);
+                opens.Remove(open);
+                closes.Remove(close);
                 yield return result;
 
                 open = nextOpen;
@@ -228,8 +226,8 @@ internal class StructuredTextReader : IStructuredTextReader
                     //var l = content.Length;
                     //var meow = content.Substring(result.StartIndex, result.Length);
                     //result.ContentBuilder = new StringBuilder(meow);
-                     opens.Remove(open);
-                     closes.Remove(close);
+                    opens.Remove(open);
+                    closes.Remove(close);
                     yield return result;
 
                     if (nextOpen.Index > nextClose.Index)

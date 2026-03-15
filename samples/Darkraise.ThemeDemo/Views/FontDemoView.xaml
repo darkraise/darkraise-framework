@@ -1,0 +1,157 @@
+<UserControl
+    x:Class="Darkraise.ThemeDemo.Views.FontDemoView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <ScrollViewer Padding="24,16">
+        <StackPanel>
+            <TextBlock
+                Style="{DynamicResource Darkraise.Style.TextBlock.Title}"
+                Text="Font Customization" />
+            <TextBlock
+                Margin="0,4,0,24"
+                Opacity="0.7"
+                Style="{DynamicResource Darkraise.Style.TextBlock.Body}"
+                Text="Change the theme font family at runtime. All themed controls update automatically." />
+
+            <!-- Primary Font -->
+            <TextBlock
+                Margin="0,0,0,8"
+                Style="{DynamicResource Darkraise.Style.TextBlock.Subtitle}"
+                Text="Primary Font" />
+            <Grid Margin="0,0,0,16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" MaxWidth="400" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ComboBox
+                    Grid.Column="0"
+                    Margin="0,0,8,0"
+                    MaxDropDownHeight="300"
+                    ItemsSource="{Binding SystemFonts}"
+                    SelectedItem="{Binding SelectedFont}"
+                    VirtualizingStackPanel.IsVirtualizing="True">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding Source}" FontFamily="{Binding}" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <Button
+                    Grid.Column="1"
+                    Command="{Binding BrowseFontCommand}"
+                    Content="Browse..."
+                    ToolTip="Load font from .ttf/.otf file" />
+            </Grid>
+
+            <!-- Monospace Font -->
+            <TextBlock
+                Margin="0,0,0,8"
+                Style="{DynamicResource Darkraise.Style.TextBlock.Subtitle}"
+                Text="Monospace Font" />
+            <Grid Margin="0,0,0,24">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" MaxWidth="400" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ComboBox
+                    Grid.Column="0"
+                    Margin="0,0,8,0"
+                    MaxDropDownHeight="300"
+                    ItemsSource="{Binding SystemFonts}"
+                    SelectedItem="{Binding SelectedMonoFont}"
+                    VirtualizingStackPanel.IsVirtualizing="True">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate>
+                            <TextBlock Text="{Binding Source}" FontFamily="{Binding}" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <Button
+                    Grid.Column="1"
+                    Command="{Binding BrowseMonoFontCommand}"
+                    Content="Browse..."
+                    ToolTip="Load font from .ttf/.otf file" />
+            </Grid>
+
+            <!-- Preview -->
+            <TextBlock
+                Margin="0,0,0,8"
+                Style="{DynamicResource Darkraise.Style.TextBlock.Subtitle}"
+                Text="Preview" />
+            <TextBox
+                Margin="0,0,0,16"
+                MaxWidth="500"
+                HorizontalAlignment="Left"
+                Text="{Binding PreviewText, UpdateSourceTrigger=PropertyChanged}" />
+
+            <!-- Type Scale Preview -->
+            <TextBlock
+                FontFamily="{Binding SelectedFont}"
+                FontSize="40"
+                FontWeight="Bold"
+                Text="Display" />
+            <TextBlock
+                Margin="0,8,0,0"
+                FontFamily="{Binding SelectedFont}"
+                FontSize="28"
+                FontWeight="SemiBold"
+                Text="Title" />
+            <TextBlock
+                Margin="0,8,0,0"
+                FontFamily="{Binding SelectedFont}"
+                FontSize="20"
+                FontWeight="SemiBold"
+                Text="Subtitle" />
+            <TextBlock
+                Margin="0,8,0,0"
+                FontFamily="{Binding SelectedFont}"
+                FontSize="16"
+                Text="{Binding PreviewText}" />
+            <TextBlock
+                Margin="0,4,0,0"
+                FontFamily="{Binding SelectedFont}"
+                FontSize="14"
+                Text="{Binding PreviewText}" />
+            <TextBlock
+                Margin="0,4,0,0"
+                FontFamily="{Binding SelectedFont}"
+                FontSize="12"
+                Opacity="0.7"
+                Text="{Binding PreviewText}" />
+
+            <!-- Monospace Preview -->
+            <TextBlock
+                Margin="0,24,0,8"
+                Style="{DynamicResource Darkraise.Style.TextBlock.Subtitle}"
+                Text="Monospace Preview" />
+            <Border
+                Padding="12"
+                Background="{DynamicResource Darkraise.Brush.Surface}"
+                CornerRadius="{DynamicResource Darkraise.CornerRadius.Medium}">
+                <StackPanel>
+                    <TextBlock
+                        FontFamily="{Binding SelectedMonoFont}"
+                        FontSize="14"
+                        Text="var message = &quot;Hello, World!&quot;;" />
+                    <TextBlock
+                        FontFamily="{Binding SelectedMonoFont}"
+                        FontSize="14"
+                        Text="Console.WriteLine(message);  // 0123456789" />
+                    <TextBlock
+                        FontFamily="{Binding SelectedMonoFont}"
+                        FontSize="14"
+                        Text="ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz" />
+                </StackPanel>
+            </Border>
+
+            <!-- Reset -->
+            <Button
+                Margin="0,24,0,0"
+                HorizontalAlignment="Left"
+                Command="{Binding ResetCommand}"
+                Content="Reset to Default" />
+        </StackPanel>
+    </ScrollViewer>
+
+</UserControl>

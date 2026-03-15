@@ -1,0 +1,94 @@
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:po="http://schemas.microsoft.com/winfx/2006/xaml/presentation/options">
+
+    <!-- Background / Surface -->
+    <Color x:Key="Darkraise.Color.Background">#FAFAFA</Color>
+    <Color x:Key="Darkraise.Color.Surface">#FFFFFF</Color>
+    <Color x:Key="Darkraise.Color.Surface.Elevated">#FFFFFF</Color>
+    <Color x:Key="Darkraise.Color.Surface.Overlay">#20000000</Color>
+    <Color x:Key="Darkraise.Color.Overlay.Dimmer">#66000000</Color>
+
+    <!-- Foreground -->
+    <Color x:Key="Darkraise.Color.Foreground">#1B1B1F</Color>
+    <Color x:Key="Darkraise.Color.Foreground.Secondary">#5F5F68</Color>
+    <Color x:Key="Darkraise.Color.Foreground.Disabled">#611B1B1F</Color>
+    <Color x:Key="Darkraise.Color.Foreground.Hint">#991B1B1F</Color>
+
+    <!-- Primary Accent -->
+    <Color x:Key="Darkraise.Color.Primary">#005FB8</Color>
+    <Color x:Key="Darkraise.Color.Primary.Foreground">#FFFFFF</Color>
+    <Color x:Key="Darkraise.Color.Primary.Hover">#004E99</Color>
+    <Color x:Key="Darkraise.Color.Primary.Pressed">#003D7A</Color>
+    <Color x:Key="Darkraise.Color.Primary.Subtle">#14005FB8</Color>
+
+    <!-- Border -->
+    <Color x:Key="Darkraise.Color.Border">#1A000000</Color>
+    <Color x:Key="Darkraise.Color.Border.Strong">#33000000</Color>
+    <Color x:Key="Darkraise.Color.Border.Focus">#005FB8</Color>
+
+    <!-- Control Chrome -->
+    <Color x:Key="Darkraise.Color.Control.Background">#F9F9F9</Color>
+    <Color x:Key="Darkraise.Color.Control.Background.Hover">#F0F0F0</Color>
+    <Color x:Key="Darkraise.Color.Control.Background.Pressed">#E8E8E8</Color>
+    <Color x:Key="Darkraise.Color.Control.Background.Disabled">#40F9F9F9</Color>
+
+    <!-- Status -->
+    <Color x:Key="Darkraise.Color.Success">#16A34A</Color>
+    <Color x:Key="Darkraise.Color.Warning">#D97706</Color>
+    <Color x:Key="Darkraise.Color.Error">#DC2626</Color>
+    <Color x:Key="Darkraise.Color.Info">#2563EB</Color>
+
+    <!-- Selection -->
+    <Color x:Key="Darkraise.Color.Selection">#33005FB8</Color>
+    <Color x:Key="Darkraise.Color.Selection.Foreground">#1B1B1F</Color>
+    <Color x:Key="Darkraise.Color.Highlight">#1A005FB8</Color>
+
+    <!-- ============================================================ -->
+    <!-- Brushes (frozen for performance)                              -->
+    <!-- ============================================================ -->
+
+    <!-- Background / Surface -->
+    <SolidColorBrush x:Key="Darkraise.Brush.Background" po:Freeze="True" Color="{StaticResource Darkraise.Color.Background}" />
+    <SolidColorBrush x:Key="Darkraise.Brush.Surface" po:Freeze="True" Color="{StaticResource Darkraise.Color.Surface}" />
+    <SolidColorBrush x:Key="Darkraise.Brush.Surface.Elevated" po:Freeze="True" Color="{StaticResource Darkraise.Color.Surface.Elevated}" />
+    <SolidColorBrush x:Key="Darkraise.Brush.Surface.Overlay" po:Freeze="True" Color="{StaticResource Darkraise.Color.Surface.Overlay}" />
+    <SolidColorBrush x:Key="Darkraise.Brush.Overlay.Dimmer" po:Freeze="True" Color="{StaticResource Darkraise.Color.Overlay.Dimmer}" />
+
+    <!-- Foreground -->
+    <SolidColorBrush x:Key="Darkraise.Brush.Foreground" po:Freeze="True" Color="{StaticResource Darkraise.Color.Foreground}" />
+    <SolidColorBrush x:Key="Darkraise.Brush.Foreground.Secondary" po:Freeze="True" Color="{StaticResource Darkraise.Color.Foreground.Secondary}" />
+    <SolidColorBrush x:Key="Darkraise.Brush.Foreground.Disabled" po:Freeze="True" Color="{StaticResource Darkraise.Color.Foreground.Disabled}" />
+    <SolidColorBrush x:Key="Darkraise.Brush.Foreground.Hint" po:Freeze="True" Color="{StaticResource Darkraise.Color.Foreground.Hint}" />
+
+    <!-- Primary Accent -->
+    <SolidColorBrush x:Key="Darkraise.Brush.Primary" po:Freeze="True" Color="{StaticResource Darkraise.Color.Primary}" />
+    <SolidColorBrush x:Key="Darkraise.Brush.Primary.Foreground" po:Freeze="True" Color="{StaticResource Darkraise.Color.Primary.Foreground}" />
+    <SolidColorBrush x:Key="Darkraise.Brush.Primary.Hover" po:Freeze="True" Color="{StaticResource Darkraise.Color.Primary.Hover}" />
+    <SolidColorBrush x:Key="Darkraise.Brush.Primary.Pressed" po:Freeze="True" Color="{StaticResource Darkraise.Color.Primary.Pressed}" />
+    <SolidColorBrush x:Key="Darkraise.Brush.Primary.Subtle" po:Freeze="True" Color="{StaticResource Darkraise.Color.Primary.Subtle}" />
+
+    <!-- Border -->
+    <SolidColorBrush x:Key="Darkraise.Brush.Border" po:Freeze="True" Color="{StaticResource Darkraise.Color.Border}" />
+    <SolidColorBrush x:Key="Darkraise.Brush.Border.Strong" po:Freeze="True" Color="{StaticResource Darkraise.Color.Border.Strong}" />
+    <SolidColorBrush x:Key="Darkraise.Brush.Border.Focus" po:Freeze="True" Color="{StaticResource Darkraise.Color.Border.Focus}" />
+
+    <!-- Control Chrome -->
+    <SolidColorBrush x:Key="Darkraise.Brush.Control.Background" po:Freeze="True" Color="{StaticResource Darkraise.Color.Control.Background}" />
+    <SolidColorBrush x:Key="Darkraise.Brush.Control.Background.Hover" po:Freeze="True" Color="{StaticResource Darkraise.Color.Control.Background.Hover}" />
+    <SolidColorBrush x:Key="Darkraise.Brush.Control.Background.Pressed" po:Freeze="True" Color="{StaticResource Darkraise.Color.Control.Background.Pressed}" />
+    <SolidColorBrush x:Key="Darkraise.Brush.Control.Background.Disabled" po:Freeze="True" Color="{StaticResource Darkraise.Color.Control.Background.Disabled}" />
+
+    <!-- Status -->
+    <SolidColorBrush x:Key="Darkraise.Brush.Success" po:Freeze="True" Color="{StaticResource Darkraise.Color.Success}" />
+    <SolidColorBrush x:Key="Darkraise.Brush.Warning" po:Freeze="True" Color="{StaticResource Darkraise.Color.Warning}" />
+    <SolidColorBrush x:Key="Darkraise.Brush.Error" po:Freeze="True" Color="{StaticResource Darkraise.Color.Error}" />
+    <SolidColorBrush x:Key="Darkraise.Brush.Info" po:Freeze="True" Color="{StaticResource Darkraise.Color.Info}" />
+
+    <!-- Selection -->
+    <SolidColorBrush x:Key="Darkraise.Brush.Selection" po:Freeze="True" Color="{StaticResource Darkraise.Color.Selection}" />
+    <SolidColorBrush x:Key="Darkraise.Brush.Selection.Foreground" po:Freeze="True" Color="{StaticResource Darkraise.Color.Selection.Foreground}" />
+    <SolidColorBrush x:Key="Darkraise.Brush.Highlight" po:Freeze="True" Color="{StaticResource Darkraise.Color.Highlight}" />
+
+</ResourceDictionary>

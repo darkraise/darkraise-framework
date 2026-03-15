@@ -8,6 +8,6 @@ public readonly struct PauseToken(PauseTokenSource source)
 
     public Task WaitForResumeAsync()
     {
-        return IsPaused ? source.WaitForResumeAsync() : PauseTokenSource.completedTask;
+        return IsPaused ? source.WaitForResumeAsync() : PauseTokenSource.CompletedTask;
     }
 }

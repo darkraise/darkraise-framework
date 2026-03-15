@@ -1,0 +1,490 @@
+using System.Collections.Concurrent;
+using System.Runtime.InteropServices;
+using Darkraise.Automation.Input;
+using Darkraise.Automation.Interop;
+using Darkraise.Automation.Windows;
+
+namespace Darkraise.Automation.Triggers;
+
+/// <summary>
+/// Central trigger management. Manages hotkey, window, autotext, and mouse triggers.
+/// Requires a message pump thread to process hooks.
+/// </summary>
+public sealed class TriggerManager : IDisposable
+{
+    readonly List<HotkeyTrigger> _hotkeyTriggers = [];
+    readonly List<WindowTrigger> _windowTriggers = [];
+    readonly List<AutotextTrigger> _autotextTriggers = [];
+    readonly List<MouseTrigger> _mouseTriggers = [];
+    readonly object _triggerLock = new();
+    readonly TriggerOptions _options;
+    readonly ConcurrentQueue<Action> _actionQueue = new();
+
+    LowLevelHook? _keyboardHook;
+    LowLevelHook? _mouseHook;
+    nint _winEventHook;
+    WinEventProc? _winEventProc;
+    GCHandle _winEventProcHandle;
+    Thread? _messageThread;
+    uint _messageThreadId;
+    int _running; // 0 = not running, 1 = running; accessed via Interlocked
+    bool _disposed;
+
+    // Autotext state
+    readonly List<char> _typedChars = [];
+    readonly object _typedCharsLock = new();
+
+    /// <summary>Whether triggers are globally disabled.</summary>
+    public bool Disabled { get; set; }
+
+    public TriggerManager() : this(new TriggerOptions()) { }
+    public TriggerManager(TriggerOptions options) => _options = options;
+
+    /// <summary>Adds a hotkey trigger.</summary>
+    public HotkeyTrigger AddHotkey(KeyCode key, ModifierKeys modifiers, Action action)
+    {
+        var trigger = new HotkeyTrigger(key, modifiers, action);
+        lock (_triggerLock) _hotkeyTriggers.Add(trigger);
+        return trigger;
+    }
+
+    /// <summary>Removes a hotkey trigger.</summary>
+    public bool RemoveHotkey(HotkeyTrigger trigger) { lock (_triggerLock) return _hotkeyTriggers.Remove(trigger); }
+
+    /// <summary>Adds a window trigger.</summary>
+    public WindowTrigger AddWindow(WindowTriggerEvent triggerEvent, Action<WindowHandle> action,
+        string? name = null, string? className = null, string? programName = null)
+    {
+        var trigger = new WindowTrigger(triggerEvent, name, className, programName, action);
+        lock (_triggerLock) _windowTriggers.Add(trigger);
+        return trigger;
+    }
+
+    /// <summary>Removes a window trigger.</summary>
+    public bool RemoveWindow(WindowTrigger trigger) { lock (_triggerLock) return _windowTriggers.Remove(trigger); }
+
+    /// <summary>Adds an autotext trigger.</summary>
+    public AutotextTrigger AddAutotext(string text, string replacement, AutotextFlags flags = AutotextFlags.None)
+    {
+        var trigger = new AutotextTrigger(text, replacement, flags);
+        lock (_triggerLock) _autotextTriggers.Add(trigger);
+        return trigger;
+    }
+
+    /// <summary>Adds an autotext trigger with action.</summary>
+    public AutotextTrigger AddAutotext(string text, Action action, AutotextFlags flags = AutotextFlags.None)
+    {
+        var trigger = new AutotextTrigger(text, action, flags);
+        lock (_triggerLock) _autotextTriggers.Add(trigger);
+        return trigger;
+    }
+
+    /// <summary>Removes an autotext trigger.</summary>
+    public bool RemoveAutotext(AutotextTrigger trigger) { lock (_triggerLock) return _autotextTriggers.Remove(trigger); }
+
+    /// <summary>Adds a mouse trigger.</summary>
+    public MouseTrigger AddMouse(MouseTrigger trigger)
+    {
+        lock (_triggerLock) _mouseTriggers.Add(trigger);
+        return trigger;
+    }
+
+    /// <summary>Removes a mouse trigger.</summary>
+    public bool RemoveMouse(MouseTrigger trigger) { lock (_triggerLock) return _mouseTriggers.Remove(trigger); }
+
+    /// <summary>
+    /// Starts the trigger processing loop on a background thread.
+    /// This method blocks the caller until Stop() is called from another thread.
+    /// </summary>
+    public void Run()
+    {
+        if (Interlocked.CompareExchange(ref _running, 1, 0) != 0) return;
+
+        _messageThread = new Thread(MessageLoop)
+        {
+            IsBackground = true,
+            Name = "TriggerManager"
+        };
+        _messageThread.Start();
+        _messageThread.Join(); // Block caller until stopped
+    }
+
+    /// <summary>
+    /// Starts trigger processing in the background. Returns immediately.
+    /// </summary>
+    public void RunAsync()
+    {
+        if (Interlocked.CompareExchange(ref _running, 1, 0) != 0) return;
+
+        _messageThread = new Thread(MessageLoop)
+        {
+            IsBackground = true,
+            Name = "TriggerManager"
+        };
+        _messageThread.Start();
+    }
+
+    /// <summary>Stops the trigger processing loop.</summary>
+    public void Stop()
+    {
+        Interlocked.Exchange(ref _running, 0);
+        var tid = _messageThreadId;
+        if (tid != 0)
+            NativeMethods.PostThreadMessageW(tid, NativeConstants.WM_QUIT, 0, 0);
+        _messageThread?.Join(5000);
+        _messageThread = null;
+        _messageThreadId = 0;
+    }
+
+    void MessageLoop()
+    {
+        _messageThreadId = NativeMethods.GetCurrentThreadId();
+        InstallHooks();
+
+        try
+        {
+            while (Interlocked.CompareExchange(ref _running, 1, 1) == 1)
+            {
+                // Process Windows messages (required for hooks)
+                while (NativeMethods.PeekMessageW(out var msg, 0, 0, 0, 1)) // PM_REMOVE
+                {
+                    if (msg.Message == NativeConstants.WM_QUIT) { Interlocked.Exchange(ref _running, 0); break; }
+                    NativeMethods.TranslateMessage(ref msg);
+                    NativeMethods.DispatchMessageW(ref msg);
+                }
+
+                // Process queued actions
+                while (_actionQueue.TryDequeue(out var action))
+                {
+                    try { ExecuteAction(action); }
+                    catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"Trigger action failed: {ex}"); }
+                }
+
+                Thread.Sleep(10);
+            }
+        }
+        finally
+        {
+            UninstallHooks();
+        }
+    }
+
+    void InstallHooks()
+    {
+        if (_hotkeyTriggers.Count > 0 || _autotextTriggers.Count > 0)
+        {
+            _keyboardHook = LowLevelHook.SetKeyboardHook(OnKeyboardEvent);
+        }
+
+        if (_mouseTriggers.Count > 0)
+        {
+            _mouseHook = LowLevelHook.SetMouseHook(OnMouseEvent);
+        }
+
+        if (_windowTriggers.Count > 0)
+        {
+            _winEventProc = new WinEventProc(OnWinEvent);
+            _winEventProcHandle = GCHandle.Alloc(_winEventProc);
+            _winEventHook = NativeMethods.SetWinEventHook(
+                NativeConstants.EVENT_SYSTEM_FOREGROUND,
+                NativeConstants.EVENT_OBJECT_NAMECHANGE,
+                0, _winEventProc, 0, 0,
+                NativeConstants.WINEVENT_OUTOFCONTEXT | NativeConstants.WINEVENT_SKIPOWNPROCESS);
+        }
+    }
+
+    void UninstallHooks()
+    {
+        _keyboardHook?.Dispose();
+        _keyboardHook = null;
+
+        _mouseHook?.Dispose();
+        _mouseHook = null;
+
+        if (_winEventHook != 0)
+        {
+            NativeMethods.UnhookWinEvent(_winEventHook);
+            _winEventHook = 0;
+        }
+
+        if (_winEventProcHandle.IsAllocated)
+        {
+            _winEventProcHandle.Free();
+            _winEventProc = null;
+        }
+    }
+
+    bool OnKeyboardEvent(KeyboardHookData data)
+    {
+        if (Disabled) return false;
+        bool blocked = false;
+
+        // Snapshot trigger lists under lock to avoid race conditions
+        HotkeyTrigger[] hotkeySnapshot;
+        AutotextTrigger[] autotextSnapshot;
+        lock (_triggerLock)
+        {
+            hotkeySnapshot = [.. _hotkeyTriggers];
+            autotextSnapshot = [.. _autotextTriggers];
+        }
+
+        // Check hotkey triggers (only on key down)
+        if (!data.IsKeyUp)
+        {
+            foreach (var trigger in hotkeySnapshot)
+            {
+                if (!trigger.Enabled) continue;
+                if (trigger.Key != data.Key) continue;
+                if (!ModifiersMatch(trigger.Modifiers)) continue;
+                if (trigger.Scope is not null && !trigger.Scope.Matches(WindowHandle.Active)) continue;
+
+                _actionQueue.Enqueue(trigger.Action);
+                if (!trigger.ShareEvent) blocked = true;
+            }
+        }
+
+        // Track typed characters for autotext
+        if (autotextSnapshot.Length > 0)
+        {
+            if (!data.IsKeyUp)
+            {
+                char? typedChar = ResolveTypedChar(data);
+
+                if (typedChar.HasValue)
+                {
+                    lock (_typedCharsLock)
+                    {
+                        _typedChars.Add(typedChar.Value);
+                        if (_typedChars.Count > 100) _typedChars.RemoveRange(0, 50);
+                    }
+
+                    // Check for immediate (None postfix) and Key postfix triggers
+                    CheckAutotextTriggers(autotextSnapshot, AutotextPostfix.None);
+                }
+                else if (IsPostfixKey(data.Key))
+                {
+                    CheckAutotextTriggers(autotextSnapshot, AutotextPostfix.Char);
+                    CheckAutotextTriggers(autotextSnapshot, AutotextPostfix.Key);
+                }
+                else if (data.Key is KeyCode.Back)
+                {
+                    lock (_typedCharsLock)
+                    {
+                        if (_typedChars.Count > 0)
+                            _typedChars.RemoveAt(_typedChars.Count - 1);
+                    }
+                }
+                else if (IsResetKey(data.Key))
+                {
+                    lock (_typedCharsLock) _typedChars.Clear();
+                }
+            }
+        }
+
+        return blocked;
+    }
+
+    static char? ResolveTypedChar(KeyboardHookData data)
+    {
+        // Use ToUnicodeEx to resolve the typed character based on the active keyboard layout.
+        // This correctly handles all keyboard layouts (US, UK, German, etc.)
+        var keyState = new byte[256];
+        NativeMethods.GetKeyboardState(keyState);
+        var chars = new char[4];
+        var layout = NativeMethods.GetKeyboardLayout(0);
+        var result = NativeMethods.ToUnicodeEx(
+            (uint)data.Key, data.ScanCode, keyState, chars, chars.Length, 0, layout);
+        return result == 1 ? chars[0] : null;
+    }
+
+    void CheckAutotextTriggers(AutotextTrigger[] triggers, AutotextPostfix postfixType)
+    {
+        string typed;
+        lock (_typedCharsLock) typed = new string(_typedChars.ToArray());
+
+        foreach (var trigger in triggers)
+        {
+            if (!trigger.Enabled) continue;
+            if (trigger.Postfix != postfixType) continue;
+
+            var comparison = (trigger.Flags & AutotextFlags.MatchCase) != 0
+                ? StringComparison.Ordinal
+                : StringComparison.OrdinalIgnoreCase;
+
+            if (typed.EndsWith(trigger.Text, comparison))
+            {
+                var text = trigger.Text;
+                var replacement = trigger.Replacement;
+                var flags = trigger.Flags;
+                var action = trigger.Action;
+
+                lock (_typedCharsLock) _typedChars.Clear();
+                _actionQueue.Enqueue(() =>
+                {
+                    if ((flags & AutotextFlags.DontErase) == 0)
+                    {
+                        for (int i = 0; i < text.Length; i++)
+                            Keyboard.Press(KeyCode.Back);
+                    }
+
+                    if (action is not null)
+                        action();
+                    else
+                        Keyboard.SendText(replacement);
+                });
+                break;
+            }
+        }
+    }
+
+    bool OnMouseEvent(MouseHookData data)
+    {
+        if (Disabled) return false;
+        bool blocked = false;
+
+        MouseTrigger[] mouseSnapshot;
+        lock (_triggerLock) mouseSnapshot = [.. _mouseTriggers];
+
+        foreach (var trigger in mouseSnapshot)
+        {
+            if (!trigger.Enabled) continue;
+
+            switch (trigger.Event)
+            {
+                case MouseTriggerEvent.Click when data.IsLeftDown && trigger.Button == MouseButton.Left:
+                case MouseTriggerEvent.Click when data.IsRightDown && trigger.Button == MouseButton.Right:
+                case MouseTriggerEvent.Click when data.IsMiddleDown && trigger.Button == MouseButton.Middle:
+                    if (ModifiersMatch(trigger.Modifiers))
+                    {
+                        if (trigger.Scope is null || trigger.Scope.Matches(WindowHandle.Active))
+                        {
+                            _actionQueue.Enqueue(trigger.Action);
+                            if (!trigger.ShareEvent) blocked = true;
+                        }
+                    }
+                    break;
+
+                case MouseTriggerEvent.Edge when data.IsMove && trigger.Edge.HasValue:
+                    if (IsAtEdge(data.Position, trigger.Edge.Value))
+                    {
+                        _actionQueue.Enqueue(trigger.Action);
+                        if (!trigger.ShareEvent) blocked = true;
+                    }
+                    break;
+
+                case MouseTriggerEvent.Wheel when data.IsWheel:
+                    if (ModifiersMatch(trigger.Modifiers))
+                    {
+                        _actionQueue.Enqueue(trigger.Action);
+                        if (!trigger.ShareEvent) blocked = true;
+                    }
+                    break;
+            }
+        }
+
+        return blocked;
+    }
+
+    void OnWinEvent(nint hWinEventHook, uint eventType, nint hwnd, int idObject, int idChild, uint idEventThread, uint dwmsEventTime)
+    {
+        if (Disabled || hwnd == 0) return;
+
+        var window = new WindowHandle(hwnd);
+
+        WindowTrigger[] windowSnapshot;
+        lock (_triggerLock) windowSnapshot = [.. _windowTriggers];
+
+        foreach (var trigger in windowSnapshot)
+        {
+            if (!trigger.Enabled) continue;
+            if (!trigger.MatchesWindow(window)) continue;
+
+            var shouldFire = (trigger.Event, eventType) switch
+            {
+                (WindowTriggerEvent.Active, NativeConstants.EVENT_SYSTEM_FOREGROUND) => true,
+                (WindowTriggerEvent.ActiveOnce, NativeConstants.EVENT_SYSTEM_FOREGROUND) => true,
+                (WindowTriggerEvent.ActiveNew, NativeConstants.EVENT_SYSTEM_FOREGROUND) => true,
+                (WindowTriggerEvent.Visible, NativeConstants.EVENT_OBJECT_SHOW) => true,
+                (WindowTriggerEvent.VisibleOnce, NativeConstants.EVENT_OBJECT_SHOW) => true,
+                (WindowTriggerEvent.VisibleNew, NativeConstants.EVENT_OBJECT_SHOW) => true,
+                (WindowTriggerEvent.NameChanged, NativeConstants.EVENT_OBJECT_NAMECHANGE) => true,
+                (WindowTriggerEvent.Destroyed, NativeConstants.EVENT_OBJECT_DESTROY) => true,
+                _ => false
+            };
+
+            if (!shouldFire) continue;
+
+            var capturedWindow = window;
+            _actionQueue.Enqueue(() => trigger.Action(capturedWindow));
+
+            if (trigger.Event is WindowTriggerEvent.ActiveOnce or WindowTriggerEvent.VisibleOnce)
+                trigger.Enabled = false;
+        }
+    }
+
+    void ExecuteAction(Action action)
+    {
+        if (_options.UseThreadPool)
+            ThreadPool.QueueUserWorkItem(_ => action());
+        else
+            action();
+    }
+
+    /// <summary>
+    /// Checks if the currently pressed modifiers match the required modifiers.
+    /// Uses strict matching: required modifiers must be pressed, unrequired modifiers must not be pressed.
+    /// </summary>
+    static bool ModifiersMatch(ModifierKeys required)
+    {
+        if (required == ModifierKeys.None)
+        {
+            // None means no modifiers should be pressed
+            return !Keyboard.IsPressed(KeyCode.Control)
+                && !Keyboard.IsPressed(KeyCode.Shift)
+                && !Keyboard.IsPressed(KeyCode.Alt)
+                && !Keyboard.IsPressed(KeyCode.LWin) && !Keyboard.IsPressed(KeyCode.RWin);
+        }
+
+        var ctrlRequired = (required & ModifierKeys.Ctrl) != 0;
+        var shiftRequired = (required & ModifierKeys.Shift) != 0;
+        var altRequired = (required & ModifierKeys.Alt) != 0;
+        var winRequired = (required & ModifierKeys.Win) != 0;
+
+        return ctrlRequired == Keyboard.IsPressed(KeyCode.Control)
+            && shiftRequired == Keyboard.IsPressed(KeyCode.Shift)
+            && altRequired == Keyboard.IsPressed(KeyCode.Alt)
+            && winRequired == (Keyboard.IsPressed(KeyCode.LWin) || Keyboard.IsPressed(KeyCode.RWin));
+    }
+
+    static bool IsAtEdge(Types.AutoPoint pos, ScreenEdge edge)
+    {
+        var screenW = NativeMethods.GetSystemMetrics(NativeConstants.SM_CXSCREEN);
+        var screenH = NativeMethods.GetSystemMetrics(NativeConstants.SM_CYSCREEN);
+
+        return edge switch
+        {
+            ScreenEdge.Left => pos.X <= 0,
+            ScreenEdge.Right => pos.X >= screenW - 1,
+            ScreenEdge.Top => pos.Y <= 0,
+            ScreenEdge.Bottom => pos.Y >= screenH - 1,
+            _ => false
+        };
+    }
+
+    static bool IsPostfixKey(KeyCode key) => key is
+        KeyCode.Space or KeyCode.Tab or KeyCode.Enter;
+
+    static bool IsResetKey(KeyCode key) => key is
+        KeyCode.Escape or KeyCode.Left or KeyCode.Right or KeyCode.Up or KeyCode.Down or
+        KeyCode.Home or KeyCode.End or KeyCode.PageUp or KeyCode.PageDown;
+
+    public void Dispose()
+    {
+        if (!_disposed)
+        {
+            Stop();
+            _disposed = true;
+            GC.SuppressFinalize(this);
+        }
+    }
+}

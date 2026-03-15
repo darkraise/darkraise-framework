@@ -5,9 +5,10 @@ using Darkraise.Text.Epub.Format;
 
 namespace Darkraise.Text.Epub;
 
-public class EpubArchive
+public class EpubArchive : IDisposable
 {
     private readonly ZipArchive archive;
+    private bool _disposed;
 
     public EpubArchive(string filePath)
     {
@@ -33,7 +34,7 @@ public class EpubArchive
 
     private static ZipArchive Open(Stream stream, bool leaveOpen)
     {
-        return new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen, Constants.DefaultEncoding);
+        return new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen, Format.Constants.DefaultEncoding);
     }
 
     /// <summary>
@@ -46,5 +47,15 @@ public class EpubArchive
         return string.IsNullOrWhiteSpace(path)
             ? throw new ArgumentNullException(nameof(path))
             : archive.TryGetEntryImproved(path);
+    }
+
+    /// <inheritdoc/>
+    public void Dispose()
+    {
+        if (!_disposed)
+        {
+            _disposed = true;
+            archive.Dispose();
+        }
     }
 }

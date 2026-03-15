@@ -30,7 +30,8 @@ public readonly struct InterruptionToken(CancellationTokenSource cancellationTok
     public readonly void WaitForCancelOrPause()
     {
         ThrowIfCancellationRequested();
-        WaitForResumeAsync().Wait();
+        var token = pauseToken;
+        Task.Run(() => token.WaitForResumeAsync()).GetAwaiter().GetResult();
     }
 
     public void Wait(int milliseconds)
@@ -41,14 +42,15 @@ public readonly struct InterruptionToken(CancellationTokenSource cancellationTok
              cancellationToken.WaitHandle.WaitOne(milliseconds);
             return;
         }
-        int eslapsed = 0;
+        int elapsed = 0;
         var waitStep = GetSleepPeriod(milliseconds);
+        var token = pauseToken;
         do
         {
-            WaitForResumeAsync().Wait();
+            Task.Run(() => token.WaitForResumeAsync()).GetAwaiter().GetResult();
              cancellationToken.WaitHandle.WaitOne(waitStep);
-            eslapsed += waitStep;
-        } while (eslapsed < milliseconds && !IsCancellationRequested);
+            elapsed += waitStep;
+        } while (elapsed < milliseconds && !IsCancellationRequested);
     }
 
     public static int GetSleepPeriod(int milliseconds)

@@ -7,7 +7,7 @@ namespace Darkraise.Text.Structured.Builders;
 
 internal class StructuredTextReaderBuilder : IBlockBuilder, IContentBuilder, IStructuredTextReaderBuilder
 {
-    private readonly Configuration _config;
+    private readonly StructuredTextOptions _config;
 
     public IStructuredTextReader Build()
     {
@@ -16,7 +16,7 @@ internal class StructuredTextReaderBuilder : IBlockBuilder, IContentBuilder, ISt
 
     public StructuredTextReaderBuilder()
     {
-        _config = new Configuration();
+        _config = new StructuredTextOptions();
     }
 
     public IStructuredTextReaderBuilder Encode(Encoding encoding)

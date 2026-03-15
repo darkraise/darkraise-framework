@@ -1,0 +1,61 @@
+using System.Text.Json;
+using Darkraise.Net.Models;
+
+namespace Darkraise.Net.ProxyProviders;
+
+/// <summary>
+/// Proxy provider that fetches proxies from pubproxy.com API.
+/// Returns proxies in JSON format.
+/// </summary>
+public sealed class PubProxyProvider : HttpProxyProviderBase
+{
+    private const string ApiUrl = "https://pubproxy.com/api/proxy";
+
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true
+    };
+
+    /// <inheritdoc />
+    public override string Name => "PubProxy";
+
+    /// <inheritdoc />
+    public override async Task<GetProxiesResult> GetProxiesAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var content = await FetchStringAsync(ApiUrl, cancellationToken);
+            if (string.IsNullOrEmpty(content))
+                return GetProxiesResult.Failed("Empty response from API");
+
+            var response = JsonSerializer.Deserialize<PubProxyResponse>(content, JsonOptions);
+            if (response?.Data is null || response.Data.Count == 0)
+                return GetProxiesResult.Failed("No data in response");
+
+            var proxies = response.Data
+                .Where(p => !string.IsNullOrEmpty(p.Ip) && int.TryParse(p.Port, out _)
+                    && !ProxyModel.IsPrivateOrReservedAddress(p.Ip!))
+                .Select(p => new ProxyModel { Host = p.Ip!, Port = int.Parse(p.Port!) })
+                .ToList();
+
+            return proxies.Count > 0
+                ? GetProxiesResult.Success(proxies)
+                : GetProxiesResult.Failed("No valid proxies found in response");
+        }
+        catch (Exception ex)
+        {
+            return GetProxiesResult.Failed(ex.Message);
+        }
+    }
+
+    private sealed class PubProxyResponse
+    {
+        public List<PubProxyItem>? Data { get; set; }
+    }
+
+    private sealed class PubProxyItem
+    {
+        public string? Ip { get; set; }
+        public string? Port { get; set; }
+    }
+}

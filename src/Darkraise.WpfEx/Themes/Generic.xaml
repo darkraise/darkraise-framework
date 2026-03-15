@@ -1,0 +1,16 @@
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="clr-namespace:Darkraise.WpfEx.Controls"
+    xmlns:local="clr-namespace:Darkraise.WpfEx">
+    <ResourceDictionary.MergedDictionaries>
+        <!-- Legacy Pagination style (kept for backward compatibility) -->
+        <ResourceDictionary Source="pack://application:,,,/Darkraise.WpfEx;component/Themes/Pagination.xaml" />
+    </ResourceDictionary.MergedDictionaries>
+    <Style BasedOn="{StaticResource {x:Type controls:DarkraiseIcon}}" TargetType="{x:Type controls:DarkraiseIcon}" />
+    <Style BasedOn="{StaticResource DefaultPaginationStyle}" TargetType="{x:Type controls:Pagination}" />
+    <Style BasedOn="{StaticResource {x:Type TextBox}}" TargetType="{x:Type controls:NumericTextBox}" />
+    <Style BasedOn="{StaticResource {x:Type TextBox}}" TargetType="{x:Type controls:HotKeyTextBox}" />
+    <Style BasedOn="{StaticResource {x:Type controls:Animate}}" TargetType="{x:Type controls:Animate}" />
+    <Style BasedOn="{StaticResource {x:Type local:OverlayDialogHost}}" TargetType="{x:Type local:OverlayDialogHost}" />
+</ResourceDictionary>

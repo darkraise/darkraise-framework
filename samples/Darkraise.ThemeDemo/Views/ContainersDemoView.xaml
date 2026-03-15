@@ -1,0 +1,83 @@
+<UserControl
+    x:Class="Darkraise.ThemeDemo.Views.ContainersDemoView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <ScrollViewer Padding="24,16">
+        <StackPanel>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="16" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <!-- GroupBox -->
+                <StackPanel Grid.Column="0">
+                    <TextBlock
+                        Margin="0,0,0,8"
+                        Style="{DynamicResource Darkraise.Style.TextBlock.Subtitle}"
+                        Text="GroupBox" />
+                    <GroupBox Header="User Settings" Margin="0,0,0,16">
+                        <StackPanel>
+                            <CheckBox Margin="0,0,0,6" Content="Enable notifications" IsChecked="True" />
+                            <CheckBox Margin="0,0,0,6" Content="Auto-save on exit" />
+                            <CheckBox Content="Show status bar" IsChecked="True" />
+                        </StackPanel>
+                    </GroupBox>
+                </StackPanel>
+
+                <!-- Expander -->
+                <StackPanel Grid.Column="2">
+                    <TextBlock
+                        Margin="0,0,0,8"
+                        Style="{DynamicResource Darkraise.Style.TextBlock.Subtitle}"
+                        Text="Expander" />
+                    <Expander Header="Advanced Options" IsExpanded="True" Margin="0,0,0,8">
+                        <StackPanel Margin="0,8,0,0">
+                            <TextBox Margin="0,0,0,8" Text="Custom path" />
+                            <CheckBox Content="Use experimental features" />
+                        </StackPanel>
+                    </Expander>
+                    <Expander Header="Debug Settings">
+                        <StackPanel Margin="0,8,0,0">
+                            <CheckBox Content="Verbose logging" Margin="0,0,0,6" />
+                            <CheckBox Content="Break on exceptions" />
+                        </StackPanel>
+                    </Expander>
+                </StackPanel>
+            </Grid>
+
+            <!-- Nested TabControl -->
+            <TextBlock
+                Margin="0,20,0,8"
+                Style="{DynamicResource Darkraise.Style.TextBlock.Subtitle}"
+                Text="Nested TabControl" />
+            <TabControl Height="150">
+                <TabItem Header="General">
+                    <StackPanel Margin="12">
+                        <TextBlock
+                            Style="{DynamicResource Darkraise.Style.TextBlock.Body}"
+                            Text="General settings would appear here." />
+                    </StackPanel>
+                </TabItem>
+                <TabItem Header="Appearance">
+                    <StackPanel Margin="12">
+                        <TextBlock
+                            Style="{DynamicResource Darkraise.Style.TextBlock.Body}"
+                            Text="Appearance settings would appear here." />
+                    </StackPanel>
+                </TabItem>
+                <TabItem Header="Privacy">
+                    <StackPanel Margin="12">
+                        <TextBlock
+                            Style="{DynamicResource Darkraise.Style.TextBlock.Body}"
+                            Text="Privacy settings would appear here." />
+                    </StackPanel>
+                </TabItem>
+                <TabItem Header="Disabled" IsEnabled="False" />
+            </TabControl>
+        </StackPanel>
+    </ScrollViewer>
+
+</UserControl>

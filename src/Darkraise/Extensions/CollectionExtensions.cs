@@ -10,7 +10,7 @@ public static class CollectionExtensions
         return collection == null || collection.Count == 0;
     }
 
-    public static bool IsEmpty<T>(this IEnumerable<T> collection)
+    public static bool IsEmpty<T>(this IEnumerable<T>? collection)
     {
         return collection == null || !collection.Any();
     }

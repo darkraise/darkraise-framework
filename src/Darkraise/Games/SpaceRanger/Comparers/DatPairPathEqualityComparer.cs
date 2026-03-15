@@ -1,0 +1,22 @@
+using System.Diagnostics.CodeAnalysis;
+using Darkraise.Games.SpaceRanger.Models;
+
+namespace Darkraise.Games.SpaceRanger.Comparers;
+
+/// <summary>
+/// Compares DatItem pairs by their path and name.
+/// </summary>
+public class DatPairPathEqualityComparer : IEqualityComparer<DatItem>
+{
+    public static DatPairPathEqualityComparer Instance { get; } = new();
+
+    public bool Equals(DatItem? x, DatItem? y)
+    {
+        if (x?.Path is null || y?.Path is null)
+            return false;
+        return $"{x.Path} - {x.Name}" == $"{y.Path} - {y.Name}";
+    }
+
+    public int GetHashCode([DisallowNull] DatItem obj) =>
+        $"{obj.Path} - {obj.Name}".GetHashCode();
+}

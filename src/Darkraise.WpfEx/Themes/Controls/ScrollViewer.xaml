@@ -1,0 +1,286 @@
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!--
+        ScrollViewer.xaml
+        =================
+        Modern thin-bar scrollbar family.  No arrow buttons.  No DropShadowEffect.
+        Trigger strategy: property Triggers only.
+
+        Visual hierarchy
+        ────────────────
+        ScrollBar (Vertical / Horizontal)
+          └─ Track
+               ├─ DecreaseRepeatButton  (transparent, no visuals, just eats hits)
+               ├─ Thumb
+               │    └─ Border "ThumbBd"  — pill, CornerRadius=3
+               └─ IncreaseRepeatButton  (same as Decrease)
+
+        ScrollViewer (implicit)
+          └─ Grid 2×2
+               ├─ [0,0] ScrollContentPresenter   (PART_ScrollContentPresenter)
+               ├─ [0,1] ScrollBar vertical        (PART_VerticalScrollBar)
+               ├─ [1,0] ScrollBar horizontal      (PART_HorizontalScrollBar)
+               └─ [1,1] Rectangle  corner fill
+
+        Width/Height dimensions come from StaticResource so they are stable at
+        load time.  All brushes are DynamicResource for theme switching.
+    -->
+
+    <!-- ================================================================
+         1. Thumb — shared between vertical and horizontal tracks
+         ================================================================ -->
+
+    <!--
+        Internal RepeatButton style used for the invisible hit-area
+        segments above/below (or left/right of) the thumb.
+        No visuals at all — purely a transparent event consumer.
+    -->
+    <Style x:Key="Darkraise.Style.ScrollBar.RepeatButton.Track" TargetType="{x:Type RepeatButton}">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="IsTabStop" Value="False" />
+        <Setter Property="OverridesDefaultStyle" Value="True" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type RepeatButton}">
+                    <Border Background="Transparent" />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!--
+        Thumb ControlTemplate.
+        The pill Border "ThumbBd" starts at Hint colour, transitions to
+        Secondary on hover, and to full Foreground while being dragged.
+        MinHeight/MinWidth prevent the thumb from becoming unclickably tiny.
+    -->
+    <ControlTemplate x:Key="Darkraise.Template.ScrollBar.Thumb.Vertical" TargetType="{x:Type Thumb}">
+        <Border
+            x:Name="ThumbBd"
+            Background="{DynamicResource Darkraise.Brush.Foreground.Hint}"
+            CornerRadius="{DynamicResource Darkraise.ScrollBar.CornerRadius}"
+            MinHeight="20"
+            SnapsToDevicePixels="True" />
+        <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="ThumbBd" Property="Background"
+                        Value="{DynamicResource Darkraise.Brush.Foreground.Secondary}" />
+            </Trigger>
+            <Trigger Property="IsDragging" Value="True">
+                <Setter TargetName="ThumbBd" Property="Background"
+                        Value="{DynamicResource Darkraise.Brush.Foreground}" />
+            </Trigger>
+        </ControlTemplate.Triggers>
+    </ControlTemplate>
+
+    <ControlTemplate x:Key="Darkraise.Template.ScrollBar.Thumb.Horizontal" TargetType="{x:Type Thumb}">
+        <Border
+            x:Name="ThumbBd"
+            Background="{DynamicResource Darkraise.Brush.Foreground.Hint}"
+            CornerRadius="{DynamicResource Darkraise.ScrollBar.CornerRadius}"
+            MinWidth="20"
+            SnapsToDevicePixels="True" />
+        <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="ThumbBd" Property="Background"
+                        Value="{DynamicResource Darkraise.Brush.Foreground.Secondary}" />
+            </Trigger>
+            <Trigger Property="IsDragging" Value="True">
+                <Setter TargetName="ThumbBd" Property="Background"
+                        Value="{DynamicResource Darkraise.Brush.Foreground}" />
+            </Trigger>
+        </ControlTemplate.Triggers>
+    </ControlTemplate>
+
+    <!--
+        Implicit ScrollBar style.
+        WPF resolves a single implicit style for ScrollBar regardless of
+        Orientation, so we handle both axes with Triggers.  Each Trigger
+        sets the matching named ControlTemplate extracted from the two
+        named styles above so we avoid duplicating the full template bodies.
+
+        The Templates are referenced via Binding on the named Style
+        ControlTemplate property.  Because ControlTemplate is not a
+        DependencyProperty of Style we reference the templates directly
+        by their x:Key values.
+    -->
+    <ControlTemplate x:Key="Darkraise.Template.ScrollBar.Vertical" TargetType="{x:Type ScrollBar}">
+        <Border
+            Background="Transparent"
+            Padding="2,4"
+            SnapsToDevicePixels="True">
+            <Track
+                x:Name="PART_Track"
+                IsDirectionReversed="True"
+                Minimum="{TemplateBinding Minimum}"
+                Maximum="{TemplateBinding Maximum}"
+                Value="{TemplateBinding Value}"
+                ViewportSize="{TemplateBinding ViewportSize}">
+                <Track.DecreaseRepeatButton>
+                    <RepeatButton
+                        Command="ScrollBar.PageUpCommand"
+                        Style="{DynamicResource Darkraise.Style.ScrollBar.RepeatButton.Track}" />
+                </Track.DecreaseRepeatButton>
+                <Track.Thumb>
+                    <Thumb Template="{DynamicResource Darkraise.Template.ScrollBar.Thumb.Vertical}" />
+                </Track.Thumb>
+                <Track.IncreaseRepeatButton>
+                    <RepeatButton
+                        Command="ScrollBar.PageDownCommand"
+                        Style="{DynamicResource Darkraise.Style.ScrollBar.RepeatButton.Track}" />
+                </Track.IncreaseRepeatButton>
+            </Track>
+        </Border>
+    </ControlTemplate>
+
+    <ControlTemplate x:Key="Darkraise.Template.ScrollBar.Horizontal" TargetType="{x:Type ScrollBar}">
+        <Border
+            Background="Transparent"
+            Padding="4,2"
+            SnapsToDevicePixels="True">
+            <Track
+                x:Name="PART_Track"
+                IsDirectionReversed="False"
+                Minimum="{TemplateBinding Minimum}"
+                Maximum="{TemplateBinding Maximum}"
+                Value="{TemplateBinding Value}"
+                ViewportSize="{TemplateBinding ViewportSize}">
+                <Track.DecreaseRepeatButton>
+                    <RepeatButton
+                        Command="ScrollBar.PageLeftCommand"
+                        Style="{DynamicResource Darkraise.Style.ScrollBar.RepeatButton.Track}" />
+                </Track.DecreaseRepeatButton>
+                <Track.Thumb>
+                    <Thumb Template="{DynamicResource Darkraise.Template.ScrollBar.Thumb.Horizontal}" />
+                </Track.Thumb>
+                <Track.IncreaseRepeatButton>
+                    <RepeatButton
+                        Command="ScrollBar.PageRightCommand"
+                        Style="{DynamicResource Darkraise.Style.ScrollBar.RepeatButton.Track}" />
+                </Track.IncreaseRepeatButton>
+            </Track>
+        </Border>
+    </ControlTemplate>
+
+    <Style TargetType="{x:Type ScrollBar}">
+        <Setter Property="OverridesDefaultStyle" Value="True" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+        <!--
+            Default to vertical; the Horizontal trigger below overrides
+            the dimension setters and template when Orientation=Horizontal.
+        -->
+        <Setter Property="Width" Value="{DynamicResource Darkraise.ScrollBar.Width}" />
+        <Setter Property="MinWidth" Value="{DynamicResource Darkraise.ScrollBar.Width}" />
+        <Setter Property="Template" Value="{DynamicResource Darkraise.Template.ScrollBar.Vertical}" />
+        <Style.Triggers>
+            <Trigger Property="Orientation" Value="Horizontal">
+                <Setter Property="Width" Value="NaN" />
+                <Setter Property="MinWidth" Value="0" />
+                <Setter Property="Height" Value="{DynamicResource Darkraise.ScrollBar.Width}" />
+                <Setter Property="MinHeight" Value="{DynamicResource Darkraise.ScrollBar.Width}" />
+                <Setter Property="Template" Value="{DynamicResource Darkraise.Template.ScrollBar.Horizontal}" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- ================================================================
+         4. ScrollViewer (implicit — no x:Key)
+         ================================================================
+         Grid layout:
+           Col 0 (*) — content  |  Col 1 (Auto) — vertical bar
+           Row 0 (*) — content  |  Row 1 (Auto) — horizontal bar
+           [1,1] corner Rectangle — surface colour, hides the seam.
+
+         The ScrollBars bind their Visibility to the ComputedXxx properties
+         so they auto-hide when content fits.  No manual animation needed.
+    ================================================================ -->
+    <Style TargetType="{x:Type ScrollViewer}">
+        <Setter Property="OverridesDefaultStyle" Value="True" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type ScrollViewer}">
+                    <Grid Background="{TemplateBinding Background}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <!--
+                            PART_ScrollContentPresenter is the mandatory WPF contract
+                            name; the framework wires CanContentScroll and the logical
+                            content to this element automatically.
+                        -->
+                        <ScrollContentPresenter
+                            x:Name="PART_ScrollContentPresenter"
+                            Grid.Row="0"
+                            Grid.Column="0"
+                            CanContentScroll="{TemplateBinding CanContentScroll}"
+                            Content="{TemplateBinding Content}"
+                            ContentTemplate="{TemplateBinding ContentTemplate}"
+                            Margin="{TemplateBinding Padding}" />
+
+                        <!--
+                            Vertical ScrollBar.
+                            Visibility is driven by the computed property so the bar
+                            collapses to zero width when content fits vertically —
+                            no manual trigger needed.
+                        -->
+                        <ScrollBar
+                            x:Name="PART_VerticalScrollBar"
+                            Grid.Row="0"
+                            Grid.Column="1"
+                            AutomationProperties.AutomationId="VerticalScrollBar"
+                            Maximum="{TemplateBinding ScrollableHeight}"
+                            Minimum="0"
+                            Orientation="Vertical"
+                            Value="{TemplateBinding VerticalOffset}"
+                            ViewportSize="{TemplateBinding ViewportHeight}"
+                            Visibility="{TemplateBinding ComputedVerticalScrollBarVisibility}" />
+
+                        <!--
+                            Horizontal ScrollBar.
+                            Same auto-collapse pattern.
+                        -->
+                        <ScrollBar
+                            x:Name="PART_HorizontalScrollBar"
+                            Grid.Row="1"
+                            Grid.Column="0"
+                            AutomationProperties.AutomationId="HorizontalScrollBar"
+                            Maximum="{TemplateBinding ScrollableWidth}"
+                            Minimum="0"
+                            Orientation="Horizontal"
+                            Value="{TemplateBinding HorizontalOffset}"
+                            ViewportSize="{TemplateBinding ViewportWidth}"
+                            Visibility="{TemplateBinding ComputedHorizontalScrollBarVisibility}" />
+
+                        <!--
+                            Corner fill — visible only when both bars are shown.
+                            Uses the surface background so it does not create a
+                            jarring "hole" at the scroll-bar intersection.
+                        -->
+                        <Rectangle
+                            Grid.Row="1"
+                            Grid.Column="1"
+                            Fill="{DynamicResource Darkraise.Brush.Surface}" />
+
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+</ResourceDictionary>

@@ -1,0 +1,69 @@
+namespace Darkraise.Jobs;
+
+/// <summary>
+/// Configuration options for the background job system.
+/// </summary>
+public sealed class JobsOptions
+{
+    private int _workerCount = 4;
+
+    /// <summary>
+    /// Gets or sets the number of concurrent workers. Must be at least 1. Default is 4.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when value is less than 1.</exception>
+    public int WorkerCount
+    {
+        get => _workerCount;
+        set
+        {
+            if (value < 1)
+                throw new ArgumentOutOfRangeException(nameof(WorkerCount), value, "WorkerCount must be at least 1.");
+            _workerCount = value;
+        }
+    }
+
+    /// <summary>
+    /// Gets or sets the interval at which workers poll for new jobs. Default is 5 seconds.
+    /// </summary>
+    public TimeSpan PollingInterval { get; set; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// Gets or sets the interval at which the scheduler checks for due scheduled and recurring jobs. Default is 15 seconds.
+    /// </summary>
+    public TimeSpan SchedulePollingInterval { get; set; } = TimeSpan.FromSeconds(15);
+
+    /// <summary>
+    /// Gets or sets the default maximum number of retries. Default is 3.
+    /// </summary>
+    public int MaxRetries { get; set; } = 3;
+
+    /// <summary>
+    /// Gets or sets the base delay for exponential retry backoff. Default is 30 seconds.
+    /// </summary>
+    public TimeSpan RetryBaseDelay { get; set; } = TimeSpan.FromSeconds(30);
+
+    /// <summary>
+    /// Gets or sets the default job execution timeout. Default is 30 minutes.
+    /// </summary>
+    public TimeSpan JobTimeout { get; set; } = TimeSpan.FromMinutes(30);
+
+    /// <summary>
+    /// Gets or sets how long completed jobs are retained. Default is 1 day.
+    /// </summary>
+    public TimeSpan CompletedJobRetention { get; set; } = TimeSpan.FromDays(1);
+
+    /// <summary>
+    /// Gets or sets how long failed jobs are retained. Default is 7 days.
+    /// </summary>
+    public TimeSpan FailedJobRetention { get; set; } = TimeSpan.FromDays(7);
+
+    /// <summary>
+    /// Gets or sets the server name for identification. Default is machine name.
+    /// </summary>
+    public string ServerName { get; set; } = Environment.MachineName;
+
+    /// <summary>
+    /// Gets or sets the interval for maintenance tasks (purging old jobs). Default is 1 hour.
+    /// </summary>
+    public TimeSpan MaintenanceInterval { get; set; } = TimeSpan.FromHours(1);
+}

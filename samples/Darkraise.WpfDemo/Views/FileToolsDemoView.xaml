@@ -1,0 +1,228 @@
+<UserControl
+    x:Class="Darkraise.WpfDemo.Views.FileToolsDemoView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
+    mc:Ignorable="d">
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel>
+            <!-- Header -->
+            <TextBlock
+                Text="File Tools Demo"
+                Style="{StaticResource MaterialDesignHeadline4TextBlock}"
+                Margin="0,0,0,8" />
+            <TextBlock
+                Text="Path utilities, file operations, file system watching, and timer controls"
+                Style="{StaticResource MaterialDesignBody1TextBlock}"
+                Opacity="0.7"
+                Margin="0,0,0,24" />
+
+            <!-- Row 1: PathName + File Operations -->
+            <Grid Margin="0,0,0,16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Card 1: Path Utilities -->
+                <materialDesign:Card Grid.Column="0" Margin="0,0,8,0" Padding="16">
+                    <StackPanel>
+                        <TextBlock
+                            Text="Path Utilities (PathName)"
+                            Style="{StaticResource MaterialDesignHeadline6TextBlock}"
+                            Margin="0,0,0,16" />
+
+                        <TextBox
+                            materialDesign:HintAssist.Hint="Input path"
+                            Text="{Binding PathInput, UpdateSourceTrigger=PropertyChanged}"
+                            Style="{StaticResource MaterialDesignOutlinedTextBox}"
+                            Margin="0,0,0,8" />
+
+                        <WrapPanel Margin="0,0,0,8">
+                            <Button Content="Expand" Command="{Binding PathExpandCommand}" Style="{StaticResource MaterialDesignOutlinedButton}" Margin="0,0,4,4" Padding="8,4" />
+                            <Button Content="Normalize" Command="{Binding PathNormalizeCommand}" Style="{StaticResource MaterialDesignOutlinedButton}" Margin="0,0,4,4" Padding="8,4" />
+                            <Button Content="IsFullPath" Command="{Binding PathIsFullCommand}" Style="{StaticResource MaterialDesignOutlinedButton}" Margin="0,0,4,4" Padding="8,4" />
+                            <Button Content="Directory" Command="{Binding PathGetDirCommand}" Style="{StaticResource MaterialDesignOutlinedButton}" Margin="0,0,4,4" Padding="8,4" />
+                            <Button Content="FileName" Command="{Binding PathGetFileNameCommand}" Style="{StaticResource MaterialDesignOutlinedButton}" Margin="0,0,4,4" Padding="8,4" />
+                            <Button Content="Name (no ext)" Command="{Binding PathGetNameNoExtCommand}" Style="{StaticResource MaterialDesignOutlinedButton}" Margin="0,0,4,4" Padding="8,4" />
+                            <Button Content="Extension" Command="{Binding PathGetExtCommand}" Style="{StaticResource MaterialDesignOutlinedButton}" Margin="0,0,4,4" Padding="8,4" />
+                            <Button Content="TempPath" Command="{Binding PathGetTempCommand}" Style="{StaticResource MaterialDesignOutlinedButton}" Margin="0,0,4,4" Padding="8,4" />
+                            <Button Content="Special Folders" Command="{Binding PathSpecialFoldersCommand}" Style="{StaticResource MaterialDesignRaisedButton}" Margin="0,0,4,4" Padding="8,4" />
+                        </WrapPanel>
+
+                        <TextBox
+                            materialDesign:HintAssist.Hint="Path Result"
+                            Text="{Binding PathOutput, Mode=OneWay}"
+                            IsReadOnly="True"
+                            FontFamily="Consolas"
+                            FontSize="12"
+                            AcceptsReturn="True"
+                            TextWrapping="Wrap"
+                            MinHeight="100"
+                            MaxHeight="250"
+                            VerticalScrollBarVisibility="Auto"
+                            Style="{StaticResource MaterialDesignOutlinedTextBox}" />
+                    </StackPanel>
+                </materialDesign:Card>
+
+                <!-- Card 2: File Operations -->
+                <materialDesign:Card Grid.Column="1" Margin="8,0,0,0" Padding="16">
+                    <StackPanel>
+                        <TextBlock
+                            Text="File Operations (FileSystemHelper)"
+                            Style="{StaticResource MaterialDesignHeadline6TextBlock}"
+                            Margin="0,0,0,16" />
+
+                        <TextBox
+                            materialDesign:HintAssist.Hint="File path"
+                            Text="{Binding FileOpsPath, UpdateSourceTrigger=PropertyChanged}"
+                            Style="{StaticResource MaterialDesignOutlinedTextBox}"
+                            Margin="0,0,0,8" />
+
+                        <WrapPanel Margin="0,0,0,8">
+                            <Button Content="Create Temp File" Command="{Binding CreateTempFileCommand}" Style="{StaticResource MaterialDesignRaisedButton}" Margin="0,0,4,4" Padding="8,4" />
+                            <Button Content="Load Text" Command="{Binding LoadFileTextCommand}" Style="{StaticResource MaterialDesignOutlinedButton}" Margin="0,0,4,4" Padding="8,4" />
+                            <Button Content="File Info" Command="{Binding FileInfoCommand}" Style="{StaticResource MaterialDesignOutlinedButton}" Margin="0,0,4,4" Padding="8,4" />
+                            <Button Content="Format Sizes" Command="{Binding FormatSizeCommand}" Style="{StaticResource MaterialDesignOutlinedButton}" Margin="0,0,4,4" Padding="8,4" />
+                        </WrapPanel>
+
+                        <TextBox
+                            materialDesign:HintAssist.Hint="File Info"
+                            Text="{Binding FileOpsOutput, Mode=OneWay}"
+                            IsReadOnly="True"
+                            FontFamily="Consolas"
+                            FontSize="12"
+                            AcceptsReturn="True"
+                            TextWrapping="Wrap"
+                            MinHeight="100"
+                            MaxHeight="250"
+                            VerticalScrollBarVisibility="Auto"
+                            Style="{StaticResource MaterialDesignOutlinedTextBox}" />
+                    </StackPanel>
+                </materialDesign:Card>
+            </Grid>
+
+            <!-- Row 2: FileWatcher + Timer -->
+            <Grid Margin="0,0,0,16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Card 3: File Watcher -->
+                <materialDesign:Card Grid.Column="0" Margin="0,0,8,0" Padding="16">
+                    <StackPanel>
+                        <TextBlock
+                            Text="File Watcher"
+                            Style="{StaticResource MaterialDesignHeadline6TextBlock}"
+                            Margin="0,0,0,16" />
+
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="120" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox
+                                materialDesign:HintAssist.Hint="Watch directory (empty = temp)"
+                                Text="{Binding WatchDirectory, UpdateSourceTrigger=PropertyChanged}"
+                                Style="{StaticResource MaterialDesignOutlinedTextBox}"
+                                Margin="0,0,8,0" />
+                            <TextBox
+                                Grid.Column="1"
+                                materialDesign:HintAssist.Hint="Filter"
+                                Text="{Binding WatchFilter, UpdateSourceTrigger=PropertyChanged}"
+                                Style="{StaticResource MaterialDesignOutlinedTextBox}" />
+                        </Grid>
+
+                        <WrapPanel Margin="0,0,0,8">
+                            <Button Content="Start" Command="{Binding StartWatchingCommand}" Style="{StaticResource MaterialDesignRaisedButton}" Margin="0,0,4,4" Padding="8,4" />
+                            <Button Content="Stop" Command="{Binding StopWatchingCommand}" Style="{StaticResource MaterialDesignOutlinedButton}" Margin="0,0,4,4" Padding="8,4" />
+                            <Button Content="Pause" Command="{Binding PauseWatchingCommand}" Style="{StaticResource MaterialDesignOutlinedButton}" Margin="0,0,4,4" Padding="8,4" />
+                            <Button Content="Resume" Command="{Binding ResumeWatchingCommand}" Style="{StaticResource MaterialDesignOutlinedButton}" Margin="0,0,4,4" Padding="8,4" />
+                            <Button Content="Create Test File" Command="{Binding CreateTestFileCommand}" Style="{StaticResource MaterialDesignRaisedButton}" Margin="0,0,4,4" Padding="8,4" />
+                        </WrapPanel>
+
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Event Log" Style="{StaticResource MaterialDesignSubtitle1TextBlock}" VerticalAlignment="Center" />
+                            <Button
+                                Grid.Column="1"
+                                Content="Clear"
+                                Command="{Binding ClearWatcherLogCommand}"
+                                Style="{StaticResource MaterialDesignOutlinedButton}"
+                                Padding="8,4" />
+                        </Grid>
+
+                        <ListBox
+                            ItemsSource="{Binding WatcherLog}"
+                            MaxHeight="200"
+                            Style="{StaticResource MaterialDesignListBox}">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding}" FontFamily="Consolas" FontSize="12" />
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </StackPanel>
+                </materialDesign:Card>
+
+                <!-- Card 4: Timer -->
+                <materialDesign:Card Grid.Column="1" Margin="8,0,0,0" Padding="16">
+                    <StackPanel>
+                        <TextBlock
+                            Text="Timer"
+                            Style="{StaticResource MaterialDesignHeadline6TextBlock}"
+                            Margin="0,0,0,16" />
+
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="120" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox
+                                materialDesign:HintAssist.Hint="Interval (ms)"
+                                Text="{Binding TimerInterval, UpdateSourceTrigger=PropertyChanged}"
+                                Style="{StaticResource MaterialDesignOutlinedTextBox}"
+                                Margin="0,0,8,0" />
+                            <ComboBox
+                                Grid.Column="1"
+                                materialDesign:HintAssist.Hint="Mode"
+                                ItemsSource="{Binding TimerModes}"
+                                SelectedItem="{Binding TimerMode}"
+                                Style="{StaticResource MaterialDesignOutlinedComboBox}" />
+                        </Grid>
+
+                        <WrapPanel Margin="0,0,0,8">
+                            <Button Content="Start" Command="{Binding StartTimerCommand}" Style="{StaticResource MaterialDesignRaisedButton}" Margin="0,0,4,4" Padding="8,4" />
+                            <Button Content="Stop" Command="{Binding StopTimerCommand}" Style="{StaticResource MaterialDesignOutlinedButton}" Margin="0,0,4,4" Padding="8,4" />
+                            <Button Content="Restart" Command="{Binding RestartTimerCommand}" Style="{StaticResource MaterialDesignOutlinedButton}" Margin="0,0,4,4" Padding="8,4" />
+                            <Button Content="Fire Now" Command="{Binding FireNowCommand}" Style="{StaticResource MaterialDesignOutlinedButton}" Margin="0,0,4,4" Padding="8,4" />
+                        </WrapPanel>
+
+                        <TextBlock
+                            Text="{Binding TimerFireCount, StringFormat='Fire Count: {0}'}"
+                            FontSize="18"
+                            FontWeight="Bold"
+                            Margin="0,0,0,8" />
+
+                        <TextBox
+                            materialDesign:HintAssist.Hint="Timer Status"
+                            Text="{Binding TimerStatus, Mode=OneWay}"
+                            IsReadOnly="True"
+                            FontFamily="Consolas"
+                            FontSize="12"
+                            TextWrapping="Wrap"
+                            MinHeight="40"
+                            Style="{StaticResource MaterialDesignOutlinedTextBox}" />
+                    </StackPanel>
+                </materialDesign:Card>
+            </Grid>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

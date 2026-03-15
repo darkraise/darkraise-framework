@@ -1,0 +1,111 @@
+using System.Net.Http.Json;
+using System.Text;
+using Darkraise.Automation;
+using Darkraise.Automation.Ocr;
+using Darkraise.AutomationApp.Ocr.Uploaders;
+using Darkraise.Automation.Types;
+
+namespace Darkraise.AutomationApp.Ocr;
+
+public class DarkraiseAzureVisionEngine(string endpointUrl, string apiKey, IImageUploader imageUploader, HttpClient? httpClient = null)
+    : IOcrEngine
+{
+    private readonly HttpClient _httpClient = httpClient ?? new HttpClient();
+
+    public OcrWord[] Recognize(byte[] pngImageData, double scale)
+    {
+        var imageUrl = imageUploader.UploadAsync(Convert.ToBase64String(pngImageData)).GetAwaiter().GetResult();
+        var url = endpointUrl
+            + "computervision/imageanalysis:analyze?features=read&model-version=2023-10-01&language=en&api-version=2024-02-01";
+        var json = "{\"url\": \"" + imageUrl + "\"}";
+
+        var request = new HttpRequestMessage(HttpMethod.Post, url);
+        request.Content = new StringContent(json, Encoding.UTF8, "application/json");
+        request.Headers.Add("Ocp-Apim-Subscription-Key", apiKey);
+
+        var response = _httpClient.Send(request);
+        if (!response.IsSuccessStatusCode)
+        {
+            var errorText = response.Content.ReadAsStringAsync().GetAwaiter().GetResult();
+            throw new AutomationException($"Azure Vision API error: {response.StatusCode} - {errorText}");
+        }
+
+        var ocrResponse = response.Content.ReadFromJsonAsync<AzureOcrResponse>().GetAwaiter().GetResult();
+        if (ocrResponse == null)
+            return [];
+
+        return ParseResponse(ocrResponse, scale);
+    }
+
+    private static OcrWord[] ParseResponse(AzureOcrResponse ocrResponse, double scale)
+    {
+        List<OcrWord> list = [];
+        var firstLine = true;
+        foreach (var line in ocrResponse.readResult.blocks.SelectMany(x => x.lines))
+        {
+            for (int i = 0; i < line.words.Length; i++)
+            {
+                string separator = " ";
+                if (firstLine)
+                {
+                    firstLine = false;
+                    if (i == 0)
+                        separator = "";
+                }
+                else
+                {
+                    if (i == 0)
+                        separator = "\r\n";
+                }
+
+                list.Add(
+                    new OcrWord(separator, line.words[i].text, PolygonToRect(line.words[i].boundingPolygon), scale)
+                );
+            }
+        }
+
+        return [.. list];
+    }
+
+    private static AutoRect PolygonToRect(AzurePoint[] boundingPolygons)
+    {
+        if (boundingPolygons.Length != 4)
+            throw new ArgumentException("Bounding polygon must have 4 points.");
+
+        return IOcrEngine.PolyToRect(
+            boundingPolygons[0].x, boundingPolygons[0].y,
+            boundingPolygons[1].x, boundingPolygons[1].y,
+            boundingPolygons[2].x, boundingPolygons[2].y,
+            boundingPolygons[3].x, boundingPolygons[3].y
+        );
+    }
+}
+
+public class AzureOcrResponse
+{
+    public ReadResult readResult { get; set; } = new();
+}
+
+public class ReadResult
+{
+    public AzureOcrBlock[] blocks { get; set; } = [];
+}
+
+public class AzureOcrBlock
+{
+    public AzureOcrText[] lines { get; set; } = [];
+}
+
+public class AzureOcrText
+{
+    public string text { get; set; } = string.Empty;
+    public AzurePoint[] boundingPolygon { get; set; } = [];
+    public AzureOcrText[] words { get; set; } = [];
+    public double confidence { get; set; }
+}
+
+public class AzurePoint
+{
+    public int x { get; set; }
+    public int y { get; set; }
+}

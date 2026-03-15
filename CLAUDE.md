@@ -1,0 +1,395 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Build Commands
+
+```bash
+dotnet build "Darkraise Framework.slnx"          # Build entire solution
+dotnet build src/Darkraise/Darkraise.csproj       # Build specific project
+dotnet test tests/Darkraise.Tests/Darkraise.Tests.csproj  # Run tests
+```
+
+## Key Design Principles
+
+1. **Zero Dependencies in Core** - `Darkraise` uses only .NET BCL. Third-party dependencies go in separate projects.
+2. **Core DI First** - Use `ServiceContainer` (`IServiceRegistry`, `IServiceResolver`). MS DI only for external frameworks (ASP.NET Core).
+3. **Target Framework** - .NET 10 (`net10.0`), WPF projects use `net10.0-windows`
+4. **Modern C#** - Primary constructors, file-scoped namespaces, collection expressions
+5. **Repository Pattern** - `IRepository<TEntity>` extends `IQueryable<TEntity>`
+6. **Business<TContext> Pattern** - Business services inherit from `Business<TContext>` for bounded context access
+
+## Engineering Principles
+
+### Core Tenets
+- **DRY** — Extract shared logic into base classes (`Business<TContext>.Action`, `DarkraiseScreen`, `ListViewModelBase<T>`), extension methods, and `*Registration.cs` helpers. Duplication across modules signals a missing abstraction in the core library.
+- **YAGNI** — No speculative features. Add capabilities when a concrete consumer requires them, not before. Each module starts minimal and grows by demand (e.g., `IRestClient` exposes only `ExecuteAsync`; verb helpers live on the concrete `RestClient`).
+- **KISS** — Prefer the simplest correct solution. Pure triggers over Storyboards/VSM. Result types over exception hierarchies. Static extension methods over abstract registration frameworks.
+- **SOLID**
+  - **S** — Single Responsibility: one class = one reason to change. `*Registration.cs` handles only DI wiring; `*Builder` handles only configuration; `*Options` holds only settings.
+  - **O** — Open/Closed: extend via `ILogSink`, `IProxyProvider`, `IOcrEngine`, `IJobStorage` implementations without modifying existing code. New database providers are separate projects, not conditionals in the core.
+  - **L** — Liskov Substitution: `IRepository<T>` extends `IQueryable<T>` — any repository is usable wherever a queryable is expected. All result types honour their base contracts.
+  - **I** — Interface Segregation: `IServiceRegistry` (write) and `IServiceResolver` (read) are separate interfaces on the same `ServiceContainer`. `IDispatcher` has 3 methods, not a god interface.
+  - **D** — Dependency Inversion: modules depend on abstractions (`IEmailClient`, `IJobStorage`, `IBoundedContext`). Concrete implementations live in separate projects and are wired at composition root.
+
+### Error Handling & Results
+- **Result types over exceptions** — `ActionResult<T>` (class, `Success()`/`Failed()`), `OperationResult<T>` (record, `Ok()`/`Fail()`), `RestResponse<T>`, `GitResult`, `SendResult`. Exceptions only for disposal, invalid config, or truly unrecoverable conditions.
+- **Init-only result properties** — Result types use `{ get; init; }` and collection expressions for defaults: `IReadOnlyList<string> Output { get; init; } = [];`
+
+### API Design
+- **Fluent builders return `this`** — `RestRequestBuilder`, `JobsBuilder`, `SimpleLoggerFactoryBuilder` all chain via `return this;`
+- **Options pattern** — Plain classes (`JobsOptions`, `RestClientOptions`, `SmtpOptions`) configured via `Action<TOptions>` delegates
+- **Method prefix conventions** — `Add*` = DI registration, `Configure*` = options mutation, `With*` = request/builder chaining, `Use*` = provider/storage selection, `TryAdd*` = idempotent registration
+
+### Interface & Type Design
+- **Interface segregation** — Write vs read: `IServiceRegistry` / `IServiceResolver`. Minimal surface: `IDispatcher` has 3 methods
+- **Generic constraints** — `where T : class` on DI methods, `where TEntity : class` on repository
+- **Records for data transfer** — `OperationResult`, `GitProgressReporter`, `Reporter`. Classes for mutable results (`ActionResult`, `SendResult`)
+- **Nullable reference types** — `<Nullable>enable</Nullable>` in all projects. Guard with `ArgumentNullException.ThrowIfNull()`
+
+### Async Conventions
+- **CancellationToken last** — All async methods accept `CancellationToken cancellationToken = default` as final parameter
+- **Task for public APIs** — `ValueTask` reserved for hot-path interfaces (`ILogSink.EmitAsync`, `IAuthenticator.AuthenticateAsync`) and `DisposeAsync`
+- **No async void** — All async methods return `Task` or `Task<T>`
+- **Async suffix** — All async methods end with `Async`
+
+### Module Registration
+- **Each feature has a `*Registration.cs`** — Static class with extension methods on `IServiceRegistry` (e.g., `LoggingRegistration.AddLogging()`, `CqrsRegistration.AddCqrs()`)
+- **Assembly scanning** — `AddCqrs(Assembly)`, `AddBusinessActions<T>(Assembly)` discover handlers/jobs by interface
+- **Lifetime defaults** — Scoped for handlers/jobs, Singleton for factories/clients/storage, Transient for loggers/stateless utils
+
+### WPF Conventions
+- **DynamicResource for theme-switchable values** (brushes, styles), **StaticResource inside theme dictionaries** (color-to-brush binding within a single theme file)
+- **Resource key naming** — `Darkraise.Category.Subcategory.Variant` (e.g., `Darkraise.Brush.Primary.Hover`, `Darkraise.Spacing.Md`, `Darkraise.Style.Button.Icon`)
+- **Convention-based MVVM** — `FooViewModel` resolves to `FooView` (namespace `.ViewModels` → `.Views`)
+- **ViewModel lifecycle** — `OnInitializedAsync` (once) → `OnActivatedAsync` (each activation) → `OnDeactivatedAsync` (each deactivation)
+- **Pure triggers for control states** — No Storyboards, no VisualStateManager in control templates
+
+### Project Configuration
+- **`ImplicitUsings enable`, `Nullable enable`, `LangVersion latest`** in all `.csproj` files
+- **File-scoped namespaces** throughout (no block-scoped namespaces)
+- **`AllowUnsafeBlocks`** only in `Darkraise.csproj` (native interop), nowhere else
+
+## Project Architecture
+
+Modular .NET 10 framework. Zero third-party dependencies in core library.
+
+### Core Library (`Darkraise`)
+
+- **DependencyInjection/** - `ServiceContainer` (implements `IServiceRegistry`, `IServiceResolver`, `IServiceScopeFactory`). Extensions: `AddSingleton<T>()`, `AddTransient<T>()`, `AddScoped<T>()`. Supports factory registration, `LazyService<T>`, `IInstantiation` post-construction init.
+- **DataProvider/** - Repository pattern: `IBoundedContext`, `IRepository<T>` (extends `IQueryable<T>`), `IRepositoryContext`, `IDbExecutor`. Interceptors: `IDataEvent`, `IPropertyEvent`, `IInterceptor` with `ChangeSet`, `EntityChangeArgs`, `PropertyChangeArgs`.
+- **Entities/** - `IEntity`, `EntityBase`, `ISoftDelete`, `Crud` flags. Tracking: `ITrackCreatedTime/By`, `ITrackUpdatedTime/By`, `ITrackDeletedBy`. Context: `IUserContext`, `IAppContext`.
+- **Extensions/** - `StringExtensions`, `CollectionExtensions`, `DictionaryExtensions`, `HttpClientExtensions`, `AssemblyExtensions`, `IEnumerableExtension`, `ObjectExtensions`, `DateTimeExtensions`, `ExpressionExtensions`, `GenericExtensions`, `StreamExtensions`
+- **Helpers/** - `StringHelper`, `ByteArrayHelpers`, `TaskHelper`, `UrlHelper`, `UuidHelpers`, `PathHelper`
+- **Logging/** - `ISimpleLogger`, `ISimpleLoggerFactory`, `ILogSink`, `ILogFormatter`, `ILogEnricher`. Sinks: `SimpleConsoleSink`, `SimpleFileSink`, `SimpleDebugSink`. Formatters: `SimpleTextFormatter`, `SimpleJsonFormatter`. Builder via `LoggingRegistration`.
+- **Business/** - CQRS: `IDispatcher`, `IQueryHandler<TQuery,TResult>`, `ICommandHandler<TCommand>`. Actions: `Business<TContext>.Action<TResult>`, `BusinessActionsRegistration`. Audit: `AuditInterceptor<TAudit>`.
+- **Configurations/** - `IAppConfig<T>` / `AppConfig<T>` with `IConfigFileProvider` (`JsonConfigFileProvider`, `IniConfigFileProvider`).
+- **Translation/** - `ITranslator`, `ILanguageCodeMapper`, `Languages` (English, Russian, Vietnamese, Chinese, Japanese, Korean, French, German), `TranslationInput`, `TranslationResult`.
+- **Text/** - INI parsing (`IniParser`, `IniFile`), Structured text (`StructuredTextReader`), EPUB (`EpubReader`/`EpubWriter`), HTML parsing with XPath (`HtmlParser`, `HtmlDocument`, `XPathEvaluator`), `TextEncryptor`.
+- **Mailing/** - Raw SMTP client (zero deps, `TcpClient` + `SslStream`): `IEmailClient`, `DefaultSmtpClient`, `EmailMessage`, `SmtpOptions` (`SmtpSocketType`: Auto/PlainText/StartTls/ImplicitTls), `SendResult`.
+- **RateLimitation/** - `RateLimiter`, `ITrackingClient`, `ITrackingCache`, `ITrackingDataProvider`. Notion API provider included.
+- **Net/** - Proxy rotation (`IProxyProvider`, `ProxyService`, built-in providers). Route tracing (`RouteTracer`). Ping watching (`PingWatcher`). DNS (`DnsHelper`). **Http/**: REST client (`IRestClient`, `RestClient`, `RestRequestBuilder` with fluent API), Auth (`Bearer/Basic/ApiKey`), Middleware, Retry (`RetryPolicy`, `BackoffStrategy`).
+- **Telegram/** - Bot API client (zero deps, uses `IRestClient`): `ITelegramBotClient`, `TelegramBotClient`. Models, Keyboards (`InlineKeyboardBuilder`), Polling (`UpdatePoller`), Commands (`CommandDispatcher`, `ICommandHandler`). DI: `AddTelegramBot()`.
+- **Git/** - `GitRepository`, `GitCommand`/`GitCommandExtensions`, `GitWorkingDirectory` (scan/clone).
+- **Settings/** - `IApplicationSettings<T>`, `ApplicationSettings<T>` (JSON persistence). DI: `AddApplicationSettings<T>()`.
+- **Jobs/** - Background job system: `IJob`, `IJobClient` (Enqueue/Schedule/AddRecurring/ContinueWith), `IJobServer`, `IJobMonitor`. Cron: `CronExpression`. Storage: `IJobStorage`, `FileJobStorage`. Builder: `AddJobs()`.
+- **Games/SpaceRanger/** - Mod management (scan, compare, export), DAT file encryption/decryption. DI: `AddSpaceRanger()`.
+- **Automation/** - Low-level Windows automation primitives (zero deps):
+  - `Elements/` - `UIElement`, `UIElementFinder`, `ElementRole`, `ElementState`
+  - `Windows/` - `WindowHandle` (Find, properties, actions), `WindowFinder`, `ChildWindowFinder`, `WildcardMatcher`
+  - `Input/` - `Clipboard`, `Keyboard`, `Mouse`, `InputBlocker`, `KeyCode`, `RegisteredHotkey`
+  - `Screen/` - `ScreenCapture`, `ScreenInfo`, `ImageFinder`, `ImageData`, `PixelColor`, `ColorFinder`
+  - `Ocr/` - `IOcrEngine`, `OcrFinder`, `OcrResult`, `OcrText`, `OcrWord`
+  - `Triggers/` - `TriggerManager`, `HotkeyTrigger`, `AutotextTrigger`, `MouseTrigger`, `WindowTrigger`, `WinEventHook`
+  - `Dialog/` - `AutomationDialog` (MessageBox, input, file dialogs, color picker, font chooser)
+  - `FileSystem/` - `FileSystemHelper`, `ShortcutFile`, `SpecialFolders`, `PathName`, `FileWatcher`
+  - `Os/` - `RegistryHelper`, `Sound`, `Computer`, `OsVersion`, `UacInfo`, `Osd`, `PopupMenu`, `TrayIcon`
+  - `Process/` - `ProcessHelper`, `ProcessLauncher`, `ProcessMemory`
+  - `Interop/` - `NativeMethods.*`, `NativeConstants`, `NativeStructs`
+  - `Types/` - `AutoPoint`, `AutoRect`, `Coord`
+  - `AutomationSettings`, `AutomationWait`, `Timer`, `PerfTimer`
+- **AutomationApp/** - Higher-level automation framework: `AutomationApplicationBase`, `ScriptBase`, `ScriptScanner`, `AutomationSetup`. OCR engines, notifications, resolution-based collections.
+- Common utilities: `ActionResult<T>`, `OperationResult`, `PaginationData`, `PaginationParams`, `PaginationResult<T>`, `DebounceDispatcher`, `PauseToken`, `InterruptionToken`, `DarkraisePropertyChangedBase`, `IBuilder<T>`, `Reporter`, `ProgressStatus`
+
+### External Dependency Projects
+
+- **Darkraise.DataProvider.EFCore** - EF Core `BoundedContext`, `DataProviderRegistration` (`AddBoundedContext<T>()`), repository/interceptor implementations
+- **Darkraise.DataProvider.EFCore.{SqlServer,Postgresql,Sqlite,MySql}** - Database providers
+- **Darkraise.Jobs.EFCore** - `EfCoreJobStorage` (`UseEfCoreStorage()` on `JobsBuilder`), `EfCoreJobStorageOptions` (TablePrefix, Schema, AutoCreateTables)
+- **Darkraise.Logging.Serilog** - Serilog sink adapter
+- **Darkraise.Logging.OpenTelemetry** - OpenTelemetry enricher
+- **Darkraise.WpfEx** - WPF framework (zero third-party deps, custom MVVM):
+  - `DarkraiseApplication`, `ApplicationBootstrapper`, `ApplicationConfiguration`, `ApplicationExitCodes`, `DarkraiseTheme` (static: `SetPrimaryColor`/`ResetPrimaryColor`, font customization), `RelayCommand`/`RelayCommand<T>`
+  - **Mvvm/** - `IScreen`, `IConductor`, `OneActiveConductor<T>`, `IWindowManager`, `WindowManager`, `ViewLocator` (convention: `FooViewModel` → `FooView`), `ViewModelPresenter`, `DataTemplateBinder`
+  - **Theming/** - `ThemeManager` (Light/Dark runtime switching), `AppTheme`, `AppAccent` (15 preset accents: Red→Rose), `AccentColor`, `DarkraiseThemeDictionary` (XAML Theme/Accent properties), `ColorHelper` (RGB↔HSL, WCAG luminance, contrast), `WindowChromeHelper`. 29 themed control styles in `Themes/Controls/`.
+  - **Dialogs/** - `IDialogService`, `WindowDialogService` (default impl using `IWindowManager`), `DialogResult`, `MessageIcon`, `DialogButtons`, `DialogSettings`, `MessageDialogViewModel`/`MessageDialogView`
+  - `DarkraiseScreen` (lifecycle: `OnInitializedAsync`/`OnActivatedAsync`/`OnDeactivatedAsync`, `Resolve<T>()`, `Logger`, `Dialog`, `IsBusy`/`RunBlockUITask`)
+  - **Controls/** - `DarkraiseIcon` (`IconKind` 150+ icons, `IconData`, `GeometryKey` for custom geometry resources, `IsFilled`, `StrokeThickness`, static Geometry caching), `Animate` (`AnimationType`: Spin/Bounce/Pulse/Ping, `IsActive`, `Duration`), `HotKey` (record struct), `HotKeyTextBox`, `NumericTextBox`, `Pagination`
+  - Converters (`BooleanConverterBase<T>`, `CasingConverter`, `EqualityToBooleanConverter`, `InverseBooleanToVisibilityConverter`, `NullableToVisibilityConverter`, `TotalPageToVisibilityConverter`), Extensions (`DataGridAssist`, `TextBoxAssist`)
+  - ViewModel bases: `CollectionViewModelBase`, `ListViewModelBase` (with default `IDialogService`-based `ShowEditor`/`DeleteConfirmation`), `EditorViewModelBase`, `PaginationViewModel`
+  - Utils: `ResourceMutex` (single-instance), `ViewModelDetector`, `ViewModelRegistration`
+  - Attributes: `[RootViewModel]`, `[ViewModel]`, `[Editor]`
+- **Darkraise.Api** - ASP.NET Core: `DarkraiseApi`/`DarkraiseApiBuilder`, extension methods for auth, logging, validation, business, CQRS, data provider
+
+### Tests & Samples
+
+- **Darkraise.Tests** - xUnit tests for HTML/XPath, Jobs, Mailing, Automation, Net/Http, Telegram, SpaceRanger
+- **Darkraise.ThemeDemo** - Theming and UI component showcase (fonts, colors, typography, buttons, text input, selection, lists, containers, range, menus, icons, animation, dialogs, misc)
+- **Darkraise.WpfDemo** - Core library feature demos (WIP): controls, commands, forms, data grid, DI/CQRS, logging, HTML/XPath, text tools, network, git, string helpers, utilities, automation, system info, sound/media, dialogs/menus, file tools
+- **Darkraise.AutomationHelper** - Automation companion tool (Window Finder, Element Inspector, Screen Capture, Color Picker, Input Recorder)
+
+## Common Patterns
+
+### Dependency Injection
+
+```csharp
+var container = new ServiceContainer();
+container.AddSingleton<IMyService, MyService>();
+container.AddTransient<ITransient, TransientImpl>();
+container.AddSingleton<IComplex>(r => new Complex(r.GetRequiredService<IDep>()));
+container.AddLogging(b => b.MinimumLevel(LogLevel.Debug).AddConsoleSink().AddFileSink("logs/app.log"));
+var service = container.GetRequiredService<IMyService>();
+using var scope = container.CreateScope();
+```
+
+### WPF Application
+
+```csharp
+// App.xaml.cs — DarkraiseApplication handles DI, ViewModel scanning, view registration
+public class App : DarkraiseApplication
+{
+    protected override void ConfigureServices(IServiceRegistry services)
+    {
+        services.AddSingleton<IMyService, MyService>();
+    }
+}
+
+// ViewModel — use Resolve<T>(), Logger, lifecycle hooks, IsBusy
+[RootViewModel]  // marks as the root shell ViewModel
+public class ShellViewModel : OneActiveConductor<DarkraiseScreen>
+{
+    protected override async Task OnInitializedAsync(CancellationToken ct)
+    {
+        await ActivateItemAsync(Resolve<HomeViewModel>());
+    }
+}
+
+public class HomeViewModel : DarkraiseScreen
+{
+    protected override async Task OnInitializedAsync(CancellationToken ct)
+    {
+        await RunBlockUITask(async () =>
+        {
+            var service = Resolve<IMyService>();
+            Logger.Information("Loading data...");
+        });
+    }
+}
+```
+
+### Business Actions
+
+```csharp
+public class CreateUserAction(MyContext context)
+    : Business<MyContext>.Action<CreateUserArgs, User>(context)
+{
+    public override async Task<User> Handle(CreateUserArgs args, CancellationToken ct = default)
+    {
+        var repo = Repository<User>();
+        repo.Add(new User { Name = args.Name });
+        await SaveChangesAsync(ct);
+        return user;
+    }
+}
+container.AddBusinessActions<MyContext>(typeof(CreateUserAction).Assembly);
+```
+
+### BoundedContext Registration
+
+```csharp
+registry.AddBoundedContext<MyContext>()
+    .UseProvider(SqlServerProvider.Instance)
+    .UseConnection(connectionString)
+    .ConfigureModel(mb => mb.Entity<User>().ToTable("Users"))
+    .AddInterceptor<AuditInterceptor>()
+    .Build();
+```
+
+### CQRS
+
+```csharp
+container.AddCqrs(typeof(MyHandler).Assembly);
+var dispatcher = container.GetRequiredService<IDispatcher>();
+var result = await dispatcher.QueryAsync(new GetUserQuery(userId));
+await dispatcher.ExecuteAsync(new CreateUserCommand(userData));
+```
+
+### REST HTTP Client
+
+```csharp
+using var client = new RestClient(o => { o.BaseUrl = new Uri("https://api.example.com"); });
+var response = await client.Get("users").AddQueryParameter("page", "1").AcceptJson().ExecuteAsync<UserList>();
+var created = await client.Post("users").WithJsonBody(new { Name = "Alice" }).WithBearerToken("token").ExecuteAsync<User>();
+container.AddRestClient(o => { o.BaseUrl = new Uri("https://api.example.com"); });
+```
+
+### Mailing
+
+```csharp
+using var client = new DefaultSmtpClient(new SmtpOptions
+{
+    Host = "smtp.example.com", Port = 587, SocketType = SmtpSocketType.StartTls,
+    Username = "user@example.com", Password = "password",
+});
+var message = new EmailMessage("Subject", "Body") { From = new MailAddress("sender@example.com") };
+message.To.Add(new MailAddress("recipient@example.com"));
+var result = await client.SendAsync(message);
+```
+
+### Background Jobs
+
+```csharp
+public class MyJob : IJob
+{
+    public async Task ExecuteAsync(JobContext context, CancellationToken ct = default) { /* ... */ }
+}
+container.AddJobs(o => { o.WorkerCount = 4; }).ConfigureFileStorage(f => f.Directory = "data/jobs").AddJob<MyJob>();
+var server = container.GetRequiredService<IJobServer>();
+await server.StartAsync();
+var client = container.GetRequiredService<IJobClient>();
+client.Enqueue<MyJob>();
+client.Schedule<MyJob>(TimeSpan.FromMinutes(30));
+client.AddRecurring<MyJob>("daily", CronExpression.Predefined.Daily);
+```
+
+### HTML Parsing + XPath
+
+```csharp
+var doc = HtmlParser.Parse("<html><body><div id='main'>Hello</div></body></html>");
+var nodes = doc.SelectNodes("//div[@class='content']");
+var div = doc.CreateElement("div");
+div.SetAttribute("class", "container");
+doc.Body?.AppendChild(div);
+var html = doc.ToHtml();
+```
+
+### Telegram Bot
+
+```csharp
+container.AddTelegramBot(o => { o.BotToken = "TOKEN"; });
+container.AddTelegramPolling();
+container.AddTelegramCommand<StartCommand>();
+// StartCommand : ICommandHandler { string Command => "start"; Task HandleAsync(CommandContext ctx, CancellationToken ct) {...} }
+```
+
+### Application Settings
+
+```csharp
+container.AddApplicationSettings<MySettings>();  // or with custom path
+var settings = container.GetRequiredService<IApplicationSettings<MySettings>>();
+settings.Settings.ApiKey = "new-key";
+settings.Save();
+```
+
+### Git Utilities
+
+```csharp
+using var repo = GitRepository.Open("/path/to/repo");
+await repo.Command.FetchAsync("origin", prune: true);
+await repo.Command.CommitAsync("My commit message");
+var workDir = new GitWorkingDirectory("/projects");
+var repos = await workDir.ScanAsync(maxDepth: 3);
+```
+
+### Proxy Service
+
+```csharp
+container.AddProxyService();
+var proxyService = container.GetRequiredService<ProxyService>();
+var proxy = await proxyService.GetNewProxyAsync(maxPing: 1000);
+```
+
+### Dialogs (WpfEx)
+
+```csharp
+// From any DarkraiseScreen ViewModel — use the Dialog property
+await Dialog.ShowMessageAsync("Operation completed.", "Success", MessageIcon.Information);
+await Dialog.ShowErrorAsync("Something went wrong.");
+var confirmed = await Dialog.ShowConfirmationAsync("Delete this item?", "Confirm");
+var result = await Dialog.ShowDialogAsync("Save changes?", "Unsaved", DialogButtons.YesNoCancel, MessageIcon.Warning);
+
+// ListViewModelBase<T, TEditor> has default ShowEditor/DeleteConfirmation via IDialogService
+// Override is no longer required — dialogs work out of the box
+public class UsersViewModel : ListViewModelBase<User, UserEditorViewModel>
+{
+    protected override string EntityName => "User";
+    protected override Task<bool> DeleteItem(User item) => _repo.DeleteAsync(item);
+    protected override Task<DataSourceResult<User>?> GetDataSourceAsync(int page) => _repo.GetPageAsync(page);
+}
+```
+
+### Icons (WpfEx)
+
+```xml
+<!-- Built-in icon by kind -->
+<controls:DarkraiseIcon Kind="Heart" Size="24" IsFilled="True" />
+<controls:DarkraiseIcon Kind="LoaderCircle" Size="16" StrokeThickness="2.5" />
+
+<!-- System geometry resource -->
+<controls:DarkraiseIcon GeometryKey="Darkraise.Geometry.Dialog.Information" Size="32" />
+
+<!-- Icon button -->
+<Button Style="{DynamicResource Darkraise.Style.Button.Icon}">
+    <controls:DarkraiseIcon Kind="Save" Size="16" />
+</Button>
+```
+
+### Animation (WpfEx)
+
+```xml
+<!-- Spin — loading spinner -->
+<controls:Animate Type="Spin">
+    <controls:DarkraiseIcon Kind="LoaderCircle" Size="24" />
+</controls:Animate>
+
+<!-- Pulse — skeleton/loading placeholder -->
+<controls:Animate Type="Pulse" Duration="0:0:3">
+    <Border Height="20" Background="{DynamicResource Darkraise.Brush.Surface.2}" CornerRadius="4" />
+</controls:Animate>
+
+<!-- Ping — notification badge -->
+<controls:Animate Type="Ping">
+    <Border Width="12" Height="12" CornerRadius="6" Background="{DynamicResource Darkraise.Brush.Error}" />
+</controls:Animate>
+
+<!-- Toggle animation on/off -->
+<controls:Animate Type="Bounce" IsActive="{Binding IsAnimating}">
+    <controls:DarkraiseIcon Kind="ArrowDown" Size="24" />
+</controls:Animate>
+```
+
+### Theming (WpfEx)
+
+```xml
+<!-- App.xaml — apply theme via DarkraiseThemeDictionary -->
+<Application.Resources>
+    <theming:DarkraiseThemeDictionary Theme="Dark" Accent="Blue" />
+</Application.Resources>
+```
+
+```csharp
+// Runtime theme switching
+ThemeManager.SetTheme(AppTheme.Dark);
+ThemeManager.ToggleTheme();
+
+// Custom primary color override
+DarkraiseTheme.SetPrimaryColor(Colors.Teal);
+DarkraiseTheme.ResetPrimaryColor();
+```
+
+## Namespace Conventions
+
+Namespaces follow folder structure. Root: `Darkraise`. Key sub-namespaces:
+`DependencyInjection`, `DataProvider` (`.Repository`, `.Interceptor`), `Entities` (`.Tracking`), `Extensions`, `Helpers`, `Logging`, `Business` (`.Cqrs`, `.Actions`, `.Audit`), `Configurations`, `Settings`, `Modules`, `Mailing`, `Translation`, `Text` (`.Ini`, `.Structured`, `.Epub`, `.Html`+sub), `Git`, `Net` (`.Http`+sub, `.Routing`, `.Watching`, `.ProxyProviders`), `Telegram` (+sub), `Jobs` (`.Cron`, `.Storage`, `.Server`, `.Client`), `RateLimitation`, `Games.SpaceRanger` (+sub), `Automation` (+sub), `AutomationApp` (+sub).
+
+WpfEx root namespace: `Darkraise.WpfEx`. Key sub-namespaces: `Theming`, `Mvvm`, `Dialogs` (`.ViewModels`, `.Views`) (types exported to root namespace via file-scoped `namespace Darkraise.WpfEx`).

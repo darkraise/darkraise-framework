@@ -13,7 +13,7 @@ public static class ZipArchiveExt
 {
     public static void CreateEntry(this ZipArchive archive, string file, string content)
     {
-        var data = Constants.DefaultEncoding.GetBytes(content);
+        var data = Format.Constants.DefaultEncoding.GetBytes(content);
         archive.CreateEntry(file, data);
     }
 
@@ -53,14 +53,14 @@ public static class ZipArchiveExt
                 "/" + entryName,
                 "\\" + entryName,
                 // I've seen epubs, where manifest href's are url encoded, but files in archive not.
-                Uri.UnescapeDataString(entryName)
+                Uri.UnescapeDataString(entryName),
             };
 
             // Such epubs aren't common, but zip archives created on windows uses backslashes.
             // That could happen if an epub is re-archived manually.
             foreach (
-                var newName in new[] { entryName.Replace(@"\", "/"), entryName.Replace("/", @"\") }.Where(
-                    newName => newName != entryName
+                var newName in new[] { entryName.Replace(@"\", "/"), entryName.Replace("/", @"\") }.Where(newName =>
+                    newName != entryName
                 )
             )
             {
@@ -92,7 +92,7 @@ public static class ZipArchiveExt
     public static string LoadText(this ZipArchive archive, string entryName)
     {
         var data = archive.LoadBytes(entryName).TrimEncodingPreamble();
-        var str = Constants.DefaultEncoding.GetString(data, 0, data.Length);
+        var str = Format.Constants.DefaultEncoding.GetString(data, 0, data.Length);
         return str;
     }
 
@@ -118,7 +118,7 @@ public static class ZipArchiveExt
     /// <returns></returns>
     private static XDocument LoadXDocumentWithoutDtd(string xml)
     {
-        using var stream = new MemoryStream(Constants.DefaultEncoding.GetBytes(xml));
+        using var stream = new MemoryStream(Format.Constants.DefaultEncoding.GetBytes(xml));
         return LoadXDocumentWithoutDtd(stream);
     }
 

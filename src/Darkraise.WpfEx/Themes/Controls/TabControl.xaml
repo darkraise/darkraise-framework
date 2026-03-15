@@ -1,0 +1,238 @@
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!--
+        TabControl.xaml
+        ===============
+
+        Supports all four TabStripPlacement values: Top, Bottom, Left, Right.
+
+        TabControl visual tree:
+          DockPanel
+            TabPanel "HeaderPanel"  (docked to placement side)
+            Border "ContentBorder"  (fills remaining space)
+              ContentPresenter
+
+        TabItem visual tree:
+          Grid
+            Border "TabBd" (background, rounded corners on outer edge)
+              ContentPresenter (Header content)
+            Border "SelectedIndicator" (2px accent on inner edge)
+
+        Placement-dependent properties adjusted via triggers:
+          TabControl: HeaderPanel Dock, ContentBorder CornerRadius
+          TabItem:    TabBd CornerRadius/Margin, SelectedIndicator size/alignment
+
+        States for TabItem:
+          Base       — Transparent bg, Foreground.Secondary
+          Hover      — Highlight bg
+          Selected   — Surface bg, Foreground, SelectedIndicator visible
+          Disabled   — Opacity 0.4
+
+        All brushes: DynamicResource
+        All dimensions/radii: StaticResource
+        Triggers: property Triggers + DataTriggers for placement
+    -->
+
+    <!-- ============================================================
+         TabItem (implicit)
+    ============================================================ -->
+    <Style TargetType="{x:Type TabItem}">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource Darkraise.Brush.Foreground.Secondary}" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Padding" Value="12,8" />
+        <Setter Property="FontFamily" Value="{DynamicResource Darkraise.FontFamily}" />
+        <Setter Property="FontSize" Value="{DynamicResource Darkraise.FontSize.Body}" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type TabItem}">
+                    <Grid SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}">
+                        <!--
+                            Background border with rounded outer-edge corners.
+                            Margin creates spacing between tabs.
+                            Default: Top placement (rounded top corners, horizontal margin).
+                        -->
+                        <Border
+                            x:Name="TabBd"
+                            Margin="2,0"
+                            Background="{TemplateBinding Background}"
+                            CornerRadius="4,4,0,0"
+                            Padding="{TemplateBinding Padding}"
+                            SnapsToDevicePixels="True">
+                            <ContentPresenter
+                                x:Name="HeaderSite"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                ContentSource="Header"
+                                RecognizesAccessKey="True"
+                                SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"
+                                TextElement.FontSize="{DynamicResource Darkraise.FontSize.Body}"
+                                TextElement.Foreground="{TemplateBinding Foreground}" />
+                        </Border>
+
+                        <!--
+                            2-px accent shown when selected.
+                            Default: horizontal bar at bottom (Top placement).
+                            Placement triggers reposition to the inner edge.
+                        -->
+                        <Border
+                            x:Name="SelectedIndicator"
+                            Height="2"
+                            Margin="2,0"
+                            VerticalAlignment="Bottom"
+                            Background="{DynamicResource Darkraise.Brush.Primary}"
+                            SnapsToDevicePixels="True"
+                            Visibility="Collapsed" />
+                    </Grid>
+
+                    <ControlTemplate.Triggers>
+                        <!-- Hover (unselected only) -->
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions>
+                                <Condition Property="IsMouseOver" Value="True" />
+                                <Condition Property="IsSelected" Value="False" />
+                            </MultiTrigger.Conditions>
+                            <Setter TargetName="TabBd" Property="Background" Value="{DynamicResource Darkraise.Brush.Highlight}" />
+                        </MultiTrigger>
+
+                        <!-- Selected state -->
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="TabBd" Property="Background" Value="{DynamicResource Darkraise.Brush.Surface}" />
+                            <Setter TargetName="HeaderSite" Property="TextElement.Foreground" Value="{DynamicResource Darkraise.Brush.Foreground}" />
+                            <Setter TargetName="SelectedIndicator" Property="Visibility" Value="Visible" />
+                        </Trigger>
+
+                        <!-- Disabled -->
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="{DynamicResource Darkraise.Opacity.Disabled}" />
+                        </Trigger>
+
+                        <!-- ── Placement: Left ── -->
+                        <DataTrigger Binding="{Binding TabStripPlacement, RelativeSource={RelativeSource AncestorType=TabControl}}" Value="Left">
+                            <Setter TargetName="TabBd" Property="CornerRadius" Value="4,0,0,4" />
+                            <Setter TargetName="TabBd" Property="Margin" Value="0,2" />
+                            <Setter TargetName="SelectedIndicator" Property="Height" Value="Auto" />
+                            <Setter TargetName="SelectedIndicator" Property="Width" Value="2" />
+                            <Setter TargetName="SelectedIndicator" Property="VerticalAlignment" Value="Stretch" />
+                            <Setter TargetName="SelectedIndicator" Property="HorizontalAlignment" Value="Right" />
+                            <Setter TargetName="SelectedIndicator" Property="Margin" Value="0,2" />
+                        </DataTrigger>
+
+                        <!-- ── Placement: Right ── -->
+                        <DataTrigger Binding="{Binding TabStripPlacement, RelativeSource={RelativeSource AncestorType=TabControl}}" Value="Right">
+                            <Setter TargetName="TabBd" Property="CornerRadius" Value="0,4,4,0" />
+                            <Setter TargetName="TabBd" Property="Margin" Value="0,2" />
+                            <Setter TargetName="SelectedIndicator" Property="Height" Value="Auto" />
+                            <Setter TargetName="SelectedIndicator" Property="Width" Value="2" />
+                            <Setter TargetName="SelectedIndicator" Property="VerticalAlignment" Value="Stretch" />
+                            <Setter TargetName="SelectedIndicator" Property="HorizontalAlignment" Value="Left" />
+                            <Setter TargetName="SelectedIndicator" Property="Margin" Value="0,2" />
+                        </DataTrigger>
+
+                        <!-- ── Placement: Bottom ── -->
+                        <DataTrigger Binding="{Binding TabStripPlacement, RelativeSource={RelativeSource AncestorType=TabControl}}" Value="Bottom">
+                            <Setter TargetName="TabBd" Property="CornerRadius" Value="0,0,4,4" />
+                            <Setter TargetName="SelectedIndicator" Property="VerticalAlignment" Value="Top" />
+                        </DataTrigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ============================================================
+         TabControl (implicit)
+    ============================================================ -->
+    <Style TargetType="{x:Type TabControl}">
+        <Setter Property="Background" Value="{DynamicResource Darkraise.Brush.Surface}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Darkraise.Brush.Border}" />
+        <Setter Property="BorderThickness" Value="{DynamicResource Darkraise.BorderThickness}" />
+        <Setter Property="Foreground" Value="{DynamicResource Darkraise.Brush.Foreground}" />
+        <Setter Property="FontFamily" Value="{DynamicResource Darkraise.FontFamily}" />
+        <Setter Property="FontSize" Value="{DynamicResource Darkraise.FontSize.Body}" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type TabControl}">
+                    <!--
+                        DockPanel allows the TabPanel to dock to any side
+                        based on TabStripPlacement, with the content area
+                        filling the remaining space.
+                    -->
+                    <DockPanel
+                        KeyboardNavigation.TabNavigation="Local"
+                        SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}">
+
+                        <!--
+                            Tab strip panel.
+                            Default dock is Top; placement triggers change it.
+                        -->
+                        <TabPanel
+                            x:Name="HeaderPanel"
+                            DockPanel.Dock="Top"
+                            Background="Transparent"
+                            IsItemsHost="True"
+                            KeyboardNavigation.TabIndex="1"
+                            SnapsToDevicePixels="True" />
+
+                        <!--
+                            Content area border.
+                            Default corner radius rounds bottom corners (tabs on top).
+                            Placement triggers adjust which corners are rounded.
+                        -->
+                        <Border
+                            x:Name="ContentBorder"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="0,0,8,8"
+                            KeyboardNavigation.DirectionalNavigation="Contained"
+                            KeyboardNavigation.TabIndex="2"
+                            KeyboardNavigation.TabNavigation="Local"
+                            SnapsToDevicePixels="True">
+                            <ContentPresenter
+                                x:Name="PART_SelectedContentHost"
+                                Margin="{TemplateBinding Padding}"
+                                ContentSource="SelectedContent"
+                                SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />
+                        </Border>
+                    </DockPanel>
+
+                    <ControlTemplate.Triggers>
+                        <!-- ── Placement: Left ── -->
+                        <Trigger Property="TabStripPlacement" Value="Left">
+                            <Setter TargetName="HeaderPanel" Property="DockPanel.Dock" Value="Left" />
+                            <Setter TargetName="ContentBorder" Property="CornerRadius" Value="0,8,8,0" />
+                        </Trigger>
+
+                        <!-- ── Placement: Right ── -->
+                        <Trigger Property="TabStripPlacement" Value="Right">
+                            <Setter TargetName="HeaderPanel" Property="DockPanel.Dock" Value="Right" />
+                            <Setter TargetName="ContentBorder" Property="CornerRadius" Value="8,0,0,8" />
+                        </Trigger>
+
+                        <!-- ── Placement: Bottom ── -->
+                        <Trigger Property="TabStripPlacement" Value="Bottom">
+                            <Setter TargetName="HeaderPanel" Property="DockPanel.Dock" Value="Bottom" />
+                            <Setter TargetName="ContentBorder" Property="CornerRadius" Value="8,8,0,0" />
+                        </Trigger>
+
+                        <!-- Disabled -->
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="{DynamicResource Darkraise.Opacity.Disabled}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+</ResourceDictionary>

@@ -2,7 +2,7 @@
 
 public class PauseTokenSource
 {
-    internal static readonly Task completedTask = Task.FromResult(false);
+    internal static readonly Task CompletedTask = Task.CompletedTask;
 
     private readonly object locker = new();
 
@@ -83,7 +83,7 @@ public class PauseTokenSource
     // wait while paused
     internal Task WaitForResumeAsync()
     {
-        Task resumeTask = completedTask;
+        Task resumeTask = CompletedTask;
         TaskCompletionSource<bool>? pauseResponseTcs = null;
         SynchronizationContext? pauseResponseContext = null;
 
@@ -91,7 +91,7 @@ public class PauseTokenSource
         {
             if (!paused)
             {
-                return completedTask;
+                return CompletedTask;
             }
 
             resumeRequestContext = SynchronizationContext.Current;

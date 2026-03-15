@@ -4,9 +4,13 @@ namespace Darkraise.Mailing;
 
 public class EmailMessage(string subject, string body)
 {
-    public MailAddress From { get; set; } = new("admin@quangtc.dev", "Darkraise");
+    public required MailAddress From { get; set; }
 
     public List<MailAddress> To { get; } = [];
+
+    public List<MailAddress> Cc { get; } = [];
+
+    public List<MailAddress> Bcc { get; } = [];
 
     public string Subject { get; set; } = subject;
 

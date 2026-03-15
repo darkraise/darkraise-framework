@@ -1,0 +1,63 @@
+<Window
+    x:Class="Darkraise.WpfEx.Views.DialogWindowView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:cal="http://caliburnmicro.com"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:local="clr-namespace:Darkraise.WpfEx.Views"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:md="http://materialdesigninxaml.net/winfx/xaml/themes"
+    xmlns:viewmodels="clr-namespace:Darkraise.WpfEx.ViewModels"
+    Title="{Binding DisplayName}"
+    d:DataContext="{d:DesignInstance Type=viewmodels:DialogWindowViewModel}"
+    SizeToContent="WidthAndHeight"
+    WindowStartupLocation="CenterOwner"
+    mc:Ignorable="d">
+    <md:Card UniformCornerRadius="0">
+        <DockPanel>
+            <StackPanel
+                HorizontalAlignment="Center"
+                DockPanel.Dock="Bottom"
+                Orientation="Horizontal">
+                <Button
+                    Width="100"
+                    Margin="4"
+                    cal:Message.Attach="CloseDialogOk"
+                    Content="{Binding OKButtonContent}"
+                    IsTabStop="False"
+                    Style="{StaticResource MaterialDesignRaisedSecondaryButton}"
+                    Visibility="{Binding ShowOKButton, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                <Button
+                    Width="Auto"
+                    Margin="4"
+                    cal:Message.Attach="CloseDialogAdditional"
+                    Content="{Binding AdditionalButtonContent}"
+                    IsTabStop="False"
+                    Style="{StaticResource MaterialDesignOutlinedSecondaryButton}"
+                    Visibility="{Binding ShowAdditionalButton, Converter={StaticResource BooleanToVisibilityConverter}}" />
+                <Button
+                    Width="100"
+                    Margin="4"
+                    cal:Message.Attach="CloseDialogCancel"
+                    Content="{Binding CancelButtonContent}"
+                    IsTabStop="False"
+                    Style="{StaticResource MaterialDesignOutlinedButton}"
+                    Visibility="{Binding ShowCancelButton, Converter={StaticResource BooleanToVisibilityConverter}}" />
+            </StackPanel>
+            <Border
+                Height="1"
+                Margin="0,16,0,4"
+                HorizontalAlignment="Stretch"
+                Background="{StaticResource MaterialDesignTextBoxBorder}"
+                DockPanel.Dock="Bottom"
+                Opacity="0.4"
+                SnapsToDevicePixels="True" />
+
+            <Grid>
+                <ContentControl cal:View.Model="{Binding DialogContent}" />
+            </Grid>
+
+        </DockPanel>
+
+    </md:Card>
+</Window>

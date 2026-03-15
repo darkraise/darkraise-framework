@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -10,7 +10,7 @@ public class DebounceDispatcher<T>
 
     private Func<Task<T>>? _functToInvoke;
 
-    private object _locker = new object();
+    private readonly object _locker = new object();
 
     private DateTime _lastInvokeTime;
 
@@ -37,16 +37,25 @@ public class DebounceDispatcher<T>
                 {
                     do
                     {
-                        double num = _interval - (DateTime.UtcNow - _lastInvokeTime).TotalMilliseconds;
-                        await Task.Delay((int)((num < 0.0) ? 0.0 : num), cancellationToken);
-                    } while (DelayContidion());
+                        DateTime lastInvokeTime;
+                        lock (_locker)
+                        {
+                            lastInvokeTime = _lastInvokeTime;
+                        }
+
+                        double remaining = _interval - (DateTime.UtcNow - lastInvokeTime).TotalMilliseconds;
+                        await Task.Delay((int)(remaining < 0.0 ? 0.0 : remaining), cancellationToken);
+                    } while (DelayCondition());
+
+                    Func<Task<T>> funcToCall;
+                    lock (_locker)
+                    {
+                        funcToCall = _functToInvoke!;
+                    }
+
                     try
                     {
-                        return await _functToInvoke();
-                    }
-                    catch (Exception)
-                    {
-                        throw;
+                        return await funcToCall();
                     }
                     finally
                     {
@@ -62,9 +71,12 @@ public class DebounceDispatcher<T>
         }
     }
 
-    private bool DelayContidion()
+    private bool DelayCondition()
     {
-        return (DateTime.UtcNow - _lastInvokeTime).TotalMilliseconds < _interval;
+        lock (_locker)
+        {
+            return (DateTime.UtcNow - _lastInvokeTime).TotalMilliseconds < _interval;
+        }
     }
 }
 
@@ -93,6 +105,12 @@ public class DebounceDispatcher(int interval) : DebounceDispatcher<bool>(interva
                 },
                 cancellationToken
             );
-        DebounceAsync((Func<Task<bool>>)function, cancellationToken);
+        DebounceAsync((Func<Task<bool>>)function, cancellationToken)
+            .ContinueWith(
+                t => System.Diagnostics.Debug.WriteLine($"Debounce action failed: {t.Exception?.GetBaseException()}"),
+                CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted,
+                TaskScheduler.Default
+            );
     }
 }

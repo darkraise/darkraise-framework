@@ -1,0 +1,94 @@
+using Darkraise.DependencyInjection;
+
+namespace Darkraise.Settings;
+
+/// <summary>
+/// Extension methods for registering application settings with the DI container.
+/// </summary>
+public static class ApplicationSettingsRegistration
+{
+    /// <summary>
+    /// Registers application settings as a singleton service.
+    /// </summary>
+    /// <typeparam name="TSettings">The settings type. Must have a parameterless constructor.</typeparam>
+    /// <param name="registry">The service registry.</param>
+    /// <param name="filePath">
+    /// Optional file path for the settings file. Defaults to "{AppName}.config".
+    /// </param>
+    /// <returns>The registry for chaining.</returns>
+    /// <remarks>
+    /// This method registers:
+    /// <list type="bullet">
+    ///   <item><see cref="ApplicationSettings{TSettings}"/> - The concrete settings class</item>
+    ///   <item><see cref="IApplicationSettings{TSettings}"/> - The generic interface</item>
+    ///   <item><see cref="IApplicationSettings"/> - The base interface</item>
+    ///   <item><typeparamref name="TSettings"/> - The settings object directly</item>
+    /// </list>
+    /// </remarks>
+    public static IServiceRegistry AddApplicationSettings<TSettings>(
+        this IServiceRegistry registry,
+        string? filePath = null)
+        where TSettings : class, new()
+    {
+        var appSettings = new ApplicationSettings<TSettings>(filePath);
+
+        registry.RegisterInstance(typeof(ApplicationSettings<TSettings>), appSettings);
+        registry.RegisterInstance(typeof(IApplicationSettings<TSettings>), appSettings);
+        registry.RegisterInstance(typeof(IApplicationSettings), appSettings);
+        registry.RegisterInstance(typeof(TSettings), appSettings.Settings);
+
+        return registry;
+    }
+
+    /// <summary>
+    /// Registers a custom application settings implementation as a singleton service.
+    /// </summary>
+    /// <typeparam name="TAppSettings">
+    /// The custom application settings type that extends <see cref="ApplicationSettings{TSettings}"/>.
+    /// </typeparam>
+    /// <typeparam name="TSettings">The settings type.</typeparam>
+    /// <param name="registry">The service registry.</param>
+    /// <param name="filePath">
+    /// Optional file path for the settings file. Defaults to "{AppName}.config".
+    /// </param>
+    /// <returns>The registry for chaining.</returns>
+    public static IServiceRegistry AddApplicationSettings<TAppSettings, TSettings>(
+        this IServiceRegistry registry,
+        string? filePath = null)
+        where TSettings : new()
+        where TAppSettings : ApplicationSettings<TSettings>, new()
+    {
+        var appSettings = filePath is not null
+            ? (TAppSettings)Activator.CreateInstance(typeof(TAppSettings), filePath)!
+            : new TAppSettings();
+
+        registry.RegisterInstance(typeof(TAppSettings), appSettings);
+        registry.RegisterInstance(typeof(IApplicationSettings<TSettings>), appSettings);
+        registry.RegisterInstance(typeof(IApplicationSettings), appSettings);
+        registry.RegisterInstance(typeof(TSettings), appSettings.Settings);
+
+        return registry;
+    }
+
+    /// <summary>
+    /// Registers application settings using a factory function.
+    /// </summary>
+    /// <typeparam name="TSettings">The settings type.</typeparam>
+    /// <param name="registry">The service registry.</param>
+    /// <param name="factory">Factory function to create the settings instance.</param>
+    /// <returns>The registry for chaining.</returns>
+    public static IServiceRegistry AddApplicationSettings<TSettings>(
+        this IServiceRegistry registry,
+        Func<ApplicationSettings<TSettings>> factory)
+        where TSettings : class, new()
+    {
+        var appSettings = factory();
+
+        registry.RegisterInstance(typeof(ApplicationSettings<TSettings>), appSettings);
+        registry.RegisterInstance(typeof(IApplicationSettings<TSettings>), appSettings);
+        registry.RegisterInstance(typeof(IApplicationSettings), appSettings);
+        registry.RegisterInstance(typeof(TSettings), appSettings.Settings);
+
+        return registry;
+    }
+}

@@ -2,7 +2,7 @@
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace Darkraise.Extensions.Helpers;
+namespace Darkraise.Helpers;
 
 public static class TaskHelper
 {

@@ -7,9 +7,9 @@ public static class ProgressExtensions
         progress?.Report(new(status));
     }
 
-    public static void Report(this IProgress<Reporter>? progress, ProgressStatus status, double percentage, string message)
+    public static void Report(this IProgress<Reporter>? progress, ProgressStatus status, double percentage, string? task = null)
     {
-        progress?.Report(new(status, percentage, message));
+        progress?.Report(new(status, percentage, task));
     }
 
     public static void Report(this IProgress<Reporter>? progress, ProgressStatus status, double percentage)
@@ -17,8 +17,8 @@ public static class ProgressExtensions
         progress?.Report(new(status, percentage));
     }
 
-    public static void Report(this IProgress<Reporter>? progress, ProgressStatus status, string message)
+    public static void Report(this IProgress<Reporter>? progress, ProgressStatus status, string task)
     {
-        progress?.Report(new(status, 0, message));
+        progress?.Report(new(status, Task: task));
     }
 }

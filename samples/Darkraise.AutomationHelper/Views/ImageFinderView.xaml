@@ -1,0 +1,322 @@
+<UserControl
+    x:Class="Darkraise.AutomationHelper.Views.ImageFinderView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+    xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
+    xmlns:controls="clr-namespace:Darkraise.AutomationHelper.Controls"
+    mc:Ignorable="d">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Toolbar -->
+        <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,12">
+            <Button
+                Command="{Binding CaptureRegionCommand}"
+                Style="{StaticResource MaterialDesignRaisedButton}"
+                ToolTip="Capture a screen region as the template image"
+                Margin="0,0,8,0">
+                <StackPanel Orientation="Horizontal">
+                    <materialDesign:PackIcon Kind="SelectionDrag" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <TextBlock Text="Capture Region" VerticalAlignment="Center" />
+                </StackPanel>
+            </Button>
+            <Button
+                Command="{Binding PickWindowCommand}"
+                Style="{StaticResource MaterialDesignOutlinedButton}"
+                ToolTip="Pick target window for image search"
+                Margin="0,0,8,0">
+                <StackPanel Orientation="Horizontal">
+                    <materialDesign:PackIcon Kind="CursorDefaultClick" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <TextBlock Text="Pick Window" VerticalAlignment="Center" />
+                </StackPanel>
+            </Button>
+            <Separator Style="{StaticResource {x:Static ToolBar.SeparatorStyleKey}}" Margin="8,0" />
+            <Button
+                Command="{Binding LoadTemplateCommand}"
+                Style="{StaticResource MaterialDesignFlatButton}"
+                ToolTip="Load template from PNG or BMP file"
+                Margin="0,0,4,0">
+                <StackPanel Orientation="Horizontal">
+                    <materialDesign:PackIcon Kind="FolderOpen" VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <TextBlock Text="Load" VerticalAlignment="Center" />
+                </StackPanel>
+            </Button>
+            <Button
+                Command="{Binding SaveTemplateCommand}"
+                Style="{StaticResource MaterialDesignFlatButton}"
+                ToolTip="Save current template image to file"
+                Margin="0,0,4,0">
+                <StackPanel Orientation="Horizontal">
+                    <materialDesign:PackIcon Kind="ContentSave" VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <TextBlock Text="Save" VerticalAlignment="Center" />
+                </StackPanel>
+            </Button>
+            <Separator Style="{StaticResource {x:Static ToolBar.SeparatorStyleKey}}" Margin="8,0" />
+            <Button
+                Command="{Binding TestFindCommand}"
+                Style="{StaticResource MaterialDesignOutlinedButton}"
+                ToolTip="Run the image search now and highlight the result"
+                Margin="0,0,8,0">
+                <StackPanel Orientation="Horizontal">
+                    <materialDesign:PackIcon Kind="PlayCircleOutline" VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <TextBlock Text="Test" VerticalAlignment="Center" />
+                </StackPanel>
+            </Button>
+            <TextBlock
+                Text="Capture a template image, then pick a target window"
+                VerticalAlignment="Center"
+                Opacity="0.5"
+                FontSize="11"
+                FontStyle="Italic"
+                Margin="16,0,0,0" />
+        </StackPanel>
+
+        <!-- Main Content: Template + Config side-by-side -->
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="2*" />
+                <ColumnDefinition Width="8" />
+                <ColumnDefinition Width="3*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Template Image Card -->
+            <materialDesign:Card Grid.Column="0" Padding="8">
+                <DockPanel>
+                    <TextBlock
+                        DockPanel.Dock="Top"
+                        Text="Template Image"
+                        FontWeight="Bold"
+                        Margin="4,0,0,8" />
+                    <TextBlock
+                        DockPanel.Dock="Bottom"
+                        Text="{Binding TemplateInfo}"
+                        Margin="4,6,4,2"
+                        Opacity="0.7"
+                        FontSize="11"
+                        TextTrimming="CharacterEllipsis"
+                        ToolTip="{Binding TemplateInfo}" />
+                    <ScrollViewer
+                        HorizontalScrollBarVisibility="Auto"
+                        VerticalScrollBarVisibility="Auto">
+                        <Image
+                            Source="{Binding TemplatePreview}"
+                            Stretch="None"
+                            RenderOptions.BitmapScalingMode="NearestNeighbor"
+                            HorizontalAlignment="Left"
+                            VerticalAlignment="Top" />
+                    </ScrollViewer>
+                </DockPanel>
+            </materialDesign:Card>
+
+            <GridSplitter Grid.Column="1" Width="8" HorizontalAlignment="Stretch" />
+
+            <!-- Configuration Card -->
+            <materialDesign:Card Grid.Column="2" Padding="12">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel>
+
+                        <!-- Target Window Section -->
+                        <TextBlock
+                            Text="Target"
+                            FontWeight="Bold"
+                            Margin="0,0,0,6" />
+                        <Grid Margin="0,0,0,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock
+                                Grid.Column="0"
+                                Text="{Binding TargetWindowInfo}"
+                                FontFamily="Consolas"
+                                FontSize="11"
+                                VerticalAlignment="Center"
+                                TextTrimming="CharacterEllipsis"
+                                Opacity="0.85"
+                                ToolTip="{Binding TargetWindowInfo}" />
+                            <Button
+                                Grid.Column="1"
+                                Command="{Binding PickWindowCommand}"
+                                Style="{StaticResource MaterialDesignFlatButton}"
+                                Padding="6,2"
+                                Margin="6,0,0,0"
+                                ToolTip="Pick target window">
+                                <materialDesign:PackIcon Kind="CursorDefaultClick" Width="16" Height="16" />
+                            </Button>
+                        </Grid>
+                        <CheckBox
+                            Content="Full Screen (no target window)"
+                            IsChecked="{Binding IsFullScreen}"
+                            Margin="0,0,0,16" />
+
+                        <Separator Margin="0,0,0,12" />
+
+                        <!-- Tolerance -->
+                        <TextBlock
+                            Text="Tolerance"
+                            FontWeight="Bold"
+                            Margin="0,0,0,6" />
+                        <Grid Margin="0,0,0,16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="60" />
+                            </Grid.ColumnDefinitions>
+                            <Slider
+                                Grid.Column="0"
+                                Minimum="0"
+                                Maximum="255"
+                                TickFrequency="1"
+                                IsSnapToTickEnabled="True"
+                                Value="{Binding SearchConfig.Tolerance, UpdateSourceTrigger=PropertyChanged}"
+                                VerticalAlignment="Center"
+                                Margin="0,0,8,0"
+                                ToolTip="Color difference tolerance per channel (0 = exact match)" />
+                            <TextBox
+                                Grid.Column="1"
+                                Text="{Binding SearchConfig.Tolerance, UpdateSourceTrigger=PropertyChanged}"
+                                Style="{StaticResource MaterialDesignOutlinedTextBox}"
+                                FontFamily="Consolas"
+                                materialDesign:HintAssist.Hint="0-255"
+                                Padding="6,2"
+                                VerticalAlignment="Center" />
+                        </Grid>
+
+                        <!-- Capture Flags -->
+                        <TextBlock
+                            Text="Capture Flags"
+                            FontWeight="Bold"
+                            Margin="0,0,0,6" />
+                        <ComboBox
+                            ItemsSource="{Binding CaptureFlagValues}"
+                            SelectedItem="{Binding SearchConfig.CaptureFlags}"
+                            Style="{StaticResource MaterialDesignOutlinedComboBox}"
+                            Margin="0,0,0,16"
+                            ToolTip="How to capture the window pixels" />
+
+                        <!-- Sub-Rect -->
+                        <CheckBox
+                            Content="Limit to sub-region within window"
+                            IsChecked="{Binding SearchConfig.UseSubRect}"
+                            Margin="0,0,0,8" />
+                        <Grid
+                            Margin="0,0,0,16"
+                            Visibility="{Binding SearchConfig.UseSubRect, Converter={StaticResource BooleanToVisibilityConverter}}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="8" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBox
+                                Grid.Column="0"
+                                Text="{Binding SearchConfig.SubRectLeft, UpdateSourceTrigger=PropertyChanged}"
+                                Style="{StaticResource MaterialDesignOutlinedTextBox}"
+                                materialDesign:HintAssist.Hint="Left"
+                                FontFamily="Consolas"
+                                Padding="6,2" />
+                            <TextBox
+                                Grid.Column="2"
+                                Text="{Binding SearchConfig.SubRectTop, UpdateSourceTrigger=PropertyChanged}"
+                                Style="{StaticResource MaterialDesignOutlinedTextBox}"
+                                materialDesign:HintAssist.Hint="Top"
+                                FontFamily="Consolas"
+                                Padding="6,2" />
+                            <TextBox
+                                Grid.Column="4"
+                                Text="{Binding SearchConfig.SubRectWidth, UpdateSourceTrigger=PropertyChanged}"
+                                Style="{StaticResource MaterialDesignOutlinedTextBox}"
+                                materialDesign:HintAssist.Hint="Width"
+                                FontFamily="Consolas"
+                                Padding="6,2" />
+                            <TextBox
+                                Grid.Column="6"
+                                Text="{Binding SearchConfig.SubRectHeight, UpdateSourceTrigger=PropertyChanged}"
+                                Style="{StaticResource MaterialDesignOutlinedTextBox}"
+                                materialDesign:HintAssist.Hint="Height"
+                                FontFamily="Consolas"
+                                Padding="6,2" />
+                        </Grid>
+
+                        <Separator Margin="0,0,0,12" />
+
+                        <!-- Action -->
+                        <TextBlock
+                            Text="Action"
+                            FontWeight="Bold"
+                            Margin="0,0,0,6" />
+                        <ComboBox
+                            ItemsSource="{Binding ImageActions}"
+                            SelectedItem="{Binding SelectedAction}"
+                            Style="{StaticResource MaterialDesignOutlinedComboBox}"
+                            Margin="0,0,0,12"
+                            ToolTip="What to do when the image is found" />
+
+                        <!-- Wait Timeout (visible for Wait / WaitDisappear only) -->
+                        <StackPanel
+                            Visibility="{Binding IsWaitAction, Converter={StaticResource BooleanToVisibilityConverter}}"
+                            Margin="0,0,0,12">
+                            <TextBlock
+                                Text="Wait Timeout (seconds)"
+                                FontWeight="Bold"
+                                Margin="0,0,0,6" />
+                            <TextBox
+                                Text="{Binding SearchConfig.WaitTimeout, UpdateSourceTrigger=PropertyChanged}"
+                                Style="{StaticResource MaterialDesignOutlinedTextBox}"
+                                FontFamily="Consolas"
+                                Padding="6,2"
+                                ToolTip="Maximum seconds to wait for the image to appear or disappear" />
+                        </StackPanel>
+
+                        <!-- Fail on Not Found -->
+                        <CheckBox
+                            Content="Fail on not found (throw exception)"
+                            IsChecked="{Binding SearchConfig.FailOnNotFound}"
+                            Margin="0,0,0,16" />
+
+                        <Separator Margin="0,0,0,12" />
+
+                        <!-- Test Result -->
+                        <TextBlock
+                            Text="Last Test Result"
+                            FontWeight="Bold"
+                            Margin="0,0,0,4" />
+                        <TextBlock
+                            Text="{Binding TestResult}"
+                            FontFamily="Consolas"
+                            FontSize="11"
+                            Opacity="0.85"
+                            TextWrapping="Wrap" />
+                    </StackPanel>
+                </ScrollViewer>
+            </materialDesign:Card>
+        </Grid>
+
+        <!-- Generated Code -->
+        <materialDesign:Card Grid.Row="2" Margin="0,12,0,0" Padding="12">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+                    <TextBlock Text="Generated Code" FontWeight="Bold" VerticalAlignment="Center" />
+                    <Button
+                        Command="{Binding CopyCodeCommand}"
+                        Style="{StaticResource MaterialDesignFlatButton}"
+                        Content="Copy"
+                        ToolTip="Copy Code (F9)"
+                        Margin="16,0,0,0"
+                        Padding="8,2" />
+                </StackPanel>
+                <controls:CodeDisplay Code="{Binding GeneratedCode}" MaxHeight="120" />
+            </DockPanel>
+        </materialDesign:Card>
+    </Grid>
+
+</UserControl>

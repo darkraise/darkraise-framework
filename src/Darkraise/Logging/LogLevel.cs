@@ -1,39 +1,43 @@
-﻿namespace Darkraise.Logging;
+namespace Darkraise.Logging;
 
+/// <summary>
+/// Defines logging severity levels.
+/// Values are compatible with Microsoft.Extensions.Logging.LogLevel.
+/// </summary>
 public enum LogLevel
 {
     /// <summary>
-    ///     Write log to all registered  writers
+    /// Logs that contain the most detailed messages. Disabled by default.
     /// </summary>
-    All = -1,
+    Trace = 0,
 
     /// <summary>
-    ///     Default, no logging
-    /// </summary>
-    None,
-
-    /// <summary>
-    ///     Debugging information, usually needed when troubleshooting
+    /// Logs used for interactive investigation during development.
     /// </summary>
     Debug = 1,
 
     /// <summary>
-    ///     Informational logging
+    /// Logs that track the general flow of the application.
     /// </summary>
-    Info,
+    Information = 2,
 
     /// <summary>
-    ///     Warn that something didn't went well
+    /// Logs that highlight an abnormal or unexpected event.
     /// </summary>
-    Warn,
+    Warning = 3,
 
     /// <summary>
-    ///     Used for logging real errors
+    /// Logs that highlight when the current flow of execution stops due to a failure.
     /// </summary>
-    Error,
+    Error = 4,
 
     /// <summary>
-    ///     Used for unrecoverable problems
+    /// Logs that describe an unrecoverable application or system crash.
     /// </summary>
-    Fatal
+    Critical = 5,
+
+    /// <summary>
+    /// Not used for writing log messages. Specifies that logging is disabled.
+    /// </summary>
+    None = 6
 }

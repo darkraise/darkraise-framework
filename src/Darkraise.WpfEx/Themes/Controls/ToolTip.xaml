@@ -1,0 +1,80 @@
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!--
+        ToolTip.xaml
+        ============
+        Default implicit style for ToolTip.
+
+        Visual tree:
+          Border "Container"
+            └─ ContentPresenter
+
+        Design decisions:
+          - Surface.Elevated background keeps the tip visually lifted above
+            the page without any shadow effect (no DropShadowEffect).
+          - A 1-px Border in Darkraise.Brush.Border provides just enough
+            definition at both light and dark themes.
+          - CornerRadius is Medium (4) matching the rest of the control set.
+          - Caption font size (12) reduces visual weight for auxiliary text.
+          - MaxWidth=300 prevents runaway widths for verbose tooltips.
+          - HasDropShadow=True on the ToolTip service is intentionally ignored;
+            we do not add a DropShadowEffect to stay consistent with the
+            no-shadow policy and avoid GDI layer overhead.
+
+        Trigger strategy: property Triggers only.
+        All brushes:     DynamicResource
+        All dimensions:  StaticResource
+    -->
+
+    <Style TargetType="{x:Type ToolTip}">
+
+        <!-- Layout -->
+        <Setter Property="Padding" Value="8,4" />
+        <Setter Property="MaxWidth" Value="300" />
+        <Setter Property="HorizontalContentAlignment" Value="Left" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+
+        <!-- Typography -->
+        <Setter Property="FontFamily" Value="{DynamicResource Darkraise.FontFamily}" />
+        <Setter Property="FontSize" Value="{DynamicResource Darkraise.FontSize.Caption}" />
+
+        <!-- Colours -->
+        <Setter Property="Background" Value="{DynamicResource Darkraise.Brush.Surface.Elevated}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Darkraise.Brush.Border}" />
+        <Setter Property="Foreground" Value="{DynamicResource Darkraise.Brush.Foreground}" />
+        <Setter Property="BorderThickness" Value="1" />
+
+        <!-- Behavioural -->
+        <Setter Property="HasDropShadow" Value="False" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type ToolTip}">
+                    <!--
+                        Single-element chrome: Border handles background,
+                        border, and corner rounding.  No nested Grid needed
+                        because there are no multi-region layout concerns.
+                    -->
+                    <Border
+                        x:Name="Container"
+                        Background="{TemplateBinding Background}"
+                        BorderBrush="{TemplateBinding BorderBrush}"
+                        BorderThickness="{TemplateBinding BorderThickness}"
+                        CornerRadius="{DynamicResource Darkraise.CornerRadius.Medium}"
+                        Padding="{TemplateBinding Padding}"
+                        SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}">
+                        <ContentPresenter
+                            HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                            VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                            SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />
+                    </Border>
+
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+</ResourceDictionary>
