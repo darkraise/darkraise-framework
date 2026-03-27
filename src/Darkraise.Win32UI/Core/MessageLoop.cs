@@ -1,0 +1,103 @@
+using System.Collections.Concurrent;
+
+namespace Darkraise.Win32UI.Core;
+
+/// <summary>
+/// Win32 message pump with UI thread marshaling support.
+/// </summary>
+public static class MessageLoop
+{
+    private static readonly ConcurrentQueue<Action> _invokeQueue = new();
+    private static IntPtr _dispatcherHwnd;
+    private static int _uiThreadId;
+
+    internal const uint WM_INVOKE = NativeConstants.WM_APP + 1;
+
+    /// <summary>
+    /// Initialize the message loop's dispatcher window (called during app startup).
+    /// </summary>
+    internal static void Initialize()
+    {
+        _uiThreadId = Environment.CurrentManagedThreadId;
+
+        // Create a hidden window for receiving WM_INVOKE messages
+        var className = WindowClass.Register("DarkraiseMessageLoop");
+        _dispatcherHwnd = NativeMethods.CreateWindowExW(
+            0, className, string.Empty, 0,
+            0, 0, 0, 0,
+            IntPtr.Zero, IntPtr.Zero,
+            NativeMethods.GetModuleHandle(null),
+            IntPtr.Zero);
+    }
+
+    /// <summary>
+    /// Run the message pump (blocks until WM_QUIT).
+    /// </summary>
+    public static void Run()
+    {
+        while (NativeMethods.GetMessage(out var msg, IntPtr.Zero, 0, 0) > 0)
+        {
+            NativeMethods.TranslateMessage(in msg);
+            NativeMethods.DispatchMessageW(in msg);
+        }
+    }
+
+    /// <summary>
+    /// Post work to the UI thread (non-blocking).
+    /// </summary>
+    public static void BeginInvoke(Action action)
+    {
+        _invokeQueue.Enqueue(action);
+        if (_dispatcherHwnd != IntPtr.Zero)
+            NativeMethods.PostMessage(_dispatcherHwnd, WM_INVOKE, IntPtr.Zero, IntPtr.Zero);
+    }
+
+    /// <summary>
+    /// Post work to the UI thread and wait for completion (blocking).
+    /// </summary>
+    public static void Invoke(Action action)
+    {
+        if (CheckAccess())
+        {
+            action();
+            return;
+        }
+
+        using var done = new ManualResetEventSlim(false);
+        Exception? captured = null;
+        BeginInvoke(() =>
+        {
+            try { action(); }
+            catch (Exception ex) { captured = ex; }
+            finally { done.Set(); }
+        });
+        done.Wait();
+        if (captured is not null)
+            throw new AggregateException(captured);
+    }
+
+    /// <summary>
+    /// Returns true if called from the UI thread.
+    /// </summary>
+    public static bool CheckAccess() => Environment.CurrentManagedThreadId == _uiThreadId;
+
+    /// <summary>
+    /// Drains and executes all queued invoke actions. Called by SharedWndProc on WM_INVOKE.
+    /// </summary>
+    internal static void ProcessInvokeQueue()
+    {
+        while (_invokeQueue.TryDequeue(out var action))
+        {
+            try { action(); }
+            catch (Exception ex)
+            {
+                System.Diagnostics.Debug.WriteLine($"MessageLoop invoke error: {ex}");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Exit the message loop.
+    /// </summary>
+    public static void Exit() => NativeMethods.PostQuitMessage(0);
+}

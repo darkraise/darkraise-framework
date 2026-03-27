@@ -140,6 +140,13 @@ internal static partial class NativeMethods
     [LibraryImport("user32.dll")]
     internal static partial uint GetDpiForWindow(IntPtr hwnd);
 
+    // Window long pointer (GWLP_USERDATA, etc.)
+    [LibraryImport("user32.dll", EntryPoint = "SetWindowLongPtrW")]
+    internal static partial IntPtr SetWindowLongPtrW(IntPtr hWnd, int nIndex, IntPtr dwNewLong);
+
+    [LibraryImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
+    internal static partial IntPtr GetWindowLongPtrW(IntPtr hWnd, int nIndex);
+
     // FillRect is in user32, not gdi32
     [LibraryImport("user32.dll")]
     internal static partial int FillRect(IntPtr hDC, in RECT lprc, IntPtr hbr);
