@@ -1,0 +1,111 @@
+namespace Darkraise.Win32UI.Layout;
+
+public enum GridSizeMode { Auto, Star, Pixel }
+
+public record GridDefinition(GridSizeMode Mode, float Value = 1f)
+{
+    public static GridDefinition Auto => new(GridSizeMode.Auto);
+    public static GridDefinition Star(float weight = 1f) => new(GridSizeMode.Star, weight);
+    public static GridDefinition Pixel(float size) => new(GridSizeMode.Pixel, size);
+}
+
+public class GridLayout : ILayoutManager
+{
+    public List<GridDefinition> RowDefinitions { get; } = [];
+    public List<GridDefinition> ColumnDefinitions { get; } = [];
+
+    private static readonly Dictionary<Controls.Control, (int Row, int Col, int RowSpan, int ColSpan)> _positions = [];
+
+    public static void SetPosition(Controls.Control control, int row, int col, int rowSpan = 1, int colSpan = 1)
+        => _positions[control] = (row, col, rowSpan, colSpan);
+
+    public static (int Row, int Col, int RowSpan, int ColSpan) GetPosition(Controls.Control control)
+        => _positions.GetValueOrDefault(control, (0, 0, 1, 1));
+
+    public Size Measure(IReadOnlyList<Controls.Control> children, Size available, Padding padding)
+    {
+        return available;
+    }
+
+    public void Arrange(IReadOnlyList<Controls.Control> children, Rectangle bounds, Padding padding)
+    {
+        var area = new Rectangle(
+            bounds.X + padding.Left,
+            bounds.Y + padding.Top,
+            bounds.Width - padding.Horizontal,
+            bounds.Height - padding.Vertical);
+
+        var rowHeights = CalculateSizes(RowDefinitions, area.Height, children, isRow: true);
+        var colWidths = CalculateSizes(ColumnDefinitions, area.Width, children, isRow: false);
+
+        foreach (var child in children)
+        {
+            if (!child.Visible) continue;
+
+            var (row, col, rowSpan, colSpan) = GetPosition(child);
+
+            float x = area.X + colWidths.Take(col).Sum();
+            float y = area.Y + rowHeights.Take(row).Sum();
+            float w = colWidths.Skip(col).Take(colSpan).Sum();
+            float h = rowHeights.Skip(row).Take(rowSpan).Sum();
+
+            child.ArrangeOverride(new Rectangle((int)x, (int)y, (int)w, (int)h));
+        }
+    }
+
+    private float[] CalculateSizes(List<GridDefinition> definitions, int totalSize, IReadOnlyList<Controls.Control> children, bool isRow)
+    {
+        if (definitions.Count == 0)
+            return [totalSize];
+
+        var sizes = new float[definitions.Count];
+        var remaining = (float)totalSize;
+        var totalStarWeight = 0f;
+
+        // First pass: pixel and auto sizes
+        for (int i = 0; i < definitions.Count; i++)
+        {
+            var def = definitions[i];
+            switch (def.Mode)
+            {
+                case GridSizeMode.Pixel:
+                    sizes[i] = def.Value;
+                    remaining -= def.Value;
+                    break;
+
+                case GridSizeMode.Auto:
+                    var maxSize = 0f;
+                    foreach (var child in children)
+                    {
+                        if (!child.Visible) continue;
+                        var pos = GetPosition(child);
+                        var idx = isRow ? pos.Row : pos.Col;
+                        if (idx == i)
+                        {
+                            var desired = child.MeasureOverride(new Size((int)remaining, (int)remaining));
+                            maxSize = Math.Max(maxSize, isRow ? desired.Height : desired.Width);
+                        }
+                    }
+                    sizes[i] = maxSize;
+                    remaining -= maxSize;
+                    break;
+
+                case GridSizeMode.Star:
+                    totalStarWeight += def.Value;
+                    break;
+            }
+        }
+
+        // Second pass: distribute remaining space to star sizes
+        if (totalStarWeight > 0 && remaining > 0)
+        {
+            for (int i = 0; i < definitions.Count; i++)
+            {
+                if (definitions[i].Mode == GridSizeMode.Star)
+                    sizes[i] = remaining * (definitions[i].Value / totalStarWeight);
+            }
+        }
+
+        return sizes;
+    }
+}
