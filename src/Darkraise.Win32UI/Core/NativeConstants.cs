@@ -172,4 +172,17 @@ internal static class NativeConstants
     // Font quality
     internal const int DEFAULT_CHARSET = 1;
     internal const int CLEARTYPE_QUALITY = 5;
+
+    // GDI+ line cap
+    internal const int LineCapFlat = 0;
+    internal const int LineCapRound = 2;
+
+    // GDI+ line join
+    internal const int LineJoinMiter = 0;
+    internal const int LineJoinBevel = 1;
+    internal const int LineJoinRound = 2;
+
+    // GDI+ dash cap
+    internal const int DashCapFlat = 0;
+    internal const int DashCapRound = 2;
 }

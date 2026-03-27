@@ -1,0 +1,33 @@
+namespace Darkraise.Win32UI.Controls;
+
+public enum IconKind
+{
+    Heart,
+    Star,
+    Check,
+    X,
+    Plus,
+    Minus,
+    ChevronLeft,
+    ChevronRight,
+    ChevronUp,
+    ChevronDown,
+    Search,
+    Settings,
+    Trash,
+    Edit,
+    Save,
+    Home,
+    User,
+    Menu,
+    Close,
+    LoaderCircle,
+    ArrowLeft,
+    ArrowRight,
+    ArrowUp,
+    ArrowDown,
+    Info,
+    Warning,
+    Error,
+    CheckCircle,
+}
