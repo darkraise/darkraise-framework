@@ -1,0 +1,34 @@
+namespace Darkraise.Win32UI.Builder;
+
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Layout;
+
+/// <summary>
+/// Static factory for creating controls via the fluent builder API.
+/// </summary>
+public static class View
+{
+    // ── Primitives ──
+
+    public static LabelBuilder Label(string text = "") => new(text);
+    public static ButtonBuilder Button(string text = "") => new(text);
+    public static TextBoxBuilder TextBox() => new();
+    public static CheckBoxBuilder CheckBox(string text = "") => new(text);
+    public static RadioButtonBuilder RadioButton(string text = "") => new(text);
+    public static ProgressBarBuilder ProgressBar() => new();
+    public static SliderBuilder Slider() => new();
+    public static IconBuilder Icon(IconKind kind) => new(kind);
+
+    // ── Containers ──
+
+    public static StackBuilder Stack(Orientation o, params Control[] children) => new(o, children);
+    public static StackBuilder Stack(Orientation o, int spacing, params Control[] children) => new(o, spacing, children);
+    public static PanelBuilder Panel(params Control[] children) => new(children);
+    public static ScrollViewerBuilder ScrollViewer(Control child) => new(child);
+
+    // ── Decorators ──
+
+    public static Control Spacer(int size = 0) => new SpacerControl(size);
+    public static Control Divider() => new Controls.Divider();
+    public static Control Divider(Orientation o) => new Controls.Divider { Orientation = o };
+}
