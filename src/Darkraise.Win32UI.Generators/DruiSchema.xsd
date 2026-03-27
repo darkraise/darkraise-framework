@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="utf-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           elementFormDefault="unqualified"
+           attributeFormDefault="unqualified">
+
+  <!-- Root element -->
+  <xs:element name="View">
+    <xs:complexType>
+      <xs:sequence>
+        <xs:group ref="ControlElements" />
+      </xs:sequence>
+      <xs:attribute name="ViewModel" type="xs:string" use="required" />
+    </xs:complexType>
+  </xs:element>
+
+  <!-- Shared control elements group -->
+  <xs:group name="ControlElements">
+    <xs:choice>
+      <xs:element name="Stack" type="StackType" />
+      <xs:element name="Panel" type="PanelType" />
+      <xs:element name="Label" type="LabelType" />
+      <xs:element name="TextBox" type="TextBoxType" />
+      <xs:element name="Button" type="ButtonType" />
+      <xs:element name="CheckBox" type="CheckBoxType" />
+      <xs:element name="Icon" type="IconType" />
+      <xs:element name="Divider" type="DividerType" />
+      <xs:element name="Spacer" type="SpacerType" />
+    </xs:choice>
+  </xs:group>
+
+  <!-- Common attributes -->
+  <xs:attributeGroup name="CommonAttributes">
+    <xs:attribute name="Width" type="xs:int" />
+    <xs:attribute name="Height" type="xs:int" />
+    <xs:attribute name="Margin" type="xs:string" />
+  </xs:attributeGroup>
+
+  <!-- Orientation -->
+  <xs:simpleType name="OrientationType">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="Horizontal" />
+      <xs:enumeration value="Vertical" />
+    </xs:restriction>
+  </xs:simpleType>
+
+  <!-- FontSize -->
+  <xs:simpleType name="FontSizeType">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="Sm" />
+      <xs:enumeration value="Md" />
+      <xs:enumeration value="Lg" />
+      <xs:enumeration value="Xl" />
+    </xs:restriction>
+  </xs:simpleType>
+
+  <!-- FontWeight -->
+  <xs:simpleType name="FontWeightType">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="Normal" />
+      <xs:enumeration value="Medium" />
+      <xs:enumeration value="Bold" />
+    </xs:restriction>
+  </xs:simpleType>
+
+  <!-- ButtonVariant -->
+  <xs:simpleType name="ButtonVariantType">
+    <xs:restriction base="xs:string">
+      <xs:enumeration value="Default" />
+      <xs:enumeration value="Primary" />
+      <xs:enumeration value="Destructive" />
+      <xs:enumeration value="Outline" />
+      <xs:enumeration value="Ghost" />
+      <xs:enumeration value="Link" />
+    </xs:restriction>
+  </xs:simpleType>
+
+  <!-- Stack -->
+  <xs:complexType name="StackType">
+    <xs:sequence>
+      <xs:group ref="ControlElements" minOccurs="0" maxOccurs="unbounded" />
+    </xs:sequence>
+    <xs:attribute name="Orientation" type="OrientationType" default="Vertical" />
+    <xs:attribute name="Spacing" type="xs:int" />
+    <xs:attributeGroup ref="CommonAttributes" />
+  </xs:complexType>
+
+  <!-- Panel -->
+  <xs:complexType name="PanelType">
+    <xs:sequence>
+      <xs:group ref="ControlElements" minOccurs="0" maxOccurs="unbounded" />
+    </xs:sequence>
+    <xs:attributeGroup ref="CommonAttributes" />
+  </xs:complexType>
+
+  <!-- Label -->
+  <xs:complexType name="LabelType">
+    <xs:attribute name="Text" type="xs:string" />
+    <xs:attribute name="FontSize" type="FontSizeType" />
+    <xs:attribute name="FontWeight" type="FontWeightType" />
+    <xs:attribute name="Muted" type="xs:boolean" />
+    <xs:attributeGroup ref="CommonAttributes" />
+  </xs:complexType>
+
+  <!-- TextBox -->
+  <xs:complexType name="TextBoxType">
+    <xs:attribute name="Bind" type="xs:string" />
+    <xs:attribute name="Placeholder" type="xs:string" />
+    <xs:attribute name="Password" type="xs:boolean" />
+    <xs:attributeGroup ref="CommonAttributes" />
+  </xs:complexType>
+
+  <!-- Button -->
+  <xs:complexType name="ButtonType">
+    <xs:attribute name="Text" type="xs:string" />
+    <xs:attribute name="Variant" type="ButtonVariantType" />
+    <xs:attribute name="Command" type="xs:string" />
+    <xs:attributeGroup ref="CommonAttributes" />
+  </xs:complexType>
+
+  <!-- CheckBox -->
+  <xs:complexType name="CheckBoxType">
+    <xs:attribute name="Text" type="xs:string" />
+    <xs:attribute name="Bind" type="xs:string" />
+    <xs:attributeGroup ref="CommonAttributes" />
+  </xs:complexType>
+
+  <!-- Icon -->
+  <xs:complexType name="IconType">
+    <xs:attribute name="Kind" type="xs:string" use="required" />
+    <xs:attribute name="Size" type="xs:int" />
+    <xs:attributeGroup ref="CommonAttributes" />
+  </xs:complexType>
+
+  <!-- Divider -->
+  <xs:complexType name="DividerType">
+    <xs:attributeGroup ref="CommonAttributes" />
+  </xs:complexType>
+
+  <!-- Spacer -->
+  <xs:complexType name="SpacerType">
+    <xs:attribute name="Size" type="xs:int" default="0" />
+    <xs:attributeGroup ref="CommonAttributes" />
+  </xs:complexType>
+
+</xs:schema>
