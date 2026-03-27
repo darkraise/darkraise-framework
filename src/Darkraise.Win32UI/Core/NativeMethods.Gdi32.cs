@@ -46,4 +46,12 @@ internal static partial class NativeMethods
     // Device capabilities
     [LibraryImport("gdi32.dll")]
     internal static partial int GetDeviceCaps(IntPtr hdc, int index);
+
+    // Font creation
+    [LibraryImport("gdi32.dll", EntryPoint = "CreateFontW", StringMarshalling = StringMarshalling.Utf16)]
+    internal static partial IntPtr CreateFontW(
+        int cHeight, int cWidth, int cEscapement, int cOrientation, int cWeight,
+        uint bItalic, uint bUnderline, uint bStrikeOut, uint iCharSet,
+        uint iOutPrecision, uint iClipPrecision, uint iQuality, uint iPitchAndFamily,
+        string lpszFace);
 }

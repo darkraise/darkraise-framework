@@ -118,4 +118,28 @@ internal static class NativeConstants
 
     // GDI+ text rendering hint
     internal const int TextRenderingHintClearTypeGridFit = 5;
+
+    // Window messages — text and control notification
+    internal const uint WM_SETTEXT = 0x000C;
+    internal const uint WM_GETTEXT = 0x000D;
+    internal const uint WM_GETTEXTLENGTH = 0x000E;
+    internal const uint WM_COMMAND = 0x0111;
+    internal const uint WM_CTLCOLOREDIT = 0x0133;
+    internal const uint WM_SETFONT = 0x0030;
+
+    // EDIT control styles
+    internal const uint ES_LEFT = 0x0000;
+    internal const uint ES_PASSWORD = 0x0020;
+    internal const uint ES_AUTOHSCROLL = 0x0080;
+    internal const uint ES_READONLY = 0x0800;
+
+    // EDIT control messages
+    internal const uint EM_SETLIMITTEXT = 0x00C5;
+
+    // EDIT control notifications (HIWORD of WM_COMMAND wParam)
+    internal const int EN_CHANGE = 0x0300;
+
+    // Font quality
+    internal const int DEFAULT_CHARSET = 1;
+    internal const int CLEARTYPE_QUALITY = 5;
 }
