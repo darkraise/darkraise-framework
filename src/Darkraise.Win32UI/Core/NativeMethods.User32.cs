@@ -66,6 +66,15 @@ internal static partial class NativeMethods
     [LibraryImport("user32.dll")]
     internal static partial int ReleaseDC(IntPtr hWnd, IntPtr hDC);
 
+    // Coordinate mapping
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool ClientToScreen(IntPtr hWnd, ref POINT lpPoint);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool ScreenToClient(IntPtr hWnd, ref POINT lpPoint);
+
     // Window positioning
     [LibraryImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
