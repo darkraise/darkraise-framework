@@ -23,6 +23,9 @@ public static class View
     public static DataGridBuilder DataGrid() => new();
     public static TreeViewBuilder TreeView() => new();
     public static MenuBuilder Menu(params MenuItem[] items) => new(items);
+    public static ToolBarBuilder ToolBar(params Control[] items) => new(items);
+    public static StatusBarBuilder StatusBar(params Control[] items) => new(items);
+    public static DatePickerBuilder DatePicker() => new();
 
     // ── Containers ──
 
