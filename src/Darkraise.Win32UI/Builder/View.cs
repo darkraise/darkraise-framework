@@ -19,6 +19,7 @@ public static class View
     public static SliderBuilder Slider() => new();
     public static IconBuilder Icon(IconKind kind) => new(kind);
     public static ComboBoxBuilder ComboBox() => new();
+    public static ListBoxBuilder ListBox() => new();
 
     // ── Containers ──
 
