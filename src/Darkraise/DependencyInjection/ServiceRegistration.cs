@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Darkraise.DependencyInjection;
 
 /// <summary>
@@ -42,7 +44,7 @@ public sealed class ServiceRegistration
 
     private ServiceRegistration(
         Type serviceType,
-        Type? implementationType,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] Type? implementationType,
         Func<IServiceResolver, object>? factory,
         object? instance,
         ServiceLifetime lifetime,
@@ -60,7 +62,11 @@ public sealed class ServiceRegistration
     /// <summary>
     /// Creates a registration for a type.
     /// </summary>
-    public static ServiceRegistration FromType(Type serviceType, Type implementationType, ServiceLifetime lifetime, string? key = null)
+    public static ServiceRegistration FromType(
+        Type serviceType,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] Type implementationType,
+        ServiceLifetime lifetime,
+        string? key = null)
     {
         return new ServiceRegistration(serviceType, implementationType, null, null, lifetime, key);
     }

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using Darkraise.Logging;
 
@@ -58,7 +59,10 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
     }
 
     /// <inheritdoc />
-    public IServiceRegistry Register(Type serviceType, Type implementationType, ServiceLifetime lifetime = ServiceLifetime.Transient)
+    public IServiceRegistry Register(
+        Type serviceType,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] Type implementationType,
+        ServiceLifetime lifetime = ServiceLifetime.Transient)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         ArgumentNullException.ThrowIfNull(serviceType);
@@ -119,7 +123,11 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
     }
 
     /// <inheritdoc />
-    public IServiceRegistry Register(string key, Type serviceType, Type implementationType, ServiceLifetime lifetime = ServiceLifetime.Transient)
+    public IServiceRegistry Register(
+        string key,
+        Type serviceType,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] Type implementationType,
+        ServiceLifetime lifetime = ServiceLifetime.Transient)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         ArgumentNullException.ThrowIfNull(key);
@@ -331,7 +339,9 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
         }
     }
 
-    private object CreateFromType(Type type, IServiceResolver resolver)
+    private object CreateFromType(
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] Type type,
+        IServiceResolver resolver)
     {
         // Circular dependency detection
         var stack = t_resolutionStack.Value ??= [];
