@@ -22,6 +22,7 @@ public static class View
     public static ListBoxBuilder ListBox() => new();
     public static DataGridBuilder DataGrid() => new();
     public static TreeViewBuilder TreeView() => new();
+    public static MenuBuilder Menu(params MenuItem[] items) => new(items);
 
     // ── Containers ──
 
