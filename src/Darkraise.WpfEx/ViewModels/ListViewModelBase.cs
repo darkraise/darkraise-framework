@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using Darkraise.Dialogs;
 using Darkraise.Logging;
+using Darkraise.Mvvm;
 
 namespace Darkraise.WpfEx.ViewModels;
 

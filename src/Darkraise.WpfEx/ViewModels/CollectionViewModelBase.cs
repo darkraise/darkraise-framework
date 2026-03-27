@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Windows;
 using Darkraise.Dialogs;
 using Darkraise.Logging;
+using Darkraise.Mvvm;
 using Darkraise.WpfEx.Extensions;
 
 namespace Darkraise.WpfEx.ViewModels;

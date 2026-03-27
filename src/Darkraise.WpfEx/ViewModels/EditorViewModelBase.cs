@@ -7,6 +7,7 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
 using Darkraise.Extensions;
+using Darkraise.Mvvm;
 
 namespace Darkraise.WpfEx;
 

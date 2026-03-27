@@ -1,5 +1,6 @@
 using System.Windows.Input;
 using Darkraise.Dialogs;
+using Darkraise.Mvvm;
 
 namespace Darkraise.WpfEx.Dialogs.ViewModels;
 

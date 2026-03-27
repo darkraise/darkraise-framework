@@ -3,6 +3,7 @@ using System.Windows;
 using Darkraise.Dialogs;
 using Darkraise.DependencyInjection;
 using Darkraise.Logging;
+using Darkraise.Mvvm;
 
 namespace Darkraise.WpfEx;
 
@@ -107,6 +108,8 @@ internal class ApplicationBootstrapper
         }
 
         configureServices(_container);
+
+        DarkraiseScreen.SetApplicationContext(new WpfApplicationContext(_container));
     }
 
     /// <summary>
