@@ -1,3 +1,4 @@
+using Darkraise.Dialogs;
 using Darkraise.WpfEx.Dialogs.ViewModels;
 
 namespace Darkraise.WpfEx;
@@ -6,7 +7,7 @@ namespace Darkraise.WpfEx;
 /// <see cref="IDialogService"/> implementation that shows dialogs as in-window overlays
 /// using <see cref="OverlayDialogHost"/>.
 /// </summary>
-public class OverlayDialogService : IDialogService
+public class OverlayDialogService : IWpfDialogService
 {
     private static OverlayDialogHost Host =>
         OverlayDialogHost.Current ?? throw new InvalidOperationException(

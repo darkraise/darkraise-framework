@@ -1,4 +1,4 @@
-namespace Darkraise.WpfEx;
+namespace Darkraise.Dialogs;
 
 /// <summary>
 /// Settings for configuring dialog appearance and behavior.

@@ -4,6 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:vm="clr-namespace:Darkraise.WpfEx.Dialogs.ViewModels"
     xmlns:local="clr-namespace:Darkraise.WpfEx"
+    xmlns:dialogs="clr-namespace:Darkraise.Dialogs;assembly=Darkraise"
     d:DataContext="{d:DesignInstance Type=vm:MessageDialogViewModel}"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -35,19 +36,19 @@
                             <Setter Property="Data" Value="{x:Null}" />
                             <Setter Property="Fill" Value="{DynamicResource Darkraise.Brush.Foreground}" />
                             <Style.Triggers>
-                                <DataTrigger Binding="{Binding Icon}" Value="{x:Static local:MessageIcon.Information}">
+                                <DataTrigger Binding="{Binding Icon}" Value="{x:Static dialogs:MessageIcon.Information}">
                                     <Setter Property="Data" Value="{DynamicResource Darkraise.Geometry.Dialog.Information}" />
                                     <Setter Property="Fill" Value="{DynamicResource Darkraise.Brush.Info}" />
                                 </DataTrigger>
-                                <DataTrigger Binding="{Binding Icon}" Value="{x:Static local:MessageIcon.Warning}">
+                                <DataTrigger Binding="{Binding Icon}" Value="{x:Static dialogs:MessageIcon.Warning}">
                                     <Setter Property="Data" Value="{DynamicResource Darkraise.Geometry.Dialog.Warning}" />
                                     <Setter Property="Fill" Value="{DynamicResource Darkraise.Brush.Warning}" />
                                 </DataTrigger>
-                                <DataTrigger Binding="{Binding Icon}" Value="{x:Static local:MessageIcon.Error}">
+                                <DataTrigger Binding="{Binding Icon}" Value="{x:Static dialogs:MessageIcon.Error}">
                                     <Setter Property="Data" Value="{DynamicResource Darkraise.Geometry.Dialog.Error}" />
                                     <Setter Property="Fill" Value="{DynamicResource Darkraise.Brush.Error}" />
                                 </DataTrigger>
-                                <DataTrigger Binding="{Binding Icon}" Value="{x:Static local:MessageIcon.Question}">
+                                <DataTrigger Binding="{Binding Icon}" Value="{x:Static dialogs:MessageIcon.Question}">
                                     <Setter Property="Data" Value="{DynamicResource Darkraise.Geometry.Dialog.Question}" />
                                     <Setter Property="Fill" Value="{DynamicResource Darkraise.Brush.Info}" />
                                 </DataTrigger>

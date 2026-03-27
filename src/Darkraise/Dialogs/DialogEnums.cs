@@ -1,4 +1,4 @@
-namespace Darkraise.WpfEx;
+namespace Darkraise.Dialogs;
 
 /// <summary>
 /// Result of a dialog interaction.
