@@ -119,6 +119,14 @@ internal static partial class NativeMethods
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool KillTimer(IntPtr hWnd, IntPtr uIDEvent);
 
+    // Mouse capture
+    [LibraryImport("user32.dll")]
+    internal static partial IntPtr SetCapture(IntPtr hWnd);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool ReleaseCapture();
+
     // Mouse tracking
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
