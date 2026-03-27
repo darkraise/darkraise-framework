@@ -20,6 +20,7 @@ public static class View
     public static IconBuilder Icon(IconKind kind) => new(kind);
     public static ComboBoxBuilder ComboBox() => new();
     public static ListBoxBuilder ListBox() => new();
+    public static DataGridBuilder DataGrid() => new();
 
     // ── Containers ──
 
