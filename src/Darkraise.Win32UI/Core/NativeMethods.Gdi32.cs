@@ -1,0 +1,49 @@
+using System.Runtime.InteropServices;
+
+namespace Darkraise.Win32UI.Core;
+
+internal static partial class NativeMethods
+{
+    // Device context
+    [LibraryImport("gdi32.dll")]
+    internal static partial IntPtr CreateCompatibleDC(IntPtr hdc);
+
+    [LibraryImport("gdi32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool DeleteDC(IntPtr hdc);
+
+    [LibraryImport("gdi32.dll")]
+    internal static partial IntPtr CreateCompatibleBitmap(IntPtr hdc, int cx, int cy);
+
+    [LibraryImport("gdi32.dll")]
+    internal static partial IntPtr SelectObject(IntPtr hdc, IntPtr h);
+
+    [LibraryImport("gdi32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool DeleteObject(IntPtr ho);
+
+    [LibraryImport("gdi32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool BitBlt(IntPtr hdc, int x, int y, int cx, int cy, IntPtr hdcSrc, int x1, int y1, uint rop);
+
+    // Background and text colors
+    [LibraryImport("gdi32.dll")]
+    internal static partial int SetBkMode(IntPtr hdc, int mode);
+
+    [LibraryImport("gdi32.dll")]
+    internal static partial uint SetTextColor(IntPtr hdc, uint color);
+
+    [LibraryImport("gdi32.dll")]
+    internal static partial uint SetBkColor(IntPtr hdc, uint color);
+
+    // GDI objects
+    [LibraryImport("gdi32.dll")]
+    internal static partial IntPtr CreateSolidBrush(uint color);
+
+    [LibraryImport("gdi32.dll")]
+    internal static partial IntPtr CreatePen(int iStyle, int cWidth, uint color);
+
+    // Device capabilities
+    [LibraryImport("gdi32.dll")]
+    internal static partial int GetDeviceCaps(IntPtr hdc, int index);
+}
