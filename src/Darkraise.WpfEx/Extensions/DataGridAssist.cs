@@ -7,14 +7,17 @@ namespace Darkraise.WpfEx.Extensions;
 
 /// <summary>
 /// Attached properties for DataGrid theme integration.
-/// Automatically applies themed styles to DataGridCheckBoxColumn elements,
-/// which otherwise use a hardcoded default ElementStyle without BasedOn.
-/// Also enables single-click editing for CheckBox columns.
+/// Automatically applies themed styles to DataGridTextColumn, DataGridCheckBoxColumn,
+/// and DataGridComboBoxColumn elements, which otherwise use hardcoded defaults
+/// without BasedOn. Also enables single-click editing for CheckBox columns.
 /// </summary>
 public static class DataGridAssist
 {
     private const string CheckBoxStyleKey = "Darkraise.Style.DataGrid.CheckBox";
     private const string CheckBoxEditingStyleKey = "Darkraise.Style.DataGrid.CheckBox.Editing";
+    private const string ComboBoxDisplayStyleKey = "Darkraise.Style.DataGrid.ComboBox.Display";
+    private const string ComboBoxEditingStyleKey = "Darkraise.Style.DataGrid.ComboBox";
+    private const string TextBoxEditingStyleKey = "Darkraise.Style.DataGrid.TextBox";
 
     public static bool GetApplyTheme(DependencyObject obj) => (bool)obj.GetValue(ApplyThemeProperty);
     public static void SetApplyTheme(DependencyObject obj, bool value) => obj.SetValue(ApplyThemeProperty, value);
@@ -68,23 +71,41 @@ public static class DataGridAssist
 
     private static void ApplyColumnStyles(DataGrid dataGrid)
     {
-        var elementStyle = dataGrid.TryFindResource(CheckBoxStyleKey) as Style;
-        var editingStyle = dataGrid.TryFindResource(CheckBoxEditingStyleKey) as Style;
-
-        if (elementStyle is null && editingStyle is null) return;
+        var cbElementStyle = dataGrid.TryFindResource(CheckBoxStyleKey) as Style;
+        var cbEditingStyle = dataGrid.TryFindResource(CheckBoxEditingStyleKey) as Style;
+        var comboDisplayStyle = dataGrid.TryFindResource(ComboBoxDisplayStyleKey) as Style;
+        var comboEditingStyle = dataGrid.TryFindResource(ComboBoxEditingStyleKey) as Style;
+        var textEditingStyle = dataGrid.TryFindResource(TextBoxEditingStyleKey) as Style;
 
         foreach (var column in dataGrid.Columns)
         {
-            if (column is not DataGridCheckBoxColumn cbCol) continue;
+            switch (column)
+            {
+                // Only apply if the user hasn't explicitly set a style on the column
+                case DataGridCheckBoxColumn cbCol:
+                    if (cbElementStyle is not null &&
+                        cbCol.ReadLocalValue(DataGridCheckBoxColumn.ElementStyleProperty) == DependencyProperty.UnsetValue)
+                        cbCol.ElementStyle = cbElementStyle;
+                    if (cbEditingStyle is not null &&
+                        cbCol.ReadLocalValue(DataGridCheckBoxColumn.EditingElementStyleProperty) == DependencyProperty.UnsetValue)
+                        cbCol.EditingElementStyle = cbEditingStyle;
+                    break;
 
-            // Only apply if the user hasn't explicitly set a style on the column
-            if (elementStyle is not null &&
-                cbCol.ReadLocalValue(DataGridCheckBoxColumn.ElementStyleProperty) == DependencyProperty.UnsetValue)
-                cbCol.ElementStyle = elementStyle;
+                case DataGridComboBoxColumn comboCol:
+                    if (comboDisplayStyle is not null &&
+                        comboCol.ReadLocalValue(DataGridComboBoxColumn.ElementStyleProperty) == DependencyProperty.UnsetValue)
+                        comboCol.ElementStyle = comboDisplayStyle;
+                    if (comboEditingStyle is not null &&
+                        comboCol.ReadLocalValue(DataGridComboBoxColumn.EditingElementStyleProperty) == DependencyProperty.UnsetValue)
+                        comboCol.EditingElementStyle = comboEditingStyle;
+                    break;
 
-            if (editingStyle is not null &&
-                cbCol.ReadLocalValue(DataGridCheckBoxColumn.EditingElementStyleProperty) == DependencyProperty.UnsetValue)
-                cbCol.EditingElementStyle = editingStyle;
+                case DataGridTextColumn textCol:
+                    if (textEditingStyle is not null &&
+                        textCol.ReadLocalValue(DataGridBoundColumn.EditingElementStyleProperty) == DependencyProperty.UnsetValue)
+                        textCol.EditingElementStyle = textEditingStyle;
+                    break;
+            }
         }
     }
 

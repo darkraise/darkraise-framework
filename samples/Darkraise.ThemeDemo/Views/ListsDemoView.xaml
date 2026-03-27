@@ -1,7 +1,19 @@
 <UserControl
     x:Class="Darkraise.ThemeDemo.Views.ListsDemoView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+
+    <UserControl.Resources>
+        <x:Array x:Key="Roles" Type="sys:String">
+            <sys:String>Developer</sys:String>
+            <sys:String>Designer</sys:String>
+            <sys:String>Manager</sys:String>
+            <sys:String>Analyst</sys:String>
+            <sys:String>Lead</sys:String>
+            <sys:String>Intern</sys:String>
+        </x:Array>
+    </UserControl.Resources>
 
     <ScrollViewer Padding="24,16">
         <StackPanel>
@@ -76,16 +88,99 @@
                 Style="{DynamicResource Darkraise.Style.TextBlock.Subtitle}"
                 Text="DataGrid" />
             <DataGrid
-                Height="180"
+                Height="240"
                 AutoGenerateColumns="False"
                 CanUserAddRows="False"
                 ItemsSource="{Binding SampleUsers}">
                 <DataGrid.Columns>
-                    <DataGridTextColumn Width="60" Binding="{Binding Id}" Header="ID" />
-                    <DataGridTextColumn Width="180" Binding="{Binding Name}" Header="Name" />
-                    <DataGridTextColumn Width="150" Binding="{Binding Email}" Header="Email" />
-                    <DataGridCheckBoxColumn Width="80" Binding="{Binding Active}" Header="Active" />
-                    <DataGridTextColumn Width="*" Binding="{Binding Department}" Header="Department" />
+                    <DataGridTextColumn
+                        Width="50"
+                        Binding="{Binding Id}"
+                        Header="ID"
+                        IsReadOnly="True" />
+                    <DataGridTextColumn
+                        Width="120"
+                        Binding="{Binding Name}"
+                        Header="Name" />
+
+                    <!-- Built-in DataGridComboBoxColumn (auto-themed via DataGridAssist) -->
+                    <DataGridComboBoxColumn
+                        Width="100"
+                        Header="Role"
+                        ItemsSource="{StaticResource Roles}"
+                        SelectedItemBinding="{Binding Role}" />
+
+                    <!-- DataGridTemplateColumn with ComboBox editing -->
+                    <DataGridTemplateColumn Width="120" Header="Department">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding Department}" VerticalAlignment="Center" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                        <DataGridTemplateColumn.CellEditingTemplate>
+                            <DataTemplate>
+                                <ComboBox
+                                    ItemsSource="{Binding DataContext.Departments, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                    SelectedItem="{Binding Department, UpdateSourceTrigger=PropertyChanged}"
+                                    Style="{DynamicResource Darkraise.Style.DataGrid.ComboBox}" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellEditingTemplate>
+                    </DataGridTemplateColumn>
+
+                    <!-- DatePicker editing -->
+                    <DataGridTemplateColumn Width="130" Header="Join Date">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding JoinDate, StringFormat='{}{0:yyyy-MM-dd}'}" VerticalAlignment="Center" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                        <DataGridTemplateColumn.CellEditingTemplate>
+                            <DataTemplate>
+                                <DatePicker
+                                    SelectedDate="{Binding JoinDate, UpdateSourceTrigger=PropertyChanged}"
+                                    Style="{DynamicResource Darkraise.Style.DataGrid.DatePicker}" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellEditingTemplate>
+                    </DataGridTemplateColumn>
+
+                    <!-- ProgressBar display + Slider editing -->
+                    <DataGridTemplateColumn Width="*" Header="Progress">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <ProgressBar
+                                        Minimum="0"
+                                        Maximum="100"
+                                        Value="{Binding Progress, Mode=OneWay}"
+                                        VerticalAlignment="Center" />
+                                    <TextBlock
+                                        Grid.Column="1"
+                                        Margin="8,0,0,0"
+                                        VerticalAlignment="Center"
+                                        Foreground="{DynamicResource Darkraise.Brush.Foreground.Secondary}"
+                                        Text="{Binding Progress, StringFormat='{}{0}%'}" />
+                                </Grid>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                        <DataGridTemplateColumn.CellEditingTemplate>
+                            <DataTemplate>
+                                <Slider
+                                    Minimum="0"
+                                    Maximum="100"
+                                    Value="{Binding Progress, UpdateSourceTrigger=PropertyChanged}"
+                                    VerticalAlignment="Center" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellEditingTemplate>
+                    </DataGridTemplateColumn>
+
+                    <DataGridCheckBoxColumn
+                        Width="65"
+                        Binding="{Binding Active}"
+                        Header="Active" />
                 </DataGrid.Columns>
             </DataGrid>
         </StackPanel>

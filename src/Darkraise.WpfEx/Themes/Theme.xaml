@@ -69,4 +69,33 @@
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
 
+    <!-- DataGrid TextBox — full themed TextBox with compact padding for cell editing.
+         Applied via DataGridAssist as EditingElementStyle on DataGridTextColumn. -->
+    <Style x:Key="Darkraise.Style.DataGrid.TextBox" BasedOn="{StaticResource {x:Type TextBox}}" TargetType="{x:Type TextBox}">
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="MinHeight" Value="0" />
+    </Style>
+
+    <!-- DataGrid ComboBox display mode — full themed ComboBox, non-interactive. -->
+    <Style x:Key="Darkraise.Style.DataGrid.ComboBox.Display" BasedOn="{StaticResource DefaultComboBoxStyle}" TargetType="{x:Type ComboBox}">
+        <Setter Property="IsHitTestVisible" Value="False" />
+        <Setter Property="Focusable" Value="False" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+
+    <!-- DataGrid ComboBox editing mode — full themed ComboBox with border. -->
+    <Style x:Key="Darkraise.Style.DataGrid.ComboBox" BasedOn="{StaticResource DefaultComboBoxStyle}" TargetType="{x:Type ComboBox}">
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+
+    <!-- DataGrid DatePicker — compact, borderless for seamless cell editing -->
+    <Style x:Key="Darkraise.Style.DataGrid.DatePicker" BasedOn="{StaticResource {x:Type DatePicker}}" TargetType="{x:Type DatePicker}">
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="Padding" Value="0" />
+    </Style>
+
 </ResourceDictionary>

@@ -369,30 +369,11 @@
                                          reaches items created by ItemContainerGenerator. -->
                                     <ResourceDictionary Source="pack://application:,,,/Darkraise.WpfEx;component/Themes/Controls/CheckBox.xaml" />
                                     <ResourceDictionary Source="pack://application:,,,/Darkraise.WpfEx;component/Themes/Controls/ComboBox.xaml" />
+                                    <ResourceDictionary Source="pack://application:,,,/Darkraise.WpfEx;component/Themes/Controls/DatePicker.xaml" />
+                                    <ResourceDictionary Source="pack://application:,,,/Darkraise.WpfEx;component/Themes/Controls/Slider.xaml" />
+                                    <ResourceDictionary Source="pack://application:,,,/Darkraise.WpfEx;component/Themes/Controls/ProgressBar.xaml" />
+                                    <ResourceDictionary Source="pack://application:,,,/Darkraise.WpfEx;component/Themes/Controls/TextBox.xaml" />
                                 </ResourceDictionary.MergedDictionaries>
-
-                                <!-- Editing TextBox — borderless, transparent, fits cell seamlessly -->
-                                <Style TargetType="{x:Type TextBox}">
-                                    <Setter Property="Background" Value="Transparent" />
-                                    <Setter Property="Foreground" Value="{DynamicResource Darkraise.Brush.Foreground}" />
-                                    <Setter Property="CaretBrush" Value="{DynamicResource Darkraise.Brush.Foreground}" />
-                                    <Setter Property="SelectionBrush" Value="{DynamicResource Darkraise.Brush.Primary}" />
-                                    <Setter Property="FontFamily" Value="{DynamicResource Darkraise.FontFamily}" />
-                                    <Setter Property="FontSize" Value="{DynamicResource Darkraise.FontSize.Body}" />
-                                    <Setter Property="BorderThickness" Value="0" />
-                                    <Setter Property="Padding" Value="0" />
-                                    <Setter Property="VerticalContentAlignment" Value="Center" />
-                                    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-                                    <Setter Property="Template">
-                                        <Setter.Value>
-                                            <ControlTemplate TargetType="{x:Type TextBox}">
-                                                <ScrollViewer
-                                                    x:Name="PART_ContentHost"
-                                                    Focusable="False" />
-                                            </ControlTemplate>
-                                        </Setter.Value>
-                                    </Setter>
-                                </Style>
                             </ResourceDictionary>
                         </Border.Resources>
                         <ScrollViewer
