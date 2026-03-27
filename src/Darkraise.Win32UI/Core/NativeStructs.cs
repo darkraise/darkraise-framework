@@ -103,5 +103,19 @@ internal struct GdiplusStartupInput
     public static GdiplusStartupInput Default => new() { GdiplusVersion = 1 };
 }
 
+[StructLayout(LayoutKind.Sequential)]
+internal struct CREATESTRUCT
+{
+    public IntPtr lpCreateParams;
+    public IntPtr hInstance;
+    public IntPtr hMenu;
+    public IntPtr hwndParent;
+    public int cy, cx, y, x;
+    public int style;
+    public IntPtr lpszName;
+    public IntPtr lpszClass;
+    public uint dwExStyle;
+}
+
 [UnmanagedFunctionPointer(CallingConvention.StdCall)]
 internal delegate IntPtr WndProcDelegate(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
