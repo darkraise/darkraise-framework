@@ -20,6 +20,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Darkraise\Darkraise.csproj" />
+    <ProjectReference Include="..\..\src\Darkraise.Win32UI\Darkraise.Win32UI.csproj" />
   </ItemGroup>
 
 </Project>

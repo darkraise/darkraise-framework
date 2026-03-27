@@ -17,6 +17,7 @@
     <Project Path="src/Darkraise.Jobs.EFCore/Darkraise.Jobs.EFCore.csproj" />
     <Project Path="src/Darkraise.Logging.OpenTelemetry/Darkraise.Logging.OpenTelemetry.csproj" />
     <Project Path="src/Darkraise.Logging.Serilog/Darkraise.Logging.Serilog.csproj" />
+    <Project Path="src/Darkraise.Win32UI/Darkraise.Win32UI.csproj" />
     <Project Path="src/Darkraise.WpfEx/Darkraise.WpfEx.csproj" />
     <Project Path="src/Darkraise/Darkraise.csproj" />
   </Folder>
