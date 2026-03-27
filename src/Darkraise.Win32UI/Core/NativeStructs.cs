@@ -1,0 +1,107 @@
+using System.Runtime.InteropServices;
+
+namespace Darkraise.Win32UI.Core;
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct POINT
+{
+    public int X;
+    public int Y;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct SIZE
+{
+    public int Width;
+    public int Height;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct RECT
+{
+    public int Left;
+    public int Top;
+    public int Right;
+    public int Bottom;
+
+    public readonly int Width => Right - Left;
+    public readonly int Height => Bottom - Top;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct MSG
+{
+    public IntPtr hwnd;
+    public uint message;
+    public IntPtr wParam;
+    public IntPtr lParam;
+    public uint time;
+    public POINT pt;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal unsafe struct PAINTSTRUCT
+{
+    public IntPtr hdc;
+    public int fErase;
+    public RECT rcPaint;
+    public int fRestore;
+    public int fIncUpdate;
+    public fixed byte rgbReserved[32];
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct WNDCLASSEXW
+{
+    public uint cbSize;
+    public uint style;
+    public IntPtr lpfnWndProc;
+    public int cbClsExtra;
+    public int cbWndExtra;
+    public IntPtr hInstance;
+    public IntPtr hIcon;
+    public IntPtr hCursor;
+    public IntPtr hbrBackground;
+    public IntPtr lpszMenuName;
+    public IntPtr lpszClassName;
+    public IntPtr hIconSm;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct TRACKMOUSEEVENT
+{
+    public uint cbSize;
+    public uint dwFlags;
+    public IntPtr hwndTrack;
+    public uint dwHoverTime;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct GpRectF
+{
+    public float X;
+    public float Y;
+    public float Width;
+    public float Height;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct GpPointF
+{
+    public float X;
+    public float Y;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct GdiplusStartupInput
+{
+    public uint GdiplusVersion;
+    public IntPtr DebugEventCallback;
+    public int SuppressBackgroundThread;
+    public int SuppressExternalCodecs;
+
+    public static GdiplusStartupInput Default => new() { GdiplusVersion = 1 };
+}
+
+[UnmanagedFunctionPointer(CallingConvention.StdCall)]
+internal delegate IntPtr WndProcDelegate(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);

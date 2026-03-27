@@ -1,0 +1,121 @@
+namespace Darkraise.Win32UI.Core;
+
+internal static class NativeConstants
+{
+    // Window messages
+    internal const uint WM_CREATE = 0x0001;
+    internal const uint WM_DESTROY = 0x0002;
+    internal const uint WM_MOVE = 0x0003;
+    internal const uint WM_SIZE = 0x0005;
+    internal const uint WM_SETFOCUS = 0x0007;
+    internal const uint WM_KILLFOCUS = 0x0008;
+    internal const uint WM_CLOSE = 0x0010;
+    internal const uint WM_PAINT = 0x000F;
+    internal const uint WM_ERASEBKGND = 0x0014;
+    internal const uint WM_SETCURSOR = 0x0020;
+    internal const uint WM_NCCALCSIZE = 0x0083;
+    internal const uint WM_NCHITTEST = 0x0084;
+    internal const uint WM_KEYDOWN = 0x0100;
+    internal const uint WM_KEYUP = 0x0101;
+    internal const uint WM_CHAR = 0x0102;
+    internal const uint WM_TIMER = 0x0113;
+    internal const uint WM_MOUSEMOVE = 0x0200;
+    internal const uint WM_LBUTTONDOWN = 0x0201;
+    internal const uint WM_LBUTTONUP = 0x0202;
+    internal const uint WM_RBUTTONDOWN = 0x0204;
+    internal const uint WM_RBUTTONUP = 0x0205;
+    internal const uint WM_MOUSEWHEEL = 0x020A;
+    internal const uint WM_MOUSELEAVE = 0x02A3;
+    internal const uint WM_DPICHANGED = 0x02E0;
+    internal const uint WM_APP = 0x8000;
+    internal const uint WM_USER = 0x0400;
+
+    // Window styles
+    internal const uint WS_OVERLAPPED = 0x00000000;
+    internal const uint WS_CAPTION = 0x00C00000;
+    internal const uint WS_SYSMENU = 0x00080000;
+    internal const uint WS_THICKFRAME = 0x00040000;
+    internal const uint WS_MINIMIZEBOX = 0x00020000;
+    internal const uint WS_MAXIMIZEBOX = 0x00010000;
+    internal const uint WS_OVERLAPPEDWINDOW = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
+    internal const uint WS_CHILD = 0x40000000;
+    internal const uint WS_VISIBLE = 0x10000000;
+    internal const uint WS_CLIPCHILDREN = 0x02000000;
+    internal const uint WS_CLIPSIBLINGS = 0x04000000;
+    internal const uint WS_POPUP = 0x80000000;
+    internal const uint WS_BORDER = 0x00800000;
+    internal const uint WS_VSCROLL = 0x00200000;
+    internal const uint WS_HSCROLL = 0x00100000;
+
+    // Extended window styles
+    internal const uint WS_EX_TOPMOST = 0x00000008;
+    internal const uint WS_EX_TOOLWINDOW = 0x00000080;
+    internal const uint WS_EX_COMPOSITED = 0x02000000;
+    internal const uint WS_EX_LAYERED = 0x00080000;
+    internal const uint WS_EX_NOACTIVATE = 0x08000000;
+
+    // Class styles
+    internal const uint CS_HREDRAW = 0x0002;
+    internal const uint CS_VREDRAW = 0x0001;
+    internal const uint CS_DBLCLKS = 0x0008;
+    internal const uint CS_OWNDC = 0x0020;
+
+    // ShowWindow commands
+    internal const int SW_HIDE = 0;
+    internal const int SW_SHOWNORMAL = 1;
+    internal const int SW_SHOW = 5;
+    internal const int SW_MINIMIZE = 6;
+    internal const int SW_MAXIMIZE = 3;
+    internal const int SW_RESTORE = 9;
+
+    // Mouse tracking flags
+    internal const uint TME_LEAVE = 0x00000002;
+    internal const uint TME_HOVER = 0x00000001;
+
+    // Cursor IDs (system cursors use MAKEINTRESOURCE)
+    internal const int IDC_ARROW = 32512;
+    internal const int IDC_IBEAM = 32513;
+    internal const int IDC_WAIT = 32514;
+    internal const int IDC_SIZEALL = 32646;
+    internal const int IDC_SIZEWE = 32644;
+    internal const int IDC_SIZENS = 32645;
+    internal const int IDC_HAND = 32649;
+
+    // DPI awareness
+    internal static readonly IntPtr DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = (IntPtr)(-4);
+
+    // GDI raster operations
+    internal const uint SRCCOPY = 0x00CC0020;
+
+    // GDI background modes
+    internal const int TRANSPARENT = 1;
+    internal const int OPAQUE = 2;
+
+    // GetDeviceCaps indices
+    internal const int LOGPIXELSX = 88;
+    internal const int LOGPIXELSY = 90;
+
+    // GDI+ status
+    internal const int GpStatus_Ok = 0;
+
+    // GDI+ units
+    internal const int UnitPixel = 2;
+
+    // GDI+ string format flags
+    internal const int StringFormatFlagsNoWrap = 0x00001000;
+    internal const int StringFormatFlagsNoClip = 0x00004000;
+    internal const int StringFormatFlagsLineLimit = 0x00002000;
+    internal const int StringFormatFlagsMeasureTrailingSpaces = 0x00000800;
+
+    // GDI+ string alignment
+    internal const int StringAlignmentNear = 0;
+    internal const int StringAlignmentCenter = 1;
+    internal const int StringAlignmentFar = 2;
+
+    // GDI+ smoothing mode
+    internal const int SmoothingModeAntiAlias = 5;
+    internal const int SmoothingModeHighQuality = 6;
+
+    // GDI+ text rendering hint
+    internal const int TextRenderingHintClearTypeGridFit = 5;
+}
