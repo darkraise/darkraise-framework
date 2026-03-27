@@ -79,6 +79,11 @@ public static class MessageLoop
     }
 
     /// <summary>
+    /// Returns true if the message loop has been initialized.
+    /// </summary>
+    public static bool IsInitialized => _uiThreadId != 0;
+
+    /// <summary>
     /// Returns true if called from the UI thread.
     /// </summary>
     public static bool CheckAccess() => Environment.CurrentManagedThreadId == _uiThreadId;
