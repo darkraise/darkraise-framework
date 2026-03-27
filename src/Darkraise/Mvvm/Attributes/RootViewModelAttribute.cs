@@ -1,4 +1,4 @@
-namespace Darkraise.WpfEx;
+namespace Darkraise.Mvvm.Attributes;
 
 /// <summary>
 /// Marks a ViewModel as the root (main) ViewModel for the application.
