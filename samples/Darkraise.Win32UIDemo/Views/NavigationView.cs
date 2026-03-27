@@ -1,0 +1,124 @@
+using Darkraise.Win32UI.Builder;
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Mvvm;
+using Darkraise.Win32UI.Theming;
+using Darkraise.Win32UIDemo.ViewModels;
+
+namespace Darkraise.Win32UIDemo.Views;
+
+public class NavigationView : ViewBase<NavigationViewModel>
+{
+    protected override Control BuildView(NavigationViewModel vm)
+    {
+        return View.ScrollViewer(
+            View.Stack(Orientation.Vertical, 16,
+                View.Label("Navigation").FontSize(FontSize.Xl).Bold(),
+                View.Label("Controls for organizing content and providing navigation.").Muted(),
+
+                View.Divider(),
+
+                // TabControl
+                View.Label("TabControl").FontSize(FontSize.Lg).Bold(),
+                View.Label("Organize content into switchable panels.").Muted(),
+                View.TabControl()
+                    .Tab("Overview", View.Stack(Orientation.Vertical, 8,
+                        View.Label("Overview Tab Content").Bold(),
+                        View.Label("This is the overview panel showing general information.").Wrap()
+                    ).Padding(12).Build())
+                    .Tab("Details", View.Stack(Orientation.Vertical, 8,
+                        View.Label("Details Tab Content").Bold(),
+                        View.Label("Detailed information goes here with more specific data.").Wrap()
+                    ).Padding(12).Build())
+                    .Tab("Settings", View.Stack(Orientation.Vertical, 8,
+                        View.Label("Settings Tab Content").Bold(),
+                        View.CheckBox("Enable feature A"),
+                        View.CheckBox("Enable feature B")
+                    ).Padding(12).Build())
+                    .Height(200),
+
+                View.Divider(),
+
+                // Menu
+                View.Label("Menu").FontSize(FontSize.Lg).Bold(),
+                View.Label("Application menu bar with nested items.").Muted(),
+                View.Menu(
+                    new MenuItem
+                    {
+                        Text = "File",
+                        Icon = IconKind.File,
+                        Children =
+                        {
+                            new MenuItem { Text = "New", Icon = IconKind.FilePlus, ShortcutText = "Ctrl+N" },
+                            new MenuItem { Text = "Open", Icon = IconKind.FolderOpen, ShortcutText = "Ctrl+O" },
+                            new MenuItem { Text = "Save", Icon = IconKind.Save, ShortcutText = "Ctrl+S" },
+                            MenuItem.Separator(),
+                            new MenuItem { Text = "Exit", Icon = IconKind.LogOut },
+                        },
+                    },
+                    new MenuItem
+                    {
+                        Text = "Edit",
+                        Icon = IconKind.Pencil,
+                        Children =
+                        {
+                            new MenuItem { Text = "Undo", Icon = IconKind.Undo, ShortcutText = "Ctrl+Z" },
+                            new MenuItem { Text = "Redo", Icon = IconKind.Redo, ShortcutText = "Ctrl+Y" },
+                            MenuItem.Separator(),
+                            new MenuItem { Text = "Cut", Icon = IconKind.Scissors, ShortcutText = "Ctrl+X" },
+                            new MenuItem { Text = "Copy", Icon = IconKind.Copy, ShortcutText = "Ctrl+C" },
+                            new MenuItem { Text = "Paste", Icon = IconKind.ClipboardPaste, ShortcutText = "Ctrl+V" },
+                        },
+                    },
+                    new MenuItem
+                    {
+                        Text = "View",
+                        Icon = IconKind.Eye,
+                        Children =
+                        {
+                            new MenuItem { Text = "Zoom In", Icon = IconKind.ZoomIn, ShortcutText = "Ctrl++" },
+                            new MenuItem { Text = "Zoom Out", Icon = IconKind.ZoomOut, ShortcutText = "Ctrl+-" },
+                            MenuItem.Separator(),
+                            new MenuItem { Text = "Full Screen", Icon = IconKind.Maximize, ShortcutText = "F11" },
+                        },
+                    }
+                ),
+
+                View.Divider(),
+
+                // ToolBar
+                View.Label("ToolBar").FontSize(FontSize.Lg).Bold(),
+                View.Label("Quick-access button strip for common actions.").Muted(),
+                View.ToolBar(
+                    View.Icon(IconKind.FilePlus).Size(16),
+                    View.Icon(IconKind.FolderOpen).Size(16),
+                    View.Icon(IconKind.Save).Size(16),
+                    View.Divider(Orientation.Vertical),
+                    View.Icon(IconKind.Scissors).Size(16),
+                    View.Icon(IconKind.Copy).Size(16),
+                    View.Icon(IconKind.ClipboardPaste).Size(16),
+                    View.Divider(Orientation.Vertical),
+                    View.Icon(IconKind.Undo).Size(16),
+                    View.Icon(IconKind.Redo).Size(16)
+                ),
+
+                View.Divider(),
+
+                // StatusBar
+                View.Label("StatusBar").FontSize(FontSize.Lg).Bold(),
+                View.Label("Application status strip at the bottom of a window.").Muted(),
+                View.StatusBar(
+                    View.Label("Ready").FontSize(FontSize.Sm),
+                    View.Divider(Orientation.Vertical),
+                    View.Label("Line 42, Col 18").FontSize(FontSize.Sm).Muted(),
+                    View.Divider(Orientation.Vertical),
+                    View.Label("UTF-8").FontSize(FontSize.Sm).Muted(),
+                    View.Divider(Orientation.Vertical),
+                    View.ProgressBar().Value(72).Width(100).Height(12)
+                ),
+
+                View.Spacer(16)
+            ).Padding(24)
+        );
+    }
+}
