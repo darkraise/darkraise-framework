@@ -1,7 +1,6 @@
 using System.Collections.ObjectModel;
-using Darkraise.Mvvm;
 
-namespace Darkraise.WpfEx;
+namespace Darkraise.Mvvm;
 
 /// <summary>
 /// A conductor that maintains a collection of child screens with one active at a time.
