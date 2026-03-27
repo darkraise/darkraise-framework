@@ -1,4 +1,4 @@
-namespace Darkraise.WpfEx;
+namespace Darkraise.Dialogs;
 
 /// <summary>
 /// Service for showing dialogs and getting results. Injectable and mockable for unit testing.
@@ -40,10 +40,4 @@ public interface IDialogService
     /// <c>TryCloseAsync(true/false)</c> to close.
     /// </summary>
     Task<bool?> ShowCustomAsync(object viewModel, DialogSettings? settings = null);
-
-    /// <summary>
-    /// Shows an editor ViewModel as a dialog.
-    /// </summary>
-    Task ShowEditorAsync<TModel>(EditorViewModelBase<TModel> editor, DialogSettings? settings = null)
-        where TModel : class, new();
 }

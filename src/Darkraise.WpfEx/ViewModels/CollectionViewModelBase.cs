@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Windows;
+using Darkraise.Dialogs;
 using Darkraise.Logging;
 using Darkraise.WpfEx.Extensions;
 
@@ -107,11 +108,11 @@ public abstract class CollectionViewModelBase<TModel, TEditor> : CollectionViewM
     protected virtual void OnDeleteFailed(string reason) { }
 
     /// <summary>
-    /// Shows the editor. Default uses <see cref="IDialogService"/>.
+    /// Shows the editor. Default uses <see cref="IWpfDialogService"/>.
     /// </summary>
     protected virtual Task ShowEditor(TEditor editor)
     {
-        return Resolve<IDialogService>().ShowEditorAsync(editor);
+        return Resolve<IWpfDialogService>().ShowEditorAsync(editor);
     }
 
     /// <summary>

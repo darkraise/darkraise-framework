@@ -1,5 +1,6 @@
 using System.Reflection;
 using System.Windows;
+using Darkraise.Dialogs;
 using Darkraise.DependencyInjection;
 using Darkraise.Logging;
 
@@ -36,9 +37,15 @@ internal class ApplicationBootstrapper
         // Add core services
         _container.RegisterInstance(typeof(IWindowManager), new WindowManager());
         if (config.UseOverlayDialogs)
-            _container.AddSingleton<IDialogService, OverlayDialogService>();
+        {
+            _container.AddSingleton<IWpfDialogService, OverlayDialogService>();
+            _container.Register(typeof(IDialogService), r => r.GetRequiredService<IWpfDialogService>(), ServiceLifetime.Singleton);
+        }
         else
-            _container.AddSingleton<IDialogService, WindowDialogService>();
+        {
+            _container.AddSingleton<IWpfDialogService, WindowDialogService>();
+            _container.Register(typeof(IDialogService), r => r.GetRequiredService<IWpfDialogService>(), ServiceLifetime.Singleton);
+        }
 
         // Add default logging
         _container.AddLogging(builder => builder

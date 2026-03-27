@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Windows;
+using Darkraise.Dialogs;
 using Darkraise.Logging;
 using Darkraise.Mvvm;
 

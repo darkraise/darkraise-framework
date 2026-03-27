@@ -1,3 +1,4 @@
+using Darkraise.Dialogs;
 using Darkraise.WpfEx.Dialogs.ViewModels;
 
 namespace Darkraise.WpfEx;
@@ -5,7 +6,7 @@ namespace Darkraise.WpfEx;
 /// <summary>
 /// Default <see cref="IDialogService"/> implementation that shows dialogs as modal WPF Windows.
 /// </summary>
-public class WindowDialogService(IWindowManager windowManager) : IDialogService
+public class WindowDialogService(IWindowManager windowManager) : IWpfDialogService
 {
     /// <inheritdoc />
     public async Task ShowMessageAsync(string message, string? title, MessageIcon icon)

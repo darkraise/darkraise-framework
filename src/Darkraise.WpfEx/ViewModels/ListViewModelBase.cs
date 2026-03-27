@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Darkraise.Dialogs;
 using Darkraise.Logging;
 
 namespace Darkraise.WpfEx.ViewModels;
@@ -207,11 +208,11 @@ public abstract class ListViewModelBase<TModel, TEditor> : ListViewModelBase<TMo
     }
 
     /// <summary>
-    /// Shows the editor. Default uses <see cref="IDialogService"/>.
+    /// Shows the editor. Default uses <see cref="IWpfDialogService"/>.
     /// </summary>
     protected virtual Task ShowEditor(TEditor editor)
     {
-        return Resolve<IDialogService>().ShowEditorAsync(editor);
+        return Resolve<IWpfDialogService>().ShowEditorAsync(editor);
     }
 
     /// <summary>
