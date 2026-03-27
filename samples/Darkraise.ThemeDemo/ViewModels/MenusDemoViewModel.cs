@@ -1,4 +1,4 @@
-using Darkraise.WpfEx;
+using Darkraise.Mvvm;
 
 namespace Darkraise.ThemeDemo.ViewModels;
 

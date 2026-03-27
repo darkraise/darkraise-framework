@@ -7,7 +7,7 @@ using Darkraise.AutomationHelper.Windows;
 using Darkraise.Automation.Elements;
 using Darkraise.Automation.Os;
 using Darkraise.Automation.Windows;
-using Darkraise.WpfEx;
+using Darkraise.Mvvm;
 using AutomationUIElement = Darkraise.Automation.Elements.UIElement;
 
 namespace Darkraise.AutomationHelper.ViewModels;

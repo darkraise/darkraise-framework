@@ -120,6 +120,8 @@ internal static class NativeConstants
     internal const int StringAlignmentFar = 2;
 
     // GDI+ smoothing mode
+    internal const int SmoothingModeDefault = 0;
+    internal const int SmoothingModeNone = 3;
     internal const int SmoothingModeAntiAlias = 5;
     internal const int SmoothingModeHighQuality = 6;
 

@@ -8,9 +8,16 @@ public class Panel : ContainerControl
     public Color? BorderColor { get; set; }
     public int CornerRadius { get; set; }
 
+    /// <summary>
+    /// Returns the background this panel actually paints.
+    /// If no explicit BackgroundColor, inherits from parent (transparent behavior).
+    /// </summary>
+    public override Color GetPaintedBackground() =>
+        BackgroundColor ?? GetInheritedBackground();
+
     protected override void OnPaint(PaintEventArgs e)
     {
-        var bg = BackgroundColor ?? Tokens.Surface1;
+        var bg = GetPaintedBackground();
         var border = BorderColor;
         var radius = CornerRadius > 0 ? CornerRadius : 0;
 
@@ -22,9 +29,14 @@ public class Panel : ContainerControl
         }
         else
         {
-            GdiPlusRenderer.FillRectangle(e.Graphics, 0, 0, e.ClipBounds.Width, e.ClipBounds.Height, bg);
-            if (border.HasValue)
-                GdiPlusRenderer.DrawRectangle(e.Graphics, 0, 0, e.ClipBounds.Width, e.ClipBounds.Height, border.Value);
+            // No explicit background and no border — skip fill (truly transparent)
+            if (BackgroundColor.HasValue || border.HasValue)
+            {
+                GdiPlusRenderer.FillRectangle(e.Graphics, 0, 0, e.ClipBounds.Width, e.ClipBounds.Height, bg);
+                if (border.HasValue)
+                    GdiPlusRenderer.DrawRectangle(e.Graphics, 0, 0, e.ClipBounds.Width, e.ClipBounds.Height, border.Value);
+            }
+            // else: pre-fill from HandlePaint already set the inherited background
         }
     }
 }

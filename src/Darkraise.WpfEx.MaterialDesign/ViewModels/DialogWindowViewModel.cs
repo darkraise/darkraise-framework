@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using Darkraise.Mvvm;
 
 namespace Darkraise.WpfEx.ViewModels;
 

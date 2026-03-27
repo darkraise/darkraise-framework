@@ -4,7 +4,7 @@ using System.Windows;
 using System.Windows.Input;
 using Darkraise.AutomationHelper.Models;
 using Darkraise.AutomationHelper.Services;
-using Darkraise.WpfEx;
+using Darkraise.Mvvm;
 
 namespace Darkraise.AutomationHelper.ViewModels;
 

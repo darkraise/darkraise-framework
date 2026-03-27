@@ -1,6 +1,6 @@
 using System.Collections.ObjectModel;
+using Darkraise.Mvvm;
 using Darkraise.ThemeDemo.Models;
-using Darkraise.WpfEx;
 
 namespace Darkraise.ThemeDemo.ViewModels;
 

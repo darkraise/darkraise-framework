@@ -1,6 +1,8 @@
 using System.Windows.Input;
 using System.Windows.Media;
+using Darkraise.Mvvm;
 using Darkraise.WpfEx;
+using RelayCommand = Darkraise.Mvvm.RelayCommand;
 
 namespace Darkraise.ThemeDemo.ViewModels;
 

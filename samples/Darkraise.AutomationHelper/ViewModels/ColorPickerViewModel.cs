@@ -7,7 +7,7 @@ using Darkraise.AutomationHelper.Services;
 using Darkraise.AutomationHelper.Windows;
 using Darkraise.Automation.Screen;
 using Darkraise.Automation.Types;
-using Darkraise.WpfEx;
+using Darkraise.Mvvm;
 
 namespace Darkraise.AutomationHelper.ViewModels;
 

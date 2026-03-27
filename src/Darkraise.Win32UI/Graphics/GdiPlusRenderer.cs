@@ -13,7 +13,9 @@ internal static class GdiPlusRenderer
     public static void Initialize()
     {
         var input = GdiplusStartupInput.Default;
-        NativeMethods.GdiplusStartup(out _token, in input, IntPtr.Zero);
+        var status = NativeMethods.GdiplusStartup(out _token, in input, IntPtr.Zero);
+        if (status != 0)
+            throw new InvalidOperationException($"GdiplusStartup failed with status {status}");
     }
 
     public static void Shutdown()
@@ -43,9 +45,13 @@ internal static class GdiPlusRenderer
 
     public static void FillRectangle(IntPtr graphics, float x, float y, float w, float h, Color color)
     {
+        // Disable anti-aliasing for rectangle fills to avoid semi-transparent edge pixels
+        // that cause visible 1px borders between parent and child controls
+        NativeMethods.GdipSetSmoothingMode(graphics, NativeConstants.SmoothingModeNone);
         NativeMethods.GdipCreateSolidFill(color.ToArgb(), out var brush);
         NativeMethods.GdipFillRectangle(graphics, brush, x, y, w, h);
         NativeMethods.GdipDeleteBrush(brush);
+        NativeMethods.GdipSetSmoothingMode(graphics, NativeConstants.SmoothingModeAntiAlias);
     }
 
     public static void DrawRectangle(IntPtr graphics, float x, float y, float w, float h, Color color, float thickness = 1f)
@@ -160,12 +166,12 @@ internal static class GdiPlusRenderer
 
     public static uint SaveState(IntPtr graphics)
     {
-        NativeMethods.GdipSaveGraphicsState(graphics, out var state);
+        NativeMethods.GdipSaveGraphics(graphics, out var state);
         return state;
     }
 
     public static void RestoreState(IntPtr graphics, uint state) =>
-        NativeMethods.GdipRestoreGraphicsState(graphics, state);
+        NativeMethods.GdipRestoreGraphics(graphics, state);
 
     public static void SetClip(IntPtr graphics, int x, int y, int w, int h) =>
         NativeMethods.GdipSetClipRectI(graphics, x, y, w, h, 0);
