@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using Darkraise.Automation.Screen;
 using Darkraise.Automation.Windows;
+using Darkraise.Mvvm.Attributes;
 using Darkraise.WpfEx;
 
 namespace Darkraise.AutomationHelper.ViewModels;

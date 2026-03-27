@@ -1,4 +1,5 @@
 using System.Windows.Input;
+using Darkraise.Mvvm.Attributes;
 using Darkraise.WpfEx;
 using Darkraise.WpfEx.Theming;
 

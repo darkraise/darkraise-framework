@@ -1,6 +1,6 @@
 using Darkraise.DependencyInjection;
 
-namespace Darkraise.WpfEx;
+namespace Darkraise.Mvvm.Attributes;
 
 /// <summary>
 /// Attribute to mark a class as a ViewModel with specific DI lifetime.

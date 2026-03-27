@@ -1,3 +1,5 @@
+using Darkraise.Mvvm.Attributes;
+
 namespace Darkraise.WpfEx;
 
 /// <summary>
