@@ -179,6 +179,18 @@ internal static partial class NativeMethods
     [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)]
     internal static partial int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);
 
+    // Foreground / active window
+    [LibraryImport("user32.dll")]
+    internal static partial IntPtr GetForegroundWindow();
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool IsWindow(IntPtr hWnd);
+
+    // System metrics
+    [LibraryImport("user32.dll")]
+    internal static partial int GetSystemMetrics(int nIndex);
+
     // Scrollbar
     [LibraryImport("user32.dll")]
     internal static partial int SetScrollInfo(IntPtr hWnd, int nBar, ref SCROLLINFO lpsi, [MarshalAs(UnmanagedType.Bool)] bool bRedraw);

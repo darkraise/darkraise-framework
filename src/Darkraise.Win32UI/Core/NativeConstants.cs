@@ -180,6 +180,16 @@ internal static class NativeConstants
     internal const int DEFAULT_CHARSET = 1;
     internal const int CLEARTYPE_QUALITY = 5;
 
+    // System metrics
+    internal const int SM_CXSCREEN = 0;
+    internal const int SM_CYSCREEN = 1;
+
+    // SetWindowPos constants
+    internal const uint SWP_NOSIZE = 0x0001;
+    internal const uint SWP_NOZORDER = 0x0004;
+    internal const uint SWP_NOACTIVATE = 0x0010;
+    internal const uint SWP_SHOWWINDOW = 0x0040;
+
     // GDI+ line cap
     internal const int LineCapFlat = 0;
     internal const int LineCapRound = 2;
