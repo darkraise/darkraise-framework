@@ -1,0 +1,107 @@
+namespace Darkraise.Win32UI.Theming;
+
+using Darkraise.Win32UI.Graphics;
+
+public static class ColorHelper
+{
+    /// <summary>Convert RGB to HSL (H: 0-360, S: 0-1, L: 0-1)</summary>
+    public static (float H, float S, float L) ToHsl(Color color)
+    {
+        float r = color.R / 255f;
+        float g = color.G / 255f;
+        float b = color.B / 255f;
+
+        float max = Math.Max(r, Math.Max(g, b));
+        float min = Math.Min(r, Math.Min(g, b));
+        float delta = max - min;
+
+        float l = (max + min) / 2f;
+        float h = 0f;
+        float s = 0f;
+
+        if (delta > 0f)
+        {
+            s = l > 0.5f
+                ? delta / (2f - max - min)
+                : delta / (max + min);
+
+            if (max == r)
+                h = ((g - b) / delta) + (g < b ? 6f : 0f);
+            else if (max == g)
+                h = ((b - r) / delta) + 2f;
+            else
+                h = ((r - g) / delta) + 4f;
+
+            h *= 60f;
+        }
+
+        return (h, s, l);
+    }
+
+    /// <summary>Convert HSL back to RGB</summary>
+    public static Color FromHsl(float h, float s, float l, byte alpha = 255)
+    {
+        if (s == 0f)
+        {
+            byte v = (byte)Math.Clamp(l * 255f + 0.5f, 0f, 255f);
+            return new Color(v, v, v, alpha);
+        }
+
+        float q = l < 0.5f ? l * (1f + s) : l + s - l * s;
+        float p = 2f * l - q;
+        float hNorm = h / 360f;
+
+        byte r = ToByte(HueToRgb(p, q, hNorm + 1f / 3f));
+        byte g = ToByte(HueToRgb(p, q, hNorm));
+        byte b = ToByte(HueToRgb(p, q, hNorm - 1f / 3f));
+
+        return new Color(r, g, b, alpha);
+    }
+
+    /// <summary>Shift lightness by delta (positive = lighter, negative = darker)</summary>
+    public static Color ShiftLightness(Color color, float delta)
+    {
+        var (h, s, l) = ToHsl(color);
+        l = Math.Clamp(l + delta, 0f, 1f);
+        return FromHsl(h, s, l, color.A);
+    }
+
+    /// <summary>WCAG 2.1 relative luminance (0-1)</summary>
+    public static double GetLuminance(Color color)
+    {
+        double r = LinearizeChannel(color.R / 255.0);
+        double g = LinearizeChannel(color.G / 255.0);
+        double b = LinearizeChannel(color.B / 255.0);
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    }
+
+    /// <summary>
+    /// Auto-compute foreground for readability on the given background.
+    /// Luminance > 0.40 returns dark foreground, else white foreground.
+    /// </summary>
+    public static Color GetContrastForeground(Color background)
+    {
+        var luminance = GetLuminance(background);
+        return luminance > 0.40
+            ? new Color(10, 10, 10)
+            : new Color(250, 250, 250);
+    }
+
+    private static float HueToRgb(float p, float q, float t)
+    {
+        if (t < 0f) t += 1f;
+        if (t > 1f) t -= 1f;
+        if (t < 1f / 6f) return p + (q - p) * 6f * t;
+        if (t < 1f / 2f) return q;
+        if (t < 2f / 3f) return p + (q - p) * (2f / 3f - t) * 6f;
+        return p;
+    }
+
+    private static double LinearizeChannel(double channel) =>
+        channel <= 0.04045
+            ? channel / 12.92
+            : Math.Pow((channel + 0.055) / 1.055, 2.4);
+
+    private static byte ToByte(float value) =>
+        (byte)Math.Clamp(value * 255f + 0.5f, 0f, 255f);
+}
