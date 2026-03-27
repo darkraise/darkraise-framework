@@ -95,19 +95,25 @@ public abstract class Control : IDisposable
     // ── HWND Lifecycle ──
 
     protected virtual string GetWindowClassName() => "DarkraiseControl";
+    protected virtual string? GetWindowText() => null;
     protected virtual uint GetWindowStyle() => NativeConstants.WS_CHILD | NativeConstants.WS_VISIBLE | NativeConstants.WS_CLIPCHILDREN;
     protected virtual uint GetWindowExStyle() => 0;
 
     public void CreateHandle(IntPtr parentHandle)
     {
+        CreateHandleCore(parentHandle, _x, _y, _width, _height);
+    }
+
+    protected void CreateHandleCore(IntPtr parentHandle, int x, int y, int width, int height)
+    {
         if (_nativeWindow.IsCreated) return;
 
         _nativeWindow.CreateHandle(
             GetWindowClassName(),
-            null,
+            GetWindowText(),
             GetWindowStyle(),
             GetWindowExStyle(),
-            _x, _y, _width, _height,
+            x, y, width, height,
             parentHandle);
 
         ThemeManager.TokensChanged += OnThemeChanged;
@@ -128,7 +134,7 @@ public abstract class Control : IDisposable
 
     // ── WndProc dispatch ──
 
-    internal IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
+    internal virtual IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
     {
         return msg switch
         {
