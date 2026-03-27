@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Darkraise.DependencyInjection;
 
 namespace Darkraise.Settings;
@@ -52,6 +53,11 @@ public static class ApplicationSettingsRegistration
     /// Optional file path for the settings file. Defaults to "{AppName}.config".
     /// </param>
     /// <returns>The registry for chaining.</returns>
+    /// <remarks>
+    /// Uses reflection to invoke the <typeparamref name="TAppSettings"/> constructor when
+    /// <paramref name="filePath"/> is non-null. Use the factory overload for NativeAOT compatibility.
+    /// </remarks>
+    [RequiresUnreferencedCode("Use the factory overload AddApplicationSettings<TAppSettings, TSettings>(registry, factory, filePath) for NativeAOT compatibility")]
     public static IServiceRegistry AddApplicationSettings<TAppSettings, TSettings>(
         this IServiceRegistry registry,
         string? filePath = null)
@@ -61,6 +67,38 @@ public static class ApplicationSettingsRegistration
         var appSettings = filePath is not null
             ? (TAppSettings)Activator.CreateInstance(typeof(TAppSettings), filePath)!
             : new TAppSettings();
+
+        registry.RegisterInstance(typeof(TAppSettings), appSettings);
+        registry.RegisterInstance(typeof(IApplicationSettings<TSettings>), appSettings);
+        registry.RegisterInstance(typeof(IApplicationSettings), appSettings);
+        registry.RegisterInstance(typeof(TSettings), appSettings.Settings);
+
+        return registry;
+    }
+
+    /// <summary>
+    /// Registers a custom application settings implementation using a factory delegate (NativeAOT-safe).
+    /// </summary>
+    /// <typeparam name="TAppSettings">
+    /// The custom application settings type that extends <see cref="ApplicationSettings{TSettings}"/>.
+    /// </typeparam>
+    /// <typeparam name="TSettings">The settings type.</typeparam>
+    /// <param name="registry">The service registry.</param>
+    /// <param name="factory">
+    /// Factory delegate that receives the optional file path and returns the settings instance.
+    /// </param>
+    /// <param name="filePath">
+    /// Optional file path for the settings file. Defaults to "{AppName}.config".
+    /// </param>
+    /// <returns>The registry for chaining.</returns>
+    public static IServiceRegistry AddApplicationSettings<TAppSettings, TSettings>(
+        this IServiceRegistry registry,
+        Func<string?, TAppSettings> factory,
+        string? filePath = null)
+        where TSettings : new()
+        where TAppSettings : ApplicationSettings<TSettings>
+    {
+        var appSettings = factory(filePath);
 
         registry.RegisterInstance(typeof(TAppSettings), appSettings);
         registry.RegisterInstance(typeof(IApplicationSettings<TSettings>), appSettings);
