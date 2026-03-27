@@ -1,0 +1,214 @@
+using Darkraise.Win32UI.Theming;
+using Color = Darkraise.Win32UI.Graphics.Color;
+
+namespace Darkraise.Tests.Win32UI;
+
+public class ThemeTokenTests
+{
+    [Fact]
+    public void Initialize_CreatesValidTokens()
+    {
+        ThemeManager.Initialize(AppTheme.Dark, AccentPreset.Blue, SurfacePalette.Neutral);
+        Assert.NotNull(ThemeManager.Current);
+        Assert.Equal(8, ThemeManager.Current.RadiusMd);
+        Assert.Equal(14f, ThemeManager.Current.FontSizeMd);
+        Assert.Equal("Segoe UI", ThemeManager.Current.FontFamily);
+    }
+
+    [Fact]
+    public void Initialize_DefaultValues()
+    {
+        ThemeManager.Initialize();
+        Assert.Equal(AppTheme.Dark, ThemeManager.Theme);
+        Assert.Equal(AccentPreset.Blue, ThemeManager.Accent);
+        Assert.Equal(SurfacePalette.Neutral, ThemeManager.Surface);
+    }
+
+    [Fact]
+    public void SetTheme_ChangesTokens()
+    {
+        ThemeManager.Initialize(AppTheme.Dark);
+        var darkBg = ThemeManager.Current.Background;
+        ThemeManager.SetTheme(AppTheme.Light);
+        Assert.NotEqual(darkBg, ThemeManager.Current.Background);
+    }
+
+    [Fact]
+    public void SetAccent_ChangesPrimary()
+    {
+        ThemeManager.Initialize(accent: AccentPreset.Blue);
+        var bluePrimary = ThemeManager.Current.Primary.Base;
+        ThemeManager.SetAccent(AccentPreset.Red);
+        Assert.NotEqual(bluePrimary, ThemeManager.Current.Primary.Base);
+    }
+
+    [Fact]
+    public void SetAccent_CustomColor()
+    {
+        ThemeManager.Initialize();
+        var custom = new Color(128, 0, 255);
+        ThemeManager.SetAccent(custom);
+        Assert.Equal(custom, ThemeManager.Current.Primary.Base);
+    }
+
+    [Fact]
+    public void SetAccent_CustomColorWithForeground()
+    {
+        ThemeManager.Initialize();
+        var custom = new Color(128, 0, 255);
+        var fg = new Color(255, 255, 255);
+        ThemeManager.SetAccent(custom, fg);
+        Assert.Equal(fg, ThemeManager.Current.Primary.Foreground);
+    }
+
+    [Fact]
+    public void SetSurface_ChangesSurfaceColors()
+    {
+        ThemeManager.Initialize(AppTheme.Dark, surface: SurfacePalette.Neutral);
+        var neutralBg = ThemeManager.Current.Background;
+        ThemeManager.SetSurface(SurfacePalette.Ocean);
+        Assert.NotEqual(neutralBg, ThemeManager.Current.Background);
+    }
+
+    [Fact]
+    public void SetSurface_CustomTokens()
+    {
+        ThemeManager.Initialize();
+        var custom = new SurfaceTokens
+        {
+            Background = new Color(1, 2, 3),
+            Surface1 = new Color(4, 5, 6),
+            Surface2 = new Color(7, 8, 9),
+            Surface3 = new Color(10, 11, 12),
+            Foreground = new Color(200, 200, 200),
+            ForegroundMuted = new Color(150, 150, 150),
+            ForegroundSubtle = new Color(100, 100, 100),
+            Border = new Color(30, 30, 30),
+            BorderHover = new Color(60, 60, 60),
+        };
+        ThemeManager.SetSurface(custom);
+        Assert.Equal(new Color(1, 2, 3), ThemeManager.Current.Background);
+        Assert.Equal(SurfacePalette.Custom, ThemeManager.Surface);
+    }
+
+    [Fact]
+    public void TokensChanged_FiresOnThemeChange()
+    {
+        ThemeManager.Initialize();
+        var fired = false;
+        void Handler() => fired = true;
+        ThemeManager.TokensChanged += Handler;
+        try
+        {
+            ThemeManager.SetTheme(AppTheme.Light);
+            Assert.True(fired);
+        }
+        finally
+        {
+            ThemeManager.TokensChanged -= Handler;
+        }
+    }
+
+    [Fact]
+    public void TokensChanged_FiresOnAccentChange()
+    {
+        ThemeManager.Initialize();
+        var fired = false;
+        void Handler() => fired = true;
+        ThemeManager.TokensChanged += Handler;
+        try
+        {
+            ThemeManager.SetAccent(AccentPreset.Rose);
+            Assert.True(fired);
+        }
+        finally
+        {
+            ThemeManager.TokensChanged -= Handler;
+        }
+    }
+
+    [Fact]
+    public void TokensChanged_FiresOnSurfaceChange()
+    {
+        ThemeManager.Initialize();
+        var fired = false;
+        void Handler() => fired = true;
+        ThemeManager.TokensChanged += Handler;
+        try
+        {
+            ThemeManager.SetSurface(SurfacePalette.Slate);
+            Assert.True(fired);
+        }
+        finally
+        {
+            ThemeManager.TokensChanged -= Handler;
+        }
+    }
+
+    [Fact]
+    public void BorderFocus_MatchesPrimaryBase()
+    {
+        ThemeManager.Initialize(accent: AccentPreset.Green);
+        var expectedFocus = AccentColor.GetBaseColor(AccentPreset.Green);
+        Assert.Equal(expectedFocus, ThemeManager.Current.BorderFocus);
+    }
+
+    [Fact]
+    public void SemanticColors_AreNotNull()
+    {
+        ThemeManager.Initialize();
+        Assert.NotNull(ThemeManager.Current.Primary);
+        Assert.NotNull(ThemeManager.Current.Destructive);
+        Assert.NotNull(ThemeManager.Current.Success);
+        Assert.NotNull(ThemeManager.Current.Warning);
+    }
+
+    [Theory]
+    [InlineData(SurfacePalette.Neutral)]
+    [InlineData(SurfacePalette.Slate)]
+    [InlineData(SurfacePalette.Stone)]
+    [InlineData(SurfacePalette.Sand)]
+    [InlineData(SurfacePalette.Olive)]
+    [InlineData(SurfacePalette.Mauve)]
+    [InlineData(SurfacePalette.Ocean)]
+    public void AllPalettes_ProduceValidTokens_Dark(SurfacePalette palette)
+    {
+        ThemeManager.Initialize(AppTheme.Dark, surface: palette);
+        Assert.NotEqual(default, ThemeManager.Current.Background);
+        Assert.NotEqual(default, ThemeManager.Current.Foreground);
+    }
+
+    [Theory]
+    [InlineData(SurfacePalette.Neutral)]
+    [InlineData(SurfacePalette.Slate)]
+    [InlineData(SurfacePalette.Stone)]
+    [InlineData(SurfacePalette.Sand)]
+    [InlineData(SurfacePalette.Olive)]
+    [InlineData(SurfacePalette.Mauve)]
+    [InlineData(SurfacePalette.Ocean)]
+    public void AllPalettes_ProduceValidTokens_Light(SurfacePalette palette)
+    {
+        ThemeManager.Initialize(AppTheme.Light, surface: palette);
+        Assert.NotEqual(default, ThemeManager.Current.Background);
+        Assert.NotEqual(default, ThemeManager.Current.Foreground);
+    }
+
+    [Fact]
+    public void ControlHeights_AreOrdered()
+    {
+        ThemeManager.Initialize();
+        Assert.True(ThemeManager.Current.ControlHeightSm < ThemeManager.Current.ControlHeight);
+        Assert.True(ThemeManager.Current.ControlHeight < ThemeManager.Current.ControlHeightLg);
+    }
+
+    [Fact]
+    public void Spacing_IsOrdered()
+    {
+        ThemeManager.Initialize();
+        var t = ThemeManager.Current;
+        Assert.True(t.SpacingXs < t.SpacingSm);
+        Assert.True(t.SpacingSm < t.SpacingMd);
+        Assert.True(t.SpacingMd < t.SpacingLg);
+        Assert.True(t.SpacingLg < t.SpacingXl);
+    }
+}
