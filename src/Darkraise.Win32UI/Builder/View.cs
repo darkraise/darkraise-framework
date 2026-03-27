@@ -41,4 +41,11 @@ public static class View
     public static Control Spacer(int size = 0) => new SpacerControl(size);
     public static Control Divider() => new Controls.Divider();
     public static Control Divider(Orientation o) => new Controls.Divider { Orientation = o };
+    public static AnimateBuilder Animate(AnimationType type, Control child) => new(type, child);
+
+    // ── Layouts ──
+
+    public static PanelBuilder Flow(params Control[] children) => new PanelBuilder(children).Layout(new FlowLayout());
+    public static PanelBuilder Flow(int hSpacing, int vSpacing, params Control[] children) =>
+        new PanelBuilder(children).Layout(new FlowLayout(hSpacing, vSpacing));
 }
