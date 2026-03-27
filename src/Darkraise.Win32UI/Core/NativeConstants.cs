@@ -119,6 +119,36 @@ internal static class NativeConstants
     // GDI+ text rendering hint
     internal const int TextRenderingHintClearTypeGridFit = 5;
 
+    // Scroll bar messages
+    internal const uint WM_VSCROLL = 0x0115;
+    internal const uint WM_HSCROLL = 0x0114;
+
+    // Scroll bar identifiers
+    internal const int SB_HORZ = 0;
+    internal const int SB_VERT = 1;
+    internal const int SB_BOTH = 3;
+
+    // Scroll bar requests (wParam low word)
+    internal const int SB_LINEUP = 0;
+    internal const int SB_LINEDOWN = 1;
+    internal const int SB_PAGEUP = 2;
+    internal const int SB_PAGEDOWN = 3;
+    internal const int SB_THUMBPOSITION = 4;
+    internal const int SB_THUMBTRACK = 5;
+    internal const int SB_TOP = 6;
+    internal const int SB_BOTTOM = 7;
+    internal const int SB_ENDSCROLL = 8;
+
+    // SCROLLINFO fMask flags
+    internal const uint SIF_RANGE = 0x0001;
+    internal const uint SIF_PAGE = 0x0002;
+    internal const uint SIF_POS = 0x0004;
+    internal const uint SIF_TRACKPOS = 0x0010;
+    internal const uint SIF_ALL = SIF_RANGE | SIF_PAGE | SIF_POS | SIF_TRACKPOS;
+
+    // Mouse wheel delta
+    internal const int WHEEL_DELTA = 120;
+
     // Window messages — text and control notification
     internal const uint WM_SETTEXT = 0x000C;
     internal const uint WM_GETTEXT = 0x000D;

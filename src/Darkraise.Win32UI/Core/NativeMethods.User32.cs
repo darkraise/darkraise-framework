@@ -161,4 +161,15 @@ internal static partial class NativeMethods
     // FillRect is in user32, not gdi32
     [LibraryImport("user32.dll")]
     internal static partial int FillRect(IntPtr hDC, in RECT lprc, IntPtr hbr);
+
+    // Scrollbar
+    [LibraryImport("user32.dll")]
+    internal static partial int SetScrollInfo(IntPtr hWnd, int nBar, ref SCROLLINFO lpsi, [MarshalAs(UnmanagedType.Bool)] bool bRedraw);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool GetScrollInfo(IntPtr hWnd, int nBar, ref SCROLLINFO lpsi);
+
+    [LibraryImport("user32.dll")]
+    internal static partial int ScrollWindowEx(IntPtr hWnd, int dx, int dy, IntPtr prcScroll, IntPtr prcClip, IntPtr hrgnUpdate, IntPtr prcUpdate, uint flags);
 }
