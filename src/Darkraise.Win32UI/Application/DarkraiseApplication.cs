@@ -1,0 +1,64 @@
+namespace Darkraise.Win32UI.Application;
+
+using System.Diagnostics.CodeAnalysis;
+using Darkraise.DependencyInjection;
+using Darkraise.Logging;
+using Darkraise.Mvvm;
+using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Theming;
+
+public abstract class DarkraiseApplication
+{
+    public static DarkraiseApplication? Current { get; private set; }
+    public ServiceContainer Container { get; private set; } = null!;
+
+    [RequiresUnreferencedCode("Application bootstrapping uses reflection for ViewModel/View scanning.")]
+    public void Run()
+    {
+        Current = this;
+
+        // Initialize GDI+
+        GdiPlusRenderer.Initialize();
+
+        // Initialize message loop (includes DPI awareness)
+        MessageLoop.Initialize();
+
+        // Create DI container
+        Container = new ServiceContainer();
+        Container.AddLogging(b => b.MinimumLevel(LogLevel.Debug).AddDebugSink());
+
+        // User services
+        ConfigureServices(Container);
+
+        // Configuration
+        var config = new ApplicationConfiguration();
+        Configure(config);
+
+        // Initialize theming
+        ThemeManager.Initialize(config.Theme, config.Accent, config.Surface);
+
+        // Set up application context for DarkraiseScreen.Resolve<T>()
+        var appContext = new Win32UIApplicationContext(Container);
+        DarkraiseScreen.SetApplicationContext(appContext);
+
+        // Bootstrap (scan VMs, register views)
+        var bootstrapper = new ApplicationBootstrapper();
+        bootstrapper.Configure(config, Container);
+
+        // Show root view
+        bootstrapper.ShowRootView();
+
+        // Run message loop (blocks until WM_QUIT)
+        MessageLoop.Run();
+
+        // Cleanup
+        OnExit();
+        Container.Dispose();
+        GdiPlusRenderer.Shutdown();
+    }
+
+    protected abstract void ConfigureServices(IServiceRegistry services);
+    protected virtual void Configure(ApplicationConfiguration config) { }
+    protected virtual void OnExit() { }
+}

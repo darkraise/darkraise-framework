@@ -162,6 +162,10 @@ internal static partial class NativeMethods
     [LibraryImport("user32.dll")]
     internal static partial int FillRect(IntPtr hDC, in RECT lprc, IntPtr hbr);
 
+    // MessageBox
+    [LibraryImport("user32.dll", StringMarshalling = StringMarshalling.Utf16)]
+    internal static partial int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);
+
     // Scrollbar
     [LibraryImport("user32.dll")]
     internal static partial int SetScrollInfo(IntPtr hWnd, int nBar, ref SCROLLINFO lpsi, [MarshalAs(UnmanagedType.Bool)] bool bRedraw);
