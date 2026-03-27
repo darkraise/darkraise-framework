@@ -21,6 +21,7 @@ public static class View
     public static ComboBoxBuilder ComboBox() => new();
     public static ListBoxBuilder ListBox() => new();
     public static DataGridBuilder DataGrid() => new();
+    public static TreeViewBuilder TreeView() => new();
 
     // ── Containers ──
 

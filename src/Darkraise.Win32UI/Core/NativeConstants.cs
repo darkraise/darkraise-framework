@@ -25,6 +25,7 @@ internal static class NativeConstants
     internal const uint WM_LBUTTONUP = 0x0202;
     internal const uint WM_RBUTTONDOWN = 0x0204;
     internal const uint WM_RBUTTONUP = 0x0205;
+    internal const uint WM_LBUTTONDBLCLK = 0x0203;
     internal const uint WM_MOUSEWHEEL = 0x020A;
     internal const uint WM_MOUSELEAVE = 0x02A3;
     internal const uint WM_DPICHANGED = 0x02E0;
