@@ -1,6 +1,6 @@
 using System.ComponentModel;
 
-namespace Darkraise.WpfEx;
+namespace Darkraise.Mvvm;
 
 /// <summary>
 /// Defines the lifecycle contract for a screen ViewModel.

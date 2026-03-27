@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Data;
+using Darkraise.Mvvm;
 
 namespace Darkraise.WpfEx;
 

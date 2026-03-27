@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Windows;
 using Darkraise.Logging;
+using Darkraise.Mvvm;
 
 namespace Darkraise.WpfEx;
 

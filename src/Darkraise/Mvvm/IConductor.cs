@@ -1,4 +1,4 @@
-namespace Darkraise.WpfEx;
+namespace Darkraise.Mvvm;
 
 /// <summary>
 /// Manages child screen lifecycle. Used by <see cref="TabControlAssist"/>
