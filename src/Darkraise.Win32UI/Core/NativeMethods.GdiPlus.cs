@@ -147,4 +147,24 @@ internal static partial class NativeMethods
 
     [LibraryImport("gdiplus.dll")]
     internal static partial int GdipScaleWorldTransform(IntPtr graphics, float sx, float sy, int order);
+
+    // Pen properties
+    [LibraryImport("gdiplus.dll")]
+    internal static partial int GdipSetPenLineCap197819(IntPtr pen, int startCap, int endCap, int dashCap);
+
+    [LibraryImport("gdiplus.dll")]
+    internal static partial int GdipSetPenLineJoin(IntPtr pen, int lineJoin);
+
+    // Path — additional builders
+    [LibraryImport("gdiplus.dll")]
+    internal static partial int GdipAddPathEllipse(IntPtr path, float x, float y, float width, float height);
+
+    [LibraryImport("gdiplus.dll")]
+    internal static partial int GdipAddPathLines(IntPtr path, float[] points, int count);
+
+    [LibraryImport("gdiplus.dll")]
+    internal static partial int GdipAddPathPolygon(IntPtr path, float[] points, int count);
+
+    [LibraryImport("gdiplus.dll")]
+    internal static partial int GdipAddPathBezier(IntPtr path, float x1, float y1, float cx1, float cy1, float cx2, float cy2, float x2, float y2);
 }
