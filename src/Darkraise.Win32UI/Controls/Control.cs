@@ -365,6 +365,27 @@ public abstract class Control : IDisposable
     protected ThemeTokens Tokens => ThemeManager.Current;
     protected ThemeRenderer Renderer => ThemeRenderer.Instance;
 
+    // ── Theme helpers ──
+
+    protected Color ResolveColor(ThemeColor tc) => tc switch
+    {
+        ThemeColor.Primary      => Tokens.Primary.Base,
+        ThemeColor.Destructive  => Tokens.Destructive.Base,
+        ThemeColor.Success      => Tokens.Success.Base,
+        ThemeColor.Warning      => Tokens.Warning.Base,
+        ThemeColor.Muted        => Tokens.ForegroundMuted,
+        ThemeColor.Subtle       => Tokens.ForegroundSubtle,
+        _                       => Tokens.Foreground,
+    };
+
+    protected float ResolveFontSize(FontSize fs) => fs switch
+    {
+        FontSize.Sm => Tokens.FontSizeSm,
+        FontSize.Lg => Tokens.FontSizeLg,
+        FontSize.Xl => Tokens.FontSizeXl,
+        _           => Tokens.FontSizeMd,
+    };
+
     // ── Win32 helpers ──
 
     private void UpdateBounds()
