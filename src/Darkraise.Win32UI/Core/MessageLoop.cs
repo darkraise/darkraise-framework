@@ -20,6 +20,8 @@ public static class MessageLoop
     {
         _uiThreadId = Environment.CurrentManagedThreadId;
 
+        NativeMethods.SetProcessDpiAwarenessContext(NativeConstants.DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+
         // Create a hidden window for receiving WM_INVOKE messages
         var className = WindowClass.Register("DarkraiseMessageLoop");
         _dispatcherHwnd = NativeMethods.CreateWindowExW(
