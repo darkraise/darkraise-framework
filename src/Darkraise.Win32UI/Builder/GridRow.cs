@@ -1,4 +1,10 @@
 namespace Darkraise.Win32UI.Builder;
 
-// Placeholder for future grid layout support.
-public record GridRow { }
+using Darkraise.Win32UI.Layout;
+
+public static class GridRow
+{
+    public static GridDefinition Auto => GridDefinition.Auto;
+    public static GridDefinition Star(float weight = 1f) => GridDefinition.Star(weight);
+    public static GridDefinition Pixel(float size) => GridDefinition.Pixel(size);
+}
