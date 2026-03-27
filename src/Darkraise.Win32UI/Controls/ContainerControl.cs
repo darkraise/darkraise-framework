@@ -31,12 +31,21 @@ public class ContainerControl : Control
 
     public void PerformLayout()
     {
-        if (Layout is null || Handle == IntPtr.Zero)
-            return;
+        if (Handle == IntPtr.Zero) return;
 
         NativeMethods.GetClientRect(Handle, out var rect);
         var bounds = new Rectangle(0, 0, rect.Width, rect.Height);
-        Layout.Arrange(_children, bounds, Padding);
+
+        if (Layout is not null)
+        {
+            Layout.Arrange(_children, bounds, Padding);
+        }
+        else
+        {
+            // No layout — fill all children to the container bounds
+            foreach (var child in _children)
+                child.ArrangeOverride(bounds);
+        }
     }
 
     protected override void OnResize()
@@ -58,11 +67,39 @@ public class ContainerControl : Control
         }
     }
 
+    public override Size MeasureOverride(Size available)
+    {
+        // If explicit size is set, use it
+        if (Width > 0 && Height > 0)
+            return new Size(Width, Height);
+
+        // Delegate to layout manager if available
+        if (Layout is not null)
+            return Layout.Measure(_children, available, Padding);
+
+        // No layout — measure as the union of all children
+        int maxW = 0, maxH = 0;
+        foreach (var child in _children)
+        {
+            if (!child.Visible) continue;
+            var childSize = child.MeasureOverride(available);
+            var m = child.Margin;
+            maxW = Math.Max(maxW, childSize.Width + m.Horizontal);
+            maxH = Math.Max(maxH, childSize.Height + m.Vertical);
+        }
+
+        return new Size(
+            Width > 0 ? Width : maxW + Padding.Horizontal,
+            Height > 0 ? Height : maxH + Padding.Vertical);
+    }
+
+    public override Color GetPaintedBackground() => Tokens.Background;
+
     protected override void OnPaint(PaintEventArgs e)
     {
         GdiPlusRenderer.FillRectangle(
             e.Graphics, 0, 0, e.ClipBounds.Width, e.ClipBounds.Height,
-            Tokens.Background);
+            GetPaintedBackground());
     }
 
     protected override void OnHandleDestroyed()

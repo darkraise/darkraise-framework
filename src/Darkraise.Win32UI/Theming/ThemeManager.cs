@@ -133,15 +133,15 @@ public static class ThemeManager
     {
         SurfacePalette.Neutral => new SurfaceTokens
         {
-            Background = new(10, 10, 10),
-            Surface1 = new(23, 23, 23),
-            Surface2 = new(38, 38, 38),
-            Surface3 = new(50, 50, 50),
-            Foreground = new(229, 229, 229),
-            ForegroundMuted = new(163, 163, 163),
-            ForegroundSubtle = new(115, 115, 115),
-            Border = new(38, 38, 38),
-            BorderHover = new(64, 64, 64),
+            Background = new(24, 24, 27),
+            Surface1 = new(39, 39, 42),
+            Surface2 = new(52, 52, 56),
+            Surface3 = new(63, 63, 70),
+            Foreground = new(250, 250, 250),
+            ForegroundMuted = new(161, 161, 170),
+            ForegroundSubtle = new(113, 113, 122),
+            Border = new(39, 39, 42),
+            BorderHover = new(63, 63, 70),
         },
         SurfacePalette.Slate => new SurfaceTokens
         {

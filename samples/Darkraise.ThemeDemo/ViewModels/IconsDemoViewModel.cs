@@ -1,7 +1,9 @@
 using System.Windows.Input;
+using Darkraise.Mvvm;
 using Darkraise.WpfEx;
 using Darkraise.WpfEx.Controls;
 using Darkraise.WpfEx.ViewModels;
+using RelayCommand = Darkraise.Mvvm.RelayCommand;
 
 namespace Darkraise.ThemeDemo.ViewModels;
 

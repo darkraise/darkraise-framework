@@ -1,7 +1,9 @@
 using System.Windows.Input;
 using System.Windows.Media;
+using Darkraise.Mvvm;
 using Darkraise.WpfEx;
 using Darkraise.WpfEx.Theming;
+using RelayCommand = Darkraise.Mvvm.RelayCommand;
 
 namespace Darkraise.ThemeDemo.ViewModels;
 
@@ -40,7 +42,7 @@ public class ColorsDemoViewModel : DarkraiseScreen
         private set => Set(ref _hexError, value);
     }
 
-    public ICommand SelectColorCommand => new RelayCommand<AccentColor>(SelectColor);
+    public ICommand SelectColorCommand => new Darkraise.Mvvm.RelayCommand<AccentColor>(SelectColor);
     public ICommand ApplyHexCommand => new RelayCommand(ApplyHex);
     public ICommand ResetColorCommand => new RelayCommand(ResetColor);
 

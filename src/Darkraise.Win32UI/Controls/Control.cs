@@ -13,6 +13,7 @@ public abstract class Control : IDisposable
     // ── Back buffer ──
     private IntPtr _backBuffer;
     private IntPtr _backBufferDc;
+    private IntPtr _backBufferOldBmp;
     private int _backBufferWidth;
     private int _backBufferHeight;
 
@@ -86,6 +87,22 @@ public abstract class Control : IDisposable
         }
     }
 
+    /// <summary>
+    /// Returns the background color this control paints.
+    /// Override in containers that paint a specific background.
+    /// Children use Parent.GetPaintedBackground() for back-buffer pre-fill.
+    /// </summary>
+    public virtual Color GetPaintedBackground() =>
+        ThemeManager.Current?.Background ?? new Color(24, 24, 27);
+
+    /// <summary>
+    /// Resolves the background color that appears behind this control (from parent).
+    /// Used to pre-fill the back buffer so labels are "transparent" and rounded
+    /// controls don't show black corners.
+    /// </summary>
+    protected Color GetInheritedBackground() =>
+        Parent?.GetPaintedBackground() ?? GetPaintedBackground();
+
     // ── Interaction State ──
 
     public bool IsHovered { get; protected set; }
@@ -136,45 +153,67 @@ public abstract class Control : IDisposable
 
     internal virtual IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
     {
-        return msg switch
+        try
         {
-            NativeConstants.WM_PAINT => HandlePaint(),
-            NativeConstants.WM_ERASEBKGND => (IntPtr)1,
-            NativeConstants.WM_SIZE => HandleResize(lParam),
-            NativeConstants.WM_MOUSEMOVE => HandleMouseMove(lParam),
-            NativeConstants.WM_MOUSELEAVE => HandleMouseLeave(),
-            NativeConstants.WM_LBUTTONDOWN => HandleMouseDown(MouseButton.Left, lParam),
-            NativeConstants.WM_LBUTTONUP => HandleMouseUp(MouseButton.Left, lParam),
-            NativeConstants.WM_RBUTTONDOWN => HandleMouseDown(MouseButton.Right, lParam),
-            NativeConstants.WM_RBUTTONUP => HandleMouseUp(MouseButton.Right, lParam),
-            NativeConstants.WM_SETFOCUS => HandleGotFocus(),
-            NativeConstants.WM_KILLFOCUS => HandleLostFocus(),
-            NativeConstants.WM_KEYDOWN => HandleKeyDown(wParam, lParam),
-            NativeConstants.WM_KEYUP => HandleKeyUp(wParam, lParam),
-            NativeConstants.WM_DPICHANGED => HandleDpiChanged(wParam, lParam),
-            _ => NativeMethods.DefWindowProcW(Handle, msg, wParam, lParam)
-        };
+            return msg switch
+            {
+                NativeConstants.WM_PAINT => HandlePaint(),
+                NativeConstants.WM_ERASEBKGND => (IntPtr)1,
+                NativeConstants.WM_SIZE => HandleResize(lParam),
+                NativeConstants.WM_MOUSEMOVE => HandleMouseMove(lParam),
+                NativeConstants.WM_MOUSELEAVE => HandleMouseLeave(),
+                NativeConstants.WM_LBUTTONDOWN => HandleMouseDown(MouseButton.Left, lParam),
+                NativeConstants.WM_LBUTTONUP => HandleMouseUp(MouseButton.Left, lParam),
+                NativeConstants.WM_RBUTTONDOWN => HandleMouseDown(MouseButton.Right, lParam),
+                NativeConstants.WM_RBUTTONUP => HandleMouseUp(MouseButton.Right, lParam),
+                NativeConstants.WM_SETFOCUS => HandleGotFocus(),
+                NativeConstants.WM_KILLFOCUS => HandleLostFocus(),
+                NativeConstants.WM_KEYDOWN => HandleKeyDown(wParam, lParam),
+                NativeConstants.WM_KEYUP => HandleKeyUp(wParam, lParam),
+                NativeConstants.WM_DPICHANGED => HandleDpiChanged(wParam, lParam),
+                _ => NativeMethods.DefWindowProcW(Handle, msg, wParam, lParam)
+            };
+        }
+        catch (EntryPointNotFoundException ex)
+        {
+            System.Diagnostics.Debug.WriteLine($"[Win32UI] P/Invoke error in {GetType().Name} msg=0x{msg:X4}: {ex.Message}");
+            return NativeMethods.DefWindowProcW(Handle, msg, wParam, lParam);
+        }
     }
 
     // ── Double-buffered painting ──
 
     private IntPtr HandlePaint()
     {
-        NativeMethods.BeginPaint(Handle, out var ps);
+        var hdc = NativeMethods.BeginPaint(Handle, out var ps);
 
         NativeMethods.GetClientRect(Handle, out var clientRect);
         int w = clientRect.Width;
         int h = clientRect.Height;
 
-        if (w > 0 && h > 0)
+        if (w > 0 && h > 0 && hdc != IntPtr.Zero)
         {
-            EnsureBackBuffer(ps.hdc, w, h);
+            // Create back buffer fresh each paint (proven working pattern)
+            var memDc = NativeMethods.CreateCompatibleDC(hdc);
+            var memBmp = NativeMethods.CreateCompatibleBitmap(hdc, w, h);
+            var oldBmp = NativeMethods.SelectObject(memDc, memBmp);
 
-            var graphics = GdiPlusRenderer.CreateGraphicsFromHdc(_backBufferDc);
-            OnPaint(new PaintEventArgs(graphics, new Rectangle(0, 0, w, h)));
-            GdiPlusRenderer.DeleteGraphics(graphics);
+            var graphics = GdiPlusRenderer.CreateGraphicsFromHdc(memDc);
+            if (graphics != IntPtr.Zero)
+            {
+                // Pre-fill with inherited parent background so controls don't show
+                // black corners around rounded shapes or black behind text labels
+                GdiPlusRenderer.FillRectangle(graphics, 0, 0, w, h, GetInheritedBackground());
 
-            NativeMethods.BitBlt(ps.hdc, 0, 0, w, h, _backBufferDc, 0, 0, NativeConstants.SRCCOPY);
+                OnPaint(new PaintEventArgs(graphics, new Rectangle(0, 0, w, h)));
+                GdiPlusRenderer.DeleteGraphics(graphics);
+            }
+
+            NativeMethods.BitBlt(hdc, 0, 0, w, h, memDc, 0, 0, NativeConstants.SRCCOPY);
+
+            NativeMethods.SelectObject(memDc, oldBmp);
+            NativeMethods.DeleteObject(memBmp);
+            NativeMethods.DeleteDC(memDc);
         }
 
         NativeMethods.EndPaint(Handle, in ps);
@@ -189,22 +228,38 @@ public abstract class Control : IDisposable
         FreeBackBuffer();
 
         _backBufferDc = NativeMethods.CreateCompatibleDC(screenDc);
+        if (_backBufferDc == IntPtr.Zero) return;
+
         _backBuffer = NativeMethods.CreateCompatibleBitmap(screenDc, width, height);
-        NativeMethods.SelectObject(_backBufferDc, _backBuffer);
+        if (_backBuffer == IntPtr.Zero)
+        {
+            NativeMethods.DeleteDC(_backBufferDc);
+            _backBufferDc = IntPtr.Zero;
+            return;
+        }
+
+        _backBufferOldBmp = NativeMethods.SelectObject(_backBufferDc, _backBuffer);
         _backBufferWidth = width;
         _backBufferHeight = height;
     }
 
     private void FreeBackBuffer()
     {
-        if (_backBuffer != IntPtr.Zero)
-        {
-            NativeMethods.DeleteObject(_backBuffer);
-            _backBuffer = IntPtr.Zero;
-        }
-
         if (_backBufferDc != IntPtr.Zero)
         {
+            // Restore old bitmap before deleting
+            if (_backBufferOldBmp != IntPtr.Zero)
+            {
+                NativeMethods.SelectObject(_backBufferDc, _backBufferOldBmp);
+                _backBufferOldBmp = IntPtr.Zero;
+            }
+
+            if (_backBuffer != IntPtr.Zero)
+            {
+                NativeMethods.DeleteObject(_backBuffer);
+                _backBuffer = IntPtr.Zero;
+            }
+
             NativeMethods.DeleteDC(_backBufferDc);
             _backBufferDc = IntPtr.Zero;
         }

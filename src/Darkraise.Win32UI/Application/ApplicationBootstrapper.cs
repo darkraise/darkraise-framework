@@ -63,19 +63,25 @@ internal class ApplicationBootstrapper
 
         var rootVm = (DarkraiseScreen)_container.GetRequiredService(_rootViewModelType);
 
-        // Create the view for the root ViewModel
-        var rootControl = DataTemplateBinder.CreateViewForModel(rootVm);
-
         // Create the main window
         var window = new Window
         {
-            Title = rootVm.DisplayName,
+            Title = rootVm.DisplayName.Length > 0 ? rootVm.DisplayName : "Darkraise Win32UI",
             Width = 1200,
             Height = 800,
         };
 
-        if (rootControl is not null)
-            window.Add(rootControl);
+        // Create the view for the root ViewModel
+        try
+        {
+            var rootControl = DataTemplateBinder.CreateViewForModel(rootVm);
+            if (rootControl is not null)
+                window.Add(rootControl);
+        }
+        catch (Exception ex)
+        {
+            window.Add(new Label { Text = $"View creation error: {ex.GetType().Name}: {ex.Message}", X = 20, Y = 20, Width = 1100, Height = 60 });
+        }
 
         window.Show();
 

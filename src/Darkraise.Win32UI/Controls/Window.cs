@@ -2,6 +2,8 @@ namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
 
 public class Window : ContainerControl
 {
@@ -33,6 +35,31 @@ public class Window : ContainerControl
 
         NativeMethods.ShowWindow(Handle, NativeConstants.SW_SHOWNORMAL);
         NativeMethods.UpdateWindow(Handle);
+
+        // Ensure children are sized after the window is shown
+        FillChildren();
+    }
+
+    /// <summary>
+    /// When no layout manager is set, size all children to fill the client area.
+    /// This is the default Window behavior — children fill the window.
+    /// </summary>
+    protected override void OnResize()
+    {
+        base.OnResize();
+        if (Layout is null)
+            FillChildren();
+    }
+
+    private void FillChildren()
+    {
+        if (Handle == IntPtr.Zero || Children.Count == 0) return;
+
+        NativeMethods.GetClientRect(Handle, out var rect);
+        var bounds = new Rectangle(0, 0, rect.Width, rect.Height);
+
+        foreach (var child in Children)
+            child.ArrangeOverride(bounds);
     }
 
     public void Close()
@@ -48,6 +75,7 @@ public class Window : ContainerControl
 
     internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
     {
+
         if (msg == NativeConstants.WM_CLOSE)
         {
             DestroyHandle();

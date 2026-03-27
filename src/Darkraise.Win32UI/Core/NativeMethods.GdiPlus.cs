@@ -123,10 +123,10 @@ internal static partial class NativeMethods
 
     // Graphics state
     [LibraryImport("gdiplus.dll")]
-    internal static partial int GdipSaveGraphicsState(IntPtr graphics, out uint state);
+    internal static partial int GdipSaveGraphics(IntPtr graphics, out uint state);
 
     [LibraryImport("gdiplus.dll")]
-    internal static partial int GdipRestoreGraphicsState(IntPtr graphics, uint state);
+    internal static partial int GdipRestoreGraphics(IntPtr graphics, uint state);
 
     // Clipping
     [LibraryImport("gdiplus.dll")]
