@@ -141,6 +141,10 @@ internal static partial class NativeMethods
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool TrackMouseEvent(ref TRACKMOUSEEVENT lpEventTrack);
 
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool GetCursorPos(out POINT lpPoint);
+
     // Cursors
     [LibraryImport("user32.dll", EntryPoint = "LoadCursorW")]
     internal static partial IntPtr LoadCursorW(IntPtr hInstance, IntPtr lpCursorName);
