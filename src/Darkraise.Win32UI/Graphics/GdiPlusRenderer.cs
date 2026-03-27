@@ -128,6 +128,13 @@ internal static class GdiPlusRenderer
         NativeMethods.GdipDeletePen(pen);
     }
 
+    public static void DrawEllipse(IntPtr graphics, float x, float y, float w, float h, Color color, float thickness = 1f)
+    {
+        NativeMethods.GdipCreatePen1(color.ToArgb(), thickness, NativeConstants.UnitPixel, out var pen);
+        NativeMethods.GdipDrawEllipse(graphics, pen, x, y, w, h);
+        NativeMethods.GdipDeletePen(pen);
+    }
+
     // ── Helper: Add rounded rect arcs to a path ──
 
     private static void AddRoundedRectToPath(IntPtr path, float x, float y, float w, float h, float r)
