@@ -7,6 +7,7 @@ internal static class NativeConstants
     internal const uint WM_DESTROY = 0x0002;
     internal const uint WM_MOVE = 0x0003;
     internal const uint WM_SIZE = 0x0005;
+    internal const uint WM_ACTIVATE = 0x0006;
     internal const uint WM_SETFOCUS = 0x0007;
     internal const uint WM_KILLFOCUS = 0x0008;
     internal const uint WM_CLOSE = 0x0010;
@@ -71,6 +72,11 @@ internal static class NativeConstants
     // Mouse tracking flags
     internal const uint TME_LEAVE = 0x00000002;
     internal const uint TME_HOVER = 0x00000001;
+
+    // WM_ACTIVATE wParam values
+    internal const int WA_INACTIVE = 0;
+    internal const int WA_ACTIVE = 1;
+    internal const int WA_CLICKACTIVE = 2;
 
     // Cursor IDs (system cursors use MAKEINTRESOURCE)
     internal const int IDC_ARROW = 32512;
