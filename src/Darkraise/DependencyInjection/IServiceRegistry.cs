@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Darkraise.DependencyInjection;
 
 /// <summary>
@@ -21,7 +23,10 @@ public interface IServiceRegistry
     /// <param name="implementationType">The implementation type.</param>
     /// <param name="lifetime">The service lifetime.</param>
     /// <returns>The registry for chaining.</returns>
-    IServiceRegistry Register(Type serviceType, Type implementationType, ServiceLifetime lifetime = ServiceLifetime.Transient);
+    IServiceRegistry Register(
+        Type serviceType,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] Type implementationType,
+        ServiceLifetime lifetime = ServiceLifetime.Transient);
 
     /// <summary>
     /// Registers a singleton instance.
@@ -57,7 +62,11 @@ public interface IServiceRegistry
     /// <param name="implementationType">The implementation type.</param>
     /// <param name="lifetime">The service lifetime.</param>
     /// <returns>The registry for chaining.</returns>
-    IServiceRegistry Register(string key, Type serviceType, Type implementationType, ServiceLifetime lifetime = ServiceLifetime.Transient)
+    IServiceRegistry Register(
+        string key,
+        Type serviceType,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] Type implementationType,
+        ServiceLifetime lifetime = ServiceLifetime.Transient)
         => throw new NotSupportedException("Keyed services are not supported by this registry.");
 
     /// <summary>
@@ -87,7 +96,7 @@ public static class ServiceRegistryExtensions
     /// <summary>
     /// Registers a transient service.
     /// </summary>
-    public static IServiceRegistry AddTransient<TService, TImplementation>(this IServiceRegistry registry)
+    public static IServiceRegistry AddTransient<TService, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TImplementation>(this IServiceRegistry registry)
         where TService : class
         where TImplementation : class, TService
     {
@@ -106,7 +115,7 @@ public static class ServiceRegistryExtensions
     /// <summary>
     /// Registers a singleton service.
     /// </summary>
-    public static IServiceRegistry AddSingleton<TService, TImplementation>(this IServiceRegistry registry)
+    public static IServiceRegistry AddSingleton<TService, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TImplementation>(this IServiceRegistry registry)
         where TService : class
         where TImplementation : class, TService
     {
@@ -134,7 +143,7 @@ public static class ServiceRegistryExtensions
     /// <summary>
     /// Registers a scoped service.
     /// </summary>
-    public static IServiceRegistry AddScoped<TService, TImplementation>(this IServiceRegistry registry)
+    public static IServiceRegistry AddScoped<TService, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TImplementation>(this IServiceRegistry registry)
         where TService : class
         where TImplementation : class, TService
     {
@@ -153,7 +162,7 @@ public static class ServiceRegistryExtensions
     /// <summary>
     /// Tries to register a service if not already registered.
     /// </summary>
-    public static IServiceRegistry TryAdd<TService, TImplementation>(this IServiceRegistry registry, ServiceLifetime lifetime = ServiceLifetime.Transient)
+    public static IServiceRegistry TryAdd<TService, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TImplementation>(this IServiceRegistry registry, ServiceLifetime lifetime = ServiceLifetime.Transient)
         where TService : class
         where TImplementation : class, TService
     {
@@ -167,7 +176,7 @@ public static class ServiceRegistryExtensions
     /// <summary>
     /// Registers a keyed singleton service.
     /// </summary>
-    public static IServiceRegistry AddKeyedSingleton<TService, TImplementation>(this IServiceRegistry registry, string key)
+    public static IServiceRegistry AddKeyedSingleton<TService, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TImplementation>(this IServiceRegistry registry, string key)
         where TService : class
         where TImplementation : class, TService
     {
@@ -195,7 +204,7 @@ public static class ServiceRegistryExtensions
     /// <summary>
     /// Registers a keyed transient service.
     /// </summary>
-    public static IServiceRegistry AddKeyedTransient<TService, TImplementation>(this IServiceRegistry registry, string key)
+    public static IServiceRegistry AddKeyedTransient<TService, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TImplementation>(this IServiceRegistry registry, string key)
         where TService : class
         where TImplementation : class, TService
     {
@@ -214,7 +223,7 @@ public static class ServiceRegistryExtensions
     /// <summary>
     /// Registers a keyed scoped service.
     /// </summary>
-    public static IServiceRegistry AddKeyedScoped<TService, TImplementation>(this IServiceRegistry registry, string key)
+    public static IServiceRegistry AddKeyedScoped<TService, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TImplementation>(this IServiceRegistry registry, string key)
         where TService : class
         where TImplementation : class, TService
     {
@@ -233,7 +242,7 @@ public static class ServiceRegistryExtensions
     /// <summary>
     /// Tries to register a keyed service if not already registered with that key.
     /// </summary>
-    public static IServiceRegistry TryAddKeyed<TService, TImplementation>(this IServiceRegistry registry, string key, ServiceLifetime lifetime = ServiceLifetime.Transient)
+    public static IServiceRegistry TryAddKeyed<TService, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TImplementation>(this IServiceRegistry registry, string key, ServiceLifetime lifetime = ServiceLifetime.Transient)
         where TService : class
         where TImplementation : class, TService
     {
