@@ -1,0 +1,133 @@
+namespace Darkraise.Win32UI.Binding;
+
+using System.ComponentModel;
+using System.Linq.Expressions;
+using Darkraise.Win32UI.Controls;
+
+public static class BindingExtensions
+{
+    private static readonly Dictionary<Control, List<IDisposable>> _bindings = [];
+
+    /// <summary>
+    /// One-way bind: source property changes invoke the apply action on the control.
+    /// </summary>
+    public static TControl Bind<TControl, TSource, TProp>(
+        this TControl control,
+        TSource source,
+        Expression<Func<TSource, TProp>> sourceProperty,
+        Action<TProp> apply)
+        where TControl : Control
+        where TSource : INotifyPropertyChanged
+    {
+        var binding = new Binding<TSource, TProp>(source, sourceProperty, apply);
+        TrackBinding(control, binding);
+        return control;
+    }
+
+    /// <summary>
+    /// Bind a TextBox.Text to a string property (two-way).
+    /// </summary>
+    public static TextBox Bind<TSource>(
+        this TextBox textBox,
+        TSource source,
+        Expression<Func<TSource, string>> sourceProperty)
+        where TSource : INotifyPropertyChanged
+    {
+        var binding = new Binding<TSource, string>(
+            source, sourceProperty,
+            value => { if (textBox.Text != value) textBox.Text = value; },
+            value => { /* will be called from UpdateSource */ },
+            BindingMode.TwoWay);
+
+        textBox.TextChanged += newText => binding.UpdateSource(newText);
+        TrackBinding(textBox, binding);
+        return textBox;
+    }
+
+    /// <summary>
+    /// Bind a Label.Text to a string property (one-way).
+    /// </summary>
+    public static Label BindText<TSource>(
+        this Label label,
+        TSource source,
+        Expression<Func<TSource, string>> sourceProperty)
+        where TSource : INotifyPropertyChanged
+    {
+        return label.Bind(source, sourceProperty, value => label.Text = value);
+    }
+
+    /// <summary>
+    /// Bind a CheckBox.IsChecked to a bool property (two-way).
+    /// </summary>
+    public static CheckBox Bind<TSource>(
+        this CheckBox checkBox,
+        TSource source,
+        Expression<Func<TSource, bool>> sourceProperty)
+        where TSource : INotifyPropertyChanged
+    {
+        var binding = new Binding<TSource, bool>(
+            source, sourceProperty,
+            value => checkBox.IsChecked = value,
+            null,
+            BindingMode.TwoWay);
+
+        checkBox.CheckedChanged += value => binding.UpdateSource(value);
+        TrackBinding(checkBox, binding);
+        return checkBox;
+    }
+
+    /// <summary>
+    /// Bind a Slider.Value to a double property (two-way).
+    /// </summary>
+    public static Slider Bind<TSource>(
+        this Slider slider,
+        TSource source,
+        Expression<Func<TSource, double>> sourceProperty)
+        where TSource : INotifyPropertyChanged
+    {
+        var binding = new Binding<TSource, double>(
+            source, sourceProperty,
+            value => slider.Value = value,
+            null,
+            BindingMode.TwoWay);
+
+        slider.ValueChanged += value => binding.UpdateSource(value);
+        TrackBinding(slider, binding);
+        return slider;
+    }
+
+    /// <summary>
+    /// Bind visibility to a bool property (one-way).
+    /// </summary>
+    public static TControl BindVisibility<TControl, TSource>(
+        this TControl control,
+        TSource source,
+        Expression<Func<TSource, bool>> sourceProperty)
+        where TControl : Control
+        where TSource : INotifyPropertyChanged
+    {
+        return control.Bind(source, sourceProperty, value => control.Visible = value);
+    }
+
+    /// <summary>
+    /// Dispose all bindings for a control (called on control disposal).
+    /// </summary>
+    public static void DisposeBindings(Control control)
+    {
+        if (_bindings.Remove(control, out var list))
+        {
+            foreach (var binding in list)
+                binding.Dispose();
+        }
+    }
+
+    private static void TrackBinding(Control control, IDisposable binding)
+    {
+        if (!_bindings.TryGetValue(control, out var list))
+        {
+            list = [];
+            _bindings[control] = list;
+        }
+        list.Add(binding);
+    }
+}
