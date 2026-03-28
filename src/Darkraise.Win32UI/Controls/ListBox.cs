@@ -197,9 +197,15 @@ public class ListBox : Control
         // Clip to interior
         var state = e.Context.SaveState();
         if (ShowBorder)
-            GdiPlusRenderer.SetRoundedClip(((GdiPlusDrawingContext)e.Context).GraphicsHandle, 1, 1, w - 2, h - 2, Math.Max(radius - 1, 0));
+        {
+            using var clipPath = e.Context.CreatePath();
+            clipPath.AddRoundedRect(1, 1, w - 2, h - 2, Math.Max(radius - 1, 0));
+            e.Context.SetClipPath(clipPath);
+        }
         else
+        {
             e.Context.SetClip(0, 0, w, h);
+        }
 
         // Items
         int firstVisible = _scrollY / itemHeight;

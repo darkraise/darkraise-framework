@@ -135,17 +135,17 @@ public class Panel : ContainerControl
         if (radius > 0)
         {
             if (border.HasValue)
-                GdiPlusRenderer.FillRoundedRectWithBorder(e.Graphics, 0, 0, w, h, radius, bg, border.Value);
+                e.Context.FillRoundedRectWithBorder(0, 0, w, h, radius, bg, border.Value);
             else
-                GdiPlusRenderer.FillRoundedRect(e.Graphics, 0, 0, w, h, radius, bg);
+                e.Context.FillRoundedRect(0, 0, w, h, radius, bg);
         }
         else
         {
             if (BackgroundColor.HasValue || Surface != SurfaceLevel.None || border.HasValue)
             {
-                GdiPlusRenderer.FillRectangle(e.Graphics, 0, 0, w, h, bg);
+                e.Context.FillRectangle(0, 0, w, h, bg);
                 if (border.HasValue)
-                    GdiPlusRenderer.DrawRectangle(e.Graphics, 0, 0, w, h, border.Value);
+                    e.Context.DrawRectangle(0, 0, w, h, border.Value);
             }
         }
     }

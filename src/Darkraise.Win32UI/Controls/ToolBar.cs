@@ -17,10 +17,10 @@ public class ToolBar : ContainerControl
         var h = e.ClipBounds.Height;
 
         // Background
-        GdiPlusRenderer.FillRectangle(e.Graphics, 0, 0, w, h, Tokens.Surface1);
+        e.Context.FillRectangle(0, 0, w, h, Tokens.Surface1);
 
         // Bottom border
-        GdiPlusRenderer.DrawLine(e.Graphics, 0, h - 1, w, h - 1, Tokens.Border);
+        e.Context.DrawLine(0, h - 1, w, h - 1, Tokens.Border);
     }
 
     public override Size MeasureOverride(Size available) =>

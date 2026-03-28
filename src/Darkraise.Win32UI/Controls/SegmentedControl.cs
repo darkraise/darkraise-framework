@@ -76,8 +76,12 @@ public class SegmentedControl : Control
         bool isFilled = Variant == SegmentedVariant.Filled;
         var trackBg = isFilled ? Tokens.Surface1 : GetInheritedBackground();
 
+        // Shared clip path for rounded track clipping
+        using var trackClip = e.Context.CreatePath();
+        trackClip.AddRoundedRect(0, 0, w, segH, radius);
+
         // 1) Fill background
-        GdiPlusRenderer.FillRoundedRect(e.Graphics, 0, 0, w, segH, radius, trackBg);
+        e.Context.FillRoundedRect(0, 0, w, segH, radius, trackBg);
 
         // 2) Fill selected/hovered segments
         for (int i = 0; i < _items.Count; i++)
@@ -97,10 +101,10 @@ public class SegmentedControl : Control
                     // Filled variant should behave like a web segmented control:
                     // the active segment fills the full height, and the outer rounded
                     // track clips the corners so top/bottom edges stay crisp.
-                    var fillState = GdiPlusRenderer.SaveState(e.Graphics);
-                    GdiPlusRenderer.SetRoundedClip(e.Graphics, 0, 0, w, segH, radius);
-                    GdiPlusRenderer.FillRectangle(e.Graphics, x, 0, segW, segH, fillColor);
-                    GdiPlusRenderer.RestoreState(e.Graphics, fillState);
+                    var fillState = e.Context.SaveState();
+                    e.Context.SetClipPath(trackClip);
+                    e.Context.FillRectangle(x, 0, segW, segH, fillColor);
+                    e.Context.RestoreState(fillState);
                 }
                 else
                 {
@@ -112,19 +116,19 @@ public class SegmentedControl : Control
                     float fr = Math.Max(radius - inset, 0);
 
                     if (isFirst && isLast)
-                        GdiPlusRenderer.FillRoundedRectSides(e.Graphics, fx, fy, fw - inset, fh, fr, fillColor, roundLeft: true, roundRight: true);
+                        e.Context.FillRoundedRectSides(fx, fy, fw - inset, fh, fr, fillColor, roundLeft: true, roundRight: true);
                     else if (isFirst)
-                        GdiPlusRenderer.FillRoundedRectSides(e.Graphics, fx, fy, fw, fh, fr, fillColor, roundLeft: true, roundRight: false);
+                        e.Context.FillRoundedRectSides(fx, fy, fw, fh, fr, fillColor, roundLeft: true, roundRight: false);
                     else if (isLast)
-                        GdiPlusRenderer.FillRoundedRectSides(e.Graphics, x, fy, fw, fh, fr, fillColor, roundLeft: false, roundRight: true);
+                        e.Context.FillRoundedRectSides(x, fy, fw, fh, fr, fillColor, roundLeft: false, roundRight: true);
                     else
-                        GdiPlusRenderer.FillRectangle(e.Graphics, x, fy, segW, fh, fillColor);
+                        e.Context.FillRectangle(x, fy, segW, fh, fillColor);
                 }
             }
         }
 
         // 3) Redraw outer border ON TOP to cover corner overflow from segment fills
-        GdiPlusRenderer.DrawRoundedRect(e.Graphics, 0, 0, w, segH, radius, Tokens.Border);
+        e.Context.DrawRoundedRect(0, 0, w, segH, radius, Tokens.Border);
 
         // 3a) Filled variant: let the selected segment visually meet the top/bottom edge
         // by repainting those border rows with the segment fill color, clipped to the
@@ -141,11 +145,11 @@ public class SegmentedControl : Control
                 float x = i * segW;
                 var fillColor = isSel ? Tokens.Primary.Base : Tokens.Surface3;
 
-                var edgeState = GdiPlusRenderer.SaveState(e.Graphics);
-                GdiPlusRenderer.SetRoundedClip(e.Graphics, 0, 0, w, segH, radius);
-                GdiPlusRenderer.FillRectangle(e.Graphics, x, 0, segW, 1, fillColor);
-                GdiPlusRenderer.FillRectangle(e.Graphics, x, segH - 1, segW, 1, fillColor);
-                GdiPlusRenderer.RestoreState(e.Graphics, edgeState);
+                var edgeState = e.Context.SaveState();
+                e.Context.SetClipPath(trackClip);
+                e.Context.FillRectangle(x, 0, segW, 1, fillColor);
+                e.Context.FillRectangle(x, segH - 1, segW, 1, fillColor);
+                e.Context.RestoreState(edgeState);
             }
         }
 
@@ -162,24 +166,24 @@ public class SegmentedControl : Control
 
             if (isFirst && isLast)
             {
-                GdiPlusRenderer.FillRoundedRectWithBorder(e.Graphics, 0, 0, w, segH, radius, innerColor, accentColor, bw);
+                e.Context.FillRoundedRectWithBorder(0, 0, w, segH, radius, innerColor, accentColor, bw);
             }
             else if (isFirst)
             {
                 // Accent outer, then inner cut-out
-                GdiPlusRenderer.FillRoundedRectSides(e.Graphics, 0, 0, segW + bw, segH, radius, accentColor, roundLeft: true, roundRight: false);
-                GdiPlusRenderer.FillRoundedRectSides(e.Graphics, bw, bw, segW - bw, segH - bw * 2, ir, innerColor, roundLeft: true, roundRight: false);
+                e.Context.FillRoundedRectSides(0, 0, segW + bw, segH, radius, accentColor, roundLeft: true, roundRight: false);
+                e.Context.FillRoundedRectSides(bw, bw, segW - bw, segH - bw * 2, ir, innerColor, roundLeft: true, roundRight: false);
             }
             else if (isLast)
             {
-                GdiPlusRenderer.FillRoundedRectSides(e.Graphics, sx - bw, 0, segW + bw, segH, radius, accentColor, roundLeft: false, roundRight: true);
-                GdiPlusRenderer.FillRoundedRectSides(e.Graphics, sx, bw, segW - bw, segH - bw * 2, ir, innerColor, roundLeft: false, roundRight: true);
+                e.Context.FillRoundedRectSides(sx - bw, 0, segW + bw, segH, radius, accentColor, roundLeft: false, roundRight: true);
+                e.Context.FillRoundedRectSides(sx, bw, segW - bw, segH - bw * 2, ir, innerColor, roundLeft: false, roundRight: true);
             }
             else
             {
                 // Middle: simple rect border
-                GdiPlusRenderer.FillRectangle(e.Graphics, sx - bw, 0, segW + bw * 2, segH, accentColor);
-                GdiPlusRenderer.FillRectangle(e.Graphics, sx, bw, segW, segH - bw * 2, innerColor);
+                e.Context.FillRectangle(sx - bw, 0, segW + bw * 2, segH, accentColor);
+                e.Context.FillRectangle(sx, bw, segW, segH - bw * 2, innerColor);
             }
         }
 
@@ -191,7 +195,7 @@ public class SegmentedControl : Control
 
             // Separator (skip adjacent to selected)
             if (i > 0 && i != _selectedIndex && i - 1 != _selectedIndex)
-                GdiPlusRenderer.FillRectangle(e.Graphics, x, 2, 1, segH - 4, Tokens.Border);
+                e.Context.FillRectangle(x, 2, 1, segH - 4, Tokens.Border);
 
             // Text color: Filled selected = white-on-accent. Outlined selected = accent text.
             var textColor = isSelected
@@ -206,7 +210,7 @@ public class SegmentedControl : Control
                 float iconSize = fontSize + 2;
                 float totalItemW = iconSize + 4 + _items[i].Length * fontSize * 0.6f;
                 float startX = x + (segW - totalItemW) / 2;
-                DrawIconAt(e.Graphics, iconKind.Value, startX, (segH - iconSize) / 2, iconSize, textColor, 2f);
+                DrawIconAt(e.Context, iconKind.Value, startX, (segH - iconSize) / 2, iconSize, textColor, 2f);
                 Renderer.DrawText(e.Context, _items[i], textColor,
                     startX + iconSize + 4, 0, segW, segH,
                     fontSize, Tokens.FontWeightMedium, hAlign: 0, vAlign: 1);
@@ -215,7 +219,7 @@ public class SegmentedControl : Control
             {
                 // Icon only
                 float iconSize = fontSize + 2;
-                DrawIconAt(e.Graphics, iconKind.Value,
+                DrawIconAt(e.Context, iconKind.Value,
                     x + (segW - iconSize) / 2, (segH - iconSize) / 2, iconSize, textColor, 2f);
             }
             else
@@ -270,26 +274,22 @@ public class SegmentedControl : Control
         return new Size(Math.Min(totalW, available.Width), HasExplicitHeight ? Height : segH);
     }
 
-    private static void DrawIconAt(IntPtr graphics, IconKind kind, float x, float y, float size, Color color, float strokeWidth)
+    private static void DrawIconAt(IDrawingContext ctx, IconKind kind, float x, float y, float size, Color color, float strokeWidth)
     {
         var pathData = IconData.GetPathData(kind);
         if (pathData is null) return;
 
         var scale = size / 24f;
-        var state = GdiPlusRenderer.SaveState(graphics);
-        NativeMethods.GdipTranslateWorldTransform(graphics, x, y, 0);
-        NativeMethods.GdipScaleWorldTransform(graphics, scale, scale, 0);
+        var state = ctx.SaveState();
+        ctx.Translate(x, y);
+        ctx.Scale(scale, scale);
 
-        NativeMethods.GdipCreatePath(0, out var path);
-        SvgPathParser.ParseToGdiPath(path, pathData);
+        using var path = ctx.CreatePath();
+        SvgPathParser.ParseToPath(path, pathData);
+        ctx.StrokePath(path, color, strokeWidth / scale,
+            lineCap: NativeConstants.LineCapRound,
+            lineJoin: NativeConstants.LineJoinRound);
 
-        NativeMethods.GdipCreatePen1(color.ToArgb(), strokeWidth / scale, NativeConstants.UnitPixel, out var pen);
-        NativeMethods.GdipSetPenLineCap197819(pen, NativeConstants.LineCapRound, NativeConstants.LineCapRound, NativeConstants.DashCapRound);
-        NativeMethods.GdipSetPenLineJoin(pen, NativeConstants.LineJoinRound);
-        NativeMethods.GdipDrawPath(graphics, pen, path);
-
-        NativeMethods.GdipDeletePen(pen);
-        NativeMethods.GdipDeletePath(path);
-        GdiPlusRenderer.RestoreState(graphics, state);
+        ctx.RestoreState(state);
     }
 }

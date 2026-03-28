@@ -115,8 +115,7 @@ public class ContainerControl : Control
 
     protected override void OnPaint(PaintEventArgs e)
     {
-        GdiPlusRenderer.FillRectangle(
-            e.Graphics, 0, 0, e.ClipBounds.Width, e.ClipBounds.Height,
+        e.Context.FillRectangle(0, 0, e.ClipBounds.Width, e.ClipBounds.Height,
             GetPaintedBackground());
     }
 

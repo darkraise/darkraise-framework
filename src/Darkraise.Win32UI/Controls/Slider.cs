@@ -45,7 +45,7 @@ public class Slider : Control
         var trackWidth = trackRight - trackLeft;
 
         // Background track
-        GdiPlusRenderer.FillRoundedRect(e.Graphics, trackLeft, trackY, trackWidth, TrackHeight, radius, Tokens.Surface2);
+        e.Context.FillRoundedRect(trackLeft, trackY, trackWidth, TrackHeight, radius, Tokens.Surface2);
 
         // Filled portion (left of thumb)
         if (trackWidth > 0)
@@ -54,7 +54,7 @@ public class Slider : Control
             var fraction = range > 0 ? (float)((_value - Min) / range) : 0f;
             var fillW = trackWidth * fraction;
             if (fillW > 0)
-                GdiPlusRenderer.FillRoundedRect(e.Graphics, trackLeft, trackY, fillW, TrackHeight, radius, Tokens.Primary.Base);
+                e.Context.FillRoundedRect(trackLeft, trackY, fillW, TrackHeight, radius, Tokens.Primary.Base);
         }
 
         // Thumb circle
@@ -74,8 +74,8 @@ public class Slider : Control
         else
             thumbFill = Tokens.Surface1;
 
-        GdiPlusRenderer.FillEllipse(e.Graphics, thumbX, thumbY, ThumbDiameter, ThumbDiameter, thumbFill);
-        GdiPlusRenderer.DrawEllipse(e.Graphics, thumbX, thumbY, ThumbDiameter, ThumbDiameter, Tokens.Border);
+        e.Context.FillEllipse(thumbX, thumbY, ThumbDiameter, ThumbDiameter, thumbFill);
+        e.Context.DrawEllipse(thumbX, thumbY, ThumbDiameter, ThumbDiameter, Tokens.Border);
     }
 
     protected override void OnMouseDown(MouseButton button, int x, int y)

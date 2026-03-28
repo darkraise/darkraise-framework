@@ -318,7 +318,7 @@ public class ScrollViewer : ContainerControl
         return Math.Max(thumbH, ScrollbarMinThumbHeight);
     }
 
-    private void PaintScrollbar(IntPtr graphics, int viewW, int viewH)
+    private void PaintScrollbar(IDrawingContext ctx, int viewW, int viewH)
     {
         if (!VerticalScrollEnabled || _contentHeight <= viewH) return;
         if (!_scrollbarVisible && !_scrollbarHovered && !_scrollbarDragging) return;
@@ -337,8 +337,7 @@ public class ScrollViewer : ContainerControl
                 ? Tokens.ForegroundSubtle
                 : new Color(Tokens.ForegroundSubtle.R, Tokens.ForegroundSubtle.G, Tokens.ForegroundSubtle.B, 128);
 
-        GdiPlusRenderer.FillRoundedRect(graphics,
-            scrollbarX, thumbY, ScrollbarWidth, thumbH,
+        ctx.FillRoundedRect(scrollbarX, thumbY, ScrollbarWidth, thumbH,
             ScrollbarWidth / 2, thumbColor);
     }
 
@@ -555,9 +554,9 @@ public class ScrollViewer : ContainerControl
             var radius = sbw / 2;
 
             if (_horizontal)
-                GdiPlusRenderer.FillRoundedRect(e.Graphics, thumbPos, sbm, thumbSize, sbw, radius, thumbColor);
+                e.Context.FillRoundedRect(thumbPos, sbm, thumbSize, sbw, radius, thumbColor);
             else
-                GdiPlusRenderer.FillRoundedRect(e.Graphics, sbm, thumbPos, sbw, thumbSize, radius, thumbColor);
+                e.Context.FillRoundedRect(sbm, thumbPos, sbw, thumbSize, radius, thumbColor);
         }
 
         protected override void OnMouseEnter() { base.OnMouseEnter(); _owner._scrollbarHovered = true; Invalidate(); }
