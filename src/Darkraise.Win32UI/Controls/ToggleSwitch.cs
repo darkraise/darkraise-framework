@@ -9,7 +9,7 @@ using Darkraise.Win32UI.Layout;
 /// </summary>
 public class ToggleSwitch : Control
 {
-    public ToggleSwitch() { Cursor = CursorType.Hand; }
+    public ToggleSwitch() { Cursor = CursorType.Hand; Focusable = true; }
 
     private const int TrackWidth = 44;
     private const int TrackHeight = 24;

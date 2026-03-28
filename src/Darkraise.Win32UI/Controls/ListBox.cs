@@ -8,6 +8,8 @@ using Darkraise.Win32UI.Theming;
 
 public class ListBox : Control
 {
+    public ListBox() { Focusable = true; }
+
     private readonly List<string> _items = [];
     private readonly HashSet<int> _selectedIndices = [];
     private int _selectedIndex = -1;

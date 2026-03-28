@@ -6,7 +6,7 @@ using Darkraise.Win32UI.Layout;
 
 public class CheckBox : Control
 {
-    public CheckBox() { Cursor = CursorType.Hand; }
+    public CheckBox() { Cursor = CursorType.Hand; Focusable = true; }
 
     private int _indicatorSize;
     private int _indicatorGap;

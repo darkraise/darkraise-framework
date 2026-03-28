@@ -122,6 +122,16 @@ public class Window : ContainerControl
             child.ArrangeOverride(bounds);
     }
 
+    /// <summary>
+    /// Called by visual nodes when they need repainting.
+    /// Invalidates the Window's HWND, triggering a full visual tree repaint.
+    /// </summary>
+    internal void InvalidateVisual()
+    {
+        if (Handle != IntPtr.Zero)
+            NativeMethods.InvalidateRect(Handle, IntPtr.Zero, false);
+    }
+
     public void Close()
     {
         if (Handle != IntPtr.Zero)

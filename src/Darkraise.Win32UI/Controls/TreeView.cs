@@ -8,6 +8,8 @@ using Darkraise.Win32UI.Theming;
 
 public class TreeView : Control
 {
+    public TreeView() { Focusable = true; }
+
     private readonly List<TreeNode> _flatNodes = [];
     private TreeNode? _selectedNode;
     private int _hoveredIndex = -1;

@@ -6,7 +6,7 @@ using Darkraise.Win32UI.Layout;
 
 public class Slider : Control
 {
-    public Slider() { Cursor = CursorType.Hand; }
+    public Slider() { Cursor = CursorType.Hand; Focusable = true; }
 
     private double _value;
     private const int TrackHeight = 4;

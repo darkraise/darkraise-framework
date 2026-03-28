@@ -6,7 +6,7 @@ using Darkraise.Win32UI.Layout;
 
 public class Button : Control
 {
-    public Button() { Cursor = CursorType.Hand; }
+    public Button() { Cursor = CursorType.Hand; Focusable = true; }
 
     private string _text = "";
 

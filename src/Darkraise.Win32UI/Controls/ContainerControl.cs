@@ -15,8 +15,19 @@ public class ContainerControl : Control
         _children.Add(child);
         child.Parent = this;
 
-        if (Handle != IntPtr.Zero)
+        if (IsVisualNode || OwnerWindow is not null)
         {
+            // Visual-node mode: mark child as visual, propagate OwnerWindow
+            child.IsVisualNode = true;
+            child.OwnerWindow = this is Window w ? w : OwnerWindow ?? FindOwnerWindow();
+
+            // Recursively set for grandchildren if child is a container
+            if (child is ContainerControl cc)
+                PropagateVisualMode(cc);
+        }
+        else if (Handle != IntPtr.Zero)
+        {
+            // HWND mode: create child HWND
             child.CreateHandle(Handle);
 
             // Immediately fill the new HWND with the correct background
@@ -41,18 +52,44 @@ public class ContainerControl : Control
 
     public void Remove(Control child)
     {
-        child.DestroyHandle();
+        if (!child.IsVisualNode)
+            child.DestroyHandle();
+
+        child.IsVisualNode = false;
+        child.OwnerWindow = null;
         child.Parent = null;
         _children.Remove(child);
         PerformLayout();
     }
 
+    private static void PropagateVisualMode(ContainerControl container)
+    {
+        foreach (var child in container.Children)
+        {
+            child.IsVisualNode = true;
+            child.OwnerWindow = container.OwnerWindow;
+
+            if (child is ContainerControl cc)
+                PropagateVisualMode(cc);
+        }
+    }
+
     public virtual void PerformLayout()
     {
-        if (Handle == IntPtr.Zero) return;
+        Rectangle bounds;
 
-        NativeMethods.GetClientRect(Handle, out var rect);
-        var bounds = new Rectangle(0, 0, rect.Width, rect.Height);
+        if (IsVisualNode)
+        {
+            // Visual-node mode: use stored geometry
+            if (Width <= 0 || Height <= 0) return;
+            bounds = new Rectangle(0, 0, Width, Height);
+        }
+        else
+        {
+            if (Handle == IntPtr.Zero) return;
+            NativeMethods.GetClientRect(Handle, out var rect);
+            bounds = new Rectangle(0, 0, rect.Width, rect.Height);
+        }
 
         if (Layout is not null)
         {
@@ -78,6 +115,9 @@ public class ContainerControl : Control
 
         foreach (var child in _children)
         {
+            // Skip visual-node children — they don't get HWNDs
+            if (child.IsVisualNode) continue;
+
             if (!child.Handle.Equals(IntPtr.Zero))
                 continue;
 
@@ -122,7 +162,10 @@ public class ContainerControl : Control
     protected override void OnHandleDestroyed()
     {
         foreach (var child in _children)
-            child.DestroyHandle();
+        {
+            if (!child.IsVisualNode)
+                child.DestroyHandle();
+        }
 
         base.OnHandleDestroyed();
     }

@@ -7,7 +7,7 @@ using Darkraise.Win32UI.Theming;
 
 public class DatePicker : Control
 {
-    public DatePicker() { Cursor = CursorType.Hand; }
+    public DatePicker() { Cursor = CursorType.Hand; Focusable = true; }
 
     private DateTime? _selectedDate;
     private CalendarPopup? _popup;
