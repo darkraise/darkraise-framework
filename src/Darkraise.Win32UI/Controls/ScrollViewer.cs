@@ -106,6 +106,34 @@ public class ScrollViewer : ContainerControl
         return ScrollHorizontal(HighWord(wParam));
     }
 
+    /// <summary>
+    /// Handle scroll input from the Window's retained-mode input router.
+    /// In visual-node mode, applies the scroll offset immediately (no timer-based animation).
+    /// </summary>
+    internal void HandleScroll(int delta, bool horizontal)
+    {
+        double scrollAmount = (double)delta / NativeConstants.WHEEL_DELTA * WheelLinesPerDetent * LineScrollAmount;
+
+        if (horizontal && HorizontalScrollEnabled)
+        {
+            int maxScroll = Math.Max(0, _contentWidth - Width);
+            _scrollX = Math.Clamp((int)(_scrollX - scrollAmount), 0, maxScroll);
+            _currentScrollX = _scrollX;
+            _targetScrollX = _scrollX;
+            RepositionChildren();
+            OwnerWindow?.InvalidateVisual();
+        }
+        else if (!horizontal && VerticalScrollEnabled)
+        {
+            int maxScroll = Math.Max(0, _contentHeight - Height);
+            _scrollY = Math.Clamp((int)(_scrollY - scrollAmount), 0, maxScroll);
+            _currentScrollY = _scrollY;
+            _targetScrollY = _scrollY;
+            RepositionChildren();
+            OwnerWindow?.InvalidateVisual();
+        }
+    }
+
     private IntPtr ScrollVertical(int delta)
     {
         double scrollAmount = (double)delta / NativeConstants.WHEEL_DELTA * WheelLinesPerDetent * LineScrollAmount;
@@ -360,11 +388,21 @@ public class ScrollViewer : ContainerControl
 
     public override void PerformLayout()
     {
-        if (Handle == IntPtr.Zero || Children.Count == 0) return;
+        int viewW, viewH;
 
-        NativeMethods.GetClientRect(Handle, out var clientRect);
-        var viewW = clientRect.Width;
-        var viewH = clientRect.Height;
+        if (IsVisualNode)
+        {
+            if (Width <= 0 || Height <= 0 || Children.Count == 0) return;
+            viewW = Width;
+            viewH = Height;
+        }
+        else
+        {
+            if (Handle == IntPtr.Zero || Children.Count == 0) return;
+            NativeMethods.GetClientRect(Handle, out var clientRect);
+            viewW = clientRect.Width;
+            viewH = clientRect.Height;
+        }
 
         // First pass: measure at full width to determine if scrollbar is needed
         _contentWidth = 0;
@@ -382,7 +420,9 @@ public class ScrollViewer : ContainerControl
         }
 
         // If vertical scrollbar is needed, re-measure at narrower width
-        if (_contentHeight > viewH && _scrollbarOverlay is not null && !HorizontalScrollEnabled)
+        // In visual-node mode, skip scrollbar overlay reservation (overlay is HWND-based)
+        bool hasScrollbarOverlay = !IsVisualNode && _scrollbarOverlay is not null;
+        if (_contentHeight > viewH && hasScrollbarOverlay && !HorizontalScrollEnabled)
         {
             int scrollbarReserve = ScrollbarWidth + ScrollbarMargin * 2;
             _contentWidth = 0;
@@ -396,23 +436,42 @@ public class ScrollViewer : ContainerControl
             }
         }
 
-        ArrangeChildren(viewW);
-        PositionScrollbarOverlay(); // bring to top after content changes
-        PaintScrollbarOverlay();
+        ArrangeChildren(viewW, viewH);
+
+        if (!IsVisualNode)
+        {
+            PositionScrollbarOverlay(); // bring to top after content changes
+            PaintScrollbarOverlay();
+        }
     }
 
     private void RepositionChildren()
     {
-        if (Handle == IntPtr.Zero || Children.Count == 0) return;
-        NativeMethods.GetClientRect(Handle, out var clientRect);
-        ArrangeChildren(clientRect.Width);
+        int viewW, viewH;
+
+        if (IsVisualNode)
+        {
+            if (Width <= 0 || Height <= 0 || Children.Count == 0) return;
+            viewW = Width;
+            viewH = Height;
+        }
+        else
+        {
+            if (Handle == IntPtr.Zero || Children.Count == 0) return;
+            NativeMethods.GetClientRect(Handle, out var clientRect);
+            viewW = clientRect.Width;
+            viewH = clientRect.Height;
+        }
+
+        ArrangeChildren(viewW, viewH);
     }
 
-    private void ArrangeChildren(int viewW)
+    private void ArrangeChildren(int viewW, int viewH)
     {
         // Reserve space for vertical scrollbar when content overflows
-        NativeMethods.GetClientRect(Handle, out var cr);
-        int scrollbarReserve = (_contentHeight > cr.Height && _scrollbarOverlay is not null)
+        // In visual-node mode, no HWND overlay — paint scrollbar inline instead
+        bool hasScrollbarOverlay = !IsVisualNode && _scrollbarOverlay is not null;
+        int scrollbarReserve = (_contentHeight > viewH && hasScrollbarOverlay)
             ? ScrollbarWidth + ScrollbarMargin * 2
             : 0;
         int contentW = HorizontalScrollEnabled
@@ -491,6 +550,10 @@ public class ScrollViewer : ContainerControl
     protected internal override void OnPaint(PaintEventArgs e)
     {
         // No background — ScrollViewer is transparent, inherits from parent via HandlePaint pre-fill
+
+        // In visual-node mode, paint scrollbar inline (no HWND overlay)
+        if (IsVisualNode)
+            PaintScrollbar(e.Context, e.ClipBounds.Width, e.ClipBounds.Height);
     }
 
     // ── Helpers ──
