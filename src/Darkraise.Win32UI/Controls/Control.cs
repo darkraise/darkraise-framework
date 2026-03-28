@@ -220,12 +220,8 @@ public abstract class Control : IDisposable
             NativeMethods.FillRect(memDc, in clientRect, bgBrush);
             NativeMethods.DeleteObject(bgBrush);
 
-            var graphics = GdiPlusRenderer.CreateGraphicsFromHdc(memDc);
-            if (graphics != IntPtr.Zero)
-            {
-                OnPaint(new PaintEventArgs(graphics, new Rectangle(0, 0, w, h)));
-                GdiPlusRenderer.DeleteGraphics(graphics);
-            }
+            using var ctx = new GdiPlusDrawingContext(memDc);
+            OnPaint(new PaintEventArgs(ctx, new Rectangle(0, 0, w, h)));
 
             NativeMethods.BitBlt(hdc, 0, 0, w, h, memDc, 0, 0, NativeConstants.SRCCOPY);
 

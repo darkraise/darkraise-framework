@@ -114,6 +114,9 @@ internal sealed class GdiPlusDrawingContext : IDrawingContext
     public void SetClipPath(IPathBuilder path)
         => NativeMethods.GdipSetClipPath(_graphics, path.NativeHandle, NativeConstants.CombineModeReplace);
 
+    /// <summary>Raw GDI+ graphics handle. Used only for backward-compat during migration.</summary>
+    internal IntPtr GraphicsHandle => _graphics;
+
     public void Dispose()
     {
         if (_graphics != IntPtr.Zero)
