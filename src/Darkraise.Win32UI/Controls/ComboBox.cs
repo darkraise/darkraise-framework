@@ -56,14 +56,14 @@ public class ComboBox : Control
         var padding = Tokens.SpacingSm;
 
         // Background
-        GdiPlusRenderer.FillRoundedRect(e.Graphics, 0, 0, w, h, radius, Tokens.Surface1);
+        e.Context.FillRoundedRect(0, 0, w, h, radius, Tokens.Surface1);
 
         // Border
         var borderColor = IsOpen ? Tokens.Primary.Base
             : IsFocused ? Tokens.Primary.Base
             : IsHovered ? Tokens.BorderHover
             : Tokens.Border;
-        GdiPlusRenderer.DrawRoundedRect(e.Graphics, 0, 0, w, h, radius, borderColor);
+        e.Context.DrawRoundedRect(0, 0, w, h, radius, borderColor);
 
         // Chevron arrow area
         var chevronSize = 10;
@@ -74,8 +74,8 @@ public class ComboBox : Control
         var chevronBotY = h / 2f + 3;
         var chevronColor = Tokens.ForegroundMuted;
 
-        GdiPlusRenderer.DrawLine(e.Graphics, chevronLeft, chevronTopY, chevronMidX, chevronBotY, chevronColor, 1.5f);
-        GdiPlusRenderer.DrawLine(e.Graphics, chevronMidX, chevronBotY, chevronRight, chevronTopY, chevronColor, 1.5f);
+        e.Context.DrawLine(chevronLeft, chevronTopY, chevronMidX, chevronBotY, chevronColor, 1.5f);
+        e.Context.DrawLine(chevronMidX, chevronBotY, chevronRight, chevronTopY, chevronColor, 1.5f);
 
         // Text
         var textRight = chevronLeft - padding;
@@ -84,14 +84,14 @@ public class ComboBox : Control
 
         if (SelectedItem is { } text)
         {
-            Renderer.DrawText(e.Graphics, text, Tokens.Foreground,
+            Renderer.DrawText(e.Context, text, Tokens.Foreground,
                 textX, 0, textW, h,
                 Tokens.FontSizeMd, Tokens.FontWeightNormal,
                 hAlign: 0, vAlign: 1);
         }
         else if (!string.IsNullOrEmpty(Placeholder))
         {
-            Renderer.DrawText(e.Graphics, Placeholder, Tokens.ForegroundSubtle,
+            Renderer.DrawText(e.Context, Placeholder, Tokens.ForegroundSubtle,
                 textX, 0, textW, h,
                 Tokens.FontSizeMd, Tokens.FontWeightNormal,
                 hAlign: 0, vAlign: 1);
@@ -273,10 +273,10 @@ public class ComboBox : Control
             var h = e.ClipBounds.Height;
 
             // Background
-            GdiPlusRenderer.FillRectangle(e.Graphics, 0, 0, w, h, tokens.Surface1);
+            e.Context.FillRectangle(0, 0, w, h, tokens.Surface1);
 
             // Border
-            GdiPlusRenderer.DrawRectangle(e.Graphics, 0, 0, w, h, tokens.Border);
+            e.Context.DrawRectangle(0, 0, w, h, tokens.Border);
 
             // Items
             var itemHeight = tokens.ControlHeight;
@@ -292,18 +292,18 @@ public class ComboBox : Control
                 // Row background
                 if (isSelected)
                 {
-                    GdiPlusRenderer.FillRectangle(e.Graphics, 1, itemY, w - 2, itemHeight, tokens.Primary.Base);
+                    e.Context.FillRectangle(1, itemY, w - 2, itemHeight, tokens.Primary.Base);
                 }
                 else if (isHighlighted)
                 {
-                    GdiPlusRenderer.FillRectangle(e.Graphics, 1, itemY, w - 2, itemHeight, tokens.Surface2);
+                    e.Context.FillRectangle(1, itemY, w - 2, itemHeight, tokens.Surface2);
                 }
 
                 // Text
                 var textColor = isSelected ? tokens.Primary.Foreground
                     : tokens.Foreground;
 
-                ThemeRenderer.Instance.DrawText(e.Graphics, items[i], textColor,
+                ThemeRenderer.Instance.DrawText(e.Context, items[i], textColor,
                     padding, itemY, w - padding * 2, itemHeight,
                     tokens.FontSizeMd, tokens.FontWeightNormal,
                     hAlign: 0, vAlign: 1);

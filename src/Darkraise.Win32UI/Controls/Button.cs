@@ -35,23 +35,22 @@ public class Button : Control
 
         // Background + border (CSS-style: fill outer with border, inner with bg)
         if (borderColor.HasValue && bg.A > 0)
-            GdiPlusRenderer.FillRoundedRectWithBorder(e.Graphics, 0, 0, w, h, radius, bg, borderColor.Value);
+            e.Context.FillRoundedRectWithBorder(0, 0, w, h, radius, bg, borderColor.Value);
         else if (bg.A > 0)
-            GdiPlusRenderer.FillRoundedRect(e.Graphics, 0, 0, w, h, radius, bg);
+            e.Context.FillRoundedRect(0, 0, w, h, radius, bg);
         else if (borderColor.HasValue)
-            GdiPlusRenderer.DrawRoundedRect(e.Graphics, 0, 0, w, h, radius, borderColor.Value);
+            e.Context.DrawRoundedRect(0, 0, w, h, radius, borderColor.Value);
 
         // Centered text
         if (!string.IsNullOrEmpty(Text))
-            Renderer.DrawText(e.Graphics, Text, fg,
+            Renderer.DrawText(e.Context, Text, fg,
                 0, 0, w, h,
                 Tokens.FontSizeMd, Tokens.FontWeightMedium,
                 hAlign: 1, vAlign: 1);
 
         // Focus ring
         if (IsFocused)
-            GdiPlusRenderer.DrawRoundedRect(e.Graphics, 1, 1, w - 2, h - 2,
-                Math.Max(radius - 1, 0), Tokens.Primary.Base);
+            e.Context.DrawRoundedRect(1, 1, w - 2, h - 2, Math.Max(radius - 1, 0), Tokens.Primary.Base);
     }
 
     private (Color bg, Color fg, Color? border) GetColors()

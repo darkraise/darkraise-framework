@@ -35,9 +35,9 @@ internal class MenuPopup : Control
     protected override uint GetWindowExStyle() =>
         NativeConstants.WS_EX_TOPMOST | NativeConstants.WS_EX_TOOLWINDOW | NativeConstants.WS_EX_NOACTIVATE;
 
-    public void Show(int screenX, int screenY, IntPtr? measureGraphics = null)
+    public void Show(int screenX, int screenY, IDrawingContext? measureContext = null)
     {
-        var (w, h) = CalculateSize(measureGraphics);
+        var (w, h) = CalculateSize(measureContext);
         CreateHandleCore(IntPtr.Zero, screenX, screenY, w, h);
         NativeMethods.ShowWindow(Handle, NativeConstants.SW_SHOWNORMAL);
     }
@@ -49,7 +49,7 @@ internal class MenuPopup : Control
         DestroyHandle();
     }
 
-    private (int Width, int Height) CalculateSize(IntPtr? measureGraphics)
+    private (int Width, int Height) CalculateSize(IDrawingContext? measureContext)
     {
         int itemHeight = Tokens.ControlHeight;
         int height = 2; // border top + bottom
@@ -59,18 +59,18 @@ internal class MenuPopup : Control
 
         // Estimate width: measure text if possible, otherwise use minimum
         int width = MinItemWidth;
-        if (measureGraphics is { } graphics)
+        if (measureContext is not null)
         {
             foreach (var item in _items)
             {
                 if (item.IsSeparator) continue;
 
-                var (textW, _) = Renderer.MeasureText(graphics, item.Text);
+                var (textW, _) = Renderer.MeasureText(measureContext, item.Text);
                 int itemWidth = IconAreaWidth + ItemPaddingH + (int)textW + ItemPaddingH;
 
                 if (!string.IsNullOrEmpty(item.ShortcutText))
                 {
-                    var (shortW, _) = Renderer.MeasureText(graphics, item.ShortcutText, Tokens.FontSizeSm);
+                    var (shortW, _) = Renderer.MeasureText(measureContext, item.ShortcutText, Tokens.FontSizeSm);
                     itemWidth += ShortcutPadding + (int)shortW;
                 }
 
@@ -111,10 +111,10 @@ internal class MenuPopup : Control
         var itemHeight = Tokens.ControlHeight;
 
         // Background
-        GdiPlusRenderer.FillRectangle(e.Graphics, 0, 0, w, h, Tokens.Surface1);
+        e.Context.FillRectangle(0, 0, w, h, Tokens.Surface1);
 
         // Border
-        GdiPlusRenderer.DrawRectangle(e.Graphics, 0, 0, w, h, Tokens.Border);
+        e.Context.DrawRectangle(0, 0, w, h, Tokens.Border);
 
         // Items
         int y = 1;
@@ -125,7 +125,7 @@ internal class MenuPopup : Control
             if (item.IsSeparator)
             {
                 int sepY = y + SeparatorHeight / 2;
-                GdiPlusRenderer.DrawLine(e.Graphics, ItemPaddingH, sepY, w - ItemPaddingH, sepY, Tokens.Border);
+                e.Context.DrawLine(ItemPaddingH, sepY, w - ItemPaddingH, sepY, Tokens.Border);
                 y += SeparatorHeight;
                 continue;
             }
@@ -137,18 +137,18 @@ internal class MenuPopup : Control
 
             // Highlight background
             if (isHighlighted && item.IsEnabled)
-                GdiPlusRenderer.FillRectangle(e.Graphics, 1, y, w - 2, itemHeight, Tokens.Primary.Base);
+                e.Context.FillRectangle(1, y, w - 2, itemHeight, Tokens.Primary.Base);
 
             // Icon
             if (item.Icon.HasValue)
             {
                 var pathData = IconData.GetPathData(item.Icon.Value);
                 if (pathData is not null)
-                    DrawIcon(e.Graphics, pathData, 4, y, itemHeight, fgColor);
+                    DrawIcon(e.Context, pathData, 4, y, itemHeight, fgColor);
             }
 
             // Text
-            Renderer.DrawText(e.Graphics, item.Text, fgColor,
+            Renderer.DrawText(e.Context, item.Text, fgColor,
                 IconAreaWidth + ItemPaddingH, y, w - IconAreaWidth - ItemPaddingH * 2 - (item.HasChildren ? 16 : 0), itemHeight,
                 Tokens.FontSizeMd, Tokens.FontWeightNormal,
                 hAlign: 0, vAlign: 1);
@@ -160,7 +160,7 @@ internal class MenuPopup : Control
                     : isHighlighted ? Tokens.Primary.Foreground
                     : Tokens.ForegroundMuted;
 
-                Renderer.DrawText(e.Graphics, item.ShortcutText, shortcutColor,
+                Renderer.DrawText(e.Context, item.ShortcutText, shortcutColor,
                     IconAreaWidth + ItemPaddingH, y, w - IconAreaWidth - ItemPaddingH * 2 - (item.HasChildren ? 16 : 0), itemHeight,
                     Tokens.FontSizeSm, Tokens.FontWeightNormal,
                     hAlign: 2, vAlign: 1); // right-aligned
@@ -172,36 +172,32 @@ internal class MenuPopup : Control
                 float arrowX = w - 12;
                 float arrowCy = y + itemHeight / 2f;
                 float arrowSize = 3f;
-                GdiPlusRenderer.DrawLine(e.Graphics, arrowX - arrowSize, arrowCy - arrowSize, arrowX, arrowCy, fgColor, 1.5f);
-                GdiPlusRenderer.DrawLine(e.Graphics, arrowX, arrowCy, arrowX - arrowSize, arrowCy + arrowSize, fgColor, 1.5f);
+                e.Context.DrawLine(arrowX - arrowSize, arrowCy - arrowSize, arrowX, arrowCy, fgColor, 1.5f);
+                e.Context.DrawLine(arrowX, arrowCy, arrowX - arrowSize, arrowCy + arrowSize, fgColor, 1.5f);
             }
 
             y += itemHeight;
         }
     }
 
-    private void DrawIcon(IntPtr graphics, string pathData, int x, int y, int itemHeight, Color color)
+    private void DrawIcon(IDrawingContext ctx, string pathData, int x, int y, int itemHeight, Color color)
     {
         float iconSize = 16f;
         float ix = x + (IconAreaWidth - iconSize) / 2f;
         float iy = y + (itemHeight - iconSize) / 2f;
         float scale = iconSize / 24f;
 
-        var state = GdiPlusRenderer.SaveState(graphics);
-        NativeMethods.GdipTranslateWorldTransform(graphics, ix, iy, 0);
-        NativeMethods.GdipScaleWorldTransform(graphics, scale, scale, 0);
+        var state = ctx.SaveState();
+        ctx.Translate(ix, iy);
+        ctx.Scale(scale, scale);
 
-        NativeMethods.GdipCreatePath(0, out var path);
-        SvgPathParser.ParseToGdiPath(path, pathData);
+        using var path = ctx.CreatePath();
+        SvgPathParser.ParseToPath(path, pathData);
+        ctx.StrokePath(path, color, 2f / scale,
+            lineCap: NativeConstants.LineCapRound,
+            lineJoin: NativeConstants.LineJoinRound);
 
-        NativeMethods.GdipCreatePen1(color.ToArgb(), 2f / scale, NativeConstants.UnitPixel, out var pen);
-        NativeMethods.GdipSetPenLineCap197819(pen, NativeConstants.LineCapRound, NativeConstants.LineCapRound, NativeConstants.DashCapRound);
-        NativeMethods.GdipSetPenLineJoin(pen, NativeConstants.LineJoinRound);
-        NativeMethods.GdipDrawPath(graphics, pen, path);
-        NativeMethods.GdipDeletePen(pen);
-        NativeMethods.GdipDeletePath(path);
-
-        GdiPlusRenderer.RestoreState(graphics, state);
+        ctx.RestoreState(state);
     }
 
     // ── Mouse interaction ──

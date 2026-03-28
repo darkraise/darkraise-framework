@@ -57,50 +57,50 @@ public class RadioButton : Control
         var h = e.ClipBounds.Height;
 
         // Background
-        GdiPlusRenderer.FillRectangle(e.Graphics, 0, 0, w, h, Tokens.Background);
+        e.Context.FillRectangle(0, 0, w, h, Tokens.Background);
 
         // Indicator circle — vertically centered
         float indicatorY = (h - IndicatorSize) / 2f;
-        DrawIndicator(e.Graphics, 0, indicatorY);
+        DrawIndicator(e.Context, 0, indicatorY);
 
         // Label text — vertically centered, left-aligned
         if (!string.IsNullOrEmpty(_text))
         {
             var fg = Enabled ? Tokens.Foreground : Tokens.ForegroundSubtle;
             float textX = IndicatorSize + IndicatorGap;
-            Renderer.DrawText(e.Graphics, _text, fg,
+            Renderer.DrawText(e.Context, _text, fg,
                 textX, 0, w - textX, h,
                 Tokens.FontSizeMd, Tokens.FontWeightNormal,
                 hAlign: 0, vAlign: 1);
         }
     }
 
-    private void DrawIndicator(IntPtr graphics, float x, float y)
+    private void DrawIndicator(IDrawingContext ctx, float x, float y)
     {
         float s = IndicatorSize;
 
         if (!Enabled)
         {
-            GdiPlusRenderer.FillEllipse(graphics, x, y, s, s, Tokens.Surface2);
-            GdiPlusRenderer.DrawEllipse(graphics, x, y, s, s, Tokens.Border);
+            ctx.FillEllipse(x, y, s, s, Tokens.Surface2);
+            ctx.DrawEllipse(x, y, s, s, Tokens.Border);
             return;
         }
 
         if (_isSelected)
         {
             var fill = IsHovered ? Tokens.Primary.Hover : Tokens.Primary.Base;
-            GdiPlusRenderer.FillEllipse(graphics, x, y, s, s, fill);
+            ctx.FillEllipse(x, y, s, s, fill);
 
             // Inner white dot — 6px diameter, centered
             float dotOffset = (s - InnerDotDiameter) / 2f;
-            GdiPlusRenderer.FillEllipse(graphics, x + dotOffset, y + dotOffset,
+            ctx.FillEllipse(x + dotOffset, y + dotOffset,
                 InnerDotDiameter, InnerDotDiameter, Color.FromArgb(255, 255, 255, 255));
         }
         else
         {
             var fill = IsHovered ? Tokens.Surface2 : Tokens.Surface1;
-            GdiPlusRenderer.FillEllipse(graphics, x, y, s, s, fill);
-            GdiPlusRenderer.DrawEllipse(graphics, x, y, s, s, Tokens.Border);
+            ctx.FillEllipse(x, y, s, s, fill);
+            ctx.DrawEllipse(x, y, s, s, Tokens.Border);
         }
     }
 

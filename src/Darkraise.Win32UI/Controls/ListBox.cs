@@ -182,24 +182,24 @@ public class ListBox : Control
         // Background
         if (ShowBorder)
         {
-            GdiPlusRenderer.FillRoundedRect(e.Graphics, 0, 0, w, h, radius, Tokens.Surface1);
+            e.Context.FillRoundedRect(0, 0, w, h, radius, Tokens.Surface1);
             var borderColor = IsFocused ? Tokens.Primary.Base
                 : IsHovered ? Tokens.BorderHover
                 : Tokens.Border;
-            GdiPlusRenderer.DrawRoundedRect(e.Graphics, 0, 0, w, h, radius, borderColor);
+            e.Context.DrawRoundedRect(0, 0, w, h, radius, borderColor);
         }
         else
         {
             // Borderless — flat background matching parent
-            GdiPlusRenderer.FillRectangle(e.Graphics, 0, 0, w, h, GetInheritedBackground());
+            e.Context.FillRectangle(0, 0, w, h, GetInheritedBackground());
         }
 
         // Clip to interior
-        var state = GdiPlusRenderer.SaveState(e.Graphics);
+        var state = e.Context.SaveState();
         if (ShowBorder)
-            GdiPlusRenderer.SetRoundedClip(e.Graphics, 1, 1, w - 2, h - 2, Math.Max(radius - 1, 0));
+            GdiPlusRenderer.SetRoundedClip(((GdiPlusDrawingContext)e.Context).GraphicsHandle, 1, 1, w - 2, h - 2, Math.Max(radius - 1, 0));
         else
-            GdiPlusRenderer.SetClip(e.Graphics, 0, 0, w, h);
+            e.Context.SetClip(0, 0, w, h);
 
         // Items
         int firstVisible = _scrollY / itemHeight;
@@ -213,19 +213,19 @@ public class ListBox : Control
 
             // Row background
             if (isSelected)
-                GdiPlusRenderer.FillRectangle(e.Graphics, 0, itemY, w, itemHeight, Tokens.Primary.Base);
+                e.Context.FillRectangle(0, itemY, w, itemHeight, Tokens.Primary.Base);
             else if (isHovered)
-                GdiPlusRenderer.FillRectangle(e.Graphics, 0, itemY, w, itemHeight, Tokens.Surface2);
+                e.Context.FillRectangle(0, itemY, w, itemHeight, Tokens.Surface2);
 
             // Text
             var textColor = isSelected ? Tokens.Primary.Foreground : Tokens.Foreground;
-            Renderer.DrawText(e.Graphics, _items[i], textColor,
+            Renderer.DrawText(e.Context, _items[i], textColor,
                 padding, itemY, w - padding * 2, itemHeight,
                 Tokens.FontSizeMd, Tokens.FontWeightNormal,
                 hAlign: 0, vAlign: 1);
         }
 
-        GdiPlusRenderer.RestoreState(e.Graphics, state);
+        e.Context.RestoreState(state);
     }
 
     // ── Mouse interaction ──
