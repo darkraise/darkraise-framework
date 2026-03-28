@@ -133,6 +133,12 @@ internal struct D2D1_BEZIER_SEGMENT
     public D2D1_POINT_2F Point1, Point2, Point3;
 }
 
+[StructLayout(LayoutKind.Sequential)]
+internal struct D2D1_QUADRATIC_BEZIER_SEGMENT
+{
+    public D2D1_POINT_2F Point1, Point2;
+}
+
 // ── Stroke style ──
 
 [StructLayout(LayoutKind.Sequential)]
