@@ -62,7 +62,7 @@ public class ContainerControl : Control
         PerformLayout();
     }
 
-    private static void PropagateVisualMode(ContainerControl container)
+    internal static void PropagateVisualMode(ContainerControl container)
     {
         foreach (var child in container.Children)
         {
