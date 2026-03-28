@@ -98,13 +98,13 @@ public class Window : ContainerControl
             (byte)Math.Clamp(a.B * ratio + b.B * inv, 0, 255));
     }
 
-    protected override void OnThemeChanged()
+    protected internal override void OnThemeChanged()
     {
         ApplyWindowTheme();
         base.OnThemeChanged();
     }
 
-    protected override void OnResize()
+    protected internal override void OnResize()
     {
         base.OnResize();
         if (Layout is null)
@@ -138,7 +138,7 @@ public class Window : ContainerControl
             NativeMethods.PostMessage(Handle, NativeConstants.WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
     }
 
-    protected override void OnPaint(PaintEventArgs e)
+    protected internal override void OnPaint(PaintEventArgs e)
     {
         e.Context.FillRectangle(0, 0, e.ClipBounds.Width, e.ClipBounds.Height, Tokens.Background);
     }

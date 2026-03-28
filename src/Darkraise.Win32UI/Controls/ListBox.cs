@@ -173,7 +173,7 @@ public class ListBox : Control
 
     // ── Painting ──
 
-    protected override void OnPaint(PaintEventArgs e)
+    protected internal override void OnPaint(PaintEventArgs e)
     {
         var w = e.ClipBounds.Width;
         var h = e.ClipBounds.Height;
@@ -238,7 +238,7 @@ public class ListBox : Control
 
     // ── Mouse interaction ──
 
-    protected override void OnMouseMove(int x, int y)
+    protected internal override void OnMouseMove(int x, int y)
     {
         base.OnMouseMove(x, y);
 
@@ -253,7 +253,7 @@ public class ListBox : Control
         }
     }
 
-    protected override void OnMouseLeave()
+    protected internal override void OnMouseLeave()
     {
         base.OnMouseLeave();
 
@@ -264,13 +264,13 @@ public class ListBox : Control
         }
     }
 
-    protected override void OnMouseDown(MouseButton button, int x, int y)
+    protected internal override void OnMouseDown(MouseButton button, int x, int y)
     {
         base.OnMouseDown(button, x, y);
         NativeMethods.SetFocus(Handle);
     }
 
-    protected override void OnClick()
+    protected internal override void OnClick()
     {
         base.OnClick();
 
@@ -293,11 +293,11 @@ public class ListBox : Control
         }
     }
 
-    protected override void OnMouseEnter() { base.OnMouseEnter(); Invalidate(); }
+    protected internal override void OnMouseEnter() { base.OnMouseEnter(); Invalidate(); }
 
     // ── Keyboard interaction ──
 
-    protected override void OnKeyDown(int keyCode)
+    protected internal override void OnKeyDown(int keyCode)
     {
         base.OnKeyDown(keyCode);
 
@@ -365,8 +365,8 @@ public class ListBox : Control
 
     // ── Focus ──
 
-    protected override void OnGotFocus() { base.OnGotFocus(); Invalidate(); }
-    protected override void OnLostFocus() { base.OnLostFocus(); Invalidate(); }
+    protected internal override void OnGotFocus() { base.OnGotFocus(); Invalidate(); }
+    protected internal override void OnLostFocus() { base.OnLostFocus(); Invalidate(); }
 
     // ── Layout ──
 
@@ -381,7 +381,7 @@ public class ListBox : Control
         UpdateScrollInfo();
     }
 
-    protected override void OnResize()
+    protected internal override void OnResize()
     {
         base.OnResize();
         UpdateScrollInfo();
@@ -396,7 +396,7 @@ public class ListBox : Control
         return new Size(w, h);
     }
 
-    protected override void OnThemeChanged()
+    protected internal override void OnThemeChanged()
     {
         base.OnThemeChanged();
         UpdateScrollInfo();

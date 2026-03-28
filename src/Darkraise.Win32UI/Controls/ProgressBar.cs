@@ -52,7 +52,7 @@ public class ProgressBar : Control
         StopAnimTimer();
     }
 
-    protected override void OnPaint(PaintEventArgs e)
+    protected internal override void OnPaint(PaintEventArgs e)
     {
         var w = (float)e.ClipBounds.Width;
         var h = (float)e.ClipBounds.Height;

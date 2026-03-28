@@ -148,9 +148,9 @@ public abstract class Control : IDisposable
 
     // ── Interaction State ──
 
-    public bool IsHovered { get; protected set; }
-    public bool IsPressed { get; protected set; }
-    public bool IsFocused { get; protected set; }
+    public bool IsHovered { get; protected internal set; }
+    public bool IsPressed { get; protected internal set; }
+    public bool IsFocused { get; protected internal set; }
 
     /// <summary>
     /// Cursor to show when the mouse is over this control.
@@ -468,20 +468,20 @@ public abstract class Control : IDisposable
 
     // ── Virtual event methods ──
 
-    protected virtual void OnPaint(PaintEventArgs e) { }
-    protected virtual void OnResize() { }
-    protected virtual void OnMouseEnter() { }
-    protected virtual void OnMouseLeave() { }
-    protected virtual void OnMouseMove(int x, int y) { }
-    protected virtual void OnMouseDown(MouseButton button, int x, int y) { }
-    protected virtual void OnMouseUp(MouseButton button, int x, int y) { }
-    protected virtual void OnClick() { }
-    protected virtual void OnGotFocus() { }
-    protected virtual void OnLostFocus() { }
-    protected virtual void OnKeyDown(int keyCode) { }
-    protected virtual void OnKeyUp(int keyCode) { }
-    protected virtual void OnThemeChanged() => Invalidate();
-    protected virtual void OnDpiChanged(int newDpi) { }
+    protected internal virtual void OnPaint(PaintEventArgs e) { }
+    protected internal virtual void OnResize() { }
+    protected internal virtual void OnMouseEnter() { }
+    protected internal virtual void OnMouseLeave() { }
+    protected internal virtual void OnMouseMove(int x, int y) { }
+    protected internal virtual void OnMouseDown(MouseButton button, int x, int y) { }
+    protected internal virtual void OnMouseUp(MouseButton button, int x, int y) { }
+    protected internal virtual void OnClick() { }
+    protected internal virtual void OnGotFocus() { }
+    protected internal virtual void OnLostFocus() { }
+    protected internal virtual void OnKeyDown(int keyCode) { }
+    protected internal virtual void OnKeyUp(int keyCode) { }
+    protected internal virtual void OnThemeChanged() => Invalidate();
+    protected internal virtual void OnDpiChanged(int newDpi) { }
 
     // ── Layout ──
 

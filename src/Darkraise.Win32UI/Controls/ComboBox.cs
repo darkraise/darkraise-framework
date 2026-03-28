@@ -39,7 +39,7 @@ public class ComboBox : Control
 
     protected override string GetWindowClassName() => "DarkraiseComboBox";
 
-    protected override void OnClick()
+    protected internal override void OnClick()
     {
         base.OnClick();
         if (IsOpen)
@@ -48,7 +48,7 @@ public class ComboBox : Control
             OpenPopup();
     }
 
-    protected override void OnPaint(PaintEventArgs e)
+    protected internal override void OnPaint(PaintEventArgs e)
     {
         var w = e.ClipBounds.Width;
         var h = e.ClipBounds.Height;
@@ -98,22 +98,22 @@ public class ComboBox : Control
         }
     }
 
-    protected override void OnMouseEnter() { base.OnMouseEnter(); Invalidate(); }
-    protected override void OnMouseLeave() { base.OnMouseLeave(); Invalidate(); }
+    protected internal override void OnMouseEnter() { base.OnMouseEnter(); Invalidate(); }
+    protected internal override void OnMouseLeave() { base.OnMouseLeave(); Invalidate(); }
 
-    protected override void OnGotFocus()
+    protected internal override void OnGotFocus()
     {
         base.OnGotFocus();
         Invalidate();
     }
 
-    protected override void OnLostFocus()
+    protected internal override void OnLostFocus()
     {
         base.OnLostFocus();
         Invalidate();
     }
 
-    protected override void OnKeyDown(int keyCode)
+    protected internal override void OnKeyDown(int keyCode)
     {
         base.OnKeyDown(keyCode);
 
@@ -155,7 +155,7 @@ public class ComboBox : Control
         return new Size(w, h);
     }
 
-    protected override void OnThemeChanged()
+    protected internal override void OnThemeChanged()
     {
         base.OnThemeChanged();
         _popup?.Invalidate();
@@ -266,7 +266,7 @@ public class ComboBox : Control
             return base.HandleMessage(msg, wParam, lParam);
         }
 
-        protected override void OnPaint(PaintEventArgs e)
+        protected internal override void OnPaint(PaintEventArgs e)
         {
             var tokens = _owner.Tokens;
             var w = e.ClipBounds.Width;
@@ -310,7 +310,7 @@ public class ComboBox : Control
             }
         }
 
-        protected override void OnMouseMove(int x, int y)
+        protected internal override void OnMouseMove(int x, int y)
         {
             base.OnMouseMove(x, y);
 
@@ -325,7 +325,7 @@ public class ComboBox : Control
             }
         }
 
-        protected override void OnMouseUp(MouseButton button, int x, int y)
+        protected internal override void OnMouseUp(MouseButton button, int x, int y)
         {
             base.OnMouseUp(button, x, y);
 

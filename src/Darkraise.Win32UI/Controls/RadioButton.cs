@@ -51,7 +51,7 @@ public class RadioButton : Control
 
     public event Action<bool>? SelectedChanged;
 
-    protected override void OnPaint(PaintEventArgs e)
+    protected internal override void OnPaint(PaintEventArgs e)
     {
         var w = e.ClipBounds.Width;
         var h = e.ClipBounds.Height;
@@ -104,7 +104,7 @@ public class RadioButton : Control
         }
     }
 
-    protected override void OnClick()
+    protected internal override void OnClick()
     {
         if (!Enabled) return;
 
@@ -127,10 +127,10 @@ public class RadioButton : Control
         Invalidate();
     }
 
-    protected override void OnMouseEnter() { base.OnMouseEnter(); Invalidate(); }
-    protected override void OnMouseLeave() { base.OnMouseLeave(); Invalidate(); }
-    protected override void OnMouseDown(MouseButton button, int x, int y) { base.OnMouseDown(button, x, y); Invalidate(); }
-    protected override void OnMouseUp(MouseButton button, int x, int y) { base.OnMouseUp(button, x, y); Invalidate(); }
+    protected internal override void OnMouseEnter() { base.OnMouseEnter(); Invalidate(); }
+    protected internal override void OnMouseLeave() { base.OnMouseLeave(); Invalidate(); }
+    protected internal override void OnMouseDown(MouseButton button, int x, int y) { base.OnMouseDown(button, x, y); Invalidate(); }
+    protected internal override void OnMouseUp(MouseButton button, int x, int y) { base.OnMouseUp(button, x, y); Invalidate(); }
 
     public override Size MeasureOverride(Size available)
     {

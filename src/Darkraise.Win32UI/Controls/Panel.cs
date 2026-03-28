@@ -119,12 +119,12 @@ public class Panel : ContainerControl
         }
     }
 
-    protected override void OnResize()
+    protected internal override void OnResize()
     {
         PerformLayout();
     }
 
-    protected override void OnPaint(PaintEventArgs e)
+    protected internal override void OnPaint(PaintEventArgs e)
     {
         var bg = GetPaintedBackground();
         var border = GetEffectiveBorder();

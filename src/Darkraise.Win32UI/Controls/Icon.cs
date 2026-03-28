@@ -36,7 +36,7 @@ public class Icon : Control
         set { _strokeThickness = value; Invalidate(); }
     }
 
-    protected override void OnPaint(PaintEventArgs e)
+    protected internal override void OnPaint(PaintEventArgs e)
     {
         var pathData = IconData.GetPathData(Kind);
         if (pathData is null) return;

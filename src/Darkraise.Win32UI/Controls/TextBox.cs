@@ -155,7 +155,7 @@ public class TextBox : Control
         Invalidate();
     }
 
-    protected override void OnPaint(PaintEventArgs e)
+    protected internal override void OnPaint(PaintEventArgs e)
     {
         var w = e.ClipBounds.Width;
         var h = e.ClipBounds.Height;
@@ -180,7 +180,7 @@ public class TextBox : Control
         }
     }
 
-    protected override void OnResize()
+    protected internal override void OnResize()
     {
         base.OnResize();
         if (_editHandle != IntPtr.Zero)
@@ -196,7 +196,7 @@ public class TextBox : Control
         }
     }
 
-    protected override void OnGotFocus()
+    protected internal override void OnGotFocus()
     {
         base.OnGotFocus();
         if (_editHandle != IntPtr.Zero)
@@ -204,14 +204,14 @@ public class TextBox : Control
         Invalidate();
     }
 
-    protected override void OnLostFocus()
+    protected internal override void OnLostFocus()
     {
         base.OnLostFocus();
         Invalidate();
     }
 
-    protected override void OnMouseEnter() { base.OnMouseEnter(); Invalidate(); }
-    protected override void OnMouseLeave() { base.OnMouseLeave(); Invalidate(); }
+    protected internal override void OnMouseEnter() { base.OnMouseEnter(); Invalidate(); }
+    protected internal override void OnMouseLeave() { base.OnMouseLeave(); Invalidate(); }
 
     public override Size MeasureOverride(Size available)
     {
@@ -220,7 +220,7 @@ public class TextBox : Control
         return new Size(w, h);
     }
 
-    protected override void OnThemeChanged()
+    protected internal override void OnThemeChanged()
     {
         base.OnThemeChanged();
 

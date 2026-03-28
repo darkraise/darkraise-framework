@@ -103,7 +103,7 @@ public class ContainerControl : Control
         }
     }
 
-    protected override void OnResize()
+    protected internal override void OnResize()
     {
         base.OnResize();
         PerformLayout();
@@ -153,7 +153,7 @@ public class ContainerControl : Control
 
     public override Color GetPaintedBackground() => Tokens.Background;
 
-    protected override void OnPaint(PaintEventArgs e)
+    protected internal override void OnPaint(PaintEventArgs e)
     {
         e.Context.FillRectangle(0, 0, e.ClipBounds.Width, e.ClipBounds.Height,
             GetPaintedBackground());

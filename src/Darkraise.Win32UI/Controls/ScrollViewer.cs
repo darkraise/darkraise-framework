@@ -481,14 +481,14 @@ public class ScrollViewer : ContainerControl
         }
     }
 
-    protected override void OnResize()
+    protected internal override void OnResize()
     {
         base.OnResize(); // calls PerformLayout → measures content + arranges children
         PositionScrollbarOverlay();
         PaintScrollbarOverlay();
     }
 
-    protected override void OnPaint(PaintEventArgs e)
+    protected internal override void OnPaint(PaintEventArgs e)
     {
         // No background — ScrollViewer is transparent, inherits from parent via HandlePaint pre-fill
     }
@@ -532,7 +532,7 @@ public class ScrollViewer : ContainerControl
             return Math.Max(thumb, _owner.ScrollbarMinThumbHeight);
         }
 
-        protected override void OnPaint(PaintEventArgs e)
+        protected internal override void OnPaint(PaintEventArgs e)
         {
             var track = ViewSize;
             var content = ContentSize;
@@ -559,10 +559,10 @@ public class ScrollViewer : ContainerControl
                 e.Context.FillRoundedRect(sbm, thumbPos, sbw, thumbSize, radius, thumbColor);
         }
 
-        protected override void OnMouseEnter() { base.OnMouseEnter(); _owner._scrollbarHovered = true; Invalidate(); }
-        protected override void OnMouseLeave() { base.OnMouseLeave(); _owner._scrollbarHovered = false; Invalidate(); }
+        protected internal override void OnMouseEnter() { base.OnMouseEnter(); _owner._scrollbarHovered = true; Invalidate(); }
+        protected internal override void OnMouseLeave() { base.OnMouseLeave(); _owner._scrollbarHovered = false; Invalidate(); }
 
-        protected override void OnMouseDown(MouseButton button, int x, int y)
+        protected internal override void OnMouseDown(MouseButton button, int x, int y)
         {
             base.OnMouseDown(button, x, y);
             if (button != MouseButton.Left) return;
@@ -575,7 +575,7 @@ public class ScrollViewer : ContainerControl
             Invalidate();
         }
 
-        protected override void OnMouseUp(MouseButton button, int x, int y)
+        protected internal override void OnMouseUp(MouseButton button, int x, int y)
         {
             base.OnMouseUp(button, x, y);
             if (_dragging)

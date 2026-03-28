@@ -128,6 +128,10 @@ internal static partial class NativeMethods
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool KillTimer(IntPtr hWnd, IntPtr uIDEvent);
 
+    // Keyboard state
+    [LibraryImport("user32.dll")]
+    internal static partial short GetKeyState(int nVirtKey);
+
     // Mouse capture
     [LibraryImport("user32.dll")]
     internal static partial IntPtr SetCapture(IntPtr hWnd);

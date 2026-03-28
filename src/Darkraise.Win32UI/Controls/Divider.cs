@@ -6,7 +6,7 @@ public class Divider : Control
 {
     public Orientation Orientation { get; set; } = Orientation.Horizontal;
 
-    protected override void OnPaint(PaintEventArgs e)
+    protected internal override void OnPaint(PaintEventArgs e)
     {
         if (Orientation == Orientation.Horizontal)
             Renderer.DrawDivider(e.Context,
