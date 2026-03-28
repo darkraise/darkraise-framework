@@ -1,0 +1,125 @@
+namespace Darkraise.Win32UI.Graphics;
+
+using Darkraise.Win32UI.Core;
+
+/// <summary>
+/// <see cref="IDrawingContext"/> implementation backed by GDI+.
+/// Wraps an <c>IntPtr</c> GDI+ graphics handle and delegates to <see cref="GdiPlusRenderer"/>.
+/// </summary>
+internal sealed class GdiPlusDrawingContext : IDrawingContext
+{
+    private IntPtr _graphics;
+
+    public GdiPlusDrawingContext(IntPtr hdc)
+    {
+        _graphics = GdiPlusRenderer.CreateGraphicsFromHdc(hdc);
+    }
+
+    // ── Fill operations ──
+
+    public void FillRectangle(float x, float y, float w, float h, Color color)
+        => GdiPlusRenderer.FillRectangle(_graphics, x, y, w, h, color);
+
+    public void FillRoundedRect(float x, float y, float w, float h, float radius, Color color)
+        => GdiPlusRenderer.FillRoundedRect(_graphics, x, y, w, h, radius, color);
+
+    public void FillRoundedRectWithBorder(float x, float y, float w, float h, float radius,
+        Color background, Color border, float borderWidth = 1f)
+        => GdiPlusRenderer.FillRoundedRectWithBorder(_graphics, x, y, w, h, radius, background, border, borderWidth);
+
+    public void FillEllipse(float x, float y, float w, float h, Color color)
+        => GdiPlusRenderer.FillEllipse(_graphics, x, y, w, h, color);
+
+    // ── Stroke operations ──
+
+    public void DrawRectangle(float x, float y, float w, float h, Color color, float thickness = 1f)
+        => GdiPlusRenderer.DrawRectangle(_graphics, x, y, w, h, color, thickness);
+
+    public void DrawRoundedRect(float x, float y, float w, float h, float radius, Color color, float thickness = 1f)
+        => GdiPlusRenderer.DrawRoundedRect(_graphics, x, y, w, h, radius, color, thickness);
+
+    public void DrawLine(float x1, float y1, float x2, float y2, Color color, float thickness = 1f)
+        => GdiPlusRenderer.DrawLine(_graphics, x1, y1, x2, y2, color, thickness);
+
+    public void DrawEllipse(float x, float y, float w, float h, Color color, float thickness = 1f)
+        => GdiPlusRenderer.DrawEllipse(_graphics, x, y, w, h, color, thickness);
+
+    // ── Text ──
+
+    public void DrawText(string text, string fontFamily, float fontSize, int fontStyle,
+        Color color, float x, float y, float w, float h,
+        int hAlign = 0, int vAlign = 0)
+        => GdiPlusRenderer.DrawText(_graphics, text, fontFamily, fontSize, fontStyle, color, x, y, w, h, hAlign, vAlign);
+
+    public (float Width, float Height) MeasureText(string text, string fontFamily, float fontSize,
+        int fontStyle, float maxWidth = 10000f)
+        => GdiPlusRenderer.MeasureText(_graphics, text, fontFamily, fontSize, fontStyle, maxWidth);
+
+    // ── Paths ──
+
+    public IPathBuilder CreatePath() => new GdiPlusPathBuilder();
+
+    public void FillPath(IPathBuilder path, Color color)
+    {
+        NativeMethods.GdipCreateSolidFill(color.ToArgb(), out var brush);
+        NativeMethods.GdipFillPath(_graphics, brush, path.NativeHandle);
+        NativeMethods.GdipDeleteBrush(brush);
+    }
+
+    public void StrokePath(IPathBuilder path, Color color, float thickness = 1f,
+        int lineCap = 0, int lineJoin = 0)
+    {
+        NativeMethods.GdipCreatePen1(color.ToArgb(), thickness, NativeConstants.UnitPixel, out var pen);
+        if (lineCap != 0)
+            NativeMethods.GdipSetPenLineCap197819(pen, lineCap, lineCap, 0);
+        if (lineJoin != 0)
+            NativeMethods.GdipSetPenLineJoin(pen, lineJoin);
+        NativeMethods.GdipDrawPath(_graphics, pen, path.NativeHandle);
+        NativeMethods.GdipDeletePen(pen);
+    }
+
+    // ── State management ──
+
+    public uint SaveState() => GdiPlusRenderer.SaveState(_graphics);
+
+    public void RestoreState(uint state) => GdiPlusRenderer.RestoreState(_graphics, state);
+
+    public void SetClip(int x, int y, int w, int h)
+        => GdiPlusRenderer.SetClip(_graphics, x, y, w, h);
+
+    public void ResetClip() => GdiPlusRenderer.ResetClip(_graphics);
+
+    // ── Transforms ──
+
+    public void Translate(float dx, float dy)
+        => NativeMethods.GdipTranslateWorldTransform(_graphics, dx, dy, 0);
+
+    public void Scale(float sx, float sy)
+        => NativeMethods.GdipScaleWorldTransform(_graphics, sx, sy, 0);
+
+    public void Rotate(float angle)
+        => NativeMethods.GdipRotateWorldTransform(_graphics, angle, 0);
+
+    public void ResetTransform()
+        => NativeMethods.GdipResetWorldTransform(_graphics);
+
+    // ── Selective corner rounding ──
+
+    public void FillRoundedRectSides(float x, float y, float w, float h, float radius, Color color,
+        bool roundLeft, bool roundRight)
+        => GdiPlusRenderer.FillRoundedRectSides(_graphics, x, y, w, h, radius, color, roundLeft, roundRight);
+
+    // ── Clip with path ──
+
+    public void SetClipPath(IPathBuilder path)
+        => NativeMethods.GdipSetClipPath(_graphics, path.NativeHandle, NativeConstants.CombineModeReplace);
+
+    public void Dispose()
+    {
+        if (_graphics != IntPtr.Zero)
+        {
+            GdiPlusRenderer.DeleteGraphics(_graphics);
+            _graphics = IntPtr.Zero;
+        }
+    }
+}
