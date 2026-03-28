@@ -1,0 +1,113 @@
+namespace Darkraise.Win32UI.Graphics;
+
+/// <summary>
+/// Renderer-agnostic drawing context. Controls use this interface for all rendering.
+/// Implemented by <c>GdiPlusDrawingContext</c> (fallback) and <c>Direct2DDrawingContext</c> (GPU).
+/// </summary>
+public interface IDrawingContext : IDisposable
+{
+    // ── Fill operations ──
+
+    /// <summary>Fill an axis-aligned rectangle with a solid color.</summary>
+    void FillRectangle(float x, float y, float w, float h, Color color);
+
+    /// <summary>Fill a rounded rectangle with a solid color.</summary>
+    void FillRoundedRect(float x, float y, float w, float h, float radius, Color color);
+
+    /// <summary>
+    /// Fill a rounded rectangle with a background color and a CSS-style border ring.
+    /// Renders outer shape in <paramref name="border"/> then inner shape in <paramref name="background"/>,
+    /// producing a pixel-perfect uniform border without pen-stroke artifacts.
+    /// </summary>
+    void FillRoundedRectWithBorder(float x, float y, float w, float h, float radius,
+        Color background, Color border, float borderWidth = 1f);
+
+    /// <summary>Fill an axis-aligned ellipse with a solid color.</summary>
+    void FillEllipse(float x, float y, float w, float h, Color color);
+
+    // ── Stroke operations ──
+
+    /// <summary>Draw an axis-aligned rectangle outline.</summary>
+    void DrawRectangle(float x, float y, float w, float h, Color color, float thickness = 1f);
+
+    /// <summary>Draw a rounded rectangle outline.</summary>
+    void DrawRoundedRect(float x, float y, float w, float h, float radius, Color color, float thickness = 1f);
+
+    /// <summary>Draw a straight line segment.</summary>
+    void DrawLine(float x1, float y1, float x2, float y2, Color color, float thickness = 1f);
+
+    /// <summary>Draw an axis-aligned ellipse outline.</summary>
+    void DrawEllipse(float x, float y, float w, float h, Color color, float thickness = 1f);
+
+    // ── Text ──
+
+    /// <summary>Draw a string inside the specified layout rectangle.</summary>
+    /// <param name="hAlign">Horizontal alignment: 0 = near, 1 = center, 2 = far.</param>
+    /// <param name="vAlign">Vertical alignment: 0 = near, 1 = center, 2 = far.</param>
+    void DrawText(string text, string fontFamily, float fontSize, int fontStyle,
+        Color color, float x, float y, float w, float h,
+        int hAlign = 0, int vAlign = 0);
+
+    /// <summary>Measure the bounding box of <paramref name="text"/> without drawing it.</summary>
+    (float Width, float Height) MeasureText(string text, string fontFamily, float fontSize,
+        int fontStyle, float maxWidth = 10000f);
+
+    // ── Paths ──
+
+    /// <summary>Create a new, empty path builder. The caller is responsible for disposal.</summary>
+    IPathBuilder CreatePath();
+
+    /// <summary>Fill the closed shape described by <paramref name="path"/>.</summary>
+    void FillPath(IPathBuilder path, Color color);
+
+    /// <summary>Stroke the path described by <paramref name="path"/>.</summary>
+    /// <param name="lineCap">0 = flat, 1 = square, 2 = round.</param>
+    /// <param name="lineJoin">0 = miter, 1 = bevel, 2 = round.</param>
+    void StrokePath(IPathBuilder path, Color color, float thickness = 1f,
+        int lineCap = 0, int lineJoin = 0);
+
+    // ── State management ──
+
+    /// <summary>Push a graphics state snapshot onto the state stack and return its token.</summary>
+    uint SaveState();
+
+    /// <summary>Restore the graphics state previously saved with <paramref name="state"/>.</summary>
+    void RestoreState(uint state);
+
+    /// <summary>Set the clip region to a pixel-aligned rectangle.</summary>
+    void SetClip(int x, int y, int w, int h);
+
+    /// <summary>Remove the current clip region.</summary>
+    void ResetClip();
+
+    // ── Transforms ──
+
+    /// <summary>Translate the world transform by <paramref name="dx"/>, <paramref name="dy"/>.</summary>
+    void Translate(float dx, float dy);
+
+    /// <summary>Scale the world transform by <paramref name="sx"/>, <paramref name="sy"/>.</summary>
+    void Scale(float sx, float sy);
+
+    /// <summary>Rotate the world transform by <paramref name="angle"/> degrees.</summary>
+    void Rotate(float angle);
+
+    /// <summary>Reset the world transform to identity.</summary>
+    void ResetTransform();
+
+    // ── Selective corner rounding ──
+
+    /// <summary>
+    /// Fill a rounded rectangle where only the left or right corners are rounded.
+    /// Used by <c>SegmentedControl</c> to render individual segment fills.
+    /// </summary>
+    void FillRoundedRectSides(float x, float y, float w, float h, float radius, Color color,
+        bool roundLeft, bool roundRight);
+
+    // ── Clip with path ──
+
+    /// <summary>
+    /// Set the clip region to the closed shape described by <paramref name="path"/>.
+    /// Used by <c>SegmentedControl</c> and <c>ProgressBar</c> to clip fills inside rounded tracks.
+    /// </summary>
+    void SetClipPath(IPathBuilder path);
+}
