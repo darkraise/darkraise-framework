@@ -27,6 +27,8 @@ internal static class NativeConstants
     internal const uint WM_RBUTTONUP = 0x0205;
     internal const uint WM_LBUTTONDBLCLK = 0x0203;
     internal const uint WM_MOUSEWHEEL = 0x020A;
+    internal const uint WM_MOUSEHWHEEL = 0x020E;
+    internal const int MK_SHIFT = 0x0004;
     internal const uint WM_MOUSELEAVE = 0x02A3;
     internal const uint WM_DPICHANGED = 0x02E0;
     internal const uint WM_APP = 0x8000;
@@ -66,6 +68,7 @@ internal static class NativeConstants
     internal const int SW_HIDE = 0;
     internal const int SW_SHOWNORMAL = 1;
     internal const int SW_SHOW = 5;
+    internal const int SW_SHOWNOACTIVATE = 4;
     internal const int SW_MINIMIZE = 6;
     internal const int SW_MAXIMIZE = 3;
     internal const int SW_RESTORE = 9;
@@ -119,11 +122,19 @@ internal static class NativeConstants
     internal const int StringAlignmentCenter = 1;
     internal const int StringAlignmentFar = 2;
 
+    // GDI+ pixel offset mode
+    internal const int PixelOffsetModeNone = 3;
+    internal const int PixelOffsetModeHalf = 4;
+
     // GDI+ smoothing mode
     internal const int SmoothingModeDefault = 0;
     internal const int SmoothingModeNone = 3;
-    internal const int SmoothingModeAntiAlias = 5;
-    internal const int SmoothingModeHighQuality = 6;
+    internal const int SmoothingModeAntiAlias = 4;
+    internal const int SmoothingModeHighQuality = 2;
+
+    // GDI+ combine mode
+    internal const int CombineModeReplace = 0;
+    internal const int CombineModeExclude = 4;
 
     // GDI+ text rendering hint
     internal const int TextRenderingHintClearTypeGridFit = 5;
@@ -204,4 +215,10 @@ internal static class NativeConstants
     // GDI+ dash cap
     internal const int DashCapFlat = 0;
     internal const int DashCapRound = 2;
+
+    // DWM window attributes
+    internal const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
+    internal const int DWMWA_CAPTION_COLOR = 35;
+    internal const int DWMWA_BORDER_COLOR = 34;
+    internal const int DWMWA_TEXT_COLOR = 36;
 }

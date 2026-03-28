@@ -7,6 +7,8 @@ using Darkraise.Win32UI.Theming;
 
 public class DatePicker : Control
 {
+    public DatePicker() { Cursor = CursorType.Hand; }
+
     private DateTime? _selectedDate;
     private CalendarPopup? _popup;
 
@@ -26,6 +28,23 @@ public class DatePicker : Control
     public DateTime MaxDate { get; set; } = DateTime.MaxValue;
     public string Format { get; set; } = "yyyy-MM-dd";
     public string Placeholder { get; set; } = "Select date";
+
+    private DateTimeFormat _displayFormat = DateTimeFormat.IsoDate;
+    /// <summary>
+    /// Preset display format. Setting this overrides the Format string.
+    /// Set to DateTimeFormat.Custom to use the Format string directly.
+    /// </summary>
+    public DateTimeFormat DisplayFormat
+    {
+        get => _displayFormat;
+        set
+        {
+            _displayFormat = value;
+            if (value != DateTimeFormat.Custom)
+                Format = value.ToFormatString();
+            Invalidate();
+        }
+    }
     public bool IsOpen { get; private set; }
 
     public event Action<DateTime?>? DateChanged;

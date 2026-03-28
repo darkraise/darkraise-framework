@@ -5,9 +5,32 @@ using Darkraise.Win32UI.Layout;
 
 public class RadioButton : Control
 {
-    private const int IndicatorSize = 18;
-    private const int IndicatorGap = 8;
-    private const int InnerDotDiameter = 6;
+    public RadioButton() { Cursor = CursorType.Hand; }
+
+    private int _indicatorSize;
+    private int _indicatorGap;
+    private int _innerDotDiameter;
+
+    /// <summary>Size of the radio circle. 0 = use theme default (SpacingLg + 2).</summary>
+    public int IndicatorSize
+    {
+        get => _indicatorSize > 0 ? _indicatorSize : Tokens.SpacingLg + 2;
+        set => _indicatorSize = value;
+    }
+
+    /// <summary>Gap between indicator and text. 0 = use theme default (SpacingSm).</summary>
+    public int IndicatorGap
+    {
+        get => _indicatorGap > 0 ? _indicatorGap : Tokens.SpacingSm;
+        set => _indicatorGap = value;
+    }
+
+    /// <summary>Diameter of the inner dot when selected. 0 = use theme default (IndicatorSize / 3).</summary>
+    public int InnerDotDiameter
+    {
+        get => _innerDotDiameter > 0 ? _innerDotDiameter : IndicatorSize / 3;
+        set => _innerDotDiameter = value;
+    }
 
     private string _text = "";
     private bool _isSelected;

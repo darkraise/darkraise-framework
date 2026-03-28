@@ -71,7 +71,7 @@ public static class ThemeManager
 
     private static void RebuildTokens()
     {
-        var surface = _customSurface ?? BuildSurfaceTokens(Theme, Surface);
+        var surface = _customSurface ?? GetSurfaceTokens(Theme, Surface);
 
         var accentBase = _customAccentBase ?? AccentColor.GetBaseColor(Accent);
         var primary = AccentColor.BuildColorSet(accentBase, _customAccentForeground);
@@ -124,7 +124,8 @@ public static class ThemeManager
         };
     }
 
-    private static SurfaceTokens BuildSurfaceTokens(AppTheme theme, SurfacePalette palette) =>
+    /// <summary>Get the SurfaceTokens for a given theme + palette combination.</summary>
+    public static SurfaceTokens GetSurfaceTokens(AppTheme theme, SurfacePalette palette) =>
         theme == AppTheme.Dark
             ? BuildDarkSurface(palette)
             : BuildLightSurface(palette);
@@ -140,8 +141,8 @@ public static class ThemeManager
             Foreground = new(250, 250, 250),
             ForegroundMuted = new(161, 161, 170),
             ForegroundSubtle = new(113, 113, 122),
-            Border = new(39, 39, 42),
-            BorderHover = new(63, 63, 70),
+            Border = new(55, 55, 60),
+            BorderHover = new(75, 75, 82),
         },
         SurfacePalette.Slate => new SurfaceTokens
         {
@@ -152,8 +153,8 @@ public static class ThemeManager
             Foreground = new(226, 232, 240),
             ForegroundMuted = new(148, 163, 184),
             ForegroundSubtle = new(100, 116, 139),
-            Border = new(30, 38, 50),
-            BorderHover = new(51, 65, 85),
+            Border = new(46, 56, 72),
+            BorderHover = new(62, 74, 94),
         },
         SurfacePalette.Stone => new SurfaceTokens
         {
@@ -164,8 +165,8 @@ public static class ThemeManager
             Foreground = new(231, 229, 228),
             ForegroundMuted = new(168, 162, 158),
             ForegroundSubtle = new(120, 113, 108),
-            Border = new(41, 37, 36),
-            BorderHover = new(68, 64, 60),
+            Border = new(60, 56, 52),
+            BorderHover = new(78, 72, 68),
         },
         SurfacePalette.Sand => new SurfaceTokens
         {
@@ -176,8 +177,8 @@ public static class ThemeManager
             Foreground = new(232, 230, 224),
             ForegroundMuted = new(170, 166, 156),
             ForegroundSubtle = new(122, 118, 108),
-            Border = new(42, 39, 32),
-            BorderHover = new(68, 64, 54),
+            Border = new(58, 54, 46),
+            BorderHover = new(76, 72, 62),
         },
         SurfacePalette.Olive => new SurfaceTokens
         {
@@ -188,8 +189,8 @@ public static class ThemeManager
             Foreground = new(228, 232, 224),
             ForegroundMuted = new(160, 168, 152),
             ForegroundSubtle = new(112, 120, 104),
-            Border = new(35, 40, 30),
-            BorderHover = new(58, 66, 48),
+            Border = new(50, 56, 44),
+            BorderHover = new(66, 74, 56),
         },
         SurfacePalette.Mauve => new SurfaceTokens
         {
@@ -200,8 +201,8 @@ public static class ThemeManager
             Foreground = new(232, 226, 236),
             ForegroundMuted = new(168, 156, 176),
             ForegroundSubtle = new(120, 108, 130),
-            Border = new(40, 33, 46),
-            BorderHover = new(66, 56, 74),
+            Border = new(56, 48, 64),
+            BorderHover = new(74, 64, 82),
         },
         SurfacePalette.Ocean => new SurfaceTokens
         {
@@ -212,8 +213,8 @@ public static class ThemeManager
             Foreground = new(224, 232, 240),
             ForegroundMuted = new(144, 164, 186),
             ForegroundSubtle = new(96, 118, 142),
-            Border = new(24, 36, 50),
-            BorderHover = new(44, 60, 80),
+            Border = new(40, 54, 72),
+            BorderHover = new(56, 72, 92),
         },
         _ => BuildDarkSurface(SurfacePalette.Neutral),
     };

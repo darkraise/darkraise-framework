@@ -24,6 +24,7 @@ public class ListBox : Control
     public HashSet<int> SelectedIndices => _selectedIndices;
 
     public ListSelectionMode SelectionMode { get; set; } = ListSelectionMode.Single;
+    public bool ShowBorder { get; set; } = true;
 
     public int SelectedIndex
     {
@@ -179,17 +180,26 @@ public class ListBox : Control
         var radius = Tokens.RadiusMd;
 
         // Background
-        GdiPlusRenderer.FillRoundedRect(e.Graphics, 0, 0, w, h, radius, Tokens.Surface1);
-
-        // Border
-        var borderColor = IsFocused ? Tokens.Primary.Base
-            : IsHovered ? Tokens.BorderHover
-            : Tokens.Border;
-        GdiPlusRenderer.DrawRoundedRect(e.Graphics, 0, 0, w, h, radius, borderColor);
+        if (ShowBorder)
+        {
+            GdiPlusRenderer.FillRoundedRect(e.Graphics, 0, 0, w, h, radius, Tokens.Surface1);
+            var borderColor = IsFocused ? Tokens.Primary.Base
+                : IsHovered ? Tokens.BorderHover
+                : Tokens.Border;
+            GdiPlusRenderer.DrawRoundedRect(e.Graphics, 0, 0, w, h, radius, borderColor);
+        }
+        else
+        {
+            // Borderless — flat background matching parent
+            GdiPlusRenderer.FillRectangle(e.Graphics, 0, 0, w, h, GetInheritedBackground());
+        }
 
         // Clip to interior
         var state = GdiPlusRenderer.SaveState(e.Graphics);
-        GdiPlusRenderer.SetClip(e.Graphics, 1, 1, w - 2, h - 2);
+        if (ShowBorder)
+            GdiPlusRenderer.SetRoundedClip(e.Graphics, 1, 1, w - 2, h - 2, Math.Max(radius - 1, 0));
+        else
+            GdiPlusRenderer.SetClip(e.Graphics, 0, 0, w, h);
 
         // Items
         int firstVisible = _scrollY / itemHeight;
@@ -203,9 +213,9 @@ public class ListBox : Control
 
             // Row background
             if (isSelected)
-                GdiPlusRenderer.FillRectangle(e.Graphics, 1, itemY, w - 2, itemHeight, Tokens.Primary.Base);
+                GdiPlusRenderer.FillRectangle(e.Graphics, 0, itemY, w, itemHeight, Tokens.Primary.Base);
             else if (isHovered)
-                GdiPlusRenderer.FillRectangle(e.Graphics, 1, itemY, w - 2, itemHeight, Tokens.Surface2);
+                GdiPlusRenderer.FillRectangle(e.Graphics, 0, itemY, w, itemHeight, Tokens.Surface2);
 
             // Text
             var textColor = isSelected ? Tokens.Primary.Foreground : Tokens.Foreground;
@@ -355,6 +365,11 @@ public class ListBox : Control
     protected override void OnHandleCreated()
     {
         base.OnHandleCreated();
+
+        // "DarkMode_Explorer" gives dark-themed scrollbars on Windows 10/11
+        var isDark = Theming.ThemeManager.Theme == Theming.AppTheme.Dark;
+        NativeMethods.SetWindowTheme(Handle, isDark ? "DarkMode_Explorer" : "Explorer", null);
+
         UpdateScrollInfo();
     }
 

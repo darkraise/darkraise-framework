@@ -7,6 +7,8 @@ using Darkraise.Win32UI.Theming;
 
 public class ComboBox : Control
 {
+    public ComboBox() { Cursor = CursorType.Hand; }
+
     private readonly List<string> _items = [];
     private int _selectedIndex = -1;
     private ComboBoxPopup? _popup;
@@ -274,7 +276,7 @@ public class ComboBox : Control
             GdiPlusRenderer.FillRectangle(e.Graphics, 0, 0, w, h, tokens.Surface1);
 
             // Border
-            GdiPlusRenderer.DrawRectangle(e.Graphics, 0, 0, w - 1, h - 1, tokens.Border);
+            GdiPlusRenderer.DrawRectangle(e.Graphics, 0, 0, w, h, tokens.Border);
 
             // Items
             var itemHeight = tokens.ControlHeight;

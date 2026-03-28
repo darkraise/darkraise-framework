@@ -66,7 +66,7 @@ public class Toast : Control
         GdiPlusRenderer.FillRoundedRect(e.Graphics, 0, 0, w, h, radius, tokens.Surface1);
 
         // Left accent stripe
-        GdiPlusRenderer.FillRoundedRect(e.Graphics, 0, 0, 4, h, 2, accentColor);
+        GdiPlusRenderer.FillRoundedRectSides(e.Graphics, 0, 0, 4, h, 2, accentColor, roundLeft: true, roundRight: false);
 
         // Border
         GdiPlusRenderer.DrawRoundedRect(e.Graphics, 0, 0, w, h, radius, tokens.Border);

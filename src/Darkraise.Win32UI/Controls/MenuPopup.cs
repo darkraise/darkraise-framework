@@ -114,7 +114,7 @@ internal class MenuPopup : Control
         GdiPlusRenderer.FillRectangle(e.Graphics, 0, 0, w, h, Tokens.Surface1);
 
         // Border
-        GdiPlusRenderer.DrawRectangle(e.Graphics, 0, 0, w - 1, h - 1, Tokens.Border);
+        GdiPlusRenderer.DrawRectangle(e.Graphics, 0, 0, w, h, Tokens.Border);
 
         // Items
         int y = 1;

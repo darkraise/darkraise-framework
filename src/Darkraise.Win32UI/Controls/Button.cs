@@ -6,6 +6,8 @@ using Darkraise.Win32UI.Layout;
 
 public class Button : Control
 {
+    public Button() { Cursor = CursorType.Hand; }
+
     private string _text = "";
 
     public string Text
@@ -18,19 +20,25 @@ public class Button : Control
     public ICommand? Command { get; set; }
     public object? CommandParameter { get; set; }
 
+    /// <summary>
+    /// Custom color set override. When set, uses these colors instead of theme tokens
+    /// for the button background/foreground. Useful for showing specific colors (e.g., accent previews).
+    /// </summary>
+    public Theming.ColorSet? CustomColors { get; set; }
+
     protected override void OnPaint(PaintEventArgs e)
     {
         var (bg, fg, borderColor) = GetColors();
         var radius = Tokens.RadiusMd;
-        var w = e.ClipBounds.Width;
-        var h = e.ClipBounds.Height;
+        var w = (float)e.ClipBounds.Width;
+        var h = (float)e.ClipBounds.Height;
 
-        // Background
-        if (bg.A > 0)
+        // Background + border (CSS-style: fill outer with border, inner with bg)
+        if (borderColor.HasValue && bg.A > 0)
+            GdiPlusRenderer.FillRoundedRectWithBorder(e.Graphics, 0, 0, w, h, radius, bg, borderColor.Value);
+        else if (bg.A > 0)
             GdiPlusRenderer.FillRoundedRect(e.Graphics, 0, 0, w, h, radius, bg);
-
-        // Border
-        if (borderColor.HasValue)
+        else if (borderColor.HasValue)
             GdiPlusRenderer.DrawRoundedRect(e.Graphics, 0, 0, w, h, radius, borderColor.Value);
 
         // Centered text
@@ -42,8 +50,8 @@ public class Button : Control
 
         // Focus ring
         if (IsFocused)
-            GdiPlusRenderer.DrawRoundedRect(e.Graphics, -1, -1, w + 2, h + 2, radius + 1,
-                Tokens.Primary.Base, 2f);
+            GdiPlusRenderer.DrawRoundedRect(e.Graphics, 1, 1, w - 2, h - 2,
+                Math.Max(radius - 1, 0), Tokens.Primary.Base);
     }
 
     private (Color bg, Color fg, Color? border) GetColors()
@@ -59,6 +67,15 @@ public class Button : Control
             };
         }
 
+        // Custom color override (e.g., for accent/surface preview buttons)
+        if (CustomColors is { } custom)
+        {
+            return (
+                IsPressed ? custom.Pressed : IsHovered ? custom.Hover : custom.Base,
+                custom.Foreground,
+                (Color?)Tokens.Border);
+        }
+
         return Variant switch
         {
             ButtonVariant.Primary => (
@@ -70,13 +87,13 @@ public class Button : Control
                 Tokens.Destructive.Foreground,
                 null),
             ButtonVariant.Ghost => (
-                IsPressed ? Tokens.Surface2 : IsHovered ? Tokens.Surface1 : Color.Transparent,
+                IsPressed ? Tokens.Surface3 : IsHovered ? Tokens.Surface2 : Color.Transparent,
                 Tokens.Foreground,
                 null),
             ButtonVariant.Outline => (
-                IsPressed ? Tokens.Surface2 : IsHovered ? Tokens.Surface1 : Color.Transparent,
+                IsPressed ? Tokens.Surface3 : IsHovered ? Tokens.Surface2 : Color.Transparent,
                 Tokens.Foreground,
-                (Color?)Tokens.Border),
+                (Color?)(IsHovered ? Tokens.BorderHover : Tokens.Border)),
             _ => ( // Secondary (default)
                 IsPressed ? Tokens.Surface3 : IsHovered ? Tokens.Surface2 : Tokens.Surface1,
                 Tokens.Foreground,

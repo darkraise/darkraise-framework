@@ -19,6 +19,9 @@ internal static partial class NativeMethods
     internal static partial int GdipDeleteGraphics(IntPtr graphics);
 
     [LibraryImport("gdiplus.dll")]
+    internal static partial int GdipSetPixelOffsetMode(IntPtr graphics, int pixelOffsetMode);
+
+    [LibraryImport("gdiplus.dll")]
     internal static partial int GdipSetSmoothingMode(IntPtr graphics, int smoothingMode);
 
     [LibraryImport("gdiplus.dll")]
@@ -131,6 +134,9 @@ internal static partial class NativeMethods
     // Clipping
     [LibraryImport("gdiplus.dll")]
     internal static partial int GdipSetClipRectI(IntPtr graphics, int x, int y, int width, int height, int combineMode);
+
+    [LibraryImport("gdiplus.dll")]
+    internal static partial int GdipSetClipPath(IntPtr graphics, IntPtr path, int combineMode);
 
     [LibraryImport("gdiplus.dll")]
     internal static partial int GdipResetClip(IntPtr graphics);
