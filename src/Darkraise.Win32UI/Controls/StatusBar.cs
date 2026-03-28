@@ -17,10 +17,10 @@ public class StatusBar : ContainerControl
         var h = e.ClipBounds.Height;
 
         // Background
-        GdiPlusRenderer.FillRectangle(e.Graphics, 0, 0, w, h, Tokens.Surface1);
+        e.Context.FillRectangle(0, 0, w, h, Tokens.Surface1);
 
         // Top border
-        GdiPlusRenderer.DrawLine(e.Graphics, 0, 0, w, 0, Tokens.Border);
+        e.Context.DrawLine(0, 0, w, 0, Tokens.Border);
     }
 
     public override Size MeasureOverride(Size available) =>

@@ -59,7 +59,11 @@ public class ProgressBar : Control
         var radius = Tokens.RadiusSm;
 
         // Track background
-        GdiPlusRenderer.FillRoundedRect(e.Graphics, 0, 0, w, h, radius, Tokens.Surface2);
+        e.Context.FillRoundedRect(0, 0, w, h, radius, Tokens.Surface2);
+
+        // Shared clip path for filling within rounded track
+        using var clipPath = e.Context.CreatePath();
+        clipPath.AddRoundedRect(0, 0, w, h, radius);
 
         if (_isIndeterminate)
         {
@@ -67,10 +71,10 @@ public class ProgressBar : Control
             // _animOffset runs 0..1: maps segment leading edge from -segW to +w
             var segX = _animOffset * (w + segW) - segW;
 
-            var saved = GdiPlusRenderer.SaveState(e.Graphics);
-            GdiPlusRenderer.SetRoundedClip(e.Graphics, 0, 0, w, h, radius);
-            GdiPlusRenderer.FillRoundedRect(e.Graphics, segX, 0, segW, h, radius, Tokens.Primary.Base);
-            GdiPlusRenderer.RestoreState(e.Graphics, saved);
+            var saved = e.Context.SaveState();
+            e.Context.SetClipPath(clipPath);
+            e.Context.FillRoundedRect(segX, 0, segW, h, radius, Tokens.Primary.Base);
+            e.Context.RestoreState(saved);
         }
         else
         {
@@ -81,10 +85,10 @@ public class ProgressBar : Control
                 var fillW = w * fraction;
                 if (fillW > 0)
                 {
-                    var saved = GdiPlusRenderer.SaveState(e.Graphics);
-                    GdiPlusRenderer.SetRoundedClip(e.Graphics, 0, 0, w, h, radius);
-                    GdiPlusRenderer.FillRoundedRect(e.Graphics, 0, 0, fillW, h, radius, Tokens.Primary.Base);
-                    GdiPlusRenderer.RestoreState(e.Graphics, saved);
+                    var saved = e.Context.SaveState();
+                    e.Context.SetClipPath(clipPath);
+                    e.Context.FillRoundedRect(0, 0, fillW, h, radius, Tokens.Primary.Base);
+                    e.Context.RestoreState(saved);
                 }
             }
         }

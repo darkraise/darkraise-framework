@@ -72,13 +72,13 @@ public class Animate : ContainerControl
         var h = e.ClipBounds.Height;
 
         // Paint background first
-        GdiPlusRenderer.FillRectangle(e.Graphics, 0, 0, w, h, Tokens.Background);
+        e.Context.FillRectangle(0, 0, w, h, Tokens.Background);
 
         if (Child is Icon icon && Type == AnimationType.Spin && _isActive)
         {
             // For Spin with an Icon child: we paint the icon ourselves with rotation
             // and hide the child HWND during animation
-            PaintRotatedIcon(e.Graphics, icon, w, h);
+            PaintRotatedIcon(e.Context, icon, w, h);
             return;
         }
 
@@ -91,7 +91,7 @@ public class Animate : ContainerControl
                 // Overlay with varying alpha — sine wave modulation
                 var alpha = (byte)(128 * (0.5 + 0.5 * Math.Sin(_progress * Math.PI * 2)));
                 var overlay = new Color(Tokens.Background.R, Tokens.Background.G, Tokens.Background.B, alpha);
-                GdiPlusRenderer.FillRectangle(e.Graphics, 0, 0, w, h, overlay);
+                e.Context.FillRectangle(0, 0, w, h, overlay);
                 break;
 
             case AnimationType.Ping:
@@ -100,12 +100,12 @@ public class Animate : ContainerControl
                 var pingAlpha = (byte)(200 * (1 - _progress));
                 var pingColor = new Color(Tokens.Primary.Base.R, Tokens.Primary.Base.G, Tokens.Primary.Base.B, pingAlpha);
                 var size = (float)Math.Min(w, h) * scale;
-                GdiPlusRenderer.FillEllipse(e.Graphics, (w - size) / 2f, (h - size) / 2f, size, size, pingColor);
+                e.Context.FillEllipse((w - size) / 2f, (h - size) / 2f, size, size, pingColor);
                 break;
         }
     }
 
-    private void PaintRotatedIcon(IntPtr graphics, Icon icon, int w, int h)
+    private void PaintRotatedIcon(IDrawingContext ctx, Icon icon, int w, int h)
     {
         var pathData = IconData.GetPathData(icon.Kind);
         if (pathData is null) return;
@@ -117,25 +117,21 @@ public class Animate : ContainerControl
         float cy = h / 2f;
         float angle = _progress * 360f;
 
-        var state = GdiPlusRenderer.SaveState(graphics);
+        var state = ctx.SaveState();
 
         // Translate to center, rotate, translate back, then position the icon
-        NativeMethods.GdipTranslateWorldTransform(graphics, cx, cy, 0);
-        NativeMethods.GdipRotateWorldTransform(graphics, angle, 0);
-        NativeMethods.GdipTranslateWorldTransform(graphics, -iconSize / 2f, -iconSize / 2f, 0);
-        NativeMethods.GdipScaleWorldTransform(graphics, iconScale, iconScale, 0);
+        ctx.Translate(cx, cy);
+        ctx.Rotate(angle);
+        ctx.Translate(-iconSize / 2f, -iconSize / 2f);
+        ctx.Scale(iconScale, iconScale);
 
-        NativeMethods.GdipCreatePath(0, out var path);
-        SvgPathParser.ParseToGdiPath(path, pathData);
+        using var path = ctx.CreatePath();
+        SvgPathParser.ParseToPath(path, pathData);
+        ctx.StrokePath(path, color, icon.StrokeThickness / iconScale,
+            lineCap: NativeConstants.LineCapRound,
+            lineJoin: NativeConstants.LineJoinRound);
 
-        NativeMethods.GdipCreatePen1(color.ToArgb(), icon.StrokeThickness / iconScale, NativeConstants.UnitPixel, out var pen);
-        NativeMethods.GdipSetPenLineCap197819(pen, NativeConstants.LineCapRound, NativeConstants.LineCapRound, NativeConstants.DashCapRound);
-        NativeMethods.GdipSetPenLineJoin(pen, NativeConstants.LineJoinRound);
-        NativeMethods.GdipDrawPath(graphics, pen, path);
-        NativeMethods.GdipDeletePen(pen);
-        NativeMethods.GdipDeletePath(path);
-
-        GdiPlusRenderer.RestoreState(graphics, state);
+        ctx.RestoreState(state);
     }
 
     internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)

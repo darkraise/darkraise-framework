@@ -130,7 +130,7 @@ public class Window : ContainerControl
 
     protected override void OnPaint(PaintEventArgs e)
     {
-        GdiPlusRenderer.FillRectangle(e.Graphics, 0, 0, e.ClipBounds.Width, e.ClipBounds.Height, Tokens.Background);
+        e.Context.FillRectangle(0, 0, e.ClipBounds.Width, e.ClipBounds.Height, Tokens.Background);
     }
 
     internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)

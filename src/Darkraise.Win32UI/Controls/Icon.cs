@@ -46,21 +46,17 @@ public class Icon : Control
         float y = (e.ClipBounds.Height - _iconSize) / 2f;
         float scale = _iconSize / 24f;
 
-        var state = GdiPlusRenderer.SaveState(e.Graphics);
-        NativeMethods.GdipTranslateWorldTransform(e.Graphics, x, y, 0);
-        NativeMethods.GdipScaleWorldTransform(e.Graphics, scale, scale, 0);
+        var state = e.Context.SaveState();
+        e.Context.Translate(x, y);
+        e.Context.Scale(scale, scale);
 
-        NativeMethods.GdipCreatePath(0, out var path);
-        SvgPathParser.ParseToGdiPath(path, pathData);
+        using var path = e.Context.CreatePath();
+        SvgPathParser.ParseToPath(path, pathData);
+        e.Context.StrokePath(path, color, _strokeThickness / scale,
+            lineCap: NativeConstants.LineCapRound,
+            lineJoin: NativeConstants.LineJoinRound);
 
-        NativeMethods.GdipCreatePen1(color.ToArgb(), _strokeThickness / scale, NativeConstants.UnitPixel, out var pen);
-        NativeMethods.GdipSetPenLineCap197819(pen, NativeConstants.LineCapRound, NativeConstants.LineCapRound, NativeConstants.DashCapRound);
-        NativeMethods.GdipSetPenLineJoin(pen, NativeConstants.LineJoinRound);
-        NativeMethods.GdipDrawPath(e.Graphics, pen, path);
-        NativeMethods.GdipDeletePen(pen);
-        NativeMethods.GdipDeletePath(path);
-
-        GdiPlusRenderer.RestoreState(e.Graphics, state);
+        e.Context.RestoreState(state);
     }
 
     public override Size MeasureOverride(Size available)

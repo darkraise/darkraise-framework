@@ -28,29 +28,8 @@ public class Label : Control
         var fontSize = ResolveFontSize(FontSizeKind);
         var fontStyle = FontWeight >= 600 ? 1 : 0; // 1 = Bold
 
-        // GDI+ wraps by default. Set NoWrap flag if wrapping is disabled.
-        int formatFlags = Wrap ? 0 : NativeConstants.StringFormatFlagsNoWrap;
-
-        NativeMethods.GdipCreateFontFamilyFromName(Tokens.FontFamily, IntPtr.Zero, out var family);
-        NativeMethods.GdipCreateFont(family, fontSize, fontStyle, NativeConstants.UnitPixel, out var font);
-        NativeMethods.GdipCreateStringFormat(0, 0, out var format);
-        NativeMethods.GdipSetStringFormatFlags(format, formatFlags);
-        NativeMethods.GdipSetStringFormatAlign(format, 0); // Near
-        NativeMethods.GdipSetStringFormatLineAlign(format, 0); // Near (top)
-        NativeMethods.GdipCreateSolidFill(color.ToArgb(), out var brush);
-
-        var rect = new GpRectF
-        {
-            X = 0, Y = 0,
-            Width = e.ClipBounds.Width,
-            Height = e.ClipBounds.Height,
-        };
-        NativeMethods.GdipDrawString(e.Graphics, Text, Text.Length, font, in rect, format, brush);
-
-        NativeMethods.GdipDeleteBrush(brush);
-        NativeMethods.GdipDeleteStringFormat(format);
-        NativeMethods.GdipDeleteFont(font);
-        NativeMethods.GdipDeleteFontFamily(family);
+        e.Context.DrawText(Text, Tokens.FontFamily, fontSize, fontStyle,
+            color, 0, 0, e.ClipBounds.Width, e.ClipBounds.Height);
     }
 
     public override Size MeasureOverride(Size available)
@@ -71,10 +50,9 @@ public class Label : Control
             var hdc = NativeMethods.GetDC(Handle);
             if (hdc != IntPtr.Zero)
             {
-                var graphics = GdiPlusRenderer.CreateGraphicsFromHdc(hdc);
-                var (tw, th) = GdiPlusRenderer.MeasureText(graphics, Text,
+                using var ctx = new GdiPlusDrawingContext(hdc);
+                var (tw, th) = ctx.MeasureText(Text,
                     Tokens.FontFamily, fontSize, FontWeight >= 600 ? 1 : 0, maxWidth);
-                GdiPlusRenderer.DeleteGraphics(graphics);
                 NativeMethods.ReleaseDC(Handle, hdc);
 
                 return new Size(
