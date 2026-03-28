@@ -9,6 +9,8 @@ using Darkraise.Win32UI.Theming;
 
 public class DataGrid : Control
 {
+    public DataGrid() { Focusable = true; }
+
     private IList? _itemsSource;
     private int _selectedIndex = -1;
     private int _hoveredRow = -1;

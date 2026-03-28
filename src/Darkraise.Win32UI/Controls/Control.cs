@@ -34,6 +34,39 @@ public abstract class Control : IDisposable
     public string Name { get; set; } = "";
     public Control? Parent { get; internal set; }
 
+    // ── Dual-mode (HWND vs visual node) ──
+
+    /// <summary>
+    /// When true, this control operates as a visual node (no HWND).
+    /// Set by ContainerControl when adding children in retained mode.
+    /// </summary>
+    internal bool IsVisualNode { get; set; }
+
+    /// <summary>
+    /// The top-level Window that owns this visual tree.
+    /// Used to bubble Invalidate() calls and access the render target.
+    /// Set when the control is added to the visual tree.
+    /// </summary>
+    internal Window? OwnerWindow { get; set; }
+
+    /// <summary>
+    /// Whether this control can receive keyboard focus.
+    /// Default false; interactive controls (Button, TextBox, etc.) set true in their constructor.
+    /// </summary>
+    public bool Focusable { get; set; }
+
+    /// <summary>Find the owning Window by walking up the parent chain.</summary>
+    internal Window? FindOwnerWindow()
+    {
+        var current = Parent;
+        while (current is not null)
+        {
+            if (current is Window w) return w;
+            current = current.Parent;
+        }
+        return null;
+    }
+
     // ── Geometry ──
 
     public int X
@@ -77,7 +110,9 @@ public abstract class Control : IDisposable
         set
         {
             _visible = value;
-            if (Handle != IntPtr.Zero)
+            if (IsVisualNode)
+                OwnerWindow?.InvalidateVisual();
+            else if (Handle != IntPtr.Zero)
                 NativeMethods.ShowWindow(Handle, value ? NativeConstants.SW_SHOW : NativeConstants.SW_HIDE);
         }
     }
@@ -88,7 +123,9 @@ public abstract class Control : IDisposable
         set
         {
             _enabled = value;
-            if (Handle != IntPtr.Zero)
+            if (IsVisualNode)
+                OwnerWindow?.InvalidateVisual();
+            else if (Handle != IntPtr.Zero)
                 NativeMethods.EnableWindow(Handle, value);
         }
     }
@@ -460,7 +497,8 @@ public abstract class Control : IDisposable
         _width = bounds.Width;
         _height = bounds.Height;
 
-        if (Handle != IntPtr.Zero)
+        // Only call MoveWindow when in HWND mode
+        if (!IsVisualNode && Handle != IntPtr.Zero)
             NativeMethods.MoveWindow(Handle, _x, _y, _width, _height, true);
     }
 
@@ -468,8 +506,15 @@ public abstract class Control : IDisposable
 
     public void Invalidate()
     {
-        if (Handle != IntPtr.Zero)
+        if (IsVisualNode)
+        {
+            // Bubble to owning Window — it will repaint the entire visual tree
+            OwnerWindow?.InvalidateVisual();
+        }
+        else if (Handle != IntPtr.Zero)
+        {
             NativeMethods.InvalidateRect(Handle, IntPtr.Zero, false);
+        }
     }
 
     protected ThemeTokens Tokens => ThemeManager.Current;
@@ -500,7 +545,9 @@ public abstract class Control : IDisposable
 
     private void UpdateBounds()
     {
-        if (Handle != IntPtr.Zero)
+        if (IsVisualNode)
+            OwnerWindow?.InvalidateVisual();
+        else if (Handle != IntPtr.Zero)
             NativeMethods.MoveWindow(Handle, _x, _y, _width, _height, true);
     }
 

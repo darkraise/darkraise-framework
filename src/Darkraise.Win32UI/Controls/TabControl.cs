@@ -7,7 +7,7 @@ using Darkraise.Win32UI.Theming;
 
 public class TabControl : ContainerControl
 {
-    public TabControl() { Cursor = CursorType.Hand; }
+    public TabControl() { Cursor = CursorType.Hand; Focusable = true; }
 
     private readonly List<TabItem> _tabs = [];
     private int _activeTabIndex;

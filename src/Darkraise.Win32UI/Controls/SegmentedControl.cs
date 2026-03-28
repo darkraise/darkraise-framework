@@ -11,7 +11,7 @@ using Darkraise.Win32UI.Theming;
 /// </summary>
 public class SegmentedControl : Control
 {
-    public SegmentedControl() { Cursor = CursorType.Hand; }
+    public SegmentedControl() { Cursor = CursorType.Hand; Focusable = true; }
 
     private readonly List<string> _items = [];
     private readonly List<IconKind?> _icons = [];

@@ -7,7 +7,7 @@ using Darkraise.Win32UI.Theming;
 
 public class ComboBox : Control
 {
-    public ComboBox() { Cursor = CursorType.Hand; }
+    public ComboBox() { Cursor = CursorType.Hand; Focusable = true; }
 
     private readonly List<string> _items = [];
     private int _selectedIndex = -1;

@@ -7,6 +7,8 @@ using Darkraise.Win32UI.Theming;
 
 public class Menu : Control
 {
+    public Menu() { Focusable = true; }
+
     private int _highlightedIndex = -1;
     private MenuPopup? _openPopup;
     private int _openIndex = -1;

@@ -5,7 +5,7 @@ using Darkraise.Win32UI.Layout;
 
 public class RadioButton : Control
 {
-    public RadioButton() { Cursor = CursorType.Hand; }
+    public RadioButton() { Cursor = CursorType.Hand; Focusable = true; }
 
     private int _indicatorSize;
     private int _indicatorGap;
