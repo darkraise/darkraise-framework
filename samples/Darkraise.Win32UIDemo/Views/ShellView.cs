@@ -17,7 +17,7 @@ public class ShellView : ViewBase<ShellViewModel>
         var pages = new[]
         {
             "Theming", "Typography", "Buttons", "Inputs", "Selection",
-            "Data", "Navigation", "Icons", "Animation", "Dialogs", "Misc",
+            "Data", "Navigation", "Icons", "Animation", "Dialogs", "Cards", "ScrollViewer", "Misc",
         };
 
         var sidebar = View.ListBox()
@@ -26,6 +26,7 @@ public class ShellView : ViewBase<ShellViewModel>
             .OnSelectionChanged(idx => _ = vm.NavigateTo(idx))
             .Width(180)
             .Build();
+        sidebar.ShowBorder = false;
         DockLayout.SetDockPosition(sidebar, DockPosition.Left);
 
         _contentHost = new Panel
@@ -70,6 +71,19 @@ public class ShellView : ViewBase<ShellViewModel>
 
             // Add to content host — ContainerControl auto-fills when no Layout is set
             _contentHost.Add(childView);
+
+            // Force repaint of entire content area to prevent border artifacts
+            InvalidateTree(_contentHost);
+        }
+    }
+
+    private static void InvalidateTree(Control control)
+    {
+        control.Invalidate();
+        if (control is ContainerControl container)
+        {
+            foreach (var child in container.Children)
+                InvalidateTree(child);
         }
     }
 }

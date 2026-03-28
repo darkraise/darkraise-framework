@@ -94,7 +94,7 @@ public class DataGrid : Control
         DrawRows(e.Graphics, colWidths, w, h);
 
         // Outer border
-        GdiPlusRenderer.DrawRectangle(e.Graphics, 0, 0, w - 1, h - 1, Tokens.Border);
+        GdiPlusRenderer.DrawRectangle(e.Graphics, 0, 0, w, h, Tokens.Border);
     }
 
     private void DrawHeader(IntPtr graphics, int[] colWidths, int totalWidth)

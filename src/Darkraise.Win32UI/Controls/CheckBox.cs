@@ -6,8 +6,24 @@ using Darkraise.Win32UI.Layout;
 
 public class CheckBox : Control
 {
-    private const int IndicatorSize = 18;
-    private const int IndicatorGap = 8;
+    public CheckBox() { Cursor = CursorType.Hand; }
+
+    private int _indicatorSize;
+    private int _indicatorGap;
+
+    /// <summary>Size of the check indicator square. 0 = use theme default (SpacingLg + 2).</summary>
+    public int IndicatorSize
+    {
+        get => _indicatorSize > 0 ? _indicatorSize : Tokens.SpacingLg + 2; // 18 by default
+        set => _indicatorSize = value;
+    }
+
+    /// <summary>Gap between indicator and text. 0 = use theme default (SpacingSm).</summary>
+    public int IndicatorGap
+    {
+        get => _indicatorGap > 0 ? _indicatorGap : Tokens.SpacingSm; // 8 by default
+        set => _indicatorGap = value;
+    }
 
     private string _text = "";
     private bool _isChecked;

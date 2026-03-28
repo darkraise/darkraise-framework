@@ -40,6 +40,42 @@ public class SelectionView : ViewBase<SelectionViewModel>
 
                 View.Divider(),
 
+                // SegmentedControl
+                View.Label("SegmentedControl").FontSize(FontSize.Lg).Bold(),
+                View.Label("Mutually exclusive button group with selection, variants, and sizes.").Muted(),
+
+                View.Label("Filled (default)").FontSize(FontSize.Sm).Muted(),
+                View.SegmentedControl()
+                    .Items("Light", "Dark", "System")
+                    .Filled().SelectedIndex(1).Width(300),
+
+                View.Spacer(4),
+                View.Label("Outlined").FontSize(FontSize.Sm).Muted(),
+                View.SegmentedControl()
+                    .Items("Light", "Dark", "System")
+                    .Outlined().SelectedIndex(1).Width(300),
+
+                View.Spacer(4),
+                View.Label("With icons (Filled)").FontSize(FontSize.Sm).Muted(),
+                View.SegmentedControl()
+                    .Item("Left", IconKind.AlignLeft)
+                    .Item("Center", IconKind.AlignCenter)
+                    .Item("Right", IconKind.AlignRight)
+                    .Item("Justify", IconKind.AlignJustify)
+                    .Filled().SelectedIndex(0).Width(400),
+
+                View.Spacer(4),
+                View.Label("Size: Small").FontSize(FontSize.Sm).Muted(),
+                View.SegmentedControl().Items("Sm", "Md", "Lg").Size(FontSize.Sm).SelectedIndex(0).Width(200),
+                View.Spacer(2),
+                View.Label("Size: Medium").FontSize(FontSize.Sm).Muted(),
+                View.SegmentedControl().Items("Sm", "Md", "Lg").Size(FontSize.Md).SelectedIndex(1).Width(200),
+                View.Spacer(2),
+                View.Label("Size: Large").FontSize(FontSize.Sm).Muted(),
+                View.SegmentedControl().Items("Sm", "Md", "Lg").Size(FontSize.Lg).SelectedIndex(2).Width(200),
+
+                View.Divider(),
+
                 // ComboBox
                 View.Label("ComboBox").FontSize(FontSize.Lg).Bold(),
                 View.Stack(Orientation.Vertical, 8,

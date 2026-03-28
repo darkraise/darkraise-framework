@@ -17,6 +17,8 @@ public static class View
     public static RadioButtonBuilder RadioButton(string text = "") => new(text);
     public static ProgressBarBuilder ProgressBar() => new();
     public static SliderBuilder Slider() => new();
+    public static ToggleSwitchBuilder ToggleSwitch() => new();
+    public static SegmentedControlBuilder SegmentedControl() => new();
     public static IconBuilder Icon(IconKind kind) => new(kind);
     public static ComboBoxBuilder ComboBox() => new();
     public static ListBoxBuilder ListBox() => new();
@@ -32,6 +34,7 @@ public static class View
     public static StackBuilder Stack(Orientation o, params Control[] children) => new(o, children);
     public static StackBuilder Stack(Orientation o, int spacing, params Control[] children) => new(o, spacing, children);
     public static PanelBuilder Panel(params Control[] children) => new(children);
+    public static CardBuilder Card(params Control[] children) => new(children);
     public static PanelBuilder Dock(params Control[] children) => new PanelBuilder(children).Layout(new DockLayout());
     public static ScrollViewerBuilder ScrollViewer(Control child) => new(child);
     public static TabControlBuilder TabControl(params TabItem[] tabs) => new(tabs);

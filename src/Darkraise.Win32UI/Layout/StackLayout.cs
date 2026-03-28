@@ -11,12 +11,18 @@ public class StackLayout(Orientation orientation, int spacing = 0) : ILayoutMana
         int maxCross = 0;
         int visibleCount = 0;
 
+        // For vertical stacking, children get parent's width but unlimited height
+        // For horizontal stacking, children get parent's height but unlimited width
+        var childAvailable = Orientation == Orientation.Vertical
+            ? new Size(Math.Max(available.Width - padding.Horizontal, 0), int.MaxValue)
+            : new Size(int.MaxValue, Math.Max(available.Height - padding.Vertical, 0));
+
         foreach (var child in children)
         {
             if (!child.Visible) continue;
 
             visibleCount++;
-            var childSize = child.MeasureOverride(available);
+            var childSize = child.MeasureOverride(childAvailable);
             var m = child.Margin;
 
             if (Orientation == Orientation.Vertical)

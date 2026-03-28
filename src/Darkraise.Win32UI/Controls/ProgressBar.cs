@@ -68,7 +68,7 @@ public class ProgressBar : Control
             var segX = _animOffset * (w + segW) - segW;
 
             var saved = GdiPlusRenderer.SaveState(e.Graphics);
-            GdiPlusRenderer.SetClip(e.Graphics, 0, 0, (int)w, (int)h);
+            GdiPlusRenderer.SetRoundedClip(e.Graphics, 0, 0, w, h, radius);
             GdiPlusRenderer.FillRoundedRect(e.Graphics, segX, 0, segW, h, radius, Tokens.Primary.Base);
             GdiPlusRenderer.RestoreState(e.Graphics, saved);
         }
@@ -80,7 +80,12 @@ public class ProgressBar : Control
                 var fraction = (float)((Value - Min) / range);
                 var fillW = w * fraction;
                 if (fillW > 0)
+                {
+                    var saved = GdiPlusRenderer.SaveState(e.Graphics);
+                    GdiPlusRenderer.SetRoundedClip(e.Graphics, 0, 0, w, h, radius);
                     GdiPlusRenderer.FillRoundedRect(e.Graphics, 0, 0, fillW, h, radius, Tokens.Primary.Base);
+                    GdiPlusRenderer.RestoreState(e.Graphics, saved);
+                }
             }
         }
     }

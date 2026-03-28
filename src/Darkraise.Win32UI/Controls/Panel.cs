@@ -1,42 +1,152 @@
 namespace Darkraise.Win32UI.Controls;
 
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+
+/// <summary>
+/// Surface level for dynamic theme-aware backgrounds.
+/// </summary>
+public enum SurfaceLevel { None, Background, Surface1, Surface2, Surface3 }
 
 public class Panel : ContainerControl
 {
+    /// <summary>
+    /// Explicit static background color. Takes precedence over SurfaceLevel.
+    /// Note: does NOT update when theme changes — use SurfaceLevel for dynamic theming.
+    /// </summary>
     public Color? BackgroundColor { get; set; }
-    public Color? BorderColor { get; set; }
-    public int CornerRadius { get; set; }
 
     /// <summary>
-    /// Returns the background this panel actually paints.
-    /// If no explicit BackgroundColor, inherits from parent (transparent behavior).
+    /// Dynamic theme-aware background. Reads from ThemeTokens on each paint.
+    /// Set to Surface1 for card-like panels. Default: None (transparent/inherited).
     /// </summary>
-    public override Color GetPaintedBackground() =>
-        BackgroundColor ?? GetInheritedBackground();
+    public SurfaceLevel Surface { get; set; } = SurfaceLevel.None;
+
+    public Color? BorderColor { get; set; }
+
+    /// <summary>
+    /// When true, uses Tokens.Border dynamically (theme-aware).
+    /// </summary>
+    public bool ShowBorder { get; set; }
+
+    public int CornerRadius { get; set; }
+
+    public override Color GetPaintedBackground()
+    {
+        if (BackgroundColor.HasValue) return BackgroundColor.Value;
+
+        return Surface switch
+        {
+            SurfaceLevel.Background => Tokens.Background,
+            SurfaceLevel.Surface1 => Tokens.Surface1,
+            SurfaceLevel.Surface2 => Tokens.Surface2,
+            SurfaceLevel.Surface3 => Tokens.Surface3,
+            _ => GetInheritedBackground(),
+        };
+    }
+
+    private Color? GetEffectiveBorder() =>
+        BorderColor ?? (ShowBorder ? Tokens.Border : null);
+
+    protected Padding GetEffectivePadding()
+    {
+        var inset = CornerRadius > 0 ? Math.Max(CornerRadius / 3, 2) : 0;
+        return new Padding(
+            Padding.Left + inset,
+            Padding.Top + inset,
+            Padding.Right + inset,
+            Padding.Bottom + inset);
+    }
+
+    public override Size MeasureOverride(Size available)
+    {
+        if (HasExplicitWidth && HasExplicitHeight)
+            return new Size(Width, Height);
+
+        var ep = GetEffectivePadding();
+
+        // Clamp available to non-negative
+        var clampedAvailable = new Size(Math.Max(available.Width, 0), Math.Max(available.Height, 0));
+
+        if (Layout is not null)
+        {
+            var measured = Layout.Measure(Children, clampedAvailable, ep);
+            return new Size(
+                HasExplicitWidth ? Width : measured.Width,
+                HasExplicitHeight ? Height : measured.Height);
+        }
+
+        // No layout — measure children with constrained width, unlimited height
+        int maxW = 0, totalH = 0;
+        foreach (var child in Children)
+        {
+            if (!child.Visible) continue;
+            var childSize = child.MeasureOverride(new Size(
+                Math.Max(clampedAvailable.Width - ep.Horizontal, 0), int.MaxValue));
+            var m = child.Margin;
+            maxW = Math.Max(maxW, childSize.Width + m.Horizontal);
+            totalH += childSize.Height + m.Vertical;
+        }
+
+        return new Size(
+            HasExplicitWidth ? Width : maxW + ep.Horizontal,
+            HasExplicitHeight ? Height : totalH + ep.Vertical);
+    }
+
+    public override void PerformLayout()
+    {
+        if (Handle == IntPtr.Zero) return;
+
+        NativeMethods.GetClientRect(Handle, out var rect);
+        var ep = GetEffectivePadding();
+        var bounds = new Rectangle(0, 0, rect.Width, rect.Height);
+
+        if (Layout is not null)
+        {
+            Layout.Arrange(Children, bounds, ep);
+        }
+        else
+        {
+            // Auto-fill: children fill the panel's inner bounds
+            var inner = new Rectangle(
+                ep.Left, ep.Top,
+                bounds.Width - ep.Horizontal,
+                bounds.Height - ep.Vertical);
+            foreach (var child in Children)
+                child.ArrangeOverride(inner);
+        }
+    }
+
+    protected override void OnResize()
+    {
+        PerformLayout();
+    }
 
     protected override void OnPaint(PaintEventArgs e)
     {
         var bg = GetPaintedBackground();
-        var border = BorderColor;
+        var border = GetEffectiveBorder();
         var radius = CornerRadius > 0 ? CornerRadius : 0;
+        var w = (float)e.ClipBounds.Width;
+        var h = (float)e.ClipBounds.Height;
 
         if (radius > 0)
         {
-            GdiPlusRenderer.FillRoundedRect(e.Graphics, 0, 0, e.ClipBounds.Width, e.ClipBounds.Height, radius, bg);
             if (border.HasValue)
-                GdiPlusRenderer.DrawRoundedRect(e.Graphics, 0, 0, e.ClipBounds.Width, e.ClipBounds.Height, radius, border.Value);
+                GdiPlusRenderer.FillRoundedRectWithBorder(e.Graphics, 0, 0, w, h, radius, bg, border.Value);
+            else
+                GdiPlusRenderer.FillRoundedRect(e.Graphics, 0, 0, w, h, radius, bg);
         }
         else
         {
-            // No explicit background and no border — skip fill (truly transparent)
-            if (BackgroundColor.HasValue || border.HasValue)
+            if (BackgroundColor.HasValue || Surface != SurfaceLevel.None || border.HasValue)
             {
-                GdiPlusRenderer.FillRectangle(e.Graphics, 0, 0, e.ClipBounds.Width, e.ClipBounds.Height, bg);
+                GdiPlusRenderer.FillRectangle(e.Graphics, 0, 0, w, h, bg);
                 if (border.HasValue)
-                    GdiPlusRenderer.DrawRectangle(e.Graphics, 0, 0, e.ClipBounds.Width, e.ClipBounds.Height, border.Value);
+                    GdiPlusRenderer.DrawRectangle(e.Graphics, 0, 0, w, h, border.Value);
             }
-            // else: pre-fill from HandlePaint already set the inherited background
         }
     }
 }

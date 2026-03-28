@@ -19,6 +19,7 @@ public abstract class Control : IDisposable
 
     // ── Geometry ──
     private int _x, _y, _width, _height;
+    private bool _explicitWidth, _explicitHeight; // track if size was set by user vs by layout
     private bool _visible = true;
     private bool _enabled = true;
 
@@ -50,14 +51,19 @@ public abstract class Control : IDisposable
     public int Width
     {
         get => _width;
-        set { _width = value; UpdateBounds(); }
+        set { _width = value; _explicitWidth = value > 0; UpdateBounds(); }
     }
 
     public int Height
     {
         get => _height;
-        set { _height = value; UpdateBounds(); }
+        set { _height = value; _explicitHeight = value > 0; UpdateBounds(); }
     }
+
+    /// <summary>True if Width was explicitly set by the user (not by layout arrangement).</summary>
+    public bool HasExplicitWidth => _explicitWidth;
+    /// <summary>True if Height was explicitly set by the user (not by layout arrangement).</summary>
+    public bool HasExplicitHeight => _explicitHeight;
 
     public Rectangle Bounds => new(X, Y, Width, Height);
     public Margin Margin { get; set; }
@@ -100,7 +106,7 @@ public abstract class Control : IDisposable
     /// Used to pre-fill the back buffer so labels are "transparent" and rounded
     /// controls don't show black corners.
     /// </summary>
-    protected Color GetInheritedBackground() =>
+    internal Color GetInheritedBackground() =>
         Parent?.GetPaintedBackground() ?? GetPaintedBackground();
 
     // ── Interaction State ──
@@ -109,11 +115,17 @@ public abstract class Control : IDisposable
     public bool IsPressed { get; protected set; }
     public bool IsFocused { get; protected set; }
 
+    /// <summary>
+    /// Cursor to show when the mouse is over this control.
+    /// Use CursorType.Arrow (default) or CursorType.Hand for clickable controls.
+    /// </summary>
+    public CursorType Cursor { get; set; } = CursorType.Arrow;
+
     // ── HWND Lifecycle ──
 
     protected virtual string GetWindowClassName() => "DarkraiseControl";
     protected virtual string? GetWindowText() => null;
-    protected virtual uint GetWindowStyle() => NativeConstants.WS_CHILD | NativeConstants.WS_VISIBLE | NativeConstants.WS_CLIPCHILDREN;
+    protected virtual uint GetWindowStyle() => NativeConstants.WS_CHILD | NativeConstants.WS_VISIBLE;
     protected virtual uint GetWindowExStyle() => 0;
 
     public void CreateHandle(IntPtr parentHandle)
@@ -171,6 +183,9 @@ public abstract class Control : IDisposable
                 NativeConstants.WM_KEYDOWN => HandleKeyDown(wParam, lParam),
                 NativeConstants.WM_KEYUP => HandleKeyUp(wParam, lParam),
                 NativeConstants.WM_DPICHANGED => HandleDpiChanged(wParam, lParam),
+                NativeConstants.WM_SETCURSOR => HandleSetCursor(lParam),
+                NativeConstants.WM_MOUSEWHEEL => BubbleToParent(msg, wParam, lParam),
+                NativeConstants.WM_MOUSEHWHEEL => BubbleToParent(msg, wParam, lParam),
                 _ => NativeMethods.DefWindowProcW(Handle, msg, wParam, lParam)
             };
         }
@@ -198,13 +213,16 @@ public abstract class Control : IDisposable
             var memBmp = NativeMethods.CreateCompatibleBitmap(hdc, w, h);
             var oldBmp = NativeMethods.SelectObject(memDc, memBmp);
 
+            // Pre-fill back buffer with inherited parent background using GDI (not GDI+)
+            // GDI FillRect is pixel-perfect — no anti-aliasing edge artifacts
+            var bgColor = GetInheritedBackground();
+            var bgBrush = NativeMethods.CreateSolidBrush((uint)bgColor.ToColorRef());
+            NativeMethods.FillRect(memDc, in clientRect, bgBrush);
+            NativeMethods.DeleteObject(bgBrush);
+
             var graphics = GdiPlusRenderer.CreateGraphicsFromHdc(memDc);
             if (graphics != IntPtr.Zero)
             {
-                // Pre-fill with inherited parent background so controls don't show
-                // black corners around rounded shapes or black behind text labels
-                GdiPlusRenderer.FillRectangle(graphics, 0, 0, w, h, GetInheritedBackground());
-
                 OnPaint(new PaintEventArgs(graphics, new Rectangle(0, 0, w, h)));
                 GdiPlusRenderer.DeleteGraphics(graphics);
             }
@@ -375,6 +393,46 @@ public abstract class Control : IDisposable
         return IntPtr.Zero;
     }
 
+    /// <summary>
+    /// Bubble a message up the Control parent chain until a handler processes it.
+    /// Used for WM_MOUSEWHEEL so nested ScrollViewers receive scroll events.
+    /// </summary>
+    private IntPtr BubbleToParent(uint msg, IntPtr wParam, IntPtr lParam)
+    {
+        var current = Parent;
+        while (current is not null)
+        {
+            // If parent is a ScrollViewer, let it handle the wheel
+            if (current is ScrollViewer)
+                return current.HandleMessage(msg, wParam, lParam);
+            current = current.Parent;
+        }
+        // No ScrollViewer parent found — pass to DefWindowProc
+        return NativeMethods.DefWindowProcW(Handle, msg, wParam, lParam);
+    }
+
+    private IntPtr HandleSetCursor(IntPtr lParam)
+    {
+        // Only override cursor in client area (HTCLIENT = 1).
+        // Let Windows handle non-client areas (borders, title bar) for resize cursors.
+        int hitTest = (short)(lParam.ToInt64() & 0xFFFF);
+        if (hitTest != 1) // HTCLIENT
+            return NativeMethods.DefWindowProcW(Handle, NativeConstants.WM_SETCURSOR, Handle, lParam);
+
+        var cursorId = Cursor switch
+        {
+            CursorType.Hand => NativeConstants.IDC_HAND,
+            CursorType.IBeam => NativeConstants.IDC_IBEAM,
+            CursorType.SizeWE => NativeConstants.IDC_SIZEWE,
+            CursorType.SizeNS => NativeConstants.IDC_SIZENS,
+            CursorType.SizeAll => NativeConstants.IDC_SIZEALL,
+            CursorType.Wait => NativeConstants.IDC_WAIT,
+            _ => NativeConstants.IDC_ARROW,
+        };
+        NativeMethods.SetCursor(NativeMethods.LoadCursorW(IntPtr.Zero, (IntPtr)cursorId));
+        return (IntPtr)1;
+    }
+
     // ── Virtual event methods ──
 
     protected virtual void OnPaint(PaintEventArgs e) { }
@@ -396,7 +454,8 @@ public abstract class Control : IDisposable
 
     public ILayoutManager? Layout { get; set; }
 
-    public virtual Size MeasureOverride(Size available) => new(Width, Height);
+    public virtual Size MeasureOverride(Size available) =>
+        new(_explicitWidth ? Width : 0, _explicitHeight ? Height : 0);
 
     public virtual void ArrangeOverride(Rectangle bounds)
     {

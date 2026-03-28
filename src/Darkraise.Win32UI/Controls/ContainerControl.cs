@@ -16,7 +16,25 @@ public class ContainerControl : Control
         child.Parent = this;
 
         if (Handle != IntPtr.Zero)
+        {
             child.CreateHandle(Handle);
+
+            // Immediately fill the new HWND with the correct background
+            // to prevent black flash before first WM_PAINT
+            if (child.Handle != IntPtr.Zero)
+            {
+                var hdc = NativeMethods.GetDC(child.Handle);
+                if (hdc != IntPtr.Zero)
+                {
+                    NativeMethods.GetClientRect(child.Handle, out var childRect);
+                    var bg = child.GetInheritedBackground();
+                    var brush = NativeMethods.CreateSolidBrush((uint)bg.ToColorRef());
+                    NativeMethods.FillRect(hdc, in childRect, brush);
+                    NativeMethods.DeleteObject(brush);
+                    NativeMethods.ReleaseDC(child.Handle, hdc);
+                }
+            }
+        }
 
         PerformLayout();
     }
@@ -29,7 +47,7 @@ public class ContainerControl : Control
         PerformLayout();
     }
 
-    public void PerformLayout()
+    public virtual void PerformLayout()
     {
         if (Handle == IntPtr.Zero) return;
 

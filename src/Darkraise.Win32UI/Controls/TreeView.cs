@@ -103,7 +103,7 @@ public class TreeView : Control
 
         if (_flatNodes.Count == 0)
         {
-            GdiPlusRenderer.DrawRectangle(e.Graphics, 0, 0, w - 1, h - 1, Tokens.Border);
+            GdiPlusRenderer.DrawRectangle(e.Graphics, 0, 0, w, h, Tokens.Border);
             return;
         }
 
@@ -144,7 +144,7 @@ public class TreeView : Control
         GdiPlusRenderer.RestoreState(e.Graphics, state);
 
         // Outer border
-        GdiPlusRenderer.DrawRectangle(e.Graphics, 0, 0, w - 1, h - 1, Tokens.Border);
+        GdiPlusRenderer.DrawRectangle(e.Graphics, 0, 0, w, h, Tokens.Border);
     }
 
     private void DrawArrow(IntPtr graphics, int indent, int nodeY, int itemHeight, bool expanded)

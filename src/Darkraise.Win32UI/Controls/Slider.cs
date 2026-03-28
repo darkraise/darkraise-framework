@@ -6,6 +6,8 @@ using Darkraise.Win32UI.Layout;
 
 public class Slider : Control
 {
+    public Slider() { Cursor = CursorType.Hand; }
+
     private double _value;
     private const int TrackHeight = 4;
     private const int ThumbDiameter = 16;

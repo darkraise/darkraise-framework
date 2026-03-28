@@ -7,6 +7,8 @@ using Darkraise.Win32UI.Theming;
 
 public class TextBox : Control
 {
+    public TextBox() { Cursor = CursorType.IBeam; }
+
     private IntPtr _editHandle;
     private IntPtr _backgroundBrush;
     private IntPtr _editFont;

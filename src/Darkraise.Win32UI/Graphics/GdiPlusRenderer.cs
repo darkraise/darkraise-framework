@@ -30,7 +30,7 @@ internal static class GdiPlusRenderer
     public static IntPtr CreateGraphicsFromHdc(IntPtr hdc)
     {
         NativeMethods.GdipCreateFromHDC(hdc, out var graphics);
-        NativeMethods.GdipSetSmoothingMode(graphics, NativeConstants.SmoothingModeAntiAlias);
+        SetVectorGeometry(graphics);
         NativeMethods.GdipSetTextRenderingHint(graphics, NativeConstants.TextRenderingHintClearTypeGridFit);
         return graphics;
     }
@@ -45,40 +45,134 @@ internal static class GdiPlusRenderer
 
     public static void FillRectangle(IntPtr graphics, float x, float y, float w, float h, Color color)
     {
+        if (!TryGetFillBounds(x, y, w, h, out var rect))
+            return;
+
         // Disable anti-aliasing for rectangle fills to avoid semi-transparent edge pixels
         // that cause visible 1px borders between parent and child controls
-        NativeMethods.GdipSetSmoothingMode(graphics, NativeConstants.SmoothingModeNone);
+        SetPixelGeometry(graphics);
         NativeMethods.GdipCreateSolidFill(color.ToArgb(), out var brush);
-        NativeMethods.GdipFillRectangle(graphics, brush, x, y, w, h);
+        NativeMethods.GdipFillRectangle(graphics, brush, rect.X, rect.Y, rect.Width, rect.Height);
         NativeMethods.GdipDeleteBrush(brush);
-        NativeMethods.GdipSetSmoothingMode(graphics, NativeConstants.SmoothingModeAntiAlias);
+        SetVectorGeometry(graphics);
     }
 
     public static void DrawRectangle(IntPtr graphics, float x, float y, float w, float h, Color color, float thickness = 1f)
     {
-        NativeMethods.GdipCreatePen1(color.ToArgb(), thickness, NativeConstants.UnitPixel, out var pen);
-        NativeMethods.GdipDrawRectangle(graphics, pen, x, y, w, h);
-        NativeMethods.GdipDeletePen(pen);
+        if (!TryGetFillBounds(x, y, w, h, out var outerRect))
+            return;
+
+        thickness = Math.Max(thickness, 0);
+        if (thickness <= 0)
+            return;
+
+        SetPixelGeometry(graphics);
+        if (TryInsetFillBounds(outerRect, thickness, out var innerRect))
+        {
+            FillRectangleRing(graphics, outerRect, innerRect, color);
+        }
+        else
+        {
+            NativeMethods.GdipCreateSolidFill(color.ToArgb(), out var brush);
+            NativeMethods.GdipFillRectangle(graphics, brush, outerRect.X, outerRect.Y, outerRect.Width, outerRect.Height);
+            NativeMethods.GdipDeleteBrush(brush);
+        }
+
+        SetVectorGeometry(graphics);
     }
 
     public static void FillRoundedRect(IntPtr graphics, float x, float y, float w, float h, float radius, Color color)
     {
+        if (!TryGetFillBounds(x, y, w, h, out var rect))
+            return;
+
+        var clampedRadius = ClampCornerRadius(radius, rect.Width, rect.Height);
+        if (clampedRadius <= 0)
+        {
+            FillRectangle(graphics, rect.X, rect.Y, rect.Width, rect.Height, color);
+            return;
+        }
+
         NativeMethods.GdipCreateSolidFill(color.ToArgb(), out var brush);
         NativeMethods.GdipCreatePath(0, out var path);
-        AddRoundedRectToPath(path, x, y, w, h, radius);
+        AddRoundedRectToPath(path, rect.X, rect.Y, rect.Width, rect.Height, clampedRadius);
         NativeMethods.GdipFillPath(graphics, brush, path);
         NativeMethods.GdipDeletePath(path);
         NativeMethods.GdipDeleteBrush(brush);
     }
 
+    /// <summary>
+    /// Draw a rounded rect border by filling outer shape with border color,
+    /// then filling inner shape with background. No pen stroke — perfectly
+    /// uniform borders with smooth AA curves. CSS-style rendering.
+    /// </summary>
+    public static void FillRoundedRectWithBorder(IntPtr graphics, float x, float y, float w, float h,
+        float radius, Color background, Color border, float borderWidth = 1f)
+    {
+        if (!TryGetFillBounds(x, y, w, h, out var outerRect))
+            return;
+
+        borderWidth = Math.Max(borderWidth, 0);
+        var outerRadius = ClampCornerRadius(radius, outerRect.Width, outerRect.Height);
+        if (borderWidth <= 0)
+        {
+            FillRoundedRect(graphics, outerRect.X, outerRect.Y, outerRect.Width, outerRect.Height, outerRadius, background);
+            return;
+        }
+
+        SetVectorGeometry(graphics);
+
+        // Outer fill = border color
+        NativeMethods.GdipCreateSolidFill(border.ToArgb(), out var borderBrush);
+        NativeMethods.GdipCreatePath(0, out var outerPath);
+        AddRoundedRectToPath(outerPath, outerRect.X, outerRect.Y, outerRect.Width, outerRect.Height, outerRadius);
+        NativeMethods.GdipFillPath(graphics, borderBrush, outerPath);
+        NativeMethods.GdipDeletePath(outerPath);
+        NativeMethods.GdipDeleteBrush(borderBrush);
+
+        // Inner fill = background color (cuts out the interior, leaving the border ring)
+        if (!TryInsetFillBounds(outerRect, borderWidth, out var innerRect))
+            return;
+
+        float innerRadius = ClampCornerRadius(outerRadius - borderWidth, innerRect.Width, innerRect.Height);
+        NativeMethods.GdipCreateSolidFill(background.ToArgb(), out var bgBrush);
+        NativeMethods.GdipCreatePath(0, out var innerPath);
+        AddRoundedRectToPath(innerPath, innerRect.X, innerRect.Y, innerRect.Width, innerRect.Height, innerRadius);
+        NativeMethods.GdipFillPath(graphics, bgBrush, innerPath);
+        NativeMethods.GdipDeletePath(innerPath);
+        NativeMethods.GdipDeleteBrush(bgBrush);
+    }
+
+    /// <summary>
+    /// Stroke-based rounded rect border. Use FillRoundedRectWithBorder for CSS-quality
+    /// borders when background color is known.
+    /// </summary>
     public static void DrawRoundedRect(IntPtr graphics, float x, float y, float w, float h, float radius, Color color, float thickness = 1f)
     {
-        NativeMethods.GdipCreatePen1(color.ToArgb(), thickness, NativeConstants.UnitPixel, out var pen);
-        NativeMethods.GdipCreatePath(0, out var path);
-        AddRoundedRectToPath(path, x, y, w, h, radius);
-        NativeMethods.GdipDrawPath(graphics, pen, path);
-        NativeMethods.GdipDeletePath(path);
-        NativeMethods.GdipDeletePen(pen);
+        if (!TryGetFillBounds(x, y, w, h, out var outerRect))
+            return;
+
+        thickness = Math.Max(thickness, 0);
+        if (thickness <= 0)
+            return;
+
+        var outerRadius = ClampCornerRadius(radius, outerRect.Width, outerRect.Height);
+        SetVectorGeometry(graphics);
+
+        if (TryInsetFillBounds(outerRect, thickness, out var innerRect))
+        {
+            var innerRadius = ClampCornerRadius(outerRadius - thickness, innerRect.Width, innerRect.Height);
+            FillRoundedRectRing(graphics, outerRect, outerRadius, innerRect, innerRadius, color);
+        }
+        else
+        {
+            NativeMethods.GdipCreateSolidFill(color.ToArgb(), out var brush);
+            NativeMethods.GdipCreatePath(0, out var path);
+            AddRoundedRectToPath(path, outerRect.X, outerRect.Y, outerRect.Width, outerRect.Height, outerRadius);
+            NativeMethods.GdipFillPath(graphics, brush, path);
+            NativeMethods.GdipDeletePath(path);
+            NativeMethods.GdipDeleteBrush(brush);
+        }
     }
 
     public static void DrawText(
@@ -122,8 +216,12 @@ internal static class GdiPlusRenderer
 
     public static void FillEllipse(IntPtr graphics, float x, float y, float w, float h, Color color)
     {
+        if (!TryGetFillBounds(x, y, w, h, out var rect))
+            return;
+
+        SetVectorGeometry(graphics);
         NativeMethods.GdipCreateSolidFill(color.ToArgb(), out var brush);
-        NativeMethods.GdipFillEllipse(graphics, brush, x, y, w, h);
+        NativeMethods.GdipFillEllipse(graphics, brush, rect.X, rect.Y, rect.Width, rect.Height);
         NativeMethods.GdipDeleteBrush(brush);
     }
 
@@ -136,15 +234,101 @@ internal static class GdiPlusRenderer
 
     public static void DrawEllipse(IntPtr graphics, float x, float y, float w, float h, Color color, float thickness = 1f)
     {
-        NativeMethods.GdipCreatePen1(color.ToArgb(), thickness, NativeConstants.UnitPixel, out var pen);
-        NativeMethods.GdipDrawEllipse(graphics, pen, x, y, w, h);
-        NativeMethods.GdipDeletePen(pen);
+        if (!TryGetFillBounds(x, y, w, h, out var outerRect))
+            return;
+
+        thickness = Math.Max(thickness, 0);
+        if (thickness <= 0)
+            return;
+
+        SetVectorGeometry(graphics);
+        if (TryInsetFillBounds(outerRect, thickness, out var innerRect))
+        {
+            FillEllipseRing(graphics, outerRect, innerRect, color);
+        }
+        else
+        {
+            NativeMethods.GdipCreateSolidFill(color.ToArgb(), out var brush);
+            NativeMethods.GdipFillEllipse(graphics, brush, outerRect.X, outerRect.Y, outerRect.Width, outerRect.Height);
+            NativeMethods.GdipDeleteBrush(brush);
+        }
     }
 
     // ── Helper: Add rounded rect arcs to a path ──
 
-    private static void AddRoundedRectToPath(IntPtr path, float x, float y, float w, float h, float r)
+    internal static bool TryGetFillBounds(float x, float y, float w, float h, out GpRectF rect)
     {
+        rect = default;
+        if (w <= 0 || h <= 0)
+            return false;
+
+        rect = new GpRectF { X = x, Y = y, Width = w, Height = h };
+        return true;
+    }
+
+    internal static bool TryInsetFillBounds(GpRectF outerRect, float inset, out GpRectF innerRect)
+    {
+        innerRect = default;
+        if (inset < 0)
+            inset = 0;
+
+        float width = outerRect.Width - inset * 2;
+        float height = outerRect.Height - inset * 2;
+        if (width <= 0 || height <= 0)
+            return false;
+
+        innerRect = new GpRectF
+        {
+            X = outerRect.X + inset,
+            Y = outerRect.Y + inset,
+            Width = width,
+            Height = height
+        };
+        return true;
+    }
+
+    internal static float ClampCornerRadius(float radius, float width, float height)
+    {
+        if (radius <= 0 || width <= 0 || height <= 0)
+            return 0;
+
+        return Math.Min(radius, Math.Min(width, height) / 2f);
+    }
+
+    internal static void FillRoundedRectSides(IntPtr graphics, float x, float y, float w, float h, float radius, Color color, bool roundLeft, bool roundRight)
+    {
+        if (!TryGetFillBounds(x, y, w, h, out var rect))
+            return;
+
+        if (roundLeft && roundRight)
+        {
+            FillRoundedRect(graphics, rect.X, rect.Y, rect.Width, rect.Height, radius, color);
+            return;
+        }
+
+        if (!roundLeft && !roundRight)
+        {
+            FillRectangle(graphics, rect.X, rect.Y, rect.Width, rect.Height, color);
+            return;
+        }
+
+        SetVectorGeometry(graphics);
+        NativeMethods.GdipCreateSolidFill(color.ToArgb(), out var brush);
+        NativeMethods.GdipCreatePath(0, out var path);
+        AddRoundedRectToPath(path, rect.X, rect.Y, rect.Width, rect.Height, radius, roundLeft, roundRight);
+        NativeMethods.GdipFillPath(graphics, brush, path);
+        NativeMethods.GdipDeletePath(path);
+        NativeMethods.GdipDeleteBrush(brush);
+    }
+
+    internal static void AddRoundedRectToPath(IntPtr path, float x, float y, float w, float h, float r)
+    {
+        AddRoundedRectToPath(path, x, y, w, h, r, roundLeft: true, roundRight: true);
+    }
+
+    internal static void AddRoundedRectToPath(IntPtr path, float x, float y, float w, float h, float r, bool roundLeft, bool roundRight)
+    {
+        r = ClampCornerRadius(r, w, h);
         if (r <= 0)
         {
             NativeMethods.GdipAddPathLine(path, x, y, x + w, y);
@@ -155,11 +339,99 @@ internal static class GdiPlusRenderer
         }
 
         float d = r * 2;
-        NativeMethods.GdipAddPathArc(path, x, y, d, d, 180, 90);
-        NativeMethods.GdipAddPathArc(path, x + w - d, y, d, d, 270, 90);
-        NativeMethods.GdipAddPathArc(path, x + w - d, y + h - d, d, d, 0, 90);
-        NativeMethods.GdipAddPathArc(path, x, y + h - d, d, d, 90, 90);
+        if (roundLeft)
+            NativeMethods.GdipAddPathArc(path, x, y, d, d, 180, 90);
+        else
+            NativeMethods.GdipAddPathLine(path, x, y, x + r, y);
+
+        if (roundRight)
+            NativeMethods.GdipAddPathArc(path, x + w - d, y, d, d, 270, 90);
+        else
+            NativeMethods.GdipAddPathLine(path, x + w, y, x + w, y);
+
+        if (roundRight)
+            NativeMethods.GdipAddPathArc(path, x + w - d, y + h - d, d, d, 0, 90);
+        else
+            NativeMethods.GdipAddPathLine(path, x + w, y, x + w, y + h);
+
+        if (roundLeft)
+            NativeMethods.GdipAddPathArc(path, x, y + h - d, d, d, 90, 90);
+        else
+        {
+            NativeMethods.GdipAddPathLine(path, x + w, y + h, x, y + h);
+            NativeMethods.GdipAddPathLine(path, x, y + h, x, y);
+        }
+
         NativeMethods.GdipClosePathFigure(path);
+    }
+
+    private static void SetPixelGeometry(IntPtr graphics)
+    {
+        NativeMethods.GdipSetSmoothingMode(graphics, NativeConstants.SmoothingModeNone);
+        NativeMethods.GdipSetPixelOffsetMode(graphics, NativeConstants.PixelOffsetModeNone);
+    }
+
+    private static void SetVectorGeometry(IntPtr graphics)
+    {
+        NativeMethods.GdipSetSmoothingMode(graphics, NativeConstants.SmoothingModeAntiAlias);
+        NativeMethods.GdipSetPixelOffsetMode(graphics, NativeConstants.PixelOffsetModeHalf);
+    }
+
+    private static void FillRectangleRing(IntPtr graphics, GpRectF outerRect, GpRectF innerRect, Color color)
+    {
+        NativeMethods.GdipCreateSolidFill(color.ToArgb(), out var brush);
+        NativeMethods.GdipCreatePath(0, out var outerPath);
+        NativeMethods.GdipCreatePath(0, out var innerPath);
+        AddRoundedRectToPath(outerPath, outerRect.X, outerRect.Y, outerRect.Width, outerRect.Height, 0);
+        AddRoundedRectToPath(innerPath, innerRect.X, innerRect.Y, innerRect.Width, innerRect.Height, 0);
+
+        var state = SaveState(graphics);
+        NativeMethods.GdipSetClipPath(graphics, outerPath, NativeConstants.CombineModeReplace);
+        NativeMethods.GdipSetClipPath(graphics, innerPath, NativeConstants.CombineModeExclude);
+        NativeMethods.GdipFillRectangle(graphics, brush, outerRect.X, outerRect.Y, outerRect.Width, outerRect.Height);
+        RestoreState(graphics, state);
+
+        NativeMethods.GdipDeletePath(innerPath);
+        NativeMethods.GdipDeletePath(outerPath);
+        NativeMethods.GdipDeleteBrush(brush);
+    }
+
+    private static void FillRoundedRectRing(IntPtr graphics, GpRectF outerRect, float outerRadius, GpRectF innerRect, float innerRadius, Color color)
+    {
+        NativeMethods.GdipCreateSolidFill(color.ToArgb(), out var brush);
+        NativeMethods.GdipCreatePath(0, out var outerPath);
+        NativeMethods.GdipCreatePath(0, out var innerPath);
+        AddRoundedRectToPath(outerPath, outerRect.X, outerRect.Y, outerRect.Width, outerRect.Height, outerRadius);
+        AddRoundedRectToPath(innerPath, innerRect.X, innerRect.Y, innerRect.Width, innerRect.Height, innerRadius);
+
+        var state = SaveState(graphics);
+        NativeMethods.GdipSetClipPath(graphics, outerPath, NativeConstants.CombineModeReplace);
+        NativeMethods.GdipSetClipPath(graphics, innerPath, NativeConstants.CombineModeExclude);
+        NativeMethods.GdipFillPath(graphics, brush, outerPath);
+        RestoreState(graphics, state);
+
+        NativeMethods.GdipDeletePath(innerPath);
+        NativeMethods.GdipDeletePath(outerPath);
+        NativeMethods.GdipDeleteBrush(brush);
+    }
+
+    private static void FillEllipseRing(IntPtr graphics, GpRectF outerRect, GpRectF innerRect, Color color)
+    {
+        NativeMethods.GdipCreateSolidFill(color.ToArgb(), out var brush);
+        NativeMethods.GdipCreatePath(0, out var outerPath);
+        NativeMethods.GdipCreatePath(0, out var innerPath);
+        NativeMethods.GdipAddPathEllipse(outerPath, outerRect.X, outerRect.Y, outerRect.Width, outerRect.Height);
+        NativeMethods.GdipAddPathEllipse(innerPath, innerRect.X, innerRect.Y, innerRect.Width, innerRect.Height);
+
+        var state = SaveState(graphics);
+        NativeMethods.GdipSetClipPath(graphics, outerPath, NativeConstants.CombineModeReplace);
+        NativeMethods.GdipSetClipPath(graphics, innerPath, NativeConstants.CombineModeExclude);
+        NativeMethods.GdipFillPath(graphics, brush, outerPath);
+        RestoreState(graphics, state);
+
+        NativeMethods.GdipDeletePath(innerPath);
+        NativeMethods.GdipDeletePath(outerPath);
+        NativeMethods.GdipDeleteBrush(brush);
     }
 
     // ── Graphics state ──
@@ -175,6 +447,17 @@ internal static class GdiPlusRenderer
 
     public static void SetClip(IntPtr graphics, int x, int y, int w, int h) =>
         NativeMethods.GdipSetClipRectI(graphics, x, y, w, h, 0);
+
+    public static void SetRoundedClip(IntPtr graphics, float x, float y, float w, float h, float radius)
+    {
+        if (!TryGetFillBounds(x, y, w, h, out var rect))
+            return;
+
+        NativeMethods.GdipCreatePath(0, out var path);
+        AddRoundedRectToPath(path, rect.X, rect.Y, rect.Width, rect.Height, radius);
+        NativeMethods.GdipSetClipPath(graphics, path, NativeConstants.CombineModeReplace);
+        NativeMethods.GdipDeletePath(path);
+    }
 
     public static void ResetClip(IntPtr graphics) =>
         NativeMethods.GdipResetClip(graphics);

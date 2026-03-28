@@ -7,6 +7,8 @@ using Darkraise.Win32UI.Theming;
 
 public class TabControl : ContainerControl
 {
+    public TabControl() { Cursor = CursorType.Hand; }
+
     private readonly List<TabItem> _tabs = [];
     private int _activeTabIndex;
     private int _hoveredTabIndex = -1;

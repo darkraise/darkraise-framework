@@ -64,6 +64,17 @@ public class InputsView : ViewBase<InputsViewModel>
                     View.Slider().Range(0, 1).Step(0.01).Value(0.5).Width(300)
                 ),
 
+                View.Divider(),
+
+                // Toggle Switch
+                View.Label("Toggle Switch").FontSize(FontSize.Lg).Bold(),
+                View.Stack(Orientation.Vertical, 12,
+                    View.ToggleSwitch().Label("Enable notifications").IsOn(true),
+                    View.ToggleSwitch().Label("Dark mode"),
+                    View.ToggleSwitch().Label("Auto-save").IsOn(true),
+                    View.ToggleSwitch().Label("Disabled toggle").Enabled(false)
+                ),
+
                 View.Spacer(16)
             ).Padding(24)
         );

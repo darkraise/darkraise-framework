@@ -21,6 +21,10 @@ public abstract class DarkraiseApplication
         // Initialize GDI+
         GdiPlusRenderer.Initialize();
 
+        // Enable dark mode for common controls (scrollbars, menus, etc.)
+        // Must be called before any window creation
+        Core.NativeMethods.SetPreferredAppMode(1); // 1 = AllowDark
+
         // Initialize message loop (includes DPI awareness)
         MessageLoop.Initialize();
 
@@ -37,6 +41,10 @@ public abstract class DarkraiseApplication
 
         // Initialize theming
         ThemeManager.Initialize(config.Theme, config.Accent, config.Surface);
+
+        // Set dark/light mode for common controls based on initial theme
+        Core.NativeMethods.SetPreferredAppMode(config.Theme == AppTheme.Dark ? 2 : 3); // 2=ForceDark, 3=ForceLight
+        Core.NativeMethods.FlushMenuThemes();
 
         // Set up application context for DarkraiseScreen.Resolve<T>()
         var appContext = new Win32UIApplicationContext(Container);
