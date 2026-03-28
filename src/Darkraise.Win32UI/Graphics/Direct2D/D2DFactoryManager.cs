@@ -1,0 +1,84 @@
+namespace Darkraise.Win32UI.Graphics.Direct2D;
+
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
+
+/// <summary>
+/// Manages Direct2D and DirectWrite factory lifecycle.
+/// Call Initialize() during app startup, Shutdown() on exit.
+/// </summary>
+internal static partial class D2DFactoryManager
+{
+    private static readonly StrategyBasedComWrappers s_comWrappers = new();
+
+    private static ID2D1Factory? _d2dFactory;
+    private static IDWriteFactory? _dwriteFactory;
+    private static IntPtr _d2dFactoryPtr;
+    private static IntPtr _dwriteFactoryPtr;
+
+    public static ID2D1Factory D2DFactory => _d2dFactory
+        ?? throw new InvalidOperationException("Direct2D not initialized. Call D2DFactoryManager.Initialize().");
+
+    public static IDWriteFactory DWriteFactory => _dwriteFactory
+        ?? throw new InvalidOperationException("DirectWrite not initialized. Call D2DFactoryManager.Initialize().");
+
+    public static bool IsInitialized => _d2dFactory is not null;
+
+    public static void Initialize()
+    {
+        if (_d2dFactory is not null) return;
+
+        // Create D2D1 factory
+        var d2dIid = typeof(ID2D1Factory).GUID;
+        int hr = D2D1CreateFactory(
+            D2D1_FACTORY_TYPE.SingleThreaded,
+            in d2dIid,
+            IntPtr.Zero,
+            out _d2dFactoryPtr);
+        Marshal.ThrowExceptionForHR(hr);
+        _d2dFactory = (ID2D1Factory)s_comWrappers.GetOrCreateObjectForComInstance(
+            _d2dFactoryPtr, CreateObjectFlags.UniqueInstance);
+
+        // Create DirectWrite factory
+        var dwriteIid = typeof(IDWriteFactory).GUID;
+        hr = DWriteCreateFactory(
+            DWRITE_FACTORY_TYPE.Shared,
+            in dwriteIid,
+            out _dwriteFactoryPtr);
+        Marshal.ThrowExceptionForHR(hr);
+        _dwriteFactory = (IDWriteFactory)s_comWrappers.GetOrCreateObjectForComInstance(
+            _dwriteFactoryPtr, CreateObjectFlags.UniqueInstance);
+    }
+
+    public static void Shutdown()
+    {
+        if (_dwriteFactoryPtr != IntPtr.Zero)
+        {
+            Marshal.Release(_dwriteFactoryPtr);
+            _dwriteFactoryPtr = IntPtr.Zero;
+        }
+        _dwriteFactory = null;
+
+        if (_d2dFactoryPtr != IntPtr.Zero)
+        {
+            Marshal.Release(_d2dFactoryPtr);
+            _d2dFactoryPtr = IntPtr.Zero;
+        }
+        _d2dFactory = null;
+    }
+
+    // ── P/Invoke declarations ──
+
+    [LibraryImport("d2d1.dll")]
+    private static partial int D2D1CreateFactory(
+        D2D1_FACTORY_TYPE factoryType,
+        in Guid riid,
+        IntPtr pFactoryOptions,
+        out IntPtr ppFactory);
+
+    [LibraryImport("dwrite.dll")]
+    private static partial int DWriteCreateFactory(
+        DWRITE_FACTORY_TYPE factoryType,
+        in Guid iid,
+        out IntPtr factory);
+}
