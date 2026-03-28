@@ -11,7 +11,7 @@ public class ToolBar : ContainerControl
         Layout = new StackLayout(Orientation.Horizontal, spacing: 2);
     }
 
-    protected override void OnPaint(PaintEventArgs e)
+    protected internal override void OnPaint(PaintEventArgs e)
     {
         var w = e.ClipBounds.Width;
         var h = e.ClipBounds.Height;

@@ -106,7 +106,7 @@ public class TabControl : ContainerControl
 
     // ── Painting ──
 
-    protected override void OnPaint(PaintEventArgs e)
+    protected internal override void OnPaint(PaintEventArgs e)
     {
         var w = e.ClipBounds.Width;
         var h = e.ClipBounds.Height;
@@ -250,7 +250,7 @@ public class TabControl : ContainerControl
 
     // ── Mouse interaction ──
 
-    protected override void OnMouseMove(int x, int y)
+    protected internal override void OnMouseMove(int x, int y)
     {
         base.OnMouseMove(x, y);
 
@@ -262,7 +262,7 @@ public class TabControl : ContainerControl
         }
     }
 
-    protected override void OnMouseLeave()
+    protected internal override void OnMouseLeave()
     {
         base.OnMouseLeave();
 
@@ -273,7 +273,7 @@ public class TabControl : ContainerControl
         }
     }
 
-    protected override void OnClick()
+    protected internal override void OnClick()
     {
         base.OnClick();
 
@@ -342,7 +342,7 @@ public class TabControl : ContainerControl
 
     // ── Keyboard ──
 
-    protected override void OnKeyDown(int keyCode)
+    protected internal override void OnKeyDown(int keyCode)
     {
         base.OnKeyDown(keyCode);
 
@@ -364,7 +364,7 @@ public class TabControl : ContainerControl
 
     // ── Layout ──
 
-    protected override void OnResize()
+    protected internal override void OnResize()
     {
         base.OnResize();
         LayoutContent();
@@ -377,7 +377,7 @@ public class TabControl : ContainerControl
         return new Size(w, h);
     }
 
-    protected override void OnThemeChanged()
+    protected internal override void OnThemeChanged()
     {
         base.OnThemeChanged();
     }

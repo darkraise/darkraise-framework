@@ -32,7 +32,7 @@ public class Slider : Control
 
     public event Action<double>? ValueChanged;
 
-    protected override void OnPaint(PaintEventArgs e)
+    protected internal override void OnPaint(PaintEventArgs e)
     {
         var w = (float)e.ClipBounds.Width;
         var h = (float)e.ClipBounds.Height;
@@ -78,7 +78,7 @@ public class Slider : Control
         e.Context.DrawEllipse(thumbX, thumbY, ThumbDiameter, ThumbDiameter, Tokens.Border);
     }
 
-    protected override void OnMouseDown(MouseButton button, int x, int y)
+    protected internal override void OnMouseDown(MouseButton button, int x, int y)
     {
         base.OnMouseDown(button, x, y);
         if (button == MouseButton.Left && Enabled)
@@ -88,22 +88,22 @@ public class Slider : Control
         }
     }
 
-    protected override void OnMouseMove(int x, int y)
+    protected internal override void OnMouseMove(int x, int y)
     {
         base.OnMouseMove(x, y);
         if (IsPressed && Enabled)
             UpdateValueFromX(x);
     }
 
-    protected override void OnMouseUp(MouseButton button, int x, int y)
+    protected internal override void OnMouseUp(MouseButton button, int x, int y)
     {
         base.OnMouseUp(button, x, y);
         if (button == MouseButton.Left)
             NativeMethods.ReleaseCapture();
     }
 
-    protected override void OnMouseEnter() { base.OnMouseEnter(); Invalidate(); }
-    protected override void OnMouseLeave() { base.OnMouseLeave(); Invalidate(); }
+    protected internal override void OnMouseEnter() { base.OnMouseEnter(); Invalidate(); }
+    protected internal override void OnMouseLeave() { base.OnMouseLeave(); Invalidate(); }
 
     private void UpdateValueFromX(int x)
     {

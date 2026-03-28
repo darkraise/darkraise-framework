@@ -20,7 +20,7 @@ public class Label : Control
     public int FontWeight { get; set; } = 400;
     public bool Wrap { get; set; }
 
-    protected override void OnPaint(PaintEventArgs e)
+    protected internal override void OnPaint(PaintEventArgs e)
     {
         if (string.IsNullOrEmpty(Text)) return;
 

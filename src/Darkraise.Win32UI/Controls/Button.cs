@@ -26,7 +26,7 @@ public class Button : Control
     /// </summary>
     public Theming.ColorSet? CustomColors { get; set; }
 
-    protected override void OnPaint(PaintEventArgs e)
+    protected internal override void OnPaint(PaintEventArgs e)
     {
         var (bg, fg, borderColor) = GetColors();
         var radius = Tokens.RadiusMd;
@@ -100,18 +100,18 @@ public class Button : Control
         };
     }
 
-    protected override void OnClick()
+    protected internal override void OnClick()
     {
         if (Command?.CanExecute(CommandParameter) == true)
             Command.Execute(CommandParameter);
     }
 
-    protected override void OnMouseEnter() { base.OnMouseEnter(); Invalidate(); }
-    protected override void OnMouseLeave() { base.OnMouseLeave(); Invalidate(); }
-    protected override void OnMouseDown(MouseButton button, int x, int y) { base.OnMouseDown(button, x, y); Invalidate(); }
-    protected override void OnMouseUp(MouseButton button, int x, int y) { base.OnMouseUp(button, x, y); Invalidate(); }
-    protected override void OnGotFocus() { base.OnGotFocus(); Invalidate(); }
-    protected override void OnLostFocus() { base.OnLostFocus(); Invalidate(); }
+    protected internal override void OnMouseEnter() { base.OnMouseEnter(); Invalidate(); }
+    protected internal override void OnMouseLeave() { base.OnMouseLeave(); Invalidate(); }
+    protected internal override void OnMouseDown(MouseButton button, int x, int y) { base.OnMouseDown(button, x, y); Invalidate(); }
+    protected internal override void OnMouseUp(MouseButton button, int x, int y) { base.OnMouseUp(button, x, y); Invalidate(); }
+    protected internal override void OnGotFocus() { base.OnGotFocus(); Invalidate(); }
+    protected internal override void OnLostFocus() { base.OnLostFocus(); Invalidate(); }
 
     public override Size MeasureOverride(Size available)
     {

@@ -51,7 +51,7 @@ public class DatePicker : Control
 
     protected override string GetWindowClassName() => "DarkraiseDatePicker";
 
-    protected override void OnClick()
+    protected internal override void OnClick()
     {
         base.OnClick();
         if (IsOpen)
@@ -60,7 +60,7 @@ public class DatePicker : Control
             OpenPopup();
     }
 
-    protected override void OnPaint(PaintEventArgs e)
+    protected internal override void OnPaint(PaintEventArgs e)
     {
         var w = e.ClipBounds.Width;
         var h = e.ClipBounds.Height;
@@ -125,22 +125,22 @@ public class DatePicker : Control
         ctx.RestoreState(state);
     }
 
-    protected override void OnMouseEnter() { base.OnMouseEnter(); Invalidate(); }
-    protected override void OnMouseLeave() { base.OnMouseLeave(); Invalidate(); }
+    protected internal override void OnMouseEnter() { base.OnMouseEnter(); Invalidate(); }
+    protected internal override void OnMouseLeave() { base.OnMouseLeave(); Invalidate(); }
 
-    protected override void OnGotFocus()
+    protected internal override void OnGotFocus()
     {
         base.OnGotFocus();
         Invalidate();
     }
 
-    protected override void OnLostFocus()
+    protected internal override void OnLostFocus()
     {
         base.OnLostFocus();
         Invalidate();
     }
 
-    protected override void OnKeyDown(int keyCode)
+    protected internal override void OnKeyDown(int keyCode)
     {
         base.OnKeyDown(keyCode);
 
@@ -165,7 +165,7 @@ public class DatePicker : Control
         return new Size(w, h);
     }
 
-    protected override void OnThemeChanged()
+    protected internal override void OnThemeChanged()
     {
         base.OnThemeChanged();
         _popup?.Invalidate();
@@ -267,7 +267,7 @@ internal class CalendarPopup : Control
         return base.HandleMessage(msg, wParam, lParam);
     }
 
-    protected override void OnPaint(PaintEventArgs e)
+    protected internal override void OnPaint(PaintEventArgs e)
     {
         var ctx = e.Context;
         var w = e.ClipBounds.Width;
@@ -406,7 +406,7 @@ internal class CalendarPopup : Control
         }
     }
 
-    protected override void OnMouseMove(int x, int y)
+    protected internal override void OnMouseMove(int x, int y)
     {
         base.OnMouseMove(x, y);
 
@@ -440,7 +440,7 @@ internal class CalendarPopup : Control
         }
     }
 
-    protected override void OnMouseLeave()
+    protected internal override void OnMouseLeave()
     {
         base.OnMouseLeave();
         if (_hoveredDay != -1)
@@ -450,7 +450,7 @@ internal class CalendarPopup : Control
         }
     }
 
-    protected override void OnMouseUp(MouseButton button, int x, int y)
+    protected internal override void OnMouseUp(MouseButton button, int x, int y)
     {
         base.OnMouseUp(button, x, y);
         if (button != MouseButton.Left) return;

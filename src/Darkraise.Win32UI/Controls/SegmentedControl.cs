@@ -63,7 +63,7 @@ public class SegmentedControl : Control
         _ => Tokens.FontSizeMd,
     };
 
-    protected override void OnPaint(PaintEventArgs e)
+    protected internal override void OnPaint(PaintEventArgs e)
     {
         if (_items.Count == 0) return;
 
@@ -233,13 +233,13 @@ public class SegmentedControl : Control
         }
     }
 
-    protected override void OnClick()
+    protected internal override void OnClick()
     {
         if (_hoveredIndex >= 0 && _hoveredIndex < _items.Count)
             SelectedIndex = _hoveredIndex;
     }
 
-    protected override void OnMouseMove(int x, int y)
+    protected internal override void OnMouseMove(int x, int y)
     {
         base.OnMouseMove(x, y);
         if (_items.Count == 0) return;
@@ -253,7 +253,7 @@ public class SegmentedControl : Control
         }
     }
 
-    protected override void OnMouseLeave()
+    protected internal override void OnMouseLeave()
     {
         base.OnMouseLeave();
         _hoveredIndex = -1;

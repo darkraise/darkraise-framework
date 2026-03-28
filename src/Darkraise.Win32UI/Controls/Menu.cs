@@ -21,7 +21,7 @@ public class Menu : Control
 
     // ── Painting ──
 
-    protected override void OnPaint(PaintEventArgs e)
+    protected internal override void OnPaint(PaintEventArgs e)
     {
         var w = e.ClipBounds.Width;
         var h = e.ClipBounds.Height;
@@ -57,7 +57,7 @@ public class Menu : Control
 
     // ── Mouse interaction ──
 
-    protected override void OnMouseMove(int x, int y)
+    protected internal override void OnMouseMove(int x, int y)
     {
         base.OnMouseMove(x, y);
 
@@ -72,7 +72,7 @@ public class Menu : Control
             OpenDropdown(newHighlight);
     }
 
-    protected override void OnMouseLeave()
+    protected internal override void OnMouseLeave()
     {
         base.OnMouseLeave();
 
@@ -83,7 +83,7 @@ public class Menu : Control
         }
     }
 
-    protected override void OnMouseDown(MouseButton button, int x, int y)
+    protected internal override void OnMouseDown(MouseButton button, int x, int y)
     {
         base.OnMouseDown(button, x, y);
         if (button != MouseButton.Left) return;
@@ -193,7 +193,7 @@ public class Menu : Control
         return new Size(w, h);
     }
 
-    protected override void OnThemeChanged()
+    protected internal override void OnThemeChanged()
     {
         base.OnThemeChanged();
         _openPopup?.Invalidate();

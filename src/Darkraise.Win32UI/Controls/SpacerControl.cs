@@ -8,7 +8,7 @@ public class SpacerControl : Control
 
     public SpacerControl(int size = 0) => _size = size;
 
-    protected override void OnPaint(PaintEventArgs e) { }
+    protected internal override void OnPaint(PaintEventArgs e) { }
 
     public override Size MeasureOverride(Size available) =>
         _size > 0 ? new Size(_size, _size) : Size.Empty;

@@ -82,7 +82,7 @@ public class DataGrid : Control
 
     // ── Painting ──
 
-    protected override void OnPaint(PaintEventArgs e)
+    protected internal override void OnPaint(PaintEventArgs e)
     {
         var w = e.ClipBounds.Width;
         var h = e.ClipBounds.Height;
@@ -254,7 +254,7 @@ public class DataGrid : Control
 
     // ── Mouse interaction ──
 
-    protected override void OnMouseMove(int x, int y)
+    protected internal override void OnMouseMove(int x, int y)
     {
         base.OnMouseMove(x, y);
 
@@ -279,7 +279,7 @@ public class DataGrid : Control
         }
     }
 
-    protected override void OnMouseLeave()
+    protected internal override void OnMouseLeave()
     {
         base.OnMouseLeave();
 
@@ -290,7 +290,7 @@ public class DataGrid : Control
         }
     }
 
-    protected override void OnMouseDown(MouseButton button, int x, int y)
+    protected internal override void OnMouseDown(MouseButton button, int x, int y)
     {
         base.OnMouseDown(button, x, y);
         NativeMethods.SetFocus(Handle);
@@ -343,7 +343,7 @@ public class DataGrid : Control
 
     // ── Keyboard interaction ──
 
-    protected override void OnKeyDown(int keyCode)
+    protected internal override void OnKeyDown(int keyCode)
     {
         base.OnKeyDown(keyCode);
         int count = _itemsSource?.Count ?? 0;
@@ -502,8 +502,8 @@ public class DataGrid : Control
 
     // ── Focus ──
 
-    protected override void OnGotFocus() { base.OnGotFocus(); Invalidate(); }
-    protected override void OnLostFocus() { base.OnLostFocus(); Invalidate(); }
+    protected internal override void OnGotFocus() { base.OnGotFocus(); Invalidate(); }
+    protected internal override void OnLostFocus() { base.OnLostFocus(); Invalidate(); }
 
     // ── Layout ──
 
@@ -513,7 +513,7 @@ public class DataGrid : Control
         UpdateScrollInfo();
     }
 
-    protected override void OnResize()
+    protected internal override void OnResize()
     {
         base.OnResize();
         UpdateScrollInfo();
@@ -528,7 +528,7 @@ public class DataGrid : Control
         return new Size(w, h);
     }
 
-    protected override void OnThemeChanged()
+    protected internal override void OnThemeChanged()
     {
         base.OnThemeChanged();
         UpdateScrollInfo();

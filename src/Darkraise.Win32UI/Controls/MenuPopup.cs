@@ -104,7 +104,7 @@ internal class MenuPopup : Control
 
     // ── Painting ──
 
-    protected override void OnPaint(PaintEventArgs e)
+    protected internal override void OnPaint(PaintEventArgs e)
     {
         var w = e.ClipBounds.Width;
         var h = e.ClipBounds.Height;
@@ -202,7 +202,7 @@ internal class MenuPopup : Control
 
     // ── Mouse interaction ──
 
-    protected override void OnMouseMove(int x, int y)
+    protected internal override void OnMouseMove(int x, int y)
     {
         base.OnMouseMove(x, y);
 
@@ -228,7 +228,7 @@ internal class MenuPopup : Control
         }
     }
 
-    protected override void OnMouseLeave()
+    protected internal override void OnMouseLeave()
     {
         base.OnMouseLeave();
 
@@ -240,7 +240,7 @@ internal class MenuPopup : Control
         }
     }
 
-    protected override void OnMouseUp(MouseButton button, int x, int y)
+    protected internal override void OnMouseUp(MouseButton button, int x, int y)
     {
         base.OnMouseUp(button, x, y);
         if (button != MouseButton.Left) return;
