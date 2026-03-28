@@ -63,19 +63,19 @@ public class Toast : Control
         float radius = tokens.RadiusMd;
 
         // Surface background
-        GdiPlusRenderer.FillRoundedRect(e.Graphics, 0, 0, w, h, radius, tokens.Surface1);
+        e.Context.FillRoundedRect(0, 0, w, h, radius, tokens.Surface1);
 
         // Left accent stripe
-        GdiPlusRenderer.FillRoundedRectSides(e.Graphics, 0, 0, 4, h, 2, accentColor, roundLeft: true, roundRight: false);
+        e.Context.FillRoundedRectSides(0, 0, 4, h, 2, accentColor, roundLeft: true, roundRight: false);
 
         // Border
-        GdiPlusRenderer.DrawRoundedRect(e.Graphics, 0, 0, w, h, radius, tokens.Border);
+        e.Context.DrawRoundedRect(0, 0, w, h, radius, tokens.Border);
 
         // Icon
-        DrawIcon(e.Graphics, iconKind, accentColor, 16, h);
+        DrawIcon(e.Context, iconKind, accentColor, 16, h);
 
         // Message text
-        Renderer.DrawText(e.Graphics, Message, tokens.Foreground,
+        Renderer.DrawText(e.Context, Message, tokens.Foreground,
             44, 0, w - 52, h,
             tokens.FontSizeMd, tokens.FontWeightNormal,
             hAlign: 0, vAlign: 1);
@@ -110,7 +110,7 @@ public class Toast : Control
         PositionToasts();
     }
 
-    private void DrawIcon(IntPtr graphics, IconKind kind, Color color, float iconPx, float containerH)
+    private void DrawIcon(IDrawingContext ctx, IconKind kind, Color color, float iconPx, float containerH)
     {
         var pathData = IconData.GetPathData(kind);
         if (pathData is null) return;
@@ -119,21 +119,17 @@ public class Toast : Control
         float y = (containerH - iconPx) / 2f;
         float scale = iconPx / 24f;
 
-        var state = GdiPlusRenderer.SaveState(graphics);
-        NativeMethods.GdipTranslateWorldTransform(graphics, x, y, 0);
-        NativeMethods.GdipScaleWorldTransform(graphics, scale, scale, 0);
+        var state = ctx.SaveState();
+        ctx.Translate(x, y);
+        ctx.Scale(scale, scale);
 
-        NativeMethods.GdipCreatePath(0, out var path);
-        SvgPathParser.ParseToGdiPath(path, pathData);
+        using var path = ctx.CreatePath();
+        SvgPathParser.ParseToPath(path, pathData);
+        ctx.StrokePath(path, color, 2f / scale,
+            lineCap: NativeConstants.LineCapRound,
+            lineJoin: NativeConstants.LineJoinRound);
 
-        NativeMethods.GdipCreatePen1(color.ToArgb(), 2f / scale, NativeConstants.UnitPixel, out var pen);
-        NativeMethods.GdipSetPenLineCap197819(pen, NativeConstants.LineCapRound, NativeConstants.LineCapRound, NativeConstants.DashCapRound);
-        NativeMethods.GdipSetPenLineJoin(pen, NativeConstants.LineJoinRound);
-        NativeMethods.GdipDrawPath(graphics, pen, path);
-        NativeMethods.GdipDeletePen(pen);
-        NativeMethods.GdipDeletePath(path);
-
-        GdiPlusRenderer.RestoreState(graphics, state);
+        ctx.RestoreState(state);
     }
 
     private static void PositionToasts()

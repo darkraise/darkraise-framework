@@ -99,17 +99,17 @@ public class TreeView : Control
         var itemHeight = NodeHeight > 0 ? NodeHeight : Tokens.ControlHeight;
 
         // Background
-        GdiPlusRenderer.FillRectangle(e.Graphics, 0, 0, w, h, Tokens.Background);
+        e.Context.FillRectangle(0, 0, w, h, Tokens.Background);
 
         if (_flatNodes.Count == 0)
         {
-            GdiPlusRenderer.DrawRectangle(e.Graphics, 0, 0, w, h, Tokens.Border);
+            e.Context.DrawRectangle(0, 0, w, h, Tokens.Border);
             return;
         }
 
         // Clip to interior
-        var state = GdiPlusRenderer.SaveState(e.Graphics);
-        GdiPlusRenderer.SetClip(e.Graphics, 0, 0, w, h);
+        var state = e.Context.SaveState();
+        e.Context.SetClip(0, 0, w, h);
 
         int firstVisible = _scrollY / itemHeight;
         int lastVisible = (_scrollY + h) / itemHeight;
@@ -124,30 +124,30 @@ public class TreeView : Control
 
             // Row background
             if (isSelected)
-                GdiPlusRenderer.FillRectangle(e.Graphics, 0, nodeY, w, itemHeight, Tokens.Primary.Hover);
+                e.Context.FillRectangle(0, nodeY, w, itemHeight, Tokens.Primary.Hover);
             else if (isHovered)
-                GdiPlusRenderer.FillRectangle(e.Graphics, 0, nodeY, w, itemHeight, Tokens.Surface2);
+                e.Context.FillRectangle(0, nodeY, w, itemHeight, Tokens.Surface2);
 
             // Expand/collapse arrow
             if (node.HasChildren)
-                DrawArrow(e.Graphics, indent, nodeY, itemHeight, node.IsExpanded);
+                DrawArrow(e.Context, indent, nodeY, itemHeight, node.IsExpanded);
 
             // Node text
             int textX = indent + ArrowAreaSize + 4;
             var textColor = isSelected ? Tokens.Primary.Foreground : Tokens.Foreground;
-            Renderer.DrawText(e.Graphics, node.Text, textColor,
+            Renderer.DrawText(e.Context, node.Text, textColor,
                 textX, nodeY, w - textX - 4, itemHeight,
                 Tokens.FontSizeMd, Tokens.FontWeightNormal,
                 hAlign: 0, vAlign: 1);
         }
 
-        GdiPlusRenderer.RestoreState(e.Graphics, state);
+        e.Context.RestoreState(state);
 
         // Outer border
-        GdiPlusRenderer.DrawRectangle(e.Graphics, 0, 0, w, h, Tokens.Border);
+        e.Context.DrawRectangle(0, 0, w, h, Tokens.Border);
     }
 
-    private void DrawArrow(IntPtr graphics, int indent, int nodeY, int itemHeight, bool expanded)
+    private void DrawArrow(IDrawingContext ctx, int indent, int nodeY, int itemHeight, bool expanded)
     {
         float cx = indent + ArrowAreaSize / 2f;
         float cy = nodeY + itemHeight / 2f;
@@ -157,14 +157,14 @@ public class TreeView : Control
         if (expanded)
         {
             // Down chevron
-            GdiPlusRenderer.DrawLine(graphics, cx - size, cy - size / 2, cx, cy + size / 2, color, 1.5f);
-            GdiPlusRenderer.DrawLine(graphics, cx, cy + size / 2, cx + size, cy - size / 2, color, 1.5f);
+            ctx.DrawLine(cx - size, cy - size / 2, cx, cy + size / 2, color, 1.5f);
+            ctx.DrawLine(cx, cy + size / 2, cx + size, cy - size / 2, color, 1.5f);
         }
         else
         {
             // Right chevron
-            GdiPlusRenderer.DrawLine(graphics, cx - size / 2, cy - size, cx + size / 2, cy, color, 1.5f);
-            GdiPlusRenderer.DrawLine(graphics, cx + size / 2, cy, cx - size / 2, cy + size, color, 1.5f);
+            ctx.DrawLine(cx - size / 2, cy - size, cx + size / 2, cy, color, 1.5f);
+            ctx.DrawLine(cx + size / 2, cy, cx - size / 2, cy + size, color, 1.5f);
         }
     }
 

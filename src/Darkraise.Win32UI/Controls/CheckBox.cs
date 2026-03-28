@@ -55,46 +55,46 @@ public class CheckBox : Control
         var h = e.ClipBounds.Height;
 
         // Background
-        GdiPlusRenderer.FillRectangle(e.Graphics, 0, 0, w, h, Tokens.Background);
+        e.Context.FillRectangle(0, 0, w, h, Tokens.Background);
 
         // Indicator box — vertically centered
         float indicatorY = (h - IndicatorSize) / 2f;
-        DrawIndicator(e.Graphics, 0, indicatorY);
+        DrawIndicator(e.Context, 0, indicatorY);
 
         // Label text — vertically centered, left-aligned, to the right of the indicator
         if (!string.IsNullOrEmpty(_text))
         {
             var fg = Enabled ? Tokens.Foreground : Tokens.ForegroundSubtle;
             float textX = IndicatorSize + IndicatorGap;
-            Renderer.DrawText(e.Graphics, _text, fg,
+            Renderer.DrawText(e.Context, _text, fg,
                 textX, 0, w - textX, h,
                 Tokens.FontSizeMd, Tokens.FontWeightNormal,
                 hAlign: 0, vAlign: 1);
         }
     }
 
-    private void DrawIndicator(IntPtr graphics, float x, float y)
+    private void DrawIndicator(IDrawingContext ctx, float x, float y)
     {
         float s = IndicatorSize;
         float radius = Tokens.RadiusSm;
 
         if (!Enabled)
         {
-            GdiPlusRenderer.FillRoundedRect(graphics, x, y, s, s, radius, Tokens.Surface2);
-            GdiPlusRenderer.DrawRoundedRect(graphics, x, y, s, s, radius, Tokens.Border);
+            ctx.FillRoundedRect(x, y, s, s, radius, Tokens.Surface2);
+            ctx.DrawRoundedRect(x, y, s, s, radius, Tokens.Border);
             return;
         }
 
         if (_isChecked || _isIndeterminate)
         {
             var fill = IsHovered ? Tokens.Primary.Hover : Tokens.Primary.Base;
-            GdiPlusRenderer.FillRoundedRect(graphics, x, y, s, s, radius, fill);
+            ctx.FillRoundedRect(x, y, s, s, radius, fill);
         }
         else
         {
             var fill = IsHovered ? Tokens.Surface2 : Tokens.Surface1;
-            GdiPlusRenderer.FillRoundedRect(graphics, x, y, s, s, radius, fill);
-            GdiPlusRenderer.DrawRoundedRect(graphics, x, y, s, s, radius, Tokens.Border);
+            ctx.FillRoundedRect(x, y, s, s, radius, fill);
+            ctx.DrawRoundedRect(x, y, s, s, radius, Tokens.Border);
         }
 
         var white = Color.FromArgb(255, 255, 255, 255);
@@ -103,13 +103,13 @@ public class CheckBox : Control
         {
             // Checkmark: V-shape scaled to indicator box
             // Base coords (18x18): Line1 (4,9)→(7,12), Line2 (7,12)→(13,6)
-            GdiPlusRenderer.DrawLine(graphics, x + 4, y + 9, x + 7, y + 12, white, 2f);
-            GdiPlusRenderer.DrawLine(graphics, x + 7, y + 12, x + 13, y + 6, white, 2f);
+            ctx.DrawLine(x + 4, y + 9, x + 7, y + 12, white, 2f);
+            ctx.DrawLine(x + 7, y + 12, x + 13, y + 6, white, 2f);
         }
         else if (_isIndeterminate)
         {
             // Horizontal dash: (5,9)→(13,9)
-            GdiPlusRenderer.DrawLine(graphics, x + 5, y + 9, x + 13, y + 9, white, 2f);
+            ctx.DrawLine(x + 5, y + 9, x + 13, y + 9, white, 2f);
         }
     }
 

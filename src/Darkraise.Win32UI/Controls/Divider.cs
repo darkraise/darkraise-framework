@@ -9,11 +9,11 @@ public class Divider : Control
     protected override void OnPaint(PaintEventArgs e)
     {
         if (Orientation == Orientation.Horizontal)
-            Renderer.DrawDivider(e.Graphics,
+            Renderer.DrawDivider(e.Context,
                 0, e.ClipBounds.Height / 2f,
                 e.ClipBounds.Width, e.ClipBounds.Height / 2f);
         else
-            Renderer.DrawDivider(e.Graphics,
+            Renderer.DrawDivider(e.Context,
                 e.ClipBounds.Width / 2f, 0,
                 e.ClipBounds.Width / 2f, e.ClipBounds.Height);
     }

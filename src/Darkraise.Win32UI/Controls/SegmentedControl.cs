@@ -207,7 +207,7 @@ public class SegmentedControl : Control
                 float totalItemW = iconSize + 4 + _items[i].Length * fontSize * 0.6f;
                 float startX = x + (segW - totalItemW) / 2;
                 DrawIconAt(e.Graphics, iconKind.Value, startX, (segH - iconSize) / 2, iconSize, textColor, 2f);
-                Renderer.DrawText(e.Graphics, _items[i], textColor,
+                Renderer.DrawText(e.Context, _items[i], textColor,
                     startX + iconSize + 4, 0, segW, segH,
                     fontSize, Tokens.FontWeightMedium, hAlign: 0, vAlign: 1);
             }
@@ -221,7 +221,7 @@ public class SegmentedControl : Control
             else
             {
                 // Text only
-                Renderer.DrawText(e.Graphics, _items[i], textColor,
+                Renderer.DrawText(e.Context, _items[i], textColor,
                     x, 0, segW, segH,
                     fontSize, isSelected ? Tokens.FontWeightMedium : Tokens.FontWeightNormal,
                     hAlign: 1, vAlign: 1);

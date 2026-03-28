@@ -85,8 +85,7 @@ public class ToggleSwitch : Control
         if (!Enabled)
             trackColor = Tokens.Surface2;
 
-        GdiPlusRenderer.FillRoundedRect(e.Graphics, 0, trackY, TrackWidth, TrackHeight,
-            TrackHeight / 2f, trackColor);
+        e.Context.FillRoundedRect(0, trackY, TrackWidth, TrackHeight, TrackHeight / 2f, trackColor);
 
         // Thumb position (animated)
         var thumbOffX = ThumbMargin;
@@ -99,14 +98,14 @@ public class ToggleSwitch : Control
         if (!Enabled)
             thumbColor = Tokens.ForegroundSubtle;
 
-        GdiPlusRenderer.FillEllipse(e.Graphics, thumbX, thumbY, ThumbSize, ThumbSize, thumbColor);
+        e.Context.FillEllipse(thumbX, thumbY, ThumbSize, ThumbSize, thumbColor);
 
         // Label text (to the right of the track)
         if (!string.IsNullOrEmpty(Label))
         {
             var labelX = TrackWidth + 8;
             var labelColor = Enabled ? Tokens.Foreground : Tokens.ForegroundSubtle;
-            Renderer.DrawText(e.Graphics, Label, labelColor,
+            Renderer.DrawText(e.Context, Label, labelColor,
                 labelX, 0, w - labelX, h,
                 Tokens.FontSizeMd, Tokens.FontWeightNormal, hAlign: 0, vAlign: 1);
         }

@@ -68,21 +68,21 @@ public class DatePicker : Control
         var padding = Tokens.SpacingSm;
 
         // Background
-        GdiPlusRenderer.FillRoundedRect(e.Graphics, 0, 0, w, h, radius, Tokens.Background);
+        e.Context.FillRoundedRect(0, 0, w, h, radius, Tokens.Background);
 
         // Border
         var borderColor = IsOpen ? Tokens.Primary.Base
             : IsFocused ? Tokens.Primary.Base
             : IsHovered ? Tokens.BorderHover
             : Tokens.Border;
-        GdiPlusRenderer.DrawRoundedRect(e.Graphics, 0, 0, w, h, radius, borderColor);
+        e.Context.DrawRoundedRect(0, 0, w, h, radius, borderColor);
 
         // Calendar icon on right
         float iconSize = 16f;
         float iconRight = w - padding - 4;
         float iconX = iconRight - iconSize;
         float iconY = (h - iconSize) / 2f;
-        DrawCalendarIcon(e.Graphics, iconX, iconY, iconSize, Tokens.ForegroundMuted);
+        DrawCalendarIcon(e.Context, iconX, iconY, iconSize, Tokens.ForegroundMuted);
 
         // Date text or placeholder
         var textX = padding + 2;
@@ -91,42 +91,38 @@ public class DatePicker : Control
         if (_selectedDate.HasValue)
         {
             var text = _selectedDate.Value.ToString(Format);
-            Renderer.DrawText(e.Graphics, text, Tokens.Foreground,
+            Renderer.DrawText(e.Context, text, Tokens.Foreground,
                 textX, 0, textW, h,
                 Tokens.FontSizeMd, Tokens.FontWeightNormal,
                 hAlign: 0, vAlign: 1);
         }
         else
         {
-            Renderer.DrawText(e.Graphics, Placeholder, Tokens.ForegroundSubtle,
+            Renderer.DrawText(e.Context, Placeholder, Tokens.ForegroundSubtle,
                 textX, 0, textW, h,
                 Tokens.FontSizeMd, Tokens.FontWeightNormal,
                 hAlign: 0, vAlign: 1);
         }
     }
 
-    private void DrawCalendarIcon(IntPtr graphics, float x, float y, float size, Color color)
+    private void DrawCalendarIcon(IDrawingContext ctx, float x, float y, float size, Color color)
     {
         var pathData = IconData.GetPathData(IconKind.Calendar);
         if (pathData is null) return;
 
         float scale = size / 24f;
 
-        var state = GdiPlusRenderer.SaveState(graphics);
-        NativeMethods.GdipTranslateWorldTransform(graphics, x, y, 0);
-        NativeMethods.GdipScaleWorldTransform(graphics, scale, scale, 0);
+        var state = ctx.SaveState();
+        ctx.Translate(x, y);
+        ctx.Scale(scale, scale);
 
-        NativeMethods.GdipCreatePath(0, out var path);
-        SvgPathParser.ParseToGdiPath(path, pathData);
+        using var path = ctx.CreatePath();
+        SvgPathParser.ParseToPath(path, pathData);
+        ctx.StrokePath(path, color, 2f / scale,
+            lineCap: NativeConstants.LineCapRound,
+            lineJoin: NativeConstants.LineJoinRound);
 
-        NativeMethods.GdipCreatePen1(color.ToArgb(), 2f / scale, NativeConstants.UnitPixel, out var pen);
-        NativeMethods.GdipSetPenLineCap197819(pen, NativeConstants.LineCapRound, NativeConstants.LineCapRound, NativeConstants.DashCapRound);
-        NativeMethods.GdipSetPenLineJoin(pen, NativeConstants.LineJoinRound);
-        NativeMethods.GdipDrawPath(graphics, pen, path);
-        NativeMethods.GdipDeletePen(pen);
-        NativeMethods.GdipDeletePath(path);
-
-        GdiPlusRenderer.RestoreState(graphics, state);
+        ctx.RestoreState(state);
     }
 
     protected override void OnMouseEnter() { base.OnMouseEnter(); Invalidate(); }
@@ -273,14 +269,14 @@ internal class CalendarPopup : Control
 
     protected override void OnPaint(PaintEventArgs e)
     {
-        var g = e.Graphics;
+        var ctx = e.Context;
         var w = e.ClipBounds.Width;
         var h = e.ClipBounds.Height;
         var tokens = Tokens;
 
         // Background and border
-        GdiPlusRenderer.FillRoundedRect(g, 0, 0, w, h, tokens.RadiusMd, tokens.Surface1);
-        GdiPlusRenderer.DrawRoundedRect(g, 0, 0, w, h, tokens.RadiusMd, tokens.Border);
+        ctx.FillRoundedRect(0, 0, w, h, tokens.RadiusMd, tokens.Surface1);
+        ctx.DrawRoundedRect(0, 0, w, h, tokens.RadiusMd, tokens.Border);
 
         var gridLeft = (w - Cols * CellSize) / 2f;
 
@@ -295,17 +291,17 @@ internal class CalendarPopup : Control
         float rightArrowX = gridLeft + Cols * CellSize - 8;
 
         // Left arrow (<)
-        GdiPlusRenderer.DrawLine(g, leftArrowX, arrowY, leftArrowX - arrowSize, arrowY, tokens.Foreground, 1.5f);
-        GdiPlusRenderer.DrawLine(g, leftArrowX - arrowSize, arrowY - arrowSize, leftArrowX, arrowY, tokens.Foreground, 1.5f);
-        GdiPlusRenderer.DrawLine(g, leftArrowX - arrowSize, arrowY + arrowSize, leftArrowX, arrowY, tokens.Foreground, 1.5f);
+        ctx.DrawLine(leftArrowX, arrowY, leftArrowX - arrowSize, arrowY, tokens.Foreground, 1.5f);
+        ctx.DrawLine(leftArrowX - arrowSize, arrowY - arrowSize, leftArrowX, arrowY, tokens.Foreground, 1.5f);
+        ctx.DrawLine(leftArrowX - arrowSize, arrowY + arrowSize, leftArrowX, arrowY, tokens.Foreground, 1.5f);
 
         // Right arrow (>)
-        GdiPlusRenderer.DrawLine(g, rightArrowX, arrowY, rightArrowX + arrowSize, arrowY, tokens.Foreground, 1.5f);
-        GdiPlusRenderer.DrawLine(g, rightArrowX + arrowSize, arrowY - arrowSize, rightArrowX, arrowY, tokens.Foreground, 1.5f);
-        GdiPlusRenderer.DrawLine(g, rightArrowX + arrowSize, arrowY + arrowSize, rightArrowX, arrowY, tokens.Foreground, 1.5f);
+        ctx.DrawLine(rightArrowX, arrowY, rightArrowX + arrowSize, arrowY, tokens.Foreground, 1.5f);
+        ctx.DrawLine(rightArrowX + arrowSize, arrowY - arrowSize, rightArrowX, arrowY, tokens.Foreground, 1.5f);
+        ctx.DrawLine(rightArrowX + arrowSize, arrowY + arrowSize, rightArrowX, arrowY, tokens.Foreground, 1.5f);
 
         // Month/Year text centered
-        Renderer.DrawText(g, monthYearText, tokens.Foreground,
+        Renderer.DrawText(ctx, monthYearText, tokens.Foreground,
             gridLeft + 24, headerY, Cols * CellSize - 48, HeaderHeight,
             tokens.FontSizeMd, tokens.FontWeightMedium,
             hAlign: 1, vAlign: 1);
@@ -315,7 +311,7 @@ internal class CalendarPopup : Control
         for (int col = 0; col < Cols; col++)
         {
             float cellX = gridLeft + col * CellSize;
-            Renderer.DrawText(g, DayNames[col], tokens.ForegroundMuted,
+            Renderer.DrawText(ctx, DayNames[col], tokens.ForegroundMuted,
                 cellX, dayHeaderY, CellSize, DayHeaderHeight,
                 tokens.FontSizeSm, tokens.FontWeightMedium,
                 hAlign: 1, vAlign: 1);
@@ -341,7 +337,7 @@ internal class CalendarPopup : Control
             float cellX = gridLeft + col * CellSize;
             float cellY = gridTop + row * CellSize;
 
-            Renderer.DrawText(g, day.ToString(), tokens.ForegroundSubtle,
+            Renderer.DrawText(ctx, day.ToString(), tokens.ForegroundSubtle,
                 cellX, cellY, CellSize, CellSize,
                 tokens.FontSizeMd, tokens.FontWeightNormal,
                 hAlign: 1, vAlign: 1);
@@ -369,16 +365,16 @@ internal class CalendarPopup : Control
 
             if (isSelected)
             {
-                GdiPlusRenderer.FillEllipse(g, circleX, circleY, circleSize, circleSize, tokens.Primary.Base);
+                ctx.FillEllipse(circleX, circleY, circleSize, circleSize, tokens.Primary.Base);
             }
             else if (isHovered && inRange)
             {
-                GdiPlusRenderer.FillEllipse(g, circleX, circleY, circleSize, circleSize, tokens.Surface2);
+                ctx.FillEllipse(circleX, circleY, circleSize, circleSize, tokens.Surface2);
             }
 
             if (isToday && !isSelected)
             {
-                GdiPlusRenderer.DrawEllipse(g, circleX, circleY, circleSize, circleSize, tokens.Primary.Base, 1.5f);
+                ctx.DrawEllipse(circleX, circleY, circleSize, circleSize, tokens.Primary.Base, 1.5f);
             }
 
             // Text
@@ -386,7 +382,7 @@ internal class CalendarPopup : Control
                 : isSelected ? tokens.Primary.Foreground
                 : tokens.Foreground;
 
-            Renderer.DrawText(g, day.ToString(), textColor,
+            Renderer.DrawText(ctx, day.ToString(), textColor,
                 cellX, cellY, CellSize, CellSize,
                 tokens.FontSizeMd, tokens.FontWeightNormal,
                 hAlign: 1, vAlign: 1);
@@ -403,7 +399,7 @@ internal class CalendarPopup : Control
             float cellX = gridLeft + col * CellSize;
             float cellY = gridTop + row * CellSize;
 
-            Renderer.DrawText(g, (i + 1).ToString(), tokens.ForegroundSubtle,
+            Renderer.DrawText(ctx, (i + 1).ToString(), tokens.ForegroundSubtle,
                 cellX, cellY, CellSize, CellSize,
                 tokens.FontSizeMd, tokens.FontWeightNormal,
                 hAlign: 1, vAlign: 1);

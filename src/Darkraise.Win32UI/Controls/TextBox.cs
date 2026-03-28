@@ -162,18 +162,18 @@ public class TextBox : Control
         var bg = Tokens.Background;
         var radius = Tokens.RadiusMd;
 
-        GdiPlusRenderer.FillRoundedRect(e.Graphics, 0, 0, w, h, radius, bg);
+        e.Context.FillRoundedRect(0, 0, w, h, radius, bg);
 
         var borderColor = HasError ? Tokens.Destructive.Base
             : IsFocused ? Tokens.Primary.Base
             : IsHovered ? Tokens.BorderHover
             : Tokens.Border;
-        GdiPlusRenderer.DrawRoundedRect(e.Graphics, 0, 0, w, h, radius, borderColor);
+        e.Context.DrawRoundedRect(0, 0, w, h, radius, borderColor);
 
         if (string.IsNullOrEmpty(_text) && !IsFocused && !string.IsNullOrEmpty(Placeholder))
         {
             var padding = Tokens.SpacingSm + 1;
-            Renderer.DrawText(e.Graphics, Placeholder, Tokens.ForegroundSubtle,
+            Renderer.DrawText(e.Context, Placeholder, Tokens.ForegroundSubtle,
                 padding, 0, w - padding * 2, h,
                 Tokens.FontSizeMd, Tokens.FontWeightNormal,
                 hAlign: 0, vAlign: 1);

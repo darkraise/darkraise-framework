@@ -10,6 +10,12 @@ using Darkraise.Win32UI.Core;
 internal static class SvgPathParser
 {
     /// <summary>
+    /// Parse an SVG path data string and add the resulting geometry to an <see cref="IPathBuilder"/>.
+    /// </summary>
+    public static void ParseToPath(IPathBuilder builder, string svgData) =>
+        ParseToGdiPath(builder.NativeHandle, svgData);
+
+    /// <summary>
     /// Parse an SVG path data string and add the resulting geometry to a GDI+ path handle.
     /// </summary>
     public static void ParseToGdiPath(IntPtr path, string svgData)

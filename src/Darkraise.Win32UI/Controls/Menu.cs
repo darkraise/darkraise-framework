@@ -25,26 +25,26 @@ public class Menu : Control
         var h = e.ClipBounds.Height;
 
         // Background
-        GdiPlusRenderer.FillRectangle(e.Graphics, 0, 0, w, h, Tokens.Surface2);
+        e.Context.FillRectangle(0, 0, w, h, Tokens.Surface2);
 
         // Bottom border
-        GdiPlusRenderer.DrawLine(e.Graphics, 0, h - 1, w, h - 1, Tokens.Border);
+        e.Context.DrawLine(0, h - 1, w, h - 1, Tokens.Border);
 
         // Items
         int x = 0;
         for (int i = 0; i < Items.Count; i++)
         {
             var item = Items[i];
-            var (textW, _) = Renderer.MeasureText(e.Graphics, item.Text);
+            var (textW, _) = Renderer.MeasureText(e.Context, item.Text);
             int itemWidth = (int)textW + ItemPaddingH * 2;
 
             bool isHighlighted = i == _highlightedIndex || i == _openIndex;
 
             if (isHighlighted)
-                GdiPlusRenderer.FillRectangle(e.Graphics, x, 0, itemWidth, h - 1, Tokens.Primary.Base);
+                e.Context.FillRectangle(x, 0, itemWidth, h - 1, Tokens.Primary.Base);
 
             var textColor = isHighlighted ? Tokens.Primary.Foreground : Tokens.Foreground;
-            Renderer.DrawText(e.Graphics, item.Text, textColor,
+            Renderer.DrawText(e.Context, item.Text, textColor,
                 x + ItemPaddingH, 0, itemWidth - ItemPaddingH * 2, h,
                 Tokens.FontSizeMd, Tokens.FontWeightNormal,
                 hAlign: 0, vAlign: 1);
@@ -140,16 +140,15 @@ public class Menu : Control
     {
         if (Handle == IntPtr.Zero || Items.Count == 0) return -1;
 
-        // Measure items to find which one the x coordinate falls in
         var dc = NativeMethods.GetDC(Handle);
-        var graphics = GdiPlusRenderer.CreateGraphicsFromHdc(dc);
+        using var ctx = new GdiPlusDrawingContext(dc);
 
         int currentX = 0;
         int result = -1;
 
         for (int i = 0; i < Items.Count; i++)
         {
-            var (textW, _) = Renderer.MeasureText(graphics, Items[i].Text);
+            var (textW, _) = Renderer.MeasureText(ctx, Items[i].Text);
             int itemWidth = (int)textW + ItemPaddingH * 2;
 
             if (x >= currentX && x < currentX + itemWidth)
@@ -161,9 +160,7 @@ public class Menu : Control
             currentX += itemWidth;
         }
 
-        GdiPlusRenderer.DeleteGraphics(graphics);
         NativeMethods.ReleaseDC(Handle, dc);
-
         return result;
     }
 
@@ -172,18 +169,16 @@ public class Menu : Control
         if (Handle == IntPtr.Zero) return 0;
 
         var dc = NativeMethods.GetDC(Handle);
-        var graphics = GdiPlusRenderer.CreateGraphicsFromHdc(dc);
+        using var ctx = new GdiPlusDrawingContext(dc);
 
         int x = 0;
         for (int i = 0; i < index && i < Items.Count; i++)
         {
-            var (textW, _) = Renderer.MeasureText(graphics, Items[i].Text);
+            var (textW, _) = Renderer.MeasureText(ctx, Items[i].Text);
             x += (int)textW + ItemPaddingH * 2;
         }
 
-        GdiPlusRenderer.DeleteGraphics(graphics);
         NativeMethods.ReleaseDC(Handle, dc);
-
         return x;
     }
 

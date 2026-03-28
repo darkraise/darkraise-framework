@@ -112,29 +112,29 @@ public class TabControl : ContainerControl
         var h = e.ClipBounds.Height;
 
         // Background
-        GdiPlusRenderer.FillRectangle(e.Graphics, 0, 0, w, h, Tokens.Background);
+        e.Context.FillRectangle(0, 0, w, h, Tokens.Background);
 
         switch (TabPosition)
         {
             case TabPosition.Top:
-                PaintTopTabs(e.Graphics, w);
+                PaintTopTabs(e.Context, w);
                 break;
             case TabPosition.Bottom:
-                PaintBottomTabs(e.Graphics, w, h);
+                PaintBottomTabs(e.Context, w, h);
                 break;
             case TabPosition.Left:
-                PaintLeftTabs(e.Graphics, h);
+                PaintLeftTabs(e.Context, h);
                 break;
         }
     }
 
-    private void PaintTopTabs(IntPtr graphics, int totalWidth)
+    private void PaintTopTabs(IDrawingContext ctx, int totalWidth)
     {
         // Tab strip background
-        GdiPlusRenderer.FillRectangle(graphics, 0, 0, totalWidth, TabStripHeight, Tokens.Surface1);
+        ctx.FillRectangle(0, 0, totalWidth, TabStripHeight, Tokens.Surface1);
 
         // Separator line at bottom of tab strip
-        GdiPlusRenderer.DrawLine(graphics, 0, TabStripHeight - 1, totalWidth, TabStripHeight - 1, Tokens.Border);
+        ctx.DrawLine(0, TabStripHeight - 1, totalWidth, TabStripHeight - 1, Tokens.Border);
 
         var tabX = 0f;
         var padding = Tokens.SpacingMd;
@@ -142,7 +142,7 @@ public class TabControl : ContainerControl
         for (int i = 0; i < _tabs.Count; i++)
         {
             var tab = _tabs[i];
-            var (textWidth, _) = Renderer.MeasureText(graphics, tab.Header, Tokens.FontSizeMd, Tokens.FontWeightNormal);
+            var (textWidth, _) = Renderer.MeasureText(ctx, tab.Header, Tokens.FontSizeMd, Tokens.FontWeightNormal);
             var tabWidth = textWidth + padding * 2;
 
             var isActive = i == _activeTabIndex;
@@ -150,35 +150,35 @@ public class TabControl : ContainerControl
 
             // Tab background
             if (isActive)
-                GdiPlusRenderer.FillRectangle(graphics, tabX, 0, tabWidth, TabStripHeight, Tokens.Background);
+                ctx.FillRectangle(tabX, 0, tabWidth, TabStripHeight, Tokens.Background);
             else if (isHovered)
-                GdiPlusRenderer.FillRectangle(graphics, tabX, 0, tabWidth, TabStripHeight, Tokens.Surface2);
+                ctx.FillRectangle(tabX, 0, tabWidth, TabStripHeight, Tokens.Surface2);
 
             // Text
             var textColor = isActive ? Tokens.Foreground : Tokens.ForegroundMuted;
             var fontWeight = isActive ? Tokens.FontWeightBold : Tokens.FontWeightNormal;
-            Renderer.DrawText(graphics, tab.Header, textColor,
+            Renderer.DrawText(ctx, tab.Header, textColor,
                 tabX, 0, tabWidth, TabStripHeight,
                 Tokens.FontSizeMd, fontWeight,
                 hAlign: 1, vAlign: 1);
 
             // Active indicator
             if (isActive)
-                GdiPlusRenderer.FillRectangle(graphics, tabX, TabStripHeight - ActiveIndicatorHeight, tabWidth, ActiveIndicatorHeight, Tokens.Primary.Base);
+                ctx.FillRectangle(tabX, TabStripHeight - ActiveIndicatorHeight, tabWidth, ActiveIndicatorHeight, Tokens.Primary.Base);
 
             tabX += tabWidth;
         }
     }
 
-    private void PaintBottomTabs(IntPtr graphics, int totalWidth, int totalHeight)
+    private void PaintBottomTabs(IDrawingContext ctx, int totalWidth, int totalHeight)
     {
         var stripY = totalHeight - TabStripHeight;
 
         // Tab strip background
-        GdiPlusRenderer.FillRectangle(graphics, 0, stripY, totalWidth, TabStripHeight, Tokens.Surface1);
+        ctx.FillRectangle(0, stripY, totalWidth, TabStripHeight, Tokens.Surface1);
 
         // Separator line at top of tab strip
-        GdiPlusRenderer.DrawLine(graphics, 0, stripY, totalWidth, stripY, Tokens.Border);
+        ctx.DrawLine(0, stripY, totalWidth, stripY, Tokens.Border);
 
         var tabX = 0f;
         var padding = Tokens.SpacingMd;
@@ -186,40 +186,40 @@ public class TabControl : ContainerControl
         for (int i = 0; i < _tabs.Count; i++)
         {
             var tab = _tabs[i];
-            var (textWidth, _) = Renderer.MeasureText(graphics, tab.Header, Tokens.FontSizeMd, Tokens.FontWeightNormal);
+            var (textWidth, _) = Renderer.MeasureText(ctx, tab.Header, Tokens.FontSizeMd, Tokens.FontWeightNormal);
             var tabWidth = textWidth + padding * 2;
 
             var isActive = i == _activeTabIndex;
             var isHovered = i == _hoveredTabIndex && !isActive;
 
             if (isActive)
-                GdiPlusRenderer.FillRectangle(graphics, tabX, stripY, tabWidth, TabStripHeight, Tokens.Background);
+                ctx.FillRectangle(tabX, stripY, tabWidth, TabStripHeight, Tokens.Background);
             else if (isHovered)
-                GdiPlusRenderer.FillRectangle(graphics, tabX, stripY, tabWidth, TabStripHeight, Tokens.Surface2);
+                ctx.FillRectangle(tabX, stripY, tabWidth, TabStripHeight, Tokens.Surface2);
 
             var textColor = isActive ? Tokens.Foreground : Tokens.ForegroundMuted;
             var fontWeight = isActive ? Tokens.FontWeightBold : Tokens.FontWeightNormal;
-            Renderer.DrawText(graphics, tab.Header, textColor,
+            Renderer.DrawText(ctx, tab.Header, textColor,
                 tabX, stripY, tabWidth, TabStripHeight,
                 Tokens.FontSizeMd, fontWeight,
                 hAlign: 1, vAlign: 1);
 
             if (isActive)
-                GdiPlusRenderer.FillRectangle(graphics, tabX, stripY, tabWidth, ActiveIndicatorHeight, Tokens.Primary.Base);
+                ctx.FillRectangle(tabX, stripY, tabWidth, ActiveIndicatorHeight, Tokens.Primary.Base);
 
             tabX += tabWidth;
         }
     }
 
-    private void PaintLeftTabs(IntPtr graphics, int totalHeight)
+    private void PaintLeftTabs(IDrawingContext ctx, int totalHeight)
     {
         var stripWidth = GetLeftTabStripWidth();
 
         // Tab strip background
-        GdiPlusRenderer.FillRectangle(graphics, 0, 0, stripWidth, totalHeight, Tokens.Surface1);
+        ctx.FillRectangle(0, 0, stripWidth, totalHeight, Tokens.Surface1);
 
         // Separator line at right of tab strip
-        GdiPlusRenderer.DrawLine(graphics, stripWidth - 1, 0, stripWidth - 1, totalHeight, Tokens.Border);
+        ctx.DrawLine(stripWidth - 1, 0, stripWidth - 1, totalHeight, Tokens.Border);
 
         var tabY = 0f;
         var padding = Tokens.SpacingSm;
@@ -230,19 +230,19 @@ public class TabControl : ContainerControl
             var isHovered = i == _hoveredTabIndex && !isActive;
 
             if (isActive)
-                GdiPlusRenderer.FillRectangle(graphics, 0, tabY, stripWidth, TabStripHeight, Tokens.Background);
+                ctx.FillRectangle(0, tabY, stripWidth, TabStripHeight, Tokens.Background);
             else if (isHovered)
-                GdiPlusRenderer.FillRectangle(graphics, 0, tabY, stripWidth, TabStripHeight, Tokens.Surface2);
+                ctx.FillRectangle(0, tabY, stripWidth, TabStripHeight, Tokens.Surface2);
 
             var textColor = isActive ? Tokens.Foreground : Tokens.ForegroundMuted;
             var fontWeight = isActive ? Tokens.FontWeightBold : Tokens.FontWeightNormal;
-            Renderer.DrawText(graphics, _tabs[i].Header, textColor,
+            Renderer.DrawText(ctx, _tabs[i].Header, textColor,
                 padding, tabY, stripWidth - padding * 2, TabStripHeight,
                 Tokens.FontSizeMd, fontWeight,
                 hAlign: 0, vAlign: 1);
 
             if (isActive)
-                GdiPlusRenderer.FillRectangle(graphics, stripWidth - ActiveIndicatorHeight, tabY, ActiveIndicatorHeight, TabStripHeight, Tokens.Primary.Base);
+                ctx.FillRectangle(stripWidth - ActiveIndicatorHeight, tabY, ActiveIndicatorHeight, TabStripHeight, Tokens.Primary.Base);
 
             tabY += TabStripHeight;
         }
@@ -297,10 +297,8 @@ public class TabControl : ContainerControl
         if (y < stripY || y >= stripY + TabStripHeight) return -1;
         if (Handle == IntPtr.Zero) return -1;
 
-        // Need to measure tab widths to find which tab was hit
-        // Use a temporary graphics from the handle DC
         var hdc = NativeMethods.GetDC(Handle);
-        var graphics = GdiPlusRenderer.CreateGraphicsFromHdc(hdc);
+        using var ctx = new GdiPlusDrawingContext(hdc);
 
         var tabX = 0f;
         var padding = Tokens.SpacingMd;
@@ -308,7 +306,7 @@ public class TabControl : ContainerControl
 
         for (int i = 0; i < _tabs.Count; i++)
         {
-            var (textWidth, _) = Renderer.MeasureText(graphics, _tabs[i].Header, Tokens.FontSizeMd, Tokens.FontWeightNormal);
+            var (textWidth, _) = Renderer.MeasureText(ctx, _tabs[i].Header, Tokens.FontSizeMd, Tokens.FontWeightNormal);
             var tabWidth = textWidth + padding * 2;
 
             if (x >= tabX && x < tabX + tabWidth)
@@ -320,7 +318,6 @@ public class TabControl : ContainerControl
             tabX += tabWidth;
         }
 
-        GdiPlusRenderer.DeleteGraphics(graphics);
         NativeMethods.ReleaseDC(Handle, hdc);
         return result;
     }

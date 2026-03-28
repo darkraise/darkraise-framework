@@ -86,21 +86,21 @@ public class DataGrid : Control
         var h = e.ClipBounds.Height;
 
         // Background
-        GdiPlusRenderer.FillRectangle(e.Graphics, 0, 0, w, h, Tokens.Background);
+        e.Context.FillRectangle(0, 0, w, h, Tokens.Background);
 
         var colWidths = CalculateColumnWidths(w);
 
-        DrawHeader(e.Graphics, colWidths, w);
-        DrawRows(e.Graphics, colWidths, w, h);
+        DrawHeader(e.Context, colWidths, w);
+        DrawRows(e.Context, colWidths, w, h);
 
         // Outer border
-        GdiPlusRenderer.DrawRectangle(e.Graphics, 0, 0, w, h, Tokens.Border);
+        e.Context.DrawRectangle(0, 0, w, h, Tokens.Border);
     }
 
-    private void DrawHeader(IntPtr graphics, int[] colWidths, int totalWidth)
+    private void DrawHeader(IDrawingContext ctx, int[] colWidths, int totalWidth)
     {
         // Header background
-        GdiPlusRenderer.FillRectangle(graphics, 0, 0, totalWidth, HeaderHeight, Tokens.Surface2);
+        ctx.FillRectangle(0, 0, totalWidth, HeaderHeight, Tokens.Surface2);
 
         int x = 0;
         for (int c = 0; c < Columns.Count && c < colWidths.Length; c++)
@@ -109,45 +109,45 @@ public class DataGrid : Control
             int cw = colWidths[c];
 
             // Header text
-            Renderer.DrawText(graphics, col.Header, Tokens.Foreground,
+            Renderer.DrawText(ctx, col.Header, Tokens.Foreground,
                 x + CellPaddingH, 0, cw - CellPaddingH * 2 - (col.SortDirection.HasValue ? SortArrowSize + 4 : 0), HeaderHeight,
                 Tokens.FontSizeMd, Tokens.FontWeightMedium,
                 hAlign: 0, vAlign: 1);
 
             // Sort indicator
             if (col.SortDirection.HasValue)
-                DrawSortArrow(graphics, x + cw - CellPaddingH - SortArrowSize, HeaderHeight / 2, col.SortDirection.Value);
+                DrawSortArrow(ctx, x + cw - CellPaddingH - SortArrowSize, HeaderHeight / 2, col.SortDirection.Value);
 
             // Column separator
             if (c < Columns.Count - 1)
-                GdiPlusRenderer.DrawLine(graphics, x + cw, 0, x + cw, HeaderHeight, Tokens.Border);
+                ctx.DrawLine(x + cw, 0, x + cw, HeaderHeight, Tokens.Border);
 
             x += cw;
         }
 
         // Header bottom border
-        GdiPlusRenderer.DrawLine(graphics, 0, HeaderHeight, totalWidth, HeaderHeight, Tokens.Border);
+        ctx.DrawLine(0, HeaderHeight, totalWidth, HeaderHeight, Tokens.Border);
     }
 
-    private void DrawSortArrow(IntPtr graphics, int x, int centerY, SortDirection direction)
+    private void DrawSortArrow(IDrawingContext ctx, int x, int centerY, SortDirection direction)
     {
         int half = SortArrowSize / 2;
 
         if (direction == SortDirection.Ascending)
         {
             // Up arrow: three lines forming a triangle
-            GdiPlusRenderer.DrawLine(graphics, x, centerY + half, x + half, centerY - half, Tokens.ForegroundMuted, 1.5f);
-            GdiPlusRenderer.DrawLine(graphics, x + half, centerY - half, x + SortArrowSize, centerY + half, Tokens.ForegroundMuted, 1.5f);
+            ctx.DrawLine(x, centerY + half, x + half, centerY - half, Tokens.ForegroundMuted, 1.5f);
+            ctx.DrawLine(x + half, centerY - half, x + SortArrowSize, centerY + half, Tokens.ForegroundMuted, 1.5f);
         }
         else
         {
             // Down arrow
-            GdiPlusRenderer.DrawLine(graphics, x, centerY - half, x + half, centerY + half, Tokens.ForegroundMuted, 1.5f);
-            GdiPlusRenderer.DrawLine(graphics, x + half, centerY + half, x + SortArrowSize, centerY - half, Tokens.ForegroundMuted, 1.5f);
+            ctx.DrawLine(x, centerY - half, x + half, centerY + half, Tokens.ForegroundMuted, 1.5f);
+            ctx.DrawLine(x + half, centerY + half, x + SortArrowSize, centerY - half, Tokens.ForegroundMuted, 1.5f);
         }
     }
 
-    private void DrawRows(IntPtr graphics, int[] colWidths, int totalWidth, int totalHeight)
+    private void DrawRows(IDrawingContext ctx, int[] colWidths, int totalWidth, int totalHeight)
     {
         if (_itemsSource is null || _itemsSource.Count == 0) return;
 
@@ -155,8 +155,8 @@ public class DataGrid : Control
         if (dataAreaHeight <= 0) return;
 
         // Clip to data area
-        var state = GdiPlusRenderer.SaveState(graphics);
-        GdiPlusRenderer.SetClip(graphics, 0, HeaderHeight + 1, totalWidth, dataAreaHeight - 1);
+        var state = ctx.SaveState();
+        ctx.SetClip(0, HeaderHeight + 1, totalWidth, dataAreaHeight - 1);
 
         int firstVisible = _scrollY / RowHeight;
         int lastVisible = (_scrollY + dataAreaHeight) / RowHeight;
@@ -171,11 +171,11 @@ public class DataGrid : Control
 
             // Row background
             if (isSelected)
-                GdiPlusRenderer.FillRectangle(graphics, 0, rowY, totalWidth, RowHeight, Tokens.Primary.Hover);
+                ctx.FillRectangle(0, rowY, totalWidth, RowHeight, Tokens.Primary.Hover);
             else if (isHovered)
-                GdiPlusRenderer.FillRectangle(graphics, 0, rowY, totalWidth, RowHeight, Tokens.Surface2);
+                ctx.FillRectangle(0, rowY, totalWidth, RowHeight, Tokens.Surface2);
             else if (isAlternate)
-                GdiPlusRenderer.FillRectangle(graphics, 0, rowY, totalWidth, RowHeight, Tokens.Surface1);
+                ctx.FillRectangle(0, rowY, totalWidth, RowHeight, Tokens.Surface1);
 
             // Cell text
             int x = 0;
@@ -188,7 +188,7 @@ public class DataGrid : Control
                 {
                     var text = col.ValueGetter(item);
                     var textColor = isSelected ? Tokens.Primary.Foreground : Tokens.Foreground;
-                    Renderer.DrawText(graphics, text, textColor,
+                    Renderer.DrawText(ctx, text, textColor,
                         x + CellPaddingH, rowY, cw - CellPaddingH * 2, RowHeight,
                         Tokens.FontSizeMd, Tokens.FontWeightNormal,
                         hAlign: 0, vAlign: 1);
@@ -196,13 +196,13 @@ public class DataGrid : Control
 
                 // Column separator
                 if (c < Columns.Count - 1)
-                    GdiPlusRenderer.DrawLine(graphics, x + cw, rowY, x + cw, rowY + RowHeight, Tokens.Border);
+                    ctx.DrawLine(x + cw, rowY, x + cw, rowY + RowHeight, Tokens.Border);
 
                 x += cw;
             }
         }
 
-        GdiPlusRenderer.RestoreState(graphics, state);
+        ctx.RestoreState(state);
     }
 
     // ── Column width calculation ──

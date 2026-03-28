@@ -14,35 +14,35 @@ public sealed class ThemeRenderer
 
     // ── Surface drawing ──
 
-    public void DrawSurface(IntPtr graphics, float x, float y, float w, float h,
+    public void DrawSurface(IDrawingContext ctx, float x, float y, float w, float h,
         Color background, Color? border = null, float? radius = null)
     {
         var r = radius ?? Tokens.RadiusMd;
-        GdiPlusRenderer.FillRoundedRect(graphics, x, y, w, h, r, background);
+        ctx.FillRoundedRect(x, y, w, h, r, background);
         if (border.HasValue)
-            GdiPlusRenderer.DrawRoundedRect(graphics, x, y, w, h, r, border.Value);
+            ctx.DrawRoundedRect(x, y, w, h, r, border.Value);
     }
 
     // ── Text ──
 
-    public void DrawText(IntPtr graphics, string text, Color color, float x, float y, float w, float h,
+    public void DrawText(IDrawingContext ctx, string text, Color color, float x, float y, float w, float h,
         float? fontSize = null, int fontWeight = 0, int hAlign = 0, int vAlign = 0)
     {
         var size = fontSize ?? Tokens.FontSizeMd;
         var style = fontWeight >= 600 ? 1 : 0;
-        GdiPlusRenderer.DrawText(graphics, text, Tokens.FontFamily, size, style, color, x, y, w, h, hAlign, vAlign);
+        ctx.DrawText(text, Tokens.FontFamily, size, style, color, x, y, w, h, hAlign, vAlign);
     }
 
-    public (float Width, float Height) MeasureText(IntPtr graphics, string text,
+    public (float Width, float Height) MeasureText(IDrawingContext ctx, string text,
         float? fontSize = null, int fontWeight = 0, float maxWidth = 10000f)
     {
         var size = fontSize ?? Tokens.FontSizeMd;
         var style = fontWeight >= 600 ? 1 : 0;
-        return GdiPlusRenderer.MeasureText(graphics, text, Tokens.FontFamily, size, style, maxWidth);
+        return ctx.MeasureText(text, Tokens.FontFamily, size, style, maxWidth);
     }
 
     // ── Dividers ──
 
-    public void DrawDivider(IntPtr graphics, float x1, float y1, float x2, float y2) =>
-        GdiPlusRenderer.DrawLine(graphics, x1, y1, x2, y2, Tokens.Border);
+    public void DrawDivider(IDrawingContext ctx, float x1, float y1, float x2, float y2) =>
+        ctx.DrawLine(x1, y1, x2, y2, Tokens.Border);
 }
