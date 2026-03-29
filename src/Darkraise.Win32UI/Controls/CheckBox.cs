@@ -6,7 +6,7 @@ using Darkraise.Win32UI.Layout;
 
 public class CheckBox : Control
 {
-    public CheckBox() { Cursor = CursorType.Hand; Focusable = true; }
+    public CheckBox() { Cursor = CursorType.Hand; Focusable = true; UsesBoxModel = true; }
 
     private int _indicatorSize;
     private int _indicatorGap;
@@ -49,16 +49,46 @@ public class CheckBox : Control
 
     public event Action<bool>? CheckedChanged;
 
+    protected override BoxStyle ComputeBoxStyle() => new BoxStyle
+    {
+        FocusRing = IsFocused ? FocusRing.Default(Tokens) : null,
+    };
+
+    protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
+    {
+        var w = contentArea.Width;
+        var h = contentArea.Height;
+
+        // Indicator box — vertically centered
+        float indicatorY = (h - IndicatorSize) / 2f;
+
+        DrawIndicator(ctx, contentArea.X, contentArea.Y + indicatorY);
+
+        // Label text — vertically centered, left-aligned, to the right of the indicator
+        if (!string.IsNullOrEmpty(_text))
+        {
+            var fg = Enabled ? Tokens.Foreground : Tokens.ForegroundSubtle;
+            float textX = contentArea.X + IndicatorSize + IndicatorGap;
+            Renderer.DrawText(ctx, _text, fg,
+                textX, contentArea.Y, w - IndicatorSize - IndicatorGap, h,
+                Tokens.FontSizeMd, Tokens.FontWeightNormal,
+                hAlign: 0, vAlign: 1);
+        }
+    }
+
     protected internal override void OnPaint(PaintEventArgs e)
     {
         var w = e.ClipBounds.Width;
         var h = e.ClipBounds.Height;
 
-        // Background
-        e.Context.FillRectangle(0, 0, w, h, Tokens.Background);
-
         // Indicator box — vertically centered
         float indicatorY = (h - IndicatorSize) / 2f;
+
+        // Focus ring
+        if (IsFocused)
+            e.Context.DrawRoundedRect(-2, indicatorY - 2, IndicatorSize + 4, IndicatorSize + 4,
+                Tokens.RadiusSm + 2, Tokens.Primary.Base, 2f);
+
         DrawIndicator(e.Context, 0, indicatorY);
 
         // Label text — vertically centered, left-aligned, to the right of the indicator
@@ -87,29 +117,33 @@ public class CheckBox : Control
 
         if (_isChecked || _isIndeterminate)
         {
-            var fill = IsHovered ? Tokens.Primary.Hover : Tokens.Primary.Base;
+            var fill = IsPressed ? Tokens.Primary.Pressed
+                : IsHovered ? Tokens.Primary.Hover
+                : Tokens.Primary.Base;
             ctx.FillRoundedRect(x, y, s, s, radius, fill);
         }
         else
         {
-            var fill = IsHovered ? Tokens.Surface2 : Tokens.Surface1;
+            var fill = IsPressed ? Tokens.Surface3
+                : IsHovered ? Tokens.Surface2
+                : Tokens.Surface1;
             ctx.FillRoundedRect(x, y, s, s, radius, fill);
-            ctx.DrawRoundedRect(x, y, s, s, radius, Tokens.Border);
+            ctx.DrawRoundedRect(x, y, s, s, radius, IsPressed ? Tokens.BorderFocus : Tokens.Border);
         }
 
         var white = Color.FromArgb(255, 255, 255, 255);
 
+        float scale = s / 18f;
         if (_isChecked)
         {
             // Checkmark: V-shape scaled to indicator box
-            // Base coords (18x18): Line1 (4,9)→(7,12), Line2 (7,12)→(13,6)
-            ctx.DrawLine(x + 4, y + 9, x + 7, y + 12, white, 2f);
-            ctx.DrawLine(x + 7, y + 12, x + 13, y + 6, white, 2f);
+            ctx.DrawLine(x + 4 * scale, y + 9 * scale, x + 7 * scale, y + 12 * scale, white, 2f);
+            ctx.DrawLine(x + 7 * scale, y + 12 * scale, x + 13 * scale, y + 6 * scale, white, 2f);
         }
         else if (_isIndeterminate)
         {
-            // Horizontal dash: (5,9)→(13,9)
-            ctx.DrawLine(x + 5, y + 9, x + 13, y + 9, white, 2f);
+            // Horizontal dash
+            ctx.DrawLine(x + 5 * scale, y + 9 * scale, x + 13 * scale, y + 9 * scale, white, 2f);
         }
     }
 
@@ -131,10 +165,12 @@ public class CheckBox : Control
         CheckedChanged?.Invoke(_isChecked);
     }
 
-    protected internal override void OnMouseEnter() { base.OnMouseEnter(); Invalidate(); }
-    protected internal override void OnMouseLeave() { base.OnMouseLeave(); Invalidate(); }
-    protected internal override void OnMouseDown(MouseButton button, int x, int y) { base.OnMouseDown(button, x, y); Invalidate(); }
-    protected internal override void OnMouseUp(MouseButton button, int x, int y) { base.OnMouseUp(button, x, y); Invalidate(); }
+    protected internal override void OnMouseEnter() { base.OnMouseEnter(); InvalidateBoxStyle(); }
+    protected internal override void OnMouseLeave() { base.OnMouseLeave(); InvalidateBoxStyle(); }
+    protected internal override void OnMouseDown(MouseButton button, int x, int y) { base.OnMouseDown(button, x, y); InvalidateBoxStyle(); }
+    protected internal override void OnMouseUp(MouseButton button, int x, int y) { base.OnMouseUp(button, x, y); InvalidateBoxStyle(); }
+    protected internal override void OnGotFocus() { base.OnGotFocus(); InvalidateBoxStyle(); }
+    protected internal override void OnLostFocus() { base.OnLostFocus(); InvalidateBoxStyle(); }
 
     public override Size MeasureOverride(Size available)
     {
