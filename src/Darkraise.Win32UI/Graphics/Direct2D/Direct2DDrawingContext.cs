@@ -366,6 +366,29 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
         }
     }
 
+    // ── Box shadow ──
+
+    public void DrawBoxShadow(float x, float y, float w, float h, float radius, BoxShadow shadow)
+    {
+        if (shadow.IsNone || shadow.Inset) return;
+
+        const int layers = 5;
+        float blur = shadow.BlurRadius;
+        float spread = shadow.SpreadRadius;
+        float ox = shadow.OffsetX;
+        float oy = shadow.OffsetY;
+        byte baseAlpha = shadow.Color.A;
+
+        for (int i = layers; i >= 1; i--)
+        {
+            float expand = spread + blur * i / layers;
+            byte alpha = (byte)(baseAlpha * i / (layers * 2));
+            var color = new Color(shadow.Color.R, shadow.Color.G, shadow.Color.B, alpha);
+            FillRoundedRect(x + ox - expand, y + oy - expand,
+                w + expand * 2, h + expand * 2, radius + expand, color);
+        }
+    }
+
     // ── Transforms ──
 
     public void Translate(float dx, float dy)
