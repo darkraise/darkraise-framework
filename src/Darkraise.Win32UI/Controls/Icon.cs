@@ -7,6 +7,8 @@ using Darkraise.Win32UI.Theming;
 
 public class Icon : Control
 {
+    public Icon() { UsesBoxModel = true; }
+
     private IconKind _kind;
     private float _iconSize = 24f;
     private ThemeColor _color = ThemeColor.Default;
@@ -36,27 +38,36 @@ public class Icon : Control
         set { _strokeThickness = value; Invalidate(); }
     }
 
-    protected internal override void OnPaint(PaintEventArgs e)
+    protected override BoxStyle ComputeBoxStyle() => BoxStyle.Default;
+
+    protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
         var pathData = IconData.GetPathData(Kind);
         if (pathData is null) return;
 
         var color = ResolveColor(Color);
-        float x = (e.ClipBounds.Width - _iconSize) / 2f;
-        float y = (e.ClipBounds.Height - _iconSize) / 2f;
+        float x = contentArea.X + (contentArea.Width - _iconSize) / 2f;
+        float y = contentArea.Y + (contentArea.Height - _iconSize) / 2f;
         float scale = _iconSize / 24f;
 
-        var state = e.Context.SaveState();
-        e.Context.Translate(x, y);
-        e.Context.Scale(scale, scale);
+        var state = ctx.SaveState();
+        ctx.Translate(x, y);
+        ctx.Scale(scale, scale);
 
-        using var path = e.Context.CreatePath();
+        using var path = ctx.CreatePath();
         SvgPathParser.ParseToPath(path, pathData);
-        e.Context.StrokePath(path, color, _strokeThickness / scale,
+        ctx.StrokePath(path, color, _strokeThickness / scale,
             lineCap: NativeConstants.LineCapRound,
             lineJoin: NativeConstants.LineJoinRound);
 
-        e.Context.RestoreState(state);
+        ctx.RestoreState(state);
+    }
+
+    protected internal override void OnPaint(PaintEventArgs e)
+    {
+        var w = e.ClipBounds.Width;
+        var h = e.ClipBounds.Height;
+        OnPaintContent(e.Context, new Layout.Rectangle(0, 0, w, h));
     }
 
     public override Size MeasureOverride(Size available)
