@@ -9,7 +9,7 @@ using System.Runtime.InteropServices;
 /// </summary>
 internal sealed class Direct2DDrawingContext : IDrawingContext
 {
-    private enum ClipKind { AxisAligned, GeometryLayer }
+    private enum ClipKind { AxisAligned, GeometryLayer, OpacityLayer }
 
     private readonly ID2D1RenderTarget _rt;
     private readonly Dictionary<int, ID2D1SolidColorBrush> _brushCache = [];
@@ -328,6 +328,41 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
             case ClipKind.GeometryLayer:
                 _rt.PopLayer();
                 break;
+            case ClipKind.OpacityLayer:
+                _rt.PopLayer();
+                break;
+        }
+    }
+
+    // ── Opacity layers ──
+
+    public void PushOpacity(float opacity)
+    {
+        int hr = _rt.CreateLayer(IntPtr.Zero, out var layer);
+        Marshal.ThrowExceptionForHR(hr);
+
+        var layerParams = new D2D1_LAYER_PARAMETERS
+        {
+            ContentBounds = new D2D1_RECT_F(float.NegativeInfinity, float.NegativeInfinity,
+                float.PositiveInfinity, float.PositiveInfinity),
+            GeometricMask = IntPtr.Zero,
+            MaskAntialiasMode = D2D1_ANTIALIAS_MODE.PerPrimitive,
+            MaskTransform = D2D1_MATRIX_3X2_F.Identity,
+            Opacity = opacity,
+            OpacityBrush = IntPtr.Zero,
+            LayerOptions = D2D1_LAYER_OPTIONS.None,
+        };
+
+        _rt.PushLayer(in layerParams, layer);
+        _clipStack.Push(ClipKind.OpacityLayer);
+    }
+
+    public void PopOpacity()
+    {
+        if (_clipStack.Count > 0 && _clipStack.Peek() == ClipKind.OpacityLayer)
+        {
+            _clipStack.Pop();
+            _rt.PopLayer();
         }
     }
 

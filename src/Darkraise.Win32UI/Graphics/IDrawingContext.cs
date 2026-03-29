@@ -110,4 +110,12 @@ public interface IDrawingContext : IDisposable
     /// Used by <c>SegmentedControl</c> and <c>ProgressBar</c> to clip fills inside rounded tracks.
     /// </summary>
     void SetClipPath(IPathBuilder path);
+
+    // ── Opacity layers ──
+
+    /// <summary>Push an opacity layer. All subsequent drawing is composited at the given opacity.</summary>
+    void PushOpacity(float opacity);
+
+    /// <summary>Pop the opacity layer pushed by PushOpacity.</summary>
+    void PopOpacity();
 }
