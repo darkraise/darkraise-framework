@@ -22,4 +22,18 @@ public readonly record struct Color(byte R, byte G, byte B, byte A = 255)
 
     /// <summary>GDI+ ARGB format (0xAARRGGBB)</summary>
     public int ToArgb() => (A << 24) | (R << 16) | (G << 8) | B;
+
+    /// <summary>Return a copy with the specified alpha value.</summary>
+    public Color WithAlpha(byte alpha) => new(R, G, B, alpha);
+
+    /// <summary>Linearly interpolate between two colors. t is clamped to [0, 1].</summary>
+    public static Color Lerp(Color from, Color to, float t)
+    {
+        t = Math.Clamp(t, 0f, 1f);
+        return new(
+            (byte)(from.R + (to.R - from.R) * t),
+            (byte)(from.G + (to.G - from.G) * t),
+            (byte)(from.B + (to.B - from.B) * t),
+            (byte)(from.A + (to.A - from.A) * t));
+    }
 }
