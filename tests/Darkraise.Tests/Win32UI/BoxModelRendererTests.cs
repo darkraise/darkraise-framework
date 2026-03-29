@@ -69,7 +69,7 @@ public class BoxModelRendererTests
         // Force style computation via reflection (InvalidateBoxStyle is protected)
         typeof(Control).GetMethod("InvalidateBoxStyle",
             System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
-            .Invoke(ctrl, null);
+            .Invoke(ctrl, [true]);
 
         var style = ctrl.CurrentBoxStyle;
         Assert.Equal(new Color(255, 0, 0), style.Background);
