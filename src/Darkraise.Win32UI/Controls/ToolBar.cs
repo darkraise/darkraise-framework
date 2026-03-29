@@ -9,18 +9,37 @@ public class ToolBar : ContainerControl
     public ToolBar()
     {
         Layout = new StackLayout(Orientation.Horizontal, spacing: 2);
+        UsesBoxModel = true;
+    }
+
+    protected override BoxStyle ComputeBoxStyle() => new()
+    {
+        Background = Tokens.Surface1,
+    };
+
+    protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
+    {
+        // Bottom border
+        ctx.DrawLine(0, contentArea.Height - 1, contentArea.Width, contentArea.Height - 1, Tokens.Border);
     }
 
     protected internal override void OnPaint(PaintEventArgs e)
     {
+        // HWND fallback: paint box chrome manually, then content
+        var style = CurrentBoxStyle;
         var w = e.ClipBounds.Width;
         var h = e.ClipBounds.Height;
 
-        // Background
-        e.Context.FillRectangle(0, 0, w, h, Tokens.Surface1);
+        if (style.Background.HasValue)
+            e.Context.FillRectangle(0, 0, w, h, style.Background.Value);
 
-        // Bottom border
-        e.Context.DrawLine(0, h - 1, w, h - 1, Tokens.Border);
+        OnPaintContent(e.Context, new Layout.Rectangle(0, 0, w, h));
+    }
+
+    protected internal override void OnThemeChanged()
+    {
+        base.OnThemeChanged();
+        InvalidateBoxStyle();
     }
 
     public override Size MeasureOverride(Size available) =>

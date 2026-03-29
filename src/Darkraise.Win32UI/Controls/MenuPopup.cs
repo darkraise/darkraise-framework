@@ -2,6 +2,7 @@ namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
 /// <summary>
@@ -25,6 +26,7 @@ internal class MenuPopup : Control
     {
         _items = items;
         _onDismiss = onDismiss;
+        UsesBoxModel = true;
     }
 
     protected override string GetWindowClassName() => "DarkraiseMenuPopup";
@@ -34,6 +36,8 @@ internal class MenuPopup : Control
 
     protected override uint GetWindowExStyle() =>
         NativeConstants.WS_EX_TOPMOST | NativeConstants.WS_EX_TOOLWINDOW | NativeConstants.WS_EX_NOACTIVATE;
+
+    protected override uint GetExtraClassStyle() => NativeConstants.CS_DROPSHADOW;
 
     public void Show(int screenX, int screenY, IDrawingContext? measureContext = null)
     {
@@ -84,6 +88,17 @@ internal class MenuPopup : Control
         return (width, height);
     }
 
+    // ── Box model ──
+
+    protected override BoxStyle ComputeBoxStyle() => new()
+    {
+        Background = Tokens.Surface1,
+        BorderColor = Tokens.Border,
+        BorderWidth = 1f,
+        Radius = new CornerRadius(Tokens.RadiusMd),
+        Shadows = BoxShadow.ShadowMd,
+    };
+
     // ── Message routing ──
 
     internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
@@ -104,17 +119,18 @@ internal class MenuPopup : Control
 
     // ── Painting ──
 
-    protected internal override void OnPaint(PaintEventArgs e)
+    protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
-        var w = e.ClipBounds.Width;
-        var h = e.ClipBounds.Height;
+        var w = contentArea.Width;
+        var h = contentArea.Height;
         var itemHeight = Tokens.ControlHeight;
+        var radius = Tokens.RadiusMd;
 
-        // Background
-        e.Context.FillRectangle(0, 0, w, h, Tokens.Surface1);
-
-        // Border
-        e.Context.DrawRectangle(0, 0, w, h, Tokens.Border);
+        // Clip to rounded interior to prevent item highlights from bleeding outside border
+        var clipState = ctx.SaveState();
+        using var clipPath = ctx.CreatePath();
+        clipPath.AddRoundedRect(1, 1, w - 2, h - 2, Math.Max(radius - 1, 0));
+        ctx.SetClipPath(clipPath);
 
         // Items
         int y = 1;
@@ -125,7 +141,7 @@ internal class MenuPopup : Control
             if (item.IsSeparator)
             {
                 int sepY = y + SeparatorHeight / 2;
-                e.Context.DrawLine(ItemPaddingH, sepY, w - ItemPaddingH, sepY, Tokens.Border);
+                ctx.DrawLine(ItemPaddingH, sepY, w - ItemPaddingH, sepY, Tokens.Border);
                 y += SeparatorHeight;
                 continue;
             }
@@ -137,18 +153,18 @@ internal class MenuPopup : Control
 
             // Highlight background
             if (isHighlighted && item.IsEnabled)
-                e.Context.FillRectangle(1, y, w - 2, itemHeight, Tokens.Primary.Base);
+                ctx.FillRectangle(1, y, w - 2, itemHeight, Tokens.Primary.Base);
 
             // Icon
             if (item.Icon.HasValue)
             {
                 var pathData = IconData.GetPathData(item.Icon.Value);
                 if (pathData is not null)
-                    DrawIcon(e.Context, pathData, 4, y, itemHeight, fgColor);
+                    DrawIcon(ctx, pathData, 4, y, itemHeight, fgColor);
             }
 
             // Text
-            Renderer.DrawText(e.Context, item.Text, fgColor,
+            Renderer.DrawText(ctx, item.Text, fgColor,
                 IconAreaWidth + ItemPaddingH, y, w - IconAreaWidth - ItemPaddingH * 2 - (item.HasChildren ? 16 : 0), itemHeight,
                 Tokens.FontSizeMd, Tokens.FontWeightNormal,
                 hAlign: 0, vAlign: 1);
@@ -160,7 +176,7 @@ internal class MenuPopup : Control
                     : isHighlighted ? Tokens.Primary.Foreground
                     : Tokens.ForegroundMuted;
 
-                Renderer.DrawText(e.Context, item.ShortcutText, shortcutColor,
+                Renderer.DrawText(ctx, item.ShortcutText, shortcutColor,
                     IconAreaWidth + ItemPaddingH, y, w - IconAreaWidth - ItemPaddingH * 2 - (item.HasChildren ? 16 : 0), itemHeight,
                     Tokens.FontSizeSm, Tokens.FontWeightNormal,
                     hAlign: 2, vAlign: 1); // right-aligned
@@ -172,12 +188,34 @@ internal class MenuPopup : Control
                 float arrowX = w - 12;
                 float arrowCy = y + itemHeight / 2f;
                 float arrowSize = 3f;
-                e.Context.DrawLine(arrowX - arrowSize, arrowCy - arrowSize, arrowX, arrowCy, fgColor, 1.5f);
-                e.Context.DrawLine(arrowX, arrowCy, arrowX - arrowSize, arrowCy + arrowSize, fgColor, 1.5f);
+                ctx.DrawLine(arrowX - arrowSize, arrowCy - arrowSize, arrowX, arrowCy, fgColor, 1.5f);
+                ctx.DrawLine(arrowX, arrowCy, arrowX - arrowSize, arrowCy + arrowSize, fgColor, 1.5f);
             }
 
             y += itemHeight;
         }
+
+        ctx.RestoreState(clipState);
+    }
+
+    protected internal override void OnPaint(PaintEventArgs e)
+    {
+        // HWND mode: paint box chrome manually (renderer doesn't run for popups), then items
+        var style = CurrentBoxStyle;
+        var w = e.ClipBounds.Width;
+        var h = e.ClipBounds.Height;
+        var radius = style.Radius.Uniform;
+
+        // Background + border
+        if (style.Background.HasValue && style.BorderColor.HasValue)
+            e.Context.FillRoundedRectWithBorder(0, 0, w, h, radius,
+                style.Background.Value, style.BorderColor.Value, style.BorderWidth);
+        else if (style.Background.HasValue)
+            e.Context.FillRoundedRect(0, 0, w, h, radius, style.Background.Value);
+        else if (style.BorderColor.HasValue)
+            e.Context.DrawRoundedRect(0, 0, w, h, radius, style.BorderColor.Value);
+
+        OnPaintContent(e.Context, new Layout.Rectangle(0, 0, w, h));
     }
 
     private void DrawIcon(IDrawingContext ctx, string pathData, int x, int y, int itemHeight, Color color)

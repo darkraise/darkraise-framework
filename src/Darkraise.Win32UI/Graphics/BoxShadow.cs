@@ -26,6 +26,10 @@ public readonly record struct BoxShadow(
         new(0, 4, 6, -1, new Color(0, 0, 0, 26)),
         new(0, 2, 4, -2, new Color(0, 0, 0, 13))
     ];
+    private static readonly BoxShadow[] _shadowLg = [
+        new(0, 10, 15, -3, new Color(0, 0, 0, 26)),
+        new(0, 4, 6, -4, new Color(0, 0, 0, 13))
+    ];
     private static readonly BoxShadow[] _shadowXsInset = [
         new(0, 1, 2, 0, new Color(0, 0, 0, 13)),
         new(0, 1, 0, 0, new Color(255, 255, 255, 13), Inset: true)
@@ -33,5 +37,6 @@ public readonly record struct BoxShadow(
 
     public static ReadOnlyMemory<BoxShadow> ShadowSm => _shadowSm;
     public static ReadOnlyMemory<BoxShadow> ShadowMd => _shadowMd;
+    public static ReadOnlyMemory<BoxShadow> ShadowLg => _shadowLg;
     public static ReadOnlyMemory<BoxShadow> ShadowXsInset => _shadowXsInset;
 }

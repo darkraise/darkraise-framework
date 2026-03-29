@@ -16,6 +16,8 @@ using Darkraise.Win32UI.Layout;
 /// </summary>
 public class Animate : ContainerControl
 {
+    public Animate() { UsesBoxModel = true; }
+
     private const int AnimTimerId = 50;
     private const float FrameInterval = 16f; // ~60 fps
     private float _progress; // 0.0 to 1.0, cycles continuously
@@ -66,6 +68,15 @@ public class Animate : ContainerControl
         base.OnHandleDestroyed();
     }
 
+    // ── Box model ──
+
+    protected override BoxStyle ComputeBoxStyle() => BoxStyle.Default;
+
+    protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
+    {
+        PaintAnimationOverlay(ctx, contentArea.Width, contentArea.Height);
+    }
+
     protected internal override void OnPaint(PaintEventArgs e)
     {
         var w = e.ClipBounds.Width;
@@ -74,11 +85,16 @@ public class Animate : ContainerControl
         // Paint background first
         e.Context.FillRectangle(0, 0, w, h, Tokens.Background);
 
+        PaintAnimationOverlay(e.Context, w, h);
+    }
+
+    private void PaintAnimationOverlay(IDrawingContext ctx, int w, int h)
+    {
         if (Child is Icon icon && Type == AnimationType.Spin && _isActive)
         {
             // For Spin with an Icon child: we paint the icon ourselves with rotation
             // and hide the child HWND during animation
-            PaintRotatedIcon(e.Context, icon, w, h);
+            PaintRotatedIcon(ctx, icon, w, h);
             return;
         }
 
@@ -90,8 +106,12 @@ public class Animate : ContainerControl
             case AnimationType.Pulse:
                 // Overlay with varying alpha — sine wave modulation
                 var alpha = (byte)(128 * (0.5 + 0.5 * Math.Sin(_progress * Math.PI * 2)));
-                var overlay = new Color(Tokens.Background.R, Tokens.Background.G, Tokens.Background.B, alpha);
-                e.Context.FillRectangle(0, 0, w, h, overlay);
+                var overlay = new Color(Tokens.Surface2.R, Tokens.Surface2.G, Tokens.Surface2.B, alpha);
+                float pulseRadius = Child is Panel p ? p.CornerRadius : 0f;
+                if (pulseRadius > 0)
+                    ctx.FillRoundedRect(0, 0, w, h, pulseRadius, overlay);
+                else
+                    ctx.FillRectangle(0, 0, w, h, overlay);
                 break;
 
             case AnimationType.Ping:
@@ -100,7 +120,7 @@ public class Animate : ContainerControl
                 var pingAlpha = (byte)(200 * (1 - _progress));
                 var pingColor = new Color(Tokens.Primary.Base.R, Tokens.Primary.Base.G, Tokens.Primary.Base.B, pingAlpha);
                 var size = (float)Math.Min(w, h) * scale;
-                e.Context.FillEllipse((w - size) / 2f, (h - size) / 2f, size, size, pingColor);
+                ctx.FillEllipse((w - size) / 2f, (h - size) / 2f, size, size, pingColor);
                 break;
         }
     }
