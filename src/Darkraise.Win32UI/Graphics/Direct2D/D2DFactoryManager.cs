@@ -50,6 +50,23 @@ internal static partial class D2DFactoryManager
             _dwriteFactoryPtr, CreateObjectFlags.UniqueInstance);
     }
 
+    /// <summary>
+    /// Get the native COM interface pointer for a [GeneratedComInterface] managed wrapper.
+    /// Uses the same StrategyBasedComWrappers used to create the wrapper.
+    /// Returns IntPtr.Zero if the object is not a COM wrapper.
+    /// </summary>
+    public static IntPtr GetComInterfaceForObject(object obj)
+    {
+        try
+        {
+            return s_comWrappers.GetOrCreateComInterfaceForObject(obj, CreateComInterfaceFlags.None);
+        }
+        catch
+        {
+            return IntPtr.Zero;
+        }
+    }
+
     public static void Shutdown()
     {
         if (_dwriteFactoryPtr != IntPtr.Zero)

@@ -285,13 +285,23 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
         d2dPath.Close();
         if (d2dPath.Geometry is not { } geom) return;
 
+        // Get the native COM pointer for the geometry via the same StrategyBasedComWrappers
+        // used throughout the D2D layer. Marshal.GetIUnknownForObject does not work with
+        // [GeneratedComInterface] source-generated wrappers (throws NotSupportedException).
+        var geomPtr = D2DFactoryManager.GetComInterfaceForObject(geom);
+        if (geomPtr == IntPtr.Zero)
+        {
+            // Fallback: clip to geometry bounding box
+            int hrbounds = geom.GetBounds(IntPtr.Zero, out var bounds);
+            Marshal.ThrowExceptionForHR(hrbounds);
+            _rt.PushAxisAlignedClip(in bounds, D2D1_ANTIALIAS_MODE.PerPrimitive);
+            _clipStack.Push(ClipKind.AxisAligned);
+            return;
+        }
+
         int hr = _rt.CreateLayer(IntPtr.Zero, out var layer);
         Marshal.ThrowExceptionForHR(hr);
 
-        // Marshal.GetIUnknownForObject on a source-gen COM RCW returns the native
-        // IUnknown* with an extra AddRef. D2D geometry objects use single-inheritance
-        // COM, so IUnknown* == ID2D1Geometry*, making this safe to pass as GeometricMask.
-        var geomPtr = Marshal.GetIUnknownForObject(geom);
         try
         {
             var layerParams = new D2D1_LAYER_PARAMETERS
