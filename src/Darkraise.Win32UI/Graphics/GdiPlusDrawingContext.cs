@@ -114,6 +114,13 @@ internal sealed class GdiPlusDrawingContext : IDrawingContext
     public void SetClipPath(IPathBuilder path)
         => NativeMethods.GdipSetClipPath(_graphics, path.NativeHandle, NativeConstants.CombineModeReplace);
 
+    // ── Opacity layers ──
+
+    // GDI+ has no efficient opacity compositing layer primitive.
+    // The renderer handles GDI+ opacity by pre-multiplying colors at paint time.
+    public void PushOpacity(float opacity) { }
+    public void PopOpacity() { }
+
     /// <summary>Raw GDI+ graphics handle. Used only for backward-compat during migration.</summary>
     internal IntPtr GraphicsHandle => _graphics;
 
