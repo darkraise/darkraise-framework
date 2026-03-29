@@ -1,10 +1,11 @@
 namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 
 /// <summary>
-/// A themed card container — Panel with Surface1 background, border, and rounded corners.
+/// A themed card container — Panel with Surface1 background, border, rounded corners, and a subtle drop shadow.
 /// Common pattern for grouping related content with visual separation.
 /// </summary>
 public class Card : Panel
@@ -19,6 +20,12 @@ public class Card : Panel
         Layout = new StackLayout(Orientation.Vertical, 8);
     }
 
+    protected override BoxStyle ComputeBoxStyle()
+    {
+        var baseStyle = base.ComputeBoxStyle();
+        return baseStyle with { Shadows = BoxShadow.ShadowSm };
+    }
+
     /// <summary>
     /// Override layout: when Card has explicit height and a single child,
     /// fill the child to available space (so ScrollViewer fills the Card).
@@ -26,11 +33,21 @@ public class Card : Panel
     /// </summary>
     public override void PerformLayout()
     {
-        if (Handle == IntPtr.Zero) return;
-
-        NativeMethods.GetClientRect(Handle, out var rect);
         var ep = GetEffectivePadding();
-        var bounds = new Rectangle(0, 0, rect.Width, rect.Height);
+        Rectangle bounds;
+
+        if (IsVisualNode)
+        {
+            if (Width <= 0 || Height <= 0) return;
+            bounds = new Rectangle(0, 0, Width, Height);
+        }
+        else
+        {
+            if (Handle == IntPtr.Zero) return;
+            NativeMethods.GetClientRect(Handle, out var rect);
+            bounds = new Rectangle(0, 0, rect.Width, rect.Height);
+        }
+
         var inner = new Rectangle(
             ep.Left, ep.Top,
             bounds.Width - ep.Horizontal,
