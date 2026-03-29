@@ -39,15 +39,26 @@ Rewrite the Win32UI rendering pipeline to follow the CSS 2.2 Appendix E paint or
 For each visual node, `VisualTreeRenderer.RenderNode` executes:
 
 ```
-Step 0: Opacity layer          if !Enabled → PushOpacity(0.5); else if Opacity < 1 → PushOpacity(Opacity)
-Step 1: Outer box shadows      foreach shadow in BoxStyle.Shadows → DrawBoxShadow(...)
-Step 2: Background             if BoxStyle.Background has value → FillRoundedRect(bounds, radius, bg)
-Step 3: Border                 if BoxStyle.BorderColor has value → FillRoundedRectWithBorder(...)
-Step 4: Content                node.OnPaintContent(ctx, contentArea) — control-specific interior
-Step 5: Children               if container: SetClipPath(inner rounded rect) → recurse children → ResetClip
-Step 6: Focus ring             if IsFocused && FocusRing set → draw outer ring shadow
-Step 7: Pop opacity            if step 0 pushed → PopOpacity()
+Step 0:   Opacity layer        if !Enabled → PushOpacity(0.5); else if Opacity < 1 → PushOpacity(Opacity)
+Step 1:   Outer box shadows    foreach outer shadow in Shadows (reverse order) → DrawBoxShadow(...)
+Step 2:   Background           if Background has value → FillRoundedRect(bounds, radius, bg)
+Step 2.5: Inset box shadows    foreach inset shadow in Shadows → DrawInsetBoxShadow(...)
+Step 3:   Border               if BorderColor has value → FillRoundedRectWithBorder(...)
+Step 4:   Content              node.OnPaintContent(ctx, contentArea) — see content area formula below
+Step 5:   Children             if container: SetClipPath(inner rounded rect) → recurse children → ResetClip
+Step 6:   Focus ring           if IsFocused && FocusRing set → draw outer ring shadow
+Step 7:   Pop opacity          if step 0 pushed → PopOpacity()
 ```
+
+**Content area formula (Step 4):**
+The content area is the CSS content-box — the space inside border and padding:
+```
+contentArea.X      = BorderWidth + Padding.Left
+contentArea.Y      = BorderWidth + Padding.Top
+contentArea.Width  = Width  - 2 * BorderWidth - Padding.Horizontal
+contentArea.Height = Height - 2 * BorderWidth - Padding.Vertical
+```
+This matches the CSS `box-sizing: border-box` model where `Width`/`Height` define the border-box.
 
 ### 2.2 Control Responsibility Split
 
@@ -63,7 +74,9 @@ protected virtual BoxStyle ComputeBoxStyle() => BoxStyle.Default;
 protected virtual void OnPaintContent(IDrawingContext ctx, Rectangle contentArea) { }
 ```
 
-The renderer calls `ComputeBoxStyle()` before painting, then executes the 7-step pipeline.
+Controls call `InvalidateBoxStyle()` on state changes (mouse enter/leave, focus, pressed, theme
+change). This caches the result in `Control.CurrentBoxStyle`. The renderer reads the cached
+`CurrentBoxStyle` — it never calls `ComputeBoxStyle()` directly. Zero per-frame allocation.
 
 ### 2.3 Component Diagram
 
@@ -103,22 +116,29 @@ namespace Darkraise.Win32UI.Graphics;
 
 /// <summary>
 /// Declarative visual properties for a control — equivalent to CSS computed style.
-/// The renderer uses these to paint the box chrome (shadow, background, border, clip, focus ring).
+/// Value type to avoid per-frame GC allocation (ComputeBoxStyle is called on state change,
+/// cached in Control, and read by the renderer — never allocated per frame).
 /// </summary>
-public class BoxStyle
+public record struct BoxStyle
 {
-    public Color? Background { get; set; }
-    public Color? BorderColor { get; set; }
-    public float BorderWidth { get; set; }
-    public CornerRadius Radius { get; set; }
-    public IReadOnlyList<BoxShadow> Shadows { get; set; } = [];
-    public FocusRing? FocusRing { get; set; }
-    public bool ClipChildren { get; set; } = true;
-    public float Opacity { get; set; } = 1f;
+    public Color? Background { get; init; }
+    public Color? BorderColor { get; init; }
+    public float BorderWidth { get; init; }
+    public CornerRadius Radius { get; init; }
+    public ReadOnlyMemory<BoxShadow> Shadows { get; init; }   // backed by static arrays for presets
+    public FocusRing? FocusRing { get; init; }
+    public bool ClipChildren { get; init; } = true;
+    public float Opacity { get; init; } = 1f;
 
+    public BoxStyle() { }
     public static BoxStyle Default => new();
 }
 ```
+
+> **Design note:** `BoxStyle` is a `record struct` (value type) to avoid GC pressure. The
+> `Shadows` field uses `ReadOnlyMemory<BoxShadow>` backed by static arrays for the common
+> Tailwind presets (`BoxShadow.ShadowSm`, `BoxShadow.ShadowMd`, etc.), so preset shadows
+> share a single allocation for the lifetime of the process.
 
 ### 3.2 CornerRadius
 
@@ -148,14 +168,17 @@ public readonly record struct CornerRadius(
 
 ```csharp
 /// <summary>
-/// CSS box-shadow equivalent. Multiple shadows compose (first = topmost).
+/// CSS box-shadow equivalent. All shadows are painted behind the element.
+/// Among multiple shadows, they are painted in reverse list order (last first)
+/// so that the first shadow in the list appears topmost, matching CSS behavior.
 /// </summary>
 public readonly record struct BoxShadow(
-    float OffsetX, float OffsetY, float BlurRadius, float SpreadRadius, Color Color)
+    float OffsetX, float OffsetY, float BlurRadius, float SpreadRadius,
+    Color Color, bool Inset = false)
 {
     public bool IsNone => Color.A == 0 && BlurRadius == 0 && SpreadRadius == 0;
 
-    // Tailwind shadow-* presets (dark mode optimized — lighter shadows on dark backgrounds)
+    // Tailwind shadow-* presets
     public static BoxShadow None => new(0, 0, 0, 0, Color.Transparent);
     public static BoxShadow Xs  => new(0, 1, 2, 0, new Color(0, 0, 0, 13));
     public static BoxShadow Sm  => new(0, 1, 3, 0, new Color(0, 0, 0, 26));
@@ -163,14 +186,32 @@ public readonly record struct BoxShadow(
     public static BoxShadow Lg  => new(0, 10, 15, -3, new Color(0, 0, 0, 26));
     public static BoxShadow Xl  => new(0, 20, 25, -5, new Color(0, 0, 0, 26));
 
-    // Tailwind compound shadows (CSS allows multiple)
-    public static IReadOnlyList<BoxShadow> ShadowSm => [new(0, 1, 2, 0, new Color(0, 0, 0, 13))];
-    public static IReadOnlyList<BoxShadow> ShadowMd => [
+    // Tailwind shadow-xs includes an inset highlight (v4):
+    // shadow-xs = 0 1px 2px rgba(0,0,0,0.05), inset 0 1px 0 rgba(255,255,255,0.05)
+    public static BoxShadow InsetHighlight =>
+        new(0, 1, 0, 0, new Color(255, 255, 255, 13), Inset: true);
+
+    // Tailwind compound shadows (static arrays — shared, zero allocation)
+    private static readonly BoxShadow[] _shadowSm = [new(0, 1, 2, 0, new Color(0, 0, 0, 13))];
+    private static readonly BoxShadow[] _shadowMd = [
         new(0, 4, 6, -1, new Color(0, 0, 0, 26)),
         new(0, 2, 4, -2, new Color(0, 0, 0, 13))
     ];
+    private static readonly BoxShadow[] _shadowXsInset = [
+        new(0, 1, 2, 0, new Color(0, 0, 0, 13)),
+        new(0, 1, 0, 0, new Color(255, 255, 255, 13), Inset: true)
+    ];
+
+    public static ReadOnlyMemory<BoxShadow> ShadowSm => _shadowSm;
+    public static ReadOnlyMemory<BoxShadow> ShadowMd => _shadowMd;
+    public static ReadOnlyMemory<BoxShadow> ShadowXsInset => _shadowXsInset;  // Tailwind shadow-xs
 }
 ```
+
+> **Prerequisite:** `Color` struct needs a `WithAlpha(byte alpha)` method:
+> ```csharp
+> public Color WithAlpha(byte alpha) => new(R, G, B, alpha);
+> ```
 
 ### 3.4 FocusRing
 
@@ -220,6 +261,9 @@ internal class TransitionEngine
 /// </summary>
 internal class FrameScheduler
 {
+    private const int TimerId = 100;          // reserved; existing controls use 1, 50, 60
+    private const int FrameIntervalMs = 16;   // ~60fps
+
     private readonly HashSet<Control> _activeTransitions = [];
 
     public void Register(Control control);    // adds to tick list, starts timer if needed
@@ -257,15 +301,34 @@ void DrawBoxShadow(float x, float y, float w, float h, CornerRadius radius, BoxS
 - Track layer stack alongside clip stack in `_stateStack`
 
 **DrawBoxShadow (Gaussian blur):**
-1. Create `ID2D1BitmapRenderTarget` (compatible) sized to `(w + 2*spread + 4*blur, h + 2*spread + 4*blur)`
-2. `BeginDraw()` on temp target, fill rounded-rect with shadow `Color`
-3. Create `ID2D1Effect` (CLSID_D2D1GaussianBlur), set `D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION` = `BlurRadius / 2`
-4. `_rt.DrawImage(blurEffect, offset)` — composites blurred bitmap at `(OffsetX, OffsetY)` behind element
-5. Cache the temp bitmap per shadow preset to avoid per-frame allocation
+
+> **D2D 1.1 requirement:** `ID2D1Effect` and `DrawImage` are only available on
+> `ID2D1DeviceContext`, not the base `ID2D1HwndRenderTarget`. The current codebase
+> creates an `ID2D1HwndRenderTarget`. To enable effects:
+> - Create `ID3D11Device` + `IDXGIDevice` → `ID2D1Device` → `ID2D1DeviceContext`
+> - Use `ID2D1DeviceContext.CreateBitmapFromDxgiSurface` for the swap chain bitmap
+> - Or: `QueryInterface` the existing `ID2D1HwndRenderTarget` for `ID2D1DeviceContext`
+>   (works on Windows 8+ / Platform Update for Win7, which is the NativeAOT baseline)
+>
+> This upgrade from `ID2D1HwndRenderTarget` → `ID2D1DeviceContext` is a Phase 1 prerequisite.
+
+1. `QueryInterface` the `ID2D1HwndRenderTarget` for `ID2D1DeviceContext`
+2. Create `ID2D1BitmapRenderTarget` (compatible) sized to `(w + 2*spread + 4*blur, h + 2*spread + 4*blur)`
+3. `BeginDraw()` on temp target, fill rounded-rect with shadow `Color`
+4. Create `ID2D1Effect` (CLSID_D2D1GaussianBlur), set `D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION` = `BlurRadius / 2`
+5. `_deviceContext.DrawImage(blurEffect, offset)` — composites blurred bitmap at `(OffsetX, OffsetY)` behind element
+6. Cache the temp bitmap per shadow preset to avoid per-frame allocation
+
+**Inset shadows:**
+- Inset shadows are painted *after* the background (Step 2.5) and *before* the border (Step 3)
+- Rendered by filling the shadow color inside the element, masked to the shadow spread area
+- D2D: create a geometry that is the element shape minus the inset shape, fill with shadow color, then blur
+- Used for Tailwind `shadow-xs` inset highlight on Buttons and Inputs
 
 **GDI+ Fallback:**
-- Approximate with 5 concentric `FillRoundedRect` calls at expanding size and decreasing alpha
+- Outer shadows: approximate with 5 concentric `FillRoundedRect` calls at expanding size and decreasing alpha
 - Uses `alpha_step = shadow.Color.A / 5` per layer
+- Inset shadows: approximate with 3 concentric inset `FillRoundedRect` calls at decreasing size and alpha
 
 ### SetClipPath Fix (D2D Geometry Clipping)
 
@@ -410,7 +473,11 @@ protected override void OnMouseEnter()
 ## 7. Implementation Phases
 
 ### Phase 1: Core Infrastructure
+- Upgrade D2D render target: `ID2D1HwndRenderTarget` → `ID2D1DeviceContext` (via `QueryInterface`)
+  - Required for `ID2D1Effect` (Gaussian blur), `DrawImage`, and opacity layers
+  - Add `ID2D1DeviceContext` COM interface declaration with `[GeneratedComInterface]`
 - `BoxStyle`, `CornerRadius`, `BoxShadow`, `FocusRing` types
+- `Color.WithAlpha(byte)` and `Color.Lerp(Color, Color, float)` methods
 - `IDrawingContext.PushOpacity/PopOpacity` (D2D layer-based + GDI+ fallback)
 - `IDrawingContext.DrawBoxShadow` (D2D effect-based + GDI+ multi-layer approximation)
 - Fix `Direct2DDrawingContext.SetClipPath` to use `PushLayer` with geometry mask
