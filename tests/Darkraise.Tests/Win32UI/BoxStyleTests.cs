@@ -1,0 +1,120 @@
+using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Theming;
+
+namespace Darkraise.Tests.Win32UI;
+
+[Collection("ThemeManager")]
+public class BoxStyleTests
+{
+    public BoxStyleTests() => ThemeManager.Initialize();
+
+    // ── CornerRadius ──
+
+    [Fact]
+    public void CornerRadius_Uniform_SetsAllCorners()
+    {
+        var r = new CornerRadius(8f);
+        Assert.Equal(8f, r.TopLeft);
+        Assert.Equal(8f, r.TopRight);
+        Assert.Equal(8f, r.BottomRight);
+        Assert.Equal(8f, r.BottomLeft);
+    }
+
+    [Fact]
+    public void CornerRadius_PerCorner_SetsIndividually()
+    {
+        var r = new CornerRadius(1f, 2f, 3f, 4f);
+        Assert.Equal(1f, r.TopLeft);
+        Assert.Equal(2f, r.TopRight);
+        Assert.Equal(3f, r.BottomRight);
+        Assert.Equal(4f, r.BottomLeft);
+    }
+
+    [Fact]
+    public void CornerRadius_HasRounding_TrueWhenNonZero()
+    {
+        Assert.True(new CornerRadius(8f).HasRounding);
+        Assert.True(new CornerRadius(0f, 0f, 0f, 1f).HasRounding);
+        Assert.False(CornerRadius.Zero.HasRounding);
+    }
+
+    [Fact]
+    public void CornerRadius_Inner_SubtractsBorderWidth()
+    {
+        var outer = new CornerRadius(8f);
+        var inner = outer.Inner(2f);
+        Assert.Equal(6f, inner.TopLeft);
+        Assert.Equal(6f, inner.BottomRight);
+    }
+
+    [Fact]
+    public void CornerRadius_Inner_ClampsToZero()
+    {
+        var outer = new CornerRadius(2f);
+        var inner = outer.Inner(5f);
+        Assert.Equal(0f, inner.TopLeft);
+    }
+
+    // ── BoxShadow ──
+
+    [Fact]
+    public void BoxShadow_None_IsNone()
+    {
+        Assert.True(BoxShadow.None.IsNone);
+    }
+
+    [Fact]
+    public void BoxShadow_Sm_HasCorrectValues()
+    {
+        var s = BoxShadow.Sm;
+        Assert.Equal(0f, s.OffsetX);
+        Assert.Equal(1f, s.OffsetY);
+        Assert.Equal(3f, s.BlurRadius);
+        Assert.Equal(0f, s.SpreadRadius);
+        Assert.Equal(26, s.Color.A);
+        Assert.False(s.Inset);
+    }
+
+    [Fact]
+    public void BoxShadow_InsetHighlight_IsInset()
+    {
+        Assert.True(BoxShadow.InsetHighlight.Inset);
+    }
+
+    [Fact]
+    public void BoxShadow_ShadowMd_HasTwoLayers()
+    {
+        Assert.Equal(2, BoxShadow.ShadowMd.Length);
+    }
+
+    // ── FocusRing ──
+
+    [Fact]
+    public void FocusRing_Default_Uses3pxWidth()
+    {
+        var ring = FocusRing.Default(ThemeManager.Current);
+        Assert.Equal(3f, ring.Width);
+        Assert.Equal(2f, ring.Offset);
+        Assert.True(ring.Color.A > 0);
+    }
+
+    // ── BoxStyle ──
+
+    [Fact]
+    public void BoxStyle_Default_HasNullBackground()
+    {
+        var style = BoxStyle.Default;
+        Assert.Null(style.Background);
+        Assert.Null(style.BorderColor);
+        Assert.True(style.ClipChildren);
+        Assert.Equal(1f, style.Opacity);
+    }
+
+    [Fact]
+    public void BoxStyle_Equality_ValueBased()
+    {
+        var a = new BoxStyle { Background = new Color(255, 0, 0), Radius = new CornerRadius(8f) };
+        var b = new BoxStyle { Background = new Color(255, 0, 0), Radius = new CornerRadius(8f) };
+        Assert.Equal(a, b);
+    }
+}
