@@ -206,7 +206,7 @@ public abstract class Control : IDisposable
     /// FrameScheduler, starts a 150ms animated transition from the current
     /// visual state to the new computed style. Otherwise, applies instantly.
     /// </summary>
-    protected void InvalidateBoxStyle()
+    protected void InvalidateBoxStyle(bool animate = true)
     {
         if (!UsesBoxModel) return;
         _boxStyleInitialized = true;
@@ -214,7 +214,7 @@ public abstract class Control : IDisposable
         if (_currentBoxStyle == target) return;
 
         var window = OwnerWindow ?? FindOwnerWindow();
-        var scheduler = window?.FrameScheduler;
+        var scheduler = animate ? window?.FrameScheduler : null;
 
         if (scheduler is not null)
         {
@@ -228,7 +228,7 @@ public abstract class Control : IDisposable
         }
         else
         {
-            // No scheduler (no window yet, or legacy mode): instant swap
+            // Instant swap (no scheduler, no window, or theme change)
             _currentBoxStyle = target;
         }
 
@@ -562,7 +562,13 @@ public abstract class Control : IDisposable
     protected internal virtual void OnLostFocus() { }
     protected internal virtual void OnKeyDown(int keyCode) { }
     protected internal virtual void OnKeyUp(int keyCode) { }
-    protected internal virtual void OnThemeChanged() => Invalidate();
+    protected internal virtual void OnThemeChanged()
+    {
+        if (UsesBoxModel)
+            InvalidateBoxStyle(animate: false);
+        else
+            Invalidate();
+    }
     protected internal virtual void OnDpiChanged(int newDpi) { }
 
     // ── Layout ──

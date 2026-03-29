@@ -2,9 +2,10 @@ namespace Darkraise.Win32UI.Graphics;
 
 /// <summary>
 /// Declarative visual properties for a control — equivalent to CSS computed style.
-/// Value type to avoid per-frame GC allocation.
+/// Value type to avoid per-frame GC allocation. Custom Equals avoids
+/// ReadOnlyMemory comparison issues with record struct auto-generated equality.
 /// </summary>
-public record struct BoxStyle
+public struct BoxStyle : IEquatable<BoxStyle>
 {
     public Color? Background { get; init; }
     public Color? BorderColor { get; init; }
@@ -17,4 +18,19 @@ public record struct BoxStyle
 
     public BoxStyle() { }
     public static BoxStyle Default => new();
+
+    public bool Equals(BoxStyle other) =>
+        Background == other.Background &&
+        BorderColor == other.BorderColor &&
+        BorderWidth == other.BorderWidth &&
+        Radius == other.Radius &&
+        FocusRing == other.FocusRing &&
+        ClipChildren == other.ClipChildren &&
+        Opacity == other.Opacity &&
+        Shadows.Span.SequenceEqual(other.Shadows.Span);
+
+    public override bool Equals(object? obj) => obj is BoxStyle other && Equals(other);
+    public override int GetHashCode() => HashCode.Combine(Background, BorderColor, BorderWidth, Radius, Opacity);
+    public static bool operator ==(BoxStyle left, BoxStyle right) => left.Equals(right);
+    public static bool operator !=(BoxStyle left, BoxStyle right) => !left.Equals(right);
 }
