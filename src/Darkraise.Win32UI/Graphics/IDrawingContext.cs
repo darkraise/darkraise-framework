@@ -118,4 +118,12 @@ public interface IDrawingContext : IDisposable
 
     /// <summary>Pop the opacity layer pushed by PushOpacity.</summary>
     void PopOpacity();
+
+    // ── Box shadow ──
+
+    /// <summary>
+    /// Draw a box shadow with blur. The shadow shape matches the element's border-radius.
+    /// Both backends use a multi-layer concentric rounded-rect approximation.
+    /// </summary>
+    void DrawBoxShadow(float x, float y, float w, float h, float radius, BoxShadow shadow);
 }
