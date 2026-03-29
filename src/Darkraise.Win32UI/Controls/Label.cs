@@ -7,6 +7,8 @@ using Darkraise.Win32UI.Theming;
 
 public class Label : Control
 {
+    public Label() { UsesBoxModel = true; }
+
     private string _text = "";
 
     public string Text
@@ -20,16 +22,25 @@ public class Label : Control
     public int FontWeight { get; set; } = 400;
     public bool Wrap { get; set; }
 
-    protected internal override void OnPaint(PaintEventArgs e)
+    protected override BoxStyle ComputeBoxStyle() => BoxStyle.Default;
+
+    protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
         if (string.IsNullOrEmpty(Text)) return;
 
         var color = ResolveColor(TextColor);
         var fontSize = ResolveFontSize(FontSizeKind);
-        var fontStyle = FontWeight >= 600 ? 1 : 0; // 1 = Bold
+        var fontStyle = FontWeight >= 600 ? 1 : 0; // 1 = Bold (GDI+ has no medium weight)
 
-        e.Context.DrawText(Text, Tokens.FontFamily, fontSize, fontStyle,
-            color, 0, 0, e.ClipBounds.Width, e.ClipBounds.Height);
+        ctx.DrawText(Text, Tokens.FontFamily, fontSize, fontStyle,
+            color, contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height);
+    }
+
+    protected internal override void OnPaint(PaintEventArgs e)
+    {
+        var w = e.ClipBounds.Width;
+        var h = e.ClipBounds.Height;
+        OnPaintContent(e.Context, new Layout.Rectangle(0, 0, w, h));
     }
 
     public override Size MeasureOverride(Size available)
