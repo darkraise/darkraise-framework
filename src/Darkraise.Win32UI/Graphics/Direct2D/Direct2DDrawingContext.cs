@@ -323,6 +323,8 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
             Marshal.Release(geomPtr);
         }
 
+        // Release our ref — PushLayer takes its own reference on the layer
+        ComHelper.Release(ref layer);
         _clipStack.Push(ClipKind.GeometryLayer);
     }
 
@@ -364,6 +366,8 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
         };
 
         _rt.PushLayer(in layerParams, layer);
+        // Release our ref — PushLayer takes its own reference on the layer
+        ComHelper.Release(ref layer);
         _clipStack.Push(ClipKind.OpacityLayer);
     }
 
