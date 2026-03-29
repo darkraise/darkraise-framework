@@ -7,7 +7,7 @@ using Darkraise.Win32UI.Theming;
 
 public class Menu : Control
 {
-    public Menu() { Focusable = true; }
+    public Menu() { Focusable = true; UsesBoxModel = true; }
 
     private int _highlightedIndex = -1;
     private MenuPopup? _openPopup;
@@ -19,40 +19,59 @@ public class Menu : Control
 
     protected override string GetWindowClassName() => "DarkraiseMenu";
 
+    // ── Box model ──
+
+    protected override BoxStyle ComputeBoxStyle() => new()
+    {
+        Background = Tokens.Surface2,
+    };
+
     // ── Painting ──
 
-    protected internal override void OnPaint(PaintEventArgs e)
+    protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
-        var w = e.ClipBounds.Width;
-        var h = e.ClipBounds.Height;
-
-        // Background
-        e.Context.FillRectangle(0, 0, w, h, Tokens.Surface2);
+        var h = (float)contentArea.Height;
 
         // Bottom border
-        e.Context.DrawLine(0, h - 1, w, h - 1, Tokens.Border);
+        ctx.DrawLine(0, h - 1, contentArea.Width, h - 1, Tokens.Border);
 
         // Items
         int x = 0;
         for (int i = 0; i < Items.Count; i++)
         {
             var item = Items[i];
-            var (textW, _) = Renderer.MeasureText(e.Context, item.Text);
+            var (textW, _) = Renderer.MeasureText(ctx, item.Text);
             int itemWidth = (int)textW + ItemPaddingH * 2;
 
             bool isHighlighted = i == _highlightedIndex || i == _openIndex;
 
             if (isHighlighted)
-                e.Context.FillRectangle(x, 0, itemWidth, h - 1, Tokens.Primary.Base);
+            {
+                var fillColor = i == _openIndex ? Tokens.Primary.Base : Tokens.Surface3;
+                ctx.FillRectangle(x, 0, itemWidth, h - 1, fillColor);
+            }
 
-            var textColor = isHighlighted ? Tokens.Primary.Foreground : Tokens.Foreground;
-            Renderer.DrawText(e.Context, item.Text, textColor,
-                x + ItemPaddingH, 0, itemWidth - ItemPaddingH * 2, h,
+            var textColor = i == _openIndex ? Tokens.Primary.Foreground : Tokens.Foreground;
+            Renderer.DrawText(ctx, item.Text, textColor,
+                x + ItemPaddingH, 0, itemWidth - ItemPaddingH * 2, (int)h,
                 Tokens.FontSizeMd, Tokens.FontWeightNormal,
                 hAlign: 0, vAlign: 1);
 
             x += itemWidth;
         }
+    }
+
+    protected internal override void OnPaint(PaintEventArgs e)
+    {
+        // HWND fallback: paint box chrome manually, then content
+        var style = CurrentBoxStyle;
+        var w = e.ClipBounds.Width;
+        var h = e.ClipBounds.Height;
+
+        if (style.Background.HasValue)
+            e.Context.FillRectangle(0, 0, w, h, style.Background.Value);
+
+        OnPaintContent(e.Context, new Layout.Rectangle(0, 0, w, h));
     }
 
     // ── Mouse interaction ──
@@ -196,6 +215,7 @@ public class Menu : Control
     protected internal override void OnThemeChanged()
     {
         base.OnThemeChanged();
+        InvalidateBoxStyle();
         _openPopup?.Invalidate();
     }
 }

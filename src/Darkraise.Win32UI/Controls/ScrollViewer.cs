@@ -61,11 +61,17 @@ public class ScrollViewer : ContainerControl
     public bool VerticalScrollEnabled { get; set; } = true;
     public bool HorizontalScrollEnabled { get; set; }
 
+    public ScrollViewer() { UsesBoxModel = true; }
+
     protected override uint GetWindowStyle()
     {
         // No WS_VSCROLL — we draw our own overlay scrollbar
         return base.GetWindowStyle() | NativeConstants.WS_CLIPCHILDREN;
     }
+
+    // ── Box model ──
+
+    protected override BoxStyle ComputeBoxStyle() => BoxStyle.Default; // transparent — inherits parent background
 
     // ── Message routing ──
 
@@ -363,7 +369,7 @@ public class ScrollViewer : ContainerControl
             ? Tokens.ForegroundMuted
             : _scrollbarHovered
                 ? Tokens.ForegroundSubtle
-                : new Color(Tokens.ForegroundSubtle.R, Tokens.ForegroundSubtle.G, Tokens.ForegroundSubtle.B, 128);
+                : new Color(Tokens.ForegroundMuted.R, Tokens.ForegroundMuted.G, Tokens.ForegroundMuted.B, 160);
 
         ctx.FillRoundedRect(scrollbarX, thumbY, ScrollbarWidth, thumbH,
             ScrollbarWidth / 2, thumbColor);
@@ -547,6 +553,13 @@ public class ScrollViewer : ContainerControl
         PaintScrollbarOverlay();
     }
 
+    protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
+    {
+        // In visual-node mode, paint scrollbar inline (no HWND overlay)
+        if (IsVisualNode)
+            PaintScrollbar(ctx, contentArea.Width, contentArea.Height);
+    }
+
     protected internal override void OnPaint(PaintEventArgs e)
     {
         // No background — ScrollViewer is transparent, inherits from parent via HandlePaint pre-fill
@@ -610,7 +623,7 @@ public class ScrollViewer : ContainerControl
                 ? Tokens.ForegroundMuted
                 : IsHovered
                     ? Tokens.ForegroundSubtle
-                    : new Color(Tokens.ForegroundSubtle.R, Tokens.ForegroundSubtle.G, Tokens.ForegroundSubtle.B, 128);
+                    : new Color(Tokens.ForegroundMuted.R, Tokens.ForegroundMuted.G, Tokens.ForegroundMuted.B, 160);
 
             var sbw = _owner.ScrollbarWidth;
             var sbm = _owner.ScrollbarMargin;

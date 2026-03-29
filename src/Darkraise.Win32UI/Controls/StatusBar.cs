@@ -9,18 +9,37 @@ public class StatusBar : ContainerControl
     public StatusBar()
     {
         Layout = new StackLayout(Orientation.Horizontal, spacing: 8);
+        UsesBoxModel = true;
+    }
+
+    protected override BoxStyle ComputeBoxStyle() => new()
+    {
+        Background = Tokens.Surface1,
+    };
+
+    protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
+    {
+        // Top border
+        ctx.DrawLine(0, 0, contentArea.Width, 0, Tokens.Border);
     }
 
     protected internal override void OnPaint(PaintEventArgs e)
     {
+        // HWND fallback: paint box chrome manually, then content
+        var style = CurrentBoxStyle;
         var w = e.ClipBounds.Width;
         var h = e.ClipBounds.Height;
 
-        // Background
-        e.Context.FillRectangle(0, 0, w, h, Tokens.Surface1);
+        if (style.Background.HasValue)
+            e.Context.FillRectangle(0, 0, w, h, style.Background.Value);
 
-        // Top border
-        e.Context.DrawLine(0, 0, w, 0, Tokens.Border);
+        OnPaintContent(e.Context, new Layout.Rectangle(0, 0, w, h));
+    }
+
+    protected internal override void OnThemeChanged()
+    {
+        base.OnThemeChanged();
+        InvalidateBoxStyle();
     }
 
     public override Size MeasureOverride(Size available) =>

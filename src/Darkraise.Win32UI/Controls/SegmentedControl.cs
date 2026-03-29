@@ -11,7 +11,7 @@ using Darkraise.Win32UI.Theming;
 /// </summary>
 public class SegmentedControl : Control
 {
-    public SegmentedControl() { Cursor = CursorType.Hand; Focusable = true; }
+    public SegmentedControl() { Cursor = CursorType.Hand; Focusable = true; UsesBoxModel = true; }
 
     private readonly List<string> _items = [];
     private readonly List<IconKind?> _icons = [];
@@ -63,25 +63,56 @@ public class SegmentedControl : Control
         _ => Tokens.FontSizeMd,
     };
 
+    // ── Box model ──
+
+    protected override BoxStyle ComputeBoxStyle() => new()
+    {
+        FocusRing = IsFocused ? FocusRing.Default(Tokens) : null,
+    };
+
+    protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
+    {
+        PaintSegments(ctx, contentArea.Width, contentArea.Height);
+    }
+
     protected internal override void OnPaint(PaintEventArgs e)
+    {
+        // HWND fallback: paint directly
+        var style = CurrentBoxStyle;
+        var w = e.ClipBounds.Width;
+        var h = e.ClipBounds.Height;
+
+        PaintSegments(e.Context, w, h);
+
+        // Focus ring
+        if (style.FocusRing is { } ring)
+        {
+            var radius = (float)Tokens.RadiusMd;
+            e.Context.DrawRoundedRect(-ring.Offset, -ring.Offset,
+                w + ring.Offset * 2, h + ring.Offset * 2,
+                radius + ring.Offset, ring.Color, ring.Width);
+        }
+    }
+
+    private void PaintSegments(IDrawingContext ctx, int w, int h)
     {
         if (_items.Count == 0) return;
 
-        var w = (float)e.ClipBounds.Width;
-        var h = (float)e.ClipBounds.Height;
-        var segH = h;
+        var fw = (float)w;
+        var fh = (float)h;
+        var segH = fh;
         var radius = (float)Tokens.RadiusMd;
         var fontSize = GetFontSize();
-        var segW = w / _items.Count;
+        var segW = fw / _items.Count;
         bool isFilled = Variant == SegmentedVariant.Filled;
         var trackBg = isFilled ? Tokens.Surface1 : GetInheritedBackground();
 
         // Shared clip path for rounded track clipping
-        using var trackClip = e.Context.CreatePath();
-        trackClip.AddRoundedRect(0, 0, w, segH, radius);
+        using var trackClip = ctx.CreatePath();
+        trackClip.AddRoundedRect(0, 0, fw, segH, radius);
 
         // 1) Fill background
-        e.Context.FillRoundedRect(0, 0, w, segH, radius, trackBg);
+        ctx.FillRoundedRect(0, 0, fw, segH, radius, trackBg);
 
         // 2) Fill selected/hovered segments
         for (int i = 0; i < _items.Count; i++)
@@ -101,34 +132,34 @@ public class SegmentedControl : Control
                     // Filled variant should behave like a web segmented control:
                     // the active segment fills the full height, and the outer rounded
                     // track clips the corners so top/bottom edges stay crisp.
-                    var fillState = e.Context.SaveState();
-                    e.Context.SetClipPath(trackClip);
-                    e.Context.FillRectangle(x, 0, segW, segH, fillColor);
-                    e.Context.RestoreState(fillState);
+                    var fillState = ctx.SaveState();
+                    ctx.SetClipPath(trackClip);
+                    ctx.FillRectangle(x, 0, segW, segH, fillColor);
+                    ctx.RestoreState(fillState);
                 }
                 else
                 {
                     float inset = 1f;
                     float fx = x + inset;
                     float fy = inset;
-                    float fw = segW - inset;
-                    float fh = segH - inset * 2;
+                    float fwSeg = segW - inset;
+                    float fhSeg = segH - inset * 2;
                     float fr = Math.Max(radius - inset, 0);
 
                     if (isFirst && isLast)
-                        e.Context.FillRoundedRectSides(fx, fy, fw - inset, fh, fr, fillColor, roundLeft: true, roundRight: true);
+                        ctx.FillRoundedRectSides(fx, fy, fwSeg - inset, fhSeg, fr, fillColor, roundLeft: true, roundRight: true);
                     else if (isFirst)
-                        e.Context.FillRoundedRectSides(fx, fy, fw, fh, fr, fillColor, roundLeft: true, roundRight: false);
+                        ctx.FillRoundedRectSides(fx, fy, fwSeg, fhSeg, fr, fillColor, roundLeft: true, roundRight: false);
                     else if (isLast)
-                        e.Context.FillRoundedRectSides(x, fy, fw, fh, fr, fillColor, roundLeft: false, roundRight: true);
+                        ctx.FillRoundedRectSides(x, fy, fwSeg, fhSeg, fr, fillColor, roundLeft: false, roundRight: true);
                     else
-                        e.Context.FillRectangle(x, fy, segW, fh, fillColor);
+                        ctx.FillRectangle(x, fy, segW, fhSeg, fillColor);
                 }
             }
         }
 
         // 3) Redraw outer border ON TOP to cover corner overflow from segment fills
-        e.Context.DrawRoundedRect(0, 0, w, segH, radius, Tokens.Border);
+        ctx.DrawRoundedRect(0, 0, fw, segH, radius, Tokens.Border);
 
         // 3a) Filled variant: let the selected segment visually meet the top/bottom edge
         // by repainting those border rows with the segment fill color, clipped to the
@@ -145,11 +176,11 @@ public class SegmentedControl : Control
                 float x = i * segW;
                 var fillColor = isSel ? Tokens.Primary.Base : Tokens.Surface3;
 
-                var edgeState = e.Context.SaveState();
-                e.Context.SetClipPath(trackClip);
-                e.Context.FillRectangle(x, 0, segW, 1, fillColor);
-                e.Context.FillRectangle(x, segH - 1, segW, 1, fillColor);
-                e.Context.RestoreState(edgeState);
+                var edgeState = ctx.SaveState();
+                ctx.SetClipPath(trackClip);
+                ctx.FillRectangle(x, 0, segW, 1, fillColor);
+                ctx.FillRectangle(x, segH - 1, segW, 1, fillColor);
+                ctx.RestoreState(edgeState);
             }
         }
 
@@ -166,24 +197,24 @@ public class SegmentedControl : Control
 
             if (isFirst && isLast)
             {
-                e.Context.FillRoundedRectWithBorder(0, 0, w, segH, radius, innerColor, accentColor, bw);
+                ctx.FillRoundedRectWithBorder(0, 0, fw, segH, radius, innerColor, accentColor, bw);
             }
             else if (isFirst)
             {
                 // Accent outer, then inner cut-out
-                e.Context.FillRoundedRectSides(0, 0, segW + bw, segH, radius, accentColor, roundLeft: true, roundRight: false);
-                e.Context.FillRoundedRectSides(bw, bw, segW - bw, segH - bw * 2, ir, innerColor, roundLeft: true, roundRight: false);
+                ctx.FillRoundedRectSides(0, 0, segW + bw, segH, radius, accentColor, roundLeft: true, roundRight: false);
+                ctx.FillRoundedRectSides(bw, bw, segW - bw, segH - bw * 2, ir, innerColor, roundLeft: true, roundRight: false);
             }
             else if (isLast)
             {
-                e.Context.FillRoundedRectSides(sx - bw, 0, segW + bw, segH, radius, accentColor, roundLeft: false, roundRight: true);
-                e.Context.FillRoundedRectSides(sx, bw, segW - bw, segH - bw * 2, ir, innerColor, roundLeft: false, roundRight: true);
+                ctx.FillRoundedRectSides(sx - bw, 0, segW + bw, segH, radius, accentColor, roundLeft: false, roundRight: true);
+                ctx.FillRoundedRectSides(sx, bw, segW - bw, segH - bw * 2, ir, innerColor, roundLeft: false, roundRight: true);
             }
             else
             {
                 // Middle: simple rect border
-                e.Context.FillRectangle(sx - bw, 0, segW + bw * 2, segH, accentColor);
-                e.Context.FillRectangle(sx, bw, segW, segH - bw * 2, innerColor);
+                ctx.FillRectangle(sx - bw, 0, segW + bw * 2, segH, accentColor);
+                ctx.FillRectangle(sx, bw, segW, segH - bw * 2, innerColor);
             }
         }
 
@@ -195,7 +226,7 @@ public class SegmentedControl : Control
 
             // Separator (skip adjacent to selected)
             if (i > 0 && i != _selectedIndex && i - 1 != _selectedIndex)
-                e.Context.FillRectangle(x, 2, 1, segH - 4, Tokens.Border);
+                ctx.FillRectangle(x, 2, 1, segH - 4, Tokens.Border);
 
             // Text color: Filled selected = white-on-accent. Outlined selected = accent text.
             var textColor = isSelected
@@ -210,23 +241,23 @@ public class SegmentedControl : Control
                 float iconSize = fontSize + 2;
                 float totalItemW = iconSize + 4 + _items[i].Length * fontSize * 0.6f;
                 float startX = x + (segW - totalItemW) / 2;
-                DrawIconAt(e.Context, iconKind.Value, startX, (segH - iconSize) / 2, iconSize, textColor, 2f);
-                Renderer.DrawText(e.Context, _items[i], textColor,
-                    startX + iconSize + 4, 0, segW, segH,
+                DrawIconAt(ctx, iconKind.Value, startX, (segH - iconSize) / 2, iconSize, textColor, 2f);
+                Renderer.DrawText(ctx, _items[i], textColor,
+                    (int)(startX + iconSize + 4), 0, (int)segW, h,
                     fontSize, Tokens.FontWeightMedium, hAlign: 0, vAlign: 1);
             }
             else if (iconKind.HasValue)
             {
                 // Icon only
                 float iconSize = fontSize + 2;
-                DrawIconAt(e.Context, iconKind.Value,
+                DrawIconAt(ctx, iconKind.Value,
                     x + (segW - iconSize) / 2, (segH - iconSize) / 2, iconSize, textColor, 2f);
             }
             else
             {
                 // Text only
-                Renderer.DrawText(e.Context, _items[i], textColor,
-                    x, 0, segW, segH,
+                Renderer.DrawText(ctx, _items[i], textColor,
+                    (int)x, 0, (int)segW, h,
                     fontSize, isSelected ? Tokens.FontWeightMedium : Tokens.FontWeightNormal,
                     hAlign: 1, vAlign: 1);
             }
@@ -258,6 +289,15 @@ public class SegmentedControl : Control
         base.OnMouseLeave();
         _hoveredIndex = -1;
         Invalidate();
+    }
+
+    protected internal override void OnGotFocus() { base.OnGotFocus(); InvalidateBoxStyle(); }
+    protected internal override void OnLostFocus() { base.OnLostFocus(); InvalidateBoxStyle(); }
+
+    protected internal override void OnThemeChanged()
+    {
+        base.OnThemeChanged();
+        InvalidateBoxStyle();
     }
 
     public override Size MeasureOverride(Size available)

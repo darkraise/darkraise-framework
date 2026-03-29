@@ -42,12 +42,27 @@ public class Toast : Control
         toast.ShowPopup();
     }
 
+    public Toast() { UsesBoxModel = true; }
+
     protected override string GetWindowClassName() => "DarkraiseToast";
     protected override uint GetWindowStyle() => NativeConstants.WS_POPUP | NativeConstants.WS_CLIPSIBLINGS;
     protected override uint GetWindowExStyle() =>
         NativeConstants.WS_EX_TOPMOST | NativeConstants.WS_EX_TOOLWINDOW | NativeConstants.WS_EX_NOACTIVATE;
 
-    protected internal override void OnPaint(PaintEventArgs e)
+    // ── Box model ──
+
+    protected override BoxStyle ComputeBoxStyle() => new()
+    {
+        Background = Tokens.Surface1,
+        BorderColor = Tokens.Border,
+        BorderWidth = 1f,
+        Radius = new CornerRadius(Tokens.RadiusLg),
+        Shadows = BoxShadow.ShadowLg,
+    };
+
+    // ── Painting ──
+
+    protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
         var tokens = Tokens;
         var (accentColor, iconKind) = Type switch
@@ -58,27 +73,40 @@ public class Toast : Control
             _ => (tokens.Primary.Base, IconKind.Info),
         };
 
-        float w = e.ClipBounds.Width;
-        float h = e.ClipBounds.Height;
-        float radius = tokens.RadiusMd;
-
-        // Surface background
-        e.Context.FillRoundedRect(0, 0, w, h, radius, tokens.Surface1);
+        float w = contentArea.Width;
+        float h = contentArea.Height;
 
         // Left accent stripe
-        e.Context.FillRoundedRectSides(0, 0, 4, h, 2, accentColor, roundLeft: true, roundRight: false);
-
-        // Border
-        e.Context.DrawRoundedRect(0, 0, w, h, radius, tokens.Border);
+        ctx.FillRoundedRectSides(0, 0, 4, h, 2, accentColor, roundLeft: true, roundRight: false);
 
         // Icon
-        DrawIcon(e.Context, iconKind, accentColor, 16, h);
+        DrawIcon(ctx, iconKind, accentColor, 16, h);
 
         // Message text
-        Renderer.DrawText(e.Context, Message, tokens.Foreground,
-            44, 0, w - 52, h,
+        Renderer.DrawText(ctx, Message, tokens.Foreground,
+            44, 0, (int)(w - 52), (int)h,
             tokens.FontSizeMd, tokens.FontWeightNormal,
             hAlign: 0, vAlign: 1);
+    }
+
+    protected internal override void OnPaint(PaintEventArgs e)
+    {
+        // HWND mode: paint box chrome manually, then content
+        var style = CurrentBoxStyle;
+        var w = e.ClipBounds.Width;
+        var h = e.ClipBounds.Height;
+        var radius = style.Radius.Uniform;
+
+        // Background + border
+        if (style.Background.HasValue && style.BorderColor.HasValue)
+            e.Context.FillRoundedRectWithBorder(0, 0, w, h, radius,
+                style.Background.Value, style.BorderColor.Value, style.BorderWidth);
+        else if (style.Background.HasValue)
+            e.Context.FillRoundedRect(0, 0, w, h, radius, style.Background.Value);
+        else if (style.BorderColor.HasValue)
+            e.Context.DrawRoundedRect(0, 0, w, h, radius, style.BorderColor.Value);
+
+        OnPaintContent(e.Context, new Layout.Rectangle(0, 0, w, h));
     }
 
     internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
