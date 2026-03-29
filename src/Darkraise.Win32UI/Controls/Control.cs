@@ -167,14 +167,26 @@ public abstract class Control : IDisposable
     internal bool UsesBoxModel { get; set; }
 
     private BoxStyle _currentBoxStyle;
+    private bool _boxStyleInitialized;
 
     /// <summary>Per-control transition engine, created on first animated style change.</summary>
     internal TransitionEngine? Transition { get; private set; }
 
     /// <summary>The cached box style used by the renderer. Returns the transition's current value when animating.</summary>
-    internal BoxStyle CurrentBoxStyle => Transition is { IsAnimating: true }
-        ? Transition.Current
-        : _currentBoxStyle;
+    internal BoxStyle CurrentBoxStyle
+    {
+        get
+        {
+            if (!_boxStyleInitialized && UsesBoxModel)
+            {
+                _currentBoxStyle = ComputeBoxStyle();
+                _boxStyleInitialized = true;
+            }
+            return Transition is { IsAnimating: true }
+                ? Transition.Current
+                : _currentBoxStyle;
+        }
+    }
 
     /// <summary>
     /// Declare visual properties based on current state.
@@ -197,6 +209,7 @@ public abstract class Control : IDisposable
     protected void InvalidateBoxStyle()
     {
         if (!UsesBoxModel) return;
+        _boxStyleInitialized = true;
         var target = ComputeBoxStyle();
         if (_currentBoxStyle == target) return;
 
