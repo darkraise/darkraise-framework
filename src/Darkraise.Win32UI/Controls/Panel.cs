@@ -12,6 +12,8 @@ public enum SurfaceLevel { None, Background, Surface1, Surface2, Surface3 }
 
 public class Panel : ContainerControl
 {
+    public Panel() { UsesBoxModel = true; }
+
     /// <summary>
     /// Explicit static background color. Takes precedence over SurfaceLevel.
     /// Note: does NOT update when theme changes — use SurfaceLevel for dynamic theming.
@@ -50,14 +52,26 @@ public class Panel : ContainerControl
     private Color? GetEffectiveBorder() =>
         BorderColor ?? (ShowBorder ? Tokens.Border : null);
 
-    protected Padding GetEffectivePadding()
+    protected Padding GetEffectivePadding() => Padding;
+
+    protected override BoxStyle ComputeBoxStyle()
     {
-        var inset = CornerRadius > 0 ? Math.Max(CornerRadius / 3, 2) : 0;
-        return new Padding(
-            Padding.Left + inset,
-            Padding.Top + inset,
-            Padding.Right + inset,
-            Padding.Bottom + inset);
+        var hasBg = BackgroundColor.HasValue || Surface != SurfaceLevel.None;
+        var bg = hasBg ? GetPaintedBackground() : (Color?)null;
+        var border = GetEffectiveBorder();
+        return new BoxStyle
+        {
+            Background = bg,
+            BorderColor = border,
+            BorderWidth = border.HasValue ? 1f : 0f,
+            Radius = new CornerRadius(CornerRadius),
+            ClipChildren = true,
+        };
+    }
+
+    protected internal override void OnThemeChanged()
+    {
+        InvalidateBoxStyle();
     }
 
     public override Size MeasureOverride(Size available)
@@ -97,11 +111,20 @@ public class Panel : ContainerControl
 
     public override void PerformLayout()
     {
-        if (Handle == IntPtr.Zero) return;
-
-        NativeMethods.GetClientRect(Handle, out var rect);
         var ep = GetEffectivePadding();
-        var bounds = new Rectangle(0, 0, rect.Width, rect.Height);
+        Rectangle bounds;
+
+        if (IsVisualNode)
+        {
+            if (Width <= 0 || Height <= 0) return;
+            bounds = new Rectangle(0, 0, Width, Height);
+        }
+        else
+        {
+            if (Handle == IntPtr.Zero) return;
+            NativeMethods.GetClientRect(Handle, out var rect);
+            bounds = new Rectangle(0, 0, rect.Width, rect.Height);
+        }
 
         if (Layout is not null)
         {
@@ -126,27 +149,27 @@ public class Panel : ContainerControl
 
     protected internal override void OnPaint(PaintEventArgs e)
     {
-        var bg = GetPaintedBackground();
-        var border = GetEffectiveBorder();
-        var radius = CornerRadius > 0 ? CornerRadius : 0;
+        // HWND mode: renderer doesn't run, so paint box chrome manually
+        var style = CurrentBoxStyle;
         var w = (float)e.ClipBounds.Width;
         var h = (float)e.ClipBounds.Height;
 
-        if (radius > 0)
+        if (style.Background.HasValue && style.BorderColor.HasValue)
+            e.Context.FillRoundedRectWithBorder(0, 0, w, h, style.Radius.Uniform,
+                style.Background.Value, style.BorderColor.Value, style.BorderWidth);
+        else if (style.Background.HasValue)
         {
-            if (border.HasValue)
-                e.Context.FillRoundedRectWithBorder(0, 0, w, h, radius, bg, border.Value);
+            if (style.Radius.HasRounding)
+                e.Context.FillRoundedRect(0, 0, w, h, style.Radius.Uniform, style.Background.Value);
             else
-                e.Context.FillRoundedRect(0, 0, w, h, radius, bg);
+                e.Context.FillRectangle(0, 0, w, h, style.Background.Value);
         }
-        else
+        else if (style.BorderColor.HasValue)
         {
-            if (BackgroundColor.HasValue || Surface != SurfaceLevel.None || border.HasValue)
-            {
-                e.Context.FillRectangle(0, 0, w, h, bg);
-                if (border.HasValue)
-                    e.Context.DrawRectangle(0, 0, w, h, border.Value);
-            }
+            if (style.Radius.HasRounding)
+                e.Context.DrawRoundedRect(0, 0, w, h, style.Radius.Uniform, style.BorderColor.Value);
+            else
+                e.Context.DrawRectangle(0, 0, w, h, style.BorderColor.Value);
         }
     }
 }
