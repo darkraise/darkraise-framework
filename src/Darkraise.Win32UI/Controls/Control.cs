@@ -158,12 +158,52 @@ public abstract class Control : IDisposable
     /// </summary>
     public CursorType Cursor { get; set; } = CursorType.Arrow;
 
+    // ── Box Model ──
+
+    /// <summary>
+    /// When true, the renderer handles bg/border/shadow/focus-ring/clip via BoxStyle.
+    /// When false (default), the legacy OnPaint path is used.
+    /// </summary>
+    internal bool UsesBoxModel { get; set; }
+
+    private BoxStyle _currentBoxStyle;
+
+    /// <summary>The cached box style used by the renderer. Updated by InvalidateBoxStyle().</summary>
+    internal BoxStyle CurrentBoxStyle => _currentBoxStyle;
+
+    /// <summary>
+    /// Declare visual properties based on current state.
+    /// Override in controls that use the box model rendering path.
+    /// </summary>
+    protected virtual BoxStyle ComputeBoxStyle() => BoxStyle.Default;
+
+    /// <summary>
+    /// Paint only the unique interior content (text, checkmark, thumb, etc.).
+    /// Called by the renderer after it has painted background, border, shadow, and clipping.
+    /// contentArea is the CSS content-box (inside border and padding).
+    /// </summary>
+    protected virtual void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea) { }
+
+    /// <summary>
+    /// Recompute and cache the BoxStyle. Call from state-change handlers.
+    /// </summary>
+    protected void InvalidateBoxStyle()
+    {
+        if (!UsesBoxModel) return;
+        _currentBoxStyle = ComputeBoxStyle();
+        if (IsVisualNode)
+            OwnerWindow?.InvalidateVisual();
+        else
+            Invalidate();
+    }
+
     // ── HWND Lifecycle ──
 
     protected virtual string GetWindowClassName() => "DarkraiseControl";
     protected virtual string? GetWindowText() => null;
     protected virtual uint GetWindowStyle() => NativeConstants.WS_CHILD | NativeConstants.WS_VISIBLE;
     protected virtual uint GetWindowExStyle() => 0;
+    protected virtual uint GetExtraClassStyle() => 0;
 
     public void CreateHandle(IntPtr parentHandle)
     {
@@ -180,7 +220,8 @@ public abstract class Control : IDisposable
             GetWindowStyle(),
             GetWindowExStyle(),
             x, y, width, height,
-            parentHandle);
+            parentHandle,
+            GetExtraClassStyle());
 
         ThemeManager.TokensChanged += OnThemeChanged;
         OnHandleCreated();
@@ -497,9 +538,17 @@ public abstract class Control : IDisposable
         _width = bounds.Width;
         _height = bounds.Height;
 
-        // Only call MoveWindow when in HWND mode
-        if (!IsVisualNode && Handle != IntPtr.Zero)
+        if (IsVisualNode)
+        {
+            // Visual-node mode: no WM_SIZE to trigger layout, so do it here
+            if (this is ContainerControl cc)
+                cc.PerformLayout();
+        }
+        else if (Handle != IntPtr.Zero)
+        {
+            // HWND mode: MoveWindow sends WM_SIZE which triggers OnResize → PerformLayout
             NativeMethods.MoveWindow(Handle, _x, _y, _width, _height, true);
+        }
     }
 
     // ── Rendering helpers ──
@@ -562,6 +611,7 @@ public abstract class Control : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        Binding.BindingExtensions.DisposeBindings(this);
         DestroyHandle();
         FreeBackBuffer();
         GC.SuppressFinalize(this);
