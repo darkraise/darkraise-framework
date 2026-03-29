@@ -9,7 +9,7 @@ using Darkraise.Win32UI.Theming;
 
 public class DataGrid : Control
 {
-    public DataGrid() { Focusable = true; }
+    public DataGrid() { Focusable = true; UsesBoxModel = true; }
 
     private IList? _itemsSource;
     private int _selectedIndex = -1;
@@ -68,43 +68,53 @@ public class DataGrid : Control
     protected override uint GetWindowStyle() =>
         base.GetWindowStyle() | NativeConstants.WS_VSCROLL;
 
-    // ── Message routing ──
+    // ── Box Model ──
 
-    internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
+    protected override BoxStyle ComputeBoxStyle() => new BoxStyle
     {
-        return msg switch
-        {
-            NativeConstants.WM_VSCROLL => HandleVScroll(wParam),
-            NativeConstants.WM_MOUSEWHEEL => HandleMouseWheel(wParam),
-            _ => base.HandleMessage(msg, wParam, lParam),
-        };
-    }
+        Background = Tokens.Background,
+        BorderColor = IsFocused ? Tokens.BorderFocus : Tokens.Border,
+        BorderWidth = 1f,
+        FocusRing = IsFocused ? FocusRing.Default(Tokens) : null,
+    };
 
-    // ── Painting ──
+    protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
+    {
+        var w = contentArea.Width;
+        var h = contentArea.Height;
+        var colWidths = CalculateColumnWidths(w);
+
+        DrawHeader(ctx, colWidths, w, contentArea.X, contentArea.Y);
+        DrawRows(ctx, colWidths, w, h, contentArea.X, contentArea.Y);
+    }
 
     protected internal override void OnPaint(PaintEventArgs e)
     {
+        // HWND fallback: paint box chrome manually then interior content
+        var style = CurrentBoxStyle;
         var w = e.ClipBounds.Width;
         var h = e.ClipBounds.Height;
 
-        // Background
-        e.Context.FillRectangle(0, 0, w, h, Tokens.Background);
+        if (style.Background.HasValue)
+            e.Context.FillRectangle(0, 0, w, h, style.Background.Value);
 
-        var colWidths = CalculateColumnWidths(w);
+        OnPaintContent(e.Context, new Layout.Rectangle(0, 0, w, h));
 
-        DrawHeader(e.Context, colWidths, w);
-        DrawRows(e.Context, colWidths, w, h);
+        if (style.BorderColor.HasValue)
+            e.Context.DrawRectangle(0, 0, w, h, style.BorderColor.Value);
 
-        // Outer border
-        e.Context.DrawRectangle(0, 0, w, h, Tokens.Border);
+        if (style.FocusRing is { } ring)
+            e.Context.DrawRoundedRect(-ring.Offset, -ring.Offset,
+                w + ring.Offset * 2, h + ring.Offset * 2,
+                ring.Offset, ring.Color, ring.Width);
     }
 
-    private void DrawHeader(IDrawingContext ctx, int[] colWidths, int totalWidth)
+    private void DrawHeader(IDrawingContext ctx, int[] colWidths, int totalWidth, int originX, int originY)
     {
         // Header background
-        ctx.FillRectangle(0, 0, totalWidth, HeaderHeight, Tokens.Surface2);
+        ctx.FillRectangle(originX, originY, totalWidth, HeaderHeight, Tokens.Surface2);
 
-        int x = 0;
+        int x = originX;
         for (int c = 0; c < Columns.Count && c < colWidths.Length; c++)
         {
             var col = Columns[c];
@@ -112,23 +122,23 @@ public class DataGrid : Control
 
             // Header text
             Renderer.DrawText(ctx, col.Header, Tokens.Foreground,
-                x + CellPaddingH, 0, cw - CellPaddingH * 2 - (col.SortDirection.HasValue ? SortArrowSize + 4 : 0), HeaderHeight,
+                x + CellPaddingH, originY, cw - CellPaddingH * 2 - (col.SortDirection.HasValue ? SortArrowSize + 4 : 0), HeaderHeight,
                 Tokens.FontSizeMd, Tokens.FontWeightMedium,
                 hAlign: 0, vAlign: 1);
 
             // Sort indicator
             if (col.SortDirection.HasValue)
-                DrawSortArrow(ctx, x + cw - CellPaddingH - SortArrowSize, HeaderHeight / 2, col.SortDirection.Value);
+                DrawSortArrow(ctx, x + cw - CellPaddingH - SortArrowSize, originY + HeaderHeight / 2, col.SortDirection.Value);
 
             // Column separator
             if (c < Columns.Count - 1)
-                ctx.DrawLine(x + cw, 0, x + cw, HeaderHeight, Tokens.Border);
+                ctx.DrawLine(x + cw, originY, x + cw, originY + HeaderHeight, Tokens.Border);
 
             x += cw;
         }
 
         // Header bottom border
-        ctx.DrawLine(0, HeaderHeight, totalWidth, HeaderHeight, Tokens.Border);
+        ctx.DrawLine(originX, originY + HeaderHeight, originX + totalWidth, originY + HeaderHeight, Tokens.Border);
     }
 
     private void DrawSortArrow(IDrawingContext ctx, int x, int centerY, SortDirection direction)
@@ -149,23 +159,24 @@ public class DataGrid : Control
         }
     }
 
-    private void DrawRows(IDrawingContext ctx, int[] colWidths, int totalWidth, int totalHeight)
+    private void DrawRows(IDrawingContext ctx, int[] colWidths, int totalWidth, int totalHeight, int originX, int originY)
     {
         if (_itemsSource is null || _itemsSource.Count == 0) return;
 
+        int dataAreaTop = originY + HeaderHeight;
         int dataAreaHeight = totalHeight - HeaderHeight;
         if (dataAreaHeight <= 0) return;
 
         // Clip to data area
         var state = ctx.SaveState();
-        ctx.SetClip(0, HeaderHeight + 1, totalWidth, dataAreaHeight - 1);
+        ctx.SetClip(originX, dataAreaTop + 1, totalWidth, dataAreaHeight - 1);
 
         int firstVisible = _scrollY / RowHeight;
         int lastVisible = (_scrollY + dataAreaHeight) / RowHeight;
 
         for (int i = firstVisible; i <= lastVisible && i < _itemsSource.Count; i++)
         {
-            int rowY = HeaderHeight + i * RowHeight - _scrollY;
+            int rowY = dataAreaTop + i * RowHeight - _scrollY;
             var item = _itemsSource[i];
             bool isSelected = i == _selectedIndex;
             bool isHovered = i == _hoveredRow && !isSelected;
@@ -173,14 +184,15 @@ public class DataGrid : Control
 
             // Row background
             if (isSelected)
-                ctx.FillRectangle(0, rowY, totalWidth, RowHeight, Tokens.Primary.Hover);
-            else if (isHovered)
-                ctx.FillRectangle(0, rowY, totalWidth, RowHeight, Tokens.Surface2);
+                ctx.FillRectangle(originX, rowY, totalWidth, RowHeight,
+                    Enabled ? Tokens.Primary.Base : Tokens.Surface3);
+            else if (isHovered && Enabled)
+                ctx.FillRectangle(originX, rowY, totalWidth, RowHeight, Tokens.Surface2);
             else if (isAlternate)
-                ctx.FillRectangle(0, rowY, totalWidth, RowHeight, Tokens.Surface1);
+                ctx.FillRectangle(originX, rowY, totalWidth, RowHeight, Tokens.Surface1);
 
             // Cell text
-            int x = 0;
+            int x = originX;
             for (int c = 0; c < Columns.Count && c < colWidths.Length; c++)
             {
                 var col = Columns[c];
@@ -189,7 +201,9 @@ public class DataGrid : Control
                 if (item is not null && col.ValueGetter is not null)
                 {
                     var text = col.ValueGetter(item);
-                    var textColor = isSelected ? Tokens.Primary.Foreground : Tokens.Foreground;
+                    var textColor = !Enabled ? Tokens.ForegroundSubtle
+                        : isSelected ? Tokens.Primary.Foreground
+                        : Tokens.Foreground;
                     Renderer.DrawText(ctx, text, textColor,
                         x + CellPaddingH, rowY, cw - CellPaddingH * 2, RowHeight,
                         Tokens.FontSizeMd, Tokens.FontWeightNormal,
@@ -398,6 +412,16 @@ public class DataGrid : Control
 
     // ── Scroll handling ──
 
+    internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
+    {
+        return msg switch
+        {
+            NativeConstants.WM_VSCROLL => HandleVScroll(wParam),
+            NativeConstants.WM_MOUSEWHEEL => HandleMouseWheel(wParam),
+            _ => base.HandleMessage(msg, wParam, lParam),
+        };
+    }
+
     private IntPtr HandleVScroll(IntPtr wParam)
     {
         if (Handle == IntPtr.Zero) return IntPtr.Zero;
@@ -502,8 +526,8 @@ public class DataGrid : Control
 
     // ── Focus ──
 
-    protected internal override void OnGotFocus() { base.OnGotFocus(); Invalidate(); }
-    protected internal override void OnLostFocus() { base.OnLostFocus(); Invalidate(); }
+    protected internal override void OnGotFocus() { base.OnGotFocus(); InvalidateBoxStyle(); }
+    protected internal override void OnLostFocus() { base.OnLostFocus(); InvalidateBoxStyle(); }
 
     // ── Layout ──
 
@@ -531,6 +555,7 @@ public class DataGrid : Control
     protected internal override void OnThemeChanged()
     {
         base.OnThemeChanged();
+        InvalidateBoxStyle();
         UpdateScrollInfo();
     }
 
