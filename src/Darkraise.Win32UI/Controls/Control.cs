@@ -182,7 +182,7 @@ public abstract class Control : IDisposable
     /// Called by the renderer after it has painted background, border, shadow, and clipping.
     /// contentArea is the CSS content-box (inside border and padding).
     /// </summary>
-    protected virtual void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea) { }
+    protected internal virtual void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea) { }
 
     /// <summary>
     /// Recompute and cache the BoxStyle. Call from state-change handlers.
