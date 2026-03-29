@@ -7,7 +7,7 @@ using Darkraise.Win32UI.Theming;
 
 public class DatePicker : Control
 {
-    public DatePicker() { Cursor = CursorType.Hand; Focusable = true; }
+    public DatePicker() { Cursor = CursorType.Hand; Focusable = true; UsesBoxModel = true; }
 
     private DateTime? _selectedDate;
     private CalendarPopup? _popup;
@@ -60,49 +60,77 @@ public class DatePicker : Control
             OpenPopup();
     }
 
-    protected internal override void OnPaint(PaintEventArgs e)
+    protected override BoxStyle ComputeBoxStyle()
     {
-        var w = e.ClipBounds.Width;
-        var h = e.ClipBounds.Height;
-        var radius = Tokens.RadiusMd;
-        var padding = Tokens.SpacingSm;
-
-        // Background
-        e.Context.FillRoundedRect(0, 0, w, h, radius, Tokens.Background);
-
-        // Border
-        var borderColor = IsOpen ? Tokens.Primary.Base
-            : IsFocused ? Tokens.Primary.Base
+        var borderColor = IsOpen ? Tokens.BorderFocus
+            : IsFocused ? Tokens.BorderFocus
             : IsHovered ? Tokens.BorderHover
             : Tokens.Border;
-        e.Context.DrawRoundedRect(0, 0, w, h, radius, borderColor);
+        return new BoxStyle
+        {
+            Background = Tokens.Surface1,
+            BorderColor = borderColor,
+            BorderWidth = 1f,
+            Radius = new CornerRadius(Tokens.RadiusMd),
+            FocusRing = IsFocused ? FocusRing.Default(Tokens) : null,
+        };
+    }
+
+    protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
+    {
+        var w = contentArea.Width;
+        var h = contentArea.Height;
+        var padding = Tokens.SpacingSm;
 
         // Calendar icon on right
         float iconSize = 16f;
-        float iconRight = w - padding - 4;
+        float iconRight = contentArea.X + w - padding - 4;
         float iconX = iconRight - iconSize;
-        float iconY = (h - iconSize) / 2f;
-        DrawCalendarIcon(e.Context, iconX, iconY, iconSize, Tokens.ForegroundMuted);
+        float iconY = contentArea.Y + (h - iconSize) / 2f;
+        DrawCalendarIcon(ctx, iconX, iconY, iconSize, Tokens.ForegroundMuted);
 
         // Date text or placeholder
-        var textX = padding + 2;
+        var textX = contentArea.X + padding + 2;
         var textW = iconX - textX - padding;
 
         if (_selectedDate.HasValue)
         {
             var text = _selectedDate.Value.ToString(Format);
-            Renderer.DrawText(e.Context, text, Tokens.Foreground,
-                textX, 0, textW, h,
+            Renderer.DrawText(ctx, text, Tokens.Foreground,
+                textX, contentArea.Y, textW, h,
                 Tokens.FontSizeMd, Tokens.FontWeightNormal,
                 hAlign: 0, vAlign: 1);
         }
         else
         {
-            Renderer.DrawText(e.Context, Placeholder, Tokens.ForegroundSubtle,
-                textX, 0, textW, h,
+            Renderer.DrawText(ctx, Placeholder, Tokens.ForegroundSubtle,
+                textX, contentArea.Y, textW, h,
                 Tokens.FontSizeMd, Tokens.FontWeightNormal,
                 hAlign: 0, vAlign: 1);
         }
+    }
+
+    protected internal override void OnPaint(PaintEventArgs e)
+    {
+        // HWND fallback: replicate box chrome manually.
+        var style = CurrentBoxStyle;
+        var w = e.ClipBounds.Width;
+        var h = e.ClipBounds.Height;
+
+        if (style.Background.HasValue && style.BorderColor.HasValue)
+            e.Context.FillRoundedRectWithBorder(0, 0, w, h, style.Radius.Uniform,
+                style.Background.Value, style.BorderColor.Value, style.BorderWidth);
+        else if (style.Background.HasValue)
+            e.Context.FillRoundedRect(0, 0, w, h, style.Radius.Uniform, style.Background.Value);
+        else if (style.BorderColor.HasValue)
+            e.Context.DrawRoundedRect(0, 0, w, h, style.Radius.Uniform, style.BorderColor.Value);
+
+        OnPaintContent(e.Context, new Layout.Rectangle(0, 0, w, h));
+
+        if (style.FocusRing is { } ring)
+            e.Context.DrawRoundedRect(-ring.Offset, -ring.Offset,
+                w + ring.Offset * 2, h + ring.Offset * 2,
+                style.Radius.Uniform + ring.Offset, ring.Color, ring.Width);
     }
 
     private void DrawCalendarIcon(IDrawingContext ctx, float x, float y, float size, Color color)
@@ -125,19 +153,19 @@ public class DatePicker : Control
         ctx.RestoreState(state);
     }
 
-    protected internal override void OnMouseEnter() { base.OnMouseEnter(); Invalidate(); }
-    protected internal override void OnMouseLeave() { base.OnMouseLeave(); Invalidate(); }
+    protected internal override void OnMouseEnter() { base.OnMouseEnter(); InvalidateBoxStyle(); }
+    protected internal override void OnMouseLeave() { base.OnMouseLeave(); InvalidateBoxStyle(); }
 
     protected internal override void OnGotFocus()
     {
         base.OnGotFocus();
-        Invalidate();
+        InvalidateBoxStyle();
     }
 
     protected internal override void OnLostFocus()
     {
         base.OnLostFocus();
-        Invalidate();
+        InvalidateBoxStyle();
     }
 
     protected internal override void OnKeyDown(int keyCode)
@@ -184,7 +212,7 @@ public class DatePicker : Control
         _popup = new CalendarPopup(this, displayMonth.Year, displayMonth.Month);
         _popup.Show(pt.X, pt.Y);
 
-        Invalidate();
+        InvalidateBoxStyle();
     }
 
     internal void ClosePopup()
@@ -194,7 +222,7 @@ public class DatePicker : Control
         IsOpen = false;
         _popup?.Close();
         _popup = null;
-        Invalidate();
+        InvalidateBoxStyle();
     }
 
     internal void OnDateSelected(DateTime date)
@@ -230,6 +258,7 @@ internal class CalendarPopup : Control
         _owner = owner;
         _displayYear = year;
         _displayMonth = month;
+        UsesBoxModel = true;
     }
 
     protected override string GetWindowClassName() => "DarkraiseCalendarPopup";
@@ -239,6 +268,8 @@ internal class CalendarPopup : Control
 
     protected override uint GetWindowExStyle() =>
         NativeConstants.WS_EX_TOPMOST | NativeConstants.WS_EX_TOOLWINDOW | NativeConstants.WS_EX_NOACTIVATE;
+
+    protected override uint GetExtraClassStyle() => NativeConstants.CS_DROPSHADOW;
 
     public void Show(int screenX, int screenY)
     {
@@ -267,21 +298,24 @@ internal class CalendarPopup : Control
         return base.HandleMessage(msg, wParam, lParam);
     }
 
-    protected internal override void OnPaint(PaintEventArgs e)
+    protected override BoxStyle ComputeBoxStyle() => new BoxStyle
     {
-        var ctx = e.Context;
-        var w = e.ClipBounds.Width;
-        var h = e.ClipBounds.Height;
+        Background = Tokens.Surface1,
+        BorderColor = Tokens.Border,
+        BorderWidth = 1f,
+        Radius = new CornerRadius(Tokens.RadiusMd),
+        Shadows = BoxShadow.ShadowMd,
+    };
+
+    protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
+    {
+        var w = contentArea.Width;
         var tokens = Tokens;
 
-        // Background and border
-        ctx.FillRoundedRect(0, 0, w, h, tokens.RadiusMd, tokens.Surface1);
-        ctx.DrawRoundedRect(0, 0, w, h, tokens.RadiusMd, tokens.Border);
-
-        var gridLeft = (w - Cols * CellSize) / 2f;
+        var gridLeft = contentArea.X + (w - Cols * CellSize) / 2f;
 
         // ── Header: < Month Year > ──
-        var headerY = PopupPadding;
+        var headerY = contentArea.Y + PopupPadding;
         var monthYearText = new DateTime(_displayYear, _displayMonth, 1).ToString("MMMM yyyy");
 
         // Navigation arrows
@@ -332,10 +366,8 @@ internal class CalendarPopup : Control
         for (int i = 0; i < startDayOfWeek; i++)
         {
             int day = daysInPrevMonth - startDayOfWeek + 1 + i;
-            int row = 0;
-            int col = i;
-            float cellX = gridLeft + col * CellSize;
-            float cellY = gridTop + row * CellSize;
+            float cellX = gridLeft + i * CellSize;
+            float cellY = gridTop;
 
             Renderer.DrawText(ctx, day.ToString(), tokens.ForegroundSubtle,
                 cellX, cellY, CellSize, CellSize,
@@ -358,26 +390,18 @@ internal class CalendarPopup : Control
             bool isHovered = day == _hoveredDay;
             bool inRange = currentDate >= _owner.MinDate && currentDate <= _owner.MaxDate;
 
-            // Background
             float circleSize = CellSize - 4;
             float circleX = cellX + (CellSize - circleSize) / 2f;
             float circleY = cellY + (CellSize - circleSize) / 2f;
 
             if (isSelected)
-            {
                 ctx.FillEllipse(circleX, circleY, circleSize, circleSize, tokens.Primary.Base);
-            }
             else if (isHovered && inRange)
-            {
                 ctx.FillEllipse(circleX, circleY, circleSize, circleSize, tokens.Surface2);
-            }
 
-            if (isToday && !isSelected)
-            {
+            if (isToday && !isSelected && inRange)
                 ctx.DrawEllipse(circleX, circleY, circleSize, circleSize, tokens.Primary.Base, 1.5f);
-            }
 
-            // Text
             var textColor = !inRange ? tokens.ForegroundSubtle
                 : isSelected ? tokens.Primary.Foreground
                 : tokens.Foreground;
@@ -404,6 +428,20 @@ internal class CalendarPopup : Control
                 tokens.FontSizeMd, tokens.FontWeightNormal,
                 hAlign: 1, vAlign: 1);
         }
+    }
+
+    protected internal override void OnPaint(PaintEventArgs e)
+    {
+        // HWND fallback: box chrome + calendar grid.
+        var tokens = Tokens;
+        var w = e.ClipBounds.Width;
+        var h = e.ClipBounds.Height;
+        var radius = tokens.RadiusMd;
+
+        e.Context.FillRoundedRectWithBorder(0, 0, w, h, radius,
+            tokens.Surface1, tokens.Border, 1f);
+
+        OnPaintContent(e.Context, new Layout.Rectangle(0, 0, w, h));
     }
 
     protected internal override void OnMouseMove(int x, int y)

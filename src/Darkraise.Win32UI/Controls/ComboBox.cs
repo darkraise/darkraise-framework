@@ -7,7 +7,7 @@ using Darkraise.Win32UI.Theming;
 
 public class ComboBox : Control
 {
-    public ComboBox() { Cursor = CursorType.Hand; Focusable = true; }
+    public ComboBox() { Cursor = CursorType.Hand; Focusable = true; UsesBoxModel = true; }
 
     private readonly List<string> _items = [];
     private int _selectedIndex = -1;
@@ -48,69 +48,97 @@ public class ComboBox : Control
             OpenPopup();
     }
 
-    protected internal override void OnPaint(PaintEventArgs e)
+    protected override BoxStyle ComputeBoxStyle()
     {
-        var w = e.ClipBounds.Width;
-        var h = e.ClipBounds.Height;
-        var radius = Tokens.RadiusMd;
-        var padding = Tokens.SpacingSm;
-
-        // Background
-        e.Context.FillRoundedRect(0, 0, w, h, radius, Tokens.Surface1);
-
-        // Border
-        var borderColor = IsOpen ? Tokens.Primary.Base
-            : IsFocused ? Tokens.Primary.Base
+        var borderColor = IsOpen ? Tokens.BorderFocus
+            : IsFocused ? Tokens.BorderFocus
             : IsHovered ? Tokens.BorderHover
             : Tokens.Border;
-        e.Context.DrawRoundedRect(0, 0, w, h, radius, borderColor);
+        return new BoxStyle
+        {
+            Background = Tokens.Surface1,
+            BorderColor = borderColor,
+            BorderWidth = 1f,
+            Radius = new CornerRadius(Tokens.RadiusMd),
+            FocusRing = IsFocused ? FocusRing.Default(Tokens) : null,
+        };
+    }
 
-        // Chevron arrow area
+    protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
+    {
+        var w = contentArea.Width;
+        var h = contentArea.Height;
+        var padding = Tokens.SpacingSm;
+
+        // Chevron arrow
         var chevronSize = 10;
-        var chevronRight = w - padding - 4;
+        var chevronRight = contentArea.X + w - padding - 4;
         var chevronLeft = chevronRight - chevronSize;
         var chevronMidX = (chevronLeft + chevronRight) / 2f;
-        var chevronTopY = h / 2f - 3;
-        var chevronBotY = h / 2f + 3;
+        var chevronTopY = contentArea.Y + h / 2f - 3;
+        var chevronBotY = contentArea.Y + h / 2f + 3;
         var chevronColor = Tokens.ForegroundMuted;
 
-        e.Context.DrawLine(chevronLeft, chevronTopY, chevronMidX, chevronBotY, chevronColor, 1.5f);
-        e.Context.DrawLine(chevronMidX, chevronBotY, chevronRight, chevronTopY, chevronColor, 1.5f);
+        ctx.DrawLine(chevronLeft, chevronTopY, chevronMidX, chevronBotY, chevronColor, 1.5f);
+        ctx.DrawLine(chevronMidX, chevronBotY, chevronRight, chevronTopY, chevronColor, 1.5f);
 
         // Text
         var textRight = chevronLeft - padding;
-        var textX = padding + 2;
+        var textX = contentArea.X + padding + 2;
         var textW = textRight - textX;
 
         if (SelectedItem is { } text)
         {
-            Renderer.DrawText(e.Context, text, Tokens.Foreground,
-                textX, 0, textW, h,
+            Renderer.DrawText(ctx, text, Tokens.Foreground,
+                textX, contentArea.Y, textW, h,
                 Tokens.FontSizeMd, Tokens.FontWeightNormal,
                 hAlign: 0, vAlign: 1);
         }
         else if (!string.IsNullOrEmpty(Placeholder))
         {
-            Renderer.DrawText(e.Context, Placeholder, Tokens.ForegroundSubtle,
-                textX, 0, textW, h,
+            Renderer.DrawText(ctx, Placeholder, Tokens.ForegroundSubtle,
+                textX, contentArea.Y, textW, h,
                 Tokens.FontSizeMd, Tokens.FontWeightNormal,
                 hAlign: 0, vAlign: 1);
         }
     }
 
-    protected internal override void OnMouseEnter() { base.OnMouseEnter(); Invalidate(); }
-    protected internal override void OnMouseLeave() { base.OnMouseLeave(); Invalidate(); }
+    protected internal override void OnPaint(PaintEventArgs e)
+    {
+        // HWND fallback: replicate box chrome manually.
+        var style = CurrentBoxStyle;
+        var w = e.ClipBounds.Width;
+        var h = e.ClipBounds.Height;
+
+        if (style.Background.HasValue && style.BorderColor.HasValue)
+            e.Context.FillRoundedRectWithBorder(0, 0, w, h, style.Radius.Uniform,
+                style.Background.Value, style.BorderColor.Value, style.BorderWidth);
+        else if (style.Background.HasValue)
+            e.Context.FillRoundedRect(0, 0, w, h, style.Radius.Uniform, style.Background.Value);
+        else if (style.BorderColor.HasValue)
+            e.Context.DrawRoundedRect(0, 0, w, h, style.Radius.Uniform, style.BorderColor.Value);
+
+        OnPaintContent(e.Context, new Layout.Rectangle(0, 0, w, h));
+
+        if (style.FocusRing is { } ring)
+            e.Context.DrawRoundedRect(-ring.Offset, -ring.Offset,
+                w + ring.Offset * 2, h + ring.Offset * 2,
+                style.Radius.Uniform + ring.Offset, ring.Color, ring.Width);
+    }
+
+    protected internal override void OnMouseEnter() { base.OnMouseEnter(); InvalidateBoxStyle(); }
+    protected internal override void OnMouseLeave() { base.OnMouseLeave(); InvalidateBoxStyle(); }
 
     protected internal override void OnGotFocus()
     {
         base.OnGotFocus();
-        Invalidate();
+        InvalidateBoxStyle();
     }
 
     protected internal override void OnLostFocus()
     {
         base.OnLostFocus();
-        Invalidate();
+        InvalidateBoxStyle();
     }
 
     protected internal override void OnKeyDown(int keyCode)
@@ -173,7 +201,7 @@ public class ComboBox : Control
         _popup = new ComboBoxPopup(this);
         _popup.Show(pt.X, pt.Y, Width);
 
-        Invalidate();
+        InvalidateBoxStyle();
     }
 
     internal void ClosePopup()
@@ -183,7 +211,7 @@ public class ComboBox : Control
         IsOpen = false;
         _popup?.Close();
         _popup = null;
-        Invalidate();
+        InvalidateBoxStyle();
     }
 
     internal void OnItemSelected(int index)
@@ -204,6 +232,7 @@ public class ComboBox : Control
         {
             _owner = owner;
             _highlightedIndex = owner._selectedIndex;
+            UsesBoxModel = true;
         }
 
         protected override string GetWindowClassName() => "DarkraiseComboBoxPopup";
@@ -213,6 +242,8 @@ public class ComboBox : Control
 
         protected override uint GetWindowExStyle() =>
             NativeConstants.WS_EX_TOPMOST | NativeConstants.WS_EX_TOOLWINDOW | NativeConstants.WS_EX_NOACTIVATE;
+
+        protected override uint GetExtraClassStyle() => NativeConstants.CS_DROPSHADOW;
 
         public void Show(int screenX, int screenY, int width)
         {
@@ -266,48 +297,66 @@ public class ComboBox : Control
             return base.HandleMessage(msg, wParam, lParam);
         }
 
-        protected internal override void OnPaint(PaintEventArgs e)
+        protected override BoxStyle ComputeBoxStyle() => new BoxStyle
+        {
+            Background = _owner.Tokens.Surface1,
+            BorderColor = _owner.Tokens.Border,
+            BorderWidth = 1f,
+            Radius = new CornerRadius(_owner.Tokens.RadiusMd),
+            Shadows = BoxShadow.ShadowMd,
+        };
+
+        protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
         {
             var tokens = _owner.Tokens;
-            var w = e.ClipBounds.Width;
-            var h = e.ClipBounds.Height;
+            var w = contentArea.Width;
 
-            // Background
-            e.Context.FillRectangle(0, 0, w, h, tokens.Surface1);
+            // Items (clip to rounded interior so row highlights don't bleed past corners)
+            var radius = tokens.RadiusMd;
+            var clipState = ctx.SaveState();
+            using var clipPath = ctx.CreatePath();
+            clipPath.AddRoundedRect(contentArea.X + 1, contentArea.Y + 1,
+                w - 2, contentArea.Height - 2, Math.Max(radius - 1, 0));
+            ctx.SetClipPath(clipPath);
 
-            // Border
-            e.Context.DrawRectangle(0, 0, w, h, tokens.Border);
-
-            // Items
             var itemHeight = tokens.ControlHeight;
             var padding = tokens.SpacingSm + 2;
             var items = _owner._items;
 
             for (int i = 0; i < items.Count && i < 8; i++)
             {
-                var itemY = 1 + i * itemHeight; // +1 for border offset
+                var itemY = contentArea.Y + 1 + i * itemHeight; // +1 for border offset
                 var isSelected = i == _owner._selectedIndex;
                 var isHighlighted = i == _highlightedIndex;
 
-                // Row background
                 if (isSelected)
-                {
-                    e.Context.FillRectangle(1, itemY, w - 2, itemHeight, tokens.Primary.Base);
-                }
+                    ctx.FillRectangle(contentArea.X + 1, itemY, w - 2, itemHeight, tokens.Primary.Base);
                 else if (isHighlighted)
-                {
-                    e.Context.FillRectangle(1, itemY, w - 2, itemHeight, tokens.Surface2);
-                }
+                    ctx.FillRectangle(contentArea.X + 1, itemY, w - 2, itemHeight, tokens.Surface2);
 
-                // Text
-                var textColor = isSelected ? tokens.Primary.Foreground
-                    : tokens.Foreground;
+                var textColor = isSelected ? tokens.Primary.Foreground : tokens.Foreground;
 
-                ThemeRenderer.Instance.DrawText(e.Context, items[i], textColor,
-                    padding, itemY, w - padding * 2, itemHeight,
+                ThemeRenderer.Instance.DrawText(ctx, items[i], textColor,
+                    contentArea.X + padding, itemY, w - padding * 2, itemHeight,
                     tokens.FontSizeMd, tokens.FontWeightNormal,
                     hAlign: 0, vAlign: 1);
             }
+
+            ctx.RestoreState(clipState);
+        }
+
+        protected internal override void OnPaint(PaintEventArgs e)
+        {
+            // HWND fallback: box chrome + items.
+            var tokens = _owner.Tokens;
+            var w = e.ClipBounds.Width;
+            var h = e.ClipBounds.Height;
+            var radius = tokens.RadiusMd;
+
+            e.Context.FillRoundedRectWithBorder(0, 0, w, h, radius,
+                tokens.Surface1, tokens.Border, 1f);
+
+            OnPaintContent(e.Context, new Layout.Rectangle(0, 0, w, h));
         }
 
         protected internal override void OnMouseMove(int x, int y)
