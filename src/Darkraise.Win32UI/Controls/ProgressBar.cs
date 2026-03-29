@@ -6,6 +6,8 @@ using Darkraise.Win32UI.Layout;
 
 public class ProgressBar : Control
 {
+    public ProgressBar() { UsesBoxModel = true; }
+
     private double _value;
     private bool _isIndeterminate;
     private float _animOffset;
@@ -52,29 +54,33 @@ public class ProgressBar : Control
         StopAnimTimer();
     }
 
-    protected internal override void OnPaint(PaintEventArgs e)
+    protected override BoxStyle ComputeBoxStyle() => BoxStyle.Default;
+
+    protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
-        var w = (float)e.ClipBounds.Width;
-        var h = (float)e.ClipBounds.Height;
+        var w = (float)contentArea.Width;
+        var h = (float)contentArea.Height;
+        var ox = (float)contentArea.X;
+        var oy = (float)contentArea.Y;
         var radius = Tokens.RadiusSm;
 
         // Track background
-        e.Context.FillRoundedRect(0, 0, w, h, radius, Tokens.Surface2);
+        ctx.FillRoundedRect(ox, oy, w, h, radius, Tokens.Surface2);
 
         // Shared clip path for filling within rounded track
-        using var clipPath = e.Context.CreatePath();
-        clipPath.AddRoundedRect(0, 0, w, h, radius);
+        using var clipPath = ctx.CreatePath();
+        clipPath.AddRoundedRect(ox, oy, w, h, radius);
 
         if (_isIndeterminate)
         {
             var segW = w * 0.3f;
             // _animOffset runs 0..1: maps segment leading edge from -segW to +w
-            var segX = _animOffset * (w + segW) - segW;
+            var segX = ox + _animOffset * (w + segW) - segW;
 
-            var saved = e.Context.SaveState();
-            e.Context.SetClipPath(clipPath);
-            e.Context.FillRoundedRect(segX, 0, segW, h, radius, Tokens.Primary.Base);
-            e.Context.RestoreState(saved);
+            var saved = ctx.SaveState();
+            ctx.SetClipPath(clipPath);
+            ctx.FillRoundedRect(segX, oy, segW, h, radius, Tokens.Primary.Base);
+            ctx.RestoreState(saved);
         }
         else
         {
@@ -85,13 +91,18 @@ public class ProgressBar : Control
                 var fillW = w * fraction;
                 if (fillW > 0)
                 {
-                    var saved = e.Context.SaveState();
-                    e.Context.SetClipPath(clipPath);
-                    e.Context.FillRoundedRect(0, 0, fillW, h, radius, Tokens.Primary.Base);
-                    e.Context.RestoreState(saved);
+                    var saved = ctx.SaveState();
+                    ctx.SetClipPath(clipPath);
+                    ctx.FillRoundedRect(ox, oy, fillW, h, radius, Tokens.Primary.Base);
+                    ctx.RestoreState(saved);
                 }
             }
         }
+    }
+
+    protected internal override void OnPaint(PaintEventArgs e)
+    {
+        OnPaintContent(e.Context, new Layout.Rectangle(0, 0, e.ClipBounds.Width, e.ClipBounds.Height));
     }
 
     internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)

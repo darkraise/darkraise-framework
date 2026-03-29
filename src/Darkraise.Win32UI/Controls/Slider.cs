@@ -6,7 +6,7 @@ using Darkraise.Win32UI.Layout;
 
 public class Slider : Control
 {
-    public Slider() { Cursor = CursorType.Hand; Focusable = true; }
+    public Slider() { Cursor = CursorType.Hand; Focusable = true; UsesBoxModel = true; }
 
     private double _value;
     private const int TrackHeight = 4;
@@ -32,29 +32,59 @@ public class Slider : Control
 
     public event Action<double>? ValueChanged;
 
+    protected override BoxStyle ComputeBoxStyle() => new BoxStyle
+    {
+        FocusRing = IsFocused ? FocusRing.Default(Tokens) : null,
+    };
+
+    protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
+    {
+        PaintTrackAndThumb(ctx, contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height);
+    }
+
     protected internal override void OnPaint(PaintEventArgs e)
     {
-        var w = (float)e.ClipBounds.Width;
-        var h = (float)e.ClipBounds.Height;
-        var radius = Tokens.RadiusSm;
+        PaintTrackAndThumb(e.Context, 0, 0, e.ClipBounds.Width, e.ClipBounds.Height);
 
+        // Focus ring (HWND fallback — around thumb)
+        if (IsFocused)
+        {
+            var w = (float)e.ClipBounds.Width;
+            var h = (float)e.ClipBounds.Height;
+            var trackLeft = (float)ThumbRadius;
+            var trackRight = w - ThumbRadius;
+            var trackWidth = trackRight - trackLeft;
+            var thumbCenterX = trackLeft + (trackWidth > 0
+                ? trackWidth * (float)((_value - Min) / Math.Max(Max - Min, double.Epsilon))
+                : 0f);
+            var thumbX = thumbCenterX - ThumbRadius;
+            var thumbY = (h - ThumbDiameter) / 2f;
+            e.Context.DrawEllipse(thumbX - 2, thumbY - 2, ThumbDiameter + 4, ThumbDiameter + 4,
+                Tokens.Primary.Base, 2f);
+        }
+    }
+
+    private void PaintTrackAndThumb(IDrawingContext ctx, float ox, float oy, float w, float h)
+    {
         // Track — centered vertically
-        var trackY = (h - TrackHeight) / 2f;
-        var trackLeft = (float)ThumbRadius;
-        var trackRight = w - ThumbRadius;
+        var trackY = oy + (h - TrackHeight) / 2f;
+        var trackLeft = ox + ThumbRadius;
+        var trackRight = ox + w - ThumbRadius;
         var trackWidth = trackRight - trackLeft;
 
-        // Background track
-        e.Context.FillRoundedRect(trackLeft, trackY, trackWidth, TrackHeight, radius, Tokens.Surface2);
+        // Background track (pill-shaped)
+        var trackRadius = TrackHeight / 2f;
+        ctx.FillRoundedRect(trackLeft, trackY, trackWidth, TrackHeight, trackRadius, Tokens.Surface2);
 
-        // Filled portion (left of thumb)
+        // Filled portion (left of thumb) — round left end only
         if (trackWidth > 0)
         {
             var range = Max - Min;
             var fraction = range > 0 ? (float)((_value - Min) / range) : 0f;
             var fillW = trackWidth * fraction;
             if (fillW > 0)
-                e.Context.FillRoundedRect(trackLeft, trackY, fillW, TrackHeight, radius, Tokens.Primary.Base);
+                ctx.FillRoundedRectSides(trackLeft, trackY, fillW, TrackHeight, trackRadius,
+                    Tokens.Primary.Base, roundLeft: true, roundRight: false);
         }
 
         // Thumb circle
@@ -62,20 +92,33 @@ public class Slider : Control
             ? trackWidth * (float)((_value - Min) / Math.Max(Max - Min, double.Epsilon))
             : 0f);
         var thumbX = thumbCenterX - ThumbRadius;
-        var thumbY = (h - ThumbDiameter) / 2f;
+        var thumbY = oy + (h - ThumbDiameter) / 2f;
 
         Color thumbFill;
+        Color thumbBorder;
         if (!Enabled)
+        {
             thumbFill = Tokens.Surface2;
+            thumbBorder = Tokens.Border;
+        }
         else if (IsPressed)
-            thumbFill = Tokens.Primary.Pressed;
+        {
+            thumbFill = Tokens.Background;
+            thumbBorder = Tokens.Primary.Pressed;
+        }
         else if (IsHovered)
-            thumbFill = Tokens.Primary.Hover;
+        {
+            thumbFill = Tokens.Background;
+            thumbBorder = Tokens.Primary.Hover;
+        }
         else
-            thumbFill = Tokens.Surface1;
+        {
+            thumbFill = Tokens.Background;
+            thumbBorder = Tokens.Primary.Base;
+        }
 
-        e.Context.FillEllipse(thumbX, thumbY, ThumbDiameter, ThumbDiameter, thumbFill);
-        e.Context.DrawEllipse(thumbX, thumbY, ThumbDiameter, ThumbDiameter, Tokens.Border);
+        ctx.FillEllipse(thumbX, thumbY, ThumbDiameter, ThumbDiameter, thumbFill);
+        ctx.DrawEllipse(thumbX, thumbY, ThumbDiameter, ThumbDiameter, thumbBorder, 2f);
     }
 
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
@@ -86,6 +129,7 @@ public class Slider : Control
             NativeMethods.SetCapture(Handle);
             UpdateValueFromX(x);
         }
+        InvalidateBoxStyle();
     }
 
     protected internal override void OnMouseMove(int x, int y)
@@ -100,10 +144,13 @@ public class Slider : Control
         base.OnMouseUp(button, x, y);
         if (button == MouseButton.Left)
             NativeMethods.ReleaseCapture();
+        InvalidateBoxStyle();
     }
 
-    protected internal override void OnMouseEnter() { base.OnMouseEnter(); Invalidate(); }
-    protected internal override void OnMouseLeave() { base.OnMouseLeave(); Invalidate(); }
+    protected internal override void OnMouseEnter() { base.OnMouseEnter(); InvalidateBoxStyle(); }
+    protected internal override void OnMouseLeave() { base.OnMouseLeave(); InvalidateBoxStyle(); }
+    protected internal override void OnGotFocus() { base.OnGotFocus(); InvalidateBoxStyle(); }
+    protected internal override void OnLostFocus() { base.OnLostFocus(); InvalidateBoxStyle(); }
 
     private void UpdateValueFromX(int x)
     {

@@ -9,7 +9,7 @@ using Darkraise.Win32UI.Layout;
 /// </summary>
 public class ToggleSwitch : Control
 {
-    public ToggleSwitch() { Cursor = CursorType.Hand; Focusable = true; }
+    public ToggleSwitch() { Cursor = CursorType.Hand; Focusable = true; UsesBoxModel = true; }
 
     private const int TrackWidth = 44;
     private const int TrackHeight = 24;
@@ -66,8 +66,59 @@ public class ToggleSwitch : Control
         IsOn = !IsOn;
     }
 
-    protected internal override void OnMouseEnter() { base.OnMouseEnter(); Invalidate(); }
-    protected internal override void OnMouseLeave() { base.OnMouseLeave(); Invalidate(); }
+    protected internal override void OnMouseEnter() { base.OnMouseEnter(); InvalidateBoxStyle(); }
+    protected internal override void OnMouseLeave() { base.OnMouseLeave(); InvalidateBoxStyle(); }
+    protected internal override void OnGotFocus() { base.OnGotFocus(); InvalidateBoxStyle(); }
+    protected internal override void OnLostFocus() { base.OnLostFocus(); InvalidateBoxStyle(); }
+
+    protected override BoxStyle ComputeBoxStyle() => new BoxStyle
+    {
+        FocusRing = IsFocused ? FocusRing.Default(Tokens) : null,
+    };
+
+    protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
+    {
+        var w = contentArea.Width;
+        var h = contentArea.Height;
+        var ox = (float)contentArea.X;
+        var oy = (float)contentArea.Y;
+
+        // Track position (vertically centered)
+        var trackY = oy + (h - TrackHeight) / 2f;
+
+        // Track background
+        var trackColor = _isOn
+            ? Tokens.Primary.Base
+            : (IsHovered ? Tokens.Surface3 : Tokens.Surface2);
+
+        if (!Enabled)
+            trackColor = Tokens.Surface2;
+
+        ctx.FillRoundedRect(ox, trackY, TrackWidth, TrackHeight, TrackHeight / 2f, trackColor);
+
+        // Thumb position (animated)
+        var thumbOffX = ThumbMargin;
+        var thumbOnX = TrackWidth - ThumbSize - ThumbMargin;
+        var thumbX = ox + thumbOffX + (float)_thumbPosition * (thumbOnX - thumbOffX);
+        var thumbY = trackY + ThumbMargin;
+
+        // Thumb color
+        var thumbColor = _isOn ? Tokens.Primary.Foreground : Tokens.Foreground;
+        if (!Enabled)
+            thumbColor = Tokens.ForegroundSubtle;
+
+        ctx.FillEllipse(thumbX, thumbY, ThumbSize, ThumbSize, thumbColor);
+
+        // Label text (to the right of the track)
+        if (!string.IsNullOrEmpty(Label))
+        {
+            var labelX = ox + TrackWidth + Tokens.SpacingSm;
+            var labelColor = Enabled ? Tokens.Foreground : Tokens.ForegroundSubtle;
+            Renderer.DrawText(ctx, Label, labelColor,
+                labelX, oy, w - TrackWidth - Tokens.SpacingSm, h,
+                Tokens.FontSizeMd, Tokens.FontWeightNormal, hAlign: 0, vAlign: 1);
+        }
+    }
 
     protected internal override void OnPaint(PaintEventArgs e)
     {
@@ -87,6 +138,11 @@ public class ToggleSwitch : Control
 
         e.Context.FillRoundedRect(0, trackY, TrackWidth, TrackHeight, TrackHeight / 2f, trackColor);
 
+        // Focus ring (inset 1px to stay within clip bounds in retained mode)
+        if (IsFocused)
+            e.Context.DrawRoundedRect(1, trackY + 1, TrackWidth - 2, TrackHeight - 2,
+                TrackHeight / 2f - 1, Tokens.Primary.Base, 2f);
+
         // Thumb position (animated)
         var thumbOffX = ThumbMargin;
         var thumbOnX = TrackWidth - ThumbSize - ThumbMargin;
@@ -103,7 +159,7 @@ public class ToggleSwitch : Control
         // Label text (to the right of the track)
         if (!string.IsNullOrEmpty(Label))
         {
-            var labelX = TrackWidth + 8;
+            var labelX = TrackWidth + Tokens.SpacingSm;
             var labelColor = Enabled ? Tokens.Foreground : Tokens.ForegroundSubtle;
             Renderer.DrawText(e.Context, Label, labelColor,
                 labelX, 0, w - labelX, h,
