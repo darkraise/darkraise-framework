@@ -8,7 +8,7 @@ using Darkraise.Win32UI.Theming;
 
 public class TreeView : Control
 {
-    public TreeView() { Focusable = true; }
+    public TreeView() { Focusable = true; UsesBoxModel = true; }
 
     private readonly List<TreeNode> _flatNodes = [];
     private TreeNode? _selectedNode;
@@ -47,6 +47,106 @@ public class TreeView : Control
 
     protected override uint GetWindowStyle() =>
         base.GetWindowStyle() | NativeConstants.WS_VSCROLL;
+
+    // ── Box Model ──
+
+    protected override BoxStyle ComputeBoxStyle() => new BoxStyle
+    {
+        Background = Tokens.Background,
+        BorderColor = IsFocused ? Tokens.BorderFocus : Tokens.Border,
+        BorderWidth = 1f,
+        FocusRing = IsFocused ? FocusRing.Default(Tokens) : null,
+    };
+
+    protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
+    {
+        if (_flatNodes.Count == 0) return;
+
+        var w = contentArea.Width;
+        var h = contentArea.Height;
+        var itemHeight = NodeHeight > 0 ? NodeHeight : Tokens.ControlHeight;
+
+        // Clip to content area
+        var state = ctx.SaveState();
+        ctx.SetClip(contentArea.X, contentArea.Y, w, h);
+
+        int firstVisible = _scrollY / itemHeight;
+        int lastVisible = (_scrollY + h) / itemHeight;
+
+        for (int i = firstVisible; i <= lastVisible && i < _flatNodes.Count; i++)
+        {
+            var node = _flatNodes[i];
+            int nodeY = contentArea.Y + i * itemHeight - _scrollY;
+            int indent = node.Level * IndentSize;
+            bool isSelected = node == _selectedNode;
+            bool isHovered = i == _hoveredIndex && !isSelected;
+
+            // Row background
+            if (isSelected)
+                ctx.FillRectangle(contentArea.X, nodeY, w, itemHeight,
+                    Enabled ? Tokens.Primary.Base : Tokens.Surface3);
+            else if (isHovered && Enabled)
+                ctx.FillRectangle(contentArea.X, nodeY, w, itemHeight, Tokens.Surface2);
+
+            // Expand/collapse arrow
+            if (node.HasChildren)
+                DrawArrow(ctx, contentArea.X + indent, nodeY, itemHeight, node.IsExpanded);
+
+            // Node text
+            int textX = contentArea.X + indent + ArrowAreaSize + 4;
+            var textColor = !Enabled ? Tokens.ForegroundSubtle
+                : isSelected ? Tokens.Primary.Foreground
+                : Tokens.Foreground;
+            Renderer.DrawText(ctx, node.Text, textColor,
+                textX, nodeY, contentArea.X + w - textX - 4, itemHeight,
+                Tokens.FontSizeMd, Tokens.FontWeightNormal,
+                hAlign: 0, vAlign: 1);
+        }
+
+        ctx.RestoreState(state);
+    }
+
+    protected internal override void OnPaint(PaintEventArgs e)
+    {
+        // HWND fallback: paint box chrome manually then interior content
+        var style = CurrentBoxStyle;
+        var w = e.ClipBounds.Width;
+        var h = e.ClipBounds.Height;
+
+        if (style.Background.HasValue)
+            e.Context.FillRectangle(0, 0, w, h, style.Background.Value);
+
+        OnPaintContent(e.Context, new Layout.Rectangle(0, 0, w, h));
+
+        if (style.BorderColor.HasValue)
+            e.Context.DrawRectangle(0, 0, w, h, style.BorderColor.Value);
+
+        if (style.FocusRing is { } ring)
+            e.Context.DrawRoundedRect(-ring.Offset, -ring.Offset,
+                w + ring.Offset * 2, h + ring.Offset * 2,
+                ring.Offset, ring.Color, ring.Width);
+    }
+
+    private void DrawArrow(IDrawingContext ctx, int indent, int nodeY, int itemHeight, bool expanded)
+    {
+        float cx = indent + ArrowAreaSize / 2f;
+        float cy = nodeY + itemHeight / 2f;
+        float size = 4f;
+        var color = Tokens.ForegroundMuted;
+
+        if (expanded)
+        {
+            // Down chevron
+            ctx.DrawLine(cx - size, cy - size / 2, cx, cy + size / 2, color, 1.5f);
+            ctx.DrawLine(cx, cy + size / 2, cx + size, cy - size / 2, color, 1.5f);
+        }
+        else
+        {
+            // Right chevron
+            ctx.DrawLine(cx - size / 2, cy - size, cx + size / 2, cy, color, 1.5f);
+            ctx.DrawLine(cx + size / 2, cy, cx - size / 2, cy + size, color, 1.5f);
+        }
+    }
 
     // ── Flattening ──
 
@@ -90,84 +190,6 @@ public class TreeView : Control
             NativeConstants.WM_LBUTTONDBLCLK => HandleDoubleClick(lParam),
             _ => base.HandleMessage(msg, wParam, lParam),
         };
-    }
-
-    // ── Painting ──
-
-    protected internal override void OnPaint(PaintEventArgs e)
-    {
-        var w = e.ClipBounds.Width;
-        var h = e.ClipBounds.Height;
-        var itemHeight = NodeHeight > 0 ? NodeHeight : Tokens.ControlHeight;
-
-        // Background
-        e.Context.FillRectangle(0, 0, w, h, Tokens.Background);
-
-        if (_flatNodes.Count == 0)
-        {
-            e.Context.DrawRectangle(0, 0, w, h, Tokens.Border);
-            return;
-        }
-
-        // Clip to interior
-        var state = e.Context.SaveState();
-        e.Context.SetClip(0, 0, w, h);
-
-        int firstVisible = _scrollY / itemHeight;
-        int lastVisible = (_scrollY + h) / itemHeight;
-
-        for (int i = firstVisible; i <= lastVisible && i < _flatNodes.Count; i++)
-        {
-            var node = _flatNodes[i];
-            int nodeY = i * itemHeight - _scrollY;
-            int indent = node.Level * IndentSize;
-            bool isSelected = node == _selectedNode;
-            bool isHovered = i == _hoveredIndex && !isSelected;
-
-            // Row background
-            if (isSelected)
-                e.Context.FillRectangle(0, nodeY, w, itemHeight, Tokens.Primary.Hover);
-            else if (isHovered)
-                e.Context.FillRectangle(0, nodeY, w, itemHeight, Tokens.Surface2);
-
-            // Expand/collapse arrow
-            if (node.HasChildren)
-                DrawArrow(e.Context, indent, nodeY, itemHeight, node.IsExpanded);
-
-            // Node text
-            int textX = indent + ArrowAreaSize + 4;
-            var textColor = isSelected ? Tokens.Primary.Foreground : Tokens.Foreground;
-            Renderer.DrawText(e.Context, node.Text, textColor,
-                textX, nodeY, w - textX - 4, itemHeight,
-                Tokens.FontSizeMd, Tokens.FontWeightNormal,
-                hAlign: 0, vAlign: 1);
-        }
-
-        e.Context.RestoreState(state);
-
-        // Outer border
-        e.Context.DrawRectangle(0, 0, w, h, Tokens.Border);
-    }
-
-    private void DrawArrow(IDrawingContext ctx, int indent, int nodeY, int itemHeight, bool expanded)
-    {
-        float cx = indent + ArrowAreaSize / 2f;
-        float cy = nodeY + itemHeight / 2f;
-        float size = 4f;
-        var color = Tokens.ForegroundMuted;
-
-        if (expanded)
-        {
-            // Down chevron
-            ctx.DrawLine(cx - size, cy - size / 2, cx, cy + size / 2, color, 1.5f);
-            ctx.DrawLine(cx, cy + size / 2, cx + size, cy - size / 2, color, 1.5f);
-        }
-        else
-        {
-            // Right chevron
-            ctx.DrawLine(cx - size / 2, cy - size, cx + size / 2, cy, color, 1.5f);
-            ctx.DrawLine(cx + size / 2, cy, cx - size / 2, cy + size, color, 1.5f);
-        }
     }
 
     // ── Mouse interaction ──
@@ -469,8 +491,8 @@ public class TreeView : Control
 
     // ── Focus ──
 
-    protected internal override void OnGotFocus() { base.OnGotFocus(); Invalidate(); }
-    protected internal override void OnLostFocus() { base.OnLostFocus(); Invalidate(); }
+    protected internal override void OnGotFocus() { base.OnGotFocus(); InvalidateBoxStyle(); }
+    protected internal override void OnLostFocus() { base.OnLostFocus(); InvalidateBoxStyle(); }
 
     // ── Layout ──
 
@@ -498,6 +520,7 @@ public class TreeView : Control
     protected internal override void OnThemeChanged()
     {
         base.OnThemeChanged();
+        InvalidateBoxStyle();
         var itemHeight = NodeHeight > 0 ? NodeHeight : Tokens.ControlHeight;
         _contentHeight = _flatNodes.Count * itemHeight;
         UpdateScrollInfo();

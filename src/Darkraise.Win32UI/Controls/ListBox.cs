@@ -8,7 +8,7 @@ using Darkraise.Win32UI.Theming;
 
 public class ListBox : Control
 {
-    public ListBox() { Focusable = true; }
+    public ListBox() { Focusable = true; UsesBoxModel = true; }
 
     private readonly List<string> _items = [];
     private readonly HashSet<int> _selectedIndices = [];
@@ -58,6 +58,95 @@ public class ListBox : Control
 
     protected override uint GetWindowStyle() =>
         base.GetWindowStyle() | NativeConstants.WS_VSCROLL;
+
+    // ── Box Model ──
+
+    protected override BoxStyle ComputeBoxStyle()
+    {
+        var border = ShowBorder ? (IsFocused ? Tokens.BorderFocus : Tokens.Border) : (Color?)null;
+        return new BoxStyle
+        {
+            Background = ShowBorder ? Tokens.Background : (Color?)null,
+            BorderColor = border,
+            BorderWidth = border.HasValue ? 1f : 0f,
+            Radius = new CornerRadius(ShowBorder ? Tokens.RadiusMd : 0),
+            FocusRing = IsFocused && ShowBorder ? FocusRing.Default(Tokens) : null,
+        };
+    }
+
+    protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
+    {
+        var w = contentArea.Width;
+        var h = contentArea.Height;
+        var itemHeight = Tokens.ControlHeight;
+        var padding = Tokens.SpacingSm + 2;
+
+        // Clip to content area
+        var state = ctx.SaveState();
+        ctx.SetClip(contentArea.X, contentArea.Y, w, h);
+
+        // Items
+        int firstVisible = _scrollY / itemHeight;
+        int lastVisible = (_scrollY + h) / itemHeight;
+
+        for (int i = firstVisible; i <= lastVisible && i < _items.Count; i++)
+        {
+            var itemY = contentArea.Y + i * itemHeight - _scrollY;
+            var isSelected = _selectedIndices.Contains(i);
+            var isHovered = i == _hoveredIndex && !isSelected;
+
+            // Row background
+            if (isSelected)
+                ctx.FillRectangle(contentArea.X, itemY, w, itemHeight, Tokens.Primary.Base);
+            else if (isHovered)
+                ctx.FillRectangle(contentArea.X, itemY, w, itemHeight, Tokens.Surface2);
+
+            // Text
+            var textColor = isSelected ? Tokens.Primary.Foreground : Tokens.Foreground;
+            Renderer.DrawText(ctx, _items[i], textColor,
+                contentArea.X + padding, itemY, w - padding * 2, itemHeight,
+                Tokens.FontSizeMd, Tokens.FontWeightNormal,
+                hAlign: 0, vAlign: 1);
+        }
+
+        ctx.RestoreState(state);
+    }
+
+    protected internal override void OnPaint(PaintEventArgs e)
+    {
+        // HWND fallback: paint box chrome manually then interior content
+        var style = CurrentBoxStyle;
+        var w = e.ClipBounds.Width;
+        var h = e.ClipBounds.Height;
+        var radius = style.Radius.Uniform;
+
+        if (style.Background.HasValue && style.BorderColor.HasValue)
+            e.Context.FillRoundedRectWithBorder(0, 0, w, h, radius,
+                style.Background.Value, style.BorderColor.Value, style.BorderWidth);
+        else if (style.Background.HasValue)
+            e.Context.FillRoundedRect(0, 0, w, h, radius, style.Background.Value);
+        else
+            e.Context.FillRectangle(0, 0, w, h, GetInheritedBackground());
+
+        // Clip interior for rounded corners when border is shown
+        var state = e.Context.SaveState();
+        if (ShowBorder && radius > 0)
+        {
+            using var clipPath = e.Context.CreatePath();
+            clipPath.AddRoundedRect(1, 1, w - 2, h - 2, Math.Max(radius - 1, 0));
+            e.Context.SetClipPath(clipPath);
+        }
+
+        OnPaintContent(e.Context, new Layout.Rectangle(0, 0, w, h));
+
+        e.Context.RestoreState(state);
+
+        // Focus ring
+        if (style.FocusRing is { } ring)
+            e.Context.DrawRoundedRect(-ring.Offset, -ring.Offset,
+                w + ring.Offset * 2, h + ring.Offset * 2,
+                radius + ring.Offset, ring.Color, ring.Width);
+    }
 
     // ── Message routing ──
 
@@ -169,71 +258,6 @@ public class ListBox : Control
             nPos = _scrollY,
         };
         NativeMethods.SetScrollInfo(Handle, NativeConstants.SB_VERT, ref si, true);
-    }
-
-    // ── Painting ──
-
-    protected internal override void OnPaint(PaintEventArgs e)
-    {
-        var w = e.ClipBounds.Width;
-        var h = e.ClipBounds.Height;
-        var itemHeight = Tokens.ControlHeight;
-        var padding = Tokens.SpacingSm + 2;
-        var radius = Tokens.RadiusMd;
-
-        // Background
-        if (ShowBorder)
-        {
-            e.Context.FillRoundedRect(0, 0, w, h, radius, Tokens.Surface1);
-            var borderColor = IsFocused ? Tokens.Primary.Base
-                : IsHovered ? Tokens.BorderHover
-                : Tokens.Border;
-            e.Context.DrawRoundedRect(0, 0, w, h, radius, borderColor);
-        }
-        else
-        {
-            // Borderless — flat background matching parent
-            e.Context.FillRectangle(0, 0, w, h, GetInheritedBackground());
-        }
-
-        // Clip to interior
-        var state = e.Context.SaveState();
-        if (ShowBorder)
-        {
-            using var clipPath = e.Context.CreatePath();
-            clipPath.AddRoundedRect(1, 1, w - 2, h - 2, Math.Max(radius - 1, 0));
-            e.Context.SetClipPath(clipPath);
-        }
-        else
-        {
-            e.Context.SetClip(0, 0, w, h);
-        }
-
-        // Items
-        int firstVisible = _scrollY / itemHeight;
-        int lastVisible = (_scrollY + h) / itemHeight;
-
-        for (int i = firstVisible; i <= lastVisible && i < _items.Count; i++)
-        {
-            var itemY = i * itemHeight - _scrollY;
-            var isSelected = _selectedIndices.Contains(i);
-            var isHovered = i == _hoveredIndex && !isSelected;
-
-            // Row background
-            if (isSelected)
-                e.Context.FillRectangle(0, itemY, w, itemHeight, Tokens.Primary.Base);
-            else if (isHovered)
-                e.Context.FillRectangle(0, itemY, w, itemHeight, Tokens.Surface2);
-
-            // Text
-            var textColor = isSelected ? Tokens.Primary.Foreground : Tokens.Foreground;
-            Renderer.DrawText(e.Context, _items[i], textColor,
-                padding, itemY, w - padding * 2, itemHeight,
-                Tokens.FontSizeMd, Tokens.FontWeightNormal,
-                hAlign: 0, vAlign: 1);
-        }
-
-        e.Context.RestoreState(state);
     }
 
     // ── Mouse interaction ──
@@ -365,8 +389,8 @@ public class ListBox : Control
 
     // ── Focus ──
 
-    protected internal override void OnGotFocus() { base.OnGotFocus(); Invalidate(); }
-    protected internal override void OnLostFocus() { base.OnLostFocus(); Invalidate(); }
+    protected internal override void OnGotFocus() { base.OnGotFocus(); InvalidateBoxStyle(); }
+    protected internal override void OnLostFocus() { base.OnLostFocus(); InvalidateBoxStyle(); }
 
     // ── Layout ──
 
@@ -399,6 +423,7 @@ public class ListBox : Control
     protected internal override void OnThemeChanged()
     {
         base.OnThemeChanged();
+        InvalidateBoxStyle();
         UpdateScrollInfo();
     }
 
