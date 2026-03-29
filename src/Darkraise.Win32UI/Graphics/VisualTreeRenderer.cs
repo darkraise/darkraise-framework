@@ -74,19 +74,24 @@ internal static class VisualTreeRenderer
         node.OnPaintContent(ctx, contentArea);
 
         // Step 5: Children (clipped to inner box)
+        bool clipped = false;
         if (node is ContainerControl container && container.Children.Count > 0)
         {
-            float bw = style.BorderWidth;
-            if (style.ClipChildren && style.Radius.HasRounding)
+            if (style.ClipChildren)
             {
-                var innerRadius = style.Radius.Inner(bw);
-                using var clip = ctx.CreatePath();
-                clip.AddRoundedRect(bw, bw, w - 2 * bw, h - 2 * bw, innerRadius.Uniform);
-                ctx.SetClipPath(clip);
-            }
-            else
-            {
-                ctx.SetClip(0, 0, node.Width, node.Height);
+                float bw = style.BorderWidth;
+                if (style.Radius.HasRounding)
+                {
+                    var innerRadius = style.Radius.Inner(bw);
+                    using var clip = ctx.CreatePath();
+                    clip.AddRoundedRect(bw, bw, w - 2 * bw, h - 2 * bw, innerRadius.Uniform);
+                    ctx.SetClipPath(clip);
+                }
+                else
+                {
+                    ctx.SetClip(0, 0, node.Width, node.Height);
+                }
+                clipped = true;
             }
 
             foreach (var child in container.Children)
@@ -95,6 +100,10 @@ internal static class VisualTreeRenderer
                     RenderNode(child, ctx);
             }
         }
+
+        // Reset clip before focus ring — the ring draws outside the control bounds
+        if (clipped)
+            ctx.ResetClip();
 
         // Step 6: Focus ring (outside border, no layout impact)
         if (node.IsFocused && style.FocusRing is { } ring)

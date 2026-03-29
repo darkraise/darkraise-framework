@@ -237,9 +237,11 @@ public class Window : ContainerControl
         }
 
         // ── Frame scheduler for animated transitions ──
-        if (msg == NativeConstants.WM_TIMER && (int)wParam == FrameScheduler.GetTimerId())
+        if (FrameScheduler is not null
+            && msg == NativeConstants.WM_TIMER
+            && (int)wParam == Graphics.FrameScheduler.GetTimerId())
         {
-            FrameScheduler?.Tick();
+            FrameScheduler.Tick();
             return IntPtr.Zero;
         }
 
