@@ -6,7 +6,7 @@ using Darkraise.Win32UI.Layout;
 
 public class Button : Control
 {
-    public Button() { Cursor = CursorType.Hand; Focusable = true; }
+    public Button() { Cursor = CursorType.Hand; Focusable = true; UsesBoxModel = true; }
 
     private string _text = "";
 
@@ -26,31 +26,54 @@ public class Button : Control
     /// </summary>
     public Theming.ColorSet? CustomColors { get; set; }
 
-    protected internal override void OnPaint(PaintEventArgs e)
+    protected override BoxStyle ComputeBoxStyle()
     {
-        var (bg, fg, borderColor) = GetColors();
-        var radius = Tokens.RadiusMd;
-        var w = (float)e.ClipBounds.Width;
-        var h = (float)e.ClipBounds.Height;
+        var (bg, _, border) = GetColors();
+        return new BoxStyle
+        {
+            Background = bg.A > 0 ? bg : null,
+            BorderColor = border,
+            BorderWidth = border.HasValue ? 1f : 0f,
+            Radius = new CornerRadius(Tokens.RadiusMd),
+            Shadows = Variant == ButtonVariant.Primary ? BoxShadow.ShadowSm : default,
+            FocusRing = IsFocused ? FocusRing.Default(Tokens) : null,
+        };
+    }
 
-        // Background + border (CSS-style: fill outer with border, inner with bg)
-        if (borderColor.HasValue && bg.A > 0)
-            e.Context.FillRoundedRectWithBorder(0, 0, w, h, radius, bg, borderColor.Value);
-        else if (bg.A > 0)
-            e.Context.FillRoundedRect(0, 0, w, h, radius, bg);
-        else if (borderColor.HasValue)
-            e.Context.DrawRoundedRect(0, 0, w, h, radius, borderColor.Value);
-
-        // Centered text
+    protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
+    {
+        var (_, fg, _) = GetColors();
         if (!string.IsNullOrEmpty(Text))
-            Renderer.DrawText(e.Context, Text, fg,
-                0, 0, w, h,
+            Renderer.DrawText(ctx, Text, fg,
+                contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height,
                 Tokens.FontSizeMd, Tokens.FontWeightMedium,
                 hAlign: 1, vAlign: 1);
+    }
+
+    protected internal override void OnPaint(PaintEventArgs e)
+    {
+        // HWND mode: renderer doesn't run, so paint box chrome manually
+        var style = CurrentBoxStyle;
+        var w = e.ClipBounds.Width;
+        var h = e.ClipBounds.Height;
+
+        // Background + border
+        if (style.Background.HasValue && style.BorderColor.HasValue)
+            e.Context.FillRoundedRectWithBorder(0, 0, w, h, style.Radius.Uniform,
+                style.Background.Value, style.BorderColor.Value, style.BorderWidth);
+        else if (style.Background.HasValue)
+            e.Context.FillRoundedRect(0, 0, w, h, style.Radius.Uniform, style.Background.Value);
+        else if (style.BorderColor.HasValue)
+            e.Context.DrawRoundedRect(0, 0, w, h, style.Radius.Uniform, style.BorderColor.Value);
+
+        // Content
+        OnPaintContent(e.Context, new Layout.Rectangle(0, 0, w, h));
 
         // Focus ring
-        if (IsFocused)
-            e.Context.DrawRoundedRect(1, 1, w - 2, h - 2, Math.Max(radius - 1, 0), Tokens.Primary.Base);
+        if (style.FocusRing is { } ring)
+            e.Context.DrawRoundedRect(-ring.Offset, -ring.Offset,
+                w + ring.Offset * 2, h + ring.Offset * 2,
+                style.Radius.Uniform + ring.Offset, ring.Color, ring.Width);
     }
 
     private (Color bg, Color fg, Color? border) GetColors()
@@ -106,12 +129,12 @@ public class Button : Control
             Command.Execute(CommandParameter);
     }
 
-    protected internal override void OnMouseEnter() { base.OnMouseEnter(); Invalidate(); }
-    protected internal override void OnMouseLeave() { base.OnMouseLeave(); Invalidate(); }
-    protected internal override void OnMouseDown(MouseButton button, int x, int y) { base.OnMouseDown(button, x, y); Invalidate(); }
-    protected internal override void OnMouseUp(MouseButton button, int x, int y) { base.OnMouseUp(button, x, y); Invalidate(); }
-    protected internal override void OnGotFocus() { base.OnGotFocus(); Invalidate(); }
-    protected internal override void OnLostFocus() { base.OnLostFocus(); Invalidate(); }
+    protected internal override void OnMouseEnter() { base.OnMouseEnter(); InvalidateBoxStyle(); }
+    protected internal override void OnMouseLeave() { base.OnMouseLeave(); InvalidateBoxStyle(); }
+    protected internal override void OnMouseDown(MouseButton button, int x, int y) { base.OnMouseDown(button, x, y); InvalidateBoxStyle(); }
+    protected internal override void OnMouseUp(MouseButton button, int x, int y) { base.OnMouseUp(button, x, y); InvalidateBoxStyle(); }
+    protected internal override void OnGotFocus() { base.OnGotFocus(); InvalidateBoxStyle(); }
+    protected internal override void OnLostFocus() { base.OnLostFocus(); InvalidateBoxStyle(); }
 
     public override Size MeasureOverride(Size available)
     {
