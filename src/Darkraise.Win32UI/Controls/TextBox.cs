@@ -7,7 +7,7 @@ using Darkraise.Win32UI.Theming;
 
 public class TextBox : Control
 {
-    public TextBox() { Cursor = CursorType.IBeam; Focusable = true; }
+    public TextBox() { Cursor = CursorType.IBeam; Focusable = true; UsesBoxModel = true; }
 
     private IntPtr _editHandle;
     private IntPtr _backgroundBrush;
@@ -50,7 +50,8 @@ public class TextBox : Control
 
     private void CreateEditControl()
     {
-        var padding = Tokens.SpacingSm;
+        var hPadding = Tokens.SpacingSm;
+        var vPadding = Tokens.SpacingXs;
         var borderWidth = 1;
 
         uint editStyle = NativeConstants.WS_CHILD | NativeConstants.WS_VISIBLE
@@ -58,8 +59,8 @@ public class TextBox : Control
         if (IsPassword) editStyle |= NativeConstants.ES_PASSWORD;
         if (IsReadOnly) editStyle |= NativeConstants.ES_READONLY;
 
-        var innerX = borderWidth + padding;
-        var innerY = borderWidth + padding;
+        var innerX = borderWidth + hPadding;
+        var innerY = borderWidth + vPadding;
         var innerW = Width > 0 ? Width - 2 * innerX : 100;
         var innerH = Height > 0 ? Height - 2 * innerY : 20;
 
@@ -155,29 +156,58 @@ public class TextBox : Control
         Invalidate();
     }
 
-    protected internal override void OnPaint(PaintEventArgs e)
+    protected override BoxStyle ComputeBoxStyle()
     {
-        var w = e.ClipBounds.Width;
-        var h = e.ClipBounds.Height;
-        var bg = Tokens.Background;
-        var radius = Tokens.RadiusMd;
-
-        e.Context.FillRoundedRect(0, 0, w, h, radius, bg);
-
         var borderColor = HasError ? Tokens.Destructive.Base
-            : IsFocused ? Tokens.Primary.Base
+            : IsFocused ? Tokens.BorderFocus
             : IsHovered ? Tokens.BorderHover
             : Tokens.Border;
-        e.Context.DrawRoundedRect(0, 0, w, h, radius, borderColor);
+        return new BoxStyle
+        {
+            Background = Tokens.Background,
+            BorderColor = borderColor,
+            BorderWidth = 1f,
+            Radius = new CornerRadius(Tokens.RadiusMd),
+            FocusRing = IsFocused ? FocusRing.Default(Tokens) : null,
+        };
+    }
 
+    protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
+    {
+        // The native EDIT child renders actual text; only paint placeholder here.
         if (string.IsNullOrEmpty(_text) && !IsFocused && !string.IsNullOrEmpty(Placeholder))
         {
             var padding = Tokens.SpacingSm + 1;
-            Renderer.DrawText(e.Context, Placeholder, Tokens.ForegroundSubtle,
-                padding, 0, w - padding * 2, h,
+            Renderer.DrawText(ctx, Placeholder, Tokens.ForegroundSubtle,
+                contentArea.X + padding, contentArea.Y,
+                contentArea.Width - padding * 2, contentArea.Height,
                 Tokens.FontSizeMd, Tokens.FontWeightNormal,
                 hAlign: 0, vAlign: 1);
         }
+    }
+
+    protected internal override void OnPaint(PaintEventArgs e)
+    {
+        // HWND fallback: TextBox is always in HWND mode (hosts native EDIT), so this
+        // is the primary paint path. Replicate the 7-step chrome manually.
+        var style = CurrentBoxStyle;
+        var w = e.ClipBounds.Width;
+        var h = e.ClipBounds.Height;
+
+        if (style.Background.HasValue && style.BorderColor.HasValue)
+            e.Context.FillRoundedRectWithBorder(0, 0, w, h, style.Radius.Uniform,
+                style.Background.Value, style.BorderColor.Value, style.BorderWidth);
+        else if (style.Background.HasValue)
+            e.Context.FillRoundedRect(0, 0, w, h, style.Radius.Uniform, style.Background.Value);
+        else if (style.BorderColor.HasValue)
+            e.Context.DrawRoundedRect(0, 0, w, h, style.Radius.Uniform, style.BorderColor.Value);
+
+        OnPaintContent(e.Context, new Layout.Rectangle(0, 0, w, h));
+
+        if (style.FocusRing is { } ring)
+            e.Context.DrawRoundedRect(-ring.Offset, -ring.Offset,
+                w + ring.Offset * 2, h + ring.Offset * 2,
+                style.Radius.Uniform + ring.Offset, ring.Color, ring.Width);
     }
 
     protected internal override void OnResize()
@@ -201,17 +231,17 @@ public class TextBox : Control
         base.OnGotFocus();
         if (_editHandle != IntPtr.Zero)
             NativeMethods.SetFocus(_editHandle);
-        Invalidate();
+        InvalidateBoxStyle();
     }
 
     protected internal override void OnLostFocus()
     {
         base.OnLostFocus();
-        Invalidate();
+        InvalidateBoxStyle();
     }
 
-    protected internal override void OnMouseEnter() { base.OnMouseEnter(); Invalidate(); }
-    protected internal override void OnMouseLeave() { base.OnMouseLeave(); Invalidate(); }
+    protected internal override void OnMouseEnter() { base.OnMouseEnter(); InvalidateBoxStyle(); }
+    protected internal override void OnMouseLeave() { base.OnMouseLeave(); InvalidateBoxStyle(); }
 
     public override Size MeasureOverride(Size available)
     {
