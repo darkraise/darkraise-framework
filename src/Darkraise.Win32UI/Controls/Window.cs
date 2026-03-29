@@ -40,6 +40,9 @@ public class Window : ContainerControl
             CreateHandleCore(IntPtr.Zero, x, y, w, h);
         }
 
+        // Initialize frame scheduler for animated transitions
+        FrameScheduler = new FrameScheduler(this);
+
         // Apply themed title bar
         ApplyWindowTheme();
 
@@ -161,6 +164,9 @@ public class Window : ContainerControl
     /// <summary>The input router for retained-mode input dispatch.</summary>
     internal InputRouter? InputRouter => _inputRouter;
 
+    /// <summary>Per-window frame scheduler driving all active TransitionEngines.</summary>
+    internal FrameScheduler? FrameScheduler { get; private set; }
+
     public void Close()
     {
         if (Handle != IntPtr.Zero)
@@ -230,6 +236,13 @@ public class Window : ContainerControl
             }
         }
 
+        // ── Frame scheduler for animated transitions ──
+        if (msg == NativeConstants.WM_TIMER && (int)wParam == FrameScheduler.GetTimerId())
+        {
+            FrameScheduler?.Tick();
+            return IntPtr.Zero;
+        }
+
         // ── Window lifecycle ──
         if (msg == NativeConstants.WM_CLOSE)
         {
@@ -293,7 +306,7 @@ public class Window : ContainerControl
                 }
 
                 using var ctx = new Direct2DDrawingContext(rt);
-                VisualTreeRenderer.Render(this, ctx);
+                VisualTreeRenderer.Render(this, ctx, w, h);
 
                 int hr = rt.EndDraw(out _, out _);
                 if (_d2dManager.CheckDeviceLost(hr))
@@ -312,7 +325,7 @@ public class Window : ContainerControl
 
                 using var ctx = new GdiPlusDrawingContext(memDc);
                 ctx.FillRectangle(0, 0, w, h, Tokens.Background);
-                VisualTreeRenderer.Render(this, ctx);
+                VisualTreeRenderer.Render(this, ctx, w, h);
 
                 NativeMethods.BitBlt(hdc, 0, 0, w, h, memDc, 0, 0, NativeConstants.SRCCOPY);
                 NativeMethods.SelectObject(memDc, oldBmp);

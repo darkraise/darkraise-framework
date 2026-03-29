@@ -168,8 +168,13 @@ public abstract class Control : IDisposable
 
     private BoxStyle _currentBoxStyle;
 
-    /// <summary>The cached box style used by the renderer. Updated by InvalidateBoxStyle().</summary>
-    internal BoxStyle CurrentBoxStyle => _currentBoxStyle;
+    /// <summary>Per-control transition engine, created on first animated style change.</summary>
+    internal TransitionEngine? Transition { get; private set; }
+
+    /// <summary>The cached box style used by the renderer. Returns the transition's current value when animating.</summary>
+    internal BoxStyle CurrentBoxStyle => Transition is { IsAnimating: true }
+        ? Transition.Current
+        : _currentBoxStyle;
 
     /// <summary>
     /// Declare visual properties based on current state.
@@ -185,12 +190,35 @@ public abstract class Control : IDisposable
     protected internal virtual void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea) { }
 
     /// <summary>
-    /// Recompute and cache the BoxStyle. Call from state-change handlers.
+    /// Recompute and cache the BoxStyle. When attached to a Window with a
+    /// FrameScheduler, starts a 150ms animated transition from the current
+    /// visual state to the new computed style. Otherwise, applies instantly.
     /// </summary>
     protected void InvalidateBoxStyle()
     {
         if (!UsesBoxModel) return;
-        _currentBoxStyle = ComputeBoxStyle();
+        var target = ComputeBoxStyle();
+        if (_currentBoxStyle == target) return;
+
+        var window = OwnerWindow ?? FindOwnerWindow();
+        var scheduler = window?.FrameScheduler;
+
+        if (scheduler is not null)
+        {
+            // Animated path: transition from current visual state to target
+            var previous = CurrentBoxStyle;
+            _currentBoxStyle = target;
+
+            Transition ??= new TransitionEngine();
+            Transition.Start(previous, target);
+            scheduler.Register(this);
+        }
+        else
+        {
+            // No scheduler (no window yet, or legacy mode): instant swap
+            _currentBoxStyle = target;
+        }
+
         if (IsVisualNode)
             OwnerWindow?.InvalidateVisual();
         else
