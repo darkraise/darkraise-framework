@@ -73,7 +73,7 @@ public class Popover : Control
         => NativeConstants.WS_POPUP | NativeConstants.WS_CLIPCHILDREN | NativeConstants.WS_CLIPSIBLINGS;
 
     protected override uint GetWindowExStyle()
-        => NativeConstants.WS_EX_TOPMOST | NativeConstants.WS_EX_TOOLWINDOW;
+        => NativeConstants.WS_EX_TOPMOST | NativeConstants.WS_EX_TOOLWINDOW | NativeConstants.WS_EX_NOACTIVATE;
 
     // ── BoxStyle ──
 
@@ -231,8 +231,7 @@ public class Popover : Control
             Content.ArrangeOverride(contentBounds);
         }
 
-        NativeMethods.ShowWindow(Handle, NativeConstants.SW_SHOWNORMAL);
-        NativeMethods.SetFocus(Handle);
+        NativeMethods.ShowWindow(Handle, NativeConstants.SW_SHOWNOACTIVATE);
 
         Opened?.Invoke();
     }
@@ -252,10 +251,6 @@ public class Popover : Control
         }
 
         DestroyHandle();
-
-        // Return focus to target
-        if (_target is not null && _target.Handle != IntPtr.Zero)
-            NativeMethods.SetFocus(_target.Handle);
 
         Closed?.Invoke();
     }
