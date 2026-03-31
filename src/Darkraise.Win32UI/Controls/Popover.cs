@@ -9,7 +9,7 @@ using Darkraise.Win32UI.Layout;
 /// Floating content popup anchored to a trigger control.
 /// Supports 12-position placement with auto-flip, optional arrow, and BoxStyle theming.
 /// </summary>
-public class Popover : Control
+public class Popover : ContainerControl
 {
     private static Popover? _activePopover;
     private Control? _target;
@@ -18,6 +18,8 @@ public class Popover : Control
     private bool _suppressNextToggle;
     private PopoverPlacement _resolvedPlacement;
     private int _arrowOffset;
+    private Control? _hoveredChild;
+    private Control? _pressedChild;
     private D2DRenderTargetManager? _d2dManager;
     private Direct2DDrawingContext? _d2dContext;
 
@@ -271,9 +273,7 @@ public class Popover : Control
             var pad = Tokens.SpacingMd;
             var cr = GetContentRect(w, h);
             Content.IsVisualNode = true;
-            Content.Parent = this;
-            if (Content is ContainerControl cc)
-                ContainerControl.PropagateVisualMode(cc);
+            Add(Content);
             Content.ArrangeOverride(new Layout.Rectangle(
                 cr.X + pad, cr.Y + pad,
                 cr.Width - pad * 2, cr.Height - pad * 2));
@@ -293,12 +293,8 @@ public class Popover : Control
         if (_activePopover == this)
             _activePopover = null;
 
-        // Detach content without disposing it (so it can be re-added on next open)
         if (Content is not null)
-        {
-            Content.IsVisualNode = false;
-            Content.Parent = null;
-        }
+            Detach(Content);
 
         _d2dContext?.Dispose();
         _d2dContext = null;
@@ -409,6 +405,64 @@ public class Popover : Control
 
     internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
     {
+        // Route mouse input to visual-node children
+        if (Content is not null)
+        {
+            switch (msg)
+            {
+                case NativeConstants.WM_MOUSEMOVE:
+                {
+                    int mx = LowWord(lParam), my = HighWord(lParam);
+                    var hit = HitTestEngine.HitTest(this, mx, my);
+                    if (hit != _hoveredChild)
+                    {
+                        if (_hoveredChild is not null) { _hoveredChild.IsHovered = false; _hoveredChild.OnMouseLeave(); }
+                        _hoveredChild = hit;
+                        if (_hoveredChild is not null) { _hoveredChild.IsHovered = true; _hoveredChild.OnMouseEnter(); }
+                    }
+                    if (hit is not null) { var (lx, ly) = ToLocal(hit, mx, my); hit.OnMouseMove(lx, ly); }
+                    Invalidate();
+                    return IntPtr.Zero;
+                }
+                case NativeConstants.WM_LBUTTONDOWN:
+                {
+                    int mx = LowWord(lParam), my = HighWord(lParam);
+                    var hit = HitTestEngine.HitTest(this, mx, my);
+                    if (hit is not null)
+                    {
+                        _pressedChild = hit;
+                        hit.IsPressed = true;
+                        var (lx, ly) = ToLocal(hit, mx, my);
+                        hit.OnMouseDown(MouseButton.Left, lx, ly);
+                        Invalidate();
+                    }
+                    return IntPtr.Zero;
+                }
+                case NativeConstants.WM_LBUTTONUP:
+                {
+                    int mx = LowWord(lParam), my = HighWord(lParam);
+                    var target = _pressedChild;
+                    if (target is not null)
+                    {
+                        bool wasPressed = target.IsPressed;
+                        target.IsPressed = false;
+                        var (lx, ly) = ToLocal(target, mx, my);
+                        target.OnMouseUp(MouseButton.Left, lx, ly);
+                        if (wasPressed) target.OnClick();
+                        _pressedChild = null;
+                        Invalidate();
+                    }
+                    return IntPtr.Zero;
+                }
+                case NativeConstants.WM_MOUSELEAVE:
+                {
+                    if (_hoveredChild is not null) { _hoveredChild.IsHovered = false; _hoveredChild.OnMouseLeave(); _hoveredChild = null; }
+                    Invalidate();
+                    return IntPtr.Zero;
+                }
+            }
+        }
+
         switch (msg)
         {
             case NativeConstants.WM_PAINT:
@@ -448,6 +502,22 @@ public class Popover : Control
         }
 
         return base.HandleMessage(msg, wParam, lParam);
+    }
+
+    private static int LowWord(IntPtr value) => unchecked((short)(long)value);
+    private static int HighWord(IntPtr value) => unchecked((short)((long)value >> 16));
+
+    private static (int X, int Y) ToLocal(Control control, int windowX, int windowY)
+    {
+        int x = windowX, y = windowY;
+        var current = control;
+        while (current is not null && current is not Popover)
+        {
+            x -= current.X;
+            y -= current.Y;
+            current = current.Parent;
+        }
+        return (x, y);
     }
 
     // ── Target click handler ──

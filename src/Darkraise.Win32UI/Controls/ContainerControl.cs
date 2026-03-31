@@ -15,7 +15,7 @@ public class ContainerControl : Control
         _children.Add(child);
         child.Parent = this;
 
-        if (IsVisualNode || OwnerWindow is not null)
+        if (child.IsVisualNode || IsVisualNode || OwnerWindow is not null)
         {
             // Visual-node mode: mark child as visual, propagate OwnerWindow
             child.IsVisualNode = true;
@@ -52,14 +52,35 @@ public class ContainerControl : Control
 
     public void Remove(Control child)
     {
-        if (!child.IsVisualNode)
-            child.DestroyHandle();
+        _children.Remove(child);
 
+        // Dispose the child tree — releases cached COM resources (Icon paths, bindings,
+        // native child HWNDs), unregisters from FrameScheduler, cleans up event handlers.
+        DisposeTree(child);
+
+        PerformLayout();
+    }
+
+    /// <summary>Remove child from the tree without disposing it (for re-parenting scenarios like Popover).</summary>
+    internal void Detach(Control child)
+    {
+        _children.Remove(child);
         child.IsVisualNode = false;
         child.OwnerWindow = null;
         child.Parent = null;
-        _children.Remove(child);
-        PerformLayout();
+    }
+
+    private static void DisposeTree(Control control)
+    {
+        if (control is ContainerControl cc)
+        {
+            foreach (var grandchild in cc.Children)
+                DisposeTree(grandchild);
+        }
+        control.IsVisualNode = false;
+        control.OwnerWindow = null;
+        control.Parent = null;
+        control.Dispose();
     }
 
     internal static void PropagateVisualMode(ContainerControl container)
