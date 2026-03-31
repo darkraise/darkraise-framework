@@ -34,34 +34,12 @@ public class Slider : Control
 
     protected override BoxStyle ComputeBoxStyle() => new BoxStyle
     {
-        FocusRing = IsFocused ? FocusRing.Default(Tokens) : null,
+        FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null,
     };
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
         PaintTrackAndThumb(ctx, contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height);
-    }
-
-    protected internal override void OnPaint(PaintEventArgs e)
-    {
-        PaintTrackAndThumb(e.Context, 0, 0, e.ClipBounds.Width, e.ClipBounds.Height);
-
-        // Focus ring (HWND fallback — around thumb)
-        if (IsFocused)
-        {
-            var w = (float)e.ClipBounds.Width;
-            var h = (float)e.ClipBounds.Height;
-            var trackLeft = (float)ThumbRadius;
-            var trackRight = w - ThumbRadius;
-            var trackWidth = trackRight - trackLeft;
-            var thumbCenterX = trackLeft + (trackWidth > 0
-                ? trackWidth * (float)((_value - Min) / Math.Max(Max - Min, double.Epsilon))
-                : 0f);
-            var thumbX = thumbCenterX - ThumbRadius;
-            var thumbY = (h - ThumbDiameter) / 2f;
-            e.Context.DrawEllipse(thumbX - 2, thumbY - 2, ThumbDiameter + 4, ThumbDiameter + 4,
-                Tokens.Primary.Base, 2f);
-        }
     }
 
     private void PaintTrackAndThumb(IDrawingContext ctx, float ox, float oy, float w, float h)

@@ -7,6 +7,7 @@ namespace Darkraise.Win32UI.Graphics.Direct2D;
 internal sealed class D2DRenderTargetManager : IDisposable
 {
     private ID2D1HwndRenderTarget? _renderTarget;
+    private D2DDeviceContextHelper? _deviceContextHelper;
     private readonly IntPtr _hwnd;
 
     public D2DRenderTargetManager(IntPtr hwnd)
@@ -16,6 +17,13 @@ internal sealed class D2DRenderTargetManager : IDisposable
 
     public ID2D1HwndRenderTarget RenderTarget => _renderTarget
         ?? throw new InvalidOperationException("Render target not created");
+
+    /// <summary>
+    /// The <c>ID2D1DeviceContext</c> wrapper, or <c>null</c> if QueryInterface failed.
+    /// Available after <see cref="Create"/> succeeds; check <see cref="D2DDeviceContextHelper.IsAvailable"/>
+    /// before calling effect APIs.
+    /// </summary>
+    public D2DDeviceContextHelper? DeviceContext => _deviceContextHelper;
 
     public bool IsCreated => _renderTarget is not null;
 
@@ -50,14 +58,26 @@ internal sealed class D2DRenderTargetManager : IDisposable
             in rtProps, in hwndProps, out var rt);
         System.Runtime.InteropServices.Marshal.ThrowExceptionForHR(hr);
         _renderTarget = rt;
+
+        // Attempt to upgrade to ID2D1DeviceContext (Windows 8+).
+        // Failure is expected on Windows 7 or software devices — not a fatal error.
+        _deviceContextHelper = D2DDeviceContextHelper.TryCreate(rt);
     }
 
     /// <summary>Resize the render target (call on WM_SIZE).</summary>
-    public void Resize(uint width, uint height)
+    /// <returns>true if the render target was resized; false if device loss triggered recreation.</returns>
+    public bool Resize(uint width, uint height)
     {
-        if (_renderTarget is null) return;
+        if (_renderTarget is null) return true;
         var size = new D2D1_SIZE_U(width, height);
-        _renderTarget.Resize(in size);
+        int hr = _renderTarget.Resize(in size);
+        if (hr == D2DErrors.D2DERR_RECREATE_TARGET)
+        {
+            Recreate();
+            return false;
+        }
+        System.Runtime.InteropServices.Marshal.ThrowExceptionForHR(hr);
+        return true;
     }
 
     /// <summary>Check if device is lost and needs recreation.</summary>
@@ -75,9 +95,13 @@ internal sealed class D2DRenderTargetManager : IDisposable
 
     public void Dispose()
     {
+        _deviceContextHelper?.Dispose();
+        _deviceContextHelper = null;
+
         if (_renderTarget is not null)
         {
             ComHelper.Release(ref _renderTarget);
         }
+        GC.SuppressFinalize(this);
     }
 }

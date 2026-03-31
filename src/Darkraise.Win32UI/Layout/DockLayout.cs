@@ -4,17 +4,51 @@ public enum DockPosition { Top, Bottom, Left, Right, Fill }
 
 public class DockLayout : ILayoutManager
 {
-    private static readonly Dictionary<Controls.Control, DockPosition> _dockPositions = [];
+    private readonly Dictionary<Controls.Control, DockPosition> _dockPositions = [];
 
-    public static void SetDockPosition(Controls.Control control, DockPosition position)
+    public void SetDockPosition(Controls.Control control, DockPosition position)
         => _dockPositions[control] = position;
 
-    public static DockPosition GetDockPosition(Controls.Control control)
+    public DockPosition GetDockPosition(Controls.Control control)
         => _dockPositions.GetValueOrDefault(control, DockPosition.Fill);
 
     public Size Measure(IReadOnlyList<Controls.Control> children, Size available, Padding padding)
     {
-        return available;
+        int usedWidth = padding.Horizontal;
+        int usedHeight = padding.Vertical;
+        int remainingW = available.Width - padding.Horizontal;
+        int remainingH = available.Height - padding.Vertical;
+
+        foreach (var child in children)
+        {
+            if (!child.Visible) continue;
+
+            var dock = GetDockPosition(child);
+            var desired = child.MeasureOverride(new Size(
+                Math.Max(remainingW, 0), Math.Max(remainingH, 0)));
+
+            switch (dock)
+            {
+                case DockPosition.Top:
+                case DockPosition.Bottom:
+                    usedHeight += desired.Height;
+                    remainingH -= desired.Height;
+                    usedWidth = Math.Max(usedWidth, desired.Width + padding.Horizontal);
+                    break;
+                case DockPosition.Left:
+                case DockPosition.Right:
+                    usedWidth += desired.Width;
+                    remainingW -= desired.Width;
+                    usedHeight = Math.Max(usedHeight, desired.Height + padding.Vertical);
+                    break;
+                case DockPosition.Fill:
+                    usedWidth = Math.Max(usedWidth, desired.Width + padding.Horizontal);
+                    usedHeight = Math.Max(usedHeight, desired.Height + padding.Vertical);
+                    break;
+            }
+        }
+
+        return new Size(usedWidth, usedHeight);
     }
 
     public void Arrange(IReadOnlyList<Controls.Control> children, Rectangle bounds, Padding padding)

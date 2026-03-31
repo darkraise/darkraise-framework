@@ -10,8 +10,4 @@ public class PaintEventArgs(IDrawingContext context, Rectangle clipBounds)
 {
     public IDrawingContext Context { get; } = context;
     public Rectangle ClipBounds { get; } = clipBounds;
-
-    /// <summary>Raw GDI+ graphics handle. Use <see cref="Context"/> instead.</summary>
-    [Obsolete("Use Context instead of Graphics. Will be removed after migration.")]
-    public IntPtr Graphics => Context is GdiPlusDrawingContext gdi ? gdi.GraphicsHandle : IntPtr.Zero;
 }

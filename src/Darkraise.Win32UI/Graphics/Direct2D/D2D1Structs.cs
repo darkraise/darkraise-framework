@@ -103,7 +103,7 @@ internal struct D2D1_RENDER_TARGET_PROPERTIES
 [StructLayout(LayoutKind.Sequential)]
 internal struct D2D1_PIXEL_FORMAT
 {
-    public int Format;  // DXGI_FORMAT
+    public uint Format;  // DXGI_FORMAT
     public D2D1_ALPHA_MODE AlphaMode;
 }
 
@@ -287,8 +287,8 @@ internal enum D2D1_WINDOW_STATE
 
 internal static class DxgiFormat
 {
-    public const int Unknown = 0;
-    public const int B8G8R8A8_UNORM = 87;
+    public const uint Unknown = 0;
+    public const uint B8G8R8A8_UNORM = 87;
 }
 
 // ── D2D error codes ──

@@ -453,23 +453,29 @@ public class ScrollViewer : ContainerControl
 
     private void RepositionChildren()
     {
-        int viewW, viewH;
+        if (Children.Count == 0) return;
 
         if (IsVisualNode)
         {
-            if (Width <= 0 || Height <= 0 || Children.Count == 0) return;
-            viewW = Width;
-            viewH = Height;
+            if (Width <= 0 || Height <= 0) return;
+
+            // Fast path: only update Y positions without triggering full layout/measure.
+            // Scroll changes offset, not sizes — no re-measurement needed.
+            int yPos = -_scrollY;
+            int xPos = -_scrollX;
+            foreach (var child in Children)
+            {
+                if (!child.Visible) continue;
+                child.SetPositionOnly(xPos, yPos);
+                yPos += child.Height;
+            }
         }
         else
         {
-            if (Handle == IntPtr.Zero || Children.Count == 0) return;
+            if (Handle == IntPtr.Zero) return;
             NativeMethods.GetClientRect(Handle, out var clientRect);
-            viewW = clientRect.Width;
-            viewH = clientRect.Height;
+            ArrangeChildren(clientRect.Width, clientRect.Height);
         }
-
-        ArrangeChildren(viewW, viewH);
     }
 
     private void ArrangeChildren(int viewW, int viewH)
@@ -560,15 +566,6 @@ public class ScrollViewer : ContainerControl
             PaintScrollbar(ctx, contentArea.Width, contentArea.Height);
     }
 
-    protected internal override void OnPaint(PaintEventArgs e)
-    {
-        // No background — ScrollViewer is transparent, inherits from parent via HandlePaint pre-fill
-
-        // In visual-node mode, paint scrollbar inline (no HWND overlay)
-        if (IsVisualNode)
-            PaintScrollbar(e.Context, e.ClipBounds.Width, e.ClipBounds.Height);
-    }
-
     // ── Helpers ──
 
     private static int LowWord(IntPtr value) => unchecked((short)(long)value);
@@ -608,7 +605,7 @@ public class ScrollViewer : ContainerControl
             return Math.Max(thumb, _owner.ScrollbarMinThumbHeight);
         }
 
-        protected internal override void OnPaint(PaintEventArgs e)
+        protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
         {
             var track = ViewSize;
             var content = ContentSize;
@@ -630,9 +627,9 @@ public class ScrollViewer : ContainerControl
             var radius = sbw / 2;
 
             if (_horizontal)
-                e.Context.FillRoundedRect(thumbPos, sbm, thumbSize, sbw, radius, thumbColor);
+                ctx.FillRoundedRect(thumbPos, sbm, thumbSize, sbw, radius, thumbColor);
             else
-                e.Context.FillRoundedRect(sbm, thumbPos, sbw, thumbSize, radius, thumbColor);
+                ctx.FillRoundedRect(sbm, thumbPos, sbw, thumbSize, radius, thumbColor);
         }
 
         protected internal override void OnMouseEnter() { base.OnMouseEnter(); _owner._scrollbarHovered = true; Invalidate(); }

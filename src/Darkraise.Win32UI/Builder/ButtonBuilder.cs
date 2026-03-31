@@ -12,6 +12,7 @@ public class ButtonBuilder : ViewBuilder<Button, ButtonBuilder>
     public ButtonBuilder Variant(ButtonVariant v) { Control.Variant = v; return this; }
     public ButtonBuilder Command(ICommand cmd) { Control.Command = cmd; return this; }
     public ButtonBuilder OnClick(Action action) { Control.Command = new RelayCommand(action); return this; }
+    public ButtonBuilder Colors(ColorSet colors) { Control.CustomColors = colors; return this; }
 
     /// <summary>Sets CommandParameter passed to ICommand.Execute.</summary>
     public ButtonBuilder CommandParameter(object? param) { Control.CommandParameter = param; return this; }

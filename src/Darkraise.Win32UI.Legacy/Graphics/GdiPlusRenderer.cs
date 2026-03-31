@@ -1,6 +1,6 @@
-namespace Darkraise.Win32UI.Graphics;
+namespace Darkraise.Win32UI.Legacy.Graphics;
 
-using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Legacy.Core;
 
 /// <summary>
 /// Low-level GDI+ drawing operations. Wraps raw P/Invoke into safe methods

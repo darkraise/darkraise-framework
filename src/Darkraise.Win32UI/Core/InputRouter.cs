@@ -8,6 +8,7 @@ using Darkraise.Win32UI.Controls;
 internal sealed class InputRouter
 {
     private readonly Window _window;
+    internal Control? HoveredControl => _hoveredControl;
     private Control? _hoveredControl;
     private Control? _pressedControl;
     private Control? _capturedControl;
@@ -73,9 +74,9 @@ internal sealed class InputRouter
         var (localX, localY) = ToLocal(target, windowX, windowY);
         target.OnMouseDown(button, localX, localY);
 
-        // Set focus on click
+        // Set focus on click — not focus-visible (no ring)
         if (target.Focusable && target != FocusedControl)
-            SetFocus(target);
+            SetFocus(target, focusVisible: false);
     }
 
     public void HandleMouseUp(MouseButton button, int windowX, int windowY)
@@ -112,7 +113,7 @@ internal sealed class InputRouter
             bool reverse = (NativeMethods.GetKeyState(0x10) & 0x8000) != 0; // VK_SHIFT
             var next = FocusManager.GetNextFocusable(_window, FocusedControl, reverse);
             if (next is not null)
-                SetFocus(next);
+                SetFocus(next, focusVisible: true);
             return;
         }
 
@@ -124,13 +125,14 @@ internal sealed class InputRouter
         FocusedControl?.OnKeyUp(keyCode);
     }
 
-    public void SetFocus(Control? control)
+    public void SetFocus(Control? control, bool focusVisible = false)
     {
         if (FocusedControl == control) return;
 
         if (FocusedControl is not null)
         {
             FocusedControl.IsFocused = false;
+            FocusedControl.IsFocusVisible = false;
             FocusedControl.OnLostFocus();
         }
 
@@ -139,6 +141,7 @@ internal sealed class InputRouter
         if (control is not null)
         {
             control.IsFocused = true;
+            control.IsFocusVisible = focusVisible;
             control.OnGotFocus();
         }
     }

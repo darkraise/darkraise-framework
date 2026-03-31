@@ -55,7 +55,7 @@ public class TreeView : Control
         Background = Tokens.Background,
         BorderColor = IsFocused ? Tokens.BorderFocus : Tokens.Border,
         BorderWidth = 1f,
-        FocusRing = IsFocused ? FocusRing.Default(Tokens) : null,
+        FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null,
     };
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
@@ -104,27 +104,6 @@ public class TreeView : Control
         }
 
         ctx.RestoreState(state);
-    }
-
-    protected internal override void OnPaint(PaintEventArgs e)
-    {
-        // HWND fallback: paint box chrome manually then interior content
-        var style = CurrentBoxStyle;
-        var w = e.ClipBounds.Width;
-        var h = e.ClipBounds.Height;
-
-        if (style.Background.HasValue)
-            e.Context.FillRectangle(0, 0, w, h, style.Background.Value);
-
-        OnPaintContent(e.Context, new Layout.Rectangle(0, 0, w, h));
-
-        if (style.BorderColor.HasValue)
-            e.Context.DrawRectangle(0, 0, w, h, style.BorderColor.Value);
-
-        if (style.FocusRing is { } ring)
-            e.Context.DrawRoundedRect(-ring.Offset, -ring.Offset,
-                w + ring.Offset * 2, h + ring.Offset * 2,
-                ring.Offset, ring.Color, ring.Width);
     }
 
     private void DrawArrow(IDrawingContext ctx, int indent, int nodeY, int itemHeight, bool expanded)

@@ -147,29 +147,4 @@ public class Panel : ContainerControl
         PerformLayout();
     }
 
-    protected internal override void OnPaint(PaintEventArgs e)
-    {
-        // HWND mode: renderer doesn't run, so paint box chrome manually
-        var style = CurrentBoxStyle;
-        var w = (float)e.ClipBounds.Width;
-        var h = (float)e.ClipBounds.Height;
-
-        if (style.Background.HasValue && style.BorderColor.HasValue)
-            e.Context.FillRoundedRectWithBorder(0, 0, w, h, style.Radius.Uniform,
-                style.Background.Value, style.BorderColor.Value, style.BorderWidth);
-        else if (style.Background.HasValue)
-        {
-            if (style.Radius.HasRounding)
-                e.Context.FillRoundedRect(0, 0, w, h, style.Radius.Uniform, style.Background.Value);
-            else
-                e.Context.FillRectangle(0, 0, w, h, style.Background.Value);
-        }
-        else if (style.BorderColor.HasValue)
-        {
-            if (style.Radius.HasRounding)
-                e.Context.DrawRoundedRect(0, 0, w, h, style.Radius.Uniform, style.BorderColor.Value);
-            else
-                e.Context.DrawRectangle(0, 0, w, h, style.BorderColor.Value);
-        }
-    }
 }

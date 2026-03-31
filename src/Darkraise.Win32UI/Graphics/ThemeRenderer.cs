@@ -1,10 +1,10 @@
 namespace Darkraise.Win32UI.Graphics;
 
+using Darkraise.Win32UI.Graphics.Direct2D;
 using Darkraise.Win32UI.Theming;
 
 /// <summary>
 /// Draws themed UI primitives using current <see cref="ThemeTokens"/>.
-/// Controls call ThemeRenderer methods instead of GdiPlusRenderer directly.
 /// </summary>
 public sealed class ThemeRenderer
 {
@@ -33,12 +33,25 @@ public sealed class ThemeRenderer
         ctx.DrawText(text, Tokens.FontFamily, size, style, color, x, y, w, h, hAlign, vAlign);
     }
 
+    /// <summary>Measure text using the active <see cref="IDrawingContext"/>.</summary>
     public (float Width, float Height) MeasureText(IDrawingContext ctx, string text,
         float? fontSize = null, int fontWeight = 0, float maxWidth = 10000f)
     {
         var size = fontSize ?? Tokens.FontSizeMd;
         var style = fontWeight >= 600 ? 1 : 0;
         return ctx.MeasureText(text, Tokens.FontFamily, size, style, maxWidth);
+    }
+
+    /// <summary>
+    /// Measure text without an active render target using DirectWrite directly.
+    /// Use this overload for hit-testing and layout calculations outside the paint pass.
+    /// </summary>
+    public (float Width, float Height) MeasureText(string text,
+        float? fontSize = null, int fontWeight = 0, float maxWidth = 10000f)
+    {
+        var size = fontSize ?? Tokens.FontSizeMd;
+        var style = fontWeight >= 600 ? 1 : 0;
+        return DWriteTextMeasurer.Instance.MeasureText(text, Tokens.FontFamily, size, style, maxWidth);
     }
 
     // ── Dividers ──

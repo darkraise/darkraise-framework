@@ -9,9 +9,18 @@ namespace Darkraise.Win32UIDemo.Views;
 
 public class ThemingView : ViewBase<ThemingViewModel>
 {
+    private readonly List<(Button Btn, SurfacePalette Palette)> _surfaceButtons = [];
+
     protected override Control BuildView(ThemingViewModel vm)
     {
-        var t = ThemeManager.Current;
+        // Use a weak reference to avoid rooting the ThemingView via static event.
+        // When the view is disposed (page navigation), the weak ref dies and the handler is a no-op.
+        var weakSelf = new WeakReference<ThemingView>(this);
+        ThemeManager.TokensChanged += () =>
+        {
+            if (weakSelf.TryGetTarget(out var self))
+                self.UpdateSurfaceButtons();
+        };
 
         return View.ScrollViewer(
             View.Stack(Orientation.Vertical, 16,
@@ -86,34 +95,31 @@ public class ThemingView : ViewBase<ThemingViewModel>
         );
     }
 
-    /// <summary>
-    /// Creates a card-like panel with Surface1 background, border, and rounded corners.
-    /// </summary>
+    private void UpdateSurfaceButtons()
+    {
+        foreach (var (btn, palette) in _surfaceButtons)
+        {
+            var s = ThemeManager.GetSurfaceTokens(ThemeManager.Theme, palette);
+            btn.CustomColors = new ColorSet(s.Surface1, s.Surface2, s.Surface3, s.Foreground);
+        }
+    }
+
     private static Control Card(params Control[] children) =>
         View.Card(children);
 
-    private static Control AccentButton(string name, AccentPreset preset)
-    {
-        var colors = AccentColor.BuildColorSet(AccentColor.GetBaseColor(preset));
-        var btn = View.Button(name)
-            .OnClick(() => ThemeManager.SetAccent(preset))
-            .Build();
-        btn.CustomColors = colors;
-        return btn;
-    }
+    private static Control AccentButton(string name, AccentPreset preset) =>
+        View.Button(name)
+            .Colors(AccentColor.BuildColorSet(AccentColor.GetBaseColor(preset)))
+            .OnClick(() => ThemeManager.SetAccent(preset));
 
-    private static Control SurfaceButton(string name, SurfacePalette palette)
+    private Control SurfaceButton(string name, SurfacePalette palette)
     {
-        var surface = ThemeManager.GetSurfaceTokens(ThemeManager.Theme, palette);
-        var colors = new ColorSet(
-            surface.Surface1,
-            surface.Surface2,
-            surface.Surface3,
-            surface.Foreground);
+        var s = ThemeManager.GetSurfaceTokens(ThemeManager.Theme, palette);
         var btn = View.Button(name)
+            .Colors(new ColorSet(s.Surface1, s.Surface2, s.Surface3, s.Foreground))
             .OnClick(() => ThemeManager.SetSurface(palette))
             .Build();
-        btn.CustomColors = colors;
+        _surfaceButtons.Add((btn, palette));
         return btn;
     }
 }

@@ -1,6 +1,5 @@
 namespace Darkraise.Win32UI.Controls;
 
-using Darkraise.Win32UI.Application;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Graphics.Direct2D;
@@ -14,7 +13,17 @@ public class Window : ContainerControl
     // ── Retained-mode rendering ──
     private InputRouter? _inputRouter;
     private D2DRenderTargetManager? _d2dManager;
-    private bool _useRetainedMode;
+    private Direct2DDrawingContext? _d2dContext;
+
+    // Maps native child HWNDs (e.g., EDIT inside TextBox) → owning Control
+    // so Window can route WM_CTLCOLOREDIT, WM_COMMAND, etc. back to the owner.
+    private readonly Dictionary<IntPtr, Control> _nativeChildOwners = [];
+
+    /// <summary>Register a native child HWND for message routing to its owning control.</summary>
+    internal void RegisterNativeChild(IntPtr childHwnd, Control owner) => _nativeChildOwners[childHwnd] = owner;
+
+    /// <summary>Unregister a native child HWND.</summary>
+    internal void UnregisterNativeChild(IntPtr childHwnd) => _nativeChildOwners.Remove(childHwnd);
 
     public string Title { get; set; } = "";
     public int MinWidth { get; set; }
@@ -22,6 +31,7 @@ public class Window : ContainerControl
 
     protected override string GetWindowClassName() => "DarkraiseWindow";
     protected override string? GetWindowText() => Title;
+    protected override uint GetExtraClassStyle() => NativeConstants.CS_HREDRAW | NativeConstants.CS_VREDRAW;
 
     protected override uint GetWindowStyle() =>
         NativeConstants.WS_OVERLAPPEDWINDOW | NativeConstants.WS_CLIPCHILDREN | NativeConstants.WS_CLIPSIBLINGS;
@@ -46,24 +56,17 @@ public class Window : ContainerControl
         // Apply themed title bar
         ApplyWindowTheme();
 
-        // Initialize retained-mode rendering if configured
-        _useRetainedMode = ApplicationConfiguration.CurrentRendererType is not RendererType.Legacy;
+        // Initialize retained-mode rendering
+        _inputRouter = new InputRouter(this);
 
-        if (_useRetainedMode)
-        {
-            _inputRouter = new InputRouter(this);
+        D2DFactoryManager.Initialize(); // ensure factories exist
+        _d2dManager = new D2DRenderTargetManager(Handle);
+        _d2dManager.Create();
+        _d2dContext = new Direct2DDrawingContext(_d2dManager.RenderTarget, _d2dManager.DeviceContext);
 
-            if (ApplicationConfiguration.CurrentRendererType is RendererType.RetainedDirect2D)
-            {
-                D2DFactoryManager.Initialize(); // ensure factories exist
-                _d2dManager = new D2DRenderTargetManager(Handle);
-                _d2dManager.Create();
-            }
-
-            // Mark all existing children as visual nodes
-            OwnerWindow = this;
-            PropagateRetainedMode();
-        }
+        // Mark all existing children as visual nodes
+        OwnerWindow = this;
+        PropagateRetainedMode();
 
         NativeMethods.ShowWindow(Handle, NativeConstants.SW_SHOWNORMAL);
         NativeMethods.UpdateWindow(Handle);
@@ -131,6 +134,24 @@ public class Window : ContainerControl
     {
         ApplyWindowTheme();
         base.OnThemeChanged();
+
+        // Evict stale brushes/formats from old theme so the cache doesn't grow unboundedly
+        _d2dContext?.ClearBrushCache();
+
+        // Visual-node children don't have HWNDs and don't subscribe to TokensChanged.
+        // Propagate theme changes through the visual tree manually.
+        PropagateThemeChange(this);
+        InvalidateVisual();
+    }
+
+    private static void PropagateThemeChange(ContainerControl container)
+    {
+        foreach (var child in container.Children)
+        {
+            child.OnThemeChanged();
+            if (child is ContainerControl cc)
+                PropagateThemeChange(cc);
+        }
     }
 
     protected internal override void OnResize()
@@ -181,7 +202,7 @@ public class Window : ContainerControl
     internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
     {
         // ── Retained-mode input routing ──
-        if (_useRetainedMode && _inputRouter is not null)
+        if (_inputRouter is not null)
         {
             switch (msg)
             {
@@ -193,6 +214,7 @@ public class Window : ContainerControl
                     return IntPtr.Zero;
                 }
                 case NativeConstants.WM_LBUTTONDOWN:
+                case NativeConstants.WM_LBUTTONDBLCLK: // treat as another mouse-down for multi-click detection
                 {
                     int x = LowWord(lParam);
                     int y = HighWord(lParam);
@@ -224,16 +246,76 @@ public class Window : ContainerControl
                     _inputRouter.HandleMouseLeave();
                     return IntPtr.Zero;
                 case NativeConstants.WM_KEYDOWN:
+                {
+                    if (_inputRouter.FocusedControl is TextBox tb && tb.NativeEditHandle != IntPtr.Zero)
+                    {
+                        // Ctrl+A: Select All — single-line EDIT doesn't handle natively
+                        if ((int)wParam == 0x41 && (NativeMethods.GetKeyState(0x11) & 0x8000) != 0)
+                        {
+                            NativeMethods.SendMessage(tb.NativeEditHandle, NativeConstants.EM_SETSEL, IntPtr.Zero, (IntPtr)(-1));
+                            tb.SyncAndInvalidate();
+                            return IntPtr.Zero;
+                        }
+                        NativeMethods.SendMessage(tb.NativeEditHandle, msg, wParam, lParam);
+                        tb.SyncAndInvalidate();
+                        return IntPtr.Zero;
+                    }
                     _inputRouter.HandleKeyDown((int)wParam);
                     return IntPtr.Zero;
+                }
                 case NativeConstants.WM_KEYUP:
+                {
+                    if (_inputRouter.FocusedControl is TextBox tb2 && tb2.NativeEditHandle != IntPtr.Zero)
+                    {
+                        NativeMethods.SendMessage(tb2.NativeEditHandle, msg, wParam, lParam);
+                        return IntPtr.Zero;
+                    }
                     _inputRouter.HandleKeyUp((int)wParam);
                     return IntPtr.Zero;
+                }
+                case NativeConstants.WM_CHAR:
+                {
+                    if (_inputRouter.FocusedControl is TextBox tb3 && tb3.NativeEditHandle != IntPtr.Zero)
+                    {
+                        NativeMethods.SendMessage(tb3.NativeEditHandle, msg, wParam, lParam);
+                        tb3.SyncAndInvalidate();
+                        return IntPtr.Zero;
+                    }
+                    break;
+                }
                 case NativeConstants.WM_MOUSEWHEEL:
                 case NativeConstants.WM_MOUSEHWHEEL:
                     HandleRetainedMouseWheel(msg, wParam, lParam);
                     return IntPtr.Zero;
             }
+        }
+
+        // ── Cursor for visual-node controls ──
+        if (msg == NativeConstants.WM_SETCURSOR && _inputRouter is not null)
+        {
+            var hoveredControl = _inputRouter.HoveredControl;
+            if (hoveredControl is not null && hoveredControl.Cursor != CursorType.Arrow)
+            {
+                var cursorId = hoveredControl.Cursor switch
+                {
+                    CursorType.Hand => NativeConstants.IDC_HAND,
+                    CursorType.IBeam => NativeConstants.IDC_IBEAM,
+                    CursorType.SizeWE => NativeConstants.IDC_SIZEWE,
+                    CursorType.SizeNS => NativeConstants.IDC_SIZENS,
+                    CursorType.SizeAll => NativeConstants.IDC_SIZEALL,
+                    CursorType.Wait => NativeConstants.IDC_WAIT,
+                    _ => NativeConstants.IDC_ARROW,
+                };
+                NativeMethods.SetCursor(NativeMethods.LoadCursorW(IntPtr.Zero, (IntPtr)cursorId));
+                return (IntPtr)1;
+            }
+        }
+
+        // ── Route messages from native child HWNDs to their owning controls ──
+        if ((msg == NativeConstants.WM_CTLCOLOREDIT || msg == NativeConstants.WM_COMMAND)
+            && lParam != IntPtr.Zero && _nativeChildOwners.TryGetValue(lParam, out var childOwner))
+        {
+            return childOwner.HandleMessage(msg, wParam, lParam);
         }
 
         // ── Frame scheduler for animated transitions ──
@@ -248,6 +330,8 @@ public class Window : ContainerControl
         // ── Window lifecycle ──
         if (msg == NativeConstants.WM_CLOSE)
         {
+            _d2dContext?.Dispose();
+            _d2dContext = null;
             _d2dManager?.Dispose();
             _d2dManager = null;
             DestroyHandle();
@@ -261,24 +345,45 @@ public class Window : ContainerControl
         }
 
         // ── Retained-mode painting ──
-        if (_useRetainedMode && msg == NativeConstants.WM_PAINT)
+        if (msg == NativeConstants.WM_PAINT)
         {
             HandleRetainedPaint();
             return IntPtr.Zero;
         }
 
-        if (_useRetainedMode && msg == NativeConstants.WM_ERASEBKGND)
+        if (msg == NativeConstants.WM_ERASEBKGND)
             return (IntPtr)1;
 
         // ── Retained-mode resize ──
-        if (_useRetainedMode && msg == NativeConstants.WM_SIZE)
+        if (msg == NativeConstants.WM_SIZE)
         {
             int w = LowWord(lParam);
             int h = HighWord(lParam);
-            _d2dManager?.Resize((uint)w, (uint)h);
+            if (_d2dManager is not null && !_d2dManager.Resize((uint)w, (uint)h))
+            {
+                // Device loss during resize — recreate context
+                _d2dContext?.Dispose();
+                _d2dContext = new Direct2DDrawingContext(_d2dManager.RenderTarget, _d2dManager.DeviceContext);
+            }
             FillChildren();
             InvalidateVisual();
             return IntPtr.Zero;
+        }
+
+        // ── Per-monitor DPI change ──
+        if (msg == NativeConstants.WM_DPICHANGED)
+        {
+            // lParam points to the suggested RECT for the new DPI
+            unsafe
+            {
+                var suggestedRect = (RECT*)lParam;
+                NativeMethods.SetWindowPos(Handle, IntPtr.Zero,
+                    suggestedRect->Left, suggestedRect->Top,
+                    suggestedRect->Width, suggestedRect->Height,
+                    NativeConstants.SWP_NOZORDER | NativeConstants.SWP_NOACTIVATE);
+            }
+            // Let base handle DPI notification to controls
+            return base.HandleMessage(msg, wParam, lParam);
         }
 
         return base.HandleMessage(msg, wParam, lParam);
@@ -286,6 +391,11 @@ public class Window : ContainerControl
 
     // ── Retained-mode paint ──
 
+    /// <summary>
+    /// Retained-mode paint: always repaints the full scene.
+    /// D2D HwndRenderTarget owns the window surface — partial repaint via ps.rcPaint
+    /// is not meaningful because BeginDraw/EndDraw present the whole target.
+    /// </summary>
     private void HandleRetainedPaint()
     {
         NativeMethods.BeginPaint(Handle, out var ps);
@@ -293,47 +403,31 @@ public class Window : ContainerControl
         NativeMethods.GetClientRect(Handle, out var clientRect);
         int w = clientRect.Width, h = clientRect.Height;
 
-        if (w > 0 && h > 0)
+        if (w > 0 && h > 0 && _d2dManager is not null && _d2dManager.IsCreated && _d2dContext is not null)
         {
-            if (_d2dManager is not null && _d2dManager.IsCreated)
+            var rt = _d2dManager.RenderTarget;
+            rt.BeginDraw();
+
+            var bgColor = D2D1_COLOR_F.FromColor(Tokens.Background);
+            unsafe
             {
-                // Direct2D path
-                var rt = _d2dManager.RenderTarget;
-                rt.BeginDraw();
-
-                var bgColor = D2D1_COLOR_F.FromColor(Tokens.Background);
-                unsafe
-                {
-                    rt.Clear((IntPtr)(&bgColor));
-                }
-
-                using var ctx = new Direct2DDrawingContext(rt);
-                VisualTreeRenderer.Render(this, ctx, w, h);
-
-                int hr = rt.EndDraw(out _, out _);
-                if (_d2dManager.CheckDeviceLost(hr))
-                {
-                    _d2dManager.Recreate();
-                    InvalidateVisual();
-                }
+                rt.Clear((IntPtr)(&bgColor));
             }
-            else
+
+            _d2dContext.BeginFrame();
+            VisualTreeRenderer.Render(this, _d2dContext, w, h);
+
+            int hr = rt.EndDraw(out _, out _);
+            if (_d2dManager.CheckDeviceLost(hr))
             {
-                // GDI+ fallback for retained mode
-                var hdc = ps.hdc;
-                var memDc = NativeMethods.CreateCompatibleDC(hdc);
-                var memBmp = NativeMethods.CreateCompatibleBitmap(hdc, w, h);
-                var oldBmp = NativeMethods.SelectObject(memDc, memBmp);
-
-                using var ctx = new GdiPlusDrawingContext(memDc);
-                ctx.FillRectangle(0, 0, w, h, Tokens.Background);
-                VisualTreeRenderer.Render(this, ctx, w, h);
-
-                NativeMethods.BitBlt(hdc, 0, 0, w, h, memDc, 0, 0, NativeConstants.SRCCOPY);
-                NativeMethods.SelectObject(memDc, oldBmp);
-                NativeMethods.DeleteObject(memBmp);
-                NativeMethods.DeleteDC(memDc);
+                _d2dContext.Dispose();
+                _d2dManager.Recreate();
+                _d2dContext = new Direct2DDrawingContext(_d2dManager.RenderTarget, _d2dManager.DeviceContext);
+                InvalidateVisual();
             }
+
+            // Native child HWNDs (TextBox EDIT) are positioned offscreen — they handle
+            // input but D2D renders the text/selection/caret. No post-EndDraw repaint needed.
         }
 
         NativeMethods.EndPaint(Handle, in ps);

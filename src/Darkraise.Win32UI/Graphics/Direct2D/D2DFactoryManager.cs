@@ -19,19 +19,36 @@ internal static partial class D2DFactoryManager
     public static ID2D1Factory D2DFactory => _d2dFactory
         ?? throw new InvalidOperationException("Direct2D not initialized. Call D2DFactoryManager.Initialize().");
 
-    public static IDWriteFactory DWriteFactory => _dwriteFactory
-        ?? throw new InvalidOperationException("DirectWrite not initialized. Call D2DFactoryManager.Initialize().");
+    public static IDWriteFactory DWriteFactory
+    {
+        get
+        {
+            if (_dwriteFactory is null) Initialize();
+            return _dwriteFactory!;
+        }
+    }
 
     public static bool IsInitialized => _d2dFactory is not null;
+
+    private static readonly object s_initLock = new();
 
     public static void Initialize()
     {
         if (_d2dFactory is not null) return;
+        lock (s_initLock)
+        {
+            if (_d2dFactory is not null) return;
 
-        // Create D2D1 factory
+            InitializeCore();
+        }
+    }
+
+    private static void InitializeCore()
+    {
+        // Create D2D1 factory — MultiThreaded is safe for a shared-static instance
         var d2dIid = typeof(ID2D1Factory).GUID;
         int hr = D2D1CreateFactory(
-            D2D1_FACTORY_TYPE.SingleThreaded,
+            D2D1_FACTORY_TYPE.MultiThreaded,
             in d2dIid,
             IntPtr.Zero,
             out _d2dFactoryPtr);
@@ -61,7 +78,7 @@ internal static partial class D2DFactoryManager
         {
             return s_comWrappers.GetOrCreateComInterfaceForObject(obj, CreateComInterfaceFlags.None);
         }
-        catch
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException)
         {
             return IntPtr.Zero;
         }
@@ -69,19 +86,13 @@ internal static partial class D2DFactoryManager
 
     public static void Shutdown()
     {
-        if (_dwriteFactoryPtr != IntPtr.Zero)
-        {
-            Marshal.Release(_dwriteFactoryPtr);
-            _dwriteFactoryPtr = IntPtr.Zero;
-        }
-        _dwriteFactory = null;
+        // Release via managed wrappers — they own the COM ref from CreateObjectFlags.UniqueInstance.
+        // Do NOT also Marshal.Release the raw pointer; that would double-free.
+        ComHelper.Release(ref _dwriteFactory);
+        _dwriteFactoryPtr = IntPtr.Zero;
 
-        if (_d2dFactoryPtr != IntPtr.Zero)
-        {
-            Marshal.Release(_d2dFactoryPtr);
-            _d2dFactoryPtr = IntPtr.Zero;
-        }
-        _d2dFactory = null;
+        ComHelper.Release(ref _d2dFactory);
+        _d2dFactoryPtr = IntPtr.Zero;
     }
 
     // ── P/Invoke declarations ──

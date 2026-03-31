@@ -53,7 +53,7 @@ public class RadioButton : Control
 
     protected override BoxStyle ComputeBoxStyle() => new BoxStyle
     {
-        FocusRing = IsFocused ? FocusRing.Default(Tokens) : null,
+        FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null,
     };
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
@@ -73,33 +73,6 @@ public class RadioButton : Control
             float textX = contentArea.X + IndicatorSize + IndicatorGap;
             Renderer.DrawText(ctx, _text, fg,
                 textX, contentArea.Y, w - IndicatorSize - IndicatorGap, h,
-                Tokens.FontSizeMd, Tokens.FontWeightNormal,
-                hAlign: 0, vAlign: 1);
-        }
-    }
-
-    protected internal override void OnPaint(PaintEventArgs e)
-    {
-        var w = e.ClipBounds.Width;
-        var h = e.ClipBounds.Height;
-
-        // Indicator circle — vertically centered
-        float indicatorY = (h - IndicatorSize) / 2f;
-
-        // Focus ring
-        if (IsFocused)
-            e.Context.DrawEllipse(-2, indicatorY - 2, IndicatorSize + 4, IndicatorSize + 4,
-                Tokens.Primary.Base, 2f);
-
-        DrawIndicator(e.Context, 0, indicatorY);
-
-        // Label text — vertically centered, left-aligned
-        if (!string.IsNullOrEmpty(_text))
-        {
-            var fg = Enabled ? Tokens.Foreground : Tokens.ForegroundSubtle;
-            float textX = IndicatorSize + IndicatorGap;
-            Renderer.DrawText(e.Context, _text, fg,
-                textX, 0, w - textX, h,
                 Tokens.FontSizeMd, Tokens.FontWeightNormal,
                 hAlign: 0, vAlign: 1);
         }
@@ -152,13 +125,13 @@ public class RadioButton : Control
                 if (child is RadioButton rb && !ReferenceEquals(rb, this) && rb.GroupName == GroupName)
                 {
                     rb.IsSelected = false;
-                    rb.Invalidate();
+                    rb.InvalidateBoxStyle();
                 }
             }
         }
 
         SelectedChanged?.Invoke(true);
-        Invalidate();
+        InvalidateBoxStyle();
     }
 
     protected internal override void OnMouseEnter() { base.OnMouseEnter(); InvalidateBoxStyle(); }
@@ -171,7 +144,7 @@ public class RadioButton : Control
     public override Size MeasureOverride(Size available)
     {
         float fontSize = Tokens.FontSizeMd;
-        int textWidth = string.IsNullOrEmpty(_text) ? 0 : (int)(_text.Length * fontSize * 0.6f);
+        int textWidth = string.IsNullOrEmpty(_text) ? 0 : (int)Renderer.MeasureText(_text, fontSize).Width;
         int contentWidth = IndicatorSize + (textWidth > 0 ? IndicatorGap + textWidth : 0);
         int w = Width > 0 ? Width : contentWidth + Margin.Left + Margin.Right;
         int textHeight = (int)(fontSize + 4);

@@ -5,24 +5,20 @@ using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 
 /// <summary>
-/// Wraps a single child control and applies visual animation via GDI+ transforms during OnPaint.
-/// Since every control is a real HWND, transform-based animation is limited:
-/// <list type="bullet">
-///   <item><term>Spin</term><description>Rotates the child's icon rendering (works when child is an <see cref="Icon"/>)</description></item>
-///   <item><term>Bounce</term><description>Moves the child Y position up/down via MoveWindow on timer tick</description></item>
-///   <item><term>Pulse</term><description>Overlays a semi-transparent background that fades in/out</description></item>
-///   <item><term>Ping</term><description>Draws a growing, fading circle overlay from center</description></item>
-/// </list>
+/// Wraps a single child control and applies CSS-style animation.
+/// In retained mode, the renderer applies transforms via <see cref="ApplyAnimationTransform"/>.
+/// In HWND (legacy) mode, the child subtree is rendered manually in <see cref="OnPaint"/>
+/// so visual animation still works for decorative content. Interactive wrapped controls
+/// should use retained mode.
 /// </summary>
-public class Animate : ContainerControl
+public class Animate : ContainerControl, IFrameTickable
 {
     public Animate() { UsesBoxModel = true; }
 
-    private const int AnimTimerId = 50;
-    private const float FrameInterval = 16f; // ~60 fps
-    private float _progress; // 0.0 to 1.0, cycles continuously
+    private const int AnimTimerId = 0x4441; // 'DA'
+    private float _progress; // 0.0 → 1.0, cycles continuously
     private bool _timerRunning;
-    private int _childBaseY;
+    private Graphics.FrameScheduler? _registeredScheduler;
 
     public AnimationType Type { get; set; } = AnimationType.Spin;
     public TimeSpan Duration { get; set; } = TimeSpan.FromSeconds(1);
@@ -35,8 +31,8 @@ public class Animate : ContainerControl
         {
             if (_isActive == value) return;
             _isActive = value;
-            if (value) StartTimer();
-            else StopTimer();
+            if (value) StartAnimation();
+            else StopAnimation();
             Invalidate();
         }
     }
@@ -47,173 +43,199 @@ public class Animate : ContainerControl
         set
         {
             while (Children.Count > 0) Remove(Children[0]);
-            if (value is not null) Add(value);
+            if (value is not null)
+            {
+                ConfigureAnimatedChild(value);
+                Add(value);
+            }
         }
     }
 
     protected override void OnHandleCreated()
     {
         base.OnHandleCreated();
-
-        if (Child is not null)
-            _childBaseY = Child.Y;
-
-        if (_isActive)
-            StartTimer();
+        EnsureAnimatedChildTree();
+        if (_isActive) StartAnimation();
     }
 
     protected override void OnHandleDestroyed()
     {
-        StopTimer();
+        StopAnimation();
         base.OnHandleDestroyed();
     }
 
-    // ── Box model ──
+    protected override BoxStyle ComputeBoxStyle() => new BoxStyle { ClipChildren = false };
 
-    protected override BoxStyle ComputeBoxStyle() => BoxStyle.Default;
+    // ── Animation transforms (retained mode — called by VisualTreeRenderer) ──
 
-    protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
+    /// <summary>
+    /// Apply the current animation transform to the drawing context.
+    /// Called by the renderer BEFORE painting children.
+    /// </summary>
+    internal void ApplyAnimationTransform(IDrawingContext ctx, float w, float h)
     {
-        PaintAnimationOverlay(ctx, contentArea.Width, contentArea.Height);
-    }
-
-    protected internal override void OnPaint(PaintEventArgs e)
-    {
-        var w = e.ClipBounds.Width;
-        var h = e.ClipBounds.Height;
-
-        // Paint background first
-        e.Context.FillRectangle(0, 0, w, h, Tokens.Background);
-
-        PaintAnimationOverlay(e.Context, w, h);
-    }
-
-    private void PaintAnimationOverlay(IDrawingContext ctx, int w, int h)
-    {
-        if (Child is Icon icon && Type == AnimationType.Spin && _isActive)
-        {
-            // For Spin with an Icon child: we paint the icon ourselves with rotation
-            // and hide the child HWND during animation
-            PaintRotatedIcon(ctx, icon, w, h);
-            return;
-        }
-
-        // For Pulse and Ping: paint overlay effects on top of the child
         if (!_isActive) return;
+        ApplyTransform(ctx, w, h);
+    }
 
+    /// <summary>Apply opacity/scale effects AFTER children are painted.</summary>
+    internal void ApplyAnimationPostEffects(IDrawingContext ctx, float w, float h)
+    {
+        // No post-effects — Pulse and Ping now use transforms (opacity/scale), not overlays
+    }
+
+    private void ApplyTransform(IDrawingContext ctx, float w, float h)
+    {
+        float cx = w / 2f, cy = h / 2f;
         switch (Type)
         {
-            case AnimationType.Pulse:
-                // Overlay with varying alpha — sine wave modulation
-                var alpha = (byte)(128 * (0.5 + 0.5 * Math.Sin(_progress * Math.PI * 2)));
-                var overlay = new Color(Tokens.Surface2.R, Tokens.Surface2.G, Tokens.Surface2.B, alpha);
-                float pulseRadius = Child is Panel p ? p.CornerRadius : 0f;
-                if (pulseRadius > 0)
-                    ctx.FillRoundedRect(0, 0, w, h, pulseRadius, overlay);
-                else
-                    ctx.FillRectangle(0, 0, w, h, overlay);
+            case AnimationType.Spin:
+                // CSS: transform-origin: 50% 50%; transform: rotate(angle)
+                ctx.Translate(cx, cy);
+                ctx.Rotate(_progress * 360f);
+                ctx.Translate(-cx, -cy);
+                break;
+
+            case AnimationType.Bounce:
+                // CSS: transform: translateY(offset) — sine wave, max 6px
+                ctx.Translate(0, MathF.Sin(_progress * MathF.PI * 2) * -6f);
                 break;
 
             case AnimationType.Ping:
-                // Growing circle from center that fades out
-                var scale = 0.5f + _progress * 0.5f;
-                var pingAlpha = (byte)(200 * (1 - _progress));
-                var pingColor = new Color(Tokens.Primary.Base.R, Tokens.Primary.Base.G, Tokens.Primary.Base.B, pingAlpha);
-                var size = (float)Math.Min(w, h) * scale;
-                ctx.FillEllipse((w - size) / 2f, (h - size) / 2f, size, size, pingColor);
+                // WPF reference: scale 1→2 + opacity 0.75→0 (ease-out)
+                float t = _progress;
+                float pingScale = 1f + t; // 1 → 2
+                ctx.Translate(cx, cy);
+                ctx.Scale(pingScale, pingScale);
+                ctx.Translate(-cx, -cy);
                 break;
         }
     }
 
-    private void PaintRotatedIcon(IDrawingContext ctx, Icon icon, int w, int h)
+    /// <summary>True if the animation needs children rendered twice (base + animated overlay).</summary>
+    internal bool NeedsDualRender => _isActive && Type == AnimationType.Ping;
+
+    /// <summary>Compute the current opacity for Pulse and Ping animations.</summary>
+    internal float GetAnimationOpacity()
     {
-        var pathData = IconData.GetPathData(icon.Kind);
-        if (pathData is null) return;
+        if (!_isActive) return 1f;
+        return Type switch
+        {
+            // WPF reference: opacity 1→0.5→1 (ease-in-out sine wave)
+            AnimationType.Pulse => 0.75f + 0.25f * MathF.Cos(_progress * MathF.PI * 2),
+            // WPF reference: opacity 0.75→0 (ease-out)
+            AnimationType.Ping => 0.75f * (1f - _progress),
+            _ => 1f,
+        };
+    }
 
-        var color = ResolveColor(icon.Color);
-        float iconSize = icon.IconSize;
-        float iconScale = iconSize / 24f;
-        float cx = w / 2f;
-        float cy = h / 2f;
-        float angle = _progress * 360f;
+    // ── HWND (legacy) mode paint — applies transforms directly ──
 
+    protected internal override void OnPaint(PaintEventArgs e)
+    {
+        if (Child is null) return;
+
+        var ctx = e.Context;
+        int w = e.ClipBounds.Width, h = e.ClipBounds.Height;
         var state = ctx.SaveState();
 
-        // Translate to center, rotate, translate back, then position the icon
-        ctx.Translate(cx, cy);
-        ctx.Rotate(angle);
-        ctx.Translate(-iconSize / 2f, -iconSize / 2f);
-        ctx.Scale(iconScale, iconScale);
+        // Apply animation opacity
+        float opacity = _isActive ? GetAnimationOpacity() : 1f;
+        if (opacity < 1f) ctx.PushOpacity(opacity);
 
-        using var path = ctx.CreatePath();
-        SvgPathParser.ParseToPath(path, pathData);
-        ctx.StrokePath(path, color, icon.StrokeThickness / iconScale,
-            lineCap: NativeConstants.LineCapRound,
-            lineJoin: NativeConstants.LineJoinRound);
+        // Apply animation transform
+        if (_isActive)
+            ApplyTransform(ctx, w, h);
 
+        ctx.Translate(Child.X, Child.Y);
+        VisualTreeRenderer.Render(Child, ctx, Child.Width, Child.Height);
+
+        if (opacity < 1f) ctx.PopOpacity();
         ctx.RestoreState(state);
     }
+
+    // ── IFrameTickable ──
+
+    void IFrameTickable.OnFrameTick(float deltaMs)
+    {
+        _progress += deltaMs / (float)Duration.TotalMilliseconds;
+        if (_progress >= 1f) _progress -= 1f;
+    }
+
+    // ── HWND mode timer ──
 
     internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
     {
         if (msg == NativeConstants.WM_TIMER && (int)wParam == AnimTimerId)
         {
-            AdvanceAnimation();
+            ((IFrameTickable)this).OnFrameTick(16f);
+            Invalidate();
             return IntPtr.Zero;
         }
-
         return base.HandleMessage(msg, wParam, lParam);
     }
 
-    private void AdvanceAnimation()
+    // ── Start/Stop ──
+
+    private void StartAnimation()
     {
-        float step = FrameInterval / (float)Duration.TotalMilliseconds;
-        _progress += step;
-        if (_progress >= 1f)
-            _progress -= 1f;
-
-        if (Type == AnimationType.Bounce && Child is not null)
+        if (IsVisualNode)
         {
-            // Sine wave offset — max 6px bounce
-            int offsetY = (int)(Math.Sin(_progress * Math.PI * 2) * -6);
-            Child.ArrangeOverride(new Rectangle(
-                Child.X, _childBaseY + offsetY,
-                Child.Width, Child.Height));
+            _registeredScheduler = OwnerWindow?.FrameScheduler;
+            _registeredScheduler?.RegisterContinuous(this);
         }
-
-        if (Type == AnimationType.Spin && Child is Icon icon)
+        else if (Handle != IntPtr.Zero && !_timerRunning)
         {
-            // Hide the child HWND during spin — we paint the icon ourselves
-            if (icon.Visible)
-                icon.Visible = false;
+            NativeMethods.SetTimer(Handle, (IntPtr)AnimTimerId, 16, IntPtr.Zero);
+            _timerRunning = true;
         }
-
-        Invalidate();
     }
 
-    private void StartTimer()
+    private void StopAnimation()
     {
-        if (_timerRunning || Handle == IntPtr.Zero) return;
-        NativeMethods.SetTimer(Handle, (IntPtr)AnimTimerId, (uint)FrameInterval, IntPtr.Zero);
-        _timerRunning = true;
+        // Use captured scheduler ref — OwnerWindow may already be null (dispose/remove)
+        _registeredScheduler?.UnregisterContinuous(this);
+        _registeredScheduler = null;
+
+        if (_timerRunning && Handle != IntPtr.Zero)
+        {
+            NativeMethods.KillTimer(Handle, (IntPtr)AnimTimerId);
+            _timerRunning = false;
+        }
     }
 
-    private void StopTimer()
+    protected override void OnDisposing()
     {
-        if (!_timerRunning || Handle == IntPtr.Zero) return;
-        NativeMethods.KillTimer(Handle, (IntPtr)AnimTimerId);
-        _timerRunning = false;
-
-        // Restore child visibility if spin was hiding it
-        if (Type == AnimationType.Spin && Child is Icon icon && !icon.Visible)
-            icon.Visible = true;
+        StopAnimation();
     }
 
     public override Size MeasureOverride(Size available)
     {
         if (Child is not null)
             return Child.MeasureOverride(available);
-
         return base.MeasureOverride(available);
+    }
+
+    public override void ArrangeOverride(Rectangle bounds)
+    {
+        base.ArrangeOverride(bounds);
+        EnsureAnimatedChildTree();
+        if (IsVisualNode && _isActive && OwnerWindow?.FrameScheduler is not null)
+            StartAnimation();
+    }
+
+    private void EnsureAnimatedChildTree()
+    {
+        if (Child is not null)
+            ConfigureAnimatedChild(Child);
+    }
+
+    private void ConfigureAnimatedChild(Control child)
+    {
+        child.IsVisualNode = true;
+        child.OwnerWindow = OwnerWindow ?? FindOwnerWindow();
+
+        if (child is ContainerControl cc)
+            ContainerControl.PropagateVisualMode(cc);
     }
 }

@@ -111,11 +111,12 @@ public class ComplexControlsTests
     [Fact]
     public void DockLayout_ArrangesChildren()
     {
-        var panel = new Panel { Layout = new DockLayout(), Width = 400, Height = 300 };
+        var dock = new DockLayout();
+        var panel = new Panel { Layout = dock, Width = 400, Height = 300 };
         var top = new Panel { Height = 50 };
         var fill = new Panel();
-        DockLayout.SetDockPosition(top, DockPosition.Top);
-        DockLayout.SetDockPosition(fill, DockPosition.Fill);
+        dock.SetDockPosition(top, DockPosition.Top);
+        dock.SetDockPosition(fill, DockPosition.Fill);
         Assert.IsType<DockLayout>(panel.Layout);
     }
 

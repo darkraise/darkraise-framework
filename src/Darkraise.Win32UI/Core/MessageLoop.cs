@@ -39,6 +39,28 @@ public static class MessageLoop
     {
         while (NativeMethods.GetMessage(out var msg, IntPtr.Zero, 0, 0) > 0)
         {
+            // Ctrl+A "Select All" for EDIT controls — the single-line EDIT doesn't
+            // handle this natively. Intercept before dispatch and send EM_SETSEL.
+            if (msg.message == NativeConstants.WM_KEYDOWN
+                && (int)msg.wParam == 0x41 // VK_A
+                && (NativeMethods.GetKeyState(0x11) & 0x8000) != 0) // VK_CONTROL held
+            {
+                // Check if the target is an EDIT control
+                var className = new char[8];
+                unsafe
+                {
+                    fixed (char* p = className)
+                    {
+                        if (NativeMethods.GetClassNameW(msg.hwnd, (IntPtr)p, 8) > 0
+                            && new string(p).StartsWith("Edit", StringComparison.OrdinalIgnoreCase))
+                        {
+                            NativeMethods.SendMessage(msg.hwnd, NativeConstants.EM_SETSEL, IntPtr.Zero, (IntPtr)(-1));
+                            continue; // consumed — don't dispatch
+                        }
+                    }
+                }
+            }
+
             NativeMethods.TranslateMessage(in msg);
             NativeMethods.DispatchMessageW(in msg);
         }

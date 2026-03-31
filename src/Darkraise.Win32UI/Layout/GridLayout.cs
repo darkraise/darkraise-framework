@@ -14,17 +14,27 @@ public class GridLayout : ILayoutManager
     public List<GridDefinition> RowDefinitions { get; } = [];
     public List<GridDefinition> ColumnDefinitions { get; } = [];
 
-    private static readonly Dictionary<Controls.Control, (int Row, int Col, int RowSpan, int ColSpan)> _positions = [];
+    private readonly Dictionary<Controls.Control, (int Row, int Col, int RowSpan, int ColSpan)> _positions = [];
 
-    public static void SetPosition(Controls.Control control, int row, int col, int rowSpan = 1, int colSpan = 1)
+    public void SetPosition(Controls.Control control, int row, int col, int rowSpan = 1, int colSpan = 1)
         => _positions[control] = (row, col, rowSpan, colSpan);
 
-    public static (int Row, int Col, int RowSpan, int ColSpan) GetPosition(Controls.Control control)
+    public (int Row, int Col, int RowSpan, int ColSpan) GetPosition(Controls.Control control)
         => _positions.GetValueOrDefault(control, (0, 0, 1, 1));
 
     public Size Measure(IReadOnlyList<Controls.Control> children, Size available, Padding padding)
     {
-        return available;
+        var area = new Size(
+            available.Width - padding.Horizontal,
+            available.Height - padding.Vertical);
+
+        var rowHeights = CalculateSizes(RowDefinitions, area.Height, children, isRow: true);
+        var colWidths = CalculateSizes(ColumnDefinitions, area.Width, children, isRow: false);
+
+        int totalWidth = (int)colWidths.Sum() + padding.Horizontal;
+        int totalHeight = (int)rowHeights.Sum() + padding.Vertical;
+
+        return new Size(totalWidth, totalHeight);
     }
 
     public void Arrange(IReadOnlyList<Controls.Control> children, Rectangle bounds, Padding padding)

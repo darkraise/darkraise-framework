@@ -60,7 +60,7 @@ public class ComboBox : Control
             BorderColor = borderColor,
             BorderWidth = 1f,
             Radius = new CornerRadius(Tokens.RadiusMd),
-            FocusRing = IsFocused ? FocusRing.Default(Tokens) : null,
+            FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null,
         };
     }
 
@@ -101,29 +101,6 @@ public class ComboBox : Control
                 Tokens.FontSizeMd, Tokens.FontWeightNormal,
                 hAlign: 0, vAlign: 1);
         }
-    }
-
-    protected internal override void OnPaint(PaintEventArgs e)
-    {
-        // HWND fallback: replicate box chrome manually.
-        var style = CurrentBoxStyle;
-        var w = e.ClipBounds.Width;
-        var h = e.ClipBounds.Height;
-
-        if (style.Background.HasValue && style.BorderColor.HasValue)
-            e.Context.FillRoundedRectWithBorder(0, 0, w, h, style.Radius.Uniform,
-                style.Background.Value, style.BorderColor.Value, style.BorderWidth);
-        else if (style.Background.HasValue)
-            e.Context.FillRoundedRect(0, 0, w, h, style.Radius.Uniform, style.Background.Value);
-        else if (style.BorderColor.HasValue)
-            e.Context.DrawRoundedRect(0, 0, w, h, style.Radius.Uniform, style.BorderColor.Value);
-
-        OnPaintContent(e.Context, new Layout.Rectangle(0, 0, w, h));
-
-        if (style.FocusRing is { } ring)
-            e.Context.DrawRoundedRect(-ring.Offset, -ring.Offset,
-                w + ring.Offset * 2, h + ring.Offset * 2,
-                style.Radius.Uniform + ring.Offset, ring.Color, ring.Width);
     }
 
     protected internal override void OnMouseEnter() { base.OnMouseEnter(); InvalidateBoxStyle(); }
@@ -343,20 +320,6 @@ public class ComboBox : Control
             }
 
             ctx.RestoreState(clipState);
-        }
-
-        protected internal override void OnPaint(PaintEventArgs e)
-        {
-            // HWND fallback: box chrome + items.
-            var tokens = _owner.Tokens;
-            var w = e.ClipBounds.Width;
-            var h = e.ClipBounds.Height;
-            var radius = tokens.RadiusMd;
-
-            e.Context.FillRoundedRectWithBorder(0, 0, w, h, radius,
-                tokens.Surface1, tokens.Border, 1f);
-
-            OnPaintContent(e.Context, new Layout.Rectangle(0, 0, w, h));
         }
 
         protected internal override void OnMouseMove(int x, int y)

@@ -1,8 +1,7 @@
 namespace Darkraise.Win32UI.Graphics;
 
 /// <summary>
-/// Renderer-agnostic drawing context. Controls use this interface for all rendering.
-/// Implemented by <c>GdiPlusDrawingContext</c> (fallback) and <c>Direct2DDrawingContext</c> (GPU).
+/// Drawing context for Direct2D rendering. Controls use this interface for all rendering.
 /// </summary>
 public interface IDrawingContext : IDisposable
 {
@@ -13,6 +12,19 @@ public interface IDrawingContext : IDisposable
 
     /// <summary>Fill a rounded rectangle with a solid color.</summary>
     void FillRoundedRect(float x, float y, float w, float h, float radius, Color color);
+
+    /// <summary>Fill a rounded rectangle with per-corner radii.</summary>
+    void FillRoundedRect(float x, float y, float w, float h, CornerRadius radius, Color color)
+    {
+        if (radius.IsUniform || !radius.HasRounding)
+        {
+            FillRoundedRect(x, y, w, h, radius.TopLeft, color);
+            return;
+        }
+        using var path = CreatePath();
+        path.AddRoundedRect(x, y, w, h, radius);
+        FillPath(path, color);
+    }
 
     /// <summary>
     /// Fill a rounded rectangle with a background color and a CSS-style border ring.
@@ -32,6 +44,19 @@ public interface IDrawingContext : IDisposable
 
     /// <summary>Draw a rounded rectangle outline.</summary>
     void DrawRoundedRect(float x, float y, float w, float h, float radius, Color color, float thickness = 1f);
+
+    /// <summary>Draw a rounded rectangle outline with per-corner radii.</summary>
+    void DrawRoundedRect(float x, float y, float w, float h, CornerRadius radius, Color color, float thickness = 1f)
+    {
+        if (radius.IsUniform || !radius.HasRounding)
+        {
+            DrawRoundedRect(x, y, w, h, radius.TopLeft, color, thickness);
+            return;
+        }
+        using var path = CreatePath();
+        path.AddRoundedRect(x, y, w, h, radius);
+        StrokePath(path, color, thickness);
+    }
 
     /// <summary>Draw a straight line segment.</summary>
     void DrawLine(float x1, float y1, float x2, float y2, Color color, float thickness = 1f);
