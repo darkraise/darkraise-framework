@@ -520,9 +520,9 @@ public class Popover : ContainerControl
             }
 
             case NativeConstants.WM_CAPTURECHANGED:
-                // Capture was stolen by another window — close
+                // Recapture if we lost it but are still open (child controls may steal capture)
                 if (_isOpen && !_isOpening && lParam != Handle)
-                    Close();
+                    NativeMethods.SetCapture(Handle);
                 return IntPtr.Zero;
 
             case NativeConstants.WM_KEYDOWN:
