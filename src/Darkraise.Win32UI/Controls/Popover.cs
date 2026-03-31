@@ -17,7 +17,6 @@ public class Popover : ContainerControl
     private bool _isOpening;
     private bool _suppressNextToggle;
     private PopoverPlacement _resolvedPlacement;
-    private int _arrowOffset;
     private Control? _hoveredChild;
     private Control? _pressedChild;
     private D2DRenderTargetManager? _d2dManager;
@@ -103,66 +102,7 @@ public class Popover : ContainerControl
                 hAlign: 0, vAlign: 1);
         }
 
-        if (ShowArrow)
-            PaintArrow(ctx);
-    }
-
-    // ── Arrow ──
-
-    private void PaintArrow(IDrawingContext ctx)
-    {
-        const int aw = PopoverPositioner.ArrowWidth;
-        const int ah = PopoverPositioner.ArrowHeight;
-
-        bool isTop = _resolvedPlacement is PopoverPlacement.Top or PopoverPlacement.TopStart or PopoverPlacement.TopEnd;
-        bool isBottom = _resolvedPlacement is PopoverPlacement.Bottom or PopoverPlacement.BottomStart or PopoverPlacement.BottomEnd;
-        bool isLeft = _resolvedPlacement is PopoverPlacement.Left or PopoverPlacement.LeftStart or PopoverPlacement.LeftEnd;
-        bool isRight = _resolvedPlacement is PopoverPlacement.Right or PopoverPlacement.RightStart or PopoverPlacement.RightEnd;
-
-        var bg = Tokens.Surface1;
-        var border = Tokens.Border;
-
-        using var path = ctx.CreatePath();
-
-        if (isTop)
-        {
-            float ax = _arrowOffset - aw / 2f;
-            float ay = Height - ah;
-            path.MoveTo(ax, ay);
-            path.LineTo(ax + aw / 2f, ay + ah);
-            path.LineTo(ax + aw, ay);
-            path.CloseFigure();
-        }
-        else if (isBottom)
-        {
-            float ax = _arrowOffset - aw / 2f;
-            float ay = ah;
-            path.MoveTo(ax, ay);
-            path.LineTo(ax + aw / 2f, 0);
-            path.LineTo(ax + aw, ay);
-            path.CloseFigure();
-        }
-        else if (isLeft)
-        {
-            float ax = Width - ah;
-            float ay = _arrowOffset - aw / 2f;
-            path.MoveTo(ax, ay);
-            path.LineTo(ax + ah, ay + aw / 2f);
-            path.LineTo(ax, ay + aw);
-            path.CloseFigure();
-        }
-        else if (isRight)
-        {
-            float ax = ah;
-            float ay = _arrowOffset - aw / 2f;
-            path.MoveTo(0, ay + aw / 2f);
-            path.LineTo(ax, ay);
-            path.LineTo(ax, ay + aw);
-            path.CloseFigure();
-        }
-
-        ctx.FillPath(path, bg);
-        ctx.StrokePath(path, border, 1f);
+        // Arrow deferred — requires WS_EX_LAYERED + per-pixel alpha for transparency
     }
 
     // ── D2D render pipeline (popup HWNDs need their own render target) ──
@@ -211,31 +151,13 @@ public class Popover : ContainerControl
 
     protected internal override void OnPaint(PaintEventArgs e)
     {
-        var totalW = e.ClipBounds.Width;
-        var totalH = e.ClipBounds.Height;
-        var contentRect = GetContentRect(totalW, totalH);
+        var w = e.ClipBounds.Width;
+        var h = e.ClipBounds.Height;
 
         // Fill background — DWM handles rounded corners and border
-        e.Context.FillRectangle(contentRect.X, contentRect.Y, contentRect.Width, contentRect.Height, Tokens.Surface1);
+        e.Context.FillRectangle(0, 0, w, h, Tokens.Surface1);
 
-        OnPaintContent(e.Context, contentRect);
-    }
-
-    private Layout.Rectangle GetContentRect(int totalW, int totalH)
-    {
-        if (!ShowArrow) return new Layout.Rectangle(0, 0, totalW, totalH);
-
-        int ah = PopoverPositioner.ArrowHeight;
-        bool isTop = _resolvedPlacement is PopoverPlacement.Top or PopoverPlacement.TopStart or PopoverPlacement.TopEnd;
-        bool isBottom = _resolvedPlacement is PopoverPlacement.Bottom or PopoverPlacement.BottomStart or PopoverPlacement.BottomEnd;
-        bool isLeft = _resolvedPlacement is PopoverPlacement.Left or PopoverPlacement.LeftStart or PopoverPlacement.LeftEnd;
-        bool isRight = _resolvedPlacement is PopoverPlacement.Right or PopoverPlacement.RightStart or PopoverPlacement.RightEnd;
-
-        if (isTop) return new Layout.Rectangle(0, 0, totalW, totalH - ah);
-        if (isBottom) return new Layout.Rectangle(0, ah, totalW, totalH - ah);
-        if (isLeft) return new Layout.Rectangle(0, 0, totalW - ah, totalH);
-        if (isRight) return new Layout.Rectangle(ah, 0, totalW - ah, totalH);
-        return new Layout.Rectangle(0, 0, totalW, totalH);
+        OnPaintContent(e.Context, new Layout.Rectangle(0, 0, w, h));
     }
 
     // ── Lifecycle ──
@@ -274,12 +196,9 @@ public class Popover : ContainerControl
         if (Content is not null)
         {
             var pad = Tokens.SpacingMd;
-            var cr = GetContentRect(w, h);
             Content.IsVisualNode = true;
             Add(Content);
-            Content.ArrangeOverride(new Layout.Rectangle(
-                cr.X + pad, cr.Y + pad,
-                cr.Width - pad * 2, cr.Height - pad * 2));
+            Content.ArrangeOverride(new Layout.Rectangle(pad, pad, w - pad * 2, h - pad * 2));
         }
 
         // Show without activating — prevents parent window from losing focus
@@ -328,24 +247,8 @@ public class Popover : ContainerControl
             triggerRect, pw, ph, Placement, Offset, ShowArrow);
 
         _resolvedPlacement = pos.ResolvedPlacement;
-        _arrowOffset = pos.ArrowOffset;
 
-        int x = pos.X, y = pos.Y, w = pw, h = ph;
-        if (ShowArrow)
-        {
-            int ah = PopoverPositioner.ArrowHeight;
-            bool isTop = _resolvedPlacement is PopoverPlacement.Top or PopoverPlacement.TopStart or PopoverPlacement.TopEnd;
-            bool isBottom = _resolvedPlacement is PopoverPlacement.Bottom or PopoverPlacement.BottomStart or PopoverPlacement.BottomEnd;
-            bool isLeft = _resolvedPlacement is PopoverPlacement.Left or PopoverPlacement.LeftStart or PopoverPlacement.LeftEnd;
-            bool isRight = _resolvedPlacement is PopoverPlacement.Right or PopoverPlacement.RightStart or PopoverPlacement.RightEnd;
-
-            if (isTop) h += ah;
-            else if (isBottom) { y -= ah; h += ah; }
-            else if (isLeft) w += ah;
-            else if (isRight) { x -= ah; w += ah; }
-        }
-
-        return (x, y, w, h);
+        return (pos.X, pos.Y, pw, ph);
     }
 
     private (int Width, int Height) MeasurePopupContent()
