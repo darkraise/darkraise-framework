@@ -111,7 +111,7 @@ public class Popover : ContainerControl
     {
         const int aw = PopoverPositioner.ArrowWidth;
         const int ah = PopoverPositioner.ArrowHeight;
-        var contentRect = GetContentRect(Width, Height);
+        var cr = GetContentRect(Width, Height);
         var bg = Tokens.Surface1;
         var border = Tokens.Border;
 
@@ -120,45 +120,57 @@ public class Popover : ContainerControl
         bool isLeft = _resolvedPlacement is PopoverPlacement.Left or PopoverPlacement.LeftStart or PopoverPlacement.LeftEnd;
         bool isRight = _resolvedPlacement is PopoverPlacement.Right or PopoverPlacement.RightStart or PopoverPlacement.RightEnd;
 
-        using var path = ctx.CreatePath();
+        // Fill the triangle (closed path)
+        using (var fill = ctx.CreatePath())
+        {
+            if (isTop)
+            {
+                float ax = _arrowOffset - aw / 2f, ay = cr.Y + cr.Height;
+                fill.MoveTo(ax, ay); fill.LineTo(ax + aw / 2f, ay + ah); fill.LineTo(ax + aw, ay); fill.CloseFigure();
+            }
+            else if (isBottom)
+            {
+                float ax = _arrowOffset - aw / 2f, ay = cr.Y;
+                fill.MoveTo(ax, ay); fill.LineTo(ax + aw / 2f, ay - ah); fill.LineTo(ax + aw, ay); fill.CloseFigure();
+            }
+            else if (isLeft)
+            {
+                float ax = cr.X + cr.Width, ay = _arrowOffset - aw / 2f;
+                fill.MoveTo(ax, ay); fill.LineTo(ax + ah, ay + aw / 2f); fill.LineTo(ax, ay + aw); fill.CloseFigure();
+            }
+            else if (isRight)
+            {
+                float ax = cr.X, ay = _arrowOffset - aw / 2f;
+                fill.MoveTo(ax, ay); fill.LineTo(ax - ah, ay + aw / 2f); fill.LineTo(ax, ay + aw); fill.CloseFigure();
+            }
+            ctx.FillPath(fill, bg);
+        }
 
+        // Stroke only the two outer edges (not the base edge touching the body)
         if (isTop)
         {
-            float ax = _arrowOffset - aw / 2f;
-            float ay = contentRect.Y + contentRect.Height;
-            path.MoveTo(ax, ay);
-            path.LineTo(ax + aw / 2f, ay + ah);
-            path.LineTo(ax + aw, ay);
-            path.CloseFigure();
+            float ax = _arrowOffset - aw / 2f, ay = cr.Y + cr.Height;
+            ctx.DrawLine(ax, ay, ax + aw / 2f, ay + ah, border, 1f);
+            ctx.DrawLine(ax + aw / 2f, ay + ah, ax + aw, ay, border, 1f);
         }
         else if (isBottom)
         {
-            float ax = _arrowOffset - aw / 2f;
-            path.MoveTo(ax, (float)contentRect.Y);
-            path.LineTo(ax + aw / 2f, (float)contentRect.Y - ah);
-            path.LineTo(ax + aw, (float)contentRect.Y);
-            path.CloseFigure();
+            float ax = _arrowOffset - aw / 2f, ay = cr.Y;
+            ctx.DrawLine(ax, ay, ax + aw / 2f, ay - ah, border, 1f);
+            ctx.DrawLine(ax + aw / 2f, ay - ah, ax + aw, ay, border, 1f);
         }
         else if (isLeft)
         {
-            float ax = contentRect.X + contentRect.Width;
-            float ay = _arrowOffset - aw / 2f;
-            path.MoveTo(ax, ay);
-            path.LineTo(ax + ah, ay + aw / 2f);
-            path.LineTo(ax, ay + aw);
-            path.CloseFigure();
+            float ax = cr.X + cr.Width, ay = _arrowOffset - aw / 2f;
+            ctx.DrawLine(ax, ay, ax + ah, ay + aw / 2f, border, 1f);
+            ctx.DrawLine(ax + ah, ay + aw / 2f, ax, ay + aw, border, 1f);
         }
         else if (isRight)
         {
-            float ay = _arrowOffset - aw / 2f;
-            path.MoveTo((float)contentRect.X, ay);
-            path.LineTo((float)contentRect.X - ah, ay + aw / 2f);
-            path.LineTo((float)contentRect.X, ay + aw);
-            path.CloseFigure();
+            float ax = cr.X, ay = _arrowOffset - aw / 2f;
+            ctx.DrawLine(ax, ay, ax - ah, ay + aw / 2f, border, 1f);
+            ctx.DrawLine(ax - ah, ay + aw / 2f, ax, ay + aw, border, 1f);
         }
-
-        ctx.FillPath(path, bg);
-        ctx.StrokePath(path, border, 1f);
     }
 
     // ── D2D render pipeline (popup HWNDs need their own render target) ──
