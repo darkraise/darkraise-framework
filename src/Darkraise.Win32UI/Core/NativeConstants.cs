@@ -237,6 +237,12 @@ internal static class NativeConstants
     internal const int DWMWCP_ROUND = 2;
     internal const int DWMWCP_ROUNDSMALL = 3;
 
+    // Region combine modes
+    internal const int RGN_OR = 2;
+
+    // Polygon fill modes
+    internal const int WINDING = 2;
+
     // Monitor flags
     internal const uint MONITOR_DEFAULTTONEAREST = 0x00000002;
 }
