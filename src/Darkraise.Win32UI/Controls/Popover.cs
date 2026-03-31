@@ -87,7 +87,6 @@ public class Popover : Control
         BorderColor = Tokens.Border,
         BorderWidth = 1f,
         Radius = new CornerRadius(Tokens.RadiusMd),
-        Shadows = BoxShadow.ShadowLg,
     };
 
     // ── Content rendering ──
@@ -177,7 +176,7 @@ public class Popover : Control
             var rt = _d2dManager.RenderTarget;
             rt.BeginDraw();
 
-            var bgColor = Graphics.Direct2D.D2D1_COLOR_F.FromColor(new Color(0, 0, 0, 0));
+            var bgColor = Graphics.Direct2D.D2D1_COLOR_F.FromColor(Tokens.Surface1);
             unsafe { rt.Clear((IntPtr)(&bgColor)); }
 
             _d2dContext.BeginFrame();
