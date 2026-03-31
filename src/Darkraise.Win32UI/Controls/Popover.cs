@@ -13,6 +13,7 @@ public class Popover : Control
     private static Popover? _activePopover;
     private Control? _target;
     private bool _isOpen;
+    private bool _isOpening;
     private bool _suppressNextToggle;
     private PopoverPlacement _resolvedPlacement;
     private int _arrowOffset;
@@ -214,6 +215,7 @@ public class Popover : Control
             _activePopover.Close();
 
         _isOpen = true;
+        _isOpening = true;
         _activePopover = this;
 
         var (x, y, w, h) = CalculatePopupBounds();
@@ -232,6 +234,7 @@ public class Popover : Control
         }
 
         NativeMethods.ShowWindow(Handle, NativeConstants.SW_SHOWNORMAL);
+        _isOpening = false;
 
         Opened?.Invoke();
     }
@@ -351,7 +354,7 @@ public class Popover : Control
             case NativeConstants.WM_ACTIVATE:
             {
                 var activateState = unchecked((short)(long)wParam);
-                if (activateState == NativeConstants.WA_INACTIVE)
+                if (activateState == NativeConstants.WA_INACTIVE && !_isOpening)
                 {
                     // Check if the click is on the target — suppress toggle to avoid open→close→open flicker
                     if (_target is not null)
