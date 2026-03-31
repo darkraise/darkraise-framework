@@ -231,7 +231,7 @@ public class Popover : Control
             Content.ArrangeOverride(contentBounds);
         }
 
-        NativeMethods.ShowWindow(Handle, NativeConstants.SW_SHOWNOACTIVATE);
+        NativeMethods.ShowWindow(Handle, NativeConstants.SW_SHOWNORMAL);
 
         Opened?.Invoke();
     }
