@@ -26,6 +26,7 @@ public class Popover : ContainerControl
     public Popover()
     {
         UsesBoxModel = true;
+        Padding = new Padding(0); // actual padding applied dynamically from theme tokens
     }
 
     // ── Properties ──
@@ -94,8 +95,10 @@ public class Popover : ContainerControl
     {
         if (Text is not null)
         {
+            int pad = Tokens.SpacingMd;
             Renderer.DrawText(ctx, Text, Tokens.Foreground,
-                contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height,
+                contentArea.X + pad, contentArea.Y + pad,
+                contentArea.Width - pad * 2, contentArea.Height - pad * 2,
                 Tokens.FontSizeSm, Tokens.FontWeightNormal,
                 hAlign: 0, vAlign: 1);
         }
@@ -279,7 +282,10 @@ public class Popover : ContainerControl
                 cr.Width - pad * 2, cr.Height - pad * 2));
         }
 
-        NativeMethods.ShowWindow(Handle, NativeConstants.SW_SHOWNORMAL);
+        // Show without activating — prevents parent window from losing focus
+        NativeMethods.SetWindowPos(Handle, IntPtr.Zero, 0, 0, 0, 0,
+            NativeConstants.SWP_SHOWWINDOW | NativeConstants.SWP_NOACTIVATE |
+            NativeConstants.SWP_NOMOVE | NativeConstants.SWP_NOSIZE | NativeConstants.SWP_NOZORDER);
         _isOpening = false;
 
         Opened?.Invoke();
