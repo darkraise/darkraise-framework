@@ -84,9 +84,6 @@ public class Popover : Control
     protected override BoxStyle ComputeBoxStyle() => new()
     {
         Background = Tokens.Surface1,
-        BorderColor = Tokens.Border,
-        BorderWidth = 1f,
-        Radius = new CornerRadius(Tokens.RadiusMd),
     };
 
     // ── Content rendering ──
@@ -200,20 +197,12 @@ public class Popover : Control
 
     protected internal override void OnPaint(PaintEventArgs e)
     {
-        var style = CurrentBoxStyle;
         var totalW = e.ClipBounds.Width;
         var totalH = e.ClipBounds.Height;
-        var radius = style.Radius.Uniform;
-
         var contentRect = GetContentRect(totalW, totalH);
 
-        if (style.Background.HasValue && style.BorderColor.HasValue)
-            e.Context.FillRoundedRectWithBorder(contentRect.X, contentRect.Y, contentRect.Width, contentRect.Height, radius,
-                style.Background.Value, style.BorderColor.Value, style.BorderWidth);
-        else if (style.Background.HasValue)
-            e.Context.FillRoundedRect(contentRect.X, contentRect.Y, contentRect.Width, contentRect.Height, radius, style.Background.Value);
-        else if (style.BorderColor.HasValue)
-            e.Context.DrawRoundedRect(contentRect.X, contentRect.Y, contentRect.Width, contentRect.Height, radius, style.BorderColor.Value);
+        // Fill background — DWM handles rounded corners and border
+        e.Context.FillRectangle(contentRect.X, contentRect.Y, contentRect.Width, contentRect.Height, Tokens.Surface1);
 
         OnPaintContent(e.Context, contentRect);
     }
@@ -251,11 +240,17 @@ public class Popover : Control
         var (x, y, w, h) = CalculatePopupBounds();
         CreateHandleCore(IntPtr.Zero, x, y, w, h);
 
-        // Clip HWND to rounded rect so corners don't show
-        int radius = Tokens.RadiusMd;
-        var rgn = NativeMethods.CreateRoundRectRgn(0, 0, w + 1, h + 1, radius * 2, radius * 2);
-        NativeMethods.SetWindowRgn(Handle, rgn, false);
-        // SetWindowRgn takes ownership of the region — no DeleteObject needed
+        // Let DWM handle anti-aliased rounded corners (Windows 11+)
+        int cornerPref = NativeConstants.DWMWCP_ROUND;
+        NativeMethods.DwmSetWindowAttribute(Handle,
+            NativeConstants.DWMWA_WINDOW_CORNER_PREFERENCE,
+            ref cornerPref, sizeof(int));
+
+        // Set border color via DWM for crisp themed border
+        uint borderColor = (uint)(Tokens.Border.R | (Tokens.Border.G << 8) | (Tokens.Border.B << 16));
+        NativeMethods.DwmSetWindowAttribute(Handle,
+            NativeConstants.DWMWA_BORDER_COLOR,
+            ref borderColor, sizeof(uint));
 
         // Create D2D render target for this popup HWND
         _d2dManager = new D2DRenderTargetManager(Handle);
