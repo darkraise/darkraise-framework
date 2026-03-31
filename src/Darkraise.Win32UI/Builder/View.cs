@@ -28,6 +28,8 @@ public static class View
     public static ToolBarBuilder ToolBar(params Control[] items) => new(items);
     public static StatusBarBuilder StatusBar(params Control[] items) => new(items);
     public static DatePickerBuilder DatePicker() => new();
+    public static CalendarBuilder Calendar() => new();
+    public static PopoverBuilder Popover() => new();
 
     // ── Containers ──
 
@@ -35,7 +37,12 @@ public static class View
     public static StackBuilder Stack(Orientation o, int spacing, params Control[] children) => new(o, spacing, children);
     public static PanelBuilder Panel(params Control[] children) => new(children);
     public static CardBuilder Card(params Control[] children) => new(children);
-    public static PanelBuilder Dock(params Control[] children) => new PanelBuilder(children).Layout(new DockLayout());
+    public static PanelBuilder Dock(DockLayout layout, params Control[] children) => new PanelBuilder(children).Layout(layout);
+    public static PanelBuilder Dock(params Control[] children)
+    {
+        var layout = new DockLayout();
+        return new PanelBuilder(children).Layout(layout);
+    }
     public static ScrollViewerBuilder ScrollViewer(Control child) => new(child);
     public static TabControlBuilder TabControl(params TabItem[] tabs) => new(tabs);
 
