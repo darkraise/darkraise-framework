@@ -57,12 +57,14 @@ internal static class NativeConstants
     internal const uint WS_EX_COMPOSITED = 0x02000000;
     internal const uint WS_EX_LAYERED = 0x00080000;
     internal const uint WS_EX_NOACTIVATE = 0x08000000;
+    internal const uint WS_EX_DROPSHADOW = 0x00020000;
 
     // Class styles
     internal const uint CS_HREDRAW = 0x0002;
     internal const uint CS_VREDRAW = 0x0001;
     internal const uint CS_DBLCLKS = 0x0008;
     internal const uint CS_OWNDC = 0x0020;
+    internal const uint CS_DROPSHADOW = 0x00020000;
 
     // ShowWindow commands
     internal const int SW_HIDE = 0;
@@ -184,10 +186,14 @@ internal static class NativeConstants
     internal const uint ES_READONLY = 0x0800;
 
     // EDIT control messages
+    internal const uint EM_GETSEL = 0x00B0;
+    internal const uint EM_SETSEL = 0x00B1;
+    internal const uint EM_POSFROMCHAR = 0x00D6;
     internal const uint EM_SETLIMITTEXT = 0x00C5;
 
     // EDIT control notifications (HIWORD of WM_COMMAND wParam)
     internal const int EN_CHANGE = 0x0300;
+    internal const int EN_UPDATE = 0x0400;
 
     // Font quality
     internal const int DEFAULT_CHARSET = 1;
@@ -221,4 +227,7 @@ internal static class NativeConstants
     internal const int DWMWA_CAPTION_COLOR = 35;
     internal const int DWMWA_BORDER_COLOR = 34;
     internal const int DWMWA_TEXT_COLOR = 36;
+
+    // Monitor flags
+    internal const uint MONITOR_DEFAULTTONEAREST = 0x00000002;
 }
