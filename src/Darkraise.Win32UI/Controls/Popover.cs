@@ -178,9 +178,18 @@ public class Popover : Control
 
             _d2dContext.BeginFrame();
 
-            // Paint box chrome + content
+            // Paint popover chrome + text
             var paintArgs = new PaintEventArgs(_d2dContext, new Layout.Rectangle(0, 0, w, h));
             OnPaint(paintArgs);
+
+            // Render content visual tree (if present)
+            if (Content is not null && Content.IsVisualNode && Content.Visible)
+            {
+                var cstate = _d2dContext.SaveState();
+                _d2dContext.Translate(Content.X, Content.Y);
+                VisualTreeRenderer.Render(Content, _d2dContext, Content.Width, Content.Height);
+                _d2dContext.RestoreState(cstate);
+            }
 
             int hr = rt.EndDraw(out _, out _);
             if (_d2dManager.CheckDeviceLost(hr))
@@ -257,6 +266,19 @@ public class Popover : Control
         _d2dManager.Create();
         _d2dContext = new Direct2DDrawingContext(_d2dManager.RenderTarget, _d2dManager.DeviceContext);
 
+        if (Content is not null)
+        {
+            var pad = Tokens.SpacingMd;
+            var cr = GetContentRect(w, h);
+            Content.IsVisualNode = true;
+            Content.Parent = this;
+            if (Content is ContainerControl cc)
+                ContainerControl.PropagateVisualMode(cc);
+            Content.ArrangeOverride(new Layout.Rectangle(
+                cr.X + pad, cr.Y + pad,
+                cr.Width - pad * 2, cr.Height - pad * 2));
+        }
+
         NativeMethods.ShowWindow(Handle, NativeConstants.SW_SHOWNORMAL);
         _isOpening = false;
 
@@ -270,6 +292,13 @@ public class Popover : Control
 
         if (_activePopover == this)
             _activePopover = null;
+
+        // Detach content without disposing it (so it can be re-added on next open)
+        if (Content is not null)
+        {
+            Content.IsVisualNode = false;
+            Content.Parent = null;
+        }
 
         _d2dContext?.Dispose();
         _d2dContext = null;
