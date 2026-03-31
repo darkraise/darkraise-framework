@@ -96,6 +96,9 @@ internal static partial class NativeMethods
     [LibraryImport("user32.dll")]
     internal static partial IntPtr SetFocus(IntPtr hWnd);
 
+    [LibraryImport("user32.dll", EntryPoint = "GetClassNameW")]
+    internal static partial int GetClassNameW(IntPtr hWnd, IntPtr lpClassName, int nMaxCount);
+
     // Message loop
     [LibraryImport("user32.dll", EntryPoint = "GetMessageW", SetLastError = true)]
     internal static partial int GetMessage(out MSG lpMsg, IntPtr hWnd, uint wMsgFilterMin, uint wMsgFilterMax);
@@ -205,4 +208,11 @@ internal static partial class NativeMethods
 
     [LibraryImport("user32.dll")]
     internal static partial int ScrollWindowEx(IntPtr hWnd, int dx, int dy, IntPtr prcScroll, IntPtr prcClip, IntPtr hrgnUpdate, IntPtr prcUpdate, uint flags);
+
+    [LibraryImport("user32.dll")]
+    internal static partial IntPtr MonitorFromPoint(POINT pt, uint dwFlags);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
 }
