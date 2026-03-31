@@ -32,13 +32,6 @@ public class PopoverView : ViewBase<PopoverViewModel>
 
                 View.Divider(),
 
-                // Arrow variants
-                View.Label("Arrow Variants").FontSize(FontSize.Lg).Bold(),
-                View.Label("Popovers with directional arrows indicating the anchor side.").FontSize(FontSize.Sm).Muted(),
-                BuildArrowVariants(),
-
-                View.Divider(),
-
                 // Placement grid
                 View.Label("All Placements").FontSize(FontSize.Lg).Bold(),
                 View.Label("All 12 placement positions: Top/Bottom/Left/Right with Start/End/Center variants.").FontSize(FontSize.Sm).Muted(),
@@ -80,44 +73,6 @@ public class PopoverView : ViewBase<PopoverViewModel>
             .Build();
 
         return trigger;
-    }
-
-    private static Control BuildArrowVariants()
-    {
-        var topTrigger = View.Button("Arrow Top").Build();
-        View.Popover()
-            .Target(topTrigger)
-            .Text("Arrow points up (popover is below).")
-            .Placement(PopoverPlacement.Bottom)
-            .ShowArrow()
-            .Build();
-
-        var bottomTrigger = View.Button("Arrow Bottom").Build();
-        View.Popover()
-            .Target(bottomTrigger)
-            .Text("Arrow points down (popover is above).")
-            .Placement(PopoverPlacement.Top)
-            .ShowArrow()
-            .Build();
-
-        var leftTrigger = View.Button("Arrow Left").Build();
-        View.Popover()
-            .Target(leftTrigger)
-            .Text("Arrow points left (popover is to the right).")
-            .Placement(PopoverPlacement.Right)
-            .ShowArrow()
-            .Build();
-
-        var rightTrigger = View.Button("Arrow Right").Build();
-        View.Popover()
-            .Target(rightTrigger)
-            .Text("Arrow points right (popover is to the left).")
-            .Placement(PopoverPlacement.Left)
-            .ShowArrow()
-            .Build();
-
-        return View.Stack(Orientation.Horizontal, 8,
-            topTrigger, bottomTrigger, leftTrigger, rightTrigger);
     }
 
     private static Control BuildPlacementGrid()

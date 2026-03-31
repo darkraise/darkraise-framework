@@ -11,7 +11,6 @@ public class PopoverBuilder : ViewBuilder<Popover, PopoverBuilder>
     public PopoverBuilder Offset(int px) { Control.Offset = px; return this; }
     public PopoverBuilder Text(string text) { Control.Text = text; return this; }
     public PopoverBuilder Content(Control content) { Control.Content = content; return this; }
-    public PopoverBuilder ShowArrow(bool show = true) { Control.ShowArrow = show; return this; }
     public PopoverBuilder OnOpened(Action action) { Control.Opened += action; return this; }
     public PopoverBuilder OnClosed(Action action) { Control.Closed += action; return this; }
 }
