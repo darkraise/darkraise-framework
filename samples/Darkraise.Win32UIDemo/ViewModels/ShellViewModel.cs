@@ -25,6 +25,7 @@ public class ShellViewModel : OneActiveConductor<DarkraiseScreen>
             ("Icons", () => Resolve<IconsViewModel>()),
             ("Animation", () => Resolve<AnimationViewModel>()),
             ("Dialogs", () => Resolve<DialogsViewModel>()),
+            ("Popover", () => Resolve<PopoverViewModel>()),
             ("Cards", () => Resolve<CardsViewModel>()),
             ("ScrollViewer", () => Resolve<ScrollViewerDemoViewModel>()),
             ("Misc", () => Resolve<MiscViewModel>()),
