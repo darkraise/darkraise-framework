@@ -251,6 +251,12 @@ public class Popover : Control
         var (x, y, w, h) = CalculatePopupBounds();
         CreateHandleCore(IntPtr.Zero, x, y, w, h);
 
+        // Clip HWND to rounded rect so corners don't show
+        int radius = Tokens.RadiusMd;
+        var rgn = NativeMethods.CreateRoundRectRgn(0, 0, w + 1, h + 1, radius * 2, radius * 2);
+        NativeMethods.SetWindowRgn(Handle, rgn, false);
+        // SetWindowRgn takes ownership of the region — no DeleteObject needed
+
         // Create D2D render target for this popup HWND
         _d2dManager = new D2DRenderTargetManager(Handle);
         _d2dManager.Create();

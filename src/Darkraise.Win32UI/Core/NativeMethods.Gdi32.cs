@@ -47,6 +47,10 @@ internal static partial class NativeMethods
     [LibraryImport("gdi32.dll")]
     internal static partial int GetDeviceCaps(IntPtr hdc, int index);
 
+    // Regions
+    [LibraryImport("gdi32.dll")]
+    internal static partial IntPtr CreateRoundRectRgn(int x1, int y1, int x2, int y2, int w, int h);
+
     // Font creation
     [LibraryImport("gdi32.dll", EntryPoint = "CreateFontW", StringMarshalling = StringMarshalling.Utf16)]
     internal static partial IntPtr CreateFontW(
