@@ -17,7 +17,7 @@ public class ShellView : ViewBase<ShellViewModel>
         var pages = new[]
         {
             "Theming", "Typography", "Buttons", "Inputs", "Selection",
-            "Data", "Navigation", "Icons", "Animation", "Dialogs", "Cards", "ScrollViewer", "Misc",
+            "Data", "Navigation", "Icons", "Animation", "Dialogs", "Popover", "Cards", "ScrollViewer", "Misc",
         };
 
         var sidebar = View.ListBox()
@@ -27,18 +27,19 @@ public class ShellView : ViewBase<ShellViewModel>
             .Width(180)
             .Build();
         sidebar.ShowBorder = false;
-        DockLayout.SetDockPosition(sidebar, DockPosition.Left);
 
         _contentHost = new Panel
         {
             Name = "ContentHost",
         };
-        DockLayout.SetDockPosition(_contentHost, DockPosition.Fill);
 
         // When ActiveItem changes on the conductor, swap the content view
         vm.PropertyChanged += OnViewModelPropertyChanged;
 
-        var root = View.Dock(sidebar, _contentHost);
+        var dockLayout = new DockLayout();
+        dockLayout.SetDockPosition(sidebar, DockPosition.Left);
+        dockLayout.SetDockPosition(_contentHost, DockPosition.Fill);
+        var root = View.Dock(dockLayout, sidebar, _contentHost);
 
         // Trigger initial content load after a short delay (after handle creation)
         if (vm.ActiveItem is not null)
