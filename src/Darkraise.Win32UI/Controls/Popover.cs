@@ -222,8 +222,12 @@ public class Popover : ContainerControl
         var w = e.ClipBounds.Width;
         var h = e.ClipBounds.Height;
         var contentRect = GetContentRect(w, h);
+        int radius = Tokens.RadiusMd;
 
-        e.Context.FillRectangle(contentRect.X, contentRect.Y, contentRect.Width, contentRect.Height, Tokens.Surface1);
+        // Fill + border for the body
+        e.Context.FillRoundedRectWithBorder(
+            contentRect.X, contentRect.Y, contentRect.Width, contentRect.Height,
+            radius, Tokens.Surface1, Tokens.Border, 1f);
 
         OnPaintContent(e.Context, contentRect);
     }
