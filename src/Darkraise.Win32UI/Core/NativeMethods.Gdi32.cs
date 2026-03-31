@@ -51,6 +51,12 @@ internal static partial class NativeMethods
     [LibraryImport("gdi32.dll")]
     internal static partial IntPtr CreateRoundRectRgn(int x1, int y1, int x2, int y2, int w, int h);
 
+    [LibraryImport("gdi32.dll")]
+    internal static partial IntPtr CreatePolygonRgn([MarshalAs(UnmanagedType.LPArray)] POINT[] pptl, int cPoint, int iMode);
+
+    [LibraryImport("gdi32.dll")]
+    internal static partial int CombineRgn(IntPtr hrgnDst, IntPtr hrgnSrc1, IntPtr hrgnSrc2, int iMode);
+
     // Font creation
     [LibraryImport("gdi32.dll", EntryPoint = "CreateFontW", StringMarshalling = StringMarshalling.Utf16)]
     internal static partial IntPtr CreateFontW(
