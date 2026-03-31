@@ -288,6 +288,9 @@ public class Popover : ContainerControl
             NativeConstants.SWP_NOMOVE | NativeConstants.SWP_NOSIZE | NativeConstants.SWP_NOZORDER);
         _isOpening = false;
 
+        // Capture mouse to detect clicks outside the popup
+        NativeMethods.SetCapture(Handle);
+
         Opened?.Invoke();
     }
 
@@ -295,6 +298,8 @@ public class Popover : ContainerControl
     {
         if (!_isOpen) return;
         _isOpen = false;
+
+        NativeMethods.ReleaseCapture();
 
         if (_activePopover == this)
             _activePopover = null;
@@ -409,66 +414,14 @@ public class Popover : ContainerControl
 
     // ── Message handling ──
 
+    private bool IsInsidePopup(int clientX, int clientY)
+    {
+        NativeMethods.GetClientRect(Handle, out var rc);
+        return clientX >= 0 && clientY >= 0 && clientX < rc.Width && clientY < rc.Height;
+    }
+
     internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
     {
-        // Route mouse input to visual-node children
-        if (Content is not null)
-        {
-            switch (msg)
-            {
-                case NativeConstants.WM_MOUSEMOVE:
-                {
-                    int mx = LowWord(lParam), my = HighWord(lParam);
-                    var hit = HitTestEngine.HitTest(this, mx, my);
-                    if (hit != _hoveredChild)
-                    {
-                        if (_hoveredChild is not null) { _hoveredChild.IsHovered = false; _hoveredChild.OnMouseLeave(); }
-                        _hoveredChild = hit;
-                        if (_hoveredChild is not null) { _hoveredChild.IsHovered = true; _hoveredChild.OnMouseEnter(); }
-                    }
-                    if (hit is not null) { var (lx, ly) = ToLocal(hit, mx, my); hit.OnMouseMove(lx, ly); }
-                    Invalidate();
-                    return IntPtr.Zero;
-                }
-                case NativeConstants.WM_LBUTTONDOWN:
-                {
-                    int mx = LowWord(lParam), my = HighWord(lParam);
-                    var hit = HitTestEngine.HitTest(this, mx, my);
-                    if (hit is not null)
-                    {
-                        _pressedChild = hit;
-                        hit.IsPressed = true;
-                        var (lx, ly) = ToLocal(hit, mx, my);
-                        hit.OnMouseDown(MouseButton.Left, lx, ly);
-                        Invalidate();
-                    }
-                    return IntPtr.Zero;
-                }
-                case NativeConstants.WM_LBUTTONUP:
-                {
-                    int mx = LowWord(lParam), my = HighWord(lParam);
-                    var target = _pressedChild;
-                    if (target is not null)
-                    {
-                        bool wasPressed = target.IsPressed;
-                        target.IsPressed = false;
-                        var (lx, ly) = ToLocal(target, mx, my);
-                        target.OnMouseUp(MouseButton.Left, lx, ly);
-                        if (wasPressed) target.OnClick();
-                        _pressedChild = null;
-                        Invalidate();
-                    }
-                    return IntPtr.Zero;
-                }
-                case NativeConstants.WM_MOUSELEAVE:
-                {
-                    if (_hoveredChild is not null) { _hoveredChild.IsHovered = false; _hoveredChild.OnMouseLeave(); _hoveredChild = null; }
-                    Invalidate();
-                    return IntPtr.Zero;
-                }
-            }
-        }
-
         switch (msg)
         {
             case NativeConstants.WM_PAINT:
@@ -478,11 +431,38 @@ public class Popover : ContainerControl
             case NativeConstants.WM_ERASEBKGND:
                 return (IntPtr)1;
 
-            case NativeConstants.WM_ACTIVATE:
+            // ── Mouse input (captured — coordinates can be outside popup bounds) ──
+
+            case NativeConstants.WM_MOUSEMOVE:
             {
-                var activateState = unchecked((short)(long)wParam);
-                if (activateState == NativeConstants.WA_INACTIVE && !_isOpening)
+                int mx = LowWord(lParam), my = HighWord(lParam);
+                if (IsInsidePopup(mx, my))
                 {
+                    var hit = HitTestEngine.HitTest(this, mx, my);
+                    if (hit != _hoveredChild)
+                    {
+                        if (_hoveredChild is not null) { _hoveredChild.IsHovered = false; _hoveredChild.OnMouseLeave(); }
+                        _hoveredChild = hit;
+                        if (_hoveredChild is not null) { _hoveredChild.IsHovered = true; _hoveredChild.OnMouseEnter(); }
+                    }
+                    if (hit is not null) { var (lx, ly) = ToLocal(hit, mx, my); hit.OnMouseMove(lx, ly); }
+                }
+                else if (_hoveredChild is not null)
+                {
+                    _hoveredChild.IsHovered = false;
+                    _hoveredChild.OnMouseLeave();
+                    _hoveredChild = null;
+                }
+                Invalidate();
+                return IntPtr.Zero;
+            }
+
+            case NativeConstants.WM_LBUTTONDOWN:
+            {
+                int mx = LowWord(lParam), my = HighWord(lParam);
+                if (!IsInsidePopup(mx, my))
+                {
+                    // Click outside — check if it's on the trigger (suppress toggle flicker)
                     if (_target is not null)
                     {
                         NativeMethods.GetCursorPos(out var cursorPt);
@@ -494,9 +474,54 @@ public class Popover : ContainerControl
                         }
                     }
                     Close();
+                    return IntPtr.Zero;
+                }
+
+                var hit = HitTestEngine.HitTest(this, mx, my);
+                if (hit is not null)
+                {
+                    _pressedChild = hit;
+                    hit.IsPressed = true;
+                    var (lx, ly) = ToLocal(hit, mx, my);
+                    hit.OnMouseDown(MouseButton.Left, lx, ly);
+                    Invalidate();
                 }
                 return IntPtr.Zero;
             }
+
+            case NativeConstants.WM_LBUTTONUP:
+            {
+                int mx = LowWord(lParam), my = HighWord(lParam);
+                var target = _pressedChild;
+                if (target is not null)
+                {
+                    bool wasPressed = target.IsPressed;
+                    target.IsPressed = false;
+                    var (lx, ly) = ToLocal(target, mx, my);
+                    target.OnMouseUp(MouseButton.Left, lx, ly);
+                    if (wasPressed) target.OnClick();
+                    _pressedChild = null;
+                    Invalidate();
+                }
+                return IntPtr.Zero;
+            }
+
+            case NativeConstants.WM_RBUTTONDOWN:
+            {
+                int mx = LowWord(lParam), my = HighWord(lParam);
+                if (!IsInsidePopup(mx, my))
+                {
+                    Close();
+                    return IntPtr.Zero;
+                }
+                break;
+            }
+
+            case NativeConstants.WM_CAPTURECHANGED:
+                // Capture was stolen by another window — close
+                if (_isOpen && !_isOpening && lParam != Handle)
+                    Close();
+                return IntPtr.Zero;
 
             case NativeConstants.WM_KEYDOWN:
                 if ((int)wParam == 0x1B) // VK_ESCAPE
