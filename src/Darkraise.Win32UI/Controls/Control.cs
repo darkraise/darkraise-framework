@@ -10,13 +10,6 @@ public abstract class Control : IDisposable
     private readonly ControlWindow _nativeWindow;
     private bool _trackingMouse;
 
-    // ── Back buffer ──
-    private IntPtr _backBuffer;
-    private IntPtr _backBufferDc;
-    private IntPtr _backBufferOldBmp;
-    private int _backBufferWidth;
-    private int _backBufferHeight;
-
     // ── Geometry ──
     private int _x, _y, _width, _height;
     private bool _explicitWidth, _explicitHeight; // track if size was set by user vs by layout
@@ -111,7 +104,7 @@ public abstract class Control : IDisposable
         {
             _visible = value;
             if (IsVisualNode)
-                OwnerWindow?.InvalidateVisual();
+                InvalidateRenderHost();
             else if (Handle != IntPtr.Zero)
                 NativeMethods.ShowWindow(Handle, value ? NativeConstants.SW_SHOW : NativeConstants.SW_HIDE);
         }
@@ -124,7 +117,7 @@ public abstract class Control : IDisposable
         {
             _enabled = value;
             if (IsVisualNode)
-                OwnerWindow?.InvalidateVisual();
+                InvalidateRenderHost();
             else if (Handle != IntPtr.Zero)
                 NativeMethods.EnableWindow(Handle, value);
         }
@@ -153,10 +146,18 @@ public abstract class Control : IDisposable
     public bool IsFocused { get; protected internal set; }
 
     /// <summary>
+    /// True when focus was gained via keyboard (Tab) — mirrors CSS :focus-visible.
+    /// Controls should use this instead of IsFocused for focus ring rendering.
+    /// </summary>
+    public bool IsFocusVisible { get; protected internal set; }
+
+    /// <summary>
     /// Cursor to show when the mouse is over this control.
     /// Use CursorType.Arrow (default) or CursorType.Hand for clickable controls.
     /// </summary>
     public CursorType Cursor { get; set; } = CursorType.Arrow;
+
+    public event Action? Click;
 
     // ── Box Model ──
 
@@ -233,7 +234,7 @@ public abstract class Control : IDisposable
         }
 
         if (IsVisualNode)
-            OwnerWindow?.InvalidateVisual();
+            InvalidateRenderHost();
         else
             Invalidate();
     }
@@ -288,8 +289,6 @@ public abstract class Control : IDisposable
         {
             return msg switch
             {
-                NativeConstants.WM_PAINT => HandlePaint(),
-                NativeConstants.WM_ERASEBKGND => (IntPtr)1,
                 NativeConstants.WM_SIZE => HandleResize(lParam),
                 NativeConstants.WM_MOUSEMOVE => HandleMouseMove(lParam),
                 NativeConstants.WM_MOUSELEAVE => HandleMouseLeave(),
@@ -308,97 +307,16 @@ public abstract class Control : IDisposable
                 _ => NativeMethods.DefWindowProcW(Handle, msg, wParam, lParam)
             };
         }
-        catch (EntryPointNotFoundException ex)
+        catch (EntryPointNotFoundException)
         {
-            System.Diagnostics.Debug.WriteLine($"[Win32UI] P/Invoke error in {GetType().Name} msg=0x{msg:X4}: {ex.Message}");
+            // EntryPointNotFoundException is a hard config error — let it propagate on debug builds
+            // so it's caught during development, but fall back on release for robustness.
+#if DEBUG
+            throw;
+#else
             return NativeMethods.DefWindowProcW(Handle, msg, wParam, lParam);
+#endif
         }
-    }
-
-    // ── Double-buffered painting ──
-
-    private IntPtr HandlePaint()
-    {
-        var hdc = NativeMethods.BeginPaint(Handle, out var ps);
-
-        NativeMethods.GetClientRect(Handle, out var clientRect);
-        int w = clientRect.Width;
-        int h = clientRect.Height;
-
-        if (w > 0 && h > 0 && hdc != IntPtr.Zero)
-        {
-            // Create back buffer fresh each paint (proven working pattern)
-            var memDc = NativeMethods.CreateCompatibleDC(hdc);
-            var memBmp = NativeMethods.CreateCompatibleBitmap(hdc, w, h);
-            var oldBmp = NativeMethods.SelectObject(memDc, memBmp);
-
-            // Pre-fill back buffer with inherited parent background using GDI (not GDI+)
-            // GDI FillRect is pixel-perfect — no anti-aliasing edge artifacts
-            var bgColor = GetInheritedBackground();
-            var bgBrush = NativeMethods.CreateSolidBrush((uint)bgColor.ToColorRef());
-            NativeMethods.FillRect(memDc, in clientRect, bgBrush);
-            NativeMethods.DeleteObject(bgBrush);
-
-            using var ctx = new GdiPlusDrawingContext(memDc);
-            OnPaint(new PaintEventArgs(ctx, new Rectangle(0, 0, w, h)));
-
-            NativeMethods.BitBlt(hdc, 0, 0, w, h, memDc, 0, 0, NativeConstants.SRCCOPY);
-
-            NativeMethods.SelectObject(memDc, oldBmp);
-            NativeMethods.DeleteObject(memBmp);
-            NativeMethods.DeleteDC(memDc);
-        }
-
-        NativeMethods.EndPaint(Handle, in ps);
-        return IntPtr.Zero;
-    }
-
-    private void EnsureBackBuffer(IntPtr screenDc, int width, int height)
-    {
-        if (_backBuffer != IntPtr.Zero && _backBufferWidth == width && _backBufferHeight == height)
-            return;
-
-        FreeBackBuffer();
-
-        _backBufferDc = NativeMethods.CreateCompatibleDC(screenDc);
-        if (_backBufferDc == IntPtr.Zero) return;
-
-        _backBuffer = NativeMethods.CreateCompatibleBitmap(screenDc, width, height);
-        if (_backBuffer == IntPtr.Zero)
-        {
-            NativeMethods.DeleteDC(_backBufferDc);
-            _backBufferDc = IntPtr.Zero;
-            return;
-        }
-
-        _backBufferOldBmp = NativeMethods.SelectObject(_backBufferDc, _backBuffer);
-        _backBufferWidth = width;
-        _backBufferHeight = height;
-    }
-
-    private void FreeBackBuffer()
-    {
-        if (_backBufferDc != IntPtr.Zero)
-        {
-            // Restore old bitmap before deleting
-            if (_backBufferOldBmp != IntPtr.Zero)
-            {
-                NativeMethods.SelectObject(_backBufferDc, _backBufferOldBmp);
-                _backBufferOldBmp = IntPtr.Zero;
-            }
-
-            if (_backBuffer != IntPtr.Zero)
-            {
-                NativeMethods.DeleteObject(_backBuffer);
-                _backBuffer = IntPtr.Zero;
-            }
-
-            NativeMethods.DeleteDC(_backBufferDc);
-            _backBufferDc = IntPtr.Zero;
-        }
-
-        _backBufferWidth = 0;
-        _backBufferHeight = 0;
     }
 
     // ── Message handlers ──
@@ -485,6 +403,7 @@ public abstract class Control : IDisposable
     private IntPtr HandleLostFocus()
     {
         IsFocused = false;
+        IsFocusVisible = false;
         OnLostFocus();
         return IntPtr.Zero;
     }
@@ -557,7 +476,7 @@ public abstract class Control : IDisposable
     protected internal virtual void OnMouseMove(int x, int y) { }
     protected internal virtual void OnMouseDown(MouseButton button, int x, int y) { }
     protected internal virtual void OnMouseUp(MouseButton button, int x, int y) { }
-    protected internal virtual void OnClick() { }
+    protected internal virtual void OnClick() { Click?.Invoke(); }
     protected internal virtual void OnGotFocus() { }
     protected internal virtual void OnLostFocus() { }
     protected internal virtual void OnKeyDown(int keyCode) { }
@@ -577,6 +496,13 @@ public abstract class Control : IDisposable
 
     public virtual Size MeasureOverride(Size available) =>
         new(_explicitWidth ? Width : 0, _explicitHeight ? Height : 0);
+
+    /// <summary>Update position only (no size change, no layout). Used by ScrollViewer for fast repositioning.</summary>
+    internal void SetPositionOnly(int x, int y)
+    {
+        _x = x;
+        _y = y;
+    }
 
     public virtual void ArrangeOverride(Rectangle bounds)
     {
@@ -604,8 +530,7 @@ public abstract class Control : IDisposable
     {
         if (IsVisualNode)
         {
-            // Bubble to owning Window — it will repaint the entire visual tree
-            OwnerWindow?.InvalidateVisual();
+            InvalidateRenderHost();
         }
         else if (Handle != IntPtr.Zero)
         {
@@ -642,9 +567,26 @@ public abstract class Control : IDisposable
     private void UpdateBounds()
     {
         if (IsVisualNode)
-            OwnerWindow?.InvalidateVisual();
+            InvalidateRenderHost();
         else if (Handle != IntPtr.Zero)
             NativeMethods.MoveWindow(Handle, _x, _y, _width, _height, true);
+    }
+
+    private void InvalidateRenderHost()
+    {
+        Control? current = this;
+        while (current is not null)
+        {
+            if (!current.IsVisualNode)
+            {
+                if (current.Handle != IntPtr.Zero)
+                    NativeMethods.InvalidateRect(current.Handle, IntPtr.Zero, false);
+                return;
+            }
+            current = current.Parent;
+        }
+
+        OwnerWindow?.InvalidateVisual();
     }
 
     private static int LowWord(IntPtr value) => unchecked((short)(long)value);
@@ -658,19 +600,12 @@ public abstract class Control : IDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        OnDisposing();
         Binding.BindingExtensions.DisposeBindings(this);
         DestroyHandle();
-        FreeBackBuffer();
         GC.SuppressFinalize(this);
     }
 
-    ~Control()
-    {
-        if (_backBuffer != IntPtr.Zero || _backBufferDc != IntPtr.Zero)
-        {
-            // Back buffer GDI resources leaked — cannot safely free from finalizer
-            // as GDI handles are thread-affine. Best effort: log diagnostic.
-            System.Diagnostics.Debug.WriteLine($"Control '{Name}' finalized with unreleased back buffer");
-        }
-    }
+    /// <summary>Called before the control is disposed. Override to release cached resources.</summary>
+    protected virtual void OnDisposing() { }
 }
