@@ -453,6 +453,8 @@ public class Popover : ContainerControl
                     _hoveredChild.OnMouseLeave();
                     _hoveredChild = null;
                 }
+                // Reset cursor — captured mouse keeps the trigger's cursor otherwise
+                NativeMethods.SetCursor(NativeMethods.LoadCursorW(IntPtr.Zero, (IntPtr)NativeConstants.IDC_ARROW));
                 Invalidate();
                 return IntPtr.Zero;
             }
