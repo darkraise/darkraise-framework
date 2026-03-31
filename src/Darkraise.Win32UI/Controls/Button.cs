@@ -9,11 +9,13 @@ public class Button : Control
     public Button() { Cursor = CursorType.Hand; Focusable = true; UsesBoxModel = true; }
 
     private string _text = "";
+    private (float W, float H) _textSize;
+    private string? _measuredForText;
 
     public string Text
     {
         get => _text;
-        set { _text = value; Invalidate(); }
+        set { _text = value; _measuredForText = null; Invalidate(); }
     }
 
     public ButtonVariant Variant { get; set; } = ButtonVariant.Secondary;
@@ -24,7 +26,12 @@ public class Button : Control
     /// Custom color set override. When set, uses these colors instead of theme tokens
     /// for the button background/foreground. Useful for showing specific colors (e.g., accent previews).
     /// </summary>
-    public Theming.ColorSet? CustomColors { get; set; }
+    private Theming.ColorSet? _customColors;
+    public Theming.ColorSet? CustomColors
+    {
+        get => _customColors;
+        set { _customColors = value; InvalidateBoxStyle(animate: false); }
+    }
 
     protected override BoxStyle ComputeBoxStyle()
     {
@@ -36,44 +43,30 @@ public class Button : Control
             BorderWidth = border.HasValue ? 1f : 0f,
             Radius = new CornerRadius(Tokens.RadiusMd),
             Shadows = Variant == ButtonVariant.Primary ? BoxShadow.ShadowSm : default,
-            FocusRing = IsFocused ? FocusRing.Default(Tokens) : null,
+            FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null,
         };
     }
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
         var (_, fg, _) = GetColors();
-        if (!string.IsNullOrEmpty(Text))
-            Renderer.DrawText(ctx, Text, fg,
-                contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height,
-                Tokens.FontSizeMd, Tokens.FontWeightMedium,
-                hAlign: 1, vAlign: 1);
-    }
+        if (string.IsNullOrEmpty(Text)) return;
 
-    protected internal override void OnPaint(PaintEventArgs e)
-    {
-        // HWND mode: renderer doesn't run, so paint box chrome manually
-        var style = CurrentBoxStyle;
-        var w = e.ClipBounds.Width;
-        var h = e.ClipBounds.Height;
+        var fontSize = Tokens.FontSizeMd;
+        var fontStyle = Tokens.FontWeightMedium >= 600 ? 1 : 0;
 
-        // Background + border
-        if (style.Background.HasValue && style.BorderColor.HasValue)
-            e.Context.FillRoundedRectWithBorder(0, 0, w, h, style.Radius.Uniform,
-                style.Background.Value, style.BorderColor.Value, style.BorderWidth);
-        else if (style.Background.HasValue)
-            e.Context.FillRoundedRect(0, 0, w, h, style.Radius.Uniform, style.Background.Value);
-        else if (style.BorderColor.HasValue)
-            e.Context.DrawRoundedRect(0, 0, w, h, style.Radius.Uniform, style.BorderColor.Value);
+        // Cache text measurement to avoid per-frame COM allocations
+        if (_measuredForText != Text)
+        {
+            _textSize = ctx.MeasureText(Text, Tokens.FontFamily, fontSize, fontStyle, contentArea.Width);
+            _measuredForText = Text;
+        }
+        var (tw, th) = _textSize;
+        float textX = contentArea.X + (contentArea.Width - tw) / 2f;
+        float textY = contentArea.Y + MathF.Floor((contentArea.Height - th) / 2f);
 
-        // Content
-        OnPaintContent(e.Context, new Layout.Rectangle(0, 0, w, h));
-
-        // Focus ring
-        if (style.FocusRing is { } ring)
-            e.Context.DrawRoundedRect(-ring.Offset, -ring.Offset,
-                w + ring.Offset * 2, h + ring.Offset * 2,
-                style.Radius.Uniform + ring.Offset, ring.Color, ring.Width);
+        ctx.DrawText(Text, Tokens.FontFamily, fontSize, fontStyle, fg,
+            textX, textY, tw + 1, th + 1, hAlign: 0, vAlign: 0);
     }
 
     private (Color bg, Color fg, Color? border) GetColors()
@@ -125,6 +118,7 @@ public class Button : Control
 
     protected internal override void OnClick()
     {
+        base.OnClick();
         if (Command?.CanExecute(CommandParameter) == true)
             Command.Execute(CommandParameter);
     }
@@ -140,7 +134,7 @@ public class Button : Control
     {
         if (Width > 0 && Height > 0) return new Size(Width, Height);
         var h = Height > 0 ? Height : Tokens.ControlHeight;
-        var textW = string.IsNullOrEmpty(Text) ? 0 : (int)(Text.Length * Tokens.FontSizeMd * 0.6f);
+        var textW = string.IsNullOrEmpty(Text) ? 0 : (int)Renderer.MeasureText(Text, Tokens.FontSizeMd).Width;
         var w = Width > 0 ? Width : textW + Tokens.SpacingLg * 2;
         return new Size(w, h);
     }
