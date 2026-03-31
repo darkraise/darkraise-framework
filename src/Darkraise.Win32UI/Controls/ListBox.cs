@@ -70,7 +70,7 @@ public class ListBox : Control
             BorderColor = border,
             BorderWidth = border.HasValue ? 1f : 0f,
             Radius = new CornerRadius(ShowBorder ? Tokens.RadiusMd : 0),
-            FocusRing = IsFocused && ShowBorder ? FocusRing.Default(Tokens) : null,
+            FocusRing = IsFocusVisible && ShowBorder ? FocusRing.Default(Tokens) : null,
         };
     }
 
@@ -110,42 +110,6 @@ public class ListBox : Control
         }
 
         ctx.RestoreState(state);
-    }
-
-    protected internal override void OnPaint(PaintEventArgs e)
-    {
-        // HWND fallback: paint box chrome manually then interior content
-        var style = CurrentBoxStyle;
-        var w = e.ClipBounds.Width;
-        var h = e.ClipBounds.Height;
-        var radius = style.Radius.Uniform;
-
-        if (style.Background.HasValue && style.BorderColor.HasValue)
-            e.Context.FillRoundedRectWithBorder(0, 0, w, h, radius,
-                style.Background.Value, style.BorderColor.Value, style.BorderWidth);
-        else if (style.Background.HasValue)
-            e.Context.FillRoundedRect(0, 0, w, h, radius, style.Background.Value);
-        else
-            e.Context.FillRectangle(0, 0, w, h, GetInheritedBackground());
-
-        // Clip interior for rounded corners when border is shown
-        var state = e.Context.SaveState();
-        if (ShowBorder && radius > 0)
-        {
-            using var clipPath = e.Context.CreatePath();
-            clipPath.AddRoundedRect(1, 1, w - 2, h - 2, Math.Max(radius - 1, 0));
-            e.Context.SetClipPath(clipPath);
-        }
-
-        OnPaintContent(e.Context, new Layout.Rectangle(0, 0, w, h));
-
-        e.Context.RestoreState(state);
-
-        // Focus ring
-        if (style.FocusRing is { } ring)
-            e.Context.DrawRoundedRect(-ring.Offset, -ring.Offset,
-                w + ring.Offset * 2, h + ring.Offset * 2,
-                radius + ring.Offset, ring.Color, ring.Width);
     }
 
     // ── Message routing ──

@@ -13,11 +13,19 @@ public class Icon : Control
     private float _iconSize = 24f;
     private ThemeColor _color = ThemeColor.Default;
     private float _strokeThickness = 2f;
+    private IPathBuilder? _cachedPath;
+    private IconKind _cachedKind;
 
     public IconKind Kind
     {
         get => _kind;
-        set { _kind = value; Invalidate(); }
+        set
+        {
+            if (_kind == value) return;
+            _kind = value;
+            InvalidateCachedPath();
+            Invalidate();
+        }
     }
 
     public float IconSize
@@ -45,6 +53,15 @@ public class Icon : Control
         var pathData = IconData.GetPathData(Kind);
         if (pathData is null) return;
 
+        // Cache the path geometry — parse SVG once, reuse across frames
+        if (_cachedPath is null || _cachedKind != Kind)
+        {
+            _cachedPath?.Dispose();
+            _cachedPath = ctx.CreatePath();
+            SvgPathParser.ParseToPath(_cachedPath, pathData);
+            _cachedKind = Kind;
+        }
+
         var color = ResolveColor(Color);
         float x = contentArea.X + (contentArea.Width - _iconSize) / 2f;
         float y = contentArea.Y + (contentArea.Height - _iconSize) / 2f;
@@ -54,25 +71,27 @@ public class Icon : Control
         ctx.Translate(x, y);
         ctx.Scale(scale, scale);
 
-        using var path = ctx.CreatePath();
-        SvgPathParser.ParseToPath(path, pathData);
-        ctx.StrokePath(path, color, _strokeThickness / scale,
+        ctx.StrokePath(_cachedPath, color, _strokeThickness / scale,
             lineCap: NativeConstants.LineCapRound,
             lineJoin: NativeConstants.LineJoinRound);
 
         ctx.RestoreState(state);
     }
 
-    protected internal override void OnPaint(PaintEventArgs e)
-    {
-        var w = e.ClipBounds.Width;
-        var h = e.ClipBounds.Height;
-        OnPaintContent(e.Context, new Layout.Rectangle(0, 0, w, h));
-    }
-
     public override Size MeasureOverride(Size available)
     {
         int s = (int)_iconSize;
         return new Size(Width > 0 ? Width : s, Height > 0 ? Height : s);
+    }
+
+    private void InvalidateCachedPath()
+    {
+        _cachedPath?.Dispose();
+        _cachedPath = null;
+    }
+
+    protected override void OnDisposing()
+    {
+        InvalidateCachedPath();
     }
 }

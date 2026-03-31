@@ -51,6 +51,20 @@ public class InputsView : ViewBase<InputsViewModel>
 
                 View.Divider(),
 
+                // Calendar
+                View.Label("Calendar").FontSize(FontSize.Lg).Bold(),
+                View.Label("Inline date picker with month, year, and decade navigation.").Muted(),
+                View.Stack(Orientation.Horizontal, 24,
+                    View.Calendar()
+                        .SelectedDate(DateTime.Today),
+                    View.Calendar()
+                        .Range(DateTime.Today, DateTime.Today.AddMonths(3))
+                        .OnSelectedDateChanged(d =>
+                            System.Diagnostics.Debug.WriteLine($"Selected: {d:yyyy-MM-dd}"))
+                ),
+
+                View.Divider(),
+
                 // Slider
                 View.Label("Slider").FontSize(FontSize.Lg).Bold(),
                 View.Stack(Orientation.Vertical, 8,

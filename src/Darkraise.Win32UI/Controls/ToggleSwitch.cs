@@ -73,7 +73,7 @@ public class ToggleSwitch : Control
 
     protected override BoxStyle ComputeBoxStyle() => new BoxStyle
     {
-        FocusRing = IsFocused ? FocusRing.Default(Tokens) : null,
+        FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null,
     };
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
@@ -120,60 +120,13 @@ public class ToggleSwitch : Control
         }
     }
 
-    protected internal override void OnPaint(PaintEventArgs e)
-    {
-        var w = e.ClipBounds.Width;
-        var h = e.ClipBounds.Height;
-
-        // Track position (vertically centered)
-        var trackY = (h - TrackHeight) / 2f;
-
-        // Track background
-        var trackColor = _isOn
-            ? Tokens.Primary.Base
-            : (IsHovered ? Tokens.Surface3 : Tokens.Surface2);
-
-        if (!Enabled)
-            trackColor = Tokens.Surface2;
-
-        e.Context.FillRoundedRect(0, trackY, TrackWidth, TrackHeight, TrackHeight / 2f, trackColor);
-
-        // Focus ring (inset 1px to stay within clip bounds in retained mode)
-        if (IsFocused)
-            e.Context.DrawRoundedRect(1, trackY + 1, TrackWidth - 2, TrackHeight - 2,
-                TrackHeight / 2f - 1, Tokens.Primary.Base, 2f);
-
-        // Thumb position (animated)
-        var thumbOffX = ThumbMargin;
-        var thumbOnX = TrackWidth - ThumbSize - ThumbMargin;
-        var thumbX = thumbOffX + (float)_thumbPosition * (thumbOnX - thumbOffX);
-        var thumbY = trackY + ThumbMargin;
-
-        // Thumb color
-        var thumbColor = _isOn ? Tokens.Primary.Foreground : Tokens.Foreground;
-        if (!Enabled)
-            thumbColor = Tokens.ForegroundSubtle;
-
-        e.Context.FillEllipse(thumbX, thumbY, ThumbSize, ThumbSize, thumbColor);
-
-        // Label text (to the right of the track)
-        if (!string.IsNullOrEmpty(Label))
-        {
-            var labelX = TrackWidth + Tokens.SpacingSm;
-            var labelColor = Enabled ? Tokens.Foreground : Tokens.ForegroundSubtle;
-            Renderer.DrawText(e.Context, Label, labelColor,
-                labelX, 0, w - labelX, h,
-                Tokens.FontSizeMd, Tokens.FontWeightNormal, hAlign: 0, vAlign: 1);
-        }
-    }
-
     public override Size MeasureOverride(Size available)
     {
-        var h = HasExplicitHeight ? Height : TrackHeight;
+        var h = HasExplicitHeight ? Height : Tokens.ControlHeight;
         if (string.IsNullOrEmpty(Label))
             return new Size(HasExplicitWidth ? Width : TrackWidth, h);
 
-        var labelW = (int)(Label.Length * Tokens.FontSizeMd * 0.6f);
+        var labelW = (int)Renderer.MeasureText(Label, Tokens.FontSizeMd).Width;
         return new Size(HasExplicitWidth ? Width : TrackWidth + 8 + labelW, h);
     }
 

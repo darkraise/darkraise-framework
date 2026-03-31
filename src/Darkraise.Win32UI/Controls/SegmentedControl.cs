@@ -67,31 +67,12 @@ public class SegmentedControl : Control
 
     protected override BoxStyle ComputeBoxStyle() => new()
     {
-        FocusRing = IsFocused ? FocusRing.Default(Tokens) : null,
+        FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null,
     };
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
         PaintSegments(ctx, contentArea.Width, contentArea.Height);
-    }
-
-    protected internal override void OnPaint(PaintEventArgs e)
-    {
-        // HWND fallback: paint directly
-        var style = CurrentBoxStyle;
-        var w = e.ClipBounds.Width;
-        var h = e.ClipBounds.Height;
-
-        PaintSegments(e.Context, w, h);
-
-        // Focus ring
-        if (style.FocusRing is { } ring)
-        {
-            var radius = (float)Tokens.RadiusMd;
-            e.Context.DrawRoundedRect(-ring.Offset, -ring.Offset,
-                w + ring.Offset * 2, h + ring.Offset * 2,
-                radius + ring.Offset, ring.Color, ring.Width);
-        }
     }
 
     private void PaintSegments(IDrawingContext ctx, int w, int h)
@@ -239,7 +220,7 @@ public class SegmentedControl : Control
             {
                 // Icon + text side by side
                 float iconSize = fontSize + 2;
-                float totalItemW = iconSize + 4 + _items[i].Length * fontSize * 0.6f;
+                float totalItemW = iconSize + 4 + Renderer.MeasureText(_items[i], fontSize).Width;
                 float startX = x + (segW - totalItemW) / 2;
                 DrawIconAt(ctx, iconKind.Value, startX, (segH - iconSize) / 2, iconSize, textColor, 2f);
                 Renderer.DrawText(ctx, _items[i], textColor,

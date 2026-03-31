@@ -4,7 +4,7 @@ namespace Darkraise.Win32UI.Core;
 
 internal static class WindowClass
 {
-    private static readonly HashSet<string> _registeredClasses = [];
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> _registeredClasses = [];
     private static readonly WndProcDelegate _sharedWndProc = SharedWndProc;
 
     private const int GWLP_USERDATA = -21;
@@ -13,9 +13,9 @@ internal static class WindowClass
     /// Register a window class by name. Returns the class name.
     /// Idempotent — registering the same name twice is a no-op.
     /// </summary>
-    public static string Register(string className)
+    public static string Register(string className, uint extraClassStyle = 0)
     {
-        if (_registeredClasses.Contains(className))
+        if (_registeredClasses.ContainsKey(className))
             return className;
 
         unsafe
@@ -25,7 +25,7 @@ internal static class WindowClass
                 var wc = new WNDCLASSEXW
                 {
                     cbSize = (uint)sizeof(WNDCLASSEXW),
-                    style = NativeConstants.CS_HREDRAW | NativeConstants.CS_VREDRAW | NativeConstants.CS_DBLCLKS,
+                    style = NativeConstants.CS_DBLCLKS | extraClassStyle,
                     lpfnWndProc = Marshal.GetFunctionPointerForDelegate(_sharedWndProc),
                     hInstance = NativeMethods.GetModuleHandle(null),
                     hCursor = NativeMethods.LoadCursorW(IntPtr.Zero, (IntPtr)NativeConstants.IDC_ARROW),
@@ -38,7 +38,7 @@ internal static class WindowClass
             }
         }
 
-        _registeredClasses.Add(className);
+        _registeredClasses.TryAdd(className, true);
         return className;
     }
 

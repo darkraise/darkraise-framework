@@ -346,43 +346,43 @@ internal partial interface ID2D1RenderTarget : ID2D1Resource
 
     // 12. DrawLine(point0, point1, brush, strokeWidth, strokeStyle)
     [PreserveSig]
-    void DrawLine(D2D1_POINT_2F point0, D2D1_POINT_2F point1, IntPtr brush,
-        float strokeWidth, IntPtr strokeStyle);
+    void DrawLine(D2D1_POINT_2F point0, D2D1_POINT_2F point1, ID2D1Brush brush,
+        float strokeWidth, ID2D1StrokeStyle? strokeStyle);
 
     // 13. DrawRectangle(rect, brush, strokeWidth, strokeStyle)
     [PreserveSig]
-    void DrawRectangle(in D2D1_RECT_F rect, IntPtr brush, float strokeWidth,
-        IntPtr strokeStyle);
+    void DrawRectangle(in D2D1_RECT_F rect, ID2D1Brush brush, float strokeWidth,
+        ID2D1StrokeStyle? strokeStyle);
 
     // 14. FillRectangle(rect, brush)
     [PreserveSig]
-    void FillRectangle(in D2D1_RECT_F rect, IntPtr brush);
+    void FillRectangle(in D2D1_RECT_F rect, ID2D1Brush brush);
 
     // 15. DrawRoundedRectangle(roundedRect, brush, strokeWidth, strokeStyle)
     [PreserveSig]
-    void DrawRoundedRectangle(in D2D1_ROUNDED_RECT roundedRect, IntPtr brush,
-        float strokeWidth, IntPtr strokeStyle);
+    void DrawRoundedRectangle(in D2D1_ROUNDED_RECT roundedRect, ID2D1Brush brush,
+        float strokeWidth, ID2D1StrokeStyle? strokeStyle);
 
     // 16. FillRoundedRectangle(roundedRect, brush)
     [PreserveSig]
-    void FillRoundedRectangle(in D2D1_ROUNDED_RECT roundedRect, IntPtr brush);
+    void FillRoundedRectangle(in D2D1_ROUNDED_RECT roundedRect, ID2D1Brush brush);
 
     // 17. DrawEllipse(ellipse, brush, strokeWidth, strokeStyle)
     [PreserveSig]
-    void DrawEllipse(in D2D1_ELLIPSE ellipse, IntPtr brush, float strokeWidth,
-        IntPtr strokeStyle);
+    void DrawEllipse(in D2D1_ELLIPSE ellipse, ID2D1Brush brush, float strokeWidth,
+        ID2D1StrokeStyle? strokeStyle);
 
     // 18. FillEllipse(ellipse, brush)
     [PreserveSig]
-    void FillEllipse(in D2D1_ELLIPSE ellipse, IntPtr brush);
+    void FillEllipse(in D2D1_ELLIPSE ellipse, ID2D1Brush brush);
 
     // 19. DrawGeometry(geometry, brush, strokeWidth, strokeStyle)
     [PreserveSig]
-    void DrawGeometry(IntPtr geometry, IntPtr brush, float strokeWidth, IntPtr strokeStyle);
+    void DrawGeometry(ID2D1Geometry geometry, ID2D1Brush brush, float strokeWidth, ID2D1StrokeStyle? strokeStyle);
 
     // 20. FillGeometry(geometry, brush, opacityBrush)
     [PreserveSig]
-    void FillGeometry(IntPtr geometry, IntPtr brush, IntPtr opacityBrush);
+    void FillGeometry(ID2D1Geometry geometry, ID2D1Brush brush, ID2D1Brush? opacityBrush);
 
     // 21. FillMesh(mesh, brush)
     [PreserveSig]
@@ -401,7 +401,7 @@ internal partial interface ID2D1RenderTarget : ID2D1Resource
     // 24. DrawText(string, stringLength, textFormat, layoutRect, defaultFillBrush, options, measuringMode)
     [PreserveSig]
     void DrawText([MarshalAs(UnmanagedType.LPWStr)] string @string, uint stringLength,
-        IntPtr textFormat, in D2D1_RECT_F layoutRect, IntPtr defaultFillBrush,
+        IDWriteTextFormat textFormat, in D2D1_RECT_F layoutRect, ID2D1Brush defaultFillBrush,
         int options, int measuringMode);
 
     // 25. DrawTextLayout(origin, textLayout, defaultFillBrush, options)
@@ -455,8 +455,9 @@ internal partial interface ID2D1RenderTarget : ID2D1Resource
     void GetTags(out ulong tag1, out ulong tag2);
 
     // 37. PushLayer(layerParameters, layer)
+    // On Windows 8+, layer can be null — D2D manages it internally.
     [PreserveSig]
-    void PushLayer(in D2D1_LAYER_PARAMETERS layerParameters, IntPtr layer);
+    void PushLayer(in D2D1_LAYER_PARAMETERS layerParameters, ID2D1Layer? layer);
 
     // 38. PopLayer()
     [PreserveSig]

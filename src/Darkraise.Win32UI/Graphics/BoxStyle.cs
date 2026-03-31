@@ -30,7 +30,13 @@ public struct BoxStyle : IEquatable<BoxStyle>
         Shadows.Span.SequenceEqual(other.Shadows.Span);
 
     public override bool Equals(object? obj) => obj is BoxStyle other && Equals(other);
-    public override int GetHashCode() => HashCode.Combine(Background, BorderColor, BorderWidth, Radius, Opacity);
+    public override int GetHashCode()
+    {
+        var h = new HashCode();
+        h.Add(Background); h.Add(BorderColor); h.Add(BorderWidth); h.Add(Radius);
+        h.Add(Opacity); h.Add(FocusRing); h.Add(ClipChildren); h.Add(Shadows.Length);
+        return h.ToHashCode();
+    }
     public static bool operator ==(BoxStyle left, BoxStyle right) => left.Equals(right);
     public static bool operator !=(BoxStyle left, BoxStyle right) => !left.Equals(right);
 }

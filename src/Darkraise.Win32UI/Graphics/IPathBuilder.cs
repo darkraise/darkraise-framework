@@ -1,7 +1,7 @@
 namespace Darkraise.Win32UI.Graphics;
 
 /// <summary>
-/// Builds a geometry path. Abstracts GDI+ <c>GraphicsPath</c> and Direct2D <c>ID2D1GeometrySink</c>.
+/// Builds a geometry path backed by a Direct2D <c>ID2D1GeometrySink</c>.
 /// Used by <c>SvgPathParser</c>, <c>Icon</c>, and controls that need custom shapes.
 /// </summary>
 public interface IPathBuilder : IDisposable
@@ -59,18 +59,36 @@ public interface IPathBuilder : IDisposable
     void StartFigure();
 
     /// <summary>
-    /// Add a rounded-rectangle figure. Convenience method used by many controls to
-    /// avoid repeating the arc-corner logic.
+    /// Add a rounded-rectangle figure with uniform corner radius.
     /// </summary>
     void AddRoundedRect(float x, float y, float w, float h, float radius);
 
-    // ── Implementation bridge ──
-
     /// <summary>
-    /// The native handle: <c>IntPtr</c> for a GDI+ <c>GraphicsPath</c>,
-    /// COM pointer for a Direct2D geometry.
-    /// Used internally by the <see cref="IDrawingContext"/> implementation when delegating
-    /// to the underlying renderer.
+    /// Add a rounded-rectangle figure with per-corner radii (CSS border-radius order:
+    /// top-left, top-right, bottom-right, bottom-left).
     /// </summary>
-    IntPtr NativeHandle { get; }
+    void AddRoundedRect(float x, float y, float w, float h, CornerRadius radius)
+    {
+        // Default implementation delegates to uniform if all corners are equal
+        if (radius.IsUniform || !radius.HasRounding)
+        {
+            AddRoundedRect(x, y, w, h, radius.TopLeft);
+            return;
+        }
+
+        float tl = radius.TopLeft, tr = radius.TopRight;
+        float br = radius.BottomRight, bl = radius.BottomLeft;
+
+        MoveTo(x + tl, y);
+        LineTo(x + w - tr, y);
+        if (tr > 0) ArcTo(x + w - tr * 2, y, tr * 2, tr * 2, 270, 90);
+        LineTo(x + w, y + h - br);
+        if (br > 0) ArcTo(x + w - br * 2, y + h - br * 2, br * 2, br * 2, 0, 90);
+        LineTo(x + bl, y + h);
+        if (bl > 0) ArcTo(x, y + h - bl * 2, bl * 2, bl * 2, 90, 90);
+        LineTo(x, y + tl);
+        if (tl > 0) ArcTo(x, y, tl * 2, tl * 2, 180, 90);
+        CloseFigure();
+    }
+
 }

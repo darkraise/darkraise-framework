@@ -61,19 +61,6 @@ public class Menu : Control
         }
     }
 
-    protected internal override void OnPaint(PaintEventArgs e)
-    {
-        // HWND fallback: paint box chrome manually, then content
-        var style = CurrentBoxStyle;
-        var w = e.ClipBounds.Width;
-        var h = e.ClipBounds.Height;
-
-        if (style.Background.HasValue)
-            e.Context.FillRectangle(0, 0, w, h, style.Background.Value);
-
-        OnPaintContent(e.Context, new Layout.Rectangle(0, 0, w, h));
-    }
-
     // ── Mouse interaction ──
 
     protected internal override void OnMouseMove(int x, int y)
@@ -157,49 +144,34 @@ public class Menu : Control
         Invalidate();
     }
 
+    private int GetItemWidth(string text)
+    {
+        var measurer = new Graphics.Direct2D.DWriteTextMeasurer();
+        var (textW, _) = measurer.MeasureText(text, Tokens.FontFamily, Tokens.FontSizeMd, 0);
+        return (int)textW + ItemPaddingH * 2;
+    }
+
     private int IndexFromX(int x)
     {
-        if (Handle == IntPtr.Zero || Items.Count == 0) return -1;
-
-        var dc = NativeMethods.GetDC(Handle);
-        using var ctx = new GdiPlusDrawingContext(dc);
+        if (Items.Count == 0) return -1;
 
         int currentX = 0;
-        int result = -1;
-
         for (int i = 0; i < Items.Count; i++)
         {
-            var (textW, _) = Renderer.MeasureText(ctx, Items[i].Text);
-            int itemWidth = (int)textW + ItemPaddingH * 2;
-
+            int itemWidth = GetItemWidth(Items[i].Text);
             if (x >= currentX && x < currentX + itemWidth)
-            {
-                result = i;
-                break;
-            }
-
+                return i;
             currentX += itemWidth;
         }
 
-        NativeMethods.ReleaseDC(Handle, dc);
-        return result;
+        return -1;
     }
 
     private int GetItemX(int index)
     {
-        if (Handle == IntPtr.Zero) return 0;
-
-        var dc = NativeMethods.GetDC(Handle);
-        using var ctx = new GdiPlusDrawingContext(dc);
-
         int x = 0;
         for (int i = 0; i < index && i < Items.Count; i++)
-        {
-            var (textW, _) = Renderer.MeasureText(ctx, Items[i].Text);
-            x += (int)textW + ItemPaddingH * 2;
-        }
-
-        NativeMethods.ReleaseDC(Handle, dc);
+            x += GetItemWidth(Items[i].Text);
         return x;
     }
 

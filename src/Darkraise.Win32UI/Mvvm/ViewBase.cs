@@ -24,4 +24,10 @@ public abstract class ViewBase<TViewModel> where TViewModel : DarkraiseScreen
         ViewModel = vm;
         Root = BuildView(vm);
     }
+
+    /// <summary>
+    /// Called when the view's Root control is disposed (e.g., on page navigation).
+    /// Override to unsubscribe from static events, release resources, etc.
+    /// </summary>
+    internal virtual void OnCleanup() { }
 }

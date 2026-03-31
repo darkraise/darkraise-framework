@@ -373,3 +373,6 @@ secrets.json
 credentials.json
 *.key
 *.pem
+.superpowers/**/*.*
+.superpowers/**
+docs/superpowers/**

@@ -4,8 +4,7 @@ using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
 
 /// <summary>
-/// Walks a control tree and paints each visual node using either the CSS box model
-/// pipeline (for controls with UsesBoxModel=true) or the legacy OnPaint path.
+/// Walks a control tree and paints each visual node using the CSS box model pipeline.
 /// </summary>
 internal static class VisualTreeRenderer
 {
@@ -17,18 +16,11 @@ internal static class VisualTreeRenderer
     {
         if (!root.Visible) return;
 
-        var rootBounds = new Rectangle(0, 0, clientWidth, clientHeight);
+        var state = ctx.SaveState();
 
-        if (root.UsesBoxModel)
-        {
-            var style = root.CurrentBoxStyle;
-            PaintBoxChrome(root, ctx, style, clientWidth, clientHeight);
-            root.OnPaintContent(ctx, ComputeContentArea(style, root.Padding, clientWidth, clientHeight));
-        }
-        else
-        {
-            root.OnPaint(new PaintEventArgs(ctx, rootBounds));
-        }
+        var style = root.CurrentBoxStyle;
+        PaintBoxChrome(root, ctx, style, clientWidth, clientHeight);
+        root.OnPaintContent(ctx, ComputeContentArea(style, root.Padding, clientWidth, clientHeight));
 
         if (root is ContainerControl container)
         {
@@ -38,6 +30,8 @@ internal static class VisualTreeRenderer
                     RenderNode(child, ctx);
             }
         }
+
+        ctx.RestoreState(state);
     }
 
     private static void RenderNode(Control node, IDrawingContext ctx)
@@ -47,10 +41,7 @@ internal static class VisualTreeRenderer
         var state = ctx.SaveState();
         ctx.Translate(node.X, node.Y);
 
-        if (node.UsesBoxModel)
-            RenderBoxModel(node, ctx);
-        else
-            RenderLegacy(node, ctx);
+        RenderBoxModel(node, ctx);
 
         ctx.RestoreState(state);
     }
@@ -77,36 +68,60 @@ internal static class VisualTreeRenderer
         bool clipped = false;
         if (node is ContainerControl container && container.Children.Count > 0)
         {
+            // CSS animation: apply transform + opacity BEFORE clipping so the
+            // clip is in the animated coordinate space (matches browser behavior).
+            var animate = node as Animate;
+            bool hasAnimOpacity = false;
+
+            // Ping dual render: render children at identity FIRST (persistent base element),
+            // then render again with scale + opacity (expanding ring). Matches CSS animate-ping.
+            if (animate is { NeedsDualRender: true })
+            {
+                // Pass 1: base element at identity (no transform, full opacity)
+                foreach (var child in container.Children)
+                {
+                    if (child.IsVisualNode)
+                        RenderNode(child, ctx);
+                }
+            }
+
+            if (animate is not null)
+            {
+                float animOpacity = animate.GetAnimationOpacity();
+                if (animOpacity < 1f)
+                {
+                    ctx.PushOpacity(animOpacity);
+                    hasAnimOpacity = true;
+                }
+                animate.ApplyAnimationTransform(ctx, w, h);
+            }
+
             if (style.ClipChildren)
             {
+                // Axis-aligned clip for child containment.
+                // SetClipPath with PushLayer+GeometricMask is broken with [GeneratedComInterface],
+                // so we always use SetClip (axis-aligned). The bounds are the inner border box.
                 float bw = style.BorderWidth;
-                if (style.Radius.HasRounding)
-                {
-                    var innerRadius = style.Radius.Inner(bw);
-                    using var clip = ctx.CreatePath();
-                    clip.AddRoundedRect(bw, bw, w - 2 * bw, h - 2 * bw, innerRadius.Uniform);
-                    ctx.SetClipPath(clip);
-                }
-                else
-                {
-                    ctx.SetClip(0, 0, node.Width, node.Height);
-                }
+                ctx.SetClip((int)bw, (int)bw, (int)(w - 2 * bw), (int)(h - 2 * bw));
                 clipped = true;
             }
 
+            // Pass 2 (or only pass for non-Ping): render children with animation transform
             foreach (var child in container.Children)
             {
                 if (child.IsVisualNode)
                     RenderNode(child, ctx);
             }
+
+            if (clipped)
+                ctx.ResetClip();
+
+            if (hasAnimOpacity)
+                ctx.PopOpacity();
         }
 
-        // Reset clip before focus ring — the ring draws outside the control bounds
-        if (clipped)
-            ctx.ResetClip();
-
         // Step 6: Focus ring (outside border, no layout impact)
-        if (node.IsFocused && style.FocusRing is { } ring)
+        if (node.IsFocusVisible && style.FocusRing is { } ring)
             PaintFocusRing(ctx, w, h, style.Radius, ring);
 
         // Step 7: Pop opacity
@@ -125,35 +140,90 @@ internal static class VisualTreeRenderer
                 ctx.DrawBoxShadow(0, 0, w, h, style.Radius.Uniform, shadows[i]);
         }
 
-        // Step 2: Background
-        if (style.Background.HasValue)
+        // Steps 2+3: Background and border.
+        // CSS box model: background fills the padding-box (inside border),
+        // border is a separate ring around it. To avoid double-AA artifacts at
+        // rounded corners, fill background at the inner bounds when bordered.
+        float bw = style.BorderColor.HasValue ? style.BorderWidth : 0;
+        bool hasBorder = bw > 0;
+        bool hasRadius = style.Radius.HasRounding;
+
+        if (hasBorder && style.Background.HasValue)
         {
-            if (style.Radius.HasRounding)
-                ctx.FillRoundedRect(0, 0, w, h, style.Radius.Uniform, style.Background.Value);
+            // Bordered + background: fill inner (padding-box), then stroke border.
+            // Inner radius shrinks each corner by the border width to maintain
+            // visual continuity between background fill and border stroke.
+            var innerRadius = style.Radius.Inner(bw);
+            if (hasRadius)
+                ctx.FillRoundedRect(bw, bw, w - 2 * bw, h - 2 * bw, innerRadius, style.Background.Value);
+            else
+                ctx.FillRectangle(bw, bw, w - 2 * bw, h - 2 * bw, style.Background.Value);
+
+            if (hasRadius)
+                ctx.DrawRoundedRect(0, 0, w, h, style.Radius, style.BorderColor!.Value, bw);
+            else
+                ctx.DrawRectangle(0, 0, w, h, style.BorderColor!.Value, bw);
+        }
+        else if (style.Background.HasValue)
+        {
+            // Background only, no border
+            if (hasRadius)
+                ctx.FillRoundedRect(0, 0, w, h, style.Radius, style.Background.Value);
             else
                 ctx.FillRectangle(0, 0, w, h, style.Background.Value);
         }
+        else if (hasBorder)
+        {
+            // Border only, no background
+            if (hasRadius)
+                ctx.DrawRoundedRect(0, 0, w, h, style.Radius, style.BorderColor!.Value, bw);
+            else
+                ctx.DrawRectangle(0, 0, w, h, style.BorderColor!.Value, bw);
+        }
 
-        // Step 2.5: Inset shadows — simple fill approximation inside element bounds
+        // Step 2.5: Inset shadows
         for (int i = 0; i < shadows.Length; i++)
         {
             if (shadows[i].Inset)
             {
                 var s = shadows[i];
-                float insetY = MathF.Max(0, s.OffsetY);
-                float insetH = s.BlurRadius > 0 ? s.BlurRadius : 1f;
-                ctx.FillRectangle(0, insetY, w, insetH, s.Color);
-            }
-        }
+                float blur = MathF.Max(s.BlurRadius, 0);
+                float spread = s.SpreadRadius;
+                byte baseAlpha = s.Color.A;
+                const int layers = 3;
 
-        // Step 3: Border
-        if (style.BorderColor.HasValue && style.BorderWidth > 0)
-        {
-            if (style.Radius.HasRounding)
-                ctx.FillRoundedRectWithBorder(0, 0, w, h, style.Radius.Uniform,
-                    style.Background ?? Color.Transparent, style.BorderColor.Value, style.BorderWidth);
-            else
-                ctx.DrawRectangle(0, 0, w, h, style.BorderColor.Value, style.BorderWidth);
+                // Inset shadows use uniform radius — the multi-layer strip approximation
+                // does not model per-corner geometry and uniform is a sufficient heuristic.
+                float uniformR = style.Radius.Uniform;
+
+                for (int layer = layers; layer >= 1; layer--)
+                {
+                    float inset = spread + blur * layer / layers;
+                    float sx = MathF.Max(0, s.OffsetX) + inset;
+                    float sy = MathF.Max(0, s.OffsetY) + inset;
+                    float ex = MathF.Max(0, -s.OffsetX) + inset;
+                    float ey = MathF.Max(0, -s.OffsetY) + inset;
+                    float sw = w - sx - ex;
+                    float sh = h - sy - ey;
+                    if (sw <= 0 || sh <= 0) continue;
+
+                    byte alpha = (byte)(baseAlpha * layer / (layers * 2));
+                    var color = new Color(s.Color.R, s.Color.G, s.Color.B, alpha);
+                    float ir = MathF.Max(uniformR - inset, 0);
+
+                    float topH = MathF.Min(blur * layer / layers + MathF.Max(0, s.OffsetY), sh);
+                    if (topH > 0) ctx.FillRoundedRect(sx, sy, sw, topH, ir, color);
+
+                    float botH = MathF.Min(blur * layer / layers + MathF.Max(0, -s.OffsetY), sh);
+                    if (botH > 0) ctx.FillRoundedRect(sx, h - ey - botH, sw, botH, ir, color);
+
+                    float leftW = MathF.Min(blur * layer / layers + MathF.Max(0, s.OffsetX), sw);
+                    if (leftW > 0) ctx.FillRoundedRect(sx, sy, leftW, sh, ir, color);
+
+                    float rightW = MathF.Min(blur * layer / layers + MathF.Max(0, -s.OffsetX), sw);
+                    if (rightW > 0) ctx.FillRoundedRect(w - ex - rightW, sy, rightW, sh, ir, color);
+                }
+            }
         }
     }
 
@@ -164,12 +234,22 @@ internal static class VisualTreeRenderer
         float ry = -ring.Offset;
         float rw = w + ring.Offset * 2;
         float rh = h + ring.Offset * 2;
-        float rr = radius.HasRounding ? radius.Uniform + ring.Offset : 0;
 
-        if (rr > 0)
-            ctx.DrawRoundedRect(rx, ry, rw, rh, rr, ring.Color, ring.Width);
-        else
+        if (!radius.HasRounding)
+        {
             ctx.DrawRectangle(rx, ry, rw, rh, ring.Color, ring.Width);
+            return;
+        }
+
+        // Expand each corner by the ring offset so the focus ring mirrors the
+        // element's exact border-radius shape, including asymmetric radii.
+        var ringRadius = new CornerRadius(
+            radius.TopLeft + ring.Offset,
+            radius.TopRight + ring.Offset,
+            radius.BottomRight + ring.Offset,
+            radius.BottomLeft + ring.Offset);
+
+        ctx.DrawRoundedRect(rx, ry, rw, rh, ringRadius, ring.Color, ring.Width);
     }
 
     /// <summary>Compute CSS content-box: bounds inside border and padding.</summary>
@@ -183,21 +263,4 @@ internal static class VisualTreeRenderer
             h - 2 * bw - padding.Vertical);
     }
 
-    /// <summary>Legacy paint path for controls not yet migrated to box model.</summary>
-    private static void RenderLegacy(Control node, IDrawingContext ctx)
-    {
-        ctx.SetClip(0, 0, node.Width, node.Height);
-
-        var clipBounds = new Rectangle(0, 0, node.Width, node.Height);
-        node.OnPaint(new PaintEventArgs(ctx, clipBounds));
-
-        if (node is ContainerControl container)
-        {
-            foreach (var child in container.Children)
-            {
-                if (child.IsVisualNode)
-                    RenderNode(child, ctx);
-            }
-        }
-    }
 }

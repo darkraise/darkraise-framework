@@ -68,19 +68,6 @@ public class TabControl : ContainerControl
         }
     }
 
-    protected internal override void OnPaint(PaintEventArgs e)
-    {
-        // HWND fallback: paint box chrome manually then tab strip
-        var style = CurrentBoxStyle;
-        var w = e.ClipBounds.Width;
-        var h = e.ClipBounds.Height;
-
-        if (style.Background.HasValue)
-            e.Context.FillRectangle(0, 0, w, h, style.Background.Value);
-
-        OnPaintContent(e.Context, new Layout.Rectangle(0, 0, w, h));
-    }
-
     // ── Handle lifecycle ──
 
     protected override void OnHandleCreated()
@@ -312,31 +299,23 @@ public class TabControl : ContainerControl
     private int HitTestHorizontalTabs(int x, int y, int stripY)
     {
         if (y < stripY || y >= stripY + TabStripHeight) return -1;
-        if (Handle == IntPtr.Zero) return -1;
-
-        var hdc = NativeMethods.GetDC(Handle);
-        using var ctx = new GdiPlusDrawingContext(hdc);
 
         var tabX = 0f;
         var padding = Tokens.SpacingMd;
-        int result = -1;
 
         for (int i = 0; i < _tabs.Count; i++)
         {
-            var (textWidth, _) = Renderer.MeasureText(ctx, _tabs[i].Header, Tokens.FontSizeMd, Tokens.FontWeightNormal);
+            var measurer = new Graphics.Direct2D.DWriteTextMeasurer();
+            var (textWidth, _) = measurer.MeasureText(_tabs[i].Header, Tokens.FontFamily, Tokens.FontSizeMd, 0);
             var tabWidth = textWidth + padding * 2;
 
             if (x >= tabX && x < tabX + tabWidth)
-            {
-                result = i;
-                break;
-            }
+                return i;
 
             tabX += tabWidth;
         }
 
-        NativeMethods.ReleaseDC(Handle, hdc);
-        return result;
+        return -1;
     }
 
     private int HitTestBottomTabs(int x, int y)

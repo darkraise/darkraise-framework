@@ -13,11 +13,11 @@ internal class NativeWindow : IDisposable
     public bool IsCreated => Handle != IntPtr.Zero;
 
     public void CreateHandle(string className, string? text, uint style, uint exStyle,
-        int x, int y, int width, int height, IntPtr parent)
+        int x, int y, int width, int height, IntPtr parent, uint extraClassStyle = 0)
     {
         if (IsCreated) return;
 
-        var registeredClass = WindowClass.Register(className);
+        var registeredClass = WindowClass.Register(className, extraClassStyle);
         _gcHandle = GCHandle.Alloc(this);
 
         Handle = NativeMethods.CreateWindowExW(

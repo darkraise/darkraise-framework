@@ -37,7 +37,7 @@ public class FlowLayout(int hSpacing = 4, int vSpacing = 4) : ILayoutManager
     public void Arrange(IReadOnlyList<Controls.Control> children, Rectangle bounds, Padding padding)
     {
         int maxW = bounds.Width - padding.Horizontal;
-        int x = padding.Left, y = padding.Top, rowHeight = 0;
+        int x = 0, y = 0, rowHeight = 0;
 
         foreach (var child in children)
         {
@@ -47,15 +47,15 @@ public class FlowLayout(int hSpacing = 4, int vSpacing = 4) : ILayoutManager
             var m = child.Margin;
             int itemW = size.Width + m.Horizontal;
 
-            if (x > padding.Left && x + itemW > maxW + padding.Left)
+            if (x > 0 && x + itemW > maxW)
             {
                 y += rowHeight + VSpacing;
-                x = padding.Left;
+                x = 0;
                 rowHeight = 0;
             }
 
             child.ArrangeOverride(new Rectangle(
-                x + m.Left, y + m.Top,
+                padding.Left + x + m.Left, padding.Top + y + m.Top,
                 size.Width, size.Height));
 
             x += itemW + HSpacing;

@@ -1,6 +1,6 @@
-namespace Darkraise.Win32UI.Graphics;
+namespace Darkraise.Win32UI.Legacy.Graphics;
 
-using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Legacy.Core;
 
 /// <summary>
 /// <see cref="IPathBuilder"/> implementation backed by a GDI+ <c>GraphicsPath</c>.
@@ -8,6 +8,7 @@ using Darkraise.Win32UI.Core;
 internal sealed class GdiPlusPathBuilder : IPathBuilder
 {
     public IntPtr NativeHandle { get; private set; }
+    private float _currentX, _currentY;
 
     public GdiPlusPathBuilder()
     {
@@ -19,42 +20,36 @@ internal sealed class GdiPlusPathBuilder : IPathBuilder
 
     public void MoveTo(float x, float y)
     {
-        // GDI+ has no explicit MoveTo. Starting a new figure positions
-        // the next segment's start point at (x, y) when we add that segment.
-        // We start a new figure so the previous figure's endpoint is not
-        // connected to the next segment.
         NativeMethods.GdipStartPathFigure(NativeHandle);
-        // Record the position by adding a degenerate line (zero length).
-        // GDI+ will use this point as the figure's start.
-        NativeMethods.GdipAddPathLine(NativeHandle, x, y, x, y);
+        // Track position in managed state — the first LineTo/ArcTo/BezierTo establishes
+        // the figure start in GDI+. No degenerate zero-length line needed.
+        _currentX = x;
+        _currentY = y;
     }
 
     public void LineTo(float x, float y)
     {
-        // GDI+ AddPathLine appends from the last point in the current figure
-        // when the start point matches the current point. We use a line
-        // from current to target; GDI+ auto-connects to the last point.
-        // Since GDI+ doesn't expose a cursor, we add a full segment and
-        // rely on the path's internal tracking of the last point.
-        NativeMethods.GdipAddPathLine(NativeHandle, x, y, x, y);
+        NativeMethods.GdipAddPathLine(NativeHandle, _currentX, _currentY, x, y);
+        _currentX = x;
+        _currentY = y;
     }
 
     // ── Curves ──
 
     public void ArcTo(float x, float y, float w, float h, float startAngle, float sweepAngle)
-        => NativeMethods.GdipAddPathArc(NativeHandle, x, y, w, h, startAngle, sweepAngle);
+    {
+        NativeMethods.GdipAddPathArc(NativeHandle, x, y, w, h, startAngle, sweepAngle);
+        // Approximate the endpoint of the arc for current-point tracking
+        float endAngle = (startAngle + sweepAngle) * MathF.PI / 180f;
+        _currentX = x + w / 2f + w / 2f * MathF.Cos(endAngle);
+        _currentY = y + h / 2f + h / 2f * MathF.Sin(endAngle);
+    }
 
     public void BezierTo(float cx1, float cy1, float cx2, float cy2, float x, float y)
     {
-        // GDI+ AddPathBezier requires explicit start point. Use a degenerate
-        // start that connects from the last point. GDI+ auto-connects the
-        // first point of the bezier to the current figure's last point when
-        // they don't match, so we pass (cx1,cy1) area values and let GDI+
-        // handle continuity. For SvgPathParser, the caller tracks cx/cy and
-        // passes them explicitly via AddBezier, so this method is primarily
-        // for direct IPathBuilder usage.
-        // We add the bezier with a dummy start that GDI+ will auto-connect to.
-        NativeMethods.GdipAddPathBezier(NativeHandle, cx1, cy1, cx1, cy1, cx2, cy2, x, y);
+        NativeMethods.GdipAddPathBezier(NativeHandle, _currentX, _currentY, cx1, cy1, cx2, cy2, x, y);
+        _currentX = x;
+        _currentY = y;
     }
 
     // ── Absolute segment primitives ──

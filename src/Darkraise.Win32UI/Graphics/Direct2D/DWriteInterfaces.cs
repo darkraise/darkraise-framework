@@ -72,6 +72,15 @@ internal enum DWRITE_FONT_STRETCH
 // ── DirectWrite structs ──
 
 [StructLayout(LayoutKind.Sequential)]
+internal struct DWRITE_TEXT_RANGE(uint startPosition, uint length)
+{
+    public uint StartPosition = startPosition;
+    public uint Length = length;
+
+    public static DWRITE_TEXT_RANGE All(uint textLength) => new(0, textLength);
+}
+
+[StructLayout(LayoutKind.Sequential)]
 internal struct DWRITE_TEXT_METRICS
 {
     public float Left;
@@ -253,51 +262,51 @@ internal partial interface IDWriteTextLayout : IDWriteTextFormat
 
     // 3. SetFontCollection(fontCollection, textRange)
     [PreserveSig]
-    int SetFontCollection_Layout(IntPtr fontCollection, long textRange);
+    int SetFontCollection_Layout(IntPtr fontCollection, DWRITE_TEXT_RANGE textRange);
 
     // 4. SetFontFamilyName(fontFamilyName, textRange)
     [PreserveSig]
-    int SetFontFamilyName([MarshalAs(UnmanagedType.LPWStr)] string fontFamilyName, long textRange);
+    int SetFontFamilyName([MarshalAs(UnmanagedType.LPWStr)] string fontFamilyName, DWRITE_TEXT_RANGE textRange);
 
     // 5. SetFontWeight(fontWeight, textRange)
     [PreserveSig]
-    int SetFontWeight_Layout(int fontWeight, long textRange);
+    int SetFontWeight_Layout(int fontWeight, DWRITE_TEXT_RANGE textRange);
 
     // 6. SetFontStyle(fontStyle, textRange)
     [PreserveSig]
-    int SetFontStyle_Layout(int fontStyle, long textRange);
+    int SetFontStyle_Layout(int fontStyle, DWRITE_TEXT_RANGE textRange);
 
     // 7. SetFontStretch(fontStretch, textRange)
     [PreserveSig]
-    int SetFontStretch_Layout(int fontStretch, long textRange);
+    int SetFontStretch_Layout(int fontStretch, DWRITE_TEXT_RANGE textRange);
 
     // 8. SetFontSize(fontSize, textRange)
     [PreserveSig]
-    int SetFontSize_Layout(float fontSize, long textRange);
+    int SetFontSize_Layout(float fontSize, DWRITE_TEXT_RANGE textRange);
 
     // 9. SetUnderline(hasUnderline, textRange)
     [PreserveSig]
-    int SetUnderline(int hasUnderline, long textRange);
+    int SetUnderline(int hasUnderline, DWRITE_TEXT_RANGE textRange);
 
     // 10. SetStrikethrough(hasStrikethrough, textRange)
     [PreserveSig]
-    int SetStrikethrough(int hasStrikethrough, long textRange);
+    int SetStrikethrough(int hasStrikethrough, DWRITE_TEXT_RANGE textRange);
 
     // 11. SetDrawingEffect(drawingEffect, textRange)
     [PreserveSig]
-    int SetDrawingEffect(IntPtr drawingEffect, long textRange);
+    int SetDrawingEffect(IntPtr drawingEffect, DWRITE_TEXT_RANGE textRange);
 
     // 12. SetInlineObject(inlineObject, textRange)
     [PreserveSig]
-    int SetInlineObject(IntPtr inlineObject, long textRange);
+    int SetInlineObject(IntPtr inlineObject, DWRITE_TEXT_RANGE textRange);
 
     // 13. SetTypography(typography, textRange)
     [PreserveSig]
-    int SetTypography(IntPtr typography, long textRange);
+    int SetTypography(IntPtr typography, DWRITE_TEXT_RANGE textRange);
 
     // 14. SetLocaleName(localeName, textRange)
     [PreserveSig]
-    int SetLocaleName_Layout([MarshalAs(UnmanagedType.LPWStr)] string localeName, long textRange);
+    int SetLocaleName_Layout([MarshalAs(UnmanagedType.LPWStr)] string localeName, DWRITE_TEXT_RANGE textRange);
 
     // 15. GetMaxWidth
     [PreserveSig]

@@ -7,7 +7,21 @@ public readonly record struct CornerRadius(
     public CornerRadius(float uniform) : this(uniform, uniform, uniform, uniform) { }
 
     public bool HasRounding => TopLeft > 0 || TopRight > 0 || BottomRight > 0 || BottomLeft > 0;
-    public float Uniform => TopLeft;
+    public bool IsUniform => TopLeft == TopRight && TopRight == BottomRight && BottomRight == BottomLeft;
+
+    /// <summary>
+    /// Returns the uniform radius (TopLeft). Only valid when all corners are equal.
+    /// For non-uniform radii, use per-corner values directly.
+    /// </summary>
+    public float Uniform
+    {
+        get
+        {
+            System.Diagnostics.Debug.Assert(IsUniform || !HasRounding,
+                "CornerRadius.Uniform used on non-uniform radii — only TopLeft is returned");
+            return TopLeft;
+        }
+    }
 
     /// <summary>Compute inner radius after border inset: max(0, outer - borderWidth).</summary>
     public CornerRadius Inner(float borderWidth) => new(

@@ -8,6 +8,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 dotnet build "Darkraise Framework.slnx"          # Build entire solution
 dotnet build src/Darkraise/Darkraise.csproj       # Build specific project
 dotnet test tests/Darkraise.Tests/Darkraise.Tests.csproj  # Run tests
+dotnet csharpier .                                # Format code (printWidth: 130)
 ```
 
 ## Key Design Principles
@@ -42,7 +43,6 @@ dotnet test tests/Darkraise.Tests/Darkraise.Tests.csproj  # Run tests
 - **Method prefix conventions** — `Add*` = DI registration, `Configure*` = options mutation, `With*` = request/builder chaining, `Use*` = provider/storage selection, `TryAdd*` = idempotent registration
 
 ### Interface & Type Design
-- **Interface segregation** — Write vs read: `IServiceRegistry` / `IServiceResolver`. Minimal surface: `IDispatcher` has 3 methods
 - **Generic constraints** — `where T : class` on DI methods, `where TEntity : class` on repository
 - **Records for data transfer** — `OperationResult`, `GitProgressReporter`, `Reporter`. Classes for mutable results (`ActionResult`, `SendResult`)
 - **Nullable reference types** — `<Nullable>enable</Nullable>` in all projects. Guard with `ArgumentNullException.ThrowIfNull()`
@@ -111,6 +111,23 @@ Modular .NET 10 framework. Zero third-party dependencies in core library.
 - **AutomationApp/** - Higher-level automation framework: `AutomationApplicationBase`, `ScriptBase`, `ScriptScanner`, `AutomationSetup`. OCR engines, notifications, resolution-based collections.
 - Common utilities: `ActionResult<T>`, `OperationResult`, `PaginationData`, `PaginationParams`, `PaginationResult<T>`, `DebounceDispatcher`, `PauseToken`, `InterruptionToken`, `DarkraisePropertyChangedBase`, `IBuilder<T>`, `Reporter`, `ProgressStatus`
 
+### Win32UI Framework (`Darkraise.Win32UI`)
+
+Pure Win32/Direct2D desktop UI framework — zero WPF/WinForms dependencies, NativeAOT compatible (`IsAotCompatible`), `AllowUnsafeBlocks`.
+
+- **Application/** - `DarkraiseApplication` (DI, ViewModel scanning, message loop), `ApplicationConfiguration`, `ApplicationBootstrapper`
+- **Controls/** - 30+ controls: `Window`, `Button`, `Label`, `TextBox`, `CheckBox`, `RadioButton`, `ComboBox`, `ListBox`, `DataGrid`, `TreeView`, `TabControl`, `Slider`, `ToggleSwitch`, `SegmentedControl`, `DatePicker`, `Calendar`, `Card`, `ProgressBar`, `Menu`, `ToolBar`, `StatusBar`, `ScrollViewer`, `Icon`, `Animate`, `Toast`, `Divider`, `ContextMenu`
+- **Builder/** - Fluent builder API via static `View` factory: `View.Button("OK")`, `View.Stack(Orientation.Vertical, ...)`, `View.Panel(...)`. Each control has a `*Builder` class
+- **Layout/** - Layout managers: `StackLayout`, `DockLayout`, `GridLayout`, `FlowLayout`. Types: `Margin`, `Padding`, `Size`, `Rectangle`
+- **Graphics/** - `IDrawingContext`, `ThemeRenderer`, `BoxStyle` (CSS-like box model), `BoxShadow`, `CornerRadius`, `Color`, `SvgPathParser`, `VisualTreeRenderer`, `TransitionEngine`, `FrameScheduler`. **Direct2D/**: COM interop for hardware-accelerated rendering (`D2DFactoryManager`, `Direct2DDrawingContext`, `D2DPathBuilder`, `DWriteTextMeasurer`)
+- **Theming/** - `ThemeManager`, `ThemeTokens`, `SurfaceTokens`, `ColorSet`, `AccentColor`, `FontSize`, `AppTheme`, `ColorHelper`
+- **Mvvm/** - `ViewBase<TViewModel>` (builds control tree via `BuildView`), `ViewLocator` (convention: `FooViewModel` → `FooView`), `DataTemplateBinder`
+- **Binding/** - `BindingEngine`, `Binding`, `CollectionBinding`, `BindingExtensions`
+- **Dialogs/** - `DialogService`, `MessageDialog`
+- **Core/** - `MessageLoop`, `NativeWindow`, `WindowClass`, `InputRouter`, `HitTestEngine`, `FocusManager`, P/Invoke: `NativeMethods.{User32,Gdi32,Dwm,Kernel32}`, `NativeConstants`, `NativeStructs`
+- **Registration/** - `Win32UIRegistration.AddWin32UI()`
+- **Generators** (`Darkraise.Win32UI.Generators`) - Source generator project for Win32UI
+
 ### External Dependency Projects
 
 - **Darkraise.DataProvider.EFCore** - EF Core `BoundedContext`, `DataProviderRegistration` (`AddBoundedContext<T>()`), repository/interceptor implementations
@@ -134,8 +151,8 @@ Modular .NET 10 framework. Zero third-party dependencies in core library.
 ### Tests & Samples
 
 - **Darkraise.Tests** - xUnit tests for HTML/XPath, Jobs, Mailing, Automation, Net/Http, Telegram, SpaceRanger
-- **Darkraise.ThemeDemo** - Theming and UI component showcase (fonts, colors, typography, buttons, text input, selection, lists, containers, range, menus, icons, animation, dialogs, misc)
-- **Darkraise.WpfDemo** - Core library feature demos (WIP): controls, commands, forms, data grid, DI/CQRS, logging, HTML/XPath, text tools, network, git, string helpers, utilities, automation, system info, sound/media, dialogs/menus, file tools
+- **Darkraise.ThemeDemo** - WPF theming and UI component showcase (fonts, colors, typography, buttons, text input, selection, lists, containers, range, menus, icons, animation, dialogs, misc)
+- **Darkraise.Win32UIDemo** - Win32UI framework demo app (inputs, theming, shell navigation)
 - **Darkraise.AutomationHelper** - Automation companion tool (Window Finder, Element Inspector, Screen Capture, Color Picker, Input Recorder)
 
 ## Common Patterns
@@ -393,3 +410,5 @@ Namespaces follow folder structure. Root: `Darkraise`. Key sub-namespaces:
 `DependencyInjection`, `DataProvider` (`.Repository`, `.Interceptor`), `Entities` (`.Tracking`), `Extensions`, `Helpers`, `Logging`, `Business` (`.Cqrs`, `.Actions`, `.Audit`), `Configurations`, `Settings`, `Modules`, `Mailing`, `Translation`, `Text` (`.Ini`, `.Structured`, `.Epub`, `.Html`+sub), `Git`, `Net` (`.Http`+sub, `.Routing`, `.Watching`, `.ProxyProviders`), `Telegram` (+sub), `Jobs` (`.Cron`, `.Storage`, `.Server`, `.Client`), `RateLimitation`, `Games.SpaceRanger` (+sub), `Automation` (+sub), `AutomationApp` (+sub).
 
 WpfEx root namespace: `Darkraise.WpfEx`. Key sub-namespaces: `Theming`, `Mvvm`, `Dialogs` (`.ViewModels`, `.Views`) (types exported to root namespace via file-scoped `namespace Darkraise.WpfEx`).
+
+Win32UI root namespace: `Darkraise.Win32UI`. Key sub-namespaces: `Application`, `Controls`, `Builder`, `Layout`, `Graphics` (`.Direct2D`), `Theming`, `Mvvm`, `Binding`, `Dialogs`, `Core`, `Registration`.

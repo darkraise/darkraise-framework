@@ -3,6 +3,7 @@ using Color = Darkraise.Win32UI.Graphics.Color;
 
 namespace Darkraise.Tests.Win32UI;
 
+[Collection("ThemeManager")]
 public class ThemeTokenTests
 {
     [Fact]

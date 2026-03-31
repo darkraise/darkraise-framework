@@ -5,7 +5,6 @@ using Darkraise.DependencyInjection;
 using Darkraise.Logging;
 using Darkraise.Mvvm;
 using Darkraise.Win32UI.Core;
-using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Graphics.Direct2D;
 using Darkraise.Win32UI.Theming;
 
@@ -18,9 +17,6 @@ public abstract class DarkraiseApplication
     public void Run()
     {
         Current = this;
-
-        // Initialize GDI+
-        GdiPlusRenderer.Initialize();
 
         // Enable dark mode for common controls (scrollbars, menus, etc.)
         // Must be called before any window creation
@@ -40,12 +36,8 @@ public abstract class DarkraiseApplication
         var config = new ApplicationConfiguration();
         Configure(config);
 
-        // Store renderer type for Window to query
-        ApplicationConfiguration.CurrentRendererType = config.Renderer;
-
-        // Initialize Direct2D factories if using retained D2D mode
-        if (config.Renderer is RendererType.RetainedDirect2D)
-            D2DFactoryManager.Initialize();
+        // Initialize Direct2D factories
+        D2DFactoryManager.Initialize();
 
         // Initialize theming
         ThemeManager.Initialize(config.Theme, config.Accent, config.Surface);
@@ -72,10 +64,7 @@ public abstract class DarkraiseApplication
         OnExit();
         Container.Dispose();
 
-        if (ApplicationConfiguration.CurrentRendererType is RendererType.RetainedDirect2D)
-            D2DFactoryManager.Shutdown();
-
-        GdiPlusRenderer.Shutdown();
+        D2DFactoryManager.Shutdown();
     }
 
     protected abstract void ConfigureServices(IServiceRegistry services);

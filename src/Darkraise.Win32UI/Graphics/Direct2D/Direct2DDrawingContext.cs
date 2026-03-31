@@ -12,16 +12,40 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
     private enum ClipKind { AxisAligned, GeometryLayer, OpacityLayer }
 
     private readonly ID2D1RenderTarget _rt;
+    private readonly D2DDeviceContextHelper? _deviceContext;
     private readonly Dictionary<int, ID2D1SolidColorBrush> _brushCache = [];
-    private readonly Dictionary<(string Family, float Size, int Style), IDWriteTextFormat> _textFormatCache = [];
+    private readonly Dictionary<(string Family, float Size, int Style, int HAlign, int VAlign), IDWriteTextFormat> _textFormatCache = [];
     private readonly Stack<(D2D1_MATRIX_3X2_F Transform, int ClipDepth)> _stateStack = [];
-    private readonly Stack<ClipKind> _clipStack = [];
+    private readonly Stack<(ClipKind Kind, IntPtr GeomPtr)> _clipStack = [];
     private D2D1_MATRIX_3X2_F _currentTransform = D2D1_MATRIX_3X2_F.Identity;
     private readonly Dictionary<int, ID2D1StrokeStyle> _strokeStyleCache = [];
 
-    public Direct2DDrawingContext(ID2D1RenderTarget renderTarget)
+    public Direct2DDrawingContext(ID2D1RenderTarget renderTarget,
+        D2DDeviceContextHelper? deviceContext = null)
     {
         _rt = renderTarget;
+        _deviceContext = deviceContext;
+    }
+
+    /// <summary>
+    /// Reset per-frame state while preserving cached resources (brushes, formats, styles).
+    /// Called at the start of each paint after BeginDraw — the render target's internal
+    /// clip/layer state is already clean from BeginDraw, so just clear our tracking stacks.
+    /// </summary>
+    internal void BeginFrame()
+    {
+        // Release any held geometry pointers from the previous frame
+        foreach (var (_, geomPtr) in _clipStack)
+        {
+            if (geomPtr != IntPtr.Zero) Marshal.Release(geomPtr);
+        }
+        _clipStack.Clear();
+        _stateStack.Clear();
+        _currentTransform = D2D1_MATRIX_3X2_F.Identity;
+        _rt.SetTransform(in _currentTransform);
+        // Grayscale AA works correctly inside opacity layers (PushLayer);
+        // ClearType requires opaque background knowledge and breaks in composited layers.
+        _rt.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE.Grayscale);
     }
 
     // ── Brush management ──
@@ -136,28 +160,20 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
 
     // ── Text ──
 
-    private IDWriteTextFormat GetTextFormat(string fontFamily, float fontSize, int fontStyle)
+    private IDWriteTextFormat GetTextFormat(string fontFamily, float fontSize, int fontStyle,
+        int hAlign = 0, int vAlign = 0)
     {
-        var key = (fontFamily, fontSize, fontStyle);
+        var key = (fontFamily, fontSize, fontStyle, hAlign, vAlign);
         if (_textFormatCache.TryGetValue(key, out var cached))
             return cached;
 
-        var weight = fontStyle >= 1 ? DWRITE_FONT_WEIGHT.Bold : DWRITE_FONT_WEIGHT.Normal;
-        var style = fontStyle >= 2 ? DWRITE_FONT_STYLE.Italic : DWRITE_FONT_STYLE.Normal;
+        var weight = (fontStyle & 1) != 0 ? DWRITE_FONT_WEIGHT.Bold : DWRITE_FONT_WEIGHT.Normal;
+        var style = (fontStyle & 2) != 0 ? DWRITE_FONT_STYLE.Italic : DWRITE_FONT_STYLE.Normal;
 
         int hr = D2DFactoryManager.DWriteFactory.CreateTextFormat(fontFamily, IntPtr.Zero,
             (int)weight, (int)style, (int)DWRITE_FONT_STRETCH.Normal,
             fontSize, "en-us", out var format);
         Marshal.ThrowExceptionForHR(hr);
-
-        _textFormatCache[key] = format;
-        return format;
-    }
-
-    public void DrawText(string text, string fontFamily, float fontSize, int fontStyle,
-        Color color, float x, float y, float w, float h, int hAlign = 0, int vAlign = 0)
-    {
-        var format = GetTextFormat(fontFamily, fontSize, fontStyle);
 
         format.SetTextAlignment(hAlign switch
         {
@@ -172,8 +188,17 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
             _ => DWRITE_PARAGRAPH_ALIGNMENT.Near,
         });
 
+        _textFormatCache[key] = format;
+        return format;
+    }
+
+    public void DrawText(string text, string fontFamily, float fontSize, int fontStyle,
+        Color color, float x, float y, float w, float h, int hAlign = 0, int vAlign = 0)
+    {
+        var format = GetTextFormat(fontFamily, fontSize, fontStyle, hAlign, vAlign);
         var rect = new D2D1_RECT_F(x, y, x + w, y + h);
-        _rt.DrawText(text, (uint)text.Length, format, in rect, GetBrush(color), 0, 0);
+        _rt.DrawText(text, (uint)text.Length, format, in rect, GetBrush(color),
+            2, 0); // D2D1_DRAW_TEXT_OPTIONS_CLIP = 2 — prevent text overflow
     }
 
     public (float Width, float Height) MeasureText(string text, string fontFamily,
@@ -204,7 +229,7 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
     {
         if (path is not D2DPathBuilder d2dPath) return;
 
-        d2dPath.Close();
+        if (!d2dPath.IsClosed) d2dPath.Close();
         if (d2dPath.Geometry is not { } geom) return;
 
         _rt.FillGeometry(geom, GetBrush(color), null);
@@ -215,7 +240,7 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
     {
         if (path is not D2DPathBuilder d2dPath) return;
 
-        d2dPath.Close();
+        if (!d2dPath.IsClosed) d2dPath.Close();
         if (d2dPath.Geometry is not { } geom) return;
 
         var strokeStyle = GetStrokeStyle(lineCap, lineJoin);
@@ -226,7 +251,7 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
     {
         if (lineCap == 0 && lineJoin == 0) return null;
 
-        int key = (lineCap << 4) | lineJoin;
+        int key = (lineCap << 8) | lineJoin;
         if (_strokeStyleCache.TryGetValue(key, out var cached))
             return cached;
 
@@ -275,63 +300,29 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
     {
         var rect = new D2D1_RECT_F(x, y, x + w, y + h);
         _rt.PushAxisAlignedClip(in rect, D2D1_ANTIALIAS_MODE.PerPrimitive);
-        _clipStack.Push(ClipKind.AxisAligned);
+        _clipStack.Push((ClipKind.AxisAligned, IntPtr.Zero));
     }
 
     public void SetClipPath(IPathBuilder path)
     {
         if (path is not D2DPathBuilder d2dPath) return;
 
-        d2dPath.Close();
+        if (!d2dPath.IsClosed) d2dPath.Close();
         if (d2dPath.Geometry is not { } geom) return;
 
-        // Get the native COM pointer for the geometry via the same StrategyBasedComWrappers
-        // used throughout the D2D layer. Marshal.GetIUnknownForObject does not work with
-        // [GeneratedComInterface] source-generated wrappers (throws NotSupportedException).
-        var geomPtr = D2DFactoryManager.GetComInterfaceForObject(geom);
-        if (geomPtr == IntPtr.Zero)
-        {
-            // Fallback: clip to geometry bounding box
-            int hrbounds = geom.GetBounds(IntPtr.Zero, out var bounds);
-            Marshal.ThrowExceptionForHR(hrbounds);
-            _rt.PushAxisAlignedClip(in bounds, D2D1_ANTIALIAS_MODE.PerPrimitive);
-            _clipStack.Push(ClipKind.AxisAligned);
-            return;
-        }
-
-        int hr = _rt.CreateLayer(IntPtr.Zero, out var layer);
+        // PushLayer with GeometricMask is broken with [GeneratedComInterface] —
+        // the D2D1_LAYER_PARAMETERS struct marshaling corrupts the geometry pointer.
+        // Fall back to the geometry's axis-aligned bounding box.
+        int hr = geom.GetBounds(IntPtr.Zero, out var bounds);
         Marshal.ThrowExceptionForHR(hr);
-
-        try
-        {
-            var layerParams = new D2D1_LAYER_PARAMETERS
-            {
-                ContentBounds = new D2D1_RECT_F(
-                    float.NegativeInfinity, float.NegativeInfinity,
-                    float.PositiveInfinity, float.PositiveInfinity),
-                GeometricMask = geomPtr,
-                MaskAntialiasMode = D2D1_ANTIALIAS_MODE.PerPrimitive,
-                MaskTransform = D2D1_MATRIX_3X2_F.Identity,
-                Opacity = 1f,
-                OpacityBrush = IntPtr.Zero,
-                LayerOptions = D2D1_LAYER_OPTIONS.None,
-            };
-            _rt.PushLayer(in layerParams, layer);
-        }
-        finally
-        {
-            Marshal.Release(geomPtr);
-        }
-
-        // Release our ref — PushLayer takes its own reference on the layer
-        ComHelper.Release(ref layer);
-        _clipStack.Push(ClipKind.GeometryLayer);
+        _rt.PushAxisAlignedClip(in bounds, D2D1_ANTIALIAS_MODE.PerPrimitive);
+        _clipStack.Push((ClipKind.AxisAligned, IntPtr.Zero));
     }
 
     public void ResetClip()
     {
         if (_clipStack.Count == 0) return;
-        var kind = _clipStack.Pop();
+        var (kind, geomPtr) = _clipStack.Pop();
         switch (kind)
         {
             case ClipKind.AxisAligned:
@@ -339,6 +330,7 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
                 break;
             case ClipKind.GeometryLayer:
                 _rt.PopLayer();
+                if (geomPtr != IntPtr.Zero) Marshal.Release(geomPtr);
                 break;
             case ClipKind.OpacityLayer:
                 _rt.PopLayer();
@@ -350,9 +342,6 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
 
     public void PushOpacity(float opacity)
     {
-        int hr = _rt.CreateLayer(IntPtr.Zero, out var layer);
-        Marshal.ThrowExceptionForHR(hr);
-
         var layerParams = new D2D1_LAYER_PARAMETERS
         {
             ContentBounds = new D2D1_RECT_F(float.NegativeInfinity, float.NegativeInfinity,
@@ -365,15 +354,13 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
             LayerOptions = D2D1_LAYER_OPTIONS.None,
         };
 
-        _rt.PushLayer(in layerParams, layer);
-        // Release our ref — PushLayer takes its own reference on the layer
-        ComHelper.Release(ref layer);
-        _clipStack.Push(ClipKind.OpacityLayer);
+        _rt.PushLayer(in layerParams, null);
+        _clipStack.Push((ClipKind.OpacityLayer, IntPtr.Zero));
     }
 
     public void PopOpacity()
     {
-        if (_clipStack.Count > 0 && _clipStack.Peek() == ClipKind.OpacityLayer)
+        if (_clipStack.Count > 0 && _clipStack.Peek().Kind == ClipKind.OpacityLayer)
         {
             _clipStack.Pop();
             _rt.PopLayer();
@@ -381,10 +368,32 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
     }
 
     // ── Box shadow ──
+    //
+    // Upgrade path when _deviceContext.IsAvailable (ID2D1DeviceContext obtained via QI):
+    //
+    //   1. CreateCompatibleRenderTarget on the device context to get an off-screen bitmap RT.
+    //   2. Draw the shadow shape (spread-expanded rounded rect, solid color) into that bitmap RT.
+    //   3. CreateEffect(CLSID_D2D1GaussianBlur) on the device context.
+    //   4. Set D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION = blurRadius / 3 (D2D stddev maps to ~3x CSS blur).
+    //   5. Set D2D1_GAUSSIANBLUR_PROP_BORDER_MODE = D2D1_BORDER_MODE_SOFT.
+    //   6. Wire the bitmap as the effect input (ID2D1Effect::SetInput).
+    //   7. DrawImage on the device context at (ox, oy) offset to composite the blurred shadow
+    //      beneath the control content.
+    //
+    //   Raw vtable offsets on ID2D1DeviceContext (slot 0 = first method after ID2D1RenderTarget's 53):
+    //     CreateEffect  → slot 6  (vtable index 53 + 6  = 59, i.e. byte offset 59 * sizeof(IntPtr))
+    //     DrawImage     → slot 26 (vtable index 53 + 26 = 79, i.e. byte offset 79 * sizeof(IntPtr))
+    //
+    //   Both calls require unsafe vtable dispatch via Marshal.GetDelegateForFunctionPointer.
+    //   This is deferred to a follow-up once the QI path is verified to produce a valid dcPtr.
+    //
+    // Current implementation: 5-layer rounded-rect alpha approximation (works on all Windows versions).
 
     public void DrawBoxShadow(float x, float y, float w, float h, float radius, BoxShadow shadow)
     {
         if (shadow.IsNone || shadow.Inset) return;
+
+        // TODO: when _deviceContext?.IsAvailable == true, use GaussianBlur effect path above.
 
         const int layers = 5;
         float blur = shadow.BlurRadius;
@@ -511,6 +520,13 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
             ComHelper.Release(ref s);
         }
         _strokeStyleCache.Clear();
+
+        // Release any held geometry pointers
+        foreach (var (_, geomPtr) in _clipStack)
+        {
+            if (geomPtr != IntPtr.Zero) Marshal.Release(geomPtr);
+        }
+        _clipStack.Clear();
 
         // Don't dispose the render target -- D2DRenderTargetManager owns it
     }

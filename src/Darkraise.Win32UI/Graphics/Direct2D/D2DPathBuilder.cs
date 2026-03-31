@@ -21,10 +21,11 @@ internal sealed class D2DPathBuilder : IPathBuilder
         _sink = sink;
     }
 
-    public IntPtr NativeHandle => IntPtr.Zero;
-
     /// <summary>The underlying geometry for D2D render target calls.</summary>
     internal ID2D1PathGeometry? Geometry => _geometry;
+
+    /// <summary>True after Close() — geometry is finalized and reusable for multiple draw calls.</summary>
+    internal bool IsClosed => _sink is null;
 
     /// <summary>Close the sink before rendering (must be called before FillGeometry/DrawGeometry).</summary>
     internal void Close()
@@ -33,6 +34,10 @@ internal sealed class D2DPathBuilder : IPathBuilder
         {
             if (_figureOpen)
             {
+                // Use Open — preserves the figure as-is without connecting back to start.
+                // Callers who want a closed shape must call CloseFigure() explicitly.
+                // FillPath works correctly with Open figures when CloseFigure was called;
+                // StrokePath (open arcs, spinner icons) must NOT have a forced close line.
                 _sink.EndFigure(D2D1_FIGURE_END.Open);
                 _figureOpen = false;
             }
@@ -115,8 +120,17 @@ internal sealed class D2DPathBuilder : IPathBuilder
 
     public void AddLine(float x1, float y1, float x2, float y2)
     {
-        MoveTo(x1, y1);
-        LineTo(x2, y2);
+        EnsureFigure();
+        // Bridge to (x1, y1) if current point doesn't match, without starting a new figure
+        if (MathF.Abs(_currentX - x1) > 0.01f || MathF.Abs(_currentY - y1) > 0.01f)
+        {
+            _sink!.AddLine(new D2D1_POINT_2F(x1, y1));
+            _currentX = x1;
+            _currentY = y1;
+        }
+        _sink!.AddLine(new D2D1_POINT_2F(x2, y2));
+        _currentX = x2;
+        _currentY = y2;
     }
 
     public void AddArc(float x, float y, float w, float h, float startAngle, float sweepAngle)
@@ -140,7 +154,13 @@ internal sealed class D2DPathBuilder : IPathBuilder
 
     public void AddBezier(float x1, float y1, float cx1, float cy1, float cx2, float cy2, float x2, float y2)
     {
-        MoveTo(x1, y1);
+        EnsureFigure();
+        if (MathF.Abs(_currentX - x1) > 0.01f || MathF.Abs(_currentY - y1) > 0.01f)
+        {
+            _sink!.AddLine(new D2D1_POINT_2F(x1, y1));
+            _currentX = x1;
+            _currentY = y1;
+        }
         BezierTo(cx1, cy1, cx2, cy2, x2, y2);
     }
 
