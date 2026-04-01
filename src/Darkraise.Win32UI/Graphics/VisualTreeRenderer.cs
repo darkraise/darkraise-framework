@@ -121,7 +121,7 @@ internal static class VisualTreeRenderer
         }
 
         // Step 6: Focus ring (outside border, no layout impact)
-        if (node.IsFocusVisible && style.FocusRing is { } ring)
+        if (style.FocusRing is { } ring)
             PaintFocusRing(ctx, w, h, style.Radius, ring);
 
         // Step 7: Pop opacity

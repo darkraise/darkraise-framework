@@ -213,7 +213,7 @@ public class TextBox : Control
             BorderColor = borderColor,
             BorderWidth = 1f,
             Radius = new CornerRadius(Tokens.RadiusMd),
-            FocusRing = IsFocused ? FocusRing.Default(Tokens) : null,
+            FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null,
         };
     }
 
@@ -401,14 +401,14 @@ public class TextBox : Control
         _editHasFocus = true;
         if (_editHandle != IntPtr.Zero)
             NativeMethods.SetFocus(_editHandle);
-        InvalidateBoxStyle();
+        InvalidateBoxStyle(animate: false);
     }
 
     protected internal override void OnLostFocus()
     {
         base.OnLostFocus();
         _editHasFocus = false;
-        InvalidateBoxStyle();
+        InvalidateBoxStyle(animate: false);
     }
 
     protected internal override void OnMouseEnter() { base.OnMouseEnter(); InvalidateBoxStyle(); }
