@@ -38,29 +38,79 @@ public class InputsView : ViewBase<InputsViewModel>
 
                 // DatePicker
                 View.Label("DatePicker").FontSize(FontSize.Lg).Bold(),
+                View.Label("Date input with calendar popup. Click or press Space/Enter to open.").Muted(),
                 View.Stack(Orientation.Vertical, 8,
                     View.Label("Default (today)").FontSize(FontSize.Sm).Muted(),
                     View.DatePicker().SelectedDate(DateTime.Today).Width(200),
 
-                    View.Label("With placeholder").FontSize(FontSize.Sm).Muted(),
-                    View.DatePicker().Placeholder("Select a date...").Width(200),
+                    View.Label("Placeholder (no date selected)").FontSize(FontSize.Sm).Muted(),
+                    View.DatePicker().Placeholder("Pick a date...").Width(200),
 
-                    View.Label("Custom format").FontSize(FontSize.Sm).Muted(),
-                    View.DatePicker().SelectedDate(DateTime.Today).Format("yyyy-MM-dd").Width(200)
+                    View.Label("Date range constraint (next 30 days)").FontSize(FontSize.Sm).Muted(),
+                    View.DatePicker()
+                        .SelectedDate(DateTime.Today)
+                        .Range(DateTime.Today, DateTime.Today.AddDays(30))
+                        .Width(200)
+                ),
+
+                View.Label("Display Formats").FontSize(FontSize.Md).Bold(),
+                View.Stack(Orientation.Vertical, 8,
+                    View.Label("ISO date (yyyy-MM-dd)").FontSize(FontSize.Sm).Muted(),
+                    View.DatePicker().SelectedDate(DateTime.Today).DisplayFormat(DateTimeFormat.IsoDate).Width(200),
+
+                    View.Label("Short date (MM/dd/yyyy)").FontSize(FontSize.Sm).Muted(),
+                    View.DatePicker().SelectedDate(DateTime.Today).DisplayFormat(DateTimeFormat.ShortDate).Width(200),
+
+                    View.Label("Long date (MMMM dd, yyyy)").FontSize(FontSize.Sm).Muted(),
+                    View.DatePicker().SelectedDate(DateTime.Today).DisplayFormat(DateTimeFormat.LongDate).Width(280),
+
+                    View.Label("Medium date (dd MMM yyyy)").FontSize(FontSize.Sm).Muted(),
+                    View.DatePicker().SelectedDate(DateTime.Today).DisplayFormat(DateTimeFormat.MediumDate).Width(200),
+
+                    View.Label("Custom format (ddd, dd/MM/yyyy)").FontSize(FontSize.Sm).Muted(),
+                    View.DatePicker().SelectedDate(DateTime.Today).Format("ddd, dd/MM/yyyy").Width(220)
                 ),
 
                 View.Divider(),
 
                 // Calendar
                 View.Label("Calendar").FontSize(FontSize.Lg).Bold(),
-                View.Label("Inline date picker with month, year, and decade navigation.").Muted(),
+                View.Label("Inline calendar with month, year, and decade navigation.").Muted(),
+
+                View.Label("Default").FontSize(FontSize.Md).Bold(),
                 View.Stack(Orientation.Horizontal, 24,
                     View.Calendar()
                         .SelectedDate(DateTime.Today),
                     View.Calendar()
                         .Range(DateTime.Today, DateTime.Today.AddMonths(3))
-                        .OnSelectedDateChanged(d =>
-                            System.Diagnostics.Debug.WriteLine($"Selected: {d:yyyy-MM-dd}"))
+                ),
+
+                View.Label("First day of week").FontSize(FontSize.Md).Bold(),
+                View.Stack(Orientation.Horizontal, 24,
+                    View.Calendar()
+                        .SelectedDate(DateTime.Today)
+                        .FirstDayOfWeek(DayOfWeek.Monday),
+                    View.Calendar()
+                        .SelectedDate(DateTime.Today)
+                        .FirstDayOfWeek(DayOfWeek.Saturday)
+                ),
+
+                View.Label("Options").FontSize(FontSize.Md).Bold(),
+                View.Stack(Orientation.Horizontal, 24,
+                    View.Calendar()
+                        .SelectedDate(DateTime.Today)
+                        .HideOutOfMonthDays(),
+                    View.Calendar()
+                        .SelectedDate(DateTime.Today)
+                        .HideTodayButton()
+                ),
+
+                View.Label("Display modes").FontSize(FontSize.Md).Bold(),
+                View.Stack(Orientation.Horizontal, 24,
+                    View.Calendar()
+                        .DisplayMode(CalendarDisplayMode.Year),
+                    View.Calendar()
+                        .DisplayMode(CalendarDisplayMode.Decade)
                 ),
 
                 View.Divider(),

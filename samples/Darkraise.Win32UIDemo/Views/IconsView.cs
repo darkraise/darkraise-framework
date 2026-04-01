@@ -41,7 +41,7 @@ public class IconsView : ViewBase<IconsViewModel>
             var kind = DisplayIcons[i];
             iconItems[i] = View.Stack(Orientation.Vertical, 4,
                 View.Icon(kind).Size(20),
-                View.Label(kind.ToString()).FontSize(FontSize.Sm).Muted()
+                View.Label(kind.ToString()).FontSize(FontSize.Sm).Muted().Center()
             ).Padding(8).Width(90).Height(64).Build();
         }
 
