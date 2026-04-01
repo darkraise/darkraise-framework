@@ -9,10 +9,11 @@ public class Calendar : Control
     // ── Layout constants ──
 
     private const int DefaultWidth = 276;
-    private const int DefaultHeight = 292;
+    private const int DefaultHeight = 328;
     private const int CellSize = 36;
     private const int HeaderHeight = 36;
     private const int DayHeaderHeight = 28;
+    private const int FooterHeight = 36;
     private const int HorizPadding = 12;
     private const int Cols = 7;
     private const int Rows = 6;
@@ -35,6 +36,7 @@ public class Calendar : Control
     // Hover for header navigation arrows
     private bool _hoveredPrev;
     private bool _hoveredNext;
+    private bool _hoveredToday;
 
     // ── Public properties ──
 
@@ -69,6 +71,7 @@ public class Calendar : Control
     public DateTime MaxDate { get; set; } = DateTime.MaxValue;
     public DayOfWeek FirstDayOfWeek { get; set; } = DayOfWeek.Sunday;
     public bool ShowOutOfMonthDays { get; set; } = true;
+    public bool ShowTodayButton { get; set; } = true;
 
     private CalendarDisplayMode _displayMode = CalendarDisplayMode.Month;
     public CalendarDisplayMode DisplayMode
@@ -115,7 +118,7 @@ public class Calendar : Control
     public override Size MeasureOverride(Size available)
     {
         var w = Width > 0 ? Width : DefaultWidth;
-        var h = Height > 0 ? Height : DefaultHeight;
+        var h = Height > 0 ? Height : (ShowTodayButton ? DefaultHeight : DefaultHeight - FooterHeight);
         return new Size(w, h);
     }
 
@@ -123,18 +126,26 @@ public class Calendar : Control
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
+        var mainArea = ShowTodayButton
+            ? new Layout.Rectangle(contentArea.X, contentArea.Y,
+                contentArea.Width, contentArea.Height - FooterHeight)
+            : contentArea;
+
         switch (_displayMode)
         {
             case CalendarDisplayMode.Month:
-                PaintMonthView(ctx, contentArea);
+                PaintMonthView(ctx, mainArea);
                 break;
             case CalendarDisplayMode.Year:
-                PaintYearView(ctx, contentArea);
+                PaintYearView(ctx, mainArea);
                 break;
             case CalendarDisplayMode.Decade:
-                PaintDecadeView(ctx, contentArea);
+                PaintDecadeView(ctx, mainArea);
                 break;
         }
+
+        if (ShowTodayButton)
+            PaintFooter(ctx, Tokens, contentArea);
     }
 
     private void PaintMonthView(IDrawingContext ctx, Layout.Rectangle contentArea)
@@ -386,6 +397,32 @@ public class Calendar : Control
         }
     }
 
+    private void PaintFooter(IDrawingContext ctx, ThemeTokens tokens, Layout.Rectangle contentArea)
+    {
+        float footerTop = contentArea.Y + contentArea.Height - FooterHeight;
+        bool todayInRange = DateTime.Today >= MinDate && DateTime.Today <= MaxDate;
+
+        ctx.DrawLine(
+            contentArea.X + HorizPadding, footerTop,
+            contentArea.X + contentArea.Width - HorizPadding, footerTop,
+            tokens.Border, 1f);
+
+        if (_hoveredToday && todayInRange)
+        {
+            float btnW = 58f;
+            float btnH = 26f;
+            float btnX = contentArea.X + (contentArea.Width - btnW) / 2f;
+            float btnY = footerTop + (FooterHeight - btnH) / 2f;
+            ctx.FillRoundedRect(btnX, btnY, btnW, btnH, tokens.RadiusSm, tokens.Surface2);
+        }
+
+        var textColor = todayInRange ? tokens.Primary.Base : tokens.ForegroundSubtle;
+        Renderer.DrawText(ctx, "Today", textColor,
+            contentArea.X, footerTop, contentArea.Width, FooterHeight,
+            tokens.FontSizeSm, tokens.FontWeightMedium,
+            hAlign: 1, vAlign: 1);
+    }
+
     // ── Hit-testing helpers ──
 
     /// <summary>Returns the day (1-based) hit by (x, y) in Month view, or -1.</summary>
@@ -449,6 +486,12 @@ public class Calendar : Control
             && x >= titleLeft && x <= titleRight;
     }
 
+    private bool HitTestTodayButton(int x, int y, Layout.Rectangle contentArea)
+    {
+        float footerTop = contentArea.Y + contentArea.Height - FooterHeight;
+        return y >= footerTop && y < contentArea.Y + contentArea.Height;
+    }
+
     // ── Content area computation ──
 
     /// <summary>
@@ -467,26 +510,34 @@ public class Calendar : Control
     {
         base.OnMouseMove(x, y);
         var ca = GetContentArea();
+        var mainArea = ShowTodayButton
+            ? new Layout.Rectangle(ca.X, ca.Y, ca.Width, ca.Height - FooterHeight)
+            : ca;
 
-        bool prevArrow = HitTestPrevArrow(x, y, ca);
-        bool nextArrow = HitTestNextArrow(x, y, ca);
+        bool prevArrow = HitTestPrevArrow(x, y, mainArea);
+        bool nextArrow = HitTestNextArrow(x, y, mainArea);
+        bool today = ShowTodayButton && HitTestTodayButton(x, y, ca);
 
         if (_displayMode == CalendarDisplayMode.Month)
         {
-            int day = HitTestDay(x, y, ca);
-            bool changed = day != _hoveredDay || prevArrow != _hoveredPrev || nextArrow != _hoveredNext;
+            int day = HitTestDay(x, y, mainArea);
+            bool changed = day != _hoveredDay || prevArrow != _hoveredPrev
+                || nextArrow != _hoveredNext || today != _hoveredToday;
             _hoveredDay = day;
             _hoveredPrev = prevArrow;
             _hoveredNext = nextArrow;
+            _hoveredToday = today;
             if (changed) Invalidate();
         }
         else
         {
-            int cell = HitTestCell(x, y, ca);
-            bool changed = cell != _hoveredCell || prevArrow != _hoveredPrev || nextArrow != _hoveredNext;
+            int cell = HitTestCell(x, y, mainArea);
+            bool changed = cell != _hoveredCell || prevArrow != _hoveredPrev
+                || nextArrow != _hoveredNext || today != _hoveredToday;
             _hoveredCell = cell;
             _hoveredPrev = prevArrow;
             _hoveredNext = nextArrow;
+            _hoveredToday = today;
             if (changed) Invalidate();
         }
     }
@@ -494,11 +545,12 @@ public class Calendar : Control
     protected internal override void OnMouseLeave()
     {
         base.OnMouseLeave();
-        bool changed = _hoveredDay != -1 || _hoveredCell != -1 || _hoveredPrev || _hoveredNext;
+        bool changed = _hoveredDay != -1 || _hoveredCell != -1 || _hoveredPrev || _hoveredNext || _hoveredToday;
         _hoveredDay = -1;
         _hoveredCell = -1;
         _hoveredPrev = false;
         _hoveredNext = false;
+        _hoveredToday = false;
         if (changed) Invalidate();
     }
 
@@ -509,20 +561,37 @@ public class Calendar : Control
 
         var ca = GetContentArea();
 
+        // Today button in footer
+        if (ShowTodayButton && HitTestTodayButton(x, y, ca))
+        {
+            var today = DateTime.Today;
+            if (today >= MinDate && today <= MaxDate)
+            {
+                DisplayDate = new DateTime(today.Year, today.Month, 1);
+                DisplayMode = CalendarDisplayMode.Month;
+                SelectedDate = today;
+            }
+            return;
+        }
+
+        var mainArea = ShowTodayButton
+            ? new Layout.Rectangle(ca.X, ca.Y, ca.Width, ca.Height - FooterHeight)
+            : ca;
+
         // Navigation arrows
-        if (HitTestPrevArrow(x, y, ca))
+        if (HitTestPrevArrow(x, y, mainArea))
         {
             NavigatePrev();
             return;
         }
-        if (HitTestNextArrow(x, y, ca))
+        if (HitTestNextArrow(x, y, mainArea))
         {
             NavigateNext();
             return;
         }
 
         // Header title — advance display mode
-        if (HitTestHeaderTitle(x, y, ca))
+        if (HitTestHeaderTitle(x, y, mainArea))
         {
             AdvanceDisplayMode();
             return;
@@ -531,13 +600,13 @@ public class Calendar : Control
         switch (_displayMode)
         {
             case CalendarDisplayMode.Month:
-                HandleMonthCellClick(x, y, ca);
+                HandleMonthCellClick(x, y, mainArea);
                 break;
             case CalendarDisplayMode.Year:
-                HandleYearCellClick(x, y, ca);
+                HandleYearCellClick(x, y, mainArea);
                 break;
             case CalendarDisplayMode.Decade:
-                HandleDecadeCellClick(x, y, ca);
+                HandleDecadeCellClick(x, y, mainArea);
                 break;
         }
     }

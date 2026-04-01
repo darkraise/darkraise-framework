@@ -149,11 +149,10 @@ public class Toast : Control
 
         var state = ctx.SaveState();
         ctx.Translate(x, y);
-        ctx.Scale(scale, scale);
 
         using var path = ctx.CreatePath();
-        SvgPathParser.ParseToPath(path, pathData);
-        ctx.StrokePath(path, color, 2f / scale,
+        SvgPathParser.ParseToPath(path, pathData, scale);
+        ctx.StrokePath(path, color, 2f,
             lineCap: NativeConstants.LineCapRound,
             lineJoin: NativeConstants.LineJoinRound);
 

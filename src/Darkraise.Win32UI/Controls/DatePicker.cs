@@ -10,7 +10,8 @@ public class DatePicker : Control
     public DatePicker() { Cursor = CursorType.Hand; Focusable = true; UsesBoxModel = true; }
 
     private DateTime? _selectedDate;
-    private CalendarPopup? _popup;
+    private Popover? _popover;
+    private Calendar? _calendar;
 
     public DateTime? SelectedDate
     {
@@ -45,7 +46,7 @@ public class DatePicker : Control
             Invalidate();
         }
     }
-    public bool IsOpen { get; private set; }
+    public bool IsOpen => _popover?.IsOpen ?? false;
 
     public event Action<DateTime?>? DateChanged;
 
@@ -53,11 +54,10 @@ public class DatePicker : Control
 
     protected internal override void OnClick()
     {
+        EnsurePopover();
+        if (!_popover!.IsOpen)
+            SyncCalendarState();
         base.OnClick();
-        if (IsOpen)
-            ClosePopup();
-        else
-            OpenPopup();
     }
 
     protected override BoxStyle ComputeBoxStyle()
@@ -119,11 +119,10 @@ public class DatePicker : Control
 
         var state = ctx.SaveState();
         ctx.Translate(x, y);
-        ctx.Scale(scale, scale);
 
         using var path = ctx.CreatePath();
-        SvgPathParser.ParseToPath(path, pathData);
-        ctx.StrokePath(path, color, 2f / scale,
+        SvgPathParser.ParseToPath(path, pathData, scale);
+        ctx.StrokePath(path, color, 2f,
             lineCap: NativeConstants.LineCapRound,
             lineJoin: NativeConstants.LineJoinRound);
 
@@ -154,11 +153,15 @@ public class DatePicker : Control
             case 0x0D: // VK_RETURN
             case 0x20: // VK_SPACE
                 if (!IsOpen)
-                    OpenPopup();
+                {
+                    EnsurePopover();
+                    SyncCalendarState();
+                    _popover!.IsOpen = true;
+                }
                 break;
             case 0x1B: // VK_ESCAPE
                 if (IsOpen)
-                    ClosePopup();
+                    _popover!.IsOpen = false;
                 break;
         }
     }
@@ -173,123 +176,41 @@ public class DatePicker : Control
     protected internal override void OnThemeChanged()
     {
         base.OnThemeChanged();
-        _popup?.Invalidate();
+        _calendar?.Invalidate();
     }
 
-    private void OpenPopup()
+    private void EnsurePopover()
     {
-        if (IsOpen) return;
+        if (_popover is not null) return;
 
-        IsOpen = true;
-
-        POINT pt;
-        if (IsVisualNode && OwnerWindow?.Handle is { } wh && wh != IntPtr.Zero)
-        {
-            // Retained mode: compute absolute position relative to Window, then convert to screen
-            int ax = 0, ay = 0;
-            Control? c = this;
-            while (c is not null && c is not Window) { ax += c.X; ay += c.Y; c = c.Parent; }
-            pt = new POINT { X = ax, Y = ay + Height };
-            NativeMethods.ClientToScreen(wh, ref pt);
-        }
-        else
-        {
-            pt = new POINT { X = 0, Y = Height };
-            NativeMethods.ClientToScreen(Handle, ref pt);
-        }
-
-        var displayDate = _selectedDate ?? DateTime.Today;
-        _popup = new CalendarPopup(this, displayDate);
-        _popup.Show(pt.X, pt.Y);
-
-        InvalidateBoxStyle();
-    }
-
-    internal void ClosePopup()
-    {
-        if (!IsOpen) return;
-
-        IsOpen = false;
-        _popup?.Close();
-        _popup = null;
-        InvalidateBoxStyle();
-    }
-
-    internal void OnDateSelected(DateTime date)
-    {
-        if (date < MinDate || date > MaxDate) return;
-
-        ClosePopup();
-        SelectedDate = date;
-        NativeMethods.SetFocus(Handle);
-    }
-}
-
-/// <summary>
-/// Popup window that hosts a <see cref="Calendar"/> control for the DatePicker.
-/// </summary>
-internal class CalendarPopup : ContainerControl
-{
-    private readonly DatePicker _owner;
-    private readonly Calendar _calendar;
-
-    private const int PopupWidth = 276;
-    private const int PopupHeight = 292;
-
-    public CalendarPopup(DatePicker owner, DateTime displayDate)
-    {
-        _owner = owner;
-        UsesBoxModel = true;
-
-        _calendar = new Calendar
-        {
-            DisplayDate = displayDate,
-            SelectedDate = owner.SelectedDate,
-            MinDate = owner.MinDate,
-            MaxDate = owner.MaxDate,
-            Width = PopupWidth,
-            Height = PopupHeight,
-        };
+        _calendar = new Calendar();
         _calendar.SelectedDateChanged += OnCalendarDateSelected;
-        Add(_calendar);
-    }
 
-    protected override string GetWindowClassName() => "DarkraiseCalendarPopup";
-
-    protected override uint GetWindowStyle() =>
-        NativeConstants.WS_POPUP | NativeConstants.WS_CLIPCHILDREN;
-
-    protected override uint GetWindowExStyle() =>
-        NativeConstants.WS_EX_TOPMOST | NativeConstants.WS_EX_TOOLWINDOW | NativeConstants.WS_EX_NOACTIVATE;
-
-    protected override uint GetExtraClassStyle() => NativeConstants.CS_DROPSHADOW;
-
-    public void Show(int screenX, int screenY)
-    {
-        CreateHandleCore(IntPtr.Zero, screenX, screenY, PopupWidth, PopupHeight);
-        NativeMethods.ShowWindow(Handle, NativeConstants.SW_SHOWNORMAL);
-    }
-
-    public void Close()
-    {
-        DestroyHandle();
-    }
-
-    internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
-    {
-        if (msg == NativeConstants.WM_ACTIVATE)
+        _popover = new Popover
         {
-            var activateState = unchecked((short)(long)wParam);
-            if (activateState == NativeConstants.WA_INACTIVE)
-                _owner.ClosePopup();
-            return IntPtr.Zero;
-        }
-        return base.HandleMessage(msg, wParam, lParam);
+            Target = this,
+            Content = _calendar,
+            Placement = PopoverPlacement.BottomStart,
+            ContentPadding = 0,
+        };
+        _popover.Opened += () => InvalidateBoxStyle();
+        _popover.Closed += () => InvalidateBoxStyle();
+    }
+
+    private void SyncCalendarState()
+    {
+        if (_calendar is null) return;
+        _calendar.DisplayDate = _selectedDate ?? DateTime.Today;
+        _calendar.SelectedDate = _selectedDate;
+        _calendar.MinDate = MinDate;
+        _calendar.MaxDate = MaxDate;
+        _calendar.DisplayMode = CalendarDisplayMode.Month;
     }
 
     private void OnCalendarDateSelected(DateTime? date)
     {
-        if (date.HasValue)
-            _owner.OnDateSelected(date.Value);
+        if (!date.HasValue || date.Value < MinDate || date.Value > MaxDate) return;
+        _popover!.IsOpen = false;
+        SelectedDate = date.Value;
     }
 }

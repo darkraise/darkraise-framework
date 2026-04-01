@@ -303,11 +303,10 @@ public class SegmentedControl : Control
         var scale = size / 24f;
         var state = ctx.SaveState();
         ctx.Translate(x, y);
-        ctx.Scale(scale, scale);
 
         using var path = ctx.CreatePath();
-        SvgPathParser.ParseToPath(path, pathData);
-        ctx.StrokePath(path, color, strokeWidth / scale,
+        SvgPathParser.ParseToPath(path, pathData, scale);
+        ctx.StrokePath(path, color, strokeWidth,
             lineCap: NativeConstants.LineCapRound,
             lineJoin: NativeConstants.LineJoinRound);
 

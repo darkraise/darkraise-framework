@@ -43,6 +43,7 @@ public class Popover : ContainerControl
 
     public PopoverPlacement Placement { get; set; } = PopoverPlacement.Bottom;
     public int Offset { get; set; } = 8;
+    public int ContentPadding { get; set; } = -1;
     public string? Text { get; set; }
     public Control? Content { get; set; }
 
@@ -189,7 +190,7 @@ public class Popover : ContainerControl
 
         if (Content is not null)
         {
-            var pad = Tokens.SpacingMd;
+            var pad = GetContentPadding();
             Content.IsVisualNode = true;
             Add(Content);
             Content.ArrangeOverride(new Layout.Rectangle(pad, pad, pw - pad * 2, ph - pad * 2));
@@ -232,24 +233,27 @@ public class Popover : ContainerControl
 
     // ── Positioning ──
 
+    private int GetContentPadding() => ContentPadding >= 0 ? ContentPadding : Tokens.SpacingMd;
+
     private (int Width, int Height) MeasurePopupContent()
     {
-        int pad = Tokens.SpacingMd * 2;
-
         if (Content is not null)
         {
+            int pad = GetContentPadding() * 2;
             var contentSize = Content.MeasureOverride(new Size(400, 600));
             return (contentSize.Width + pad, contentSize.Height + pad);
         }
 
+        int textPad = Tokens.SpacingMd * 2;
+
         if (Text is not null)
         {
-            int textWidth = Text.Length * 7 + pad;
-            int textHeight = 20 + pad;
+            int textWidth = Text.Length * 7 + textPad;
+            int textHeight = 20 + textPad;
             return (Math.Max(textWidth, 60), textHeight);
         }
 
-        return (120, 40 + pad);
+        return (120, 40 + textPad);
     }
 
     /// <summary>

@@ -10,6 +10,13 @@ internal static class SvgPathParser
     /// <summary>
     /// Parse an SVG path data string and add the resulting geometry to an <see cref="IPathBuilder"/>.
     /// </summary>
+    public static void ParseToPath(IPathBuilder builder, string svgData, float scale)
+    {
+        if (scale == 1f) { ParseToPath(builder, svgData); return; }
+        var scaled = new ScaledPathBuilder(builder, scale);
+        ParseToPath(scaled, svgData);
+    }
+
     public static void ParseToPath(IPathBuilder builder, string svgData)
     {
         if (string.IsNullOrEmpty(svgData)) return;
@@ -311,5 +318,28 @@ internal static class SvgPathParser
                     break;
             }
         }
+    }
+
+    private sealed class ScaledPathBuilder(IPathBuilder inner, float s) : IPathBuilder
+    {
+        public void MoveTo(float x, float y) => inner.MoveTo(x * s, y * s);
+        public void LineTo(float x, float y) => inner.LineTo(x * s, y * s);
+        public void ArcTo(float x, float y, float w, float h, float startAngle, float sweepAngle)
+            => inner.ArcTo(x * s, y * s, w * s, h * s, startAngle, sweepAngle);
+        public void BezierTo(float cx1, float cy1, float cx2, float cy2, float x, float y)
+            => inner.BezierTo(cx1 * s, cy1 * s, cx2 * s, cy2 * s, x * s, y * s);
+        public void AddLine(float x1, float y1, float x2, float y2)
+            => inner.AddLine(x1 * s, y1 * s, x2 * s, y2 * s);
+        public void AddArc(float x, float y, float w, float h, float startAngle, float sweepAngle)
+            => inner.AddArc(x * s, y * s, w * s, h * s, startAngle, sweepAngle);
+        public void AddEllipse(float x, float y, float w, float h)
+            => inner.AddEllipse(x * s, y * s, w * s, h * s);
+        public void AddBezier(float x1, float y1, float cx1, float cy1, float cx2, float cy2, float x2, float y2)
+            => inner.AddBezier(x1 * s, y1 * s, cx1 * s, cy1 * s, cx2 * s, cy2 * s, x2 * s, y2 * s);
+        public void AddRoundedRect(float x, float y, float w, float h, float radius)
+            => inner.AddRoundedRect(x * s, y * s, w * s, h * s, radius * s);
+        public void CloseFigure() => inner.CloseFigure();
+        public void StartFigure() => inner.StartFigure();
+        public void Dispose() { }
     }
 }
