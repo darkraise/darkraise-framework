@@ -16,6 +16,7 @@ public class LabelBuilder : ViewBuilder<Label, LabelBuilder>
     public LabelBuilder Muted() { Control.TextColor = ThemeColor.Muted; return this; }
     public LabelBuilder Color(ThemeColor c) { Control.TextColor = c; return this; }
     public LabelBuilder Wrap(bool w = true) { Control.Wrap = w; return this; }
+    public LabelBuilder Center() { Control.HAlign = 1; return this; }
 
     /// <summary>One-way text binding.</summary>
     public LabelBuilder Bind<TSource>(TSource source, Expression<Func<TSource, string>> prop)

@@ -20,6 +20,7 @@ public class Label : Control
     public FontSize FontSizeKind { get; set; } = FontSize.Md;
     public int FontWeight { get; set; } = 400;
     public bool Wrap { get; set; }
+    public int HAlign { get; set; }
 
     protected override BoxStyle ComputeBoxStyle() => BoxStyle.Default;
 
@@ -32,7 +33,8 @@ public class Label : Control
         var fontStyle = FontWeight >= 600 ? 1 : 0; // 1 = Bold
 
         ctx.DrawText(Text, Tokens.FontFamily, fontSize, fontStyle,
-            color, contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height);
+            color, contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height,
+            hAlign: HAlign);
     }
 
     public override Size MeasureOverride(Size available)

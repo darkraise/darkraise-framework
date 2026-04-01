@@ -90,26 +90,44 @@ public class Animate : ContainerControl, IFrameTickable
         switch (Type)
         {
             case AnimationType.Spin:
-                // CSS: transform-origin: 50% 50%; transform: rotate(angle)
-                ctx.Translate(cx, cy);
-                ctx.Rotate(_progress * 360f);
-                ctx.Translate(-cx, -cy);
+            {
+                float angle = _progress * 360f;
+                float rad = angle * MathF.PI / 180f;
+                float cos = MathF.Cos(rad), sin = MathF.Sin(rad);
+                var (ax, ay) = GetAbsolutePosition();
+                ctx.ResetTransform();
+                ctx.Rotate(angle);
+                ctx.Translate(cx * (1 - cos) + cy * sin + ax, cy * (1 - cos) - cx * sin + ay);
                 break;
+            }
 
             case AnimationType.Bounce:
-                // CSS: transform: translateY(offset) — sine wave, max 6px
                 ctx.Translate(0, MathF.Sin(_progress * MathF.PI * 2) * -6f);
                 break;
 
             case AnimationType.Ping:
-                // WPF reference: scale 1→2 + opacity 0.75→0 (ease-out)
-                float t = _progress;
-                float pingScale = 1f + t; // 1 → 2
-                ctx.Translate(cx, cy);
+            {
+                float pingScale = 1f + _progress;
+                var (ax, ay) = GetAbsolutePosition();
+                ctx.ResetTransform();
                 ctx.Scale(pingScale, pingScale);
-                ctx.Translate(-cx, -cy);
+                ctx.Translate(cx * (1 - pingScale) + ax, cy * (1 - pingScale) + ay);
                 break;
+            }
         }
+    }
+
+    private (int X, int Y) GetAbsolutePosition()
+    {
+        int ax = 0, ay = 0;
+        Control? c = this;
+        while (c is not null && c is not Window)
+        {
+            ax += c.X;
+            ay += c.Y;
+            c = c.Parent;
+        }
+        return (ax, ay);
     }
 
     /// <summary>True if the animation needs children rendered twice (base + animated overlay).</summary>

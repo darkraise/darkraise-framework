@@ -11,6 +11,7 @@ public class CalendarBuilder : ViewBuilder<Calendar, CalendarBuilder>
     public CalendarBuilder Range(DateTime min, DateTime max) { Control.MinDate = min; Control.MaxDate = max; return this; }
     public CalendarBuilder FirstDayOfWeek(DayOfWeek day) { Control.FirstDayOfWeek = day; return this; }
     public CalendarBuilder HideOutOfMonthDays() { Control.ShowOutOfMonthDays = false; return this; }
+    public CalendarBuilder HideTodayButton() { Control.ShowTodayButton = false; return this; }
     public CalendarBuilder DisplayMode(CalendarDisplayMode mode) { Control.DisplayMode = mode; return this; }
     public CalendarBuilder OnSelectedDateChanged(Action<DateTime?> handler) { Control.SelectedDateChanged += handler; return this; }
     public CalendarBuilder OnDisplayDateChanged(Action<DateTime> handler) { Control.DisplayDateChanged += handler; return this; }
