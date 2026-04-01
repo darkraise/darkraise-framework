@@ -135,13 +135,13 @@ public class DatePicker : Control
     protected internal override void OnGotFocus()
     {
         base.OnGotFocus();
-        InvalidateBoxStyle();
+        InvalidateBoxStyle(animate: false);
     }
 
     protected internal override void OnLostFocus()
     {
         base.OnLostFocus();
-        InvalidateBoxStyle();
+        InvalidateBoxStyle(animate: false);
     }
 
     protected internal override void OnKeyDown(int keyCode)

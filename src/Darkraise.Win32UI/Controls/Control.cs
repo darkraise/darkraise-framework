@@ -231,6 +231,7 @@ public abstract class Control : IDisposable
         {
             // Instant swap (no scheduler, no window, or theme change)
             _currentBoxStyle = target;
+            Transition = null;
         }
 
         if (IsVisualNode)
