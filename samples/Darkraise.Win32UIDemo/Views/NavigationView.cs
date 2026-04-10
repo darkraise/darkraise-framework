@@ -1,5 +1,6 @@
 using Darkraise.Win32UI.Builder;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Controls.Tabs;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Mvvm;
 using Darkraise.Win32UI.Theming;
@@ -16,13 +17,15 @@ public class NavigationView : ViewBase<NavigationViewModel>
                 View.Label("Navigation").FontSize(FontSize.Xl).Bold(),
                 View.Label("Controls for organizing content and providing navigation.").Muted(),
 
-#if false
                 View.Divider(),
 
                 // TabControl
                 View.Label("TabControl").FontSize(FontSize.Lg).Bold(),
                 View.Label("Organize content into switchable panels.").Muted(),
+
+                View.Label("Default (Elevated)").Muted(),
                 View.TabControl()
+                    .Variant(TabVariant.Elevated)
                     .Tab("Overview", View.Stack(Orientation.Vertical, 8,
                         View.Label("Overview Tab Content").Bold(),
                         View.Label("This is the overview panel showing general information.").Wrap()
@@ -37,7 +40,42 @@ public class NavigationView : ViewBase<NavigationViewModel>
                         View.CheckBox("Enable feature B")
                     ).Padding(12).Build())
                     .Height(200),
-#endif
+
+                View.Label("Underline").Muted(),
+                View.TabControl()
+                    .Variant(TabVariant.Underline)
+                    .Tab("Overview", View.Label("Overview").Padding(12).Build())
+                    .Tab("Details", View.Label("Details").Padding(12).Build())
+                    .Tab("Settings", View.Label("Settings").Padding(12).Build())
+                    .Height(200),
+
+                View.Label("Segmented").Muted(),
+                View.TabControl()
+                    .Variant(TabVariant.Segmented)
+                    .Tab("Day", View.Label("Day view").Padding(12).Build())
+                    .Tab("Week", View.Label("Week view").Padding(12).Build())
+                    .Tab("Month", View.Label("Month view").Padding(12).Build())
+                    .Height(150),
+
+                View.Label("Pills").Muted(),
+                View.TabControl()
+                    .Variant(TabVariant.Pills)
+                    .Tab("All", View.Label("All items").Padding(12).Build())
+                    .Tab("Active", View.Label("Active items").Padding(12).Build())
+                    .Tab("Archived", View.Label("Archived items").Padding(12).Build())
+                    .Height(150),
+
+                View.Label("Left position with closable tabs").Muted(),
+                View.TabControl()
+                    .Position(TabPosition.Left)
+                    .Variant(TabVariant.Elevated)
+                    .Tab("Inbox", t => t.Icon(IconKind.Inbox).Badge("12").Closable().Content(
+                        View.Label("Inbox messages").Padding(12).Build()))
+                    .Tab("Drafts", t => t.Icon(IconKind.File).Closable().Content(
+                        View.Label("Drafts").Padding(12).Build()))
+                    .Tab("Spam", t => t.Icon(IconKind.AlertCircle).Enabled(false).Content(
+                        View.Label("Spam (disabled)").Padding(12).Build()))
+                    .Height(250),
 
                 View.Divider(),
 
