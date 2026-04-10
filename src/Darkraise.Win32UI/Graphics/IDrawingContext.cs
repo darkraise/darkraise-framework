@@ -128,6 +128,13 @@ public interface IDrawingContext : IDisposable
     void FillRoundedRectSides(float x, float y, float w, float h, float radius, Color color,
         bool roundLeft, bool roundRight);
 
+    /// <summary>
+    /// Fill a rounded rectangle where only the top or bottom corners are rounded.
+    /// Used by <c>SegmentedControl</c> to render vertical segment fills.
+    /// </summary>
+    void FillRoundedRectTopBottom(float x, float y, float w, float h, float radius, Color color,
+        bool roundTop, bool roundBottom);
+
     // ── Clip with path ──
 
     /// <summary>

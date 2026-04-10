@@ -118,6 +118,10 @@ internal sealed class GdiPlusDrawingContext : IDrawingContext
         bool roundLeft, bool roundRight)
         => GdiPlusRenderer.FillRoundedRectSides(_graphics, x, y, w, h, radius, ApplyOpacity(color), roundLeft, roundRight);
 
+    public void FillRoundedRectTopBottom(float x, float y, float w, float h, float radius, Color color,
+        bool roundTop, bool roundBottom)
+        => GdiPlusRenderer.FillRoundedRectTopBottom(_graphics, x, y, w, h, radius, ApplyOpacity(color), roundTop, roundBottom);
+
     // ── Clip with path ──
 
     public void SetClipPath(IPathBuilder path)

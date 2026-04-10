@@ -446,16 +446,16 @@ public class Window : ContainerControl
 
         var target = HitTestEngine.HitTest(this, pt.X, pt.Y);
 
-        // Walk up to find a ScrollViewer
+        // Walk up to find any scrollable control
         var current = target;
         while (current is not null)
         {
-            if (current is ScrollViewer sv)
+            if (current is IScrollable scrollable)
             {
                 int delta = HighWord(wParam);
                 bool horizontal = msg == NativeConstants.WM_MOUSEHWHEEL
                     || (LowWord(wParam) & NativeConstants.MK_SHIFT) != 0;
-                sv.HandleScroll(delta, horizontal);
+                scrollable.HandleScroll(delta, horizontal);
                 return;
             }
             current = current.Parent;

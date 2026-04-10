@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Builder;
 
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
 
 public class ListBoxBuilder : ViewBuilder<ListBox, ListBoxBuilder>
 {
@@ -24,9 +25,27 @@ public class ListBoxBuilder : ViewBuilder<ListBox, ListBoxBuilder>
         return this;
     }
 
+    public ListBoxBuilder ItemHeight(int height)
+    {
+        Control.ItemHeight = height;
+        return this;
+    }
+
+    public ListBoxBuilder ItemTemplate(Action<IDrawingContext, ListBoxItemContext> template)
+    {
+        Control.ItemTemplate = template;
+        return this;
+    }
+
     public ListBoxBuilder OnSelectionChanged(Action<int> handler)
     {
         Control.SelectionChanged += handler;
+        return this;
+    }
+
+    public ListBoxBuilder OnItemAction(Action<int, string> handler)
+    {
+        Control.ItemAction += handler;
         return this;
     }
 }

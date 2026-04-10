@@ -1,0 +1,366 @@
+namespace Darkraise.Win32UI.Controls;
+
+using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+
+public class Pagination : Control
+{
+    public Pagination() { Cursor = CursorType.Hand; Focusable = true; UsesBoxModel = true; }
+
+    private readonly List<Cell> _cells = [];
+    private int _totalPages;
+    private int _currentPage = 1;
+    private int _visiblePageCount = 5;
+    private int _hoveredIndex = -1;
+
+    public int TotalPages
+    {
+        get => _totalPages;
+        set
+        {
+            if (_totalPages == value) return;
+            _totalPages = Math.Max(value, 0);
+            CoerceCurrentPage();
+            RebuildCells();
+        }
+    }
+
+    public int CurrentPage
+    {
+        get => _currentPage;
+        set
+        {
+            int clamped = Math.Clamp(value, 1, Math.Max(_totalPages, 1));
+            if (_currentPage == clamped) return;
+            _currentPage = clamped;
+            RebuildCells();
+            PageChanged?.Invoke(_currentPage);
+        }
+    }
+
+    public int VisiblePageCount
+    {
+        get => _visiblePageCount;
+        set
+        {
+            if (_visiblePageCount == value) return;
+            _visiblePageCount = Math.Clamp(value, 3, 9);
+            RebuildCells();
+        }
+    }
+
+    public PaginationVariant Variant { get; set; } = PaginationVariant.Default;
+    public FontSize SizeVariant { get; set; } = FontSize.Md;
+    public bool ShowFirstLast { get; set; }
+
+    public event Action<int>? PageChanged;
+
+    // ── Sizing helpers ──
+
+    private int CellSize => SizeVariant switch
+    {
+        FontSize.Sm => Tokens.ControlHeightSm,
+        FontSize.Lg => Tokens.ControlHeightLg,
+        _ => Tokens.ControlHeight,
+    };
+
+    private float GetFontSize() => SizeVariant switch
+    {
+        FontSize.Sm => Tokens.FontSizeSm,
+        FontSize.Lg => Tokens.FontSizeLg,
+        _ => Tokens.FontSizeMd,
+    };
+
+    private int CellGap => Variant == PaginationVariant.Filled ? 0 : Tokens.SpacingXs;
+
+    // ── Cell model ──
+
+    private enum CellKind { First, Prev, Next, Last, Page, Ellipsis }
+    private record struct Cell(CellKind Kind, int Page);
+
+    private void RebuildCells()
+    {
+        _cells.Clear();
+        if (_totalPages <= 0) { Invalidate(); return; }
+
+        if (ShowFirstLast) _cells.Add(new Cell(CellKind.First, 0));
+        _cells.Add(new Cell(CellKind.Prev, 0));
+
+        var pages = ComputeVisiblePages();
+        int prevPage = 0;
+        foreach (int p in pages)
+        {
+            if (prevPage > 0 && p > prevPage + 1)
+                _cells.Add(new Cell(CellKind.Ellipsis, 0));
+            _cells.Add(new Cell(CellKind.Page, p));
+            prevPage = p;
+        }
+
+        _cells.Add(new Cell(CellKind.Next, 0));
+        if (ShowFirstLast) _cells.Add(new Cell(CellKind.Last, 0));
+        Invalidate();
+    }
+
+    private List<int> ComputeVisiblePages()
+    {
+        if (_totalPages <= _visiblePageCount + 2)
+            return Enumerable.Range(1, _totalPages).ToList();
+
+        var pages = new List<int> { 1 };
+        int half = _visiblePageCount / 2;
+        int start = Math.Max(2, _currentPage - half);
+        int end = Math.Min(_totalPages - 1, _currentPage + half);
+
+        if (end - start + 1 < _visiblePageCount)
+        {
+            if (start == 2)
+                end = Math.Min(_totalPages - 1, start + _visiblePageCount - 1);
+            else
+                start = Math.Max(2, end - _visiblePageCount + 1);
+        }
+
+        for (int i = start; i <= end; i++)
+            pages.Add(i);
+
+        pages.Add(_totalPages);
+        return pages;
+    }
+
+    private void CoerceCurrentPage()
+    {
+        if (_totalPages > 0 && _currentPage > _totalPages)
+            _currentPage = _totalPages;
+        if (_currentPage < 1)
+            _currentPage = 1;
+    }
+
+    // ── Rendering ──
+
+    protected override BoxStyle ComputeBoxStyle() => new()
+    {
+        FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null,
+    };
+
+    protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
+    {
+        if (_cells.Count == 0) return;
+
+        int size = CellSize;
+        int gap = CellGap;
+        float radius = Tokens.RadiusSm;
+        float fontSize = GetFontSize();
+        bool isFilled = Variant == PaginationVariant.Filled;
+        bool isOutlined = Variant == PaginationVariant.Outlined;
+
+        int totalW = _cells.Count * size + (_cells.Count - 1) * gap;
+        float x = contentArea.X;
+        float y = contentArea.Y + (contentArea.Height - size) / 2f;
+
+        // Filled variant: draw background pill behind everything
+        if (isFilled)
+        {
+            float pillRadius = size / 2f;
+            ctx.FillRoundedRect(x, y, totalW, size, pillRadius, Tokens.Surface1);
+        }
+
+        for (int i = 0; i < _cells.Count; i++)
+        {
+            var cell = _cells[i];
+            bool isHovered = i == _hoveredIndex;
+            bool isCurrentPage = cell.Kind == CellKind.Page && cell.Page == _currentPage;
+            bool isNav = cell.Kind is CellKind.Prev or CellKind.Next or CellKind.First or CellKind.Last;
+            bool isDisabled = cell.Kind switch
+            {
+                CellKind.Prev or CellKind.First => _currentPage <= 1,
+                CellKind.Next or CellKind.Last => _currentPage >= _totalPages,
+                _ => false,
+            };
+
+            // Cell background
+            if (isCurrentPage)
+            {
+                if (isOutlined)
+                    ctx.FillRoundedRect(x, y, size, size, radius, Tokens.Surface2);
+                else
+                    ctx.FillRoundedRect(x, y, size, size, radius, Tokens.Primary.Base);
+            }
+            else if (isHovered && cell.Kind != CellKind.Ellipsis && !isDisabled)
+            {
+                ctx.FillRoundedRect(x, y, size, size, radius, isFilled ? Tokens.Surface3 : Tokens.Surface2);
+            }
+
+            // Cell border
+            if (isOutlined)
+            {
+                if (isCurrentPage)
+                    ctx.DrawRoundedRect(x, y, size, size, radius, Tokens.Primary.Base);
+                else if (cell.Kind != CellKind.Ellipsis)
+                    ctx.DrawRoundedRect(x, y, size, size, radius, Tokens.Border);
+            }
+            else if (Variant == PaginationVariant.Default && isNav && !isDisabled && !isHovered)
+            {
+                ctx.DrawRoundedRect(x, y, size, size, radius, Tokens.Border);
+            }
+
+            // Cell content
+            if (isNav)
+            {
+                var icon = cell.Kind switch
+                {
+                    CellKind.First => IconKind.ChevronsLeft,
+                    CellKind.Prev => IconKind.ChevronLeft,
+                    CellKind.Next => IconKind.ChevronRight,
+                    _ => IconKind.ChevronsRight,
+                };
+                var color = isDisabled ? Tokens.ForegroundSubtle
+                    : isHovered ? Tokens.Foreground
+                    : Tokens.ForegroundMuted;
+                DrawIconCentered(ctx, icon, x, y, size, fontSize, color);
+            }
+            else if (cell.Kind == CellKind.Ellipsis)
+            {
+                Renderer.DrawText(ctx, "\u2026", Tokens.ForegroundMuted,
+                    x, y, size, size, fontSize, hAlign: 1, vAlign: 1);
+            }
+            else
+            {
+                Color textColor;
+                if (isCurrentPage)
+                    textColor = isOutlined ? Tokens.Primary.Base : Tokens.Primary.Foreground;
+                else
+                    textColor = Tokens.Foreground;
+
+                var weight = isCurrentPage ? Tokens.FontWeightMedium : Tokens.FontWeightNormal;
+                Renderer.DrawText(ctx, cell.Page.ToString(), textColor,
+                    x, y, size, size, fontSize, weight, hAlign: 1, vAlign: 1);
+            }
+
+            x += size + gap;
+        }
+    }
+
+    private void DrawIconCentered(IDrawingContext ctx, IconKind kind, float cellX, float cellY,
+        int cellSize, float fontSize, Color color)
+    {
+        float iconSize = fontSize + 2;
+        float ix = cellX + (cellSize - iconSize) / 2f;
+        float iy = cellY + (cellSize - iconSize) / 2f;
+
+        var pathData = IconData.GetPathData(kind);
+        if (pathData is null) return;
+
+        var scale = iconSize / 24f;
+        var state = ctx.SaveState();
+        ctx.Translate(ix, iy);
+
+        using var path = ctx.CreatePath();
+        SvgPathParser.ParseToPath(path, pathData, scale);
+        ctx.StrokePath(path, color, 2f,
+            lineCap: NativeConstants.LineCapRound,
+            lineJoin: NativeConstants.LineJoinRound);
+
+        ctx.RestoreState(state);
+    }
+
+    // ── Interaction ──
+
+    protected internal override void OnClick()
+    {
+        if (_hoveredIndex < 0 || _hoveredIndex >= _cells.Count) return;
+
+        var cell = _cells[_hoveredIndex];
+        switch (cell.Kind)
+        {
+            case CellKind.First when _currentPage > 1:
+                CurrentPage = 1;
+                break;
+            case CellKind.Prev when _currentPage > 1:
+                CurrentPage--;
+                break;
+            case CellKind.Next when _currentPage < _totalPages:
+                CurrentPage++;
+                break;
+            case CellKind.Last when _currentPage < _totalPages:
+                CurrentPage = _totalPages;
+                break;
+            case CellKind.Page when cell.Page != _currentPage:
+                CurrentPage = cell.Page;
+                break;
+        }
+    }
+
+    protected internal override void OnMouseMove(int x, int y)
+    {
+        base.OnMouseMove(x, y);
+        if (_cells.Count == 0) return;
+
+        int size = CellSize;
+        int gap = CellGap;
+        int stride = size + gap;
+        int index = stride > 0 ? x / stride : -1;
+        int newHover = index >= 0 && index < _cells.Count ? index : -1;
+
+        if (newHover != _hoveredIndex)
+        {
+            _hoveredIndex = newHover;
+            Invalidate();
+        }
+    }
+
+    protected internal override void OnMouseLeave()
+    {
+        base.OnMouseLeave();
+        if (_hoveredIndex != -1) { _hoveredIndex = -1; Invalidate(); }
+    }
+
+    // ── Keyboard ──
+
+    protected internal override void OnKeyDown(int keyCode)
+    {
+        base.OnKeyDown(keyCode);
+        switch (keyCode)
+        {
+            case 0x25 when _currentPage > 1: // VK_LEFT
+                CurrentPage--;
+                break;
+            case 0x27 when _currentPage < _totalPages: // VK_RIGHT
+                CurrentPage++;
+                break;
+            case 0x24: // VK_HOME
+                CurrentPage = 1;
+                break;
+            case 0x23: // VK_END
+                CurrentPage = _totalPages;
+                break;
+        }
+    }
+
+    // ── Focus ──
+
+    protected internal override void OnGotFocus() { base.OnGotFocus(); InvalidateBoxStyle(); }
+    protected internal override void OnLostFocus() { base.OnLostFocus(); InvalidateBoxStyle(); }
+
+    protected internal override void OnThemeChanged()
+    {
+        base.OnThemeChanged();
+        InvalidateBoxStyle();
+    }
+
+    // ── Layout ──
+
+    public override Size MeasureOverride(Size available)
+    {
+        if (HasExplicitWidth && HasExplicitHeight)
+            return new Size(Width, Height);
+
+        int size = CellSize;
+        int gap = CellGap;
+        int totalW = _cells.Count > 0 ? _cells.Count * size + (_cells.Count - 1) * gap : size;
+
+        return new Size(
+            HasExplicitWidth ? Width : Math.Min(totalW, available.Width),
+            HasExplicitHeight ? Height : size);
+    }
+}

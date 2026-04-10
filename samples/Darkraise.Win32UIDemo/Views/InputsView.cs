@@ -125,7 +125,14 @@ public class InputsView : ViewBase<InputsViewModel>
                     View.Slider().Range(0, 10).Step(1).Value(5).Width(300),
 
                     View.Label("Fine control (0-1, step 0.01)").FontSize(FontSize.Sm).Muted(),
-                    View.Slider().Range(0, 1).Step(0.01).Value(0.5).Width(300)
+                    View.Slider().Range(0, 1).Step(0.01).Value(0.5).Width(300),
+
+                    View.Label("Thumb shapes").FontSize(FontSize.Md).Bold(),
+                    View.Slider().Value(50).Width(300).ThumbShape(SliderThumbShape.Circle),
+                    View.Slider().Value(50).Width(300).ThumbShape(SliderThumbShape.RoundedRect),
+                    View.Slider().Value(50).Width(300).ThumbShape(SliderThumbShape.Square),
+                    View.Slider().Value(50).Width(300).ThumbShape(SliderThumbShape.Diamond),
+                    View.Slider().Value(50).Width(300).ThumbShape(SliderThumbShape.Line)
                 ),
 
                 View.Divider(),

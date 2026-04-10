@@ -6,6 +6,41 @@ using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
+public record struct TreeViewItemContext
+{
+    public TreeNode Node { get; init; }
+    public Layout.Rectangle Bounds { get; init; }
+    public bool IsSelected { get; init; }
+    public bool IsHovered { get; init; }
+    public ThemeTokens Tokens { get; init; }
+
+    public void DrawIcon(IDrawingContext ctx, IconKind kind, float x, float y, float size,
+        float strokeWidth = 2f)
+    {
+        var color = IsSelected ? Tokens.Primary.Foreground : Tokens.Foreground;
+        DrawIcon(ctx, kind, x, y, size, color, strokeWidth);
+    }
+
+    public void DrawIcon(IDrawingContext ctx, IconKind kind, float x, float y, float size,
+        Color color, float strokeWidth = 2f)
+    {
+        var pathData = IconData.GetPathData(kind);
+        if (pathData is null) return;
+
+        var scale = size / 24f;
+        var state = ctx.SaveState();
+        ctx.Translate(x, y);
+
+        using var path = ctx.CreatePath();
+        SvgPathParser.ParseToPath(path, pathData, scale);
+        ctx.StrokePath(path, color, strokeWidth,
+            lineCap: NativeConstants.LineCapRound,
+            lineJoin: NativeConstants.LineJoinRound);
+
+        ctx.RestoreState(state);
+    }
+}
+
 public class TreeView : Control
 {
     public TreeView() { Focusable = true; UsesBoxModel = true; }
@@ -39,6 +74,8 @@ public class TreeView : Control
     public int IndentSize { get; set; } = 20;
     public int NodeHeight { get; set; }
 
+    public Action<IDrawingContext, TreeViewItemContext>? ItemTemplate { get; set; }
+
     public event Action<TreeNode>? SelectionChanged;
     public event Action<TreeNode>? NodeExpanded;
     public event Action<TreeNode>? NodeCollapsed;
@@ -60,6 +97,9 @@ public class TreeView : Control
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
+        if (_flatNodes.Count == 0 && Nodes.Count > 0)
+            RebuildFlatList();
+
         if (_flatNodes.Count == 0) return;
 
         var w = contentArea.Width;
@@ -92,15 +132,32 @@ public class TreeView : Control
             if (node.HasChildren)
                 DrawArrow(ctx, contentArea.X + indent, nodeY, itemHeight, node.IsExpanded);
 
-            // Node text
-            int textX = contentArea.X + indent + ArrowAreaSize + 4;
-            var textColor = !Enabled ? Tokens.ForegroundSubtle
-                : isSelected ? Tokens.Primary.Foreground
-                : Tokens.Foreground;
-            Renderer.DrawText(ctx, node.Text, textColor,
-                textX, nodeY, contentArea.X + w - textX - 4, itemHeight,
-                Tokens.FontSizeMd, Tokens.FontWeightNormal,
-                hAlign: 0, vAlign: 1);
+            // Node content
+            int contentX = contentArea.X + indent + ArrowAreaSize + 4;
+            int contentW = contentArea.X + w - contentX - 4;
+
+            if (ItemTemplate is not null)
+            {
+                var itemContext = new TreeViewItemContext
+                {
+                    Node = node,
+                    Bounds = new Layout.Rectangle(contentX, nodeY, contentW, itemHeight),
+                    IsSelected = isSelected,
+                    IsHovered = isHovered,
+                    Tokens = Tokens,
+                };
+                ItemTemplate(ctx, itemContext);
+            }
+            else
+            {
+                var textColor = !Enabled ? Tokens.ForegroundSubtle
+                    : isSelected ? Tokens.Primary.Foreground
+                    : Tokens.Foreground;
+                Renderer.DrawText(ctx, node.Text, textColor,
+                    contentX, nodeY, contentW, itemHeight,
+                    Tokens.FontSizeMd, Tokens.FontWeightNormal,
+                    hAlign: 0, vAlign: 1);
+            }
         }
 
         ctx.RestoreState(state);

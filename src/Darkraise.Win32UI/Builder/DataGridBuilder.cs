@@ -49,7 +49,7 @@ public class DataGridBuilder : ViewBuilder<DataGrid, DataGridBuilder>
         return this;
     }
 
-    public DataGridBuilder OnSortChanged(Action<DataGridColumn, SortDirection> handler)
+    public DataGridBuilder OnSortChanged(Action<DataGridColumn, SortDirection?> handler)
     {
         Control.SortChanged += handler;
         return this;

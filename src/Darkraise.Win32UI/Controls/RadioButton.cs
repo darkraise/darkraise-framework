@@ -131,7 +131,7 @@ public class RadioButton : Control
         }
 
         SelectedChanged?.Invoke(true);
-        InvalidateBoxStyle();
+        Invalidate();
     }
 
     protected internal override void OnMouseEnter() { base.OnMouseEnter(); InvalidateBoxStyle(); }

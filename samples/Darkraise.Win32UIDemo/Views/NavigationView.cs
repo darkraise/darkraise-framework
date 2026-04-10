@@ -117,6 +117,49 @@ public class NavigationView : ViewBase<NavigationViewModel>
                     View.ProgressBar().Value(72).Width(100).Height(12)
                 ),
 
+                View.Divider(),
+
+                // Pagination
+                View.Label("Pagination").FontSize(FontSize.Lg).Bold(),
+                View.Label("Navigate through pages of data.").Muted(),
+
+                View.Label("Default").FontSize(FontSize.Sm).Bold(),
+                View.Pagination()
+                    .TotalPages(20)
+                    .CurrentPage(1),
+
+                View.Label("Outlined").FontSize(FontSize.Sm).Bold(),
+                View.Pagination()
+                    .TotalPages(20)
+                    .CurrentPage(5)
+                    .Outlined(),
+
+                View.Label("Filled").FontSize(FontSize.Sm).Bold(),
+                View.Pagination()
+                    .TotalPages(20)
+                    .CurrentPage(10)
+                    .Filled(),
+
+                View.Label("With first/last buttons").FontSize(FontSize.Sm).Bold(),
+                View.Pagination()
+                    .TotalPages(20)
+                    .CurrentPage(8)
+                    .Outlined()
+                    .FirstLast(),
+
+                View.Label("Size variants").FontSize(FontSize.Sm).Bold(),
+                View.Stack(Orientation.Vertical, 8,
+                    View.Pagination().TotalPages(10).CurrentPage(3).Size(FontSize.Sm).Filled(),
+                    View.Pagination().TotalPages(10).CurrentPage(3).Filled(),
+                    View.Pagination().TotalPages(10).CurrentPage(3).Size(FontSize.Lg).Filled()
+                ),
+
+                View.Label("Fewer pages (no ellipsis)").FontSize(FontSize.Sm).Bold(),
+                View.Pagination()
+                    .TotalPages(5)
+                    .CurrentPage(3)
+                    .Outlined(),
+
                 View.Spacer(16)
             ).Padding(24)
         );

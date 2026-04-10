@@ -14,8 +14,9 @@ public class TabControl : ContainerControl
     private int _hoveredTabIndex = -1;
     private Control? _activeContent;
 
-    private const int TabStripHeight = 36;
-    private const int ActiveIndicatorHeight = 2;
+    private const int TabStripHeight = 40;
+    private const int TabInsetTop = 4;
+    private const int TabGap = 2;
 
     public List<TabItem> Tabs => _tabs;
 
@@ -27,7 +28,7 @@ public class TabControl : ContainerControl
             if (value < 0 || value >= _tabs.Count || value == _activeTabIndex) return;
             _activeTabIndex = value;
             SwitchContent();
-            InvalidateBoxStyle();
+            Invalidate();
             ActiveTabChanged?.Invoke(_activeTabIndex);
         }
     }
@@ -46,8 +47,10 @@ public class TabControl : ContainerControl
 
     protected override BoxStyle ComputeBoxStyle() => new BoxStyle
     {
-        Background = Tokens.Surface1,
+        Background = Tokens.Background,
     };
+
+    public override Color GetPaintedBackground() => Tokens.Background;
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
@@ -82,7 +85,8 @@ public class TabControl : ContainerControl
 
     private void SwitchContent()
     {
-        if (Handle == IntPtr.Zero) return;
+        var (w, h) = GetClientSize();
+        if (w <= 0 || h <= 0) return;
 
         // Remove current content
         if (_activeContent is not null)
@@ -106,12 +110,27 @@ public class TabControl : ContainerControl
 
     private void LayoutContent()
     {
-        if (_activeContent is null || Handle == IntPtr.Zero) return;
+        if (_activeContent is null) return;
 
-        NativeMethods.GetClientRect(Handle, out var rect);
-        var contentBounds = GetContentBounds(rect.Width, rect.Height);
+        var (w, h) = GetClientSize();
+        if (w <= 0 || h <= 0) return;
 
+        var contentBounds = GetContentBounds(w, h);
         _activeContent.ArrangeOverride(contentBounds);
+    }
+
+    private (int W, int H) GetClientSize()
+    {
+        if (IsVisualNode)
+            return (Width, Height);
+
+        if (Handle != IntPtr.Zero)
+        {
+            NativeMethods.GetClientRect(Handle, out var rect);
+            return (rect.Width, rect.Height);
+        }
+
+        return (0, 0);
     }
 
     private Rectangle GetContentBounds(int totalWidth, int totalHeight)
@@ -134,121 +153,198 @@ public class TabControl : ContainerControl
 
     private void PaintTopTabs(IDrawingContext ctx, int totalWidth, int originX, int originY)
     {
-        // Tab strip background
-        ctx.FillRectangle(originX, originY, totalWidth, TabStripHeight, Tokens.Surface1);
-
-        // Separator line at bottom of tab strip
-        ctx.DrawLine(originX, originY + TabStripHeight - 1, originX + totalWidth, originY + TabStripHeight - 1, Tokens.Border);
-
-        var tabX = (float)originX;
+        float radius = Tokens.RadiusMd;
         var padding = Tokens.SpacingMd;
+        float sepY = originY + TabStripHeight;
+        var tabCorners = new Graphics.CornerRadius(radius, radius, 0, 0);
+
+        // Measure tabs and find active bounds for separator gap
+        float activeX = 0, activeW = 0;
+        var tabX = (float)originX + TabGap;
+
+        for (int i = 0; i < _tabs.Count; i++)
+        {
+            var (tw, _) = Renderer.MeasureText(ctx, _tabs[i].Header, Tokens.FontSizeMd, Tokens.FontWeightNormal);
+            var tabW = tw + padding * 2;
+            if (i == _activeTabIndex) { activeX = tabX; activeW = tabW; }
+            tabX += tabW + TabGap;
+        }
+
+        // Separator line — skip under the active tab
+        if (activeW > 0)
+        {
+            if (activeX > originX)
+                ctx.DrawLine(originX, sepY, activeX, sepY, Tokens.Border);
+            if (activeX + activeW < originX + totalWidth)
+                ctx.DrawLine(activeX + activeW, sepY, originX + totalWidth, sepY, Tokens.Border);
+        }
+        else
+        {
+            ctx.DrawLine(originX, sepY, originX + totalWidth, sepY, Tokens.Border);
+        }
+
+        // Draw tabs
+        tabX = originX + TabGap;
 
         for (int i = 0; i < _tabs.Count; i++)
         {
             var tab = _tabs[i];
-            var (textWidth, _) = Renderer.MeasureText(ctx, tab.Header, Tokens.FontSizeMd, Tokens.FontWeightNormal);
-            var tabWidth = textWidth + padding * 2;
+            var (tw, _) = Renderer.MeasureText(ctx, tab.Header, Tokens.FontSizeMd, Tokens.FontWeightNormal);
+            var tabW = tw + padding * 2;
+            float tabY = originY + TabInsetTop;
+            float tabH = TabStripHeight - TabInsetTop + 1;
 
             var isActive = i == _activeTabIndex;
             var isHovered = i == _hoveredTabIndex && !isActive;
 
-            // Tab background
             if (isActive)
-                ctx.FillRectangle(tabX, originY, tabWidth, TabStripHeight, Tokens.Background);
-            else if (isHovered)
-                ctx.FillRectangle(tabX, originY, tabWidth, TabStripHeight, Tokens.Surface2);
+            {
+                // Active tab: Surface1 fill that extends past separator to merge with content
+                ctx.FillRoundedRect(tabX, tabY, tabW, tabH, tabCorners, Tokens.Surface1);
+                // Fill content area below the active tab to match
+                ctx.FillRectangle(tabX, sepY, tabW, 1, Tokens.Surface1);
+            }
+            else
+            {
+                ctx.FillRoundedRect(tabX, tabY, tabW, tabH - 1, tabCorners, Tokens.Surface2);
+                if (isHovered)
+                    ctx.FillRoundedRect(tabX, tabY, tabW, tabH - 1, tabCorners, Tokens.Surface3);
+            }
 
-            // Text
             var textColor = isActive ? Tokens.Foreground : Tokens.ForegroundMuted;
-            var fontWeight = isActive ? Tokens.FontWeightBold : Tokens.FontWeightNormal;
+            var fontWeight = isActive ? Tokens.FontWeightMedium : Tokens.FontWeightNormal;
             Renderer.DrawText(ctx, tab.Header, textColor,
-                tabX, originY, tabWidth, TabStripHeight,
+                tabX, tabY, tabW, tabH - 1,
                 Tokens.FontSizeMd, fontWeight,
                 hAlign: 1, vAlign: 1);
 
-            // Active indicator
-            if (isActive)
-                ctx.FillRectangle(tabX, originY + TabStripHeight - ActiveIndicatorHeight, tabWidth, ActiveIndicatorHeight, Tokens.Primary.Base);
-
-            tabX += tabWidth;
+            tabX += tabW + TabGap;
         }
     }
 
     private void PaintBottomTabs(IDrawingContext ctx, int totalWidth, int totalHeight, int originX, int originY)
     {
-        var stripY = originY + totalHeight - TabStripHeight;
-
-        // Tab strip background
-        ctx.FillRectangle(originX, stripY, totalWidth, TabStripHeight, Tokens.Surface1);
-
-        // Separator line at top of tab strip
-        ctx.DrawLine(originX, stripY, originX + totalWidth, stripY, Tokens.Border);
-
-        var tabX = (float)originX;
+        float radius = Tokens.RadiusMd;
         var padding = Tokens.SpacingMd;
+        float stripY = originY + totalHeight - TabStripHeight;
+        float sepY = stripY;
+        var tabCorners = new Graphics.CornerRadius(0, 0, radius, radius);
+
+        // Measure tabs and find active bounds
+        float activeX = 0, activeW = 0;
+        var tabX = (float)originX + TabGap;
+
+        for (int i = 0; i < _tabs.Count; i++)
+        {
+            var (tw, _) = Renderer.MeasureText(ctx, _tabs[i].Header, Tokens.FontSizeMd, Tokens.FontWeightNormal);
+            var tabW = tw + padding * 2;
+            if (i == _activeTabIndex) { activeX = tabX; activeW = tabW; }
+            tabX += tabW + TabGap;
+        }
+
+        // Separator line — skip under active tab
+        if (activeW > 0)
+        {
+            if (activeX > originX)
+                ctx.DrawLine(originX, sepY, activeX, sepY, Tokens.Border);
+            if (activeX + activeW < originX + totalWidth)
+                ctx.DrawLine(activeX + activeW, sepY, originX + totalWidth, sepY, Tokens.Border);
+        }
+        else
+        {
+            ctx.DrawLine(originX, sepY, originX + totalWidth, sepY, Tokens.Border);
+        }
+
+        // Draw tabs
+        tabX = originX + TabGap;
 
         for (int i = 0; i < _tabs.Count; i++)
         {
             var tab = _tabs[i];
-            var (textWidth, _) = Renderer.MeasureText(ctx, tab.Header, Tokens.FontSizeMd, Tokens.FontWeightNormal);
-            var tabWidth = textWidth + padding * 2;
+            var (tw, _) = Renderer.MeasureText(ctx, tab.Header, Tokens.FontSizeMd, Tokens.FontWeightNormal);
+            var tabW = tw + padding * 2;
+            float tabTop = sepY;
+            float tabH = TabStripHeight - TabInsetTop;
 
             var isActive = i == _activeTabIndex;
             var isHovered = i == _hoveredTabIndex && !isActive;
 
             if (isActive)
-                ctx.FillRectangle(tabX, stripY, tabWidth, TabStripHeight, Tokens.Background);
-            else if (isHovered)
-                ctx.FillRectangle(tabX, stripY, tabWidth, TabStripHeight, Tokens.Surface2);
+            {
+                ctx.FillRectangle(tabX, sepY, tabW, 1, Tokens.Surface1);
+                ctx.FillRoundedRect(tabX, tabTop, tabW, tabH, tabCorners, Tokens.Surface1);
+            }
+            else
+            {
+                ctx.FillRoundedRect(tabX, tabTop + 1, tabW, tabH - 1, tabCorners, Tokens.Surface2);
+                if (isHovered)
+                    ctx.FillRoundedRect(tabX, tabTop + 1, tabW, tabH - 1, tabCorners, Tokens.Surface3);
+            }
 
             var textColor = isActive ? Tokens.Foreground : Tokens.ForegroundMuted;
-            var fontWeight = isActive ? Tokens.FontWeightBold : Tokens.FontWeightNormal;
+            var fontWeight = isActive ? Tokens.FontWeightMedium : Tokens.FontWeightNormal;
             Renderer.DrawText(ctx, tab.Header, textColor,
-                tabX, stripY, tabWidth, TabStripHeight,
+                tabX, tabTop, tabW, tabH,
                 Tokens.FontSizeMd, fontWeight,
                 hAlign: 1, vAlign: 1);
 
-            if (isActive)
-                ctx.FillRectangle(tabX, stripY, tabWidth, ActiveIndicatorHeight, Tokens.Primary.Base);
-
-            tabX += tabWidth;
+            tabX += tabW + TabGap;
         }
     }
 
     private void PaintLeftTabs(IDrawingContext ctx, int totalHeight, int originX, int originY)
     {
+        float radius = Tokens.RadiusMd;
         var stripWidth = GetLeftTabStripWidth();
-
-        // Tab strip background
-        ctx.FillRectangle(originX, originY, stripWidth, totalHeight, Tokens.Surface1);
-
-        // Separator line at right of tab strip
-        ctx.DrawLine(originX + stripWidth - 1, originY, originX + stripWidth - 1, originY + totalHeight, Tokens.Border);
-
-        var tabY = (float)originY;
         var padding = Tokens.SpacingSm;
+        float sepX = originX + stripWidth;
+        var tabCorners = new Graphics.CornerRadius(radius, 0, 0, radius);
 
+        // Measure active tab bounds for separator gap
+        float activeY = 0, activeH = 0;
+        if (_activeTabIndex >= 0 && _activeTabIndex < _tabs.Count)
+        {
+            activeY = originY + _activeTabIndex * TabStripHeight;
+            activeH = TabStripHeight;
+        }
+
+        // Separator line — skip next to active tab
+        if (activeH > 0)
+        {
+            if (activeY > originY)
+                ctx.DrawLine(sepX, originY, sepX, activeY, Tokens.Border);
+            if (activeY + activeH < originY + totalHeight)
+                ctx.DrawLine(sepX, activeY + activeH, sepX, originY + totalHeight, Tokens.Border);
+        }
+        else
+        {
+            ctx.DrawLine(sepX, originY, sepX, originY + totalHeight, Tokens.Border);
+        }
+
+        // Draw tabs
         for (int i = 0; i < _tabs.Count; i++)
         {
+            float tabY = originY + i * TabStripHeight;
             var isActive = i == _activeTabIndex;
             var isHovered = i == _hoveredTabIndex && !isActive;
 
             if (isActive)
-                ctx.FillRectangle(originX, tabY, stripWidth, TabStripHeight, Tokens.Background);
-            else if (isHovered)
-                ctx.FillRectangle(originX, tabY, stripWidth, TabStripHeight, Tokens.Surface2);
+            {
+                ctx.FillRoundedRect(originX + TabGap, tabY, stripWidth - TabGap + 1, TabStripHeight, tabCorners, Tokens.Surface1);
+            }
+            else
+            {
+                ctx.FillRoundedRect(originX + TabGap, tabY, stripWidth - TabGap - 1, TabStripHeight, tabCorners, Tokens.Surface2);
+                if (isHovered)
+                    ctx.FillRoundedRect(originX + TabGap, tabY, stripWidth - TabGap - 1, TabStripHeight, tabCorners, Tokens.Surface3);
+            }
 
             var textColor = isActive ? Tokens.Foreground : Tokens.ForegroundMuted;
-            var fontWeight = isActive ? Tokens.FontWeightBold : Tokens.FontWeightNormal;
+            var fontWeight = isActive ? Tokens.FontWeightMedium : Tokens.FontWeightNormal;
             Renderer.DrawText(ctx, _tabs[i].Header, textColor,
-                originX + padding, tabY, stripWidth - padding * 2, TabStripHeight,
+                originX + padding + TabGap, tabY, stripWidth - padding * 2 - TabGap, TabStripHeight,
                 Tokens.FontSizeMd, fontWeight,
                 hAlign: 0, vAlign: 1);
-
-            if (isActive)
-                ctx.FillRectangle(originX + stripWidth - ActiveIndicatorHeight, tabY, ActiveIndicatorHeight, TabStripHeight, Tokens.Primary.Base);
-
-            tabY += TabStripHeight;
         }
     }
 
@@ -300,7 +396,7 @@ public class TabControl : ContainerControl
     {
         if (y < stripY || y >= stripY + TabStripHeight) return -1;
 
-        var tabX = 0f;
+        var tabX = (float)TabGap;
         var padding = Tokens.SpacingMd;
 
         for (int i = 0; i < _tabs.Count; i++)
@@ -312,7 +408,7 @@ public class TabControl : ContainerControl
             if (x >= tabX && x < tabX + tabWidth)
                 return i;
 
-            tabX += tabWidth;
+            tabX += tabWidth + TabGap;
         }
 
         return -1;
@@ -359,6 +455,14 @@ public class TabControl : ContainerControl
     }
 
     // ── Layout ──
+
+    public override void PerformLayout()
+    {
+        if (_activeContent is null && _tabs.Count > 0)
+            SwitchContent();
+        else
+            LayoutContent();
+    }
 
     protected internal override void OnResize()
     {

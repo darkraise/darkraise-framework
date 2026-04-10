@@ -1,32 +1,93 @@
 namespace Darkraise.Win32UI.Controls;
 
-using System.Runtime.InteropServices;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
-public class ListBox : Control
+public record struct ListBoxItemContext
 {
-    public ListBox() { Focusable = true; UsesBoxModel = true; }
+    public int Index { get; init; }
+    public string Text { get; init; }
+    public Layout.Rectangle Bounds { get; init; }
+    public bool IsSelected { get; init; }
+    public bool IsHovered { get; init; }
+    public ThemeTokens Tokens { get; init; }
+    internal ListBox Owner { get; init; }
+
+    /// <summary>
+    /// Register a clickable action region within this item.
+    /// When clicked, <see cref="ListBox.ItemAction"/> fires with the actionId.
+    /// </summary>
+    public void AddAction(string actionId, float x, float y, float w, float h)
+        => Owner.RegisterAction(Index, actionId, x, y, w, h);
+
+    /// <summary>Draw an icon at the given position using theme stroke style.</summary>
+    public void DrawIcon(IDrawingContext ctx, IconKind kind, float x, float y, float size,
+        float strokeWidth = 2f)
+    {
+        var color = IsSelected ? Tokens.Primary.Foreground : Tokens.Foreground;
+        DrawIcon(ctx, kind, x, y, size, color, strokeWidth);
+    }
+
+    /// <summary>Draw an icon at the given position with explicit color.</summary>
+    public void DrawIcon(IDrawingContext ctx, IconKind kind, float x, float y, float size,
+        Color color, float strokeWidth = 2f)
+    {
+        var pathData = IconData.GetPathData(kind);
+        if (pathData is null) return;
+
+        var scale = size / 24f;
+        var state = ctx.SaveState();
+        ctx.Translate(x, y);
+
+        using var path = ctx.CreatePath();
+        SvgPathParser.ParseToPath(path, pathData, scale);
+        ctx.StrokePath(path, color, strokeWidth,
+            lineCap: NativeConstants.LineCapRound,
+            lineJoin: NativeConstants.LineJoinRound);
+
+        ctx.RestoreState(state);
+    }
+}
+
+public class ListBox : Control, IScrollable
+{
+    public ListBox() { Cursor = CursorType.Hand; Focusable = true; UsesBoxModel = true; }
 
     private readonly List<string> _items = [];
     private readonly HashSet<int> _selectedIndices = [];
+    private readonly List<(float X, float Y, float W, float H, int Index, string ActionId)> _actionAreas = [];
     private int _selectedIndex = -1;
     private int _hoveredIndex = -1;
-
-    // Scroll state
     private int _scrollY;
-    private int _contentHeight;
-
-    private const int WheelLinesPerDetent = 3;
-    private const int LineScrollAmount = 20;
+    private int _itemHeight;
+    private bool _suppressClick;
 
     public List<string> Items => _items;
     public HashSet<int> SelectedIndices => _selectedIndices;
 
     public ListSelectionMode SelectionMode { get; set; } = ListSelectionMode.Single;
     public bool ShowBorder { get; set; } = true;
+
+    /// <summary>Custom item height. 0 = use theme default (ControlHeight).</summary>
+    public int ItemHeight
+    {
+        get => _itemHeight > 0 ? _itemHeight : Tokens.ControlHeight;
+        set => _itemHeight = value;
+    }
+
+    /// <summary>
+    /// Custom item renderer. When set, replaces the default text rendering.
+    /// The ListBox still draws the selection/hover background.
+    /// </summary>
+    public Action<IDrawingContext, ListBoxItemContext>? ItemTemplate { get; set; }
+
+    /// <summary>Fires when a registered action region within an item is clicked.</summary>
+    public event Action<int, string>? ItemAction;
+
+    internal void RegisterAction(int index, string actionId, float x, float y, float w, float h)
+        => _actionAreas.Add((x, y, w, h, index, actionId));
 
     public int SelectedIndex
     {
@@ -56,8 +117,23 @@ public class ListBox : Control
 
     protected override string GetWindowClassName() => "DarkraiseListBox";
 
-    protected override uint GetWindowStyle() =>
-        base.GetWindowStyle() | NativeConstants.WS_VSCROLL;
+    // ── Scroll metrics ──
+
+    private int ItemStride => ItemHeight + 2;
+    private int ContentHeight => _items.Count * ItemStride - (_items.Count > 0 ? 2 : 0) + 4;
+    private int ViewHeight => Height - (ShowBorder ? 2 : 0);
+    private int MaxScroll => Math.Max(0, ContentHeight - ViewHeight);
+
+    // ── IScrollable ──
+
+    void IScrollable.HandleScroll(int delta, bool horizontal)
+    {
+        if (horizontal || MaxScroll <= 0) return;
+
+        int scrollAmount = delta / NativeConstants.WHEEL_DELTA * 3 * 20;
+        _scrollY = Math.Clamp(_scrollY - scrollAmount, 0, MaxScroll);
+        Invalidate();
+    }
 
     // ── Box Model ──
 
@@ -78,150 +154,67 @@ public class ListBox : Control
     {
         var w = contentArea.Width;
         var h = contentArea.Height;
-        var itemHeight = Tokens.ControlHeight;
+        var itemHeight = ItemHeight;
         var padding = Tokens.SpacingSm + 2;
+        var itemStride = ItemStride;
 
-        // Clip to content area
         var state = ctx.SaveState();
         ctx.SetClip(contentArea.X, contentArea.Y, w, h);
+        _actionAreas.Clear();
 
-        // Items
-        int firstVisible = _scrollY / itemHeight;
-        int lastVisible = (_scrollY + h) / itemHeight;
+        float topPad = 2f;
+        float fillInset = 2f;
+        float fillRadius = Tokens.RadiusSm;
+        int firstVisible = (int)(_scrollY / itemStride);
+        int lastVisible = (int)((_scrollY + h) / itemStride);
 
         for (int i = firstVisible; i <= lastVisible && i < _items.Count; i++)
         {
-            var itemY = contentArea.Y + i * itemHeight - _scrollY;
+            var itemY = contentArea.Y + topPad + i * itemStride - _scrollY;
             var isSelected = _selectedIndices.Contains(i);
             var isHovered = i == _hoveredIndex && !isSelected;
 
-            // Row background
             if (isSelected)
-                ctx.FillRectangle(contentArea.X, itemY, w, itemHeight, Tokens.Primary.Base);
+                ctx.FillRoundedRect(contentArea.X + fillInset, itemY, w - fillInset * 2, itemHeight, fillRadius, Tokens.Primary.Base);
             else if (isHovered)
-                ctx.FillRectangle(contentArea.X, itemY, w, itemHeight, Tokens.Surface2);
+                ctx.FillRoundedRect(contentArea.X + fillInset, itemY, w - fillInset * 2, itemHeight, fillRadius, Tokens.Surface2);
 
-            // Text
-            var textColor = isSelected ? Tokens.Primary.Foreground : Tokens.Foreground;
-            Renderer.DrawText(ctx, _items[i], textColor,
-                contentArea.X + padding, itemY, w - padding * 2, itemHeight,
-                Tokens.FontSizeMd, Tokens.FontWeightNormal,
-                hAlign: 0, vAlign: 1);
+            if (ItemTemplate is not null)
+            {
+                var itemContext = new ListBoxItemContext
+                {
+                    Index = i,
+                    Text = _items[i],
+                    Bounds = new Layout.Rectangle((int)(contentArea.X + fillInset), (int)itemY,
+                        (int)(w - fillInset * 2), itemHeight),
+                    IsSelected = isSelected,
+                    IsHovered = isHovered,
+                    Tokens = Tokens,
+                    Owner = this,
+                };
+                ItemTemplate(ctx, itemContext);
+            }
+            else
+            {
+                var textColor = isSelected ? Tokens.Primary.Foreground : Tokens.Foreground;
+                Renderer.DrawText(ctx, _items[i], textColor,
+                    contentArea.X + padding, itemY, w - padding * 2, itemHeight,
+                    Tokens.FontSizeMd, Tokens.FontWeightNormal,
+                    hAlign: 0, vAlign: 1);
+            }
+        }
+
+        // Scrollbar thumb
+        if (ContentHeight > h)
+        {
+            float trackH = h - 4;
+            float thumbH = Math.Max(20, trackH * h / ContentHeight);
+            float thumbY = contentArea.Y + 2 + (trackH - thumbH) * _scrollY / MaxScroll;
+            float thumbX = contentArea.X + w - 8;
+            ctx.FillRoundedRect(thumbX, thumbY, 6, thumbH, 3, Tokens.ForegroundSubtle);
         }
 
         ctx.RestoreState(state);
-    }
-
-    // ── Message routing ──
-
-    internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
-    {
-        return msg switch
-        {
-            NativeConstants.WM_VSCROLL => HandleVScroll(wParam),
-            NativeConstants.WM_MOUSEWHEEL => HandleMouseWheel(wParam),
-            _ => base.HandleMessage(msg, wParam, lParam),
-        };
-    }
-
-    // ── Scroll handling ──
-
-    private IntPtr HandleVScroll(IntPtr wParam)
-    {
-        if (Handle == IntPtr.Zero) return IntPtr.Zero;
-
-        NativeMethods.GetClientRect(Handle, out var clientRect);
-        int pageHeight = clientRect.Height;
-        int maxScroll = Math.Max(0, _contentHeight - pageHeight);
-
-        int request = LowWord(wParam);
-        int newY = request switch
-        {
-            NativeConstants.SB_LINEUP => _scrollY - LineScrollAmount,
-            NativeConstants.SB_LINEDOWN => _scrollY + LineScrollAmount,
-            NativeConstants.SB_PAGEUP => _scrollY - pageHeight,
-            NativeConstants.SB_PAGEDOWN => _scrollY + pageHeight,
-            NativeConstants.SB_TOP => 0,
-            NativeConstants.SB_BOTTOM => maxScroll,
-            NativeConstants.SB_THUMBTRACK => GetThumbTrackPos(),
-            NativeConstants.SB_THUMBPOSITION => GetThumbTrackPos(),
-            _ => _scrollY,
-        };
-
-        ScrollToY(Math.Clamp(newY, 0, maxScroll));
-        return IntPtr.Zero;
-    }
-
-    private IntPtr HandleMouseWheel(IntPtr wParam)
-    {
-        if (Handle == IntPtr.Zero) return IntPtr.Zero;
-
-        int delta = HighWord(wParam);
-        int lines = (delta / NativeConstants.WHEEL_DELTA) * WheelLinesPerDetent;
-        int scrollAmount = lines * LineScrollAmount;
-
-        NativeMethods.GetClientRect(Handle, out var clientRect);
-        int maxScroll = Math.Max(0, _contentHeight - clientRect.Height);
-        ScrollToY(Math.Clamp(_scrollY - scrollAmount, 0, maxScroll));
-        return IntPtr.Zero;
-    }
-
-    private int GetThumbTrackPos()
-    {
-        var si = new SCROLLINFO
-        {
-            cbSize = (uint)Marshal.SizeOf<SCROLLINFO>(),
-            fMask = NativeConstants.SIF_TRACKPOS,
-        };
-        NativeMethods.GetScrollInfo(Handle, NativeConstants.SB_VERT, ref si);
-        return si.nTrackPos;
-    }
-
-    private void ScrollToY(int newY)
-    {
-        if (newY == _scrollY) return;
-        _scrollY = newY;
-        UpdateScrollBarPosition();
-        Invalidate();
-    }
-
-    private void UpdateScrollInfo()
-    {
-        if (Handle == IntPtr.Zero) return;
-
-        _contentHeight = _items.Count * Tokens.ControlHeight;
-        NativeMethods.GetClientRect(Handle, out var clientRect);
-
-        var si = new SCROLLINFO
-        {
-            cbSize = (uint)Marshal.SizeOf<SCROLLINFO>(),
-            fMask = NativeConstants.SIF_RANGE | NativeConstants.SIF_PAGE | NativeConstants.SIF_POS,
-            nMin = 0,
-            nMax = Math.Max(_contentHeight - 1, 0),
-            nPage = (uint)Math.Max(clientRect.Height, 0),
-            nPos = _scrollY,
-        };
-        NativeMethods.SetScrollInfo(Handle, NativeConstants.SB_VERT, ref si, true);
-
-        int maxScroll = Math.Max(0, _contentHeight - clientRect.Height);
-        if (_scrollY > maxScroll)
-        {
-            _scrollY = maxScroll;
-            UpdateScrollBarPosition();
-        }
-    }
-
-    private void UpdateScrollBarPosition()
-    {
-        if (Handle == IntPtr.Zero) return;
-
-        var si = new SCROLLINFO
-        {
-            cbSize = (uint)Marshal.SizeOf<SCROLLINFO>(),
-            fMask = NativeConstants.SIF_POS,
-            nPos = _scrollY,
-        };
-        NativeMethods.SetScrollInfo(Handle, NativeConstants.SB_VERT, ref si, true);
     }
 
     // ── Mouse interaction ──
@@ -230,8 +223,7 @@ public class ListBox : Control
     {
         base.OnMouseMove(x, y);
 
-        var itemHeight = Tokens.ControlHeight;
-        var index = (y + _scrollY) / itemHeight;
+        var index = (y - 2 + _scrollY) / ItemStride;
         var newHovered = index >= 0 && index < _items.Count ? index : -1;
 
         if (newHovered != _hoveredIndex)
@@ -244,7 +236,6 @@ public class ListBox : Control
     protected internal override void OnMouseLeave()
     {
         base.OnMouseLeave();
-
         if (_hoveredIndex != -1)
         {
             _hoveredIndex = -1;
@@ -252,14 +243,30 @@ public class ListBox : Control
         }
     }
 
-    protected internal override void OnMouseDown(MouseButton button, int x, int y)
+    protected internal override void OnMouseUp(MouseButton button, int x, int y)
     {
-        base.OnMouseDown(button, x, y);
-        NativeMethods.SetFocus(Handle);
+        base.OnMouseUp(button, x, y);
+        if (button != MouseButton.Left) return;
+
+        foreach (var (ax, ay, aw, ah, index, actionId) in _actionAreas)
+        {
+            if (x >= ax && x < ax + aw && y >= ay && y < ay + ah)
+            {
+                _suppressClick = true;
+                ItemAction?.Invoke(index, actionId);
+                return;
+            }
+        }
     }
 
     protected internal override void OnClick()
     {
+        if (_suppressClick)
+        {
+            _suppressClick = false;
+            return;
+        }
+
         base.OnClick();
 
         if (_hoveredIndex < 0 || _hoveredIndex >= _items.Count) return;
@@ -336,19 +343,17 @@ public class ListBox : Control
 
     private void EnsureVisible(int index)
     {
-        if (index < 0 || Handle == IntPtr.Zero) return;
+        if (index < 0) return;
 
-        var itemHeight = Tokens.ControlHeight;
-        NativeMethods.GetClientRect(Handle, out var clientRect);
-        int viewHeight = clientRect.Height;
-
-        int itemTop = index * itemHeight;
-        int itemBottom = itemTop + itemHeight;
+        int itemTop = index * ItemStride;
+        int itemBottom = itemTop + ItemHeight;
 
         if (itemTop < _scrollY)
-            ScrollToY(itemTop);
-        else if (itemBottom > _scrollY + viewHeight)
-            ScrollToY(itemBottom - viewHeight);
+            _scrollY = itemTop;
+        else if (itemBottom > _scrollY + ViewHeight)
+            _scrollY = itemBottom - ViewHeight;
+
+        _scrollY = Math.Clamp(_scrollY, 0, MaxScroll);
     }
 
     // ── Focus ──
@@ -358,29 +363,24 @@ public class ListBox : Control
 
     // ── Layout ──
 
-    protected override void OnHandleCreated()
-    {
-        base.OnHandleCreated();
-
-        // "DarkMode_Explorer" gives dark-themed scrollbars on Windows 10/11
-        var isDark = Theming.ThemeManager.Theme == Theming.AppTheme.Dark;
-        NativeMethods.SetWindowTheme(Handle, isDark ? "DarkMode_Explorer" : "Explorer", null);
-
-        UpdateScrollInfo();
-    }
-
-    protected internal override void OnResize()
-    {
-        base.OnResize();
-        UpdateScrollInfo();
-    }
-
     public override Size MeasureOverride(Size available)
     {
-        var itemHeight = Tokens.ControlHeight;
-        var defaultVisibleItems = Math.Min(_items.Count, 6);
-        var h = Height > 0 ? Height : Math.Max(defaultVisibleItems * itemHeight, itemHeight * 3);
-        var w = Width > 0 ? Width : Math.Min(200, available.Width);
+        int itemStride = ItemStride;
+        int vertPad = 4;
+        int border = ShowBorder ? 2 : 0;
+
+        int h;
+        if (HasExplicitHeight)
+        {
+            h = Height;
+        }
+        else
+        {
+            var visibleItems = Math.Min(_items.Count, 6);
+            h = visibleItems * itemStride - (visibleItems > 0 ? 2 : 0) + vertPad + border;
+        }
+
+        var w = HasExplicitWidth ? Width : Math.Min(200, available.Width);
         return new Size(w, h);
     }
 
@@ -388,11 +388,5 @@ public class ListBox : Control
     {
         base.OnThemeChanged();
         InvalidateBoxStyle();
-        UpdateScrollInfo();
     }
-
-    // ── Win32 helpers ──
-
-    private static int LowWord(IntPtr value) => unchecked((short)(long)value);
-    private static int HighWord(IntPtr value) => unchecked((short)((long)value >> 16));
 }

@@ -21,6 +21,7 @@ public static class View
     public static SegmentedControlBuilder SegmentedControl() => new();
     public static IconBuilder Icon(IconKind kind) => new(kind);
     public static ComboBoxBuilder ComboBox() => new();
+    public static MultiSelectBuilder MultiSelect() => new();
     public static ListBoxBuilder ListBox() => new();
     public static DataGridBuilder DataGrid() => new();
     public static TreeViewBuilder TreeView() => new();
@@ -30,6 +31,7 @@ public static class View
     public static DatePickerBuilder DatePicker() => new();
     public static CalendarBuilder Calendar() => new();
     public static PopoverBuilder Popover() => new();
+    public static PaginationBuilder Pagination() => new();
 
     // ── Containers ──
 

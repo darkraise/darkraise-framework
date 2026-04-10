@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Builder;
 
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
 
 public class TreeViewBuilder : ViewBuilder<TreeView, TreeViewBuilder>
 {
@@ -21,6 +22,12 @@ public class TreeViewBuilder : ViewBuilder<TreeView, TreeViewBuilder>
     public TreeViewBuilder NodeHeight(int h)
     {
         Control.NodeHeight = h;
+        return this;
+    }
+
+    public TreeViewBuilder ItemTemplate(Action<IDrawingContext, TreeViewItemContext> template)
+    {
+        Control.ItemTemplate = template;
         return this;
     }
 

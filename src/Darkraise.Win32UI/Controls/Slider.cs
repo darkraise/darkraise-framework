@@ -12,6 +12,8 @@ public class Slider : Control
     private const int TrackHeight = 4;
     private const int ThumbDiameter = 16;
     private const int ThumbRadius = ThumbDiameter / 2;
+    private const int ThumbStroke = 1;
+    private const int ThumbInset = ThumbRadius + ThumbStroke / 2;
 
     public double Value
     {
@@ -29,6 +31,7 @@ public class Slider : Control
     public double Min { get; set; }
     public double Max { get; set; } = 100;
     public double Step { get; set; } = 1;
+    public SliderThumbShape ThumbShape { get; set; } = SliderThumbShape.Circle;
 
     public event Action<double>? ValueChanged;
 
@@ -44,10 +47,10 @@ public class Slider : Control
 
     private void PaintTrackAndThumb(IDrawingContext ctx, float ox, float oy, float w, float h)
     {
-        // Track — centered vertically
+        // Track — centered vertically, inset accounts for thumb stroke overshoot
         var trackY = oy + (h - TrackHeight) / 2f;
-        var trackLeft = ox + ThumbRadius;
-        var trackRight = ox + w - ThumbRadius;
+        var trackLeft = ox + ThumbInset;
+        var trackRight = ox + w - ThumbInset;
         var trackWidth = trackRight - trackLeft;
 
         // Background track (pill-shaped)
@@ -65,12 +68,11 @@ public class Slider : Control
                     Tokens.Primary.Base, roundLeft: true, roundRight: false);
         }
 
-        // Thumb circle
+        // Thumb
         var thumbCenterX = trackLeft + (trackWidth > 0
             ? trackWidth * (float)((_value - Min) / Math.Max(Max - Min, double.Epsilon))
             : 0f);
-        var thumbX = thumbCenterX - ThumbRadius;
-        var thumbY = oy + (h - ThumbDiameter) / 2f;
+        var thumbCenterY = oy + h / 2f;
 
         Color thumbFill;
         Color thumbBorder;
@@ -81,22 +83,86 @@ public class Slider : Control
         }
         else if (IsPressed)
         {
-            thumbFill = Tokens.Background;
-            thumbBorder = Tokens.Primary.Pressed;
+            thumbFill = Tokens.Primary.Pressed;
+            thumbBorder = Tokens.Surface3;
         }
         else if (IsHovered)
         {
-            thumbFill = Tokens.Background;
-            thumbBorder = Tokens.Primary.Hover;
+            thumbFill = Tokens.Primary.Hover;
+            thumbBorder = Tokens.Surface3;
         }
         else
         {
-            thumbFill = Tokens.Background;
-            thumbBorder = Tokens.Primary.Base;
+            thumbFill = Tokens.Primary.Base;
+            thumbBorder = Tokens.Surface3;
         }
 
-        ctx.FillEllipse(thumbX, thumbY, ThumbDiameter, ThumbDiameter, thumbFill);
-        ctx.DrawEllipse(thumbX, thumbY, ThumbDiameter, ThumbDiameter, thumbBorder, 2f);
+        PaintThumb(ctx, thumbCenterX, thumbCenterY, thumbFill, thumbBorder);
+    }
+
+    private void PaintThumb(IDrawingContext ctx, float cx, float cy, Color fill, Color border)
+    {
+        switch (ThumbShape)
+        {
+            case SliderThumbShape.Circle:
+            {
+                float x = cx - ThumbRadius;
+                float y = cy - ThumbRadius;
+                ctx.FillEllipse(x, y, ThumbDiameter, ThumbDiameter, fill);
+                ctx.DrawEllipse(x, y, ThumbDiameter, ThumbDiameter, border, ThumbStroke);
+                break;
+            }
+
+            case SliderThumbShape.RoundedRect:
+            {
+                const float tw = 20f, th = 14f, r = 4f;
+                float x = cx - tw / 2f;
+                float y = cy - th / 2f;
+                ctx.FillRoundedRect(x, y, tw, th, r, fill);
+                ctx.DrawRoundedRect(x, y, tw, th, r, border, ThumbStroke);
+                break;
+            }
+
+            case SliderThumbShape.Square:
+            {
+                const float s = 14f, r = 2f;
+                float x = cx - s / 2f;
+                float y = cy - s / 2f;
+                ctx.FillRoundedRect(x, y, s, s, r, fill);
+                ctx.DrawRoundedRect(x, y, s, s, r, border, ThumbStroke);
+                break;
+            }
+
+            case SliderThumbShape.Diamond:
+            {
+                const float s = 12f;
+
+                int ax = 0, ay = 0;
+                Control? c = this;
+                while (c is not null && c is not Window) { ax += c.X; ay += c.Y; c = c.Parent; }
+                float absCx = ax + cx, absCy = ay + cy;
+
+                var state = ctx.SaveState();
+                ctx.ResetTransform();
+                ctx.Rotate(45f);
+                ctx.Translate(absCx, absCy);
+
+                ctx.FillRoundedRect(-s / 2f, -s / 2f, s, s, 2f, fill);
+                ctx.DrawRoundedRect(-s / 2f, -s / 2f, s, s, 2f, border, ThumbStroke);
+                ctx.RestoreState(state);
+                break;
+            }
+
+            case SliderThumbShape.Line:
+            {
+                const float tw = 6f, th = 20f, r = 3f;
+                float x = cx - tw / 2f;
+                float y = cy - th / 2f;
+                ctx.FillRoundedRect(x, y, tw, th, r, fill);
+                ctx.DrawRoundedRect(x, y, tw, th, r, border, ThumbStroke);
+                break;
+            }
+        }
     }
 
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
@@ -104,7 +170,10 @@ public class Slider : Control
         base.OnMouseDown(button, x, y);
         if (button == MouseButton.Left && Enabled)
         {
-            NativeMethods.SetCapture(Handle);
+            if (IsVisualNode)
+                (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.Capture(this);
+            else
+                NativeMethods.SetCapture(Handle);
             UpdateValueFromX(x);
         }
         InvalidateBoxStyle();
@@ -121,7 +190,12 @@ public class Slider : Control
     {
         base.OnMouseUp(button, x, y);
         if (button == MouseButton.Left)
-            NativeMethods.ReleaseCapture();
+        {
+            if (IsVisualNode)
+                (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.ReleaseCapture();
+            else
+                NativeMethods.ReleaseCapture();
+        }
         InvalidateBoxStyle();
     }
 
@@ -132,8 +206,8 @@ public class Slider : Control
 
     private void UpdateValueFromX(int x)
     {
-        var trackLeft = ThumbRadius;
-        var trackRight = Width - ThumbRadius;
+        var trackLeft = ThumbInset;
+        var trackRight = Width - ThumbInset;
         var trackWidth = trackRight - trackLeft;
         if (trackWidth <= 0) return;
 

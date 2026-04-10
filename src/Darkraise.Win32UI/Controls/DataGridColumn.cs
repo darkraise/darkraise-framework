@@ -9,7 +9,7 @@ public class DataGridColumn
     public Func<object, string>? ValueGetter { get; set; }
     public Func<object, Control>? TemplateFactory { get; set; }
 
-    internal SortDirection? SortDirection { get; set; }
+    public SortDirection? SortDirection { get; internal set; }
 }
 
 public enum SortDirection { Ascending, Descending }

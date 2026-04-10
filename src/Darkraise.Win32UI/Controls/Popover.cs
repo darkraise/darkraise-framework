@@ -20,6 +20,9 @@ public class Popover : ContainerControl
     private Control? _pressedChild;
     private D2DRenderTargetManager? _d2dManager;
     private Direct2DDrawingContext? _d2dContext;
+    private List<ScrollViewer>? _scrollViewers;
+    private int _popupWidth;
+    private int _popupHeight;
 
     public Popover()
     {
@@ -44,6 +47,7 @@ public class Popover : ContainerControl
     public PopoverPlacement Placement { get; set; } = PopoverPlacement.Bottom;
     public int Offset { get; set; } = 8;
     public int ContentPadding { get; set; } = -1;
+    public bool DismissOnTriggerClick { get; set; } = true;
     public string? Text { get; set; }
     public Control? Content { get; set; }
 
@@ -167,6 +171,8 @@ public class Popover : ContainerControl
         _activePopover = this;
 
         var (pw, ph) = MeasurePopupContent();
+        _popupWidth = pw;
+        _popupHeight = ph;
         var triggerRect = GetTriggerScreenRect();
         var pos = PopoverPositioner.Calculate(triggerRect, pw, ph, Placement, Offset, false);
 
@@ -205,6 +211,8 @@ public class Popover : ContainerControl
         // Capture mouse to detect clicks outside the popup
         NativeMethods.SetCapture(Handle);
 
+        SubscribeToAncestorScroll();
+
         Opened?.Invoke();
     }
 
@@ -212,7 +220,9 @@ public class Popover : ContainerControl
     {
         if (!_isOpen) return;
         _isOpen = false;
+        _suppressNextToggle = false;
 
+        UnsubscribeFromAncestorScroll();
         NativeMethods.ReleaseCapture();
 
         if (_activePopover == this)
@@ -347,16 +357,24 @@ public class Popover : ContainerControl
                 int mx = LowWord(lParam), my = HighWord(lParam);
                 if (!IsInsidePopup(mx, my))
                 {
+                    bool isOnTrigger = false;
                     if (_target is not null)
                     {
                         NativeMethods.GetCursorPos(out var cursorPt);
                         var targetRect = GetTriggerScreenRect();
-                        if (cursorPt.X >= targetRect.Left && cursorPt.X < targetRect.Right &&
-                            cursorPt.Y >= targetRect.Top && cursorPt.Y < targetRect.Bottom)
-                        {
-                            _suppressNextToggle = true;
-                        }
+                        isOnTrigger = cursorPt.X >= targetRect.Left && cursorPt.X < targetRect.Right &&
+                            cursorPt.Y >= targetRect.Top && cursorPt.Y < targetRect.Bottom;
                     }
+
+                    if (isOnTrigger && !DismissOnTriggerClick)
+                    {
+                        _suppressNextToggle = true;
+                        return IntPtr.Zero;
+                    }
+
+                    if (isOnTrigger)
+                        _suppressNextToggle = true;
+
                     Close();
                     return IntPtr.Zero;
                 }
@@ -444,6 +462,71 @@ public class Popover : ContainerControl
             return;
         }
         Toggle();
+    }
+
+    // ── Scroll-aware repositioning ──
+
+    private void SubscribeToAncestorScroll()
+    {
+        if (_target is null) return;
+        _scrollViewers ??= [];
+        Control? c = _target.Parent;
+        while (c is not null)
+        {
+            if (c is ScrollViewer sv)
+            {
+                sv.ScrollChanged += OnAncestorScrolled;
+                _scrollViewers.Add(sv);
+            }
+            c = c.Parent;
+        }
+    }
+
+    private void UnsubscribeFromAncestorScroll()
+    {
+        if (_scrollViewers is null) return;
+        foreach (var sv in _scrollViewers)
+            sv.ScrollChanged -= OnAncestorScrolled;
+        _scrollViewers.Clear();
+    }
+
+    private void OnAncestorScrolled()
+    {
+        if (!_isOpen || _target is null || Handle == IntPtr.Zero) return;
+
+        var triggerRect = GetTriggerScreenRect();
+
+        // Close if trigger scrolled out of any ancestor ScrollViewer's viewport
+        if (_scrollViewers is not null)
+        {
+            foreach (var sv in _scrollViewers)
+            {
+                var svRect = GetControlScreenRect(sv);
+                bool overlaps = triggerRect.Bottom > svRect.Top && triggerRect.Top < svRect.Bottom
+                    && triggerRect.Right > svRect.Left && triggerRect.Left < svRect.Right;
+                if (!overlaps) { Close(); return; }
+            }
+        }
+
+        var pos = PopoverPositioner.Calculate(triggerRect, _popupWidth, _popupHeight, Placement, Offset, false);
+        NativeMethods.SetWindowPos(Handle, IntPtr.Zero, pos.X, pos.Y, 0, 0,
+            NativeConstants.SWP_NOSIZE | NativeConstants.SWP_NOACTIVATE | NativeConstants.SWP_NOZORDER);
+    }
+
+    private static RECT GetControlScreenRect(Control control)
+    {
+        var ownerWindow = control.FindOwnerWindow();
+        if (ownerWindow?.Handle is not { } wh || wh == IntPtr.Zero)
+            return new RECT { Left = control.X, Top = control.Y,
+                Right = control.X + control.Width, Bottom = control.Y + control.Height };
+
+        int ax = 0, ay = 0;
+        Control? c = control;
+        while (c is not null && c is not Window) { ax += c.X; ay += c.Y; c = c.Parent; }
+        var pt = new POINT { X = ax, Y = ay };
+        NativeMethods.ClientToScreen(wh, ref pt);
+        return new RECT { Left = pt.X, Top = pt.Y,
+            Right = pt.X + control.Width, Bottom = pt.Y + control.Height };
     }
 
     // ── Cleanup ──

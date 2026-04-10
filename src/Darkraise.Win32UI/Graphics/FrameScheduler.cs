@@ -4,13 +4,15 @@ using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
 
 /// <summary>
-/// Single per-Window timer (16ms ~ 60fps) that drives TransitionEngines
+/// Single per-Window timer (8ms ~ 120fps) that drives TransitionEngines
 /// and continuous animations. Avoids per-control timer proliferation.
+/// Uses timeBeginPeriod(1) while active so SetTimer actually fires at 8ms
+/// instead of being clamped to the default 15.6ms system timer granularity.
 /// </summary>
 internal sealed class FrameScheduler
 {
     private const int TimerId = 0x4452; // 'DR' — avoid collision with user timer IDs
-    private const int FrameIntervalMs = 16;
+    private const int FrameIntervalMs = 8;
 
     private readonly Window _owner;
     private readonly HashSet<Control> _transitionControls = [];
@@ -96,6 +98,7 @@ internal sealed class FrameScheduler
     {
         if (!_running && _owner.Handle != IntPtr.Zero)
         {
+            NativeMethods.timeBeginPeriod(1);
             NativeMethods.SetTimer(_owner.Handle, (IntPtr)TimerId, FrameIntervalMs, IntPtr.Zero);
             _running = true;
         }
@@ -106,6 +109,7 @@ internal sealed class FrameScheduler
         if (_transitionControls.Count == 0 && _continuousControls.Count == 0 && _running)
         {
             NativeMethods.KillTimer(_owner.Handle, (IntPtr)TimerId);
+            NativeMethods.timeEndPeriod(1);
             _running = false;
         }
     }

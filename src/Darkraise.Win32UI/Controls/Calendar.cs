@@ -71,7 +71,17 @@ public class Calendar : Control
     public DateTime MaxDate { get; set; } = DateTime.MaxValue;
     public DayOfWeek FirstDayOfWeek { get; set; } = DayOfWeek.Sunday;
     public bool ShowOutOfMonthDays { get; set; } = true;
-    public bool ShowTodayButton { get; set; } = true;
+    private bool _showTodayButton = true;
+    public bool ShowTodayButton
+    {
+        get => _showTodayButton;
+        set
+        {
+            if (_showTodayButton == value) return;
+            _showTodayButton = value;
+            Invalidate();
+        }
+    }
 
     private CalendarDisplayMode _displayMode = CalendarDisplayMode.Month;
     public CalendarDisplayMode DisplayMode
@@ -115,11 +125,18 @@ public class Calendar : Control
         ClipChildren = true,
     };
 
+    private int NaturalHeight => ShowTodayButton ? DefaultHeight : DefaultHeight - FooterHeight;
+
     public override Size MeasureOverride(Size available)
     {
         var w = Width > 0 ? Width : DefaultWidth;
-        var h = Height > 0 ? Height : (ShowTodayButton ? DefaultHeight : DefaultHeight - FooterHeight);
-        return new Size(w, h);
+        return new Size(w, NaturalHeight);
+    }
+
+    public override void ArrangeOverride(Layout.Rectangle bounds)
+    {
+        var capped = new Layout.Rectangle(bounds.X, bounds.Y, bounds.Width, Math.Min(bounds.Height, NaturalHeight));
+        base.ArrangeOverride(capped);
     }
 
     // ── Rendering ──

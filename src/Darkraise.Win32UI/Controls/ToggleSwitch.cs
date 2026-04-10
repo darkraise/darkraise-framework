@@ -7,7 +7,7 @@ using Darkraise.Win32UI.Layout;
 /// <summary>
 /// A toggle switch control — pill-shaped track with sliding circle thumb.
 /// </summary>
-public class ToggleSwitch : Control
+public class ToggleSwitch : Control, IFrameTickable
 {
     public ToggleSwitch() { Cursor = CursorType.Hand; Focusable = true; UsesBoxModel = true; }
 
@@ -21,6 +21,7 @@ public class ToggleSwitch : Control
     private bool _animating;
     private const int AnimTimerId = 60;
     private const double AnimSpeed = 0.15;
+    private Graphics.FrameScheduler? _registeredScheduler;
 
     private bool _isOn;
     private bool _initialized;
@@ -34,26 +35,30 @@ public class ToggleSwitch : Control
             _isOn = value;
 
             if (_initialized)
-            {
-                // Interactive change — animate
                 StartAnimation();
-            }
             else
-            {
-                // Initial value — snap to position without animation
                 _thumbPosition = value ? 1.0 : 0.0;
-            }
 
             Toggled?.Invoke(value);
+            Invalidate();
         }
     }
 
     protected override void OnHandleCreated()
     {
         base.OnHandleCreated();
-        // Snap thumb to match initial state
         _thumbPosition = _isOn ? 1.0 : 0.0;
         _initialized = true;
+    }
+
+    public override void ArrangeOverride(Layout.Rectangle bounds)
+    {
+        base.ArrangeOverride(bounds);
+        if (!_initialized)
+        {
+            _thumbPosition = _isOn ? 1.0 : 0.0;
+            _initialized = true;
+        }
     }
 
     public string? Label { get; set; }
@@ -134,31 +139,61 @@ public class ToggleSwitch : Control
 
     private void StartAnimation()
     {
-        if (!_animating && Handle != IntPtr.Zero)
+        if (_animating) return;
+        _animating = true;
+
+        if (IsVisualNode)
         {
-            _animating = true;
-            NativeMethods.SetTimer(Handle, AnimTimerId, 8, IntPtr.Zero); // ~120fps
+            _registeredScheduler = OwnerWindow?.FrameScheduler;
+            _registeredScheduler?.RegisterContinuous(this);
+        }
+        else if (Handle != IntPtr.Zero)
+        {
+            NativeMethods.SetTimer(Handle, AnimTimerId, 8, IntPtr.Zero);
         }
     }
+
+    private void StopAnimation()
+    {
+        _registeredScheduler?.UnregisterContinuous(this);
+        _registeredScheduler = null;
+
+        if (_animating && Handle != IntPtr.Zero)
+            NativeMethods.KillTimer(Handle, AnimTimerId);
+
+        _animating = false;
+    }
+
+    private void TickAnimation()
+    {
+        var target = _isOn ? 1.0 : 0.0;
+        _thumbPosition += (target - _thumbPosition) * AnimSpeed;
+
+        if (Math.Abs(target - _thumbPosition) < 0.01)
+        {
+            _thumbPosition = target;
+            StopAnimation();
+        }
+
+        Invalidate();
+    }
+
+    void IFrameTickable.OnFrameTick(float deltaMs) => TickAnimation();
 
     internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
     {
         if (msg == Core.NativeConstants.WM_TIMER && (int)wParam == AnimTimerId)
         {
-            var target = _isOn ? 1.0 : 0.0;
-            _thumbPosition += (target - _thumbPosition) * AnimSpeed;
-
-            if (Math.Abs(target - _thumbPosition) < 0.01)
-            {
-                _thumbPosition = target;
-                _animating = false;
-                NativeMethods.KillTimer(Handle, AnimTimerId);
-            }
-
-            Invalidate();
+            TickAnimation();
             return IntPtr.Zero;
         }
 
         return base.HandleMessage(msg, wParam, lParam);
+    }
+
+    protected override void OnDisposing()
+    {
+        StopAnimation();
+        base.OnDisposing();
     }
 }
