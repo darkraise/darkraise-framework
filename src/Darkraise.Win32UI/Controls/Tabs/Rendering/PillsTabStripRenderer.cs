@@ -16,14 +16,16 @@ public sealed class PillsTabStripRenderer : ITabStripRenderer
         var (textWidth, textHeight) = mc.Renderer.MeasureText(
             ctx, item.Header, mc.Tokens.FontSizeMd, mc.Tokens.FontWeightNormal);
 
-        int iconWidth = item.Icon.HasValue ? 16 : 0;
-        int iconGap = item.Icon.HasValue ? 6 : 0;
-        int badgeWidth = item.Badge is not null ? 22 : 0;
-        int badgeGap = item.Badge is not null ? 6 : 0;
+        int iconWidth = item.Icon.HasValue ? TabGlyphLayout.IconSize : 0;
+        int iconGap = item.Icon.HasValue ? TabGlyphLayout.IconGap : 0;
+        int badgeWidth = item.Badge is not null ? TabGlyphLayout.BadgeMinWidth + 4 : 0;
+        int badgeGap = item.Badge is not null ? TabGlyphLayout.BadgeGap : 0;
+        int closeWidth = item.IsClosable ? TabGlyphLayout.CloseSize : 0;
+        int closeGap = item.IsClosable ? TabGlyphLayout.CloseGap : 0;
 
         var pad = GetHeaderPadding(mc.Position);
         int totalWidth = pad.Horizontal + iconWidth + iconGap + (int)MathF.Ceiling(textWidth)
-            + badgeGap + badgeWidth;
+            + badgeGap + badgeWidth + closeGap + closeWidth;
         int totalHeight = pad.Vertical + Math.Max((int)MathF.Ceiling(textHeight), 18);
         return new Size(totalWidth, totalHeight);
     }
@@ -31,6 +33,7 @@ public sealed class PillsTabStripRenderer : ITabStripRenderer
     public void PaintStrip(IDrawingContext ctx, in TabStripRenderContext rc)
     {
         const int inset = 2;
+        int horizontalPad = GetHeaderPadding(rc.Position).Horizontal;
 
         for (int i = 0; i < rc.Tabs.Count; i++)
         {
@@ -67,9 +70,27 @@ public sealed class PillsTabStripRenderer : ITabStripRenderer
             if (!tab.IsEnabled)
                 textColor = rc.Tokens.ForegroundMuted;
 
-            var weight = isActive ? rc.Tokens.FontWeightMedium : rc.Tokens.FontWeightNormal;
-            rc.Renderer.DrawText(ctx, tab.Header, textColor, b.X, b.Y, b.Width, b.Height,
-                rc.Tokens.FontSizeMd, weight, hAlign: 1, vAlign: 1);
+            if (tab.HeaderTemplate is null)
+            {
+                var weight = isActive ? rc.Tokens.FontWeightMedium : rc.Tokens.FontWeightNormal;
+
+                // On an active pill, foreground is inverted to Background — apply the same
+                // inversion to the close glyph and the badge text so they stay legible.
+                var closeColor = isActive ? rc.Tokens.Background : rc.Tokens.ForegroundMuted;
+                var badgeFill = isActive ? rc.Tokens.Background : rc.Tokens.Primary.Base;
+                var badgeText = isActive ? rc.Tokens.Foreground : rc.Tokens.Primary.Foreground;
+
+                TabGlyphLayout.PaintHeaderContent(
+                    ctx, tab, b, horizontalPad,
+                    tokens: rc.Tokens,
+                    renderer: rc.Renderer,
+                    textColor: textColor,
+                    iconColor: textColor,
+                    closeColor: closeColor,
+                    badgeFill: badgeFill,
+                    badgeText: badgeText,
+                    fontWeight: weight);
+            }
 
             if (isFocused)
             {

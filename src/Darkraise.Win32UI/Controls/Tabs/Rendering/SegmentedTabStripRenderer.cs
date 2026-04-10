@@ -16,14 +16,16 @@ public sealed class SegmentedTabStripRenderer : ITabStripRenderer
         var (textWidth, textHeight) = mc.Renderer.MeasureText(
             ctx, item.Header, mc.Tokens.FontSizeMd, mc.Tokens.FontWeightNormal);
 
-        int iconWidth = item.Icon.HasValue ? 16 : 0;
-        int iconGap = item.Icon.HasValue ? 6 : 0;
-        int badgeWidth = item.Badge is not null ? 22 : 0;
-        int badgeGap = item.Badge is not null ? 6 : 0;
+        int iconWidth = item.Icon.HasValue ? TabGlyphLayout.IconSize : 0;
+        int iconGap = item.Icon.HasValue ? TabGlyphLayout.IconGap : 0;
+        int badgeWidth = item.Badge is not null ? TabGlyphLayout.BadgeMinWidth + 4 : 0;
+        int badgeGap = item.Badge is not null ? TabGlyphLayout.BadgeGap : 0;
+        int closeWidth = item.IsClosable ? TabGlyphLayout.CloseSize : 0;
+        int closeGap = item.IsClosable ? TabGlyphLayout.CloseGap : 0;
 
         var pad = GetHeaderPadding(mc.Position);
         int totalWidth = pad.Horizontal + iconWidth + iconGap + (int)MathF.Ceiling(textWidth)
-            + badgeGap + badgeWidth;
+            + badgeGap + badgeWidth + closeGap + closeWidth;
         int totalHeight = pad.Vertical + Math.Max((int)MathF.Ceiling(textHeight), 18);
         return new Size(totalWidth, totalHeight);
     }
@@ -36,6 +38,7 @@ public sealed class SegmentedTabStripRenderer : ITabStripRenderer
 
         float innerRadius = rc.Tokens.RadiusMd;
         const int inset = 2;
+        int horizontalPad = GetHeaderPadding(TabPosition.Top).Horizontal;
 
         for (int i = 0; i < rc.Tabs.Count; i++)
         {
@@ -55,12 +58,24 @@ public sealed class SegmentedTabStripRenderer : ITabStripRenderer
             else if (isHovered)
                 ctx.FillRoundedRect(ix, iy, iw, ih, innerRadius, rc.Tokens.Surface2);
 
-            var textColor = tab.IsEnabled
-                ? (isActive ? rc.Tokens.Foreground : rc.Tokens.ForegroundMuted)
-                : rc.Tokens.ForegroundMuted;
-            var weight = isActive ? rc.Tokens.FontWeightMedium : rc.Tokens.FontWeightNormal;
-            rc.Renderer.DrawText(ctx, tab.Header, textColor, b.X, b.Y, b.Width, b.Height,
-                rc.Tokens.FontSizeMd, weight, hAlign: 1, vAlign: 1);
+            if (tab.HeaderTemplate is null)
+            {
+                var textColor = tab.IsEnabled
+                    ? (isActive ? rc.Tokens.Foreground : rc.Tokens.ForegroundMuted)
+                    : rc.Tokens.ForegroundMuted;
+                var weight = isActive ? rc.Tokens.FontWeightMedium : rc.Tokens.FontWeightNormal;
+
+                TabGlyphLayout.PaintHeaderContent(
+                    ctx, tab, b, horizontalPad,
+                    tokens: rc.Tokens,
+                    renderer: rc.Renderer,
+                    textColor: textColor,
+                    iconColor: textColor,
+                    closeColor: rc.Tokens.ForegroundMuted,
+                    badgeFill: rc.Tokens.Primary.Base,
+                    badgeText: rc.Tokens.Primary.Foreground,
+                    fontWeight: weight);
+            }
 
             if (isFocused)
             {

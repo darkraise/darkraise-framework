@@ -16,12 +16,12 @@ public sealed class UnderlineTabStripRenderer : ITabStripRenderer
         var (textWidth, textHeight) = mc.Renderer.MeasureText(
             ctx, item.Header, mc.Tokens.FontSizeMd, mc.Tokens.FontWeightNormal);
 
-        int iconWidth = item.Icon.HasValue ? 18 : 0;
-        int iconGap = item.Icon.HasValue ? 6 : 0;
-        int badgeWidth = item.Badge is not null ? 24 : 0;
-        int badgeGap = item.Badge is not null ? 6 : 0;
-        int closeWidth = item.IsClosable ? 18 : 0;
-        int closeGap = item.IsClosable ? 6 : 0;
+        int iconWidth = item.Icon.HasValue ? TabGlyphLayout.IconSize : 0;
+        int iconGap = item.Icon.HasValue ? TabGlyphLayout.IconGap : 0;
+        int badgeWidth = item.Badge is not null ? TabGlyphLayout.BadgeMinWidth + 4 : 0;
+        int badgeGap = item.Badge is not null ? TabGlyphLayout.BadgeGap : 0;
+        int closeWidth = item.IsClosable ? TabGlyphLayout.CloseSize : 0;
+        int closeGap = item.IsClosable ? TabGlyphLayout.CloseGap : 0;
 
         var pad = GetHeaderPadding(mc.Position);
         int totalWidth = pad.Horizontal + iconWidth + iconGap + (int)MathF.Ceiling(textWidth)
@@ -38,12 +38,13 @@ public sealed class UnderlineTabStripRenderer : ITabStripRenderer
             PaintLeft(ctx, rc);
     }
 
-    private static void PaintTop(IDrawingContext ctx, in TabStripRenderContext rc)
+    private void PaintTop(IDrawingContext ctx, in TabStripRenderContext rc)
     {
         float sepY = rc.StripBounds.Y + rc.StripBounds.Height;
         ctx.DrawLine(rc.StripBounds.X, sepY, rc.StripBounds.X + rc.StripBounds.Width, sepY, rc.Tokens.Border);
 
         var accent = rc.Tokens.Primary.Base;
+        int horizontalPad = GetHeaderPadding(TabPosition.Top).Horizontal;
 
         for (int i = 0; i < rc.Tabs.Count; i++)
         {
@@ -56,12 +57,24 @@ public sealed class UnderlineTabStripRenderer : ITabStripRenderer
             if (isHovered)
                 ctx.FillRectangle(b.X, b.Y, b.Width, b.Height, rc.Tokens.Surface2);
 
-            var textColor = tab.IsEnabled
-                ? (isActive ? rc.Tokens.Foreground : rc.Tokens.ForegroundMuted)
-                : rc.Tokens.ForegroundMuted;
-            var weight = isActive ? rc.Tokens.FontWeightMedium : rc.Tokens.FontWeightNormal;
-            rc.Renderer.DrawText(ctx, tab.Header, textColor, b.X, b.Y, b.Width, b.Height,
-                rc.Tokens.FontSizeMd, weight, hAlign: 1, vAlign: 1);
+            if (tab.HeaderTemplate is null)
+            {
+                var textColor = tab.IsEnabled
+                    ? (isActive ? rc.Tokens.Foreground : rc.Tokens.ForegroundMuted)
+                    : rc.Tokens.ForegroundMuted;
+                var weight = isActive ? rc.Tokens.FontWeightMedium : rc.Tokens.FontWeightNormal;
+
+                TabGlyphLayout.PaintHeaderContent(
+                    ctx, tab, b, horizontalPad,
+                    tokens: rc.Tokens,
+                    renderer: rc.Renderer,
+                    textColor: textColor,
+                    iconColor: textColor,
+                    closeColor: rc.Tokens.ForegroundMuted,
+                    badgeFill: accent,
+                    badgeText: rc.Tokens.Primary.Foreground,
+                    fontWeight: weight);
+            }
 
             if (isActive)
                 ctx.FillRectangle(b.X, b.Y + b.Height - 2, b.Width, 2, accent);
@@ -74,12 +87,13 @@ public sealed class UnderlineTabStripRenderer : ITabStripRenderer
         }
     }
 
-    private static void PaintLeft(IDrawingContext ctx, in TabStripRenderContext rc)
+    private void PaintLeft(IDrawingContext ctx, in TabStripRenderContext rc)
     {
         float sepX = rc.StripBounds.X + rc.StripBounds.Width;
         ctx.DrawLine(sepX, rc.StripBounds.Y, sepX, rc.StripBounds.Y + rc.StripBounds.Height, rc.Tokens.Border);
 
         var accent = rc.Tokens.Primary.Base;
+        int horizontalPad = GetHeaderPadding(TabPosition.Left).Horizontal;
 
         for (int i = 0; i < rc.Tabs.Count; i++)
         {
@@ -92,12 +106,24 @@ public sealed class UnderlineTabStripRenderer : ITabStripRenderer
             if (isHovered)
                 ctx.FillRectangle(b.X, b.Y, b.Width, b.Height, rc.Tokens.Surface2);
 
-            var textColor = tab.IsEnabled
-                ? (isActive ? rc.Tokens.Foreground : rc.Tokens.ForegroundMuted)
-                : rc.Tokens.ForegroundMuted;
-            var weight = isActive ? rc.Tokens.FontWeightMedium : rc.Tokens.FontWeightNormal;
-            rc.Renderer.DrawText(ctx, tab.Header, textColor, b.X + 12, b.Y, b.Width - 24, b.Height,
-                rc.Tokens.FontSizeMd, weight, hAlign: 0, vAlign: 1);
+            if (tab.HeaderTemplate is null)
+            {
+                var textColor = tab.IsEnabled
+                    ? (isActive ? rc.Tokens.Foreground : rc.Tokens.ForegroundMuted)
+                    : rc.Tokens.ForegroundMuted;
+                var weight = isActive ? rc.Tokens.FontWeightMedium : rc.Tokens.FontWeightNormal;
+
+                TabGlyphLayout.PaintHeaderContent(
+                    ctx, tab, b, horizontalPad,
+                    tokens: rc.Tokens,
+                    renderer: rc.Renderer,
+                    textColor: textColor,
+                    iconColor: textColor,
+                    closeColor: rc.Tokens.ForegroundMuted,
+                    badgeFill: accent,
+                    badgeText: rc.Tokens.Primary.Foreground,
+                    fontWeight: weight);
+            }
 
             if (isActive)
                 ctx.FillRectangle(b.X + b.Width - 2, b.Y, 2, b.Height, accent);
