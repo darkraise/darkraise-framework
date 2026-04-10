@@ -1,5 +1,6 @@
 namespace Darkraise.Tests.Win32UI;
 
+using System.Collections.Generic;
 using System.Linq;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.Tabs;
@@ -117,6 +118,35 @@ public class TabControlSelectionTests
         tc.SimulateMouseWheelForTests(delta: -120);
         int after = tc.GetScrollOffsetForTests();
         Assert.True(after > before);
+    }
+
+    [Fact]
+    public void MenuChevron_Click_InvokesOverflowMenuHook_WithHiddenIndices()
+    {
+        var tc = new TabControl { OverflowMode = TabOverflowMode.Menu };
+        for (int i = 0; i < 5; i++)
+            tc.AddTab(new TabItem($"Tab{i}"));
+
+        tc.SimulateLayoutForTests(
+            new Rectangle(0, 0, 250, 40),
+            new[]
+            {
+                new Rectangle(0, 0, 100, 40),
+                new Rectangle(100, 0, 100, 40),
+                new Rectangle(200, 0, 100, 40),
+                new Rectangle(300, 0, 100, 40),
+                new Rectangle(400, 0, 100, 40),
+            },
+            overflowAmount: 250);
+
+        IReadOnlyList<int>? captured = null;
+        tc.OverflowMenuInvokedForTests = list => captured = list;
+
+        tc.SimulateMenuChevronClickForTests(new Rectangle(0, 0, 250, 40));
+
+        Assert.NotNull(captured);
+        Assert.Contains(3, captured!);
+        Assert.Contains(4, captured!);
     }
 
     [Fact]
