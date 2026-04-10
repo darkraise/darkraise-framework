@@ -44,7 +44,9 @@ public static class TabStripLayout
         {
             TabSizing.Auto => LayoutAuto(tabs, stripBounds, scrollOffset, measureWidth),
             TabSizing.Fixed => LayoutFixed(tabs, stripBounds, scrollOffset, fixedWidth),
-            TabSizing.Fill => LayoutFill(tabs, stripBounds),
+            TabSizing.Fill => variant == TabVariant.Segmented
+                ? LayoutSegmentedMultiRow(tabs, stripBounds, minTabWidth)
+                : LayoutFill(tabs, stripBounds),
             TabSizing.AutoWithMinMax => LayoutAutoWithMinMax(tabs, stripBounds, scrollOffset, measureWidth, minTabWidth, maxTabWidth),
             _ => throw new NotImplementedException($"Sizing mode {sizing} not yet implemented"),
         };
@@ -186,6 +188,49 @@ public static class TabStripLayout
             OverflowAmount = 0,
             FirstVisibleIndex = 0,
             LastVisibleIndex = tabs.Count - 1,
+        };
+    }
+
+    private static TabStripLayoutResult LayoutSegmentedMultiRow(
+        IReadOnlyList<TabItem> tabs,
+        Rectangle stripBounds,
+        int minTabWidth)
+    {
+        int tabsPerRow = Math.Max(1, stripBounds.Width / minTabWidth);
+        if (tabsPerRow >= tabs.Count)
+            return LayoutFill(tabs, stripBounds);
+
+        int rowCount = (tabs.Count + tabsPerRow - 1) / tabsPerRow;
+        int rowHeight = stripBounds.Height;
+        var bounds = new Rectangle[tabs.Count];
+
+        for (int row = 0; row < rowCount; row++)
+        {
+            int rowStart = row * tabsPerRow;
+            int rowEnd = Math.Min(rowStart + tabsPerRow, tabs.Count);
+            int rowTabCount = rowEnd - rowStart;
+            int baseWidth = stripBounds.Width / rowTabCount;
+            int remainder = stripBounds.Width % rowTabCount;
+
+            int x = stripBounds.X;
+            int y = stripBounds.Y + row * rowHeight;
+            for (int i = rowStart; i < rowEnd; i++)
+            {
+                int localIndex = i - rowStart;
+                int w = baseWidth + (localIndex < remainder ? 1 : 0);
+                bounds[i] = new Rectangle(x, y, w, rowHeight);
+                x += w;
+            }
+        }
+
+        return new TabStripLayoutResult
+        {
+            TabBounds = bounds,
+            TotalContentWidth = stripBounds.Width,
+            OverflowAmount = 0,
+            FirstVisibleIndex = 0,
+            LastVisibleIndex = tabs.Count - 1,
+            RowCount = rowCount,
         };
     }
 }
