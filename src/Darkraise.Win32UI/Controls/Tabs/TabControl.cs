@@ -600,6 +600,15 @@ public class TabControl : ContainerControl
             Renderer = Renderer,
         };
 
-        renderer.PaintStrip(ctx, in renderCtx);
+        var clipState = ctx.SaveState();
+        ctx.SetClip(stripBounds.X, stripBounds.Y, stripBounds.Width, stripBounds.Height);
+        try
+        {
+            renderer.PaintStrip(ctx, in renderCtx);
+        }
+        finally
+        {
+            ctx.RestoreState(clipState);
+        }
     }
 }
