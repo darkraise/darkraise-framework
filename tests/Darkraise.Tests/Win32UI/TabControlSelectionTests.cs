@@ -2,6 +2,7 @@ namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.Tabs;
+using Darkraise.Win32UI.Controls.Tabs.Animation;
 using Darkraise.Win32UI.Theming;
 
 [Collection("ThemeManager")]
@@ -72,5 +73,44 @@ public class TabControlSelectionTests
         tc.ActiveTabIndex = 1;
         Assert.Equal(1, callsA);
         Assert.Equal(1, callsB);
+    }
+
+    [Fact]
+    public void TabSwitch_WithFadeEnabled_BeginsTransition()
+    {
+        var tc = new TabControl { ContentAnimation = TabContentAnimation.Fade };
+        tc.AddTab(new TabItem("A", new Label()));
+        tc.AddTab(new TabItem("B", new Label()));
+
+        tc.ActiveTabIndex = 1;
+
+        Assert.False(tc.GetTransitionIsCompleteForTests());
+    }
+
+    [Fact]
+    public void TabSwitch_WithNoneAnimation_SwapsInstantly()
+    {
+        var tc = new TabControl { ContentAnimation = TabContentAnimation.None };
+        tc.AddTab(new TabItem("A", new Label()));
+        tc.AddTab(new TabItem("B", new Label()));
+
+        tc.ActiveTabIndex = 1;
+
+        Assert.True(tc.GetTransitionIsCompleteForTests());
+    }
+
+    [Fact]
+    public void TabSwitch_InterruptsPreviousTransition()
+    {
+        var tc = new TabControl { ContentAnimation = TabContentAnimation.Fade };
+        tc.AddTab(new TabItem("A", new Label()));
+        tc.AddTab(new TabItem("B", new Label()));
+        tc.AddTab(new TabItem("C", new Label()));
+
+        tc.ActiveTabIndex = 1;
+        Assert.False(tc.GetTransitionIsCompleteForTests());
+
+        tc.ActiveTabIndex = 2;
+        Assert.Equal(0f, tc.GetTransitionProgressForTests());
     }
 }
