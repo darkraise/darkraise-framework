@@ -124,6 +124,24 @@ public abstract class Control : IDisposable
     }
 
     /// <summary>
+    /// Alpha multiplier applied when this control (and its descendants) are painted.
+    /// Range: 0.0 (fully transparent) to 1.0 (fully opaque, default).
+    /// Values are clamped. Setting this property calls <see cref="Invalidate"/>.
+    /// </summary>
+    public float Opacity
+    {
+        get => _opacity;
+        set
+        {
+            var clamped = Math.Clamp(value, 0f, 1f);
+            if (MathF.Abs(_opacity - clamped) < 0.001f) return;
+            _opacity = clamped;
+            Invalidate();
+        }
+    }
+    private float _opacity = 1f;
+
+    /// <summary>
     /// Returns the background color this control paints.
     /// Override in containers that paint a specific background.
     /// Children use Parent.GetPaintedBackground() for back-buffer pre-fill.
