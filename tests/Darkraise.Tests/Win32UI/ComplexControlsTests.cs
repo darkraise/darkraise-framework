@@ -24,18 +24,6 @@ public class ComplexControlsTests
         Assert.Equal(ListSelectionMode.Single, lb.SelectionMode);
     }
 
-#if false
-    [Fact]
-    public void TabControl_ActiveTab()
-    {
-        var tc = new TabControl();
-        tc.Tabs.Add(new TabItem("Tab1", new Panel()));
-        tc.Tabs.Add(new TabItem("Tab2", new Panel()));
-        tc.ActiveTabIndex = 0;
-        Assert.Equal("Tab1", tc.Tabs[0].Header);
-    }
-#endif
-
     [Fact]
     public void DataGrid_ColumnsAndSource()
     {
