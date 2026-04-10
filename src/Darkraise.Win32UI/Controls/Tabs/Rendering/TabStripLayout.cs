@@ -45,6 +45,7 @@ public static class TabStripLayout
             TabSizing.Auto => LayoutAuto(tabs, stripBounds, scrollOffset, measureWidth),
             TabSizing.Fixed => LayoutFixed(tabs, stripBounds, scrollOffset, fixedWidth),
             TabSizing.Fill => LayoutFill(tabs, stripBounds),
+            TabSizing.AutoWithMinMax => LayoutAutoWithMinMax(tabs, stripBounds, scrollOffset, measureWidth, minTabWidth, maxTabWidth),
             _ => throw new NotImplementedException($"Sizing mode {sizing} not yet implemented"),
         };
     }
@@ -98,6 +99,65 @@ public static class TabStripLayout
             TabBounds = bounds,
             TotalContentWidth = total,
             OverflowAmount = Math.Max(0, total - stripBounds.Width),
+            FirstVisibleIndex = 0,
+            LastVisibleIndex = tabs.Count - 1,
+        };
+    }
+
+    private static TabStripLayoutResult LayoutAutoWithMinMax(
+        IReadOnlyList<TabItem> tabs,
+        Rectangle stripBounds,
+        int scrollOffset,
+        Func<int, int> measureWidth,
+        int minTabWidth,
+        int maxTabWidth)
+    {
+        var widths = new int[tabs.Count];
+        int total = 0;
+        for (int i = 0; i < tabs.Count; i++)
+        {
+            int w = Math.Clamp(measureWidth(i), minTabWidth, maxTabWidth);
+            widths[i] = w;
+            total += w;
+        }
+
+        int available = stripBounds.Width;
+        if (total > available)
+        {
+            while (total > available)
+            {
+                int shrinkable = 0;
+                for (int i = 0; i < widths.Length; i++)
+                    if (widths[i] > minTabWidth) shrinkable++;
+
+                if (shrinkable == 0) break;
+
+                int excess = total - available;
+                int perTab = Math.Max(1, excess / shrinkable);
+                for (int i = 0; i < widths.Length && total > available; i++)
+                {
+                    if (widths[i] <= minTabWidth) continue;
+                    int reduction = Math.Min(perTab, widths[i] - minTabWidth);
+                    widths[i] -= reduction;
+                    total -= reduction;
+                }
+            }
+        }
+
+        var bounds = new Rectangle[tabs.Count];
+        int x = stripBounds.X - scrollOffset;
+        for (int i = 0; i < tabs.Count; i++)
+        {
+            bounds[i] = new Rectangle(x, stripBounds.Y, widths[i], stripBounds.Height);
+            x += widths[i];
+        }
+
+        int overflow = Math.Max(0, total - available);
+        return new TabStripLayoutResult
+        {
+            TabBounds = bounds,
+            TotalContentWidth = total,
+            OverflowAmount = overflow,
             FirstVisibleIndex = 0,
             LastVisibleIndex = tabs.Count - 1,
         };

@@ -112,4 +112,103 @@ public class TabStripLayoutTests
         Assert.Equal(34, result.TabBounds[1].X);
         Assert.Equal(68, result.TabBounds[2].X);
     }
+
+    [Fact]
+    public void AutoWithMinMax_FitsWithinBounds_UsesIntrinsic()
+    {
+        var tabs = new[] { new TabItem("A"), new TabItem("B"), new TabItem("C") };
+        var widths = new[] { 100, 120, 90 };
+
+        var result = TabStripLayout.ComputeBounds(
+            tabs: tabs,
+            sizing: TabSizing.AutoWithMinMax,
+            overflow: TabOverflowMode.Scroll,
+            stripBounds: new Rectangle(0, 0, 500, 40),
+            scrollOffset: 0,
+            position: TabPosition.Top,
+            measureWidth: i => widths[i],
+            variant: TabVariant.Elevated,
+            fixedWidth: 160,
+            minTabWidth: 80,
+            maxTabWidth: 240,
+            dragState: null);
+
+        Assert.Equal(100, result.TabBounds[0].Width);
+        Assert.Equal(120, result.TabBounds[1].Width);
+        Assert.Equal(90, result.TabBounds[2].Width);
+        Assert.Equal(0, result.OverflowAmount);
+    }
+
+    [Fact]
+    public void AutoWithMinMax_OverflowShrinksProportionally()
+    {
+        var tabs = new[] { new TabItem("A"), new TabItem("B"), new TabItem("C") };
+        var widths = new[] { 200, 200, 200 };
+
+        var result = TabStripLayout.ComputeBounds(
+            tabs: tabs,
+            sizing: TabSizing.AutoWithMinMax,
+            overflow: TabOverflowMode.Scroll,
+            stripBounds: new Rectangle(0, 0, 450, 40),
+            scrollOffset: 0,
+            position: TabPosition.Top,
+            measureWidth: i => widths[i],
+            variant: TabVariant.Elevated,
+            fixedWidth: 160,
+            minTabWidth: 80,
+            maxTabWidth: 240,
+            dragState: null);
+
+        Assert.Equal(150, result.TabBounds[0].Width);
+        Assert.Equal(150, result.TabBounds[1].Width);
+        Assert.Equal(150, result.TabBounds[2].Width);
+        Assert.Equal(0, result.OverflowAmount);
+    }
+
+    [Fact]
+    public void AutoWithMinMax_HitsMinimum_ReportsOverflow()
+    {
+        var tabs = new[] { new TabItem("A"), new TabItem("B"), new TabItem("C"), new TabItem("D") };
+        var widths = new[] { 200, 200, 200, 200 };
+
+        var result = TabStripLayout.ComputeBounds(
+            tabs: tabs,
+            sizing: TabSizing.AutoWithMinMax,
+            overflow: TabOverflowMode.Scroll,
+            stripBounds: new Rectangle(0, 0, 240, 40),
+            scrollOffset: 0,
+            position: TabPosition.Top,
+            measureWidth: i => widths[i],
+            variant: TabVariant.Elevated,
+            fixedWidth: 160,
+            minTabWidth: 80,
+            maxTabWidth: 240,
+            dragState: null);
+
+        Assert.All(result.TabBounds, r => Assert.Equal(80, r.Width));
+        Assert.Equal(80, result.OverflowAmount);
+    }
+
+    [Fact]
+    public void AutoWithMinMax_ClampsToMax()
+    {
+        var tabs = new[] { new TabItem("A") };
+        var widths = new[] { 500 };
+
+        var result = TabStripLayout.ComputeBounds(
+            tabs: tabs,
+            sizing: TabSizing.AutoWithMinMax,
+            overflow: TabOverflowMode.Scroll,
+            stripBounds: new Rectangle(0, 0, 600, 40),
+            scrollOffset: 0,
+            position: TabPosition.Top,
+            measureWidth: i => widths[i],
+            variant: TabVariant.Elevated,
+            fixedWidth: 160,
+            minTabWidth: 80,
+            maxTabWidth: 240,
+            dragState: null);
+
+        Assert.Equal(240, result.TabBounds[0].Width);
+    }
 }
