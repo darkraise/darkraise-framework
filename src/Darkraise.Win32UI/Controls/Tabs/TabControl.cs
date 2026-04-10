@@ -3,14 +3,37 @@ namespace Darkraise.Win32UI.Controls.Tabs;
 using System.Collections.Generic;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.Tabs.Animation;
+using Darkraise.Win32UI.Controls.Tabs.Input;
+using Darkraise.Win32UI.Controls.Tabs.Rendering;
 using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
 public class TabControl : ContainerControl
 {
+    // Strip sits along the top or left edge; content fills the remainder.
+    private const int TopStripHeight = 40;
+    private const int LeftStripWidth = 160;
+
     private readonly TabCollection _tabs = new();
     private int _activeTabIndex = -1;
     private Control? _activeContent;
+
+    private readonly Dictionary<TabVariant, ITabStripRenderer> _renderers = new()
+    {
+        [TabVariant.Elevated] = new ElevatedTabStripRenderer(),
+        [TabVariant.Underline] = new UnderlineTabStripRenderer(),
+        [TabVariant.Segmented] = new SegmentedTabStripRenderer(),
+        [TabVariant.Pills] = new PillsTabStripRenderer(),
+    };
+
+    private int _hoverIndex = -1;
+    private int _pressedCloseIndex = -1;
+    private TabStripLayoutResult _lastLayout = new();
+
+    private TabKeyboardController? _keyboard;
+    private readonly TabOverflowController _overflow = new();
+    private TabDragController? _drag;
 
     public TabControl()
     {
@@ -208,4 +231,70 @@ public class TabControl : ContainerControl
     protected override BoxStyle ComputeBoxStyle() => new() { Background = Tokens.Background };
 
     public override Color GetPaintedBackground() => Tokens.Background;
+
+    private Rectangle GetStripBounds(Rectangle contentArea) => Position switch
+    {
+        TabPosition.Top => new Rectangle(contentArea.X, contentArea.Y, contentArea.Width, TopStripHeight),
+        TabPosition.Left => new Rectangle(contentArea.X, contentArea.Y, LeftStripWidth, contentArea.Height),
+        _ => contentArea,
+    };
+
+    private Rectangle GetContentBounds(Rectangle contentArea) => Position switch
+    {
+        TabPosition.Top => new Rectangle(contentArea.X, contentArea.Y + TopStripHeight, contentArea.Width, contentArea.Height - TopStripHeight),
+        TabPosition.Left => new Rectangle(contentArea.X + LeftStripWidth, contentArea.Y, contentArea.Width - LeftStripWidth, contentArea.Height),
+        _ => contentArea,
+    };
+
+    private ITabStripRenderer GetActiveRenderer()
+    {
+        var r = _renderers[Variant];
+        return r.SupportsPosition(Position) ? r : _renderers[TabVariant.Elevated];
+    }
+
+    protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
+    {
+        if (_tabs.Count == 0) return;
+
+        var stripBounds = GetStripBounds(contentArea);
+        var renderer = GetActiveRenderer();
+
+        var measureCtx = new TabMeasureContext
+        {
+            Position = Position,
+            Tokens = Tokens,
+            Renderer = Renderer,
+        };
+
+        _lastLayout = TabStripLayout.ComputeBounds(
+            tabs: _tabs,
+            sizing: Sizing,
+            overflow: OverflowMode,
+            stripBounds: stripBounds,
+            scrollOffset: _overflow.ScrollOffset,
+            position: Position,
+            measureWidth: i => renderer.MeasureHeader(_tabs[i], ctx, in measureCtx).Width,
+            variant: Variant,
+            fixedWidth: FixedTabWidth,
+            minTabWidth: MinTabWidth,
+            maxTabWidth: MaxTabWidth,
+            dragState: _drag?.BuildDragState(_lastLayout.TabBounds));
+
+        var renderCtx = new TabStripRenderContext
+        {
+            Position = Position,
+            StripBounds = stripBounds,
+            Tabs = _tabs,
+            TabBounds = _lastLayout.TabBounds,
+            ActiveIndex = _activeTabIndex,
+            HoverIndex = _hoverIndex,
+            FocusIndex = _keyboard?.FocusIndex ?? _activeTabIndex,
+            PressedCloseIndex = _pressedCloseIndex,
+            HasKeyboardFocus = IsFocusVisible,
+            Tokens = Tokens,
+            Renderer = Renderer,
+        };
+
+        renderer.PaintStrip(ctx, in renderCtx);
+    }
 }
