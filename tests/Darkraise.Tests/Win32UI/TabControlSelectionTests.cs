@@ -1,8 +1,10 @@
 namespace Darkraise.Tests.Win32UI;
 
+using System.Linq;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.Tabs;
 using Darkraise.Win32UI.Controls.Tabs.Animation;
+using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
 [Collection("ThemeManager")]
@@ -97,6 +99,41 @@ public class TabControlSelectionTests
         tc.ActiveTabIndex = 1;
 
         Assert.True(tc.GetTransitionIsCompleteForTests());
+    }
+
+    [Fact]
+    public void MouseWheel_ScrollsOverflowingStrip()
+    {
+        var tc = new TabControl { OverflowMode = TabOverflowMode.Scroll };
+        for (int i = 0; i < 10; i++)
+            tc.AddTab(new TabItem($"Tab{i}"));
+
+        tc.SimulateLayoutForTests(
+            new Rectangle(0, 0, 200, 40),
+            Enumerable.Range(0, 10).Select(i => new Rectangle(i * 100, 0, 100, 40)).ToArray(),
+            overflowAmount: 800);
+
+        int before = tc.GetScrollOffsetForTests();
+        tc.SimulateMouseWheelForTests(delta: -120);
+        int after = tc.GetScrollOffsetForTests();
+        Assert.True(after > before);
+    }
+
+    [Fact]
+    public void MouseWheel_DoesNothing_WhenMenuMode()
+    {
+        var tc = new TabControl { OverflowMode = TabOverflowMode.Menu };
+        for (int i = 0; i < 10; i++)
+            tc.AddTab(new TabItem($"Tab{i}"));
+
+        tc.SimulateLayoutForTests(
+            new Rectangle(0, 0, 200, 40),
+            Enumerable.Range(0, 10).Select(i => new Rectangle(i * 100, 0, 100, 40)).ToArray(),
+            overflowAmount: 800);
+
+        int before = tc.GetScrollOffsetForTests();
+        tc.SimulateMouseWheelForTests(delta: -120);
+        Assert.Equal(before, tc.GetScrollOffsetForTests());
     }
 
     [Fact]
