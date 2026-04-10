@@ -247,6 +247,33 @@ public class TabStripLayoutTests
     }
 
     [Fact]
+    public void Segmented_MultiRow_ReportsGrownStripHeight()
+    {
+        var tabs = new[]
+        {
+            new TabItem("A"), new TabItem("B"), new TabItem("C"),
+            new TabItem("D"), new TabItem("E"),
+        };
+
+        var result = TabStripLayout.ComputeBounds(
+            tabs: tabs,
+            sizing: TabSizing.Fill,
+            overflow: TabOverflowMode.Scroll,
+            stripBounds: new Rectangle(0, 0, 300, 40),
+            scrollOffset: 0,
+            position: TabPosition.Top,
+            measureWidth: _ => 100,
+            variant: TabVariant.Segmented,
+            fixedWidth: 160,
+            minTabWidth: 100,
+            maxTabWidth: 240,
+            dragState: null);
+
+        Assert.Equal(2, result.RowCount);
+        Assert.Equal(80, result.StripHeight);
+    }
+
+    [Fact]
     public void Segmented_SingleRow_WhenAllFit()
     {
         var tabs = new[] { new TabItem("A"), new TabItem("B") };
