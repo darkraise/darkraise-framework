@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Controls.Tabs;
 
 using System.Collections.Generic;
+using System.Linq;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.Tabs.Animation;
 using Darkraise.Win32UI.Controls.Tabs.Input;
@@ -19,6 +20,7 @@ public class TabControl : ContainerControl
     private readonly TabCollection _tabs = new();
     private int _activeTabIndex = -1;
     private Control? _activeContent;
+    private readonly Dictionary<TabItem, Control> _headerControls = new();
 
     private readonly Dictionary<TabVariant, ITabStripRenderer> _renderers = new()
     {
@@ -163,6 +165,7 @@ public class TabControl : ContainerControl
         TabAdded?.Invoke(tab);
         if (_tabs.Count == 1)
             ActiveTabIndex = 0;
+        RefreshHeaderControls();
         Invalidate();
     }
 
@@ -189,6 +192,7 @@ public class TabControl : ContainerControl
         }
 
         TabRemoved?.Invoke(tab);
+        RefreshHeaderControls();
         Invalidate();
     }
 
@@ -199,7 +203,56 @@ public class TabControl : ContainerControl
         else if (from > _activeTabIndex && to <= _activeTabIndex) _activeTabIndex++;
 
         TabReordered?.Invoke(tab, from, to);
+        RefreshHeaderControls();
         Invalidate();
+    }
+
+    private void RefreshHeaderControls()
+    {
+        var keep = new HashSet<TabItem>(_tabs);
+        foreach (var kvp in _headerControls.ToList())
+        {
+            if (!keep.Contains(kvp.Key))
+            {
+                Remove(kvp.Value);
+                _headerControls.Remove(kvp.Key);
+            }
+        }
+
+        foreach (var tab in _tabs)
+        {
+            if (tab.HeaderTemplate is null) continue;
+            if (_headerControls.ContainsKey(tab)) continue;
+
+            Control? control;
+            try
+            {
+                control = tab.HeaderTemplate.Invoke(tab);
+            }
+            catch
+            {
+                // Header template crash containment — leave the entry out. The renderer
+                // will fall back to drawing nothing for this tab.
+                continue;
+            }
+
+            if (control is null) continue;
+            _headerControls[tab] = control;
+            Add(control);
+        }
+    }
+
+    private void LayoutHeaderControls()
+    {
+        if (_headerControls.Count == 0) return;
+
+        for (int i = 0; i < _tabs.Count; i++)
+        {
+            var tab = _tabs[i];
+            if (!_headerControls.TryGetValue(tab, out var control)) continue;
+            if (i >= _lastLayout.TabBounds.Count) continue;
+            control.ArrangeOverride(_lastLayout.TabBounds[i]);
+        }
     }
 
     private void SwapActiveContent()
@@ -437,6 +490,8 @@ public class TabControl : ContainerControl
             LayoutActiveContent();
 
         _overflow.Configure(overflowAmount: _lastLayout.OverflowAmount, stripWidth: stripBounds.Width);
+
+        LayoutHeaderControls();
 
         var renderCtx = new TabStripRenderContext
         {

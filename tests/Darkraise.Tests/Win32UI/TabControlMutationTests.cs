@@ -1,5 +1,6 @@
 namespace Darkraise.Tests.Win32UI;
 
+using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.Tabs;
 using Darkraise.Win32UI.Theming;
 
@@ -67,5 +68,56 @@ public class TabControlMutationTests
         Assert.Equal("A", moved?.Header);
         Assert.Equal(0, from);
         Assert.Equal(1, to);
+    }
+
+    [Fact]
+    public void HeaderTemplate_IsInvokedOnce_WhenTabAdded()
+    {
+        var tc = new TabControl();
+        int calls = 0;
+        var tab = new TabItem
+        {
+            Header = "Custom",
+            HeaderTemplate = _ =>
+            {
+                calls++;
+                return new Label();
+            },
+        };
+        tc.AddTab(tab);
+
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
+    public void HeaderTemplate_CrashingFactory_DoesNotThrow()
+    {
+        var tc = new TabControl();
+        var tab = new TabItem
+        {
+            Header = "Boom",
+            HeaderTemplate = _ => throw new InvalidOperationException("boom"),
+        };
+
+        var ex = Record.Exception(() => tc.AddTab(tab));
+        Assert.Null(ex);
+    }
+
+    [Fact]
+    public void HeaderTemplate_ControlRemoved_WhenTabRemoved()
+    {
+        var tc = new TabControl();
+        int creates = 0;
+        var tab = new TabItem
+        {
+            Header = "Custom",
+            HeaderTemplate = _ => { creates++; return new Label(); },
+        };
+        tc.AddTab(tab);
+        tc.AddTab(new TabItem("B"));
+        tc.RemoveTab(tab);
+
+        // After removal the factory should not be re-invoked, and no exception should occur.
+        Assert.Equal(1, creates);
     }
 }
