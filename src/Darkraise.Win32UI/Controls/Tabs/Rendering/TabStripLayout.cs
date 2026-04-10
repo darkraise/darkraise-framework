@@ -40,7 +40,7 @@ public static class TabStripLayout
         if (tabs.Count == 0)
             return new TabStripLayoutResult { TabBounds = [], FirstVisibleIndex = -1, LastVisibleIndex = -1 };
 
-        return sizing switch
+        var result = sizing switch
         {
             TabSizing.Auto => LayoutAuto(tabs, stripBounds, scrollOffset, measureWidth),
             TabSizing.Fixed => LayoutFixed(tabs, stripBounds, scrollOffset, fixedWidth),
@@ -48,8 +48,61 @@ public static class TabStripLayout
                 ? LayoutSegmentedMultiRow(tabs, stripBounds, minTabWidth)
                 : LayoutFill(tabs, stripBounds),
             TabSizing.AutoWithMinMax => LayoutAutoWithMinMax(tabs, stripBounds, scrollOffset, measureWidth, minTabWidth, maxTabWidth),
-            _ => throw new NotImplementedException($"Sizing mode {sizing} not yet implemented"),
+            _ => throw new ArgumentOutOfRangeException(nameof(sizing)),
         };
+
+        if (dragState.HasValue)
+            result = ApplyDragShift(result, dragState.Value);
+
+        return result;
+    }
+
+    private static TabStripLayoutResult ApplyDragShift(TabStripLayoutResult layout, TabDragState drag)
+    {
+        var bounds = layout.TabBounds.ToArray();
+        int from = drag.DraggedIndex;
+        int to = drag.DropTargetIndex;
+        if (from == to)
+        {
+            bounds[from] = new Rectangle(
+                bounds[from].X + drag.DragGhostOffsetX,
+                bounds[from].Y + drag.DragGhostOffsetY,
+                bounds[from].Width,
+                bounds[from].Height);
+            return layout with { TabBounds = bounds };
+        }
+
+        int draggedWidth = bounds[from].Width;
+        int rangeStart = Math.Min(from, to);
+        int rangeEnd = Math.Max(from, to);
+
+        for (int i = rangeStart; i <= rangeEnd; i++)
+        {
+            if (i == from) continue;
+            int shift = from < to ? -draggedWidth : draggedWidth;
+            bounds[i] = new Rectangle(
+                bounds[i].X + shift,
+                bounds[i].Y,
+                bounds[i].Width,
+                bounds[i].Height);
+        }
+
+        int targetX = bounds[from].X;
+        if (from < to)
+        {
+            for (int i = from + 1; i <= to; i++) targetX += bounds[i].Width;
+        }
+        else
+        {
+            for (int i = from - 1; i >= to; i--) targetX -= bounds[i].Width;
+        }
+        bounds[from] = new Rectangle(
+            targetX + drag.DragGhostOffsetX,
+            bounds[from].Y + drag.DragGhostOffsetY,
+            bounds[from].Width,
+            bounds[from].Height);
+
+        return layout with { TabBounds = bounds };
     }
 
     private static TabStripLayoutResult LayoutAuto(
