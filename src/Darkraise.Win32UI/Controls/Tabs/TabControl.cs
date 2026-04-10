@@ -5,6 +5,7 @@ using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.Tabs.Animation;
 using Darkraise.Win32UI.Controls.Tabs.Input;
 using Darkraise.Win32UI.Controls.Tabs.Rendering;
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -44,6 +45,9 @@ public class TabControl : ContainerControl
         _tabs.ItemAdded += OnItemAdded;
         _tabs.ItemRemoved += OnItemRemoved;
         _tabs.ItemMoved += OnItemMoved;
+
+        _keyboard = new TabKeyboardController(this);
+        _drag = new TabDragController(enabled: true);
     }
 
     public IReadOnlyList<TabItem> Tabs => _tabs;
@@ -250,6 +254,101 @@ public class TabControl : ContainerControl
     {
         var r = _renderers[Variant];
         return r.SupportsPosition(Position) ? r : _renderers[TabVariant.Elevated];
+    }
+
+    protected internal override void OnMouseMove(int x, int y)
+    {
+        base.OnMouseMove(x, y);
+
+        if (_drag is not null && (_drag.Phase == TabDragPhase.Dragging || _drag.Phase == TabDragPhase.Pressed))
+        {
+            _drag.HandleMouseMove(x, y, _lastLayout.TabBounds);
+            Invalidate();
+            return;
+        }
+
+        int hit = HitTestTab(x, y);
+        if (hit != _hoverIndex)
+        {
+            _hoverIndex = hit;
+            Invalidate();
+        }
+    }
+
+    protected internal override void OnMouseLeave()
+    {
+        base.OnMouseLeave();
+        if (_drag is not null && _drag.Phase != TabDragPhase.Idle) _drag.HandleMouseExit();
+        if (_hoverIndex != -1) { _hoverIndex = -1; Invalidate(); }
+    }
+
+    protected internal override void OnMouseDown(MouseButton button, int x, int y)
+    {
+        base.OnMouseDown(button, x, y);
+
+        int hit = HitTestTab(x, y);
+
+        if (button == MouseButton.Middle && CloseOnMiddleClick && hit >= 0 && _tabs[hit].IsClosable)
+        {
+            RequestCloseTab(hit);
+            return;
+        }
+
+        if (button == MouseButton.Left && hit >= 0 && CanReorderTabs && _drag is not null)
+            _drag.HandleMouseDown(hit, x, y, _lastLayout.TabBounds);
+    }
+
+    protected internal override void OnMouseUp(MouseButton button, int x, int y)
+    {
+        base.OnMouseUp(button, x, y);
+
+        if (button != MouseButton.Left) return;
+
+        if (_drag is not null && _drag.Phase == TabDragPhase.Dragging)
+        {
+            var result = _drag.HandleMouseUp(_lastLayout.TabBounds);
+            if (result.HasValue)
+                MoveTab(result.Value.FromIndex, result.Value.ToIndex);
+            Invalidate();
+            return;
+        }
+
+        _drag?.HandleMouseUp(_lastLayout.TabBounds);
+
+        int hit = HitTestTab(x, y);
+        if (hit >= 0 && _tabs[hit].IsEnabled)
+            ActiveTabIndex = hit;
+    }
+
+    private int HitTestTab(int x, int y)
+    {
+        for (int i = 0; i < _lastLayout.TabBounds.Count; i++)
+        {
+            var b = _lastLayout.TabBounds[i];
+            if (x >= b.X && x < b.X + b.Width && y >= b.Y && y < b.Y + b.Height)
+                return i;
+        }
+        return -1;
+    }
+
+    protected internal override void OnKeyDown(int keyCode)
+    {
+        base.OnKeyDown(keyCode);
+
+        bool ctrl = (NativeMethods.GetKeyState(0x11) & 0x8000) != 0; // VK_CONTROL
+        bool shift = (NativeMethods.GetKeyState(0x10) & 0x8000) != 0; // VK_SHIFT
+
+        if (keyCode == 0x1B) // VK_ESCAPE
+        {
+            if (_drag is not null && _drag.Phase != TabDragPhase.Idle)
+            {
+                _drag.HandleEscape();
+                Invalidate();
+            }
+            return;
+        }
+
+        _keyboard?.HandleKeyDown(keyCode, ctrl, shift);
     }
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
