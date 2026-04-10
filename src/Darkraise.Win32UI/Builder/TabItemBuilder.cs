@@ -25,7 +25,7 @@ public sealed class TabItemBuilder
     public TabItemBuilder ContentFactory(Func<Control> factory) { _contentFactory = factory; return this; }
     public TabItemBuilder HeaderTemplate(Func<TabItem, Control> template) { _headerTemplate = template; return this; }
 
-    internal TabItem Build() => new()
+    public TabItem Build() => new()
     {
         Header = _header,
         Icon = _icon,
