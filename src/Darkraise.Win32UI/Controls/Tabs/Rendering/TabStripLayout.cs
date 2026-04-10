@@ -44,6 +44,7 @@ public static class TabStripLayout
         {
             TabSizing.Auto => LayoutAuto(tabs, stripBounds, scrollOffset, measureWidth),
             TabSizing.Fixed => LayoutFixed(tabs, stripBounds, scrollOffset, fixedWidth),
+            TabSizing.Fill => LayoutFill(tabs, stripBounds),
             _ => throw new NotImplementedException($"Sizing mode {sizing} not yet implemented"),
         };
     }
@@ -97,6 +98,32 @@ public static class TabStripLayout
             TabBounds = bounds,
             TotalContentWidth = total,
             OverflowAmount = Math.Max(0, total - stripBounds.Width),
+            FirstVisibleIndex = 0,
+            LastVisibleIndex = tabs.Count - 1,
+        };
+    }
+
+    private static TabStripLayoutResult LayoutFill(
+        IReadOnlyList<TabItem> tabs,
+        Rectangle stripBounds)
+    {
+        var bounds = new Rectangle[tabs.Count];
+        int baseWidth = stripBounds.Width / tabs.Count;
+        int remainder = stripBounds.Width % tabs.Count;
+        int x = stripBounds.X;
+
+        for (int i = 0; i < tabs.Count; i++)
+        {
+            int w = baseWidth + (i < remainder ? 1 : 0);
+            bounds[i] = new Rectangle(x, stripBounds.Y, w, stripBounds.Height);
+            x += w;
+        }
+
+        return new TabStripLayoutResult
+        {
+            TabBounds = bounds,
+            TotalContentWidth = stripBounds.Width,
+            OverflowAmount = 0,
             FirstVisibleIndex = 0,
             LastVisibleIndex = tabs.Count - 1,
         };
