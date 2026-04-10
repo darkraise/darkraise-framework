@@ -622,6 +622,11 @@ public abstract class Control : IDisposable
         OnDisposing();
         Binding.BindingExtensions.DisposeBindings(this);
         DestroyHandle();
+        // Dispose the native window wrapper so its finalizer is suppressed. Without this,
+        // every Control leaves an armed NativeWindow on the finalization queue even after
+        // disposal, which keeps the subtree on the two-generation finalization dance and
+        // creates steady memory pressure during heavy navigation.
+        _nativeWindow.Dispose();
         GC.SuppressFinalize(this);
     }
 
