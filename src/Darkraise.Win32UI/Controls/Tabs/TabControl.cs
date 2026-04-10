@@ -228,6 +228,34 @@ public class TabControl : ContainerControl
         if (content is null) return;
         _activeContent = content;
         Add(_activeContent);
+        LayoutActiveContent();
+    }
+
+    public override void PerformLayout()
+    {
+        base.PerformLayout();
+        LayoutActiveContent();
+    }
+
+    private void LayoutActiveContent()
+    {
+        if (_activeContent is null) return;
+
+        Rectangle bounds;
+        if (IsVisualNode)
+        {
+            if (Width <= 0 || Height <= 0) return;
+            bounds = new Rectangle(0, 0, Width, Height);
+        }
+        else
+        {
+            if (Handle == IntPtr.Zero) return;
+            NativeMethods.GetClientRect(Handle, out var rect);
+            bounds = new Rectangle(0, 0, rect.Width, rect.Height);
+        }
+
+        var contentBounds = GetContentBounds(bounds);
+        _activeContent.ArrangeOverride(contentBounds);
     }
 
     protected override string GetWindowClassName() => "DarkraiseTabControl";
@@ -378,6 +406,8 @@ public class TabControl : ContainerControl
             minTabWidth: MinTabWidth,
             maxTabWidth: MaxTabWidth,
             dragState: _drag?.BuildDragState(_lastLayout.TabBounds));
+
+        _overflow.Configure(overflowAmount: _lastLayout.OverflowAmount, stripWidth: stripBounds.Width);
 
         var renderCtx = new TabStripRenderContext
         {
