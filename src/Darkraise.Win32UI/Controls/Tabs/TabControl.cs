@@ -362,6 +362,7 @@ public class TabControl : ContainerControl
         base.OnMouseLeave();
         if (_drag is not null && _drag.Phase != TabDragPhase.Idle) _drag.HandleMouseExit();
         if (_hoverIndex != -1) { _hoverIndex = -1; Invalidate(); }
+        if (_pressedCloseIndex != -1) { _pressedCloseIndex = -1; Invalidate(); }
     }
 
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
@@ -376,6 +377,17 @@ public class TabControl : ContainerControl
             return;
         }
 
+        if (button == MouseButton.Left)
+        {
+            int closeHit = HitTestCloseButton(x, y);
+            if (closeHit >= 0)
+            {
+                _pressedCloseIndex = closeHit;
+                Invalidate();
+                return;
+            }
+        }
+
         if (button == MouseButton.Left && hit >= 0 && CanReorderTabs && _drag is not null)
             _drag.HandleMouseDown(hit, x, y, _lastLayout.TabBounds);
     }
@@ -385,6 +397,17 @@ public class TabControl : ContainerControl
         base.OnMouseUp(button, x, y);
 
         if (button != MouseButton.Left) return;
+
+        if (_pressedCloseIndex >= 0)
+        {
+            int releasedOn = HitTestCloseButton(x, y);
+            int pressed = _pressedCloseIndex;
+            _pressedCloseIndex = -1;
+            Invalidate();
+            if (releasedOn == pressed)
+                RequestCloseTab(pressed);
+            return;
+        }
 
         if (_drag is not null && _drag.Phase == TabDragPhase.Dragging)
         {
@@ -412,6 +435,50 @@ public class TabControl : ContainerControl
         }
         return -1;
     }
+
+    private int HitTestCloseButton(int x, int y)
+    {
+        for (int i = 0; i < _lastLayout.TabBounds.Count; i++)
+        {
+            if (i >= _tabs.Count) break;
+            var tab = _tabs[i];
+            if (!tab.IsClosable) continue;
+
+            var padding = GetActiveRenderer().GetHeaderPadding(Position);
+            var parts = TabGlyphLayout.Compute(
+                _lastLayout.TabBounds[i],
+                tab,
+                horizontalPadding: padding.Left,
+                measuredBadgeTextWidth: 0);
+
+            if (parts.HasClose
+                && x >= parts.CloseRect.X
+                && x < parts.CloseRect.X + parts.CloseRect.Width
+                && y >= parts.CloseRect.Y
+                && y < parts.CloseRect.Y + parts.CloseRect.Height)
+            {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    internal void SimulateLayoutForTests(Rectangle stripBounds, params Rectangle[] tabBounds)
+    {
+        _lastLayout = new TabStripLayoutResult
+        {
+            TabBounds = tabBounds,
+            TotalContentWidth = stripBounds.Width,
+            OverflowAmount = 0,
+            FirstVisibleIndex = 0,
+            LastVisibleIndex = tabBounds.Length - 1,
+            StripHeight = stripBounds.Height,
+        };
+    }
+
+    internal void SimulateMouseDownForTests(MouseButton button, int x, int y) => OnMouseDown(button, x, y);
+
+    internal void SimulateMouseUpForTests(MouseButton button, int x, int y) => OnMouseUp(button, x, y);
 
     protected internal override void OnKeyDown(int keyCode)
     {

@@ -1,6 +1,9 @@
 namespace Darkraise.Tests.Win32UI;
 
+using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.Tabs;
+using Darkraise.Win32UI.Controls.Tabs.Rendering;
+using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
 [Collection("ThemeManager")]
@@ -58,5 +61,53 @@ public class TabControlCloseTests
         tc.RequestCloseTab(0);
         Assert.Equal(-1, tc.ActiveTabIndex);
         Assert.Null(tc.ActiveTab);
+    }
+
+    [Fact]
+    public void CloseButtonClick_RoutesThroughRequestCloseTab()
+    {
+        var tc = new TabControl();
+        tc.AddTab(new TabItem("A") { IsClosable = true });
+        tc.AddTab(new TabItem("B") { IsClosable = true });
+
+        var strip = new Rectangle(0, 0, 400, 40);
+        var tabA = new Rectangle(0, 0, 200, 40);
+        var tabB = new Rectangle(200, 0, 200, 40);
+        tc.SimulateLayoutForTests(strip, tabA, tabB);
+
+        const int padLeft = 16; // Elevated renderer horizontal padding
+        var parts = TabGlyphLayout.Compute(tabB, tc.Tabs[1], padLeft, measuredBadgeTextWidth: 0);
+        int cx = parts.CloseRect.X + parts.CloseRect.Width / 2;
+        int cy = parts.CloseRect.Y + parts.CloseRect.Height / 2;
+
+        tc.SimulateMouseDownForTests(MouseButton.Left, cx, cy);
+        tc.SimulateMouseUpForTests(MouseButton.Left, cx, cy);
+
+        Assert.Single(tc.Tabs);
+        Assert.Equal("A", tc.Tabs[0].Header);
+    }
+
+    [Fact]
+    public void CloseButtonPress_ReleasedOutside_DoesNotClose()
+    {
+        var tc = new TabControl();
+        tc.AddTab(new TabItem("A") { IsClosable = true });
+        tc.AddTab(new TabItem("B") { IsClosable = true });
+
+        var strip = new Rectangle(0, 0, 400, 40);
+        var tabA = new Rectangle(0, 0, 200, 40);
+        var tabB = new Rectangle(200, 0, 200, 40);
+        tc.SimulateLayoutForTests(strip, tabA, tabB);
+
+        const int padLeft = 16;
+        var parts = TabGlyphLayout.Compute(tabB, tc.Tabs[1], padLeft, measuredBadgeTextWidth: 0);
+        int cx = parts.CloseRect.X + parts.CloseRect.Width / 2;
+        int cy = parts.CloseRect.Y + parts.CloseRect.Height / 2;
+
+        tc.SimulateMouseDownForTests(MouseButton.Left, cx, cy);
+        // Release outside the close rect — over the tab body, not on the close button.
+        tc.SimulateMouseUpForTests(MouseButton.Left, tabB.X + 10, tabB.Y + 10);
+
+        Assert.Equal(2, tc.Tabs.Count);
     }
 }
