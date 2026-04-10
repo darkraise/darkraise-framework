@@ -16,6 +16,7 @@ public class NavigationView : ViewBase<NavigationViewModel>
                 View.Label("Navigation").FontSize(FontSize.Xl).Bold(),
                 View.Label("Controls for organizing content and providing navigation.").Muted(),
 
+#if false
                 View.Divider(),
 
                 // TabControl
@@ -36,6 +37,7 @@ public class NavigationView : ViewBase<NavigationViewModel>
                         View.CheckBox("Enable feature B")
                     ).Padding(12).Build())
                     .Height(200),
+#endif
 
                 View.Divider(),
 
