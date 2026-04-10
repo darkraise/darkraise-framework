@@ -5,6 +5,7 @@ using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
 
 public static class TabGlyphLayout
 {
@@ -119,5 +120,56 @@ public static class TabGlyphLayout
         float y2 = rect.Y + rect.Height - pad;
         ctx.DrawLine(x1, y1, x2, y2, color, thickness: 1.5f);
         ctx.DrawLine(x2, y1, x1, y2, color, thickness: 1.5f);
+    }
+
+    /// <summary>
+    /// Paint the full header content (icon + text + badge + close) for a tab, honouring layout
+    /// produced by <see cref="Compute"/>. Skipped automatically when <c>HeaderTemplate</c> is set —
+    /// caller remains responsible for checking that.
+    /// </summary>
+    public static void PaintHeaderContent(
+        IDrawingContext ctx,
+        TabItem item,
+        Rectangle tabBounds,
+        int horizontalPadding,
+        ThemeTokens tokens,
+        ThemeRenderer renderer,
+        Color textColor,
+        Color iconColor,
+        Color closeColor,
+        Color badgeFill,
+        Color badgeText,
+        int fontWeight)
+    {
+        int badgeTextWidth = 0;
+        if (item.Badge is not null)
+        {
+            var (bw, _) = renderer.MeasureText(ctx, item.Badge, tokens.FontSizeSm, tokens.FontWeightMedium);
+            badgeTextWidth = (int)MathF.Ceiling(bw);
+        }
+
+        var parts = Compute(tabBounds, item, horizontalPadding, badgeTextWidth);
+
+        if (parts.HasIcon && item.Icon.HasValue)
+            PaintIcon(ctx, item.Icon.Value, parts.IconRect, iconColor, strokeThickness: 2f);
+
+        bool anyAccessory = parts.HasIcon || parts.HasBadge || parts.HasClose;
+        int textHAlign = anyAccessory ? 0 : 1;
+        renderer.DrawText(ctx, item.Header, textColor,
+            parts.TextRect.X, parts.TextRect.Y, parts.TextRect.Width, parts.TextRect.Height,
+            tokens.FontSizeMd, fontWeight, hAlign: textHAlign, vAlign: 1);
+
+        if (parts.HasBadge && item.Badge is not null)
+        {
+            float radius = parts.BadgeRect.Height / 2f;
+            ctx.FillRoundedRect(parts.BadgeRect.X, parts.BadgeRect.Y,
+                parts.BadgeRect.Width, parts.BadgeRect.Height, radius, badgeFill);
+            renderer.DrawText(ctx, item.Badge, badgeText,
+                parts.BadgeRect.X, parts.BadgeRect.Y, parts.BadgeRect.Width, parts.BadgeRect.Height,
+                tokens.FontSizeSm, tokens.FontWeightMedium, hAlign: 1, vAlign: 1);
+        }
+
+        if (parts.HasClose)
+            PaintCloseGlyph(ctx, parts.CloseRect, closeColor);
     }
 }

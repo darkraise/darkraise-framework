@@ -16,12 +16,12 @@ public sealed class ElevatedTabStripRenderer : ITabStripRenderer
         var (textWidth, textHeight) = mc.Renderer.MeasureText(
             ctx, item.Header, mc.Tokens.FontSizeMd, mc.Tokens.FontWeightNormal);
 
-        int iconWidth = item.Icon.HasValue ? 18 : 0;
-        int iconGap = item.Icon.HasValue ? 6 : 0;
-        int badgeWidth = item.Badge is not null ? 24 : 0;
-        int badgeGap = item.Badge is not null ? 6 : 0;
-        int closeWidth = item.IsClosable ? 18 : 0;
-        int closeGap = item.IsClosable ? 6 : 0;
+        int iconWidth = item.Icon.HasValue ? TabGlyphLayout.IconSize : 0;
+        int iconGap = item.Icon.HasValue ? TabGlyphLayout.IconGap : 0;
+        int badgeWidth = item.Badge is not null ? TabGlyphLayout.BadgeMinWidth + 4 : 0;
+        int badgeGap = item.Badge is not null ? TabGlyphLayout.BadgeGap : 0;
+        int closeWidth = item.IsClosable ? TabGlyphLayout.CloseSize : 0;
+        int closeGap = item.IsClosable ? TabGlyphLayout.CloseGap : 0;
 
         var pad = GetHeaderPadding(mc.Position);
         int totalWidth = pad.Horizontal + iconWidth + iconGap + (int)MathF.Ceiling(textWidth)
@@ -38,11 +38,12 @@ public sealed class ElevatedTabStripRenderer : ITabStripRenderer
             PaintLeft(ctx, rc);
     }
 
-    private static void PaintTop(IDrawingContext ctx, in TabStripRenderContext rc)
+    private void PaintTop(IDrawingContext ctx, in TabStripRenderContext rc)
     {
         float radius = rc.Tokens.RadiusMd;
         var corners = new CornerRadius(radius, radius, 0, 0);
         float sepY = rc.StripBounds.Y + rc.StripBounds.Height;
+        int horizontalPad = GetHeaderPadding(TabPosition.Top).Horizontal;
 
         int activeX = 0, activeW = 0;
         if (rc.ActiveIndex >= 0 && rc.ActiveIndex < rc.TabBounds.Count)
@@ -78,12 +79,24 @@ public sealed class ElevatedTabStripRenderer : ITabStripRenderer
             if (isActive)
                 ctx.FillRectangle(b.X, sepY, b.Width, 1, rc.Tokens.Surface1);
 
-            var textColor = tab.IsEnabled
-                ? (isActive ? rc.Tokens.Foreground : rc.Tokens.ForegroundMuted)
-                : rc.Tokens.ForegroundMuted;
-            var weight = isActive ? rc.Tokens.FontWeightMedium : rc.Tokens.FontWeightNormal;
-            rc.Renderer.DrawText(ctx, tab.Header, textColor, b.X, b.Y, b.Width, b.Height,
-                rc.Tokens.FontSizeMd, weight, hAlign: 1, vAlign: 1);
+            if (tab.HeaderTemplate is null)
+            {
+                var textColor = tab.IsEnabled
+                    ? (isActive ? rc.Tokens.Foreground : rc.Tokens.ForegroundMuted)
+                    : rc.Tokens.ForegroundMuted;
+                var weight = isActive ? rc.Tokens.FontWeightMedium : rc.Tokens.FontWeightNormal;
+
+                TabGlyphLayout.PaintHeaderContent(
+                    ctx, tab, b, horizontalPad,
+                    tokens: rc.Tokens,
+                    renderer: rc.Renderer,
+                    textColor: textColor,
+                    iconColor: textColor,
+                    closeColor: rc.Tokens.ForegroundMuted,
+                    badgeFill: rc.Tokens.Primary.Base,
+                    badgeText: rc.Tokens.Primary.Foreground,
+                    fontWeight: weight);
+            }
 
             if (isFocused)
             {
@@ -93,11 +106,12 @@ public sealed class ElevatedTabStripRenderer : ITabStripRenderer
         }
     }
 
-    private static void PaintLeft(IDrawingContext ctx, in TabStripRenderContext rc)
+    private void PaintLeft(IDrawingContext ctx, in TabStripRenderContext rc)
     {
         float radius = rc.Tokens.RadiusMd;
         var corners = new CornerRadius(radius, 0, 0, radius);
         float sepX = rc.StripBounds.X + rc.StripBounds.Width;
+        int horizontalPad = GetHeaderPadding(TabPosition.Left).Horizontal;
 
         int activeY = 0, activeH = 0;
         if (rc.ActiveIndex >= 0 && rc.ActiveIndex < rc.TabBounds.Count)
@@ -133,12 +147,24 @@ public sealed class ElevatedTabStripRenderer : ITabStripRenderer
             if (isActive)
                 ctx.FillRectangle(sepX, b.Y, 1, b.Height, rc.Tokens.Surface1);
 
-            var textColor = tab.IsEnabled
-                ? (isActive ? rc.Tokens.Foreground : rc.Tokens.ForegroundMuted)
-                : rc.Tokens.ForegroundMuted;
-            var weight = isActive ? rc.Tokens.FontWeightMedium : rc.Tokens.FontWeightNormal;
-            rc.Renderer.DrawText(ctx, tab.Header, textColor, b.X + 12, b.Y, b.Width - 24, b.Height,
-                rc.Tokens.FontSizeMd, weight, hAlign: 0, vAlign: 1);
+            if (tab.HeaderTemplate is null)
+            {
+                var textColor = tab.IsEnabled
+                    ? (isActive ? rc.Tokens.Foreground : rc.Tokens.ForegroundMuted)
+                    : rc.Tokens.ForegroundMuted;
+                var weight = isActive ? rc.Tokens.FontWeightMedium : rc.Tokens.FontWeightNormal;
+
+                TabGlyphLayout.PaintHeaderContent(
+                    ctx, tab, b, horizontalPad,
+                    tokens: rc.Tokens,
+                    renderer: rc.Renderer,
+                    textColor: textColor,
+                    iconColor: textColor,
+                    closeColor: rc.Tokens.ForegroundMuted,
+                    badgeFill: rc.Tokens.Primary.Base,
+                    badgeText: rc.Tokens.Primary.Foreground,
+                    fontWeight: weight);
+            }
 
             if (isFocused)
             {
