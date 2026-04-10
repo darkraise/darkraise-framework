@@ -211,4 +211,62 @@ public class TabStripLayoutTests
 
         Assert.Equal(240, result.TabBounds[0].Width);
     }
+
+    [Fact]
+    public void Segmented_WrapsToTwoRows_WhenTabsDoNotFit()
+    {
+        var tabs = new[]
+        {
+            new TabItem("A"), new TabItem("B"), new TabItem("C"),
+            new TabItem("D"), new TabItem("E"),
+        };
+
+        var result = TabStripLayout.ComputeBounds(
+            tabs: tabs,
+            sizing: TabSizing.Fill,
+            overflow: TabOverflowMode.Scroll,
+            stripBounds: new Rectangle(0, 0, 300, 40),
+            scrollOffset: 0,
+            position: TabPosition.Top,
+            measureWidth: _ => 100,
+            variant: TabVariant.Segmented,
+            fixedWidth: 160,
+            minTabWidth: 100,
+            maxTabWidth: 240,
+            dragState: null);
+
+        Assert.Equal(2, result.RowCount);
+        Assert.Equal(0, result.TabBounds[0].Y);
+        Assert.Equal(0, result.TabBounds[1].Y);
+        Assert.Equal(0, result.TabBounds[2].Y);
+        Assert.Equal(100, result.TabBounds[0].Width);
+        Assert.Equal(40, result.TabBounds[3].Y);
+        Assert.Equal(40, result.TabBounds[4].Y);
+        Assert.Equal(150, result.TabBounds[3].Width);
+        Assert.Equal(150, result.TabBounds[4].Width);
+    }
+
+    [Fact]
+    public void Segmented_SingleRow_WhenAllFit()
+    {
+        var tabs = new[] { new TabItem("A"), new TabItem("B") };
+
+        var result = TabStripLayout.ComputeBounds(
+            tabs: tabs,
+            sizing: TabSizing.Fill,
+            overflow: TabOverflowMode.Scroll,
+            stripBounds: new Rectangle(0, 0, 400, 40),
+            scrollOffset: 0,
+            position: TabPosition.Top,
+            measureWidth: _ => 100,
+            variant: TabVariant.Segmented,
+            fixedWidth: 160,
+            minTabWidth: 100,
+            maxTabWidth: 240,
+            dragState: null);
+
+        Assert.Equal(1, result.RowCount);
+        Assert.Equal(200, result.TabBounds[0].Width);
+        Assert.Equal(200, result.TabBounds[1].Width);
+    }
 }
