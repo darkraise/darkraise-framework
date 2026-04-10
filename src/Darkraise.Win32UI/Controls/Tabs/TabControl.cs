@@ -36,9 +36,9 @@ public class TabControl : ContainerControl
     private TabStripLayoutResult _lastLayout = new();
     private int _currentStripHeight = TopStripHeight;
 
-    private TabKeyboardController? _keyboard;
+    private readonly TabKeyboardController _keyboard;
     private readonly TabOverflowController _overflow = new();
-    private TabDragController? _drag;
+    private readonly TabDragController _drag;
 
     public TabControl()
     {
@@ -75,14 +75,14 @@ public class TabControl : ContainerControl
             }
 
             _activeTabIndex = value;
-            _keyboard?.SyncFocusToActive();
+            _keyboard.SyncFocusToActive();
             SwapActiveContent();
             ActiveTabChanged?.Invoke(_activeTabIndex);
             Invalidate();
         }
     }
 
-    internal int GetInternalFocusIndex() => _keyboard?.FocusIndex ?? -1;
+    internal int GetInternalFocusIndex() => _keyboard.FocusIndex;
 
     public TabItem? ActiveTab => _activeTabIndex >= 0 && _activeTabIndex < _tabs.Count
         ? _tabs[_activeTabIndex]
@@ -367,7 +367,7 @@ public class TabControl : ContainerControl
     {
         base.OnMouseMove(x, y);
 
-        if (_drag is not null && (_drag.Phase == TabDragPhase.Dragging || _drag.Phase == TabDragPhase.Pressed))
+        if (_drag.Phase == TabDragPhase.Dragging || _drag.Phase == TabDragPhase.Pressed)
         {
             _drag.HandleMouseMove(x, y, _lastLayout.TabBounds);
             Invalidate();
@@ -385,7 +385,7 @@ public class TabControl : ContainerControl
     protected internal override void OnMouseLeave()
     {
         base.OnMouseLeave();
-        if (_drag is not null && _drag.Phase != TabDragPhase.Idle) _drag.HandleMouseExit();
+        if (_drag.Phase != TabDragPhase.Idle) _drag.HandleMouseExit();
         if (_hoverIndex != -1) { _hoverIndex = -1; Invalidate(); }
         if (_pressedCloseIndex != -1) { _pressedCloseIndex = -1; Invalidate(); }
     }
@@ -413,7 +413,7 @@ public class TabControl : ContainerControl
             }
         }
 
-        if (button == MouseButton.Left && hit >= 0 && CanReorderTabs && _drag is not null)
+        if (button == MouseButton.Left && hit >= 0 && CanReorderTabs)
             _drag.HandleMouseDown(hit, x, y, _lastLayout.TabBounds);
     }
 
@@ -434,7 +434,7 @@ public class TabControl : ContainerControl
             return;
         }
 
-        if (_drag is not null && _drag.Phase == TabDragPhase.Dragging)
+        if (_drag.Phase == TabDragPhase.Dragging)
         {
             var result = _drag.HandleMouseUp(_lastLayout.TabBounds);
             if (result.HasValue)
@@ -443,7 +443,7 @@ public class TabControl : ContainerControl
             return;
         }
 
-        _drag?.HandleMouseUp(_lastLayout.TabBounds);
+        _drag.HandleMouseUp(_lastLayout.TabBounds);
 
         int hit = HitTestTab(x, y);
         if (hit >= 0 && _tabs[hit].IsEnabled)
@@ -514,7 +514,7 @@ public class TabControl : ContainerControl
 
         if (keyCode == 0x1B) // VK_ESCAPE
         {
-            if (_drag is not null && _drag.Phase != TabDragPhase.Idle)
+            if (_drag.Phase != TabDragPhase.Idle)
             {
                 _drag.HandleEscape();
                 Invalidate();
@@ -522,7 +522,7 @@ public class TabControl : ContainerControl
             return;
         }
 
-        _keyboard?.HandleKeyDown(keyCode, ctrl, shift);
+        _keyboard.HandleKeyDown(keyCode, ctrl, shift);
     }
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
@@ -551,7 +551,7 @@ public class TabControl : ContainerControl
             fixedWidth: FixedTabWidth,
             minTabWidth: MinTabWidth,
             maxTabWidth: MaxTabWidth,
-            dragState: _drag?.BuildDragState(_lastLayout.TabBounds));
+            dragState: _drag.BuildDragState(_lastLayout.TabBounds));
 
         // Some layouts (Segmented multi-row wrap) need more vertical space than the default strip
         // provides. Detect that, grow the strip to the layout's reported height, and recompute.
@@ -570,7 +570,7 @@ public class TabControl : ContainerControl
                 fixedWidth: FixedTabWidth,
                 minTabWidth: MinTabWidth,
                 maxTabWidth: MaxTabWidth,
-                dragState: _drag?.BuildDragState(_lastLayout.TabBounds));
+                dragState: _drag.BuildDragState(_lastLayout.TabBounds));
         }
 
         int previousStripHeight = _currentStripHeight;
@@ -593,7 +593,7 @@ public class TabControl : ContainerControl
             TabBounds = _lastLayout.TabBounds,
             ActiveIndex = _activeTabIndex,
             HoverIndex = _hoverIndex,
-            FocusIndex = _keyboard?.FocusIndex ?? _activeTabIndex,
+            FocusIndex = _keyboard.FocusIndex,
             PressedCloseIndex = _pressedCloseIndex,
             HasKeyboardFocus = IsFocusVisible,
             Tokens = Tokens,
