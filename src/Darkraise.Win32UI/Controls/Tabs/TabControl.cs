@@ -84,6 +84,27 @@ public class TabControl : ContainerControl
         _tabs.Add(tab);
     }
 
+    public bool RemoveTab(TabItem tab)
+    {
+        if (!CanRemoveTabs) return false;
+        return _tabs.Remove(tab);
+    }
+
+    public bool RemoveTabAt(int index)
+    {
+        if (!CanRemoveTabs) return false;
+        if (index < 0 || index >= _tabs.Count) return false;
+        _tabs.RemoveAt(index);
+        return true;
+    }
+
+    public void MoveTab(int fromIndex, int toIndex)
+    {
+        if (!CanReorderTabs)
+            throw new InvalidOperationException("Tab reordering is disabled (CanReorderTabs = false).");
+        _tabs.Move(fromIndex, toIndex);
+    }
+
     private void OnItemAdded(TabItem tab)
     {
         TabAdded?.Invoke(tab);
@@ -92,9 +113,41 @@ public class TabControl : ContainerControl
         Invalidate();
     }
 
-    private void OnItemRemoved(TabItem tab, int index) { }
+    private void OnItemRemoved(TabItem tab, int index)
+    {
+        if (_tabs.Count == 0)
+        {
+            _activeTabIndex = -1;
+            SwapActiveContent();
+            ActiveTabChanged?.Invoke(-1);
+        }
+        else if (index < _activeTabIndex)
+        {
+            _activeTabIndex--;
+            SwapActiveContent();
+            ActiveTabChanged?.Invoke(_activeTabIndex);
+        }
+        else if (index == _activeTabIndex)
+        {
+            int newIndex = Math.Min(_activeTabIndex, _tabs.Count - 1);
+            _activeTabIndex = newIndex;
+            SwapActiveContent();
+            ActiveTabChanged?.Invoke(newIndex);
+        }
 
-    private void OnItemMoved(TabItem tab, int from, int to) { }
+        TabRemoved?.Invoke(tab);
+        Invalidate();
+    }
+
+    private void OnItemMoved(TabItem tab, int from, int to)
+    {
+        if (_activeTabIndex == from) _activeTabIndex = to;
+        else if (from < _activeTabIndex && to >= _activeTabIndex) _activeTabIndex--;
+        else if (from > _activeTabIndex && to <= _activeTabIndex) _activeTabIndex++;
+
+        TabReordered?.Invoke(tab, from, to);
+        Invalidate();
+    }
 
     private void SwapActiveContent()
     {
