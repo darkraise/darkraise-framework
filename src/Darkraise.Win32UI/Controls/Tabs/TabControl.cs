@@ -82,6 +82,23 @@ public class TabControl : ContainerControl, IScrollable
             _activeTabIndex = value;
             _keyboard.SyncFocusToActive();
             SwapActiveContent();
+
+            if (OverflowMode == TabOverflowMode.Scroll
+                && _activeTabIndex >= 0
+                && _activeTabIndex < _lastLayout.TabBounds.Count)
+            {
+                var stripBounds = GetStripBounds(
+                    new Rectangle(0, 0, Width, Height),
+                    _currentStripHeight);
+                var tabBounds = _lastLayout.TabBounds[_activeTabIndex];
+                bool vertical = Position == TabPosition.Left;
+                _overflow.ScrollIntoView(
+                    tabAlongPos: vertical ? tabBounds.Y : tabBounds.X,
+                    tabAlongSize: vertical ? tabBounds.Height : tabBounds.Width,
+                    stripAlongStart: vertical ? stripBounds.Y : stripBounds.X,
+                    stripAlongSize: vertical ? stripBounds.Height : stripBounds.Width);
+            }
+
             ActiveTabChanged?.Invoke(_activeTabIndex);
             Invalidate();
         }
