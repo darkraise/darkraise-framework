@@ -88,6 +88,26 @@ public class TabControlCloseTests
     }
 
     [Fact]
+    public void RemovingTabBeforeActive_DoesNotFireActiveTabChanged()
+    {
+        var tc = new TabControl();
+        tc.AddTab(new TabItem("A"));
+        tc.AddTab(new TabItem("B"));
+        tc.AddTab(new TabItem("C"));
+        tc.ActiveTabIndex = 2;
+
+        int fires = 0;
+        tc.ActiveTabChanged += _ => fires++;
+
+        tc.RemoveTabAt(0); // remove A
+
+        Assert.Equal(0, fires);
+        // The active item is still "C" but at index 1 now
+        Assert.Equal(1, tc.ActiveTabIndex);
+        Assert.Equal("C", tc.ActiveTab?.Header);
+    }
+
+    [Fact]
     public void CloseButtonPress_ReleasedOutside_DoesNotClose()
     {
         var tc = new TabControl();

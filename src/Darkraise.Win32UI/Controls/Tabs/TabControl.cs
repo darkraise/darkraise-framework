@@ -199,27 +199,33 @@ public class TabControl : ContainerControl, IScrollable
 
     private void OnItemRemoved(TabItem tab, int index)
     {
+        _factoryContentCache.Remove(tab);
         _hoverIndex = -1;
         _pressedCloseIndex = -1;
-        _factoryContentCache.Remove(tab);
+
+        bool activeChanged = false;
+
         if (_tabs.Count == 0)
         {
             _activeTabIndex = -1;
-            SwapActiveContent();
-            ActiveTabChanged?.Invoke(-1);
+            activeChanged = true;
         }
         else if (index < _activeTabIndex)
         {
+            // Same underlying TabItem — index shift only, no selection change.
             _activeTabIndex--;
-            SwapActiveContent();
-            ActiveTabChanged?.Invoke(_activeTabIndex);
         }
         else if (index == _activeTabIndex)
         {
-            int newIndex = Math.Min(_activeTabIndex, _tabs.Count - 1);
-            _activeTabIndex = newIndex;
+            _activeTabIndex = Math.Min(_activeTabIndex, _tabs.Count - 1);
+            activeChanged = true;
+        }
+
+        if (activeChanged)
+        {
+            _keyboard.SyncFocusToActive();
             SwapActiveContent();
-            ActiveTabChanged?.Invoke(newIndex);
+            ActiveTabChanged?.Invoke(_activeTabIndex);
         }
 
         TabRemoved?.Invoke(tab);
