@@ -315,14 +315,22 @@ public class TabControl : ContainerControl, IScrollable
         {
             // Interruption: an earlier transition may have left an outgoing layer parented.
             // That layer is now stale — tear it down before reassigning the new outgoing content.
+            // Restore its opacity first so a future reuse of the same Control instance is clean.
             if (_outgoingContent is not null && !ReferenceEquals(_outgoingContent, previousContent))
             {
+                _outgoingContent.Opacity = 1f;
                 Remove(_outgoingContent);
                 _outgoingContent = null;
             }
 
             _outgoingContent = previousContent;
             _activeContent = newContent!;
+
+            // Fresh transition: start from a known baseline on both layers. The previous
+            // active content may have been mid-fade; the new active content enters at 0.
+            if (_outgoingContent is not null) _outgoingContent.Opacity = 1f;
+            _activeContent.Opacity = 0f;
+
             Add(_activeContent);
 
             // Begin (or restart) the transition state machine. Begin() resets progress to 0
@@ -338,11 +346,16 @@ public class TabControl : ContainerControl, IScrollable
         {
             // Instant swap — either animation is disabled, nothing is changing,
             // or one side is null (initial activation / full unassignment).
+            // Restore opacity on anything we're tearing down so reuse is clean.
             if (previousContent is not null)
+            {
+                previousContent.Opacity = 1f;
                 Remove(previousContent);
+            }
 
             if (_outgoingContent is not null)
             {
+                _outgoingContent.Opacity = 1f;
                 Remove(_outgoingContent);
                 _outgoingContent = null;
             }
@@ -350,6 +363,7 @@ public class TabControl : ContainerControl, IScrollable
             _activeContent = newContent;
             if (_activeContent is not null)
             {
+                _activeContent.Opacity = 1f;
                 Add(_activeContent);
                 LayoutActiveContent();
             }
@@ -835,10 +849,8 @@ public class TabControl : ContainerControl, IScrollable
 
     // Paint-driven animation tick: the transition state machine advances based on wall-clock
     // delta each paint. While running, the control re-invalidates itself to schedule another
-    // frame. Visual cross-dissolve is not yet wired — the framework lacks per-Control opacity,
-    // so the infrastructure is in place but the swap currently appears instant.
-    // TODO: When Control gains an Opacity property, cross-fade the outgoing and incoming
-    // content layers using _transition.Progress here.
+    // frame, and both content layers are composited at their current fade opacity so the
+    // visible result is a genuine cross-dissolve.
     private void TickTransitionFromPaint()
     {
         if (_transition.IsComplete) return;
@@ -850,8 +862,17 @@ public class TabControl : ContainerControl, IScrollable
         _transition.Tick(delta);
         _lastTickElapsed = elapsed;
 
+        if (_transition.Animation == TabContentAnimation.Fade)
+        {
+            if (_activeContent is not null)
+                _activeContent.Opacity = _transition.Progress;
+            if (_outgoingContent is not null)
+                _outgoingContent.Opacity = 1f - _transition.Progress;
+        }
+
         if (_transition.IsComplete)
         {
+            if (_activeContent is not null) _activeContent.Opacity = 1f;
             if (_outgoingContent is not null)
             {
                 Remove(_outgoingContent);
@@ -864,6 +885,37 @@ public class TabControl : ContainerControl, IScrollable
             Invalidate();
         }
     }
+
+    // Test hook: deterministically step the transition without driving a real paint.
+    // Mirrors TickTransitionFromPaint's opacity logic but uses an explicit delta so
+    // tests don't depend on wall-clock timing.
+    internal void AdvanceTransitionForTests(TimeSpan dt)
+    {
+        _transition.Tick(dt);
+
+        if (_transition.Animation == TabContentAnimation.Fade)
+        {
+            if (_activeContent is not null)
+                _activeContent.Opacity = _transition.Progress;
+            if (_outgoingContent is not null)
+                _outgoingContent.Opacity = 1f - _transition.Progress;
+        }
+
+        if (_transition.IsComplete)
+        {
+            if (_activeContent is not null) _activeContent.Opacity = 1f;
+            if (_outgoingContent is not null)
+            {
+                Remove(_outgoingContent);
+                _outgoingContent = null;
+            }
+            _lastTickElapsed = TimeSpan.Zero;
+        }
+    }
+
+    internal float GetActiveContentOpacityForTests() => _activeContent?.Opacity ?? 1f;
+    internal float GetOutgoingContentOpacityForTests() => _outgoingContent?.Opacity ?? 1f;
+    internal Control? GetOutgoingContentForTests() => _outgoingContent;
 
     internal bool GetTransitionIsCompleteForTests() => _transition.IsComplete;
     internal float GetTransitionProgressForTests() => _transition.Progress;

@@ -53,9 +53,12 @@ internal static class VisualTreeRenderer
         float w = node.Width, h = node.Height;
 
         // Step 0: Opacity layer
-        bool hasOpacity = !node.Enabled || style.Opacity < 1f;
+        float effectiveOpacity = node.Opacity * style.Opacity;
+        if (!node.Enabled)
+            effectiveOpacity *= 0.5f;
+        bool hasOpacity = effectiveOpacity < 0.999f;
         if (hasOpacity)
-            ctx.PushOpacity(node.Enabled ? style.Opacity : 0.5f);
+            ctx.PushOpacity(effectiveOpacity);
 
         // Steps 1-3: shadows, background, inset shadows, border
         PaintBoxChrome(node, ctx, style, w, h);

@@ -180,4 +180,56 @@ public class TabControlSelectionTests
         tc.ActiveTabIndex = 2;
         Assert.Equal(0f, tc.GetTransitionProgressForTests());
     }
+
+    [Fact]
+    public void Fade_Midpoint_AppliesOpacityToBothPanels()
+    {
+        var tc = new TabControl
+        {
+            ContentAnimation = TabContentAnimation.Fade,
+            ContentAnimationDuration = TimeSpan.FromMilliseconds(150),
+        };
+        tc.AddTab(new TabItem("A", new Label()));
+        tc.AddTab(new TabItem("B", new Label()));
+
+        tc.ActiveTabIndex = 1;
+
+        tc.AdvanceTransitionForTests(TimeSpan.FromMilliseconds(75));
+
+        float activeOpacity = tc.GetActiveContentOpacityForTests();
+        float outgoingOpacity = tc.GetOutgoingContentOpacityForTests();
+        Assert.InRange(activeOpacity, 0.4f, 0.6f);
+        Assert.InRange(outgoingOpacity, 0.4f, 0.6f);
+    }
+
+    [Fact]
+    public void Fade_Complete_RestoresOpacityAndClearsOutgoing()
+    {
+        var tc = new TabControl
+        {
+            ContentAnimation = TabContentAnimation.Fade,
+            ContentAnimationDuration = TimeSpan.FromMilliseconds(150),
+        };
+        tc.AddTab(new TabItem("A", new Label()));
+        tc.AddTab(new TabItem("B", new Label()));
+
+        tc.ActiveTabIndex = 1;
+        tc.AdvanceTransitionForTests(TimeSpan.FromMilliseconds(200));
+
+        Assert.Equal(1f, tc.GetActiveContentOpacityForTests());
+        Assert.Null(tc.GetOutgoingContentForTests());
+    }
+
+    [Fact]
+    public void Opacity_SetOnControl_ClampedAndInvalidates()
+    {
+        var label = new Label { Opacity = 0.5f };
+        Assert.Equal(0.5f, label.Opacity);
+
+        label.Opacity = 1.5f;
+        Assert.Equal(1f, label.Opacity);
+
+        label.Opacity = -0.2f;
+        Assert.Equal(0f, label.Opacity);
+    }
 }
