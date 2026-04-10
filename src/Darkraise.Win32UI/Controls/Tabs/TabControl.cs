@@ -105,6 +105,31 @@ public class TabControl : ContainerControl
         _tabs.Move(fromIndex, toIndex);
     }
 
+    public bool RequestCloseTab(int index)
+    {
+        if (!CanRemoveTabs) return false;
+        if (index < 0 || index >= _tabs.Count) return false;
+
+        var tab = _tabs[index];
+        var args = new TabClosingEventArgs { Tab = tab, Index = index };
+
+        try
+        {
+            TabClosing?.Invoke(args);
+        }
+        catch
+        {
+            // Buggy handler is treated as a veto so work isn't silently lost.
+            return false;
+        }
+
+        if (args.Cancel) return false;
+
+        _tabs.RemoveAt(index);
+        TabClosed?.Invoke(tab);
+        return true;
+    }
+
     private void OnItemAdded(TabItem tab)
     {
         TabAdded?.Invoke(tab);
