@@ -684,6 +684,17 @@ public class TabControl : ContainerControl
         {
             ctx.RestoreState(clipState);
         }
+
+        if (OverflowMode == TabOverflowMode.Scroll)
+        {
+            _overflow.PaintChevrons(ctx, stripBounds, Position, Tokens);
+        }
+        else if (OverflowMode == TabOverflowMode.Menu)
+        {
+            var hidden = _overflow.GetHiddenTabIndices(_lastLayout.TabBounds, stripBounds.X, stripBounds.Width);
+            if (hidden.Count > 0)
+                _overflow.PaintMenuChevron(ctx, stripBounds, Position, Tokens);
+        }
     }
 
     // Paint-driven animation tick: the transition state machine advances based on wall-clock
