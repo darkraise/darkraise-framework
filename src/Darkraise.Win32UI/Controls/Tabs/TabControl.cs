@@ -21,6 +21,7 @@ public class TabControl : ContainerControl
     private int _activeTabIndex = -1;
     private Control? _activeContent;
     private readonly Dictionary<TabItem, Control> _headerControls = new();
+    private readonly Dictionary<TabItem, Control> _factoryContentCache = new();
 
     private readonly Dictionary<TabVariant, ITabStripRenderer> _renderers = new()
     {
@@ -171,6 +172,7 @@ public class TabControl : ContainerControl
 
     private void OnItemRemoved(TabItem tab, int index)
     {
+        _factoryContentCache.Remove(tab);
         if (_tabs.Count == 0)
         {
             _activeTabIndex = -1;
@@ -267,15 +269,21 @@ public class TabControl : ContainerControl
 
         var tab = _tabs[_activeTabIndex];
         var content = tab.Content;
+
         if (content is null && tab.ContentFactory is not null)
         {
-            try
+            if (!_factoryContentCache.TryGetValue(tab, out content))
             {
-                content = tab.ContentFactory.Invoke();
-            }
-            catch
-            {
-                return;
+                try
+                {
+                    content = tab.ContentFactory.Invoke();
+                }
+                catch
+                {
+                    return;
+                }
+                if (content is null) return;
+                _factoryContentCache[tab] = content;
             }
         }
 
