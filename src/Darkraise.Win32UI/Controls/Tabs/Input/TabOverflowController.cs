@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UI.Controls.Tabs.Input;
 
+using System.Collections.Generic;
 using Darkraise.Win32UI.Layout;
 
 internal sealed class TabOverflowController
@@ -34,5 +35,20 @@ internal sealed class TabOverflowController
             _scrollOffset = Math.Max(0, rawLeft - stripLeft);
         else if (rawRight > stripLeft + _scrollOffset + stripWidth)
             _scrollOffset = Math.Clamp(rawRight - stripLeft - stripWidth, 0, _overflowAmount);
+    }
+
+    public IReadOnlyList<int> GetHiddenTabIndices(IReadOnlyList<Rectangle> tabBounds, int stripLeft, int stripWidth)
+    {
+        var hidden = new List<int>();
+        int visibleLeft = stripLeft;
+        int visibleRight = stripLeft + stripWidth;
+
+        for (int i = 0; i < tabBounds.Count; i++)
+        {
+            var b = tabBounds[i];
+            if (b.X + b.Width <= visibleLeft || b.X >= visibleRight)
+                hidden.Add(i);
+        }
+        return hidden;
     }
 }
