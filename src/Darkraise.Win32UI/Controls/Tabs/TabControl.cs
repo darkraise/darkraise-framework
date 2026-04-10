@@ -11,7 +11,7 @@ using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
-public class TabControl : ContainerControl
+public class TabControl : ContainerControl, IScrollable
 {
     // Strip sits along the top or left edge; content fills the remainder.
     private const int TopStripHeight = 40;
@@ -573,9 +573,38 @@ public class TabControl : ContainerControl
         };
     }
 
+    internal void SimulateLayoutForTests(Rectangle stripBounds, Rectangle[] tabBounds, int overflowAmount)
+    {
+        _lastLayout = new TabStripLayoutResult
+        {
+            TabBounds = tabBounds,
+            TotalContentWidth = stripBounds.Width + overflowAmount,
+            OverflowAmount = overflowAmount,
+            FirstVisibleIndex = 0,
+            LastVisibleIndex = tabBounds.Length - 1,
+            StripHeight = stripBounds.Height,
+        };
+        _overflow.Configure(overflowAmount: overflowAmount, stripWidth: stripBounds.Width);
+    }
+
+    internal int GetScrollOffsetForTests() => _overflow.ScrollOffset;
+
+    internal void SimulateMouseWheelForTests(int delta) => ((IScrollable)this).HandleScroll(delta, horizontal: false);
+
     internal void SimulateMouseDownForTests(MouseButton button, int x, int y) => OnMouseDown(button, x, y);
 
     internal void SimulateMouseUpForTests(MouseButton button, int x, int y) => OnMouseUp(button, x, y);
+
+    void IScrollable.HandleScroll(int delta, bool horizontal)
+    {
+        if (_tabs.Count == 0) return;
+        if (OverflowMode == TabOverflowMode.Menu) return;
+
+        int previousOffset = _overflow.ScrollOffset;
+        _overflow.HandleWheel(delta);
+        if (_overflow.ScrollOffset != previousOffset)
+            Invalidate();
+    }
 
     protected internal override void OnKeyDown(int keyCode)
     {
