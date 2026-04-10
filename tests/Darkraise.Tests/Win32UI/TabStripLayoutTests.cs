@@ -269,4 +269,35 @@ public class TabStripLayoutTests
         Assert.Equal(200, result.TabBounds[0].Width);
         Assert.Equal(200, result.TabBounds[1].Width);
     }
+
+    [Fact]
+    public void DragState_ShiftsNeighborsToMakeRoomAtDropTarget()
+    {
+        var tabs = new[] { new TabItem("A"), new TabItem("B"), new TabItem("C") };
+        var drag = new TabDragState
+        {
+            DraggedIndex = 0,
+            DropTargetIndex = 2,
+            DragGhostOffsetX = 150,
+            DragGhostOffsetY = 0,
+        };
+
+        var result = TabStripLayout.ComputeBounds(
+            tabs: tabs,
+            sizing: TabSizing.Auto,
+            overflow: TabOverflowMode.Scroll,
+            stripBounds: new Rectangle(0, 0, 400, 40),
+            scrollOffset: 0,
+            position: TabPosition.Top,
+            measureWidth: _ => 100,
+            variant: TabVariant.Elevated,
+            fixedWidth: 160,
+            minTabWidth: 80,
+            maxTabWidth: 240,
+            dragState: drag);
+
+        Assert.Equal(0, result.TabBounds[1].X);
+        Assert.Equal(100, result.TabBounds[2].X);
+        Assert.Equal(350, result.TabBounds[0].X);
+    }
 }
