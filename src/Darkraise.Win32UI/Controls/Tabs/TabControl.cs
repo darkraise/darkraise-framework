@@ -20,8 +20,13 @@ public class TabControl : ContainerControl
     private readonly TabCollection _tabs = new();
     private int _activeTabIndex = -1;
     private Control? _activeContent;
+    private Control? _outgoingContent;
     private readonly Dictionary<TabItem, Control> _headerControls = new();
     private readonly Dictionary<TabItem, Control> _factoryContentCache = new();
+
+    private readonly TabContentTransition _transition = new();
+    private DateTime _transitionStartedAt;
+    private TimeSpan _lastTickElapsed;
 
     private readonly Dictionary<TabVariant, ITabStripRenderer> _renderers = new()
     {
@@ -268,13 +273,69 @@ public class TabControl : ContainerControl
 
     private void SwapActiveContent()
     {
-        if (_activeContent is not null)
-        {
-            Remove(_activeContent);
-            _activeContent = null;
-        }
+        var previousContent = _activeContent;
 
-        if (_activeTabIndex < 0 || _activeTabIndex >= _tabs.Count) return;
+        // Resolve the new active content (may return null if no tab is active or
+        // the ContentFactory throws / returns null).
+        Control? newContent = ResolveActiveContent();
+
+        bool shouldAnimate = ContentAnimation != TabContentAnimation.None
+            && ContentAnimationDuration > TimeSpan.Zero
+            && previousContent is not null
+            && newContent is not null
+            && !ReferenceEquals(previousContent, newContent);
+
+        if (shouldAnimate)
+        {
+            // Interruption: an earlier transition may have left an outgoing layer parented.
+            // That layer is now stale — tear it down before reassigning the new outgoing content.
+            if (_outgoingContent is not null && !ReferenceEquals(_outgoingContent, previousContent))
+            {
+                Remove(_outgoingContent);
+                _outgoingContent = null;
+            }
+
+            _outgoingContent = previousContent;
+            _activeContent = newContent!;
+            Add(_activeContent);
+
+            // Begin (or restart) the transition state machine. Begin() resets progress to 0
+            // and IsComplete to false; the paint loop will tick it based on wall-clock delta.
+            _transition.Begin(ContentAnimation, ContentAnimationDuration);
+            _transitionStartedAt = DateTime.UtcNow;
+            _lastTickElapsed = TimeSpan.Zero;
+
+            LayoutActiveContent();
+            LayoutOutgoingContent();
+        }
+        else
+        {
+            // Instant swap — either animation is disabled, nothing is changing,
+            // or one side is null (initial activation / full unassignment).
+            if (previousContent is not null)
+                Remove(previousContent);
+
+            if (_outgoingContent is not null)
+            {
+                Remove(_outgoingContent);
+                _outgoingContent = null;
+            }
+
+            _activeContent = newContent;
+            if (_activeContent is not null)
+            {
+                Add(_activeContent);
+                LayoutActiveContent();
+            }
+
+            _transition.Cancel();
+            _lastTickElapsed = TimeSpan.Zero;
+        }
+    }
+
+    private Control? ResolveActiveContent()
+    {
+        if (_activeTabIndex < 0 || _activeTabIndex >= _tabs.Count) return null;
 
         var tab = _tabs[_activeTabIndex];
         var content = tab.Content;
@@ -289,44 +350,55 @@ public class TabControl : ContainerControl
                 }
                 catch
                 {
-                    return;
+                    return null;
                 }
-                if (content is null) return;
+                if (content is null) return null;
                 _factoryContentCache[tab] = content;
             }
         }
 
-        if (content is null) return;
-        _activeContent = content;
-        Add(_activeContent);
-        LayoutActiveContent();
+        return content;
     }
 
     public override void PerformLayout()
     {
         base.PerformLayout();
         LayoutActiveContent();
+        LayoutOutgoingContent();
+    }
+
+    private Rectangle ComputeContentBounds()
+    {
+        Rectangle bounds;
+        if (IsVisualNode)
+        {
+            if (Width <= 0 || Height <= 0) return default;
+            bounds = new Rectangle(0, 0, Width, Height);
+        }
+        else
+        {
+            if (Handle == IntPtr.Zero) return default;
+            NativeMethods.GetClientRect(Handle, out var rect);
+            bounds = new Rectangle(0, 0, rect.Width, rect.Height);
+        }
+
+        return GetContentBounds(bounds, _currentStripHeight);
     }
 
     private void LayoutActiveContent()
     {
         if (_activeContent is null) return;
-
-        Rectangle bounds;
-        if (IsVisualNode)
-        {
-            if (Width <= 0 || Height <= 0) return;
-            bounds = new Rectangle(0, 0, Width, Height);
-        }
-        else
-        {
-            if (Handle == IntPtr.Zero) return;
-            NativeMethods.GetClientRect(Handle, out var rect);
-            bounds = new Rectangle(0, 0, rect.Width, rect.Height);
-        }
-
-        var contentBounds = GetContentBounds(bounds, _currentStripHeight);
+        var contentBounds = ComputeContentBounds();
+        if (contentBounds.Width <= 0 || contentBounds.Height <= 0) return;
         _activeContent.ArrangeOverride(contentBounds);
+    }
+
+    private void LayoutOutgoingContent()
+    {
+        if (_outgoingContent is null) return;
+        var contentBounds = ComputeContentBounds();
+        if (contentBounds.Width <= 0 || contentBounds.Height <= 0) return;
+        _outgoingContent.ArrangeOverride(contentBounds);
     }
 
     protected override string GetWindowClassName() => "DarkraiseTabControl";
@@ -527,6 +599,8 @@ public class TabControl : ContainerControl
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
+        TickTransitionFromPaint();
+
         if (_tabs.Count == 0) return;
 
         var stripBounds = GetStripBounds(contentArea, TopStripHeight);
@@ -611,4 +685,39 @@ public class TabControl : ContainerControl
             ctx.RestoreState(clipState);
         }
     }
+
+    // Paint-driven animation tick: the transition state machine advances based on wall-clock
+    // delta each paint. While running, the control re-invalidates itself to schedule another
+    // frame. Visual cross-dissolve is not yet wired — the framework lacks per-Control opacity,
+    // so the infrastructure is in place but the swap currently appears instant.
+    // TODO: When Control gains an Opacity property, cross-fade the outgoing and incoming
+    // content layers using _transition.Progress here.
+    private void TickTransitionFromPaint()
+    {
+        if (_transition.IsComplete) return;
+
+        var elapsed = DateTime.UtcNow - _transitionStartedAt;
+        var delta = elapsed - _lastTickElapsed;
+        if (delta < TimeSpan.Zero) delta = TimeSpan.Zero;
+
+        _transition.Tick(delta);
+        _lastTickElapsed = elapsed;
+
+        if (_transition.IsComplete)
+        {
+            if (_outgoingContent is not null)
+            {
+                Remove(_outgoingContent);
+                _outgoingContent = null;
+            }
+            _lastTickElapsed = TimeSpan.Zero;
+        }
+        else
+        {
+            Invalidate();
+        }
+    }
+
+    internal bool GetTransitionIsCompleteForTests() => _transition.IsComplete;
+    internal float GetTransitionProgressForTests() => _transition.Progress;
 }
