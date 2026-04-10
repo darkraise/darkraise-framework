@@ -166,6 +166,8 @@ public class TabControl : ContainerControl
 
     private void OnItemAdded(TabItem tab)
     {
+        _hoverIndex = -1;
+        _pressedCloseIndex = -1;
         TabAdded?.Invoke(tab);
         if (_tabs.Count == 1)
             ActiveTabIndex = 0;
@@ -175,6 +177,8 @@ public class TabControl : ContainerControl
 
     private void OnItemRemoved(TabItem tab, int index)
     {
+        _hoverIndex = -1;
+        _pressedCloseIndex = -1;
         _factoryContentCache.Remove(tab);
         if (_tabs.Count == 0)
         {
@@ -203,6 +207,8 @@ public class TabControl : ContainerControl
 
     private void OnItemMoved(TabItem tab, int from, int to)
     {
+        _hoverIndex = -1;
+        _pressedCloseIndex = -1;
         if (_activeTabIndex == from) _activeTabIndex = to;
         else if (from < _activeTabIndex && to >= _activeTabIndex) _activeTabIndex--;
         else if (from > _activeTabIndex && to <= _activeTabIndex) _activeTabIndex++;
