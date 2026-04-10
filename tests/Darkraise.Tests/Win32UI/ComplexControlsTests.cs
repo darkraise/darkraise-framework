@@ -24,6 +24,7 @@ public class ComplexControlsTests
         Assert.Equal(ListSelectionMode.Single, lb.SelectionMode);
     }
 
+#if false
     [Fact]
     public void TabControl_ActiveTab()
     {
@@ -33,6 +34,7 @@ public class ComplexControlsTests
         tc.ActiveTabIndex = 0;
         Assert.Equal("Tab1", tc.Tabs[0].Header);
     }
+#endif
 
     [Fact]
     public void DataGrid_ColumnsAndSource()

@@ -46,7 +46,9 @@ public static class View
         return new PanelBuilder(children).Layout(layout);
     }
     public static ScrollViewerBuilder ScrollViewer(Control child) => new(child);
+#if false
     public static TabControlBuilder TabControl(params TabItem[] tabs) => new(tabs);
+#endif
 
     // ── Decorators ──
 
