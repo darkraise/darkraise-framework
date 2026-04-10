@@ -43,4 +43,12 @@ public class TabRendererTests
         Assert.True(r.SupportsPosition(TabPosition.Top));
         Assert.False(r.SupportsPosition(TabPosition.Left));
     }
+
+    [Fact]
+    public void Pills_SupportsTopAndLeft()
+    {
+        var r = new PillsTabStripRenderer();
+        Assert.True(r.SupportsPosition(TabPosition.Top));
+        Assert.True(r.SupportsPosition(TabPosition.Left));
+    }
 }
