@@ -483,6 +483,17 @@ public class TabControl : ContainerControl, IScrollable
     {
         base.OnMouseDown(button, x, y);
 
+        if (button == MouseButton.Left && OverflowMode == TabOverflowMode.Menu)
+        {
+            var stripBounds = GetCurrentStripBounds();
+            var hidden = _overflow.GetHiddenTabIndices(_lastLayout.TabBounds, stripBounds.X, stripBounds.Width);
+            if (hidden.Count > 0 && _overflow.IsMenuChevronHit(x, y, stripBounds, Position))
+            {
+                ShowOverflowMenu(stripBounds, hidden);
+                return;
+            }
+        }
+
         int hit = HitTestTab(x, y);
 
         if (button == MouseButton.Middle && CloseOnMiddleClick && hit >= 0 && _tabs[hit].IsClosable)
@@ -504,6 +515,73 @@ public class TabControl : ContainerControl, IScrollable
 
         if (button == MouseButton.Left && hit >= 0 && CanReorderTabs)
             _drag.HandleMouseDown(hit, x, y, _lastLayout.TabBounds);
+    }
+
+    private Rectangle GetCurrentStripBounds()
+    {
+        int w = Width, h = Height;
+        if (!IsVisualNode && Handle != IntPtr.Zero)
+        {
+            NativeMethods.GetClientRect(Handle, out var rc);
+            w = rc.Width;
+            h = rc.Height;
+        }
+        return GetStripBounds(new Rectangle(0, 0, w, h), _currentStripHeight);
+    }
+
+    // Hook for unit tests to observe the menu-open path without spinning up a real popup.
+    internal Action<IReadOnlyList<int>>? OverflowMenuInvokedForTests { get; set; }
+    internal void SimulateMenuChevronClickForTests(Rectangle stripBounds)
+    {
+        var hidden = _overflow.GetHiddenTabIndices(_lastLayout.TabBounds, stripBounds.X, stripBounds.Width);
+        if (hidden.Count == 0) return;
+        ShowOverflowMenu(stripBounds, hidden);
+    }
+
+    private void ShowOverflowMenu(Rectangle stripBounds, IReadOnlyList<int> hidden)
+    {
+        OverflowMenuInvokedForTests?.Invoke(hidden);
+        if (OverflowMenuInvokedForTests is not null) return;
+
+        var chevronRect = _overflow.GetMenuChevronRect(stripBounds, Position);
+
+        // Drop the popup just below the chevron for Top, just to the right for Left.
+        int ax = chevronRect.X;
+        int ay = chevronRect.Y + chevronRect.Height;
+
+        Control? c = this;
+        while (c is not null && c is not Window)
+        {
+            ax += c.X;
+            ay += c.Y;
+            c = c.Parent;
+        }
+
+        var ownerWindow = FindOwnerWindow();
+        if (ownerWindow?.Handle is not { } wh || wh == IntPtr.Zero) return;
+
+        var pt = new POINT { X = ax, Y = ay };
+        NativeMethods.ClientToScreen(wh, ref pt);
+
+        var items = new List<MenuItem>(hidden.Count);
+        foreach (var idx in hidden)
+        {
+            int capturedIndex = idx;
+            var tab = _tabs[idx];
+            items.Add(new MenuItem
+            {
+                Text = tab.Header,
+                IsEnabled = tab.IsEnabled,
+                Command = new Darkraise.Mvvm.RelayCommand(() =>
+                {
+                    if (capturedIndex >= 0 && capturedIndex < _tabs.Count && _tabs[capturedIndex].IsEnabled)
+                        ActiveTabIndex = capturedIndex;
+                }),
+            });
+        }
+
+        var popup = new MenuPopup(items, onDismiss: null);
+        popup.Show(pt.X, pt.Y);
     }
 
     protected internal override void OnMouseUp(MouseButton button, int x, int y)
