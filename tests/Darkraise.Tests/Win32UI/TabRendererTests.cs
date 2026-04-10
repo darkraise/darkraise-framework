@@ -27,4 +27,12 @@ public class TabRendererTests
         Assert.True(pad.Horizontal >= 16);
         Assert.True(pad.Vertical >= 4);
     }
+
+    [Fact]
+    public void Underline_SupportsTopAndLeft()
+    {
+        var r = new UnderlineTabStripRenderer();
+        Assert.True(r.SupportsPosition(TabPosition.Top));
+        Assert.True(r.SupportsPosition(TabPosition.Left));
+    }
 }
