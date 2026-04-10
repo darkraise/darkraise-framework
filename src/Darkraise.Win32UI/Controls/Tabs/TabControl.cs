@@ -173,9 +173,10 @@ public class TabControl : ContainerControl, IScrollable
         {
             TabClosing?.Invoke(args);
         }
-        catch
+        catch (Exception)
         {
-            // Buggy handler is treated as a veto so work isn't silently lost.
+            // Spec-defined behavior: a throwing TabClosing handler is treated as a veto
+            // so programming bugs in consumer code cannot silently lose user work.
             return false;
         }
 
