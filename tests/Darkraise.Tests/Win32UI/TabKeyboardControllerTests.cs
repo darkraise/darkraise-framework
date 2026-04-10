@@ -84,4 +84,96 @@ public class TabKeyboardControllerTests
         kc.HandleKeyDown(VK_RIGHT, false, false);
         Assert.Equal(2, tc.ActiveTabIndex);
     }
+
+    private const int VK_TAB = 0x09;
+    private const int VK_W = 0x57;
+    private const int VK_HOME = 0x24;
+    private const int VK_END = 0x23;
+    private const int VK_1 = 0x31;
+    private const int VK_3 = 0x33;
+
+    [Fact]
+    public void CtrlTab_CyclesForwardWithWrap()
+    {
+        var tc = BuildControl(3);
+        var kc = new TabKeyboardController(tc);
+        tc.ActiveTabIndex = 2;
+        kc.SyncFocusToActive();
+        Assert.True(kc.HandleKeyDown(VK_TAB, ctrl: true, shift: false));
+        Assert.Equal(0, tc.ActiveTabIndex);
+    }
+
+    [Fact]
+    public void CtrlShiftTab_CyclesBackwardWithWrap()
+    {
+        var tc = BuildControl(3);
+        var kc = new TabKeyboardController(tc);
+        Assert.True(kc.HandleKeyDown(VK_TAB, ctrl: true, shift: true));
+        Assert.Equal(2, tc.ActiveTabIndex);
+    }
+
+    [Fact]
+    public void CtrlW_ClosesActiveTab_WhenClosable()
+    {
+        var tc = new TabControl();
+        tc.AddTab(new TabItem("A"));
+        tc.AddTab(new TabItem("B"));
+        tc.AddTab(new TabItem("X") { IsClosable = true });
+        tc.ActiveTabIndex = 2;
+        var kc = new TabKeyboardController(tc);
+        Assert.True(kc.HandleKeyDown(VK_W, ctrl: true, shift: false));
+        Assert.Equal(2, tc.Tabs.Count);
+    }
+
+    [Fact]
+    public void Home_JumpsToFirstEnabled()
+    {
+        var tc = BuildControl(4);
+        tc.ActiveTabIndex = 3;
+        var kc = new TabKeyboardController(tc);
+        Assert.True(kc.HandleKeyDown(VK_HOME, false, false));
+        Assert.Equal(0, tc.ActiveTabIndex);
+    }
+
+    [Fact]
+    public void End_JumpsToLastEnabled()
+    {
+        var tc = BuildControl(4);
+        var kc = new TabKeyboardController(tc);
+        Assert.True(kc.HandleKeyDown(VK_END, false, false));
+        Assert.Equal(3, tc.ActiveTabIndex);
+    }
+
+    [Fact]
+    public void Ctrl1_JumpsToFirstTab()
+    {
+        var tc = BuildControl(5);
+        tc.ActiveTabIndex = 3;
+        var kc = new TabKeyboardController(tc);
+        Assert.True(kc.HandleKeyDown(VK_1, ctrl: true, shift: false));
+        Assert.Equal(0, tc.ActiveTabIndex);
+    }
+
+    [Fact]
+    public void Ctrl3_JumpsToThirdTab()
+    {
+        var tc = BuildControl(5);
+        var kc = new TabKeyboardController(tc);
+        Assert.True(kc.HandleKeyDown(VK_3, ctrl: true, shift: false));
+        Assert.Equal(2, tc.ActiveTabIndex);
+    }
+
+    [Fact]
+    public void ExtendedShortcuts_Disabled_WhenToggleOff()
+    {
+        var tc = BuildControl(3);
+        tc.EnableKeyboardShortcuts = false;
+        var kc = new TabKeyboardController(tc);
+        Assert.False(kc.HandleKeyDown(VK_TAB, ctrl: true, shift: false));
+        Assert.Equal(0, tc.ActiveTabIndex);
+
+        // Arrow keys still work
+        Assert.True(kc.HandleKeyDown(VK_RIGHT, false, false));
+        Assert.Equal(1, tc.ActiveTabIndex);
+    }
 }
