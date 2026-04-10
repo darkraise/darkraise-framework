@@ -11,7 +11,8 @@ public class ComboBox : Control
 
     private readonly List<string> _items = [];
     private int _selectedIndex = -1;
-    private ComboBoxPopup? _popup;
+    private Popover? _popover;
+    private ComboBoxList? _list;
 
     public List<string> Items => _items;
 
@@ -33,7 +34,7 @@ public class ComboBox : Control
         : null;
 
     public string Placeholder { get; set; } = "";
-    public bool IsOpen { get; private set; }
+    public bool IsOpen => _popover?.IsOpen ?? false;
 
     public event Action<int>? SelectionChanged;
 
@@ -41,11 +42,10 @@ public class ComboBox : Control
 
     protected internal override void OnClick()
     {
+        EnsurePopover();
+        if (!IsOpen)
+            SyncListState();
         base.OnClick();
-        if (IsOpen)
-            ClosePopup();
-        else
-            OpenPopup();
     }
 
     protected override BoxStyle ComputeBoxStyle()
@@ -79,8 +79,16 @@ public class ComboBox : Control
         var chevronBotY = contentArea.Y + h / 2f + 3;
         var chevronColor = Tokens.ForegroundMuted;
 
-        ctx.DrawLine(chevronLeft, chevronTopY, chevronMidX, chevronBotY, chevronColor, 1.5f);
-        ctx.DrawLine(chevronMidX, chevronBotY, chevronRight, chevronTopY, chevronColor, 1.5f);
+        if (IsOpen)
+        {
+            ctx.DrawLine(chevronLeft, chevronBotY, chevronMidX, chevronTopY, chevronColor, 1.5f);
+            ctx.DrawLine(chevronMidX, chevronTopY, chevronRight, chevronBotY, chevronColor, 1.5f);
+        }
+        else
+        {
+            ctx.DrawLine(chevronLeft, chevronTopY, chevronMidX, chevronBotY, chevronColor, 1.5f);
+            ctx.DrawLine(chevronMidX, chevronBotY, chevronRight, chevronTopY, chevronColor, 1.5f);
+        }
 
         // Text
         var textRight = chevronLeft - padding;
@@ -126,29 +134,37 @@ public class ComboBox : Control
         {
             case 0x28: // VK_DOWN
                 if (IsOpen)
-                    _popup?.MoveHighlight(1);
+                    _list?.MoveHighlight(1);
                 else if (_selectedIndex < _items.Count - 1)
                     SelectedIndex = _selectedIndex + 1;
                 break;
             case 0x26: // VK_UP
                 if (IsOpen)
-                    _popup?.MoveHighlight(-1);
+                    _list?.MoveHighlight(-1);
                 else if (_selectedIndex > 0)
                     SelectedIndex = _selectedIndex - 1;
                 break;
             case 0x0D: // VK_RETURN
                 if (IsOpen)
-                    _popup?.CommitHighlight();
+                    _list?.CommitHighlight();
                 else
-                    OpenPopup();
+                {
+                    EnsurePopover();
+                    SyncListState();
+                    _popover!.IsOpen = true;
+                }
                 break;
             case 0x1B: // VK_ESCAPE
                 if (IsOpen)
-                    ClosePopup();
+                    _popover!.IsOpen = false;
                 break;
             case 0x20: // VK_SPACE
                 if (!IsOpen)
-                    OpenPopup();
+                {
+                    EnsurePopover();
+                    SyncListState();
+                    _popover!.IsOpen = true;
+                }
                 break;
         }
     }
@@ -163,78 +179,57 @@ public class ComboBox : Control
     protected internal override void OnThemeChanged()
     {
         base.OnThemeChanged();
-        _popup?.Invalidate();
+        _list?.Invalidate();
     }
 
-    private void OpenPopup()
+    private void EnsurePopover()
     {
-        if (IsOpen || _items.Count == 0) return;
+        if (_popover is not null) return;
 
-        IsOpen = true;
+        _list = new ComboBoxList(this);
 
-        var pt = new POINT { X = 0, Y = Height };
-        NativeMethods.ClientToScreen(Handle, ref pt);
-
-        _popup = new ComboBoxPopup(this);
-        _popup.Show(pt.X, pt.Y, Width);
-
-        InvalidateBoxStyle();
+        _popover = new Popover
+        {
+            Target = this,
+            Content = _list,
+            Placement = PopoverPlacement.BottomStart,
+            ContentPadding = 0,
+            DismissOnTriggerClick = false,
+        };
+        _popover.Opened += () => { InvalidateBoxStyle(); Invalidate(); };
+        _popover.Closed += () => { InvalidateBoxStyle(); Invalidate(); };
     }
 
-    internal void ClosePopup()
+    private void SyncListState()
     {
-        if (!IsOpen) return;
-
-        IsOpen = false;
-        _popup?.Close();
-        _popup = null;
-        InvalidateBoxStyle();
+        if (_list is null) return;
+        _list.HighlightedIndex = _selectedIndex;
     }
 
-    internal void OnItemSelected(int index)
+    private void OnItemSelected(int index)
     {
-        ClosePopup();
+        _popover!.IsOpen = false;
         SelectedIndex = index;
-        NativeMethods.SetFocus(Handle);
     }
 
-    // ── Popup window ──
+    // ── Dropdown list content ──
 
-    internal class ComboBoxPopup : Control
+    internal class ComboBoxList : Control
     {
         private readonly ComboBox _owner;
         private int _highlightedIndex;
 
-        public ComboBoxPopup(ComboBox owner)
+        public ComboBoxList(ComboBox owner)
         {
             _owner = owner;
             _highlightedIndex = owner._selectedIndex;
-            UsesBoxModel = true;
+            Cursor = CursorType.Hand;
         }
 
-        protected override string GetWindowClassName() => "DarkraiseComboBoxPopup";
-
-        protected override uint GetWindowStyle() =>
-            NativeConstants.WS_POPUP | NativeConstants.WS_CLIPCHILDREN;
-
-        protected override uint GetWindowExStyle() =>
-            NativeConstants.WS_EX_TOPMOST | NativeConstants.WS_EX_TOOLWINDOW | NativeConstants.WS_EX_NOACTIVATE;
-
-        protected override uint GetExtraClassStyle() => NativeConstants.CS_DROPSHADOW;
-
-        public void Show(int screenX, int screenY, int width)
+        public int HighlightedIndex
         {
-            var itemHeight = _owner.Tokens.ControlHeight;
-            var maxVisibleItems = Math.Min(_owner._items.Count, 8);
-            var popupHeight = maxVisibleItems * itemHeight + 2; // +2 for border
-
-            CreateHandleCore(IntPtr.Zero, screenX, screenY, width, popupHeight);
-            NativeMethods.ShowWindow(Handle, NativeConstants.SW_SHOWNORMAL);
-        }
-
-        public void Close()
-        {
-            DestroyHandle();
+            get => _highlightedIndex;
+            set { _highlightedIndex = value; Invalidate(); }
         }
 
         public void MoveHighlight(int delta)
@@ -252,64 +247,24 @@ public class ComboBox : Control
                 _owner.OnItemSelected(_highlightedIndex);
         }
 
-        internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
-        {
-            switch (msg)
-            {
-                case NativeConstants.WM_MOUSEWHEEL:
-                {
-                    var delta = unchecked((short)((long)wParam >> 16));
-                    MoveHighlight(delta > 0 ? -1 : 1);
-                    return IntPtr.Zero;
-                }
-                case NativeConstants.WM_ACTIVATE:
-                {
-                    var activateState = unchecked((short)(long)wParam);
-                    if (activateState == NativeConstants.WA_INACTIVE)
-                        _owner.ClosePopup();
-                    return IntPtr.Zero;
-                }
-            }
-
-            return base.HandleMessage(msg, wParam, lParam);
-        }
-
-        protected override BoxStyle ComputeBoxStyle() => new BoxStyle
-        {
-            Background = _owner.Tokens.Surface1,
-            BorderColor = _owner.Tokens.Border,
-            BorderWidth = 1f,
-            Radius = new CornerRadius(_owner.Tokens.RadiusMd),
-            Shadows = BoxShadow.ShadowMd,
-        };
-
         protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
         {
             var tokens = _owner.Tokens;
             var w = contentArea.Width;
-
-            // Items (clip to rounded interior so row highlights don't bleed past corners)
-            var radius = tokens.RadiusMd;
-            var clipState = ctx.SaveState();
-            using var clipPath = ctx.CreatePath();
-            clipPath.AddRoundedRect(contentArea.X + 1, contentArea.Y + 1,
-                w - 2, contentArea.Height - 2, Math.Max(radius - 1, 0));
-            ctx.SetClipPath(clipPath);
-
             var itemHeight = tokens.ControlHeight;
             var padding = tokens.SpacingSm + 2;
             var items = _owner._items;
 
             for (int i = 0; i < items.Count && i < 8; i++)
             {
-                var itemY = contentArea.Y + 1 + i * itemHeight; // +1 for border offset
+                var itemY = contentArea.Y + i * itemHeight;
                 var isSelected = i == _owner._selectedIndex;
                 var isHighlighted = i == _highlightedIndex;
 
                 if (isSelected)
-                    ctx.FillRectangle(contentArea.X + 1, itemY, w - 2, itemHeight, tokens.Primary.Base);
+                    ctx.FillRectangle(contentArea.X, itemY, w, itemHeight, tokens.Primary.Base);
                 else if (isHighlighted)
-                    ctx.FillRectangle(contentArea.X + 1, itemY, w - 2, itemHeight, tokens.Surface2);
+                    ctx.FillRectangle(contentArea.X, itemY, w, itemHeight, tokens.Surface2);
 
                 var textColor = isSelected ? tokens.Primary.Foreground : tokens.Foreground;
 
@@ -318,8 +273,6 @@ public class ComboBox : Control
                     tokens.FontSizeMd, tokens.FontWeightNormal,
                     hAlign: 0, vAlign: 1);
             }
-
-            ctx.RestoreState(clipState);
         }
 
         protected internal override void OnMouseMove(int x, int y)
@@ -327,8 +280,8 @@ public class ComboBox : Control
             base.OnMouseMove(x, y);
 
             var itemHeight = _owner.Tokens.ControlHeight;
-            var index = (y - 1) / itemHeight; // -1 for border offset
-            index = Math.Clamp(index, 0, _owner._items.Count - 1);
+            if (itemHeight <= 0) return;
+            var index = Math.Clamp(y / itemHeight, 0, _owner._items.Count - 1);
 
             if (index != _highlightedIndex)
             {
@@ -337,17 +290,18 @@ public class ComboBox : Control
             }
         }
 
-        protected internal override void OnMouseUp(MouseButton button, int x, int y)
+        protected internal override void OnClick()
         {
-            base.OnMouseUp(button, x, y);
+            base.OnClick();
+            if (_highlightedIndex >= 0 && _highlightedIndex < _owner._items.Count)
+                _owner.OnItemSelected(_highlightedIndex);
+        }
 
-            if (button != MouseButton.Left) return;
-
+        public override Size MeasureOverride(Size available)
+        {
             var itemHeight = _owner.Tokens.ControlHeight;
-            var index = (y - 1) / itemHeight;
-
-            if (index >= 0 && index < _owner._items.Count)
-                _owner.OnItemSelected(index);
+            var maxVisible = Math.Min(_owner._items.Count, 8);
+            return new Size(_owner.Width, maxVisible * itemHeight);
         }
     }
 }

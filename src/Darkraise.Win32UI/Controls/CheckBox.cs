@@ -134,7 +134,7 @@ public class CheckBox : Control
             _isChecked = !_isChecked;
         }
 
-        InvalidateBoxStyle();
+        Invalidate();
         CheckedChanged?.Invoke(_isChecked);
     }
 

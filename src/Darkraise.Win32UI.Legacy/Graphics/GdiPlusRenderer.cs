@@ -365,6 +365,69 @@ internal static class GdiPlusRenderer
         NativeMethods.GdipClosePathFigure(path);
     }
 
+    internal static void FillRoundedRectTopBottom(IntPtr graphics, float x, float y, float w, float h, float radius, Color color, bool roundTop, bool roundBottom)
+    {
+        if (!TryGetFillBounds(x, y, w, h, out var rect))
+            return;
+
+        if (roundTop && roundBottom)
+        {
+            FillRoundedRect(graphics, rect.X, rect.Y, rect.Width, rect.Height, radius, color);
+            return;
+        }
+
+        if (!roundTop && !roundBottom)
+        {
+            FillRectangle(graphics, rect.X, rect.Y, rect.Width, rect.Height, color);
+            return;
+        }
+
+        SetVectorGeometry(graphics);
+        NativeMethods.GdipCreateSolidFill(color.ToArgb(), out var brush);
+        NativeMethods.GdipCreatePath(0, out var path);
+        AddRoundedRectToPathTopBottom(path, rect.X, rect.Y, rect.Width, rect.Height, radius, roundTop, roundBottom);
+        NativeMethods.GdipFillPath(graphics, brush, path);
+        NativeMethods.GdipDeletePath(path);
+        NativeMethods.GdipDeleteBrush(brush);
+    }
+
+    internal static void AddRoundedRectToPathTopBottom(IntPtr path, float x, float y, float w, float h, float r, bool roundTop, bool roundBottom)
+    {
+        r = ClampCornerRadius(r, w, h);
+        if (r <= 0)
+        {
+            NativeMethods.GdipAddPathLine(path, x, y, x + w, y);
+            NativeMethods.GdipAddPathLine(path, x + w, y, x + w, y + h);
+            NativeMethods.GdipAddPathLine(path, x + w, y + h, x, y + h);
+            NativeMethods.GdipClosePathFigure(path);
+            return;
+        }
+
+        float d = r * 2;
+        if (roundTop)
+        {
+            NativeMethods.GdipAddPathArc(path, x, y, d, d, 180, 90);
+            NativeMethods.GdipAddPathArc(path, x + w - d, y, d, d, 270, 90);
+        }
+        else
+        {
+            NativeMethods.GdipAddPathLine(path, x, y, x + w, y);
+        }
+
+        if (roundBottom)
+        {
+            NativeMethods.GdipAddPathArc(path, x + w - d, y + h - d, d, d, 0, 90);
+            NativeMethods.GdipAddPathArc(path, x, y + h - d, d, d, 90, 90);
+        }
+        else
+        {
+            NativeMethods.GdipAddPathLine(path, x + w, y + h, x, y + h);
+            NativeMethods.GdipAddPathLine(path, x, y + h, x, y);
+        }
+
+        NativeMethods.GdipClosePathFigure(path);
+    }
+
     private static void SetPixelGeometry(IntPtr graphics)
     {
         NativeMethods.GdipSetSmoothingMode(graphics, NativeConstants.SmoothingModeNone);

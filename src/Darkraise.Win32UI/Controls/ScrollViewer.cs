@@ -11,13 +11,16 @@ using Darkraise.Win32UI.Theming;
 /// Uses a custom overlay scrollbar (invisible track, themed thumb) for seamless integration
 /// with any background color in both light and dark themes.
 /// </summary>
-public class ScrollViewer : ContainerControl
+public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
 {
+    void IScrollable.HandleScroll(int delta, bool horizontal) => HandleScroll(delta, horizontal);
     /// <summary>
     /// ScrollViewer is transparent — inherits parent's painted background.
     /// Without this, ContainerControl returns Tokens.Background which is darker than the parent (e.g., Card's Surface1).
     /// </summary>
     public override Color GetPaintedBackground() => GetInheritedBackground();
+
+    internal event Action? ScrollChanged;
 
     private int _scrollY;
     private int _scrollX;
@@ -28,15 +31,14 @@ public class ScrollViewer : ContainerControl
     private double _targetScrollY;
     private double _currentScrollY;
     private bool _animatingV;
-    private const int ScrollAnimTimerIdV = 201;
 
     // Smooth scroll animation — horizontal
     private double _targetScrollX;
     private double _currentScrollX;
     private bool _animatingH;
-    private const int ScrollAnimTimerIdH = 204;
 
     private const double ScrollLerp = 0.35;
+    private const double ScrollLerpRefMs = 16.0;
 
     // Overlay scrollbar — configurable
     public int ScrollbarWidth { get; set; } = 8;
@@ -81,8 +83,6 @@ public class ScrollViewer : ContainerControl
         {
             NativeConstants.WM_MOUSEWHEEL => HandleMouseWheel(wParam),
             NativeConstants.WM_MOUSEHWHEEL => HandleMouseHWheel(wParam),
-            NativeConstants.WM_TIMER when (int)wParam == ScrollAnimTimerIdV => HandleScrollAnimTickV(),
-            NativeConstants.WM_TIMER when (int)wParam == ScrollAnimTimerIdH => HandleScrollAnimTickH(),
             NativeConstants.WM_TIMER when (int)wParam == ScrollbarInitTimerId => HandleScrollbarInit(),
             NativeConstants.WM_LBUTTONDOWN => base.HandleMessage(msg, wParam, lParam),
             NativeConstants.WM_LBUTTONUP => base.HandleMessage(msg, wParam, lParam),
@@ -114,7 +114,7 @@ public class ScrollViewer : ContainerControl
 
     /// <summary>
     /// Handle scroll input from the Window's retained-mode input router.
-    /// In visual-node mode, applies the scroll offset immediately (no timer-based animation).
+    /// Smooth-scrolls via FrameScheduler at 120 FPS.
     /// </summary>
     internal void HandleScroll(int delta, bool horizontal)
     {
@@ -123,21 +123,39 @@ public class ScrollViewer : ContainerControl
         if (horizontal && HorizontalScrollEnabled)
         {
             int maxScroll = Math.Max(0, _contentWidth - Width);
-            _scrollX = Math.Clamp((int)(_scrollX - scrollAmount), 0, maxScroll);
-            _currentScrollX = _scrollX;
-            _targetScrollX = _scrollX;
-            RepositionChildren();
-            OwnerWindow?.InvalidateVisual();
+
+            bool scrollingLeft = scrollAmount > 0;
+            bool animatingRight = _targetScrollX > _currentScrollX + 1;
+            if (_animatingH && scrollingLeft == animatingRight)
+                _targetScrollX = _currentScrollX;
+
+            _targetScrollX = Math.Clamp(_targetScrollX - scrollAmount, 0, maxScroll);
+
+            if (!_animatingH)
+            {
+                _currentScrollX = _scrollX;
+                _animatingH = true;
+            }
         }
         else if (!horizontal && VerticalScrollEnabled)
         {
             int maxScroll = Math.Max(0, _contentHeight - Height);
-            _scrollY = Math.Clamp((int)(_scrollY - scrollAmount), 0, maxScroll);
-            _currentScrollY = _scrollY;
-            _targetScrollY = _scrollY;
-            RepositionChildren();
-            OwnerWindow?.InvalidateVisual();
+
+            bool scrollingUp = scrollAmount > 0;
+            bool animatingDown = _targetScrollY > _currentScrollY + 1;
+            if (_animatingV && scrollingUp == animatingDown)
+                _targetScrollY = _currentScrollY;
+
+            _targetScrollY = Math.Clamp(_targetScrollY - scrollAmount, 0, maxScroll);
+
+            if (!_animatingV)
+            {
+                _currentScrollY = _scrollY;
+                _animatingV = true;
+            }
         }
+
+        OwnerWindow?.FrameScheduler?.RegisterContinuous(this);
     }
 
     private IntPtr ScrollVertical(int delta)
@@ -158,9 +176,9 @@ public class ScrollViewer : ContainerControl
         {
             _currentScrollY = _scrollY;
             _animatingV = true;
-            NativeMethods.SetTimer(Handle, ScrollAnimTimerIdV, 8, IntPtr.Zero);
         }
 
+        OwnerWindow?.FrameScheduler?.RegisterContinuous(this);
         ShowScrollbar();
         return IntPtr.Zero;
     }
@@ -183,59 +201,51 @@ public class ScrollViewer : ContainerControl
         {
             _currentScrollX = _scrollX;
             _animatingH = true;
-            NativeMethods.SetTimer(Handle, ScrollAnimTimerIdH, 8, IntPtr.Zero);
         }
 
+        OwnerWindow?.FrameScheduler?.RegisterContinuous(this);
         return IntPtr.Zero;
     }
 
-    private IntPtr HandleScrollAnimTickV()
+    // ── Frame-rate independent smooth scroll (IFrameTickable) ──
+
+    public void OnFrameTick(float deltaMs)
     {
-        _currentScrollY += (_targetScrollY - _currentScrollY) * ScrollLerp;
+        double factor = 1.0 - Math.Pow(1.0 - ScrollLerp, deltaMs / ScrollLerpRefMs);
+        bool changed = false;
 
-        if (Math.Abs(_targetScrollY - _currentScrollY) < 1.5)
+        if (_animatingV)
         {
-            _currentScrollY = _targetScrollY;
-            _animatingV = false;
-            NativeMethods.KillTimer(Handle, ScrollAnimTimerIdV);
-        }
-
-        int newY = (int)Math.Round(_currentScrollY);
-        if (newY != _scrollY)
-        {
-            _scrollY = newY;
-            RepositionChildren();
-            PaintScrollbarOverlay();
-        }
-
-        return IntPtr.Zero;
-    }
-
-    private IntPtr HandleScrollAnimTickH()
-    {
-        _currentScrollX += (_targetScrollX - _currentScrollX) * ScrollLerp;
-
-        if (Math.Abs(_targetScrollX - _currentScrollX) < 1.5)
-        {
-            _currentScrollX = _targetScrollX;
-            _animatingH = false;
-            NativeMethods.KillTimer(Handle, ScrollAnimTimerIdH);
-        }
-
-        int newX = (int)Math.Round(_currentScrollX);
-        if (newX != _scrollX)
-        {
-            _scrollX = newX;
-            RepositionChildren();
-            // Repaint horizontal scrollbar thumb
-            if (_hScrollbarOverlay is not null && _hScrollbarOverlay.Handle != IntPtr.Zero)
+            _currentScrollY += (_targetScrollY - _currentScrollY) * factor;
+            if (Math.Abs(_targetScrollY - _currentScrollY) < 1.5)
             {
-                NativeMethods.InvalidateRect(_hScrollbarOverlay.Handle, IntPtr.Zero, true);
-                NativeMethods.UpdateWindow(_hScrollbarOverlay.Handle);
+                _currentScrollY = _targetScrollY;
+                _animatingV = false;
             }
+            int newY = (int)Math.Round(_currentScrollY);
+            if (newY != _scrollY) { _scrollY = newY; changed = true; }
         }
 
-        return IntPtr.Zero;
+        if (_animatingH)
+        {
+            _currentScrollX += (_targetScrollX - _currentScrollX) * factor;
+            if (Math.Abs(_targetScrollX - _currentScrollX) < 1.5)
+            {
+                _currentScrollX = _targetScrollX;
+                _animatingH = false;
+            }
+            int newX = (int)Math.Round(_currentScrollX);
+            if (newX != _scrollX) { _scrollX = newX; changed = true; }
+        }
+
+        if (changed)
+        {
+            RepositionChildren();
+            if (!IsVisualNode) PaintScrollbarOverlay();
+        }
+
+        if (!_animatingV && !_animatingH)
+            OwnerWindow?.FrameScheduler?.UnregisterContinuous(this);
     }
 
     // ── Scrollbar drag ──
@@ -476,6 +486,8 @@ public class ScrollViewer : ContainerControl
             NativeMethods.GetClientRect(Handle, out var clientRect);
             ArrangeChildren(clientRect.Width, clientRect.Height);
         }
+
+        ScrollChanged?.Invoke();
     }
 
     private void ArrangeChildren(int viewW, int viewH)

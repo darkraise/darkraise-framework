@@ -13,7 +13,8 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
 
     private readonly ID2D1RenderTarget _rt;
     private readonly D2DDeviceContextHelper? _deviceContext;
-    private readonly Dictionary<int, ID2D1SolidColorBrush> _brushCache = [];
+    private Dictionary<int, ID2D1SolidColorBrush> _brushCache = [];
+    private Dictionary<int, ID2D1SolidColorBrush> _brushCachePrev = [];
     private readonly Dictionary<(string Family, float Size, int Style, int HAlign, int VAlign), IDWriteTextFormat> _textFormatCache = [];
     private readonly Stack<(D2D1_MATRIX_3X2_F Transform, int ClipDepth)> _stateStack = [];
     private readonly Stack<(ClipKind Kind, IntPtr GeomPtr)> _clipStack = [];
@@ -43,6 +44,19 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
         _stateStack.Clear();
         _currentTransform = D2D1_MATRIX_3X2_F.Identity;
         _rt.SetTransform(in _currentTransform);
+
+        // Generational brush eviction: release brushes not used since the
+        // previous frame, then rotate current → previous. Stable theme
+        // colors are promoted each frame and never recreated. Transient
+        // transition-interpolated colors are evicted 1-2 frames after use.
+        foreach (var brush in _brushCachePrev.Values)
+        {
+            var b = brush;
+            ComHelper.Release(ref b);
+        }
+        _brushCachePrev.Clear();
+        (_brushCache, _brushCachePrev) = (_brushCachePrev, _brushCache);
+
         // Grayscale AA works correctly inside opacity layers (PushLayer);
         // ClearType requires opaque background knowledge and breaks in composited layers.
         _rt.SetTextAntialiasMode(D2D1_TEXT_ANTIALIAS_MODE.Grayscale);
@@ -55,6 +69,12 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
         int key = color.ToArgb();
         if (_brushCache.TryGetValue(key, out var brush))
             return brush;
+
+        if (_brushCachePrev.Remove(key, out brush))
+        {
+            _brushCache[key] = brush;
+            return brush;
+        }
 
         var d2dColor = D2D1_COLOR_F.FromColor(color);
         int hr = _rt.CreateSolidColorBrush(in d2dColor, IntPtr.Zero, out brush);
@@ -490,6 +510,47 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
         FillPath(path, color);
     }
 
+    public void FillRoundedRectTopBottom(float x, float y, float w, float h, float radius,
+        Color color, bool roundTop, bool roundBottom)
+    {
+        if (roundTop && roundBottom)
+        {
+            FillRoundedRect(x, y, w, h, radius, color);
+            return;
+        }
+
+        if (!roundTop && !roundBottom)
+        {
+            FillRectangle(x, y, w, h, color);
+            return;
+        }
+
+        using var path = new D2DPathBuilder();
+        float d = radius * 2;
+
+        if (roundTop)
+        {
+            path.MoveTo(x, y + radius);
+            path.ArcTo(x, y, d, d, 180, 90);
+            path.LineTo(x + w - radius, y);
+            path.ArcTo(x + w - d, y, d, d, 270, 90);
+            path.LineTo(x + w, y + h);
+            path.LineTo(x, y + h);
+        }
+        else
+        {
+            path.MoveTo(x, y);
+            path.LineTo(x + w, y);
+            path.LineTo(x + w, y + h - radius);
+            path.ArcTo(x + w - d, y + h - d, d, d, 0, 90);
+            path.LineTo(x + radius, y + h);
+            path.ArcTo(x, y + h - d, d, d, 90, 90);
+        }
+
+        path.CloseFigure();
+        FillPath(path, color);
+    }
+
     // ── Cleanup ──
 
     /// <summary>Clear cached GPU resources (call on device loss).</summary>
@@ -501,6 +562,13 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
             ComHelper.Release(ref b);
         }
         _brushCache.Clear();
+
+        foreach (var brush in _brushCachePrev.Values)
+        {
+            var b = brush;
+            ComHelper.Release(ref b);
+        }
+        _brushCachePrev.Clear();
 
         foreach (var format in _textFormatCache.Values)
         {

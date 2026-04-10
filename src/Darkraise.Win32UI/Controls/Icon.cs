@@ -14,6 +14,10 @@ public class Icon : Control
     private ThemeColor _color = ThemeColor.Default;
     private float _strokeThickness = 2f;
 
+    private IPathBuilder? _cachedPath;
+    private IconKind _cachedKind;
+    private float _cachedScale;
+
     public IconKind Kind
     {
         get => _kind;
@@ -21,6 +25,7 @@ public class Icon : Control
         {
             if (_kind == value) return;
             _kind = value;
+            InvalidateCachedPath();
             Invalidate();
         }
     }
@@ -28,7 +33,13 @@ public class Icon : Control
     public float IconSize
     {
         get => _iconSize;
-        set { _iconSize = value; Invalidate(); }
+        set
+        {
+            if (_iconSize == value) return;
+            _iconSize = value;
+            InvalidateCachedPath();
+            Invalidate();
+        }
     }
 
     public ThemeColor Color
@@ -56,17 +67,35 @@ public class Icon : Control
         float scale = _iconSize / 24f;
         if (scale <= 0f) return;
 
-        using var path = ctx.CreatePath();
-        SvgPathParser.ParseToPath(path, pathData, scale);
+        if (_cachedPath is null || _cachedKind != Kind || _cachedScale != scale)
+        {
+            _cachedPath?.Dispose();
+            _cachedPath = ctx.CreatePath();
+            SvgPathParser.ParseToPath(_cachedPath, pathData, scale);
+            _cachedKind = Kind;
+            _cachedScale = scale;
+        }
 
         var state = ctx.SaveState();
         ctx.Translate(x, y);
 
-        ctx.StrokePath(path, color, _strokeThickness,
+        ctx.StrokePath(_cachedPath, color, _strokeThickness,
             lineCap: NativeConstants.LineCapRound,
             lineJoin: NativeConstants.LineJoinRound);
 
         ctx.RestoreState(state);
+    }
+
+    private void InvalidateCachedPath()
+    {
+        _cachedPath?.Dispose();
+        _cachedPath = null;
+    }
+
+    protected override void OnDisposing()
+    {
+        InvalidateCachedPath();
+        base.OnDisposing();
     }
 
     public override Size MeasureOverride(Size available)

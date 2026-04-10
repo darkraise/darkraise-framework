@@ -68,6 +68,7 @@ public class Plan6Tests
         public void Rotate(float angle) { }
         public void ResetTransform() { }
         public void FillRoundedRectSides(float x, float y, float w, float h, float radius, Darkraise.Win32UI.Graphics.Color color, bool roundLeft, bool roundRight) { }
+        public void FillRoundedRectTopBottom(float x, float y, float w, float h, float radius, Darkraise.Win32UI.Graphics.Color color, bool roundTop, bool roundBottom) { }
         public void SetClipPath(Darkraise.Win32UI.Graphics.IPathBuilder path) { }
         public void PushOpacity(float opacity) { }
         public void PopOpacity() { }

@@ -1,13 +1,12 @@
 namespace Darkraise.Win32UI.Controls;
 
 using System.Collections;
-using System.Runtime.InteropServices;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
-public class DataGrid : Control
+public class DataGrid : Control, IScrollable, IFrameTickable
 {
     public DataGrid() { Focusable = true; UsesBoxModel = true; }
 
@@ -15,12 +14,16 @@ public class DataGrid : Control
     private int _selectedIndex = -1;
     private int _hoveredRow = -1;
     private int _scrollY;
-    private int _contentHeight;
+    private bool _cursorIsHand;
+    private int[]? _sortedIndices;
 
-    private const int WheelLinesPerDetent = 3;
-    private const int LineScrollAmount = 20;
+    // Sort icon rotation animation (same-column direction toggle only)
+    private int _sortAnimColumn = -1;
+    private float _sortIconAngle;
+    private float _sortIconTargetAngle;
+
     private const int CellPaddingH = 8;
-    private const int SortArrowSize = 6;
+    private const float SortIconSize = 14f;
 
     public List<DataGridColumn> Columns { get; } = [];
 
@@ -33,7 +36,7 @@ public class DataGrid : Control
             _selectedIndex = -1;
             _hoveredRow = -1;
             _scrollY = 0;
-            UpdateScrollInfo();
+            _sortedIndices = null;
             Invalidate();
         }
     }
@@ -61,12 +64,28 @@ public class DataGrid : Control
     public bool IsSortable { get; set; } = true;
 
     public event Action<int>? SelectionChanged;
-    public event Action<DataGridColumn, SortDirection>? SortChanged;
+    public event Action<DataGridColumn, SortDirection?>? SortChanged;
 
     protected override string GetWindowClassName() => "DarkraiseDataGrid";
 
-    protected override uint GetWindowStyle() =>
-        base.GetWindowStyle() | NativeConstants.WS_VSCROLL;
+    // ── Scroll metrics ──
+
+    private int BorderWidth => (int)CurrentBoxStyle.BorderWidth;
+    private int ContentWidth => Width - BorderWidth * 2;
+    private int ContentHeight => (_itemsSource?.Count ?? 0) * RowHeight;
+    private int DataAreaHeight => Height - HeaderHeight - BorderWidth * 2;
+    private int MaxScroll => Math.Max(0, ContentHeight - DataAreaHeight);
+
+    // ── IScrollable ──
+
+    void IScrollable.HandleScroll(int delta, bool horizontal)
+    {
+        if (horizontal || MaxScroll <= 0) return;
+
+        int scrollAmount = delta / NativeConstants.WHEEL_DELTA * 3 * 20;
+        _scrollY = Math.Clamp(_scrollY - scrollAmount, 0, MaxScroll);
+        Invalidate();
+    }
 
     // ── Box Model ──
 
@@ -75,8 +94,12 @@ public class DataGrid : Control
         Background = Tokens.Background,
         BorderColor = IsFocused ? Tokens.BorderFocus : Tokens.Border,
         BorderWidth = 1f,
+        Radius = new CornerRadius(Tokens.RadiusMd),
+        ClipChildren = true,
         FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null,
     };
+
+    // ── Painting ──
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
@@ -90,52 +113,48 @@ public class DataGrid : Control
 
     private void DrawHeader(IDrawingContext ctx, int[] colWidths, int totalWidth, int originX, int originY)
     {
-        // Header background
-        ctx.FillRectangle(originX, originY, totalWidth, HeaderHeight, Tokens.Surface2);
+        float innerRadius = Math.Max(Tokens.RadiusMd - BorderWidth, 0);
+        ctx.FillRoundedRectTopBottom(originX, originY, totalWidth, HeaderHeight, innerRadius,
+            Tokens.Surface2, roundTop: true, roundBottom: false);
 
         int x = originX;
         for (int c = 0; c < Columns.Count && c < colWidths.Length; c++)
         {
             var col = Columns[c];
             int cw = colWidths[c];
+            bool hasSortIcon = col.SortDirection.HasValue;
+            int sortReserve = hasSortIcon ? (int)SortIconSize + 4 : 0;
 
-            // Header text
-            Renderer.DrawText(ctx, col.Header, Tokens.Foreground,
-                x + CellPaddingH, originY, cw - CellPaddingH * 2 - (col.SortDirection.HasValue ? SortArrowSize + 4 : 0), HeaderHeight,
-                Tokens.FontSizeMd, Tokens.FontWeightMedium,
+            Renderer.DrawText(ctx, col.Header.ToUpperInvariant(), Tokens.ForegroundMuted,
+                x + CellPaddingH, originY, cw - CellPaddingH * 2 - sortReserve, HeaderHeight,
+                Tokens.FontSizeSm, Tokens.FontWeightBold,
                 hAlign: 0, vAlign: 1);
 
-            // Sort indicator
-            if (col.SortDirection.HasValue)
-                DrawSortArrow(ctx, x + cw - CellPaddingH - SortArrowSize, originY + HeaderHeight / 2, col.SortDirection.Value);
+            if (hasSortIcon)
+            {
+                float iconX = x + cw - CellPaddingH - SortIconSize;
+                float iconY = originY + (HeaderHeight - SortIconSize) / 2f;
+                float centerX = iconX + SortIconSize / 2f;
+                float centerY = iconY + SortIconSize / 2f;
 
-            // Column separator
+                float angle = c == _sortAnimColumn ? _sortIconAngle
+                    : (col.SortDirection == SortDirection.Ascending ? 0f : 180f);
+
+                var iconState = ctx.SaveState();
+                ctx.Translate(-centerX, -centerY);
+                ctx.Rotate(angle);
+                ctx.Translate(centerX, centerY);
+                DrawIconAt(ctx, IconKind.ArrowUp, iconX, iconY, SortIconSize, Tokens.ForegroundMuted, 2f);
+                ctx.RestoreState(iconState);
+            }
+
             if (c < Columns.Count - 1)
                 ctx.DrawLine(x + cw, originY, x + cw, originY + HeaderHeight, Tokens.Border);
 
             x += cw;
         }
 
-        // Header bottom border
         ctx.DrawLine(originX, originY + HeaderHeight, originX + totalWidth, originY + HeaderHeight, Tokens.Border);
-    }
-
-    private void DrawSortArrow(IDrawingContext ctx, int x, int centerY, SortDirection direction)
-    {
-        int half = SortArrowSize / 2;
-
-        if (direction == SortDirection.Ascending)
-        {
-            // Up arrow: three lines forming a triangle
-            ctx.DrawLine(x, centerY + half, x + half, centerY - half, Tokens.ForegroundMuted, 1.5f);
-            ctx.DrawLine(x + half, centerY - half, x + SortArrowSize, centerY + half, Tokens.ForegroundMuted, 1.5f);
-        }
-        else
-        {
-            // Down arrow
-            ctx.DrawLine(x, centerY - half, x + half, centerY + half, Tokens.ForegroundMuted, 1.5f);
-            ctx.DrawLine(x + half, centerY + half, x + SortArrowSize, centerY - half, Tokens.ForegroundMuted, 1.5f);
-        }
     }
 
     private void DrawRows(IDrawingContext ctx, int[] colWidths, int totalWidth, int totalHeight, int originX, int originY)
@@ -146,7 +165,6 @@ public class DataGrid : Control
         int dataAreaHeight = totalHeight - HeaderHeight;
         if (dataAreaHeight <= 0) return;
 
-        // Clip to data area
         var state = ctx.SaveState();
         ctx.SetClip(originX, dataAreaTop + 1, totalWidth, dataAreaHeight - 1);
 
@@ -156,12 +174,12 @@ public class DataGrid : Control
         for (int i = firstVisible; i <= lastVisible && i < _itemsSource.Count; i++)
         {
             int rowY = dataAreaTop + i * RowHeight - _scrollY;
-            var item = _itemsSource[i];
-            bool isSelected = i == _selectedIndex;
+            int srcIdx = SourceIndex(i);
+            var item = _itemsSource[srcIdx];
+            bool isSelected = srcIdx == _selectedIndex;
             bool isHovered = i == _hoveredRow && !isSelected;
             bool isAlternate = i % 2 == 1;
 
-            // Row background
             if (isSelected)
                 ctx.FillRectangle(originX, rowY, totalWidth, RowHeight,
                     Enabled ? Tokens.Primary.Base : Tokens.Surface3);
@@ -170,7 +188,6 @@ public class DataGrid : Control
             else if (isAlternate)
                 ctx.FillRectangle(originX, rowY, totalWidth, RowHeight, Tokens.Surface1);
 
-            // Cell text
             int x = originX;
             for (int c = 0; c < Columns.Count && c < colWidths.Length; c++)
             {
@@ -189,7 +206,6 @@ public class DataGrid : Control
                         hAlign: 0, vAlign: 1);
                 }
 
-                // Column separator
                 if (c < Columns.Count - 1)
                     ctx.DrawLine(x + cw, rowY, x + cw, rowY + RowHeight, Tokens.Border);
 
@@ -197,7 +213,95 @@ public class DataGrid : Control
             }
         }
 
+        // Scrollbar thumb
+        if (ContentHeight > dataAreaHeight)
+        {
+            float trackH = dataAreaHeight - 4;
+            float thumbH = Math.Max(20, trackH * dataAreaHeight / ContentHeight);
+            float thumbY = dataAreaTop + 2 + (trackH - thumbH) * _scrollY / MaxScroll;
+            float thumbX = originX + totalWidth - 8;
+            ctx.FillRoundedRect(thumbX, thumbY, 6, thumbH, 3, Tokens.ForegroundSubtle);
+        }
+
         ctx.RestoreState(state);
+    }
+
+    private static void DrawIconAt(IDrawingContext ctx, IconKind kind, float x, float y, float size, Color color, float strokeWidth)
+    {
+        var pathData = IconData.GetPathData(kind);
+        if (pathData is null) return;
+
+        var scale = size / 24f;
+        var iconState = ctx.SaveState();
+        ctx.Translate(x, y);
+
+        using var path = ctx.CreatePath();
+        SvgPathParser.ParseToPath(path, pathData, scale);
+        ctx.StrokePath(path, color, strokeWidth,
+            lineCap: NativeConstants.LineCapRound,
+            lineJoin: NativeConstants.LineJoinRound);
+
+        ctx.RestoreState(iconState);
+    }
+
+    // ── Sort icon animation ──
+
+    private bool IsSortAnimating => Math.Abs(_sortIconAngle - _sortIconTargetAngle) > 0.5f;
+
+    public void OnFrameTick(float deltaMs)
+    {
+        float factor = 1f - MathF.Pow(0.6f, deltaMs / 16f);
+        _sortIconAngle += (_sortIconTargetAngle - _sortIconAngle) * factor;
+
+        if (!IsSortAnimating)
+        {
+            _sortIconAngle = _sortIconTargetAngle;
+            OwnerWindow?.FrameScheduler?.UnregisterContinuous(this);
+        }
+    }
+
+    private void AnimateSortIcon(int columnIndex, SortDirection? direction, SortDirection? previous)
+    {
+        if (direction is not null && previous is not null && columnIndex == _sortAnimColumn)
+        {
+            _sortIconTargetAngle = direction == SortDirection.Ascending ? 0f : 180f;
+            OwnerWindow?.FrameScheduler?.RegisterContinuous(this);
+        }
+        else
+        {
+            _sortAnimColumn = columnIndex;
+            _sortIconAngle = direction == SortDirection.Ascending ? 0f : 180f;
+            _sortIconTargetAngle = _sortIconAngle;
+        }
+    }
+
+    // ── Sort ──
+
+    private int SourceIndex(int displayRow) =>
+        _sortedIndices is not null ? _sortedIndices[displayRow] : displayRow;
+
+    private void ApplySort(DataGridColumn column, SortDirection? direction)
+    {
+        if (_itemsSource is null || _itemsSource.Count == 0 || direction is null || column.ValueGetter is null)
+        {
+            _sortedIndices = null;
+            return;
+        }
+
+        int count = _itemsSource.Count;
+        var indices = new int[count];
+        for (int i = 0; i < count; i++) indices[i] = i;
+
+        var getter = column.ValueGetter;
+        Array.Sort(indices, (a, b) =>
+        {
+            var va = _itemsSource[a] is { } oa ? getter(oa) : "";
+            var vb = _itemsSource[b] is { } ob ? getter(ob) : "";
+            int cmp = string.Compare(va, vb, StringComparison.OrdinalIgnoreCase);
+            return direction == SortDirection.Descending ? -cmp : cmp;
+        });
+
+        _sortedIndices = indices;
     }
 
     // ── Column width calculation ──
@@ -219,24 +323,37 @@ public class DataGrid : Control
         }
 
         int remaining = Math.Max(0, totalWidth - fixedTotal);
+        int flexAllocated = 0;
+        int lastFlexIndex = -1;
 
         for (int i = 0; i < Columns.Count; i++)
         {
-            widths[i] = Columns[i].Flex > 0 && flexTotal > 0
-                ? remaining * Columns[i].Flex / flexTotal
-                : Columns[i].Width;
+            if (Columns[i].Flex > 0 && flexTotal > 0)
+            {
+                widths[i] = remaining * Columns[i].Flex / flexTotal;
+                flexAllocated += widths[i];
+                lastFlexIndex = i;
+            }
+            else
+            {
+                widths[i] = Columns[i].Width;
+            }
         }
+
+        if (lastFlexIndex >= 0)
+            widths[lastFlexIndex] += remaining - flexAllocated;
 
         return widths;
     }
 
     // ── Hit testing ──
 
-    private int RowFromY(int y) => (y - HeaderHeight + _scrollY) / RowHeight;
+    private int RowFromY(int y, int contentOriginY)
+        => (y - contentOriginY - HeaderHeight + _scrollY) / RowHeight;
 
-    private int ColumnFromX(int x, int[] colWidths)
+    private int ColumnFromX(int x, int contentOriginX, int[] colWidths)
     {
-        int cx = 0;
+        int cx = contentOriginX;
         for (int c = 0; c < colWidths.Length; c++)
         {
             cx += colWidths[c];
@@ -251,8 +368,27 @@ public class DataGrid : Control
     {
         base.OnMouseMove(x, y);
 
-        if (y <= HeaderHeight)
+        int bw = BorderWidth;
+        bool inHeader = y >= bw && y <= bw + HeaderHeight;
+
+        if (inHeader)
         {
+            // Update cursor for sortable columns
+            bool wantHand = false;
+            if (IsSortable)
+            {
+                var colWidths = CalculateColumnWidths(ContentWidth);
+                int col = ColumnFromX(x, bw, colWidths);
+                if (col >= 0 && col < Columns.Count && Columns[col].Sortable)
+                    wantHand = true;
+            }
+
+            if (wantHand != _cursorIsHand)
+            {
+                _cursorIsHand = wantHand;
+                Cursor = wantHand ? CursorType.Hand : CursorType.Arrow;
+            }
+
             if (_hoveredRow != -1)
             {
                 _hoveredRow = -1;
@@ -261,7 +397,13 @@ public class DataGrid : Control
             return;
         }
 
-        int row = RowFromY(y);
+        if (_cursorIsHand)
+        {
+            _cursorIsHand = false;
+            Cursor = CursorType.Arrow;
+        }
+
+        int row = RowFromY(y, bw);
         int count = _itemsSource?.Count ?? 0;
         int newHovered = row >= 0 && row < count ? row : -1;
 
@@ -276,6 +418,12 @@ public class DataGrid : Control
     {
         base.OnMouseLeave();
 
+        if (_cursorIsHand)
+        {
+            _cursorIsHand = false;
+            Cursor = CursorType.Arrow;
+        }
+
         if (_hoveredRow != -1)
         {
             _hoveredRow = -1;
@@ -286,32 +434,29 @@ public class DataGrid : Control
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
     {
         base.OnMouseDown(button, x, y);
-        NativeMethods.SetFocus(Handle);
 
         if (button != MouseButton.Left) return;
 
-        NativeMethods.GetClientRect(Handle, out var clientRect);
-        var colWidths = CalculateColumnWidths(clientRect.Width);
+        int bw = BorderWidth;
+        var colWidths = CalculateColumnWidths(ContentWidth);
 
-        if (y <= HeaderHeight)
+        if (y >= bw && y <= bw + HeaderHeight)
         {
-            // Header click — sort
             if (!IsSortable) return;
 
-            int col = ColumnFromX(x, colWidths);
+            int col = ColumnFromX(x, bw, colWidths);
             if (col < 0 || col >= Columns.Count) return;
 
             var column = Columns[col];
             if (!column.Sortable) return;
 
-            // Clear sort on other columns
             foreach (var c in Columns)
             {
                 if (c != column) c.SortDirection = null;
             }
 
-            // Cycle: None → Ascending → Descending → None
-            column.SortDirection = column.SortDirection switch
+            var previous = column.SortDirection;
+            column.SortDirection = previous switch
             {
                 null => Controls.SortDirection.Ascending,
                 Controls.SortDirection.Ascending => Controls.SortDirection.Descending,
@@ -319,18 +464,17 @@ public class DataGrid : Control
                 _ => null,
             };
 
+            AnimateSortIcon(col, column.SortDirection, previous);
+            ApplySort(column, column.SortDirection);
             Invalidate();
-
-            if (column.SortDirection.HasValue)
-                SortChanged?.Invoke(column, column.SortDirection.Value);
+            SortChanged?.Invoke(column, column.SortDirection);
         }
         else
         {
-            // Data row click — select
-            int row = RowFromY(y);
+            int row = RowFromY(y, bw);
             int count = _itemsSource?.Count ?? 0;
             if (row >= 0 && row < count)
-                SelectedIndex = row;
+                SelectedIndex = SourceIndex(row);
         }
     }
 
@@ -372,136 +516,22 @@ public class DataGrid : Control
 
     private void EnsureVisible(int index)
     {
-        if (index < 0 || Handle == IntPtr.Zero) return;
+        if (index < 0 || Height <= 0) return;
 
-        NativeMethods.GetClientRect(Handle, out var clientRect);
-        int dataAreaHeight = clientRect.Height - HeaderHeight;
-        if (dataAreaHeight <= 0) return;
+        int dataAreaH = DataAreaHeight;
+        if (dataAreaH <= 0) return;
 
         int itemTop = index * RowHeight;
         int itemBottom = itemTop + RowHeight;
-
-        int maxScroll = Math.Max(0, _contentHeight - dataAreaHeight);
+        int maxScroll = MaxScroll;
 
         if (itemTop < _scrollY)
-            ScrollToY(Math.Clamp(itemTop, 0, maxScroll));
-        else if (itemBottom > _scrollY + dataAreaHeight)
-            ScrollToY(Math.Clamp(itemBottom - dataAreaHeight, 0, maxScroll));
+            _scrollY = Math.Clamp(itemTop, 0, maxScroll);
+        else if (itemBottom > _scrollY + dataAreaH)
+            _scrollY = Math.Clamp(itemBottom - dataAreaH, 0, maxScroll);
     }
 
-    // ── Scroll handling ──
-
-    internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
-    {
-        return msg switch
-        {
-            NativeConstants.WM_VSCROLL => HandleVScroll(wParam),
-            NativeConstants.WM_MOUSEWHEEL => HandleMouseWheel(wParam),
-            _ => base.HandleMessage(msg, wParam, lParam),
-        };
-    }
-
-    private IntPtr HandleVScroll(IntPtr wParam)
-    {
-        if (Handle == IntPtr.Zero) return IntPtr.Zero;
-
-        NativeMethods.GetClientRect(Handle, out var clientRect);
-        int dataAreaHeight = clientRect.Height - HeaderHeight;
-        int maxScroll = Math.Max(0, _contentHeight - dataAreaHeight);
-
-        int request = LowWord(wParam);
-        int newY = request switch
-        {
-            NativeConstants.SB_LINEUP => _scrollY - LineScrollAmount,
-            NativeConstants.SB_LINEDOWN => _scrollY + LineScrollAmount,
-            NativeConstants.SB_PAGEUP => _scrollY - dataAreaHeight,
-            NativeConstants.SB_PAGEDOWN => _scrollY + dataAreaHeight,
-            NativeConstants.SB_TOP => 0,
-            NativeConstants.SB_BOTTOM => maxScroll,
-            NativeConstants.SB_THUMBTRACK => GetThumbTrackPos(),
-            NativeConstants.SB_THUMBPOSITION => GetThumbTrackPos(),
-            _ => _scrollY,
-        };
-
-        ScrollToY(Math.Clamp(newY, 0, maxScroll));
-        return IntPtr.Zero;
-    }
-
-    private IntPtr HandleMouseWheel(IntPtr wParam)
-    {
-        if (Handle == IntPtr.Zero) return IntPtr.Zero;
-
-        int delta = HighWord(wParam);
-        int lines = (delta / NativeConstants.WHEEL_DELTA) * WheelLinesPerDetent;
-        int scrollAmount = lines * LineScrollAmount;
-
-        NativeMethods.GetClientRect(Handle, out var clientRect);
-        int dataAreaHeight = clientRect.Height - HeaderHeight;
-        int maxScroll = Math.Max(0, _contentHeight - dataAreaHeight);
-        ScrollToY(Math.Clamp(_scrollY - scrollAmount, 0, maxScroll));
-        return IntPtr.Zero;
-    }
-
-    private int GetThumbTrackPos()
-    {
-        var si = new SCROLLINFO
-        {
-            cbSize = (uint)Marshal.SizeOf<SCROLLINFO>(),
-            fMask = NativeConstants.SIF_TRACKPOS,
-        };
-        NativeMethods.GetScrollInfo(Handle, NativeConstants.SB_VERT, ref si);
-        return si.nTrackPos;
-    }
-
-    private void ScrollToY(int newY)
-    {
-        if (newY == _scrollY) return;
-        _scrollY = newY;
-        UpdateScrollBarPosition();
-        Invalidate();
-    }
-
-    private void UpdateScrollInfo()
-    {
-        if (Handle == IntPtr.Zero) return;
-
-        int count = _itemsSource?.Count ?? 0;
-        _contentHeight = count * RowHeight;
-
-        NativeMethods.GetClientRect(Handle, out var clientRect);
-        int dataAreaHeight = clientRect.Height - HeaderHeight;
-
-        var si = new SCROLLINFO
-        {
-            cbSize = (uint)Marshal.SizeOf<SCROLLINFO>(),
-            fMask = NativeConstants.SIF_RANGE | NativeConstants.SIF_PAGE | NativeConstants.SIF_POS,
-            nMin = 0,
-            nMax = Math.Max(_contentHeight - 1, 0),
-            nPage = (uint)Math.Max(dataAreaHeight, 0),
-            nPos = _scrollY,
-        };
-        NativeMethods.SetScrollInfo(Handle, NativeConstants.SB_VERT, ref si, true);
-
-        int maxScroll = Math.Max(0, _contentHeight - dataAreaHeight);
-        if (_scrollY > maxScroll)
-        {
-            _scrollY = maxScroll;
-            UpdateScrollBarPosition();
-        }
-    }
-
-    private void UpdateScrollBarPosition()
-    {
-        if (Handle == IntPtr.Zero) return;
-
-        var si = new SCROLLINFO
-        {
-            cbSize = (uint)Marshal.SizeOf<SCROLLINFO>(),
-            fMask = NativeConstants.SIF_POS,
-            nPos = _scrollY,
-        };
-        NativeMethods.SetScrollInfo(Handle, NativeConstants.SB_VERT, ref si, true);
-    }
+    protected internal override void OnMouseEnter() { base.OnMouseEnter(); Invalidate(); }
 
     // ── Focus ──
 
@@ -510,24 +540,12 @@ public class DataGrid : Control
 
     // ── Layout ──
 
-    protected override void OnHandleCreated()
-    {
-        base.OnHandleCreated();
-        UpdateScrollInfo();
-    }
-
-    protected internal override void OnResize()
-    {
-        base.OnResize();
-        UpdateScrollInfo();
-    }
-
     public override Size MeasureOverride(Size available)
     {
         int count = _itemsSource?.Count ?? 0;
         int defaultRows = Math.Min(count, 8);
-        var h = Height > 0 ? Height : HeaderHeight + Math.Max(defaultRows * RowHeight, RowHeight * 3);
-        var w = Width > 0 ? Width : Math.Min(400, available.Width);
+        var h = HasExplicitHeight ? Height : HeaderHeight + Math.Max(defaultRows * RowHeight, RowHeight * 3) + 2;
+        var w = HasExplicitWidth ? Width : Math.Min(400, available.Width);
         return new Size(w, h);
     }
 
@@ -535,11 +553,5 @@ public class DataGrid : Control
     {
         base.OnThemeChanged();
         InvalidateBoxStyle();
-        UpdateScrollInfo();
     }
-
-    // ── Win32 helpers ──
-
-    private static int LowWord(IntPtr value) => unchecked((short)(long)value);
-    private static int HighWord(IntPtr value) => unchecked((short)((long)value >> 16));
 }
