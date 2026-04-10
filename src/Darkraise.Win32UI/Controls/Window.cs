@@ -446,18 +446,18 @@ public class Window : ContainerControl
 
         var target = HitTestEngine.HitTest(this, pt.X, pt.Y);
 
-        // Walk up to find any scrollable control
+        int delta = HighWord(wParam);
+        bool horizontal = msg == NativeConstants.WM_MOUSEHWHEEL
+            || (LowWord(wParam) & NativeConstants.MK_SHIFT) != 0;
+
+        // Walk up to find a scrollable that actually consumes the event. Controls that
+        // implement IScrollable but cannot currently scroll (no overflow) return false so
+        // the event bubbles past them to an outer ScrollViewer.
         var current = target;
         while (current is not null)
         {
-            if (current is IScrollable scrollable)
-            {
-                int delta = HighWord(wParam);
-                bool horizontal = msg == NativeConstants.WM_MOUSEHWHEEL
-                    || (LowWord(wParam) & NativeConstants.MK_SHIFT) != 0;
-                scrollable.HandleScroll(delta, horizontal);
+            if (current is IScrollable scrollable && scrollable.HandleScroll(delta, horizontal))
                 return;
-            }
             current = current.Parent;
         }
     }

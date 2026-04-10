@@ -78,13 +78,16 @@ public class DataGrid : Control, IScrollable, IFrameTickable
 
     // ── IScrollable ──
 
-    void IScrollable.HandleScroll(int delta, bool horizontal)
+    bool IScrollable.HandleScroll(int delta, bool horizontal)
     {
-        if (horizontal || MaxScroll <= 0) return;
+        if (horizontal || MaxScroll <= 0) return false;
 
         int scrollAmount = delta / NativeConstants.WHEEL_DELTA * 3 * 20;
+        int previous = _scrollY;
         _scrollY = Math.Clamp(_scrollY - scrollAmount, 0, MaxScroll);
+        if (_scrollY == previous) return false;
         Invalidate();
+        return true;
     }
 
     // ── Box Model ──
