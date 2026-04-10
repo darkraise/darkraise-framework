@@ -44,7 +44,7 @@ public sealed class UnderlineTabStripRenderer : ITabStripRenderer
         ctx.DrawLine(rc.StripBounds.X, sepY, rc.StripBounds.X + rc.StripBounds.Width, sepY, rc.Tokens.Border);
 
         var accent = rc.Tokens.Primary.Base;
-        int horizontalPad = GetHeaderPadding(TabPosition.Top).Horizontal;
+        int horizontalPad = GetHeaderPadding(TabPosition.Top).Left;
 
         for (int i = 0; i < rc.Tabs.Count; i++)
         {
@@ -93,7 +93,7 @@ public sealed class UnderlineTabStripRenderer : ITabStripRenderer
         ctx.DrawLine(sepX, rc.StripBounds.Y, sepX, rc.StripBounds.Y + rc.StripBounds.Height, rc.Tokens.Border);
 
         var accent = rc.Tokens.Primary.Base;
-        int horizontalPad = GetHeaderPadding(TabPosition.Left).Horizontal;
+        int horizontalPad = GetHeaderPadding(TabPosition.Left).Left;
 
         for (int i = 0; i < rc.Tabs.Count; i++)
         {

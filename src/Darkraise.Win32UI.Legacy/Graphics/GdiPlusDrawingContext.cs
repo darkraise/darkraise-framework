@@ -56,11 +56,11 @@ internal sealed class GdiPlusDrawingContext : IDrawingContext
 
     public void DrawText(string text, string fontFamily, float fontSize, int fontStyle,
         Color color, float x, float y, float w, float h,
-        int hAlign = 0, int vAlign = 0)
+        int hAlign = 0, int vAlign = 0, bool wordWrap = false)
         => GdiPlusRenderer.DrawText(_graphics, text, fontFamily, fontSize, fontStyle, ApplyOpacity(color), x, y, w, h, hAlign, vAlign);
 
     public (float Width, float Height) MeasureText(string text, string fontFamily, float fontSize,
-        int fontStyle, float maxWidth = 10000f)
+        int fontStyle, float maxWidth = 10000f, bool wordWrap = false)
         => GdiPlusRenderer.MeasureText(_graphics, text, fontFamily, fontSize, fontStyle, maxWidth);
 
     // ── Paths ──

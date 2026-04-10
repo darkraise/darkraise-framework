@@ -26,20 +26,20 @@ public sealed class ThemeRenderer
     // ── Text ──
 
     public void DrawText(IDrawingContext ctx, string text, Color color, float x, float y, float w, float h,
-        float? fontSize = null, int fontWeight = 0, int hAlign = 0, int vAlign = 0)
+        float? fontSize = null, int fontWeight = 0, int hAlign = 0, int vAlign = 0, bool wordWrap = false)
     {
         var size = fontSize ?? Tokens.FontSizeMd;
         var style = fontWeight >= 600 ? 1 : 0;
-        ctx.DrawText(text, Tokens.FontFamily, size, style, color, x, y, w, h, hAlign, vAlign);
+        ctx.DrawText(text, Tokens.FontFamily, size, style, color, x, y, w, h, hAlign, vAlign, wordWrap);
     }
 
     /// <summary>Measure text using the active <see cref="IDrawingContext"/>.</summary>
     public (float Width, float Height) MeasureText(IDrawingContext ctx, string text,
-        float? fontSize = null, int fontWeight = 0, float maxWidth = 10000f)
+        float? fontSize = null, int fontWeight = 0, float maxWidth = 10000f, bool wordWrap = false)
     {
         var size = fontSize ?? Tokens.FontSizeMd;
         var style = fontWeight >= 600 ? 1 : 0;
-        return ctx.MeasureText(text, Tokens.FontFamily, size, style, maxWidth);
+        return ctx.MeasureText(text, Tokens.FontFamily, size, style, maxWidth, wordWrap);
     }
 
     /// <summary>
@@ -47,11 +47,11 @@ public sealed class ThemeRenderer
     /// Use this overload for hit-testing and layout calculations outside the paint pass.
     /// </summary>
     public (float Width, float Height) MeasureText(string text,
-        float? fontSize = null, int fontWeight = 0, float maxWidth = 10000f)
+        float? fontSize = null, int fontWeight = 0, float maxWidth = 10000f, bool wordWrap = false)
     {
         var size = fontSize ?? Tokens.FontSizeMd;
         var style = fontWeight >= 600 ? 1 : 0;
-        return DWriteTextMeasurer.Instance.MeasureText(text, Tokens.FontFamily, size, style, maxWidth);
+        return DWriteTextMeasurer.Instance.MeasureText(text, Tokens.FontFamily, size, style, maxWidth, wordWrap);
     }
 
     // ── Dividers ──

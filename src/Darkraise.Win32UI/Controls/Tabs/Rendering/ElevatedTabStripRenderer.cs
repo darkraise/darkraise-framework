@@ -43,7 +43,7 @@ public sealed class ElevatedTabStripRenderer : ITabStripRenderer
         float radius = rc.Tokens.RadiusMd;
         var corners = new CornerRadius(radius, radius, 0, 0);
         float sepY = rc.StripBounds.Y + rc.StripBounds.Height;
-        int horizontalPad = GetHeaderPadding(TabPosition.Top).Horizontal;
+        int horizontalPad = GetHeaderPadding(TabPosition.Top).Left;
 
         int activeX = 0, activeW = 0;
         if (rc.ActiveIndex >= 0 && rc.ActiveIndex < rc.TabBounds.Count)
@@ -111,7 +111,7 @@ public sealed class ElevatedTabStripRenderer : ITabStripRenderer
         float radius = rc.Tokens.RadiusMd;
         var corners = new CornerRadius(radius, 0, 0, radius);
         float sepX = rc.StripBounds.X + rc.StripBounds.Width;
-        int horizontalPad = GetHeaderPadding(TabPosition.Left).Horizontal;
+        int horizontalPad = GetHeaderPadding(TabPosition.Left).Left;
 
         int activeY = 0, activeH = 0;
         if (rc.ActiveIndex >= 0 && rc.ActiveIndex < rc.TabBounds.Count)
