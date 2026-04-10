@@ -31,6 +31,7 @@ public class TabControl : ContainerControl
     private int _hoverIndex = -1;
     private int _pressedCloseIndex = -1;
     private TabStripLayoutResult _lastLayout = new();
+    private int _currentStripHeight = TopStripHeight;
 
     private TabKeyboardController? _keyboard;
     private readonly TabOverflowController _overflow = new();
@@ -254,7 +255,7 @@ public class TabControl : ContainerControl
             bounds = new Rectangle(0, 0, rect.Width, rect.Height);
         }
 
-        var contentBounds = GetContentBounds(bounds);
+        var contentBounds = GetContentBounds(bounds, _currentStripHeight);
         _activeContent.ArrangeOverride(contentBounds);
     }
 
@@ -264,16 +265,16 @@ public class TabControl : ContainerControl
 
     public override Color GetPaintedBackground() => Tokens.Background;
 
-    private Rectangle GetStripBounds(Rectangle contentArea) => Position switch
+    private Rectangle GetStripBounds(Rectangle contentArea, int stripHeight) => Position switch
     {
-        TabPosition.Top => new Rectangle(contentArea.X, contentArea.Y, contentArea.Width, TopStripHeight),
+        TabPosition.Top => new Rectangle(contentArea.X, contentArea.Y, contentArea.Width, stripHeight),
         TabPosition.Left => new Rectangle(contentArea.X, contentArea.Y, LeftStripWidth, contentArea.Height),
         _ => contentArea,
     };
 
-    private Rectangle GetContentBounds(Rectangle contentArea) => Position switch
+    private Rectangle GetContentBounds(Rectangle contentArea, int stripHeight) => Position switch
     {
-        TabPosition.Top => new Rectangle(contentArea.X, contentArea.Y + TopStripHeight, contentArea.Width, contentArea.Height - TopStripHeight),
+        TabPosition.Top => new Rectangle(contentArea.X, contentArea.Y + stripHeight, contentArea.Width, contentArea.Height - stripHeight),
         TabPosition.Left => new Rectangle(contentArea.X + LeftStripWidth, contentArea.Y, contentArea.Width - LeftStripWidth, contentArea.Height),
         _ => contentArea,
     };
@@ -383,7 +384,7 @@ public class TabControl : ContainerControl
     {
         if (_tabs.Count == 0) return;
 
-        var stripBounds = GetStripBounds(contentArea);
+        var stripBounds = GetStripBounds(contentArea, TopStripHeight);
         var renderer = GetActiveRenderer();
 
         var measureCtx = new TabMeasureContext
@@ -406,6 +407,34 @@ public class TabControl : ContainerControl
             minTabWidth: MinTabWidth,
             maxTabWidth: MaxTabWidth,
             dragState: _drag?.BuildDragState(_lastLayout.TabBounds));
+
+        // Some layouts (Segmented multi-row wrap) need more vertical space than the default strip
+        // provides. Detect that, grow the strip to the layout's reported height, and recompute.
+        if (Position == TabPosition.Top && _lastLayout.StripHeight > stripBounds.Height)
+        {
+            stripBounds = GetStripBounds(contentArea, _lastLayout.StripHeight);
+            _lastLayout = TabStripLayout.ComputeBounds(
+                tabs: _tabs,
+                sizing: Sizing,
+                overflow: OverflowMode,
+                stripBounds: stripBounds,
+                scrollOffset: _overflow.ScrollOffset,
+                position: Position,
+                measureWidth: i => renderer.MeasureHeader(_tabs[i], ctx, in measureCtx).Width,
+                variant: Variant,
+                fixedWidth: FixedTabWidth,
+                minTabWidth: MinTabWidth,
+                maxTabWidth: MaxTabWidth,
+                dragState: _drag?.BuildDragState(_lastLayout.TabBounds));
+        }
+
+        int previousStripHeight = _currentStripHeight;
+        _currentStripHeight = Position == TabPosition.Top
+            ? Math.Max(TopStripHeight, _lastLayout.StripHeight)
+            : TopStripHeight;
+
+        if (previousStripHeight != _currentStripHeight)
+            LayoutActiveContent();
 
         _overflow.Configure(overflowAmount: _lastLayout.OverflowAmount, stripWidth: stripBounds.Width);
 
