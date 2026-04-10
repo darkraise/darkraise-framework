@@ -716,15 +716,28 @@ public class TabControl : ContainerControl, IScrollable
     internal bool SimulateKeyDownForTests(int vkCode, bool ctrl, bool shift)
         => _keyboard.HandleKeyDown(vkCode, ctrl, shift);
 
-    void IScrollable.HandleScroll(int delta, bool horizontal)
+    bool IScrollable.HandleScroll(int delta, bool horizontal)
     {
-        if (_tabs.Count == 0) return;
-        if (OverflowMode == TabOverflowMode.Menu) return;
+        // Menu overflow mode never consumes the wheel — it uses a popup list, not strip scrolling.
+        if (_tabs.Count == 0) return false;
+        if (OverflowMode == TabOverflowMode.Menu) return false;
+
+        // Only consume the wheel when the strip actually has somewhere to scroll. Otherwise
+        // the event must propagate up so an outer ScrollViewer can scroll the page.
+        if (_overflow.OverflowAmount <= 0) return false;
+
+        bool scrollingForward = delta < 0;
+        if (scrollingForward && !_overflow.CanScrollForward) return false;
+        if (!scrollingForward && !_overflow.CanScrollBack) return false;
 
         int previousOffset = _overflow.ScrollOffset;
         _overflow.HandleWheel(delta);
         if (_overflow.ScrollOffset != previousOffset)
+        {
             Invalidate();
+            return true;
+        }
+        return false;
     }
 
     protected internal override void OnKeyDown(int keyCode)

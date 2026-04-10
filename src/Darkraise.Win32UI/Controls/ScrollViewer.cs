@@ -13,7 +13,7 @@ using Darkraise.Win32UI.Theming;
 /// </summary>
 public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
 {
-    void IScrollable.HandleScroll(int delta, bool horizontal) => HandleScroll(delta, horizontal);
+    bool IScrollable.HandleScroll(int delta, bool horizontal) => HandleScroll(delta, horizontal);
     /// <summary>
     /// ScrollViewer is transparent — inherits parent's painted background.
     /// Without this, ContainerControl returns Tokens.Background which is darker than the parent (e.g., Card's Surface1).
@@ -114,22 +114,27 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
 
     /// <summary>
     /// Handle scroll input from the Window's retained-mode input router.
-    /// Smooth-scrolls via FrameScheduler at 120 FPS.
+    /// Smooth-scrolls via FrameScheduler at 120 FPS. Returns true when the scroll was consumed;
+    /// false when there was nothing to scroll (e.g. vertical wheel over a non-vertical scroller
+    /// or the content fits the viewport) so the router can keep walking up the tree.
     /// </summary>
-    internal void HandleScroll(int delta, bool horizontal)
+    internal bool HandleScroll(int delta, bool horizontal)
     {
         double scrollAmount = (double)delta / NativeConstants.WHEEL_DELTA * WheelLinesPerDetent * LineScrollAmount;
 
         if (horizontal && HorizontalScrollEnabled)
         {
             int maxScroll = Math.Max(0, _contentWidth - Width);
+            if (maxScroll <= 0) return false;
 
             bool scrollingLeft = scrollAmount > 0;
             bool animatingRight = _targetScrollX > _currentScrollX + 1;
             if (_animatingH && scrollingLeft == animatingRight)
                 _targetScrollX = _currentScrollX;
 
-            _targetScrollX = Math.Clamp(_targetScrollX - scrollAmount, 0, maxScroll);
+            double newTarget = Math.Clamp(_targetScrollX - scrollAmount, 0, maxScroll);
+            if (Math.Abs(newTarget - _targetScrollX) < 0.5) return false;
+            _targetScrollX = newTarget;
 
             if (!_animatingH)
             {
@@ -140,13 +145,16 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
         else if (!horizontal && VerticalScrollEnabled)
         {
             int maxScroll = Math.Max(0, _contentHeight - Height);
+            if (maxScroll <= 0) return false;
 
             bool scrollingUp = scrollAmount > 0;
             bool animatingDown = _targetScrollY > _currentScrollY + 1;
             if (_animatingV && scrollingUp == animatingDown)
                 _targetScrollY = _currentScrollY;
 
-            _targetScrollY = Math.Clamp(_targetScrollY - scrollAmount, 0, maxScroll);
+            double newTarget = Math.Clamp(_targetScrollY - scrollAmount, 0, maxScroll);
+            if (Math.Abs(newTarget - _targetScrollY) < 0.5) return false;
+            _targetScrollY = newTarget;
 
             if (!_animatingV)
             {
@@ -154,8 +162,13 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
                 _animatingV = true;
             }
         }
+        else
+        {
+            return false;
+        }
 
         OwnerWindow?.FrameScheduler?.RegisterContinuous(this);
+        return true;
     }
 
     private IntPtr ScrollVertical(int delta)
