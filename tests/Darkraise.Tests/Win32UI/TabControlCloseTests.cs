@@ -130,4 +130,98 @@ public class TabControlCloseTests
 
         Assert.Equal(2, tc.Tabs.Count);
     }
+
+    [Fact]
+    public void MiddleClickOnClosableTab_Closes()
+    {
+        var tc = new TabControl();
+        tc.AddTab(new TabItem("A") { IsClosable = true });
+        tc.AddTab(new TabItem("B") { IsClosable = true });
+        tc.SimulateLayoutForTests(
+            new Rectangle(0, 0, 400, 40),
+            new Rectangle(0, 0, 200, 40),
+            new Rectangle(200, 0, 200, 40));
+
+        tc.SimulateMouseDownForTests(MouseButton.Middle, 100, 20);
+
+        Assert.Single(tc.Tabs);
+        Assert.Equal("B", tc.Tabs[0].Header);
+    }
+
+    [Fact]
+    public void MiddleClickOnNonClosableTab_DoesNothing()
+    {
+        var tc = new TabControl();
+        tc.AddTab(new TabItem("A")); // not closable
+        tc.AddTab(new TabItem("B"));
+        tc.SimulateLayoutForTests(
+            new Rectangle(0, 0, 400, 40),
+            new Rectangle(0, 0, 200, 40),
+            new Rectangle(200, 0, 200, 40));
+
+        tc.SimulateMouseDownForTests(MouseButton.Middle, 100, 20);
+
+        Assert.Equal(2, tc.Tabs.Count);
+    }
+
+    [Fact]
+    public void MiddleClick_WhenCloseOnMiddleClickFalse_DoesNothing()
+    {
+        var tc = new TabControl { CloseOnMiddleClick = false };
+        tc.AddTab(new TabItem("A") { IsClosable = true });
+        tc.AddTab(new TabItem("B") { IsClosable = true });
+        tc.SimulateLayoutForTests(
+            new Rectangle(0, 0, 400, 40),
+            new Rectangle(0, 0, 200, 40),
+            new Rectangle(200, 0, 200, 40));
+
+        tc.SimulateMouseDownForTests(MouseButton.Middle, 100, 20);
+
+        Assert.Equal(2, tc.Tabs.Count);
+    }
+
+    [Fact]
+    public void CtrlW_OnClosableActiveTab_Closes()
+    {
+        const int VK_W = 0x57;
+        var tc = new TabControl();
+        tc.AddTab(new TabItem("A"));
+        tc.AddTab(new TabItem("B") { IsClosable = true });
+        tc.ActiveTabIndex = 1;
+
+        tc.SimulateKeyDownForTests(VK_W, ctrl: true, shift: false);
+
+        Assert.Single(tc.Tabs);
+        Assert.Equal("A", tc.Tabs[0].Header);
+    }
+
+    [Fact]
+    public void CtrlW_OnNonClosableActiveTab_DoesNothing()
+    {
+        const int VK_W = 0x57;
+        var tc = new TabControl();
+        tc.AddTab(new TabItem("A")); // not closable, active by default
+        tc.AddTab(new TabItem("B") { IsClosable = true });
+
+        tc.SimulateKeyDownForTests(VK_W, ctrl: true, shift: false);
+
+        Assert.Equal(2, tc.Tabs.Count);
+    }
+
+    [Fact]
+    public void ClosingMiddleActiveTab_SelectsLeftNeighbor()
+    {
+        var tc = new TabControl();
+        tc.AddTab(new TabItem("A") { IsClosable = true });
+        tc.AddTab(new TabItem("B") { IsClosable = true });
+        tc.AddTab(new TabItem("C") { IsClosable = true });
+        tc.ActiveTabIndex = 1; // B is active
+
+        tc.RequestCloseTab(1);
+
+        Assert.Equal(2, tc.Tabs.Count);
+        // After closing the middle tab, activate the tab that was immediately to the left
+        Assert.Equal(0, tc.ActiveTabIndex);
+        Assert.Equal("A", tc.ActiveTab?.Header);
+    }
 }

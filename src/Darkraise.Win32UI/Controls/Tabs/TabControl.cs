@@ -217,7 +217,9 @@ public class TabControl : ContainerControl, IScrollable
         }
         else if (index == _activeTabIndex)
         {
-            _activeTabIndex = Math.Min(_activeTabIndex, _tabs.Count - 1);
+            // Prefer the left neighbour so closing the middle of [A,B,C] lands on A,
+            // not C. Clamp to the new last index when removing the final tab.
+            _activeTabIndex = Math.Min(Math.Max(0, index - 1), _tabs.Count - 1);
             activeChanged = true;
         }
 
@@ -695,6 +697,9 @@ public class TabControl : ContainerControl, IScrollable
     internal void SimulateMouseDownForTests(MouseButton button, int x, int y) => OnMouseDown(button, x, y);
 
     internal void SimulateMouseUpForTests(MouseButton button, int x, int y) => OnMouseUp(button, x, y);
+
+    internal bool SimulateKeyDownForTests(int vkCode, bool ctrl, bool shift)
+        => _keyboard.HandleKeyDown(vkCode, ctrl, shift);
 
     void IScrollable.HandleScroll(int delta, bool horizontal)
     {
