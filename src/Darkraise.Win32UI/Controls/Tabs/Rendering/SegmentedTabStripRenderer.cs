@@ -38,7 +38,7 @@ public sealed class SegmentedTabStripRenderer : ITabStripRenderer
 
         float innerRadius = rc.Tokens.RadiusMd;
         const int inset = 2;
-        int horizontalPad = GetHeaderPadding(TabPosition.Top).Horizontal;
+        int horizontalPad = GetHeaderPadding(TabPosition.Top).Left;
 
         for (int i = 0; i < rc.Tabs.Count; i++)
         {

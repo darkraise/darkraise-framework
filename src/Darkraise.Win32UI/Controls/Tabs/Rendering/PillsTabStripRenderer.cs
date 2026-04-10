@@ -33,7 +33,7 @@ public sealed class PillsTabStripRenderer : ITabStripRenderer
     public void PaintStrip(IDrawingContext ctx, in TabStripRenderContext rc)
     {
         const int inset = 2;
-        int horizontalPad = GetHeaderPadding(rc.Position).Horizontal;
+        int horizontalPad = GetHeaderPadding(rc.Position).Left;
 
         for (int i = 0; i < rc.Tabs.Count; i++)
         {

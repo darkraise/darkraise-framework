@@ -196,4 +196,63 @@ public class TabRendererTests
         Assert.Equal(expectedCenterY - TabGlyphLayout.IconSize / 2, parts.IconRect.Y);
         Assert.Equal(expectedCenterY - TabGlyphLayout.CloseSize / 2, parts.CloseRect.Y);
     }
+
+    // Regression: renderers used to pass pad.Horizontal (the total left+right value) as the
+    // single-side `horizontalPadding` argument to TabGlyphLayout.Compute. The paint path therefore
+    // inset the text rectangle by twice the padding that the measure step reserved, shrinking the
+    // visible text area to zero and clipping single-word tab headers like "Billing". Hold the
+    // single-side / total convention with explicit assertions so that contract stays honest.
+    [Fact]
+    public void TabHeaderPadding_HorizontalIsSumOfLeftAndRight()
+    {
+        var pad = new TabHeaderPadding(horizontal: 16, vertical: 8);
+        Assert.Equal(16, pad.Left);
+        Assert.Equal(16, pad.Right);
+        Assert.Equal(32, pad.Horizontal);
+    }
+
+    [Fact]
+    public void TabGlyphLayout_TextRectMatchesRendererPaddingOnBothSides()
+    {
+        // With single-side padding of 16, a 200-wide tab must leave 200 - 32 = 168 for text.
+        var item = new TabItem("Overview");
+        var parts = TabGlyphLayout.Compute(
+            new Rectangle(0, 0, 200, 40),
+            item,
+            horizontalPadding: 16,
+            measuredBadgeTextWidth: 0);
+
+        Assert.Equal(16, parts.TextRect.X);
+        Assert.Equal(168, parts.TextRect.Width);
+    }
+
+    [Theory]
+    [InlineData("Overview")]
+    [InlineData("Billing")]
+    [InlineData("Details")]
+    public void ElevatedRenderer_MeasuredWidthLeavesRoomForText(string header)
+    {
+        // Spec the invariant the rendering pipeline must maintain:
+        // measured tab width >= single-side padding * 2 + text width. If this breaks, paint-time
+        // padding and measure-time padding have gone out of sync again and headers will clip.
+        var r = new ElevatedTabStripRenderer();
+        var pad = r.GetHeaderPadding(TabPosition.Top);
+        // pad.Horizontal IS the total (left + right) — assert that convention explicitly so the
+        // test catches anyone who flips it back to returning a single-side value.
+        Assert.Equal(pad.Left + pad.Right, pad.Horizontal);
+
+        // Simulate a tab that was measured by summing pad.Horizontal + text width. The paint path
+        // must be able to compute a text rect that's wide enough to contain the measured text.
+        const int textWidth = 60;
+        int measuredTabWidth = pad.Horizontal + textWidth;
+        Assert.True(header.Length > 0); // use the parameter so xUnit doesn't warn
+        var parts = TabGlyphLayout.Compute(
+            new Rectangle(0, 0, measuredTabWidth, 40),
+            new TabItem(header),
+            horizontalPadding: pad.Left,
+            measuredBadgeTextWidth: 0);
+
+        Assert.True(parts.TextRect.Width >= textWidth,
+            $"TextRect.Width={parts.TextRect.Width} must fit text of width {textWidth}");
+    }
 }

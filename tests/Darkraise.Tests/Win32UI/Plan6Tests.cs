@@ -54,8 +54,8 @@ public class Plan6Tests
         public void DrawRoundedRect(float x, float y, float w, float h, float radius, Darkraise.Win32UI.Graphics.Color color, float thickness = 1f) { }
         public void DrawLine(float x1, float y1, float x2, float y2, Darkraise.Win32UI.Graphics.Color color, float thickness = 1f) { }
         public void DrawEllipse(float x, float y, float w, float h, Darkraise.Win32UI.Graphics.Color color, float thickness = 1f) { }
-        public void DrawText(string text, string fontFamily, float fontSize, int fontStyle, Darkraise.Win32UI.Graphics.Color color, float x, float y, float w, float h, int hAlign = 0, int vAlign = 0) { }
-        public (float Width, float Height) MeasureText(string text, string fontFamily, float fontSize, int fontStyle, float maxWidth = 10000f) => (0, 0);
+        public void DrawText(string text, string fontFamily, float fontSize, int fontStyle, Darkraise.Win32UI.Graphics.Color color, float x, float y, float w, float h, int hAlign = 0, int vAlign = 0, bool wordWrap = false) { }
+        public (float Width, float Height) MeasureText(string text, string fontFamily, float fontSize, int fontStyle, float maxWidth = 10000f, bool wordWrap = false) => (0, 0);
         public Darkraise.Win32UI.Graphics.IPathBuilder CreatePath() => new FakePathBuilder();
         public void FillPath(Darkraise.Win32UI.Graphics.IPathBuilder path, Darkraise.Win32UI.Graphics.Color color) { }
         public void StrokePath(Darkraise.Win32UI.Graphics.IPathBuilder path, Darkraise.Win32UI.Graphics.Color color, float thickness = 1f, int lineCap = 0, int lineJoin = 0) { }

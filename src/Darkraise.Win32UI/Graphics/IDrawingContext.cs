@@ -69,13 +69,17 @@ public interface IDrawingContext : IDisposable
     /// <summary>Draw a string inside the specified layout rectangle.</summary>
     /// <param name="hAlign">Horizontal alignment: 0 = near, 1 = center, 2 = far.</param>
     /// <param name="vAlign">Vertical alignment: 0 = near, 1 = center, 2 = far.</param>
+    /// <param name="wordWrap">When true, long strings wrap within the rectangle. Default false
+    /// (single-line, clipped on overflow) — matches typical UI text like buttons and tab headers.</param>
     void DrawText(string text, string fontFamily, float fontSize, int fontStyle,
         Color color, float x, float y, float w, float h,
-        int hAlign = 0, int vAlign = 0);
+        int hAlign = 0, int vAlign = 0, bool wordWrap = false);
 
     /// <summary>Measure the bounding box of <paramref name="text"/> without drawing it.</summary>
+    /// <param name="wordWrap">When true, <paramref name="maxWidth"/> constrains the layout and the
+    /// returned height grows with wrapped lines. Default false (single-line measurement).</param>
     (float Width, float Height) MeasureText(string text, string fontFamily, float fontSize,
-        int fontStyle, float maxWidth = 10000f);
+        int fontStyle, float maxWidth = 10000f, bool wordWrap = false);
 
     // ── Paths ──
 

@@ -34,7 +34,7 @@ public class Label : Control
 
         ctx.DrawText(Text, Tokens.FontFamily, fontSize, fontStyle,
             color, contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height,
-            hAlign: HAlign);
+            hAlign: HAlign, wordWrap: Wrap);
     }
 
     public override Size MeasureOverride(Size available)
@@ -46,7 +46,7 @@ public class Label : Control
 
         float maxWidth = Wrap ? Math.Max(available.Width, 1) : 10000f;
         int fontStyle = FontWeight >= 600 ? 1 : 0;
-        var (tw, th) = Renderer.MeasureText(Text, fontSize, fontStyle, maxWidth);
+        var (tw, th) = Renderer.MeasureText(Text, fontSize, fontStyle, maxWidth, wordWrap: Wrap);
 
         return new Size(
             HasExplicitWidth ? Width : Math.Min((int)Math.Ceiling(tw) + 2, available.Width),

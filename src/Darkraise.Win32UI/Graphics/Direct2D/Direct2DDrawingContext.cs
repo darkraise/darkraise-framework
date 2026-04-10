@@ -15,7 +15,7 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
     private readonly D2DDeviceContextHelper? _deviceContext;
     private Dictionary<int, ID2D1SolidColorBrush> _brushCache = [];
     private Dictionary<int, ID2D1SolidColorBrush> _brushCachePrev = [];
-    private readonly Dictionary<(string Family, float Size, int Style, int HAlign, int VAlign), IDWriteTextFormat> _textFormatCache = [];
+    private readonly Dictionary<(string Family, float Size, int Style, int HAlign, int VAlign, bool Wrap), IDWriteTextFormat> _textFormatCache = [];
     private readonly Stack<(D2D1_MATRIX_3X2_F Transform, int ClipDepth)> _stateStack = [];
     private readonly Stack<(ClipKind Kind, IntPtr GeomPtr)> _clipStack = [];
     private D2D1_MATRIX_3X2_F _currentTransform = D2D1_MATRIX_3X2_F.Identity;
@@ -180,10 +180,13 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
 
     // ── Text ──
 
+    // UI text is single-line by default: tab headers, button captions, list rows etc. all want
+    // clip-on-overflow, not DirectWrite's default word wrap. Label (and anything else that needs
+    // multi-line layout) opts in via wordWrap = true, which produces a distinct cached format.
     private IDWriteTextFormat GetTextFormat(string fontFamily, float fontSize, int fontStyle,
-        int hAlign = 0, int vAlign = 0)
+        int hAlign = 0, int vAlign = 0, bool wordWrap = false)
     {
-        var key = (fontFamily, fontSize, fontStyle, hAlign, vAlign);
+        var key = (fontFamily, fontSize, fontStyle, hAlign, vAlign, wordWrap);
         if (_textFormatCache.TryGetValue(key, out var cached))
             return cached;
 
@@ -207,24 +210,26 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
             2 => DWRITE_PARAGRAPH_ALIGNMENT.Far,
             _ => DWRITE_PARAGRAPH_ALIGNMENT.Near,
         });
+        format.SetWordWrapping(wordWrap ? DWRITE_WORD_WRAPPING.Wrap : DWRITE_WORD_WRAPPING.NoWrap);
 
         _textFormatCache[key] = format;
         return format;
     }
 
     public void DrawText(string text, string fontFamily, float fontSize, int fontStyle,
-        Color color, float x, float y, float w, float h, int hAlign = 0, int vAlign = 0)
+        Color color, float x, float y, float w, float h, int hAlign = 0, int vAlign = 0,
+        bool wordWrap = false)
     {
-        var format = GetTextFormat(fontFamily, fontSize, fontStyle, hAlign, vAlign);
+        var format = GetTextFormat(fontFamily, fontSize, fontStyle, hAlign, vAlign, wordWrap);
         var rect = new D2D1_RECT_F(x, y, x + w, y + h);
         _rt.DrawText(text, (uint)text.Length, format, in rect, GetBrush(color),
             2, 0); // D2D1_DRAW_TEXT_OPTIONS_CLIP = 2 — prevent text overflow
     }
 
     public (float Width, float Height) MeasureText(string text, string fontFamily,
-        float fontSize, int fontStyle, float maxWidth = 10000f)
+        float fontSize, int fontStyle, float maxWidth = 10000f, bool wordWrap = false)
     {
-        var format = GetTextFormat(fontFamily, fontSize, fontStyle);
+        var format = GetTextFormat(fontFamily, fontSize, fontStyle, wordWrap: wordWrap);
 
         int hr = D2DFactoryManager.DWriteFactory.CreateTextLayout(
             text, (uint)text.Length, format, maxWidth, 10000f, out var layout);
