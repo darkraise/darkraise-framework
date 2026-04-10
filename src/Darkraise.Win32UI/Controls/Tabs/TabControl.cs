@@ -75,11 +75,14 @@ public class TabControl : ContainerControl
             }
 
             _activeTabIndex = value;
+            _keyboard?.SyncFocusToActive();
             SwapActiveContent();
             ActiveTabChanged?.Invoke(_activeTabIndex);
             Invalidate();
         }
     }
+
+    internal int GetInternalFocusIndex() => _keyboard?.FocusIndex ?? -1;
 
     public TabItem? ActiveTab => _activeTabIndex >= 0 && _activeTabIndex < _tabs.Count
         ? _tabs[_activeTabIndex]

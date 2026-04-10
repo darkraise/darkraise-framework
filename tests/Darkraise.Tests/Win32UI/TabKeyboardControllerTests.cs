@@ -164,6 +164,19 @@ public class TabKeyboardControllerTests
     }
 
     [Fact]
+    public void ExternalActiveTabChange_ResyncsInternalKeyboardFocus()
+    {
+        var tc = BuildControl(3);
+        // Initial state: ActiveTabIndex = 0, internal focus = 0.
+        Assert.Equal(0, tc.GetInternalFocusIndex());
+
+        tc.ActiveTabIndex = 2;
+
+        Assert.Equal(2, tc.ActiveTabIndex);
+        Assert.Equal(2, tc.GetInternalFocusIndex());
+    }
+
+    [Fact]
     public void ExtendedShortcuts_Disabled_WhenToggleOff()
     {
         var tc = BuildControl(3);
