@@ -271,6 +271,111 @@ public class TabStripLayoutTests
     }
 
     [Fact]
+    public void Auto_Left_StacksTabsVertically()
+    {
+        var tabs = new[] { new TabItem("A"), new TabItem("B"), new TabItem("C") };
+        var heights = new[] { 30, 40, 50 };
+
+        var result = TabStripLayout.ComputeBounds(
+            tabs: tabs,
+            sizing: TabSizing.Auto,
+            overflow: TabOverflowMode.Scroll,
+            stripBounds: new Rectangle(0, 0, 160, 400),
+            scrollOffset: 0,
+            position: TabPosition.Left,
+            measureWidth: i => heights[i],
+            variant: TabVariant.Elevated,
+            fixedWidth: 160,
+            minTabWidth: 30,
+            maxTabWidth: 80,
+            dragState: null);
+
+        Assert.All(result.TabBounds, r => Assert.Equal(160, r.Width));
+        Assert.Equal(0, result.TabBounds[0].X);
+        Assert.Equal(0, result.TabBounds[0].Y);
+        Assert.Equal(30, result.TabBounds[1].Y);
+        Assert.Equal(70, result.TabBounds[2].Y);
+        Assert.Equal(30, result.TabBounds[0].Height);
+        Assert.Equal(40, result.TabBounds[1].Height);
+        Assert.Equal(50, result.TabBounds[2].Height);
+    }
+
+    [Fact]
+    public void Fixed_Left_AllTabsSameHeight()
+    {
+        var tabs = new[] { new TabItem("A"), new TabItem("B"), new TabItem("C") };
+
+        var result = TabStripLayout.ComputeBounds(
+            tabs: tabs,
+            sizing: TabSizing.Fixed,
+            overflow: TabOverflowMode.Scroll,
+            stripBounds: new Rectangle(0, 0, 160, 600),
+            scrollOffset: 0,
+            position: TabPosition.Left,
+            measureWidth: _ => 999,
+            variant: TabVariant.Elevated,
+            fixedWidth: 40,
+            minTabWidth: 80,
+            maxTabWidth: 240,
+            dragState: null);
+
+        Assert.All(result.TabBounds, r => Assert.Equal(40, r.Height));
+        Assert.All(result.TabBounds, r => Assert.Equal(160, r.Width));
+        Assert.Equal(0, result.TabBounds[0].Y);
+        Assert.Equal(40, result.TabBounds[1].Y);
+        Assert.Equal(80, result.TabBounds[2].Y);
+    }
+
+    [Fact]
+    public void Fill_Left_SplitsStripHeightEvenly()
+    {
+        var tabs = new[] { new TabItem("A"), new TabItem("B"), new TabItem("C"), new TabItem("D") };
+
+        var result = TabStripLayout.ComputeBounds(
+            tabs: tabs,
+            sizing: TabSizing.Fill,
+            overflow: TabOverflowMode.Scroll,
+            stripBounds: new Rectangle(0, 0, 160, 400),
+            scrollOffset: 0,
+            position: TabPosition.Left,
+            measureWidth: _ => 40,
+            variant: TabVariant.Elevated,
+            fixedWidth: 160,
+            minTabWidth: 40,
+            maxTabWidth: 200,
+            dragState: null);
+
+        Assert.All(result.TabBounds, r => Assert.Equal(100, r.Height));
+        Assert.All(result.TabBounds, r => Assert.Equal(160, r.Width));
+    }
+
+    [Fact]
+    public void AutoWithMinMax_Left_ShrinksHeight()
+    {
+        var tabs = new[] { new TabItem("A"), new TabItem("B"), new TabItem("C") };
+        var heights = new[] { 100, 100, 100 };
+
+        var result = TabStripLayout.ComputeBounds(
+            tabs: tabs,
+            sizing: TabSizing.AutoWithMinMax,
+            overflow: TabOverflowMode.Scroll,
+            stripBounds: new Rectangle(0, 0, 160, 180),
+            scrollOffset: 0,
+            position: TabPosition.Left,
+            measureWidth: i => heights[i],
+            variant: TabVariant.Elevated,
+            fixedWidth: 160,
+            minTabWidth: 40,
+            maxTabWidth: 240,
+            dragState: null);
+
+        Assert.Equal(60, result.TabBounds[0].Height);
+        Assert.Equal(60, result.TabBounds[1].Height);
+        Assert.Equal(60, result.TabBounds[2].Height);
+        Assert.Equal(0, result.OverflowAmount);
+    }
+
+    [Fact]
     public void DragState_ShiftsNeighborsToMakeRoomAtDropTarget()
     {
         var tabs = new[] { new TabItem("A"), new TabItem("B"), new TabItem("C") };
