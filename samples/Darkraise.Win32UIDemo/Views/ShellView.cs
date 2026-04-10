@@ -17,7 +17,7 @@ public class ShellView : ViewBase<ShellViewModel>
         var pages = new[]
         {
             "Theming", "Typography", "Buttons", "Inputs", "Selection",
-            "Data", "Navigation", "Icons", "Animation", "Dialogs", "Popover", "Cards", "ScrollViewer", "Misc",
+            "Data", "Navigation", "Tabs", "Icons", "Animation", "Dialogs", "Popover", "Cards", "ScrollViewer", "Misc",
         };
 
         var sidebar = View.ListBox()
