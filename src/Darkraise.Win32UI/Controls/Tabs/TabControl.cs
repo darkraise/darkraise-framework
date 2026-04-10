@@ -335,6 +335,14 @@ public class TabControl : ContainerControl
 
     public override Color GetPaintedBackground() => Tokens.Background;
 
+    protected internal override void OnThemeChanged()
+    {
+        base.OnThemeChanged();
+        InvalidateBoxStyle();
+        _lastLayout = new TabStripLayoutResult();
+        Invalidate();
+    }
+
     private Rectangle GetStripBounds(Rectangle contentArea, int stripHeight) => Position switch
     {
         TabPosition.Top => new Rectangle(contentArea.X, contentArea.Y, contentArea.Width, stripHeight),
