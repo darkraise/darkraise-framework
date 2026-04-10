@@ -35,9 +35,17 @@ public class ShellViewModel : OneActiveConductor<DarkraiseScreen>
         return ActivateItemAsync(Pages[0].Factory());
     }
 
-    public Task NavigateTo(int index)
+    public async Task NavigateTo(int index)
     {
-        if (index < 0 || index >= Pages.Count) return Task.CompletedTask;
-        return ActivateItemAsync(Pages[index].Factory());
+        if (index < 0 || index >= Pages.Count) return;
+
+        // Each demo page is a fresh transient instance — keeping the previous one inside the
+        // conductor's Items collection would root every page tree we ever visited. Close the
+        // outgoing page so the conductor releases its reference and the GC can reclaim the
+        // entire view + ViewModel graph the next time it runs.
+        var previous = ActiveItem;
+        await ActivateItemAsync(Pages[index].Factory());
+        if (previous is not null && !ReferenceEquals(previous, ActiveItem))
+            await DeactivateItemAsync(previous, close: true);
     }
 }
