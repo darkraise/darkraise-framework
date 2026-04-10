@@ -1,5 +1,6 @@
 namespace Darkraise.Tests.Win32UI;
 
+using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.Tabs;
 using Darkraise.Win32UI.Theming;
 
@@ -47,5 +48,29 @@ public class TabControlSelectionTests
         var tc = new TabControl();
         tc.AddTab(new TabItem("A"));
         Assert.Throws<ArgumentOutOfRangeException>(() => tc.ActiveTabIndex = -1);
+    }
+
+    [Fact]
+    public void ContentFactory_CalledOncePerTab_AcrossReActivations()
+    {
+        var tc = new TabControl();
+        int callsA = 0, callsB = 0;
+        tc.AddTab(new TabItem("A", () => { callsA++; return new Label(); }));
+        tc.AddTab(new TabItem("B", () => { callsB++; return new Label(); }));
+
+        Assert.Equal(1, callsA);
+        Assert.Equal(0, callsB);
+
+        tc.ActiveTabIndex = 1;
+        Assert.Equal(1, callsA);
+        Assert.Equal(1, callsB);
+
+        tc.ActiveTabIndex = 0;
+        Assert.Equal(1, callsA);
+        Assert.Equal(1, callsB);
+
+        tc.ActiveTabIndex = 1;
+        Assert.Equal(1, callsA);
+        Assert.Equal(1, callsB);
     }
 }
