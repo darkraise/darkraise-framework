@@ -172,7 +172,7 @@ public class ContainerControl : Control
             Height > 0 ? Height : maxH + Padding.Vertical);
     }
 
-    public override Color GetPaintedBackground() => Tokens.Background;
+    public override Color GetPaintedBackground() => Tokens.SurfaceBase;
 
     protected internal override void OnPaint(PaintEventArgs e)
     {

@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Controls.Tabs;
 
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.Tabs.Animation;
@@ -25,7 +26,7 @@ public class TabControl : ContainerControl, IScrollable
     private readonly Dictionary<TabItem, Control> _factoryContentCache = new();
 
     private readonly TabContentTransition _transition = new();
-    private DateTime _transitionStartedAt;
+    private long _transitionStartTimestamp;
     private TimeSpan _lastTickElapsed;
 
     private readonly Dictionary<TabVariant, ITabStripRenderer> _renderers = new()
@@ -40,10 +41,19 @@ public class TabControl : ContainerControl, IScrollable
     private int _pressedCloseIndex = -1;
     private TabStripLayoutResult _lastLayout = new();
     private int _currentStripHeight = TopStripHeight;
+    private bool _layoutDirty = true;
 
     private readonly TabKeyboardController _keyboard;
     private readonly TabOverflowController _overflow = new();
     private readonly TabDragController _drag;
+
+    // Hoisted paint-time state for MeasureTabExtent so the delegate can be cached
+    // once in the constructor instead of allocating a closure each frame.
+    private IDrawingContext? _measureCtx;
+    private ITabStripRenderer? _measureRenderer;
+    private TabMeasureContext _measureMc;
+    private bool _measureIsVertical;
+    private readonly Func<int, int> _measureTabExtent;
 
     public TabControl()
     {
@@ -57,6 +67,13 @@ public class TabControl : ContainerControl, IScrollable
 
         _keyboard = new TabKeyboardController(this);
         _drag = new TabDragController(enabled: true);
+        _measureTabExtent = MeasureTabExtent;
+    }
+
+    private int MeasureTabExtent(int index)
+    {
+        var size = _measureRenderer!.MeasureHeader(_tabs[index], _measureCtx!, in _measureMc);
+        return _measureIsVertical ? size.Height : size.Width;
     }
 
     public IReadOnlyList<TabItem> Tabs => _tabs;
@@ -79,9 +96,10 @@ public class TabControl : ContainerControl, IScrollable
                 throw new ArgumentOutOfRangeException(nameof(value));
             }
 
+            int previousIndex = _activeTabIndex;
             _activeTabIndex = value;
             _keyboard.SyncFocusToActive();
-            SwapActiveContent();
+            SwapActiveContent(previousIndex);
 
             if (OverflowMode == TabOverflowMode.Scroll
                 && _activeTabIndex >= 0
@@ -99,6 +117,7 @@ public class TabControl : ContainerControl, IScrollable
                     stripAlongSize: vertical ? stripBounds.Height : stripBounds.Width);
             }
 
+            _layoutDirty = true;
             ActiveTabChanged?.Invoke(_activeTabIndex);
             Invalidate();
         }
@@ -191,6 +210,7 @@ public class TabControl : ContainerControl, IScrollable
     {
         _hoverIndex = -1;
         _pressedCloseIndex = -1;
+        _layoutDirty = true;
         TabAdded?.Invoke(tab);
         if (_tabs.Count == 1)
             ActiveTabIndex = 0;
@@ -200,9 +220,11 @@ public class TabControl : ContainerControl, IScrollable
 
     private void OnItemRemoved(TabItem tab, int index)
     {
-        _factoryContentCache.Remove(tab);
+        if (_factoryContentCache.Remove(tab, out var cachedContent))
+            cachedContent.Dispose();
         _hoverIndex = -1;
         _pressedCloseIndex = -1;
+        _layoutDirty = true;
 
         bool activeChanged = false;
 
@@ -240,6 +262,7 @@ public class TabControl : ContainerControl, IScrollable
     {
         _hoverIndex = -1;
         _pressedCloseIndex = -1;
+        _layoutDirty = true;
         if (_activeTabIndex == from) _activeTabIndex = to;
         else if (from < _activeTabIndex && to >= _activeTabIndex) _activeTabIndex--;
         else if (from > _activeTabIndex && to <= _activeTabIndex) _activeTabIndex++;
@@ -297,7 +320,7 @@ public class TabControl : ContainerControl, IScrollable
         }
     }
 
-    private void SwapActiveContent()
+    private void SwapActiveContent(int previousIndex = -1)
     {
         var previousContent = _activeContent;
 
@@ -316,27 +339,33 @@ public class TabControl : ContainerControl, IScrollable
             // Interruption: an earlier transition may have left an outgoing layer parented.
             // That layer is now stale — tear it down before reassigning the new outgoing content.
             // Restore its opacity first so a future reuse of the same Control instance is clean.
+            // Detach (not Remove) because these content panels are cached for re-activation.
             if (_outgoingContent is not null && !ReferenceEquals(_outgoingContent, previousContent))
             {
                 _outgoingContent.Opacity = 1f;
-                Remove(_outgoingContent);
+                Detach(_outgoingContent);
                 _outgoingContent = null;
             }
 
             _outgoingContent = previousContent;
             _activeContent = newContent!;
 
-            // Fresh transition: start from a known baseline on both layers. The previous
-            // active content may have been mid-fade; the new active content enters at 0.
-            if (_outgoingContent is not null) _outgoingContent.Opacity = 1f;
-            _activeContent.Opacity = 0f;
+            if (ContentAnimation == TabContentAnimation.Fade)
+            {
+                if (_outgoingContent is not null) _outgoingContent.Opacity = 1f;
+                _activeContent.Opacity = 0f;
+            }
+            else
+            {
+                if (_outgoingContent is not null) _outgoingContent.Opacity = 1f;
+                _activeContent.Opacity = 1f;
+            }
 
             Add(_activeContent);
 
-            // Begin (or restart) the transition state machine. Begin() resets progress to 0
-            // and IsComplete to false; the paint loop will tick it based on wall-clock delta.
-            _transition.Begin(ContentAnimation, ContentAnimationDuration);
-            _transitionStartedAt = DateTime.UtcNow;
+            int slideDir = _activeTabIndex > previousIndex ? 1 : -1;
+            _transition.Begin(ContentAnimation, ContentAnimationDuration, slideDir);
+            _transitionStartTimestamp = Stopwatch.GetTimestamp();
             _lastTickElapsed = TimeSpan.Zero;
 
             LayoutActiveContent();
@@ -347,16 +376,17 @@ public class TabControl : ContainerControl, IScrollable
             // Instant swap — either animation is disabled, nothing is changing,
             // or one side is null (initial activation / full unassignment).
             // Restore opacity on anything we're tearing down so reuse is clean.
+            // Detach (not Remove) because these content panels are cached for re-activation.
             if (previousContent is not null)
             {
                 previousContent.Opacity = 1f;
-                Remove(previousContent);
+                Detach(previousContent);
             }
 
             if (_outgoingContent is not null)
             {
                 _outgoingContent.Opacity = 1f;
-                Remove(_outgoingContent);
+                Detach(_outgoingContent);
                 _outgoingContent = null;
             }
 
@@ -402,6 +432,7 @@ public class TabControl : ContainerControl, IScrollable
 
     public override void PerformLayout()
     {
+        _layoutDirty = true;
         base.PerformLayout();
         LayoutActiveContent();
         LayoutOutgoingContent();
@@ -443,15 +474,16 @@ public class TabControl : ContainerControl, IScrollable
 
     protected override string GetWindowClassName() => "DarkraiseTabControl";
 
-    protected override BoxStyle ComputeBoxStyle() => new() { Background = Tokens.Background };
+    protected override BoxStyle ComputeBoxStyle() => new() { Background = Tokens.SurfaceBase };
 
-    public override Color GetPaintedBackground() => Tokens.Background;
+    public override Color GetPaintedBackground() => Tokens.SurfaceBase;
 
     protected internal override void OnThemeChanged()
     {
         base.OnThemeChanged();
         InvalidateBoxStyle();
         _lastLayout = new TabStripLayoutResult();
+        _layoutDirty = true;
         Invalidate();
     }
 
@@ -486,7 +518,15 @@ public class TabControl : ContainerControl, IScrollable
             return;
         }
 
-        int hit = HitTestTab(x, y);
+        var stripBounds = GetCurrentStripBounds();
+        var chevronZone = _overflow.HitTestChevron(x, y, stripBounds, Position, OverflowMode);
+        if (chevronZone != _overflow.HoverZone)
+        {
+            _overflow.HoverZone = chevronZone;
+            Invalidate();
+        }
+
+        int hit = chevronZone != ChevronZone.None ? -1 : HitTestTab(x, y);
         if (hit != _hoverIndex)
         {
             _hoverIndex = hit;
@@ -500,19 +540,36 @@ public class TabControl : ContainerControl, IScrollable
         if (_drag.Phase != TabDragPhase.Idle) _drag.HandleMouseExit();
         if (_hoverIndex != -1) { _hoverIndex = -1; Invalidate(); }
         if (_pressedCloseIndex != -1) { _pressedCloseIndex = -1; Invalidate(); }
+        if (_overflow.HoverZone != ChevronZone.None) { _overflow.HoverZone = ChevronZone.None; Invalidate(); }
+        if (_overflow.PressedZone != ChevronZone.None) { _overflow.PressedZone = ChevronZone.None; Invalidate(); }
     }
 
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
     {
         base.OnMouseDown(button, x, y);
 
-        if (button == MouseButton.Left && OverflowMode == TabOverflowMode.Menu)
+        if (button == MouseButton.Left)
         {
             var stripBounds = GetCurrentStripBounds();
-            var hidden = _overflow.GetHiddenTabIndices(_lastLayout.TabBounds, stripBounds.X, stripBounds.Width);
-            if (hidden.Count > 0 && _overflow.IsMenuChevronHit(x, y, stripBounds, Position))
+            var chevronZone = _overflow.HitTestChevron(x, y, stripBounds, Position, OverflowMode);
+
+            if (chevronZone == ChevronZone.Menu)
             {
-                ShowOverflowMenu(stripBounds, hidden);
+                _overflow.PressedZone = ChevronZone.Menu;
+                var hidden = _overflow.GetHiddenTabIndices(_lastLayout.TabBounds, stripBounds.X, stripBounds.Width);
+                if (hidden.Count > 0)
+                    ShowOverflowMenu(stripBounds, hidden);
+                _overflow.PressedZone = ChevronZone.None;
+                return;
+            }
+
+            if (chevronZone == ChevronZone.Back || chevronZone == ChevronZone.Forward)
+            {
+                _overflow.PressedZone = chevronZone;
+                int delta = chevronZone == ChevronZone.Back ? +120 : -120;
+                _overflow.HandleWheel(delta);
+                _layoutDirty = true;
+                Invalidate();
                 return;
             }
         }
@@ -537,7 +594,7 @@ public class TabControl : ContainerControl, IScrollable
         }
 
         if (button == MouseButton.Left && hit >= 0 && CanReorderTabs)
-            _drag.HandleMouseDown(hit, x, y, _lastLayout.TabBounds);
+            _drag.HandleMouseDown(hit, x, y, _lastLayout.TabBounds, Position == TabPosition.Left);
     }
 
     private Rectangle GetCurrentStripBounds()
@@ -580,7 +637,7 @@ public class TabControl : ContainerControl, IScrollable
             c = c.Parent;
         }
 
-        var ownerWindow = FindOwnerWindow();
+        var ownerWindow = OwnerWindow ?? FindOwnerWindow();
         if (ownerWindow?.Handle is not { } wh || wh == IntPtr.Zero) return;
 
         var pt = new POINT { X = ax, Y = ay };
@@ -603,7 +660,8 @@ public class TabControl : ContainerControl, IScrollable
             });
         }
 
-        var popup = new MenuPopup(items, onDismiss: null);
+        MenuPopup? popup = null;
+        popup = new MenuPopup(items, onDismiss: () => popup?.CloseAll());
         popup.Show(pt.X, pt.Y);
     }
 
@@ -612,6 +670,12 @@ public class TabControl : ContainerControl, IScrollable
         base.OnMouseUp(button, x, y);
 
         if (button != MouseButton.Left) return;
+
+        if (_overflow.PressedZone != ChevronZone.None)
+        {
+            _overflow.PressedZone = ChevronZone.None;
+            Invalidate();
+        }
 
         if (_pressedCloseIndex >= 0)
         {
@@ -689,6 +753,7 @@ public class TabControl : ContainerControl, IScrollable
             LastVisibleIndex = tabBounds.Length - 1,
             StripHeight = stripBounds.Height,
         };
+        _layoutDirty = false;
     }
 
     internal void SimulateLayoutForTests(Rectangle stripBounds, Rectangle[] tabBounds, int overflowAmount)
@@ -703,6 +768,7 @@ public class TabControl : ContainerControl, IScrollable
             StripHeight = stripBounds.Height,
         };
         _overflow.Configure(overflowAmount: overflowAmount, stripWidth: stripBounds.Width);
+        _layoutDirty = false;
     }
 
     internal int GetScrollOffsetForTests() => _overflow.ScrollOffset;
@@ -734,6 +800,7 @@ public class TabControl : ContainerControl, IScrollable
         _overflow.HandleWheel(delta);
         if (_overflow.ScrollOffset != previousOffset)
         {
+            _layoutDirty = true;
             Invalidate();
             return true;
         }
@@ -757,6 +824,12 @@ public class TabControl : ContainerControl, IScrollable
             return;
         }
 
+        if (!IsFocusVisible)
+        {
+            IsFocusVisible = true;
+            Invalidate();
+        }
+
         _keyboard.HandleKeyDown(keyCode, ctrl, shift);
     }
 
@@ -768,33 +841,20 @@ public class TabControl : ContainerControl, IScrollable
 
         var stripBounds = GetStripBounds(contentArea, TopStripHeight);
         var renderer = GetActiveRenderer();
+        bool needsLayout = _layoutDirty || _drag.Phase == TabDragPhase.Dragging;
 
-        var measureCtx = new TabMeasureContext
+        if (needsLayout)
         {
-            Position = Position,
-            Tokens = Tokens,
-            Renderer = Renderer,
-        };
+            _measureCtx = ctx;
+            _measureRenderer = renderer;
+            _measureMc = new TabMeasureContext
+            {
+                Position = Position,
+                Tokens = Tokens,
+                Renderer = Renderer,
+            };
+            _measureIsVertical = Position == TabPosition.Left;
 
-        _lastLayout = TabStripLayout.ComputeBounds(
-            tabs: _tabs,
-            sizing: Sizing,
-            overflow: OverflowMode,
-            stripBounds: stripBounds,
-            scrollOffset: _overflow.ScrollOffset,
-            position: Position,
-            measureWidth: i => renderer.MeasureHeader(_tabs[i], ctx, in measureCtx).Width,
-            variant: Variant,
-            fixedWidth: FixedTabWidth,
-            minTabWidth: MinTabWidth,
-            maxTabWidth: MaxTabWidth,
-            dragState: _drag.BuildDragState(_lastLayout.TabBounds));
-
-        // Some layouts (Segmented multi-row wrap) need more vertical space than the default strip
-        // provides. Detect that, grow the strip to the layout's reported height, and recompute.
-        if (Position == TabPosition.Top && _lastLayout.StripHeight > stripBounds.Height)
-        {
-            stripBounds = GetStripBounds(contentArea, _lastLayout.StripHeight);
             _lastLayout = TabStripLayout.ComputeBounds(
                 tabs: _tabs,
                 sizing: Sizing,
@@ -802,23 +862,51 @@ public class TabControl : ContainerControl, IScrollable
                 stripBounds: stripBounds,
                 scrollOffset: _overflow.ScrollOffset,
                 position: Position,
-                measureWidth: i => renderer.MeasureHeader(_tabs[i], ctx, in measureCtx).Width,
+                measureWidth: _measureTabExtent,
                 variant: Variant,
                 fixedWidth: FixedTabWidth,
                 minTabWidth: MinTabWidth,
                 maxTabWidth: MaxTabWidth,
                 dragState: _drag.BuildDragState(_lastLayout.TabBounds));
+
+            // Some layouts (Segmented multi-row wrap) need more vertical space than the default strip
+            // provides. Detect that, grow the strip to the layout's reported height, and recompute
+            // while preserving the original single-row height so rows don't compound.
+            if (Position == TabPosition.Top && _lastLayout.StripHeight > stripBounds.Height)
+            {
+                int originalRowHeight = stripBounds.Height;
+                stripBounds = GetStripBounds(contentArea, _lastLayout.StripHeight);
+                _lastLayout = TabStripLayout.ComputeBounds(
+                    tabs: _tabs,
+                    sizing: Sizing,
+                    overflow: OverflowMode,
+                    stripBounds: stripBounds,
+                    scrollOffset: _overflow.ScrollOffset,
+                    position: Position,
+                    measureWidth: _measureTabExtent,
+                    variant: Variant,
+                    fixedWidth: FixedTabWidth,
+                    minTabWidth: MinTabWidth,
+                    maxTabWidth: MaxTabWidth,
+                    dragState: _drag.BuildDragState(_lastLayout.TabBounds),
+                    singleRowHeight: originalRowHeight);
+            }
+
+            int previousStripHeight = _currentStripHeight;
+            _currentStripHeight = Position == TabPosition.Top
+                ? Math.Max(TopStripHeight, _lastLayout.StripHeight)
+                : TopStripHeight;
+
+            if (previousStripHeight != _currentStripHeight)
+                LayoutActiveContent();
+
+            _overflow.Configure(overflowAmount: _lastLayout.OverflowAmount, stripWidth: stripBounds.Width);
+            _layoutDirty = false;
+            _measureCtx = null;
         }
 
-        int previousStripHeight = _currentStripHeight;
-        _currentStripHeight = Position == TabPosition.Top
-            ? Math.Max(TopStripHeight, _lastLayout.StripHeight)
-            : TopStripHeight;
-
-        if (previousStripHeight != _currentStripHeight)
-            LayoutActiveContent();
-
-        _overflow.Configure(overflowAmount: _lastLayout.OverflowAmount, stripWidth: stripBounds.Width);
+        // Use the cached strip height so rendering matches the last layout pass.
+        stripBounds = GetStripBounds(contentArea, _currentStripHeight);
 
         LayoutHeaderControls();
 
@@ -868,13 +956,34 @@ public class TabControl : ContainerControl, IScrollable
     {
         if (_transition.IsComplete) return;
 
-        var elapsed = DateTime.UtcNow - _transitionStartedAt;
+        var elapsed = Stopwatch.GetElapsedTime(_transitionStartTimestamp);
         var delta = elapsed - _lastTickElapsed;
         if (delta < TimeSpan.Zero) delta = TimeSpan.Zero;
 
         _transition.Tick(delta);
         _lastTickElapsed = elapsed;
 
+        ApplyTransitionFrame();
+
+        if (_transition.IsComplete)
+        {
+            if (_activeContent is not null) _activeContent.Opacity = 1f;
+            if (_outgoingContent is not null)
+            {
+                Detach(_outgoingContent);
+                _outgoingContent = null;
+            }
+            LayoutActiveContent();
+            _lastTickElapsed = TimeSpan.Zero;
+        }
+        else
+        {
+            Invalidate();
+        }
+    }
+
+    private void ApplyTransitionFrame()
+    {
         if (_transition.Animation == TabContentAnimation.Fade)
         {
             if (_activeContent is not null)
@@ -882,20 +991,26 @@ public class TabControl : ContainerControl, IScrollable
             if (_outgoingContent is not null)
                 _outgoingContent.Opacity = 1f - _transition.Progress;
         }
-
-        if (_transition.IsComplete)
+        else if (_transition.Animation == TabContentAnimation.SlideHorizontal)
         {
-            if (_activeContent is not null) _activeContent.Opacity = 1f;
+            var bounds = ComputeContentBounds();
+            int width = bounds.Width;
+            int dir = _transition.SlideDirection;
+            float remaining = 1f - _transition.Progress;
+
+            if (_activeContent is not null)
+            {
+                int offsetX = (int)(width * remaining * dir);
+                _activeContent.ArrangeOverride(new Rectangle(
+                    bounds.X + offsetX, bounds.Y, bounds.Width, bounds.Height));
+            }
+
             if (_outgoingContent is not null)
             {
-                Remove(_outgoingContent);
-                _outgoingContent = null;
+                int offsetX = (int)(width * _transition.Progress * -dir);
+                _outgoingContent.ArrangeOverride(new Rectangle(
+                    bounds.X + offsetX, bounds.Y, bounds.Width, bounds.Height));
             }
-            _lastTickElapsed = TimeSpan.Zero;
-        }
-        else
-        {
-            Invalidate();
         }
     }
 
@@ -905,23 +1020,17 @@ public class TabControl : ContainerControl, IScrollable
     internal void AdvanceTransitionForTests(TimeSpan dt)
     {
         _transition.Tick(dt);
-
-        if (_transition.Animation == TabContentAnimation.Fade)
-        {
-            if (_activeContent is not null)
-                _activeContent.Opacity = _transition.Progress;
-            if (_outgoingContent is not null)
-                _outgoingContent.Opacity = 1f - _transition.Progress;
-        }
+        ApplyTransitionFrame();
 
         if (_transition.IsComplete)
         {
             if (_activeContent is not null) _activeContent.Opacity = 1f;
             if (_outgoingContent is not null)
             {
-                Remove(_outgoingContent);
+                Detach(_outgoingContent);
                 _outgoingContent = null;
             }
+            LayoutActiveContent();
             _lastTickElapsed = TimeSpan.Zero;
         }
     }

@@ -14,13 +14,13 @@ public class StatusBar : ContainerControl
 
     protected override BoxStyle ComputeBoxStyle() => new()
     {
-        Background = Tokens.Surface1,
+        Background = Tokens.SurfaceHeader,
     };
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
         // Top border
-        ctx.DrawLine(0, 0, contentArea.Width, 0, Tokens.Border);
+        ctx.DrawLine(0, 0, contentArea.Width, 0, Tokens.BorderSubtle);
     }
 
     protected internal override void OnPaint(PaintEventArgs e)

@@ -9,13 +9,15 @@ internal sealed class TabContentTransition
     public TabContentAnimation Animation => _animation;
     public float Progress { get; private set; }
     public bool IsComplete { get; private set; } = true;
+    public int SlideDirection { get; private set; }
 
-    public void Begin(TabContentAnimation animation, TimeSpan duration)
+    public void Begin(TabContentAnimation animation, TimeSpan duration, int slideDirection = 1)
     {
         _animation = animation;
         _duration = duration;
         _elapsed = TimeSpan.Zero;
         Progress = 0f;
+        SlideDirection = slideDirection;
         IsComplete = animation == TabContentAnimation.None || duration <= TimeSpan.Zero;
         if (IsComplete)
             Progress = 1f;

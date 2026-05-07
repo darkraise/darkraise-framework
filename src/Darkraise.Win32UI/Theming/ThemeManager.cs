@@ -8,6 +8,7 @@ public static class ThemeManager
     public static AppTheme Theme { get; private set; }
     public static AccentPreset Accent { get; private set; }
     public static SurfacePalette Surface { get; private set; }
+    public static SurfaceStyleRecipe Style { get; private set; } = SurfaceStyles.Default;
 
     private static Color? _customAccentBase;
     private static Color? _customAccentForeground;
@@ -69,9 +70,18 @@ public static class ThemeManager
         TokensChanged?.Invoke();
     }
 
+    public static void SetSurfaceStyle(SurfaceStyleRecipe recipe)
+    {
+        ArgumentNullException.ThrowIfNull(recipe);
+        Style = recipe;
+        RebuildTokens();
+        TokensChanged?.Invoke();
+    }
+
     private static void RebuildTokens()
     {
         var surface = _customSurface ?? GetSurfaceTokens(Theme, Surface);
+        var style = Style;
 
         var accentBase = _customAccentBase ?? AccentColor.GetBaseColor(Accent);
         var primary = AccentColor.BuildColorSet(accentBase, _customAccentForeground);
@@ -80,16 +90,31 @@ public static class ThemeManager
         var success = AccentColor.BuildColorSet(new Color(34, 197, 94));
         var warning = AccentColor.BuildColorSet(new Color(245, 158, 11));
 
+        // All role-named surface and border tokens are produced by the active
+        // SurfaceStyleRecipe. Swapping the recipe (e.g., for a future glass
+        // style) re-derives every role without any control-side change.
+        var borderDefault = style.BorderDefault(surface, Theme);
+
         Current = new ThemeTokens
         {
             Background = surface.Background,
             Surface1 = surface.Surface1,
             Surface2 = surface.Surface2,
             Surface3 = surface.Surface3,
+
+            SurfaceBase = style.SurfaceBase(surface, Theme),
+            SurfaceRaised = style.SurfaceRaised(surface, Theme),
+            SurfaceOverlay = style.SurfaceOverlay(surface, Theme),
+            SurfaceSunken = style.SurfaceSunken(surface, Theme),
+            SurfaceSidebar = style.SurfaceSidebar(surface, Theme),
+            SurfaceHeader = style.SurfaceHeader(surface, Theme),
+
             Foreground = surface.Foreground,
             ForegroundMuted = surface.ForegroundMuted,
             ForegroundSubtle = surface.ForegroundSubtle,
-            Border = surface.Border,
+            Border = borderDefault,
+            BorderSubtle = style.BorderSubtle(surface, Theme),
+            BorderDefault = borderDefault,
             BorderHover = surface.BorderHover,
             BorderFocus = primary.Base,
 
@@ -216,6 +241,11 @@ public static class ThemeManager
             Border = new(40, 54, 72),
             BorderHover = new(56, 72, 92),
         },
+        SurfacePalette.Zinc => BuildDarkFromHslScale(ZincScale),
+        SurfacePalette.Gray => BuildDarkFromHslScale(GrayScale),
+        SurfacePalette.Iron => BuildDarkFromHslScale(IronScale),
+        SurfacePalette.Graphite => BuildDarkFromHslScale(GraphiteScale),
+        SurfacePalette.Sepia => BuildDarkFromHslScale(SepiaScale),
         _ => BuildDarkSurface(SurfacePalette.Neutral),
     };
 
@@ -305,6 +335,91 @@ public static class ThemeManager
             Border = new(222, 234, 246),
             BorderHover = new(200, 218, 236),
         },
+        SurfacePalette.Zinc => BuildLightFromHslScale(ZincScale),
+        SurfacePalette.Gray => BuildLightFromHslScale(GrayScale),
+        SurfacePalette.Iron => BuildLightFromHslScale(IronScale),
+        SurfacePalette.Graphite => BuildLightFromHslScale(GraphiteScale),
+        SurfacePalette.Sepia => BuildLightFromHslScale(SepiaScale),
         _ => BuildLightSurface(SurfacePalette.Neutral),
     };
+
+    // ── HSL palette data (sourced from darkraise-web-template) ─────────────────
+    // Each scale is the canonical 11-step lightness ramp (50,100,200,…,900,950).
+    // Light mode picks the lower indices; dark mode picks the higher indices.
+    // BuildLight/DarkFromHslScale below maps scale steps onto SurfaceTokens.
+
+    private static readonly (int H, float S, float L)[] ZincScale =
+    [
+        (0, 0.00f, 0.98f), (240, 0.05f, 0.96f), (240, 0.06f, 0.90f),
+        (240, 0.05f, 0.84f), (240, 0.05f, 0.65f), (240, 0.04f, 0.46f),
+        (240, 0.05f, 0.34f), (240, 0.05f, 0.26f), (240, 0.04f, 0.16f),
+        (240, 0.06f, 0.10f), (240, 0.10f, 0.04f),
+    ];
+
+    private static readonly (int H, float S, float L)[] GrayScale =
+    [
+        (210, 0.20f, 0.98f), (220, 0.14f, 0.96f), (220, 0.13f, 0.91f),
+        (216, 0.12f, 0.84f), (218, 0.11f, 0.65f), (220, 0.09f, 0.46f),
+        (215, 0.14f, 0.34f), (217, 0.19f, 0.27f), (215, 0.28f, 0.17f),
+        (221, 0.39f, 0.11f), (224, 0.71f, 0.04f),
+    ];
+
+    private static readonly (int H, float S, float L)[] IronScale =
+    [
+        (30, 0.10f, 0.98f), (30, 0.08f, 0.96f), (28, 0.07f, 0.90f),
+        (26, 0.06f, 0.83f), (24, 0.05f, 0.64f), (22, 0.04f, 0.46f),
+        (20, 0.06f, 0.34f), (18, 0.08f, 0.26f), (16, 0.10f, 0.16f),
+        (14, 0.12f, 0.10f), (12, 0.16f, 0.05f),
+    ];
+
+    private static readonly (int H, float S, float L)[] GraphiteScale =
+    [
+        (210, 0.06f, 0.97f), (210, 0.05f, 0.94f), (210, 0.04f, 0.86f),
+        (210, 0.04f, 0.76f), (210, 0.03f, 0.56f), (210, 0.03f, 0.40f),
+        (210, 0.05f, 0.30f), (210, 0.07f, 0.23f), (210, 0.10f, 0.15f),
+        (210, 0.14f, 0.09f), (210, 0.20f, 0.04f),
+    ];
+
+    private static readonly (int H, float S, float L)[] SepiaScale =
+    [
+        (36, 0.35f, 0.97f), (34, 0.28f, 0.93f), (32, 0.22f, 0.85f),
+        (30, 0.18f, 0.75f), (28, 0.14f, 0.58f), (26, 0.12f, 0.42f),
+        (24, 0.14f, 0.32f), (22, 0.16f, 0.25f), (20, 0.18f, 0.16f),
+        (18, 0.20f, 0.10f), (16, 0.26f, 0.05f),
+    ];
+
+    // Step indices: 0=50, 1=100, 2=200, 3=300, 4=400, 5=500, 6=600, 7=700, 8=800, 9=900, 10=950.
+    private static SurfaceTokens BuildLightFromHslScale((int H, float S, float L)[] scale)
+    {
+        Color At(int idx) => ColorHelper.FromHsl(scale[idx].H, scale[idx].S, scale[idx].L);
+        return new SurfaceTokens
+        {
+            Background = At(0),        // [50]
+            Surface1 = At(1),          // [100]
+            Surface2 = At(2),          // [200]
+            Surface3 = At(3),          // [300]
+            Foreground = At(9),        // [900]
+            ForegroundMuted = At(6),   // [600]
+            ForegroundSubtle = At(4),  // [400]
+            Border = At(2),            // [200]
+            BorderHover = At(3),       // [300]
+        };
+    }
+
+    private static SurfaceTokens BuildDarkFromHslScale((int H, float S, float L)[] scale)
+    {
+        Color At(int idx) => ColorHelper.FromHsl(scale[idx].H, scale[idx].S, scale[idx].L);
+        return new SurfaceTokens
+        {
+            Background = At(10),       // [950]
+            Surface1 = At(9),          // [900]
+            Surface2 = At(8),          // [800]
+            Surface3 = At(7),          // [700]
+            Foreground = At(0),        // [50]
+            ForegroundMuted = At(4),   // [400]
+            ForegroundSubtle = At(5),  // [500]
+            Border = At(7),            // [700]
+            BorderHover = At(6),       // [600]
+        };
+    }
 }

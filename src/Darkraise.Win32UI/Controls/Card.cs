@@ -5,14 +5,14 @@ using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 
 /// <summary>
-/// A themed card container — Panel with Surface1 background, border, rounded corners, and a subtle drop shadow.
+/// A themed card container — Panel with the Raised surface role, border, rounded corners, and a subtle drop shadow.
 /// Common pattern for grouping related content with visual separation.
 /// </summary>
 public class Card : Panel
 {
     public Card()
     {
-        Surface = SurfaceLevel.Surface1;
+        Surface = SurfaceLevel.Raised;
         ShowBorder = true;
         CornerRadius = 8;
         Padding = new Padding(16);

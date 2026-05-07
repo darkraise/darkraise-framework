@@ -1,6 +1,5 @@
 namespace Darkraise.Win32UI.Controls.Tabs.Rendering;
 
-using System;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 
@@ -11,30 +10,14 @@ public sealed class SegmentedTabStripRenderer : ITabStripRenderer
     public TabHeaderPadding GetHeaderPadding(TabPosition position) =>
         new(horizontal: 10, vertical: 6);
 
-    public Size MeasureHeader(TabItem item, IDrawingContext ctx, in TabMeasureContext mc)
-    {
-        var (textWidth, textHeight) = mc.Renderer.MeasureText(
-            ctx, item.Header, mc.Tokens.FontSizeMd, mc.Tokens.FontWeightNormal);
-
-        int iconWidth = item.Icon.HasValue ? TabGlyphLayout.IconSize : 0;
-        int iconGap = item.Icon.HasValue ? TabGlyphLayout.IconGap : 0;
-        int badgeWidth = item.Badge is not null ? TabGlyphLayout.BadgeMinWidth + 4 : 0;
-        int badgeGap = item.Badge is not null ? TabGlyphLayout.BadgeGap : 0;
-        int closeWidth = item.IsClosable ? TabGlyphLayout.CloseSize : 0;
-        int closeGap = item.IsClosable ? TabGlyphLayout.CloseGap : 0;
-
-        var pad = GetHeaderPadding(mc.Position);
-        int totalWidth = pad.Horizontal + iconWidth + iconGap + (int)MathF.Ceiling(textWidth)
-            + badgeGap + badgeWidth + closeGap + closeWidth;
-        int totalHeight = pad.Vertical + Math.Max((int)MathF.Ceiling(textHeight), 18);
-        return new Size(totalWidth, totalHeight);
-    }
+    public Size MeasureHeader(TabItem item, IDrawingContext ctx, in TabMeasureContext mc) =>
+        TabGlyphLayout.MeasureHeader(item, ctx, in mc, GetHeaderPadding(mc.Position), minTextHeight: 18);
 
     public void PaintStrip(IDrawingContext ctx, in TabStripRenderContext rc)
     {
         float outerRadius = rc.Tokens.RadiusLg;
         ctx.FillRoundedRect(rc.StripBounds.X, rc.StripBounds.Y, rc.StripBounds.Width, rc.StripBounds.Height,
-            outerRadius, rc.Tokens.Surface1);
+            outerRadius, rc.Tokens.SurfaceSunken);
 
         float innerRadius = rc.Tokens.RadiusMd;
         const int inset = 2;

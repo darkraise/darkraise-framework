@@ -28,6 +28,29 @@ public static class TabGlyphLayout
         public bool HasClose { get; init; }
     }
 
+    public static Size MeasureHeader(
+        TabItem item,
+        IDrawingContext ctx,
+        in TabMeasureContext mc,
+        TabHeaderPadding padding,
+        int minTextHeight)
+    {
+        var (textWidth, textHeight) = mc.Renderer.MeasureText(
+            ctx, item.Header, mc.Tokens.FontSizeMd, mc.Tokens.FontWeightNormal);
+
+        int iconWidth = item.Icon.HasValue ? IconSize : 0;
+        int iconGap = item.Icon.HasValue ? IconGap : 0;
+        int badgeWidth = item.Badge is not null ? BadgeMinWidth + 4 : 0;
+        int badgeGap = item.Badge is not null ? BadgeGap : 0;
+        int closeWidth = item.IsClosable ? CloseSize : 0;
+        int closeGap = item.IsClosable ? CloseGap : 0;
+
+        int totalWidth = padding.Horizontal + iconWidth + iconGap + (int)MathF.Ceiling(textWidth)
+            + badgeGap + badgeWidth + closeGap + closeWidth;
+        int totalHeight = padding.Vertical + Math.Max((int)MathF.Ceiling(textHeight), minTextHeight);
+        return new Size(totalWidth, totalHeight);
+    }
+
     /// <summary>
     /// Split a tab header rectangle into icon / text / badge / close sub-rectangles.
     /// Layout is: [padding][icon][gap][text grows][gap][badge][gap][close][padding].

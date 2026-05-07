@@ -94,7 +94,7 @@ public class DataGrid : Control, IScrollable, IFrameTickable
 
     protected override BoxStyle ComputeBoxStyle() => new BoxStyle
     {
-        Background = Tokens.Background,
+        Background = Tokens.SurfaceBase,
         BorderColor = IsFocused ? Tokens.BorderFocus : Tokens.Border,
         BorderWidth = 1f,
         Radius = new CornerRadius(Tokens.RadiusMd),

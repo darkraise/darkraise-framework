@@ -4,14 +4,14 @@ using System.Collections.Generic;
 using Darkraise.Win32UI.Controls.Tabs.Rendering;
 using Darkraise.Win32UI.Layout;
 
-public enum TabDragPhase
+internal enum TabDragPhase
 {
     Idle,
     Pressed,
     Dragging,
 }
 
-public readonly struct TabDragResult
+internal readonly struct TabDragResult
 {
     public int FromIndex { get; init; }
     public int ToIndex { get; init; }
@@ -22,11 +22,13 @@ internal sealed class TabDragController
     private const int DragThreshold = 4;
 
     private readonly bool _enabled;
+    private bool _isVertical;
     private int _pressedIndex = -1;
     private int _pressedX;
     private int _pressedY;
     private int _currentX;
     private int _currentY;
+    private Rectangle[]? _originalBounds;
 
     public TabDragPhase Phase { get; private set; } = TabDragPhase.Idle;
 
@@ -39,7 +41,9 @@ internal sealed class TabDragController
     {
         if (Phase != TabDragPhase.Dragging)
             return null;
-        int drop = FindDropTarget(bounds, _currentX);
+        var baseBounds = _originalBounds ?? bounds;
+        int mouseAlong = _isVertical ? _currentY : _currentX;
+        int drop = FindDropTarget(baseBounds, mouseAlong, _isVertical);
         return new TabDragState
         {
             DraggedIndex = _pressedIndex,
@@ -49,15 +53,17 @@ internal sealed class TabDragController
         };
     }
 
-    public void HandleMouseDown(int tabIndex, int mouseX, int mouseY, IReadOnlyList<Rectangle> bounds)
+    public void HandleMouseDown(int tabIndex, int mouseX, int mouseY, IReadOnlyList<Rectangle> bounds, bool isVertical = false)
     {
         if (!_enabled || tabIndex < 0 || tabIndex >= bounds.Count)
             return;
+        _isVertical = isVertical;
         _pressedIndex = tabIndex;
         _pressedX = mouseX;
         _pressedY = mouseY;
         _currentX = mouseX;
         _currentY = mouseY;
+        _originalBounds = bounds.ToArray();
         Phase = TabDragPhase.Pressed;
     }
 
@@ -73,7 +79,10 @@ internal sealed class TabDragController
             int dx = Math.Abs(mouseX - _pressedX);
             int dy = Math.Abs(mouseY - _pressedY);
             if (dx >= DragThreshold || dy >= DragThreshold)
+            {
+                _originalBounds ??= bounds.ToArray();
                 Phase = TabDragPhase.Dragging;
+            }
         }
     }
 
@@ -83,12 +92,16 @@ internal sealed class TabDragController
         {
             Phase = TabDragPhase.Idle;
             _pressedIndex = -1;
+            _originalBounds = null;
             return null;
         }
-        int drop = FindDropTarget(bounds, _currentX);
+        var baseBounds = _originalBounds ?? bounds;
+        int mouseAlong = _isVertical ? _currentY : _currentX;
+        int drop = FindDropTarget(baseBounds, mouseAlong, _isVertical);
         var result = new TabDragResult { FromIndex = _pressedIndex, ToIndex = drop };
         Phase = TabDragPhase.Idle;
         _pressedIndex = -1;
+        _originalBounds = null;
         return result.FromIndex == result.ToIndex ? null : result;
     }
 
@@ -96,21 +109,24 @@ internal sealed class TabDragController
     {
         Phase = TabDragPhase.Idle;
         _pressedIndex = -1;
+        _originalBounds = null;
     }
 
     public void HandleMouseExit()
     {
         Phase = TabDragPhase.Idle;
         _pressedIndex = -1;
+        _originalBounds = null;
     }
 
-    private static int FindDropTarget(IReadOnlyList<Rectangle> bounds, int mouseX)
+    private static int FindDropTarget(IReadOnlyList<Rectangle> bounds, int mouseAlong, bool isVertical)
     {
         for (int i = 0; i < bounds.Count; i++)
         {
             var b = bounds[i];
-            int mid = b.X + b.Width / 2;
-            if (mouseX < mid)
+            int pos = isVertical ? b.Y : b.X;
+            int size = isVertical ? b.Height : b.Width;
+            if (mouseAlong < pos + size / 2)
                 return i;
         }
         return bounds.Count - 1;

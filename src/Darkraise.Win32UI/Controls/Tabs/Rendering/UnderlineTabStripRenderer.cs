@@ -1,6 +1,5 @@
 namespace Darkraise.Win32UI.Controls.Tabs.Rendering;
 
-using System;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 
@@ -11,24 +10,8 @@ public sealed class UnderlineTabStripRenderer : ITabStripRenderer
     public TabHeaderPadding GetHeaderPadding(TabPosition position) =>
         new(horizontal: 12, vertical: 10);
 
-    public Size MeasureHeader(TabItem item, IDrawingContext ctx, in TabMeasureContext mc)
-    {
-        var (textWidth, textHeight) = mc.Renderer.MeasureText(
-            ctx, item.Header, mc.Tokens.FontSizeMd, mc.Tokens.FontWeightNormal);
-
-        int iconWidth = item.Icon.HasValue ? TabGlyphLayout.IconSize : 0;
-        int iconGap = item.Icon.HasValue ? TabGlyphLayout.IconGap : 0;
-        int badgeWidth = item.Badge is not null ? TabGlyphLayout.BadgeMinWidth + 4 : 0;
-        int badgeGap = item.Badge is not null ? TabGlyphLayout.BadgeGap : 0;
-        int closeWidth = item.IsClosable ? TabGlyphLayout.CloseSize : 0;
-        int closeGap = item.IsClosable ? TabGlyphLayout.CloseGap : 0;
-
-        var pad = GetHeaderPadding(mc.Position);
-        int totalWidth = pad.Horizontal + iconWidth + iconGap + (int)MathF.Ceiling(textWidth)
-            + badgeGap + badgeWidth + closeGap + closeWidth;
-        int totalHeight = pad.Vertical + Math.Max((int)MathF.Ceiling(textHeight), 20);
-        return new Size(totalWidth, totalHeight);
-    }
+    public Size MeasureHeader(TabItem item, IDrawingContext ctx, in TabMeasureContext mc) =>
+        TabGlyphLayout.MeasureHeader(item, ctx, in mc, GetHeaderPadding(mc.Position), minTextHeight: 20);
 
     public void PaintStrip(IDrawingContext ctx, in TabStripRenderContext rc)
     {
@@ -41,7 +24,7 @@ public sealed class UnderlineTabStripRenderer : ITabStripRenderer
     private void PaintTop(IDrawingContext ctx, in TabStripRenderContext rc)
     {
         float sepY = rc.StripBounds.Y + rc.StripBounds.Height;
-        ctx.DrawLine(rc.StripBounds.X, sepY, rc.StripBounds.X + rc.StripBounds.Width, sepY, rc.Tokens.Border);
+        ctx.DrawLine(rc.StripBounds.X, sepY, rc.StripBounds.X + rc.StripBounds.Width, sepY, rc.Tokens.BorderSubtle);
 
         var accent = rc.Tokens.Primary.Base;
         int horizontalPad = GetHeaderPadding(TabPosition.Top).Left;
@@ -90,7 +73,7 @@ public sealed class UnderlineTabStripRenderer : ITabStripRenderer
     private void PaintLeft(IDrawingContext ctx, in TabStripRenderContext rc)
     {
         float sepX = rc.StripBounds.X + rc.StripBounds.Width;
-        ctx.DrawLine(sepX, rc.StripBounds.Y, sepX, rc.StripBounds.Y + rc.StripBounds.Height, rc.Tokens.Border);
+        ctx.DrawLine(sepX, rc.StripBounds.Y, sepX, rc.StripBounds.Y + rc.StripBounds.Height, rc.Tokens.BorderSubtle);
 
         var accent = rc.Tokens.Primary.Base;
         int horizontalPad = GetHeaderPadding(TabPosition.Left).Left;

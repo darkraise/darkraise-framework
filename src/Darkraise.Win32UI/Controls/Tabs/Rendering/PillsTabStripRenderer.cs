@@ -1,6 +1,5 @@
 namespace Darkraise.Win32UI.Controls.Tabs.Rendering;
 
-using System;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 
@@ -11,24 +10,8 @@ public sealed class PillsTabStripRenderer : ITabStripRenderer
     public TabHeaderPadding GetHeaderPadding(TabPosition position) =>
         new(horizontal: 14, vertical: 7);
 
-    public Size MeasureHeader(TabItem item, IDrawingContext ctx, in TabMeasureContext mc)
-    {
-        var (textWidth, textHeight) = mc.Renderer.MeasureText(
-            ctx, item.Header, mc.Tokens.FontSizeMd, mc.Tokens.FontWeightNormal);
-
-        int iconWidth = item.Icon.HasValue ? TabGlyphLayout.IconSize : 0;
-        int iconGap = item.Icon.HasValue ? TabGlyphLayout.IconGap : 0;
-        int badgeWidth = item.Badge is not null ? TabGlyphLayout.BadgeMinWidth + 4 : 0;
-        int badgeGap = item.Badge is not null ? TabGlyphLayout.BadgeGap : 0;
-        int closeWidth = item.IsClosable ? TabGlyphLayout.CloseSize : 0;
-        int closeGap = item.IsClosable ? TabGlyphLayout.CloseGap : 0;
-
-        var pad = GetHeaderPadding(mc.Position);
-        int totalWidth = pad.Horizontal + iconWidth + iconGap + (int)MathF.Ceiling(textWidth)
-            + badgeGap + badgeWidth + closeGap + closeWidth;
-        int totalHeight = pad.Vertical + Math.Max((int)MathF.Ceiling(textHeight), 18);
-        return new Size(totalWidth, totalHeight);
-    }
+    public Size MeasureHeader(TabItem item, IDrawingContext ctx, in TabMeasureContext mc) =>
+        TabGlyphLayout.MeasureHeader(item, ctx, in mc, GetHeaderPadding(mc.Position), minTextHeight: 18);
 
     public void PaintStrip(IDrawingContext ctx, in TabStripRenderContext rc)
     {
@@ -54,8 +37,8 @@ public sealed class PillsTabStripRenderer : ITabStripRenderer
             Color textColor;
             if (isActive)
             {
-                ctx.FillRoundedRect(ix, iy, iw, ih, radius, rc.Tokens.Foreground);
-                textColor = rc.Tokens.Background;
+                ctx.FillRoundedRect(ix, iy, iw, ih, radius, rc.Tokens.Primary.Base);
+                textColor = rc.Tokens.Primary.Foreground;
             }
             else if (isHovered)
             {
@@ -74,14 +57,13 @@ public sealed class PillsTabStripRenderer : ITabStripRenderer
             {
                 var weight = isActive ? rc.Tokens.FontWeightMedium : rc.Tokens.FontWeightNormal;
 
-                // On an active pill, foreground is inverted to Background — apply the same
-                // inversion to the close glyph and the badge text so they stay legible.
-                var closeColor = isActive ? rc.Tokens.Background : rc.Tokens.ForegroundMuted;
-                var badgeFill = isActive ? rc.Tokens.Background : rc.Tokens.Primary.Base;
-                var badgeText = isActive ? rc.Tokens.Foreground : rc.Tokens.Primary.Foreground;
+                var closeColor = isActive ? rc.Tokens.Primary.Foreground : rc.Tokens.ForegroundMuted;
+                var badgeFill = isActive ? rc.Tokens.Primary.Foreground : rc.Tokens.Primary.Base;
+                var badgeText = isActive ? rc.Tokens.Primary.Base : rc.Tokens.Primary.Foreground;
 
+                var insetBounds = new Rectangle(ix, iy, iw, ih);
                 TabGlyphLayout.PaintHeaderContent(
-                    ctx, tab, b, horizontalPad,
+                    ctx, tab, insetBounds, horizontalPad,
                     tokens: rc.Tokens,
                     renderer: rc.Renderer,
                     textColor: textColor,

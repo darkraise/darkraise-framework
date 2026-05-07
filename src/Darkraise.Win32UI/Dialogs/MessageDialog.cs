@@ -231,7 +231,7 @@ internal sealed class DialogWindow : ContainerControl
 
     protected internal override void OnPaint(PaintEventArgs e)
     {
-        e.Context.FillRectangle(0, 0, e.ClipBounds.Width, e.ClipBounds.Height, Tokens.Background);
+        e.Context.FillRectangle(0, 0, e.ClipBounds.Width, e.ClipBounds.Height, Tokens.SurfaceRaised);
     }
 
     internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)

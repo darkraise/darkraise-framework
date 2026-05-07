@@ -87,7 +87,7 @@ public class Popover : ContainerControl
 
     protected override BoxStyle ComputeBoxStyle() => new()
     {
-        Background = Tokens.Surface1,
+        Background = Tokens.SurfaceOverlay,
     };
 
     // ── Content rendering ──
@@ -118,7 +118,7 @@ public class Popover : ContainerControl
             var rt = _d2dManager.RenderTarget;
             rt.BeginDraw();
 
-            var bgColor = D2D1_COLOR_F.FromColor(Tokens.Surface1);
+            var bgColor = D2D1_COLOR_F.FromColor(Tokens.SurfaceOverlay);
             unsafe { rt.Clear((IntPtr)(&bgColor)); }
 
             _d2dContext.BeginFrame();
@@ -152,7 +152,7 @@ public class Popover : ContainerControl
         var w = e.ClipBounds.Width;
         var h = e.ClipBounds.Height;
 
-        e.Context.FillRectangle(0, 0, w, h, Tokens.Surface1);
+        e.Context.FillRectangle(0, 0, w, h, Tokens.SurfaceOverlay);
 
         OnPaintContent(e.Context, new Layout.Rectangle(0, 0, w, h));
     }

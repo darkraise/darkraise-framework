@@ -107,14 +107,19 @@ internal sealed class InputRouter
 
     public void HandleKeyDown(int keyCode)
     {
-        // Tab navigation
+        // Tab navigation — only plain Tab and Shift+Tab move focus.
+        // Ctrl+Tab is forwarded to the focused control (e.g. TabControl uses it for tab cycling).
         if (keyCode == 0x09) // VK_TAB
         {
-            bool reverse = (NativeMethods.GetKeyState(0x10) & 0x8000) != 0; // VK_SHIFT
-            var next = FocusManager.GetNextFocusable(_window, FocusedControl, reverse);
-            if (next is not null)
-                SetFocus(next, focusVisible: true);
-            return;
+            bool ctrl = (NativeMethods.GetKeyState(0x11) & 0x8000) != 0; // VK_CONTROL
+            if (!ctrl)
+            {
+                bool reverse = (NativeMethods.GetKeyState(0x10) & 0x8000) != 0; // VK_SHIFT
+                var next = FocusManager.GetNextFocusable(_window, FocusedControl, reverse);
+                if (next is not null)
+                    SetFocus(next, focusVisible: true);
+                return;
+            }
         }
 
         FocusedControl?.OnKeyDown(keyCode);

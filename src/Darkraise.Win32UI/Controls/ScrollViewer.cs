@@ -16,7 +16,7 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
     bool IScrollable.HandleScroll(int delta, bool horizontal) => HandleScroll(delta, horizontal);
     /// <summary>
     /// ScrollViewer is transparent — inherits parent's painted background.
-    /// Without this, ContainerControl returns Tokens.Background which is darker than the parent (e.g., Card's Surface1).
+    /// Without this, ContainerControl returns Tokens.SurfaceBase which is darker than the parent (e.g., a Card on the Raised surface).
     /// </summary>
     public override Color GetPaintedBackground() => GetInheritedBackground();
 

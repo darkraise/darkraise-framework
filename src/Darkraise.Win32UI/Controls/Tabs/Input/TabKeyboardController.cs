@@ -103,7 +103,8 @@ internal sealed class TabKeyboardController
         if (ctrl && vkCode >= 0x31 && vkCode <= 0x39) // Ctrl+1..9
         {
             int target = vkCode - 0x31;
-            if (target < _control.Tabs.Count) _control.ActiveTabIndex = target;
+            if (target < _control.Tabs.Count && _control.Tabs[target].IsEnabled)
+                _control.ActiveTabIndex = target;
             return true;
         }
 
