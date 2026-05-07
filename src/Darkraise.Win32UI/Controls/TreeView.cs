@@ -89,7 +89,7 @@ public class TreeView : Control
 
     protected override BoxStyle ComputeBoxStyle() => new BoxStyle
     {
-        Background = Tokens.Background,
+        Background = Tokens.SurfaceBase,
         BorderColor = IsFocused ? Tokens.BorderFocus : Tokens.Border,
         BorderWidth = 1f,
         FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null,

@@ -41,7 +41,8 @@ public static class TabStripLayout
         int fixedWidth,
         int minTabWidth,
         int maxTabWidth,
-        TabDragState? dragState)
+        TabDragState? dragState,
+        int singleRowHeight = 0)
     {
         if (tabs.Count == 0)
             return new TabStripLayoutResult
@@ -65,7 +66,7 @@ public static class TabStripLayout
             TabSizing.Auto => LayoutAuto(tabs, stripBounds, scrollOffset, measureWidth, isVertical),
             TabSizing.Fixed => LayoutFixed(tabs, stripBounds, scrollOffset, fixedWidth, isVertical),
             TabSizing.Fill => variant == TabVariant.Segmented && !isVertical
-                ? LayoutSegmentedMultiRow(tabs, stripBounds, minTabWidth)
+                ? LayoutSegmentedMultiRow(tabs, stripBounds, minTabWidth, singleRowHeight > 0 ? singleRowHeight : stripBounds.Height)
                 : LayoutFill(tabs, stripBounds, isVertical),
             TabSizing.AutoWithMinMax => LayoutAutoWithMinMax(tabs, stripBounds, scrollOffset, measureWidth, minTabWidth, maxTabWidth, isVertical),
             _ => throw new ArgumentOutOfRangeException(nameof(sizing)),
@@ -293,14 +294,15 @@ public static class TabStripLayout
     private static TabStripLayoutResult LayoutSegmentedMultiRow(
         IReadOnlyList<TabItem> tabs,
         Rectangle stripBounds,
-        int minTabWidth)
+        int minTabWidth,
+        int singleRowHeight)
     {
         int tabsPerRow = Math.Max(1, stripBounds.Width / minTabWidth);
         if (tabsPerRow >= tabs.Count)
             return LayoutFill(tabs, stripBounds, isVertical: false);
 
         int rowCount = (tabs.Count + tabsPerRow - 1) / tabsPerRow;
-        int rowHeight = stripBounds.Height;
+        int rowHeight = singleRowHeight;
         var bounds = new Rectangle[tabs.Count];
 
         for (int row = 0; row < rowCount; row++)

@@ -196,7 +196,7 @@ public class Window : ContainerControl
 
     protected internal override void OnPaint(PaintEventArgs e)
     {
-        e.Context.FillRectangle(0, 0, e.ClipBounds.Width, e.ClipBounds.Height, Tokens.Background);
+        e.Context.FillRectangle(0, 0, e.ClipBounds.Width, e.ClipBounds.Height, Tokens.SurfaceBase);
     }
 
     internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
@@ -408,7 +408,7 @@ public class Window : ContainerControl
             var rt = _d2dManager.RenderTarget;
             rt.BeginDraw();
 
-            var bgColor = D2D1_COLOR_F.FromColor(Tokens.Background);
+            var bgColor = D2D1_COLOR_F.FromColor(Tokens.SurfaceBase);
             unsafe
             {
                 rt.Clear((IntPtr)(&bgColor));

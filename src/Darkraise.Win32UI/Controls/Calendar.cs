@@ -117,7 +117,7 @@ public class Calendar : Control
 
     protected override BoxStyle ComputeBoxStyle() => new BoxStyle
     {
-        Background = Tokens.Surface1,
+        Background = Tokens.SurfaceRaised,
         BorderColor = IsFocused ? Tokens.BorderFocus : Tokens.Border,
         BorderWidth = 1f,
         Radius = new CornerRadius(Tokens.RadiusMd),

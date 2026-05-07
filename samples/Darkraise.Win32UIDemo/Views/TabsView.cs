@@ -261,6 +261,11 @@ public class TabsView : ViewBase<TabsViewModel>
                     .ContentAnimation(TabContentAnimation.Fade, TimeSpan.FromMilliseconds(800))
                     .Height(180),
 
+                View.Label("Slide (300 ms)").FontSize(FontSize.Sm).Muted(),
+                BuildColoredTabs()
+                    .ContentAnimation(TabContentAnimation.SlideHorizontal, TimeSpan.FromMilliseconds(300))
+                    .Height(180),
+
                 View.Divider(),
 
                 // ── 13. Locked tabs ──────────────────────────────────────

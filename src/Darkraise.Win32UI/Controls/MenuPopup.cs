@@ -92,7 +92,7 @@ internal class MenuPopup : Control
 
     protected override BoxStyle ComputeBoxStyle() => new()
     {
-        Background = Tokens.Surface1,
+        Background = Tokens.SurfaceOverlay,
         BorderColor = Tokens.Border,
         BorderWidth = 1f,
         Radius = new CornerRadius(Tokens.RadiusMd),
@@ -141,7 +141,7 @@ internal class MenuPopup : Control
             if (item.IsSeparator)
             {
                 int sepY = y + SeparatorHeight / 2;
-                ctx.DrawLine(ItemPaddingH, sepY, w - ItemPaddingH, sepY, Tokens.Border);
+                ctx.DrawLine(ItemPaddingH, sepY, w - ItemPaddingH, sepY, Tokens.BorderSubtle);
                 y += SeparatorHeight;
                 continue;
             }

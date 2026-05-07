@@ -14,13 +14,13 @@ public class ToolBar : ContainerControl
 
     protected override BoxStyle ComputeBoxStyle() => new()
     {
-        Background = Tokens.Surface1,
+        Background = Tokens.SurfaceHeader,
     };
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
         // Bottom border
-        ctx.DrawLine(0, contentArea.Height - 1, contentArea.Width, contentArea.Height - 1, Tokens.Border);
+        ctx.DrawLine(0, contentArea.Height - 1, contentArea.Width, contentArea.Height - 1, Tokens.BorderSubtle);
     }
 
     protected internal override void OnPaint(PaintEventArgs e)

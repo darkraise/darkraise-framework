@@ -8,7 +8,27 @@ using Darkraise.Win32UI.Theming;
 /// <summary>
 /// Surface level for dynamic theme-aware backgrounds.
 /// </summary>
-public enum SurfaceLevel { None, Background, Surface1, Surface2, Surface3 }
+/// <remarks>
+/// Prefer the role-named values (Base, Raised, Overlay, Sunken, Sidebar, Header)
+/// over the numeric Surface1/2/3. Roles render correctly in both light and dark
+/// without consumer-side mode checks; numeric tiers remain for component-internal
+/// state (hover, press, alternating rows). <see cref="Background"/> is kept as a
+/// synonym for <see cref="Base"/> for backwards compatibility.
+/// </remarks>
+public enum SurfaceLevel
+{
+    None,
+    Background,
+    Surface1,
+    Surface2,
+    Surface3,
+    Base,
+    Raised,
+    Overlay,
+    Sunken,
+    Sidebar,
+    Header,
+}
 
 public class Panel : ContainerControl
 {
@@ -41,10 +61,16 @@ public class Panel : ContainerControl
 
         return Surface switch
         {
-            SurfaceLevel.Background => Tokens.Background,
+            SurfaceLevel.Background => Tokens.SurfaceBase,
             SurfaceLevel.Surface1 => Tokens.Surface1,
             SurfaceLevel.Surface2 => Tokens.Surface2,
             SurfaceLevel.Surface3 => Tokens.Surface3,
+            SurfaceLevel.Base => Tokens.SurfaceBase,
+            SurfaceLevel.Raised => Tokens.SurfaceRaised,
+            SurfaceLevel.Overlay => Tokens.SurfaceOverlay,
+            SurfaceLevel.Sunken => Tokens.SurfaceSunken,
+            SurfaceLevel.Sidebar => Tokens.SurfaceSidebar,
+            SurfaceLevel.Header => Tokens.SurfaceHeader,
             _ => GetInheritedBackground(),
         };
     }

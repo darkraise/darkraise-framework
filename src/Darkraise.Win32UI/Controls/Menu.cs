@@ -23,7 +23,7 @@ public class Menu : Control
 
     protected override BoxStyle ComputeBoxStyle() => new()
     {
-        Background = Tokens.Surface2,
+        Background = Tokens.SurfaceHeader,
     };
 
     // ── Painting ──
@@ -33,7 +33,7 @@ public class Menu : Control
         var h = (float)contentArea.Height;
 
         // Bottom border
-        ctx.DrawLine(0, h - 1, contentArea.Width, h - 1, Tokens.Border);
+        ctx.DrawLine(0, h - 1, contentArea.Width, h - 1, Tokens.BorderSubtle);
 
         // Items
         int x = 0;

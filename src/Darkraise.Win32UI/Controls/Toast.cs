@@ -53,7 +53,7 @@ public class Toast : Control
 
     protected override BoxStyle ComputeBoxStyle() => new()
     {
-        Background = Tokens.Surface1,
+        Background = Tokens.SurfaceRaised,
         BorderColor = Tokens.Border,
         BorderWidth = 1f,
         Radius = new CornerRadius(Tokens.RadiusLg),
