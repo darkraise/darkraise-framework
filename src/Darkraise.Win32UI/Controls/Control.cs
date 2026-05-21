@@ -515,7 +515,20 @@ public abstract class Control : IDisposable
 
     // ── Virtual event methods ──
 
-    protected internal virtual void OnPaint(PaintEventArgs e) { }
+    /// <summary>
+    /// HWND-mode paint entry (called from a per-control WM_PAINT). The default
+    /// routes through <see cref="VisualTreeRenderer.Render"/> so an HWND-backed
+    /// control paints with the same 8-step box-model pipeline as a retained-
+    /// mode visual node: opacity → shadows → background → border → OnPaintContent
+    /// → children → OnPaintForeground → focus ring → pop. Controls only need to
+    /// override when they have a fundamentally different paint strategy
+    /// (offscreen native subclasses, ID2D1HwndRenderTarget management, etc.).
+    /// </summary>
+    protected internal virtual void OnPaint(PaintEventArgs e)
+    {
+        if (!UsesBoxModel) return;
+        VisualTreeRenderer.Render(this, e.Context, e.ClipBounds.Width, e.ClipBounds.Height);
+    }
     protected internal virtual void OnResize() { }
     protected internal virtual void OnMouseEnter() { MouseEntered?.Invoke(); }
     protected internal virtual void OnMouseLeave() { MouseExited?.Invoke(); }

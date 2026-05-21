@@ -100,11 +100,6 @@ public class ProgressBar : Control
         }
     }
 
-    protected internal override void OnPaint(PaintEventArgs e)
-    {
-        OnPaintContent(e.Context, new Layout.Rectangle(0, 0, e.ClipBounds.Width, e.ClipBounds.Height));
-    }
-
     internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
     {
         if (msg == NativeConstants.WM_TIMER && (int)wParam == AnimTimerId)

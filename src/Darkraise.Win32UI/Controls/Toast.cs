@@ -89,26 +89,6 @@ public class Toast : Control
             hAlign: 0, vAlign: 1);
     }
 
-    protected internal override void OnPaint(PaintEventArgs e)
-    {
-        // HWND mode: paint box chrome manually, then content
-        var style = CurrentBoxStyle;
-        var w = e.ClipBounds.Width;
-        var h = e.ClipBounds.Height;
-        var radius = style.Radius.Uniform;
-
-        // Background + border
-        if (style.Background.HasValue && style.BorderColor.HasValue)
-            e.Context.FillRoundedRectWithBorder(0, 0, w, h, radius,
-                style.Background.Value, style.BorderColor.Value, style.BorderWidth);
-        else if (style.Background.HasValue)
-            e.Context.FillRoundedRect(0, 0, w, h, radius, style.Background.Value);
-        else if (style.BorderColor.HasValue)
-            e.Context.DrawRoundedRect(0, 0, w, h, radius, style.BorderColor.Value);
-
-        OnPaintContent(e.Context, new Layout.Rectangle(0, 0, w, h));
-    }
-
     internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
     {
         if (msg == NativeConstants.WM_TIMER && wParam == DismissTimerId)

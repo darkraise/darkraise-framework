@@ -23,13 +23,6 @@ public class Divider : Control
                 contentArea.X + contentArea.Width / 2f, contentArea.Y + contentArea.Height);
     }
 
-    protected internal override void OnPaint(PaintEventArgs e)
-    {
-        var w = e.ClipBounds.Width;
-        var h = e.ClipBounds.Height;
-        OnPaintContent(e.Context, new Layout.Rectangle(0, 0, w, h));
-    }
-
     public override Size MeasureOverride(Size available) =>
         Orientation == Orientation.Horizontal
             ? new Size(available.Width, Height > 0 ? Height : 1)
