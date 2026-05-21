@@ -86,6 +86,18 @@ public static class View
     public static Controls.Tooltip Tooltip(Control target, string text, PopoverPlacement placement = PopoverPlacement.Top)
         => new() { Target = target, Text = text, Placement = placement };
 
+    public static Controls.Alert Alert(string title, string description = "", Controls.Alert.AlertVariant variant = Controls.Alert.AlertVariant.Default)
+        => new() { Title = title, Description = description, Variant = variant };
+
+    public static Controls.Banner Banner(string text, Controls.Banner.BannerVariant variant = Controls.Banner.BannerVariant.Default)
+        => new() { Text = text, Variant = variant };
+
+    public static Controls.EmptyState EmptyState(string title, string description = "")
+        => new() { Title = title, Description = description };
+
+    public static Controls.Stat Stat(string label, string value, string trend = "", bool trendIsPositive = true)
+        => new() { Label = label, Value = value, Trend = trend, TrendIsPositive = trendIsPositive };
+
     // ── Decorators ──
 
     public static Control Spacer(int size = 0) => new SpacerControl(size);
