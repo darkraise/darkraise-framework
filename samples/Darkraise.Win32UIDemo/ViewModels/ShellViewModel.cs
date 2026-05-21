@@ -12,11 +12,11 @@ public class ShellViewModel : OneActiveConductor<DarkraiseScreen>
 
     public List<(string Name, IconKind Icon, Func<DarkraiseScreen> Factory)> Pages { get; } = [];
 
-    protected override Task OnInitializedAsync(CancellationToken cancellationToken)
+    public ShellViewModel()
     {
-        DisplayName = Title;
-
-        // Special overview pages first (configuration / multi-control showcases).
+        // Populate Pages in the constructor — ShellView.BuildView reads this
+        // list before OnInitializedAsync runs, so deferring population to the
+        // async init would render an empty sidebar.
         Pages.Add(("Theming", IconKind.Palette, () => Resolve<ThemingViewModel>()));
         Pages.Add(("Typography", IconKind.Type, () => Resolve<TypographyViewModel>()));
         Pages.Add(("Buttons overview", IconKind.MousePointer, () => Resolve<ButtonsViewModel>()));
@@ -45,7 +45,11 @@ public class ShellViewModel : OneActiveConductor<DarkraiseScreen>
                 return vm;
             }));
         }
+    }
 
+    protected override Task OnInitializedAsync(CancellationToken cancellationToken)
+    {
+        DisplayName = Title;
         return ActivateItemAsync(Pages[0].Factory());
     }
 
