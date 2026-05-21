@@ -173,6 +173,33 @@ public static class View
     public static Controls.RatingGroup RatingGroup(int max = 5, int value = 0)
         => new() { Max = max, Value = value };
 
+    public static Controls.AspectRatio AspectRatio(float ratio, Control child)
+    {
+        var ar = new Controls.AspectRatio { Ratio = ratio };
+        ar.Add(child);
+        return ar;
+    }
+
+    public static Controls.Highlight Highlight(string text, string query = "")
+        => new() { Text = text, Query = query };
+
+    public static Controls.Toggle Toggle(string text, bool isOn = false)
+        => new() { Text = text, IsOn = isOn };
+
+    public static Controls.ToggleGroup ToggleGroup(bool singleSelect = false)
+        => new() { SingleSelect = singleSelect };
+
+    public static Controls.SegmentGroup SegmentGroup() => new();
+
+    public static Controls.Clipboard Clipboard(string text)
+        => new() { Text = text };
+
+    public static Controls.Swap Swap(Control on, Control off, bool isOn = false)
+        => new() { OnContent = on, OffContent = off, IsOn = isOn };
+
+    public static Controls.Timer Timer(System.TimeSpan initial)
+        => new() { Initial = initial };
+
     // ── Decorators ──
 
     public static Control Spacer(int size = 0) => new SpacerControl(size);
