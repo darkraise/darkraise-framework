@@ -37,8 +37,22 @@ public class ShellView : ViewBase<ShellViewModel>
         }
         if (_rows.Count > 0) _rows[0].IsActive = true;
 
-        var sidebarScroll = new ScrollViewer { Width = 220 };
+        var sidebarScroll = new ScrollViewer();
         sidebarScroll.Add(sidebarStack);
+
+        // Sticky theme bar at the bottom of the sidebar — always visible so
+        // reviewers can flip mode/accent without leaving the current page.
+        var themeBar = new ShellThemeBar();
+
+        // Sidebar column = scrollable nav rows + theme bar footer, stacked
+        // vertically inside a 220-wide DockLayout strip.
+        var sidebarColumn = new Panel { Width = 220, Padding = new Padding(0) };
+        var sidebarDock = new DockLayout();
+        sidebarDock.SetDockPosition(themeBar, DockPosition.Bottom);
+        sidebarDock.SetDockPosition(sidebarScroll, DockPosition.Fill);
+        sidebarColumn.Layout = sidebarDock;
+        sidebarColumn.Add(themeBar);
+        sidebarColumn.Add(sidebarScroll);
 
         _contentHost = new Panel
         {
@@ -48,9 +62,9 @@ public class ShellView : ViewBase<ShellViewModel>
         vm.PropertyChanged += OnViewModelPropertyChanged;
 
         var dockLayout = new DockLayout();
-        dockLayout.SetDockPosition(sidebarScroll, DockPosition.Left);
+        dockLayout.SetDockPosition(sidebarColumn, DockPosition.Left);
         dockLayout.SetDockPosition(_contentHost, DockPosition.Fill);
-        var root = View.Dock(dockLayout, sidebarScroll, _contentHost);
+        var root = View.Dock(dockLayout, sidebarColumn, _contentHost);
 
         if (vm.ActiveItem is not null)
             OnViewModelPropertyChanged(vm, new PropertyChangedEventArgs(nameof(vm.ActiveItem)));
