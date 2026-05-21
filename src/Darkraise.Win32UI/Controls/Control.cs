@@ -176,6 +176,10 @@ public abstract class Control : IDisposable
     public CursorType Cursor { get; set; } = CursorType.Arrow;
 
     public event Action? Click;
+    /// <summary>Fired when the cursor enters the control's hit area. Pairs with <see cref="MouseExited"/>.</summary>
+    public event Action? MouseEntered;
+    /// <summary>Fired when the cursor leaves the control's hit area.</summary>
+    public event Action? MouseExited;
 
     // ── Box Model ──
 
@@ -490,8 +494,8 @@ public abstract class Control : IDisposable
 
     protected internal virtual void OnPaint(PaintEventArgs e) { }
     protected internal virtual void OnResize() { }
-    protected internal virtual void OnMouseEnter() { }
-    protected internal virtual void OnMouseLeave() { }
+    protected internal virtual void OnMouseEnter() { MouseEntered?.Invoke(); }
+    protected internal virtual void OnMouseLeave() { MouseExited?.Invoke(); }
     protected internal virtual void OnMouseMove(int x, int y) { }
     protected internal virtual void OnMouseDown(MouseButton button, int x, int y) { }
     protected internal virtual void OnMouseUp(MouseButton button, int x, int y) { }

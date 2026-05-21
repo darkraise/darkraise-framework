@@ -64,6 +64,25 @@ public static class View
     public static SectionBuilder Section(params Control[] children) => new(children);
     public static GridBuilder Grid(params Control[] children) => new(children);
 
+    // ── Phase 5a small visual primitives ──
+
+    public static Controls.Badge Badge(string text, Controls.Badge.BadgeVariant variant = Controls.Badge.BadgeVariant.Default, Controls.Badge.BadgeSize size = Controls.Badge.BadgeSize.Md)
+        => new() { Text = text, Variant = variant, Size = size };
+
+    public static Controls.Kbd Kbd(string text, Controls.Kbd.KbdSize size = Controls.Kbd.KbdSize.Md)
+        => new() { Text = text, Size = size };
+
+    public static Controls.Spinner Spinner(Controls.Spinner.SpinnerSize size = Controls.Spinner.SpinnerSize.Md, Controls.Spinner.SpinnerVariant variant = Controls.Spinner.SpinnerVariant.Default)
+        => new() { Size = size, Variant = variant };
+
+    public static Controls.Skeleton Skeleton(int width = 0, int height = 0)
+    {
+        var s = new Controls.Skeleton();
+        if (width > 0) s.Width = width;
+        if (height > 0) s.Height = height;
+        return s;
+    }
+
     // ── Decorators ──
 
     public static Control Spacer(int size = 0) => new SpacerControl(size);

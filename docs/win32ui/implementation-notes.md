@@ -8,6 +8,39 @@ Living log of decisions, deviations, tradeoffs, and open questions encountered w
 
 ---
 
+## 2026-05-21 — Phase 5 wave 5a slice 1: small visual primitives
+
+Four controls landed in this slice: **Badge**, **Kbd**, **Spinner**, **Skeleton**. Plus two `Control`-level additions (`MouseEntered`/`MouseExited` events) that Tooltip will need.
+
+### Design decisions
+
+1. **Spinner and Skeleton are self-pulsing controls implementing `IFrameTickable` directly**, not children of an `Animate` wrapper. The web template's `<Spinner>` and `<Skeleton>` are single elements with their own CSS animations; a single-call equivalent (`View.Spinner()`) is friendlier than `View.Animate(AnimationType.Spin, ...)`. Animate is still the right tool when *another* control needs animation — Spinner/Skeleton just bake it in.
+2. **Badge variants enumerate the full 17-accent ladder.** The web spec exposes `data-variant="red" | "blue" | …` as fixed colors that don't track the active accent, so a green status badge stays green in a Blue-themed app. The enum carries one value per palette + the four semantic variants. Mapping to RGB goes through `AccentPalette.Shade(*, 500)` so palette tuning still flows through.
+3. **Badge auto-foreground for high-luminance accents** (Amber/Yellow/Lime) uses shade 950 of the same accent for the text, matching the web template's `text-amber-950` etc. The remaining accents use white. Avoids hand-rolling a contrast-checker per accent.
+4. **Kbd uses an inset bottom shadow + Surface2 background** for the "physical key" look. The web template stacks `border-b-2` plus shadow utilities; a single inset shadow with `OffsetY = -1` produces the same ridge effect through the existing renderer without needing a special border-bottom mode.
+5. **`MouseEntered`/`MouseExited` events on `Control`** — additive, no behavioral change to existing code. The base `OnMouseEnter`/`OnMouseLeave` virtuals now raise the new events; subclasses that override these and don't call `base.X()` would miss them (existing override survey: most controls call base.X — Animate, ToggleSwitch, Button, TextBox, etc.).
+
+### Deviations from the web spec
+
+- **Spinner draws a 270° arc rotating** rather than the SVG-circle + dash-array approach the web uses. Visually equivalent; simpler in Direct2D (no need for an animated dasharray hack). Stroke uses `lineCap: 2` (round) so the arc terminals are softened.
+- **Skeleton has no explicit "shimmer" variant.** The web template's CSS class `animate-pulse` is the only animation; gradient-shimmer skeletons (CSS `animate-shimmer`) aren't part of `Skeleton.tsx`. If a consumer needs them, they'd compose `Animate.Pulse` around a custom box.
+- **Badge anchored-indicator pattern is not implemented yet.** The web has `<BadgeAnchor>` for material-style dot indicators positioned at a corner of a wrapped element. That's a separate control composition pattern; deferred to a follow-up if the demo needs it.
+- **Kbd uses Consolas** as the monospace family. The web spec uses `JetBrains Mono` via `font-mono`. DirectWrite's font-fallback chain picks up Consolas/Menlo automatically when JetBrains Mono isn't installed; hard-coding Consolas avoids relying on a private fallback path for now.
+
+### Tradeoffs considered
+
+- **Spinner could have been a wrapper around `Animate.Spin` + an icon.** The wrapper approach reuses existing infrastructure but doubles allocation (parent Animate + child Icon both as visual nodes) and changes the call-site shape. Built-in self-rotation is closer to one allocation and reads better at the call site.
+- **Badge variants could have been split into two enums** (`BadgeSemantic` + `BadgeAccent`) with a tagged union. C# enums don't compose that way without struct-of-(int,kind), so a single flat enum is the idiomatic shape even at 21 entries.
+- **Skeleton's pulse uses `BoxStyle.Opacity`** rather than animating background brush alpha. Opacity is rendered via Direct2D `PushLayer` which adds a render layer per skeleton — fine for typical screen counts (~10-20 skeletons during loading), would warrant revisiting if a list of 1000 rows skeletons concurrently.
+
+### Open questions
+
+- **Spinner `Variant.Primary` reads from `Tokens.Primary.Base`** — same as a primary button. If the spinner sits inside a primary button (button has primary-colored background), the spinner would disappear. Should `Primary` mean "primary contrasting color" instead? Easy to swap to `Primary.Foreground`, flag if you have a preference.
+- **Should `Skeleton.CornerRadius` default to `Tokens.RadiusSm` (token-driven) or stay at the hard-coded `4`?** Currently `4` matches the web spec's `rounded` utility output at the default radius axis; token-driven would auto-track the Radius axis (e.g. Sharp would square the skeletons).
+- **Tooltip deferred.** Needs a careful state machine for delay timers and hover-out-into-tooltip semantics. Earmarked as the next Phase 5a slice on its own.
+
+---
+
 ## 2026-05-21 — Phase 3 complete: layout primitives (uncommitted)
 
 Seven primitives (`Box`, `Stack`, `Inline`, `Center`, `Container`, `Section`, `Grid`) plus fluent builders and `View` factory entries. 1,777/1,777 tests pass across three consecutive runs; demo app builds clean.
