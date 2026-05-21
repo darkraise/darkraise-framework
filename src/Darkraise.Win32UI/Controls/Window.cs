@@ -32,6 +32,16 @@ public class Window : ContainerControl
     /// <summary>Unregister a native child HWND.</summary>
     internal void UnregisterNativeChild(IntPtr childHwnd) => _nativeChildOwners.Remove(childHwnd);
 
+    /// <summary>
+    /// Programmatically move keyboard focus to the given control. Pass
+    /// <c>null</c> to clear focus. Modal controls (Dialog, Drawer) call
+    /// this on open so Escape and arrow keys flow to them.
+    /// </summary>
+    public void SetFocus(Control? control, bool focusVisible = false)
+    {
+        _inputRouter?.SetFocus(control, focusVisible);
+    }
+
     /// <summary>Current shared caret-blink visibility for this window. Flipped on each blink tick.</summary>
     internal bool CaretBlinkVisible => _caretBlinkVisible;
 

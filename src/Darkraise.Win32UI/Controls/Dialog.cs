@@ -47,9 +47,18 @@ public class Dialog : ContainerControl
             Visible = value;
             if (value)
             {
-                // Programmatic focus assignment would need a public Window.SetFocus
-                // hook that doesn't exist yet — Escape is delivered through
-                // OnKeyDown via whichever control had focus when the dialog opened.
+                // Re-attach to the end of parent's children so we paint on
+                // top and HitTestEngine (which walks reverse z-order) routes
+                // input to us before anything underneath.
+                if (Parent is ContainerControl cc)
+                {
+                    cc.Remove(this);
+                    cc.Add(this);
+                }
+                // Take keyboard focus so Escape, arrow keys, Enter route to
+                // OnKeyDown on the modal subtree, not whatever control was
+                // previously focused.
+                OwnerWindow?.SetFocus(this);
                 Opened?.Invoke();
             }
             else
