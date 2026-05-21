@@ -120,6 +120,18 @@ public static class View
     public static Controls.HoverCard HoverCard(Control target, Control content)
         => new() { Target = target, Content = content };
 
+    public static Controls.Avatar Avatar(string initials, Controls.Avatar.AvatarSize size = Controls.Avatar.AvatarSize.Md)
+        => new() { Initials = initials, Size = size };
+
+    public static Controls.Switch Switch() => new();
+
+    public static Controls.ButtonGroup ButtonGroup(params Control[] children)
+    {
+        var g = new Controls.ButtonGroup();
+        foreach (var c in children) g.Add(c);
+        return g;
+    }
+
     // ── Decorators ──
 
     public static Control Spacer(int size = 0) => new SpacerControl(size);
