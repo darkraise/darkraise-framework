@@ -158,6 +158,14 @@ public static class View
     public static Controls.TopNavLayout TopNavLayout(Control header, Control content)
         => new() { Header = header, Content = content };
 
+    public static Controls.Drawer Drawer(Control content, Controls.Drawer.DrawerSide side = Controls.Drawer.DrawerSide.Right)
+        => new() { Content = content, Side = side };
+
+    public static Controls.Sheet Sheet(Control content) => new() { Content = content };
+
+    public static Controls.Command Command(string[] items)
+        => new() { Items = items };
+
     // ── Decorators ──
 
     public static Control Spacer(int size = 0) => new SpacerControl(size);
