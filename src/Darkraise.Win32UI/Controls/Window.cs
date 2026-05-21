@@ -137,12 +137,16 @@ public class Window : ContainerControl
         ApplyWindowTheme();
         ThemeManager.TokensChanged += ApplyWindowTheme;
 
-        // When a custom title bar is installed, kick the OS to re-evaluate
-        // the non-client area now that the window exists. Our WM_NCCALCSIZE
-        // handler claims the entire window rect as client (no caption / no
-        // border strip) so the custom title bar paints over the OS caption.
+        // When a custom title bar is installed, drop WS_CAPTION (caption +
+        // sysmenu buttons) but keep WS_THICKFRAME so the window still has a
+        // resizable border + DWM shadow. Then force WM_NCCALCSIZE to
+        // re-evaluate so the client area expands edge-to-edge.
         if (_titleBar is not null)
         {
+            const int GWL_STYLE = -16;
+            var style = NativeMethods.GetWindowLongPtrW(Handle, GWL_STYLE).ToInt64();
+            style &= ~(long)NativeConstants.WS_CAPTION;
+            NativeMethods.SetWindowLongPtrW(Handle, GWL_STYLE, (IntPtr)style);
             NativeMethods.SetWindowPos(Handle, IntPtr.Zero, 0, 0, 0, 0,
                 NativeConstants.SWP_NOMOVE | NativeConstants.SWP_NOSIZE |
                 NativeConstants.SWP_NOZORDER | NativeConstants.SWP_FRAMECHANGED);
@@ -479,15 +483,6 @@ public class Window : ContainerControl
                 // frame's resize behaviour without painting OS caption.
                 return IntPtr.Zero;
             }
-            // Suppress the OS-painted caption frame. WM_NCCALCSIZE alone leaves
-            // a thin sliver on some Windows 10/11 builds; WM_NCPAINT returning
-            // 0 ensures the frame chrome is never painted by the OS.
-            if (msg == NativeConstants.WM_NCPAINT)
-                return IntPtr.Zero;
-            // Suppress activation-time caption repaint. Returning TRUE keeps
-            // the title bar visually inert when focus changes.
-            if (msg == NativeConstants.WM_NCACTIVATE)
-                return (IntPtr)1;
             if (msg == NativeConstants.WM_NCHITTEST)
             {
                 int sx = unchecked((short)(long)lParam);
