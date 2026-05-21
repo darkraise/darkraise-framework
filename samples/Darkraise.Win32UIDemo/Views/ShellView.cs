@@ -4,6 +4,7 @@ using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Mvvm;
 using Darkraise.Win32UI.Theming;
+using Darkraise.Win32UIDemo;
 using Darkraise.Win32UIDemo.ViewModels;
 
 namespace Darkraise.Win32UIDemo.Views;
@@ -11,41 +12,59 @@ namespace Darkraise.Win32UIDemo.Views;
 public class ShellView : ViewBase<ShellViewModel>
 {
     private Panel? _contentHost;
+    private readonly List<NavRow> _rows = [];
+    private int _activeIndex;
 
     protected override Control BuildView(ShellViewModel vm)
     {
-        var pages = new[]
+        // Scrollable sidebar with icon + label rows — mirrors the web template's
+        // SidebarNav. Selected row uses primary-tinted background; others fade
+        // on hover.
+        var sidebarStack = new Panel
         {
-            "Theming", "Typography", "Buttons", "Inputs", "Selection",
-            "Data", "Navigation", "Tabs", "Icons", "Animation", "Dialogs", "Popover", "Cards", "ScrollViewer", "Misc",
+            Padding = new Padding(8, 12),
+            Layout = new StackLayout(Orientation.Vertical, 2),
         };
 
-        var sidebar = View.ListBox()
-            .Items(pages)
-            .SelectedIndex(0)
-            .OnSelectionChanged(idx => _ = vm.NavigateTo(idx))
-            .Width(180)
-            .Build();
-        sidebar.ShowBorder = false;
+        for (int i = 0; i < vm.Pages.Count; i++)
+        {
+            var page = vm.Pages[i];
+            var row = new NavRow(page.Icon, page.Name);
+            int captured = i;
+            row.Click += () => SelectIndex(vm, captured);
+            _rows.Add(row);
+            sidebarStack.Add(row);
+        }
+        if (_rows.Count > 0) _rows[0].IsActive = true;
+
+        var sidebarScroll = new ScrollViewer { Width = 220 };
+        sidebarScroll.Add(sidebarStack);
 
         _contentHost = new Panel
         {
             Name = "ContentHost",
         };
 
-        // When ActiveItem changes on the conductor, swap the content view
         vm.PropertyChanged += OnViewModelPropertyChanged;
 
         var dockLayout = new DockLayout();
-        dockLayout.SetDockPosition(sidebar, DockPosition.Left);
+        dockLayout.SetDockPosition(sidebarScroll, DockPosition.Left);
         dockLayout.SetDockPosition(_contentHost, DockPosition.Fill);
-        var root = View.Dock(dockLayout, sidebar, _contentHost);
+        var root = View.Dock(dockLayout, sidebarScroll, _contentHost);
 
-        // Trigger initial content load after a short delay (after handle creation)
         if (vm.ActiveItem is not null)
             OnViewModelPropertyChanged(vm, new PropertyChangedEventArgs(nameof(vm.ActiveItem)));
 
         return root;
+    }
+
+    private void SelectIndex(ShellViewModel vm, int index)
+    {
+        if (index == _activeIndex) return;
+        _rows[_activeIndex].IsActive = false;
+        _activeIndex = index;
+        _rows[_activeIndex].IsActive = true;
+        _ = vm.NavigateTo(index);
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -53,27 +72,17 @@ public class ShellView : ViewBase<ShellViewModel>
         if (e.PropertyName != nameof(ShellViewModel.ActiveItem) || _contentHost is null)
             return;
 
-        // Clear old content
         while (_contentHost.Children.Count > 0)
             _contentHost.Remove(_contentHost.Children[0]);
 
-        // Create view for the new active ViewModel
         if (ViewModel.ActiveItem is { } activeVm)
         {
             var childView = DataTemplateBinder.CreateViewForModel(activeVm);
             if (childView is null)
             {
-                // Fallback: show a label with the ViewModel name
-                childView = new Label
-                {
-                    Text = $"{activeVm.GetType().Name} — view not found",
-                };
+                childView = new Label { Text = $"{activeVm.GetType().Name} — view not found" };
             }
-
-            // Add to content host — ContainerControl auto-fills when no Layout is set
             _contentHost.Add(childView);
-
-            // Force repaint of entire content area to prevent border artifacts
             InvalidateTree(_contentHost);
         }
     }
@@ -82,9 +91,7 @@ public class ShellView : ViewBase<ShellViewModel>
     {
         control.Invalidate();
         if (control is ContainerControl container)
-        {
             foreach (var child in container.Children)
                 InvalidateTree(child);
-        }
     }
 }
