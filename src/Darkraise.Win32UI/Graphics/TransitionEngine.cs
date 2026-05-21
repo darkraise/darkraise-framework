@@ -6,12 +6,18 @@ namespace Darkraise.Win32UI.Graphics;
 /// </summary>
 internal sealed class TransitionEngine
 {
-    private BoxStyle _from;
-    private BoxStyle _to;
+    // Initialize struct fields to BoxStyle.Default — same reasoning as
+    // Control._currentBoxStyle. default(BoxStyle) is zero-init memory
+    // (Opacity = 0, ClipChildren = false), which silently breaks any
+    // future caller that reads these before Start() runs. IsAnimating
+    // currently gates the Current read so this is defensive — but cheap
+    // and prevents the same gotcha from recurring.
+    private BoxStyle _from = BoxStyle.Default;
+    private BoxStyle _to = BoxStyle.Default;
     private float _elapsed;
     private float _duration;
 
-    public BoxStyle Current { get; private set; }
+    public BoxStyle Current { get; private set; } = BoxStyle.Default;
     public bool IsAnimating => _elapsed < _duration;
 
     public void Start(BoxStyle from, BoxStyle to, float durationMs = 150f)

@@ -117,4 +117,28 @@ public class BoxStyleTests
         var b = new BoxStyle { Background = new Color(255, 0, 0), Radius = new CornerRadius(8f) };
         Assert.Equal(a, b);
     }
+
+    // Regression test: default(BoxStyle) — the zero-init layout — has Opacity = 0
+    // and ClipChildren = false. The struct's parameterless ctor (BoxStyle.Default
+    // or new BoxStyle()) runs the field initializers and gives Opacity = 1,
+    // ClipChildren = true. Any field/auto-property of type BoxStyle declared
+    // without an explicit initializer would default to the zero-init layout,
+    // making content invisible (style.Opacity = 0). This test pins the contrast
+    // so a refactor that re-typed _currentBoxStyle to something with implicit
+    // zero-init can't silently regress the symptom we fixed in the demo.
+    [Fact]
+    public void BoxStyle_DefaultStruct_ZeroInit_OpacityIsZero()
+    {
+        var zeroInit = default(BoxStyle);
+        Assert.Equal(0f, zeroInit.Opacity);
+        Assert.False(zeroInit.ClipChildren);
+    }
+
+    [Fact]
+    public void BoxStyle_ParameterlessCtor_RunsFieldInitializers()
+    {
+        var ctorInit = new BoxStyle();
+        Assert.Equal(1f, ctorInit.Opacity);
+        Assert.True(ctorInit.ClipChildren);
+    }
 }
