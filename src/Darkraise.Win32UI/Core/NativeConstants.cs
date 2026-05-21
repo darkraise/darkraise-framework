@@ -17,6 +17,8 @@ internal static class NativeConstants
     internal const uint WM_NCCALCSIZE = 0x0083;
     internal const uint WM_NCHITTEST = 0x0084;
     internal const uint WM_NCLBUTTONDOWN = 0x00A1;
+    internal const uint WM_NCPAINT = 0x0085;
+    internal const uint WM_NCACTIVATE = 0x0086;
 
     // Hit-test result codes returned from WM_NCHITTEST
     internal const int HTCLIENT = 1;

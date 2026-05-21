@@ -131,8 +131,22 @@ public class Window : ContainerControl
         // Initialize frame scheduler for animated transitions
         FrameScheduler = new FrameScheduler(this);
 
-        // Apply themed title bar
+        // Apply themed title bar + subscribe to live re-theme. The window
+        // refreshes its DWM caption/border/corner attributes when the user
+        // flips an axis at runtime (e.g. via ThemeSwitcher).
         ApplyWindowTheme();
+        ThemeManager.TokensChanged += ApplyWindowTheme;
+
+        // When a custom title bar is installed, kick the OS to re-evaluate
+        // the non-client area now that the window exists. Our WM_NCCALCSIZE
+        // handler claims the entire window rect as client (no caption / no
+        // border strip) so the custom title bar paints over the OS caption.
+        if (_titleBar is not null)
+        {
+            NativeMethods.SetWindowPos(Handle, IntPtr.Zero, 0, 0, 0, 0,
+                NativeConstants.SWP_NOMOVE | NativeConstants.SWP_NOSIZE |
+                NativeConstants.SWP_NOZORDER | NativeConstants.SWP_FRAMECHANGED);
+        }
 
         // Initialize retained-mode rendering
         _inputRouter = new InputRouter(this);
@@ -168,6 +182,13 @@ public class Window : ContainerControl
         NativeMethods.DwmSetWindowAttribute(Handle,
             NativeConstants.DWMWA_USE_IMMERSIVE_DARK_MODE,
             ref useDarkMode, sizeof(int));
+
+        // Rounded corners on Windows 11 — uses DWMWCP_ROUND which adopts the
+        // OS-level rounding scheme so the window's outer corners feel native.
+        int cornerPref = NativeConstants.DWMWCP_ROUND;
+        NativeMethods.DwmSetWindowAttribute(Handle,
+            NativeConstants.DWMWA_WINDOW_CORNER_PREFERENCE,
+            ref cornerPref, sizeof(int));
 
         // Caption color: accent-tinted, blended with surface for theme-appropriate tone
         // Dark theme: darken the accent toward surface. Light theme: lighten toward white.
@@ -280,6 +301,7 @@ public class Window : ContainerControl
 
     public void Close()
     {
+        ThemeManager.TokensChanged -= ApplyWindowTheme;
         if (Handle != IntPtr.Zero)
             NativeMethods.PostMessage(Handle, NativeConstants.WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
     }
@@ -457,6 +479,15 @@ public class Window : ContainerControl
                 // frame's resize behaviour without painting OS caption.
                 return IntPtr.Zero;
             }
+            // Suppress the OS-painted caption frame. WM_NCCALCSIZE alone leaves
+            // a thin sliver on some Windows 10/11 builds; WM_NCPAINT returning
+            // 0 ensures the frame chrome is never painted by the OS.
+            if (msg == NativeConstants.WM_NCPAINT)
+                return IntPtr.Zero;
+            // Suppress activation-time caption repaint. Returning TRUE keeps
+            // the title bar visually inert when focus changes.
+            if (msg == NativeConstants.WM_NCACTIVATE)
+                return (IntPtr)1;
             if (msg == NativeConstants.WM_NCHITTEST)
             {
                 int sx = unchecked((short)(long)lParam);
