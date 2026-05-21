@@ -189,7 +189,14 @@ public abstract class Control : IDisposable
     /// </summary>
     internal bool UsesBoxModel { get; set; }
 
-    private BoxStyle _currentBoxStyle;
+    // Initialize to BoxStyle.Default (which runs the struct ctor and field
+    // initializers — Opacity = 1f, ClipChildren = true). Plain field
+    // declaration would leave it as default(BoxStyle), which is the
+    // zero-initialized struct: Opacity = 0f. The renderer multiplies by
+    // style.Opacity when compositing, so a zero-init would render every
+    // control with UsesBoxModel = false (Window, root containers without
+    // explicit ComputeBoxStyle) entirely transparent.
+    private BoxStyle _currentBoxStyle = BoxStyle.Default;
     private bool _boxStyleInitialized;
 
     /// <summary>Per-control transition engine, created on first animated style change.</summary>
