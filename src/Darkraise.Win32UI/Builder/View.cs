@@ -271,6 +271,14 @@ public static class View
     public static Controls.MobileDrawer MobileDrawer(Control content)
         => new() { Content = content };
 
+    // ── Phase 7 higher-level systems ──
+
+    public static Controls.DataTable DataTable() => new();
+    public static Controls.ErrorLayout ErrorLayout(string code = "404", string title = "Page not found", string description = "")
+        => new() { StatusCode = code, Title = title, Description = description };
+
+    public static Controls.ThemeSwitcher ThemeSwitcher() => new();
+
     // ── Decorators ──
 
     public static Control Spacer(int size = 0) => new SpacerControl(size);
