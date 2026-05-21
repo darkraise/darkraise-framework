@@ -236,6 +236,20 @@ public static class View
     public static Controls.Sonner Sonner() => new();
     public static Controls.Select Select() => new();
 
+    // ── P5c heavies (stubs/functional) ──
+
+    public static Controls.Chart Chart(double[] series, Controls.Chart.ChartKind kind = Controls.Chart.ChartKind.Line)
+        => new() { Series = series, Kind = kind };
+
+    public static Controls.ColorPicker ColorPicker() => new();
+    public static Controls.QrCode QrCode(string text) => new() { Text = text };
+    public static Controls.JsonTreeView JsonTreeView(string json) => new() { Json = json };
+    public static Controls.SignaturePad SignaturePad() => new();
+    public static Controls.ImageCropper ImageCropper(float aspectRatio = 1f) => new() { AspectRatio = aspectRatio };
+    public static Controls.ImageEditor ImageEditor() => new();
+    public static Controls.VirtualizedDropdownMenu VirtualizedDropdownMenu(Control target) => new() { Target = target };
+    public static Controls.CascadeSelect CascadeSelect() => new();
+
     // ── Decorators ──
 
     public static Control Spacer(int size = 0) => new SpacerControl(size);
