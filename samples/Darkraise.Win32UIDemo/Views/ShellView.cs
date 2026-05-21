@@ -17,15 +17,12 @@ public class ShellView : ViewBase<ShellViewModel>
 
     protected override Control BuildView(ShellViewModel vm)
     {
-        // Scrollable sidebar with icon + label rows — mirrors the web template's
-        // SidebarNav. Selected row uses primary-tinted background; others fade
-        // on hover.
+        // ── Sidebar (icon + label rows, scrollable) ──
         var sidebarStack = new Panel
         {
             Padding = new Padding(8, 12),
             Layout = new StackLayout(Orientation.Vertical, 2),
         };
-
         for (int i = 0; i < vm.Pages.Count; i++)
         {
             var page = vm.Pages[i];
@@ -37,34 +34,37 @@ public class ShellView : ViewBase<ShellViewModel>
         }
         if (_rows.Count > 0) _rows[0].IsActive = true;
 
-        var sidebarScroll = new ScrollViewer();
+        var sidebarScroll = new ScrollViewer { Width = 220 };
         sidebarScroll.Add(sidebarStack);
 
-        // Sticky theme bar at the bottom of the sidebar — always visible so
-        // reviewers can flip mode/accent without leaving the current page.
-        var themeBar = new ShellThemeBar();
-
-        // Sidebar column = scrollable nav rows + theme bar footer, stacked
-        // vertically inside a 220-wide DockLayout strip.
-        var sidebarColumn = new Panel { Width = 220, Padding = new Padding(0) };
-        var sidebarDock = new DockLayout();
-        sidebarDock.SetDockPosition(themeBar, DockPosition.Bottom);
-        sidebarDock.SetDockPosition(sidebarScroll, DockPosition.Fill);
-        sidebarColumn.Layout = sidebarDock;
-        sidebarColumn.Add(themeBar);
-        sidebarColumn.Add(sidebarScroll);
-
-        _contentHost = new Panel
+        // ── Titlebar (top strip, full width) ──
+        // BrandLogo on the left, ThemeSwitcher button on the right.
+        var titlebar = new Panel
         {
-            Name = "ContentHost",
+            Surface = SurfaceLevel.Header,
+            Padding = new Padding(12, 8),
+            Height = 48,
         };
+        var titlebarLayout = new DockLayout();
+        var brand = new BrandLogo { Name = "Darkraise Win32UI", Initial = "D", Width = 220 };
+        var themeSwitcher = new ThemeSwitcher();
+        titlebarLayout.SetDockPosition(brand, DockPosition.Left);
+        titlebarLayout.SetDockPosition(themeSwitcher, DockPosition.Right);
+        titlebar.Layout = titlebarLayout;
+        titlebar.Add(brand);
+        titlebar.Add(themeSwitcher);
+
+        // ── Content host (active page goes here) ──
+        _contentHost = new Panel { Name = "ContentHost" };
 
         vm.PropertyChanged += OnViewModelPropertyChanged;
 
-        var dockLayout = new DockLayout();
-        dockLayout.SetDockPosition(sidebarColumn, DockPosition.Left);
-        dockLayout.SetDockPosition(_contentHost, DockPosition.Fill);
-        var root = View.Dock(dockLayout, sidebarColumn, _contentHost);
+        // ── Outer dock: titlebar Top, sidebar Left, content Fill ──
+        var rootLayout = new DockLayout();
+        rootLayout.SetDockPosition(titlebar, DockPosition.Top);
+        rootLayout.SetDockPosition(sidebarScroll, DockPosition.Left);
+        rootLayout.SetDockPosition(_contentHost, DockPosition.Fill);
+        var root = View.Dock(rootLayout, titlebar, sidebarScroll, _contentHost);
 
         if (vm.ActiveItem is not null)
             OnViewModelPropertyChanged(vm, new PropertyChangedEventArgs(nameof(vm.ActiveItem)));
@@ -93,9 +93,7 @@ public class ShellView : ViewBase<ShellViewModel>
         {
             var childView = DataTemplateBinder.CreateViewForModel(activeVm);
             if (childView is null)
-            {
                 childView = new Label { Text = $"{activeVm.GetType().Name} — view not found" };
-            }
             _contentHost.Add(childView);
             InvalidateTree(_contentHost);
         }

@@ -258,8 +258,13 @@ internal static class ComponentDemos
                 new NotificationBell { UnreadCount = 128 }))),
         new("UserMenu", IconKind.User, () => Page("UserMenu", "Avatar + DropdownMenu.", BuildUserMenu())),
         new("SearchCommand", IconKind.Search, () => Page("SearchCommand", "Header search button.", new SearchCommand())),
-        new("ThemeSwitcher", IconKind.Palette, () => Page("ThemeSwitcher", "Live theme axis pickers.",
-            new ThemeSwitcher { Width = 320 })),
+        new("ThemeSettings", IconKind.Palette, () => Page("ThemeSettings",
+            "Reusable theme-axis form. Drop into a Popover, Dialog, or settings page without re-implementing the axis wiring. Mirrors the web template's ThemeSwitcher panel body.",
+            new ThemeSettings { Width = 320 })),
+
+        new("ThemeSwitcher", IconKind.Palette, () => Page("ThemeSwitcher",
+            "Icon button that opens a popover hosting a ThemeSettings panel. Click the palette glyph below to open. The demo's titlebar uses the same control.",
+            new ThemeSwitcher())),
         new("ErrorLayout", IconKind.AlertOctagon, () => Page("ErrorLayout", "404 / 403 / 500 status pages.",
             new ErrorLayout { StatusCode = "404", Title = "Page not found", Description = "We couldn't find that.", Width = 720, Height = 320 })),
 

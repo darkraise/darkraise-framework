@@ -1,61 +1,77 @@
 namespace Darkraise.Win32UI.Controls;
 
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
 /// <summary>
-/// Theme-axis switcher — mirrors the web template's
-/// <c>theme/theme-switcher</c>. A panel of dropdowns exposing every
-/// axis (Mode / Accent / Surface / Density / Elevation / Radius /
-/// BackgroundStyle) so end users can flip the active theme live.
+/// Icon-button that opens a popover containing a <see cref="ThemeSettings"/>
+/// panel. Mirrors the web template's <c>ThemeSwitcher</c> — a palette icon
+/// in the topbar that drops down the full axis form. The settings body is
+/// a separate, reusable <see cref="ThemeSettings"/> control so it can also
+/// be hosted in a Dialog or embedded directly in a settings page without
+/// re-implementing the axis wiring.
 /// </summary>
-public class ThemeSwitcher : Panel
+public class ThemeSwitcher : ContainerControl
 {
     public ThemeSwitcher()
     {
-        Surface = SurfaceLevel.Raised;
-        ShowBorder = true;
-        CornerRadius = 8;
-        Padding = new Padding(16);
-        Layout = new StackLayout(Orientation.Vertical, 12);
+        UsesBoxModel = true;
+        Cursor = CursorType.Hand;
+        Focusable = true;
 
-        AddRow("Mode", new[] { "Light", "Dark" }, ThemeManager.Theme == AppTheme.Dark ? 1 : 0,
-            idx => ThemeManager.SetTheme(idx == 1 ? AppTheme.Dark : AppTheme.Light));
-
-        var accents = System.Enum.GetNames<AccentPreset>();
-        AddRow("Accent", accents, System.Array.IndexOf(accents, ThemeManager.Accent.ToString()),
-            idx => ThemeManager.SetAccent((AccentPreset)idx));
-
-        var densities = System.Enum.GetNames<Density>();
-        AddRow("Density", densities, System.Array.IndexOf(densities, ThemeManager.Density.ToString()),
-            idx => ThemeManager.SetDensity((Density)idx));
-
-        var elevations = System.Enum.GetNames<Elevation>();
-        AddRow("Elevation", elevations, System.Array.IndexOf(elevations, ThemeManager.Elevation.ToString()),
-            idx => ThemeManager.SetElevation((Elevation)idx));
-
-        var radii = System.Enum.GetNames<Radius>();
-        AddRow("Radius", radii, System.Array.IndexOf(radii, ThemeManager.RadiusAxis.ToString()),
-            idx => ThemeManager.SetRadius((Radius)idx));
-
-        var bgs = System.Enum.GetNames<BackgroundStyle>();
-        AddRow("Background", bgs, System.Array.IndexOf(bgs, ThemeManager.BackgroundStyle.ToString()),
-            idx => ThemeManager.SetBackgroundStyle((BackgroundStyle)idx));
-    }
-
-    private void AddRow(string label, string[] options, int selected, System.Action<int> onChange)
-    {
-        var row = new Panel
+        // Glyph painted as a hit-test-transparent child so click/hover route
+        // to the parent ThemeSwitcher consistently (same pattern as NavRow).
+        _icon = new Icon
         {
-            Layout = new StackLayout(Orientation.Horizontal, 12) { Align = StackAlign.Center },
-            Padding = new Padding(0),
+            Kind = IconKind.Palette,
+            IconSize = 18,
+            Color = ThemeColor.Default,
+            IsHitTestVisible = false,
         };
-        row.Add(new Label { Text = label, Width = 80 });
-        var cbx = new ComboBox { Width = 160 };
-        cbx.Items.AddRange(options);
-        if (selected >= 0) cbx.SelectedIndex = selected;
-        cbx.SelectionChanged += idx => { if (idx >= 0) onChange(idx); };
-        row.Add(cbx);
-        Add(row);
+        Add(_icon);
+
+        // Reusable settings form. Width fixed so the form doesn't stretch
+        // with the trigger's container.
+        _settings = new ThemeSettings { Width = 280 };
+        _popover = new Popover
+        {
+            Target = this,
+            Content = _settings,
+            Placement = PopoverPlacement.BottomEnd,
+            ContentPadding = 0,
+            DismissOnTriggerClick = true,
+        };
     }
+
+    private readonly Icon _icon;
+    private readonly ThemeSettings _settings;
+    private readonly Popover _popover;
+
+    /// <summary>The inner settings panel — useful for callers that want to
+    /// customise visibility (e.g. hide axes) before the popover opens.</summary>
+    public ThemeSettings Settings => _settings;
+
+    public override Size MeasureOverride(Size available) => new(36, 36);
+
+    public override void ArrangeOverride(Rectangle bounds)
+    {
+        base.ArrangeOverride(bounds);
+        _icon.IsVisualNode = true;
+        // Centre the 18-px icon glyph inside our 36x36 footprint.
+        int iconSize = (int)_icon.IconSize;
+        int x = (bounds.Width - iconSize) / 2;
+        int y = (bounds.Height - iconSize) / 2;
+        _icon.ArrangeOverride(new Rectangle(x, y, iconSize, iconSize));
+    }
+
+    protected override BoxStyle ComputeBoxStyle() => new()
+    {
+        Background = IsHovered ? Tokens.Surface2 : Color.Transparent,
+        Radius = new CornerRadius(Tokens.RadiusMd),
+        ClipChildren = false,
+    };
+
+    protected internal override void OnMouseEnter() { base.OnMouseEnter(); InvalidateBoxStyle(); }
+    protected internal override void OnMouseLeave() { base.OnMouseLeave(); InvalidateBoxStyle(); }
 }
