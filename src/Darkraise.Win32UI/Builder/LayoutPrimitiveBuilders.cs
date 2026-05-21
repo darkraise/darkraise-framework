@@ -1,0 +1,94 @@
+namespace Darkraise.Win32UI.Builder;
+
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Controls.LayoutPrimitives;
+using Darkraise.Win32UI.Layout;
+
+// Fluent builders for the seven layout primitives shipped in Phase 3.
+// Each follows the same shape as PanelBuilder — a thin wrapper that takes
+// children at construction and exposes setter-style chain methods for the
+// primitive's prop surface.
+
+public class BoxBuilder : ViewBuilder<Box, BoxBuilder>
+{
+    public BoxBuilder(params Control[] children) : base(new Box())
+    {
+        foreach (var c in children) Control.Add(c);
+    }
+
+    public BoxBuilder Spacing(Box.BoxPadding p) { Control.Spacing = p; return this; }
+    public BoxBuilder Variant(Box.BoxSurfaceVariant v) { Control.Variant = v; return this; }
+    public BoxBuilder Bordered(bool b = true) { Control.Bordered = b; return this; }
+    public BoxBuilder Rounded(Box.BoxRounded r) { Control.Rounded = r; return this; }
+}
+
+public class StackPrimitiveBuilder : ViewBuilder<Stack, StackPrimitiveBuilder>
+{
+    public StackPrimitiveBuilder(params Control[] children) : base(new Stack())
+    {
+        foreach (var c in children) Control.Add(c);
+    }
+
+    public StackPrimitiveBuilder Gap(StackGap g) { Control.Gap = g; return this; }
+    public StackPrimitiveBuilder Align(StackAlign a) { Control.Align = a; return this; }
+    public StackPrimitiveBuilder Justify(StackJustify j) { Control.Justify = j; return this; }
+    public StackPrimitiveBuilder Wrap(bool w = true) { Control.Wrap = w; return this; }
+}
+
+public class InlineBuilder : ViewBuilder<Inline, InlineBuilder>
+{
+    public InlineBuilder(params Control[] children) : base(new Inline())
+    {
+        foreach (var c in children) Control.Add(c);
+    }
+
+    public InlineBuilder Gap(StackGap g) { Control.Gap = g; return this; }
+    public InlineBuilder Align(StackAlign a) { Control.Align = a; return this; }
+    public InlineBuilder Justify(StackJustify j) { Control.Justify = j; return this; }
+    public InlineBuilder Wrap(bool w = true) { Control.Wrap = w; return this; }
+}
+
+public class CenterBuilder : ViewBuilder<Center, CenterBuilder>
+{
+    public CenterBuilder(Control child) : base(new Center())
+    {
+        Control.Add(child);
+    }
+
+    public CenterBuilder Inline(bool inline = true) { Control.Inline = inline; return this; }
+    public CenterBuilder MinHeight(Center.CenterMinHeight m) { Control.MinHeight = m; return this; }
+}
+
+public class ContainerBuilder : ViewBuilder<Container, ContainerBuilder>
+{
+    public ContainerBuilder(params Control[] children) : base(new Container())
+    {
+        foreach (var c in children) Control.Add(c);
+    }
+
+    public ContainerBuilder Size(Container.ContainerSize s) { Control.Size = s; return this; }
+    public ContainerBuilder PaddingScale(Container.ContainerPadding p) { Control.PaddingScale = p; return this; }
+}
+
+public class SectionBuilder : ViewBuilder<Section, SectionBuilder>
+{
+    public SectionBuilder(params Control[] children) : base(new Section())
+    {
+        foreach (var c in children) Control.Add(c);
+    }
+
+    public SectionBuilder Spacing(Section.SectionSpacing s) { Control.Spacing = s; return this; }
+    public SectionBuilder Bordered(bool b = true) { Control.Bordered = b; return this; }
+}
+
+public class GridBuilder : ViewBuilder<Grid, GridBuilder>
+{
+    public GridBuilder(params Control[] children) : base(new Grid())
+    {
+        foreach (var c in children) Control.Add(c);
+    }
+
+    public GridBuilder Cols(Grid.GridCols c) { Control.Cols = c; return this; }
+    public GridBuilder Gap(Grid.GridGap g) { Control.Gap = g; return this; }
+    public GridBuilder Responsive(bool r = true) { Control.Responsive = r; return this; }
+}

@@ -48,6 +48,22 @@ public static class View
     public static ScrollViewerBuilder ScrollViewer(Control child) => new(child);
     public static TabControlBuilder TabControl() => new();
 
+    // ── Phase 3 layout primitives ──
+    //
+    // The Stack(Orientation, ...) overloads above stay for backward compatibility
+    // with existing call sites. The new VStack/HStack entry points produce the
+    // Phase 3 primitives with their richer Gap/Align/Justify prop surface and
+    // density-aware gap support; pick those for fresh code.
+
+    public static BoxBuilder Box(params Control[] children) => new(children);
+    public static StackPrimitiveBuilder VStack(params Control[] children) => new(children);
+    public static InlineBuilder HStack(params Control[] children) => new(children);
+    public static InlineBuilder Inline(params Control[] children) => new(children);
+    public static CenterBuilder Center(Control child) => new(child);
+    public static ContainerBuilder Container(params Control[] children) => new(children);
+    public static SectionBuilder Section(params Control[] children) => new(children);
+    public static GridBuilder Grid(params Control[] children) => new(children);
+
     // ── Decorators ──
 
     public static Control Spacer(int size = 0) => new SpacerControl(size);

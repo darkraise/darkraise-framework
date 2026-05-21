@@ -1,0 +1,146 @@
+namespace Darkraise.Win32UI.Controls.LayoutPrimitives;
+
+using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Layout;
+
+/// <summary>
+/// Equal-column grid primitive mirroring the web template's <c>&lt;Grid&gt;</c>.
+/// Lays children out in N equal-width columns; rows wrap once <c>Cols</c>
+/// cells fill. Inter-cell gaps follow the web's gap scale.
+/// </summary>
+/// <remarks>
+/// The web's <c>Grid</c> exposes a <c>responsive</c> flag that drops the
+/// column count at narrow viewports (e.g. <c>cols=4</c> renders as 1 on
+/// mobile). Win32UI has no media-query layer in retained mode — the
+/// <see cref="Responsive"/> property is accepted for API parity and may
+/// pick up adaptive behaviour once a viewport-size hook lands in a later
+/// phase. Today, <c>Cols</c> is honoured verbatim.
+/// </remarks>
+public class Grid : Panel
+{
+    public enum GridCols { Cols1 = 1, Cols2 = 2, Cols3 = 3, Cols4 = 4, Cols6 = 6, Cols12 = 12 }
+    public enum GridGap { None, Xs, Sm, Md, Lg, Xl }
+
+    private GridCols _cols = GridCols.Cols1;
+    private GridGap _gap = GridGap.Md;
+
+    public Grid()
+    {
+        // Grid uses its own PerformLayout below; clear any inherited layout
+        // manager so the base Panel doesn't double-arrange children.
+        Layout = null;
+    }
+
+    public GridCols Cols
+    {
+        get => _cols;
+        set { _cols = value; if (IsVisualNode) PerformLayout(); }
+    }
+
+    public GridGap Gap
+    {
+        get => _gap;
+        set { _gap = value; if (IsVisualNode) PerformLayout(); }
+    }
+
+    /// <summary>Accepted for web parity; see remarks on the class.</summary>
+    public bool Responsive { get; set; } = true;
+
+    public override Size MeasureOverride(Size available)
+    {
+        if (HasExplicitWidth && HasExplicitHeight)
+            return new Size(Width, Height);
+
+        var ep = Padding;
+        int colCount = (int)_cols;
+        int gap = ResolveGap(_gap);
+
+        int contentW = System.Math.Max(available.Width - ep.Horizontal, 0);
+        int cellW = colCount > 0 ? (contentW - gap * (colCount - 1)) / colCount : contentW;
+        if (cellW < 0) cellW = 0;
+
+        // Walk children in row-major order; track each row's max cell height.
+        int rowH = 0, totalH = 0, idx = 0;
+        foreach (var child in Children)
+        {
+            if (!child.Visible) continue;
+            var m = child.Margin;
+            var desired = child.MeasureOverride(new Size(System.Math.Max(cellW - m.Horizontal, 0), int.MaxValue));
+            rowH = System.Math.Max(rowH, desired.Height + m.Vertical);
+            idx++;
+            if (idx % colCount == 0)
+            {
+                totalH += rowH + (idx > colCount ? gap : 0);
+                if (idx == colCount) totalH = rowH; // first row, no leading gap
+                rowH = 0;
+            }
+        }
+        // Trailing partial row
+        if (idx % colCount != 0)
+            totalH += (idx > colCount ? gap : 0) + rowH;
+        if (idx <= colCount) totalH = System.Math.Max(totalH, rowH);
+
+        return new Size(
+            HasExplicitWidth ? Width : System.Math.Max(contentW, 0) + ep.Horizontal,
+            HasExplicitHeight ? Height : totalH + ep.Vertical);
+    }
+
+    public override void PerformLayout()
+    {
+        Rectangle bounds;
+        if (IsVisualNode)
+        {
+            if (Width <= 0 || Height <= 0) return;
+            bounds = new Rectangle(0, 0, Width, Height);
+        }
+        else
+        {
+            if (Handle == IntPtr.Zero) return;
+            NativeMethods.GetClientRect(Handle, out var rect);
+            bounds = new Rectangle(0, 0, rect.Width, rect.Height);
+        }
+
+        var ep = Padding;
+        int colCount = (int)_cols;
+        int gap = ResolveGap(_gap);
+
+        int contentW = System.Math.Max(bounds.Width - ep.Horizontal, 0);
+        int cellW = colCount > 0 ? (contentW - gap * (colCount - 1)) / colCount : contentW;
+        if (cellW < 0) cellW = 0;
+
+        int row = 0, col = 0, rowTop = ep.Top, rowH = 0;
+        foreach (var child in Children)
+        {
+            if (!child.Visible) continue;
+            var m = child.Margin;
+            int cellX = ep.Left + col * (cellW + gap);
+            var desired = child.MeasureOverride(new Size(System.Math.Max(cellW - m.Horizontal, 0), int.MaxValue));
+            child.ArrangeOverride(new Rectangle(
+                cellX + m.Left,
+                rowTop + m.Top,
+                System.Math.Max(cellW - m.Horizontal, 0),
+                desired.Height));
+            rowH = System.Math.Max(rowH, desired.Height + m.Vertical);
+
+            col++;
+            if (col >= colCount)
+            {
+                col = 0;
+                rowTop += rowH + gap;
+                rowH = 0;
+                row++;
+            }
+        }
+    }
+
+    private static int ResolveGap(GridGap g) => g switch
+    {
+        GridGap.None => 0,
+        GridGap.Xs   => 4,
+        GridGap.Sm   => 8,
+        GridGap.Md   => 16,
+        GridGap.Lg   => 24,
+        GridGap.Xl   => 32,
+        _            => 16,
+    };
+}

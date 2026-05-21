@@ -1,9 +1,21 @@
 namespace Darkraise.Win32UI.Layout;
 
+/// <summary>Cross-axis alignment for stacked children.</summary>
+public enum StackAlign { Start, Center, End, Stretch }
+
+/// <summary>Main-axis distribution of stacked children.</summary>
+public enum StackJustify { Start, Center, End, Between, Around }
+
 public class StackLayout(Orientation orientation, int spacing = 0) : ILayoutManager
 {
     public Orientation Orientation { get; } = orientation;
     public int Spacing { get; } = spacing;
+
+    /// <summary>Cross-axis alignment. Default <see cref="StackAlign.Stretch"/> matches the original behavior.</summary>
+    public StackAlign Align { get; set; } = StackAlign.Stretch;
+
+    /// <summary>Main-axis distribution. Default <see cref="StackJustify.Start"/> matches the original behavior.</summary>
+    public StackJustify Justify { get; set; } = StackJustify.Start;
 
     public Size Measure(IReadOnlyList<Controls.Control> children, Size available, Padding padding)
     {
@@ -50,40 +62,91 @@ public class StackLayout(Orientation orientation, int spacing = 0) : ILayoutMana
 
     public void Arrange(IReadOnlyList<Controls.Control> children, Rectangle bounds, Padding padding)
     {
-        int offset = Orientation == Orientation.Vertical ? padding.Top : padding.Left;
         int crossStart = Orientation == Orientation.Vertical ? padding.Left : padding.Top;
         int crossSize = Orientation == Orientation.Vertical
             ? bounds.Width - padding.Horizontal
             : bounds.Height - padding.Vertical;
+        int mainStart = Orientation == Orientation.Vertical ? padding.Top : padding.Left;
+        int mainTotal = Orientation == Orientation.Vertical
+            ? bounds.Height - padding.Vertical
+            : bounds.Width - padding.Horizontal;
 
-        foreach (var child in children)
+        // First pass: measure every visible child so we can compute the total
+        // main-axis content size and apply Justify distribution.
+        int visibleCount = 0;
+        int desiredMain = 0;
+        var measured = new Size[children.Count];
+        for (int i = 0; i < children.Count; i++)
         {
-            if (!child.Visible) continue;
-
+            var child = children[i];
+            if (!child.Visible) { measured[i] = default; continue; }
+            visibleCount++;
             var m = child.Margin;
-            var desired = child.MeasureOverride(new Size(
-                Orientation == Orientation.Vertical ? crossSize - m.Horizontal : int.MaxValue,
-                Orientation == Orientation.Vertical ? int.MaxValue : crossSize - m.Vertical));
+            // When Align=Stretch the child is offered the full cross extent; for
+            // other alignments we still offer the full cross so the measurement
+            // is honest about wanted size, then we place into a smaller box.
+            var avail = Orientation == Orientation.Vertical
+                ? new Size(System.Math.Max(crossSize - m.Horizontal, 0), int.MaxValue)
+                : new Size(int.MaxValue, System.Math.Max(crossSize - m.Vertical, 0));
+            measured[i] = child.MeasureOverride(avail);
+            desiredMain += Orientation == Orientation.Vertical
+                ? measured[i].Height + m.Vertical
+                : measured[i].Width + m.Horizontal;
+        }
+        if (visibleCount > 1)
+            desiredMain += Spacing * (visibleCount - 1);
+
+        // Resolve Justify into a leading offset and inter-child gap delta.
+        int leadOffset = 0;
+        int extraGap = 0;
+        int free = System.Math.Max(mainTotal - desiredMain, 0);
+        switch (Justify)
+        {
+            case StackJustify.Start:                                 break;
+            case StackJustify.Center:  leadOffset = free / 2;        break;
+            case StackJustify.End:     leadOffset = free;            break;
+            case StackJustify.Between:
+                if (visibleCount > 1) extraGap = free / (visibleCount - 1);
+                break;
+            case StackJustify.Around:
+                if (visibleCount > 0) { extraGap = free / visibleCount; leadOffset = extraGap / 2; }
+                break;
+        }
+
+        int offset = mainStart + leadOffset;
+
+        for (int i = 0; i < children.Count; i++)
+        {
+            var child = children[i];
+            if (!child.Visible) continue;
+            var m = child.Margin;
+            var desired = measured[i];
+
+            // Resolve the cross-axis position + size from the Align setting.
+            int crossExtent = Orientation == Orientation.Vertical
+                ? System.Math.Max(crossSize - m.Horizontal, 0)
+                : System.Math.Max(crossSize - m.Vertical, 0);
+            int childCrossSize = Align == StackAlign.Stretch
+                ? crossExtent
+                : (Orientation == Orientation.Vertical ? desired.Width : desired.Height);
+            int childCrossOffset = Align switch
+            {
+                StackAlign.Center  => crossStart + (Orientation == Orientation.Vertical ? m.Left : m.Top) + (crossExtent - childCrossSize) / 2,
+                StackAlign.End     => crossStart + (Orientation == Orientation.Vertical ? m.Left : m.Top) + (crossExtent - childCrossSize),
+                _                  => crossStart + (Orientation == Orientation.Vertical ? m.Left : m.Top),
+            };
 
             if (Orientation == Orientation.Vertical)
             {
                 offset += m.Top;
-                child.ArrangeOverride(new Rectangle(
-                    crossStart + m.Left,
-                    offset,
-                    crossSize - m.Horizontal,
-                    desired.Height));
-                offset += desired.Height + m.Bottom + Spacing;
+                child.ArrangeOverride(new Rectangle(childCrossOffset, offset, childCrossSize, desired.Height));
+                offset += desired.Height + m.Bottom + Spacing + extraGap;
             }
             else
             {
                 offset += m.Left;
-                child.ArrangeOverride(new Rectangle(
-                    offset,
-                    crossStart + m.Top,
-                    desired.Width,
-                    crossSize - m.Vertical));
-                offset += desired.Width + m.Right + Spacing;
+                child.ArrangeOverride(new Rectangle(offset, childCrossOffset, desired.Width, childCrossSize));
+                offset += desired.Width + m.Right + Spacing + extraGap;
             }
         }
     }

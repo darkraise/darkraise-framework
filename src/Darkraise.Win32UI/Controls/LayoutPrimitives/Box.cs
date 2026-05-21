@@ -1,0 +1,112 @@
+namespace Darkraise.Win32UI.Controls.LayoutPrimitives;
+
+using Darkraise.Win32UI.Theming;
+using LayoutPadding = Darkraise.Win32UI.Layout.Padding;
+
+/// <summary>
+/// Padded surface block with discrete spacing/surface/radius knobs. Mirrors
+/// the web template's <c>&lt;Box&gt;</c> primitive — every prop value
+/// resolves through theme tokens so flipping the global Density / Radius
+/// axis reshapes every Box live.
+/// </summary>
+public class Box : Panel
+{
+    public enum BoxPadding { None, Sm, Md, Lg, Xl, Density }
+    public enum BoxSurfaceVariant { None, Muted, Card, Accent }
+    public enum BoxRounded { None, Sm, Md, Lg, Full }
+
+    private BoxPadding _padding = BoxPadding.None;
+    private BoxSurfaceVariant _surfaceVariant = BoxSurfaceVariant.None;
+    private BoxRounded _rounded = BoxRounded.None;
+
+    public Box()
+    {
+        // Panel defaults — children paint themselves, Box just wraps them.
+    }
+
+    /// <summary>
+    /// Uniform interior padding scale. <see cref="BoxPadding.Density"/> reads
+    /// <see cref="ThemeTokens.ContainerPadding"/> so the active Density axis
+    /// drives the value.
+    /// </summary>
+    public BoxPadding Spacing
+    {
+        get => _padding;
+        set
+        {
+            _padding = value;
+            Padding = new LayoutPadding(ResolveSpacing(value));
+            InvalidateBoxStyle();
+        }
+    }
+
+    /// <summary>Convenience alias for <see cref="Surface"/> in Box terms.</summary>
+    public BoxSurfaceVariant Variant
+    {
+        get => _surfaceVariant;
+        set
+        {
+            _surfaceVariant = value;
+            base.Surface = value switch
+            {
+                BoxSurfaceVariant.None   => SurfaceLevel.None,
+                BoxSurfaceVariant.Muted  => SurfaceLevel.Sunken,
+                BoxSurfaceVariant.Card   => SurfaceLevel.Raised,
+                BoxSurfaceVariant.Accent => SurfaceLevel.Surface2,
+                _                        => SurfaceLevel.None,
+            };
+            InvalidateBoxStyle();
+        }
+    }
+
+    /// <summary>Toggle a 1px theme-aware border via <see cref="Panel.ShowBorder"/>.</summary>
+    public bool Bordered
+    {
+        get => ShowBorder;
+        set { ShowBorder = value; InvalidateBoxStyle(); }
+    }
+
+    /// <summary>
+    /// Discrete corner-radius scale. <see cref="BoxRounded.Full"/> goes to
+    /// 9999 (effectively pill / circle for square children).
+    /// </summary>
+    public BoxRounded Rounded
+    {
+        get => _rounded;
+        set
+        {
+            _rounded = value;
+            CornerRadius = ResolveRadius(value);
+            InvalidateBoxStyle();
+        }
+    }
+
+    private int ResolveSpacing(BoxPadding p) => p switch
+    {
+        BoxPadding.None    => 0,
+        BoxPadding.Sm      => 8,
+        BoxPadding.Md      => 16,
+        BoxPadding.Lg      => 24,
+        BoxPadding.Xl      => 32,
+        BoxPadding.Density => Tokens.ContainerPadding,
+        _                  => 0,
+    };
+
+    private int ResolveRadius(BoxRounded r) => r switch
+    {
+        BoxRounded.None => 0,
+        BoxRounded.Sm   => Tokens.RadiusSm,
+        BoxRounded.Md   => Tokens.RadiusMd,
+        BoxRounded.Lg   => Tokens.RadiusLg,
+        BoxRounded.Full => 9999,
+        _               => 0,
+    };
+
+    protected internal override void OnThemeChanged()
+    {
+        // Re-resolve token-derived dimensions on theme/density/radius change.
+        Padding = new LayoutPadding(ResolveSpacing(_padding));
+        CornerRadius = ResolveRadius(_rounded);
+        base.OnThemeChanged();
+    }
+}
