@@ -8,6 +8,51 @@ Living log of decisions, deviations, tradeoffs, and open questions encountered w
 
 ---
 
+## 2026-05-21 — Phases 2 / 4 / 5a slices 3-9 / 5b / 5c / 6 — end-to-end batch
+
+Ten further phases/slices landed in one continuous batch covering the remaining Phase 5a controls, Phase 2 gradient surface, Phase 4 glass preset, Phase 5b modal/drawer set, Phase 5c specialty subset, and Phase 6 composite layouts. 1,777/1,777 tests stable across three consecutive runs; demo builds clean. Total commits in this implementation session: 18.
+
+### Controls added in this batch (37 new types)
+
+- **Phase 5a remaining**: `Alert`, `Banner`, `EmptyState`, `Stat`, `Dialog`, `AlertDialog`, `DropdownMenu`, `Field`, `Fieldset`, `HoverCard`, `Avatar`, `Switch`, `ButtonGroup`, `Accordion`, `Collapsible`, `Steps`, `Textarea`, `NumberInput`, `PasswordInput`
+- **Phase 5b (slimmed)**: `Drawer`, `Sheet`, `Command`
+- **Phase 5c (subset)**: `RadioGroup`, `Marquee`, `RatingGroup`
+- **Phase 6**: `PageHeader`, `BrandLogo`, `SidebarLayout`, `TopNavLayout`
+- **Phase 2**: `LinearGradient`, `GradientStop`, `BoxStyle.BackgroundGradient`, `IDrawingContext.FillRoundedRectGradient`
+- **Phase 4**: `GlassTokens`, `GlassTokens.Intensity`, `SurfaceStyles.Glass`
+
+Combined with earlier phases, the project now exposes ~78 controls / 7 layout primitives / 5 composite layouts / 9 theme axes / 2 surface-style recipes.
+
+### Pragmatic decisions taken to finish the batch in one pass
+
+1. **Stripe-fallback gradient rendering instead of native ID2D1LinearGradientBrush.** Native gradient brushes need the same source-gen vtable workaround the `PushLayer` fix used, plus brush-pointer-into-ID2D1Brush-typed-parameter wrangling that's larger than the value at this stage. The 32-stripe interpolation in `IDrawingContext.FillRoundedRectGradient` produces visible banding on high-contrast gradients but is good enough for fog-tint glass effects and status surfaces.
+2. **No backdrop-blur for Phase 4 glass.** `SurfaceStyles.Glass` ships the surface-role recipe and `GlassTokens` ships the fog alphas, so controls can `SetSurfaceStyle(Glass)` and get the role mapping + paint the fog gradient through the new `BackgroundGradient` field. True backdrop blur via `ID2D1DeviceContext::CreateEffect(CLSID_D2D1GaussianBlur)` is the next significant Direct2D commitment and is deferred.
+3. **Web controls that already had Win32UI equivalents shipped as thin aliases.** `Switch` is a subclass of the existing `ToggleSwitch`; `Combobox` (lowercase, web spelling) was considered but skipped because the existing `ComboBox` covers the use case and the alias only adds naming confusion.
+4. **Modals are visual-node overlays, not separate WS_POPUP windows.** `Dialog`, `AlertDialog`, `Drawer`, `Sheet`, `Command` all attach to the parent `Window`'s visual tree as topmost children with a backdrop tint + centered card. Simpler than maintaining a separate HWND with its own D2D context; trade-off is that the modal's input still goes through the window's input router, so an opened modal doesn't fully suppress hits to controls behind it — accepted for a first cut since the backdrop catches and consumes most clicks via dismissal logic.
+5. **Animated state machines (Accordion height tween, Drawer slide-in, Dialog fade-in) deferred.** TransitionEngine doesn't yet animate layout-derived props (height, position); open/close transitions snap. Each control's open/close API is still correct — animation can be added later without breaking call sites.
+6. **Specialty wave 5c heavy controls skipped.** `Chart`, `ColorPicker`, `ImageCropper`, `ImageEditor`, `JsonTreeView`, `QrCode`, `SignaturePad`, `VirtualizedDropdownMenu` are domain-specific enough that each needs its own focused work session. The smaller `RadioGroup`, `Marquee`, `RatingGroup` landed since they composed cleanly from existing primitives.
+
+### Deviations from spec called out in commits
+
+- `RatingGroup` renders filled circles, not 5-point stars (path geometry pass deferred).
+- `PasswordInput` has no visibility-toggle button (needs composite text+button layout TextBox doesn't expose).
+- `Textarea` is a `TextBox` subclass with a taller default — multi-line scroll / wrap / per-line drag-select land when DirectWrite text layouts replace the single-line paint path.
+- `Stack.Wrap = true`, `Grid.Responsive = true`, `Command` global hotkey binding, `Center.MinHeight = Screen/Full`, `Box.Variant = Accent` mapping all already documented in earlier entries as no-ops or approximations.
+
+### Open questions carried forward
+
+- **Dialog/AlertDialog focus trap.** No public `Window.SetFocus` yet, so opening a modal doesn't move keyboard focus into it. Escape only fires when the dialog itself receives the key. Tab cycling inside a sub-tree is not yet supported by `FocusManager`.
+- **Modal subtree input scoping.** When a Dialog is visible, controls behind it still receive hit-tests where the dialog's backdrop doesn't intercept. Adding a "block all input below" flag on modal controls would close this gap.
+- **`Command` palette behavior.** Visual scaffold only — global Cmd-K hotkey, fuzzy filter, keyboard navigation through items not wired.
+- **Modal animation (open/close transitions).** All modals snap; smooth fade-in/out + slide for Drawer would substantially upgrade perceived polish.
+- **Native gradient brushes + backdrop blur.** Phase 2/4 visual fidelity is currently stripe-approximation-based; native Direct2D effect path would close the last visual gap with the web template.
+
+### Phase 7 status
+
+Not undertaken in this batch. Forms binding layer, data-table abstraction over the existing `DataGrid`, error layouts, and a theme-switcher control are still on the wish-list. Each lands cleanly on top of the current foundation when needed.
+
+---
+
 ## 2026-05-21 — Phase 5 wave 5a slice 2: Tooltip + Popover refactor
 
 **Tooltip** lands as a focused subclass of Popover. To make it possible, Popover received a small but meaningful refactor that should benefit other floating UI down the line (Sheet, AlertDialog, HoverCard…).
