@@ -316,6 +316,20 @@ internal static class ComponentDemos
         new("Section", IconKind.Bookmark, () => Page("Section", "Vertical section wrapper.", BuildLpcSection())),
         new("Grid", IconKind.LayoutGrid, () => Page("Grid", "Equal-column grid.", BuildLpcGrid())),
         new("AspectRatio", IconKind.Maximize, () => Page("AspectRatio", "Fixed aspect ratio constraint.", BuildAspectRatio())),
+
+        // ─── Primitives ───
+        new("Label", IconKind.Type, () => Page("Label", "Static text. Supports font-size kind, weight, theme colour, wrap.",
+            new Label { Text = "Default label" },
+            new Label { Text = "Large + bold", FontSizeKind = FontSize.Lg, FontWeight = 700 },
+            new Label { Text = "Muted footnote", TextColor = ThemeColor.Muted },
+            new Label { Text = "Primary accent", TextColor = ThemeColor.Primary, FontWeight = 600 },
+            new Label { Text = "Wrapped paragraph. " + new string('a', 80) + " continues across lines.", Wrap = true, Width = 480 })),
+
+        new("Panel", IconKind.Box, () => Page("Panel", "Generic container — the canonical UsesBoxModel ContainerControl. Surfaces, borders, padding, and a Layout slot.",
+            BuildPanelDemo())),
+
+        new("Spacer", IconKind.Minus, () => Page("Spacer", "Fixed-size blank gap inserted into a Stack or Inline. Useful for splitting groups.",
+            BuildSpacerDemo())),
     };
 
     // ─── Helpers ───────────────────────────────────────────────────────────
@@ -566,6 +580,48 @@ internal static class ComponentDemos
         var t = new Darkraise.Win32UI.Controls.Timer { Initial = System.TimeSpan.FromMinutes(2), CountingDown = true };
         t.Start();
         return t;
+    }
+
+    private static Control BuildPanelDemo()
+    {
+        var raised = new Panel
+        {
+            Surface = SurfaceLevel.Raised,
+            ShowBorder = true,
+            CornerRadius = 8,
+            Padding = new Padding(16),
+            Layout = new StackLayout(Orientation.Vertical, 8),
+            Width = 320,
+        };
+        raised.Add(new Label { Text = "Raised surface", FontWeight = 600 });
+        raised.Add(new Label { Text = "ShowBorder=true, CornerRadius=8, Padding=16.", Wrap = true });
+
+        var sunken = new Panel
+        {
+            Surface = SurfaceLevel.Sunken,
+            Padding = new Padding(12),
+            Layout = new StackLayout(Orientation.Vertical, 6),
+            Width = 320,
+        };
+        sunken.Add(new Label { Text = "Sunken surface", FontWeight = 600 });
+        sunken.Add(new Label { Text = "Surface=Sunken, no border.", Wrap = true });
+
+        var host = new Panel { Padding = new Padding(0), Layout = new StackLayout(Orientation.Vertical, 12) };
+        host.Add(raised);
+        host.Add(sunken);
+        return host;
+    }
+
+    private static Control BuildSpacerDemo()
+    {
+        // A horizontal stack with three buttons; a Spacer pushes the third
+        // button to the right by absorbing the free space.
+        var row = new Panel { Padding = new Padding(0), Layout = new StackLayout(Orientation.Horizontal, 6), Width = 480 };
+        row.Add(new Button { Text = "Left", Variant = ButtonVariant.Outline });
+        row.Add(new Button { Text = "Middle", Variant = ButtonVariant.Outline });
+        row.Add(new SpacerControl(120));
+        row.Add(new Button { Text = "Right", Variant = ButtonVariant.Outline });
+        return row;
     }
 
     private static Control BuildToolBar()
