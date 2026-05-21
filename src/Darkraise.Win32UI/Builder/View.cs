@@ -144,6 +144,20 @@ public static class View
     public static Controls.NumberInput NumberInput() => new();
     public static Controls.PasswordInput PasswordInput() => new();
 
+    // ── Composite layouts (Phase 6) ──
+
+    public static Controls.PageHeader PageHeader(string title, string description = "", string[]? breadcrumbs = null, Control? actions = null)
+        => new() { Title = title, Description = description, Breadcrumbs = breadcrumbs ?? [], Actions = actions };
+
+    public static Controls.BrandLogo BrandLogo(string name = "Darkraise", string initial = "D")
+        => new() { Name = name, Initial = initial };
+
+    public static Controls.SidebarLayout SidebarLayout(Control sidebar, Control content)
+        => new() { Sidebar = sidebar, Content = content };
+
+    public static Controls.TopNavLayout TopNavLayout(Control header, Control content)
+        => new() { Header = header, Content = content };
+
     // ── Decorators ──
 
     public static Control Spacer(int size = 0) => new SpacerControl(size);
