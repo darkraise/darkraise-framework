@@ -19,39 +19,13 @@ public class Window : ContainerControl
     // so Window can route WM_CTLCOLOREDIT, WM_COMMAND, etc. back to the owner.
     private readonly Dictionary<IntPtr, Control> _nativeChildOwners = [];
 
-    // Custom title bar slot. When non-null the native caption is suppressed
-    // via WM_NCCALCSIZE and the top TitleBarHeight pixels of the client area
-    // become a drag region (HTCAPTION) via WM_NCHITTEST. Interactive controls
-    // placed inside the title bar remain clickable thanks to the IsHitTestVisible
-    // check in the WM_NCHITTEST handler.
+    // TitleBar / TitleBarHeight slots were removed pending a robust
+    // custom-titlebar implementation. The combination of WS_CAPTION strip
+    // + WM_NCCALCSIZE-returns-0 reliably hid the OS caption on some Windows
+    // builds but broke the client paint on others, leaving the window with
+    // only the OS border visible. Demo views host their titlebar inside the
+    // client area until a clean pattern is in place.
     private Control? _titleBar;
-
-    /// <summary>
-    /// Optional custom title bar. Set to a Control (typically a Panel hosting
-    /// a logo, menus, window buttons) to replace the native caption.
-    /// </summary>
-    public Control? TitleBar
-    {
-        get => _titleBar;
-        set
-        {
-            if (_titleBar is not null) Remove(_titleBar);
-            _titleBar = value;
-            if (value is not null) Add(value);
-            // Force NC area recompute so the freshly-attached/removed title bar
-            // takes effect immediately.
-            if (Handle != IntPtr.Zero)
-                NativeMethods.SetWindowPos(Handle, IntPtr.Zero, 0, 0, 0, 0,
-                    NativeConstants.SWP_NOMOVE | NativeConstants.SWP_NOSIZE |
-                    NativeConstants.SWP_NOZORDER | NativeConstants.SWP_FRAMECHANGED);
-        }
-    }
-
-    /// <summary>
-    /// Height in pixels of the title-bar drag region. Defaults to 32. Match
-    /// to the visual height of the control assigned to <see cref="TitleBar"/>.
-    /// </summary>
-    public int TitleBarHeight { get; set; } = 32;
 
     // Caret blink: one shared timer per window drives every focused TextBox so
     // all carets in the window blink in unison (matching native OS behaviour) and
@@ -137,20 +111,12 @@ public class Window : ContainerControl
         ApplyWindowTheme();
         ThemeManager.TokensChanged += ApplyWindowTheme;
 
-        // When a custom title bar is installed, drop WS_CAPTION (caption +
-        // sysmenu buttons) but keep WS_THICKFRAME so the window still has a
-        // resizable border + DWM shadow. Then force WM_NCCALCSIZE to
-        // re-evaluate so the client area expands edge-to-edge.
-        if (_titleBar is not null)
-        {
-            const int GWL_STYLE = -16;
-            var style = NativeMethods.GetWindowLongPtrW(Handle, GWL_STYLE).ToInt64();
-            style &= ~(long)NativeConstants.WS_CAPTION;
-            NativeMethods.SetWindowLongPtrW(Handle, GWL_STYLE, (IntPtr)style);
-            NativeMethods.SetWindowPos(Handle, IntPtr.Zero, 0, 0, 0, 0,
-                NativeConstants.SWP_NOMOVE | NativeConstants.SWP_NOSIZE |
-                NativeConstants.SWP_NOZORDER | NativeConstants.SWP_FRAMECHANGED);
-        }
+        // Custom-titlebar suppression via WS_CAPTION strip + WM_NCCALCSIZE
+        // was reverted: combining those reliably hid the native caption on
+        // some Windows builds but broke the client paint on others, leaving
+        // only the OS border visible. Reverting until a robust pattern lands.
+        // The demo currently uses an in-client titlebar strip below the
+        // native caption.
 
         // Initialize retained-mode rendering
         _inputRouter = new InputRouter(this);
@@ -269,22 +235,9 @@ public class Window : ContainerControl
         if (Handle == IntPtr.Zero || Children.Count == 0) return;
 
         NativeMethods.GetClientRect(Handle, out var rect);
-        int top = 0;
-
-        // If a custom title bar is declared, it occupies the top strip and
-        // other children fill the remainder below it.
-        if (_titleBar is not null)
-        {
-            _titleBar.ArrangeOverride(new Rectangle(0, 0, rect.Width, TitleBarHeight));
-            top = TitleBarHeight;
-        }
-
-        var bodyBounds = new Rectangle(0, top, rect.Width, rect.Height - top);
+        var bounds = new Rectangle(0, 0, rect.Width, rect.Height);
         foreach (var child in Children)
-        {
-            if (child == _titleBar) continue;
-            child.ArrangeOverride(bodyBounds);
-        }
+            child.ArrangeOverride(bounds);
     }
 
     /// <summary>
@@ -467,59 +420,6 @@ public class Window : ContainerControl
         {
             NativeMethods.PostQuitMessage(0);
             return IntPtr.Zero;
-        }
-
-        // ── Custom title bar plumbing ──
-        // When TitleBar is set we suppress the native caption: WM_NCCALCSIZE
-        // collapses the non-client area so the client extends edge-to-edge,
-        // and WM_NCHITTEST returns HTCAPTION for any region inside the
-        // declared title-bar strip where no interactive control sits.
-        if (TitleBar is not null)
-        {
-            if (msg == NativeConstants.WM_NCCALCSIZE && wParam != IntPtr.Zero)
-            {
-                // Returning 0 with wParam=TRUE means the proposed window rect
-                // is used verbatim — no non-client subtraction. Keeps thick
-                // frame's resize behaviour without painting OS caption.
-                return IntPtr.Zero;
-            }
-            if (msg == NativeConstants.WM_NCHITTEST)
-            {
-                int sx = unchecked((short)(long)lParam);
-                int sy = unchecked((short)((long)lParam >> 16));
-                var pt = new POINT { X = sx, Y = sy };
-                NativeMethods.ScreenToClient(Handle, ref pt);
-                int cx = pt.X, cy = pt.Y;
-
-                NativeMethods.GetClientRect(Handle, out var clientRect);
-                const int resizeBorder = 6;
-
-                // Edge resize bands take priority.
-                bool atTop = cy < resizeBorder;
-                bool atBottom = cy >= clientRect.Height - resizeBorder;
-                bool atLeft = cx < resizeBorder;
-                bool atRight = cx >= clientRect.Width - resizeBorder;
-                if (atTop && atLeft) return (IntPtr)NativeConstants.HTTOPLEFT;
-                if (atTop && atRight) return (IntPtr)NativeConstants.HTTOPRIGHT;
-                if (atBottom && atLeft) return (IntPtr)NativeConstants.HTBOTTOMLEFT;
-                if (atBottom && atRight) return (IntPtr)NativeConstants.HTBOTTOMRIGHT;
-                if (atTop) return (IntPtr)NativeConstants.HTTOP;
-                if (atBottom) return (IntPtr)NativeConstants.HTBOTTOM;
-                if (atLeft) return (IntPtr)NativeConstants.HTLEFT;
-                if (atRight) return (IntPtr)NativeConstants.HTRIGHT;
-
-                // Inside the declared title-bar strip: HTCAPTION (drag) unless
-                // a hit-test-visible Control sits under the cursor (which gets
-                // the click via normal client routing).
-                if (cy < TitleBarHeight)
-                {
-                    var hit = HitTestEngine.HitTest(this, cx, cy);
-                    if (hit is null || !hit.IsHitTestVisible || hit == TitleBar)
-                        return (IntPtr)NativeConstants.HTCAPTION;
-                }
-
-                return (IntPtr)NativeConstants.HTCLIENT;
-            }
         }
 
         // ── Retained-mode painting ──

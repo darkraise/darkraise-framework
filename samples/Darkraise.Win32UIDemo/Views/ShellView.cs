@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using Darkraise.Win32UI.Application;
 using Darkraise.Win32UI.Builder;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
@@ -10,33 +9,30 @@ using Darkraise.Win32UIDemo.ViewModels;
 
 namespace Darkraise.Win32UIDemo.Views;
 
-public class ShellView : ViewBase<ShellViewModel>, ITitleBarProvider
+public class ShellView : ViewBase<ShellViewModel>
 {
     private Panel? _contentHost;
-    private Panel? _titleBar;
     private readonly List<NavRow> _rows = [];
     private int _activeIndex;
 
-    Control? ITitleBarProvider.GetTitleBar() => _titleBar;
-    int ITitleBarProvider.GetTitleBarHeight() => 40;
-
     protected override Control BuildView(ShellViewModel vm)
     {
-        // ── Custom title bar (mounted into Window.TitleBar by the bootstrapper) ──
-        // BrandLogo + window title on the left, ThemeSwitcher on the right.
-        _titleBar = new Panel
+        // ── In-client titlebar (top strip below the native caption) ──
+        // BrandLogo on the left, ThemeSwitcher button on the right.
+        var titlebar = new Panel
         {
             Surface = SurfaceLevel.Header,
             Padding = new Padding(12, 4),
+            Height = 48,
         };
         var titlebarLayout = new DockLayout();
         var brand = new BrandLogo { Name = "Darkraise Win32UI", Initial = "D", Width = 220 };
         var themeSwitcher = new ThemeSwitcher();
         titlebarLayout.SetDockPosition(brand, DockPosition.Left);
         titlebarLayout.SetDockPosition(themeSwitcher, DockPosition.Right);
-        _titleBar.Layout = titlebarLayout;
-        _titleBar.Add(brand);
-        _titleBar.Add(themeSwitcher);
+        titlebar.Layout = titlebarLayout;
+        titlebar.Add(brand);
+        titlebar.Add(themeSwitcher);
 
         // ── Sidebar (icon + label rows, scrollable) ──
         var sidebarStack = new Panel
@@ -63,16 +59,17 @@ public class ShellView : ViewBase<ShellViewModel>, ITitleBarProvider
 
         vm.PropertyChanged += OnViewModelPropertyChanged;
 
-        // ── Body dock: sidebar Left, content Fill (titlebar lives in Window.TitleBar) ──
-        var bodyLayout = new DockLayout();
-        bodyLayout.SetDockPosition(sidebarScroll, DockPosition.Left);
-        bodyLayout.SetDockPosition(_contentHost, DockPosition.Fill);
-        var body = View.Dock(bodyLayout, sidebarScroll, _contentHost);
+        // ── Outer dock: titlebar Top, sidebar Left, content Fill ──
+        var rootLayout = new DockLayout();
+        rootLayout.SetDockPosition(titlebar, DockPosition.Top);
+        rootLayout.SetDockPosition(sidebarScroll, DockPosition.Left);
+        rootLayout.SetDockPosition(_contentHost, DockPosition.Fill);
+        var root = View.Dock(rootLayout, titlebar, sidebarScroll, _contentHost);
 
         if (vm.ActiveItem is not null)
             OnViewModelPropertyChanged(vm, new PropertyChangedEventArgs(nameof(vm.ActiveItem)));
 
-        return body;
+        return root;
     }
 
     private void SelectIndex(ShellViewModel vm, int index)
