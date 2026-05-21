@@ -250,6 +250,27 @@ public static class View
     public static Controls.VirtualizedDropdownMenu VirtualizedDropdownMenu(Control target) => new() { Target = target };
     public static Controls.CascadeSelect CascadeSelect() => new();
 
+    // ── P6 remaining composites ──
+
+    public static Controls.StackedLayout StackedLayout(Control header, Control subHeader, Control content)
+        => new() { Header = header, SubHeader = subHeader, Content = content };
+
+    public static Controls.SplitPanelLayout SplitPanelLayout(Control left, Control right)
+        => new() { Left = left, Right = right };
+
+    public static Controls.LayoutSwitcher LayoutSwitcher() => new();
+    public static Controls.NotificationBell NotificationBell(int unreadCount = 0) => new() { UnreadCount = unreadCount };
+    public static Controls.UserMenu UserMenu(string initials = "U")
+    {
+        var um = new Controls.UserMenu();
+        um.Initials = initials;
+        return um;
+    }
+    public static Controls.SearchCommand SearchCommand() => new();
+    public static Controls.LayoutHeader LayoutHeader() => new();
+    public static Controls.MobileDrawer MobileDrawer(Control content)
+        => new() { Content = content };
+
     // ── Decorators ──
 
     public static Control Spacer(int size = 0) => new SpacerControl(size);
