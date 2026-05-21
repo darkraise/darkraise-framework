@@ -123,6 +123,12 @@ internal static class VisualTreeRenderer
                 ctx.PopOpacity();
         }
 
+        // Step 5.5: Foreground overlay (scrollbar thumbs, etc.) — painted
+        // AFTER children + after ClipChildren is released so the overlay
+        // sits on top of the whole control's footprint, not just the
+        // padding-inset content area.
+        node.OnPaintForeground(ctx, contentArea);
+
         // Step 6: Focus ring (outside border, no layout impact)
         if (style.FocusRing is { } ring)
             PaintFocusRing(ctx, w, h, style.Radius, ring);

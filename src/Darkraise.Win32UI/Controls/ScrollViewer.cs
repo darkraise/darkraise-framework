@@ -584,9 +584,12 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
         PaintScrollbarOverlay();
     }
 
-    protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
+    protected internal override void OnPaintForeground(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
-        // In visual-node mode, paint scrollbar inline (no HWND overlay)
+        // In visual-node mode, paint scrollbar AFTER children so it sits on
+        // top of any control whose hover/active background spans the full
+        // viewport width. Foreground hook is called outside the ClipChildren
+        // clip so the thumb paints over everything in the row.
         if (IsVisualNode)
             PaintScrollbar(ctx, contentArea.Width, contentArea.Height);
     }

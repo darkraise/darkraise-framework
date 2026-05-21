@@ -240,6 +240,14 @@ public abstract class Control : IDisposable
     protected internal virtual void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea) { }
 
     /// <summary>
+    /// Paint over-children overlay (scrollbar thumbs, focus rings on top of
+    /// scrollable content, drag previews, etc.). Called by the renderer
+    /// AFTER children have been rendered and any ClipChildren clip has been
+    /// removed, so the overlay sits on top of the whole control's footprint.
+    /// </summary>
+    protected internal virtual void OnPaintForeground(IDrawingContext ctx, Layout.Rectangle contentArea) { }
+
+    /// <summary>
     /// Recompute and cache the BoxStyle. When attached to a Window with a
     /// FrameScheduler, starts a 150ms animated transition from the current
     /// visual state to the new computed style. Otherwise, applies instantly.
