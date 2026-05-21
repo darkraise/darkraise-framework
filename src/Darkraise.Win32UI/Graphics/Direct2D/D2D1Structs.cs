@@ -139,6 +139,31 @@ internal struct D2D1_QUADRATIC_BEZIER_SEGMENT
     public D2D1_POINT_2F Point1, Point2;
 }
 
+// ── Gradient brush structs ──
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct D2D1_GRADIENT_STOP
+{
+    public float Position;
+    public D2D1_COLOR_F Color;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES
+{
+    public D2D1_POINT_2F StartPoint;
+    public D2D1_POINT_2F EndPoint;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES
+{
+    public D2D1_POINT_2F Center;
+    public D2D1_POINT_2F GradientOriginOffset;
+    public float RadiusX;
+    public float RadiusY;
+}
+
 // ── Stroke style ──
 
 [StructLayout(LayoutKind.Sequential)]

@@ -155,6 +155,104 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
         _rt.FillEllipse(in ellipse, GetBrush(color));
     }
 
+    public unsafe void FillRoundedRectGradient(float x, float y, float w, float h, CornerRadius radius, LinearGradient gradient)
+    {
+        var stops = gradient.Stops.Span;
+        if (stops.Length == 0) return;
+        if (stops.Length == 1) { FillRoundedRect(x, y, w, h, radius.TopLeft, stops[0].Color); return; }
+
+        // Build the native gradient-stop array, paying for the COM call only
+        // once per fill. The marshalled D2D1_GRADIENT_STOP struct is blittable
+        // so a pinned array is enough — no copying through the COM marshaller.
+        var nativeStops = new D2D1_GRADIENT_STOP[stops.Length];
+        for (int i = 0; i < stops.Length; i++)
+        {
+            nativeStops[i].Position = stops[i].Position;
+            nativeStops[i].Color = D2D1_COLOR_F.FromColor(stops[i].Color);
+        }
+
+        var pin = System.Runtime.InteropServices.GCHandle.Alloc(nativeStops, System.Runtime.InteropServices.GCHandleType.Pinned);
+        IntPtr stopsCol = IntPtr.Zero;
+        IntPtr brushPtr = IntPtr.Zero;
+        IntPtr rtPtr = IntPtr.Zero;
+        try
+        {
+            int hr = _rt.CreateGradientStopCollection(pin.AddrOfPinnedObject(), (uint)nativeStops.Length, 0, 0, out stopsCol);
+            if (hr != 0) { FillFallback(x, y, w, h, radius, gradient); return; }
+
+            var brushProps = new D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES
+            {
+                StartPoint = new D2D1_POINT_2F(x + gradient.Start.X * w, y + gradient.Start.Y * h),
+                EndPoint = new D2D1_POINT_2F(x + gradient.End.X * w, y + gradient.End.Y * h),
+            };
+            hr = _rt.CreateLinearGradientBrush((IntPtr)(&brushProps), IntPtr.Zero, stopsCol, out brushPtr);
+            if (hr != 0 || brushPtr == IntPtr.Zero) { FillFallback(x, y, w, h, radius, gradient); return; }
+
+            // FillRoundedRectangle is the 16th method of ID2D1RenderTarget;
+            // vtable index = 3 (IUnknown) + 1 (Resource.GetFactory) + 16 - 1 = 19.
+            rtPtr = (IntPtr)ComInterfaceMarshaller<ID2D1RenderTarget>.ConvertToUnmanaged(_rt);
+            if (rtPtr == IntPtr.Zero) { FillFallback(x, y, w, h, radius, gradient); return; }
+
+            var rr = new D2D1_ROUNDED_RECT
+            {
+                Rect = new D2D1_RECT_F(x, y, x + w, y + h),
+                RadiusX = radius.TopLeft,
+                RadiusY = radius.TopLeft,
+            };
+            IntPtr* vtbl = *(IntPtr**)rtPtr;
+            var fillRR = (delegate* unmanaged[Stdcall]<IntPtr, D2D1_ROUNDED_RECT*, IntPtr, void>)vtbl[19];
+            fillRR(rtPtr, &rr, brushPtr);
+        }
+        catch
+        {
+            // Any unexpected COM/marshal failure: fall back to the stripe paint
+            // path so consumers still see a gradient, just less smooth.
+            FillFallback(x, y, w, h, radius, gradient);
+        }
+        finally
+        {
+            if (brushPtr != IntPtr.Zero) System.Runtime.InteropServices.Marshal.Release(brushPtr);
+            if (stopsCol != IntPtr.Zero) System.Runtime.InteropServices.Marshal.Release(stopsCol);
+            if (rtPtr != IntPtr.Zero) ComInterfaceMarshaller<ID2D1RenderTarget>.Free((void*)rtPtr);
+            pin.Free();
+        }
+    }
+
+    private void FillFallback(float x, float y, float w, float h, CornerRadius radius, LinearGradient gradient)
+    {
+        // Inline the stripe interpolation so we don't call into the default
+        // interface method (which would recurse back here).
+        var stops = gradient.Stops.Span;
+        const int stripes = 32;
+        float stripeH = h / stripes;
+        for (int i = 0; i < stripes; i++)
+        {
+            float t = (i + 0.5f) / stripes;
+            Color color;
+            if (t <= stops[0].Position) color = stops[0].Color;
+            else if (t >= stops[^1].Position) color = stops[^1].Color;
+            else
+            {
+                color = stops[^1].Color;
+                for (int j = 1; j < stops.Length; j++)
+                {
+                    if (t <= stops[j].Position)
+                    {
+                        float span = stops[j].Position - stops[j - 1].Position;
+                        float local = span <= 0 ? 0 : (t - stops[j - 1].Position) / span;
+                        color = Color.Lerp(stops[j - 1].Color, stops[j].Color, local);
+                        break;
+                    }
+                }
+            }
+            float sy = y + i * stripeH;
+            if (i == 0 || i == stripes - 1)
+                FillRoundedRect(x, sy, w, stripeH + 1, radius.TopLeft, color);
+            else
+                FillRectangle(x, sy, w, stripeH + 1, color);
+        }
+    }
+
     // ── Stroke operations ──
 
     public void DrawRectangle(float x, float y, float w, float h, Color color, float thickness = 1f)
