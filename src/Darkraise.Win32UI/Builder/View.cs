@@ -132,6 +132,14 @@ public static class View
         return g;
     }
 
+    public static Controls.Collapsible Collapsible(string title, Control content, bool startOpen = true)
+        => new() { Title = title, Content = content, IsOpen = startOpen };
+
+    public static Controls.Accordion Accordion() => new();
+
+    public static Controls.Steps Steps(string[] labels, int currentStep = 0)
+        => new() { Labels = labels, CurrentStep = currentStep };
+
     // ── Decorators ──
 
     public static Control Spacer(int size = 0) => new SpacerControl(size);
