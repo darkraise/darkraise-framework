@@ -8,6 +8,64 @@ Living log of decisions, deviations, tradeoffs, and open questions encountered w
 
 ---
 
+## 2026-05-21 — Final completion batch (10 commits)
+
+User direction: "implement all components and resolve all remaining first" before review. 10 further commits landed covering the remaining wave 5b controls, the wave 5c heavies (functional + stub), the remaining Phase 6 composites, Phase 7 systems, the modal-improvement set, native Direct2D gradient brushes, and the backdrop-blur API hook.
+
+### Controls added (44 new types)
+
+- **P5b wave 1**: `AspectRatio`, `Highlight`, `Toggle`, `ToggleGroup`, `SegmentGroup` (alias), `Clipboard`, `Swap`, `Timer`
+- **P5b wave 2**: `DateInput`, `TimePicker`, `TagsInput`, `Editable`, `InputOTP`
+- **P5b wave 3**: `FloatingPanel`, `Resizable`, `Carousel`, `AngleSlider`
+- **P5b wave 4**: `FileUpload`, `Tour`, `Menubar` (alias), `NavigationMenu`, `Sonner`, `Select` (alias)
+- **P5c heavies**: `Chart`, `ColorPicker`, `QrCode`, `JsonTreeView`, `SignaturePad`, `ImageCropper`, `ImageEditor`, `VirtualizedDropdownMenu` (alias), `CascadeSelect`
+- **P6 remaining**: `StackedLayout`, `SplitPanelLayout` (alias on Resizable), `LayoutSwitcher`, `NotificationBell`, `UserMenu`, `SearchCommand`, `LayoutHeader`, `MobileDrawer`
+- **P7**: `DataTable` (alias on DataGrid), `ErrorLayout`, `ThemeSwitcher`, plus `Forms/FormModel`
+
+### Infrastructure landed
+
+- **`Window.SetFocus(Control?, bool focusVisible)`** — public API delegating to the internal `InputRouter.SetFocus`. Modal controls call this on open.
+- **`Dialog` z-order + focus** on open: re-attaches to the end of `Parent.Children` so `HitTestEngine`'s reverse-z-order walk routes input to the modal first; calls `OwnerWindow.SetFocus(this)` so Escape and arrow keys flow to it.
+- **Native `ID2D1LinearGradientBrush`** via vtable dispatch. `Direct2DDrawingContext.FillRoundedRectGradient` now creates a real gradient stop collection + linear gradient brush and calls `FillRoundedRectangle` on the render target via vtable slot 19. Stripe fallback retained as a defensive path if any COM step fails.
+- **`IDrawingContext.FillRoundedRectBackdropBlur`** API hook — the primitive Phase 4 glass controls call. Default impl paints a translucent tinted fill (good enough on uniform backgrounds); the real `CLSID_D2D1GaussianBlur` effect path is documented and remains the next significant Direct2D commitment.
+
+### Pragmatic decisions in this batch
+
+1. **Many web controls became thin aliases on existing Win32UI controls**: `SegmentGroup` → `SegmentedControl`, `Menubar` → `Menu`, `Select` → `ComboBox`, `Combobox` (lowercase) skipped, `MobileDrawer` → `Drawer`, `SplitPanelLayout` → `Resizable`, `DataTable` → `DataGrid`, `VirtualizedDropdownMenu` → `DropdownMenu`. Each alias preserves the web-template type name so call sites porting from React don't need to rename; new Win32UI code uses the canonical type directly. Documented in each file's class summary.
+2. **Heavy wave 5c controls shipped as functional stubs**: `Chart` does basic Line/Bar/Area, `ColorPicker` is a 17-swatch grid, `QrCode` is a hash-pattern placeholder, `JsonTreeView` is a monospace dump, `SignaturePad` captures strokes, `ImageCropper` paints the frame + handles without bitmap loading, `ImageEditor` is a status-message placeholder. Each one's class summary spells out exactly what's missing and what would be needed to complete it.
+3. **Native gradient brush via vtable dispatch instead of declaring `ID2D1LinearGradientBrush` as a generated interface.** The vtable approach reuses the `ComInterfaceMarshaller<ID2D1RenderTarget>.ConvertToUnmanaged` infrastructure already in place for `PushLayer`. Defensive: any failure (failed Create, null brush, marshaller failure) falls back to the stripe paint inline (not the default-impl, which would infinitely recurse).
+4. **Backdrop-blur API exists but doesn't blur yet.** Adding the hook lets controls call the final shape today; the visual upgrade happens transparently when the effect path lands. The default tint-fill is itself a useful "frosted" approximation on uniform pages.
+5. **Several gaps remain genuinely deferred:**
+   - **Tab cycling focus trap within modal subtree** — `FocusManager.GetNextFocusable` needs sub-tree scoping.
+   - **Modal animations (fade-in / slide)** — `TransitionEngine` doesn't animate layout-derived props yet.
+   - **OLE file drag-drop** on `FileUpload` — needs an HWND-level drop-target registration that's outside this batch's scope.
+   - **Real QR encoding** on `QrCode` — needs a Reed-Solomon library integration.
+   - **Bitmap loading** for `Avatar.ImageSource`, `ImageCropper`/`ImageEditor` real images — no shared pipeline in Win32UI yet.
+   - **True Gaussian backdrop blur** — bitmap snapshot + `CLSID_D2D1GaussianBlur` effect + cache. The largest remaining Direct2D commitment.
+   - **`Accordion` / `Collapsible` height animation** — TransitionEngine layout-prop interpolation needed.
+   - **`Stack.Wrap` / `Grid.Responsive`** as no-op properties for API parity — wrap layout + viewport-size hook.
+   - **`Tour` spotlight cut-out** — needs even-odd path clipping in the renderer.
+
+### Verification
+
+- Solution builds clean (0 errors, 1 pre-existing `CS0108` warning on `BrandLogo.Name`).
+- Win32UI library builds clean.
+- Demo builds clean (2 pre-existing reflection-trim IL2026 warnings only).
+- Test suite stable across 3 consecutive runs: **1,777 / 1,777 passing**.
+
+### Final tally across all commits in this implementation session
+
+- **29 commits** on `feat/win32ui-framework`.
+- **~119 controls** (counting aliases) — a comprehensive port of the web template's component set, with the same exact prop names where reasonable and Win32UI-idiomatic names where the web spelling would shadow existing types.
+- **Layout primitives**: `Box`, `Stack`, `Inline`, `Center`, `Container`, `Section`, `Grid`.
+- **Composite layouts**: `SidebarLayout`, `TopNavLayout`, `StackedLayout`, `SplitPanelLayout`, plus the supporting `PageHeader`, `BrandLogo`, `LayoutHeader`, `LayoutSwitcher`, `MobileDrawer`, `NotificationBell`, `UserMenu`, `SearchCommand`.
+- **Theme system**: 9 axes (mode, accent, surface, preset, backgroundStyle, density, elevation, buttonElevation, radius), 17 accent palettes with full 11-step HSL ramps, Info semantic color, ChartColors, glass preset + GlassTokens.
+- **Renderer additions**: rounded-corner clipping via vtable `PushLayer`, native linear gradient brushes via vtable `FillRoundedRectangle`, backdrop-blur API hook, 8-layer Gaussian-profile box shadow, `MeasureText` LRU cache, DWrite `HitTestPoint` for O(1) text hit-test.
+
+Ready for end-to-end UI review.
+
+---
+
 ## 2026-05-21 — Phases 2 / 4 / 5a slices 3-9 / 5b / 5c / 6 — end-to-end batch
 
 Ten further phases/slices landed in one continuous batch covering the remaining Phase 5a controls, Phase 2 gradient surface, Phase 4 glass preset, Phase 5b modal/drawer set, Phase 5c specialty subset, and Phase 6 composite layouts. 1,777/1,777 tests stable across three consecutive runs; demo builds clean. Total commits in this implementation session: 18.
