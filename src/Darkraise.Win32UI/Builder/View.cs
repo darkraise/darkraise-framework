@@ -166,6 +166,13 @@ public static class View
     public static Controls.Command Command(string[] items)
         => new() { Items = items };
 
+    public static Controls.RadioGroup RadioGroup() => new();
+
+    public static Controls.Marquee Marquee(string text) => new() { Text = text };
+
+    public static Controls.RatingGroup RatingGroup(int max = 5, int value = 0)
+        => new() { Max = max, Value = value };
+
     // ── Decorators ──
 
     public static Control Spacer(int size = 0) => new SpacerControl(size);
