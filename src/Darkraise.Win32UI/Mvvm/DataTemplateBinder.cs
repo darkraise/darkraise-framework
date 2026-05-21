@@ -69,22 +69,32 @@ public static class DataTemplateBinder
     /// </summary>
     [RequiresUnreferencedCode("View creation uses reflection. Use Register<TViewModel, TView>() for NativeAOT compatibility.")]
     public static Control? CreateViewForModel(DarkraiseScreen viewModel)
+        => CreateViewWithInstance(viewModel).Root;
+
+    /// <summary>
+    /// Same as <see cref="CreateViewForModel"/> but also returns the view
+    /// instance. Used by the bootstrapper to detect view-level interfaces
+    /// (e.g. <see cref="Application.ITitleBarProvider"/>) that need to
+    /// configure the Window before the body is attached.
+    /// </summary>
+    [RequiresUnreferencedCode("View creation uses reflection. Use Register<TViewModel, TView>() for NativeAOT compatibility.")]
+    public static (Control? Root, object? View) CreateViewWithInstance(DarkraiseScreen viewModel)
     {
         ArgumentNullException.ThrowIfNull(viewModel);
 
         var viewType = GetViewType(viewModel.GetType())
             ?? ViewLocator.ResolveViewType(viewModel.GetType());
 
-        if (viewType is null) return null;
+        if (viewType is null) return (null, null);
 
         var view = Activator.CreateInstance(viewType);
-        if (view is null) return null;
+        if (view is null) return (null, null);
 
         var initMethod = viewType.GetMethod("Initialize", BindingFlags.Instance | BindingFlags.NonPublic);
         initMethod?.Invoke(view, [viewModel]);
 
         var rootProp = viewType.GetProperty("Root");
-        return rootProp?.GetValue(view) as Control;
+        return (rootProp?.GetValue(view) as Control, view);
     }
 
     private static Type? FindViewModelTypeArgument(Type type)
