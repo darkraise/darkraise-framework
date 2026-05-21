@@ -106,6 +106,17 @@ public interface IDrawingContext : IDisposable
     /// <summary>Set the clip region to a pixel-aligned rectangle.</summary>
     void SetClip(int x, int y, int w, int h);
 
+    /// <summary>
+    /// Clip to a rounded rectangle. Implementations that support layer-based
+    /// masking honour <paramref name="radius"/> exactly; backends that don't fall
+    /// back to the axis-aligned bounding box. Pair with <see cref="ResetClip"/>.
+    /// </summary>
+    void SetClipRoundedRect(float x, float y, float w, float h, CornerRadius radius)
+    {
+        // Fallback: axis-aligned. Backends override this for true rounded clipping.
+        SetClip((int)x, (int)y, (int)w, (int)h);
+    }
+
     /// <summary>Remove the current clip region.</summary>
     void ResetClip();
 

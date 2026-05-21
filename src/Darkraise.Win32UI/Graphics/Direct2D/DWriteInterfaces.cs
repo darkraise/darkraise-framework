@@ -94,6 +94,20 @@ internal struct DWRITE_TEXT_METRICS
     public uint LineCount;
 }
 
+[StructLayout(LayoutKind.Sequential)]
+internal struct DWRITE_HIT_TEST_METRICS
+{
+    public uint TextPosition;
+    public uint Length;
+    public float Left;
+    public float Top;
+    public float Width;
+    public float Height;
+    public uint BidiLevel;
+    public int IsText;     // BOOL
+    public int IsTrimmed;  // BOOL
+}
+
 // ────────────────────────────────────────────────────────────────
 // IDWriteTextFormat — text format used for text layout
 // Vtable after IUnknown(3): 25 methods in exact dwrite.h order

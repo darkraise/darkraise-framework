@@ -19,11 +19,45 @@ public class Window : ContainerControl
     // so Window can route WM_CTLCOLOREDIT, WM_COMMAND, etc. back to the owner.
     private readonly Dictionary<IntPtr, Control> _nativeChildOwners = [];
 
+    // Caret blink: one shared timer per window drives every focused TextBox so
+    // all carets in the window blink in unison (matching native OS behaviour) and
+    // only the blinking controls invalidate, not the entire window.
+    private const int CaretBlinkTimerId = 0x4244; // 'DB' — Darkraise Blink
+    private readonly HashSet<Control> _caretBlinkers = [];
+    private bool _caretBlinkVisible = true;
+
     /// <summary>Register a native child HWND for message routing to its owning control.</summary>
     internal void RegisterNativeChild(IntPtr childHwnd, Control owner) => _nativeChildOwners[childHwnd] = owner;
 
     /// <summary>Unregister a native child HWND.</summary>
     internal void UnregisterNativeChild(IntPtr childHwnd) => _nativeChildOwners.Remove(childHwnd);
+
+    /// <summary>Current shared caret-blink visibility for this window. Flipped on each blink tick.</summary>
+    internal bool CaretBlinkVisible => _caretBlinkVisible;
+
+    /// <summary>Subscribe a control to the shared blink tick. Starts the timer on the first subscriber.</summary>
+    internal void RegisterCaretBlinker(Control control)
+    {
+        if (Handle == IntPtr.Zero || !_caretBlinkers.Add(control)) return;
+        if (_caretBlinkers.Count == 1)
+        {
+            _caretBlinkVisible = true;
+            // GetCaretBlinkTime returns ms; fall back to 530 (Windows default) when -1 (no blink).
+            uint interval = NativeMethods.GetCaretBlinkTime();
+            if (interval == 0 || interval == 0xFFFFFFFF) interval = 530;
+            NativeMethods.SetTimer(Handle, (IntPtr)CaretBlinkTimerId, interval, IntPtr.Zero);
+        }
+        control.Invalidate();
+    }
+
+    /// <summary>Unsubscribe a control. Kills the timer when the last subscriber leaves.</summary>
+    internal void UnregisterCaretBlinker(Control control)
+    {
+        if (!_caretBlinkers.Remove(control)) return;
+        if (_caretBlinkers.Count == 0 && Handle != IntPtr.Zero)
+            NativeMethods.KillTimer(Handle, (IntPtr)CaretBlinkTimerId);
+        control.Invalidate();
+    }
 
     public string Title { get; set; } = "";
     public int MinWidth { get; set; }
@@ -324,6 +358,15 @@ public class Window : ContainerControl
             && (int)wParam == Graphics.FrameScheduler.GetTimerId())
         {
             FrameScheduler.Tick();
+            return IntPtr.Zero;
+        }
+
+        // ── Caret blink tick ──
+        if (msg == NativeConstants.WM_TIMER && (int)wParam == CaretBlinkTimerId)
+        {
+            _caretBlinkVisible = !_caretBlinkVisible;
+            foreach (var blinker in _caretBlinkers)
+                blinker.Invalidate();
             return IntPtr.Zero;
         }
 

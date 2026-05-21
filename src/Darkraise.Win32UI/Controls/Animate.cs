@@ -91,13 +91,15 @@ public class Animate : ContainerControl, IFrameTickable
         {
             case AnimationType.Spin:
             {
+                // Rotate around the local center while preserving any ancestor
+                // transforms. The earlier version reset the transform and
+                // re-applied the absolute position, which silently dropped any
+                // non-translation ancestor transform (e.g. a parent Scale during
+                // a tab cross-dissolve).
                 float angle = _progress * 360f;
-                float rad = angle * MathF.PI / 180f;
-                float cos = MathF.Cos(rad), sin = MathF.Sin(rad);
-                var (ax, ay) = GetAbsolutePosition();
-                ctx.ResetTransform();
+                ctx.Translate(cx, cy);
                 ctx.Rotate(angle);
-                ctx.Translate(cx * (1 - cos) + cy * sin + ax, cy * (1 - cos) - cx * sin + ay);
+                ctx.Translate(-cx, -cy);
                 break;
             }
 
@@ -107,27 +109,15 @@ public class Animate : ContainerControl, IFrameTickable
 
             case AnimationType.Ping:
             {
+                // Scale around the local center; composes with any ancestor
+                // transform the renderer pushed before getting here.
                 float pingScale = 1f + _progress;
-                var (ax, ay) = GetAbsolutePosition();
-                ctx.ResetTransform();
+                ctx.Translate(cx, cy);
                 ctx.Scale(pingScale, pingScale);
-                ctx.Translate(cx * (1 - pingScale) + ax, cy * (1 - pingScale) + ay);
+                ctx.Translate(-cx, -cy);
                 break;
             }
         }
-    }
-
-    private (int X, int Y) GetAbsolutePosition()
-    {
-        int ax = 0, ay = 0;
-        Control? c = this;
-        while (c is not null && c is not Window)
-        {
-            ax += c.X;
-            ay += c.Y;
-            c = c.Parent;
-        }
-        return (ax, ay);
     }
 
     /// <summary>True if the animation needs children rendered twice (base + animated overlay).</summary>

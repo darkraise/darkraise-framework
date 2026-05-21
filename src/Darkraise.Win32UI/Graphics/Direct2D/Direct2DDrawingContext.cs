@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Graphics.Direct2D;
 
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
 
 /// <summary>
 /// <see cref="IDrawingContext"/> implementation backed by Direct2D.
@@ -16,6 +17,12 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
     private Dictionary<int, ID2D1SolidColorBrush> _brushCache = [];
     private Dictionary<int, ID2D1SolidColorBrush> _brushCachePrev = [];
     private readonly Dictionary<(string Family, float Size, int Style, int HAlign, int VAlign, bool Wrap), IDWriteTextFormat> _textFormatCache = [];
+    // Measure results cached by (text, format key). Eliminates the per-call
+    // IDWriteTextLayout COM allocation that previously dominated hit-test loops.
+    // Bounded to keep the cache from growing without limit when text content
+    // varies widely (e.g. log views, table cells).
+    private const int MaxMeasureCacheEntries = 256;
+    private readonly Dictionary<(string Text, string Family, float Size, int Style, float MaxWidth, bool Wrap), (float W, float H)> _measureCache = [];
     private readonly Stack<(D2D1_MATRIX_3X2_F Transform, int ClipDepth)> _stateStack = [];
     private readonly Stack<(ClipKind Kind, IntPtr GeomPtr)> _clipStack = [];
     private D2D1_MATRIX_3X2_F _currentTransform = D2D1_MATRIX_3X2_F.Identity;
@@ -88,12 +95,14 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
 
     public void FillRectangle(float x, float y, float w, float h, Color color)
     {
+        if (color.A == 0) return;
         var rect = new D2D1_RECT_F(x, y, x + w, y + h);
         _rt.FillRectangle(in rect, GetBrush(color));
     }
 
     public void FillRoundedRect(float x, float y, float w, float h, float radius, Color color)
     {
+        if (color.A == 0) return;
         var rr = new D2D1_ROUNDED_RECT
         {
             Rect = new D2D1_RECT_F(x, y, x + w, y + h),
@@ -106,6 +115,14 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
     public void FillRoundedRectWithBorder(float x, float y, float w, float h,
         float radius, Color background, Color border, float borderWidth = 1f)
     {
+        // No border requested: collapse to a plain fill so we never paint the
+        // whole rectangle in the border color.
+        if (borderWidth <= 0f)
+        {
+            FillRoundedRect(x, y, w, h, radius, background);
+            return;
+        }
+
         var outerRR = new D2D1_ROUNDED_RECT
         {
             Rect = new D2D1_RECT_F(x, y, x + w, y + h),
@@ -128,6 +145,7 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
 
     public void FillEllipse(float x, float y, float w, float h, Color color)
     {
+        if (color.A == 0) return;
         var ellipse = new D2D1_ELLIPSE
         {
             Point = new D2D1_POINT_2F(x + w / 2, y + h / 2),
@@ -141,6 +159,7 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
 
     public void DrawRectangle(float x, float y, float w, float h, Color color, float thickness = 1f)
     {
+        if (color.A == 0 || thickness <= 0f) return;
         float half = thickness / 2f;
         var rect = new D2D1_RECT_F(x + half, y + half, x + w - half, y + h - half);
         _rt.DrawRectangle(in rect, GetBrush(color), thickness, null);
@@ -149,6 +168,7 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
     public void DrawRoundedRect(float x, float y, float w, float h, float radius,
         Color color, float thickness = 1f)
     {
+        if (color.A == 0 || thickness <= 0f) return;
         float half = thickness / 2f;
         var rr = new D2D1_ROUNDED_RECT
         {
@@ -161,6 +181,7 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
 
     public void DrawLine(float x1, float y1, float x2, float y2, Color color, float thickness = 1f)
     {
+        if (color.A == 0 || thickness <= 0f) return;
         _rt.DrawLine(
             new D2D1_POINT_2F(x1, y1),
             new D2D1_POINT_2F(x2, y2),
@@ -169,6 +190,7 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
 
     public void DrawEllipse(float x, float y, float w, float h, Color color, float thickness = 1f)
     {
+        if (color.A == 0 || thickness <= 0f) return;
         var ellipse = new D2D1_ELLIPSE
         {
             Point = new D2D1_POINT_2F(x + w / 2, y + h / 2),
@@ -229,21 +251,43 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
     public (float Width, float Height) MeasureText(string text, string fontFamily,
         float fontSize, int fontStyle, float maxWidth = 10000f, bool wordWrap = false)
     {
+        var key = (text, fontFamily, fontSize, fontStyle, maxWidth, wordWrap);
+        if (_measureCache.TryGetValue(key, out var cached))
+            return cached;
+
         var format = GetTextFormat(fontFamily, fontSize, fontStyle, wordWrap: wordWrap);
 
         int hr = D2DFactoryManager.DWriteFactory.CreateTextLayout(
             text, (uint)text.Length, format, maxWidth, 10000f, out var layout);
         Marshal.ThrowExceptionForHR(hr);
 
+        (float W, float H) result;
         try
         {
             layout.GetMetrics(out var metrics);
-            return (metrics.WidthIncludingTrailingWhitespace, metrics.Height);
+            result = (metrics.WidthIncludingTrailingWhitespace, metrics.Height);
         }
         finally
         {
             ComHelper.Release(ref layout);
         }
+
+        // Cap cache size — drop the oldest half when full. Insertion order in
+        // Dictionary<K,V> is preserved, so iterating Keys yields oldest-first.
+        if (_measureCache.Count >= MaxMeasureCacheEntries)
+        {
+            int dropCount = MaxMeasureCacheEntries / 2;
+            int dropped = 0;
+            var toRemove = new List<(string, string, float, int, float, bool)>(dropCount);
+            foreach (var k in _measureCache.Keys)
+            {
+                toRemove.Add(k);
+                if (++dropped >= dropCount) break;
+            }
+            foreach (var k in toRemove) _measureCache.Remove(k);
+        }
+        _measureCache[key] = result;
+        return result;
     }
 
     // ── Paths ──
@@ -328,6 +372,53 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
         _clipStack.Push((ClipKind.AxisAligned, IntPtr.Zero));
     }
 
+    public void SetClipRoundedRect(float x, float y, float w, float h, CornerRadius radius)
+    {
+        // No rounding requested — fast path through axis-aligned clip.
+        if (!radius.HasRounding)
+        {
+            SetClip((int)x, (int)y, (int)w, (int)h);
+            return;
+        }
+
+        // Build the rounded-rect geometry. The factory hands back a raw IntPtr,
+        // so we never have to round-trip the geometry pointer through a
+        // [GeneratedComInterface] struct field (which is the marshaling path
+        // that previously corrupted PushLayer's GeometricMask).
+        IntPtr geomPtr;
+        if (radius.IsUniform)
+        {
+            var rr = new D2D1_ROUNDED_RECT
+            {
+                Rect = new D2D1_RECT_F(x, y, x + w, y + h),
+                RadiusX = radius.TopLeft,
+                RadiusY = radius.TopLeft,
+            };
+            int hr = D2DFactoryManager.D2DFactory.CreateRoundedRectangleGeometry(in rr, out geomPtr);
+            Marshal.ThrowExceptionForHR(hr);
+        }
+        else
+        {
+            // Asymmetric corners require a path geometry. Fall back to the
+            // bounding box for now — the per-corner path is wired up in a later
+            // pass once the uniform case is verified in the demo app.
+            SetClip((int)x, (int)y, (int)w, (int)h);
+            return;
+        }
+
+        if (TryPushLayerWithMask(geomPtr))
+        {
+            _clipStack.Push((ClipKind.GeometryLayer, geomPtr));
+        }
+        else
+        {
+            // PushLayer failed — release the geometry and fall back so we don't
+            // leak the resource or leave the clip stack desynchronised.
+            Marshal.Release(geomPtr);
+            SetClip((int)x, (int)y, (int)w, (int)h);
+        }
+    }
+
     public void SetClipPath(IPathBuilder path)
     {
         if (path is not D2DPathBuilder d2dPath) return;
@@ -335,13 +426,79 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
         if (!d2dPath.IsClosed) d2dPath.Close();
         if (d2dPath.Geometry is not { } geom) return;
 
-        // PushLayer with GeometricMask is broken with [GeneratedComInterface] —
-        // the D2D1_LAYER_PARAMETERS struct marshaling corrupts the geometry pointer.
-        // Fall back to the geometry's axis-aligned bounding box.
+        // Per-path PushLayer still needs a raw geometry IntPtr; until the
+        // ID2D1PathGeometry → IntPtr conversion is plumbed, fall back to the
+        // geometry's axis-aligned bounding box.
         int hr = geom.GetBounds(IntPtr.Zero, out var bounds);
         Marshal.ThrowExceptionForHR(hr);
         _rt.PushAxisAlignedClip(in bounds, D2D1_ANTIALIAS_MODE.PerPrimitive);
         _clipStack.Push((ClipKind.AxisAligned, IntPtr.Zero));
+    }
+
+    /// <summary>
+    /// Layout-compatible copy of D2D1_LAYER_PARAMETERS used for the vtable call.
+    /// We use a private struct so the source-generated marshaller never touches
+    /// it — the embedded GeometricMask IntPtr stays untouched.
+    /// </summary>
+    [StructLayout(LayoutKind.Sequential)]
+    private struct LayerParametersRaw
+    {
+        public D2D1_RECT_F ContentBounds;
+        public IntPtr GeometricMask;
+        public int MaskAntialiasMode;
+        public D2D1_MATRIX_3X2_F MaskTransform;
+        public float Opacity;
+        public IntPtr OpacityBrush;
+        public int LayerOptions;
+    }
+
+    /// <summary>
+    /// Dispatch PushLayer through the render target's vtable, sidestepping the
+    /// source-generated COM marshaller. Returns false on any failure so the
+    /// caller can fall back to the axis-aligned clip path.
+    /// </summary>
+    private unsafe bool TryPushLayerWithMask(IntPtr geometryPtr)
+    {
+        IntPtr rtPtr = IntPtr.Zero;
+        try
+        {
+            // Use the source-gen-aware marshaller. Marshal.GetIUnknownForObject
+            // returns garbage for [GeneratedComInterface] objects (SYSLIB1099).
+            rtPtr = (IntPtr)ComInterfaceMarshaller<ID2D1RenderTarget>.ConvertToUnmanaged(_rt);
+            if (rtPtr == IntPtr.Zero) return false;
+
+            var layerParams = new LayerParametersRaw
+            {
+                ContentBounds = new D2D1_RECT_F(
+                    float.NegativeInfinity, float.NegativeInfinity,
+                    float.PositiveInfinity, float.PositiveInfinity),
+                GeometricMask = geometryPtr,
+                MaskAntialiasMode = (int)D2D1_ANTIALIAS_MODE.PerPrimitive,
+                MaskTransform = D2D1_MATRIX_3X2_F.Identity,
+                Opacity = 1f,
+                OpacityBrush = IntPtr.Zero,
+                LayerOptions = (int)D2D1_LAYER_OPTIONS.None,
+            };
+
+            // Vtable layout for ID2D1RenderTarget:
+            //   0..2  IUnknown (QueryInterface, AddRef, Release)
+            //   3     ID2D1Resource::GetFactory
+            //   4..   ID2D1RenderTarget methods (CreateBitmap is #1 at slot 4)
+            //   40    PushLayer (the 37th method of ID2D1RenderTarget)
+            IntPtr* vtbl = *(IntPtr**)rtPtr;
+            var pushLayer = (delegate* unmanaged[Stdcall]<IntPtr, LayerParametersRaw*, IntPtr, void>)vtbl[40];
+            pushLayer(rtPtr, &layerParams, IntPtr.Zero); // null layer = D2D manages it (Win8+)
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+        finally
+        {
+            if (rtPtr != IntPtr.Zero)
+                ComInterfaceMarshaller<ID2D1RenderTarget>.Free((void*)rtPtr);
+        }
     }
 
     public void ResetClip()
@@ -394,43 +551,58 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
 
     // ── Box shadow ──
     //
-    // Upgrade path when _deviceContext.IsAvailable (ID2D1DeviceContext obtained via QI):
+    // True Gaussian path via ID2D1DeviceContext + CLSID_D2D1GaussianBlur is the
+    // long-term home for high-blur shadows (Phase 4 glassmorphism). The interim
+    // implementation here approximates the convolution with concentric rounded
+    // rectangles whose alpha follows the actual Gaussian profile
+    //   I(d) = baseAlpha * exp(-d² / (2 * sigma²))
+    // with sigma = blur / 3 (the CSS blur-radius → D2D stddev relationship).
     //
-    //   1. CreateCompatibleRenderTarget on the device context to get an off-screen bitmap RT.
-    //   2. Draw the shadow shape (spread-expanded rounded rect, solid color) into that bitmap RT.
-    //   3. CreateEffect(CLSID_D2D1GaussianBlur) on the device context.
-    //   4. Set D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION = blurRadius / 3 (D2D stddev maps to ~3x CSS blur).
-    //   5. Set D2D1_GAUSSIANBLUR_PROP_BORDER_MODE = D2D1_BORDER_MODE_SOFT.
-    //   6. Wire the bitmap as the effect input (ID2D1Effect::SetInput).
-    //   7. DrawImage on the device context at (ox, oy) offset to composite the blurred shadow
-    //      beneath the control content.
-    //
-    //   Raw vtable offsets on ID2D1DeviceContext (slot 0 = first method after ID2D1RenderTarget's 53):
-    //     CreateEffect  → slot 6  (vtable index 53 + 6  = 59, i.e. byte offset 59 * sizeof(IntPtr))
-    //     DrawImage     → slot 26 (vtable index 53 + 26 = 79, i.e. byte offset 79 * sizeof(IntPtr))
-    //
-    //   Both calls require unsafe vtable dispatch via Marshal.GetDelegateForFunctionPointer.
-    //   This is deferred to a follow-up once the QI path is verified to produce a valid dcPtr.
-    //
-    // Current implementation: 5-layer rounded-rect alpha approximation (works on all Windows versions).
+    // Layer i (for i in [1, N]) extends to distance d_i = i * blur / N from the
+    // original rectangle and carries incremental alpha a_i = I(d_{i-1}) - I(d_i).
+    // Painting outer-to-inner accumulates those increments so each pixel at
+    // distance d ends up with cumulative alpha approximately equal to I(d).
+    // With N=8 the visible banding from the previous linear ramp disappears
+    // even at large blur radii.
 
     public void DrawBoxShadow(float x, float y, float w, float h, float radius, BoxShadow shadow)
     {
-        if (shadow.IsNone || shadow.Inset) return;
+        if (shadow.IsNone || shadow.Inset || shadow.Color.A == 0) return;
 
-        // TODO: when _deviceContext?.IsAvailable == true, use GaussianBlur effect path above.
-
-        const int layers = 5;
-        float blur = shadow.BlurRadius;
+        const int layers = 8;
+        float blur = MathF.Max(shadow.BlurRadius, 0);
         float spread = shadow.SpreadRadius;
         float ox = shadow.OffsetX;
         float oy = shadow.OffsetY;
         byte baseAlpha = shadow.Color.A;
 
+        // Zero-blur shadow: a single solid rect, optionally spread out.
+        if (blur == 0)
+        {
+            float expand = spread;
+            var color = new Color(shadow.Color.R, shadow.Color.G, shadow.Color.B, baseAlpha);
+            FillRoundedRect(x + ox - expand, y + oy - expand,
+                w + expand * 2, h + expand * 2, radius + expand, color);
+            return;
+        }
+
+        float sigma = blur / 3f;
+        float twoSigmaSquared = 2f * sigma * sigma;
+        float baseAlphaF = baseAlpha;
+
+        // Iterate outer-to-inner. Each layer adds incremental opacity equal to
+        // the slice of the Gaussian PDF integral between successive radii.
         for (int i = layers; i >= 1; i--)
         {
-            float expand = spread + blur * i / layers;
-            byte alpha = (byte)(baseAlpha * i / (layers * 2));
+            float dOuter = i * blur / layers;
+            float dInner = (i - 1) * blur / layers;
+            float intensityOuter = baseAlphaF * MathF.Exp(-(dOuter * dOuter) / twoSigmaSquared);
+            float intensityInner = baseAlphaF * MathF.Exp(-(dInner * dInner) / twoSigmaSquared);
+            float layerAlphaF = intensityInner - intensityOuter;
+            if (layerAlphaF < 0.5f) continue; // sub-pixel slice — paint would be invisible
+            byte alpha = (byte)MathF.Min(255f, MathF.Round(layerAlphaF));
+
+            float expand = spread + dOuter;
             var color = new Color(shadow.Color.R, shadow.Color.G, shadow.Color.B, alpha);
             FillRoundedRect(x + ox - expand, y + oy - expand,
                 w + expand * 2, h + expand * 2, radius + expand, color);
@@ -558,7 +730,7 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
 
     // ── Cleanup ──
 
-    /// <summary>Clear cached GPU resources (call on device loss).</summary>
+    /// <summary>Clear cached GPU resources (call on device loss or theme change).</summary>
     internal void ClearBrushCache()
     {
         foreach (var brush in _brushCache.Values)
@@ -581,6 +753,11 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
             ComHelper.Release(ref f);
         }
         _textFormatCache.Clear();
+
+        // Measurements depend on text-format state, so they must follow the
+        // formats out the door — a stale entry from a previous font/family
+        // would silently mis-size every cached string.
+        _measureCache.Clear();
     }
 
     public void Dispose()

@@ -38,6 +38,43 @@ internal sealed class DWriteTextMeasurer
         }
     }
 
+    /// <summary>
+    /// Map a horizontal pixel offset to the character index it lands on.
+    /// Single DirectWrite call (HitTestPoint is O(1) over the laid-out text),
+    /// replacing the per-character substring measurement loop callers used to
+    /// implement themselves.
+    /// </summary>
+    public unsafe int HitTestPoint(string text, string fontFamily, float fontSize, int fontStyle,
+        float pointX, float pointY, float maxWidth = 10000f, bool wordWrap = false)
+    {
+        if (string.IsNullOrEmpty(text) || pointX <= 0) return 0;
+
+        var format = GetOrCreateFormat(fontFamily, fontSize, fontStyle, wordWrap);
+
+        int hr = D2DFactoryManager.DWriteFactory.CreateTextLayout(
+            text, (uint)text.Length, format, maxWidth, 10000f, out var layout);
+        Marshal.ThrowExceptionForHR(hr);
+
+        try
+        {
+            DWRITE_HIT_TEST_METRICS metrics = default;
+            hr = layout.HitTestPoint(pointX, pointY, out int isTrailing, out _, (IntPtr)(&metrics));
+            Marshal.ThrowExceptionForHR(hr);
+
+            int charIndex = (int)metrics.TextPosition;
+            // A trailing hit means the click landed on the right half of the
+            // glyph — the caret should snap to the position AFTER that glyph.
+            if (isTrailing != 0) charIndex += (int)metrics.Length;
+            // Clamp defensively — DWrite may report positions past the text
+            // length for clicks beyond the layout right edge.
+            return Math.Clamp(charIndex, 0, text.Length);
+        }
+        finally
+        {
+            ComHelper.Release(ref layout);
+        }
+    }
+
     private IDWriteTextFormat GetOrCreateFormat(string fontFamily, float fontSize, int fontStyle, bool wordWrap)
     {
         var key = (fontFamily, fontSize, fontStyle, wordWrap);

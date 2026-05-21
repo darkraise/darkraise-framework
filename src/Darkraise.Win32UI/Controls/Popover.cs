@@ -85,10 +85,11 @@ public class Popover : ContainerControl
 
     // ── BoxStyle ──
 
-    protected override BoxStyle ComputeBoxStyle() => new()
-    {
-        Background = Tokens.SurfaceOverlay,
-    };
+    // Popover renders through a custom HandlePaint that clears the render target
+    // to SurfaceOverlay directly, so the box-model Background would only be a
+    // duplicate fill. Keep the box style minimal and let the HWND clear own the
+    // surface paint.
+    protected override BoxStyle ComputeBoxStyle() => BoxStyle.Default;
 
     // ── Content rendering ──
 
@@ -149,12 +150,10 @@ public class Popover : ContainerControl
 
     protected internal override void OnPaint(PaintEventArgs e)
     {
-        var w = e.ClipBounds.Width;
-        var h = e.ClipBounds.Height;
-
-        e.Context.FillRectangle(0, 0, w, h, Tokens.SurfaceOverlay);
-
-        OnPaintContent(e.Context, new Layout.Rectangle(0, 0, w, h));
+        // HandlePaint already cleared the render target to SurfaceOverlay before
+        // dispatching to OnPaint. Re-filling the entire client area here would
+        // be a wasted full-window paint over what Clear just did.
+        OnPaintContent(e.Context, new Layout.Rectangle(0, 0, e.ClipBounds.Width, e.ClipBounds.Height));
     }
 
     // ── Lifecycle ──
@@ -258,9 +257,13 @@ public class Popover : ContainerControl
 
         if (Text is not null)
         {
-            int textWidth = Text.Length * 7 + textPad;
-            int textHeight = 20 + textPad;
-            return (Math.Max(textWidth, 60), textHeight);
+            // Use DirectWrite to measure the actual glyph advance. The earlier
+            // `Text.Length * 7` heuristic clipped CJK, italic, and most non-Latin
+            // text; it also over-padded narrow Latin strings.
+            var (textW, textH) = Renderer.MeasureText(Text, Tokens.FontSizeSm);
+            int w = (int)MathF.Ceiling(textW) + textPad;
+            int h = (int)MathF.Ceiling(textH) + textPad;
+            return (Math.Max(w, 60), Math.Max(h, 28));
         }
 
         return (120, 40 + textPad);

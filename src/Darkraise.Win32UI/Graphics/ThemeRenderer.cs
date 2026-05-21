@@ -54,6 +54,19 @@ public sealed class ThemeRenderer
         return DWriteTextMeasurer.Instance.MeasureText(text, Tokens.FontFamily, size, style, maxWidth, wordWrap);
     }
 
+    /// <summary>
+    /// Map a horizontal pixel offset to a character index in O(1) via DirectWrite.
+    /// Drop-in replacement for per-character substring measurement loops.
+    /// </summary>
+    public int HitTestPoint(string text, float pointX, float pointY = 0f,
+        float? fontSize = null, int fontWeight = 0, float maxWidth = 10000f, bool wordWrap = false)
+    {
+        var size = fontSize ?? Tokens.FontSizeMd;
+        var style = fontWeight >= 600 ? 1 : 0;
+        return DWriteTextMeasurer.Instance.HitTestPoint(text, Tokens.FontFamily, size, style,
+            pointX, pointY, maxWidth, wordWrap);
+    }
+
     // ── Dividers ──
 
     public void DrawDivider(IDrawingContext ctx, float x1, float y1, float x2, float y2) =>

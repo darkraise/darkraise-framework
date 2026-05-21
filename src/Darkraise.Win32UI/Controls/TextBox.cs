@@ -13,8 +13,6 @@ public class TextBox : Control
     private IntPtr _backgroundBrush;
     private IntPtr _editFont;
     private bool _editHasFocus;
-    private bool _caretVisible;
-    private long _lastCaretToggle;
 
     /// <summary>Native EDIT control handle for keyboard forwarding.</summary>
     internal IntPtr NativeEditHandle => _editHandle;
@@ -252,7 +250,7 @@ public class TextBox : Control
         }
 
         bool hasSelection = _editHasFocus && selStart != selEnd;
-        int caretPos = selEnd; // caret is at the end of the selection (or cursor position)
+        int caretPos = selEnd; // caret rides the moving end of the selection
 
         if (hasSelection && selStart > selEnd)
             (selStart, selEnd) = (selEnd, selStart);
@@ -262,64 +260,45 @@ public class TextBox : Control
 
         if (!string.IsNullOrEmpty(displayText))
         {
-            if (!hasSelection)
+            // Always render the full string in the foreground color first. The
+            // earlier 3-segment renderer left a 1px overlap at each boundary
+            // because every segment was drawn with width = measured + 1 to keep
+            // DirectWrite from clipping the trailing glyph.
+            ctx.DrawText(displayText, Tokens.FontFamily, fontSize, 0, Tokens.Foreground,
+                textX, contentArea.Y, textW, contentArea.Height, hAlign: 0, vAlign: 1);
+
+            if (hasSelection)
             {
-                // No selection — draw full text
-                ctx.DrawText(displayText, Tokens.FontFamily, fontSize, 0, Tokens.Foreground,
-                    textX, contentArea.Y, textW, contentArea.Height, hAlign: 0, vAlign: 1);
-            }
-            else
-            {
-                // Selection — draw 3 segments with accent highlight
                 string before = displayText[..Math.Min(selStart, displayText.Length)];
                 string selected = displayText[Math.Min(selStart, displayText.Length)..Math.Min(selEnd, displayText.Length)];
-                string after = displayText[Math.Min(selEnd, displayText.Length)..];
 
                 float beforeW = before.Length > 0
                     ? ctx.MeasureText(before, Tokens.FontFamily, fontSize, 0, textW).Width : 0;
                 float selectedW = ctx.MeasureText(selected, Tokens.FontFamily, fontSize, 0, textW).Width;
 
-                // Selection background
+                // Selection background fills under the selected glyphs only.
                 ctx.FillRoundedRect(textX + beforeW, textY, selectedW, lineH, 2f, Tokens.Primary.Base);
 
-                // Text segments
-                if (before.Length > 0)
-                    ctx.DrawText(before, Tokens.FontFamily, fontSize, 0, Tokens.Foreground,
-                        textX, contentArea.Y, beforeW + 1, contentArea.Height, hAlign: 0, vAlign: 1);
-
+                // Repaint just the selected substring in the selection foreground
+                // colour so the highlight reads correctly against accent surfaces.
                 ctx.DrawText(selected, Tokens.FontFamily, fontSize, 0, Tokens.Primary.Foreground,
                     textX + beforeW, contentArea.Y, selectedW + 1, contentArea.Height, hAlign: 0, vAlign: 1);
-
-                if (after.Length > 0)
-                    ctx.DrawText(after, Tokens.FontFamily, fontSize, 0, Tokens.Foreground,
-                        textX + beforeW + selectedW, contentArea.Y,
-                        textW - beforeW - selectedW, contentArea.Height, hAlign: 0, vAlign: 1);
             }
         }
 
-        // Caret (blinking cursor)
-        if (_editHasFocus && !hasSelection)
+        // Blinking caret. Visibility is driven by the Window-managed shared
+        // blink timer (RegisterCaretBlinker on focus gain) — paint just reads
+        // the current state. The earlier code self-invalidated each paint,
+        // which produced a render-driven CPU loop.
+        if (_editHasFocus && !hasSelection && (OwnerWindow?.CaretBlinkVisible ?? true))
         {
-            long now = Environment.TickCount64;
-            if (now - _lastCaretToggle > 530) // ~530ms blink rate (Windows default)
+            float caretX = textX;
+            if (!string.IsNullOrEmpty(displayText) && caretPos > 0)
             {
-                _caretVisible = !_caretVisible;
-                _lastCaretToggle = now;
+                string beforeCaret = displayText[..Math.Min(caretPos, displayText.Length)];
+                caretX += ctx.MeasureText(beforeCaret, Tokens.FontFamily, fontSize, 0, textW).Width;
             }
-
-            if (_caretVisible)
-            {
-                float caretX = textX;
-                if (!string.IsNullOrEmpty(displayText) && caretPos > 0)
-                {
-                    string beforeCaret = displayText[..Math.Min(caretPos, displayText.Length)];
-                    caretX += ctx.MeasureText(beforeCaret, Tokens.FontFamily, fontSize, 0, textW).Width;
-                }
-                ctx.FillRectangle(caretX, textY, 1.5f, lineH, Tokens.Foreground);
-            }
-
-            // Schedule repaint for caret blink
-            OwnerWindow?.InvalidateVisual();
+            ctx.FillRectangle(caretX, textY, 1.5f, lineH, Tokens.Foreground);
         }
     }
 
@@ -401,6 +380,7 @@ public class TextBox : Control
         _editHasFocus = true;
         if (_editHandle != IntPtr.Zero)
             NativeMethods.SetFocus(_editHandle);
+        OwnerWindow?.RegisterCaretBlinker(this);
         InvalidateBoxStyle(animate: false);
     }
 
@@ -408,6 +388,7 @@ public class TextBox : Control
     {
         base.OnLostFocus();
         _editHasFocus = false;
+        OwnerWindow?.UnregisterCaretBlinker(this);
         InvalidateBoxStyle(animate: false);
     }
 
@@ -463,8 +444,6 @@ public class TextBox : Control
             _isDragging = true;
         }
 
-        _caretVisible = true;
-        _lastCaretToggle = Environment.TickCount64;
         Invalidate();
     }
 
@@ -481,29 +460,16 @@ public class TextBox : Control
 
         int charIndex = GetCharIndexFromX(x - (Tokens.SpacingSm + 1));
         NativeMethods.SendMessage(_editHandle, NativeConstants.EM_SETSEL, (IntPtr)_dragAnchor, (IntPtr)charIndex);
-        _caretVisible = true;
-        _lastCaretToggle = Environment.TickCount64;
         Invalidate();
     }
 
     private int GetCharIndexFromX(float clickX)
     {
         if (string.IsNullOrEmpty(_text) || clickX <= 0) return 0;
-
-        var fontSize = Tokens.FontSizeMd;
+        // DWrite's HitTestPoint resolves the click in a single layout pass —
+        // replacing the prior O(N²) per-character substring measurement loop.
         string display = IsPassword ? new string(PasswordChar, _text.Length) : _text;
-
-        for (int i = 1; i <= display.Length; i++)
-        {
-            float w = Renderer.MeasureText(display[..i], fontSize).Width;
-            if (w > clickX)
-            {
-                // Snap to nearest character boundary
-                float prevW = i > 1 ? Renderer.MeasureText(display[..(i - 1)], fontSize).Width : 0;
-                return (clickX - prevW < w - clickX) ? i - 1 : i;
-            }
-        }
-        return display.Length;
+        return Renderer.HitTestPoint(display, clickX, 0f, Tokens.FontSizeMd);
     }
 
     public override Size MeasureOverride(Size available)
@@ -567,6 +533,8 @@ public class TextBox : Control
 
     protected override void OnDisposing()
     {
+        // Defensive: drop blink subscription if the control is torn down while focused.
+        if (_editHasFocus) OwnerWindow?.UnregisterCaretBlinker(this);
         DestroyEditResources();
     }
 

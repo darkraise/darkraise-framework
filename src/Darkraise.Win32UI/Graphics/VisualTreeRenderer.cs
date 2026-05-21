@@ -17,20 +17,10 @@ internal static class VisualTreeRenderer
         if (!root.Visible) return;
 
         var state = ctx.SaveState();
-
-        var style = root.CurrentBoxStyle;
-        PaintBoxChrome(root, ctx, style, clientWidth, clientHeight);
-        root.OnPaintContent(ctx, ComputeContentArea(style, root.Padding, clientWidth, clientHeight));
-
-        if (root is ContainerControl container)
-        {
-            foreach (var child in container.Children)
-            {
-                if (child.IsVisualNode)
-                    RenderNode(child, ctx);
-            }
-        }
-
+        // Root runs the full 7-step pipeline at the current origin (no Translate —
+        // the root sits at (0, 0)). Ensures opacity, disabled dim, child clipping,
+        // and the focus ring apply to the root just like every other node.
+        RenderBoxModel(root, ctx, clientWidth, clientHeight);
         ctx.RestoreState(state);
     }
 
@@ -41,16 +31,15 @@ internal static class VisualTreeRenderer
         var state = ctx.SaveState();
         ctx.Translate(node.X, node.Y);
 
-        RenderBoxModel(node, ctx);
+        RenderBoxModel(node, ctx, node.Width, node.Height);
 
         ctx.RestoreState(state);
     }
 
     /// <summary>CSS Appendix E 7-step paint pipeline for box-model controls.</summary>
-    private static void RenderBoxModel(Control node, IDrawingContext ctx)
+    private static void RenderBoxModel(Control node, IDrawingContext ctx, float w, float h)
     {
         var style = node.CurrentBoxStyle;
-        float w = node.Width, h = node.Height;
 
         // Step 0: Opacity layer
         float effectiveOpacity = node.Opacity * style.Opacity;
@@ -101,11 +90,22 @@ internal static class VisualTreeRenderer
 
             if (style.ClipChildren)
             {
-                // Axis-aligned clip for child containment.
-                // SetClipPath with PushLayer+GeometricMask is broken with [GeneratedComInterface],
-                // so we always use SetClip (axis-aligned). The bounds are the inner border box.
+                // Clip children to the padding-box (border excluded). When the
+                // parent has rounded corners, prefer a true rounded clip via
+                // PushLayer so children never paint over the rounded edges; the
+                // backend silently falls back to axis-aligned when rounding is
+                // not supported.
                 float bw = style.BorderWidth;
-                ctx.SetClip((int)bw, (int)bw, (int)(w - 2 * bw), (int)(h - 2 * bw));
+                float ix = bw, iy = bw, iw = w - 2 * bw, ih = h - 2 * bw;
+                if (style.Radius.HasRounding)
+                {
+                    var innerRadius = style.Radius.Inner(bw);
+                    ctx.SetClipRoundedRect(ix, iy, iw, ih, innerRadius);
+                }
+                else
+                {
+                    ctx.SetClip((int)ix, (int)iy, (int)iw, (int)ih);
+                }
                 clipped = true;
             }
 
@@ -135,12 +135,20 @@ internal static class VisualTreeRenderer
     /// <summary>Paint steps 1-3: outer shadows, background, inset shadows, border.</summary>
     private static void PaintBoxChrome(Control node, IDrawingContext ctx, BoxStyle style, float w, float h)
     {
-        // Step 1: Outer box shadows — reverse order so first shadow in list appears topmost
+        // Step 1: Outer box shadows — reverse order so first shadow in list appears topmost.
+        // For asymmetric corner radii, pick the largest corner so the shadow
+        // ring fully encloses every corner; the uniform-radius approximation
+        // then over-rounds the sharper corners by a few pixels, which reads
+        // better than under-rounding the rounder ones. A future pass can
+        // route through a per-corner path geometry when accuracy matters.
         var shadows = style.Shadows.Span;
+        float shadowRadius = MathF.Max(
+            MathF.Max(style.Radius.TopLeft, style.Radius.TopRight),
+            MathF.Max(style.Radius.BottomLeft, style.Radius.BottomRight));
         for (int i = shadows.Length - 1; i >= 0; i--)
         {
             if (!shadows[i].Inset)
-                ctx.DrawBoxShadow(0, 0, w, h, style.Radius.Uniform, shadows[i]);
+                ctx.DrawBoxShadow(0, 0, w, h, shadowRadius, shadows[i]);
         }
 
         // Steps 2+3: Background and border.
@@ -184,20 +192,49 @@ internal static class VisualTreeRenderer
                 ctx.DrawRectangle(0, 0, w, h, style.BorderColor!.Value, bw);
         }
 
-        // Step 2.5: Inset shadows
+        // Step 2.5: Inset shadows.
+        //
+        // Multi-layer alpha approximation of a Gaussian inset blur. Two
+        // corrections relative to the original implementation:
+        //
+        //  1. The four bands (top/bottom/left/right) no longer overlap at the
+        //     corners. The earlier full-height left/right bands stacked on top
+        //     of the top/bottom bands at every corner, producing visibly dark
+        //     2x-alpha squares where the bands met.
+        //  2. When the element has a rounded border, the entire inset-shadow
+        //     paint is clipped to the inner rounded rect so the shadow follows
+        //     the curvature instead of poking out into the corner radius.
+        bool anyInset = false;
         for (int i = 0; i < shadows.Length; i++)
+            if (shadows[i].Inset) { anyInset = true; break; }
+
+        if (anyInset)
         {
-            if (shadows[i].Inset)
+            // `bw` is in scope from the background+border block above.
+            float ix = bw, iy = bw, iw = w - 2 * bw, ih = h - 2 * bw;
+            bool insetClipped = false;
+            if (iw > 0 && ih > 0)
             {
+                if (style.Radius.HasRounding)
+                {
+                    ctx.SetClipRoundedRect(ix, iy, iw, ih, style.Radius.Inner(bw));
+                    insetClipped = true;
+                }
+                else
+                {
+                    ctx.SetClip((int)ix, (int)iy, (int)iw, (int)ih);
+                    insetClipped = true;
+                }
+            }
+
+            for (int i = 0; i < shadows.Length; i++)
+            {
+                if (!shadows[i].Inset) continue;
                 var s = shadows[i];
                 float blur = MathF.Max(s.BlurRadius, 0);
                 float spread = s.SpreadRadius;
                 byte baseAlpha = s.Color.A;
                 const int layers = 3;
-
-                // Inset shadows use uniform radius — the multi-layer strip approximation
-                // does not model per-corner geometry and uniform is a sufficient heuristic.
-                float uniformR = style.Radius.Uniform;
 
                 for (int layer = layers; layer >= 1; layer--)
                 {
@@ -212,21 +249,31 @@ internal static class VisualTreeRenderer
 
                     byte alpha = (byte)(baseAlpha * layer / (layers * 2));
                     var color = new Color(s.Color.R, s.Color.G, s.Color.B, alpha);
-                    float ir = MathF.Max(uniformR - inset, 0);
 
                     float topH = MathF.Min(blur * layer / layers + MathF.Max(0, s.OffsetY), sh);
-                    if (topH > 0) ctx.FillRoundedRect(sx, sy, sw, topH, ir, color);
-
                     float botH = MathF.Min(blur * layer / layers + MathF.Max(0, -s.OffsetY), sh);
-                    if (botH > 0) ctx.FillRoundedRect(sx, h - ey - botH, sw, botH, ir, color);
-
                     float leftW = MathF.Min(blur * layer / layers + MathF.Max(0, s.OffsetX), sw);
-                    if (leftW > 0) ctx.FillRoundedRect(sx, sy, leftW, sh, ir, color);
-
                     float rightW = MathF.Min(blur * layer / layers + MathF.Max(0, -s.OffsetX), sw);
-                    if (rightW > 0) ctx.FillRoundedRect(w - ex - rightW, sy, rightW, sh, ir, color);
+
+                    // Top + bottom bands paint full width; the rounded clip
+                    // owns the corner curvature so we don't need to round these.
+                    if (topH > 0) ctx.FillRectangle(sx, sy, sw, topH, color);
+                    if (botH > 0) ctx.FillRectangle(sx, h - ey - botH, sw, botH, color);
+
+                    // Left + right bands paint ONLY between the top and bottom
+                    // bands. This eliminates the corner overdraw that was
+                    // doubling alpha at each corner of every layer.
+                    float midY = sy + topH;
+                    float midH = sh - topH - botH;
+                    if (midH > 0)
+                    {
+                        if (leftW > 0) ctx.FillRectangle(sx, midY, leftW, midH, color);
+                        if (rightW > 0) ctx.FillRectangle(w - ex - rightW, midY, rightW, midH, color);
+                    }
                 }
             }
+
+            if (insetClipped) ctx.ResetClip();
         }
     }
 
@@ -244,13 +291,15 @@ internal static class VisualTreeRenderer
             return;
         }
 
-        // Expand each corner by the ring offset so the focus ring mirrors the
-        // element's exact border-radius shape, including asymmetric radii.
+        // Expand each rounded corner by the ring offset so the focus ring mirrors
+        // the element's border-radius shape. Sharp corners (radius == 0) stay
+        // sharp — growing a zero radius by the offset would round corners that
+        // the element itself draws flat.
         var ringRadius = new CornerRadius(
-            radius.TopLeft + ring.Offset,
-            radius.TopRight + ring.Offset,
-            radius.BottomRight + ring.Offset,
-            radius.BottomLeft + ring.Offset);
+            radius.TopLeft     > 0 ? radius.TopLeft     + ring.Offset : 0,
+            radius.TopRight    > 0 ? radius.TopRight    + ring.Offset : 0,
+            radius.BottomRight > 0 ? radius.BottomRight + ring.Offset : 0,
+            radius.BottomLeft  > 0 ? radius.BottomLeft  + ring.Offset : 0);
 
         ctx.DrawRoundedRect(rx, ry, rw, rh, ringRadius, ring.Color, ring.Width);
     }
@@ -258,7 +307,9 @@ internal static class VisualTreeRenderer
     /// <summary>Compute CSS content-box: bounds inside border and padding.</summary>
     private static Rectangle ComputeContentArea(BoxStyle style, Padding padding, int w, int h)
     {
-        int bw = (int)style.BorderWidth;
+        // Ceil instead of truncate so fractional border widths (e.g. 1.5f) never
+        // leave a sub-pixel gap where content can paint over the border stroke.
+        int bw = (int)MathF.Ceiling(style.BorderWidth);
         return new Rectangle(
             bw + padding.Left,
             bw + padding.Top,
