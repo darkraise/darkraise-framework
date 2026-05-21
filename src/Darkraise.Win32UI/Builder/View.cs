@@ -279,6 +279,21 @@ public static class View
 
     public static Controls.ThemeSwitcher ThemeSwitcher() => new();
 
+    // ── Final additions after coverage audit ──
+
+    public static Controls.Breadcrumb Breadcrumb(params string[] items)
+        => new() { Items = items };
+
+    public static Controls.DownloadTrigger DownloadTrigger(string text, string fileName, byte[] data)
+        => new() { Text = text, FileName = fileName, Data = data };
+
+    public static Controls.Frame Frame(params Control[] children)
+    {
+        var f = new Controls.Frame();
+        foreach (var c in children) f.Add(c);
+        return f;
+    }
+
     // ── Decorators ──
 
     public static Control Spacer(int size = 0) => new SpacerControl(size);
