@@ -76,7 +76,18 @@ internal class ApplicationBootstrapper
         {
             var rootControl = DataTemplateBinder.CreateViewForModel(rootVm);
             if (rootControl is not null)
+            {
+                // Views implementing ITitleBarProvider can opt into the
+                // custom-titlebar window mode. The bootstrapper detaches the
+                // titlebar from the root view tree and assigns it to
+                // Window.TitleBar before the body is added.
+                if (rootControl is ITitleBarProvider tbp && tbp.GetTitleBar() is { } tb)
+                {
+                    window.TitleBar = tb;
+                    window.TitleBarHeight = tbp.GetTitleBarHeight();
+                }
                 window.Add(rootControl);
+            }
         }
         catch (Exception ex)
         {

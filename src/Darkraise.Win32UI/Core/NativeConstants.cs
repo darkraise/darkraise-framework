@@ -16,6 +16,22 @@ internal static class NativeConstants
     internal const uint WM_SETCURSOR = 0x0020;
     internal const uint WM_NCCALCSIZE = 0x0083;
     internal const uint WM_NCHITTEST = 0x0084;
+    internal const uint WM_NCLBUTTONDOWN = 0x00A1;
+
+    // Hit-test result codes returned from WM_NCHITTEST
+    internal const int HTCLIENT = 1;
+    internal const int HTCAPTION = 2;
+    internal const int HTLEFT = 10;
+    internal const int HTRIGHT = 11;
+    internal const int HTTOP = 12;
+    internal const int HTTOPLEFT = 13;
+    internal const int HTTOPRIGHT = 14;
+    internal const int HTBOTTOM = 15;
+    internal const int HTBOTTOMLEFT = 16;
+    internal const int HTBOTTOMRIGHT = 17;
+    internal const int HTMINBUTTON = 8;
+    internal const int HTMAXBUTTON = 9;
+    internal const int HTCLOSE = 20;
     internal const uint WM_KEYDOWN = 0x0100;
     internal const uint WM_KEYUP = 0x0101;
     internal const uint WM_CHAR = 0x0102;
@@ -209,6 +225,7 @@ internal static class NativeConstants
     internal const uint SWP_NOMOVE = 0x0002;
     internal const uint SWP_NOZORDER = 0x0004;
     internal const uint SWP_NOACTIVATE = 0x0010;
+    internal const uint SWP_FRAMECHANGED = 0x0020;
     internal const uint SWP_SHOWWINDOW = 0x0040;
 
     // GDI+ line cap

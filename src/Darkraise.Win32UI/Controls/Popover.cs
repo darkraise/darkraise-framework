@@ -11,7 +11,12 @@ using Darkraise.Win32UI.Layout;
 /// </summary>
 public class Popover : ContainerControl
 {
-    private static Popover? _activePopover;
+    // Stack of currently-open popovers from bottom to top. When a new popover
+    // opens, we check whether its trigger lives inside one of these — nested
+    // (ComboBox dropdown inside a ThemeSettings popover) stacks on top of the
+    // parent; unrelated (a click on a sibling trigger) closes any prior ones
+    // before opening so we don't accumulate orphan popups.
+    private static readonly System.Collections.Generic.List<Popover> _openPopovers = [];
     private Control? _target;
     private bool _isOpen;
     private bool _isOpening;
@@ -182,12 +187,29 @@ public class Popover : ContainerControl
     {
         if (_isOpen) return;
 
-        if (_activePopover is not null && _activePopover != this)
-            _activePopover.Close();
+        // Decide whether we stack on top of an existing popover or replace it.
+        // A new popover is "nested" when its trigger lives inside the visual
+        // subtree of an already-open popover's content — e.g. a ComboBox
+        // dropdown opening from inside a ThemeSettings popover. Nested popovers
+        // stack so the parent stays visible. Unrelated triggers close every
+        // open popover first so we never accumulate orphans.
+        bool nested = false;
+        if (_openPopovers.Count > 0 && _target is not null)
+        {
+            for (Control? c = _target; c is not null; c = c.Parent)
+            {
+                if (c is Popover p && _openPopovers.Contains(p)) { nested = true; break; }
+            }
+        }
+        if (!nested)
+        {
+            while (_openPopovers.Count > 0)
+                _openPopovers[^1].Close();
+        }
 
         _isOpen = true;
         _isOpening = true;
-        _activePopover = this;
+        _openPopovers.Add(this);
 
         var (pw, ph) = MeasurePopupContent();
         _popupWidth = pw;
@@ -249,8 +271,15 @@ public class Popover : ContainerControl
         if (CapturesMouseOnOpen)
             NativeMethods.ReleaseCapture();
 
-        if (_activePopover == this)
-            _activePopover = null;
+        _openPopovers.Remove(this);
+        // If a parent popover is still open below us in the stack, hand
+        // capture back to it so outside-clicks dismiss it correctly.
+        if (CapturesMouseOnOpen && _openPopovers.Count > 0)
+        {
+            var top = _openPopovers[^1];
+            if (top.CapturesMouseOnOpen && top.Handle != IntPtr.Zero)
+                NativeMethods.SetCapture(top.Handle);
+        }
 
         if (Content is not null)
             Detach(Content);
@@ -449,7 +478,18 @@ public class Popover : ContainerControl
 
             case NativeConstants.WM_CAPTURECHANGED:
                 if (_isOpen && !_isOpening && lParam != Handle)
-                    NativeMethods.SetCapture(Handle);
+                {
+                    // Don't reclaim if a stacked child popover took capture —
+                    // that's the expected handoff for nested popups (e.g. a
+                    // ComboBox dropdown opened from inside our content).
+                    bool takenByStackedPopover = false;
+                    foreach (var p in _openPopovers)
+                    {
+                        if (p != this && p.Handle == lParam) { takenByStackedPopover = true; break; }
+                    }
+                    if (!takenByStackedPopover)
+                        NativeMethods.SetCapture(Handle);
+                }
                 return IntPtr.Zero;
 
             case NativeConstants.WM_KEYDOWN:
