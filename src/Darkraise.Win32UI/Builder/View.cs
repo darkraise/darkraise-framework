@@ -107,6 +107,19 @@ public static class View
     public static Controls.DropdownMenu DropdownMenu(Control target)
         => new() { Target = target };
 
+    public static Controls.Field Field(string label, Control input, string hint = "", string error = "", bool required = false)
+        => new() { Label = label, Input = input, Hint = hint, Error = error, Required = required };
+
+    public static Controls.Fieldset Fieldset(string legend, params Control[] children)
+    {
+        var fs = new Controls.Fieldset { Legend = legend };
+        foreach (var c in children) fs.Add(c);
+        return fs;
+    }
+
+    public static Controls.HoverCard HoverCard(Control target, Control content)
+        => new() { Target = target, Content = content };
+
     // ── Decorators ──
 
     public static Control Spacer(int size = 0) => new SpacerControl(size);
