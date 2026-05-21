@@ -5,6 +5,7 @@ using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
+[Collection("ThemeManager")]
 public class BuilderTests
 {
     public BuilderTests() => ThemeManager.Initialize();

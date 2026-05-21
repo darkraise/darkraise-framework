@@ -6,6 +6,7 @@ using Darkraise.Win32UI.Controls.Tabs.Rendering;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
+[Collection("ThemeManager")]
 public class TabRendererTests
 {
     public TabRendererTests()

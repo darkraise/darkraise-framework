@@ -4,6 +4,7 @@ using Darkraise.Win32UI.Theming;
 
 namespace Darkraise.Tests.Win32UI;
 
+[Collection("ThemeManager")]
 public class RetainedLayoutTests
 {
     private sealed class TestControl(int desiredWidth, int desiredHeight) : Control

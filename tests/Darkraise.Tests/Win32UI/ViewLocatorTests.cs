@@ -37,6 +37,7 @@ namespace Darkraise.Tests.Win32UI
 
     public class UnknownViewModel : DarkraiseScreen { }
 
+    [Collection("ThemeManager")]
     public class ViewLocatorTests
     {
         public ViewLocatorTests()
@@ -77,6 +78,7 @@ namespace Darkraise.Tests.Win32UI
         }
     }
 
+    [Collection("ThemeManager")]
     public class DataTemplateBinderTests
     {
         public DataTemplateBinderTests()

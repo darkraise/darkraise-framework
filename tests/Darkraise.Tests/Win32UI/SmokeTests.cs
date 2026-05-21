@@ -5,6 +5,7 @@ using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
+[Collection("ThemeManager")]
 public class SmokeTests
 {
     [Fact]

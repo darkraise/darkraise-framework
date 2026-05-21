@@ -13,6 +13,7 @@ using Darkraise.Win32UI.Theming;
 // fixed, disposing the root left the static binding registry, tab header/factory caches, and
 // the parent's _children list still rooting the subtree, so repeated navigation in the demo
 // grew private memory unbounded.
+[Collection("ThemeManager")]
 public class ContainerDisposalTests
 {
     public ContainerDisposalTests() => ThemeManager.Initialize();
