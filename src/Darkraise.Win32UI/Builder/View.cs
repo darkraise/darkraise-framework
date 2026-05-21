@@ -206,6 +206,27 @@ public static class View
     public static Controls.Editable Editable(string value = "") => new() { Value = value };
     public static Controls.InputOTP InputOTP(int length = 6) => new() { Length = length };
 
+    public static Controls.FloatingPanel FloatingPanel(string title, params Control[] children)
+    {
+        var fp = new Controls.FloatingPanel { Title = title };
+        foreach (var c in children) fp.Add(c);
+        return fp;
+    }
+
+    public static Controls.Resizable Resizable(Control left, Control right, Orientation orientation = Orientation.Horizontal)
+        => new() { Left = left, Right = right, Orientation = orientation };
+
+    public static Controls.Carousel Carousel(params Control[] slides)
+    {
+        var c = new Controls.Carousel();
+        foreach (var s in slides) c.Add(s);
+        c.ActiveIndex = 0;
+        return c;
+    }
+
+    public static Controls.AngleSlider AngleSlider(float startDegrees = 0)
+        => new() { ValueDegrees = startDegrees };
+
     // ── Decorators ──
 
     public static Control Spacer(int size = 0) => new SpacerControl(size);
