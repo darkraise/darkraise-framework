@@ -98,6 +98,12 @@ public static class View
     public static Controls.Stat Stat(string label, string value, string trend = "", bool trendIsPositive = true)
         => new() { Label = label, Value = value, Trend = trend, TrendIsPositive = trendIsPositive };
 
+    public static Controls.Dialog Dialog(string title, Control? content = null, Control? footer = null)
+        => new() { Title = title, Content = content, Footer = footer };
+
+    public static Controls.AlertDialog AlertDialog(string title, Control? content = null, Control? footer = null)
+        => new() { Title = title, Content = content, Footer = footer };
+
     // ── Decorators ──
 
     public static Control Spacer(int size = 0) => new SpacerControl(size);
