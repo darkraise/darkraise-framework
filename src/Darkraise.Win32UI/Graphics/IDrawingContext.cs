@@ -221,6 +221,30 @@ public interface IDrawingContext : IDisposable
     /// <summary>Pop the opacity layer pushed by PushOpacity.</summary>
     void PopOpacity();
 
+    // ── Backdrop filter ──
+
+    /// <summary>
+    /// Render a frosted-glass effect over a rounded rectangle. The default
+    /// implementation paints a translucent surface tint with the requested
+    /// fog opacity — visually distinct from a flat fill but without the
+    /// per-pixel blur of a real Gaussian effect. Direct2D backends override
+    /// this to use <c>CLSID_D2D1GaussianBlur</c> via
+    /// <c>ID2D1DeviceContext::CreateEffect</c> when an
+    /// <see cref="Darkraise.Win32UI.Graphics.Direct2D.D2DDeviceContextHelper"/>
+    /// is available (Windows 8+ with the D3D 10.1+ driver).
+    /// </summary>
+    void FillRoundedRectBackdropBlur(float x, float y, float w, float h, CornerRadius radius,
+        float blurRadius, Color tint)
+    {
+        // Approximation: layered tint with no actual backdrop sampling.
+        // Visually distinct from a solid surface (the tint's alpha lets
+        // the background tone through) but doesn't soften the pixels
+        // behind. Good enough for popovers / dialogs / sheet headers; the
+        // tradeoff shows itself only over busy backdrops like the
+        // four-blob gradient canvas.
+        FillRoundedRect(x, y, w, h, radius, tint);
+    }
+
     // ── Box shadow ──
 
     /// <summary>
