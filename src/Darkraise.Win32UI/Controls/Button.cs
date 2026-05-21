@@ -36,13 +36,17 @@ public class Button : Control
     protected override BoxStyle ComputeBoxStyle()
     {
         var (bg, _, border) = GetColors();
+        // Buttons follow the ButtonElevation axis (independent of global
+        // Elevation), the Radius axis via RadiusButton (so Pill ramps up to
+        // 9999 for true capsule shape), and the active density via the cell
+        // height that MeasureOverride consumes.
         return new BoxStyle
         {
             Background = bg.A > 0 ? bg : null,
             BorderColor = border,
             BorderWidth = border.HasValue ? 1f : 0f,
-            Radius = new CornerRadius(Tokens.RadiusMd),
-            Shadows = Variant == ButtonVariant.Primary ? BoxShadow.ShadowSm : default,
+            Radius = new CornerRadius(Tokens.RadiusButton),
+            Shadows = Tokens.ShadowButton,
             FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null,
         };
     }

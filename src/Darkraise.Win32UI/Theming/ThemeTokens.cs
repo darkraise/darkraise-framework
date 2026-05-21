@@ -4,6 +4,13 @@ using Darkraise.Win32UI.Graphics;
 
 public record ThemeTokens
 {
+    // ── Axis values currently in effect (for diagnostic + introspection use) ──
+    public Density Density { get; init; } = Density.Cozy;
+    public Elevation Elevation { get; init; } = Elevation.Medium;
+    public Elevation ButtonElevation { get; init; } = Elevation.Flat;
+    public Radius RadiusAxis { get; init; } = Radius.Rounded;
+    public BackgroundStyle BackgroundStyle { get; init; } = BackgroundStyle.Solid;
+
     // Surface colors — numeric elevation scale.
     // Use the role-named tokens (SurfaceBase, SurfaceRaised, etc.) for surface
     // backgrounds. Reserve Surface1/2/3 for component-internal state (hover,
@@ -47,21 +54,76 @@ public record ThemeTokens
     public ColorSet Destructive { get; init; } = null!;
     public ColorSet Success { get; init; } = null!;
     public ColorSet Warning { get; init; } = null!;
+    /// <summary>
+    /// Informational accent — typically blue regardless of the active Primary
+    /// accent. Mirrors the web template's <c>--info</c> token.
+    /// </summary>
+    public ColorSet Info { get; init; } = null!;
 
-    // Radii
+    /// <summary>
+    /// Five chart colors derived by stepping through the accent ring; matches
+    /// the web template's <c>--chart-1..5</c> tokens. Always populated.
+    /// </summary>
+    public Color[] ChartColors { get; init; } = [];
+
+    // ── Radii (Radius axis-driven; RadiusButton lets pill go fully circular) ──
     public int RadiusSm { get; init; }
     public int RadiusMd { get; init; }
     public int RadiusLg { get; init; }
     public int RadiusXl { get; init; }
+    /// <summary>Border radius for buttons. At Radius.Pill this jumps to 9999 for a fully capsule shape; cards stay at 16.</summary>
+    public int RadiusButton { get; init; }
 
-    // Spacing
+    // ── Static spacing scale (independent of density — Tailwind's gap-1..8) ──
     public int SpacingXs { get; init; }
     public int SpacingSm { get; init; }
     public int SpacingMd { get; init; }
     public int SpacingLg { get; init; }
     public int SpacingXl { get; init; }
 
-    // Typography
+    // ── Density-driven spacing (rebuilt when Density axis changes) ──
+    /// <summary>Horizontal padding inside default-sized buttons.</summary>
+    public int ButtonPaddingX { get; init; }
+    /// <summary>Vertical padding inside default-sized buttons.</summary>
+    public int ButtonPaddingY { get; init; }
+    public int ButtonPaddingXSm { get; init; }
+    public int ButtonPaddingYSm { get; init; }
+    public int ButtonPaddingXLg { get; init; }
+    public int ButtonPaddingYLg { get; init; }
+    /// <summary>Horizontal padding inside input controls (text box, number input, etc.).</summary>
+    public int InputPaddingX { get; init; }
+    /// <summary>Vertical padding inside input controls.</summary>
+    public int InputPaddingY { get; init; }
+    /// <summary>Default control row height (button height, input height, table cell height). Drives <see cref="ControlHeight"/>.</summary>
+    public int Cell { get; init; }
+    public int CellSm { get; init; }
+    public int CellLg { get; init; }
+    /// <summary>Outer padding for containers like <c>Card</c>.</summary>
+    public int ContainerPadding { get; init; }
+    /// <summary>Vertical padding inside data-grid / list rows.</summary>
+    public int RowPaddingY { get; init; }
+    /// <summary>Default gap between Stack children when gap=density is requested.</summary>
+    public int StackGap { get; init; }
+
+    // ── Elevation ramps (theme-tracking) ──
+    /// <summary>
+    /// Outer shadow ramp following the Elevation axis. <c>ElevationFlat</c> is
+    /// always empty; <c>Medium</c> is the typical card/popover drop shadow.
+    /// </summary>
+    public System.ReadOnlyMemory<BoxShadow> ElevationFlat { get; init; }
+    public System.ReadOnlyMemory<BoxShadow> ElevationLow { get; init; }
+    public System.ReadOnlyMemory<BoxShadow> ElevationMedium { get; init; }
+    public System.ReadOnlyMemory<BoxShadow> ElevationHigh { get; init; }
+
+    // ── Elevation ramps (axis-immune — for explicit Card.Elevation) ──
+    public System.ReadOnlyMemory<BoxShadow> CardElevationLow { get; init; }
+    public System.ReadOnlyMemory<BoxShadow> CardElevationMedium { get; init; }
+    public System.ReadOnlyMemory<BoxShadow> CardElevationHigh { get; init; }
+
+    // ── Independent button shadow (ButtonElevation axis) ──
+    public System.ReadOnlyMemory<BoxShadow> ShadowButton { get; init; }
+
+    // ── Typography ──
     public string FontFamily { get; init; } = "Segoe UI";
     public float FontSizeSm { get; init; }
     public float FontSizeMd { get; init; }
@@ -71,7 +133,7 @@ public record ThemeTokens
     public int FontWeightMedium { get; init; }
     public int FontWeightBold { get; init; }
 
-    // Control heights
+    // ── Control heights (density-derived synonyms of Cell/CellSm/CellLg) ──
     public int ControlHeight { get; init; }
     public int ControlHeightSm { get; init; }
     public int ControlHeightLg { get; init; }

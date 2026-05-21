@@ -14,16 +14,36 @@ public class Card : Panel
     {
         Surface = SurfaceLevel.Raised;
         ShowBorder = true;
-        CornerRadius = 8;
-        Padding = new Padding(16);
-        // Use vertical StackLayout so Card sizes to content when no explicit height
-        Layout = new StackLayout(Orientation.Vertical, 8);
+        // Defaults come from current tokens; ComputeBoxStyle re-reads them on
+        // every theme/density/radius axis change so live switching reshapes
+        // the card without callers refreshing properties manually.
+        CornerRadius = Tokens.RadiusLg;
+        Padding = new Padding(Tokens.ContainerPadding);
+        Layout = new StackLayout(Orientation.Vertical, Tokens.StackGap);
     }
 
     protected override BoxStyle ComputeBoxStyle()
     {
+        // The card's drop shadow follows the global Elevation axis at the
+        // "medium" level — auto mode in the web template. Explicit
+        // elevation overrides could be wired through a property later.
         var baseStyle = base.ComputeBoxStyle();
-        return baseStyle with { Shadows = BoxShadow.ShadowSm };
+        return baseStyle with
+        {
+            Radius = new CornerRadius(Tokens.RadiusLg),
+            Shadows = Tokens.ElevationMedium,
+        };
+    }
+
+    protected internal override void OnThemeChanged()
+    {
+        // Re-pull CornerRadius / Padding / Layout gap from tokens so axis
+        // changes flow into the property-driven base layout pass too.
+        CornerRadius = Tokens.RadiusLg;
+        Padding = new Padding(Tokens.ContainerPadding);
+        if (Layout is StackLayout sl)
+            Layout = new StackLayout(sl.Orientation, Tokens.StackGap);
+        base.OnThemeChanged();
     }
 
     /// <summary>

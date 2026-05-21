@@ -10,6 +10,18 @@ public static class ThemeManager
     public static SurfacePalette Surface { get; private set; }
     public static SurfaceStyleRecipe Style { get; private set; } = SurfaceStyles.Default;
 
+    // ── New Phase 1 axes ──
+    public static Density Density { get; private set; } = Density.Cozy;
+    public static Elevation Elevation { get; private set; } = Elevation.Medium;
+    /// <summary>
+    /// Independent ButtonElevation axis — buttons can hold a shadow even when
+    /// the global <see cref="Elevation"/> is <c>Flat</c>, and vice versa.
+    /// Mirrors the web template's <c>data-button-elevation</c> dial.
+    /// </summary>
+    public static Elevation ButtonElevation { get; private set; } = Elevation.Flat;
+    public static Radius RadiusAxis { get; private set; } = Radius.Rounded;
+    public static BackgroundStyle BackgroundStyle { get; private set; } = BackgroundStyle.Solid;
+
     private static Color? _customAccentBase;
     private static Color? _customAccentForeground;
     private static SurfaceTokens? _customSurface;
@@ -19,11 +31,21 @@ public static class ThemeManager
     public static void Initialize(
         AppTheme theme = AppTheme.Dark,
         AccentPreset accent = AccentPreset.Blue,
-        SurfacePalette surface = SurfacePalette.Neutral)
+        SurfacePalette surface = SurfacePalette.Neutral,
+        Density density = Density.Cozy,
+        Elevation elevation = Elevation.Medium,
+        Elevation buttonElevation = Elevation.Flat,
+        Radius radius = Radius.Rounded,
+        BackgroundStyle backgroundStyle = BackgroundStyle.Solid)
     {
         Theme = theme;
         Accent = accent;
         Surface = surface;
+        Density = density;
+        Elevation = elevation;
+        ButtonElevation = buttonElevation;
+        RadiusAxis = radius;
+        BackgroundStyle = backgroundStyle;
         _customAccentBase = null;
         _customAccentForeground = null;
         _customSurface = null;
@@ -78,6 +100,41 @@ public static class ThemeManager
         TokensChanged?.Invoke();
     }
 
+    public static void SetDensity(Density density)
+    {
+        Density = density;
+        RebuildTokens();
+        TokensChanged?.Invoke();
+    }
+
+    public static void SetElevation(Elevation elevation)
+    {
+        Elevation = elevation;
+        RebuildTokens();
+        TokensChanged?.Invoke();
+    }
+
+    public static void SetButtonElevation(Elevation buttonElevation)
+    {
+        ButtonElevation = buttonElevation;
+        RebuildTokens();
+        TokensChanged?.Invoke();
+    }
+
+    public static void SetRadius(Radius radius)
+    {
+        RadiusAxis = radius;
+        RebuildTokens();
+        TokensChanged?.Invoke();
+    }
+
+    public static void SetBackgroundStyle(BackgroundStyle backgroundStyle)
+    {
+        BackgroundStyle = backgroundStyle;
+        RebuildTokens();
+        TokensChanged?.Invoke();
+    }
+
     private static void RebuildTokens()
     {
         var surface = _customSurface ?? GetSurfaceTokens(Theme, Surface);
@@ -86,17 +143,33 @@ public static class ThemeManager
         var accentBase = _customAccentBase ?? AccentColor.GetBaseColor(Accent);
         var primary = AccentColor.BuildColorSet(accentBase, _customAccentForeground);
 
-        var destructive = AccentColor.BuildColorSet(new Color(239, 68, 68));
-        var success = AccentColor.BuildColorSet(new Color(34, 197, 94));
-        var warning = AccentColor.BuildColorSet(new Color(245, 158, 11));
+        // Status colors derive from canonical accents — emerald for success,
+        // amber for warning, red (or orange when the primary is already a
+        // redish accent) for destructive. Info is always blue regardless of
+        // the active primary, matching the web template.
+        var isRedishAccent = Accent is AccentPreset.Red or AccentPreset.Rose or AccentPreset.Pink;
+        var destructiveBase = isRedishAccent
+            ? AccentPalette.Shade(AccentPreset.Orange, Theme == AppTheme.Dark ? 600 : 500)
+            : AccentPalette.Shade(AccentPreset.Red,    Theme == AppTheme.Dark ? 600 : 500);
+        var destructive = AccentColor.BuildColorSet(destructiveBase);
+        var success = AccentColor.BuildColorSet(AccentPalette.Shade(AccentPreset.Emerald, Theme == AppTheme.Dark ? 400 : 500));
+        var warning = AccentColor.BuildColorSet(AccentPalette.Shade(AccentPreset.Amber,   Theme == AppTheme.Dark ? 400 : 500));
+        var info    = AccentColor.BuildColorSet(AccentPalette.Shade(AccentPreset.Blue,    Theme == AppTheme.Dark ? 400 : 500));
 
-        // All role-named surface and border tokens are produced by the active
-        // SurfaceStyleRecipe. Swapping the recipe (e.g., for a future glass
-        // style) re-derives every role without any control-side change.
         var borderDefault = style.BorderDefault(surface, Theme);
+
+        var density = DensityTokens.Get(Density);
+        var radii   = RadiusTokens.Get(RadiusAxis);
+        var ramps   = ElevationRamps.Get(Elevation, Theme);
 
         Current = new ThemeTokens
         {
+            Density = Density,
+            Elevation = Elevation,
+            ButtonElevation = ButtonElevation,
+            RadiusAxis = RadiusAxis,
+            BackgroundStyle = BackgroundStyle,
+
             Background = surface.Background,
             Surface1 = surface.Surface1,
             Surface2 = surface.Surface2,
@@ -122,17 +195,48 @@ public static class ThemeManager
             Destructive = destructive,
             Success = success,
             Warning = warning,
+            Info = info,
+            ChartColors = ChartColors.Get(Accent, Theme),
 
-            RadiusSm = 6,
-            RadiusMd = 8,
-            RadiusLg = 10,
-            RadiusXl = 14,
+            // Radii follow the Radius axis. Win32UI preserves the original
+            // Sm < Md < Lg < Xl progression (rather than Tailwind's
+            // decreasing-from-base scheme) so existing controls keep their
+            // visual proportions at the Rounded default.
+            RadiusSm = radii.Sm,
+            RadiusMd = radii.Md,
+            RadiusLg = radii.Lg,
+            RadiusXl = radii.Xl,
+            RadiusButton = radii.Button,
 
             SpacingXs = 4,
             SpacingSm = 8,
             SpacingMd = 12,
             SpacingLg = 16,
             SpacingXl = 24,
+
+            ButtonPaddingX = density.ButtonPaddingX,
+            ButtonPaddingY = density.ButtonPaddingY,
+            ButtonPaddingXSm = density.ButtonPaddingXSm,
+            ButtonPaddingYSm = density.ButtonPaddingYSm,
+            ButtonPaddingXLg = density.ButtonPaddingXLg,
+            ButtonPaddingYLg = density.ButtonPaddingYLg,
+            InputPaddingX = density.InputPaddingX,
+            InputPaddingY = density.InputPaddingY,
+            Cell = density.Cell,
+            CellSm = density.CellSm,
+            CellLg = density.CellLg,
+            ContainerPadding = density.ContainerPadding,
+            RowPaddingY = density.RowPaddingY,
+            StackGap = density.StackGap,
+
+            ElevationFlat = ramps.Flat,
+            ElevationLow = ramps.Low,
+            ElevationMedium = ramps.Medium,
+            ElevationHigh = ramps.High,
+            CardElevationLow = ramps.CardLow,
+            CardElevationMedium = ramps.CardMedium,
+            CardElevationHigh = ramps.CardHigh,
+            ShadowButton = ElevationRamps.GetButtonShadow(ButtonElevation, Theme),
 
             FontFamily = "Segoe UI",
             FontSizeSm = 12f,
@@ -143,9 +247,11 @@ public static class ThemeManager
             FontWeightMedium = 500,
             FontWeightBold = 600,
 
-            ControlHeight = 36,
-            ControlHeightSm = 28,
-            ControlHeightLg = 44,
+            // ControlHeight aliases of density.Cell/Sm/Lg — every control that
+            // previously hard-coded 36/28/44 now follows the density axis live.
+            ControlHeight = density.Cell,
+            ControlHeightSm = density.CellSm,
+            ControlHeightLg = density.CellLg,
         };
     }
 
