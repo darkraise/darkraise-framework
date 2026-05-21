@@ -140,6 +140,10 @@ public static class View
     public static Controls.Steps Steps(string[] labels, int currentStep = 0)
         => new() { Labels = labels, CurrentStep = currentStep };
 
+    public static Controls.Textarea Textarea() => new();
+    public static Controls.NumberInput NumberInput() => new();
+    public static Controls.PasswordInput PasswordInput() => new();
+
     // ── Decorators ──
 
     public static Control Spacer(int size = 0) => new SpacerControl(size);
