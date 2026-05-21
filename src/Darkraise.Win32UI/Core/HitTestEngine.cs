@@ -35,8 +35,13 @@ internal static class HitTestEngine
 
                 if (localX >= 0 && localX < child.Width && localY >= 0 && localY < child.Height)
                 {
-                    // Recurse into child
+                    // If the child opts out of hit-testing, descend looking
+                    // for deeper hits (its own children can still capture),
+                    // but never return the child itself — so the click /
+                    // hover "passes through" to whatever's underneath.
+                    // Mirrors WPF's IsHitTestVisible=false semantics.
                     var deeper = HitTestChildren(child, localX, localY);
+                    if (!child.IsHitTestVisible) return deeper;
                     return deeper ?? child;
                 }
             }

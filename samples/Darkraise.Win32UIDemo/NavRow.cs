@@ -20,8 +20,10 @@ public class NavRow : Panel
         CornerRadius = 6;
         Layout = new StackLayout(Orientation.Horizontal, 10) { Align = StackAlign.Center };
 
-        _icon = new Icon { Kind = icon, IconSize = 16, Color = ThemeColor.Muted };
-        _label = new Label { Text = label, FontSizeKind = FontSize.Sm };
+        // Children are hit-test transparent so hover doesn't flicker as the
+        // mouse moves between the row background and the icon/label.
+        _icon = new Icon { Kind = icon, IconSize = 16, Color = ThemeColor.Muted, IsHitTestVisible = false };
+        _label = new Label { Text = label, FontSizeKind = FontSize.Sm, IsHitTestVisible = false };
         Add(_icon);
         Add(_label);
     }

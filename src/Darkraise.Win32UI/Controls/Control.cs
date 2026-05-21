@@ -164,6 +164,14 @@ public abstract class Control : IDisposable
     public bool IsFocused { get; protected internal set; }
 
     /// <summary>
+    /// When false, this control is transparent to hit-testing — mouse events
+    /// fall through to whatever's underneath. Defaults to true. Used by
+    /// decorative children (e.g. icon + label inside a clickable row) that
+    /// should not interrupt the parent's hover/click flow.
+    /// </summary>
+    public bool IsHitTestVisible { get; set; } = true;
+
+    /// <summary>
     /// True when focus was gained via keyboard (Tab) — mirrors CSS :focus-visible.
     /// Controls should use this instead of IsFocused for focus ring rendering.
     /// </summary>
