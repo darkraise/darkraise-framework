@@ -200,6 +200,12 @@ public static class View
     public static Controls.Timer Timer(System.TimeSpan initial)
         => new() { Initial = initial };
 
+    public static Controls.DateInput DateInput() => new();
+    public static Controls.TimePicker TimePicker() => new();
+    public static Controls.TagsInput TagsInput() => new();
+    public static Controls.Editable Editable(string value = "") => new() { Value = value };
+    public static Controls.InputOTP InputOTP(int length = 6) => new() { Length = length };
+
     // ── Decorators ──
 
     public static Control Spacer(int size = 0) => new SpacerControl(size);
