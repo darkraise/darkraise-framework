@@ -159,6 +159,18 @@ internal static class VisualTreeRenderer
         bool hasBorder = bw > 0;
         bool hasRadius = style.Radius.HasRounding;
 
+        // BackgroundGradient is painted first (when present), so a solid
+        // Background can layer on top as a vignette / tint.
+        if (style.BackgroundGradient is { } grad)
+        {
+            float gx = hasBorder ? bw : 0;
+            float gy = hasBorder ? bw : 0;
+            float gw = w - 2 * gx;
+            float gh = h - 2 * gy;
+            var gRadius = hasBorder ? style.Radius.Inner(bw) : style.Radius;
+            ctx.FillRoundedRectGradient(gx, gy, gw, gh, gRadius, grad);
+        }
+
         if (hasBorder && style.Background.HasValue)
         {
             // Bordered + background: fill inner (padding-box), then stroke border.

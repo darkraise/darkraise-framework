@@ -8,6 +8,13 @@ namespace Darkraise.Win32UI.Graphics;
 public struct BoxStyle : IEquatable<BoxStyle>
 {
     public Color? Background { get; init; }
+    /// <summary>
+    /// Optional gradient fill painted instead of (or behind) <see cref="Background"/>.
+    /// When both are set the gradient paints first and the solid Background
+    /// layers on top — typically the Background alpha is zero so the gradient
+    /// reads through, or it's used as a vignette layer for shadow tinting.
+    /// </summary>
+    public LinearGradient? BackgroundGradient { get; init; }
     public Color? BorderColor { get; init; }
     public float BorderWidth { get; init; }
     public CornerRadius Radius { get; init; }

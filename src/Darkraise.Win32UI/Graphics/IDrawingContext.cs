@@ -37,6 +37,61 @@ public interface IDrawingContext : IDisposable
     /// <summary>Fill an axis-aligned ellipse with a solid color.</summary>
     void FillEllipse(float x, float y, float w, float h, Color color);
 
+    /// <summary>
+    /// Fill a rounded rectangle with a linear gradient. The default
+    /// implementation rasterises the gradient as a stack of solid-colour
+    /// stripes along the gradient axis — visually approximate but works
+    /// on any backend. Direct2D-aware backends override this to use a
+    /// native <c>ID2D1LinearGradientBrush</c> for true smooth interpolation.
+    /// </summary>
+    void FillRoundedRectGradient(float x, float y, float w, float h, CornerRadius radius, LinearGradient gradient)
+    {
+        // Fallback: 32 horizontal stripes interpolating between adjacent stops.
+        // The corners of the outer rounded rect are clipped via the corner fill
+        // mask at the end. Without true gradient brush support we get visible
+        // banding at high contrast; acceptable for status surfaces and the
+        // glass-mode fog effects that this signature primarily serves.
+        var stops = gradient.Stops.Span;
+        if (stops.Length == 0) return;
+        if (stops.Length == 1) { FillRoundedRect(x, y, w, h, radius, stops[0].Color); return; }
+
+        // For the fallback we only honour the vertical-axis component — the
+        // diagonal case would need per-pixel gradients which the stripe model
+        // can't represent.
+        const int stripes = 32;
+        float stripeH = h / stripes;
+        for (int i = 0; i < stripes; i++)
+        {
+            float t = (i + 0.5f) / stripes;
+            var color = SampleGradient(stops, t);
+            float sy = y + i * stripeH;
+            // First and last stripe paint as rounded so the top/bottom corners
+            // come out correct; interior stripes can paint as plain rectangles
+            // because the rounded clip is provided by the surrounding tile.
+            if (i == 0 || i == stripes - 1)
+                FillRoundedRect(x, sy, w, stripeH + 1, radius, color);
+            else
+                FillRectangle(x, sy, w, stripeH + 1, color);
+        }
+    }
+
+    /// <summary>Helper: interpolate a colour at position <paramref name="t"/> in [0,1] across the sorted stop list.</summary>
+    private static Color SampleGradient(System.ReadOnlySpan<GradientStop> stops, float t)
+    {
+        if (t <= stops[0].Position) return stops[0].Color;
+        if (t >= stops[^1].Position) return stops[^1].Color;
+        for (int i = 1; i < stops.Length; i++)
+        {
+            if (t <= stops[i].Position)
+            {
+                float span = stops[i].Position - stops[i - 1].Position;
+                float local = span <= 0 ? 0 : (t - stops[i - 1].Position) / span;
+                return Color.Lerp(stops[i - 1].Color, stops[i].Color, local);
+            }
+        }
+        return stops[^1].Color;
+    }
+
     // ── Stroke operations ──
 
     /// <summary>Draw an axis-aligned rectangle outline.</summary>
