@@ -227,6 +227,15 @@ public static class View
     public static Controls.AngleSlider AngleSlider(float startDegrees = 0)
         => new() { ValueDegrees = startDegrees };
 
+    public static Controls.FileUpload FileUpload(string prompt = "Drop files here or click to browse")
+        => new() { Prompt = prompt };
+
+    public static Controls.Tour Tour() => new();
+    public static Controls.Menubar Menubar() => new();
+    public static Controls.NavigationMenu NavigationMenu() => new();
+    public static Controls.Sonner Sonner() => new();
+    public static Controls.Select Select() => new();
+
     // ── Decorators ──
 
     public static Control Spacer(int size = 0) => new SpacerControl(size);
