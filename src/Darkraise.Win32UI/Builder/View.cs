@@ -83,6 +83,9 @@ public static class View
         return s;
     }
 
+    public static Controls.Tooltip Tooltip(Control target, string text, PopoverPlacement placement = PopoverPlacement.Top)
+        => new() { Target = target, Text = text, Placement = placement };
+
     // ── Decorators ──
 
     public static Control Spacer(int size = 0) => new SpacerControl(size);

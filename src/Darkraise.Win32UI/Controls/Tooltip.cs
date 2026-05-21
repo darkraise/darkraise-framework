@@ -1,0 +1,103 @@
+namespace Darkraise.Win32UI.Controls;
+
+using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Graphics;
+
+/// <summary>
+/// Hover-triggered floating label — mirrors the web template's
+/// <c>&lt;Tooltip&gt;</c>. Reuses <see cref="Popover"/>'s popup-window
+/// machinery and positioning logic; differs in three behaviours:
+/// <list type="bullet">
+///   <item>The trigger fires on hover, not click. The open is deferred by
+///   <see cref="OpenDelay"/> (default 500 ms) so quickly passing the cursor
+///   over a row of buttons doesn't flash a tooltip per button.</item>
+///   <item>The popup does <em>not</em> capture the mouse — the user must be
+///   able to keep interacting with the rest of the UI while the tip is
+///   visible.</item>
+///   <item>Leaving the target hides the tooltip immediately; clicking
+///   anywhere also dismisses it.</item>
+/// </list>
+/// </summary>
+public class Tooltip : Popover
+{
+    public Tooltip()
+    {
+        // Tooltips lean compact — smaller padding than the default Popover.
+        ContentPadding = 6;
+    }
+
+    /// <summary>How long the cursor must dwell on the target before the tooltip opens.</summary>
+    public System.TimeSpan OpenDelay { get; set; } = System.TimeSpan.FromMilliseconds(500);
+
+    /// <inheritdoc/>
+    protected override bool CapturesMouseOnOpen => false;
+
+    private long _enterTimestamp;
+    private bool _hoverPending;
+
+    protected override void AttachTrigger(Control target)
+    {
+        // Override the click-toggle behaviour from Popover with hover wiring.
+        target.MouseEntered += OnTargetEntered;
+        target.MouseExited += OnTargetExited;
+    }
+
+    protected override void DetachTrigger(Control target)
+    {
+        target.MouseEntered -= OnTargetEntered;
+        target.MouseExited -= OnTargetExited;
+    }
+
+    private void OnTargetEntered()
+    {
+        // Capture the timestamp; defer Open() by polling on the target's
+        // OwnerWindow frame scheduler. Using the FrameScheduler avoids
+        // creating a per-tooltip SetTimer + the WndProc routing that goes
+        // with it; the 8 ms granularity is overkill for a 500 ms delay but
+        // costs nothing extra since the scheduler is already running for
+        // other animated controls.
+        _enterTimestamp = System.Environment.TickCount64;
+        _hoverPending = true;
+        var win = TargetOwnerWindow();
+        if (win?.FrameScheduler is { } fs)
+            fs.RegisterContinuous(_hoverTickShim);
+    }
+
+    private void OnTargetExited()
+    {
+        _hoverPending = false;
+        var win = TargetOwnerWindow();
+        if (win?.FrameScheduler is { } fs)
+            fs.UnregisterContinuous(_hoverTickShim);
+
+        if (IsOpen) IsOpen = false;
+    }
+
+    // FrameScheduler.RegisterContinuous wants an IFrameTickable instance,
+    // not a delegate. Tooltip itself isn't a Control (it's a Popover which
+    // is) so we wrap the tick callback in a tiny shim that the scheduler
+    // can register.
+    private sealed class HoverTickShim(Tooltip owner) : Control, Graphics.IFrameTickable
+    {
+        private readonly Tooltip _owner = owner;
+        void Graphics.IFrameTickable.OnFrameTick(float deltaMs) => _owner.OnHoverTick();
+    }
+
+    private HoverTickShim? _hoverTickShimInstance;
+    private HoverTickShim _hoverTickShim => _hoverTickShimInstance ??= new HoverTickShim(this);
+
+    private void OnHoverTick()
+    {
+        if (!_hoverPending || IsOpen) return;
+        long elapsed = System.Environment.TickCount64 - _enterTimestamp;
+        if (elapsed >= (long)OpenDelay.TotalMilliseconds)
+        {
+            _hoverPending = false;
+            var win = TargetOwnerWindow();
+            win?.FrameScheduler?.UnregisterContinuous(_hoverTickShim);
+            IsOpen = true;
+        }
+    }
+
+    private Window? TargetOwnerWindow() => Target?.FindOwnerWindow();
+}

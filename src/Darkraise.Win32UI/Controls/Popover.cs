@@ -36,13 +36,21 @@ public class Popover : ContainerControl
         get => _target;
         set
         {
-            if (_target is not null)
-                _target.Click -= OnTargetClick;
+            if (_target is not null) DetachTrigger(_target);
             _target = value;
-            if (_target is not null)
-                _target.Click += OnTargetClick;
+            if (_target is not null) AttachTrigger(_target);
         }
     }
+
+    /// <summary>
+    /// Subscribe to trigger events on the target control. The default
+    /// implementation toggles open on click — <see cref="Tooltip"/> overrides
+    /// this to hook hover events instead.
+    /// </summary>
+    protected virtual void AttachTrigger(Control target) => target.Click += OnTargetClick;
+
+    /// <summary>Counterpart to <see cref="AttachTrigger"/>.</summary>
+    protected virtual void DetachTrigger(Control target) => target.Click -= OnTargetClick;
 
     public PopoverPlacement Placement { get; set; } = PopoverPlacement.Bottom;
     public int Offset { get; set; } = 8;
@@ -158,7 +166,19 @@ public class Popover : ContainerControl
 
     // ── Lifecycle ──
 
-    private void Open()
+    /// <summary>
+    /// When <c>true</c> (default), <see cref="Open"/> calls
+    /// <c>SetCapture(Handle)</c> so clicks outside the popup dismiss it.
+    /// Subclasses like <see cref="Tooltip"/> override this to <c>false</c> so
+    /// the cursor remains free to interact with the rest of the UI.
+    /// </summary>
+    protected virtual bool CapturesMouseOnOpen => true;
+
+    /// <summary>
+    /// Open the popup window. Protected/virtual so subclasses can chain
+    /// pre/post behaviour around the standard open sequence.
+    /// </summary>
+    protected virtual void Open()
     {
         if (_isOpen) return;
 
@@ -207,22 +227,27 @@ public class Popover : ContainerControl
             NativeConstants.SWP_NOMOVE | NativeConstants.SWP_NOSIZE | NativeConstants.SWP_NOZORDER);
         _isOpening = false;
 
-        // Capture mouse to detect clicks outside the popup
-        NativeMethods.SetCapture(Handle);
+        if (CapturesMouseOnOpen)
+        {
+            // Capture mouse to detect clicks outside the popup
+            NativeMethods.SetCapture(Handle);
+        }
 
         SubscribeToAncestorScroll();
 
         Opened?.Invoke();
     }
 
-    private void Close()
+    /// <summary>Close the popup. Protected/virtual to mirror <see cref="Open"/>.</summary>
+    protected virtual void Close()
     {
         if (!_isOpen) return;
         _isOpen = false;
         _suppressNextToggle = false;
 
         UnsubscribeFromAncestorScroll();
-        NativeMethods.ReleaseCapture();
+        if (CapturesMouseOnOpen)
+            NativeMethods.ReleaseCapture();
 
         if (_activePopover == this)
             _activePopover = null;

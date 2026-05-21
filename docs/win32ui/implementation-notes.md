@@ -8,6 +8,37 @@ Living log of decisions, deviations, tradeoffs, and open questions encountered w
 
 ---
 
+## 2026-05-21 — Phase 5 wave 5a slice 2: Tooltip + Popover refactor
+
+**Tooltip** lands as a focused subclass of Popover. To make it possible, Popover received a small but meaningful refactor that should benefit other floating UI down the line (Sheet, AlertDialog, HoverCard…).
+
+### Design decisions
+
+1. **Tooltip extends Popover rather than duplicating the popup-window machinery.** Three hooks were extracted on Popover so subclasses can re-target it: `CapturesMouseOnOpen` (virtual property, default `true`), `AttachTrigger(Control)` / `DetachTrigger(Control)` (virtual methods called from the `Target` setter), and `Open()` / `Close()` (changed from `private` to `protected virtual`). All existing call sites continue to work — clicking still toggles a Popover, and the popup still grabs mouse capture by default.
+2. **Tooltip turns off mouse capture** via `CapturesMouseOnOpen => false` so the cursor remains free. The user can interact with anything else on screen while the tip is visible.
+3. **Hover delay uses the existing `FrameScheduler`** rather than a dedicated `SetTimer` + WndProc routing. The scheduler is already running for animated controls, the 8 ms granularity is overkill for a 500 ms delay but costs nothing extra, and we avoid having to extend `Window` with yet another timer-id registry.
+4. **A nested `HoverTickShim : Control, IFrameTickable`** carries the tick callback into the scheduler. `IFrameTickable` is `internal` and `Tooltip` itself is `Popover` (which is `Control`), but `Tooltip` already implements its own lifecycle around the tick — the shim keeps that concern separate from Popover's own visual-node identity. Tradeoff: an extra small object per Tooltip instance.
+
+### Deviations from the web spec
+
+- **No arrow.** The web template's tooltip optionally renders a small arrow pointing at the trigger. Win32UI's existing Popover already lacks an arrow (per memory: "arrow, animation deferred"), so Tooltip inherits that gap. Arrow rendering would land alongside Popover arrow work, not in this slice.
+- **Tooltip text is single-line through Popover's measure path** — `Popover.MeasurePopupContent` now uses `Renderer.MeasureText` (fixed in Phase 0) so CJK / italic / proportional fonts render at the right width, but there's no explicit word-wrap behaviour at a max width. For very long tooltip text, the popup grows horizontally rather than wrapping. The web spec's `<Tooltip>` has the same single-line bias by default.
+- **`OpenDelay` is set by the consumer**, not driven by a global setting. The web has no global tooltip-delay token either; if a project wants a project-wide delay, they'd set it on each Tooltip or write a small builder helper.
+
+### Tradeoffs considered
+
+- **Could have built Tooltip with its own popup window from scratch.** Cleaner ownership but ~250 lines of duplication with Popover. The refactor (3 virtual hooks on Popover) was ~10 lines and unblocks future floating-UI subclasses too.
+- **Could have used a dedicated `SetTimer` for the open delay.** Would route through `Window.HandleMessage` like the caret blink does — another timer ID, another set of subscribers. Reusing `FrameScheduler` keeps the timer count down. The trade is that the tick fires every 8 ms while a hover is pending, which is fine for a single tooltip but worth re-evaluating if 100 tooltips registered concurrently.
+- **Could have made `Tooltip` a `Popover` <em>configuration</em> rather than a subclass** (e.g. `Popover.AsTooltip()`). The subclass approach is more discoverable in code completion (`View.Tooltip(...)`) and reads more naturally for callers.
+
+### Open questions
+
+- **Does the FrameScheduler-based delay create timing artifacts** if the user enters a target, exits, and re-enters within the same 8 ms tick? Right now `OnTargetEntered` resets `_enterTimestamp` and re-registers — the scheduler keeps ticking — and the delay restarts cleanly. Quick to verify by hand once the demo has a tooltip-heavy view.
+- **Should Tooltip auto-close on click anywhere** (not just leaving the target)? The current implementation only closes on `Target.MouseExited`. Web templates typically auto-close on any click; if that matters here, the simplest hook is to subscribe to a top-level click event.
+- **`HoverTickShim` is reachable from outside Tooltip** as a `Control` even though it's only meant for the scheduler. Marked `private sealed` so it's not addressable, but it does participate in `FrameScheduler.RegisterContinuous(Control)` — if a future cleanup tightens that to a more specific interface, the shim moves with it.
+
+---
+
 ## 2026-05-21 — Phase 5 wave 5a slice 1: small visual primitives
 
 Four controls landed in this slice: **Badge**, **Kbd**, **Spinner**, **Skeleton**. Plus two `Control`-level additions (`MouseEntered`/`MouseExited` events) that Tooltip will need.
