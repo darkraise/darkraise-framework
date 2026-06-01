@@ -10,13 +10,19 @@ internal sealed class D2DRenderTargetManager : IDisposable
     private D2DDeviceContextHelper? _deviceContextHelper;
     private readonly IntPtr _hwnd;
 
+    // Opt into CPU (WARP) rendering via DRUI_SOFTWARE_RENDER=1. Hardware D2D
+    // surfaces are not reliably readable by GDI BitBlt/PrintWindow on some
+    // configurations (headless/CI, screenshot harnesses, degraded GPU state);
+    // the software target renders deterministically and is GDI-capturable.
+    private static readonly bool s_softwareRender = Environment.GetEnvironmentVariable("DRUI_SOFTWARE_RENDER") is "1" or "true";
+
     public D2DRenderTargetManager(IntPtr hwnd)
     {
         _hwnd = hwnd;
     }
 
-    public ID2D1HwndRenderTarget RenderTarget => _renderTarget
-        ?? throw new InvalidOperationException("Render target not created");
+    public ID2D1HwndRenderTarget RenderTarget =>
+        _renderTarget ?? throw new InvalidOperationException("Render target not created");
 
     /// <summary>
     /// The <c>ID2D1DeviceContext</c> wrapper, or <c>null</c> if QueryInterface failed.
@@ -30,17 +36,15 @@ internal sealed class D2DRenderTargetManager : IDisposable
     /// <summary>Create the render target for the HWND.</summary>
     public void Create()
     {
-        if (_renderTarget is not null) return;
+        if (_renderTarget is not null)
+            return;
 
         var rtProps = new D2D1_RENDER_TARGET_PROPERTIES
         {
-            Type = D2D1_RENDER_TARGET_TYPE.Default,
-            PixelFormat = new D2D1_PIXEL_FORMAT
-            {
-                Format = DxgiFormat.B8G8R8A8_UNORM,
-                AlphaMode = D2D1_ALPHA_MODE.Premultiplied,
-            },
-            DpiX = 0, DpiY = 0,
+            Type = s_softwareRender ? D2D1_RENDER_TARGET_TYPE.Software : D2D1_RENDER_TARGET_TYPE.Default,
+            PixelFormat = new D2D1_PIXEL_FORMAT { Format = DxgiFormat.B8G8R8A8_UNORM, AlphaMode = D2D1_ALPHA_MODE.Premultiplied },
+            DpiX = 0,
+            DpiY = 0,
             Usage = D2D1_RENDER_TARGET_USAGE.None,
             MinLevel = D2D1_FEATURE_LEVEL.Default,
         };
@@ -54,8 +58,7 @@ internal sealed class D2DRenderTargetManager : IDisposable
             PresentOptions = D2D1_PRESENT_OPTIONS.None,
         };
 
-        int hr = D2DFactoryManager.D2DFactory.CreateHwndRenderTarget(
-            in rtProps, in hwndProps, out var rt);
+        int hr = D2DFactoryManager.D2DFactory.CreateHwndRenderTarget(in rtProps, in hwndProps, out var rt);
         System.Runtime.InteropServices.Marshal.ThrowExceptionForHR(hr);
         _renderTarget = rt;
 
@@ -68,7 +71,8 @@ internal sealed class D2DRenderTargetManager : IDisposable
     /// <returns>true if the render target was resized; false if device loss triggered recreation.</returns>
     public bool Resize(uint width, uint height)
     {
-        if (_renderTarget is null) return true;
+        if (_renderTarget is null)
+            return true;
         var size = new D2D1_SIZE_U(width, height);
         int hr = _renderTarget.Resize(in size);
         if (hr == D2DErrors.D2DERR_RECREATE_TARGET)

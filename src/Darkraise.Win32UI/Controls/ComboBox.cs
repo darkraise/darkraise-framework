@@ -5,14 +5,22 @@ using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
-public class ComboBox : Control
+public class ComboBox : Control, IFrameTickable
 {
-    public ComboBox() { Cursor = CursorType.Hand; Focusable = true; UsesBoxModel = true; }
+    public ComboBox()
+    {
+        Cursor = CursorType.Hand;
+        Focusable = true;
+        UsesBoxModel = true;
+    }
 
     private readonly List<string> _items = [];
     private int _selectedIndex = -1;
     private Popover? _popover;
     private ComboBoxList? _list;
+
+    // Dropdown chevron rotation: 0° points down (closed), 180° points up (open).
+    private readonly AngleTween _chevron = new();
 
     public List<string> Items => _items;
 
@@ -22,16 +30,15 @@ public class ComboBox : Control
         set
         {
             var clamped = value < 0 || value >= _items.Count ? -1 : value;
-            if (_selectedIndex == clamped) return;
+            if (_selectedIndex == clamped)
+                return;
             _selectedIndex = clamped;
             Invalidate();
             SelectionChanged?.Invoke(_selectedIndex);
         }
     }
 
-    public string? SelectedItem => _selectedIndex >= 0 && _selectedIndex < _items.Count
-        ? _items[_selectedIndex]
-        : null;
+    public string? SelectedItem => _selectedIndex >= 0 && _selectedIndex < _items.Count ? _items[_selectedIndex] : null;
 
     public string Placeholder { get; set; } = "";
     public bool IsOpen => _popover?.IsOpen ?? false;
@@ -50,7 +57,8 @@ public class ComboBox : Control
 
     protected override BoxStyle ComputeBoxStyle()
     {
-        var borderColor = IsOpen ? Tokens.BorderFocus
+        var borderColor =
+            IsOpen ? Tokens.BorderFocus
             : IsFocused ? Tokens.BorderFocus
             : IsHovered ? Tokens.BorderHover
             : Tokens.Border;
@@ -70,49 +78,70 @@ public class ComboBox : Control
         var h = contentArea.Height;
         var padding = Tokens.SpacingSm;
 
-        // Chevron arrow
-        var chevronSize = 10;
-        var chevronRight = contentArea.X + w - padding - 4;
-        var chevronLeft = chevronRight - chevronSize;
-        var chevronMidX = (chevronLeft + chevronRight) / 2f;
-        var chevronTopY = contentArea.Y + h / 2f - 3;
-        var chevronBotY = contentArea.Y + h / 2f + 3;
-        var chevronColor = Tokens.ForegroundMuted;
-
-        if (IsOpen)
-        {
-            ctx.DrawLine(chevronLeft, chevronBotY, chevronMidX, chevronTopY, chevronColor, 1.5f);
-            ctx.DrawLine(chevronMidX, chevronTopY, chevronRight, chevronBotY, chevronColor, 1.5f);
-        }
-        else
-        {
-            ctx.DrawLine(chevronLeft, chevronTopY, chevronMidX, chevronBotY, chevronColor, 1.5f);
-            ctx.DrawLine(chevronMidX, chevronBotY, chevronRight, chevronTopY, chevronColor, 1.5f);
-        }
+        // Dropdown chevron — rotates from down (closed) to up (open).
+        float iconSize = 16f;
+        float iconX = contentArea.X + w - padding - 2 - iconSize;
+        float iconY = contentArea.Y + (h - iconSize) / 2f;
+        IconPainter.Stroke(
+            ctx,
+            IconKind.ChevronDown,
+            iconX,
+            iconY,
+            iconSize,
+            Tokens.ForegroundMuted,
+            rotationDeg: _chevron.Current
+        );
 
         // Text
-        var textRight = chevronLeft - padding;
+        var textRight = iconX - padding;
         var textX = contentArea.X + padding + 2;
         var textW = textRight - textX;
 
         if (SelectedItem is { } text)
         {
-            Renderer.DrawText(ctx, text, Tokens.Foreground,
-                textX, contentArea.Y, textW, h,
-                Tokens.FontSizeMd, Tokens.FontWeightNormal,
-                hAlign: 0, vAlign: 1);
+            Renderer.DrawText(
+                ctx,
+                text,
+                Tokens.Foreground,
+                textX,
+                contentArea.Y,
+                textW,
+                h,
+                Tokens.FontSizeMd,
+                Tokens.FontWeightNormal,
+                hAlign: 0,
+                vAlign: 1
+            );
         }
         else if (!string.IsNullOrEmpty(Placeholder))
         {
-            Renderer.DrawText(ctx, Placeholder, Tokens.ForegroundSubtle,
-                textX, contentArea.Y, textW, h,
-                Tokens.FontSizeMd, Tokens.FontWeightNormal,
-                hAlign: 0, vAlign: 1);
+            Renderer.DrawText(
+                ctx,
+                Placeholder,
+                Tokens.ForegroundSubtle,
+                textX,
+                contentArea.Y,
+                textW,
+                h,
+                Tokens.FontSizeMd,
+                Tokens.FontWeightNormal,
+                hAlign: 0,
+                vAlign: 1
+            );
         }
     }
 
-    protected internal override void OnMouseEnter() { base.OnMouseEnter(); InvalidateBoxStyle(); }
-    protected internal override void OnMouseLeave() { base.OnMouseLeave(); InvalidateBoxStyle(); }
+    protected internal override void OnMouseEnter()
+    {
+        base.OnMouseEnter();
+        InvalidateBoxStyle();
+    }
+
+    protected internal override void OnMouseLeave()
+    {
+        base.OnMouseLeave();
+        InvalidateBoxStyle();
+    }
 
     protected internal override void OnGotFocus()
     {
@@ -184,7 +213,8 @@ public class ComboBox : Control
 
     private void EnsurePopover()
     {
-        if (_popover is not null) return;
+        if (_popover is not null)
+            return;
 
         _list = new ComboBoxList(this);
 
@@ -196,13 +226,36 @@ public class ComboBox : Control
             ContentPadding = 0,
             DismissOnTriggerClick = false,
         };
-        _popover.Opened += () => { InvalidateBoxStyle(); Invalidate(); };
-        _popover.Closed += () => { InvalidateBoxStyle(); Invalidate(); };
+        _popover.Opened += () =>
+        {
+            RotateChevron(180f);
+            InvalidateBoxStyle();
+            Invalidate();
+        };
+        _popover.Closed += () =>
+        {
+            RotateChevron(0f);
+            InvalidateBoxStyle();
+            Invalidate();
+        };
+    }
+
+    private void RotateChevron(float targetDeg)
+    {
+        _chevron.To(targetDeg);
+        OwnerWindow?.FrameScheduler?.RegisterContinuous(this);
+    }
+
+    void IFrameTickable.OnFrameTick(float deltaMs)
+    {
+        if (!_chevron.Tick(deltaMs))
+            OwnerWindow?.FrameScheduler?.UnregisterContinuous(this);
     }
 
     private void SyncListState()
     {
-        if (_list is null) return;
+        if (_list is null)
+            return;
         _list.HighlightedIndex = _selectedIndex;
     }
 
@@ -229,13 +282,18 @@ public class ComboBox : Control
         public int HighlightedIndex
         {
             get => _highlightedIndex;
-            set { _highlightedIndex = value; Invalidate(); }
+            set
+            {
+                _highlightedIndex = value;
+                Invalidate();
+            }
         }
 
         public void MoveHighlight(int delta)
         {
             var count = _owner._items.Count;
-            if (count == 0) return;
+            if (count == 0)
+                return;
 
             _highlightedIndex = Math.Clamp(_highlightedIndex + delta, 0, count - 1);
             Invalidate();
@@ -268,10 +326,19 @@ public class ComboBox : Control
 
                 var textColor = isSelected ? tokens.Primary.Foreground : tokens.Foreground;
 
-                ThemeRenderer.Instance.DrawText(ctx, items[i], textColor,
-                    contentArea.X + padding, itemY, w - padding * 2, itemHeight,
-                    tokens.FontSizeMd, tokens.FontWeightNormal,
-                    hAlign: 0, vAlign: 1);
+                ThemeRenderer.Instance.DrawText(
+                    ctx,
+                    items[i],
+                    textColor,
+                    contentArea.X + padding,
+                    itemY,
+                    w - padding * 2,
+                    itemHeight,
+                    tokens.FontSizeMd,
+                    tokens.FontWeightNormal,
+                    hAlign: 0,
+                    vAlign: 1
+                );
             }
         }
 
@@ -280,7 +347,8 @@ public class ComboBox : Control
             base.OnMouseMove(x, y);
 
             var itemHeight = _owner.Tokens.ControlHeight;
-            if (itemHeight <= 0) return;
+            if (itemHeight <= 0)
+                return;
             var index = Math.Clamp(y / itemHeight, 0, _owner._items.Count - 1);
 
             if (index != _highlightedIndex)

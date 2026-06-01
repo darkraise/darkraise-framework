@@ -1,6 +1,8 @@
 using Darkraise.DependencyInjection;
 using Darkraise.Win32UI.Application;
+using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Theming;
+using Darkraise.Win32UIDemo.ViewModels;
 
 namespace Darkraise.Win32UIDemo;
 
@@ -16,4 +18,10 @@ public class App : DarkraiseApplication
     }
 
     protected override void ConfigureServices(IServiceRegistry services) { }
+
+    protected override void OnStarted(Window rootWindow)
+    {
+        var shell = Container.GetRequiredService<ShellViewModel>();
+        CaptureHarness.TryStart(rootWindow, shell);
+    }
 }

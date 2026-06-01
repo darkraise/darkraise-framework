@@ -18,7 +18,14 @@ using Darkraise.Win32UI.Theming;
 /// </remarks>
 public class Sonner : Panel, IFrameTickable
 {
-    public enum ToastVariant { Default, Destructive, Success, Warning, Info }
+    public enum ToastVariant
+    {
+        Default,
+        Destructive,
+        Success,
+        Warning,
+        Info,
+    }
 
     public Sonner()
     {

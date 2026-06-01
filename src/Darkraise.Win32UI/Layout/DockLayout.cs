@@ -1,16 +1,46 @@
 namespace Darkraise.Win32UI.Layout;
 
-public enum DockPosition { Top, Bottom, Left, Right, Fill }
+public enum DockPosition
+{
+    Top,
+    Bottom,
+    Left,
+    Right,
+    Fill,
+}
 
 public class DockLayout : ILayoutManager
 {
     private readonly Dictionary<Controls.Control, DockPosition> _dockPositions = [];
 
-    public void SetDockPosition(Controls.Control control, DockPosition position)
-        => _dockPositions[control] = position;
+    /// <summary>
+    /// Dock applied to children that have no explicit position set. Defaults to
+    /// <see cref="DockPosition.Fill"/> to preserve the original behavior; the
+    /// WPF-style <c>DockPanel</c> control sets this to <see cref="DockPosition.Left"/>.
+    /// </summary>
+    public DockPosition DefaultPosition { get; set; } = DockPosition.Fill;
 
-    public DockPosition GetDockPosition(Controls.Control control)
-        => _dockPositions.GetValueOrDefault(control, DockPosition.Fill);
+    /// <summary>
+    /// When true, the last visible child fills the remaining space regardless of
+    /// its own dock (WPF <c>DockPanel.LastChildFill</c>). Off by default so the
+    /// existing <see cref="View"/> docking helpers behave as before.
+    /// </summary>
+    public bool LastChildFill { get; set; }
+
+    public void SetDockPosition(Controls.Control control, DockPosition position) => _dockPositions[control] = position;
+
+    public DockPosition GetDockPosition(Controls.Control control) => _dockPositions.GetValueOrDefault(control, DefaultPosition);
+
+    private int LastVisibleIndex(IReadOnlyList<Controls.Control> children)
+    {
+        for (int i = children.Count - 1; i >= 0; i--)
+            if (children[i].Visible)
+                return i;
+        return -1;
+    }
+
+    private DockPosition EffectiveDock(IReadOnlyList<Controls.Control> children, int index) =>
+        LastChildFill && index == LastVisibleIndex(children) ? DockPosition.Fill : GetDockPosition(children[index]);
 
     public Size Measure(IReadOnlyList<Controls.Control> children, Size available, Padding padding)
     {
@@ -19,13 +49,14 @@ public class DockLayout : ILayoutManager
         int remainingW = available.Width - padding.Horizontal;
         int remainingH = available.Height - padding.Vertical;
 
-        foreach (var child in children)
+        for (int i = 0; i < children.Count; i++)
         {
-            if (!child.Visible) continue;
+            var child = children[i];
+            if (!child.Visible)
+                continue;
 
-            var dock = GetDockPosition(child);
-            var desired = child.MeasureOverride(new Size(
-                Math.Max(remainingW, 0), Math.Max(remainingH, 0)));
+            var dock = EffectiveDock(children, i);
+            var desired = child.MeasureOverride(new Size(Math.Max(remainingW, 0), Math.Max(remainingH, 0)));
 
             switch (dock)
             {
@@ -57,34 +88,51 @@ public class DockLayout : ILayoutManager
             bounds.X + padding.Left,
             bounds.Y + padding.Top,
             bounds.Width - padding.Horizontal,
-            bounds.Height - padding.Vertical);
+            bounds.Height - padding.Vertical
+        );
 
-        foreach (var child in children)
+        for (int i = 0; i < children.Count; i++)
         {
-            if (!child.Visible) continue;
+            var child = children[i];
+            if (!child.Visible)
+                continue;
 
-            var dock = GetDockPosition(child);
+            var dock = EffectiveDock(children, i);
             var desired = child.MeasureOverride(new Size(remaining.Width, remaining.Height));
 
             switch (dock)
             {
                 case DockPosition.Top:
                     child.ArrangeOverride(new Rectangle(remaining.X, remaining.Y, remaining.Width, desired.Height));
-                    remaining = new Rectangle(remaining.X, remaining.Y + desired.Height, remaining.Width, remaining.Height - desired.Height);
+                    remaining = new Rectangle(
+                        remaining.X,
+                        remaining.Y + desired.Height,
+                        remaining.Width,
+                        remaining.Height - desired.Height
+                    );
                     break;
 
                 case DockPosition.Bottom:
-                    child.ArrangeOverride(new Rectangle(remaining.X, remaining.Bottom - desired.Height, remaining.Width, desired.Height));
+                    child.ArrangeOverride(
+                        new Rectangle(remaining.X, remaining.Bottom - desired.Height, remaining.Width, desired.Height)
+                    );
                     remaining = new Rectangle(remaining.X, remaining.Y, remaining.Width, remaining.Height - desired.Height);
                     break;
 
                 case DockPosition.Left:
                     child.ArrangeOverride(new Rectangle(remaining.X, remaining.Y, desired.Width, remaining.Height));
-                    remaining = new Rectangle(remaining.X + desired.Width, remaining.Y, remaining.Width - desired.Width, remaining.Height);
+                    remaining = new Rectangle(
+                        remaining.X + desired.Width,
+                        remaining.Y,
+                        remaining.Width - desired.Width,
+                        remaining.Height
+                    );
                     break;
 
                 case DockPosition.Right:
-                    child.ArrangeOverride(new Rectangle(remaining.Right - desired.Width, remaining.Y, desired.Width, remaining.Height));
+                    child.ArrangeOverride(
+                        new Rectangle(remaining.Right - desired.Width, remaining.Y, desired.Width, remaining.Height)
+                    );
                     remaining = new Rectangle(remaining.X, remaining.Y, remaining.Width - desired.Width, remaining.Height);
                     break;
 

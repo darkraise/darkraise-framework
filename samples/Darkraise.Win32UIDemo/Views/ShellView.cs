@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using Darkraise.Win32UI.Application;
 using Darkraise.Win32UI.Builder;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
@@ -9,62 +10,75 @@ using Darkraise.Win32UIDemo.ViewModels;
 
 namespace Darkraise.Win32UIDemo.Views;
 
-public class ShellView : ViewBase<ShellViewModel>
+public class ShellView : ViewBase<ShellViewModel>, ITitleBarProvider
 {
     private Panel? _contentHost;
-    private readonly List<NavRow> _rows = [];
+    private readonly List<SidebarItem> _items = [];
     private int _activeIndex;
+
+    public WindowTitleBar CreateTitleBar()
+    {
+        var titleBar = new WindowTitleBar { Title = "Darkraise Win32UI", TitleVisible = true };
+
+        // Brand icon on the left of the title text.
+        titleBar.Icon = new BrandLogo
+        {
+            Name = "Darkraise",
+            Initial = "D",
+            ShowName = false,
+            Width = 32,
+            Height = 32,
+        };
+
+        // ThemeSwitcher anchored to the right of the free-form content slot.
+        var rightContent = new Panel { Padding = new Padding(4, 0) };
+        var rightLayout = new DockLayout();
+        var themeSwitcher = new ThemeSwitcher();
+        rightLayout.SetDockPosition(themeSwitcher, DockPosition.Right);
+        rightContent.Layout = rightLayout;
+        rightContent.Add(themeSwitcher);
+        titleBar.Content = rightContent;
+
+        return titleBar;
+    }
+
+    public void ConfigureChrome(WindowChrome chrome)
+    {
+        chrome.TitleBarHeight = 40;
+        chrome.BorderThickness = 0;
+        chrome.ResizeBorderThickness = 6;
+    }
 
     protected override Control BuildView(ShellViewModel vm)
     {
-        // ── In-client titlebar (top strip below the native caption) ──
-        // BrandLogo on the left, ThemeSwitcher button on the right.
-        var titlebar = new Panel
-        {
-            Surface = SurfaceLevel.Header,
-            Padding = new Padding(12, 4),
-            Height = 48,
-        };
-        var titlebarLayout = new DockLayout();
-        var brand = new BrandLogo { Name = "Darkraise Win32UI", Initial = "D", Width = 220 };
-        var themeSwitcher = new ThemeSwitcher();
-        titlebarLayout.SetDockPosition(brand, DockPosition.Left);
-        titlebarLayout.SetDockPosition(themeSwitcher, DockPosition.Right);
-        titlebar.Layout = titlebarLayout;
-        titlebar.Add(brand);
-        titlebar.Add(themeSwitcher);
-
-        // ── Sidebar (icon + label rows, scrollable) ──
-        var sidebarStack = new Panel
-        {
-            Padding = new Padding(8, 12),
-            Layout = new StackLayout(Orientation.Vertical, 2),
-        };
+        // ── Sidebar: dedicated framework control with a labelled "Components"
+        // section. The Sidebar handles its own scrolling and collapsed-state
+        // propagation, so all ShellView needs to do is wire click handlers.
+        var sidebar = new Sidebar { ExpandedWidth = 240 };
+        var section = sidebar.AddSection("Components");
         for (int i = 0; i < vm.Pages.Count; i++)
         {
             var page = vm.Pages[i];
-            var row = new NavRow(page.Icon, page.Name);
+            var item = section.AddItem(page.Icon, page.Name);
             int captured = i;
-            row.Click += () => SelectIndex(vm, captured);
-            _rows.Add(row);
-            sidebarStack.Add(row);
+            item.Click += () => SelectIndex(vm, captured);
+            _items.Add(item);
         }
-        if (_rows.Count > 0) _rows[0].IsActive = true;
-
-        var sidebarScroll = new ScrollViewer { Width = 220 };
-        sidebarScroll.Add(sidebarStack);
+        if (_items.Count > 0)
+            _items[0].IsActive = true;
 
         // ── Content host (active page goes here) ──
         _contentHost = new Panel { Name = "ContentHost" };
 
         vm.PropertyChanged += OnViewModelPropertyChanged;
 
-        // ── Outer dock: titlebar Top, sidebar Left, content Fill ──
+        // ── Outer dock: sidebar Left, content Fill. The custom titlebar
+        // is installed by the bootstrapper directly on the Window, above
+        // this view tree. ──
         var rootLayout = new DockLayout();
-        rootLayout.SetDockPosition(titlebar, DockPosition.Top);
-        rootLayout.SetDockPosition(sidebarScroll, DockPosition.Left);
+        rootLayout.SetDockPosition(sidebar, DockPosition.Left);
         rootLayout.SetDockPosition(_contentHost, DockPosition.Fill);
-        var root = View.Dock(rootLayout, titlebar, sidebarScroll, _contentHost);
+        var root = View.Dock(rootLayout, sidebar, _contentHost);
 
         if (vm.ActiveItem is not null)
             OnViewModelPropertyChanged(vm, new PropertyChangedEventArgs(nameof(vm.ActiveItem)));
@@ -74,10 +88,11 @@ public class ShellView : ViewBase<ShellViewModel>
 
     private void SelectIndex(ShellViewModel vm, int index)
     {
-        if (index == _activeIndex) return;
-        _rows[_activeIndex].IsActive = false;
+        if (index == _activeIndex)
+            return;
+        _items[_activeIndex].IsActive = false;
         _activeIndex = index;
-        _rows[_activeIndex].IsActive = true;
+        _items[_activeIndex].IsActive = true;
         _ = vm.NavigateTo(index);
     }
 

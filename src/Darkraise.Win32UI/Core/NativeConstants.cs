@@ -16,13 +16,25 @@ internal static class NativeConstants
     internal const uint WM_SETCURSOR = 0x0020;
     internal const uint WM_NCCALCSIZE = 0x0083;
     internal const uint WM_NCHITTEST = 0x0084;
-    internal const uint WM_NCLBUTTONDOWN = 0x00A1;
     internal const uint WM_NCPAINT = 0x0085;
     internal const uint WM_NCACTIVATE = 0x0086;
+    internal const uint WM_GETMINMAXINFO = 0x0024;
+    internal const uint WM_SYSCOMMAND = 0x0112;
+    internal const uint WM_NCMOUSEMOVE = 0x00A0;
+    internal const uint WM_NCLBUTTONDOWN = 0x00A1;
+    internal const uint WM_NCLBUTTONUP = 0x00A2;
+    internal const uint WM_NCLBUTTONDBLCLK = 0x00A3;
+    internal const uint WM_NCRBUTTONDOWN = 0x00A4;
+    internal const uint WM_NCRBUTTONUP = 0x00A5;
+    internal const uint WM_NCMOUSELEAVE = 0x02A2;
 
     // Hit-test result codes returned from WM_NCHITTEST
+    internal const int HTNOWHERE = 0;
     internal const int HTCLIENT = 1;
     internal const int HTCAPTION = 2;
+    internal const int HTSYSMENU = 3;
+    internal const int HTMINBUTTON = 8;
+    internal const int HTMAXBUTTON = 9;
     internal const int HTLEFT = 10;
     internal const int HTRIGHT = 11;
     internal const int HTTOP = 12;
@@ -31,9 +43,20 @@ internal static class NativeConstants
     internal const int HTBOTTOM = 15;
     internal const int HTBOTTOMLEFT = 16;
     internal const int HTBOTTOMRIGHT = 17;
-    internal const int HTMINBUTTON = 8;
-    internal const int HTMAXBUTTON = 9;
     internal const int HTCLOSE = 20;
+    internal const int HTHELP = 21;
+
+    // WM_SYSCOMMAND wParam values
+    internal const int SC_SIZE = 0xF000;
+    internal const int SC_MOVE = 0xF010;
+    internal const int SC_MINIMIZE = 0xF020;
+    internal const int SC_MAXIMIZE = 0xF030;
+    internal const int SC_NEXTWINDOW = 0xF040;
+    internal const int SC_PREVWINDOW = 0xF050;
+    internal const int SC_CLOSE = 0xF060;
+    internal const int SC_RESTORE = 0xF120;
+    internal const int SC_KEYMENU = 0xF100;
+    internal const int SC_MOUSEMENU = 0xF090;
     internal const uint WM_KEYDOWN = 0x0100;
     internal const uint WM_KEYUP = 0x0101;
     internal const uint WM_CHAR = 0x0102;
@@ -60,7 +83,8 @@ internal static class NativeConstants
     internal const uint WS_THICKFRAME = 0x00040000;
     internal const uint WS_MINIMIZEBOX = 0x00020000;
     internal const uint WS_MAXIMIZEBOX = 0x00010000;
-    internal const uint WS_OVERLAPPEDWINDOW = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
+    internal const uint WS_OVERLAPPEDWINDOW =
+        WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_THICKFRAME | WS_MINIMIZEBOX | WS_MAXIMIZEBOX;
     internal const uint WS_CHILD = 0x40000000;
     internal const uint WS_VISIBLE = 0x10000000;
     internal const uint WS_CLIPCHILDREN = 0x02000000;
@@ -97,6 +121,7 @@ internal static class NativeConstants
     // Mouse tracking flags
     internal const uint TME_LEAVE = 0x00000002;
     internal const uint TME_HOVER = 0x00000001;
+    internal const uint TME_NONCLIENT = 0x00000010;
 
     // WM_ACTIVATE wParam values
     internal const int WA_INACTIVE = 0;
@@ -221,6 +246,19 @@ internal static class NativeConstants
     // System metrics
     internal const int SM_CXSCREEN = 0;
     internal const int SM_CYSCREEN = 1;
+    internal const int SM_CXBORDER = 5;
+    internal const int SM_CYBORDER = 6;
+    internal const int SM_CYCAPTION = 4;
+    internal const int SM_CXFRAME = 32; // resizable-frame width
+    internal const int SM_CYFRAME = 33; // resizable-frame height
+    internal const int SM_CXSIZE = 30;
+    internal const int SM_CYSIZE = 31;
+    internal const int SM_CXPADDEDBORDER = 92; // Vista+ padded resize-border
+    internal const int SM_CMONITORS = 80;
+
+    // GetWindowLong / SetWindowLong indices
+    internal const int GWL_STYLE = -16;
+    internal const int GWL_EXSTYLE = -20;
 
     // SetWindowPos constants
     internal const uint SWP_NOSIZE = 0x0001;

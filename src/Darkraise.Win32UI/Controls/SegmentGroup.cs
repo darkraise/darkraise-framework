@@ -6,6 +6,4 @@ namespace Darkraise.Win32UI.Controls;
 /// mutually-exclusive options. New Win32UI code can keep using
 /// <see cref="SegmentedControl"/> directly.
 /// </summary>
-public class SegmentGroup : SegmentedControl
-{
-}
+public class SegmentGroup : SegmentedControl { }

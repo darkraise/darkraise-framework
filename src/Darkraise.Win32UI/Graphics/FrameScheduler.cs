@@ -98,6 +98,12 @@ internal sealed class FrameScheduler
     {
         if (!_running && _owner.Handle != IntPtr.Zero)
         {
+            // Reset the clock on a cold start so the first Tick measures one
+            // frame interval, not the (possibly multi-second) gap since the
+            // scheduler last went idle — otherwise the opening frame of a
+            // one-shot animation jumps ~100ms (the delta clamp) and skips half
+            // the tween.
+            _lastTickMs = 0;
             NativeMethods.timeBeginPeriod(1);
             NativeMethods.SetTimer(_owner.Handle, (IntPtr)TimerId, FrameIntervalMs, IntPtr.Zero);
             _running = true;

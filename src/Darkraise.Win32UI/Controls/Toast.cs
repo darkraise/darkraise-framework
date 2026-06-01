@@ -2,10 +2,17 @@ namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Graphics.Direct2D;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
-public enum ToastType { Info, Success, Warning, Error }
+public enum ToastType
+{
+    Info,
+    Success,
+    Warning,
+    Error,
+}
 
 /// <summary>
 /// Non-modal, auto-dismissing notification popup. Displays in the top-right corner of the screen.
@@ -22,6 +29,11 @@ public class Toast : Control
     public string Message { get; set; } = "";
     public ToastType Type { get; set; }
     public TimeSpan Duration { get; set; } = TimeSpan.FromSeconds(3);
+
+    // Like Popover/Window, a top-level popup HWND must own its D2D render target
+    // and drive its own WM_PAINT — there is no parent surface to paint into.
+    private D2DRenderTargetManager? _d2dManager;
+    private Direct2DDrawingContext? _d2dContext;
 
     /// <summary>
     /// Show a toast notification at the top-right of the screen.
@@ -42,23 +54,31 @@ public class Toast : Control
         toast.ShowPopup();
     }
 
-    public Toast() { UsesBoxModel = true; }
+    public Toast()
+    {
+        UsesBoxModel = true;
+    }
 
     protected override string GetWindowClassName() => "DarkraiseToast";
+
     protected override uint GetWindowStyle() => NativeConstants.WS_POPUP | NativeConstants.WS_CLIPSIBLINGS;
+
     protected override uint GetWindowExStyle() =>
         NativeConstants.WS_EX_TOPMOST | NativeConstants.WS_EX_TOOLWINDOW | NativeConstants.WS_EX_NOACTIVATE;
 
     // ── Box model ──
 
-    protected override BoxStyle ComputeBoxStyle() => new()
-    {
-        Background = Tokens.SurfaceRaised,
-        BorderColor = Tokens.Border,
-        BorderWidth = 1f,
-        Radius = new CornerRadius(Tokens.RadiusLg),
-        Shadows = BoxShadow.ShadowLg,
-    };
+    // A drop shadow drawn here would extend outside the popup HWND and be
+    // clipped away — overlay windows get their shadow from the OS (DWM rounded
+    // corners, applied in ShowPopup) instead of a box-model shadow.
+    protected override BoxStyle ComputeBoxStyle() =>
+        new()
+        {
+            Background = Tokens.SurfaceRaised,
+            BorderColor = Tokens.Border,
+            BorderWidth = 1f,
+            Radius = new CornerRadius(Tokens.RadiusLg),
+        };
 
     // ── Painting ──
 
@@ -83,26 +103,86 @@ public class Toast : Control
         DrawIcon(ctx, iconKind, accentColor, 16, h);
 
         // Message text
-        Renderer.DrawText(ctx, Message, tokens.Foreground,
-            44, 0, (int)(w - 52), (int)h,
-            tokens.FontSizeMd, tokens.FontWeightNormal,
-            hAlign: 0, vAlign: 1);
+        Renderer.DrawText(
+            ctx,
+            Message,
+            tokens.Foreground,
+            44,
+            0,
+            (int)(w - 52),
+            (int)h,
+            tokens.FontSizeMd,
+            tokens.FontWeightNormal,
+            hAlign: 0,
+            vAlign: 1
+        );
     }
 
     internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
     {
-        if (msg == NativeConstants.WM_TIMER && wParam == DismissTimerId)
+        switch (msg)
         {
-            Dismiss();
-            return IntPtr.Zero;
+            case NativeConstants.WM_PAINT:
+                HandlePaint();
+                return IntPtr.Zero;
+
+            case NativeConstants.WM_ERASEBKGND:
+                return (IntPtr)1;
+
+            case NativeConstants.WM_TIMER when wParam == DismissTimerId:
+                Dismiss();
+                return IntPtr.Zero;
         }
 
         return base.HandleMessage(msg, wParam, lParam);
     }
 
+    private void HandlePaint()
+    {
+        NativeMethods.BeginPaint(Handle, out var ps);
+        NativeMethods.GetClientRect(Handle, out var clientRect);
+        int w = clientRect.Width,
+            h = clientRect.Height;
+
+        if (w > 0 && h > 0 && _d2dManager is not null && _d2dManager.IsCreated && _d2dContext is not null)
+        {
+            var rt = _d2dManager.RenderTarget;
+            rt.BeginDraw();
+
+            var bgColor = D2D1_COLOR_F.FromColor(Tokens.SurfaceRaised);
+            unsafe
+            {
+                rt.Clear((IntPtr)(&bgColor));
+            }
+
+            _d2dContext.BeginFrame();
+            VisualTreeRenderer.Render(this, _d2dContext, w, h);
+
+            int hr = rt.EndDraw(out _, out _);
+            if (_d2dManager.CheckDeviceLost(hr))
+            {
+                _d2dContext.Dispose();
+                _d2dManager.Recreate();
+                _d2dContext = new Direct2DDrawingContext(_d2dManager.RenderTarget, _d2dManager.DeviceContext);
+                NativeMethods.InvalidateRect(Handle, IntPtr.Zero, false);
+            }
+        }
+
+        NativeMethods.EndPaint(Handle, in ps);
+    }
+
     private void ShowPopup()
     {
         CreateHandle(IntPtr.Zero);
+
+        // DWM rounded corners give the popup its drop shadow (a box-model shadow
+        // would be clipped by the window bounds) and match the Popover chrome.
+        int cornerPref = NativeConstants.DWMWCP_ROUND;
+        NativeMethods.DwmSetWindowAttribute(Handle, NativeConstants.DWMWA_WINDOW_CORNER_PREFERENCE, ref cornerPref, sizeof(int));
+
+        _d2dManager = new D2DRenderTargetManager(Handle);
+        _d2dManager.Create();
+        _d2dContext = new Direct2DDrawingContext(_d2dManager.RenderTarget, _d2dManager.DeviceContext);
 
         NativeMethods.ShowWindow(Handle, NativeConstants.SW_SHOWNORMAL);
 
@@ -113,6 +193,12 @@ public class Toast : Control
     private void Dismiss()
     {
         NativeMethods.KillTimer(Handle, DismissTimerId);
+
+        _d2dContext?.Dispose();
+        _d2dContext = null;
+        _d2dManager?.Dispose();
+        _d2dManager = null;
+
         DestroyHandle();
         _activeToasts.Remove(this);
         PositionToasts();
@@ -121,7 +207,8 @@ public class Toast : Control
     private void DrawIcon(IDrawingContext ctx, IconKind kind, Color color, float iconPx, float containerH)
     {
         var pathData = IconData.GetPathData(kind);
-        if (pathData is null) return;
+        if (pathData is null)
+            return;
 
         float x = 16f;
         float y = (containerH - iconPx) / 2f;
@@ -132,9 +219,7 @@ public class Toast : Control
 
         using var path = ctx.CreatePath();
         SvgPathParser.ParseToPath(path, pathData, scale);
-        ctx.StrokePath(path, color, 2f,
-            lineCap: NativeConstants.LineCapRound,
-            lineJoin: NativeConstants.LineJoinRound);
+        ctx.StrokePath(path, color, 2f, lineCap: NativeConstants.LineCapRound, lineJoin: NativeConstants.LineJoinRound);
 
         ctx.RestoreState(state);
     }
@@ -151,8 +236,15 @@ public class Toast : Control
 
             if (toast.Handle != IntPtr.Zero)
             {
-                NativeMethods.SetWindowPos(toast.Handle, IntPtr.Zero, x, y, 0, 0,
-                    NativeConstants.SWP_NOSIZE | NativeConstants.SWP_NOZORDER | NativeConstants.SWP_NOACTIVATE);
+                NativeMethods.SetWindowPos(
+                    toast.Handle,
+                    IntPtr.Zero,
+                    x,
+                    y,
+                    0,
+                    0,
+                    NativeConstants.SWP_NOSIZE | NativeConstants.SWP_NOZORDER | NativeConstants.SWP_NOACTIVATE
+                );
             }
             else
             {

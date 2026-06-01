@@ -14,18 +14,17 @@ public record struct TreeViewItemContext
     public bool IsHovered { get; init; }
     public ThemeTokens Tokens { get; init; }
 
-    public void DrawIcon(IDrawingContext ctx, IconKind kind, float x, float y, float size,
-        float strokeWidth = 2f)
+    public void DrawIcon(IDrawingContext ctx, IconKind kind, float x, float y, float size, float strokeWidth = 2f)
     {
         var color = IsSelected ? Tokens.Primary.Foreground : Tokens.Foreground;
         DrawIcon(ctx, kind, x, y, size, color, strokeWidth);
     }
 
-    public void DrawIcon(IDrawingContext ctx, IconKind kind, float x, float y, float size,
-        Color color, float strokeWidth = 2f)
+    public void DrawIcon(IDrawingContext ctx, IconKind kind, float x, float y, float size, Color color, float strokeWidth = 2f)
     {
         var pathData = IconData.GetPathData(kind);
-        if (pathData is null) return;
+        if (pathData is null)
+            return;
 
         var scale = size / 24f;
         var state = ctx.SaveState();
@@ -33,23 +32,30 @@ public record struct TreeViewItemContext
 
         using var path = ctx.CreatePath();
         SvgPathParser.ParseToPath(path, pathData, scale);
-        ctx.StrokePath(path, color, strokeWidth,
-            lineCap: NativeConstants.LineCapRound,
-            lineJoin: NativeConstants.LineJoinRound);
+        ctx.StrokePath(path, color, strokeWidth, lineCap: NativeConstants.LineCapRound, lineJoin: NativeConstants.LineJoinRound);
 
         ctx.RestoreState(state);
     }
 }
 
-public class TreeView : Control
+public class TreeView : Control, IFrameTickable
 {
-    public TreeView() { Focusable = true; UsesBoxModel = true; }
+    public TreeView()
+    {
+        Focusable = true;
+        UsesBoxModel = true;
+    }
 
     private readonly List<TreeNode> _flatNodes = [];
     private TreeNode? _selectedNode;
     private int _hoveredIndex = -1;
     private int _scrollY;
     private int _contentHeight;
+
+    // Disclosure-chevron rotation for the node currently expanding/collapsing
+    // (0° = collapsed/right, 90° = expanded/down). One node animates at a time.
+    private TreeNode? _animNode;
+    private readonly AngleTween _arrow = new();
 
     private const int WheelLinesPerDetent = 3;
     private const int LineScrollAmount = 20;
@@ -62,12 +68,16 @@ public class TreeView : Control
         get => _selectedNode;
         set
         {
-            if (_selectedNode == value) return;
-            if (_selectedNode is not null) _selectedNode.IsSelected = false;
+            if (_selectedNode == value)
+                return;
+            if (_selectedNode is not null)
+                _selectedNode.IsSelected = false;
             _selectedNode = value;
-            if (_selectedNode is not null) _selectedNode.IsSelected = true;
+            if (_selectedNode is not null)
+                _selectedNode.IsSelected = true;
             Invalidate();
-            if (value is not null) SelectionChanged?.Invoke(value);
+            if (value is not null)
+                SelectionChanged?.Invoke(value);
         }
     }
 
@@ -82,25 +92,26 @@ public class TreeView : Control
 
     protected override string GetWindowClassName() => "DarkraiseTreeView";
 
-    protected override uint GetWindowStyle() =>
-        base.GetWindowStyle() | NativeConstants.WS_VSCROLL;
+    protected override uint GetWindowStyle() => base.GetWindowStyle() | NativeConstants.WS_VSCROLL;
 
     // ── Box Model ──
 
-    protected override BoxStyle ComputeBoxStyle() => new BoxStyle
-    {
-        Background = Tokens.SurfaceBase,
-        BorderColor = IsFocused ? Tokens.BorderFocus : Tokens.Border,
-        BorderWidth = 1f,
-        FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null,
-    };
+    protected override BoxStyle ComputeBoxStyle() =>
+        new BoxStyle
+        {
+            Background = Tokens.SurfaceBase,
+            BorderColor = IsFocused ? Tokens.BorderFocus : Tokens.Border,
+            BorderWidth = 1f,
+            FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null,
+        };
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
         if (_flatNodes.Count == 0 && Nodes.Count > 0)
             RebuildFlatList();
 
-        if (_flatNodes.Count == 0) return;
+        if (_flatNodes.Count == 0)
+            return;
 
         var w = contentArea.Width;
         var h = contentArea.Height;
@@ -123,14 +134,13 @@ public class TreeView : Control
 
             // Row background
             if (isSelected)
-                ctx.FillRectangle(contentArea.X, nodeY, w, itemHeight,
-                    Enabled ? Tokens.Primary.Base : Tokens.Surface3);
+                ctx.FillRectangle(contentArea.X, nodeY, w, itemHeight, Enabled ? Tokens.Primary.Base : Tokens.Surface3);
             else if (isHovered && Enabled)
                 ctx.FillRectangle(contentArea.X, nodeY, w, itemHeight, Tokens.Surface2);
 
             // Expand/collapse arrow
             if (node.HasChildren)
-                DrawArrow(ctx, contentArea.X + indent, nodeY, itemHeight, node.IsExpanded);
+                DrawArrow(ctx, contentArea.X + indent, nodeY, itemHeight, node);
 
             // Node content
             int contentX = contentArea.X + indent + ArrowAreaSize + 4;
@@ -150,38 +160,46 @@ public class TreeView : Control
             }
             else
             {
-                var textColor = !Enabled ? Tokens.ForegroundSubtle
+                var textColor =
+                    !Enabled ? Tokens.ForegroundSubtle
                     : isSelected ? Tokens.Primary.Foreground
                     : Tokens.Foreground;
-                Renderer.DrawText(ctx, node.Text, textColor,
-                    contentX, nodeY, contentW, itemHeight,
-                    Tokens.FontSizeMd, Tokens.FontWeightNormal,
-                    hAlign: 0, vAlign: 1);
+                Renderer.DrawText(
+                    ctx,
+                    node.Text,
+                    textColor,
+                    contentX,
+                    nodeY,
+                    contentW,
+                    itemHeight,
+                    Tokens.FontSizeMd,
+                    Tokens.FontWeightNormal,
+                    hAlign: 0,
+                    vAlign: 1
+                );
             }
         }
 
         ctx.RestoreState(state);
     }
 
-    private void DrawArrow(IDrawingContext ctx, int indent, int nodeY, int itemHeight, bool expanded)
+    private void DrawArrow(IDrawingContext ctx, int indent, int nodeY, int itemHeight, TreeNode node)
     {
+        const float iconSize = 14f;
         float cx = indent + ArrowAreaSize / 2f;
         float cy = nodeY + itemHeight / 2f;
-        float size = 4f;
-        var color = Tokens.ForegroundMuted;
-
-        if (expanded)
-        {
-            // Down chevron
-            ctx.DrawLine(cx - size, cy - size / 2, cx, cy + size / 2, color, 1.5f);
-            ctx.DrawLine(cx, cy + size / 2, cx + size, cy - size / 2, color, 1.5f);
-        }
-        else
-        {
-            // Right chevron
-            ctx.DrawLine(cx - size / 2, cy - size, cx + size / 2, cy, color, 1.5f);
-            ctx.DrawLine(cx + size / 2, cy, cx - size / 2, cy + size, color, 1.5f);
-        }
+        // ChevronRight rotated 0° (collapsed) → 90° (expanded). The toggling node
+        // eases via _arrow; all others sit at their static angle.
+        float angle = ReferenceEquals(node, _animNode) ? _arrow.Current : (node.IsExpanded ? 90f : 0f);
+        IconPainter.Stroke(
+            ctx,
+            IconKind.ChevronRight,
+            cx - iconSize / 2f,
+            cy - iconSize / 2f,
+            iconSize,
+            Tokens.ForegroundMuted,
+            rotationDeg: angle
+        );
     }
 
     // ── Flattening ──
@@ -261,11 +279,13 @@ public class TreeView : Control
         base.OnMouseDown(button, x, y);
         NativeMethods.SetFocus(Handle);
 
-        if (button != MouseButton.Left) return;
+        if (button != MouseButton.Left)
+            return;
 
         var itemHeight = NodeHeight > 0 ? NodeHeight : Tokens.ControlHeight;
         int index = (y + _scrollY) / itemHeight;
-        if (index < 0 || index >= _flatNodes.Count) return;
+        if (index < 0 || index >= _flatNodes.Count)
+            return;
 
         var node = _flatNodes[index];
         int indent = node.Level * IndentSize;
@@ -288,7 +308,8 @@ public class TreeView : Control
 
         var itemHeight = NodeHeight > 0 ? NodeHeight : Tokens.ControlHeight;
         int index = (y + _scrollY) / itemHeight;
-        if (index < 0 || index >= _flatNodes.Count) return IntPtr.Zero;
+        if (index < 0 || index >= _flatNodes.Count)
+            return IntPtr.Zero;
 
         var node = _flatNodes[index];
         if (node.HasChildren)
@@ -299,13 +320,30 @@ public class TreeView : Control
 
     private void ToggleExpand(TreeNode node)
     {
-        node.IsExpanded = !node.IsExpanded;
+        bool nowExpanded = !node.IsExpanded;
+        node.IsExpanded = nowExpanded;
+
+        // Spin this node's disclosure chevron from its prior angle to the new one.
+        _animNode = node;
+        _arrow.Snap(nowExpanded ? 0f : 90f);
+        _arrow.To(nowExpanded ? 90f : 0f);
+        OwnerWindow?.FrameScheduler?.RegisterContinuous(this);
+
         RebuildFlatList();
 
-        if (node.IsExpanded)
+        if (nowExpanded)
             NodeExpanded?.Invoke(node);
         else
             NodeCollapsed?.Invoke(node);
+    }
+
+    void IFrameTickable.OnFrameTick(float deltaMs)
+    {
+        if (!_arrow.Tick(deltaMs))
+        {
+            _animNode = null;
+            OwnerWindow?.FrameScheduler?.UnregisterContinuous(this);
+        }
     }
 
     // ── Keyboard interaction ──
@@ -313,7 +351,8 @@ public class TreeView : Control
     protected internal override void OnKeyDown(int keyCode)
     {
         base.OnKeyDown(keyCode);
-        if (_flatNodes.Count == 0) return;
+        if (_flatNodes.Count == 0)
+            return;
 
         int currentIndex = _selectedNode is not null ? _flatNodes.IndexOf(_selectedNode) : -1;
 
@@ -389,7 +428,8 @@ public class TreeView : Control
         foreach (var root in Nodes)
         {
             var result = FindParentIn(root, target);
-            if (result is not null) return result;
+            if (result is not null)
+                return result;
         }
         return null;
     }
@@ -398,19 +438,23 @@ public class TreeView : Control
     {
         foreach (var child in current.Children)
         {
-            if (child == target) return current;
+            if (child == target)
+                return current;
             var result = FindParentIn(child, target);
-            if (result is not null) return result;
+            if (result is not null)
+                return result;
         }
         return null;
     }
 
     private void EnsureVisible(TreeNode? node)
     {
-        if (node is null || Handle == IntPtr.Zero) return;
+        if (node is null || Handle == IntPtr.Zero)
+            return;
 
         int index = _flatNodes.IndexOf(node);
-        if (index < 0) return;
+        if (index < 0)
+            return;
 
         var itemHeight = NodeHeight > 0 ? NodeHeight : Tokens.ControlHeight;
         NativeMethods.GetClientRect(Handle, out var clientRect);
@@ -430,7 +474,8 @@ public class TreeView : Control
 
     private IntPtr HandleVScroll(IntPtr wParam)
     {
-        if (Handle == IntPtr.Zero) return IntPtr.Zero;
+        if (Handle == IntPtr.Zero)
+            return IntPtr.Zero;
 
         NativeMethods.GetClientRect(Handle, out var clientRect);
         int pageHeight = clientRect.Height;
@@ -456,7 +501,8 @@ public class TreeView : Control
 
     private IntPtr HandleMouseWheel(IntPtr wParam)
     {
-        if (Handle == IntPtr.Zero) return IntPtr.Zero;
+        if (Handle == IntPtr.Zero)
+            return IntPtr.Zero;
 
         int delta = HighWord(wParam);
         int lines = (delta / NativeConstants.WHEEL_DELTA) * WheelLinesPerDetent;
@@ -470,18 +516,15 @@ public class TreeView : Control
 
     private int GetThumbTrackPos()
     {
-        var si = new SCROLLINFO
-        {
-            cbSize = (uint)Marshal.SizeOf<SCROLLINFO>(),
-            fMask = NativeConstants.SIF_TRACKPOS,
-        };
+        var si = new SCROLLINFO { cbSize = (uint)Marshal.SizeOf<SCROLLINFO>(), fMask = NativeConstants.SIF_TRACKPOS };
         NativeMethods.GetScrollInfo(Handle, NativeConstants.SB_VERT, ref si);
         return si.nTrackPos;
     }
 
     private void ScrollToY(int newY)
     {
-        if (newY == _scrollY) return;
+        if (newY == _scrollY)
+            return;
         _scrollY = newY;
         UpdateScrollBarPosition();
         Invalidate();
@@ -489,7 +532,8 @@ public class TreeView : Control
 
     private void UpdateScrollInfo()
     {
-        if (Handle == IntPtr.Zero) return;
+        if (Handle == IntPtr.Zero)
+            return;
 
         NativeMethods.GetClientRect(Handle, out var clientRect);
 
@@ -514,7 +558,8 @@ public class TreeView : Control
 
     private void UpdateScrollBarPosition()
     {
-        if (Handle == IntPtr.Zero) return;
+        if (Handle == IntPtr.Zero)
+            return;
 
         var si = new SCROLLINFO
         {
@@ -527,8 +572,17 @@ public class TreeView : Control
 
     // ── Focus ──
 
-    protected internal override void OnGotFocus() { base.OnGotFocus(); InvalidateBoxStyle(); }
-    protected internal override void OnLostFocus() { base.OnLostFocus(); InvalidateBoxStyle(); }
+    protected internal override void OnGotFocus()
+    {
+        base.OnGotFocus();
+        InvalidateBoxStyle();
+    }
+
+    protected internal override void OnLostFocus()
+    {
+        base.OnLostFocus();
+        InvalidateBoxStyle();
+    }
 
     // ── Layout ──
 
@@ -565,5 +619,6 @@ public class TreeView : Control
     // ── Win32 helpers ──
 
     private static int LowWord(IntPtr value) => unchecked((short)(long)value);
+
     private static int HighWord(IntPtr value) => unchecked((short)((long)value >> 16));
 }

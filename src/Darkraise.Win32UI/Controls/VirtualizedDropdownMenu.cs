@@ -6,6 +6,4 @@ namespace Darkraise.Win32UI.Controls;
 /// subclass — virtualization (windowing visible rows for huge lists)
 /// lands when ScrollViewer grows row-windowing support.
 /// </summary>
-public class VirtualizedDropdownMenu : DropdownMenu
-{
-}
+public class VirtualizedDropdownMenu : DropdownMenu { }

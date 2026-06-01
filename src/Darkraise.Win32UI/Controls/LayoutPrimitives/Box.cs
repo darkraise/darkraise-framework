@@ -5,15 +5,38 @@ using LayoutPadding = Darkraise.Win32UI.Layout.Padding;
 
 /// <summary>
 /// Padded surface block with discrete spacing/surface/radius knobs. Mirrors
-/// the web template's <c>&lt;Box&gt;</c> primitive — every prop value
-/// resolves through theme tokens so flipping the global Density / Radius
-/// axis reshapes every Box live.
+/// the web template's <c>&lt;Box&gt;</c> primitive — radius values resolve
+/// through theme tokens so flipping the global Radius axis reshapes every
+/// Box live.
 /// </summary>
 public class Box : Panel
 {
-    public enum BoxPadding { None, Sm, Md, Lg, Xl, Density }
-    public enum BoxSurfaceVariant { None, Muted, Card, Accent }
-    public enum BoxRounded { None, Sm, Md, Lg, Full }
+    public enum BoxPadding
+    {
+        None,
+        Sm,
+        Md,
+        Lg,
+        Xl,
+        Density,
+    }
+
+    public enum BoxSurfaceVariant
+    {
+        None,
+        Muted,
+        Card,
+        Accent,
+    }
+
+    public enum BoxRounded
+    {
+        None,
+        Sm,
+        Md,
+        Lg,
+        Full,
+    }
 
     private BoxPadding _padding = BoxPadding.None;
     private BoxSurfaceVariant _surfaceVariant = BoxSurfaceVariant.None;
@@ -26,8 +49,7 @@ public class Box : Panel
 
     /// <summary>
     /// Uniform interior padding scale. <see cref="BoxPadding.Density"/> reads
-    /// <see cref="ThemeTokens.ContainerPadding"/> so the active Density axis
-    /// drives the value.
+    /// the framework default spacing token <see cref="ThemeTokens.ContainerPadding"/>.
     /// </summary>
     public BoxPadding Spacing
     {
@@ -49,11 +71,11 @@ public class Box : Panel
             _surfaceVariant = value;
             base.Surface = value switch
             {
-                BoxSurfaceVariant.None   => SurfaceLevel.None,
-                BoxSurfaceVariant.Muted  => SurfaceLevel.Sunken,
-                BoxSurfaceVariant.Card   => SurfaceLevel.Raised,
+                BoxSurfaceVariant.None => SurfaceLevel.None,
+                BoxSurfaceVariant.Muted => SurfaceLevel.Sunken,
+                BoxSurfaceVariant.Card => SurfaceLevel.Raised,
                 BoxSurfaceVariant.Accent => SurfaceLevel.Surface2,
-                _                        => SurfaceLevel.None,
+                _ => SurfaceLevel.None,
             };
             InvalidateBoxStyle();
         }
@@ -63,7 +85,11 @@ public class Box : Panel
     public bool Bordered
     {
         get => ShowBorder;
-        set { ShowBorder = value; InvalidateBoxStyle(); }
+        set
+        {
+            ShowBorder = value;
+            InvalidateBoxStyle();
+        }
     }
 
     /// <summary>
@@ -81,31 +107,32 @@ public class Box : Panel
         }
     }
 
-    private int ResolveSpacing(BoxPadding p) => p switch
-    {
-        BoxPadding.None    => 0,
-        BoxPadding.Sm      => 8,
-        BoxPadding.Md      => 16,
-        BoxPadding.Lg      => 24,
-        BoxPadding.Xl      => 32,
-        BoxPadding.Density => Tokens.ContainerPadding,
-        _                  => 0,
-    };
+    private int ResolveSpacing(BoxPadding p) =>
+        p switch
+        {
+            BoxPadding.None => 0,
+            BoxPadding.Sm => 8,
+            BoxPadding.Md => 16,
+            BoxPadding.Lg => 24,
+            BoxPadding.Xl => 32,
+            BoxPadding.Density => Tokens.ContainerPadding,
+            _ => 0,
+        };
 
-    private int ResolveRadius(BoxRounded r) => r switch
-    {
-        BoxRounded.None => 0,
-        BoxRounded.Sm   => Tokens.RadiusSm,
-        BoxRounded.Md   => Tokens.RadiusMd,
-        BoxRounded.Lg   => Tokens.RadiusLg,
-        BoxRounded.Full => 9999,
-        _               => 0,
-    };
+    private int ResolveRadius(BoxRounded r) =>
+        r switch
+        {
+            BoxRounded.None => 0,
+            BoxRounded.Sm => Tokens.RadiusSm,
+            BoxRounded.Md => Tokens.RadiusMd,
+            BoxRounded.Lg => Tokens.RadiusLg,
+            BoxRounded.Full => 9999,
+            _ => 0,
+        };
 
     protected internal override void OnThemeChanged()
     {
-        // Re-resolve token-derived dimensions on theme/density/radius change.
-        Padding = new LayoutPadding(ResolveSpacing(_padding));
+        // Corner radius tracks the Radius axis, so re-resolve it on theme change.
         CornerRadius = ResolveRadius(_rounded);
         base.OnThemeChanged();
     }

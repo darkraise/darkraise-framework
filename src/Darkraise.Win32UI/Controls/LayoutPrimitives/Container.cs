@@ -20,8 +20,25 @@ using Darkraise.Win32UI.Layout;
 /// </summary>
 public class Container : Panel
 {
-    public enum ContainerSize { Sm, Md, Lg, Xl, XXl, Prose, Full }
-    public enum ContainerPadding { None, Sm, Md, Lg, Density }
+    public enum ContainerSize
+    {
+        Sm,
+        Md,
+        Lg,
+        Xl,
+        XXl,
+        Prose,
+        Full,
+    }
+
+    public enum ContainerPadding
+    {
+        None,
+        Sm,
+        Md,
+        Lg,
+        Density,
+    }
 
     private ContainerSize _size = ContainerSize.Lg;
     private ContainerPadding _padding = ContainerPadding.Md;
@@ -38,7 +55,12 @@ public class Container : Panel
     public ContainerSize Size
     {
         get => _size;
-        set { _size = value; if (IsVisualNode) PerformLayout(); }
+        set
+        {
+            _size = value;
+            if (IsVisualNode)
+                PerformLayout();
+        }
     }
 
     public ContainerPadding PaddingScale
@@ -56,9 +78,7 @@ public class Container : Panel
     {
         // Clamp the offered width to the requested size; height passes through.
         int cap = MaxWidthPx(_size);
-        var clamped = new Size(
-            cap == 0 ? available.Width : System.Math.Min(available.Width, cap),
-            available.Height);
+        var clamped = new Size(cap == 0 ? available.Width : System.Math.Min(available.Width, cap), available.Height);
         return base.MeasureOverride(clamped);
     }
 
@@ -71,32 +91,27 @@ public class Container : Panel
         base.PerformLayout();
     }
 
-    private static int MaxWidthPx(ContainerSize size) => size switch
-    {
-        ContainerSize.Sm    => 640,
-        ContainerSize.Md    => 768,
-        ContainerSize.Lg    => 1024,
-        ContainerSize.Xl    => 1280,
-        ContainerSize.XXl   => 1536,
-        ContainerSize.Prose => 720,
-        ContainerSize.Full  => 0,
-        _                   => 1024,
-    };
+    private static int MaxWidthPx(ContainerSize size) =>
+        size switch
+        {
+            ContainerSize.Sm => 640,
+            ContainerSize.Md => 768,
+            ContainerSize.Lg => 1024,
+            ContainerSize.Xl => 1280,
+            ContainerSize.XXl => 1536,
+            ContainerSize.Prose => 720,
+            ContainerSize.Full => 0,
+            _ => 1024,
+        };
 
-    private int ResolvePadding(ContainerPadding p) => p switch
-    {
-        ContainerPadding.None    => 0,
-        ContainerPadding.Sm      => 8,
-        ContainerPadding.Md      => 16,
-        ContainerPadding.Lg      => 24,
-        ContainerPadding.Density => Tokens.ContainerPadding,
-        _                        => 16,
-    };
-
-    protected internal override void OnThemeChanged()
-    {
-        if (_padding == ContainerPadding.Density)
-            Padding = new Padding(ResolvePadding(_padding));
-        base.OnThemeChanged();
-    }
+    private int ResolvePadding(ContainerPadding p) =>
+        p switch
+        {
+            ContainerPadding.None => 0,
+            ContainerPadding.Sm => 8,
+            ContainerPadding.Md => 16,
+            ContainerPadding.Lg => 24,
+            ContainerPadding.Density => Tokens.ContainerPadding,
+            _ => 16,
+        };
 }

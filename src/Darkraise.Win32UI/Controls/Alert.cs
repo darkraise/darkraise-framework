@@ -12,7 +12,14 @@ using Darkraise.Win32UI.Theming;
 /// </summary>
 public class Alert : Panel
 {
-    public enum AlertVariant { Default, Destructive, Success, Warning, Info }
+    public enum AlertVariant
+    {
+        Default,
+        Destructive,
+        Success,
+        Warning,
+        Info,
+    }
 
     private AlertVariant _variant = AlertVariant.Default;
 
@@ -27,7 +34,11 @@ public class Alert : Panel
     public AlertVariant Variant
     {
         get => _variant;
-        set { _variant = value; InvalidateBoxStyle(); }
+        set
+        {
+            _variant = value;
+            InvalidateBoxStyle();
+        }
     }
 
     public string Title { get; set; } = "";
@@ -51,33 +62,54 @@ public class Alert : Panel
         float y = contentArea.Y;
         if (!string.IsNullOrEmpty(Title))
         {
-            ctx.DrawText(Title, Tokens.FontFamily, Tokens.FontSizeMd, fontStyle: 1, border,
-                contentArea.X, y, contentArea.Width, 20, hAlign: 0, vAlign: 1);
+            ctx.DrawText(
+                Title,
+                Tokens.FontFamily,
+                Tokens.FontSizeMd,
+                fontStyle: 1,
+                border,
+                contentArea.X,
+                y,
+                contentArea.Width,
+                20,
+                hAlign: 0,
+                vAlign: 1
+            );
             y += 22;
         }
         if (!string.IsNullOrEmpty(Description))
         {
-            ctx.DrawText(Description, Tokens.FontFamily, Tokens.FontSizeSm, fontStyle: 0, Tokens.ForegroundMuted,
-                contentArea.X, y, contentArea.Width, contentArea.Height - (y - contentArea.Y),
-                hAlign: 0, wordWrap: true);
+            ctx.DrawText(
+                Description,
+                Tokens.FontFamily,
+                Tokens.FontSizeSm,
+                fontStyle: 0,
+                Tokens.ForegroundMuted,
+                contentArea.X,
+                y,
+                contentArea.Width,
+                contentArea.Height - (y - contentArea.Y),
+                hAlign: 0,
+                wordWrap: true
+            );
         }
     }
 
     public override Layout.Size MeasureOverride(Layout.Size available)
     {
-        if (HasExplicitWidth && HasExplicitHeight) return new Layout.Size(Width, Height);
+        if (HasExplicitWidth && HasExplicitHeight)
+            return new Layout.Size(Width, Height);
         int h = (string.IsNullOrEmpty(Title) ? 0 : 22) + (string.IsNullOrEmpty(Description) ? 0 : 18) + 24;
-        return new Layout.Size(
-            HasExplicitWidth ? Width : System.Math.Max(available.Width, 240),
-            HasExplicitHeight ? Height : h);
+        return new Layout.Size(HasExplicitWidth ? Width : System.Math.Max(available.Width, 240), HasExplicitHeight ? Height : h);
     }
 
-    private (Color Background, Color Border) VariantColors() => _variant switch
-    {
-        AlertVariant.Destructive => (Tokens.Surface1, Tokens.Destructive.Base),
-        AlertVariant.Success     => (Tokens.Surface1, Tokens.Success.Base),
-        AlertVariant.Warning     => (Tokens.Surface1, Tokens.Warning.Base),
-        AlertVariant.Info        => (Tokens.Surface1, Tokens.Info.Base),
-        _                        => (Tokens.Surface1, Tokens.Border),
-    };
+    private (Color Background, Color Border) VariantColors() =>
+        _variant switch
+        {
+            AlertVariant.Destructive => (Tokens.Surface1, Tokens.Destructive.Base),
+            AlertVariant.Success => (Tokens.Surface1, Tokens.Success.Base),
+            AlertVariant.Warning => (Tokens.Surface1, Tokens.Warning.Base),
+            AlertVariant.Info => (Tokens.Surface1, Tokens.Info.Base),
+            _ => (Tokens.Surface1, Tokens.Border),
+        };
 }

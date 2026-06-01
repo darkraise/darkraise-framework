@@ -14,7 +14,8 @@ internal static class VisualTreeRenderer
     /// </summary>
     public static void Render(Control root, IDrawingContext ctx, int clientWidth, int clientHeight)
     {
-        if (!root.Visible) return;
+        if (!root.Visible)
+            return;
 
         var state = ctx.SaveState();
         // Root runs the full 7-step pipeline at the current origin (no Translate —
@@ -26,7 +27,8 @@ internal static class VisualTreeRenderer
 
     private static void RenderNode(Control node, IDrawingContext ctx)
     {
-        if (!node.Visible || node.Width <= 0 || node.Height <= 0) return;
+        if (!node.Visible || node.Width <= 0 || node.Height <= 0)
+            return;
 
         var state = ctx.SaveState();
         ctx.Translate(node.X, node.Y);
@@ -77,6 +79,12 @@ internal static class VisualTreeRenderer
                 }
             }
 
+            // The animation transform mutates ctx directly. Snapshot the state
+            // before applying it so it is unwound after the children render —
+            // Animate sets ClipChildren=false, so the clip path (which would
+            // otherwise restore the transform) never runs and the rotation/scale
+            // would leak into every sibling painted after this node.
+            uint animState = ctx.SaveState();
             if (animate is not null)
             {
                 float animOpacity = animate.GetAnimationOpacity();
@@ -96,7 +104,10 @@ internal static class VisualTreeRenderer
                 // backend silently falls back to axis-aligned when rounding is
                 // not supported.
                 float bw = style.BorderWidth;
-                float ix = bw, iy = bw, iw = w - 2 * bw, ih = h - 2 * bw;
+                float ix = bw,
+                    iy = bw,
+                    iw = w - 2 * bw,
+                    ih = h - 2 * bw;
                 if (style.Radius.HasRounding)
                 {
                     var innerRadius = style.Radius.Inner(bw);
@@ -107,6 +118,21 @@ internal static class VisualTreeRenderer
                     ctx.SetClip((int)ix, (int)iy, (int)iw, (int)ih);
                 }
                 clipped = true;
+            }
+
+            // Scaling containers (Viewbox) transform their children's coordinate
+            // space. Composed in WORLD space about the node's local origin — the
+            // ctx ops apply in world coordinates (pre-multiply), so we scale about
+            // the origin's world position and add the offset there, otherwise the
+            // offset would itself be scaled and fling the content off-screen
+            // (mirrors Animate's pivot transform). Applied AFTER the clip so the
+            // clip stays in this node's own space and trims overflow to the node.
+            if (node.GetChildRenderTransform() is { } childXf)
+            {
+                var (ox, oy) = ctx.TransformPoint(0f, 0f);
+                ctx.Translate(-ox, -oy);
+                ctx.Scale(childXf.ScaleX, childXf.ScaleY);
+                ctx.Translate(ox + childXf.OffsetX, oy + childXf.OffsetY);
             }
 
             // Pass 2 (or only pass for non-Ping): render children with animation transform
@@ -121,6 +147,9 @@ internal static class VisualTreeRenderer
 
             if (hasAnimOpacity)
                 ctx.PopOpacity();
+
+            // Unwind the animation transform so it never bleeds into siblings.
+            ctx.RestoreState(animState);
         }
 
         // Step 5.5: Foreground overlay (scrollbar thumbs, etc.) — painted
@@ -150,7 +179,8 @@ internal static class VisualTreeRenderer
         var shadows = style.Shadows.Span;
         float shadowRadius = MathF.Max(
             MathF.Max(style.Radius.TopLeft, style.Radius.TopRight),
-            MathF.Max(style.Radius.BottomLeft, style.Radius.BottomRight));
+            MathF.Max(style.Radius.BottomLeft, style.Radius.BottomRight)
+        );
         for (int i = shadows.Length - 1; i >= 0; i--)
         {
             if (!shadows[i].Inset)
@@ -224,12 +254,19 @@ internal static class VisualTreeRenderer
         //     the curvature instead of poking out into the corner radius.
         bool anyInset = false;
         for (int i = 0; i < shadows.Length; i++)
-            if (shadows[i].Inset) { anyInset = true; break; }
+            if (shadows[i].Inset)
+            {
+                anyInset = true;
+                break;
+            }
 
         if (anyInset)
         {
             // `bw` is in scope from the background+border block above.
-            float ix = bw, iy = bw, iw = w - 2 * bw, ih = h - 2 * bw;
+            float ix = bw,
+                iy = bw,
+                iw = w - 2 * bw,
+                ih = h - 2 * bw;
             bool insetClipped = false;
             if (iw > 0 && ih > 0)
             {
@@ -247,7 +284,8 @@ internal static class VisualTreeRenderer
 
             for (int i = 0; i < shadows.Length; i++)
             {
-                if (!shadows[i].Inset) continue;
+                if (!shadows[i].Inset)
+                    continue;
                 var s = shadows[i];
                 float blur = MathF.Max(s.BlurRadius, 0);
                 float spread = s.SpreadRadius;
@@ -263,7 +301,8 @@ internal static class VisualTreeRenderer
                     float ey = MathF.Max(0, -s.OffsetY) + inset;
                     float sw = w - sx - ex;
                     float sh = h - sy - ey;
-                    if (sw <= 0 || sh <= 0) continue;
+                    if (sw <= 0 || sh <= 0)
+                        continue;
 
                     byte alpha = (byte)(baseAlpha * layer / (layers * 2));
                     var color = new Color(s.Color.R, s.Color.G, s.Color.B, alpha);
@@ -275,8 +314,10 @@ internal static class VisualTreeRenderer
 
                     // Top + bottom bands paint full width; the rounded clip
                     // owns the corner curvature so we don't need to round these.
-                    if (topH > 0) ctx.FillRectangle(sx, sy, sw, topH, color);
-                    if (botH > 0) ctx.FillRectangle(sx, h - ey - botH, sw, botH, color);
+                    if (topH > 0)
+                        ctx.FillRectangle(sx, sy, sw, topH, color);
+                    if (botH > 0)
+                        ctx.FillRectangle(sx, h - ey - botH, sw, botH, color);
 
                     // Left + right bands paint ONLY between the top and bottom
                     // bands. This eliminates the corner overdraw that was
@@ -285,13 +326,16 @@ internal static class VisualTreeRenderer
                     float midH = sh - topH - botH;
                     if (midH > 0)
                     {
-                        if (leftW > 0) ctx.FillRectangle(sx, midY, leftW, midH, color);
-                        if (rightW > 0) ctx.FillRectangle(w - ex - rightW, midY, rightW, midH, color);
+                        if (leftW > 0)
+                            ctx.FillRectangle(sx, midY, leftW, midH, color);
+                        if (rightW > 0)
+                            ctx.FillRectangle(w - ex - rightW, midY, rightW, midH, color);
                     }
                 }
             }
 
-            if (insetClipped) ctx.ResetClip();
+            if (insetClipped)
+                ctx.ResetClip();
         }
     }
 
@@ -314,10 +358,11 @@ internal static class VisualTreeRenderer
         // sharp — growing a zero radius by the offset would round corners that
         // the element itself draws flat.
         var ringRadius = new CornerRadius(
-            radius.TopLeft     > 0 ? radius.TopLeft     + ring.Offset : 0,
-            radius.TopRight    > 0 ? radius.TopRight    + ring.Offset : 0,
+            radius.TopLeft > 0 ? radius.TopLeft + ring.Offset : 0,
+            radius.TopRight > 0 ? radius.TopRight + ring.Offset : 0,
             radius.BottomRight > 0 ? radius.BottomRight + ring.Offset : 0,
-            radius.BottomLeft  > 0 ? radius.BottomLeft  + ring.Offset : 0);
+            radius.BottomLeft > 0 ? radius.BottomLeft + ring.Offset : 0
+        );
 
         ctx.DrawRoundedRect(rx, ry, rw, rh, ringRadius, ring.Color, ring.Width);
     }
@@ -328,11 +373,6 @@ internal static class VisualTreeRenderer
         // Ceil instead of truncate so fractional border widths (e.g. 1.5f) never
         // leave a sub-pixel gap where content can paint over the border stroke.
         int bw = (int)MathF.Ceiling(style.BorderWidth);
-        return new Rectangle(
-            bw + padding.Left,
-            bw + padding.Top,
-            w - 2 * bw - padding.Horizontal,
-            h - 2 * bw - padding.Vertical);
+        return new Rectangle(bw + padding.Left, bw + padding.Top, w - 2 * bw - padding.Horizontal, h - 2 * bw - padding.Vertical);
     }
-
 }

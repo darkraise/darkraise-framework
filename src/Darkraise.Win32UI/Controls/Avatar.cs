@@ -17,12 +17,21 @@ using Darkraise.Win32UI.Theming;
 /// </remarks>
 public class Avatar : Control
 {
-    public enum AvatarSize { Sm, Md, Lg }
+    public enum AvatarSize
+    {
+        Sm,
+        Md,
+        Lg,
+    }
 
-    public Avatar() { UsesBoxModel = true; }
+    public Avatar()
+    {
+        UsesBoxModel = true;
+    }
 
     public string Initials { get; set; } = "";
     public AvatarSize Size { get; set; } = AvatarSize.Md;
+
     /// <summary>Background accent. Defaults to the active <see cref="ThemeTokens.Primary"/>.</summary>
     public Color? CustomBackground { get; set; }
 
@@ -39,35 +48,45 @@ public class Avatar : Control
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
-        if (string.IsNullOrEmpty(Initials)) return;
+        if (string.IsNullOrEmpty(Initials))
+            return;
         float fontSize = FontSizeFor(Size);
-        ctx.DrawText(Initials.ToUpperInvariant(), Tokens.FontFamily, fontSize, fontStyle: 1,
+        ctx.DrawText(
+            Initials.ToUpperInvariant(),
+            Tokens.FontFamily,
+            fontSize,
+            fontStyle: 1,
             Tokens.Primary.Foreground,
-            contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height,
-            hAlign: 1, vAlign: 1);
+            contentArea.X,
+            contentArea.Y,
+            contentArea.Width,
+            contentArea.Height,
+            hAlign: 1,
+            vAlign: 1
+        );
     }
 
     public override Layout.Size MeasureOverride(Layout.Size available)
     {
         int px = PixelSize(Size);
-        return new Layout.Size(
-            HasExplicitWidth ? Width : px,
-            HasExplicitHeight ? Height : px);
+        return new Layout.Size(HasExplicitWidth ? Width : px, HasExplicitHeight ? Height : px);
     }
 
-    private static int PixelSize(AvatarSize s) => s switch
-    {
-        AvatarSize.Sm => 24,
-        AvatarSize.Md => 32,
-        AvatarSize.Lg => 48,
-        _             => 32,
-    };
+    private static int PixelSize(AvatarSize s) =>
+        s switch
+        {
+            AvatarSize.Sm => 24,
+            AvatarSize.Md => 32,
+            AvatarSize.Lg => 48,
+            _ => 32,
+        };
 
-    private static float FontSizeFor(AvatarSize s) => s switch
-    {
-        AvatarSize.Sm => 10f,
-        AvatarSize.Md => 12f,
-        AvatarSize.Lg => 18f,
-        _             => 12f,
-    };
+    private static float FontSizeFor(AvatarSize s) =>
+        s switch
+        {
+            AvatarSize.Sm => 10f,
+            AvatarSize.Md => 12f,
+            AvatarSize.Lg => 18f,
+            _ => 12f,
+        };
 }

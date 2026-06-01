@@ -9,7 +9,12 @@ internal static partial class NativeMethods
     internal static partial ushort RegisterClassExW(ref WNDCLASSEXW lpwcx);
 
     // Window creation and destruction
-    [LibraryImport("user32.dll", EntryPoint = "CreateWindowExW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+    [LibraryImport(
+        "user32.dll",
+        EntryPoint = "CreateWindowExW",
+        SetLastError = true,
+        StringMarshalling = StringMarshalling.Utf16
+    )]
     internal static partial IntPtr CreateWindowExW(
         uint dwExStyle,
         string? lpClassName,
@@ -22,7 +27,8 @@ internal static partial class NativeMethods
         IntPtr hWndParent,
         IntPtr hMenu,
         IntPtr hInstance,
-        IntPtr lpParam);
+        IntPtr lpParam
+    );
 
     [LibraryImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
@@ -82,7 +88,14 @@ internal static partial class NativeMethods
 
     [LibraryImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    internal static partial bool MoveWindow(IntPtr hWnd, int x, int y, int nWidth, int nHeight, [MarshalAs(UnmanagedType.Bool)] bool bRepaint);
+    internal static partial bool MoveWindow(
+        IntPtr hWnd,
+        int x,
+        int y,
+        int nWidth,
+        int nHeight,
+        [MarshalAs(UnmanagedType.Bool)] bool bRepaint
+    );
 
     // Window state
     [LibraryImport("user32.dll")]
@@ -201,16 +214,47 @@ internal static partial class NativeMethods
     [LibraryImport("user32.dll")]
     internal static partial int GetSystemMetrics(int nIndex);
 
+    [LibraryImport("user32.dll")]
+    internal static partial int GetSystemMetricsForDpi(int nIndex, uint dpi);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool IsZoomed(IntPtr hWnd);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool IsIconic(IntPtr hWnd);
+
+    [LibraryImport("user32.dll", EntryPoint = "GetWindowLongW")]
+    internal static partial int GetWindowLong(IntPtr hWnd, int nIndex);
+
+    [LibraryImport("user32.dll", EntryPoint = "SetWindowLongW")]
+    internal static partial int SetWindowLong(IntPtr hWnd, int nIndex, int dwNewLong);
+
     // Scrollbar
     [LibraryImport("user32.dll")]
-    internal static partial int SetScrollInfo(IntPtr hWnd, int nBar, ref SCROLLINFO lpsi, [MarshalAs(UnmanagedType.Bool)] bool bRedraw);
+    internal static partial int SetScrollInfo(
+        IntPtr hWnd,
+        int nBar,
+        ref SCROLLINFO lpsi,
+        [MarshalAs(UnmanagedType.Bool)] bool bRedraw
+    );
 
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool GetScrollInfo(IntPtr hWnd, int nBar, ref SCROLLINFO lpsi);
 
     [LibraryImport("user32.dll")]
-    internal static partial int ScrollWindowEx(IntPtr hWnd, int dx, int dy, IntPtr prcScroll, IntPtr prcClip, IntPtr hrgnUpdate, IntPtr prcUpdate, uint flags);
+    internal static partial int ScrollWindowEx(
+        IntPtr hWnd,
+        int dx,
+        int dy,
+        IntPtr prcScroll,
+        IntPtr prcClip,
+        IntPtr hrgnUpdate,
+        IntPtr prcUpdate,
+        uint flags
+    );
 
     [LibraryImport("user32.dll")]
     internal static partial IntPtr MonitorFromPoint(POINT pt, uint dwFlags);

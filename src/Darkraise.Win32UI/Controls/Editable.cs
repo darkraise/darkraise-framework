@@ -34,7 +34,11 @@ public class Editable : ContainerControl
     public string Value
     {
         get => _label.Text;
-        set { _label.Text = value; _editor.Text = value; }
+        set
+        {
+            _label.Text = value;
+            _editor.Text = value;
+        }
     }
 
     public event System.Action<string>? ValueChanged;
@@ -44,7 +48,8 @@ public class Editable : ContainerControl
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
     {
         base.OnMouseDown(button, x, y);
-        if (button == MouseButton.Left) StartEdit();
+        if (button == MouseButton.Left)
+            StartEdit();
     }
 
     private void StartEdit()

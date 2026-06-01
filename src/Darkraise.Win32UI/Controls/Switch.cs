@@ -7,6 +7,4 @@ namespace Darkraise.Win32UI.Controls;
 /// porting from the web don't have to rename the type. Use either; new
 /// Win32UI code can keep using <see cref="ToggleSwitch"/> directly.
 /// </summary>
-public class Switch : ToggleSwitch
-{
-}
+public class Switch : ToggleSwitch { }

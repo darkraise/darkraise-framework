@@ -7,7 +7,12 @@ using Darkraise.Win32UI.Theming;
 
 public class TextBox : Control
 {
-    public TextBox() { Cursor = CursorType.IBeam; Focusable = true; UsesBoxModel = true; }
+    public TextBox()
+    {
+        Cursor = CursorType.IBeam;
+        Focusable = true;
+        UsesBoxModel = true;
+    }
 
     private IntPtr _editHandle;
     private IntPtr _backgroundBrush;
@@ -31,7 +36,8 @@ public class TextBox : Control
         get => _text;
         set
         {
-            if (_text == value) return;
+            if (_text == value)
+                return;
             _text = value;
             if (_editHandle != IntPtr.Zero)
                 NativeMethods.SendMessageString(_editHandle, NativeConstants.WM_SETTEXT, IntPtr.Zero, value);
@@ -66,8 +72,10 @@ public class TextBox : Control
     /// </summary>
     private void EnsureEditInRetainedMode()
     {
-        if (_editHandle != IntPtr.Zero || !IsVisualNode) return;
-        if (OwnerWindow?.Handle is not { } windowHandle || windowHandle == IntPtr.Zero) return;
+        if (_editHandle != IntPtr.Zero || !IsVisualNode)
+            return;
+        if (OwnerWindow?.Handle is not { } windowHandle || windowHandle == IntPtr.Zero)
+            return;
 
         CreateEditControlWithParent(windowHandle);
         RepositionEditInWindow();
@@ -77,16 +85,19 @@ public class TextBox : Control
 
     private void CreateEditControlWithParent(IntPtr parentHandle)
     {
-        if (parentHandle == IntPtr.Zero) return;
+        if (parentHandle == IntPtr.Zero)
+            return;
 
         var hPadding = Tokens.SpacingSm;
         var vPadding = Tokens.SpacingXs;
         var borderWidth = 1;
 
-        uint editStyle = NativeConstants.WS_CHILD | NativeConstants.WS_VISIBLE
-                         | NativeConstants.ES_AUTOHSCROLL | NativeConstants.ES_LEFT;
-        if (IsPassword) editStyle |= NativeConstants.ES_PASSWORD;
-        if (IsReadOnly) editStyle |= NativeConstants.ES_READONLY;
+        uint editStyle =
+            NativeConstants.WS_CHILD | NativeConstants.WS_VISIBLE | NativeConstants.ES_AUTOHSCROLL | NativeConstants.ES_LEFT;
+        if (IsPassword)
+            editStyle |= NativeConstants.ES_PASSWORD;
+        if (IsReadOnly)
+            editStyle |= NativeConstants.ES_READONLY;
 
         var innerX = borderWidth + hPadding;
         var innerY = borderWidth + vPadding;
@@ -98,14 +109,18 @@ public class TextBox : Control
             "EDIT",
             _text,
             editStyle,
-            innerX, innerY,
-            innerW, innerH,
+            innerX,
+            innerY,
+            innerW,
+            innerH,
             parentHandle,
             IntPtr.Zero,
             NativeMethods.GetModuleHandle(null),
-            IntPtr.Zero);
+            IntPtr.Zero
+        );
 
-        if (_editHandle == IntPtr.Zero) return;
+        if (_editHandle == IntPtr.Zero)
+            return;
 
         // Register for message routing in retained mode
         if (IsVisualNode)
@@ -122,7 +137,8 @@ public class TextBox : Control
 
     private void UpdateEditFont()
     {
-        if (_editHandle == IntPtr.Zero) return;
+        if (_editHandle == IntPtr.Zero)
+            return;
 
         FreeEditFont();
 
@@ -130,10 +146,21 @@ public class TextBox : Control
         var weight = Tokens.FontWeightNormal;
 
         _editFont = NativeMethods.CreateFontW(
-            -(int)fontSize, 0, 0, 0, weight, 0, 0, 0,
+            -(int)fontSize,
+            0,
+            0,
+            0,
+            weight,
+            0,
+            0,
+            0,
             NativeConstants.DEFAULT_CHARSET,
-            0, 0, NativeConstants.CLEARTYPE_QUALITY, 0,
-            Tokens.FontFamily);
+            0,
+            0,
+            NativeConstants.CLEARTYPE_QUALITY,
+            0,
+            Tokens.FontFamily
+        );
 
         NativeMethods.SendMessage(_editHandle, NativeConstants.WM_SETFONT, _editFont, (IntPtr)1);
     }
@@ -174,10 +201,10 @@ public class TextBox : Control
 
     private void SyncTextFromEdit()
     {
-        if (_editHandle == IntPtr.Zero) return;
+        if (_editHandle == IntPtr.Zero)
+            return;
 
-        var len = (int)NativeMethods.SendMessage(
-            _editHandle, NativeConstants.WM_GETTEXTLENGTH, IntPtr.Zero, IntPtr.Zero);
+        var len = (int)NativeMethods.SendMessage(_editHandle, NativeConstants.WM_GETTEXTLENGTH, IntPtr.Zero, IntPtr.Zero);
 
         if (len == 0)
         {
@@ -190,8 +217,7 @@ public class TextBox : Control
         unsafe
         {
             var buffer = stackalloc char[len + 1];
-            NativeMethods.SendMessage(
-                _editHandle, NativeConstants.WM_GETTEXT, (IntPtr)(len + 1), (IntPtr)buffer);
+            NativeMethods.SendMessage(_editHandle, NativeConstants.WM_GETTEXT, (IntPtr)(len + 1), (IntPtr)buffer);
             _text = new string(buffer, 0, len);
         }
 
@@ -201,17 +227,26 @@ public class TextBox : Control
 
     protected override BoxStyle ComputeBoxStyle()
     {
-        var borderColor = HasError ? Tokens.Destructive.Base
-            : IsFocused ? Tokens.BorderFocus
+        var borderColor =
+            HasError ? Tokens.Destructive.Base
+            : IsFocused ? Tokens.Primary.Base
             : IsHovered ? Tokens.BorderHover
             : Tokens.Border;
+        // Inputs get a tight 1-pixel primary ring on focus (web template's
+        // `focus-ring-input` utility — primary border + 1px primary box-shadow).
+        // Fires on plain `IsFocused` so clicking into the field reads as
+        // focused immediately, matching the web's `&:focus, &:focus-visible`
+        // dual selector.
+        FocusRing? ring = null;
+        if (IsFocused)
+            ring = HasError ? new FocusRing(Tokens.Destructive.Base, 1f, 0f) : FocusRing.Input(Tokens);
         return new BoxStyle
         {
             Background = Tokens.Background,
             BorderColor = borderColor,
             BorderWidth = 1f,
             Radius = new CornerRadius(Tokens.RadiusMd),
-            FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null,
+            FocusRing = ring,
         };
     }
 
@@ -223,26 +258,36 @@ public class TextBox : Control
         var fontSize = Tokens.FontSizeMd;
 
         // Display text — mask with PasswordChar for password mode
-        string displayText = IsPassword && !string.IsNullOrEmpty(_text)
-            ? new string(PasswordChar, _text.Length)
-            : _text;
+        string displayText = IsPassword && !string.IsNullOrEmpty(_text) ? new string(PasswordChar, _text.Length) : _text;
 
         // Placeholder
         if (string.IsNullOrEmpty(_text) && !_editHasFocus && !string.IsNullOrEmpty(Placeholder))
         {
-            Renderer.DrawText(ctx, Placeholder, Tokens.ForegroundSubtle,
-                textX, contentArea.Y, textW, contentArea.Height,
-                fontSize, Tokens.FontWeightNormal, hAlign: 0, vAlign: 1);
+            Renderer.DrawText(
+                ctx,
+                Placeholder,
+                Tokens.ForegroundSubtle,
+                textX,
+                contentArea.Y,
+                textW,
+                contentArea.Height,
+                fontSize,
+                Tokens.FontWeightNormal,
+                hAlign: 0,
+                vAlign: 1
+            );
             return;
         }
 
         // Get selection range from the offscreen EDIT
-        int selStart = 0, selEnd = 0;
+        int selStart = 0,
+            selEnd = 0;
         if (_editHandle != IntPtr.Zero)
         {
             unsafe
             {
-                int s = 0, e = 0;
+                int s = 0,
+                    e = 0;
                 NativeMethods.SendMessage(_editHandle, NativeConstants.EM_GETSEL, (IntPtr)(&s), (IntPtr)(&e));
                 selStart = s;
                 selEnd = e;
@@ -264,16 +309,26 @@ public class TextBox : Control
             // earlier 3-segment renderer left a 1px overlap at each boundary
             // because every segment was drawn with width = measured + 1 to keep
             // DirectWrite from clipping the trailing glyph.
-            ctx.DrawText(displayText, Tokens.FontFamily, fontSize, 0, Tokens.Foreground,
-                textX, contentArea.Y, textW, contentArea.Height, hAlign: 0, vAlign: 1);
+            ctx.DrawText(
+                displayText,
+                Tokens.FontFamily,
+                fontSize,
+                0,
+                Tokens.Foreground,
+                textX,
+                contentArea.Y,
+                textW,
+                contentArea.Height,
+                hAlign: 0,
+                vAlign: 1
+            );
 
             if (hasSelection)
             {
                 string before = displayText[..Math.Min(selStart, displayText.Length)];
                 string selected = displayText[Math.Min(selStart, displayText.Length)..Math.Min(selEnd, displayText.Length)];
 
-                float beforeW = before.Length > 0
-                    ? ctx.MeasureText(before, Tokens.FontFamily, fontSize, 0, textW).Width : 0;
+                float beforeW = before.Length > 0 ? ctx.MeasureText(before, Tokens.FontFamily, fontSize, 0, textW).Width : 0;
                 float selectedW = ctx.MeasureText(selected, Tokens.FontFamily, fontSize, 0, textW).Width;
 
                 // Selection background fills under the selected glyphs only.
@@ -281,8 +336,19 @@ public class TextBox : Control
 
                 // Repaint just the selected substring in the selection foreground
                 // colour so the highlight reads correctly against accent surfaces.
-                ctx.DrawText(selected, Tokens.FontFamily, fontSize, 0, Tokens.Primary.Foreground,
-                    textX + beforeW, contentArea.Y, selectedW + 1, contentArea.Height, hAlign: 0, vAlign: 1);
+                ctx.DrawText(
+                    selected,
+                    Tokens.FontFamily,
+                    fontSize,
+                    0,
+                    Tokens.Primary.Foreground,
+                    textX + beforeW,
+                    contentArea.Y,
+                    selectedW + 1,
+                    contentArea.Height,
+                    hAlign: 0,
+                    vAlign: 1
+                );
             }
         }
 
@@ -311,8 +377,16 @@ public class TextBox : Control
         var h = e.ClipBounds.Height;
 
         if (style.Background.HasValue && style.BorderColor.HasValue)
-            e.Context.FillRoundedRectWithBorder(0, 0, w, h, style.Radius.Uniform,
-                style.Background.Value, style.BorderColor.Value, style.BorderWidth);
+            e.Context.FillRoundedRectWithBorder(
+                0,
+                0,
+                w,
+                h,
+                style.Radius.Uniform,
+                style.Background.Value,
+                style.BorderColor.Value,
+                style.BorderWidth
+            );
         else if (style.Background.HasValue)
             e.Context.FillRoundedRect(0, 0, w, h, style.Radius.Uniform, style.Background.Value);
         else if (style.BorderColor.HasValue)
@@ -321,9 +395,15 @@ public class TextBox : Control
         OnPaintContent(e.Context, new Layout.Rectangle(0, 0, w, h));
 
         if (style.FocusRing is { } ring)
-            e.Context.DrawRoundedRect(-ring.Offset, -ring.Offset,
-                w + ring.Offset * 2, h + ring.Offset * 2,
-                style.Radius.Uniform + ring.Offset, ring.Color, ring.Width);
+            e.Context.DrawRoundedRect(
+                -ring.Offset,
+                -ring.Offset,
+                w + ring.Offset * 2,
+                h + ring.Offset * 2,
+                style.Radius.Uniform + ring.Offset,
+                ring.Color,
+                ring.Width
+            );
     }
 
     protected internal override void OnResize()
@@ -348,7 +428,8 @@ public class TextBox : Control
     /// </summary>
     private void RepositionEditInWindow()
     {
-        if (_editHandle == IntPtr.Zero || Width <= 0 || Height <= 0) return;
+        if (_editHandle == IntPtr.Zero || Width <= 0 || Height <= 0)
+            return;
 
         var padding = Tokens.SpacingSm;
         var border = 1;
@@ -363,7 +444,8 @@ public class TextBox : Control
     /// <summary>Walk the parent chain to compute position relative to the Window.</summary>
     private (int X, int Y) GetAbsolutePosition()
     {
-        int ax = 0, ay = 0;
+        int ax = 0,
+            ay = 0;
         Control? c = this;
         while (c is not null && c is not Window)
         {
@@ -392,8 +474,17 @@ public class TextBox : Control
         InvalidateBoxStyle(animate: false);
     }
 
-    protected internal override void OnMouseEnter() { base.OnMouseEnter(); InvalidateBoxStyle(); }
-    protected internal override void OnMouseLeave() { base.OnMouseLeave(); InvalidateBoxStyle(); }
+    protected internal override void OnMouseEnter()
+    {
+        base.OnMouseEnter();
+        InvalidateBoxStyle();
+    }
+
+    protected internal override void OnMouseLeave()
+    {
+        base.OnMouseLeave();
+        InvalidateBoxStyle();
+    }
 
     // ── Mouse interaction (web-like: click, double-click, triple-click, drag) ──
 
@@ -406,7 +497,8 @@ public class TextBox : Control
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
     {
         base.OnMouseDown(button, x, y);
-        if (button != MouseButton.Left) return;
+        if (button != MouseButton.Left)
+            return;
 
         int charIndex = GetCharIndexFromX(x - (Tokens.SpacingSm + 1));
         long now = Environment.TickCount64;
@@ -429,9 +521,12 @@ public class TextBox : Control
             // Double-click: select word
             if (!string.IsNullOrEmpty(_text))
             {
-                int ws = Math.Min(charIndex, _text.Length), we = ws;
-                while (ws > 0 && !char.IsWhiteSpace(_text[ws - 1])) ws--;
-                while (we < _text.Length && !char.IsWhiteSpace(_text[we])) we++;
+                int ws = Math.Min(charIndex, _text.Length),
+                    we = ws;
+                while (ws > 0 && !char.IsWhiteSpace(_text[ws - 1]))
+                    ws--;
+                while (we < _text.Length && !char.IsWhiteSpace(_text[we]))
+                    we++;
                 NativeMethods.SendMessage(_editHandle, NativeConstants.EM_SETSEL, (IntPtr)ws, (IntPtr)we);
             }
             _isDragging = false;
@@ -456,7 +551,8 @@ public class TextBox : Control
     protected internal override void OnMouseMove(int x, int y)
     {
         base.OnMouseMove(x, y);
-        if (!_isDragging || _dragAnchor < 0) return;
+        if (!_isDragging || _dragAnchor < 0)
+            return;
 
         int charIndex = GetCharIndexFromX(x - (Tokens.SpacingSm + 1));
         NativeMethods.SendMessage(_editHandle, NativeConstants.EM_SETSEL, (IntPtr)_dragAnchor, (IntPtr)charIndex);
@@ -465,7 +561,8 @@ public class TextBox : Control
 
     private int GetCharIndexFromX(float clickX)
     {
-        if (string.IsNullOrEmpty(_text) || clickX <= 0) return 0;
+        if (string.IsNullOrEmpty(_text) || clickX <= 0)
+            return 0;
         // DWrite's HitTestPoint resolves the click in a single layout pass —
         // replacing the prior O(N²) per-character substring measurement loop.
         string display = IsPassword ? new string(PasswordChar, _text.Length) : _text;
@@ -498,7 +595,8 @@ public class TextBox : Control
 
     private void ApplyEditTheme()
     {
-        if (_editHandle == IntPtr.Zero) return;
+        if (_editHandle == IntPtr.Zero)
+            return;
         bool isDark = Theming.ThemeManager.Theme == Theming.AppTheme.Dark;
         NativeMethods.SetWindowTheme(_editHandle, isDark ? "DarkMode_CFD" : "CFD", null);
     }
@@ -534,7 +632,8 @@ public class TextBox : Control
     protected override void OnDisposing()
     {
         // Defensive: drop blink subscription if the control is torn down while focused.
-        if (_editHasFocus) OwnerWindow?.UnregisterCaretBlinker(this);
+        if (_editHasFocus)
+            OwnerWindow?.UnregisterCaretBlinker(this);
         DestroyEditResources();
     }
 

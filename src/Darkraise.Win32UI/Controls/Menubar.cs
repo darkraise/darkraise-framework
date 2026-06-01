@@ -6,6 +6,4 @@ namespace Darkraise.Win32UI.Controls;
 /// menubar with click-to-open submenus. New Win32UI code can keep using
 /// <see cref="Menu"/> directly.
 /// </summary>
-public class Menubar : Menu
-{
-}
+public class Menubar : Menu { }

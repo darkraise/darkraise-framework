@@ -41,9 +41,11 @@ public class Popover : ContainerControl
         get => _target;
         set
         {
-            if (_target is not null) DetachTrigger(_target);
+            if (_target is not null)
+                DetachTrigger(_target);
             _target = value;
-            if (_target is not null) AttachTrigger(_target);
+            if (_target is not null)
+                AttachTrigger(_target);
         }
     }
 
@@ -64,14 +66,23 @@ public class Popover : ContainerControl
     public string? Text { get; set; }
     public Control? Content { get; set; }
 
+    /// <summary>Upper bound on the popup width; 0 sizes purely to the content.</summary>
+    public int MaxWidth { get; set; }
+
+    /// <summary>Upper bound on the popup height; 0 sizes purely to the content.</summary>
+    public int MaxHeight { get; set; }
+
     public bool IsOpen
     {
         get => _isOpen;
         set
         {
-            if (_isOpen == value) return;
-            if (value) Open();
-            else Close();
+            if (_isOpen == value)
+                return;
+            if (value)
+                Open();
+            else
+                Close();
         }
     }
 
@@ -82,19 +93,21 @@ public class Popover : ContainerControl
 
     public void Toggle()
     {
-        if (_isOpen) Close();
-        else Open();
+        if (_isOpen)
+            Close();
+        else
+            Open();
     }
 
     // ── Window style ──
 
     protected override string GetWindowClassName() => "DarkraisePopover";
 
-    protected override uint GetWindowStyle()
-        => NativeConstants.WS_POPUP | NativeConstants.WS_CLIPCHILDREN | NativeConstants.WS_CLIPSIBLINGS;
+    protected override uint GetWindowStyle() =>
+        NativeConstants.WS_POPUP | NativeConstants.WS_CLIPCHILDREN | NativeConstants.WS_CLIPSIBLINGS;
 
-    protected override uint GetWindowExStyle()
-        => NativeConstants.WS_EX_TOPMOST | NativeConstants.WS_EX_TOOLWINDOW | NativeConstants.WS_EX_NOACTIVATE;
+    protected override uint GetWindowExStyle() =>
+        NativeConstants.WS_EX_TOPMOST | NativeConstants.WS_EX_TOOLWINDOW | NativeConstants.WS_EX_NOACTIVATE;
 
     // ── BoxStyle ──
 
@@ -111,11 +124,19 @@ public class Popover : ContainerControl
         if (Text is not null)
         {
             int pad = Tokens.SpacingMd;
-            Renderer.DrawText(ctx, Text, Tokens.Foreground,
-                contentArea.X + pad, contentArea.Y + pad,
-                contentArea.Width - pad * 2, contentArea.Height - pad * 2,
-                Tokens.FontSizeSm, Tokens.FontWeightNormal,
-                hAlign: 0, vAlign: 1);
+            Renderer.DrawText(
+                ctx,
+                Text,
+                Tokens.Foreground,
+                contentArea.X + pad,
+                contentArea.Y + pad,
+                contentArea.Width - pad * 2,
+                contentArea.Height - pad * 2,
+                Tokens.FontSizeSm,
+                Tokens.FontWeightNormal,
+                hAlign: 0,
+                vAlign: 1
+            );
         }
     }
 
@@ -125,7 +146,8 @@ public class Popover : ContainerControl
     {
         NativeMethods.BeginPaint(Handle, out var ps);
         NativeMethods.GetClientRect(Handle, out var clientRect);
-        int w = clientRect.Width, h = clientRect.Height;
+        int w = clientRect.Width,
+            h = clientRect.Height;
 
         if (w > 0 && h > 0 && _d2dManager is not null && _d2dManager.IsCreated && _d2dContext is not null)
         {
@@ -133,7 +155,10 @@ public class Popover : ContainerControl
             rt.BeginDraw();
 
             var bgColor = D2D1_COLOR_F.FromColor(Tokens.SurfaceOverlay);
-            unsafe { rt.Clear((IntPtr)(&bgColor)); }
+            unsafe
+            {
+                rt.Clear((IntPtr)(&bgColor));
+            }
 
             _d2dContext.BeginFrame();
 
@@ -169,6 +194,58 @@ public class Popover : ContainerControl
         OnPaintContent(e.Context, new Layout.Rectangle(0, 0, e.ClipBounds.Width, e.ClipBounds.Height));
     }
 
+    // ── Theme change ──
+
+    /// <summary>
+    /// A popover is a separate top-level HWND that renders its content into its
+    /// own D2D target, outside the main window's visual tree. The base
+    /// <see cref="Control.OnThemeChanged"/> only repaints the popup chrome — it
+    /// does not reach the retained content subtree (whose visual nodes never
+    /// subscribed to <see cref="ThemeManager.TokensChanged"/>) and does not
+    /// refresh the once-pushed DWM border colour. Drive all of that here so any
+    /// theme axis applies immediately while the popover is open.
+    /// </summary>
+    protected internal override void OnThemeChanged()
+    {
+        base.OnThemeChanged();
+        if (Handle == IntPtr.Zero)
+            return;
+
+        _d2dContext?.ClearBrushCache();
+
+        uint borderColor = (uint)(Tokens.Border.R | (Tokens.Border.G << 8) | (Tokens.Border.B << 16));
+        NativeMethods.DwmSetWindowAttribute(Handle, NativeConstants.DWMWA_BORDER_COLOR, ref borderColor, sizeof(uint));
+
+        if (Content is null)
+            return;
+
+        // Re-resolve the content subtree's cached box styles and token-derived
+        // sizes against the new theme.
+        RefreshThemeTree(Content);
+
+        // The Radius axis changes the measured size; resize the popup window
+        // and re-arrange the content so padding stays correct.
+        var (pw, ph) = MeasurePopupContent();
+        if (pw != _popupWidth || ph != _popupHeight)
+        {
+            _popupWidth = pw;
+            _popupHeight = ph;
+            NativeMethods.SetWindowPos(
+                Handle,
+                IntPtr.Zero,
+                0,
+                0,
+                pw,
+                ph,
+                NativeConstants.SWP_NOMOVE | NativeConstants.SWP_NOACTIVATE | NativeConstants.SWP_NOZORDER
+            );
+        }
+        var pad = GetContentPadding();
+        Content.ArrangeOverride(new Layout.Rectangle(pad, pad, pw - pad * 2, ph - pad * 2));
+
+        NativeMethods.InvalidateRect(Handle, IntPtr.Zero, false);
+    }
+
     // ── Lifecycle ──
 
     /// <summary>
@@ -185,7 +262,8 @@ public class Popover : ContainerControl
     /// </summary>
     protected virtual void Open()
     {
-        if (_isOpen) return;
+        if (_isOpen)
+            return;
 
         // Decide whether we stack on top of an existing popover or replace it.
         // A new popover is "nested" when its trigger lives inside the visual
@@ -198,7 +276,11 @@ public class Popover : ContainerControl
         {
             for (Control? c = _target; c is not null; c = c.Parent)
             {
-                if (c is Popover p && _openPopovers.Contains(p)) { nested = true; break; }
+                if (c is Popover p && _openPopovers.Contains(p))
+                {
+                    nested = true;
+                    break;
+                }
             }
         }
         if (!nested)
@@ -221,14 +303,10 @@ public class Popover : ContainerControl
 
         // DWM anti-aliased rounded corners + themed border (Windows 11+)
         int cornerPref = NativeConstants.DWMWCP_ROUND;
-        NativeMethods.DwmSetWindowAttribute(Handle,
-            NativeConstants.DWMWA_WINDOW_CORNER_PREFERENCE,
-            ref cornerPref, sizeof(int));
+        NativeMethods.DwmSetWindowAttribute(Handle, NativeConstants.DWMWA_WINDOW_CORNER_PREFERENCE, ref cornerPref, sizeof(int));
 
         uint borderColor = (uint)(Tokens.Border.R | (Tokens.Border.G << 8) | (Tokens.Border.B << 16));
-        NativeMethods.DwmSetWindowAttribute(Handle,
-            NativeConstants.DWMWA_BORDER_COLOR,
-            ref borderColor, sizeof(uint));
+        NativeMethods.DwmSetWindowAttribute(Handle, NativeConstants.DWMWA_BORDER_COLOR, ref borderColor, sizeof(uint));
 
         // Create D2D render target for this popup HWND
         _d2dManager = new D2DRenderTargetManager(Handle);
@@ -244,9 +322,19 @@ public class Popover : ContainerControl
         }
 
         // Show without activating — prevents parent window from losing focus
-        NativeMethods.SetWindowPos(Handle, IntPtr.Zero, 0, 0, 0, 0,
-            NativeConstants.SWP_SHOWWINDOW | NativeConstants.SWP_NOACTIVATE |
-            NativeConstants.SWP_NOMOVE | NativeConstants.SWP_NOSIZE | NativeConstants.SWP_NOZORDER);
+        NativeMethods.SetWindowPos(
+            Handle,
+            IntPtr.Zero,
+            0,
+            0,
+            0,
+            0,
+            NativeConstants.SWP_SHOWWINDOW
+                | NativeConstants.SWP_NOACTIVATE
+                | NativeConstants.SWP_NOMOVE
+                | NativeConstants.SWP_NOSIZE
+                | NativeConstants.SWP_NOZORDER
+        );
         _isOpening = false;
 
         if (CapturesMouseOnOpen)
@@ -263,7 +351,8 @@ public class Popover : ContainerControl
     /// <summary>Close the popup. Protected/virtual to mirror <see cref="Open"/>.</summary>
     protected virtual void Close()
     {
-        if (!_isOpen) return;
+        if (!_isOpen)
+            return;
         _isOpen = false;
         _suppressNextToggle = false;
 
@@ -303,8 +392,19 @@ public class Popover : ContainerControl
         if (Content is not null)
         {
             int pad = GetContentPadding() * 2;
-            var contentSize = Content.MeasureOverride(new Size(400, 600));
-            return (contentSize.Width + pad, contentSize.Height + pad);
+            // Measure against the max (so responsive content can fit within it),
+            // then size the popup to the content and clamp to the max — the popup
+            // auto-covers its content but never grows past MaxWidth/MaxHeight.
+            int availW = (MaxWidth > 0 ? MaxWidth : 400) - pad;
+            int availH = (MaxHeight > 0 ? MaxHeight : 600) - pad;
+            var contentSize = Content.MeasureOverride(new Size(Math.Max(availW, 0), Math.Max(availH, 0)));
+            int w = contentSize.Width + pad;
+            int h = contentSize.Height + pad;
+            if (MaxWidth > 0)
+                w = Math.Min(w, MaxWidth);
+            if (MaxHeight > 0)
+                h = Math.Min(h, MaxHeight);
+            return (w, h);
         }
 
         int textPad = Tokens.SpacingMd * 2;
@@ -324,13 +424,24 @@ public class Popover : ContainerControl
     }
 
     /// <summary>
-    /// Compute trigger screen rect with correct parent-chain accumulation for retained-mode controls.
-    /// Follows the same pattern as DatePicker.OpenPopup().
+    /// Compute the trigger's screen rectangle by walking up the parent chain
+    /// and accumulating offsets until we find an ancestor that owns its own
+    /// HWND — typically the main <see cref="Window"/>, but also a parent
+    /// <see cref="Popover"/> when this popover was opened from inside another
+    /// popover's content (e.g. a ComboBox dropdown inside a ThemeSettings
+    /// popover). Once a HWND owner is found we map the accumulated local point
+    /// to screen coordinates via <c>ClientToScreen</c>.
     /// </summary>
     private RECT GetTriggerScreenRect()
     {
         if (_target is null)
-            return new RECT { Left = 0, Top = 0, Right = 100, Bottom = 30 };
+            return new RECT
+            {
+                Left = 0,
+                Top = 0,
+                Right = 100,
+                Bottom = 30,
+            };
 
         if (!_target.IsVisualNode && _target.Handle != IntPtr.Zero)
         {
@@ -338,31 +449,53 @@ public class Popover : ContainerControl
             return rect;
         }
 
-        var ownerWindow = _target.FindOwnerWindow();
-        if (ownerWindow?.Handle is not { } wh || wh == IntPtr.Zero)
+        var (hostHandle, ax, ay) = FindHwndAncestor(_target);
+        if (hostHandle == IntPtr.Zero)
             return new RECT
             {
-                Left = _target.X, Top = _target.Y,
-                Right = _target.X + _target.Width, Bottom = _target.Y + _target.Height,
+                Left = _target.X,
+                Top = _target.Y,
+                Right = _target.X + _target.Width,
+                Bottom = _target.Y + _target.Height,
             };
 
-        int ax = 0, ay = 0;
-        Control? c = _target;
-        while (c is not null && c is not Window)
+        var pt = new POINT { X = ax, Y = ay };
+        NativeMethods.ClientToScreen(hostHandle, ref pt);
+
+        return new RECT
         {
+            Left = pt.X,
+            Top = pt.Y,
+            Right = pt.X + _target.Width,
+            Bottom = pt.Y + _target.Height,
+        };
+    }
+
+    /// <summary>
+    /// Walk <paramref name="control"/>'s parent chain accumulating local
+    /// X/Y offsets until we find the nearest ancestor that owns its own
+    /// native HWND (a <see cref="Window"/> or an open <see cref="Popover"/>).
+    /// Returns the ancestor's <see cref="Control.Handle"/> together with the
+    /// accumulated offset, which is the control's position in that
+    /// ancestor's client coordinate space.
+    /// </summary>
+    private static (IntPtr Host, int X, int Y) FindHwndAncestor(Control control)
+    {
+        int ax = 0,
+            ay = 0;
+        Control? c = control;
+        while (c is not null)
+        {
+            // Reached an ancestor that owns its own HWND — return its handle
+            // and the accumulated offset of the original control within it.
+            if ((c is Window || c is Popover) && c.Handle != IntPtr.Zero)
+                return (c.Handle, ax, ay);
+
             ax += c.X;
             ay += c.Y;
             c = c.Parent;
         }
-
-        var pt = new POINT { X = ax, Y = ay };
-        NativeMethods.ClientToScreen(wh, ref pt);
-
-        return new RECT
-        {
-            Left = pt.X, Top = pt.Y,
-            Right = pt.X + _target.Width, Bottom = pt.Y + _target.Height,
-        };
+        return (IntPtr.Zero, ax, ay);
     }
 
     // ── Message handling ──
@@ -386,17 +519,30 @@ public class Popover : ContainerControl
 
             case NativeConstants.WM_MOUSEMOVE:
             {
-                int mx = LowWord(lParam), my = HighWord(lParam);
+                int mx = LowWord(lParam),
+                    my = HighWord(lParam);
                 if (IsInsidePopup(mx, my))
                 {
                     var hit = HitTestEngine.HitTest(this, mx, my);
                     if (hit != _hoveredChild)
                     {
-                        if (_hoveredChild is not null) { _hoveredChild.IsHovered = false; _hoveredChild.OnMouseLeave(); }
+                        if (_hoveredChild is not null)
+                        {
+                            _hoveredChild.IsHovered = false;
+                            _hoveredChild.OnMouseLeave();
+                        }
                         _hoveredChild = hit;
-                        if (_hoveredChild is not null) { _hoveredChild.IsHovered = true; _hoveredChild.OnMouseEnter(); }
+                        if (_hoveredChild is not null)
+                        {
+                            _hoveredChild.IsHovered = true;
+                            _hoveredChild.OnMouseEnter();
+                        }
                     }
-                    if (hit is not null) { var (lx, ly) = ToLocal(hit, mx, my); hit.OnMouseMove(lx, ly); }
+                    if (hit is not null)
+                    {
+                        var (lx, ly) = ToLocal(hit, mx, my);
+                        hit.OnMouseMove(lx, ly);
+                    }
                 }
                 else if (_hoveredChild is not null)
                 {
@@ -411,7 +557,8 @@ public class Popover : ContainerControl
 
             case NativeConstants.WM_LBUTTONDOWN:
             {
-                int mx = LowWord(lParam), my = HighWord(lParam);
+                int mx = LowWord(lParam),
+                    my = HighWord(lParam);
                 if (!IsInsidePopup(mx, my))
                 {
                     bool isOnTrigger = false;
@@ -419,8 +566,11 @@ public class Popover : ContainerControl
                     {
                         NativeMethods.GetCursorPos(out var cursorPt);
                         var targetRect = GetTriggerScreenRect();
-                        isOnTrigger = cursorPt.X >= targetRect.Left && cursorPt.X < targetRect.Right &&
-                            cursorPt.Y >= targetRect.Top && cursorPt.Y < targetRect.Bottom;
+                        isOnTrigger =
+                            cursorPt.X >= targetRect.Left
+                            && cursorPt.X < targetRect.Right
+                            && cursorPt.Y >= targetRect.Top
+                            && cursorPt.Y < targetRect.Bottom;
                     }
 
                     if (isOnTrigger && !DismissOnTriggerClick)
@@ -450,7 +600,8 @@ public class Popover : ContainerControl
 
             case NativeConstants.WM_LBUTTONUP:
             {
-                int mx = LowWord(lParam), my = HighWord(lParam);
+                int mx = LowWord(lParam),
+                    my = HighWord(lParam);
                 var target = _pressedChild;
                 if (target is not null)
                 {
@@ -458,7 +609,8 @@ public class Popover : ContainerControl
                     target.IsPressed = false;
                     var (lx, ly) = ToLocal(target, mx, my);
                     target.OnMouseUp(MouseButton.Left, lx, ly);
-                    if (wasPressed) target.OnClick();
+                    if (wasPressed)
+                        target.OnClick();
                     _pressedChild = null;
                     Invalidate();
                 }
@@ -467,7 +619,8 @@ public class Popover : ContainerControl
 
             case NativeConstants.WM_RBUTTONDOWN:
             {
-                int mx = LowWord(lParam), my = HighWord(lParam);
+                int mx = LowWord(lParam),
+                    my = HighWord(lParam);
                 if (!IsInsidePopup(mx, my))
                 {
                     Close();
@@ -485,7 +638,11 @@ public class Popover : ContainerControl
                     bool takenByStackedPopover = false;
                     foreach (var p in _openPopovers)
                     {
-                        if (p != this && p.Handle == lParam) { takenByStackedPopover = true; break; }
+                        if (p != this && p.Handle == lParam)
+                        {
+                            takenByStackedPopover = true;
+                            break;
+                        }
                     }
                     if (!takenByStackedPopover)
                         NativeMethods.SetCapture(Handle);
@@ -505,11 +662,13 @@ public class Popover : ContainerControl
     }
 
     private static int LowWord(IntPtr value) => unchecked((short)(long)value);
+
     private static int HighWord(IntPtr value) => unchecked((short)((long)value >> 16));
 
     private static (int X, int Y) ToLocal(Control control, int windowX, int windowY)
     {
-        int x = windowX, y = windowY;
+        int x = windowX,
+            y = windowY;
         var current = control;
         while (current is not null && current is not Popover)
         {
@@ -536,7 +695,8 @@ public class Popover : ContainerControl
 
     private void SubscribeToAncestorScroll()
     {
-        if (_target is null) return;
+        if (_target is null)
+            return;
         _scrollViewers ??= [];
         Control? c = _target.Parent;
         while (c is not null)
@@ -552,7 +712,8 @@ public class Popover : ContainerControl
 
     private void UnsubscribeFromAncestorScroll()
     {
-        if (_scrollViewers is null) return;
+        if (_scrollViewers is null)
+            return;
         foreach (var sv in _scrollViewers)
             sv.ScrollChanged -= OnAncestorScrolled;
         _scrollViewers.Clear();
@@ -560,7 +721,8 @@ public class Popover : ContainerControl
 
     private void OnAncestorScrolled()
     {
-        if (!_isOpen || _target is null || Handle == IntPtr.Zero) return;
+        if (!_isOpen || _target is null || Handle == IntPtr.Zero)
+            return;
 
         var triggerRect = GetTriggerScreenRect();
 
@@ -570,31 +732,52 @@ public class Popover : ContainerControl
             foreach (var sv in _scrollViewers)
             {
                 var svRect = GetControlScreenRect(sv);
-                bool overlaps = triggerRect.Bottom > svRect.Top && triggerRect.Top < svRect.Bottom
-                    && triggerRect.Right > svRect.Left && triggerRect.Left < svRect.Right;
-                if (!overlaps) { Close(); return; }
+                bool overlaps =
+                    triggerRect.Bottom > svRect.Top
+                    && triggerRect.Top < svRect.Bottom
+                    && triggerRect.Right > svRect.Left
+                    && triggerRect.Left < svRect.Right;
+                if (!overlaps)
+                {
+                    Close();
+                    return;
+                }
             }
         }
 
         var pos = PopoverPositioner.Calculate(triggerRect, _popupWidth, _popupHeight, Placement, Offset, false);
-        NativeMethods.SetWindowPos(Handle, IntPtr.Zero, pos.X, pos.Y, 0, 0,
-            NativeConstants.SWP_NOSIZE | NativeConstants.SWP_NOACTIVATE | NativeConstants.SWP_NOZORDER);
+        NativeMethods.SetWindowPos(
+            Handle,
+            IntPtr.Zero,
+            pos.X,
+            pos.Y,
+            0,
+            0,
+            NativeConstants.SWP_NOSIZE | NativeConstants.SWP_NOACTIVATE | NativeConstants.SWP_NOZORDER
+        );
     }
 
     private static RECT GetControlScreenRect(Control control)
     {
-        var ownerWindow = control.FindOwnerWindow();
-        if (ownerWindow?.Handle is not { } wh || wh == IntPtr.Zero)
-            return new RECT { Left = control.X, Top = control.Y,
-                Right = control.X + control.Width, Bottom = control.Y + control.Height };
+        var (hostHandle, ax, ay) = FindHwndAncestor(control);
+        if (hostHandle == IntPtr.Zero)
+            return new RECT
+            {
+                Left = control.X,
+                Top = control.Y,
+                Right = control.X + control.Width,
+                Bottom = control.Y + control.Height,
+            };
 
-        int ax = 0, ay = 0;
-        Control? c = control;
-        while (c is not null && c is not Window) { ax += c.X; ay += c.Y; c = c.Parent; }
         var pt = new POINT { X = ax, Y = ay };
-        NativeMethods.ClientToScreen(wh, ref pt);
-        return new RECT { Left = pt.X, Top = pt.Y,
-            Right = pt.X + control.Width, Bottom = pt.Y + control.Height };
+        NativeMethods.ClientToScreen(hostHandle, ref pt);
+        return new RECT
+        {
+            Left = pt.X,
+            Top = pt.Y,
+            Right = pt.X + control.Width,
+            Bottom = pt.Y + control.Height,
+        };
     }
 
     // ── Cleanup ──

@@ -12,10 +12,29 @@ using Darkraise.Win32UI.Theming;
 /// </summary>
 public class Toggle : Control
 {
-    public Toggle() { UsesBoxModel = true; Focusable = true; Cursor = CursorType.Hand; }
+    public Toggle()
+    {
+        UsesBoxModel = true;
+        Focusable = true;
+        Cursor = CursorType.Hand;
+    }
 
     public string Text { get; set; } = "";
-    public bool IsOn { get; set; }
+
+    private bool _isOn;
+    public bool IsOn
+    {
+        get => _isOn;
+        set
+        {
+            if (_isOn == value)
+                return;
+            _isOn = value;
+            Toggled?.Invoke(value);
+            InvalidateBoxStyle();
+        }
+    }
+
     public event System.Action<bool>? Toggled;
 
     protected override BoxStyle ComputeBoxStyle()
@@ -32,28 +51,45 @@ public class Toggle : Control
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
-        if (string.IsNullOrEmpty(Text)) return;
+        if (string.IsNullOrEmpty(Text))
+            return;
         var fg = IsOn ? Tokens.Primary.Foreground : Tokens.Foreground;
-        ctx.DrawText(Text, Tokens.FontFamily, Tokens.FontSizeSm, fontStyle: 1, fg,
-            contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height, hAlign: 1, vAlign: 1);
+        ctx.DrawText(
+            Text,
+            Tokens.FontFamily,
+            Tokens.FontSizeSm,
+            fontStyle: 1,
+            fg,
+            contentArea.X,
+            contentArea.Y,
+            contentArea.Width,
+            contentArea.Height,
+            hAlign: 1,
+            vAlign: 1
+        );
     }
 
     protected internal override void OnClick()
     {
         base.OnClick();
         IsOn = !IsOn;
-        Toggled?.Invoke(IsOn);
+    }
+
+    protected internal override void OnMouseEnter()
+    {
+        base.OnMouseEnter();
         InvalidateBoxStyle();
     }
 
-    protected internal override void OnMouseEnter() { base.OnMouseEnter(); InvalidateBoxStyle(); }
-    protected internal override void OnMouseLeave() { base.OnMouseLeave(); InvalidateBoxStyle(); }
+    protected internal override void OnMouseLeave()
+    {
+        base.OnMouseLeave();
+        InvalidateBoxStyle();
+    }
 
     public override Layout.Size MeasureOverride(Layout.Size available)
     {
         var (tw, _) = Renderer.MeasureText(Text, Tokens.FontSizeSm);
-        return new Layout.Size(
-            HasExplicitWidth ? Width : (int)tw + 24,
-            HasExplicitHeight ? Height : Tokens.ControlHeightSm);
+        return new Layout.Size(HasExplicitWidth ? Width : (int)tw + 24, HasExplicitHeight ? Height : Tokens.ControlHeightSm);
     }
 }

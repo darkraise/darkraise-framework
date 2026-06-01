@@ -33,7 +33,7 @@ public class ThemeSwitcher : ContainerControl
 
         // Reusable settings form. Width fixed so the form doesn't stretch
         // with the trigger's container.
-        _settings = new ThemeSettings { Width = 280 };
+        _settings = new ThemeSettings { Width = 420 };
         _popover = new Popover
         {
             Target = this,
@@ -41,6 +41,9 @@ public class ThemeSwitcher : ContainerControl
             Placement = PopoverPlacement.BottomEnd,
             ContentPadding = 0,
             DismissOnTriggerClick = true,
+            // Auto-size to the settings form, bounded so it never runs off-screen.
+            MaxWidth = 480,
+            MaxHeight = 560,
         };
     }
 
@@ -65,13 +68,23 @@ public class ThemeSwitcher : ContainerControl
         _icon.ArrangeOverride(new Rectangle(x, y, iconSize, iconSize));
     }
 
-    protected override BoxStyle ComputeBoxStyle() => new()
-    {
-        Background = IsHovered ? Tokens.Surface2 : Color.Transparent,
-        Radius = new CornerRadius(Tokens.RadiusMd),
-        ClipChildren = false,
-    };
+    protected override BoxStyle ComputeBoxStyle() =>
+        new()
+        {
+            Background = IsHovered ? Tokens.Surface2 : Color.Transparent,
+            Radius = new CornerRadius(Tokens.RadiusMd),
+            ClipChildren = false,
+        };
 
-    protected internal override void OnMouseEnter() { base.OnMouseEnter(); InvalidateBoxStyle(); }
-    protected internal override void OnMouseLeave() { base.OnMouseLeave(); InvalidateBoxStyle(); }
+    protected internal override void OnMouseEnter()
+    {
+        base.OnMouseEnter();
+        InvalidateBoxStyle();
+    }
+
+    protected internal override void OnMouseLeave()
+    {
+        base.OnMouseLeave();
+        InvalidateBoxStyle();
+    }
 }

@@ -12,9 +12,18 @@ using Darkraise.Win32UI.Theming;
 /// </summary>
 public class Breadcrumb : Control
 {
-    public Breadcrumb() { UsesBoxModel = true; }
+    public Breadcrumb()
+    {
+        UsesBoxModel = true;
+    }
+
+    // Chevron separator: a 14px glyph centred in an 18px slot. Shared by paint,
+    // measure, and hit-test so the three stay in lock-step.
+    private const float SepIcon = 14f;
+    private const float SepWidth = 18f;
 
     public string[] Items { get; set; } = [];
+
     /// <summary>Fired with the index of the clicked item. The last item (current page) doesn't fire.</summary>
     public event System.Action<int>? ItemClicked;
 
@@ -22,7 +31,8 @@ public class Breadcrumb : Control
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
-        if (Items.Length == 0) return;
+        if (Items.Length == 0)
+            return;
         float x = contentArea.X;
         float y = contentArea.Y;
         var fs = Tokens.FontSizeSm;
@@ -31,17 +41,33 @@ public class Breadcrumb : Control
             bool isLast = i == Items.Length - 1;
             var color = isLast ? Tokens.Foreground : Tokens.ForegroundMuted;
             var (tw, _) = Renderer.MeasureText(Items[i], fs);
-            ctx.DrawText(Items[i], Tokens.FontFamily, fs, fontStyle: isLast ? 1 : 0, color,
-                x, y, (int)tw + 4, contentArea.Height, hAlign: 0, vAlign: 1);
+            ctx.DrawText(
+                Items[i],
+                Tokens.FontFamily,
+                fs,
+                fontStyle: isLast ? 1 : 0,
+                color,
+                x,
+                y,
+                (int)tw + 4,
+                contentArea.Height,
+                hAlign: 0,
+                vAlign: 1
+            );
             x += tw + 4;
 
             if (!isLast)
             {
-                const string sep = " › ";
-                var (sw, _) = Renderer.MeasureText(sep, fs);
-                ctx.DrawText(sep, Tokens.FontFamily, fs, fontStyle: 0, Tokens.ForegroundSubtle,
-                    x, y, (int)sw + 2, contentArea.Height, hAlign: 0, vAlign: 1);
-                x += sw + 2;
+                float iy = y + (contentArea.Height - SepIcon) / 2f;
+                IconPainter.Stroke(
+                    ctx,
+                    IconKind.ChevronRight,
+                    x + (SepWidth - SepIcon) / 2f,
+                    iy,
+                    SepIcon,
+                    Tokens.ForegroundSubtle
+                );
+                x += SepWidth;
             }
         }
     }
@@ -55,20 +81,16 @@ public class Breadcrumb : Control
             var (tw, _) = Renderer.MeasureText(Items[i], fs);
             totalW += tw + 4;
             if (i < Items.Length - 1)
-            {
-                var (sw, _) = Renderer.MeasureText(" › ", fs);
-                totalW += sw + 2;
-            }
+                totalW += SepWidth;
         }
-        return new Layout.Size(
-            HasExplicitWidth ? Width : (int)System.MathF.Ceiling(totalW),
-            HasExplicitHeight ? Height : 20);
+        return new Layout.Size(HasExplicitWidth ? Width : (int)System.MathF.Ceiling(totalW), HasExplicitHeight ? Height : 20);
     }
 
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
     {
         base.OnMouseDown(button, x, y);
-        if (button != MouseButton.Left || Items.Length == 0) return;
+        if (button != MouseButton.Left || Items.Length == 0)
+            return;
         // Re-measure items left-to-right to map x → item index.
         float cursor = 0;
         var fs = Tokens.FontSizeSm;
@@ -77,15 +99,13 @@ public class Breadcrumb : Control
             var (tw, _) = Renderer.MeasureText(Items[i], fs);
             if (x >= cursor && x < cursor + tw + 4)
             {
-                if (i < Items.Length - 1) ItemClicked?.Invoke(i);
+                if (i < Items.Length - 1)
+                    ItemClicked?.Invoke(i);
                 return;
             }
             cursor += tw + 4;
             if (i < Items.Length - 1)
-            {
-                var (sw, _) = Renderer.MeasureText(" › ", fs);
-                cursor += sw + 2;
-            }
+                cursor += SepWidth;
         }
     }
 }

@@ -42,7 +42,8 @@ public class Dialog : ContainerControl
         get => _isOpen;
         set
         {
-            if (_isOpen == value) return;
+            if (_isOpen == value)
+                return;
             _isOpen = value;
             Visible = value;
             if (value)
@@ -75,9 +76,11 @@ public class Dialog : ContainerControl
         get => _content;
         set
         {
-            if (_content is not null) Remove(_content);
+            if (_content is not null)
+                Remove(_content);
             _content = value;
-            if (value is not null) Add(value);
+            if (value is not null)
+                Add(value);
         }
     }
 
@@ -87,21 +90,24 @@ public class Dialog : ContainerControl
         get => _footer;
         set
         {
-            if (_footer is not null) Remove(_footer);
+            if (_footer is not null)
+                Remove(_footer);
             _footer = value;
-            if (value is not null) Add(value);
+            if (value is not null)
+                Add(value);
         }
     }
 
     public event System.Action? Opened;
     public event System.Action? Closed;
 
-    protected override BoxStyle ComputeBoxStyle() => new()
-    {
-        // Backdrop alpha — translucent black so the underlying UI fades.
-        Background = new Color(0, 0, 0, 128),
-        ClipChildren = false,
-    };
+    protected override BoxStyle ComputeBoxStyle() =>
+        new()
+        {
+            // Backdrop alpha — translucent black so the underlying UI fades.
+            Background = new Color(0, 0, 0, 128),
+            ClipChildren = false,
+        };
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
@@ -113,8 +119,19 @@ public class Dialog : ContainerControl
 
         if (!string.IsNullOrEmpty(Title))
         {
-            ctx.DrawText(Title, Tokens.FontFamily, Tokens.FontSizeLg, fontStyle: 1, Tokens.Foreground,
-                card.X + 20, card.Y + 16, card.Width - 40, 24, hAlign: 0, vAlign: 1);
+            ctx.DrawText(
+                Title,
+                Tokens.FontFamily,
+                Tokens.FontSizeLg,
+                fontStyle: 1,
+                Tokens.Foreground,
+                card.X + 20,
+                card.Y + 16,
+                card.Width - 40,
+                24,
+                hAlign: 0,
+                vAlign: 1
+            );
         }
     }
 
@@ -129,20 +146,21 @@ public class Dialog : ContainerControl
         if (Content is not null)
         {
             Content.IsVisualNode = true;
-            Content.ArrangeOverride(new Rectangle(
-                card.X + contentPad,
-                card.Y + titleH,
-                card.Width - contentPad * 2,
-                card.Height - titleH - (Footer is not null ? footerH : contentPad)));
+            Content.ArrangeOverride(
+                new Rectangle(
+                    card.X + contentPad,
+                    card.Y + titleH,
+                    card.Width - contentPad * 2,
+                    card.Height - titleH - (Footer is not null ? footerH : contentPad)
+                )
+            );
         }
         if (Footer is not null)
         {
             Footer.IsVisualNode = true;
-            Footer.ArrangeOverride(new Rectangle(
-                card.X + contentPad,
-                card.Y + card.Height - footerH + 8,
-                card.Width - contentPad * 2,
-                footerH - 16));
+            Footer.ArrangeOverride(
+                new Rectangle(card.X + contentPad, card.Y + card.Height - footerH + 8, card.Width - contentPad * 2, footerH - 16)
+            );
         }
     }
 
@@ -158,13 +176,15 @@ public class Dialog : ContainerControl
     protected internal override void OnKeyDown(int keyCode)
     {
         base.OnKeyDown(keyCode);
-        if (keyCode == 0x1B && Dismissible) IsOpen = false; // VK_ESCAPE
+        if (keyCode == 0x1B && Dismissible)
+            IsOpen = false; // VK_ESCAPE
     }
 
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
     {
         base.OnMouseDown(button, x, y);
-        if (!Dismissible || button != MouseButton.Left) return;
+        if (!Dismissible || button != MouseButton.Left)
+            return;
         var card = CardRect(new Rectangle(0, 0, Width, Height));
         if (x < card.X || x >= card.X + card.Width || y < card.Y || y >= card.Y + card.Height)
             IsOpen = false;
@@ -188,8 +208,19 @@ public class AlertDialog : Dialog
 
         if (!string.IsNullOrEmpty(Title))
         {
-            ctx.DrawText(Title, Tokens.FontFamily, Tokens.FontSizeLg, fontStyle: 1, Tokens.Destructive.Base,
-                card.X + 20, card.Y + 16, card.Width - 40, 24, hAlign: 0, vAlign: 1);
+            ctx.DrawText(
+                Title,
+                Tokens.FontFamily,
+                Tokens.FontSizeLg,
+                fontStyle: 1,
+                Tokens.Destructive.Base,
+                card.X + 20,
+                card.Y + 16,
+                card.Width - 40,
+                24,
+                hAlign: 0,
+                vAlign: 1
+            );
         }
     }
 

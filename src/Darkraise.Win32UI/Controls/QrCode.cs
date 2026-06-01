@@ -17,7 +17,10 @@ using Darkraise.Win32UI.Theming;
 /// </remarks>
 public class QrCode : Control
 {
-    public QrCode() { UsesBoxModel = true; }
+    public QrCode()
+    {
+        UsesBoxModel = true;
+    }
 
     public string Text { get; set; } = "";
     public int ModuleSize { get; set; } = 6;
@@ -35,12 +38,15 @@ public class QrCode : Control
         {
             for (int x = 0; x < GridSize; x++)
             {
-                if (rng.Next(2) == 0) continue;
+                if (rng.Next(2) == 0)
+                    continue;
                 ctx.FillRectangle(
                     contentArea.X + x * ModuleSize,
                     contentArea.Y + y * ModuleSize,
-                    ModuleSize, ModuleSize,
-                    new Color(0, 0, 0));
+                    ModuleSize,
+                    ModuleSize,
+                    new Color(0, 0, 0)
+                );
             }
         }
         // Three corner alignment markers — these are the hallmark of a QR

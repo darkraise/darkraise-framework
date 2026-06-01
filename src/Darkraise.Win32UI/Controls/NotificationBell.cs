@@ -11,15 +11,17 @@ using Darkraise.Win32UI.Theming;
 /// </summary>
 public class NotificationBell : Control
 {
-    public NotificationBell() { UsesBoxModel = true; Cursor = CursorType.Hand; Focusable = true; }
+    public NotificationBell()
+    {
+        UsesBoxModel = true;
+        Cursor = CursorType.Hand;
+        Focusable = true;
+    }
 
     public int UnreadCount { get; set; }
 
-    protected override BoxStyle ComputeBoxStyle() => new()
-    {
-        Radius = new CornerRadius(9999),
-        Background = IsHovered ? Tokens.Surface2 : Color.Transparent,
-    };
+    protected override BoxStyle ComputeBoxStyle() =>
+        new() { Radius = new CornerRadius(9999), Background = IsHovered ? Tokens.Surface2 : Color.Transparent };
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
@@ -37,14 +39,33 @@ public class NotificationBell : Control
             int bx = cx + 6;
             int by = cy - 12;
             ctx.FillRoundedRect(bx, by, badgeSize, 14, 9999, Tokens.Destructive.Base);
-            ctx.DrawText(txt, Tokens.FontFamily, 9f, fontStyle: 1, Tokens.Destructive.Foreground,
-                bx, by, badgeSize, 14, hAlign: 1, vAlign: 1);
+            ctx.DrawText(
+                txt,
+                Tokens.FontFamily,
+                9f,
+                fontStyle: 1,
+                Tokens.Destructive.Foreground,
+                bx,
+                by,
+                badgeSize,
+                14,
+                hAlign: 1,
+                vAlign: 1
+            );
         }
     }
 
-    public override Layout.Size MeasureOverride(Layout.Size available)
-        => new(36, 36);
+    public override Layout.Size MeasureOverride(Layout.Size available) => new(36, 36);
 
-    protected internal override void OnMouseEnter() { base.OnMouseEnter(); InvalidateBoxStyle(); }
-    protected internal override void OnMouseLeave() { base.OnMouseLeave(); InvalidateBoxStyle(); }
+    protected internal override void OnMouseEnter()
+    {
+        base.OnMouseEnter();
+        InvalidateBoxStyle();
+    }
+
+    protected internal override void OnMouseLeave()
+    {
+        base.OnMouseLeave();
+        InvalidateBoxStyle();
+    }
 }

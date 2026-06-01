@@ -18,25 +18,39 @@ using Darkraise.Win32UI.Theming;
 /// </remarks>
 public class Chart : Control
 {
-    public Chart() { UsesBoxModel = true; }
+    public Chart()
+    {
+        UsesBoxModel = true;
+    }
 
-    public enum ChartKind { Line, Bar, Area }
+    public enum ChartKind
+    {
+        Line,
+        Bar,
+        Area,
+    }
 
     public ChartKind Kind { get; set; } = ChartKind.Line;
     public double[] Series { get; set; } = [];
 
-    protected override BoxStyle ComputeBoxStyle() => new()
-    {
-        Background = Tokens.Surface1,
-        Radius = new CornerRadius(Tokens.RadiusLg),
-    };
+    protected override BoxStyle ComputeBoxStyle() =>
+        new() { Background = Tokens.Surface1, Radius = new CornerRadius(Tokens.RadiusLg) };
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
-        if (Series.Length < 2) return;
-        double min = double.MaxValue, max = double.MinValue;
-        foreach (var v in Series) { if (v < min) min = v; if (v > max) max = v; }
-        if (max == min) max = min + 1;
+        if (Series.Length < 2)
+            return;
+        double min = double.MaxValue,
+            max = double.MinValue;
+        foreach (var v in Series)
+        {
+            if (v < min)
+                min = v;
+            if (v > max)
+                max = v;
+        }
+        if (max == min)
+            max = min + 1;
 
         int n = Series.Length;
         float dx = contentArea.Width / (float)(n - 1);

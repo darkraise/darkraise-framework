@@ -11,7 +11,10 @@ using Darkraise.Win32UI.Theming;
 /// </summary>
 public class Marquee : Control, IFrameTickable
 {
-    public Marquee() { UsesBoxModel = true; }
+    public Marquee()
+    {
+        UsesBoxModel = true;
+    }
 
     public string Text { get; set; } = "";
     public float PixelsPerSecond { get; set; } = 40f;
@@ -23,7 +26,8 @@ public class Marquee : Control, IFrameTickable
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
-        if (string.IsNullOrEmpty(Text)) return;
+        if (string.IsNullOrEmpty(Text))
+            return;
         // Measure once per paint — cheap with the cache, and lets us know
         // how often to repeat the text to fill the visible width.
         var (textW, _) = Renderer.MeasureText(Text, Tokens.FontSizeMd);
@@ -33,9 +37,19 @@ public class Marquee : Control, IFrameTickable
         float baseX = contentArea.X - (_offset % full);
         for (int i = 0; baseX + i * full < contentArea.X + contentArea.Width; i++)
         {
-            ctx.DrawText(Text, Tokens.FontFamily, Tokens.FontSizeMd, fontStyle: 0, Tokens.Foreground,
-                baseX + i * full, contentArea.Y, (int)System.MathF.Ceiling(textW) + 4, contentArea.Height,
-                hAlign: 0, vAlign: 1);
+            ctx.DrawText(
+                Text,
+                Tokens.FontFamily,
+                Tokens.FontSizeMd,
+                fontStyle: 0,
+                Tokens.Foreground,
+                baseX + i * full,
+                contentArea.Y,
+                (int)System.MathF.Ceiling(textW) + 4,
+                contentArea.Height,
+                hAlign: 0,
+                vAlign: 1
+            );
         }
     }
 

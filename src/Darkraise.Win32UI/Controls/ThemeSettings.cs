@@ -1,17 +1,22 @@
 namespace Darkraise.Win32UI.Controls;
 
+using System;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
 /// <summary>
-/// Reusable theme-axis form. Renders one labelled row per axis — Mode,
-/// Accent, Density, Elevation, Radius, Background — wired directly to
-/// <see cref="ThemeManager"/>. Drop into a Popover, Dialog, settings
-/// page, or anywhere else without additional setup. Mirrors the web
-/// template's ThemeSwitcher panel body.
+/// Reusable theme-axis form. Mirrors the web template's <c>ThemeSwitcher</c>
+/// popover body: each axis is a horizontal row with a fixed-width muted
+/// label on the left and the matching control on the right. The Radius axis
+/// rides a slider with a right-aligned value label; enumerable axes (Mode,
+/// Preset, Background) use a toggle group; Accent Color uses a 9-column
+/// circular-swatch grid. Wires directly to <see cref="ThemeManager"/>.
 /// </summary>
 public class ThemeSettings : Panel
 {
+    private const int LabelWidth = 110;
+
     public ThemeSettings()
     {
         Surface = SurfaceLevel.Raised;
@@ -20,43 +25,261 @@ public class ThemeSettings : Panel
         Padding = new Padding(16);
         Layout = new StackLayout(Orientation.Vertical, 12);
 
-        AddRow("Mode", new[] { "Light", "Dark" }, ThemeManager.Theme == AppTheme.Dark ? 1 : 0,
-            idx => ThemeManager.SetTheme(idx == 1 ? AppTheme.Dark : AppTheme.Light));
-
-        var accents = System.Enum.GetNames<AccentPreset>();
-        AddRow("Accent", accents, System.Array.IndexOf(accents, ThemeManager.Accent.ToString()),
-            idx => ThemeManager.SetAccent((AccentPreset)idx));
-
-        var densities = System.Enum.GetNames<Density>();
-        AddRow("Density", densities, System.Array.IndexOf(densities, ThemeManager.Density.ToString()),
-            idx => ThemeManager.SetDensity((Density)idx));
-
-        var elevations = System.Enum.GetNames<Elevation>();
-        AddRow("Elevation", elevations, System.Array.IndexOf(elevations, ThemeManager.Elevation.ToString()),
-            idx => ThemeManager.SetElevation((Elevation)idx));
-
-        var radii = System.Enum.GetNames<Radius>();
-        AddRow("Radius", radii, System.Array.IndexOf(radii, ThemeManager.RadiusAxis.ToString()),
-            idx => ThemeManager.SetRadius((Radius)idx));
-
-        var bgs = System.Enum.GetNames<BackgroundStyle>();
-        AddRow("Background", bgs, System.Array.IndexOf(bgs, ThemeManager.BackgroundStyle.ToString()),
-            idx => ThemeManager.SetBackgroundStyle((BackgroundStyle)idx));
+        Add(BuildModeRow());
+        Add(BuildPresetRow());
+        Add(BuildBackgroundRow());
+        Add(BuildAccentRow());
+        Add(BuildDiscreteSliderRow<Radius>("Radius", () => ThemeManager.RadiusAxis, ThemeManager.SetRadius));
     }
 
-    private void AddRow(string label, string[] options, int selected, System.Action<int> onChange)
+    // ── Row layout helpers ──
+
+    private static Panel NewRow()
     {
-        var row = new Panel
+        return new Panel
         {
             Layout = new StackLayout(Orientation.Horizontal, 12) { Align = StackAlign.Center },
             Padding = new Padding(0),
+            Surface = SurfaceLevel.None,
         };
-        row.Add(new Label { Text = label, Width = 80 });
-        var cbx = new ComboBox { Width = 160 };
-        foreach (var o in options) cbx.Items.Add(o);
-        if (selected >= 0) cbx.SelectedIndex = selected;
-        cbx.SelectionChanged += idx => { if (idx >= 0) onChange(idx); };
-        row.Add(cbx);
-        Add(row);
+    }
+
+    private static Label NewSectionLabel(string text)
+    {
+        return new Label
+        {
+            Text = text,
+            TextColor = ThemeColor.Muted,
+            FontSizeKind = FontSize.Sm,
+            FontWeight = 500,
+            Width = LabelWidth,
+        };
+    }
+
+    // ── Mode (Light/Dark/System) ──
+
+    private Panel BuildModeRow()
+    {
+        var row = NewRow();
+        row.Add(NewSectionLabel("Mode"));
+        var seg = new SegmentedControl { Variant = SegmentedVariant.Outlined, SizeVariant = FontSize.Sm };
+        seg.AddItem("Light", IconKind.Sun);
+        seg.AddItem("Dark", IconKind.Moon);
+        seg.AddItem("System", IconKind.Monitor);
+        seg.SelectedIndex = (int)ThemeManager.Mode;
+        seg.SelectionChanged += idx =>
+        {
+            if (idx >= 0)
+                ThemeManager.SetMode((ThemeMode)idx);
+        };
+        row.Add(seg);
+        return row;
+    }
+
+    // ── Preset (Default/Glass/Sci-fi) ──
+
+    private Panel BuildPresetRow()
+    {
+        var row = NewRow();
+        row.Add(NewSectionLabel("Preset"));
+        var seg = new SegmentedControl { Variant = SegmentedVariant.Outlined, SizeVariant = FontSize.Sm };
+        seg.AddItem("Default", IconKind.Square);
+        seg.AddItem("Glass", IconKind.Blend);
+        seg.AddItem("Sci-fi", IconKind.Zap);
+        seg.SelectedIndex = (int)ThemeManager.Preset;
+        seg.SelectionChanged += idx =>
+        {
+            if (idx >= 0)
+                ThemeManager.SetPreset((ThemePreset)idx);
+        };
+        row.Add(seg);
+        return row;
+    }
+
+    // ── Background (Solid/Gradient) ──
+
+    private Panel BuildBackgroundRow()
+    {
+        var row = NewRow();
+        row.Add(NewSectionLabel("Background"));
+        var seg = new SegmentedControl { Variant = SegmentedVariant.Outlined, SizeVariant = FontSize.Sm };
+        seg.AddItem("Solid", IconKind.Square);
+        seg.AddItem("Gradient", IconKind.Blend);
+        seg.SelectedIndex = (int)ThemeManager.BackgroundStyle;
+        seg.SelectionChanged += idx =>
+        {
+            if (idx >= 0)
+                ThemeManager.SetBackgroundStyle((BackgroundStyle)idx);
+        };
+        row.Add(seg);
+        return row;
+    }
+
+    // ── Accent Color (two-row swatch grid) ──
+
+    private Panel BuildAccentRow()
+    {
+        var row = NewRow();
+        row.Add(NewSectionLabel("Accent Color"));
+
+        const int swatch = 24,
+            gap = 6;
+        int count = 0;
+        foreach (var preset in Enum.GetValues<AccentPreset>())
+            if (preset != AccentPreset.Default)
+                count++;
+
+        // Split the swatches across exactly two rows. Giving the grid an
+        // explicit size makes FlowLayout wrap at that width (instead of the
+        // unbounded width a horizontal stack would otherwise hand it, which
+        // laid every swatch in one clipped row).
+        int cols = (count + 1) / 2;
+        var grid = new Panel
+        {
+            Layout = new FlowLayout(hSpacing: gap, vSpacing: gap),
+            Padding = new Padding(0),
+            Surface = SurfaceLevel.None,
+            Width = cols * swatch + (cols - 1) * gap,
+            Height = 2 * swatch + gap,
+        };
+        foreach (var preset in Enum.GetValues<AccentPreset>())
+        {
+            if (preset == AccentPreset.Default)
+                continue;
+            grid.Add(new ThemeAccentSwatch(preset) { IsActive = ThemeManager.Accent == preset });
+        }
+        row.Add(grid);
+        return row;
+    }
+
+    // ── Discrete axis slider row (Radius) ──
+
+    private Panel BuildDiscreteSliderRow<TEnum>(string label, Func<TEnum> getCurrent, Action<TEnum> setCurrent)
+        where TEnum : struct, Enum
+    {
+        var names = Enum.GetNames<TEnum>();
+        var values = Enum.GetValues<TEnum>();
+        int currentIndex = Array.IndexOf(values, getCurrent());
+        if (currentIndex < 0)
+            currentIndex = 0;
+
+        var valueLabel = new Label
+        {
+            Text = names[currentIndex],
+            TextColor = ThemeColor.Default,
+            FontSizeKind = FontSize.Sm,
+            FontWeight = 500,
+            HAlign = 2,
+            Width = 92,
+            Height = 24,
+        };
+
+        var slider = new Slider
+        {
+            Min = 0,
+            Max = values.Length - 1,
+            Step = 1,
+            Value = currentIndex,
+            Height = 24,
+        };
+        slider.ValueChanged += v =>
+        {
+            int idx = Math.Clamp((int)Math.Round(v), 0, values.Length - 1);
+            valueLabel.Text = names[idx];
+            valueLabel.Invalidate();
+            setCurrent(values[idx]);
+        };
+
+        // DockLayout: label fixed-left, value-label fixed-right, slider fills.
+        var sectionLabel = NewSectionLabel(label);
+        sectionLabel.Height = 24;
+        var dock = new DockLayout();
+        dock.SetDockPosition(sectionLabel, DockPosition.Left);
+        dock.SetDockPosition(valueLabel, DockPosition.Right);
+        dock.SetDockPosition(slider, DockPosition.Fill);
+
+        var row = new Panel
+        {
+            Layout = dock,
+            Padding = new Padding(0),
+            Surface = SurfaceLevel.None,
+            Height = 24,
+        };
+        row.Add(sectionLabel);
+        row.Add(valueLabel);
+        row.Add(slider);
+        return row;
+    }
+}
+
+/// <summary>
+/// Circular color swatch used by the accent picker — paints a 24×24 filled
+/// circle in the accent's shade-500 color, plus a 2-pixel foreground ring
+/// when <see cref="IsActive"/> is true. Mirrors the web template's
+/// <c>.dr-theme-switcher-swatch</c> button.
+/// </summary>
+internal sealed class ThemeAccentSwatch : Control
+{
+    private const int SwatchSize = 24;
+    private readonly AccentPreset _preset;
+
+    public ThemeAccentSwatch(AccentPreset preset)
+    {
+        _preset = preset;
+        Cursor = CursorType.Hand;
+        Focusable = true;
+        UsesBoxModel = true;
+        Width = SwatchSize;
+        Height = SwatchSize;
+    }
+
+    public bool IsActive { get; set; }
+
+    protected override BoxStyle ComputeBoxStyle() => BoxStyle.Default;
+
+    protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle area)
+    {
+        var color = AccentColor.GetBaseColor(_preset);
+        float cx = area.X + area.Width / 2f;
+        float cy = area.Y + area.Height / 2f;
+        float r = Math.Min(area.Width, area.Height) / 2f;
+
+        if (IsHovered && !IsActive)
+            ctx.FillEllipse(cx - r, cy - r, r * 2, r * 2, ColorHelper.ShiftLightness(color, 0.10f));
+
+        float inset = IsActive ? 3f : 0f;
+        ctx.FillEllipse(cx - r + inset, cy - r + inset, (r - inset) * 2, (r - inset) * 2, color);
+
+        if (IsActive)
+            ctx.DrawEllipse(cx - r + 1, cy - r + 1, r * 2 - 2, r * 2 - 2, Tokens.Foreground, 2f);
+    }
+
+    protected internal override void OnClick()
+    {
+        base.OnClick();
+        ThemeManager.SetAccent(_preset);
+        IsActive = true;
+        if (Parent is ContainerControl siblings)
+        {
+            foreach (var c in siblings.Children)
+            {
+                if (c is ThemeAccentSwatch s && !ReferenceEquals(s, this))
+                    s.IsActive = false;
+            }
+            siblings.Invalidate();
+        }
+        Invalidate();
+    }
+
+    protected internal override void OnMouseEnter()
+    {
+        base.OnMouseEnter();
+        Invalidate();
+    }
+
+    protected internal override void OnMouseLeave()
+    {
+        base.OnMouseLeave();
+        Invalidate();
     }
 }

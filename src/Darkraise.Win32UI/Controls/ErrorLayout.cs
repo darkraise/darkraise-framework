@@ -29,9 +29,11 @@ public class ErrorLayout : Panel
         get => _action;
         set
         {
-            if (_action is not null) Remove(_action);
+            if (_action is not null)
+                Remove(_action);
             _action = value;
-            if (value is not null) Add(value);
+            if (value is not null)
+                Add(value);
         }
     }
 
@@ -42,13 +44,46 @@ public class ErrorLayout : Panel
         float midX = contentArea.X + contentArea.Width / 2f;
         float y = contentArea.Y + contentArea.Height / 2f - 80;
 
-        ctx.DrawText(StatusCode, Tokens.FontFamily, 80f, fontStyle: 1, Tokens.Primary.Base,
-            contentArea.X, y - 80, contentArea.Width, 90, hAlign: 1, vAlign: 1);
+        ctx.DrawText(
+            StatusCode,
+            Tokens.FontFamily,
+            80f,
+            fontStyle: 1,
+            Tokens.Primary.Base,
+            contentArea.X,
+            y - 80,
+            contentArea.Width,
+            90,
+            hAlign: 1,
+            vAlign: 1
+        );
 
-        ctx.DrawText(Title, Tokens.FontFamily, Tokens.FontSizeXl, fontStyle: 1, Tokens.Foreground,
-            contentArea.X, y + 10, contentArea.Width, 32, hAlign: 1, vAlign: 1);
+        ctx.DrawText(
+            Title,
+            Tokens.FontFamily,
+            Tokens.FontSizeXl,
+            fontStyle: 1,
+            Tokens.Foreground,
+            contentArea.X,
+            y + 10,
+            contentArea.Width,
+            32,
+            hAlign: 1,
+            vAlign: 1
+        );
 
-        ctx.DrawText(Description, Tokens.FontFamily, Tokens.FontSizeMd, fontStyle: 0, Tokens.ForegroundMuted,
-            contentArea.X, y + 50, contentArea.Width, 24, hAlign: 1, vAlign: 1);
+        ctx.DrawText(
+            Description,
+            Tokens.FontFamily,
+            Tokens.FontSizeMd,
+            fontStyle: 0,
+            Tokens.ForegroundMuted,
+            contentArea.X,
+            y + 50,
+            contentArea.Width,
+            24,
+            hAlign: 1,
+            vAlign: 1
+        );
     }
 }

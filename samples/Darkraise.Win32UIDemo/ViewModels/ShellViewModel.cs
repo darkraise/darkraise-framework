@@ -20,18 +20,27 @@ public class ShellViewModel : OneActiveConductor<DarkraiseScreen>
         //
         // Each entry is one component — the sidebar surfaces the framework's
         // controls one at a time so reviewers can see them in isolation.
-        // Combined showcase galleries (Theming, Typography, multi-component
-        // pages) will land later as a separate section.
-        foreach (var entry in ComponentDemos.All)
+        // The list is sorted alphabetically by name, with the Theme settings
+        // page pinned at the top since it's the settings entry, not a control.
+        var ordered = ComponentDemos
+            .All.OrderByDescending(e => e.Name == "Theme")
+            .ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase);
+        foreach (var entry in ordered)
         {
             var captured = entry;
-            Pages.Add((captured.Name, captured.Icon, () =>
-            {
-                var vm = Resolve<ComponentPageViewModel>();
-                vm.DisplayName = captured.Name;
-                vm.Body = captured.Build();
-                return vm;
-            }));
+            Pages.Add(
+                (
+                    captured.Name,
+                    captured.Icon,
+                    () =>
+                    {
+                        var vm = Resolve<ComponentPageViewModel>();
+                        vm.DisplayName = captured.Name;
+                        vm.Body = captured.Build();
+                        return vm;
+                    }
+                )
+            );
         }
     }
 
@@ -43,7 +52,8 @@ public class ShellViewModel : OneActiveConductor<DarkraiseScreen>
 
     public async Task NavigateTo(int index)
     {
-        if (index < 0 || index >= Pages.Count) return;
+        if (index < 0 || index >= Pages.Count)
+            return;
         var previous = ActiveItem;
         await ActivateItemAsync(Pages[index].Factory());
         if (previous is not null && !ReferenceEquals(previous, ActiveItem))

@@ -22,7 +22,11 @@ public class UserMenu : Panel
     private readonly Avatar _avatar;
     private readonly DropdownMenu _menu;
 
-    public string Initials { get => _avatar.Initials; set => _avatar.Initials = value; }
+    public string Initials
+    {
+        get => _avatar.Initials;
+        set => _avatar.Initials = value;
+    }
 
     public UserMenu AddItem(string label, System.Action onClick)
     {

@@ -13,21 +13,18 @@ public readonly record struct GradientStop(float Position, Color Color);
 public readonly record struct LinearGradient(
     (float X, float Y) Start,
     (float X, float Y) End,
-    System.ReadOnlyMemory<GradientStop> Stops)
+    System.ReadOnlyMemory<GradientStop> Stops
+)
 {
     /// <summary>
     /// Convenience: vertical top-to-bottom gradient between two colors.
     /// </summary>
-    public static LinearGradient Vertical(Color top, Color bottom) => new(
-        Start: (0.5f, 0f),
-        End: (0.5f, 1f),
-        Stops: new[] { new GradientStop(0f, top), new GradientStop(1f, bottom) });
+    public static LinearGradient Vertical(Color top, Color bottom) =>
+        new(Start: (0.5f, 0f), End: (0.5f, 1f), Stops: new[] { new GradientStop(0f, top), new GradientStop(1f, bottom) });
 
     /// <summary>
     /// Convenience: 135deg diagonal gradient (top-left → bottom-right).
     /// </summary>
-    public static LinearGradient Diagonal(Color start, Color end) => new(
-        Start: (0f, 0f),
-        End: (1f, 1f),
-        Stops: new[] { new GradientStop(0f, start), new GradientStop(1f, end) });
+    public static LinearGradient Diagonal(Color start, Color end) =>
+        new(Start: (0f, 0f), End: (1f, 1f), Stops: new[] { new GradientStop(0f, start), new GradientStop(1f, end) });
 }

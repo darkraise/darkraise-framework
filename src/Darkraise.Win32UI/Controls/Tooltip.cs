@@ -70,7 +70,8 @@ public class Tooltip : Popover
         if (win?.FrameScheduler is { } fs)
             fs.UnregisterContinuous(_hoverTickShim);
 
-        if (IsOpen) IsOpen = false;
+        if (IsOpen)
+            IsOpen = false;
     }
 
     // FrameScheduler.RegisterContinuous wants an IFrameTickable instance,
@@ -80,6 +81,7 @@ public class Tooltip : Popover
     private sealed class HoverTickShim(Tooltip owner) : Control, Graphics.IFrameTickable
     {
         private readonly Tooltip _owner = owner;
+
         void Graphics.IFrameTickable.OnFrameTick(float deltaMs) => _owner.OnHoverTick();
     }
 
@@ -88,7 +90,8 @@ public class Tooltip : Popover
 
     private void OnHoverTick()
     {
-        if (!_hoverPending || IsOpen) return;
+        if (!_hoverPending || IsOpen)
+            return;
         long elapsed = System.Environment.TickCount64 - _enterTimestamp;
         if (elapsed >= (long)OpenDelay.TotalMilliseconds)
         {

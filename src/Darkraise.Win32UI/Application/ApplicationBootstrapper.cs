@@ -23,9 +23,8 @@ internal class ApplicationBootstrapper
         _container.AddSingleton<IDialogService>(r => new Dialogs.DialogService());
 
         // Scan assemblies for ViewModels
-        var assemblies = config.Assemblies.Length > 0
-            ? config.Assemblies
-            : [Assembly.GetEntryAssembly() ?? Assembly.GetExecutingAssembly()];
+        var assemblies =
+            config.Assemblies.Length > 0 ? config.Assemblies : [Assembly.GetEntryAssembly() ?? Assembly.GetExecutingAssembly()];
 
         ViewLocator.SetAssemblies(assemblies);
 
@@ -44,7 +43,8 @@ internal class ApplicationBootstrapper
         foreach (var type in assembly.GetTypes())
         {
             var attr = type.GetCustomAttribute<ViewModelAttribute>();
-            if (attr is null) continue;
+            if (attr is null)
+                continue;
 
             // Register in DI
             _container.Register(type, type, attr.Lifetime);
@@ -63,7 +63,6 @@ internal class ApplicationBootstrapper
 
         var rootVm = (DarkraiseScreen)_container.GetRequiredService(_rootViewModelType);
 
-        // Create the main window
         var window = new Window
         {
             Title = rootVm.DisplayName.Length > 0 ? rootVm.DisplayName : "Darkraise Win32UI",
@@ -71,23 +70,51 @@ internal class ApplicationBootstrapper
             Height = 800,
         };
 
-        // Create the view for the root ViewModel
+        Control? rootControl = null;
+        object? viewInstance = null;
         try
         {
-            var rootControl = DataTemplateBinder.CreateViewForModel(rootVm);
-            if (rootControl is not null)
-                window.Add(rootControl);
+            (rootControl, viewInstance) = DataTemplateBinder.CreateViewWithInstance(rootVm);
         }
         catch (Exception ex)
         {
-            window.Add(new Label { Text = $"View creation error: {ex.GetType().Name}: {ex.Message}", X = 20, Y = 20, Width = 1100, Height = 60 });
+            window.Add(
+                new Label
+                {
+                    Text = $"View creation error: {ex.GetType().Name}: {ex.Message}",
+                    X = 20,
+                    Y = 20,
+                    Width = 1100,
+                    Height = 60,
+                }
+            );
         }
 
+        // The root view or ViewModel may opt into a custom titlebar + chrome
+        // by implementing ITitleBarProvider. Chrome is configured first so the
+        // titlebar reads the active colors during layout.
+        if (FindTitleBarProvider(viewInstance, rootVm) is { } provider)
+        {
+            provider.ConfigureChrome(window.Chrome);
+            window.TitleBar = provider.CreateTitleBar();
+            if (string.IsNullOrEmpty(window.TitleBar.Title) && window.Title.Length > 0)
+                window.TitleBar.Title = window.Title;
+        }
+
+        if (rootControl is not null)
+            window.Add(rootControl);
+
         window.Show();
-
-        // Activate the ViewModel
         _ = rootVm.ActivateAsync();
-
         return window;
+    }
+
+    private static ITitleBarProvider? FindTitleBarProvider(object? viewInstance, DarkraiseScreen viewModel)
+    {
+        if (viewInstance is ITitleBarProvider vp)
+            return vp;
+        if (viewModel is ITitleBarProvider mp)
+            return mp;
+        return null;
     }
 }

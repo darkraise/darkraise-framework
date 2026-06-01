@@ -15,12 +15,13 @@ internal static class RadiusTokens
     // Rounded axis row below. Sharp zeroes the whole series; Subtle scales
     // down ~50%; Pill scales up 1.5× for cards while letting buttons go to a
     // full capsule (9999).
-    public static RadiusValues Get(Radius radius) => radius switch
-    {
-        Radius.Sharp   => new(Sm: 0,  Md: 0,  Lg: 0,  Xl: 0,  Button: 0),
-        Radius.Subtle  => new(Sm: 3,  Md: 4,  Lg: 5,  Xl: 7,  Button: 4),
-        Radius.Rounded => new(Sm: 6,  Md: 8,  Lg: 10, Xl: 14, Button: 8),
-        Radius.Pill    => new(Sm: 10, Md: 12, Lg: 14, Xl: 18, Button: 9999),
-        _              => Get(Radius.Rounded),
-    };
+    public static RadiusValues Get(Radius radius) =>
+        radius switch
+        {
+            Radius.Sharp => new(Sm: 0, Md: 0, Lg: 0, Xl: 0, Button: 0),
+            Radius.Subtle => new(Sm: 3, Md: 4, Lg: 5, Xl: 7, Button: 4),
+            Radius.Rounded => new(Sm: 6, Md: 8, Lg: 10, Xl: 14, Button: 8),
+            Radius.Pill => new(Sm: 10, Md: 12, Lg: 14, Xl: 18, Button: 9999),
+            _ => Get(Radius.Rounded),
+        };
 }

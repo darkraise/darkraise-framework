@@ -12,7 +12,13 @@ using Darkraise.Win32UI.Theming;
 /// </summary>
 public class Drawer : ContainerControl
 {
-    public enum DrawerSide { Left, Right, Top, Bottom }
+    public enum DrawerSide
+    {
+        Left,
+        Right,
+        Top,
+        Bottom,
+    }
 
     public Drawer()
     {
@@ -30,7 +36,8 @@ public class Drawer : ContainerControl
         get => _isOpen;
         set
         {
-            if (_isOpen == value) return;
+            if (_isOpen == value)
+                return;
             _isOpen = value;
             Visible = value;
             Invalidate();
@@ -43,18 +50,21 @@ public class Drawer : ContainerControl
         get => _content;
         set
         {
-            if (_content is not null) Remove(_content);
+            if (_content is not null)
+                Remove(_content);
             _content = value;
-            if (value is not null) Add(value);
+            if (value is not null)
+                Add(value);
         }
     }
 
-    protected override BoxStyle ComputeBoxStyle() => new()
-    {
-        // Full-window backdrop with translucent tint.
-        Background = new Color(0, 0, 0, 96),
-        ClipChildren = false,
-    };
+    protected override BoxStyle ComputeBoxStyle() =>
+        new()
+        {
+            // Full-window backdrop with translucent tint.
+            Background = new Color(0, 0, 0, 96),
+            ClipChildren = false,
+        };
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
@@ -75,19 +85,21 @@ public class Drawer : ContainerControl
         }
     }
 
-    private Rectangle SheetRect(Rectangle bounds) => Side switch
-    {
-        DrawerSide.Right => new Rectangle(bounds.Width - Extent, 0, Extent, bounds.Height),
-        DrawerSide.Left  => new Rectangle(0, 0, Extent, bounds.Height),
-        DrawerSide.Top   => new Rectangle(0, 0, bounds.Width, Extent),
-        DrawerSide.Bottom=> new Rectangle(0, bounds.Height - Extent, bounds.Width, Extent),
-        _                => new Rectangle(bounds.Width - Extent, 0, Extent, bounds.Height),
-    };
+    private Rectangle SheetRect(Rectangle bounds) =>
+        Side switch
+        {
+            DrawerSide.Right => new Rectangle(bounds.Width - Extent, 0, Extent, bounds.Height),
+            DrawerSide.Left => new Rectangle(0, 0, Extent, bounds.Height),
+            DrawerSide.Top => new Rectangle(0, 0, bounds.Width, Extent),
+            DrawerSide.Bottom => new Rectangle(0, bounds.Height - Extent, bounds.Width, Extent),
+            _ => new Rectangle(bounds.Width - Extent, 0, Extent, bounds.Height),
+        };
 
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
     {
         base.OnMouseDown(button, x, y);
-        if (!Dismissible || button != MouseButton.Left) return;
+        if (!Dismissible || button != MouseButton.Left)
+            return;
         var sheet = SheetRect(new Rectangle(0, 0, Width, Height));
         if (x < sheet.X || x >= sheet.X + sheet.Width || y < sheet.Y || y >= sheet.Y + sheet.Height)
             IsOpen = false;
@@ -101,5 +113,9 @@ public class Drawer : ContainerControl
 /// </summary>
 public class Sheet : Drawer
 {
-    public Sheet() { Side = DrawerSide.Bottom; Extent = 480; }
+    public Sheet()
+    {
+        Side = DrawerSide.Bottom;
+        Extent = 480;
+    }
 }

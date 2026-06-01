@@ -27,11 +27,25 @@ public class ColorPicker : Panel
 
     private void BuildSwatches()
     {
-        var accents = new[] {
-            AccentPreset.Red, AccentPreset.Orange, AccentPreset.Amber, AccentPreset.Yellow,
-            AccentPreset.Lime, AccentPreset.Green, AccentPreset.Emerald, AccentPreset.Teal,
-            AccentPreset.Cyan, AccentPreset.Sky, AccentPreset.Blue, AccentPreset.Indigo,
-            AccentPreset.Violet, AccentPreset.Purple, AccentPreset.Fuchsia, AccentPreset.Pink, AccentPreset.Rose,
+        var accents = new[]
+        {
+            AccentPreset.Red,
+            AccentPreset.Orange,
+            AccentPreset.Amber,
+            AccentPreset.Yellow,
+            AccentPreset.Lime,
+            AccentPreset.Green,
+            AccentPreset.Emerald,
+            AccentPreset.Teal,
+            AccentPreset.Cyan,
+            AccentPreset.Sky,
+            AccentPreset.Blue,
+            AccentPreset.Indigo,
+            AccentPreset.Violet,
+            AccentPreset.Purple,
+            AccentPreset.Fuchsia,
+            AccentPreset.Pink,
+            AccentPreset.Rose,
         };
         foreach (var a in accents)
         {
@@ -49,13 +63,21 @@ public class ColorPicker : Panel
 internal class ColorSwatch : Control
 {
     public Color Color { get; set; }
-    public ColorSwatch() { UsesBoxModel = true; Cursor = CursorType.Hand; }
-    protected override BoxStyle ComputeBoxStyle() => new()
+
+    public ColorSwatch()
     {
-        Background = Color,
-        Radius = new CornerRadius(9999),
-        BorderColor = ThemeManager.Current.Border,
-        BorderWidth = 1f,
-    };
+        UsesBoxModel = true;
+        Cursor = CursorType.Hand;
+    }
+
+    protected override BoxStyle ComputeBoxStyle() =>
+        new()
+        {
+            Background = Color,
+            Radius = new CornerRadius(9999),
+            BorderColor = ThemeManager.Current.Border,
+            BorderWidth = 1f,
+        };
+
     public override Layout.Size MeasureOverride(Layout.Size available) => new(20, 20);
 }

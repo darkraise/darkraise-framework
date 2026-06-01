@@ -95,6 +95,28 @@ public class ContainerControl : Control
         }
     }
 
+    /// <summary>
+    /// Walk <paramref name="root"/> and its descendants, invoking
+    /// <see cref="Control.OnThemeChanged"/> on each so cached box styles and
+    /// token-derived sizes re-resolve to the active theme. Visual-node controls
+    /// don't self-subscribe to <see cref="ThemeManager.TokensChanged"/> (only
+    /// HWND-owning controls do, in <c>CreateHandleCore</c>), so a host that
+    /// renders a retained subtree — the main <see cref="Window"/> and overlay
+    /// windows like <see cref="Popover"/> — must drive this on theme change.
+    /// </summary>
+    internal static void RefreshThemeTree(Control root)
+    {
+        root.OnThemeChanged();
+        if (root is ContainerControl cc)
+        {
+            // Snapshot: an OnThemeChanged handler may re-layout and mutate the
+            // children list (e.g. Section/Stack rebuild their layout).
+            var children = cc._children.ToArray();
+            foreach (var child in children)
+                RefreshThemeTree(child);
+        }
+    }
+
     public virtual void PerformLayout()
     {
         Rectangle bounds;
@@ -102,12 +124,14 @@ public class ContainerControl : Control
         if (IsVisualNode)
         {
             // Visual-node mode: use stored geometry
-            if (Width <= 0 || Height <= 0) return;
+            if (Width <= 0 || Height <= 0)
+                return;
             bounds = new Rectangle(0, 0, Width, Height);
         }
         else
         {
-            if (Handle == IntPtr.Zero) return;
+            if (Handle == IntPtr.Zero)
+                return;
             NativeMethods.GetClientRect(Handle, out var rect);
             bounds = new Rectangle(0, 0, rect.Width, rect.Height);
         }
@@ -137,7 +161,8 @@ public class ContainerControl : Control
         foreach (var child in _children)
         {
             // Skip visual-node children — they don't get HWNDs
-            if (child.IsVisualNode) continue;
+            if (child.IsVisualNode)
+                continue;
 
             if (!child.Handle.Equals(IntPtr.Zero))
                 continue;
@@ -157,27 +182,26 @@ public class ContainerControl : Control
             return Layout.Measure(_children, available, Padding);
 
         // No layout — measure as the union of all children
-        int maxW = 0, maxH = 0;
+        int maxW = 0,
+            maxH = 0;
         foreach (var child in _children)
         {
-            if (!child.Visible) continue;
+            if (!child.Visible)
+                continue;
             var childSize = child.MeasureOverride(available);
             var m = child.Margin;
             maxW = Math.Max(maxW, childSize.Width + m.Horizontal);
             maxH = Math.Max(maxH, childSize.Height + m.Vertical);
         }
 
-        return new Size(
-            Width > 0 ? Width : maxW + Padding.Horizontal,
-            Height > 0 ? Height : maxH + Padding.Vertical);
+        return new Size(Width > 0 ? Width : maxW + Padding.Horizontal, Height > 0 ? Height : maxH + Padding.Vertical);
     }
 
     public override Color GetPaintedBackground() => Tokens.SurfaceBase;
 
     protected internal override void OnPaint(PaintEventArgs e)
     {
-        e.Context.FillRectangle(0, 0, e.ClipBounds.Width, e.ClipBounds.Height,
-            GetPaintedBackground());
+        e.Context.FillRectangle(0, 0, e.ClipBounds.Width, e.ClipBounds.Height, GetPaintedBackground());
     }
 
     protected override void OnHandleDestroyed()

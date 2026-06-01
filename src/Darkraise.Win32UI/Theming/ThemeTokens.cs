@@ -5,9 +5,6 @@ using Darkraise.Win32UI.Graphics;
 public record ThemeTokens
 {
     // ── Axis values currently in effect (for diagnostic + introspection use) ──
-    public Density Density { get; init; } = Density.Cozy;
-    public Elevation Elevation { get; init; } = Elevation.Medium;
-    public Elevation ButtonElevation { get; init; } = Elevation.Flat;
     public Radius RadiusAxis { get; init; } = Radius.Rounded;
     public BackgroundStyle BackgroundStyle { get; init; } = BackgroundStyle.Solid;
 
@@ -54,6 +51,7 @@ public record ThemeTokens
     public ColorSet Destructive { get; init; } = null!;
     public ColorSet Success { get; init; } = null!;
     public ColorSet Warning { get; init; } = null!;
+
     /// <summary>
     /// Informational accent — typically blue regardless of the active Primary
     /// accent. Mirrors the web template's <c>--info</c> token.
@@ -71,38 +69,46 @@ public record ThemeTokens
     public int RadiusMd { get; init; }
     public int RadiusLg { get; init; }
     public int RadiusXl { get; init; }
+
     /// <summary>Border radius for buttons. At Radius.Pill this jumps to 9999 for a fully capsule shape; cards stay at 16.</summary>
     public int RadiusButton { get; init; }
 
-    // ── Static spacing scale (independent of density — Tailwind's gap-1..8) ──
+    // ── Static spacing scale (Tailwind's gap-1..8) ──
     public int SpacingXs { get; init; }
     public int SpacingSm { get; init; }
     public int SpacingMd { get; init; }
     public int SpacingLg { get; init; }
     public int SpacingXl { get; init; }
 
-    // ── Density-driven spacing (rebuilt when Density axis changes) ──
+    // ── Fixed control spacing (formerly the Cozy density level) ──
     /// <summary>Horizontal padding inside default-sized buttons.</summary>
     public int ButtonPaddingX { get; init; }
+
     /// <summary>Vertical padding inside default-sized buttons.</summary>
     public int ButtonPaddingY { get; init; }
     public int ButtonPaddingXSm { get; init; }
     public int ButtonPaddingYSm { get; init; }
     public int ButtonPaddingXLg { get; init; }
     public int ButtonPaddingYLg { get; init; }
+
     /// <summary>Horizontal padding inside input controls (text box, number input, etc.).</summary>
     public int InputPaddingX { get; init; }
+
     /// <summary>Vertical padding inside input controls.</summary>
     public int InputPaddingY { get; init; }
+
     /// <summary>Default control row height (button height, input height, table cell height). Drives <see cref="ControlHeight"/>.</summary>
     public int Cell { get; init; }
     public int CellSm { get; init; }
     public int CellLg { get; init; }
+
     /// <summary>Outer padding for containers like <c>Card</c>.</summary>
     public int ContainerPadding { get; init; }
+
     /// <summary>Vertical padding inside data-grid / list rows.</summary>
     public int RowPaddingY { get; init; }
-    /// <summary>Default gap between Stack children when gap=density is requested.</summary>
+
+    /// <summary>Framework default gap between Stack children (the <c>StackGap.Density</c> value).</summary>
     public int StackGap { get; init; }
 
     // ── Elevation ramps (theme-tracking) ──
@@ -115,7 +121,7 @@ public record ThemeTokens
     public System.ReadOnlyMemory<BoxShadow> ElevationMedium { get; init; }
     public System.ReadOnlyMemory<BoxShadow> ElevationHigh { get; init; }
 
-    // ── Elevation ramps (axis-immune — for explicit Card.Elevation) ──
+    // ── Card-elevation ramp (reserved for a future explicit per-card level) ──
     public System.ReadOnlyMemory<BoxShadow> CardElevationLow { get; init; }
     public System.ReadOnlyMemory<BoxShadow> CardElevationMedium { get; init; }
     public System.ReadOnlyMemory<BoxShadow> CardElevationHigh { get; init; }
@@ -133,7 +139,7 @@ public record ThemeTokens
     public int FontWeightMedium { get; init; }
     public int FontWeightBold { get; init; }
 
-    // ── Control heights (density-derived synonyms of Cell/CellSm/CellLg) ──
+    // ── Control heights (synonyms of Cell/CellSm/CellLg) ──
     public int ControlHeight { get; init; }
     public int ControlHeightSm { get; init; }
     public int ControlHeightLg { get; init; }

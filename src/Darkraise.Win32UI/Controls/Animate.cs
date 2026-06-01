@@ -13,7 +13,10 @@ using Darkraise.Win32UI.Layout;
 /// </summary>
 public class Animate : ContainerControl, IFrameTickable
 {
-    public Animate() { UsesBoxModel = true; }
+    public Animate()
+    {
+        UsesBoxModel = true;
+    }
 
     private const int AnimTimerId = 0x4441; // 'DA'
     private float _progress; // 0.0 → 1.0, cycles continuously
@@ -29,10 +32,13 @@ public class Animate : ContainerControl, IFrameTickable
         get => _isActive;
         set
         {
-            if (_isActive == value) return;
+            if (_isActive == value)
+                return;
             _isActive = value;
-            if (value) StartAnimation();
-            else StopAnimation();
+            if (value)
+                StartAnimation();
+            else
+                StopAnimation();
             Invalidate();
         }
     }
@@ -42,7 +48,8 @@ public class Animate : ContainerControl, IFrameTickable
         get => Children.Count > 0 ? Children[0] : null;
         set
         {
-            while (Children.Count > 0) Remove(Children[0]);
+            while (Children.Count > 0)
+                Remove(Children[0]);
             if (value is not null)
             {
                 ConfigureAnimatedChild(value);
@@ -55,7 +62,8 @@ public class Animate : ContainerControl, IFrameTickable
     {
         base.OnHandleCreated();
         EnsureAnimatedChildTree();
-        if (_isActive) StartAnimation();
+        if (_isActive)
+            StartAnimation();
     }
 
     protected override void OnHandleDestroyed()
@@ -74,7 +82,8 @@ public class Animate : ContainerControl, IFrameTickable
     /// </summary>
     internal void ApplyAnimationTransform(IDrawingContext ctx, float w, float h)
     {
-        if (!_isActive) return;
+        if (!_isActive)
+            return;
         ApplyTransform(ctx, w, h);
     }
 
@@ -86,20 +95,37 @@ public class Animate : ContainerControl, IFrameTickable
 
     private void ApplyTransform(IDrawingContext ctx, float w, float h)
     {
-        float cx = w / 2f, cy = h / 2f;
+        // Pivot on the child's own centre, not the wrapper's: a vertical stack
+        // stretches the wrapper to full row width while the child stays small at
+        // the origin, so w/2 is nowhere near the child.
+        float lcx,
+            lcy;
+        if (Child is { } child && child.Width > 0 && child.Height > 0)
+        {
+            lcx = child.X + child.Width / 2f;
+            lcy = child.Y + child.Height / 2f;
+        }
+        else
+        {
+            lcx = w / 2f;
+            lcy = h / 2f;
+        }
+
+        // Translate/Rotate/Scale post-multiply, so the ops compose in WORLD
+        // space — a pivot expressed in this control's local coordinates must be
+        // mapped through the current transform first. In the old HWND path the
+        // context was identity (local == world), which masked this; in retained
+        // mode the ancestor translation is non-trivial and the local pivot would
+        // fling the element off-screen. Order is -P, op, +P about the world pivot.
+        var (cx, cy) = ctx.TransformPoint(lcx, lcy);
         switch (Type)
         {
             case AnimationType.Spin:
             {
-                // Rotate around the local center while preserving any ancestor
-                // transforms. The earlier version reset the transform and
-                // re-applied the absolute position, which silently dropped any
-                // non-translation ancestor transform (e.g. a parent Scale during
-                // a tab cross-dissolve).
                 float angle = _progress * 360f;
-                ctx.Translate(cx, cy);
-                ctx.Rotate(angle);
                 ctx.Translate(-cx, -cy);
+                ctx.Rotate(angle);
+                ctx.Translate(cx, cy);
                 break;
             }
 
@@ -109,12 +135,10 @@ public class Animate : ContainerControl, IFrameTickable
 
             case AnimationType.Ping:
             {
-                // Scale around the local center; composes with any ancestor
-                // transform the renderer pushed before getting here.
                 float pingScale = 1f + _progress;
-                ctx.Translate(cx, cy);
-                ctx.Scale(pingScale, pingScale);
                 ctx.Translate(-cx, -cy);
+                ctx.Scale(pingScale, pingScale);
+                ctx.Translate(cx, cy);
                 break;
             }
         }
@@ -126,7 +150,8 @@ public class Animate : ContainerControl, IFrameTickable
     /// <summary>Compute the current opacity for Pulse and Ping animations.</summary>
     internal float GetAnimationOpacity()
     {
-        if (!_isActive) return 1f;
+        if (!_isActive)
+            return 1f;
         return Type switch
         {
             // WPF reference: opacity 1→0.5→1 (ease-in-out sine wave)
@@ -141,15 +166,18 @@ public class Animate : ContainerControl, IFrameTickable
 
     protected internal override void OnPaint(PaintEventArgs e)
     {
-        if (Child is null) return;
+        if (Child is null)
+            return;
 
         var ctx = e.Context;
-        int w = e.ClipBounds.Width, h = e.ClipBounds.Height;
+        int w = e.ClipBounds.Width,
+            h = e.ClipBounds.Height;
         var state = ctx.SaveState();
 
         // Apply animation opacity
         float opacity = _isActive ? GetAnimationOpacity() : 1f;
-        if (opacity < 1f) ctx.PushOpacity(opacity);
+        if (opacity < 1f)
+            ctx.PushOpacity(opacity);
 
         // Apply animation transform
         if (_isActive)
@@ -158,7 +186,8 @@ public class Animate : ContainerControl, IFrameTickable
         ctx.Translate(Child.X, Child.Y);
         VisualTreeRenderer.Render(Child, ctx, Child.Width, Child.Height);
 
-        if (opacity < 1f) ctx.PopOpacity();
+        if (opacity < 1f)
+            ctx.PopOpacity();
         ctx.RestoreState(state);
     }
 
@@ -167,7 +196,8 @@ public class Animate : ContainerControl, IFrameTickable
     void IFrameTickable.OnFrameTick(float deltaMs)
     {
         _progress += deltaMs / (float)Duration.TotalMilliseconds;
-        if (_progress >= 1f) _progress -= 1f;
+        if (_progress >= 1f)
+            _progress -= 1f;
     }
 
     // ── HWND mode timer ──
@@ -230,6 +260,28 @@ public class Animate : ContainerControl, IFrameTickable
         EnsureAnimatedChildTree();
         if (IsVisualNode && _isActive && OwnerWindow?.FrameScheduler is not null)
             StartAnimation();
+    }
+
+    // Arrange the wrapped child at its own measured size at the local origin
+    // rather than stretching it to fill. ContainerControl's default layout fills
+    // children to the full bounds; for a tight animation wrapper that pushes a
+    // small icon to the centre of a stretched row, reading as empty space.
+    public override void PerformLayout()
+    {
+        if (Child is not { } child)
+            return;
+        if (IsVisualNode)
+        {
+            if (Width <= 0 || Height <= 0)
+                return;
+        }
+        else if (Handle == IntPtr.Zero)
+        {
+            return;
+        }
+
+        var desired = child.MeasureOverride(new Size(Width, Height));
+        child.ArrangeOverride(new Rectangle(0, 0, desired.Width, desired.Height));
     }
 
     private void EnsureAnimatedChildTree()

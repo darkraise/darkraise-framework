@@ -18,23 +18,39 @@ using Darkraise.Win32UI.Theming;
 /// </remarks>
 public class JsonTreeView : Control
 {
-    public JsonTreeView() { UsesBoxModel = true; }
+    public JsonTreeView()
+    {
+        UsesBoxModel = true;
+    }
 
     public string Json { get; set; } = "";
 
-    protected override BoxStyle ComputeBoxStyle() => new()
-    {
-        Background = Tokens.Surface1,
-        BorderColor = Tokens.Border,
-        BorderWidth = 1f,
-        Radius = new CornerRadius(Tokens.RadiusMd),
-    };
+    protected override BoxStyle ComputeBoxStyle() =>
+        new()
+        {
+            Background = Tokens.Surface1,
+            BorderColor = Tokens.Border,
+            BorderWidth = 1f,
+            Radius = new CornerRadius(Tokens.RadiusMd),
+        };
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
-        if (string.IsNullOrEmpty(Json)) return;
-        ctx.DrawText(Json, "Consolas", Tokens.FontSizeSm, fontStyle: 0, Tokens.Foreground,
-            contentArea.X + 8, contentArea.Y + 8, contentArea.Width - 16, contentArea.Height - 16,
-            hAlign: 0, vAlign: 0, wordWrap: true);
+        if (string.IsNullOrEmpty(Json))
+            return;
+        ctx.DrawText(
+            Json,
+            "Consolas",
+            Tokens.FontSizeSm,
+            fontStyle: 0,
+            Tokens.Foreground,
+            contentArea.X + 8,
+            contentArea.Y + 8,
+            contentArea.Width - 16,
+            contentArea.Height - 16,
+            hAlign: 0,
+            vAlign: 0,
+            wordWrap: true
+        );
     }
 }

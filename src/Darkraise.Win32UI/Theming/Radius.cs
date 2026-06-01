@@ -7,4 +7,10 @@ namespace Darkraise.Win32UI.Theming;
 /// going fully pill-shaped (9999) so they read as capsules without making
 /// cards circular.
 /// </summary>
-public enum Radius { Sharp, Subtle, Rounded, Pill }
+public enum Radius
+{
+    Sharp,
+    Subtle,
+    Rounded,
+    Pill,
+}

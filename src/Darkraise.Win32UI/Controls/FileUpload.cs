@@ -20,28 +20,43 @@ using Darkraise.Win32UI.Theming;
 /// </remarks>
 public class FileUpload : Control
 {
-    public FileUpload() { UsesBoxModel = true; Cursor = CursorType.Hand; }
+    public FileUpload()
+    {
+        UsesBoxModel = true;
+        Cursor = CursorType.Hand;
+    }
 
     public string Prompt { get; set; } = "Drop files here or click to browse";
     public event System.Action<string[]>? FilesSelected;
 
-    protected override BoxStyle ComputeBoxStyle() => new()
-    {
-        Background = Tokens.Surface1,
-        BorderColor = Tokens.Border,
-        BorderWidth = 2f,
-        Radius = new CornerRadius(Tokens.RadiusLg),
-    };
+    protected override BoxStyle ComputeBoxStyle() =>
+        new()
+        {
+            Background = Tokens.Surface1,
+            BorderColor = Tokens.Border,
+            BorderWidth = 2f,
+            Radius = new CornerRadius(Tokens.RadiusLg),
+        };
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
-        ctx.DrawText(Prompt, Tokens.FontFamily, Tokens.FontSizeSm, fontStyle: 0, Tokens.ForegroundMuted,
-            contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height, hAlign: 1, vAlign: 1);
+        ctx.DrawText(
+            Prompt,
+            Tokens.FontFamily,
+            Tokens.FontSizeSm,
+            fontStyle: 0,
+            Tokens.ForegroundMuted,
+            contentArea.X,
+            contentArea.Y,
+            contentArea.Width,
+            contentArea.Height,
+            hAlign: 1,
+            vAlign: 1
+        );
     }
 
-    public override Layout.Size MeasureOverride(Layout.Size available)
-        => new(HasExplicitWidth ? Width : System.Math.Max(available.Width, 240),
-               HasExplicitHeight ? Height : 96);
+    public override Layout.Size MeasureOverride(Layout.Size available) =>
+        new(HasExplicitWidth ? Width : System.Math.Max(available.Width, 240), HasExplicitHeight ? Height : 96);
 
     protected internal override void OnClick()
     {

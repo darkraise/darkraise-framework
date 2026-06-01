@@ -15,9 +15,8 @@ namespace Darkraise.Win32UI.Controls;
 /// </remarks>
 public class DownloadTrigger : Button
 {
-    public DownloadTrigger() : base()
-    {
-    }
+    public DownloadTrigger()
+        : base() { }
 
     public byte[] Data { get; set; } = [];
     public string FileName { get; set; } = "download.bin";

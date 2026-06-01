@@ -21,7 +21,12 @@ public class Clipboard : Panel
         Layout = new StackLayout(Orientation.Horizontal, 0) { Align = StackAlign.Stretch };
 
         _display = new TextBox { Width = 200, IsReadOnly = true };
-        _copyBtn = new Button { Text = "Copy", Variant = ButtonVariant.Outline, Width = 64 };
+        _copyBtn = new Button
+        {
+            Text = "Copy",
+            Variant = ButtonVariant.Outline,
+            Width = 64,
+        };
         _copyBtn.Click += Copy;
 
         Add(_display);
@@ -47,7 +52,13 @@ public class Clipboard : Panel
         // Darkraise project — it's the canonical clipboard API. Wrap in
         // try/catch because OpenClipboard occasionally fails when another
         // app holds the lock.
-        try { Darkraise.Automation.Input.Clipboard.Text = Text; Copied?.Invoke(); }
-        catch { /* clipboard busy — silent failure matches web clipboard semantics */ }
+        try
+        {
+            Darkraise.Automation.Input.Clipboard.Text = Text;
+            Copied?.Invoke();
+        }
+        catch
+        { /* clipboard busy — silent failure matches web clipboard semantics */
+        }
     }
 }

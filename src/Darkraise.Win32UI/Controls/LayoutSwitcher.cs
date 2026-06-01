@@ -11,7 +11,13 @@ using Darkraise.Win32UI.Layout;
 /// </summary>
 public class LayoutSwitcher : Panel
 {
-    public enum LayoutVariant { Sidebar, TopNav, Stacked, Split }
+    public enum LayoutVariant
+    {
+        Sidebar,
+        TopNav,
+        Stacked,
+        Split,
+    }
 
     public LayoutSwitcher()
     {
@@ -21,7 +27,11 @@ public class LayoutSwitcher : Panel
         {
             var btn = new Button { Text = v.ToString(), Variant = ButtonVariant.Outline };
             var capture = v;
-            btn.Click += () => { Current = capture; LayoutChanged?.Invoke(capture); };
+            btn.Click += () =>
+            {
+                Current = capture;
+                LayoutChanged?.Invoke(capture);
+            };
             Add(btn);
         }
     }

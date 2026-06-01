@@ -11,7 +11,10 @@ using Darkraise.Win32UI.Theming;
 /// </summary>
 public class Resizable : ContainerControl
 {
-    public Resizable() { UsesBoxModel = true; }
+    public Resizable()
+    {
+        UsesBoxModel = true;
+    }
 
     private const int HandleWidth = 6;
     public Orientation Orientation { get; set; } = Orientation.Horizontal;
@@ -21,14 +24,28 @@ public class Resizable : ContainerControl
     public Control? Left
     {
         get => _left;
-        set { if (_left is not null) Remove(_left); _left = value; if (value is not null) Add(value); }
+        set
+        {
+            if (_left is not null)
+                Remove(_left);
+            _left = value;
+            if (value is not null)
+                Add(value);
+        }
     }
 
     private Control? _right;
     public Control? Right
     {
         get => _right;
-        set { if (_right is not null) Remove(_right); _right = value; if (value is not null) Add(value); }
+        set
+        {
+            if (_right is not null)
+                Remove(_right);
+            _right = value;
+            if (value is not null)
+                Add(value);
+        }
     }
 
     protected override BoxStyle ComputeBoxStyle() => BoxStyle.Default;
@@ -47,7 +64,9 @@ public class Resizable : ContainerControl
             if (Right is not null)
             {
                 Right.IsVisualNode = true;
-                Right.ArrangeOverride(new Rectangle(splitX + HandleWidth / 2, 0, bounds.Width - splitX - HandleWidth / 2, bounds.Height));
+                Right.ArrangeOverride(
+                    new Rectangle(splitX + HandleWidth / 2, 0, bounds.Width - splitX - HandleWidth / 2, bounds.Height)
+                );
             }
         }
         else
@@ -61,7 +80,9 @@ public class Resizable : ContainerControl
             if (Right is not null)
             {
                 Right.IsVisualNode = true;
-                Right.ArrangeOverride(new Rectangle(0, splitY + HandleWidth / 2, bounds.Width, bounds.Height - splitY - HandleWidth / 2));
+                Right.ArrangeOverride(
+                    new Rectangle(0, splitY + HandleWidth / 2, bounds.Width, bounds.Height - splitY - HandleWidth / 2)
+                );
             }
         }
     }
@@ -86,16 +107,19 @@ public class Resizable : ContainerControl
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
     {
         base.OnMouseDown(button, x, y);
-        if (button != MouseButton.Left) return;
+        if (button != MouseButton.Left)
+            return;
         if (Orientation == Orientation.Horizontal)
         {
             int splitX = (int)(Width * LeftFraction);
-            if (System.Math.Abs(x - splitX) <= HandleWidth) _dragging = true;
+            if (System.Math.Abs(x - splitX) <= HandleWidth)
+                _dragging = true;
         }
         else
         {
             int splitY = (int)(Height * LeftFraction);
-            if (System.Math.Abs(y - splitY) <= HandleWidth) _dragging = true;
+            if (System.Math.Abs(y - splitY) <= HandleWidth)
+                _dragging = true;
         }
     }
 
@@ -108,12 +132,14 @@ public class Resizable : ContainerControl
     protected internal override void OnMouseMove(int x, int y)
     {
         base.OnMouseMove(x, y);
-        if (!_dragging) return;
+        if (!_dragging)
+            return;
         if (Orientation == Orientation.Horizontal)
             LeftFraction = System.Math.Clamp((float)x / Width, 0.1f, 0.9f);
         else
             LeftFraction = System.Math.Clamp((float)y / Height, 0.1f, 0.9f);
-        if (IsVisualNode) PerformLayout();
+        if (IsVisualNode)
+            PerformLayout();
         Invalidate();
     }
 }

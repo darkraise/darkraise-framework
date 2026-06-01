@@ -12,7 +12,10 @@ using Darkraise.Win32UI.Theming;
 /// </summary>
 public class TopNavLayout : ContainerControl
 {
-    public TopNavLayout() { UsesBoxModel = true; }
+    public TopNavLayout()
+    {
+        UsesBoxModel = true;
+    }
 
     private const int HeaderHeight = 56;
 
@@ -22,9 +25,11 @@ public class TopNavLayout : ContainerControl
         get => _header;
         set
         {
-            if (_header is not null) Remove(_header);
+            if (_header is not null)
+                Remove(_header);
             _header = value;
-            if (value is not null) Add(value);
+            if (value is not null)
+                Add(value);
         }
     }
 
@@ -34,9 +39,11 @@ public class TopNavLayout : ContainerControl
         get => _content;
         set
         {
-            if (_content is not null) Remove(_content);
+            if (_content is not null)
+                Remove(_content);
             _content = value;
-            if (value is not null) Add(value);
+            if (value is not null)
+                Add(value);
         }
     }
 
@@ -58,6 +65,5 @@ public class TopNavLayout : ContainerControl
     }
 
     public override Layout.Size MeasureOverride(Layout.Size available) =>
-        new(HasExplicitWidth ? Width : available.Width,
-            HasExplicitHeight ? Height : available.Height);
+        new(HasExplicitWidth ? Width : available.Width, HasExplicitHeight ? Height : available.Height);
 }

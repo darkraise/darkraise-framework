@@ -26,6 +26,16 @@ internal static partial class NativeMethods
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool BitBlt(IntPtr hdc, int x, int y, int cx, int cy, IntPtr hdcSrc, int x1, int y1, uint rop);
 
+    [LibraryImport("gdi32.dll")]
+    internal static partial IntPtr CreateDIBSection(
+        IntPtr hdc,
+        in BITMAPINFOHEADER bmi,
+        uint usage,
+        out IntPtr bits,
+        IntPtr section,
+        uint offset
+    );
+
     // Background and text colors
     [LibraryImport("gdi32.dll")]
     internal static partial int SetBkMode(IntPtr hdc, int mode);
@@ -60,8 +70,19 @@ internal static partial class NativeMethods
     // Font creation
     [LibraryImport("gdi32.dll", EntryPoint = "CreateFontW", StringMarshalling = StringMarshalling.Utf16)]
     internal static partial IntPtr CreateFontW(
-        int cHeight, int cWidth, int cEscapement, int cOrientation, int cWeight,
-        uint bItalic, uint bUnderline, uint bStrikeOut, uint iCharSet,
-        uint iOutPrecision, uint iClipPrecision, uint iQuality, uint iPitchAndFamily,
-        string lpszFace);
+        int cHeight,
+        int cWidth,
+        int cEscapement,
+        int cOrientation,
+        int cWeight,
+        uint bItalic,
+        uint bUnderline,
+        uint bStrikeOut,
+        uint iCharSet,
+        uint iOutPrecision,
+        uint iClipPrecision,
+        uint iQuality,
+        uint iPitchAndFamily,
+        string lpszFace
+    );
 }

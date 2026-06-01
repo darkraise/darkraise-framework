@@ -28,9 +28,11 @@ public class PageHeader : Panel
         get => _actions;
         set
         {
-            if (_actions is not null) Remove(_actions);
+            if (_actions is not null)
+                Remove(_actions);
             _actions = value;
-            if (value is not null) Add(value);
+            if (value is not null)
+                Add(value);
         }
     }
 
@@ -39,21 +41,73 @@ public class PageHeader : Panel
         float y = contentArea.Y;
         if (Breadcrumbs.Length > 0)
         {
-            var crumb = string.Join("  ›  ", Breadcrumbs);
-            ctx.DrawText(crumb, Tokens.FontFamily, Tokens.FontSizeSm, fontStyle: 0, Tokens.ForegroundMuted,
-                contentArea.X, y, contentArea.Width, 16, hAlign: 0, vAlign: 1);
+            const float sepIcon = 12f;
+            var fs = Tokens.FontSizeSm;
+            float bx = contentArea.X;
+            for (int i = 0; i < Breadcrumbs.Length; i++)
+            {
+                var (tw, _) = Renderer.MeasureText(Breadcrumbs[i], fs);
+                ctx.DrawText(
+                    Breadcrumbs[i],
+                    Tokens.FontFamily,
+                    fs,
+                    fontStyle: 0,
+                    Tokens.ForegroundMuted,
+                    bx,
+                    y,
+                    (int)tw + 4,
+                    16,
+                    hAlign: 0,
+                    vAlign: 1
+                );
+                bx += tw + 4;
+                if (i < Breadcrumbs.Length - 1)
+                {
+                    IconPainter.Stroke(
+                        ctx,
+                        IconKind.ChevronRight,
+                        bx + 3f,
+                        y + (16 - sepIcon) / 2f,
+                        sepIcon,
+                        Tokens.ForegroundSubtle
+                    );
+                    bx += sepIcon + 6f;
+                }
+            }
             y += 20;
         }
         if (!string.IsNullOrEmpty(Title))
         {
-            ctx.DrawText(Title, Tokens.FontFamily, Tokens.FontSizeXl, fontStyle: 1, Tokens.Foreground,
-                contentArea.X, y, contentArea.Width - 160, 32, hAlign: 0, vAlign: 1);
+            ctx.DrawText(
+                Title,
+                Tokens.FontFamily,
+                Tokens.FontSizeXl,
+                fontStyle: 1,
+                Tokens.Foreground,
+                contentArea.X,
+                y,
+                contentArea.Width - 160,
+                32,
+                hAlign: 0,
+                vAlign: 1
+            );
             y += 36;
         }
         if (!string.IsNullOrEmpty(Description))
         {
-            ctx.DrawText(Description, Tokens.FontFamily, Tokens.FontSizeMd, fontStyle: 0, Tokens.ForegroundMuted,
-                contentArea.X, y, contentArea.Width - 160, 22, hAlign: 0, vAlign: 1);
+            ctx.DrawText(
+                Description,
+                Tokens.FontFamily,
+                Tokens.FontSizeMd,
+                fontStyle: 0,
+                Tokens.ForegroundMuted,
+                contentArea.X,
+                y,
+                contentArea.Width - 160,
+                22,
+                hAlign: 0,
+                vAlign: 1
+            );
         }
 
         // Actions arrange themselves through normal child layout — we just
@@ -62,11 +116,11 @@ public class PageHeader : Panel
 
     public override Layout.Size MeasureOverride(Layout.Size available)
     {
-        int h = (Breadcrumbs.Length > 0 ? 20 : 0) +
-                (string.IsNullOrEmpty(Title) ? 0 : 36) +
-                (string.IsNullOrEmpty(Description) ? 0 : 22) + 16;
-        return new Layout.Size(
-            HasExplicitWidth ? Width : available.Width,
-            HasExplicitHeight ? Height : h);
+        int h =
+            (Breadcrumbs.Length > 0 ? 20 : 0)
+            + (string.IsNullOrEmpty(Title) ? 0 : 36)
+            + (string.IsNullOrEmpty(Description) ? 0 : 22)
+            + 16;
+        return new Layout.Size(HasExplicitWidth ? Width : available.Width, HasExplicitHeight ? Height : h);
     }
 }

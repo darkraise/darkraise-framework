@@ -28,15 +28,27 @@ public class InputOTP : Panel
     public int Length
     {
         get => _length;
-        set { if (_length == value) return; _length = value; Rebuild(); }
+        set
+        {
+            if (_length == value)
+                return;
+            _length = value;
+            Rebuild();
+        }
     }
 
     private void Rebuild()
     {
-        while (Children.Count > 0) Remove(Children[0]);
+        while (Children.Count > 0)
+            Remove(Children[0]);
         for (int i = 0; i < _length; i++)
         {
-            var slot = new TextBox { Width = 36, Height = 44, MaxLength = 1 };
+            var slot = new TextBox
+            {
+                Width = 36,
+                Height = 44,
+                MaxLength = 1,
+            };
             int next = i + 1;
             slot.TextChanged += s =>
             {
@@ -58,7 +70,8 @@ public class InputOTP : Panel
         {
             var sb = new System.Text.StringBuilder(_length);
             foreach (var c in Children)
-                if (c is TextBox tb) sb.Append(tb.Text);
+                if (c is TextBox tb)
+                    sb.Append(tb.Text);
             return sb.ToString();
         }
     }

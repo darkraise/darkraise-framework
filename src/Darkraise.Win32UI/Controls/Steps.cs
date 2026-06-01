@@ -12,7 +12,10 @@ using Darkraise.Win32UI.Theming;
 /// </summary>
 public class Steps : Control
 {
-    public Steps() { UsesBoxModel = true; }
+    public Steps()
+    {
+        UsesBoxModel = true;
+    }
 
     public string[] Labels { get; set; } = [];
     public int CurrentStep { get; set; }
@@ -21,14 +24,18 @@ public class Steps : Control
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
-        if (Labels.Length == 0) return;
+        if (Labels.Length == 0)
+            return;
         int n = Labels.Length;
         int circleSize = 28;
-        int gap = (contentArea.Width - circleSize * n) / System.Math.Max(n - 1, 1);
+        int labelOverhang = 30;
+        int trackLeft = contentArea.X + labelOverhang;
+        int trackWidth = contentArea.Width - labelOverhang * 2;
+        int gap = (trackWidth - circleSize * n) / System.Math.Max(n - 1, 1);
 
         for (int i = 0; i < n; i++)
         {
-            int cx = contentArea.X + i * (circleSize + gap);
+            int cx = trackLeft + i * (circleSize + gap);
             int cy = contentArea.Y + (contentArea.Height - circleSize) / 2 - 12;
             bool isCompleted = i < CurrentStep;
             bool isActive = i == CurrentStep;
@@ -39,8 +46,19 @@ public class Steps : Control
 
             // Step number
             var numColor = (isCompleted || isActive) ? Tokens.Primary.Foreground : Tokens.ForegroundMuted;
-            ctx.DrawText((i + 1).ToString(), Tokens.FontFamily, Tokens.FontSizeSm, fontStyle: 1, numColor,
-                cx, cy, circleSize, circleSize, hAlign: 1, vAlign: 1);
+            ctx.DrawText(
+                (i + 1).ToString(),
+                Tokens.FontFamily,
+                Tokens.FontSizeSm,
+                fontStyle: 1,
+                numColor,
+                cx,
+                cy,
+                circleSize,
+                circleSize,
+                hAlign: 1,
+                vAlign: 1
+            );
 
             // Connector line to next step
             if (i < n - 1)
@@ -51,17 +69,24 @@ public class Steps : Control
             }
 
             // Label below
-            ctx.DrawText(Labels[i], Tokens.FontFamily, Tokens.FontSizeSm, fontStyle: isActive ? 1 : 0,
+            ctx.DrawText(
+                Labels[i],
+                Tokens.FontFamily,
+                Tokens.FontSizeSm,
+                fontStyle: isActive ? 1 : 0,
                 isActive ? Tokens.Foreground : Tokens.ForegroundMuted,
-                cx - 30, cy + circleSize + 6, circleSize + 60, 18,
-                hAlign: 1, vAlign: 1);
+                cx - 30,
+                cy + circleSize + 6,
+                circleSize + 60,
+                18,
+                hAlign: 1,
+                vAlign: 1
+            );
         }
     }
 
     public override Layout.Size MeasureOverride(Layout.Size available)
     {
-        return new Layout.Size(
-            HasExplicitWidth ? Width : available.Width,
-            HasExplicitHeight ? Height : 60);
+        return new Layout.Size(HasExplicitWidth ? Width : available.Width, HasExplicitHeight ? Height : 60);
     }
 }

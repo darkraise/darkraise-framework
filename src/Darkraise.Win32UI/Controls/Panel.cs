@@ -32,7 +32,10 @@ public enum SurfaceLevel
 
 public class Panel : ContainerControl
 {
-    public Panel() { UsesBoxModel = true; }
+    public Panel()
+    {
+        UsesBoxModel = true;
+    }
 
     /// <summary>
     /// Explicit static background color. Takes precedence over SurfaceLevel.
@@ -57,7 +60,8 @@ public class Panel : ContainerControl
 
     public override Color GetPaintedBackground()
     {
-        if (BackgroundColor.HasValue) return BackgroundColor.Value;
+        if (BackgroundColor.HasValue)
+            return BackgroundColor.Value;
 
         return Surface switch
         {
@@ -75,8 +79,7 @@ public class Panel : ContainerControl
         };
     }
 
-    private Color? GetEffectiveBorder() =>
-        BorderColor ?? (ShowBorder ? Tokens.Border : null);
+    private Color? GetEffectiveBorder() => BorderColor ?? (ShowBorder ? Tokens.Border : null);
 
     protected Padding GetEffectivePadding() => Padding;
 
@@ -91,9 +94,22 @@ public class Panel : ContainerControl
             BorderColor = border,
             BorderWidth = border.HasValue ? 1f : 0f,
             Radius = new CornerRadius(CornerRadius),
-            ClipChildren = true,
+            // CSS overflow:visible — a layout/surface panel must NOT clip its
+            // children, otherwise an elevated child's drop shadow (which extends
+            // outside the child's box) is clipped away by the parent and never
+            // renders. Controls that genuinely need to clip content (ScrollViewer,
+            // DataGrid, Calendar, Carousel, Marquee, dropdowns) opt in explicitly.
+            ClipChildren = ClipsContent,
         };
     }
+
+    /// <summary>
+    /// Whether this panel clips its children to its content box (CSS
+    /// <c>overflow: hidden</c>). Defaults to <c>false</c> (<c>overflow: visible</c>)
+    /// so child drop shadows / elevation escape the panel. Surface panels that
+    /// must keep edge-to-edge content within rounded corners override this.
+    /// </summary>
+    protected virtual bool ClipsContent => false;
 
     protected internal override void OnThemeChanged()
     {
@@ -113,26 +129,23 @@ public class Panel : ContainerControl
         if (Layout is not null)
         {
             var measured = Layout.Measure(Children, clampedAvailable, ep);
-            return new Size(
-                HasExplicitWidth ? Width : measured.Width,
-                HasExplicitHeight ? Height : measured.Height);
+            return new Size(HasExplicitWidth ? Width : measured.Width, HasExplicitHeight ? Height : measured.Height);
         }
 
         // No layout — measure children with constrained width, unlimited height
-        int maxW = 0, totalH = 0;
+        int maxW = 0,
+            totalH = 0;
         foreach (var child in Children)
         {
-            if (!child.Visible) continue;
-            var childSize = child.MeasureOverride(new Size(
-                Math.Max(clampedAvailable.Width - ep.Horizontal, 0), int.MaxValue));
+            if (!child.Visible)
+                continue;
+            var childSize = child.MeasureOverride(new Size(Math.Max(clampedAvailable.Width - ep.Horizontal, 0), int.MaxValue));
             var m = child.Margin;
             maxW = Math.Max(maxW, childSize.Width + m.Horizontal);
             totalH += childSize.Height + m.Vertical;
         }
 
-        return new Size(
-            HasExplicitWidth ? Width : maxW + ep.Horizontal,
-            HasExplicitHeight ? Height : totalH + ep.Vertical);
+        return new Size(HasExplicitWidth ? Width : maxW + ep.Horizontal, HasExplicitHeight ? Height : totalH + ep.Vertical);
     }
 
     public override void PerformLayout()
@@ -142,12 +155,14 @@ public class Panel : ContainerControl
 
         if (IsVisualNode)
         {
-            if (Width <= 0 || Height <= 0) return;
+            if (Width <= 0 || Height <= 0)
+                return;
             bounds = new Rectangle(0, 0, Width, Height);
         }
         else
         {
-            if (Handle == IntPtr.Zero) return;
+            if (Handle == IntPtr.Zero)
+                return;
             NativeMethods.GetClientRect(Handle, out var rect);
             bounds = new Rectangle(0, 0, rect.Width, rect.Height);
         }
@@ -159,10 +174,7 @@ public class Panel : ContainerControl
         else
         {
             // Auto-fill: children fill the panel's inner bounds
-            var inner = new Rectangle(
-                ep.Left, ep.Top,
-                bounds.Width - ep.Horizontal,
-                bounds.Height - ep.Vertical);
+            var inner = new Rectangle(ep.Left, ep.Top, bounds.Width - ep.Horizontal, bounds.Height - ep.Vertical);
             foreach (var child in Children)
                 child.ArrangeOverride(inner);
         }
@@ -172,5 +184,4 @@ public class Panel : ContainerControl
     {
         PerformLayout();
     }
-
 }

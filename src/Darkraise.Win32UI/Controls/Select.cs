@@ -7,6 +7,4 @@ namespace Darkraise.Win32UI.Controls;
 /// Async-loadable / fuzzy-filter variants are future enhancements once
 /// ComboBox grows a filter mode.
 /// </summary>
-public class Select : ComboBox
-{
-}
+public class Select : ComboBox { }

@@ -22,9 +22,6 @@ public class ButtonGroup : Panel
     public ButtonGroup()
     {
         Padding = new Padding(0);
-        Layout = new StackLayout(Orientation.Horizontal, spacing: 0)
-        {
-            Align = StackAlign.Stretch,
-        };
+        Layout = new StackLayout(Orientation.Horizontal, spacing: 0) { Align = StackAlign.Stretch };
     }
 }

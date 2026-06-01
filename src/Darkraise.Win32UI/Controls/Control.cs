@@ -11,8 +11,12 @@ public abstract class Control : IDisposable
     private bool _trackingMouse;
 
     // ── Geometry ──
-    private int _x, _y, _width, _height;
-    private bool _explicitWidth, _explicitHeight; // track if size was set by user vs by layout
+    private int _x,
+        _y,
+        _width,
+        _height;
+    private bool _explicitWidth,
+        _explicitHeight; // track if size was set by user vs by layout
     private bool _visible = true;
     private bool _enabled = true;
 
@@ -54,7 +58,8 @@ public abstract class Control : IDisposable
         var current = Parent;
         while (current is not null)
         {
-            if (current is Window w) return w;
+            if (current is Window w)
+                return w;
             current = current.Parent;
         }
         return null;
@@ -65,29 +70,48 @@ public abstract class Control : IDisposable
     public int X
     {
         get => _x;
-        set { _x = value; UpdateBounds(); }
+        set
+        {
+            _x = value;
+            UpdateBounds();
+        }
     }
 
     public int Y
     {
         get => _y;
-        set { _y = value; UpdateBounds(); }
+        set
+        {
+            _y = value;
+            UpdateBounds();
+        }
     }
 
     public int Width
     {
         get => _width;
-        set { _width = value; _explicitWidth = value > 0; UpdateBounds(); }
+        set
+        {
+            _width = value;
+            _explicitWidth = value > 0;
+            UpdateBounds();
+        }
     }
 
     public int Height
     {
         get => _height;
-        set { _height = value; _explicitHeight = value > 0; UpdateBounds(); }
+        set
+        {
+            _height = value;
+            _explicitHeight = value > 0;
+            UpdateBounds();
+        }
     }
 
     /// <summary>True if Width was explicitly set by the user (not by layout arrangement).</summary>
     public bool HasExplicitWidth => _explicitWidth;
+
     /// <summary>True if Height was explicitly set by the user (not by layout arrangement).</summary>
     public bool HasExplicitHeight => _explicitHeight;
 
@@ -134,7 +158,8 @@ public abstract class Control : IDisposable
         set
         {
             var clamped = Math.Clamp(value, 0f, 1f);
-            if (MathF.Abs(_opacity - clamped) < 0.001f) return;
+            if (MathF.Abs(_opacity - clamped) < 0.001f)
+                return;
             _opacity = clamped;
             Invalidate();
         }
@@ -146,16 +171,14 @@ public abstract class Control : IDisposable
     /// Override in containers that paint a specific background.
     /// Children use Parent.GetPaintedBackground() for back-buffer pre-fill.
     /// </summary>
-    public virtual Color GetPaintedBackground() =>
-        ThemeManager.Current?.Background ?? new Color(24, 24, 27);
+    public virtual Color GetPaintedBackground() => ThemeManager.Current?.Background ?? new Color(24, 24, 27);
 
     /// <summary>
     /// Resolves the background color that appears behind this control (from parent).
     /// Used to pre-fill the back buffer so labels are "transparent" and rounded
     /// controls don't show black corners.
     /// </summary>
-    internal Color GetInheritedBackground() =>
-        Parent?.GetPaintedBackground() ?? GetPaintedBackground();
+    internal Color GetInheritedBackground() => Parent?.GetPaintedBackground() ?? GetPaintedBackground();
 
     // ── Interaction State ──
 
@@ -172,6 +195,16 @@ public abstract class Control : IDisposable
     public bool IsHitTestVisible { get; set; } = true;
 
     /// <summary>
+    /// When true, this control captures clicks instead of letting them drag
+    /// the window when it lives inside a <see cref="WindowTitleBar"/>'s
+    /// <c>Content</c> slot. Defaults to false — decorative children let the
+    /// drag pass through. Interactive controls are auto-detected via
+    /// <see cref="Focusable"/> and a non-default <see cref="Cursor"/>, so most
+    /// consumers never need to set this explicitly.
+    /// </summary>
+    public bool IsTitleBarInteractive { get; set; }
+
+    /// <summary>
     /// True when focus was gained via keyboard (Tab) — mirrors CSS :focus-visible.
     /// Controls should use this instead of IsFocused for focus ring rendering.
     /// </summary>
@@ -184,8 +217,10 @@ public abstract class Control : IDisposable
     public CursorType Cursor { get; set; } = CursorType.Arrow;
 
     public event Action? Click;
+
     /// <summary>Fired when the cursor enters the control's hit area. Pairs with <see cref="MouseExited"/>.</summary>
     public event Action? MouseEntered;
+
     /// <summary>Fired when the cursor leaves the control's hit area.</summary>
     public event Action? MouseExited;
 
@@ -220,9 +255,7 @@ public abstract class Control : IDisposable
                 _currentBoxStyle = ComputeBoxStyle();
                 _boxStyleInitialized = true;
             }
-            return Transition is { IsAnimating: true }
-                ? Transition.Current
-                : _currentBoxStyle;
+            return Transition is { IsAnimating: true } ? Transition.Current : _currentBoxStyle;
         }
     }
 
@@ -254,10 +287,12 @@ public abstract class Control : IDisposable
     /// </summary>
     protected void InvalidateBoxStyle(bool animate = true)
     {
-        if (!UsesBoxModel) return;
+        if (!UsesBoxModel)
+            return;
         _boxStyleInitialized = true;
         var target = ComputeBoxStyle();
-        if (_currentBoxStyle == target) return;
+        if (_currentBoxStyle == target)
+            return;
 
         var window = OwnerWindow ?? FindOwnerWindow();
         var scheduler = animate ? window?.FrameScheduler : null;
@@ -288,9 +323,13 @@ public abstract class Control : IDisposable
     // ── HWND Lifecycle ──
 
     protected virtual string GetWindowClassName() => "DarkraiseControl";
+
     protected virtual string? GetWindowText() => null;
+
     protected virtual uint GetWindowStyle() => NativeConstants.WS_CHILD | NativeConstants.WS_VISIBLE;
+
     protected virtual uint GetWindowExStyle() => 0;
+
     protected virtual uint GetExtraClassStyle() => 0;
 
     public void CreateHandle(IntPtr parentHandle)
@@ -300,16 +339,21 @@ public abstract class Control : IDisposable
 
     protected void CreateHandleCore(IntPtr parentHandle, int x, int y, int width, int height)
     {
-        if (_nativeWindow.IsCreated) return;
+        if (_nativeWindow.IsCreated)
+            return;
 
         _nativeWindow.CreateHandle(
             GetWindowClassName(),
             GetWindowText(),
             GetWindowStyle(),
             GetWindowExStyle(),
-            x, y, width, height,
+            x,
+            y,
+            width,
+            height,
             parentHandle,
-            GetExtraClassStyle());
+            GetExtraClassStyle()
+        );
 
         ThemeManager.TokensChanged += OnThemeChanged;
         OnHandleCreated();
@@ -317,7 +361,8 @@ public abstract class Control : IDisposable
 
     public void DestroyHandle()
     {
-        if (!_nativeWindow.IsCreated) return;
+        if (!_nativeWindow.IsCreated)
+            return;
 
         ThemeManager.TokensChanged -= OnThemeChanged;
         OnHandleDestroyed();
@@ -325,6 +370,7 @@ public abstract class Control : IDisposable
     }
 
     protected virtual void OnHandleCreated() { }
+
     protected virtual void OnHandleDestroyed() { }
 
     // ── WndProc dispatch ──
@@ -350,7 +396,7 @@ public abstract class Control : IDisposable
                 NativeConstants.WM_SETCURSOR => HandleSetCursor(lParam),
                 NativeConstants.WM_MOUSEWHEEL => BubbleToParent(msg, wParam, lParam),
                 NativeConstants.WM_MOUSEHWHEEL => BubbleToParent(msg, wParam, lParam),
-                _ => NativeMethods.DefWindowProcW(Handle, msg, wParam, lParam)
+                _ => NativeMethods.DefWindowProcW(Handle, msg, wParam, lParam),
             };
         }
         catch (EntryPointNotFoundException)
@@ -386,7 +432,7 @@ public abstract class Control : IDisposable
             {
                 cbSize = (uint)System.Runtime.InteropServices.Marshal.SizeOf<TRACKMOUSEEVENT>(),
                 dwFlags = NativeConstants.TME_LEAVE,
-                hwndTrack = Handle
+                hwndTrack = Handle,
             };
             NativeMethods.TrackMouseEvent(ref tme);
             _trackingMouse = true;
@@ -526,35 +572,68 @@ public abstract class Control : IDisposable
     /// </summary>
     protected internal virtual void OnPaint(PaintEventArgs e)
     {
-        if (!UsesBoxModel) return;
+        if (!UsesBoxModel)
+            return;
         VisualTreeRenderer.Render(this, e.Context, e.ClipBounds.Width, e.ClipBounds.Height);
     }
+
     protected internal virtual void OnResize() { }
-    protected internal virtual void OnMouseEnter() { MouseEntered?.Invoke(); }
-    protected internal virtual void OnMouseLeave() { MouseExited?.Invoke(); }
+
+    protected internal virtual void OnMouseEnter()
+    {
+        MouseEntered?.Invoke();
+    }
+
+    protected internal virtual void OnMouseLeave()
+    {
+        MouseExited?.Invoke();
+    }
+
     protected internal virtual void OnMouseMove(int x, int y) { }
+
     protected internal virtual void OnMouseDown(MouseButton button, int x, int y) { }
+
     protected internal virtual void OnMouseUp(MouseButton button, int x, int y) { }
-    protected internal virtual void OnClick() { Click?.Invoke(); }
+
+    protected internal virtual void OnClick()
+    {
+        Click?.Invoke();
+    }
+
     protected internal virtual void OnGotFocus() { }
+
     protected internal virtual void OnLostFocus() { }
+
     protected internal virtual void OnKeyDown(int keyCode) { }
+
     protected internal virtual void OnKeyUp(int keyCode) { }
+
     protected internal virtual void OnThemeChanged()
     {
         if (UsesBoxModel)
             InvalidateBoxStyle(animate: false);
-        else
-            Invalidate();
+        // Always repaint. Foreground/text colours are read from the live tokens
+        // at paint time, and InvalidateBoxStyle short-circuits when the computed
+        // box style is unchanged (e.g. a control with a constant ComputeBoxStyle,
+        // like Popover) — without this, such controls keep their stale frame.
+        Invalidate();
     }
+
     protected internal virtual void OnDpiChanged(int newDpi) { }
 
     // ── Layout ──
 
     public ILayoutManager? Layout { get; set; }
 
-    public virtual Size MeasureOverride(Size available) =>
-        new(_explicitWidth ? Width : 0, _explicitHeight ? Height : 0);
+    /// <summary>
+    /// Optional transform applied to this control's children when the visual tree
+    /// is painted, and inverted during hit-testing so input still lands correctly.
+    /// Null (the default) for every control except scaling containers such as
+    /// <see cref="LayoutPrimitives.Viewbox"/>.
+    /// </summary>
+    internal virtual ChildRenderTransform? GetChildRenderTransform() => null;
+
+    public virtual Size MeasureOverride(Size available) => new(_explicitWidth ? Width : 0, _explicitHeight ? Height : 0);
 
     /// <summary>Update position only (no size change, no layout). Used by ScrollViewer for fast repositioning.</summary>
     internal void SetPositionOnly(int x, int y)
@@ -602,24 +681,26 @@ public abstract class Control : IDisposable
 
     // ── Theme helpers ──
 
-    protected Color ResolveColor(ThemeColor tc) => tc switch
-    {
-        ThemeColor.Primary      => Tokens.Primary.Base,
-        ThemeColor.Destructive  => Tokens.Destructive.Base,
-        ThemeColor.Success      => Tokens.Success.Base,
-        ThemeColor.Warning      => Tokens.Warning.Base,
-        ThemeColor.Muted        => Tokens.ForegroundMuted,
-        ThemeColor.Subtle       => Tokens.ForegroundSubtle,
-        _                       => Tokens.Foreground,
-    };
+    protected Color ResolveColor(ThemeColor tc) =>
+        tc switch
+        {
+            ThemeColor.Primary => Tokens.Primary.Base,
+            ThemeColor.Destructive => Tokens.Destructive.Base,
+            ThemeColor.Success => Tokens.Success.Base,
+            ThemeColor.Warning => Tokens.Warning.Base,
+            ThemeColor.Muted => Tokens.ForegroundMuted,
+            ThemeColor.Subtle => Tokens.ForegroundSubtle,
+            _ => Tokens.Foreground,
+        };
 
-    protected float ResolveFontSize(FontSize fs) => fs switch
-    {
-        FontSize.Sm => Tokens.FontSizeSm,
-        FontSize.Lg => Tokens.FontSizeLg,
-        FontSize.Xl => Tokens.FontSizeXl,
-        _           => Tokens.FontSizeMd,
-    };
+    protected float ResolveFontSize(FontSize fs) =>
+        fs switch
+        {
+            FontSize.Sm => Tokens.FontSizeSm,
+            FontSize.Lg => Tokens.FontSizeLg,
+            FontSize.Xl => Tokens.FontSizeXl,
+            _ => Tokens.FontSizeMd,
+        };
 
     // ── Win32 helpers ──
 
@@ -649,6 +730,7 @@ public abstract class Control : IDisposable
     }
 
     private static int LowWord(IntPtr value) => unchecked((short)(long)value);
+
     private static int HighWord(IntPtr value) => unchecked((short)((long)value >> 16));
 
     // ── Disposal ──
@@ -657,7 +739,8 @@ public abstract class Control : IDisposable
 
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_disposed)
+            return;
         _disposed = true;
         OnDisposing();
         Binding.BindingExtensions.DisposeBindings(this);

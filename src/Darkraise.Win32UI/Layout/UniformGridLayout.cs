@@ -1,0 +1,112 @@
+namespace Darkraise.Win32UI.Layout;
+
+/// <summary>
+/// Lays children into equally-sized cells, row-major — the WPF
+/// <c>UniformGrid</c> equivalent. <see cref="Rows"/> and <see cref="Columns"/>
+/// may be left at 0 to auto-derive a near-square grid from the child count.
+/// </summary>
+public class UniformGridLayout : ILayoutManager
+{
+    /// <summary>Fixed row count, or 0 to derive from the child count.</summary>
+    public int Rows { get; set; }
+
+    /// <summary>Fixed column count, or 0 to derive from the child count.</summary>
+    public int Columns { get; set; }
+
+    /// <summary>Empty leading cells in the first row (WPF <c>FirstColumn</c>).</summary>
+    public int FirstColumn { get; set; }
+
+    /// <summary>Optional gap between cells. WPF's UniformGrid has none; defaults to 0.</summary>
+    public int HSpacing { get; set; }
+    public int VSpacing { get; set; }
+
+    private (int Rows, int Cols) Resolve(int visibleCount)
+    {
+        int slots = visibleCount + Math.Max(FirstColumn, 0);
+        int rows = Rows,
+            cols = Columns;
+
+        if (rows <= 0 && cols <= 0)
+        {
+            cols = Math.Max(1, (int)Math.Ceiling(Math.Sqrt(slots)));
+            rows = Math.Max(1, (int)Math.Ceiling(slots / (double)cols));
+        }
+        else if (cols <= 0)
+        {
+            rows = Math.Max(1, rows);
+            cols = Math.Max(1, (int)Math.Ceiling(slots / (double)rows));
+        }
+        else if (rows <= 0)
+        {
+            cols = Math.Max(1, cols);
+            rows = Math.Max(1, (int)Math.Ceiling(slots / (double)cols));
+        }
+
+        return (Math.Max(1, rows), Math.Max(1, cols));
+    }
+
+    private static int CountVisible(IReadOnlyList<Controls.Control> children)
+    {
+        int n = 0;
+        foreach (var c in children)
+            if (c.Visible)
+                n++;
+        return n;
+    }
+
+    public Size Measure(IReadOnlyList<Controls.Control> children, Size available, Padding padding)
+    {
+        var (rows, cols) = Resolve(CountVisible(children));
+
+        int contentW = Math.Max(available.Width - padding.Horizontal, 0);
+        int cellW = cols > 0 ? (contentW - HSpacing * (cols - 1)) / cols : contentW;
+        if (cellW < 0)
+            cellW = 0;
+
+        int maxCellH = 0;
+        foreach (var child in children)
+        {
+            if (!child.Visible)
+                continue;
+            var m = child.Margin;
+            var desired = child.MeasureOverride(new Size(Math.Max(cellW - m.Horizontal, 0), int.MaxValue));
+            maxCellH = Math.Max(maxCellH, desired.Height + m.Vertical);
+        }
+
+        int totalH = rows * maxCellH + VSpacing * Math.Max(rows - 1, 0) + padding.Vertical;
+        return new Size(available.Width, totalH);
+    }
+
+    public void Arrange(IReadOnlyList<Controls.Control> children, Rectangle bounds, Padding padding)
+    {
+        var (rows, cols) = Resolve(CountVisible(children));
+
+        int contentW = Math.Max(bounds.Width - padding.Horizontal, 0);
+        int contentH = Math.Max(bounds.Height - padding.Vertical, 0);
+        int cellW = cols > 0 ? (contentW - HSpacing * (cols - 1)) / cols : contentW;
+        int cellH = rows > 0 ? (contentH - VSpacing * (rows - 1)) / rows : contentH;
+        if (cellW < 0)
+            cellW = 0;
+        if (cellH < 0)
+            cellH = 0;
+
+        int index = Math.Max(FirstColumn, 0);
+        foreach (var child in children)
+        {
+            if (!child.Visible)
+                continue;
+
+            int row = index / cols;
+            int col = index % cols;
+            index++;
+
+            var m = child.Margin;
+            int cellX = bounds.X + padding.Left + col * (cellW + HSpacing);
+            int cellY = bounds.Y + padding.Top + row * (cellH + VSpacing);
+
+            child.ArrangeOverride(
+                new Rectangle(cellX + m.Left, cellY + m.Top, Math.Max(cellW - m.Horizontal, 0), Math.Max(cellH - m.Vertical, 0))
+            );
+        }
+    }
+}

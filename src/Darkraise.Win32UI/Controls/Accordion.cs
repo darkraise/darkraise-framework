@@ -22,9 +22,26 @@ public class Accordion : Panel
     /// </summary>
     public bool SingleExpansion { get; set; } = true;
 
+    public override Size MeasureOverride(Size available)
+    {
+        // Height is content-driven (sum of pane heights) so the hosting layout
+        // and scroll range track panes expanding/collapsing. A plain Panel would
+        // short-circuit to the explicit Height and pin the accordion's measured
+        // size, freezing the host scroll range and spilling content unclipped.
+        // An explicit Width is still honoured.
+        int w = HasExplicitWidth ? Width : System.Math.Max(available.Width, 0);
+        var measured = Layout!.Measure(Children, new Size(w, int.MaxValue), Padding);
+        return new Size(HasExplicitWidth ? Width : measured.Width, measured.Height);
+    }
+
     public Accordion AddPane(string title, Control content, bool startOpen = false)
     {
-        var pane = new Collapsible { Title = title, Content = content, IsOpen = startOpen };
+        var pane = new Collapsible
+        {
+            Title = title,
+            Content = content,
+            IsOpen = startOpen,
+        };
         if (SingleExpansion)
         {
             // Hook into mouse-down on the pane to coordinate with siblings.
@@ -38,7 +55,8 @@ public class Accordion : Panel
 
     private void CoordinateSingleExpansion(Collapsible justInteracted)
     {
-        if (!justInteracted.IsOpen) return;
+        if (!justInteracted.IsOpen)
+            return;
         foreach (var child in Children)
         {
             if (child is Collapsible c && !ReferenceEquals(c, justInteracted) && c.IsOpen)

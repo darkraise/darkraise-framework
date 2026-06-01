@@ -10,26 +10,37 @@ using System.Runtime.InteropServices.Marshalling;
 /// </summary>
 internal sealed class Direct2DDrawingContext : IDrawingContext
 {
-    private enum ClipKind { AxisAligned, GeometryLayer, OpacityLayer }
+    private enum ClipKind
+    {
+        AxisAligned,
+        GeometryLayer,
+        OpacityLayer,
+    }
 
     private readonly ID2D1RenderTarget _rt;
     private readonly D2DDeviceContextHelper? _deviceContext;
     private Dictionary<int, ID2D1SolidColorBrush> _brushCache = [];
     private Dictionary<int, ID2D1SolidColorBrush> _brushCachePrev = [];
-    private readonly Dictionary<(string Family, float Size, int Style, int HAlign, int VAlign, bool Wrap), IDWriteTextFormat> _textFormatCache = [];
+    private readonly Dictionary<
+        (string Family, float Size, int Style, int HAlign, int VAlign, bool Wrap),
+        IDWriteTextFormat
+    > _textFormatCache = [];
+
     // Measure results cached by (text, format key). Eliminates the per-call
     // IDWriteTextLayout COM allocation that previously dominated hit-test loops.
     // Bounded to keep the cache from growing without limit when text content
     // varies widely (e.g. log views, table cells).
     private const int MaxMeasureCacheEntries = 256;
-    private readonly Dictionary<(string Text, string Family, float Size, int Style, float MaxWidth, bool Wrap), (float W, float H)> _measureCache = [];
+    private readonly Dictionary<
+        (string Text, string Family, float Size, int Style, float MaxWidth, bool Wrap),
+        (float W, float H)
+    > _measureCache = [];
     private readonly Stack<(D2D1_MATRIX_3X2_F Transform, int ClipDepth)> _stateStack = [];
     private readonly Stack<(ClipKind Kind, IntPtr GeomPtr)> _clipStack = [];
     private D2D1_MATRIX_3X2_F _currentTransform = D2D1_MATRIX_3X2_F.Identity;
     private readonly Dictionary<int, ID2D1StrokeStyle> _strokeStyleCache = [];
 
-    public Direct2DDrawingContext(ID2D1RenderTarget renderTarget,
-        D2DDeviceContextHelper? deviceContext = null)
+    public Direct2DDrawingContext(ID2D1RenderTarget renderTarget, D2DDeviceContextHelper? deviceContext = null)
     {
         _rt = renderTarget;
         _deviceContext = deviceContext;
@@ -45,7 +56,8 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
         // Release any held geometry pointers from the previous frame
         foreach (var (_, geomPtr) in _clipStack)
         {
-            if (geomPtr != IntPtr.Zero) Marshal.Release(geomPtr);
+            if (geomPtr != IntPtr.Zero)
+                Marshal.Release(geomPtr);
         }
         _clipStack.Clear();
         _stateStack.Clear();
@@ -95,25 +107,44 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
 
     public void FillRectangle(float x, float y, float w, float h, Color color)
     {
-        if (color.A == 0) return;
+        if (color.A == 0)
+            return;
         var rect = new D2D1_RECT_F(x, y, x + w, y + h);
         _rt.FillRectangle(in rect, GetBrush(color));
     }
 
+    // Clamp a uniform corner radius to half the shorter side. D2D's
+    // RoundedRectangle clamps RadiusX and RadiusY INDEPENDENTLY (to w/2 and h/2),
+    // so an oversized radius (e.g. the 9999 "pill" value on a wide-but-short
+    // button) becomes an ellipse rather than a capsule. Clamping here keeps
+    // RadiusX == RadiusY so the corners stay circular — a true pill.
+    private static float ClampRadius(float radius, float w, float h) =>
+        MathF.Min(radius, MathF.Min(MathF.Abs(w), MathF.Abs(h)) * 0.5f);
+
     public void FillRoundedRect(float x, float y, float w, float h, float radius, Color color)
     {
-        if (color.A == 0) return;
+        if (color.A == 0)
+            return;
+        float r = ClampRadius(radius, w, h);
         var rr = new D2D1_ROUNDED_RECT
         {
             Rect = new D2D1_RECT_F(x, y, x + w, y + h),
-            RadiusX = radius,
-            RadiusY = radius,
+            RadiusX = r,
+            RadiusY = r,
         };
         _rt.FillRoundedRectangle(in rr, GetBrush(color));
     }
 
-    public void FillRoundedRectWithBorder(float x, float y, float w, float h,
-        float radius, Color background, Color border, float borderWidth = 1f)
+    public void FillRoundedRectWithBorder(
+        float x,
+        float y,
+        float w,
+        float h,
+        float radius,
+        Color background,
+        Color border,
+        float borderWidth = 1f
+    )
     {
         // No border requested: collapse to a plain fill so we never paint the
         // whole rectangle in the border color.
@@ -123,20 +154,19 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
             return;
         }
 
+        float outerR = ClampRadius(radius, w, h);
         var outerRR = new D2D1_ROUNDED_RECT
         {
             Rect = new D2D1_RECT_F(x, y, x + w, y + h),
-            RadiusX = radius,
-            RadiusY = radius,
+            RadiusX = outerR,
+            RadiusY = outerR,
         };
         _rt.FillRoundedRectangle(in outerRR, GetBrush(border));
 
-        float innerRadius = MathF.Max(radius - borderWidth, 0);
+        float innerRadius = MathF.Max(ClampRadius(radius, w, h) - borderWidth, 0);
         var innerRR = new D2D1_ROUNDED_RECT
         {
-            Rect = new D2D1_RECT_F(
-                x + borderWidth, y + borderWidth,
-                x + w - borderWidth, y + h - borderWidth),
+            Rect = new D2D1_RECT_F(x + borderWidth, y + borderWidth, x + w - borderWidth, y + h - borderWidth),
             RadiusX = innerRadius,
             RadiusY = innerRadius,
         };
@@ -145,7 +175,8 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
 
     public void FillEllipse(float x, float y, float w, float h, Color color)
     {
-        if (color.A == 0) return;
+        if (color.A == 0)
+            return;
         var ellipse = new D2D1_ELLIPSE
         {
             Point = new D2D1_POINT_2F(x + w / 2, y + h / 2),
@@ -158,8 +189,13 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
     public unsafe void FillRoundedRectGradient(float x, float y, float w, float h, CornerRadius radius, LinearGradient gradient)
     {
         var stops = gradient.Stops.Span;
-        if (stops.Length == 0) return;
-        if (stops.Length == 1) { FillRoundedRect(x, y, w, h, radius.TopLeft, stops[0].Color); return; }
+        if (stops.Length == 0)
+            return;
+        if (stops.Length == 1)
+        {
+            FillRoundedRect(x, y, w, h, radius.TopLeft, stops[0].Color);
+            return;
+        }
 
         // Build the native gradient-stop array, paying for the COM call only
         // once per fill. The marshalled D2D1_GRADIENT_STOP struct is blittable
@@ -178,7 +214,11 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
         try
         {
             int hr = _rt.CreateGradientStopCollection(pin.AddrOfPinnedObject(), (uint)nativeStops.Length, 0, 0, out stopsCol);
-            if (hr != 0) { FillFallback(x, y, w, h, radius, gradient); return; }
+            if (hr != 0)
+            {
+                FillFallback(x, y, w, h, radius, gradient);
+                return;
+            }
 
             var brushProps = new D2D1_LINEAR_GRADIENT_BRUSH_PROPERTIES
             {
@@ -186,18 +226,27 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
                 EndPoint = new D2D1_POINT_2F(x + gradient.End.X * w, y + gradient.End.Y * h),
             };
             hr = _rt.CreateLinearGradientBrush((IntPtr)(&brushProps), IntPtr.Zero, stopsCol, out brushPtr);
-            if (hr != 0 || brushPtr == IntPtr.Zero) { FillFallback(x, y, w, h, radius, gradient); return; }
+            if (hr != 0 || brushPtr == IntPtr.Zero)
+            {
+                FillFallback(x, y, w, h, radius, gradient);
+                return;
+            }
 
             // FillRoundedRectangle is the 16th method of ID2D1RenderTarget;
             // vtable index = 3 (IUnknown) + 1 (Resource.GetFactory) + 16 - 1 = 19.
             rtPtr = (IntPtr)ComInterfaceMarshaller<ID2D1RenderTarget>.ConvertToUnmanaged(_rt);
-            if (rtPtr == IntPtr.Zero) { FillFallback(x, y, w, h, radius, gradient); return; }
+            if (rtPtr == IntPtr.Zero)
+            {
+                FillFallback(x, y, w, h, radius, gradient);
+                return;
+            }
 
+            float gr = ClampRadius(radius.TopLeft, w, h);
             var rr = new D2D1_ROUNDED_RECT
             {
                 Rect = new D2D1_RECT_F(x, y, x + w, y + h),
-                RadiusX = radius.TopLeft,
-                RadiusY = radius.TopLeft,
+                RadiusX = gr,
+                RadiusY = gr,
             };
             IntPtr* vtbl = *(IntPtr**)rtPtr;
             var fillRR = (delegate* unmanaged[Stdcall]<IntPtr, D2D1_ROUNDED_RECT*, IntPtr, void>)vtbl[19];
@@ -211,9 +260,12 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
         }
         finally
         {
-            if (brushPtr != IntPtr.Zero) System.Runtime.InteropServices.Marshal.Release(brushPtr);
-            if (stopsCol != IntPtr.Zero) System.Runtime.InteropServices.Marshal.Release(stopsCol);
-            if (rtPtr != IntPtr.Zero) ComInterfaceMarshaller<ID2D1RenderTarget>.Free((void*)rtPtr);
+            if (brushPtr != IntPtr.Zero)
+                System.Runtime.InteropServices.Marshal.Release(brushPtr);
+            if (stopsCol != IntPtr.Zero)
+                System.Runtime.InteropServices.Marshal.Release(stopsCol);
+            if (rtPtr != IntPtr.Zero)
+                ComInterfaceMarshaller<ID2D1RenderTarget>.Free((void*)rtPtr);
             pin.Free();
         }
     }
@@ -229,8 +281,10 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
         {
             float t = (i + 0.5f) / stripes;
             Color color;
-            if (t <= stops[0].Position) color = stops[0].Color;
-            else if (t >= stops[^1].Position) color = stops[^1].Color;
+            if (t <= stops[0].Position)
+                color = stops[0].Color;
+            else if (t >= stops[^1].Position)
+                color = stops[^1].Color;
             else
             {
                 color = stops[^1].Color;
@@ -257,38 +311,39 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
 
     public void DrawRectangle(float x, float y, float w, float h, Color color, float thickness = 1f)
     {
-        if (color.A == 0 || thickness <= 0f) return;
+        if (color.A == 0 || thickness <= 0f)
+            return;
         float half = thickness / 2f;
         var rect = new D2D1_RECT_F(x + half, y + half, x + w - half, y + h - half);
         _rt.DrawRectangle(in rect, GetBrush(color), thickness, null);
     }
 
-    public void DrawRoundedRect(float x, float y, float w, float h, float radius,
-        Color color, float thickness = 1f)
+    public void DrawRoundedRect(float x, float y, float w, float h, float radius, Color color, float thickness = 1f)
     {
-        if (color.A == 0 || thickness <= 0f) return;
+        if (color.A == 0 || thickness <= 0f)
+            return;
         float half = thickness / 2f;
+        float r = MathF.Max(ClampRadius(radius, w, h) - half, 0);
         var rr = new D2D1_ROUNDED_RECT
         {
             Rect = new D2D1_RECT_F(x + half, y + half, x + w - half, y + h - half),
-            RadiusX = MathF.Max(radius - half, 0),
-            RadiusY = MathF.Max(radius - half, 0),
+            RadiusX = r,
+            RadiusY = r,
         };
         _rt.DrawRoundedRectangle(in rr, GetBrush(color), thickness, null);
     }
 
     public void DrawLine(float x1, float y1, float x2, float y2, Color color, float thickness = 1f)
     {
-        if (color.A == 0 || thickness <= 0f) return;
-        _rt.DrawLine(
-            new D2D1_POINT_2F(x1, y1),
-            new D2D1_POINT_2F(x2, y2),
-            GetBrush(color), thickness, null);
+        if (color.A == 0 || thickness <= 0f)
+            return;
+        _rt.DrawLine(new D2D1_POINT_2F(x1, y1), new D2D1_POINT_2F(x2, y2), GetBrush(color), thickness, null);
     }
 
     public void DrawEllipse(float x, float y, float w, float h, Color color, float thickness = 1f)
     {
-        if (color.A == 0 || thickness <= 0f) return;
+        if (color.A == 0 || thickness <= 0f)
+            return;
         var ellipse = new D2D1_ELLIPSE
         {
             Point = new D2D1_POINT_2F(x + w / 2, y + h / 2),
@@ -303,8 +358,14 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
     // UI text is single-line by default: tab headers, button captions, list rows etc. all want
     // clip-on-overflow, not DirectWrite's default word wrap. Label (and anything else that needs
     // multi-line layout) opts in via wordWrap = true, which produces a distinct cached format.
-    private IDWriteTextFormat GetTextFormat(string fontFamily, float fontSize, int fontStyle,
-        int hAlign = 0, int vAlign = 0, bool wordWrap = false)
+    private IDWriteTextFormat GetTextFormat(
+        string fontFamily,
+        float fontSize,
+        int fontStyle,
+        int hAlign = 0,
+        int vAlign = 0,
+        bool wordWrap = false
+    )
     {
         var key = (fontFamily, fontSize, fontStyle, hAlign, vAlign, wordWrap);
         if (_textFormatCache.TryGetValue(key, out var cached))
@@ -313,41 +374,68 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
         var weight = (fontStyle & 1) != 0 ? DWRITE_FONT_WEIGHT.Bold : DWRITE_FONT_WEIGHT.Normal;
         var style = (fontStyle & 2) != 0 ? DWRITE_FONT_STYLE.Italic : DWRITE_FONT_STYLE.Normal;
 
-        int hr = D2DFactoryManager.DWriteFactory.CreateTextFormat(fontFamily, IntPtr.Zero,
-            (int)weight, (int)style, (int)DWRITE_FONT_STRETCH.Normal,
-            fontSize, "en-us", out var format);
+        int hr = D2DFactoryManager.DWriteFactory.CreateTextFormat(
+            fontFamily,
+            IntPtr.Zero,
+            (int)weight,
+            (int)style,
+            (int)DWRITE_FONT_STRETCH.Normal,
+            fontSize,
+            "en-us",
+            out var format
+        );
         Marshal.ThrowExceptionForHR(hr);
 
-        format.SetTextAlignment(hAlign switch
-        {
-            1 => DWRITE_TEXT_ALIGNMENT.Center,
-            2 => DWRITE_TEXT_ALIGNMENT.Trailing,
-            _ => DWRITE_TEXT_ALIGNMENT.Leading,
-        });
-        format.SetParagraphAlignment(vAlign switch
-        {
-            1 => DWRITE_PARAGRAPH_ALIGNMENT.Center,
-            2 => DWRITE_PARAGRAPH_ALIGNMENT.Far,
-            _ => DWRITE_PARAGRAPH_ALIGNMENT.Near,
-        });
+        format.SetTextAlignment(
+            hAlign switch
+            {
+                1 => DWRITE_TEXT_ALIGNMENT.Center,
+                2 => DWRITE_TEXT_ALIGNMENT.Trailing,
+                _ => DWRITE_TEXT_ALIGNMENT.Leading,
+            }
+        );
+        format.SetParagraphAlignment(
+            vAlign switch
+            {
+                1 => DWRITE_PARAGRAPH_ALIGNMENT.Center,
+                2 => DWRITE_PARAGRAPH_ALIGNMENT.Far,
+                _ => DWRITE_PARAGRAPH_ALIGNMENT.Near,
+            }
+        );
         format.SetWordWrapping(wordWrap ? DWRITE_WORD_WRAPPING.Wrap : DWRITE_WORD_WRAPPING.NoWrap);
 
         _textFormatCache[key] = format;
         return format;
     }
 
-    public void DrawText(string text, string fontFamily, float fontSize, int fontStyle,
-        Color color, float x, float y, float w, float h, int hAlign = 0, int vAlign = 0,
-        bool wordWrap = false)
+    public void DrawText(
+        string text,
+        string fontFamily,
+        float fontSize,
+        int fontStyle,
+        Color color,
+        float x,
+        float y,
+        float w,
+        float h,
+        int hAlign = 0,
+        int vAlign = 0,
+        bool wordWrap = false
+    )
     {
         var format = GetTextFormat(fontFamily, fontSize, fontStyle, hAlign, vAlign, wordWrap);
         var rect = new D2D1_RECT_F(x, y, x + w, y + h);
-        _rt.DrawText(text, (uint)text.Length, format, in rect, GetBrush(color),
-            2, 0); // D2D1_DRAW_TEXT_OPTIONS_CLIP = 2 — prevent text overflow
+        _rt.DrawText(text, (uint)text.Length, format, in rect, GetBrush(color), 2, 0); // D2D1_DRAW_TEXT_OPTIONS_CLIP = 2 — prevent text overflow
     }
 
-    public (float Width, float Height) MeasureText(string text, string fontFamily,
-        float fontSize, int fontStyle, float maxWidth = 10000f, bool wordWrap = false)
+    public (float Width, float Height) MeasureText(
+        string text,
+        string fontFamily,
+        float fontSize,
+        int fontStyle,
+        float maxWidth = 10000f,
+        bool wordWrap = false
+    )
     {
         var key = (text, fontFamily, fontSize, fontStyle, maxWidth, wordWrap);
         if (_measureCache.TryGetValue(key, out var cached))
@@ -356,7 +444,13 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
         var format = GetTextFormat(fontFamily, fontSize, fontStyle, wordWrap: wordWrap);
 
         int hr = D2DFactoryManager.DWriteFactory.CreateTextLayout(
-            text, (uint)text.Length, format, maxWidth, 10000f, out var layout);
+            text,
+            (uint)text.Length,
+            format,
+            maxWidth,
+            10000f,
+            out var layout
+        );
         Marshal.ThrowExceptionForHR(hr);
 
         (float W, float H) result;
@@ -380,9 +474,11 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
             foreach (var k in _measureCache.Keys)
             {
                 toRemove.Add(k);
-                if (++dropped >= dropCount) break;
+                if (++dropped >= dropCount)
+                    break;
             }
-            foreach (var k in toRemove) _measureCache.Remove(k);
+            foreach (var k in toRemove)
+                _measureCache.Remove(k);
         }
         _measureCache[key] = result;
         return result;
@@ -394,21 +490,26 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
 
     public void FillPath(IPathBuilder path, Color color)
     {
-        if (path is not D2DPathBuilder d2dPath) return;
+        if (path is not D2DPathBuilder d2dPath)
+            return;
 
-        if (!d2dPath.IsClosed) d2dPath.Close();
-        if (d2dPath.Geometry is not { } geom) return;
+        if (!d2dPath.IsClosed)
+            d2dPath.Close();
+        if (d2dPath.Geometry is not { } geom)
+            return;
 
         _rt.FillGeometry(geom, GetBrush(color), null);
     }
 
-    public void StrokePath(IPathBuilder path, Color color, float thickness = 1f,
-        int lineCap = 0, int lineJoin = 0)
+    public void StrokePath(IPathBuilder path, Color color, float thickness = 1f, int lineCap = 0, int lineJoin = 0)
     {
-        if (path is not D2DPathBuilder d2dPath) return;
+        if (path is not D2DPathBuilder d2dPath)
+            return;
 
-        if (!d2dPath.IsClosed) d2dPath.Close();
-        if (d2dPath.Geometry is not { } geom) return;
+        if (!d2dPath.IsClosed)
+            d2dPath.Close();
+        if (d2dPath.Geometry is not { } geom)
+            return;
 
         var strokeStyle = GetStrokeStyle(lineCap, lineJoin);
         _rt.DrawGeometry(geom, GetBrush(color), thickness, strokeStyle);
@@ -416,7 +517,8 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
 
     private ID2D1StrokeStyle? GetStrokeStyle(int lineCap, int lineJoin)
     {
-        if (lineCap == 0 && lineJoin == 0) return null;
+        if (lineCap == 0 && lineJoin == 0)
+            return null;
 
         int key = (lineCap << 8) | lineJoin;
         if (_strokeStyleCache.TryGetValue(key, out var cached))
@@ -486,11 +588,12 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
         IntPtr geomPtr;
         if (radius.IsUniform)
         {
+            float r = ClampRadius(radius.TopLeft, w, h);
             var rr = new D2D1_ROUNDED_RECT
             {
                 Rect = new D2D1_RECT_F(x, y, x + w, y + h),
-                RadiusX = radius.TopLeft,
-                RadiusY = radius.TopLeft,
+                RadiusX = r,
+                RadiusY = r,
             };
             int hr = D2DFactoryManager.D2DFactory.CreateRoundedRectangleGeometry(in rr, out geomPtr);
             Marshal.ThrowExceptionForHR(hr);
@@ -519,10 +622,13 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
 
     public void SetClipPath(IPathBuilder path)
     {
-        if (path is not D2DPathBuilder d2dPath) return;
+        if (path is not D2DPathBuilder d2dPath)
+            return;
 
-        if (!d2dPath.IsClosed) d2dPath.Close();
-        if (d2dPath.Geometry is not { } geom) return;
+        if (!d2dPath.IsClosed)
+            d2dPath.Close();
+        if (d2dPath.Geometry is not { } geom)
+            return;
 
         // Per-path PushLayer still needs a raw geometry IntPtr; until the
         // ID2D1PathGeometry → IntPtr conversion is plumbed, fall back to the
@@ -563,13 +669,17 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
             // Use the source-gen-aware marshaller. Marshal.GetIUnknownForObject
             // returns garbage for [GeneratedComInterface] objects (SYSLIB1099).
             rtPtr = (IntPtr)ComInterfaceMarshaller<ID2D1RenderTarget>.ConvertToUnmanaged(_rt);
-            if (rtPtr == IntPtr.Zero) return false;
+            if (rtPtr == IntPtr.Zero)
+                return false;
 
             var layerParams = new LayerParametersRaw
             {
                 ContentBounds = new D2D1_RECT_F(
-                    float.NegativeInfinity, float.NegativeInfinity,
-                    float.PositiveInfinity, float.PositiveInfinity),
+                    float.NegativeInfinity,
+                    float.NegativeInfinity,
+                    float.PositiveInfinity,
+                    float.PositiveInfinity
+                ),
                 GeometricMask = geometryPtr,
                 MaskAntialiasMode = (int)D2D1_ANTIALIAS_MODE.PerPrimitive,
                 MaskTransform = D2D1_MATRIX_3X2_F.Identity,
@@ -601,7 +711,8 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
 
     public void ResetClip()
     {
-        if (_clipStack.Count == 0) return;
+        if (_clipStack.Count == 0)
+            return;
         var (kind, geomPtr) = _clipStack.Pop();
         switch (kind)
         {
@@ -610,7 +721,8 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
                 break;
             case ClipKind.GeometryLayer:
                 _rt.PopLayer();
-                if (geomPtr != IntPtr.Zero) Marshal.Release(geomPtr);
+                if (geomPtr != IntPtr.Zero)
+                    Marshal.Release(geomPtr);
                 break;
             case ClipKind.OpacityLayer:
                 _rt.PopLayer();
@@ -624,8 +736,12 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
     {
         var layerParams = new D2D1_LAYER_PARAMETERS
         {
-            ContentBounds = new D2D1_RECT_F(float.NegativeInfinity, float.NegativeInfinity,
-                float.PositiveInfinity, float.PositiveInfinity),
+            ContentBounds = new D2D1_RECT_F(
+                float.NegativeInfinity,
+                float.NegativeInfinity,
+                float.PositiveInfinity,
+                float.PositiveInfinity
+            ),
             GeometricMask = IntPtr.Zero,
             MaskAntialiasMode = D2D1_ANTIALIAS_MODE.PerPrimitive,
             MaskTransform = D2D1_MATRIX_3X2_F.Identity,
@@ -665,10 +781,14 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
 
     public void DrawBoxShadow(float x, float y, float w, float h, float radius, BoxShadow shadow)
     {
-        if (shadow.IsNone || shadow.Inset || shadow.Color.A == 0) return;
+        if (shadow.IsNone || shadow.Inset || shadow.Color.A == 0)
+            return;
 
-        const int layers = 8;
         float blur = MathF.Max(shadow.BlurRadius, 0);
+        // Scale the layer count with the blur radius so each concentric slice is
+        // ~2px wide — a fixed 8 layers bands visibly once the blur exceeds ~24px
+        // (e.g. the High elevation 72px ramp showed distinct grey rings).
+        int layers = Math.Clamp((int)MathF.Ceiling(blur / 2f), 8, 64);
         float spread = shadow.SpreadRadius;
         float ox = shadow.OffsetX;
         float oy = shadow.OffsetY;
@@ -679,8 +799,7 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
         {
             float expand = spread;
             var color = new Color(shadow.Color.R, shadow.Color.G, shadow.Color.B, baseAlpha);
-            FillRoundedRect(x + ox - expand, y + oy - expand,
-                w + expand * 2, h + expand * 2, radius + expand, color);
+            FillRoundedRect(x + ox - expand, y + oy - expand, w + expand * 2, h + expand * 2, radius + expand, color);
             return;
         }
 
@@ -697,13 +816,13 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
             float intensityOuter = baseAlphaF * MathF.Exp(-(dOuter * dOuter) / twoSigmaSquared);
             float intensityInner = baseAlphaF * MathF.Exp(-(dInner * dInner) / twoSigmaSquared);
             float layerAlphaF = intensityInner - intensityOuter;
-            if (layerAlphaF < 0.5f) continue; // sub-pixel slice — paint would be invisible
+            if (layerAlphaF < 0.5f)
+                continue; // sub-pixel slice — paint would be invisible
             byte alpha = (byte)MathF.Min(255f, MathF.Round(layerAlphaF));
 
             float expand = spread + dOuter;
             var color = new Color(shadow.Color.R, shadow.Color.G, shadow.Color.B, alpha);
-            FillRoundedRect(x + ox - expand, y + oy - expand,
-                w + expand * 2, h + expand * 2, radius + expand, color);
+            FillRoundedRect(x + ox - expand, y + oy - expand, w + expand * 2, h + expand * 2, radius + expand, color);
         }
     }
 
@@ -711,22 +830,19 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
 
     public void Translate(float dx, float dy)
     {
-        _currentTransform = D2D1_MATRIX_3X2_F.Multiply(
-            _currentTransform, D2D1_MATRIX_3X2_F.Translation(dx, dy));
+        _currentTransform = D2D1_MATRIX_3X2_F.Multiply(_currentTransform, D2D1_MATRIX_3X2_F.Translation(dx, dy));
         _rt.SetTransform(in _currentTransform);
     }
 
     public void Scale(float sx, float sy)
     {
-        _currentTransform = D2D1_MATRIX_3X2_F.Multiply(
-            _currentTransform, D2D1_MATRIX_3X2_F.Scaling(sx, sy));
+        _currentTransform = D2D1_MATRIX_3X2_F.Multiply(_currentTransform, D2D1_MATRIX_3X2_F.Scaling(sx, sy));
         _rt.SetTransform(in _currentTransform);
     }
 
     public void Rotate(float angle)
     {
-        _currentTransform = D2D1_MATRIX_3X2_F.Multiply(
-            _currentTransform, D2D1_MATRIX_3X2_F.Rotation(angle));
+        _currentTransform = D2D1_MATRIX_3X2_F.Multiply(_currentTransform, D2D1_MATRIX_3X2_F.Rotation(angle));
         _rt.SetTransform(in _currentTransform);
     }
 
@@ -736,11 +852,26 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
         _rt.SetTransform(in _currentTransform);
     }
 
+    public (float X, float Y) TransformPoint(float x, float y)
+    {
+        var m = _currentTransform;
+        return (x * m.M11 + y * m.M21 + m.M31, x * m.M12 + y * m.M22 + m.M32);
+    }
+
     // ── Selective corner rounding ──
 
-    public void FillRoundedRectSides(float x, float y, float w, float h, float radius,
-        Color color, bool roundLeft, bool roundRight)
+    public void FillRoundedRectSides(
+        float x,
+        float y,
+        float w,
+        float h,
+        float radius,
+        Color color,
+        bool roundLeft,
+        bool roundRight
+    )
     {
+        radius = ClampRadius(radius, w, h);
         using var path = new D2DPathBuilder();
 
         float d = radius * 2;
@@ -785,9 +916,18 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
         FillPath(path, color);
     }
 
-    public void FillRoundedRectTopBottom(float x, float y, float w, float h, float radius,
-        Color color, bool roundTop, bool roundBottom)
+    public void FillRoundedRectTopBottom(
+        float x,
+        float y,
+        float w,
+        float h,
+        float radius,
+        Color color,
+        bool roundTop,
+        bool roundBottom
+    )
     {
+        radius = ClampRadius(radius, w, h);
         if (roundTop && roundBottom)
         {
             FillRoundedRect(x, y, w, h, radius, color);
@@ -872,7 +1012,8 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
         // Release any held geometry pointers
         foreach (var (_, geomPtr) in _clipStack)
         {
-            if (geomPtr != IntPtr.Zero) Marshal.Release(geomPtr);
+            if (geomPtr != IntPtr.Zero)
+                Marshal.Release(geomPtr);
         }
         _clipStack.Clear();
 

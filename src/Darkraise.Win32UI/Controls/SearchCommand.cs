@@ -15,7 +15,12 @@ public class SearchCommand : Panel
         Padding = new Padding(0);
         Layout = new StackLayout(Orientation.Horizontal, 8) { Align = StackAlign.Center };
 
-        _trigger = new Button { Text = "Search…", Variant = ButtonVariant.Outline, Width = 200 };
+        _trigger = new Button
+        {
+            Text = "Search…",
+            Variant = ButtonVariant.Outline,
+            Width = 200,
+        };
         _trigger.Click += () => Palette.IsOpen = true;
         Add(_trigger);
     }

@@ -16,24 +16,39 @@ using Darkraise.Win32UI.Theming;
 /// </remarks>
 public class ImageEditor : Control
 {
-    public ImageEditor() { UsesBoxModel = true; }
+    public ImageEditor()
+    {
+        UsesBoxModel = true;
+    }
 
     public string StatusMessage { get; set; } = "Image editor — implementation pending";
 
-    protected override BoxStyle ComputeBoxStyle() => new()
-    {
-        Background = Tokens.Surface2,
-        BorderColor = Tokens.Border,
-        BorderWidth = 1f,
-        Radius = new CornerRadius(Tokens.RadiusLg),
-    };
+    protected override BoxStyle ComputeBoxStyle() =>
+        new()
+        {
+            Background = Tokens.Surface2,
+            BorderColor = Tokens.Border,
+            BorderWidth = 1f,
+            Radius = new CornerRadius(Tokens.RadiusLg),
+        };
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
-        ctx.DrawText(StatusMessage, Tokens.FontFamily, Tokens.FontSizeMd, fontStyle: 0, Tokens.ForegroundMuted,
-            contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height, hAlign: 1, vAlign: 1);
+        ctx.DrawText(
+            StatusMessage,
+            Tokens.FontFamily,
+            Tokens.FontSizeMd,
+            fontStyle: 0,
+            Tokens.ForegroundMuted,
+            contentArea.X,
+            contentArea.Y,
+            contentArea.Width,
+            contentArea.Height,
+            hAlign: 1,
+            vAlign: 1
+        );
     }
 
-    public override Layout.Size MeasureOverride(Layout.Size available)
-        => new(HasExplicitWidth ? Width : 480, HasExplicitHeight ? Height : 320);
+    public override Layout.Size MeasureOverride(Layout.Size available) =>
+        new(HasExplicitWidth ? Width : 480, HasExplicitHeight ? Height : 320);
 }

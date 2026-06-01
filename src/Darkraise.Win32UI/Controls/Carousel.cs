@@ -11,7 +11,10 @@ using Darkraise.Win32UI.Theming;
 /// </summary>
 public class Carousel : ContainerControl
 {
-    public Carousel() { UsesBoxModel = true; }
+    public Carousel()
+    {
+        UsesBoxModel = true;
+    }
 
     private int _activeIndex;
     public int ActiveIndex
@@ -27,6 +30,7 @@ public class Carousel : ContainerControl
     }
 
     public void Next() => ActiveIndex = (ActiveIndex + 1) % System.Math.Max(Children.Count, 1);
+
     public void Prev() => ActiveIndex = (ActiveIndex - 1 + Children.Count) % System.Math.Max(Children.Count, 1);
 
     protected override BoxStyle ComputeBoxStyle() => new() { ClipChildren = true };

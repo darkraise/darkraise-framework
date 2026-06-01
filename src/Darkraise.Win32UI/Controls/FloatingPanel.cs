@@ -24,7 +24,8 @@ public class FloatingPanel : Panel
     public string Title { get; set; } = "";
 
     private bool _dragging;
-    private int _dragOffsetX, _dragOffsetY;
+    private int _dragOffsetX,
+        _dragOffsetY;
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
@@ -33,8 +34,19 @@ public class FloatingPanel : Panel
         ctx.FillRectangle(contentArea.X, contentArea.Y, contentArea.Width, 32, Tokens.Surface2);
         if (!string.IsNullOrEmpty(Title))
         {
-            ctx.DrawText(Title, Tokens.FontFamily, Tokens.FontSizeSm, fontStyle: 1, Tokens.Foreground,
-                contentArea.X + 12, contentArea.Y, contentArea.Width - 24, 32, hAlign: 0, vAlign: 1);
+            ctx.DrawText(
+                Title,
+                Tokens.FontFamily,
+                Tokens.FontSizeSm,
+                fontStyle: 1,
+                Tokens.Foreground,
+                contentArea.X + 12,
+                contentArea.Y,
+                contentArea.Width - 24,
+                32,
+                hAlign: 0,
+                vAlign: 1
+            );
         }
     }
 
@@ -58,7 +70,8 @@ public class FloatingPanel : Panel
     protected internal override void OnMouseMove(int x, int y)
     {
         base.OnMouseMove(x, y);
-        if (!_dragging || Parent is null) return;
+        if (!_dragging || Parent is null)
+            return;
         int newX = X + (x - _dragOffsetX);
         int newY = Y + (y - _dragOffsetY);
         X = newX;

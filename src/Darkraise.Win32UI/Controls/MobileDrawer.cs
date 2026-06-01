@@ -13,5 +13,9 @@ namespace Darkraise.Win32UI.Controls;
 /// </remarks>
 public class MobileDrawer : Drawer
 {
-    public MobileDrawer() { Side = DrawerSide.Left; Extent = 280; }
+    public MobileDrawer()
+    {
+        Side = DrawerSide.Left;
+        Extent = 280;
+    }
 }

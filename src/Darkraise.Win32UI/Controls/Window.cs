@@ -19,13 +19,11 @@ public class Window : ContainerControl
     // so Window can route WM_CTLCOLOREDIT, WM_COMMAND, etc. back to the owner.
     private readonly Dictionary<IntPtr, Control> _nativeChildOwners = [];
 
-    // TitleBar / TitleBarHeight slots were removed pending a robust
-    // custom-titlebar implementation. The combination of WS_CAPTION strip
-    // + WM_NCCALCSIZE-returns-0 reliably hid the OS caption on some Windows
-    // builds but broke the client paint on others, leaving the window with
-    // only the OS border visible. Demo views host their titlebar inside the
-    // client area until a clean pattern is in place.
-    private Control? _titleBar;
+    private WindowChrome _chrome = new();
+    private WindowTitleBar? _titleBar;
+    private bool _isActive = true;
+    private bool _trackingNcMouse;
+    private int _pressedNcButton = NativeConstants.HTNOWHERE;
 
     // Caret blink: one shared timer per window drives every focused TextBox so
     // all carets in the window blink in unison (matching native OS behaviour) and
@@ -56,13 +54,15 @@ public class Window : ContainerControl
     /// <summary>Subscribe a control to the shared blink tick. Starts the timer on the first subscriber.</summary>
     internal void RegisterCaretBlinker(Control control)
     {
-        if (Handle == IntPtr.Zero || !_caretBlinkers.Add(control)) return;
+        if (Handle == IntPtr.Zero || !_caretBlinkers.Add(control))
+            return;
         if (_caretBlinkers.Count == 1)
         {
             _caretBlinkVisible = true;
             // GetCaretBlinkTime returns ms; fall back to 530 (Windows default) when -1 (no blink).
             uint interval = NativeMethods.GetCaretBlinkTime();
-            if (interval == 0 || interval == 0xFFFFFFFF) interval = 530;
+            if (interval == 0 || interval == 0xFFFFFFFF)
+                interval = 530;
             NativeMethods.SetTimer(Handle, (IntPtr)CaretBlinkTimerId, interval, IntPtr.Zero);
         }
         control.Invalidate();
@@ -71,22 +71,165 @@ public class Window : ContainerControl
     /// <summary>Unsubscribe a control. Kills the timer when the last subscriber leaves.</summary>
     internal void UnregisterCaretBlinker(Control control)
     {
-        if (!_caretBlinkers.Remove(control)) return;
+        if (!_caretBlinkers.Remove(control))
+            return;
         if (_caretBlinkers.Count == 0 && Handle != IntPtr.Zero)
             NativeMethods.KillTimer(Handle, (IntPtr)CaretBlinkTimerId);
         control.Invalidate();
     }
 
+    // ── Public configuration ──
+
     public string Title { get; set; } = "";
     public int MinWidth { get; set; }
     public int MinHeight { get; set; }
 
+    /// <summary>
+    /// The window chrome configuration — border, shadow, caption colors,
+    /// system-button styles, corner radius, resize-grip thickness.
+    /// Replace it with a different instance and call <see cref="RefreshChrome"/>
+    /// to repaint, or mutate the existing instance's fields in place.
+    /// </summary>
+    public WindowChrome Chrome
+    {
+        get => _chrome;
+        set
+        {
+            _chrome = value ?? new WindowChrome();
+            RefreshChrome();
+        }
+    }
+
+    /// <summary>
+    /// Optional custom title bar. When non-null the OS caption is suppressed
+    /// and the window paints its own title strip, drag area, and system
+    /// buttons. Setting back to null returns to the native OS caption.
+    /// </summary>
+    public WindowTitleBar? TitleBar
+    {
+        get => _titleBar;
+        set
+        {
+            if (ReferenceEquals(_titleBar, value))
+                return;
+            if (_titleBar is not null)
+                Remove(_titleBar);
+            _titleBar = value;
+            if (_titleBar is not null)
+            {
+                _titleBar.WindowActive = _isActive;
+                _titleBar.SetMaximizedState(IsMaximized);
+                Add(_titleBar);
+            }
+            if (Handle != IntPtr.Zero)
+            {
+                NativeMethods.SetWindowPos(
+                    Handle,
+                    IntPtr.Zero,
+                    0,
+                    0,
+                    0,
+                    0,
+                    NativeConstants.SWP_NOMOVE
+                        | NativeConstants.SWP_NOSIZE
+                        | NativeConstants.SWP_NOZORDER
+                        | NativeConstants.SWP_FRAMECHANGED
+                );
+                FillChildren();
+                InvalidateVisual();
+            }
+        }
+    }
+
+    /// <summary>Whether the user can resize the window. Drives <c>WS_THICKFRAME</c>.</summary>
+    public bool CanResize { get; set; } = true;
+
+    /// <summary>Whether the user can minimize the window. Drives <c>WS_MINIMIZEBOX</c>.</summary>
+    public bool CanMinimize { get; set; } = true;
+
+    /// <summary>Whether the user can maximize the window. Drives <c>WS_MAXIMIZEBOX</c>.</summary>
+    public bool CanMaximize { get; set; } = true;
+
+    /// <summary>True when the window currently has activation. Updated from <c>WM_ACTIVATE</c>.</summary>
+    public bool IsActive => _isActive;
+
+    /// <summary>True when the window is in its maximized state.</summary>
+    public bool IsMaximized => Handle != IntPtr.Zero && NativeMethods.IsZoomed(Handle);
+
+    /// <summary>True when the window is currently minimized.</summary>
+    public bool IsMinimized => Handle != IntPtr.Zero && NativeMethods.IsIconic(Handle);
+
+    // ── Window commands ──
+
+    /// <summary>Minimize the window.</summary>
+    public void Minimize()
+    {
+        if (Handle != IntPtr.Zero)
+            NativeMethods.SendMessage(Handle, NativeConstants.WM_SYSCOMMAND, (IntPtr)NativeConstants.SC_MINIMIZE, IntPtr.Zero);
+    }
+
+    /// <summary>Maximize the window.</summary>
+    public void Maximize()
+    {
+        if (Handle != IntPtr.Zero)
+            NativeMethods.SendMessage(Handle, NativeConstants.WM_SYSCOMMAND, (IntPtr)NativeConstants.SC_MAXIMIZE, IntPtr.Zero);
+    }
+
+    /// <summary>Restore the window from maximized or minimized to normal state.</summary>
+    public void Restore()
+    {
+        if (Handle != IntPtr.Zero)
+            NativeMethods.SendMessage(Handle, NativeConstants.WM_SYSCOMMAND, (IntPtr)NativeConstants.SC_RESTORE, IntPtr.Zero);
+    }
+
+    /// <summary>Toggle between maximized and normal state.</summary>
+    public void ToggleMaximize()
+    {
+        if (IsMaximized)
+            Restore();
+        else
+            Maximize();
+    }
+
+    /// <summary>
+    /// Force a chrome re-resolve — repaints all chrome-driven surfaces and
+    /// resends DWM attributes for the native caption (when no custom
+    /// <see cref="TitleBar"/> is set).
+    /// </summary>
+    public void RefreshChrome()
+    {
+        if (Handle == IntPtr.Zero)
+            return;
+        ApplyWindowTheme();
+        _titleBar?.InvalidateBoxStyleNow();
+        FillChildren();
+        InvalidateVisual();
+    }
+
+    // ── Style + class ──
+
     protected override string GetWindowClassName() => "DarkraiseWindow";
+
     protected override string? GetWindowText() => Title;
+
     protected override uint GetExtraClassStyle() => NativeConstants.CS_HREDRAW | NativeConstants.CS_VREDRAW;
 
-    protected override uint GetWindowStyle() =>
-        NativeConstants.WS_OVERLAPPEDWINDOW | NativeConstants.WS_CLIPCHILDREN | NativeConstants.WS_CLIPSIBLINGS;
+    protected override uint GetWindowStyle()
+    {
+        uint style =
+            NativeConstants.WS_OVERLAPPED
+            | NativeConstants.WS_CAPTION
+            | NativeConstants.WS_SYSMENU
+            | NativeConstants.WS_CLIPCHILDREN
+            | NativeConstants.WS_CLIPSIBLINGS;
+        if (CanResize)
+            style |= NativeConstants.WS_THICKFRAME;
+        if (CanMinimize)
+            style |= NativeConstants.WS_MINIMIZEBOX;
+        if (CanMaximize)
+            style |= NativeConstants.WS_MAXIMIZEBOX;
+        return style;
+    }
 
     protected override uint GetWindowExStyle() => 0;
 
@@ -98,118 +241,107 @@ public class Window : ContainerControl
             int y = Y != 0 ? Y : CW_USEDEFAULT;
             int w = Width != 0 ? Width : CW_USEDEFAULT;
             int h = Height != 0 ? Height : CW_USEDEFAULT;
-
             CreateHandleCore(IntPtr.Zero, x, y, w, h);
         }
 
-        // Initialize frame scheduler for animated transitions
         FrameScheduler = new FrameScheduler(this);
 
-        // Apply themed title bar + subscribe to live re-theme. The window
-        // refreshes its DWM caption/border/corner attributes when the user
-        // flips an axis at runtime (e.g. via ThemeSwitcher).
         ApplyWindowTheme();
         ThemeManager.TokensChanged += ApplyWindowTheme;
 
-        // Custom-titlebar suppression via WS_CAPTION strip + WM_NCCALCSIZE
-        // was reverted: combining those reliably hid the native caption on
-        // some Windows builds but broke the client paint on others, leaving
-        // only the OS border visible. Reverting until a robust pattern lands.
-        // The demo currently uses an in-client titlebar strip below the
-        // native caption.
-
-        // Initialize retained-mode rendering
         _inputRouter = new InputRouter(this);
 
-        D2DFactoryManager.Initialize(); // ensure factories exist
+        D2DFactoryManager.Initialize();
         _d2dManager = new D2DRenderTargetManager(Handle);
         _d2dManager.Create();
         _d2dContext = new Direct2DDrawingContext(_d2dManager.RenderTarget, _d2dManager.DeviceContext);
 
-        // Mark all existing children as visual nodes
         OwnerWindow = this;
         PropagateRetainedMode();
+
+        // Force a non-client recompute so a TitleBar assigned before Show()
+        // takes effect on the very first frame.
+        if (_titleBar is not null)
+            NativeMethods.SetWindowPos(
+                Handle,
+                IntPtr.Zero,
+                0,
+                0,
+                0,
+                0,
+                NativeConstants.SWP_NOMOVE
+                    | NativeConstants.SWP_NOSIZE
+                    | NativeConstants.SWP_NOZORDER
+                    | NativeConstants.SWP_FRAMECHANGED
+            );
 
         NativeMethods.ShowWindow(Handle, NativeConstants.SW_SHOWNORMAL);
         NativeMethods.UpdateWindow(Handle);
 
-        // Ensure children are sized after the window is shown
         FillChildren();
     }
 
     /// <summary>
-    /// Apply DWM attributes to match the current theme.
-    /// Sets dark mode, caption color, border color, and text color.
+    /// Apply DWM attributes from the current theme + chrome. Used both at
+    /// startup and on theme switches.
     /// </summary>
     private void ApplyWindowTheme()
     {
-        if (Handle == IntPtr.Zero) return;
-
+        if (Handle == IntPtr.Zero)
+            return;
         var isDark = ThemeManager.Theme == AppTheme.Dark;
 
-        // Dark mode title bar
         int useDarkMode = isDark ? 1 : 0;
-        NativeMethods.DwmSetWindowAttribute(Handle,
-            NativeConstants.DWMWA_USE_IMMERSIVE_DARK_MODE,
-            ref useDarkMode, sizeof(int));
+        NativeMethods.DwmSetWindowAttribute(Handle, NativeConstants.DWMWA_USE_IMMERSIVE_DARK_MODE, ref useDarkMode, sizeof(int));
 
-        // Rounded corners on Windows 11 — uses DWMWCP_ROUND which adopts the
-        // OS-level rounding scheme so the window's outer corners feel native.
         int cornerPref = NativeConstants.DWMWCP_ROUND;
-        NativeMethods.DwmSetWindowAttribute(Handle,
-            NativeConstants.DWMWA_WINDOW_CORNER_PREFERENCE,
-            ref cornerPref, sizeof(int));
+        NativeMethods.DwmSetWindowAttribute(Handle, NativeConstants.DWMWA_WINDOW_CORNER_PREFERENCE, ref cornerPref, sizeof(int));
 
-        // Caption color: accent-tinted, blended with surface for theme-appropriate tone
-        // Dark theme: darken the accent toward surface. Light theme: lighten toward white.
-        var accent = Tokens.Primary.Base;
-        var captionColor = isDark
-            ? ColorToColorRef(BlendColors(accent, Tokens.Surface1, 0.35f))   // 35% accent + 65% surface
-            : ColorToColorRef(BlendColors(accent, new Color(255, 255, 255), 0.30f)); // 30% accent + 70% white
-        NativeMethods.DwmSetWindowAttribute(Handle,
-            NativeConstants.DWMWA_CAPTION_COLOR,
-            ref captionColor, sizeof(uint));
+        // When a custom TitleBar is installed the OS caption is hidden via
+        // WM_NCCALCSIZE, so DWM caption attributes are irrelevant. We only
+        // push them when relying on the native caption.
+        if (_titleBar is null)
+        {
+            var accent = Tokens.Primary.Base;
+            float ratio = MathF.Max(0, MathF.Min(1, _chrome.DwmCaptionAccentRatio));
+            var captionColor = isDark
+                ? ColorToColorRef(BlendColors(accent, Tokens.Surface1, ratio + 0.05f))
+                : ColorToColorRef(BlendColors(accent, new Color(255, 255, 255), ratio));
+            NativeMethods.DwmSetWindowAttribute(Handle, NativeConstants.DWMWA_CAPTION_COLOR, ref captionColor, sizeof(uint));
+        }
 
-        // Border color: accent-tinted, subtler than caption
-        var borderColor = isDark
-            ? ColorToColorRef(BlendColors(accent, Tokens.Border, 0.25f))     // 25% accent + 75% border
-            : ColorToColorRef(BlendColors(accent, new Color(220, 220, 220), 0.20f)); // 20% accent + 80% light gray
-        NativeMethods.DwmSetWindowAttribute(Handle,
-            NativeConstants.DWMWA_BORDER_COLOR,
-            ref borderColor, sizeof(uint));
+        // Subtle accent tint on the border in BOTH modes (the resolved border is
+        // already mode-appropriate, so the same 25% accent blend adapts to each).
+        // Light mode previously dropped the accent and showed a plain neutral edge.
+        var borderColor = ColorToColorRef(BlendColors(Tokens.Primary.Base, _chrome.ResolveBorderColor(Tokens), 0.25f));
+        NativeMethods.DwmSetWindowAttribute(Handle, NativeConstants.DWMWA_BORDER_COLOR, ref borderColor, sizeof(uint));
 
-        // Title bar text: ensure readability against the tinted caption
-        var textColor = ColorToColorRef(isDark ? Tokens.Foreground : new Color(30, 30, 30));
-        NativeMethods.DwmSetWindowAttribute(Handle,
-            NativeConstants.DWMWA_TEXT_COLOR,
-            ref textColor, sizeof(uint));
+        var textColor = ColorToColorRef(_chrome.ResolveCaptionForeground(Tokens, _isActive));
+        NativeMethods.DwmSetWindowAttribute(Handle, NativeConstants.DWMWA_TEXT_COLOR, ref textColor, sizeof(uint));
     }
 
     private static uint ColorToColorRef(Color c) => (uint)(c.R | (c.G << 8) | (c.B << 16));
 
-    /// <summary>
-    /// Blend two colors: result = a * ratio + b * (1 - ratio)
-    /// </summary>
     private static Color BlendColors(Color a, Color b, float ratio)
     {
         var inv = 1f - ratio;
         return new Color(
             (byte)Math.Clamp(a.R * ratio + b.R * inv, 0, 255),
             (byte)Math.Clamp(a.G * ratio + b.G * inv, 0, 255),
-            (byte)Math.Clamp(a.B * ratio + b.B * inv, 0, 255));
+            (byte)Math.Clamp(a.B * ratio + b.B * inv, 0, 255)
+        );
     }
 
     protected internal override void OnThemeChanged()
     {
         ApplyWindowTheme();
         base.OnThemeChanged();
-
-        // Evict stale brushes/formats from old theme so the cache doesn't grow unboundedly
         _d2dContext?.ClearBrushCache();
-
-        // Visual-node children don't have HWNDs and don't subscribe to TokensChanged.
-        // Propagate theme changes through the visual tree manually.
         PropagateThemeChange(this);
+        // Token-derived corner radii (Radius axis) and any re-measured content
+        // only settle after a fresh measure/arrange pass — running FillChildren
+        // on every theme change keeps the tree consistent with the new tokens.
+        FillChildren();
         InvalidateVisual();
     }
 
@@ -230,20 +362,50 @@ public class Window : ContainerControl
             FillChildren();
     }
 
-    private void FillChildren()
+    public override void PerformLayout()
     {
-        if (Handle == IntPtr.Zero || Children.Count == 0) return;
-
-        NativeMethods.GetClientRect(Handle, out var rect);
-        var bounds = new Rectangle(0, 0, rect.Width, rect.Height);
-        foreach (var child in Children)
-            child.ArrangeOverride(bounds);
+        // The window lays its body out via FillChildren, which accounts for the
+        // custom title bar; the layout-manager path only applies when one is
+        // explicitly assigned. Routing through here keeps RequestHostLayout
+        // callers correct when an expanding control's render host is the Window.
+        if (Layout is null)
+            FillChildren();
+        else
+            base.PerformLayout();
     }
 
-    /// <summary>
-    /// Called by visual nodes when they need repainting.
-    /// Invalidates the Window's HWND, triggering a full visual tree repaint.
-    /// </summary>
+    private void FillChildren()
+    {
+        if (Handle == IntPtr.Zero || Children.Count == 0)
+            return;
+
+        NativeMethods.GetClientRect(Handle, out var rect);
+        int clientW = rect.Width,
+            clientH = rect.Height;
+
+        // When the window is maximized, our WM_NCCALCSIZE leaves a small
+        // top padding so the title bar isn't flush with the offscreen edge.
+        // FillChildren already operates on the client rect Windows reports,
+        // so no extra adjustment is needed here.
+
+        int top = 0;
+        if (_titleBar is not null)
+        {
+            int titleHeight = _chrome.TitleBarHeight;
+            _titleBar.ArrangeOverride(new Rectangle(0, 0, clientW, titleHeight));
+            top = titleHeight;
+        }
+
+        var bodyBounds = new Rectangle(0, top, clientW, clientH - top);
+        foreach (var child in Children)
+        {
+            if (child == _titleBar)
+                continue;
+            child.ArrangeOverride(bodyBounds);
+        }
+    }
+
+    /// <summary>Invalidate the window's contents. Visual-node children call this to repaint.</summary>
     internal void InvalidateVisual()
     {
         if (Handle != IntPtr.Zero)
@@ -265,52 +427,96 @@ public class Window : ContainerControl
 
     protected internal override void OnPaint(PaintEventArgs e)
     {
-        e.Context.FillRectangle(0, 0, e.ClipBounds.Width, e.ClipBounds.Height, Tokens.SurfaceBase);
+        // Body fill — chrome.Background overrides the theme surface base.
+        e.Context.FillRectangle(0, 0, e.ClipBounds.Width, e.ClipBounds.Height, _chrome.ResolveBackground(Tokens));
+    }
+
+    protected internal override void OnPaintForeground(IDrawingContext ctx, Layout.Rectangle area)
+    {
+        // Painted border drawn on top of all children so it stays crisp even
+        // when content paints into the edge area. Only drawn when the user
+        // opts in via WindowChrome.BorderThickness > 0.
+        if (_chrome.BorderThickness <= 0)
+            return;
+        var color = _chrome.ResolveBorderColor(Tokens);
+        if (_chrome.CornerRadius.HasRounding)
+            ctx.DrawRoundedRect(
+                0.5f,
+                0.5f,
+                area.Width - 1f,
+                area.Height - 1f,
+                _chrome.CornerRadius,
+                color,
+                _chrome.BorderThickness
+            );
+        else
+            ctx.DrawRectangle(0.5f, 0.5f, area.Width - 1f, area.Height - 1f, color, _chrome.BorderThickness);
     }
 
     internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
     {
+        // ── Non-client area routing (only when a custom TitleBar is installed) ──
+        if (_titleBar is not null)
+        {
+            switch (msg)
+            {
+                case NativeConstants.WM_NCCALCSIZE:
+                    return HandleNcCalcSize(wParam, lParam);
+                case NativeConstants.WM_NCHITTEST:
+                    return HandleNcHitTest(lParam);
+                case NativeConstants.WM_NCMOUSEMOVE:
+                    HandleNcMouseMove(wParam);
+                    return IntPtr.Zero;
+                case NativeConstants.WM_NCMOUSELEAVE:
+                    HandleNcMouseLeave();
+                    return IntPtr.Zero;
+                case NativeConstants.WM_NCLBUTTONDOWN:
+                    return HandleNcLButtonDown(wParam, lParam);
+                case NativeConstants.WM_NCLBUTTONUP:
+                    return HandleNcLButtonUp(wParam);
+                case NativeConstants.WM_NCRBUTTONUP:
+                    return HandleNcRButtonUp(lParam);
+            }
+        }
+
+        if (msg == NativeConstants.WM_GETMINMAXINFO && _titleBar is not null)
+            return HandleGetMinMaxInfo(lParam);
+
+        if (msg == NativeConstants.WM_ACTIVATE)
+            UpdateActiveState(unchecked((short)(long)wParam) != NativeConstants.WA_INACTIVE);
+
+        if (msg == NativeConstants.WM_SYSCOMMAND && _titleBar is not null)
+        {
+            int cmd = (int)(wParam.ToInt64() & 0xFFF0);
+            if (cmd == NativeConstants.SC_MAXIMIZE || cmd == NativeConstants.SC_RESTORE || cmd == NativeConstants.SC_MINIMIZE)
+            {
+                _titleBar.ClearNcHover();
+                _titleBar.ClearNcPress();
+                _pressedNcButton = NativeConstants.HTNOWHERE;
+            }
+        }
+
         // ── Retained-mode input routing ──
         if (_inputRouter is not null)
         {
             switch (msg)
             {
                 case NativeConstants.WM_MOUSEMOVE:
-                {
-                    int x = LowWord(lParam);
-                    int y = HighWord(lParam);
-                    _inputRouter.HandleMouseMove(x, y);
+                    _inputRouter.HandleMouseMove(LowWord(lParam), HighWord(lParam));
                     return IntPtr.Zero;
-                }
                 case NativeConstants.WM_LBUTTONDOWN:
-                case NativeConstants.WM_LBUTTONDBLCLK: // treat as another mouse-down for multi-click detection
-                {
-                    int x = LowWord(lParam);
-                    int y = HighWord(lParam);
-                    _inputRouter.HandleMouseDown(MouseButton.Left, x, y);
+                case NativeConstants.WM_LBUTTONDBLCLK:
+                    _inputRouter.HandleMouseDown(MouseButton.Left, LowWord(lParam), HighWord(lParam));
                     return IntPtr.Zero;
-                }
                 case NativeConstants.WM_LBUTTONUP:
-                {
-                    int x = LowWord(lParam);
-                    int y = HighWord(lParam);
-                    _inputRouter.HandleMouseUp(MouseButton.Left, x, y);
+                    _inputRouter.HandleMouseUp(MouseButton.Left, LowWord(lParam), HighWord(lParam));
                     return IntPtr.Zero;
-                }
                 case NativeConstants.WM_RBUTTONDOWN:
-                {
-                    int x = LowWord(lParam);
-                    int y = HighWord(lParam);
-                    _inputRouter.HandleMouseDown(MouseButton.Right, x, y);
+                    _inputRouter.HandleMouseDown(MouseButton.Right, LowWord(lParam), HighWord(lParam));
                     return IntPtr.Zero;
-                }
                 case NativeConstants.WM_RBUTTONUP:
-                {
-                    int x = LowWord(lParam);
-                    int y = HighWord(lParam);
-                    _inputRouter.HandleMouseUp(MouseButton.Right, x, y);
+                    _inputRouter.HandleMouseUp(MouseButton.Right, LowWord(lParam), HighWord(lParam));
                     return IntPtr.Zero;
-                }
                 case NativeConstants.WM_MOUSELEAVE:
                     _inputRouter.HandleMouseLeave();
                     return IntPtr.Zero;
@@ -318,7 +524,6 @@ public class Window : ContainerControl
                 {
                     if (_inputRouter.FocusedControl is TextBox tb && tb.NativeEditHandle != IntPtr.Zero)
                     {
-                        // Ctrl+A: Select All — single-line EDIT doesn't handle natively
                         if ((int)wParam == 0x41 && (NativeMethods.GetKeyState(0x11) & 0x8000) != 0)
                         {
                             NativeMethods.SendMessage(tb.NativeEditHandle, NativeConstants.EM_SETSEL, IntPtr.Zero, (IntPtr)(-1));
@@ -359,7 +564,6 @@ public class Window : ContainerControl
             }
         }
 
-        // ── Cursor for visual-node controls ──
         if (msg == NativeConstants.WM_SETCURSOR && _inputRouter is not null)
         {
             var hoveredControl = _inputRouter.HoveredControl;
@@ -380,23 +584,21 @@ public class Window : ContainerControl
             }
         }
 
-        // ── Route messages from native child HWNDs to their owning controls ──
-        if ((msg == NativeConstants.WM_CTLCOLOREDIT || msg == NativeConstants.WM_COMMAND)
-            && lParam != IntPtr.Zero && _nativeChildOwners.TryGetValue(lParam, out var childOwner))
+        if (
+            (msg == NativeConstants.WM_CTLCOLOREDIT || msg == NativeConstants.WM_COMMAND)
+            && lParam != IntPtr.Zero
+            && _nativeChildOwners.TryGetValue(lParam, out var childOwner)
+        )
         {
             return childOwner.HandleMessage(msg, wParam, lParam);
         }
 
-        // ── Frame scheduler for animated transitions ──
-        if (FrameScheduler is not null
-            && msg == NativeConstants.WM_TIMER
-            && (int)wParam == Graphics.FrameScheduler.GetTimerId())
+        if (FrameScheduler is not null && msg == NativeConstants.WM_TIMER && (int)wParam == Graphics.FrameScheduler.GetTimerId())
         {
             FrameScheduler.Tick();
             return IntPtr.Zero;
         }
 
-        // ── Caret blink tick ──
         if (msg == NativeConstants.WM_TIMER && (int)wParam == CaretBlinkTimerId)
         {
             _caretBlinkVisible = !_caretBlinkVisible;
@@ -405,7 +607,6 @@ public class Window : ContainerControl
             return IntPtr.Zero;
         }
 
-        // ── Window lifecycle ──
         if (msg == NativeConstants.WM_CLOSE)
         {
             _d2dContext?.Dispose();
@@ -422,7 +623,6 @@ public class Window : ContainerControl
             return IntPtr.Zero;
         }
 
-        // ── Retained-mode painting ──
         if (msg == NativeConstants.WM_PAINT)
         {
             HandleRetainedPaint();
@@ -432,67 +632,318 @@ public class Window : ContainerControl
         if (msg == NativeConstants.WM_ERASEBKGND)
             return (IntPtr)1;
 
-        // ── Retained-mode resize ──
         if (msg == NativeConstants.WM_SIZE)
         {
             int w = LowWord(lParam);
             int h = HighWord(lParam);
             if (_d2dManager is not null && !_d2dManager.Resize((uint)w, (uint)h))
             {
-                // Device loss during resize — recreate context
                 _d2dContext?.Dispose();
                 _d2dContext = new Direct2DDrawingContext(_d2dManager.RenderTarget, _d2dManager.DeviceContext);
             }
+            _titleBar?.SetMaximizedState(IsMaximized);
             FillChildren();
             InvalidateVisual();
             return IntPtr.Zero;
         }
 
-        // ── Per-monitor DPI change ──
         if (msg == NativeConstants.WM_DPICHANGED)
         {
-            // lParam points to the suggested RECT for the new DPI
             unsafe
             {
                 var suggestedRect = (RECT*)lParam;
-                NativeMethods.SetWindowPos(Handle, IntPtr.Zero,
-                    suggestedRect->Left, suggestedRect->Top,
-                    suggestedRect->Width, suggestedRect->Height,
-                    NativeConstants.SWP_NOZORDER | NativeConstants.SWP_NOACTIVATE);
+                NativeMethods.SetWindowPos(
+                    Handle,
+                    IntPtr.Zero,
+                    suggestedRect->Left,
+                    suggestedRect->Top,
+                    suggestedRect->Width,
+                    suggestedRect->Height,
+                    NativeConstants.SWP_NOZORDER | NativeConstants.SWP_NOACTIVATE
+                );
             }
-            // Let base handle DPI notification to controls
             return base.HandleMessage(msg, wParam, lParam);
         }
 
         return base.HandleMessage(msg, wParam, lParam);
     }
 
-    // ── Retained-mode paint ──
+    // ── Non-client handlers ──
 
     /// <summary>
-    /// Retained-mode paint: always repaints the full scene.
-    /// D2D HwndRenderTarget owns the window surface — partial repaint via ps.rcPaint
-    /// is not meaningful because BeginDraw/EndDraw present the whole target.
+    /// Microsoft's recommended NCCALCSIZE pattern (Windows Terminal / VS Code):
+    /// trim the proposed window rect by the DPI-aware resize-frame insets on
+    /// left/right/bottom only — leaving the top untouched so the caption area
+    /// becomes part of our client. When maximized Windows pushes the rect off-
+    /// screen by those same insets, so we restore the top inset to keep the
+    /// title bar visible against the work area.
     /// </summary>
+    private IntPtr HandleNcCalcSize(IntPtr wParam, IntPtr lParam)
+    {
+        if (wParam == IntPtr.Zero)
+            return NativeMethods.DefWindowProcW(Handle, NativeConstants.WM_NCCALCSIZE, wParam, lParam);
+
+        uint dpi = NativeMethods.GetDpiForWindow(Handle);
+        int frameX = NativeMethods.GetSystemMetricsForDpi(NativeConstants.SM_CXFRAME, dpi);
+        int frameY = NativeMethods.GetSystemMetricsForDpi(NativeConstants.SM_CYFRAME, dpi);
+        int padding = NativeMethods.GetSystemMetricsForDpi(NativeConstants.SM_CXPADDEDBORDER, dpi);
+
+        unsafe
+        {
+            var p = (NCCALCSIZE_PARAMS*)lParam;
+            p->rgrc0.Right -= frameX + padding;
+            p->rgrc0.Left += frameX + padding;
+            p->rgrc0.Bottom -= frameY + padding;
+            if (NativeMethods.IsZoomed(Handle))
+                p->rgrc0.Top += padding + frameY;
+        }
+        return IntPtr.Zero;
+    }
+
+    private IntPtr HandleNcHitTest(IntPtr lParam)
+    {
+        int sx = unchecked((short)(long)lParam);
+        int sy = unchecked((short)((long)lParam >> 16));
+        var pt = new POINT { X = sx, Y = sy };
+        NativeMethods.ScreenToClient(Handle, ref pt);
+        int cx = pt.X,
+            cy = pt.Y;
+
+        NativeMethods.GetClientRect(Handle, out var rect);
+
+        // Resize borders: only meaningful when the window is restorable AND resizable.
+        if (CanResize && !NativeMethods.IsZoomed(Handle))
+        {
+            int border = Math.Max(1, _chrome.ResizeBorderThickness);
+            bool atTop = cy < border;
+            bool atBottom = cy >= rect.Height - border;
+            bool atLeft = cx < border;
+            bool atRight = cx >= rect.Width - border;
+            if (atTop && atLeft)
+                return (IntPtr)NativeConstants.HTTOPLEFT;
+            if (atTop && atRight)
+                return (IntPtr)NativeConstants.HTTOPRIGHT;
+            if (atBottom && atLeft)
+                return (IntPtr)NativeConstants.HTBOTTOMLEFT;
+            if (atBottom && atRight)
+                return (IntPtr)NativeConstants.HTBOTTOMRIGHT;
+            if (atTop)
+                return (IntPtr)NativeConstants.HTTOP;
+            if (atBottom)
+                return (IntPtr)NativeConstants.HTBOTTOM;
+            if (atLeft)
+                return (IntPtr)NativeConstants.HTLEFT;
+            if (atRight)
+                return (IntPtr)NativeConstants.HTRIGHT;
+        }
+
+        // System buttons (Aero Snap requires returning HTMAXBUTTON on hover).
+        if (_titleBar is { } bar)
+        {
+            int sysHit = bar.HitTestSystemButton(cx, cy);
+            if (sysHit != NativeConstants.HTNOWHERE)
+                return (IntPtr)sysHit;
+
+            // Inside the title bar strip: default to drag region (HTCAPTION).
+            // Only return HTCLIENT when an *interactive* descendant sits under
+            // the cursor — decorative children like a BrandLogo or an empty
+            // Content panel let the click through to drag the window.
+            if (cy >= 0 && cy < bar.Height)
+            {
+                var hit = HitTestEngine.HitTest(this, cx, cy);
+                if (!IsInteractiveInChrome(hit, bar))
+                    return (IntPtr)NativeConstants.HTCAPTION;
+            }
+        }
+
+        return (IntPtr)NativeConstants.HTCLIENT;
+    }
+
+    /// <summary>
+    /// True when <paramref name="hit"/> (or any ancestor up to the title bar)
+    /// is interactive — i.e. should receive the click instead of dragging the
+    /// window. The heuristic: a control is interactive when it can take focus,
+    /// when it advertises a non-default cursor (Hand, IBeam, etc.), or when
+    /// the consumer has explicitly opted in via
+    /// <see cref="Control.IsTitleBarInteractive"/>.
+    /// </summary>
+    private static bool IsInteractiveInChrome(Control? hit, WindowTitleBar bar)
+    {
+        if (hit is null)
+            return false;
+        if (ReferenceEquals(hit, bar))
+            return false;
+        if (hit is SystemCaptionButton)
+            return false;
+
+        Control? c = hit;
+        while (c is not null && !ReferenceEquals(c, bar))
+        {
+            if (c.IsTitleBarInteractive)
+                return true;
+            if (c.Focusable)
+                return true;
+            if (c.Cursor != CursorType.Arrow)
+                return true;
+            c = c.Parent;
+        }
+        return false;
+    }
+
+    private void HandleNcMouseMove(IntPtr wParam)
+    {
+        if (_titleBar is null)
+            return;
+        if (!_trackingNcMouse)
+        {
+            var tme = new TRACKMOUSEEVENT
+            {
+                cbSize = (uint)System.Runtime.InteropServices.Marshal.SizeOf<TRACKMOUSEEVENT>(),
+                dwFlags = NativeConstants.TME_LEAVE | NativeConstants.TME_NONCLIENT,
+                hwndTrack = Handle,
+                dwHoverTime = 0,
+            };
+            NativeMethods.TrackMouseEvent(ref tme);
+            _trackingNcMouse = true;
+        }
+
+        int hit = (int)wParam;
+        _titleBar.SetHoveredFromHitCode(hit);
+    }
+
+    private void HandleNcMouseLeave()
+    {
+        _trackingNcMouse = false;
+        _titleBar?.ClearNcHover();
+        _titleBar?.ClearNcPress();
+        _pressedNcButton = NativeConstants.HTNOWHERE;
+    }
+
+    private IntPtr HandleNcLButtonDown(IntPtr wParam, IntPtr lParam)
+    {
+        if (_titleBar is null)
+            return NativeMethods.DefWindowProcW(Handle, NativeConstants.WM_NCLBUTTONDOWN, wParam, lParam);
+        int hit = (int)wParam;
+        var btn = _titleBar.FindButtonByHitCode(hit);
+        if (btn is not null)
+        {
+            _pressedNcButton = hit;
+            btn.NcPressed = true;
+            return IntPtr.Zero;
+        }
+        return NativeMethods.DefWindowProcW(Handle, NativeConstants.WM_NCLBUTTONDOWN, wParam, lParam);
+    }
+
+    private IntPtr HandleNcLButtonUp(IntPtr wParam)
+    {
+        if (_titleBar is null)
+            return (IntPtr)0;
+        int hit = (int)wParam;
+        int previouslyPressed = _pressedNcButton;
+        _titleBar.ClearNcPress();
+        _pressedNcButton = NativeConstants.HTNOWHERE;
+        if (previouslyPressed != hit)
+            return IntPtr.Zero;
+
+        switch (hit)
+        {
+            case NativeConstants.HTMINBUTTON:
+                Minimize();
+                return IntPtr.Zero;
+            case NativeConstants.HTMAXBUTTON:
+                ToggleMaximize();
+                return IntPtr.Zero;
+            case NativeConstants.HTCLOSE:
+                Close();
+                return IntPtr.Zero;
+        }
+        return IntPtr.Zero;
+    }
+
+    private IntPtr HandleNcRButtonUp(IntPtr lParam)
+    {
+        // Show the system menu (Restore / Move / Size / Min / Max / Close) at the cursor.
+        int sx = unchecked((short)(long)lParam);
+        int sy = unchecked((short)((long)lParam >> 16));
+        return NativeMethods.DefWindowProcW(
+            Handle,
+            NativeConstants.WM_NCRBUTTONUP,
+            (IntPtr)NativeConstants.HTCAPTION,
+            (IntPtr)(((sy & 0xFFFF) << 16) | (sx & 0xFFFF))
+        );
+    }
+
+    /// <summary>
+    /// Constrain the maximized rectangle to the current monitor's work area
+    /// so the title bar isn't pushed under the taskbar.
+    /// </summary>
+    private IntPtr HandleGetMinMaxInfo(IntPtr lParam)
+    {
+        var hMonitor = NativeMethods.MonitorFromPoint(default, NativeConstants.MONITOR_DEFAULTTONEAREST);
+        NativeMethods.GetWindowRect(Handle, out var wndRect);
+        var pt = new POINT { X = (wndRect.Left + wndRect.Right) / 2, Y = (wndRect.Top + wndRect.Bottom) / 2 };
+        hMonitor = NativeMethods.MonitorFromPoint(pt, NativeConstants.MONITOR_DEFAULTTONEAREST);
+
+        var info = new MONITORINFO { cbSize = (uint)System.Runtime.InteropServices.Marshal.SizeOf<MONITORINFO>() };
+        if (!NativeMethods.GetMonitorInfo(hMonitor, ref info))
+            return NativeMethods.DefWindowProcW(Handle, NativeConstants.WM_GETMINMAXINFO, IntPtr.Zero, lParam);
+
+        unsafe
+        {
+            var mmi = (MINMAXINFO*)lParam;
+            mmi->ptMaxPosition.X = info.rcWork.Left - info.rcMonitor.Left;
+            mmi->ptMaxPosition.Y = info.rcWork.Top - info.rcMonitor.Top;
+            mmi->ptMaxSize.X = info.rcWork.Width;
+            mmi->ptMaxSize.Y = info.rcWork.Height;
+            mmi->ptMaxTrackSize.X = info.rcWork.Width;
+            mmi->ptMaxTrackSize.Y = info.rcWork.Height;
+            if (MinWidth > 0)
+                mmi->ptMinTrackSize.X = MinWidth;
+            if (MinHeight > 0)
+                mmi->ptMinTrackSize.Y = MinHeight;
+        }
+        return IntPtr.Zero;
+    }
+
+    private void UpdateActiveState(bool active)
+    {
+        if (_isActive == active)
+            return;
+        _isActive = active;
+        if (_titleBar is not null)
+            _titleBar.WindowActive = active;
+        InvalidateVisual();
+    }
+
+    // ── Retained-mode paint ──
+
     private void HandleRetainedPaint()
     {
         NativeMethods.BeginPaint(Handle, out var ps);
-
         NativeMethods.GetClientRect(Handle, out var clientRect);
-        int w = clientRect.Width, h = clientRect.Height;
+        int w = clientRect.Width,
+            h = clientRect.Height;
 
         if (w > 0 && h > 0 && _d2dManager is not null && _d2dManager.IsCreated && _d2dContext is not null)
         {
             var rt = _d2dManager.RenderTarget;
             rt.BeginDraw();
 
-            var bgColor = D2D1_COLOR_F.FromColor(Tokens.SurfaceBase);
+            var bgColor = D2D1_COLOR_F.FromColor(_chrome.ResolveBackground(Tokens));
             unsafe
             {
                 rt.Clear((IntPtr)(&bgColor));
             }
 
             _d2dContext.BeginFrame();
+
+            // Optional gradient wash painted under the visual tree when the
+            // BackgroundStyle axis is set to Gradient — accent-tinted top
+            // fading into the surface base, matching the web template's
+            // <c>data-background-style="gradient"</c> body treatment.
+            if (Tokens.BackgroundStyle == BackgroundStyle.Gradient)
+                PaintGradientBackdrop(_d2dContext, w, h);
+
             VisualTreeRenderer.Render(this, _d2dContext, w, h);
 
             int hr = rt.EndDraw(out _, out _);
@@ -503,34 +954,138 @@ public class Window : ContainerControl
                 _d2dContext = new Direct2DDrawingContext(_d2dManager.RenderTarget, _d2dManager.DeviceContext);
                 InvalidateVisual();
             }
-
-            // Native child HWNDs (TextBox EDIT) are positioned offscreen — they handle
-            // input but D2D renders the text/selection/caret. No post-EndDraw repaint needed.
         }
-
         NativeMethods.EndPaint(Handle, in ps);
     }
 
-    // ── Retained-mode scroll routing ──
+    /// <summary>
+    /// Render the current visual tree to an offscreen 32-bpp top-down DIB and
+    /// return its BGRA pixels (4 bytes/pixel, row-major from the top). Renders
+    /// via a CPU DC render target, so it is independent of the live window's
+    /// GPU/DWM presentation — faithful even in headless/CI/screenshot contexts
+    /// where the on-screen surface is unavailable. Native child HWNDs (e.g.
+    /// EDIT-based controls) are NOT included, since they paint themselves.
+    /// </summary>
+    public byte[]? CaptureClient(out int width, out int height)
+    {
+        width = 0;
+        height = 0;
+        if (Handle == IntPtr.Zero)
+            return null;
+
+        NativeMethods.GetClientRect(Handle, out var rc);
+        int w = rc.Width,
+            h = rc.Height;
+        if (w <= 0 || h <= 0)
+            return null;
+
+        IntPtr screenDc = NativeMethods.GetDC(IntPtr.Zero);
+        IntPtr memDc = NativeMethods.CreateCompatibleDC(screenDc);
+        var bmi = new BITMAPINFOHEADER
+        {
+            biSize = (uint)System.Runtime.InteropServices.Marshal.SizeOf<BITMAPINFOHEADER>(),
+            biWidth = w,
+            biHeight = -h, // top-down
+            biPlanes = 1,
+            biBitCount = 32,
+            biCompression = 0, // BI_RGB
+        };
+        IntPtr dib = NativeMethods.CreateDIBSection(memDc, in bmi, 0, out var bits, IntPtr.Zero, 0);
+        IntPtr oldObj = NativeMethods.SelectObject(memDc, dib);
+
+        ID2D1DCRenderTarget? dcRt = null;
+        Direct2DDrawingContext? ctx = null;
+        byte[]? pixels = null;
+        try
+        {
+            var props = new D2D1_RENDER_TARGET_PROPERTIES
+            {
+                Type = D2D1_RENDER_TARGET_TYPE.Software,
+                PixelFormat = new D2D1_PIXEL_FORMAT
+                {
+                    Format = DxgiFormat.B8G8R8A8_UNORM,
+                    AlphaMode = D2D1_ALPHA_MODE.Premultiplied,
+                },
+                DpiX = 96,
+                DpiY = 96,
+                Usage = D2D1_RENDER_TARGET_USAGE.None,
+                MinLevel = D2D1_FEATURE_LEVEL.Default,
+            };
+            int hr = D2DFactoryManager.D2DFactory.CreateDCRenderTarget(in props, out dcRt);
+            System.Runtime.InteropServices.Marshal.ThrowExceptionForHR(hr);
+
+            var bindRect = new D2D_RECT_L
+            {
+                Left = 0,
+                Top = 0,
+                Right = w,
+                Bottom = h,
+            };
+            dcRt.BindDC(memDc, in bindRect);
+
+            ctx = new Direct2DDrawingContext(dcRt, null);
+            dcRt.BeginDraw();
+            var bg = D2D1_COLOR_F.FromColor(_chrome.ResolveBackground(Tokens));
+            unsafe
+            {
+                dcRt.Clear((IntPtr)(&bg));
+            }
+            ctx.BeginFrame();
+            if (Tokens.BackgroundStyle == BackgroundStyle.Gradient)
+                PaintGradientBackdrop(ctx, w, h);
+            VisualTreeRenderer.Render(this, ctx, w, h);
+            dcRt.EndDraw(out _, out _);
+
+            pixels = new byte[w * h * 4];
+            System.Runtime.InteropServices.Marshal.Copy(bits, pixels, 0, pixels.Length);
+        }
+        finally
+        {
+            ctx?.Dispose();
+            ComHelper.Release(ref dcRt);
+            NativeMethods.SelectObject(memDc, oldObj);
+            NativeMethods.DeleteObject(dib);
+            NativeMethods.DeleteDC(memDc);
+            NativeMethods.ReleaseDC(IntPtr.Zero, screenDc);
+        }
+
+        width = w;
+        height = h;
+        return pixels;
+    }
+
+    /// <summary>
+    /// Paint a vertical accent-tinted gradient over the body when the
+    /// <see cref="BackgroundStyle"/> axis is <see cref="BackgroundStyle.Gradient"/>.
+    /// The top stop blends the active accent into the chrome background; the
+    /// bottom stop is pure surface base. A second softer band at 40% mixes a
+    /// secondary chart color so the wash reads as multi-tone rather than a
+    /// flat top-to-bottom fade, approximating the web template's
+    /// radial-blob look without needing radial gradient support.
+    /// </summary>
+    private void PaintGradientBackdrop(IDrawingContext ctx, int w, int h)
+    {
+        var accent = Tokens.Primary.Base;
+        var bg = _chrome.ResolveBackground(Tokens);
+        var topTint = BlendColors(accent, bg, 0.22f);
+        Color midTint = bg;
+        if (Tokens.ChartColors.Length >= 3)
+            midTint = BlendColors(Tokens.ChartColors[2], bg, 0.10f);
+        var stops = new[] { new GradientStop(0f, topTint), new GradientStop(0.45f, midTint), new GradientStop(1f, bg) };
+        var gradient = new LinearGradient(Start: (0.5f, 0f), End: (0.5f, 1f), Stops: stops);
+        ctx.FillRoundedRectGradient(0, 0, w, h, CornerRadius.Zero, gradient);
+    }
 
     private void HandleRetainedMouseWheel(uint msg, IntPtr wParam, IntPtr lParam)
     {
-        // WM_MOUSEWHEEL sends screen coordinates in lParam
         int screenX = LowWord(lParam);
         int screenY = HighWord(lParam);
-
         var pt = new POINT { X = screenX, Y = screenY };
         NativeMethods.ScreenToClient(Handle, ref pt);
-
         var target = HitTestEngine.HitTest(this, pt.X, pt.Y);
-
         int delta = HighWord(wParam);
-        bool horizontal = msg == NativeConstants.WM_MOUSEHWHEEL
-            || (LowWord(wParam) & NativeConstants.MK_SHIFT) != 0;
+        bool horizontal = msg == NativeConstants.WM_MOUSEHWHEEL || (LowWord(wParam) & NativeConstants.MK_SHIFT) != 0;
 
-        // Walk up to find a scrollable that actually consumes the event. Controls that
-        // implement IScrollable but cannot currently scroll (no overflow) return false so
-        // the event bubbles past them to an outer ScrollViewer.
         var current = target;
         while (current is not null)
         {
@@ -540,22 +1095,18 @@ public class Window : ContainerControl
         }
     }
 
-    // ── Visual tree propagation ──
-
     private void PropagateRetainedMode()
     {
         foreach (var child in Children)
         {
             child.IsVisualNode = true;
             child.OwnerWindow = this;
-
             if (child is ContainerControl cc)
                 ContainerControl.PropagateVisualMode(cc);
         }
     }
 
-    // ── Win32 helpers ──
-
     private static int LowWord(IntPtr value) => unchecked((short)(long)value);
+
     private static int HighWord(IntPtr value) => unchecked((short)((long)value >> 16));
 }

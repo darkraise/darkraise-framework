@@ -20,5 +20,9 @@ public class LayoutHeader : Panel
         ShowBorder = false;
     }
 
-    public new LayoutHeader Add(Control control) { base.Add(control); return this; }
+    public new LayoutHeader Add(Control control)
+    {
+        base.Add(control);
+        return this;
+    }
 }

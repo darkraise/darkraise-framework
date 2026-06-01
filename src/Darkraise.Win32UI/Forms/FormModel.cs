@@ -36,7 +36,12 @@ public class FormModel
             foreach (var v in f.Validators)
             {
                 var err = v(f.Value);
-                if (err is not null) { f.Error = err; valid = false; break; }
+                if (err is not null)
+                {
+                    f.Error = err;
+                    valid = false;
+                    break;
+                }
             }
         }
         return valid;
@@ -48,7 +53,8 @@ public class FormModel
 
     public void Submit()
     {
-        if (!Validate()) return;
+        if (!Validate())
+            return;
         Submitted?.Invoke(this);
     }
 }
@@ -68,7 +74,21 @@ public class FormField
 
     public System.Collections.Generic.List<System.Func<string, string?>> Validators { get; } = [];
 
-    public FormField Required(string message = "Required") { Validators.Add(v => string.IsNullOrWhiteSpace(v) ? message : null); return this; }
-    public FormField MinLength(int n, string? message = null) { Validators.Add(v => v.Length < n ? (message ?? $"Min {n} characters") : null); return this; }
-    public FormField Matches(System.Text.RegularExpressions.Regex pattern, string message) { Validators.Add(v => !pattern.IsMatch(v) ? message : null); return this; }
+    public FormField Required(string message = "Required")
+    {
+        Validators.Add(v => string.IsNullOrWhiteSpace(v) ? message : null);
+        return this;
+    }
+
+    public FormField MinLength(int n, string? message = null)
+    {
+        Validators.Add(v => v.Length < n ? (message ?? $"Min {n} characters") : null);
+        return this;
+    }
+
+    public FormField Matches(System.Text.RegularExpressions.Regex pattern, string message)
+    {
+        Validators.Add(v => !pattern.IsMatch(v) ? message : null);
+        return this;
+    }
 }

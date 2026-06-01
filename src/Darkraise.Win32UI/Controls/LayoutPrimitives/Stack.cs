@@ -5,9 +5,19 @@ using Darkraise.Win32UI.Layout;
 /// <summary>
 /// Gap scale shared by <see cref="Stack"/> and <see cref="Inline"/>. Matches
 /// the web template's gap enum: a static spacing ladder plus a special
-/// <see cref="Density"/> value that defers to <c>Tokens.StackGap</c>.
+/// <see cref="Density"/> value that defers to the framework default spacing
+/// token <c>Tokens.StackGap</c>.
 /// </summary>
-public enum StackGap { None, Xs, Sm, Md, Lg, Xl, Density }
+public enum StackGap
+{
+    None,
+    Xs,
+    Sm,
+    Md,
+    Lg,
+    Xl,
+    Density,
+}
 
 /// <summary>
 /// Vertical layout primitive. Wraps a <see cref="StackLayout"/> in
@@ -28,19 +38,31 @@ public class Stack : Panel
     public StackGap Gap
     {
         get => _gap;
-        set { _gap = value; RebuildLayout(); }
+        set
+        {
+            _gap = value;
+            RebuildLayout();
+        }
     }
 
     public StackAlign Align
     {
         get => _align;
-        set { _align = value; RebuildLayout(); }
+        set
+        {
+            _align = value;
+            RebuildLayout();
+        }
     }
 
     public StackJustify Justify
     {
         get => _justify;
-        set { _justify = value; RebuildLayout(); }
+        set
+        {
+            _justify = value;
+            RebuildLayout();
+        }
     }
 
     /// <summary>
@@ -53,37 +75,26 @@ public class Stack : Panel
 
     private protected virtual Orientation StackOrientation => Orientation.Vertical;
 
-    private StackLayout BuildLayout() => new(StackOrientation, ResolveGap(_gap))
-    {
-        Align = _align,
-        Justify = _justify,
-    };
+    private StackLayout BuildLayout() => new(StackOrientation, ResolveGap(_gap)) { Align = _align, Justify = _justify };
 
     private void RebuildLayout()
     {
         Layout = BuildLayout();
-        if (IsVisualNode) PerformLayout();
+        if (IsVisualNode)
+            PerformLayout();
     }
 
-    private int ResolveGap(StackGap g) => g switch
-    {
-        StackGap.None    => 0,
-        StackGap.Xs      => 4,
-        StackGap.Sm      => 8,
-        StackGap.Md      => 16,
-        StackGap.Lg      => 24,
-        StackGap.Xl      => 32,
-        // Density-aware gap reads from the active density tokens; matches
-        // the web template's `data-gap="density"` value resolving to
-        // var(--density-stack-gap).
-        StackGap.Density => Tokens.StackGap,
-        _                => 16,
-    };
-
-    protected internal override void OnThemeChanged()
-    {
-        // Token-driven gap (Density value) needs to re-resolve on theme change.
-        if (_gap == StackGap.Density) RebuildLayout();
-        base.OnThemeChanged();
-    }
+    private int ResolveGap(StackGap g) =>
+        g switch
+        {
+            StackGap.None => 0,
+            StackGap.Xs => 4,
+            StackGap.Sm => 8,
+            StackGap.Md => 16,
+            StackGap.Lg => 24,
+            StackGap.Xl => 32,
+            // Framework default gap — the fixed StackGap spacing token.
+            StackGap.Density => Tokens.StackGap,
+            _ => 16,
+        };
 }

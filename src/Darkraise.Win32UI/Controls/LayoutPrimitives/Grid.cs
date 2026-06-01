@@ -18,8 +18,25 @@ using Darkraise.Win32UI.Layout;
 /// </remarks>
 public class Grid : Panel
 {
-    public enum GridCols { Cols1 = 1, Cols2 = 2, Cols3 = 3, Cols4 = 4, Cols6 = 6, Cols12 = 12 }
-    public enum GridGap { None, Xs, Sm, Md, Lg, Xl }
+    public enum GridCols
+    {
+        Cols1 = 1,
+        Cols2 = 2,
+        Cols3 = 3,
+        Cols4 = 4,
+        Cols6 = 6,
+        Cols12 = 12,
+    }
+
+    public enum GridGap
+    {
+        None,
+        Xs,
+        Sm,
+        Md,
+        Lg,
+        Xl,
+    }
 
     private GridCols _cols = GridCols.Cols1;
     private GridGap _gap = GridGap.Md;
@@ -34,13 +51,23 @@ public class Grid : Panel
     public GridCols Cols
     {
         get => _cols;
-        set { _cols = value; if (IsVisualNode) PerformLayout(); }
+        set
+        {
+            _cols = value;
+            if (IsVisualNode)
+                PerformLayout();
+        }
     }
 
     public GridGap Gap
     {
         get => _gap;
-        set { _gap = value; if (IsVisualNode) PerformLayout(); }
+        set
+        {
+            _gap = value;
+            if (IsVisualNode)
+                PerformLayout();
+        }
     }
 
     /// <summary>Accepted for web parity; see remarks on the class.</summary>
@@ -57,13 +84,17 @@ public class Grid : Panel
 
         int contentW = System.Math.Max(available.Width - ep.Horizontal, 0);
         int cellW = colCount > 0 ? (contentW - gap * (colCount - 1)) / colCount : contentW;
-        if (cellW < 0) cellW = 0;
+        if (cellW < 0)
+            cellW = 0;
 
         // Walk children in row-major order; track each row's max cell height.
-        int rowH = 0, totalH = 0, idx = 0;
+        int rowH = 0,
+            totalH = 0,
+            idx = 0;
         foreach (var child in Children)
         {
-            if (!child.Visible) continue;
+            if (!child.Visible)
+                continue;
             var m = child.Margin;
             var desired = child.MeasureOverride(new Size(System.Math.Max(cellW - m.Horizontal, 0), int.MaxValue));
             rowH = System.Math.Max(rowH, desired.Height + m.Vertical);
@@ -71,18 +102,21 @@ public class Grid : Panel
             if (idx % colCount == 0)
             {
                 totalH += rowH + (idx > colCount ? gap : 0);
-                if (idx == colCount) totalH = rowH; // first row, no leading gap
+                if (idx == colCount)
+                    totalH = rowH; // first row, no leading gap
                 rowH = 0;
             }
         }
         // Trailing partial row
         if (idx % colCount != 0)
             totalH += (idx > colCount ? gap : 0) + rowH;
-        if (idx <= colCount) totalH = System.Math.Max(totalH, rowH);
+        if (idx <= colCount)
+            totalH = System.Math.Max(totalH, rowH);
 
         return new Size(
             HasExplicitWidth ? Width : System.Math.Max(contentW, 0) + ep.Horizontal,
-            HasExplicitHeight ? Height : totalH + ep.Vertical);
+            HasExplicitHeight ? Height : totalH + ep.Vertical
+        );
     }
 
     public override void PerformLayout()
@@ -90,12 +124,14 @@ public class Grid : Panel
         Rectangle bounds;
         if (IsVisualNode)
         {
-            if (Width <= 0 || Height <= 0) return;
+            if (Width <= 0 || Height <= 0)
+                return;
             bounds = new Rectangle(0, 0, Width, Height);
         }
         else
         {
-            if (Handle == IntPtr.Zero) return;
+            if (Handle == IntPtr.Zero)
+                return;
             NativeMethods.GetClientRect(Handle, out var rect);
             bounds = new Rectangle(0, 0, rect.Width, rect.Height);
         }
@@ -106,20 +142,23 @@ public class Grid : Panel
 
         int contentW = System.Math.Max(bounds.Width - ep.Horizontal, 0);
         int cellW = colCount > 0 ? (contentW - gap * (colCount - 1)) / colCount : contentW;
-        if (cellW < 0) cellW = 0;
+        if (cellW < 0)
+            cellW = 0;
 
-        int row = 0, col = 0, rowTop = ep.Top, rowH = 0;
+        int row = 0,
+            col = 0,
+            rowTop = ep.Top,
+            rowH = 0;
         foreach (var child in Children)
         {
-            if (!child.Visible) continue;
+            if (!child.Visible)
+                continue;
             var m = child.Margin;
             int cellX = ep.Left + col * (cellW + gap);
             var desired = child.MeasureOverride(new Size(System.Math.Max(cellW - m.Horizontal, 0), int.MaxValue));
-            child.ArrangeOverride(new Rectangle(
-                cellX + m.Left,
-                rowTop + m.Top,
-                System.Math.Max(cellW - m.Horizontal, 0),
-                desired.Height));
+            child.ArrangeOverride(
+                new Rectangle(cellX + m.Left, rowTop + m.Top, System.Math.Max(cellW - m.Horizontal, 0), desired.Height)
+            );
             rowH = System.Math.Max(rowH, desired.Height + m.Vertical);
 
             col++;
@@ -133,14 +172,15 @@ public class Grid : Panel
         }
     }
 
-    private static int ResolveGap(GridGap g) => g switch
-    {
-        GridGap.None => 0,
-        GridGap.Xs   => 4,
-        GridGap.Sm   => 8,
-        GridGap.Md   => 16,
-        GridGap.Lg   => 24,
-        GridGap.Xl   => 32,
-        _            => 16,
-    };
+    private static int ResolveGap(GridGap g) =>
+        g switch
+        {
+            GridGap.None => 0,
+            GridGap.Xs => 4,
+            GridGap.Sm => 8,
+            GridGap.Md => 16,
+            GridGap.Lg => 24,
+            GridGap.Xl => 32,
+            _ => 16,
+        };
 }

@@ -22,18 +22,20 @@ public class CascadeSelect : Panel
     /// </summary>
     public void SetLevels(params System.Func<string[], string[]>[] levels)
     {
-        while (Children.Count > 0) Remove(Children[0]);
+        while (Children.Count > 0)
+            Remove(Children[0]);
         var path = new System.Collections.Generic.List<string>();
         for (int li = 0; li < levels.Length; li++)
         {
-            var cbx = new ComboBox();
+            var cbx = new ComboBox { Placeholder = "Select…" };
             cbx.Items.AddRange(levels[li](path.ToArray()));
             int capturedLevel = li;
             var capturedLevels = levels;
             cbx.SelectionChanged += idx =>
             {
                 path.RemoveRange(capturedLevel, path.Count - capturedLevel);
-                if (idx >= 0) path.Add(cbx.Items[idx]);
+                if (idx >= 0)
+                    path.Add(cbx.Items[idx]);
                 // Repopulate downstream levels.
                 for (int j = capturedLevel + 1; j < Children.Count; j++)
                 {

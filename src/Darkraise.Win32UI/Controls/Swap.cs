@@ -11,7 +11,12 @@ using Darkraise.Win32UI.Layout;
 /// </summary>
 public class Swap : ContainerControl
 {
-    public Swap() { UsesBoxModel = true; Cursor = CursorType.Hand; Focusable = true; }
+    public Swap()
+    {
+        UsesBoxModel = true;
+        Cursor = CursorType.Hand;
+        Focusable = true;
+    }
 
     private Control? _on;
     private Control? _off;
@@ -22,10 +27,13 @@ public class Swap : ContainerControl
         get => _isOn;
         set
         {
-            if (_isOn == value) return;
+            if (_isOn == value)
+                return;
             _isOn = value;
-            if (_on is not null) _on.Visible = value;
-            if (_off is not null) _off.Visible = !value;
+            if (_on is not null)
+                _on.Visible = value;
+            if (_off is not null)
+                _off.Visible = !value;
             Invalidate();
         }
     }
@@ -35,9 +43,14 @@ public class Swap : ContainerControl
         get => _on;
         set
         {
-            if (_on is not null) Remove(_on);
+            if (_on is not null)
+                Remove(_on);
             _on = value;
-            if (value is not null) { value.Visible = _isOn; Add(value); }
+            if (value is not null)
+            {
+                value.Visible = _isOn;
+                Add(value);
+            }
         }
     }
 
@@ -46,9 +59,14 @@ public class Swap : ContainerControl
         get => _off;
         set
         {
-            if (_off is not null) Remove(_off);
+            if (_off is not null)
+                Remove(_off);
             _off = value;
-            if (value is not null) { value.Visible = !_isOn; Add(value); }
+            if (value is not null)
+            {
+                value.Visible = !_isOn;
+                Add(value);
+            }
         }
     }
 

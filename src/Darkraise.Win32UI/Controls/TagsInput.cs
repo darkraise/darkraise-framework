@@ -32,9 +32,15 @@ public class TagsInput : Panel
 
     public void AddTag(string tag)
     {
-        if (string.IsNullOrWhiteSpace(tag) || _tags.Contains(tag)) return;
+        if (string.IsNullOrWhiteSpace(tag) || _tags.Contains(tag))
+            return;
         _tags.Add(tag);
-        var pill = new Badge { Text = tag, Variant = Badge.BadgeVariant.Secondary, Size = Badge.BadgeSize.Sm };
+        var pill = new Badge
+        {
+            Text = tag,
+            Variant = Badge.BadgeVariant.Secondary,
+            Size = Badge.BadgeSize.Sm,
+        };
         // Insert before the input (which is the last child).
         Remove(_input);
         Add(pill);
@@ -49,7 +55,8 @@ public class TagsInput : Panel
         if (text.EndsWith(','))
         {
             var tag = text[..^1].Trim();
-            if (tag.Length > 0) AddTag(tag);
+            if (tag.Length > 0)
+                AddTag(tag);
             _input.Text = "";
         }
     }

@@ -10,6 +10,22 @@ internal struct POINT
 }
 
 [StructLayout(LayoutKind.Sequential)]
+internal struct BITMAPINFOHEADER
+{
+    public uint biSize;
+    public int biWidth,
+        biHeight;
+    public ushort biPlanes,
+        biBitCount;
+    public uint biCompression,
+        biSizeImage;
+    public int biXPelsPerMeter,
+        biYPelsPerMeter;
+    public uint biClrUsed,
+        biClrImportant;
+}
+
+[StructLayout(LayoutKind.Sequential)]
 internal struct SIZE
 {
     public int Width;
@@ -110,7 +126,10 @@ internal struct CREATESTRUCT
     public IntPtr hInstance;
     public IntPtr hMenu;
     public IntPtr hwndParent;
-    public int cy, cx, y, x;
+    public int cy,
+        cx,
+        y,
+        x;
     public int style;
     public IntPtr lpszName;
     public IntPtr lpszClass;
@@ -139,4 +158,35 @@ internal struct MONITORINFO
     public RECT rcMonitor;
     public RECT rcWork;
     public uint dwFlags;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct WINDOWPOS
+{
+    public IntPtr hwnd;
+    public IntPtr hwndInsertAfter;
+    public int x;
+    public int y;
+    public int cx;
+    public int cy;
+    public uint flags;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct NCCALCSIZE_PARAMS
+{
+    public RECT rgrc0; // proposed new window rectangle (we mutate this)
+    public RECT rgrc1; // current window rectangle (in)
+    public RECT rgrc2; // current client rectangle (in)
+    public IntPtr lppos; // pointer to WINDOWPOS
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct MINMAXINFO
+{
+    public POINT ptReserved;
+    public POINT ptMaxSize;
+    public POINT ptMaxPosition;
+    public POINT ptMinTrackSize;
+    public POINT ptMaxTrackSize;
 }

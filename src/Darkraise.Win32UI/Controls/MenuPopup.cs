@@ -31,8 +31,7 @@ internal class MenuPopup : Control
 
     protected override string GetWindowClassName() => "DarkraiseMenuPopup";
 
-    protected override uint GetWindowStyle() =>
-        NativeConstants.WS_POPUP | NativeConstants.WS_CLIPCHILDREN;
+    protected override uint GetWindowStyle() => NativeConstants.WS_POPUP | NativeConstants.WS_CLIPCHILDREN;
 
     protected override uint GetWindowExStyle() =>
         NativeConstants.WS_EX_TOPMOST | NativeConstants.WS_EX_TOOLWINDOW | NativeConstants.WS_EX_NOACTIVATE;
@@ -67,7 +66,8 @@ internal class MenuPopup : Control
         {
             foreach (var item in _items)
             {
-                if (item.IsSeparator) continue;
+                if (item.IsSeparator)
+                    continue;
 
                 var (textW, _) = Renderer.MeasureText(measureContext, item.Text);
                 int itemWidth = IconAreaWidth + ItemPaddingH + (int)textW + ItemPaddingH;
@@ -90,14 +90,16 @@ internal class MenuPopup : Control
 
     // ── Box model ──
 
-    protected override BoxStyle ComputeBoxStyle() => new()
-    {
-        Background = Tokens.SurfaceOverlay,
-        BorderColor = Tokens.Border,
-        BorderWidth = 1f,
-        Radius = new CornerRadius(Tokens.RadiusMd),
-        Shadows = BoxShadow.ShadowMd,
-    };
+    // No box-model shadow: it would extend outside the popup HWND and be clipped.
+    // The popup's drop shadow comes from CS_DROPSHADOW (GetExtraClassStyle).
+    protected override BoxStyle ComputeBoxStyle() =>
+        new()
+        {
+            Background = Tokens.SurfaceOverlay,
+            BorderColor = Tokens.Border,
+            BorderWidth = 1f,
+            Radius = new CornerRadius(Tokens.RadiusMd),
+        };
 
     // ── Message routing ──
 
@@ -147,7 +149,8 @@ internal class MenuPopup : Control
             }
 
             bool isHighlighted = i == _highlightedIndex;
-            var fgColor = !item.IsEnabled ? Tokens.ForegroundSubtle
+            var fgColor =
+                !item.IsEnabled ? Tokens.ForegroundSubtle
                 : isHighlighted ? Tokens.Primary.Foreground
                 : Tokens.Foreground;
 
@@ -164,32 +167,56 @@ internal class MenuPopup : Control
             }
 
             // Text
-            Renderer.DrawText(ctx, item.Text, fgColor,
-                IconAreaWidth + ItemPaddingH, y, w - IconAreaWidth - ItemPaddingH * 2 - (item.HasChildren ? 16 : 0), itemHeight,
-                Tokens.FontSizeMd, Tokens.FontWeightNormal,
-                hAlign: 0, vAlign: 1);
+            Renderer.DrawText(
+                ctx,
+                item.Text,
+                fgColor,
+                IconAreaWidth + ItemPaddingH,
+                y,
+                w - IconAreaWidth - ItemPaddingH * 2 - (item.HasChildren ? 16 : 0),
+                itemHeight,
+                Tokens.FontSizeMd,
+                Tokens.FontWeightNormal,
+                hAlign: 0,
+                vAlign: 1
+            );
 
             // Shortcut text
             if (!string.IsNullOrEmpty(item.ShortcutText))
             {
-                var shortcutColor = !item.IsEnabled ? Tokens.ForegroundSubtle
+                var shortcutColor =
+                    !item.IsEnabled ? Tokens.ForegroundSubtle
                     : isHighlighted ? Tokens.Primary.Foreground
                     : Tokens.ForegroundMuted;
 
-                Renderer.DrawText(ctx, item.ShortcutText, shortcutColor,
-                    IconAreaWidth + ItemPaddingH, y, w - IconAreaWidth - ItemPaddingH * 2 - (item.HasChildren ? 16 : 0), itemHeight,
-                    Tokens.FontSizeSm, Tokens.FontWeightNormal,
-                    hAlign: 2, vAlign: 1); // right-aligned
+                Renderer.DrawText(
+                    ctx,
+                    item.ShortcutText,
+                    shortcutColor,
+                    IconAreaWidth + ItemPaddingH,
+                    y,
+                    w - IconAreaWidth - ItemPaddingH * 2 - (item.HasChildren ? 16 : 0),
+                    itemHeight,
+                    Tokens.FontSizeSm,
+                    Tokens.FontWeightNormal,
+                    hAlign: 2,
+                    vAlign: 1
+                ); // right-aligned
             }
 
             // Sub-menu arrow
             if (item.HasChildren)
             {
-                float arrowX = w - 12;
+                const float arrowSize = 14f;
                 float arrowCy = y + itemHeight / 2f;
-                float arrowSize = 3f;
-                ctx.DrawLine(arrowX - arrowSize, arrowCy - arrowSize, arrowX, arrowCy, fgColor, 1.5f);
-                ctx.DrawLine(arrowX, arrowCy, arrowX - arrowSize, arrowCy + arrowSize, fgColor, 1.5f);
+                IconPainter.Stroke(
+                    ctx,
+                    IconKind.ChevronRight,
+                    w - 12 - arrowSize / 2f,
+                    arrowCy - arrowSize / 2f,
+                    arrowSize,
+                    fgColor
+                );
             }
 
             y += itemHeight;
@@ -208,8 +235,16 @@ internal class MenuPopup : Control
 
         // Background + border
         if (style.Background.HasValue && style.BorderColor.HasValue)
-            e.Context.FillRoundedRectWithBorder(0, 0, w, h, radius,
-                style.Background.Value, style.BorderColor.Value, style.BorderWidth);
+            e.Context.FillRoundedRectWithBorder(
+                0,
+                0,
+                w,
+                h,
+                radius,
+                style.Background.Value,
+                style.BorderColor.Value,
+                style.BorderWidth
+            );
         else if (style.Background.HasValue)
             e.Context.FillRoundedRect(0, 0, w, h, radius, style.Background.Value);
         else if (style.BorderColor.HasValue)
@@ -230,9 +265,7 @@ internal class MenuPopup : Control
 
         using var path = ctx.CreatePath();
         SvgPathParser.ParseToPath(path, pathData, scale);
-        ctx.StrokePath(path, color, 2f,
-            lineCap: NativeConstants.LineCapRound,
-            lineJoin: NativeConstants.LineJoinRound);
+        ctx.StrokePath(path, color, 2f, lineCap: NativeConstants.LineCapRound, lineJoin: NativeConstants.LineJoinRound);
 
         ctx.RestoreState(state);
     }
@@ -244,7 +277,8 @@ internal class MenuPopup : Control
         base.OnMouseMove(x, y);
 
         int newHighlight = IndexFromY(y);
-        if (newHighlight == _highlightedIndex) return;
+        if (newHighlight == _highlightedIndex)
+            return;
 
         // Close existing sub-popup when moving to a different item
         if (_subPopup is not null)
@@ -280,13 +314,16 @@ internal class MenuPopup : Control
     protected internal override void OnMouseUp(MouseButton button, int x, int y)
     {
         base.OnMouseUp(button, x, y);
-        if (button != MouseButton.Left) return;
+        if (button != MouseButton.Left)
+            return;
 
         int index = IndexFromY(y);
-        if (index < 0 || index >= _items.Count) return;
+        if (index < 0 || index >= _items.Count)
+            return;
 
         var item = _items[index];
-        if (item.IsSeparator || !item.IsEnabled || item.HasChildren) return;
+        if (item.IsSeparator || !item.IsEnabled || item.HasChildren)
+            return;
 
         // Execute command and dismiss
         if (item.Command is { } cmd && cmd.CanExecute(item.CommandParameter))
@@ -297,10 +334,12 @@ internal class MenuPopup : Control
 
     private void OpenSubPopup(int parentIndex)
     {
-        if (Handle == IntPtr.Zero) return;
+        if (Handle == IntPtr.Zero)
+            return;
 
         var item = _items[parentIndex];
-        if (!item.HasChildren) return;
+        if (!item.HasChildren)
+            return;
 
         NativeMethods.GetWindowRect(Handle, out var popupRect);
         int itemY = ItemYFromIndex(parentIndex);

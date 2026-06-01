@@ -18,17 +18,21 @@ using Darkraise.Win32UI.Theming;
 /// </remarks>
 public class ImageCropper : Control
 {
-    public ImageCropper() { UsesBoxModel = true; }
+    public ImageCropper()
+    {
+        UsesBoxModel = true;
+    }
 
     public float AspectRatio { get; set; } = 1f;
 
-    protected override BoxStyle ComputeBoxStyle() => new()
-    {
-        Background = Tokens.Surface2,
-        BorderColor = Tokens.Border,
-        BorderWidth = 1f,
-        Radius = new CornerRadius(0),
-    };
+    protected override BoxStyle ComputeBoxStyle() =>
+        new()
+        {
+            Background = Tokens.Surface2,
+            BorderColor = Tokens.Border,
+            BorderWidth = 1f,
+            Radius = new CornerRadius(0),
+        };
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
@@ -53,6 +57,6 @@ public class ImageCropper : Control
         ctx.FillRectangle(fx + frameW - handle / 2, fy + frameH - handle / 2, handle, handle, hcolor);
     }
 
-    public override Layout.Size MeasureOverride(Layout.Size available)
-        => new(HasExplicitWidth ? Width : 320, HasExplicitHeight ? Height : 240);
+    public override Layout.Size MeasureOverride(Layout.Size available) =>
+        new(HasExplicitWidth ? Width : 320, HasExplicitHeight ? Height : 240);
 }

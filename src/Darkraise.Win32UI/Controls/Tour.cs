@@ -32,20 +32,26 @@ public class Tour : Dialog
     public Tour AddStep(string title, string body)
     {
         _steps.Add(new TourStep(title, body));
-        if (_steps.Count == 1) ApplyStep();
+        if (_steps.Count == 1)
+            ApplyStep();
         return this;
     }
 
     public void Next()
     {
         _currentIndex++;
-        if (_currentIndex >= _steps.Count) { IsOpen = false; return; }
+        if (_currentIndex >= _steps.Count)
+        {
+            IsOpen = false;
+            return;
+        }
         ApplyStep();
     }
 
     public void Prev()
     {
-        if (_currentIndex == 0) return;
+        if (_currentIndex == 0)
+            return;
         _currentIndex--;
         ApplyStep();
     }

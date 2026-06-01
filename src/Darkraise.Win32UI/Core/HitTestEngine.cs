@@ -13,7 +13,8 @@ internal static class HitTestEngine
     /// </summary>
     public static Control? HitTest(Control root, int x, int y)
     {
-        if (!root.Visible) return null;
+        if (!root.Visible)
+            return null;
 
         // For the root (Window), coordinates are already in client space
         return HitTestChildren(root, x, y);
@@ -23,11 +24,22 @@ internal static class HitTestEngine
     {
         if (node is ContainerControl container)
         {
+            // Invert any child render transform (Viewbox scaling) so the point is
+            // expressed in the children's own coordinate space before bounds tests.
+            if (node.GetChildRenderTransform() is { } xf)
+            {
+                if (xf.ScaleX != 0)
+                    x = (int)((x - xf.OffsetX) / xf.ScaleX);
+                if (xf.ScaleY != 0)
+                    y = (int)((y - xf.OffsetY) / xf.ScaleY);
+            }
+
             // Walk children in REVERSE order (last child = topmost in Z-order)
             for (int i = container.Children.Count - 1; i >= 0; i--)
             {
                 var child = container.Children[i];
-                if (!child.Visible || !child.IsVisualNode) continue;
+                if (!child.Visible || !child.IsVisualNode)
+                    continue;
 
                 // Check if point is within child's bounds
                 int localX = x - child.X;
@@ -41,7 +53,8 @@ internal static class HitTestEngine
                     // hover "passes through" to whatever's underneath.
                     // Mirrors WPF's IsHitTestVisible=false semantics.
                     var deeper = HitTestChildren(child, localX, localY);
-                    if (!child.IsHitTestVisible) return deeper;
+                    if (!child.IsHitTestVisible)
+                        return deeper;
                     return deeper ?? child;
                 }
             }

@@ -24,7 +24,8 @@ public class EmptyState : Panel
     {
         return new Layout.Size(
             HasExplicitWidth ? Width : available.Width,
-            HasExplicitHeight ? Height : System.Math.Min(available.Height, 240));
+            HasExplicitHeight ? Height : System.Math.Min(available.Height, 240)
+        );
     }
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
@@ -32,18 +33,41 @@ public class EmptyState : Panel
         // EmptyState's children (if any) get arranged via the StackLayout; if
         // the caller used Title/Description as quick-set props instead, paint
         // them centered inside the content area.
-        if (Children.Count > 0) return;
+        if (Children.Count > 0)
+            return;
 
         float midY = contentArea.Y + contentArea.Height / 2f;
         if (!string.IsNullOrEmpty(Title))
         {
-            ctx.DrawText(Title, Tokens.FontFamily, Tokens.FontSizeLg, fontStyle: 1, Tokens.Foreground,
-                contentArea.X, midY - 24, contentArea.Width, 24, hAlign: 1, vAlign: 1);
+            ctx.DrawText(
+                Title,
+                Tokens.FontFamily,
+                Tokens.FontSizeLg,
+                fontStyle: 1,
+                Tokens.Foreground,
+                contentArea.X,
+                midY - 24,
+                contentArea.Width,
+                24,
+                hAlign: 1,
+                vAlign: 1
+            );
         }
         if (!string.IsNullOrEmpty(Description))
         {
-            ctx.DrawText(Description, Tokens.FontFamily, Tokens.FontSizeSm, fontStyle: 0, Tokens.ForegroundMuted,
-                contentArea.X, midY + 4, contentArea.Width, 40, hAlign: 1, wordWrap: true);
+            ctx.DrawText(
+                Description,
+                Tokens.FontFamily,
+                Tokens.FontSizeSm,
+                fontStyle: 0,
+                Tokens.ForegroundMuted,
+                contentArea.X,
+                midY + 4,
+                contentArea.Width,
+                40,
+                hAlign: 1,
+                wordWrap: true
+            );
         }
     }
 }

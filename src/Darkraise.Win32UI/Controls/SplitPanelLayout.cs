@@ -5,6 +5,4 @@ namespace Darkraise.Win32UI.Controls;
 /// <c>&lt;SplitPanelLayout&gt;</c>. Implemented as a thin alias on
 /// <see cref="Resizable"/>; new Win32UI code can use either.
 /// </summary>
-public class SplitPanelLayout : Resizable
-{
-}
+public class SplitPanelLayout : Resizable { }

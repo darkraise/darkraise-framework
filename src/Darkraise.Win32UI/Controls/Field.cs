@@ -23,6 +23,12 @@ public class Field : Panel
     public string Error { get; set; } = "";
     public bool Required { get; set; }
 
+    // Height of the painted label strip reserved above the input.
+    private const int LabelStrip = 22;
+
+    // Height of the painted hint/error strip reserved below the input.
+    private const int FooterStrip = 20;
+
     private Control? _input;
     public Control? Input
     {
@@ -31,37 +37,63 @@ public class Field : Panel
         {
             // Label and Hint/Error render via OnPaintContent, not as child
             // controls — so the only child is the bound Input. Reserve top
-            // and bottom strips for the painted label/hint and arrange the
-            // input in the middle via padding.
-            if (_input is not null) Remove(_input);
+            // and bottom strips for the painted label/hint via padding, then
+            // paint into those strips in OnPaintContent (which sits OUTSIDE
+            // the padded content-box where the input child lives).
+            if (_input is not null)
+                Remove(_input);
             _input = value;
-            if (value is not null) Add(value);
-            // Reserve vertical space for painted Label (top) and Hint/Error (bottom).
-            int top = string.IsNullOrEmpty(Label) ? 0 : 22;
-            int bottom = (string.IsNullOrEmpty(Hint) && string.IsNullOrEmpty(Error)) ? 0 : 20;
+            if (value is not null)
+                Add(value);
+            int top = string.IsNullOrEmpty(Label) ? 0 : LabelStrip;
+            int bottom = (string.IsNullOrEmpty(Hint) && string.IsNullOrEmpty(Error)) ? 0 : FooterStrip;
             Padding = new Padding(0, top, 0, bottom);
         }
     }
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
-        // The body input is a child control; Label / Hint / Error are
-        // painted in-line so consumers don't have to attach extra controls.
-        float y = contentArea.Y;
+        // contentArea is the padding-inset content-box — the same rectangle the
+        // input child occupies. The label/footer live in the padding strips,
+        // so paint ABOVE (negative offset) and BELOW the content-box, never on
+        // top of the input.
         if (!string.IsNullOrEmpty(Label))
         {
             var labelText = Required ? Label + " *" : Label;
-            ctx.DrawText(labelText, Tokens.FontFamily, Tokens.FontSizeSm, fontStyle: 1, Tokens.Foreground,
-                contentArea.X, y, contentArea.Width, 18, hAlign: 0, vAlign: 1);
+            float labelY = contentArea.Y - LabelStrip;
+            ctx.DrawText(
+                labelText,
+                Tokens.FontFamily,
+                Tokens.FontSizeSm,
+                fontStyle: 1,
+                Tokens.Foreground,
+                contentArea.X,
+                labelY,
+                contentArea.Width,
+                18,
+                hAlign: 0,
+                vAlign: 1
+            );
         }
 
         string footer = string.IsNullOrEmpty(Error) ? Hint : Error;
         if (!string.IsNullOrEmpty(footer))
         {
             var color = string.IsNullOrEmpty(Error) ? Tokens.ForegroundMuted : Tokens.Destructive.Base;
-            float footerY = contentArea.Y + contentArea.Height - 16;
-            ctx.DrawText(footer, Tokens.FontFamily, Tokens.FontSizeSm, fontStyle: 0, color,
-                contentArea.X, footerY, contentArea.Width, 16, hAlign: 0, vAlign: 1);
+            float footerY = contentArea.Y + contentArea.Height + 2;
+            ctx.DrawText(
+                footer,
+                Tokens.FontFamily,
+                Tokens.FontSizeSm,
+                fontStyle: 0,
+                color,
+                contentArea.X,
+                footerY,
+                contentArea.Width,
+                16,
+                hAlign: 0,
+                vAlign: 1
+            );
         }
     }
 }

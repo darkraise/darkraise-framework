@@ -12,7 +12,10 @@ using Darkraise.Win32UI.Theming;
 /// </summary>
 public class BrandLogo : Control
 {
-    public BrandLogo() { UsesBoxModel = true; }
+    public BrandLogo()
+    {
+        UsesBoxModel = true;
+    }
 
     public string Name { get; set; } = "Darkraise";
     public string Initial { get; set; } = "D";
@@ -27,22 +30,40 @@ public class BrandLogo : Control
 
         // Square with brand initial
         ctx.FillRoundedRect(contentArea.X, y, boxSize, boxSize, Tokens.RadiusMd, Tokens.Primary.Base);
-        ctx.DrawText(Initial.ToUpperInvariant(), Tokens.FontFamily, 14f, fontStyle: 1,
+        ctx.DrawText(
+            Initial.ToUpperInvariant(),
+            Tokens.FontFamily,
+            14f,
+            fontStyle: 1,
             Tokens.Primary.Foreground,
-            contentArea.X, y, boxSize, boxSize, hAlign: 1, vAlign: 1);
+            contentArea.X,
+            y,
+            boxSize,
+            boxSize,
+            hAlign: 1,
+            vAlign: 1
+        );
 
         if (ShowName && !string.IsNullOrEmpty(Name))
         {
-            ctx.DrawText(Name, Tokens.FontFamily, Tokens.FontSizeMd, fontStyle: 1, Tokens.Foreground,
-                contentArea.X + boxSize + 12, y, contentArea.Width - boxSize - 12, boxSize,
-                hAlign: 0, vAlign: 1);
+            ctx.DrawText(
+                Name,
+                Tokens.FontFamily,
+                Tokens.FontSizeMd,
+                fontStyle: 1,
+                Tokens.Foreground,
+                contentArea.X + boxSize + 12,
+                y,
+                contentArea.Width - boxSize - 12,
+                boxSize,
+                hAlign: 0,
+                vAlign: 1
+            );
         }
     }
 
     public override Layout.Size MeasureOverride(Layout.Size available)
     {
-        return new Layout.Size(
-            HasExplicitWidth ? Width : (ShowName ? 180 : 36),
-            HasExplicitHeight ? Height : 40);
+        return new Layout.Size(HasExplicitWidth ? Width : (ShowName ? 180 : 36), HasExplicitHeight ? Height : 40);
     }
 }

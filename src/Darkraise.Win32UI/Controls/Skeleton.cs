@@ -19,7 +19,10 @@ using Darkraise.Win32UI.Theming;
 /// </remarks>
 public class Skeleton : Control, IFrameTickable
 {
-    public Skeleton() { UsesBoxModel = true; }
+    public Skeleton()
+    {
+        UsesBoxModel = true;
+    }
 
     public int CornerRadius { get; set; } = 4;
     public System.TimeSpan Duration { get; set; } = System.TimeSpan.FromSeconds(2);
@@ -46,15 +49,14 @@ public class Skeleton : Control, IFrameTickable
         // provide Width and Height (typical pattern: place inside a Stack
         // with explicit child sizes mirroring the real content they're
         // standing in for).
-        return new Layout.Size(
-            HasExplicitWidth ? Width : System.Math.Max(available.Width, 0),
-            HasExplicitHeight ? Height : 16);
+        return new Layout.Size(HasExplicitWidth ? Width : System.Math.Max(available.Width, 0), HasExplicitHeight ? Height : 16);
     }
 
     void IFrameTickable.OnFrameTick(float deltaMs)
     {
         _progress += deltaMs / (float)Duration.TotalMilliseconds;
-        if (_progress >= 1f) _progress -= 1f;
+        if (_progress >= 1f)
+            _progress -= 1f;
         InvalidateBoxStyle(animate: false);
     }
 

@@ -11,7 +11,12 @@ using Darkraise.Win32UI.Theming;
 /// </summary>
 public class AngleSlider : Control
 {
-    public AngleSlider() { UsesBoxModel = true; Focusable = true; Cursor = CursorType.Hand; }
+    public AngleSlider()
+    {
+        UsesBoxModel = true;
+        Focusable = true;
+        Cursor = CursorType.Hand;
+    }
 
     public float ValueDegrees { get; set; }
     public event System.Action<float>? ValueChanged;
@@ -38,11 +43,21 @@ public class AngleSlider : Control
         ctx.FillEllipse(cx - 2, cy - 2, 4, 4, Tokens.ForegroundMuted);
     }
 
-    public override Layout.Size MeasureOverride(Layout.Size available)
-        => new(HasExplicitWidth ? Width : 80, HasExplicitHeight ? Height : 80);
+    public override Layout.Size MeasureOverride(Layout.Size available) =>
+        new(HasExplicitWidth ? Width : 80, HasExplicitHeight ? Height : 80);
 
-    protected internal override void OnMouseDown(MouseButton button, int x, int y) { base.OnMouseDown(button, x, y); UpdateAngle(x, y); }
-    protected internal override void OnMouseMove(int x, int y) { base.OnMouseMove(x, y); if (IsPressed) UpdateAngle(x, y); }
+    protected internal override void OnMouseDown(MouseButton button, int x, int y)
+    {
+        base.OnMouseDown(button, x, y);
+        UpdateAngle(x, y);
+    }
+
+    protected internal override void OnMouseMove(int x, int y)
+    {
+        base.OnMouseMove(x, y);
+        if (IsPressed)
+            UpdateAngle(x, y);
+    }
 
     private void UpdateAngle(int x, int y)
     {

@@ -6,19 +6,25 @@ public static class ThemeManager
 {
     public static ThemeTokens Current { get; private set; } = null!;
     public static AppTheme Theme { get; private set; }
+
+    /// <summary>
+    /// User-facing theme-mode choice. When <see cref="ThemeMode.System"/>,
+    /// the effective <see cref="Theme"/> is resolved from the OS preference.
+    /// </summary>
+    public static ThemeMode Mode { get; private set; } = ThemeMode.Dark;
     public static AccentPreset Accent { get; private set; }
     public static SurfacePalette Surface { get; private set; }
+
+    /// <summary>Active visual preset (Default / Glass / Sci-fi).</summary>
+    public static ThemePreset Preset { get; private set; } = ThemePreset.Default;
+
+    /// <summary>
+    /// Active surface recipe. Driven by the <see cref="Preset"/>, but can be
+    /// overridden independently via <see cref="SetSurfaceStyle"/>.
+    /// </summary>
     public static SurfaceStyleRecipe Style { get; private set; } = SurfaceStyles.Default;
 
-    // ── New Phase 1 axes ──
-    public static Density Density { get; private set; } = Density.Cozy;
-    public static Elevation Elevation { get; private set; } = Elevation.Medium;
-    /// <summary>
-    /// Independent ButtonElevation axis — buttons can hold a shadow even when
-    /// the global <see cref="Elevation"/> is <c>Flat</c>, and vice versa.
-    /// Mirrors the web template's <c>data-button-elevation</c> dial.
-    /// </summary>
-    public static Elevation ButtonElevation { get; private set; } = Elevation.Flat;
+    // ── Axes ──
     public static Radius RadiusAxis { get; private set; } = Radius.Rounded;
     public static BackgroundStyle BackgroundStyle { get; private set; } = BackgroundStyle.Solid;
 
@@ -32,31 +38,82 @@ public static class ThemeManager
         AppTheme theme = AppTheme.Dark,
         AccentPreset accent = AccentPreset.Blue,
         SurfacePalette surface = SurfacePalette.Neutral,
-        Density density = Density.Cozy,
-        Elevation elevation = Elevation.Medium,
-        Elevation buttonElevation = Elevation.Flat,
         Radius radius = Radius.Rounded,
-        BackgroundStyle backgroundStyle = BackgroundStyle.Solid)
+        BackgroundStyle backgroundStyle = BackgroundStyle.Solid,
+        ThemePreset preset = ThemePreset.Default
+    )
     {
         Theme = theme;
         Accent = accent;
         Surface = surface;
-        Density = density;
-        Elevation = elevation;
-        ButtonElevation = buttonElevation;
         RadiusAxis = radius;
         BackgroundStyle = backgroundStyle;
+        Preset = preset;
+        Style = Presets.For(preset).Surface;
         _customAccentBase = null;
         _customAccentForeground = null;
         _customSurface = null;
         RebuildTokens();
     }
 
+    /// <summary>
+    /// Switch the active visual preset. Resets any custom surface-style
+    /// override back to the preset's own recipe.
+    /// </summary>
+    public static void SetPreset(ThemePreset preset)
+    {
+        Preset = preset;
+        Style = Presets.For(preset).Surface;
+        RebuildTokens();
+        TokensChanged?.Invoke();
+    }
+
     public static void SetTheme(AppTheme theme)
     {
         Theme = theme;
+        Mode = theme == AppTheme.Dark ? ThemeMode.Dark : ThemeMode.Light;
         RebuildTokens();
         TokensChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// Update the user's theme-mode choice. <see cref="ThemeMode.System"/>
+    /// resolves to the OS's current Light/Dark preference and follows it
+    /// across subsequent broadcast updates.
+    /// </summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    public static void SetMode(ThemeMode mode)
+    {
+        Mode = mode;
+        Theme = mode switch
+        {
+            ThemeMode.Light => AppTheme.Light,
+            ThemeMode.Dark => AppTheme.Dark,
+            _ => DetectSystemTheme(),
+        };
+        RebuildTokens();
+        TokensChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// Query the OS for the current "Apps use light theme" preference.
+    /// Returns <see cref="AppTheme.Light"/> when the registry value is
+    /// missing or unreadable so unsupported Windows builds default to a
+    /// known-good state.
+    /// </summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    public static AppTheme DetectSystemTheme()
+    {
+        try
+        {
+            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
+                @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"
+            );
+            if (key?.GetValue("AppsUseLightTheme") is int i)
+                return i == 0 ? AppTheme.Dark : AppTheme.Light;
+        }
+        catch { }
+        return AppTheme.Light;
     }
 
     public static void SetAccent(AccentPreset accent)
@@ -100,27 +157,6 @@ public static class ThemeManager
         TokensChanged?.Invoke();
     }
 
-    public static void SetDensity(Density density)
-    {
-        Density = density;
-        RebuildTokens();
-        TokensChanged?.Invoke();
-    }
-
-    public static void SetElevation(Elevation elevation)
-    {
-        Elevation = elevation;
-        RebuildTokens();
-        TokensChanged?.Invoke();
-    }
-
-    public static void SetButtonElevation(Elevation buttonElevation)
-    {
-        ButtonElevation = buttonElevation;
-        RebuildTokens();
-        TokensChanged?.Invoke();
-    }
-
     public static void SetRadius(Radius radius)
     {
         RadiusAxis = radius;
@@ -137,6 +173,7 @@ public static class ThemeManager
 
     private static void RebuildTokens()
     {
+        var def = Presets.For(Preset);
         var surface = _customSurface ?? GetSurfaceTokens(Theme, Surface);
         var style = Style;
 
@@ -150,25 +187,22 @@ public static class ThemeManager
         var isRedishAccent = Accent is AccentPreset.Red or AccentPreset.Rose or AccentPreset.Pink;
         var destructiveBase = isRedishAccent
             ? AccentPalette.Shade(AccentPreset.Orange, Theme == AppTheme.Dark ? 600 : 500)
-            : AccentPalette.Shade(AccentPreset.Red,    Theme == AppTheme.Dark ? 600 : 500);
+            : AccentPalette.Shade(AccentPreset.Red, Theme == AppTheme.Dark ? 600 : 500);
         var destructive = AccentColor.BuildColorSet(destructiveBase);
         var success = AccentColor.BuildColorSet(AccentPalette.Shade(AccentPreset.Emerald, Theme == AppTheme.Dark ? 400 : 500));
-        var warning = AccentColor.BuildColorSet(AccentPalette.Shade(AccentPreset.Amber,   Theme == AppTheme.Dark ? 400 : 500));
-        var info    = AccentColor.BuildColorSet(AccentPalette.Shade(AccentPreset.Blue,    Theme == AppTheme.Dark ? 400 : 500));
+        var warning = AccentColor.BuildColorSet(AccentPalette.Shade(AccentPreset.Amber, Theme == AppTheme.Dark ? 400 : 500));
+        var info = AccentColor.BuildColorSet(AccentPalette.Shade(AccentPreset.Blue, Theme == AppTheme.Dark ? 400 : 500));
 
         var borderDefault = style.BorderDefault(surface, Theme);
 
-        var density = DensityTokens.Get(Density);
-        var radii   = RadiusTokens.Get(RadiusAxis);
-        var ramps   = ElevationRamps.Get(Elevation, Theme);
+        var radii = RadiusTokens.Get(def.RadiusOverride ?? RadiusAxis);
+        var ramps = ElevationRamps.Get(Theme);
+        var effectiveBackground = def.BackgroundOverride ?? BackgroundStyle;
 
         Current = new ThemeTokens
         {
-            Density = Density,
-            Elevation = Elevation,
-            ButtonElevation = ButtonElevation,
             RadiusAxis = RadiusAxis,
-            BackgroundStyle = BackgroundStyle,
+            BackgroundStyle = effectiveBackground,
 
             Background = surface.Background,
             Surface1 = surface.Surface1,
@@ -214,20 +248,23 @@ public static class ThemeManager
             SpacingLg = 16,
             SpacingXl = 24,
 
-            ButtonPaddingX = density.ButtonPaddingX,
-            ButtonPaddingY = density.ButtonPaddingY,
-            ButtonPaddingXSm = density.ButtonPaddingXSm,
-            ButtonPaddingYSm = density.ButtonPaddingYSm,
-            ButtonPaddingXLg = density.ButtonPaddingXLg,
-            ButtonPaddingYLg = density.ButtonPaddingYLg,
-            InputPaddingX = density.InputPaddingX,
-            InputPaddingY = density.InputPaddingY,
-            Cell = density.Cell,
-            CellSm = density.CellSm,
-            CellLg = density.CellLg,
-            ContainerPadding = density.ContainerPadding,
-            RowPaddingY = density.RowPaddingY,
-            StackGap = density.StackGap,
+            // Fixed control spacing (the former "Cozy" density level). The
+            // adjustable density axis was removed to avoid re-resolving these on
+            // every theme change.
+            ButtonPaddingX = 12,
+            ButtonPaddingY = 6,
+            ButtonPaddingXSm = 8,
+            ButtonPaddingYSm = 2,
+            ButtonPaddingXLg = 20,
+            ButtonPaddingYLg = 10,
+            InputPaddingX = 10,
+            InputPaddingY = 8,
+            Cell = 32,
+            CellSm = 28,
+            CellLg = 40,
+            ContainerPadding = 16,
+            RowPaddingY = 6,
+            StackGap = 8,
 
             ElevationFlat = ramps.Flat,
             ElevationLow = ramps.Low,
@@ -236,9 +273,9 @@ public static class ThemeManager
             CardElevationLow = ramps.CardLow,
             CardElevationMedium = ramps.CardMedium,
             CardElevationHigh = ramps.CardHigh,
-            ShadowButton = ElevationRamps.GetButtonShadow(ButtonElevation, Theme),
+            ShadowButton = ElevationRamps.GetButtonShadow(Theme),
 
-            FontFamily = "Segoe UI",
+            FontFamily = def.FontFamily ?? "Segoe UI",
             FontSizeSm = 12f,
             FontSizeMd = 14f,
             FontSizeLg = 18f,
@@ -247,207 +284,209 @@ public static class ThemeManager
             FontWeightMedium = 500,
             FontWeightBold = 600,
 
-            // ControlHeight aliases of density.Cell/Sm/Lg — every control that
-            // previously hard-coded 36/28/44 now follows the density axis live.
-            ControlHeight = density.Cell,
-            ControlHeightSm = density.CellSm,
-            ControlHeightLg = density.CellLg,
+            // ControlHeight aliases of Cell/CellSm/CellLg.
+            ControlHeight = 32,
+            ControlHeightSm = 28,
+            ControlHeightLg = 40,
         };
+
+        if (def.PostProcess is { } postProcess)
+            Current = postProcess(Current, Theme);
     }
 
     /// <summary>Get the SurfaceTokens for a given theme + palette combination.</summary>
     public static SurfaceTokens GetSurfaceTokens(AppTheme theme, SurfacePalette palette) =>
-        theme == AppTheme.Dark
-            ? BuildDarkSurface(palette)
-            : BuildLightSurface(palette);
+        theme == AppTheme.Dark ? BuildDarkSurface(palette) : BuildLightSurface(palette);
 
-    private static SurfaceTokens BuildDarkSurface(SurfacePalette palette) => palette switch
-    {
-        SurfacePalette.Neutral => new SurfaceTokens
+    private static SurfaceTokens BuildDarkSurface(SurfacePalette palette) =>
+        palette switch
         {
-            Background = new(24, 24, 27),
-            Surface1 = new(39, 39, 42),
-            Surface2 = new(52, 52, 56),
-            Surface3 = new(63, 63, 70),
-            Foreground = new(250, 250, 250),
-            ForegroundMuted = new(161, 161, 170),
-            ForegroundSubtle = new(113, 113, 122),
-            Border = new(55, 55, 60),
-            BorderHover = new(75, 75, 82),
-        },
-        SurfacePalette.Slate => new SurfaceTokens
-        {
-            Background = new(8, 12, 18),
-            Surface1 = new(18, 24, 33),
-            Surface2 = new(30, 38, 50),
-            Surface3 = new(42, 52, 66),
-            Foreground = new(226, 232, 240),
-            ForegroundMuted = new(148, 163, 184),
-            ForegroundSubtle = new(100, 116, 139),
-            Border = new(46, 56, 72),
-            BorderHover = new(62, 74, 94),
-        },
-        SurfacePalette.Stone => new SurfaceTokens
-        {
-            Background = new(12, 10, 9),
-            Surface1 = new(28, 25, 23),
-            Surface2 = new(41, 37, 36),
-            Surface3 = new(57, 53, 50),
-            Foreground = new(231, 229, 228),
-            ForegroundMuted = new(168, 162, 158),
-            ForegroundSubtle = new(120, 113, 108),
-            Border = new(60, 56, 52),
-            BorderHover = new(78, 72, 68),
-        },
-        SurfacePalette.Sand => new SurfaceTokens
-        {
-            Background = new(14, 12, 8),
-            Surface1 = new(28, 26, 20),
-            Surface2 = new(42, 39, 32),
-            Surface3 = new(56, 52, 44),
-            Foreground = new(232, 230, 224),
-            ForegroundMuted = new(170, 166, 156),
-            ForegroundSubtle = new(122, 118, 108),
-            Border = new(58, 54, 46),
-            BorderHover = new(76, 72, 62),
-        },
-        SurfacePalette.Olive => new SurfaceTokens
-        {
-            Background = new(10, 12, 8),
-            Surface1 = new(22, 26, 18),
-            Surface2 = new(35, 40, 30),
-            Surface3 = new(48, 54, 42),
-            Foreground = new(228, 232, 224),
-            ForegroundMuted = new(160, 168, 152),
-            ForegroundSubtle = new(112, 120, 104),
-            Border = new(50, 56, 44),
-            BorderHover = new(66, 74, 56),
-        },
-        SurfacePalette.Mauve => new SurfaceTokens
-        {
-            Background = new(12, 8, 14),
-            Surface1 = new(26, 20, 30),
-            Surface2 = new(40, 33, 46),
-            Surface3 = new(54, 46, 60),
-            Foreground = new(232, 226, 236),
-            ForegroundMuted = new(168, 156, 176),
-            ForegroundSubtle = new(120, 108, 130),
-            Border = new(56, 48, 64),
-            BorderHover = new(74, 64, 82),
-        },
-        SurfacePalette.Ocean => new SurfaceTokens
-        {
-            Background = new(6, 10, 16),
-            Surface1 = new(14, 22, 32),
-            Surface2 = new(24, 36, 50),
-            Surface3 = new(34, 48, 66),
-            Foreground = new(224, 232, 240),
-            ForegroundMuted = new(144, 164, 186),
-            ForegroundSubtle = new(96, 118, 142),
-            Border = new(40, 54, 72),
-            BorderHover = new(56, 72, 92),
-        },
-        SurfacePalette.Zinc => BuildDarkFromHslScale(ZincScale),
-        SurfacePalette.Gray => BuildDarkFromHslScale(GrayScale),
-        SurfacePalette.Iron => BuildDarkFromHslScale(IronScale),
-        SurfacePalette.Graphite => BuildDarkFromHslScale(GraphiteScale),
-        SurfacePalette.Sepia => BuildDarkFromHslScale(SepiaScale),
-        _ => BuildDarkSurface(SurfacePalette.Neutral),
-    };
+            SurfacePalette.Neutral => new SurfaceTokens
+            {
+                Background = new(24, 24, 27),
+                Surface1 = new(39, 39, 42),
+                Surface2 = new(52, 52, 56),
+                Surface3 = new(63, 63, 70),
+                Foreground = new(250, 250, 250),
+                ForegroundMuted = new(161, 161, 170),
+                ForegroundSubtle = new(113, 113, 122),
+                Border = new(55, 55, 60),
+                BorderHover = new(75, 75, 82),
+            },
+            SurfacePalette.Slate => new SurfaceTokens
+            {
+                Background = new(8, 12, 18),
+                Surface1 = new(18, 24, 33),
+                Surface2 = new(30, 38, 50),
+                Surface3 = new(42, 52, 66),
+                Foreground = new(226, 232, 240),
+                ForegroundMuted = new(148, 163, 184),
+                ForegroundSubtle = new(100, 116, 139),
+                Border = new(46, 56, 72),
+                BorderHover = new(62, 74, 94),
+            },
+            SurfacePalette.Stone => new SurfaceTokens
+            {
+                Background = new(12, 10, 9),
+                Surface1 = new(28, 25, 23),
+                Surface2 = new(41, 37, 36),
+                Surface3 = new(57, 53, 50),
+                Foreground = new(231, 229, 228),
+                ForegroundMuted = new(168, 162, 158),
+                ForegroundSubtle = new(120, 113, 108),
+                Border = new(60, 56, 52),
+                BorderHover = new(78, 72, 68),
+            },
+            SurfacePalette.Sand => new SurfaceTokens
+            {
+                Background = new(14, 12, 8),
+                Surface1 = new(28, 26, 20),
+                Surface2 = new(42, 39, 32),
+                Surface3 = new(56, 52, 44),
+                Foreground = new(232, 230, 224),
+                ForegroundMuted = new(170, 166, 156),
+                ForegroundSubtle = new(122, 118, 108),
+                Border = new(58, 54, 46),
+                BorderHover = new(76, 72, 62),
+            },
+            SurfacePalette.Olive => new SurfaceTokens
+            {
+                Background = new(10, 12, 8),
+                Surface1 = new(22, 26, 18),
+                Surface2 = new(35, 40, 30),
+                Surface3 = new(48, 54, 42),
+                Foreground = new(228, 232, 224),
+                ForegroundMuted = new(160, 168, 152),
+                ForegroundSubtle = new(112, 120, 104),
+                Border = new(50, 56, 44),
+                BorderHover = new(66, 74, 56),
+            },
+            SurfacePalette.Mauve => new SurfaceTokens
+            {
+                Background = new(12, 8, 14),
+                Surface1 = new(26, 20, 30),
+                Surface2 = new(40, 33, 46),
+                Surface3 = new(54, 46, 60),
+                Foreground = new(232, 226, 236),
+                ForegroundMuted = new(168, 156, 176),
+                ForegroundSubtle = new(120, 108, 130),
+                Border = new(56, 48, 64),
+                BorderHover = new(74, 64, 82),
+            },
+            SurfacePalette.Ocean => new SurfaceTokens
+            {
+                Background = new(6, 10, 16),
+                Surface1 = new(14, 22, 32),
+                Surface2 = new(24, 36, 50),
+                Surface3 = new(34, 48, 66),
+                Foreground = new(224, 232, 240),
+                ForegroundMuted = new(144, 164, 186),
+                ForegroundSubtle = new(96, 118, 142),
+                Border = new(40, 54, 72),
+                BorderHover = new(56, 72, 92),
+            },
+            SurfacePalette.Zinc => BuildDarkFromHslScale(ZincScale),
+            SurfacePalette.Gray => BuildDarkFromHslScale(GrayScale),
+            SurfacePalette.Iron => BuildDarkFromHslScale(IronScale),
+            SurfacePalette.Graphite => BuildDarkFromHslScale(GraphiteScale),
+            SurfacePalette.Sepia => BuildDarkFromHslScale(SepiaScale),
+            _ => BuildDarkSurface(SurfacePalette.Neutral),
+        };
 
-    private static SurfaceTokens BuildLightSurface(SurfacePalette palette) => palette switch
-    {
-        SurfacePalette.Neutral => new SurfaceTokens
+    private static SurfaceTokens BuildLightSurface(SurfacePalette palette) =>
+        palette switch
         {
-            Background = new(255, 255, 255),
-            Surface1 = new(250, 250, 250),
-            Surface2 = new(245, 245, 245),
-            Surface3 = new(229, 229, 229),
-            Foreground = new(10, 10, 10),
-            ForegroundMuted = new(115, 115, 115),
-            ForegroundSubtle = new(163, 163, 163),
-            Border = new(229, 229, 229),
-            BorderHover = new(212, 212, 212),
-        },
-        SurfacePalette.Slate => new SurfaceTokens
-        {
-            Background = new(248, 250, 252),
-            Surface1 = new(241, 245, 249),
-            Surface2 = new(226, 232, 240),
-            Surface3 = new(203, 213, 225),
-            Foreground = new(15, 23, 42),
-            ForegroundMuted = new(71, 85, 105),
-            ForegroundSubtle = new(148, 163, 184),
-            Border = new(226, 232, 240),
-            BorderHover = new(203, 213, 225),
-        },
-        SurfacePalette.Stone => new SurfaceTokens
-        {
-            Background = new(252, 250, 249),
-            Surface1 = new(245, 244, 242),
-            Surface2 = new(231, 229, 228),
-            Surface3 = new(214, 211, 209),
-            Foreground = new(28, 25, 23),
-            ForegroundMuted = new(87, 83, 78),
-            ForegroundSubtle = new(168, 162, 158),
-            Border = new(231, 229, 228),
-            BorderHover = new(214, 211, 209),
-        },
-        SurfacePalette.Sand => new SurfaceTokens
-        {
-            Background = new(253, 252, 248),
-            Surface1 = new(248, 246, 240),
-            Surface2 = new(238, 235, 226),
-            Surface3 = new(222, 218, 206),
-            Foreground = new(24, 22, 16),
-            ForegroundMuted = new(92, 88, 76),
-            ForegroundSubtle = new(170, 166, 156),
-            Border = new(238, 235, 226),
-            BorderHover = new(222, 218, 206),
-        },
-        SurfacePalette.Olive => new SurfaceTokens
-        {
-            Background = new(250, 252, 248),
-            Surface1 = new(244, 248, 240),
-            Surface2 = new(232, 238, 226),
-            Surface3 = new(214, 222, 206),
-            Foreground = new(18, 22, 14),
-            ForegroundMuted = new(80, 90, 70),
-            ForegroundSubtle = new(160, 168, 152),
-            Border = new(232, 238, 226),
-            BorderHover = new(214, 222, 206),
-        },
-        SurfacePalette.Mauve => new SurfaceTokens
-        {
-            Background = new(252, 248, 254),
-            Surface1 = new(248, 242, 252),
-            Surface2 = new(238, 228, 244),
-            Surface3 = new(222, 210, 230),
-            Foreground = new(24, 16, 28),
-            ForegroundMuted = new(90, 76, 98),
-            ForegroundSubtle = new(168, 156, 176),
-            Border = new(238, 228, 244),
-            BorderHover = new(222, 210, 230),
-        },
-        SurfacePalette.Ocean => new SurfaceTokens
-        {
-            Background = new(246, 250, 254),
-            Surface1 = new(238, 245, 252),
-            Surface2 = new(222, 234, 246),
-            Surface3 = new(200, 218, 236),
-            Foreground = new(10, 18, 30),
-            ForegroundMuted = new(62, 86, 112),
-            ForegroundSubtle = new(144, 164, 186),
-            Border = new(222, 234, 246),
-            BorderHover = new(200, 218, 236),
-        },
-        SurfacePalette.Zinc => BuildLightFromHslScale(ZincScale),
-        SurfacePalette.Gray => BuildLightFromHslScale(GrayScale),
-        SurfacePalette.Iron => BuildLightFromHslScale(IronScale),
-        SurfacePalette.Graphite => BuildLightFromHslScale(GraphiteScale),
-        SurfacePalette.Sepia => BuildLightFromHslScale(SepiaScale),
-        _ => BuildLightSurface(SurfacePalette.Neutral),
-    };
+            SurfacePalette.Neutral => new SurfaceTokens
+            {
+                Background = new(255, 255, 255),
+                Surface1 = new(250, 250, 250),
+                Surface2 = new(245, 245, 245),
+                Surface3 = new(229, 229, 229),
+                Foreground = new(10, 10, 10),
+                ForegroundMuted = new(115, 115, 115),
+                ForegroundSubtle = new(163, 163, 163),
+                Border = new(229, 229, 229),
+                BorderHover = new(212, 212, 212),
+            },
+            SurfacePalette.Slate => new SurfaceTokens
+            {
+                Background = new(248, 250, 252),
+                Surface1 = new(241, 245, 249),
+                Surface2 = new(226, 232, 240),
+                Surface3 = new(203, 213, 225),
+                Foreground = new(15, 23, 42),
+                ForegroundMuted = new(71, 85, 105),
+                ForegroundSubtle = new(148, 163, 184),
+                Border = new(226, 232, 240),
+                BorderHover = new(203, 213, 225),
+            },
+            SurfacePalette.Stone => new SurfaceTokens
+            {
+                Background = new(252, 250, 249),
+                Surface1 = new(245, 244, 242),
+                Surface2 = new(231, 229, 228),
+                Surface3 = new(214, 211, 209),
+                Foreground = new(28, 25, 23),
+                ForegroundMuted = new(87, 83, 78),
+                ForegroundSubtle = new(168, 162, 158),
+                Border = new(231, 229, 228),
+                BorderHover = new(214, 211, 209),
+            },
+            SurfacePalette.Sand => new SurfaceTokens
+            {
+                Background = new(253, 252, 248),
+                Surface1 = new(248, 246, 240),
+                Surface2 = new(238, 235, 226),
+                Surface3 = new(222, 218, 206),
+                Foreground = new(24, 22, 16),
+                ForegroundMuted = new(92, 88, 76),
+                ForegroundSubtle = new(170, 166, 156),
+                Border = new(238, 235, 226),
+                BorderHover = new(222, 218, 206),
+            },
+            SurfacePalette.Olive => new SurfaceTokens
+            {
+                Background = new(250, 252, 248),
+                Surface1 = new(244, 248, 240),
+                Surface2 = new(232, 238, 226),
+                Surface3 = new(214, 222, 206),
+                Foreground = new(18, 22, 14),
+                ForegroundMuted = new(80, 90, 70),
+                ForegroundSubtle = new(160, 168, 152),
+                Border = new(232, 238, 226),
+                BorderHover = new(214, 222, 206),
+            },
+            SurfacePalette.Mauve => new SurfaceTokens
+            {
+                Background = new(252, 248, 254),
+                Surface1 = new(248, 242, 252),
+                Surface2 = new(238, 228, 244),
+                Surface3 = new(222, 210, 230),
+                Foreground = new(24, 16, 28),
+                ForegroundMuted = new(90, 76, 98),
+                ForegroundSubtle = new(168, 156, 176),
+                Border = new(238, 228, 244),
+                BorderHover = new(222, 210, 230),
+            },
+            SurfacePalette.Ocean => new SurfaceTokens
+            {
+                Background = new(246, 250, 254),
+                Surface1 = new(238, 245, 252),
+                Surface2 = new(222, 234, 246),
+                Surface3 = new(200, 218, 236),
+                Foreground = new(10, 18, 30),
+                ForegroundMuted = new(62, 86, 112),
+                ForegroundSubtle = new(144, 164, 186),
+                Border = new(222, 234, 246),
+                BorderHover = new(200, 218, 236),
+            },
+            SurfacePalette.Zinc => BuildLightFromHslScale(ZincScale),
+            SurfacePalette.Gray => BuildLightFromHslScale(GrayScale),
+            SurfacePalette.Iron => BuildLightFromHslScale(IronScale),
+            SurfacePalette.Graphite => BuildLightFromHslScale(GraphiteScale),
+            SurfacePalette.Sepia => BuildLightFromHslScale(SepiaScale),
+            _ => BuildLightSurface(SurfacePalette.Neutral),
+        };
 
     // ── HSL palette data (sourced from darkraise-web-template) ─────────────────
     // Each scale is the canonical 11-step lightness ramp (50,100,200,…,900,950).
@@ -456,42 +495,77 @@ public static class ThemeManager
 
     private static readonly (int H, float S, float L)[] ZincScale =
     [
-        (0, 0.00f, 0.98f), (240, 0.05f, 0.96f), (240, 0.06f, 0.90f),
-        (240, 0.05f, 0.84f), (240, 0.05f, 0.65f), (240, 0.04f, 0.46f),
-        (240, 0.05f, 0.34f), (240, 0.05f, 0.26f), (240, 0.04f, 0.16f),
-        (240, 0.06f, 0.10f), (240, 0.10f, 0.04f),
+        (0, 0.00f, 0.98f),
+        (240, 0.05f, 0.96f),
+        (240, 0.06f, 0.90f),
+        (240, 0.05f, 0.84f),
+        (240, 0.05f, 0.65f),
+        (240, 0.04f, 0.46f),
+        (240, 0.05f, 0.34f),
+        (240, 0.05f, 0.26f),
+        (240, 0.04f, 0.16f),
+        (240, 0.06f, 0.10f),
+        (240, 0.10f, 0.04f),
     ];
 
     private static readonly (int H, float S, float L)[] GrayScale =
     [
-        (210, 0.20f, 0.98f), (220, 0.14f, 0.96f), (220, 0.13f, 0.91f),
-        (216, 0.12f, 0.84f), (218, 0.11f, 0.65f), (220, 0.09f, 0.46f),
-        (215, 0.14f, 0.34f), (217, 0.19f, 0.27f), (215, 0.28f, 0.17f),
-        (221, 0.39f, 0.11f), (224, 0.71f, 0.04f),
+        (210, 0.20f, 0.98f),
+        (220, 0.14f, 0.96f),
+        (220, 0.13f, 0.91f),
+        (216, 0.12f, 0.84f),
+        (218, 0.11f, 0.65f),
+        (220, 0.09f, 0.46f),
+        (215, 0.14f, 0.34f),
+        (217, 0.19f, 0.27f),
+        (215, 0.28f, 0.17f),
+        (221, 0.39f, 0.11f),
+        (224, 0.71f, 0.04f),
     ];
 
     private static readonly (int H, float S, float L)[] IronScale =
     [
-        (30, 0.10f, 0.98f), (30, 0.08f, 0.96f), (28, 0.07f, 0.90f),
-        (26, 0.06f, 0.83f), (24, 0.05f, 0.64f), (22, 0.04f, 0.46f),
-        (20, 0.06f, 0.34f), (18, 0.08f, 0.26f), (16, 0.10f, 0.16f),
-        (14, 0.12f, 0.10f), (12, 0.16f, 0.05f),
+        (30, 0.10f, 0.98f),
+        (30, 0.08f, 0.96f),
+        (28, 0.07f, 0.90f),
+        (26, 0.06f, 0.83f),
+        (24, 0.05f, 0.64f),
+        (22, 0.04f, 0.46f),
+        (20, 0.06f, 0.34f),
+        (18, 0.08f, 0.26f),
+        (16, 0.10f, 0.16f),
+        (14, 0.12f, 0.10f),
+        (12, 0.16f, 0.05f),
     ];
 
     private static readonly (int H, float S, float L)[] GraphiteScale =
     [
-        (210, 0.06f, 0.97f), (210, 0.05f, 0.94f), (210, 0.04f, 0.86f),
-        (210, 0.04f, 0.76f), (210, 0.03f, 0.56f), (210, 0.03f, 0.40f),
-        (210, 0.05f, 0.30f), (210, 0.07f, 0.23f), (210, 0.10f, 0.15f),
-        (210, 0.14f, 0.09f), (210, 0.20f, 0.04f),
+        (210, 0.06f, 0.97f),
+        (210, 0.05f, 0.94f),
+        (210, 0.04f, 0.86f),
+        (210, 0.04f, 0.76f),
+        (210, 0.03f, 0.56f),
+        (210, 0.03f, 0.40f),
+        (210, 0.05f, 0.30f),
+        (210, 0.07f, 0.23f),
+        (210, 0.10f, 0.15f),
+        (210, 0.14f, 0.09f),
+        (210, 0.20f, 0.04f),
     ];
 
     private static readonly (int H, float S, float L)[] SepiaScale =
     [
-        (36, 0.35f, 0.97f), (34, 0.28f, 0.93f), (32, 0.22f, 0.85f),
-        (30, 0.18f, 0.75f), (28, 0.14f, 0.58f), (26, 0.12f, 0.42f),
-        (24, 0.14f, 0.32f), (22, 0.16f, 0.25f), (20, 0.18f, 0.16f),
-        (18, 0.20f, 0.10f), (16, 0.26f, 0.05f),
+        (36, 0.35f, 0.97f),
+        (34, 0.28f, 0.93f),
+        (32, 0.22f, 0.85f),
+        (30, 0.18f, 0.75f),
+        (28, 0.14f, 0.58f),
+        (26, 0.12f, 0.42f),
+        (24, 0.14f, 0.32f),
+        (22, 0.16f, 0.25f),
+        (20, 0.18f, 0.16f),
+        (18, 0.20f, 0.10f),
+        (16, 0.26f, 0.05f),
     ];
 
     // Step indices: 0=50, 1=100, 2=200, 3=300, 4=400, 5=500, 6=600, 7=700, 8=800, 9=900, 10=950.
@@ -500,15 +574,15 @@ public static class ThemeManager
         Color At(int idx) => ColorHelper.FromHsl(scale[idx].H, scale[idx].S, scale[idx].L);
         return new SurfaceTokens
         {
-            Background = At(0),        // [50]
-            Surface1 = At(1),          // [100]
-            Surface2 = At(2),          // [200]
-            Surface3 = At(3),          // [300]
-            Foreground = At(9),        // [900]
-            ForegroundMuted = At(6),   // [600]
-            ForegroundSubtle = At(4),  // [400]
-            Border = At(2),            // [200]
-            BorderHover = At(3),       // [300]
+            Background = At(0), // [50]
+            Surface1 = At(1), // [100]
+            Surface2 = At(2), // [200]
+            Surface3 = At(3), // [300]
+            Foreground = At(9), // [900]
+            ForegroundMuted = At(6), // [600]
+            ForegroundSubtle = At(4), // [400]
+            Border = At(2), // [200]
+            BorderHover = At(3), // [300]
         };
     }
 
@@ -517,15 +591,15 @@ public static class ThemeManager
         Color At(int idx) => ColorHelper.FromHsl(scale[idx].H, scale[idx].S, scale[idx].L);
         return new SurfaceTokens
         {
-            Background = At(10),       // [950]
-            Surface1 = At(9),          // [900]
-            Surface2 = At(8),          // [800]
-            Surface3 = At(7),          // [700]
-            Foreground = At(0),        // [50]
-            ForegroundMuted = At(4),   // [400]
-            ForegroundSubtle = At(5),  // [500]
-            Border = At(7),            // [700]
-            BorderHover = At(6),       // [600]
+            Background = At(10), // [950]
+            Surface1 = At(9), // [900]
+            Surface2 = At(8), // [800]
+            Surface3 = At(7), // [700]
+            Foreground = At(0), // [50]
+            ForegroundMuted = At(4), // [400]
+            ForegroundSubtle = At(5), // [500]
+            Border = At(7), // [700]
+            BorderHover = At(6), // [600]
         };
     }
 }

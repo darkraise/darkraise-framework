@@ -14,6 +14,7 @@ using Darkraise.Win32UI.Theming;
 public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
 {
     bool IScrollable.HandleScroll(int delta, bool horizontal) => HandleScroll(delta, horizontal);
+
     /// <summary>
     /// ScrollViewer is transparent — inherits parent's painted background.
     /// Without this, ContainerControl returns Tokens.SurfaceBase which is darker than the parent (e.g., a Card on the Raised surface).
@@ -54,8 +55,8 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
     private const int ScrollbarInitTimerId = 203;
 
     // Scrollbar overlays — child HWNDs that sit on top of content
-    private ScrollbarOverlay? _scrollbarOverlay;     // vertical (right edge)
-    private ScrollbarOverlay? _hScrollbarOverlay;    // horizontal (bottom edge)
+    private ScrollbarOverlay? _scrollbarOverlay; // vertical (right edge)
+    private ScrollbarOverlay? _hScrollbarOverlay; // horizontal (bottom edge)
 
     private const int LineScrollAmount = 48; // ~3 lines at 16px each, matching WPF feel
     private const int WheelLinesPerDetent = 1;
@@ -63,7 +64,10 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
     public bool VerticalScrollEnabled { get; set; } = true;
     public bool HorizontalScrollEnabled { get; set; }
 
-    public ScrollViewer() { UsesBoxModel = true; }
+    public ScrollViewer()
+    {
+        UsesBoxModel = true;
+    }
 
     protected override uint GetWindowStyle()
     {
@@ -95,20 +99,23 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
 
     private IntPtr HandleMouseWheel(IntPtr wParam)
     {
-        if (Handle == IntPtr.Zero) return IntPtr.Zero;
+        if (Handle == IntPtr.Zero)
+            return IntPtr.Zero;
 
         // Shift+wheel → horizontal scroll
         int keys = LowWord(wParam);
         if ((keys & NativeConstants.MK_SHIFT) != 0 && HorizontalScrollEnabled)
             return ScrollHorizontal(HighWord(wParam));
 
-        if (!VerticalScrollEnabled) return IntPtr.Zero;
+        if (!VerticalScrollEnabled)
+            return IntPtr.Zero;
         return ScrollVertical(HighWord(wParam));
     }
 
     private IntPtr HandleMouseHWheel(IntPtr wParam)
     {
-        if (!HorizontalScrollEnabled || Handle == IntPtr.Zero) return IntPtr.Zero;
+        if (!HorizontalScrollEnabled || Handle == IntPtr.Zero)
+            return IntPtr.Zero;
         return ScrollHorizontal(HighWord(wParam));
     }
 
@@ -125,7 +132,8 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
         if (horizontal && HorizontalScrollEnabled)
         {
             int maxScroll = Math.Max(0, _contentWidth - Width);
-            if (maxScroll <= 0) return false;
+            if (maxScroll <= 0)
+                return false;
 
             bool scrollingLeft = scrollAmount > 0;
             bool animatingRight = _targetScrollX > _currentScrollX + 1;
@@ -133,7 +141,8 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
                 _targetScrollX = _currentScrollX;
 
             double newTarget = Math.Clamp(_targetScrollX - scrollAmount, 0, maxScroll);
-            if (Math.Abs(newTarget - _targetScrollX) < 0.5) return false;
+            if (Math.Abs(newTarget - _targetScrollX) < 0.5)
+                return false;
             _targetScrollX = newTarget;
 
             if (!_animatingH)
@@ -145,7 +154,8 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
         else if (!horizontal && VerticalScrollEnabled)
         {
             int maxScroll = Math.Max(0, _contentHeight - Height);
-            if (maxScroll <= 0) return false;
+            if (maxScroll <= 0)
+                return false;
 
             bool scrollingUp = scrollAmount > 0;
             bool animatingDown = _targetScrollY > _currentScrollY + 1;
@@ -153,7 +163,8 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
                 _targetScrollY = _currentScrollY;
 
             double newTarget = Math.Clamp(_targetScrollY - scrollAmount, 0, maxScroll);
-            if (Math.Abs(newTarget - _targetScrollY) < 0.5) return false;
+            if (Math.Abs(newTarget - _targetScrollY) < 0.5)
+                return false;
             _targetScrollY = newTarget;
 
             if (!_animatingV)
@@ -236,7 +247,11 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
                 _animatingV = false;
             }
             int newY = (int)Math.Round(_currentScrollY);
-            if (newY != _scrollY) { _scrollY = newY; changed = true; }
+            if (newY != _scrollY)
+            {
+                _scrollY = newY;
+                changed = true;
+            }
         }
 
         if (_animatingH)
@@ -248,13 +263,18 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
                 _animatingH = false;
             }
             int newX = (int)Math.Round(_currentScrollX);
-            if (newX != _scrollX) { _scrollX = newX; changed = true; }
+            if (newX != _scrollX)
+            {
+                _scrollX = newX;
+                changed = true;
+            }
         }
 
         if (changed)
         {
             RepositionChildren();
-            if (!IsVisualNode) PaintScrollbarOverlay();
+            if (!IsVisualNode)
+                PaintScrollbarOverlay();
         }
 
         if (!_animatingV && !_animatingH)
@@ -348,8 +368,12 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
         NativeMethods.GetClientRect(Handle, out var cr);
 
         // Vertical
-        if (_scrollbarOverlay is not null && _scrollbarOverlay.Handle != IntPtr.Zero
-            && cr.Height > 0 && _contentHeight > cr.Height)
+        if (
+            _scrollbarOverlay is not null
+            && _scrollbarOverlay.Handle != IntPtr.Zero
+            && cr.Height > 0
+            && _contentHeight > cr.Height
+        )
         {
             NativeMethods.ShowWindow(_scrollbarOverlay.Handle, NativeConstants.SW_SHOWNOACTIVATE);
             NativeMethods.InvalidateRect(_scrollbarOverlay.Handle, IntPtr.Zero, true);
@@ -357,8 +381,12 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
         }
 
         // Horizontal
-        if (_hScrollbarOverlay is not null && _hScrollbarOverlay.Handle != IntPtr.Zero
-            && cr.Width > 0 && _contentWidth > cr.Width)
+        if (
+            _hScrollbarOverlay is not null
+            && _hScrollbarOverlay.Handle != IntPtr.Zero
+            && cr.Width > 0
+            && _contentWidth > cr.Width
+        )
         {
             NativeMethods.ShowWindow(_hScrollbarOverlay.Handle, NativeConstants.SW_SHOWNOACTIVATE);
             NativeMethods.InvalidateRect(_hScrollbarOverlay.Handle, IntPtr.Zero, true);
@@ -370,15 +398,18 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
 
     private int GetThumbHeight(int trackHeight)
     {
-        if (_contentHeight <= 0) return 0;
+        if (_contentHeight <= 0)
+            return 0;
         int thumbH = (int)((double)trackHeight * trackHeight / _contentHeight);
         return Math.Max(thumbH, ScrollbarMinThumbHeight);
     }
 
     private void PaintScrollbar(IDrawingContext ctx, int viewW, int viewH)
     {
-        if (!VerticalScrollEnabled || _contentHeight <= viewH) return;
-        if (!_scrollbarVisible && !_scrollbarHovered && !_scrollbarDragging) return;
+        if (!VerticalScrollEnabled || _contentHeight <= viewH)
+            return;
+        if (!_scrollbarVisible && !_scrollbarHovered && !_scrollbarDragging)
+            return;
 
         int maxScroll = _contentHeight - viewH;
         int thumbH = GetThumbHeight(viewH);
@@ -388,14 +419,12 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
         int scrollbarX = viewW - ScrollbarWidth - ScrollbarMargin;
 
         // Thumb color: subtle when idle, brighter when hovered/dragging
-        var thumbColor = _scrollbarDragging
-            ? Tokens.ForegroundMuted
-            : _scrollbarHovered
-                ? Tokens.ForegroundSubtle
-                : new Color(Tokens.ForegroundMuted.R, Tokens.ForegroundMuted.G, Tokens.ForegroundMuted.B, 160);
+        var thumbColor =
+            _scrollbarDragging ? Tokens.ForegroundMuted
+            : _scrollbarHovered ? Tokens.ForegroundSubtle
+            : new Color(Tokens.ForegroundMuted.R, Tokens.ForegroundMuted.G, Tokens.ForegroundMuted.B, 160);
 
-        ctx.FillRoundedRect(scrollbarX, thumbY, ScrollbarWidth, thumbH,
-            ScrollbarWidth / 2, thumbColor);
+        ctx.FillRoundedRect(scrollbarX, thumbY, ScrollbarWidth, thumbH, ScrollbarWidth / 2, thumbColor);
     }
 
     // ── Layout ──
@@ -408,79 +437,126 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
     public override Size MeasureOverride(Size available)
     {
         var w = HasExplicitWidth ? Width : available.Width;
-        var h = HasExplicitHeight ? Height
-            : available.Height < int.MaxValue / 2 ? available.Height  // finite → fill
-            : _contentHeight > 0 ? _contentHeight                    // measured content
+        var h =
+            HasExplicitHeight ? Height
+            : available.Height < int.MaxValue / 2 ? available.Height // finite → fill
+            : _contentHeight > 0 ? _contentHeight // measured content
             : 0;
         return new Size(w, h);
     }
 
+    /// <summary>
+    /// Per-child measured heights captured during <see cref="PerformLayout"/>.
+    /// Re-used by <see cref="ArrangeChildren"/> so a theme change that
+    /// grows or shrinks children flows through to the scrollable content area,
+    /// instead of reusing the prior arranged child heights cached as
+    /// <c>child.Height</c>.
+    /// </summary>
+    private int[] _measuredHeights = [];
+
     public override void PerformLayout()
     {
-        int viewW, viewH;
+        int viewW,
+            viewH;
 
         if (IsVisualNode)
         {
-            if (Width <= 0 || Height <= 0 || Children.Count == 0) return;
+            if (Width <= 0 || Height <= 0 || Children.Count == 0)
+                return;
             viewW = Width;
             viewH = Height;
         }
         else
         {
-            if (Handle == IntPtr.Zero || Children.Count == 0) return;
+            if (Handle == IntPtr.Zero || Children.Count == 0)
+                return;
             NativeMethods.GetClientRect(Handle, out var clientRect);
             viewW = clientRect.Width;
             viewH = clientRect.Height;
         }
 
-        // First pass: measure at full width to determine if scrollbar is needed
+        // First pass: measure at full width to determine if scrollbar is needed.
         _contentWidth = 0;
         _contentHeight = 0;
+        if (_measuredHeights.Length < Children.Count)
+            _measuredHeights = new int[Children.Count];
 
-        // Measure width: unlimited if horizontal scroll enabled, else viewport width
         int measureW = HorizontalScrollEnabled ? int.MaxValue : viewW;
 
-        foreach (var child in Children)
+        for (int i = 0; i < Children.Count; i++)
         {
-            if (!child.Visible) continue;
+            var child = Children[i];
+            if (!child.Visible)
+            {
+                _measuredHeights[i] = 0;
+                continue;
+            }
             var desired = child.MeasureOverride(new Size(measureW, int.MaxValue));
+            _measuredHeights[i] = desired.Height;
             _contentWidth = Math.Max(_contentWidth, desired.Width);
             _contentHeight += desired.Height;
         }
 
-        // If vertical scrollbar is needed, re-measure at narrower width
-        // In visual-node mode, skip scrollbar overlay reservation (overlay is HWND-based)
+        // Re-measure at narrower width when a vertical scrollbar will eat
+        // viewport real estate. HWND-mode overlay only — visual-node mode
+        // paints the scrollbar inline without reserving extra width.
         bool hasScrollbarOverlay = !IsVisualNode && _scrollbarOverlay is not null;
         if (_contentHeight > viewH && hasScrollbarOverlay && !HorizontalScrollEnabled)
         {
             int scrollbarReserve = ScrollbarWidth + ScrollbarMargin * 2;
             _contentWidth = 0;
             _contentHeight = 0;
-            foreach (var child in Children)
+            for (int i = 0; i < Children.Count; i++)
             {
-                if (!child.Visible) continue;
+                var child = Children[i];
+                if (!child.Visible)
+                {
+                    _measuredHeights[i] = 0;
+                    continue;
+                }
                 var desired = child.MeasureOverride(new Size(viewW - scrollbarReserve, int.MaxValue));
+                _measuredHeights[i] = desired.Height;
                 _contentWidth = Math.Max(_contentWidth, desired.Width);
                 _contentHeight += desired.Height;
             }
+        }
+
+        // Clamp the scroll offset to the new content size — a theme change
+        // that shrinks the content shorter than the current scrollY would
+        // otherwise leave the viewport scrolled past the end.
+        int maxScroll = Math.Max(0, _contentHeight - viewH);
+        if (_scrollY > maxScroll)
+        {
+            _scrollY = maxScroll;
+            _currentScrollY = maxScroll;
+            _targetScrollY = maxScroll;
+        }
+        int maxScrollX = Math.Max(0, _contentWidth - viewW);
+        if (_scrollX > maxScrollX)
+        {
+            _scrollX = maxScrollX;
+            _currentScrollX = maxScrollX;
+            _targetScrollX = maxScrollX;
         }
 
         ArrangeChildren(viewW, viewH);
 
         if (!IsVisualNode)
         {
-            PositionScrollbarOverlay(); // bring to top after content changes
+            PositionScrollbarOverlay();
             PaintScrollbarOverlay();
         }
     }
 
     private void RepositionChildren()
     {
-        if (Children.Count == 0) return;
+        if (Children.Count == 0)
+            return;
 
         if (IsVisualNode)
         {
-            if (Width <= 0 || Height <= 0) return;
+            if (Width <= 0 || Height <= 0)
+                return;
 
             // Fast path: only update Y positions without triggering full layout/measure.
             // Scroll changes offset, not sizes — no re-measurement needed.
@@ -488,14 +564,16 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
             int xPos = -_scrollX;
             foreach (var child in Children)
             {
-                if (!child.Visible) continue;
+                if (!child.Visible)
+                    continue;
                 child.SetPositionOnly(xPos, yPos);
                 yPos += child.Height;
             }
         }
         else
         {
-            if (Handle == IntPtr.Zero) return;
+            if (Handle == IntPtr.Zero)
+                return;
             NativeMethods.GetClientRect(Handle, out var clientRect);
             ArrangeChildren(clientRect.Width, clientRect.Height);
         }
@@ -508,19 +586,23 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
         // Reserve space for vertical scrollbar when content overflows
         // In visual-node mode, no HWND overlay — paint scrollbar inline instead
         bool hasScrollbarOverlay = !IsVisualNode && _scrollbarOverlay is not null;
-        int scrollbarReserve = (_contentHeight > viewH && hasScrollbarOverlay)
-            ? ScrollbarWidth + ScrollbarMargin * 2
-            : 0;
-        int contentW = HorizontalScrollEnabled
-            ? Math.Max(viewW - scrollbarReserve, _contentWidth)
-            : viewW - scrollbarReserve;
+        int scrollbarReserve = (_contentHeight > viewH && hasScrollbarOverlay) ? ScrollbarWidth + ScrollbarMargin * 2 : 0;
+        int contentW = HorizontalScrollEnabled ? Math.Max(viewW - scrollbarReserve, _contentWidth) : viewW - scrollbarReserve;
 
         int yPos = -_scrollY;
         int xPos = -_scrollX;
-        foreach (var child in Children)
+        for (int i = 0; i < Children.Count; i++)
         {
-            if (!child.Visible) continue;
-            int childH = child.Height > 0 ? child.Height : _contentHeight;
+            var child = Children[i];
+            if (!child.Visible)
+                continue;
+            // Use the freshly measured height from PerformLayout's measure pass;
+            // falling back to the cached arranged height would freeze the
+            // viewport at the old content size after a theme change.
+            int childH =
+                i < _measuredHeights.Length && _measuredHeights[i] > 0 ? _measuredHeights[i]
+                : child.Height > 0 ? child.Height
+                : _contentHeight;
             child.ArrangeOverride(new Rectangle(xPos, yPos, contentW, childH));
             yPos += childH;
         }
@@ -560,20 +642,28 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
         if (_scrollbarOverlay is not null && _scrollbarOverlay.Handle != IntPtr.Zero)
         {
             NativeMethods.SetWindowPos(
-                _scrollbarOverlay.Handle, IntPtr.Zero,
-                rect.Width - overlaySize, 0,
-                overlaySize, rect.Height,
-                0x0040); // SWP_SHOWWINDOW
+                _scrollbarOverlay.Handle,
+                IntPtr.Zero,
+                rect.Width - overlaySize,
+                0,
+                overlaySize,
+                rect.Height,
+                0x0040
+            ); // SWP_SHOWWINDOW
         }
 
         // Horizontal scrollbar — bottom edge
         if (_hScrollbarOverlay is not null && _hScrollbarOverlay.Handle != IntPtr.Zero)
         {
             NativeMethods.SetWindowPos(
-                _hScrollbarOverlay.Handle, IntPtr.Zero,
-                0, rect.Height - overlaySize,
-                rect.Width, overlaySize,
-                0x0040); // SWP_SHOWWINDOW
+                _hScrollbarOverlay.Handle,
+                IntPtr.Zero,
+                0,
+                rect.Height - overlaySize,
+                rect.Width,
+                overlaySize,
+                0x0040
+            ); // SWP_SHOWWINDOW
         }
     }
 
@@ -597,6 +687,7 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
     // ── Helpers ──
 
     private static int LowWord(IntPtr value) => unchecked((short)(long)value);
+
     private static int HighWord(IntPtr value) => unchecked((short)((long)value >> 16));
 
     /// <summary>
@@ -619,8 +710,7 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
             Parent = owner;
         }
 
-        protected override string GetWindowClassName() =>
-            _horizontal ? "DarkraiseHScrollOverlay" : "DarkraiseVScrollOverlay";
+        protected override string GetWindowClassName() => _horizontal ? "DarkraiseHScrollOverlay" : "DarkraiseVScrollOverlay";
 
         private int ContentSize => _horizontal ? _owner._contentWidth : _owner._contentHeight;
         private int ViewSize => _horizontal ? Width : Height;
@@ -628,7 +718,8 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
 
         private int GetThumbSize(int trackSize)
         {
-            if (ContentSize <= 0) return 0;
+            if (ContentSize <= 0)
+                return 0;
             int thumb = (int)((double)trackSize * trackSize / ContentSize);
             return Math.Max(thumb, _owner.ScrollbarMinThumbHeight);
         }
@@ -637,18 +728,18 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
         {
             var track = ViewSize;
             var content = ContentSize;
-            if (content <= track) return;
+            if (content <= track)
+                return;
 
             int maxScroll = content - track;
             int thumbSize = GetThumbSize(track);
             int trackSpace = track - thumbSize;
             int thumbPos = maxScroll > 0 ? (int)((double)ScrollPos / maxScroll * trackSpace) : 0;
 
-            var thumbColor = _dragging
-                ? Tokens.ForegroundMuted
-                : IsHovered
-                    ? Tokens.ForegroundSubtle
-                    : new Color(Tokens.ForegroundMuted.R, Tokens.ForegroundMuted.G, Tokens.ForegroundMuted.B, 160);
+            var thumbColor =
+                _dragging ? Tokens.ForegroundMuted
+                : IsHovered ? Tokens.ForegroundSubtle
+                : new Color(Tokens.ForegroundMuted.R, Tokens.ForegroundMuted.G, Tokens.ForegroundMuted.B, 160);
 
             var sbw = _owner.ScrollbarWidth;
             var sbm = _owner.ScrollbarMargin;
@@ -660,13 +751,25 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
                 ctx.FillRoundedRect(sbm, thumbPos, sbw, thumbSize, radius, thumbColor);
         }
 
-        protected internal override void OnMouseEnter() { base.OnMouseEnter(); _owner._scrollbarHovered = true; Invalidate(); }
-        protected internal override void OnMouseLeave() { base.OnMouseLeave(); _owner._scrollbarHovered = false; Invalidate(); }
+        protected internal override void OnMouseEnter()
+        {
+            base.OnMouseEnter();
+            _owner._scrollbarHovered = true;
+            Invalidate();
+        }
+
+        protected internal override void OnMouseLeave()
+        {
+            base.OnMouseLeave();
+            _owner._scrollbarHovered = false;
+            Invalidate();
+        }
 
         protected internal override void OnMouseDown(MouseButton button, int x, int y)
         {
             base.OnMouseDown(button, x, y);
-            if (button != MouseButton.Left) return;
+            if (button != MouseButton.Left)
+                return;
 
             _dragging = true;
             _owner._scrollbarDragging = true;
@@ -692,9 +795,7 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
         {
             if (msg == NativeConstants.WM_MOUSEMOVE && _dragging)
             {
-                int pos = _horizontal
-                    ? (short)(lParam.ToInt64() & 0xFFFF)
-                    : (short)((lParam.ToInt64() >> 16) & 0xFFFF);
+                int pos = _horizontal ? (short)(lParam.ToInt64() & 0xFFFF) : (short)((lParam.ToInt64() >> 16) & 0xFFFF);
 
                 var track = ViewSize;
                 int maxScroll = Math.Max(0, ContentSize - track);

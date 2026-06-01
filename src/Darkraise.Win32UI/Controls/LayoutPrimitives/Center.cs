@@ -23,18 +23,19 @@ using Darkraise.Win32UI.Layout;
 /// </remarks>
 public class Center : Panel
 {
-    public enum CenterMinHeight { None, Screen, Full }
+    public enum CenterMinHeight
+    {
+        None,
+        Screen,
+        Full,
+    }
 
     private bool _inline;
     private CenterMinHeight _minHeight = CenterMinHeight.None;
 
     public Center()
     {
-        Layout = new StackLayout(Orientation.Vertical)
-        {
-            Align = StackAlign.Center,
-            Justify = StackJustify.Center,
-        };
+        Layout = new StackLayout(Orientation.Vertical) { Align = StackAlign.Center, Justify = StackJustify.Center };
     }
 
     /// <summary>True to lay out the (single) child along the horizontal axis instead of vertical.</summary>
@@ -49,7 +50,8 @@ public class Center : Panel
                 Align = StackAlign.Center,
                 Justify = StackJustify.Center,
             };
-            if (IsVisualNode) PerformLayout();
+            if (IsVisualNode)
+                PerformLayout();
         }
     }
 
@@ -61,6 +63,10 @@ public class Center : Panel
     public CenterMinHeight MinHeight
     {
         get => _minHeight;
-        set { _minHeight = value; InvalidateBoxStyle(); }
+        set
+        {
+            _minHeight = value;
+            InvalidateBoxStyle();
+        }
     }
 }

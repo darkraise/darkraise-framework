@@ -13,6 +13,4 @@ namespace Darkraise.Win32UI.Controls;
 /// <see cref="Pagination"/>) lands in a focused follow-up since each
 /// piece has its own design surface.
 /// </remarks>
-public class DataTable : DataGrid
-{
-}
+public class DataTable : DataGrid { }

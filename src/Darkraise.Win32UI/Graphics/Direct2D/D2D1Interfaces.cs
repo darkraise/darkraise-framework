@@ -104,32 +104,49 @@ internal partial interface ID2D1Geometry : ID2D1Resource
     int GetBounds(IntPtr worldTransform, out D2D1_RECT_F bounds);
 
     [PreserveSig]
-    int GetWidenedBounds(float strokeWidth, IntPtr strokeStyle, IntPtr worldTransform,
-        float flatteningTolerance, out D2D1_RECT_F bounds);
+    int GetWidenedBounds(
+        float strokeWidth,
+        IntPtr strokeStyle,
+        IntPtr worldTransform,
+        float flatteningTolerance,
+        out D2D1_RECT_F bounds
+    );
 
     [PreserveSig]
-    int StrokeContainsPoint(D2D1_POINT_2F point, float strokeWidth, IntPtr strokeStyle,
-        IntPtr worldTransform, float flatteningTolerance,
-        [MarshalAs(UnmanagedType.Bool)] out bool contains);
+    int StrokeContainsPoint(
+        D2D1_POINT_2F point,
+        float strokeWidth,
+        IntPtr strokeStyle,
+        IntPtr worldTransform,
+        float flatteningTolerance,
+        [MarshalAs(UnmanagedType.Bool)] out bool contains
+    );
 
     [PreserveSig]
-    int FillContainsPoint(D2D1_POINT_2F point, IntPtr worldTransform,
-        float flatteningTolerance, [MarshalAs(UnmanagedType.Bool)] out bool contains);
+    int FillContainsPoint(
+        D2D1_POINT_2F point,
+        IntPtr worldTransform,
+        float flatteningTolerance,
+        [MarshalAs(UnmanagedType.Bool)] out bool contains
+    );
 
     [PreserveSig]
-    int CompareWithGeometry(IntPtr inputGeometry, IntPtr inputGeometryTransform,
-        float flatteningTolerance, out int relation);
+    int CompareWithGeometry(IntPtr inputGeometry, IntPtr inputGeometryTransform, float flatteningTolerance, out int relation);
 
     [PreserveSig]
-    int Simplify(int simplificationOption, IntPtr worldTransform,
-        float flatteningTolerance, IntPtr geometrySink);
+    int Simplify(int simplificationOption, IntPtr worldTransform, float flatteningTolerance, IntPtr geometrySink);
 
     [PreserveSig]
     int Tessellate(IntPtr worldTransform, float flatteningTolerance, IntPtr tessellationSink);
 
     [PreserveSig]
-    int CombineWithGeometry(IntPtr inputGeometry, int combineMode,
-        IntPtr inputGeometryTransform, float flatteningTolerance, IntPtr geometrySink);
+    int CombineWithGeometry(
+        IntPtr inputGeometry,
+        int combineMode,
+        IntPtr inputGeometryTransform,
+        float flatteningTolerance,
+        IntPtr geometrySink
+    );
 
     [PreserveSig]
     int Outline(IntPtr worldTransform, float flatteningTolerance, IntPtr geometrySink);
@@ -141,12 +158,16 @@ internal partial interface ID2D1Geometry : ID2D1Resource
     int ComputeLength(IntPtr worldTransform, float flatteningTolerance, out float length);
 
     [PreserveSig]
-    int ComputePointAtLength(float length, IntPtr worldTransform, float flatteningTolerance,
-        IntPtr point, IntPtr unitTangentVector);
+    int ComputePointAtLength(
+        float length,
+        IntPtr worldTransform,
+        float flatteningTolerance,
+        IntPtr point,
+        IntPtr unitTangentVector
+    );
 
     [PreserveSig]
-    int Widen(float strokeWidth, IntPtr strokeStyle, IntPtr worldTransform,
-        float flatteningTolerance, IntPtr geometrySink);
+    int Widen(float strokeWidth, IntPtr strokeStyle, IntPtr worldTransform, float flatteningTolerance, IntPtr geometrySink);
 }
 
 // ────────────────────────────────────────────────────────────────
@@ -221,9 +242,7 @@ internal partial interface ID2D1GeometrySink : ID2D1SimplifiedGeometrySink
     void AddQuadraticBezier(in D2D1_QUADRATIC_BEZIER_SEGMENT bezier);
 
     [PreserveSig]
-    void AddQuadraticBeziers(
-        [MarshalAs(UnmanagedType.LPArray)] D2D1_QUADRATIC_BEZIER_SEGMENT[] beziers,
-        uint beziersCount);
+    void AddQuadraticBeziers([MarshalAs(UnmanagedType.LPArray)] D2D1_QUADRATIC_BEZIER_SEGMENT[] beziers, uint beziersCount);
 
     [PreserveSig]
     void AddArc(in D2D1_ARC_SEGMENT arc);
@@ -291,50 +310,61 @@ internal partial interface ID2D1RenderTarget : ID2D1Resource
 {
     // 1. CreateBitmap(size, srcData, pitch, bitmapProperties, bitmap)
     [PreserveSig]
-    int CreateBitmap(D2D1_SIZE_U size, IntPtr srcData, uint pitch,
-        IntPtr bitmapProperties, out IntPtr bitmap);
+    int CreateBitmap(D2D1_SIZE_U size, IntPtr srcData, uint pitch, IntPtr bitmapProperties, out IntPtr bitmap);
 
     // 2. CreateBitmapFromWicBitmap(wicBitmapSource, bitmapProperties, bitmap)
     [PreserveSig]
-    int CreateBitmapFromWicBitmap(IntPtr wicBitmapSource, IntPtr bitmapProperties,
-        out IntPtr bitmap);
+    int CreateBitmapFromWicBitmap(IntPtr wicBitmapSource, IntPtr bitmapProperties, out IntPtr bitmap);
 
     // 3. CreateSharedBitmap(riid, data, bitmapProperties, bitmap)
     [PreserveSig]
-    int CreateSharedBitmap(in Guid riid, IntPtr data, IntPtr bitmapProperties,
-        out IntPtr bitmap);
+    int CreateSharedBitmap(in Guid riid, IntPtr data, IntPtr bitmapProperties, out IntPtr bitmap);
 
     // 4. CreateBitmapBrush(bitmap, bitmapBrushProperties, brushProperties, bitmapBrush)
     [PreserveSig]
-    int CreateBitmapBrush(IntPtr bitmap, IntPtr bitmapBrushProperties,
-        IntPtr brushProperties, out IntPtr bitmapBrush);
+    int CreateBitmapBrush(IntPtr bitmap, IntPtr bitmapBrushProperties, IntPtr brushProperties, out IntPtr bitmapBrush);
 
     // 5. CreateSolidColorBrush(color, brushProperties, solidColorBrush)
     [PreserveSig]
-    int CreateSolidColorBrush(in D2D1_COLOR_F color, IntPtr brushProperties,
-        out ID2D1SolidColorBrush solidColorBrush);
+    int CreateSolidColorBrush(in D2D1_COLOR_F color, IntPtr brushProperties, out ID2D1SolidColorBrush solidColorBrush);
 
     // 6. CreateGradientStopCollection(gradientStops, count, gamma, extendMode, collection)
     [PreserveSig]
-    int CreateGradientStopCollection(IntPtr gradientStops, uint gradientStopsCount,
-        int colorInterpolationGamma, int extendMode, out IntPtr gradientStopCollection);
+    int CreateGradientStopCollection(
+        IntPtr gradientStops,
+        uint gradientStopsCount,
+        int colorInterpolationGamma,
+        int extendMode,
+        out IntPtr gradientStopCollection
+    );
 
     // 7. CreateLinearGradientBrush(props, brushProps, collection, brush)
     [PreserveSig]
-    int CreateLinearGradientBrush(IntPtr linearGradientBrushProperties,
-        IntPtr brushProperties, IntPtr gradientStopCollection,
-        out IntPtr linearGradientBrush);
+    int CreateLinearGradientBrush(
+        IntPtr linearGradientBrushProperties,
+        IntPtr brushProperties,
+        IntPtr gradientStopCollection,
+        out IntPtr linearGradientBrush
+    );
 
     // 8. CreateRadialGradientBrush(props, brushProps, collection, brush)
     [PreserveSig]
-    int CreateRadialGradientBrush(IntPtr radialGradientBrushProperties,
-        IntPtr brushProperties, IntPtr gradientStopCollection,
-        out IntPtr radialGradientBrush);
+    int CreateRadialGradientBrush(
+        IntPtr radialGradientBrushProperties,
+        IntPtr brushProperties,
+        IntPtr gradientStopCollection,
+        out IntPtr radialGradientBrush
+    );
 
     // 9. CreateCompatibleRenderTarget(desiredSize, desiredPixelSize, desiredFormat, options, bitmapRT)
     [PreserveSig]
-    int CreateCompatibleRenderTarget(IntPtr desiredSize, IntPtr desiredPixelSize,
-        IntPtr desiredFormat, int options, out IntPtr bitmapRenderTarget);
+    int CreateCompatibleRenderTarget(
+        IntPtr desiredSize,
+        IntPtr desiredPixelSize,
+        IntPtr desiredFormat,
+        int options,
+        out IntPtr bitmapRenderTarget
+    );
 
     // 10. CreateLayer(size, layer)
     [PreserveSig]
@@ -346,13 +376,11 @@ internal partial interface ID2D1RenderTarget : ID2D1Resource
 
     // 12. DrawLine(point0, point1, brush, strokeWidth, strokeStyle)
     [PreserveSig]
-    void DrawLine(D2D1_POINT_2F point0, D2D1_POINT_2F point1, ID2D1Brush brush,
-        float strokeWidth, ID2D1StrokeStyle? strokeStyle);
+    void DrawLine(D2D1_POINT_2F point0, D2D1_POINT_2F point1, ID2D1Brush brush, float strokeWidth, ID2D1StrokeStyle? strokeStyle);
 
     // 13. DrawRectangle(rect, brush, strokeWidth, strokeStyle)
     [PreserveSig]
-    void DrawRectangle(in D2D1_RECT_F rect, ID2D1Brush brush, float strokeWidth,
-        ID2D1StrokeStyle? strokeStyle);
+    void DrawRectangle(in D2D1_RECT_F rect, ID2D1Brush brush, float strokeWidth, ID2D1StrokeStyle? strokeStyle);
 
     // 14. FillRectangle(rect, brush)
     [PreserveSig]
@@ -360,8 +388,12 @@ internal partial interface ID2D1RenderTarget : ID2D1Resource
 
     // 15. DrawRoundedRectangle(roundedRect, brush, strokeWidth, strokeStyle)
     [PreserveSig]
-    void DrawRoundedRectangle(in D2D1_ROUNDED_RECT roundedRect, ID2D1Brush brush,
-        float strokeWidth, ID2D1StrokeStyle? strokeStyle);
+    void DrawRoundedRectangle(
+        in D2D1_ROUNDED_RECT roundedRect,
+        ID2D1Brush brush,
+        float strokeWidth,
+        ID2D1StrokeStyle? strokeStyle
+    );
 
     // 16. FillRoundedRectangle(roundedRect, brush)
     [PreserveSig]
@@ -369,8 +401,7 @@ internal partial interface ID2D1RenderTarget : ID2D1Resource
 
     // 17. DrawEllipse(ellipse, brush, strokeWidth, strokeStyle)
     [PreserveSig]
-    void DrawEllipse(in D2D1_ELLIPSE ellipse, ID2D1Brush brush, float strokeWidth,
-        ID2D1StrokeStyle? strokeStyle);
+    void DrawEllipse(in D2D1_ELLIPSE ellipse, ID2D1Brush brush, float strokeWidth, ID2D1StrokeStyle? strokeStyle);
 
     // 18. FillEllipse(ellipse, brush)
     [PreserveSig]
@@ -390,29 +421,31 @@ internal partial interface ID2D1RenderTarget : ID2D1Resource
 
     // 22. FillOpacityMask(opacityMask, brush, content, destinationRectangle, sourceRectangle)
     [PreserveSig]
-    void FillOpacityMask(IntPtr opacityMask, IntPtr brush, int content,
-        IntPtr destinationRectangle, IntPtr sourceRectangle);
+    void FillOpacityMask(IntPtr opacityMask, IntPtr brush, int content, IntPtr destinationRectangle, IntPtr sourceRectangle);
 
     // 23. DrawBitmap(bitmap, destinationRectangle, opacity, interpolationMode, sourceRectangle)
     [PreserveSig]
-    void DrawBitmap(IntPtr bitmap, IntPtr destinationRectangle, float opacity,
-        int interpolationMode, IntPtr sourceRectangle);
+    void DrawBitmap(IntPtr bitmap, IntPtr destinationRectangle, float opacity, int interpolationMode, IntPtr sourceRectangle);
 
     // 24. DrawText(string, stringLength, textFormat, layoutRect, defaultFillBrush, options, measuringMode)
     [PreserveSig]
-    void DrawText([MarshalAs(UnmanagedType.LPWStr)] string @string, uint stringLength,
-        IDWriteTextFormat textFormat, in D2D1_RECT_F layoutRect, ID2D1Brush defaultFillBrush,
-        int options, int measuringMode);
+    void DrawText(
+        [MarshalAs(UnmanagedType.LPWStr)] string @string,
+        uint stringLength,
+        IDWriteTextFormat textFormat,
+        in D2D1_RECT_F layoutRect,
+        ID2D1Brush defaultFillBrush,
+        int options,
+        int measuringMode
+    );
 
     // 25. DrawTextLayout(origin, textLayout, defaultFillBrush, options)
     [PreserveSig]
-    void DrawTextLayout(D2D1_POINT_2F origin, IntPtr textLayout, IntPtr defaultFillBrush,
-        int options);
+    void DrawTextLayout(D2D1_POINT_2F origin, IntPtr textLayout, IntPtr defaultFillBrush, int options);
 
     // 26. DrawGlyphRun(baselineOrigin, glyphRun, foregroundBrush, measuringMode)
     [PreserveSig]
-    void DrawGlyphRun(D2D1_POINT_2F baselineOrigin, IntPtr glyphRun,
-        IntPtr foregroundBrush, int measuringMode);
+    void DrawGlyphRun(D2D1_POINT_2F baselineOrigin, IntPtr glyphRun, IntPtr foregroundBrush, int measuringMode);
 
     // 27. SetTransform(transform)
     [PreserveSig]
@@ -545,6 +578,19 @@ internal partial interface ID2D1HwndRenderTarget : ID2D1RenderTarget
 }
 
 // ────────────────────────────────────────────────────────────────
+// ID2D1DCRenderTarget — renders to a GDI device context (offscreen-capable)
+// Vtable after ID2D1RenderTarget: BindDC
+// ────────────────────────────────────────────────────────────────
+
+[GeneratedComInterface]
+[Guid("1c51bc64-de61-46fd-9899-63a5d8f03950")]
+internal partial interface ID2D1DCRenderTarget : ID2D1RenderTarget
+{
+    [PreserveSig]
+    int BindDC(IntPtr hDC, in D2D_RECT_L subRect);
+}
+
+// ────────────────────────────────────────────────────────────────
 // ID2D1Factory — root factory for creating all D2D resources
 // Vtable after IUnknown(3): 14 methods in exact SDK order
 // ────────────────────────────────────────────────────────────────
@@ -567,8 +613,7 @@ internal partial interface ID2D1Factory
 
     // 4. CreateRoundedRectangleGeometry(roundedRectangle, roundedRectangleGeometry)
     [PreserveSig]
-    int CreateRoundedRectangleGeometry(in D2D1_ROUNDED_RECT roundedRectangle,
-        out IntPtr roundedRectangleGeometry);
+    int CreateRoundedRectangleGeometry(in D2D1_ROUNDED_RECT roundedRectangle, out IntPtr roundedRectangleGeometry);
 
     // 5. CreateEllipseGeometry(ellipse, ellipseGeometry)
     [PreserveSig]
@@ -576,14 +621,16 @@ internal partial interface ID2D1Factory
 
     // 6. CreateGeometryGroup(fillMode, geometries, geometriesCount, geometryGroup)
     [PreserveSig]
-    int CreateGeometryGroup(D2D1_FILL_MODE fillMode,
-        [MarshalAs(UnmanagedType.LPArray)] IntPtr[] geometries, uint geometriesCount,
-        out IntPtr geometryGroup);
+    int CreateGeometryGroup(
+        D2D1_FILL_MODE fillMode,
+        [MarshalAs(UnmanagedType.LPArray)] IntPtr[] geometries,
+        uint geometriesCount,
+        out IntPtr geometryGroup
+    );
 
     // 7. CreateTransformedGeometry(sourceGeometry, transform, transformedGeometry)
     [PreserveSig]
-    int CreateTransformedGeometry(IntPtr sourceGeometry, in D2D1_MATRIX_3X2_F transform,
-        out IntPtr transformedGeometry);
+    int CreateTransformedGeometry(IntPtr sourceGeometry, in D2D1_MATRIX_3X2_F transform, out IntPtr transformedGeometry);
 
     // 8. CreatePathGeometry(pathGeometry)
     [PreserveSig]
@@ -591,33 +638,51 @@ internal partial interface ID2D1Factory
 
     // 9. CreateStrokeStyle(strokeStyleProperties, dashes, dashesCount, strokeStyle)
     [PreserveSig]
-    int CreateStrokeStyle(in D2D1_STROKE_STYLE_PROPERTIES strokeStyleProperties,
-        [MarshalAs(UnmanagedType.LPArray)] float[]? dashes, uint dashesCount,
-        out ID2D1StrokeStyle strokeStyle);
+    int CreateStrokeStyle(
+        in D2D1_STROKE_STYLE_PROPERTIES strokeStyleProperties,
+        [MarshalAs(UnmanagedType.LPArray)] float[]? dashes,
+        uint dashesCount,
+        out ID2D1StrokeStyle strokeStyle
+    );
 
     // 10. CreateDrawingStateBlock(drawingStateDescription, textRenderingParams, drawingStateBlock)
     [PreserveSig]
-    int CreateDrawingStateBlock(IntPtr drawingStateDescription, IntPtr textRenderingParams,
-        out IntPtr drawingStateBlock);
+    int CreateDrawingStateBlock(IntPtr drawingStateDescription, IntPtr textRenderingParams, out IntPtr drawingStateBlock);
 
     // 11. CreateWicBitmapRenderTarget(target, renderTargetProperties, renderTarget)
     [PreserveSig]
-    int CreateWicBitmapRenderTarget(IntPtr target,
-        in D2D1_RENDER_TARGET_PROPERTIES renderTargetProperties, out IntPtr renderTarget);
+    int CreateWicBitmapRenderTarget(
+        IntPtr target,
+        in D2D1_RENDER_TARGET_PROPERTIES renderTargetProperties,
+        out IntPtr renderTarget
+    );
 
     // 12. CreateHwndRenderTarget(renderTargetProperties, hwndRenderTargetProperties, hwndRenderTarget)
     [PreserveSig]
-    int CreateHwndRenderTarget(in D2D1_RENDER_TARGET_PROPERTIES renderTargetProperties,
+    int CreateHwndRenderTarget(
+        in D2D1_RENDER_TARGET_PROPERTIES renderTargetProperties,
         in D2D1_HWND_RENDER_TARGET_PROPERTIES hwndRenderTargetProperties,
-        out ID2D1HwndRenderTarget hwndRenderTarget);
+        out ID2D1HwndRenderTarget hwndRenderTarget
+    );
 
     // 13. CreateDxgiSurfaceRenderTarget(dxgiSurface, renderTargetProperties, renderTarget)
     [PreserveSig]
-    int CreateDxgiSurfaceRenderTarget(IntPtr dxgiSurface,
-        in D2D1_RENDER_TARGET_PROPERTIES renderTargetProperties, out IntPtr renderTarget);
+    int CreateDxgiSurfaceRenderTarget(
+        IntPtr dxgiSurface,
+        in D2D1_RENDER_TARGET_PROPERTIES renderTargetProperties,
+        out IntPtr renderTarget
+    );
 
     // 14. CreateDCRenderTarget(renderTargetProperties, dcRenderTarget)
     [PreserveSig]
-    int CreateDCRenderTarget(in D2D1_RENDER_TARGET_PROPERTIES renderTargetProperties,
-        out IntPtr dcRenderTarget);
+    int CreateDCRenderTarget(in D2D1_RENDER_TARGET_PROPERTIES renderTargetProperties, out ID2D1DCRenderTarget dcRenderTarget);
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct D2D_RECT_L
+{
+    public int Left,
+        Top,
+        Right,
+        Bottom;
 }

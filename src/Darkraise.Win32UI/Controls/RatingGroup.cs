@@ -12,7 +12,11 @@ using Darkraise.Win32UI.Theming;
 /// </summary>
 public class RatingGroup : Control
 {
-    public RatingGroup() { UsesBoxModel = true; Cursor = CursorType.Hand; }
+    public RatingGroup()
+    {
+        UsesBoxModel = true;
+        Cursor = CursorType.Hand;
+    }
 
     public int Max { get; set; } = 5;
     public int Value { get; set; }
@@ -48,28 +52,43 @@ public class RatingGroup : Control
     protected internal override void OnMouseMove(int x, int y)
     {
         base.OnMouseMove(x, y);
-        if (IsReadOnly) return;
+        if (IsReadOnly)
+            return;
         const int starSize = 20;
         const int gap = 4;
         int idx = x / (starSize + gap);
         var newHover = System.Math.Clamp(idx + 1, 0, Max);
-        if (newHover != _hoverValue) { _hoverValue = newHover; Invalidate(); }
+        if (newHover != _hoverValue)
+        {
+            _hoverValue = newHover;
+            Invalidate();
+        }
     }
 
     protected internal override void OnMouseLeave()
     {
         base.OnMouseLeave();
-        if (_hoverValue != -1) { _hoverValue = -1; Invalidate(); }
+        if (_hoverValue != -1)
+        {
+            _hoverValue = -1;
+            Invalidate();
+        }
     }
 
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
     {
         base.OnMouseDown(button, x, y);
-        if (IsReadOnly || button != MouseButton.Left) return;
+        if (IsReadOnly || button != MouseButton.Left)
+            return;
         const int starSize = 20;
         const int gap = 4;
         int idx = x / (starSize + gap);
         var newValue = System.Math.Clamp(idx + 1, 0, Max);
-        if (newValue != Value) { Value = newValue; ValueChanged?.Invoke(newValue); Invalidate(); }
+        if (newValue != Value)
+        {
+            Value = newValue;
+            ValueChanged?.Invoke(newValue);
+            Invalidate();
+        }
     }
 }

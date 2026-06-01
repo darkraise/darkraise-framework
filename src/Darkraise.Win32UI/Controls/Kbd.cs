@@ -11,9 +11,17 @@ using Darkraise.Win32UI.Theming;
 /// </summary>
 public class Kbd : Control
 {
-    public enum KbdSize { Sm, Md, Lg }
+    public enum KbdSize
+    {
+        Sm,
+        Md,
+        Lg,
+    }
 
-    public Kbd() { UsesBoxModel = true; }
+    public Kbd()
+    {
+        UsesBoxModel = true;
+    }
 
     public string Text { get; set; } = "";
     public KbdSize Size { get; set; } = KbdSize.Md;
@@ -24,8 +32,13 @@ public class Kbd : Control
         // shadow is white in light mode, but at the alpha used here it reads
         // as a subtle ridge on the muted surface in both modes.
         var inset = new BoxShadow(
-            OffsetX: 0, OffsetY: -1, BlurRadius: 0, SpreadRadius: 0,
-            Color: new Color(0, 0, 0, 26), Inset: true);
+            OffsetX: 0,
+            OffsetY: -1,
+            BlurRadius: 0,
+            SpreadRadius: 0,
+            Color: new Color(0, 0, 0, 26),
+            Inset: true
+        );
         return new BoxStyle
         {
             Background = Tokens.Surface2,
@@ -38,13 +51,24 @@ public class Kbd : Control
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
-        if (string.IsNullOrEmpty(Text)) return;
+        if (string.IsNullOrEmpty(Text))
+            return;
         var fontSize = FontSizeFor(Size);
         // Monospace font — JetBrains Mono falls back to Consolas/Menlo via
         // DirectWrite's fallback chain. Web uses font-mono = JetBrains Mono.
-        ctx.DrawText(Text, "Consolas", fontSize, fontStyle: 1, Tokens.Foreground,
-            contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height,
-            hAlign: 1, vAlign: 1);
+        ctx.DrawText(
+            Text,
+            "Consolas",
+            fontSize,
+            fontStyle: 1,
+            Tokens.Foreground,
+            contentArea.X,
+            contentArea.Y,
+            contentArea.Width,
+            contentArea.Height,
+            hAlign: 1,
+            vAlign: 1
+        );
     }
 
     public override Layout.Size MeasureOverride(Layout.Size available)
@@ -62,22 +86,25 @@ public class Kbd : Control
         var (tw, th) = Renderer.MeasureText(Text, fontSize, fontWeight: 600);
         return new Layout.Size(
             HasExplicitWidth ? Width : (int)System.Math.Ceiling(tw) + padX * 2,
-            HasExplicitHeight ? Height : (int)System.Math.Ceiling(th) + padY * 2);
+            HasExplicitHeight ? Height : (int)System.Math.Ceiling(th) + padY * 2
+        );
     }
 
-    private static float FontSizeFor(KbdSize s) => s switch
-    {
-        KbdSize.Sm => 10f,
-        KbdSize.Md => 11f,
-        KbdSize.Lg => 13f,
-        _          => 11f,
-    };
+    private static float FontSizeFor(KbdSize s) =>
+        s switch
+        {
+            KbdSize.Sm => 10f,
+            KbdSize.Md => 11f,
+            KbdSize.Lg => 13f,
+            _ => 11f,
+        };
 
-    private static (int X, int Y) PaddingFor(KbdSize s) => s switch
-    {
-        KbdSize.Sm => (4, 1),
-        KbdSize.Md => (6, 2),
-        KbdSize.Lg => (8, 3),
-        _          => (6, 2),
-    };
+    private static (int X, int Y) PaddingFor(KbdSize s) =>
+        s switch
+        {
+            KbdSize.Sm => (4, 1),
+            KbdSize.Md => (6, 2),
+            KbdSize.Lg => (8, 3),
+            _ => (6, 2),
+        };
 }

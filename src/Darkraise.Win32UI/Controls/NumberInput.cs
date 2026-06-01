@@ -19,8 +19,18 @@ public class NumberInput : Panel
         _input = new TextBox { Width = 80 };
         Add(_input);
 
-        _decBtn = new Button { Text = "-", Variant = ButtonVariant.Outline, Width = 24 };
-        _incBtn = new Button { Text = "+", Variant = ButtonVariant.Outline, Width = 24 };
+        _decBtn = new Button
+        {
+            Text = "-",
+            Variant = ButtonVariant.Outline,
+            Width = 24,
+        };
+        _incBtn = new Button
+        {
+            Text = "+",
+            Variant = ButtonVariant.Outline,
+            Width = 24,
+        };
         _decBtn.Click += () => Step(-1);
         _incBtn.Click += () => Step(1);
         Add(_decBtn);
@@ -43,8 +53,10 @@ public class NumberInput : Panel
     private void Step(int direction)
     {
         var newValue = Value + Step1 * direction;
-        if (Min.HasValue && newValue < Min.Value) newValue = Min.Value;
-        if (Max.HasValue && newValue > Max.Value) newValue = Max.Value;
+        if (Min.HasValue && newValue < Min.Value)
+            newValue = Min.Value;
+        if (Max.HasValue && newValue > Max.Value)
+            newValue = Max.Value;
         Value = newValue;
     }
 }

@@ -9,7 +9,15 @@ using Darkraise.Win32UI.Layout;
 /// </summary>
 public class Section : Panel
 {
-    public enum SectionSpacing { None, Sm, Md, Lg, Xl, Density }
+    public enum SectionSpacing
+    {
+        None,
+        Sm,
+        Md,
+        Lg,
+        Xl,
+        Density,
+    }
 
     private SectionSpacing _spacing = SectionSpacing.Md;
 
@@ -25,7 +33,8 @@ public class Section : Panel
         {
             _spacing = value;
             Layout = BuildLayout();
-            if (IsVisualNode) PerformLayout();
+            if (IsVisualNode)
+                PerformLayout();
         }
     }
 
@@ -33,29 +42,24 @@ public class Section : Panel
     public bool Bordered
     {
         get => ShowBorder;
-        set { ShowBorder = value; InvalidateBoxStyle(); }
+        set
+        {
+            ShowBorder = value;
+            InvalidateBoxStyle();
+        }
     }
 
     private StackLayout BuildLayout() => new(Orientation.Vertical, ResolveSpacing(_spacing));
 
-    private int ResolveSpacing(SectionSpacing s) => s switch
-    {
-        SectionSpacing.None    => 0,
-        SectionSpacing.Sm      => 16,
-        SectionSpacing.Md      => 32,
-        SectionSpacing.Lg      => 48,
-        SectionSpacing.Xl      => 64,
-        SectionSpacing.Density => Tokens.ContainerPadding * 2,
-        _                      => 32,
-    };
-
-    protected internal override void OnThemeChanged()
-    {
-        if (_spacing == SectionSpacing.Density)
+    private int ResolveSpacing(SectionSpacing s) =>
+        s switch
         {
-            Layout = BuildLayout();
-            if (IsVisualNode) PerformLayout();
-        }
-        base.OnThemeChanged();
-    }
+            SectionSpacing.None => 0,
+            SectionSpacing.Sm => 16,
+            SectionSpacing.Md => 32,
+            SectionSpacing.Lg => 48,
+            SectionSpacing.Xl => 64,
+            SectionSpacing.Density => Tokens.ContainerPadding * 2,
+            _ => 32,
+        };
 }

@@ -13,17 +13,30 @@ internal static class ChartColors
 {
     private static readonly AccentPreset[] _ring =
     [
-        AccentPreset.Red, AccentPreset.Orange, AccentPreset.Amber, AccentPreset.Yellow,
-        AccentPreset.Lime, AccentPreset.Green, AccentPreset.Emerald, AccentPreset.Teal,
-        AccentPreset.Cyan, AccentPreset.Sky, AccentPreset.Blue, AccentPreset.Indigo,
-        AccentPreset.Violet, AccentPreset.Purple, AccentPreset.Fuchsia, AccentPreset.Pink,
+        AccentPreset.Red,
+        AccentPreset.Orange,
+        AccentPreset.Amber,
+        AccentPreset.Yellow,
+        AccentPreset.Lime,
+        AccentPreset.Green,
+        AccentPreset.Emerald,
+        AccentPreset.Teal,
+        AccentPreset.Cyan,
+        AccentPreset.Sky,
+        AccentPreset.Blue,
+        AccentPreset.Indigo,
+        AccentPreset.Violet,
+        AccentPreset.Purple,
+        AccentPreset.Fuchsia,
+        AccentPreset.Pink,
         AccentPreset.Rose,
     ];
 
     public static Color[] Get(AccentPreset accent, AppTheme mode)
     {
         int startIndex = System.Array.IndexOf(_ring, accent);
-        if (startIndex < 0) startIndex = 0;
+        if (startIndex < 0)
+            startIndex = 0;
         int step = _ring.Length / 5; // 3 for the 17-entry ring
 
         int shade = mode == AppTheme.Dark ? 400 : 500;

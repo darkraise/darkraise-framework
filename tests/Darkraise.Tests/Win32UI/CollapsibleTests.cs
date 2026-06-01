@@ -1,0 +1,133 @@
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+
+namespace Darkraise.Tests.Win32UI;
+
+[Collection("ThemeManager")]
+public class CollapsibleTests
+{
+    private const int HeaderHeight = 32;
+
+    private sealed class TestControl(int desiredWidth, int desiredHeight) : Control
+    {
+        public Rectangle ArrangedBounds { get; private set; }
+
+        public override Size MeasureOverride(Size available) => new(desiredWidth, desiredHeight);
+
+        public override void ArrangeOverride(Rectangle bounds) => ArrangedBounds = bounds;
+
+        protected override string GetWindowClassName() => "CollapsibleTestControl";
+    }
+
+    public CollapsibleTests() => ThemeManager.Initialize();
+
+    [Fact]
+    public void OpenPane_MeasuresHeaderPlusContent()
+    {
+        var pane = new Collapsible { IsVisualNode = true, Content = new TestControl(200, 100) };
+
+        var measured = pane.MeasureOverride(new Size(300, int.MaxValue));
+
+        Assert.Equal(HeaderHeight + 100, measured.Height);
+        Assert.Equal(200, measured.Width);
+    }
+
+    [Fact]
+    public void CollapsedPane_MeasuresHeaderOnly()
+    {
+        var pane = new Collapsible
+        {
+            IsVisualNode = true,
+            Content = new TestControl(200, 100),
+            IsOpen = false,
+        };
+
+        var measured = pane.MeasureOverride(new Size(300, int.MaxValue));
+
+        Assert.Equal(HeaderHeight, measured.Height);
+    }
+
+    [Fact]
+    public void Accordion_MeasuredHeight_IsContentDriven_IgnoringExplicitHeight()
+    {
+        // Regression: Accordion must report the summed pane heights so the host
+        // scroll range tracks expansion. A plain Panel would short-circuit to the
+        // explicit Height (999) and freeze the layout / spill content unclipped.
+        var acc = new Accordion
+        {
+            IsVisualNode = true,
+            Width = 540,
+            Height = 999,
+        };
+        acc.AddPane("Open", new TestControl(200, 100), startOpen: true);
+        acc.AddPane("Closed", new TestControl(200, 80)); // collapsed
+
+        var measured = acc.MeasureOverride(new Size(540, int.MaxValue));
+
+        // Open pane: 32 header + 100 content; closed pane: 32 header; + 4px gap.
+        Assert.Equal(HeaderHeight + 100 + 4 + HeaderHeight, measured.Height);
+        Assert.NotEqual(999, measured.Height);
+    }
+
+    private sealed class RelayoutSpyHost : Panel
+    {
+        public int LayoutCount { get; private set; }
+
+        public override void PerformLayout() => LayoutCount++;
+    }
+
+    [Fact]
+    public void TogglingOpen_AutomaticallyRelayoutsTheRenderHost()
+    {
+        // The render host is the nearest non-visual-node ancestor. Toggling a
+        // pane must walk up past the intervening visual nodes and re-run that
+        // host's layout, otherwise a changed pane height never propagates.
+        var spy = new RelayoutSpyHost(); // IsVisualNode == false (the host)
+        var inner = new Panel { IsVisualNode = true };
+        var pane = new Collapsible { Content = new TestControl(200, 100) };
+
+        inner.Add(pane);
+        spy.Add(inner);
+        // Re-parent links the way the framework would: pane sits under a visual
+        // node, which sits under the non-visual host.
+        inner.IsVisualNode = true;
+        pane.IsVisualNode = true;
+
+        int before = spy.LayoutCount;
+        pane.IsOpen = false;
+
+        Assert.True(spy.LayoutCount > before, "Toggling IsOpen should relayout the render host.");
+    }
+
+    [Fact]
+    public void ReopeningCollapsedPane_RestoresContentHeightAndArrangesContent()
+    {
+        // Regression: a pane that starts collapsed must regain full height and
+        // re-arrange its content when reopened. Previously toggling IsOpen never
+        // re-ran layout, so the pane stayed header-only and the content had no
+        // room to render.
+        var content = new TestControl(200, 100);
+        var host = new Panel
+        {
+            Layout = new StackLayout(Orientation.Vertical, 0),
+            Width = 300,
+            Height = 400,
+            IsVisualNode = true,
+        };
+        var pane = new Collapsible { Content = content };
+        host.Add(pane);
+
+        pane.IsOpen = false;
+        host.PerformLayout();
+        Assert.Equal(HeaderHeight, pane.Height);
+
+        pane.IsOpen = true;
+        host.PerformLayout();
+
+        Assert.Equal(HeaderHeight + 100, pane.Height);
+        // Content is arranged below the reserved header strip at its full height.
+        Assert.Equal(HeaderHeight, content.ArrangedBounds.Y);
+        Assert.Equal(100, content.ArrangedBounds.Height);
+    }
+}

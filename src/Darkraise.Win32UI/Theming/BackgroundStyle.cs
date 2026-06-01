@@ -6,4 +6,8 @@ namespace Darkraise.Win32UI.Theming;
 /// blobs over a vertical ink wash, matching the web template's
 /// <c>data-background-style</c> axis.
 /// </summary>
-public enum BackgroundStyle { Solid, Gradient }
+public enum BackgroundStyle
+{
+    Solid,
+    Gradient,
+}

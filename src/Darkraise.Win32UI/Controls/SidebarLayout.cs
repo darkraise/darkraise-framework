@@ -30,9 +30,11 @@ public class SidebarLayout : ContainerControl
         get => _sidebar;
         set
         {
-            if (_sidebar is not null) Remove(_sidebar);
+            if (_sidebar is not null)
+                Remove(_sidebar);
             _sidebar = value;
-            if (value is not null) Add(value);
+            if (value is not null)
+                Add(value);
         }
     }
 
@@ -42,16 +44,15 @@ public class SidebarLayout : ContainerControl
         get => _content;
         set
         {
-            if (_content is not null) Remove(_content);
+            if (_content is not null)
+                Remove(_content);
             _content = value;
-            if (value is not null) Add(value);
+            if (value is not null)
+                Add(value);
         }
     }
 
-    protected override BoxStyle ComputeBoxStyle() => new()
-    {
-        Background = Tokens.SurfaceBase,
-    };
+    protected override BoxStyle ComputeBoxStyle() => new() { Background = Tokens.SurfaceBase };
 
     public override void ArrangeOverride(Rectangle bounds)
     {
@@ -70,6 +71,5 @@ public class SidebarLayout : ContainerControl
     }
 
     public override Layout.Size MeasureOverride(Layout.Size available) =>
-        new(HasExplicitWidth ? Width : available.Width,
-            HasExplicitHeight ? Height : available.Height);
+        new(HasExplicitWidth ? Width : available.Width, HasExplicitHeight ? Height : available.Height);
 }

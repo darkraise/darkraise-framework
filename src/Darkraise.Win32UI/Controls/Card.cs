@@ -15,8 +15,8 @@ public class Card : Panel
         Surface = SurfaceLevel.Raised;
         ShowBorder = true;
         // Defaults come from current tokens; ComputeBoxStyle re-reads them on
-        // every theme/density/radius axis change so live switching reshapes
-        // the card without callers refreshing properties manually.
+        // every theme/radius axis change so live switching reshapes the card
+        // without callers refreshing properties manually.
         CornerRadius = Tokens.RadiusLg;
         Padding = new Padding(Tokens.ContainerPadding);
         Layout = new StackLayout(Orientation.Vertical, Tokens.StackGap);
@@ -24,25 +24,18 @@ public class Card : Panel
 
     protected override BoxStyle ComputeBoxStyle()
     {
-        // The card's drop shadow follows the global Elevation axis at the
-        // "medium" level — auto mode in the web template. Explicit
-        // elevation overrides could be wired through a property later.
+        // Cards carry a fixed, gentle drop shadow so they read as lifted off the
+        // page — a softer lift than a floating overlay (its own CardElevation
+        // token, not the overlay Medium ramp). The shadow is preset-aware (a
+        // neutral shadow under Default, a primary glow under Sci-fi).
         var baseStyle = base.ComputeBoxStyle();
-        return baseStyle with
-        {
-            Radius = new CornerRadius(Tokens.RadiusLg),
-            Shadows = Tokens.ElevationMedium,
-        };
+        return baseStyle with { Radius = new CornerRadius(Tokens.RadiusLg), Shadows = Tokens.CardElevationMedium };
     }
 
     protected internal override void OnThemeChanged()
     {
-        // Re-pull CornerRadius / Padding / Layout gap from tokens so axis
-        // changes flow into the property-driven base layout pass too.
+        // CornerRadius tracks the Radius axis, so re-pull it on theme change.
         CornerRadius = Tokens.RadiusLg;
-        Padding = new Padding(Tokens.ContainerPadding);
-        if (Layout is StackLayout sl)
-            Layout = new StackLayout(sl.Orientation, Tokens.StackGap);
         base.OnThemeChanged();
     }
 
@@ -58,20 +51,19 @@ public class Card : Panel
 
         if (IsVisualNode)
         {
-            if (Width <= 0 || Height <= 0) return;
+            if (Width <= 0 || Height <= 0)
+                return;
             bounds = new Rectangle(0, 0, Width, Height);
         }
         else
         {
-            if (Handle == IntPtr.Zero) return;
+            if (Handle == IntPtr.Zero)
+                return;
             NativeMethods.GetClientRect(Handle, out var rect);
             bounds = new Rectangle(0, 0, rect.Width, rect.Height);
         }
 
-        var inner = new Rectangle(
-            ep.Left, ep.Top,
-            bounds.Width - ep.Horizontal,
-            bounds.Height - ep.Vertical);
+        var inner = new Rectangle(ep.Left, ep.Top, bounds.Width - ep.Horizontal, bounds.Height - ep.Vertical);
 
         // Single child + fixed height → fill child to inner bounds
         // This lets ScrollViewer fill the Card and scroll internally

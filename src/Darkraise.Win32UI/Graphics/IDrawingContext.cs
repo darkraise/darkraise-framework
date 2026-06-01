@@ -31,8 +31,16 @@ public interface IDrawingContext : IDisposable
     /// Renders outer shape in <paramref name="border"/> then inner shape in <paramref name="background"/>,
     /// producing a pixel-perfect uniform border without pen-stroke artifacts.
     /// </summary>
-    void FillRoundedRectWithBorder(float x, float y, float w, float h, float radius,
-        Color background, Color border, float borderWidth = 1f);
+    void FillRoundedRectWithBorder(
+        float x,
+        float y,
+        float w,
+        float h,
+        float radius,
+        Color background,
+        Color border,
+        float borderWidth = 1f
+    );
 
     /// <summary>Fill an axis-aligned ellipse with a solid color.</summary>
     void FillEllipse(float x, float y, float w, float h, Color color);
@@ -52,8 +60,13 @@ public interface IDrawingContext : IDisposable
         // banding at high contrast; acceptable for status surfaces and the
         // glass-mode fog effects that this signature primarily serves.
         var stops = gradient.Stops.Span;
-        if (stops.Length == 0) return;
-        if (stops.Length == 1) { FillRoundedRect(x, y, w, h, radius, stops[0].Color); return; }
+        if (stops.Length == 0)
+            return;
+        if (stops.Length == 1)
+        {
+            FillRoundedRect(x, y, w, h, radius, stops[0].Color);
+            return;
+        }
 
         // For the fallback we only honour the vertical-axis component — the
         // diagonal case would need per-pixel gradients which the stripe model
@@ -78,8 +91,10 @@ public interface IDrawingContext : IDisposable
     /// <summary>Helper: interpolate a colour at position <paramref name="t"/> in [0,1] across the sorted stop list.</summary>
     private static Color SampleGradient(System.ReadOnlySpan<GradientStop> stops, float t)
     {
-        if (t <= stops[0].Position) return stops[0].Color;
-        if (t >= stops[^1].Position) return stops[^1].Color;
+        if (t <= stops[0].Position)
+            return stops[0].Color;
+        if (t >= stops[^1].Position)
+            return stops[^1].Color;
         for (int i = 1; i < stops.Length; i++)
         {
             if (t <= stops[i].Position)
@@ -126,15 +141,32 @@ public interface IDrawingContext : IDisposable
     /// <param name="vAlign">Vertical alignment: 0 = near, 1 = center, 2 = far.</param>
     /// <param name="wordWrap">When true, long strings wrap within the rectangle. Default false
     /// (single-line, clipped on overflow) — matches typical UI text like buttons and tab headers.</param>
-    void DrawText(string text, string fontFamily, float fontSize, int fontStyle,
-        Color color, float x, float y, float w, float h,
-        int hAlign = 0, int vAlign = 0, bool wordWrap = false);
+    void DrawText(
+        string text,
+        string fontFamily,
+        float fontSize,
+        int fontStyle,
+        Color color,
+        float x,
+        float y,
+        float w,
+        float h,
+        int hAlign = 0,
+        int vAlign = 0,
+        bool wordWrap = false
+    );
 
     /// <summary>Measure the bounding box of <paramref name="text"/> without drawing it.</summary>
     /// <param name="wordWrap">When true, <paramref name="maxWidth"/> constrains the layout and the
     /// returned height grows with wrapped lines. Default false (single-line measurement).</param>
-    (float Width, float Height) MeasureText(string text, string fontFamily, float fontSize,
-        int fontStyle, float maxWidth = 10000f, bool wordWrap = false);
+    (float Width, float Height) MeasureText(
+        string text,
+        string fontFamily,
+        float fontSize,
+        int fontStyle,
+        float maxWidth = 10000f,
+        bool wordWrap = false
+    );
 
     // ── Paths ──
 
@@ -147,8 +179,7 @@ public interface IDrawingContext : IDisposable
     /// <summary>Stroke the path described by <paramref name="path"/>.</summary>
     /// <param name="lineCap">0 = flat, 1 = square, 2 = round.</param>
     /// <param name="lineJoin">0 = miter, 1 = bevel, 2 = round.</param>
-    void StrokePath(IPathBuilder path, Color color, float thickness = 1f,
-        int lineCap = 0, int lineJoin = 0);
+    void StrokePath(IPathBuilder path, Color color, float thickness = 1f, int lineCap = 0, int lineJoin = 0);
 
     // ── State management ──
 
@@ -189,21 +220,27 @@ public interface IDrawingContext : IDisposable
     /// <summary>Reset the world transform to identity.</summary>
     void ResetTransform();
 
+    /// <summary>
+    /// Map a point through the current world transform, returning its absolute
+    /// position. Needed to pivot rotations/scales about a node's own centre:
+    /// the Translate/Rotate/Scale ops compose in world space (post-multiply),
+    /// so a pivot expressed in local coordinates must first be mapped to world.
+    /// </summary>
+    (float X, float Y) TransformPoint(float x, float y);
+
     // ── Selective corner rounding ──
 
     /// <summary>
     /// Fill a rounded rectangle where only the left or right corners are rounded.
     /// Used by <c>SegmentedControl</c> to render individual segment fills.
     /// </summary>
-    void FillRoundedRectSides(float x, float y, float w, float h, float radius, Color color,
-        bool roundLeft, bool roundRight);
+    void FillRoundedRectSides(float x, float y, float w, float h, float radius, Color color, bool roundLeft, bool roundRight);
 
     /// <summary>
     /// Fill a rounded rectangle where only the top or bottom corners are rounded.
     /// Used by <c>SegmentedControl</c> to render vertical segment fills.
     /// </summary>
-    void FillRoundedRectTopBottom(float x, float y, float w, float h, float radius, Color color,
-        bool roundTop, bool roundBottom);
+    void FillRoundedRectTopBottom(float x, float y, float w, float h, float radius, Color color, bool roundTop, bool roundBottom);
 
     // ── Clip with path ──
 
@@ -233,8 +270,7 @@ public interface IDrawingContext : IDisposable
     /// <see cref="Darkraise.Win32UI.Graphics.Direct2D.D2DDeviceContextHelper"/>
     /// is available (Windows 8+ with the D3D 10.1+ driver).
     /// </summary>
-    void FillRoundedRectBackdropBlur(float x, float y, float w, float h, CornerRadius radius,
-        float blurRadius, Color tint)
+    void FillRoundedRectBackdropBlur(float x, float y, float w, float h, CornerRadius radius, float blurRadius, Color tint)
     {
         // Approximation: layered tint with no actual backdrop sampling.
         // Visually distinct from a solid surface (the tint's alpha lets

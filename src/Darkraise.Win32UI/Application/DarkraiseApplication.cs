@@ -40,7 +40,7 @@ public abstract class DarkraiseApplication
         D2DFactoryManager.Initialize();
 
         // Initialize theming
-        ThemeManager.Initialize(config.Theme, config.Accent, config.Surface);
+        ThemeManager.Initialize(config.Theme, config.Accent, config.Surface, config.Radius, config.BackgroundStyle);
 
         // Set dark/light mode for common controls based on initial theme
         Core.NativeMethods.SetPreferredAppMode(config.Theme == AppTheme.Dark ? 2 : 3); // 2=ForceDark, 3=ForceLight
@@ -55,7 +55,10 @@ public abstract class DarkraiseApplication
         bootstrapper.Configure(config, Container);
 
         // Show root view
-        bootstrapper.ShowRootView();
+        var rootWindow = bootstrapper.ShowRootView();
+
+        // Post-show hook (capture harnesses, automation, etc.)
+        OnStarted(rootWindow);
 
         // Run message loop (blocks until WM_QUIT)
         MessageLoop.Run();
@@ -68,6 +71,15 @@ public abstract class DarkraiseApplication
     }
 
     protected abstract void ConfigureServices(IServiceRegistry services);
+
     protected virtual void Configure(ApplicationConfiguration config) { }
+
+    /// <summary>
+    /// Called on the UI thread immediately after the root window is shown and
+    /// before the message loop begins pumping. Override to attach automation,
+    /// screenshot harnesses, or other post-startup behaviour.
+    /// </summary>
+    protected virtual void OnStarted(Controls.Window rootWindow) { }
+
     protected virtual void OnExit() { }
 }
