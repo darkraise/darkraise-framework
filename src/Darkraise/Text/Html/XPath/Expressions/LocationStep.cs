@@ -45,8 +45,7 @@ internal sealed class LocationStep(XPathAxis axis, NodeTest nodeTest, IReadOnlyL
     /// </summary>
     /// <param name="axis">The axis for the step.</param>
     /// <param name="nodeTest">The node test for the step.</param>
-    internal static LocationStep WithoutPredicates(XPathAxis axis, NodeTest nodeTest) =>
-        new(axis, nodeTest, []);
+    internal static LocationStep WithoutPredicates(XPathAxis axis, NodeTest nodeTest) => new(axis, nodeTest, []);
 
     // -------------------------------------------------------------------------
     // Diagnostics

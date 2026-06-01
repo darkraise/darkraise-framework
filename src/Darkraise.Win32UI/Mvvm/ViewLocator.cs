@@ -50,7 +50,10 @@ public static class ViewLocator
     /// <summary>
     /// Registers an explicit override: <typeparamref name="TViewModel"/> → <typeparamref name="TView"/>.
     /// </summary>
-    public static void Register<TViewModel, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TView>()
+    public static void Register<
+        TViewModel,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TView
+    >()
         where TViewModel : DarkraiseScreen
         where TView : ViewBase<TViewModel>
     {
@@ -65,9 +68,10 @@ public static class ViewLocator
     /// Resolves the View type for a ViewModel type.
     /// Returns null if no matching View is found.
     /// </summary>
-    [RequiresUnreferencedCode("View resolution uses reflection to scan assemblies. Use Register<TViewModel, TView>() for NativeAOT compatibility.")]
-    public static Type? ResolveViewType(Type viewModelType)
-        => _cache.GetOrAdd(viewModelType, ResolveCore);
+    [RequiresUnreferencedCode(
+        "View resolution uses reflection to scan assemblies. Use Register<TViewModel, TView>() for NativeAOT compatibility."
+    )]
+    public static Type? ResolveViewType(Type viewModelType) => _cache.GetOrAdd(viewModelType, ResolveCore);
 
     /// <summary>
     /// Creates and initializes a View for a given ViewModel instance.
@@ -79,10 +83,12 @@ public static class ViewLocator
         ArgumentNullException.ThrowIfNull(viewModel);
 
         var viewType = ResolveViewType(viewModel.GetType());
-        if (viewType is null) return null;
+        if (viewType is null)
+            return null;
 
         var view = Activator.CreateInstance(viewType);
-        if (view is null) return null;
+        if (view is null)
+            return null;
 
         var initMethod = viewType.GetMethod("Initialize", BindingFlags.Instance | BindingFlags.NonPublic);
         initMethod?.Invoke(view, [viewModel]);
@@ -128,7 +134,8 @@ public static class ViewLocator
         // Also check the ViewModel's own assembly if not already scanned
         if (!assemblies.Contains(viewModelType.Assembly))
         {
-            var viewType = viewModelType.Assembly.GetType(viewTypeName)
+            var viewType =
+                viewModelType.Assembly.GetType(viewTypeName)
                 ?? Array.Find(viewModelType.Assembly.GetTypes(), t => t.Name == viewSimpleName);
             if (viewType is not null)
                 return viewType;

@@ -28,7 +28,8 @@ public class DefaultTrackingMemoryCache : ITrackingCache
         if (_cache.TryGetValue(key, out var existing))
             return (T)existing;
 
-        var newValue = await valueFactory() ?? throw new ArgumentNullException(nameof(valueFactory), "Value factory returned null.");
+        var newValue =
+            await valueFactory() ?? throw new ArgumentNullException(nameof(valueFactory), "Value factory returned null.");
         return (T)_cache.GetOrAdd(key, newValue!);
     }
 

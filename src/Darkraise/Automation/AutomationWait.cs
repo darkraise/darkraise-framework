@@ -41,7 +41,8 @@ public static class AutomationWait
     /// <summary>
     /// Waits until a function returns a non-null result or times out.
     /// </summary>
-    public static T? WaitFor<T>(double timeoutSeconds, Func<T?> func) where T : class
+    public static T? WaitFor<T>(double timeoutSeconds, Func<T?> func)
+        where T : class
     {
         if (timeoutSeconds <= 0)
             timeoutSeconds = AutomationSettings.Wait.DefaultTimeout;
@@ -63,7 +64,8 @@ public static class AutomationWait
     /// <summary>
     /// Waits until a function returns a non-default struct value or times out.
     /// </summary>
-    public static T? WaitForValue<T>(double timeoutSeconds, Func<T?> func) where T : struct
+    public static T? WaitForValue<T>(double timeoutSeconds, Func<T?> func)
+        where T : struct
     {
         if (timeoutSeconds <= 0)
             timeoutSeconds = AutomationSettings.Wait.DefaultTimeout;

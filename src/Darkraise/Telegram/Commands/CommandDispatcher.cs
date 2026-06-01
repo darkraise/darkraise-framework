@@ -69,9 +69,10 @@ public sealed class CommandDispatcher : IUpdateHandler
         if (atIndex >= 0)
             commandName = commandName[..atIndex];
 
-        var arguments = message.Text.Length > commandEntity.Length
-            ? message.Text[(commandEntity.Offset + commandEntity.Length)..].TrimStart()
-            : "";
+        var arguments =
+            message.Text.Length > commandEntity.Length
+                ? message.Text[(commandEntity.Offset + commandEntity.Length)..].TrimStart()
+                : "";
 
         if (_handlers.TryGetValue(commandName, out var handler))
         {

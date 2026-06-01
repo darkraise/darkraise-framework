@@ -22,14 +22,14 @@ public static class OpenTelemetryExtensions
     public static IServiceCollection AddOpenTelemetryLogging(
         this IServiceCollection services,
         string serviceName,
-        Action<OpenTelemetryLoggerOptions>? configure = null)
+        Action<OpenTelemetryLoggerOptions>? configure = null
+    )
     {
         services.AddLogging(builder =>
         {
             builder.AddOpenTelemetry(options =>
             {
-                options.SetResourceBuilder(
-                    ResourceBuilder.CreateDefault().AddService(serviceName));
+                options.SetResourceBuilder(ResourceBuilder.CreateDefault().AddService(serviceName));
 
                 configure?.Invoke(options);
             });
@@ -50,16 +50,20 @@ public static class OpenTelemetryExtensions
         this IServiceCollection services,
         string serviceName,
         string otlpEndpoint,
-        OtlpExportProtocol protocol = OtlpExportProtocol.Grpc)
+        OtlpExportProtocol protocol = OtlpExportProtocol.Grpc
+    )
     {
-        return services.AddOpenTelemetryLogging(serviceName, options =>
-        {
-            options.AddOtlpExporter(exporterOptions =>
+        return services.AddOpenTelemetryLogging(
+            serviceName,
+            options =>
             {
-                exporterOptions.Endpoint = new Uri(otlpEndpoint);
-                exporterOptions.Protocol = protocol;
-            });
-        });
+                options.AddOtlpExporter(exporterOptions =>
+                {
+                    exporterOptions.Endpoint = new Uri(otlpEndpoint);
+                    exporterOptions.Protocol = protocol;
+                });
+            }
+        );
     }
 
     /// <summary>
@@ -68,14 +72,15 @@ public static class OpenTelemetryExtensions
     /// <param name="services">The service collection.</param>
     /// <param name="serviceName">The service name.</param>
     /// <returns>The service collection for chaining.</returns>
-    public static IServiceCollection AddOpenTelemetryLoggingWithConsole(
-        this IServiceCollection services,
-        string serviceName)
+    public static IServiceCollection AddOpenTelemetryLoggingWithConsole(this IServiceCollection services, string serviceName)
     {
-        return services.AddOpenTelemetryLogging(serviceName, options =>
-        {
-            options.AddConsoleExporter();
-        });
+        return services.AddOpenTelemetryLogging(
+            serviceName,
+            options =>
+            {
+                options.AddConsoleExporter();
+            }
+        );
     }
 
     /// <summary>
@@ -90,12 +95,12 @@ public static class OpenTelemetryExtensions
         this ILoggingBuilder builder,
         string serviceName,
         string otlpEndpoint,
-        OtlpExportProtocol protocol = OtlpExportProtocol.Grpc)
+        OtlpExportProtocol protocol = OtlpExportProtocol.Grpc
+    )
     {
         builder.AddOpenTelemetry(options =>
         {
-            options.SetResourceBuilder(
-                ResourceBuilder.CreateDefault().AddService(serviceName));
+            options.SetResourceBuilder(ResourceBuilder.CreateDefault().AddService(serviceName));
 
             options.AddOtlpExporter(exporterOptions =>
             {

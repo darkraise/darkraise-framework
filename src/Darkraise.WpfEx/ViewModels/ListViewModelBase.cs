@@ -65,7 +65,8 @@ public abstract class ListViewModelBase<TModel> : DarkraiseScreen
     /// <summary>
     /// Creates a new ListViewModelBase.
     /// </summary>
-    public ListViewModelBase() : this(null) { }
+    public ListViewModelBase()
+        : this(null) { }
 
     /// <summary>
     /// Creates a new ListViewModelBase with initial data.
@@ -84,7 +85,8 @@ public abstract class ListViewModelBase<TModel> : DarkraiseScreen
             if (Data == null)
             {
                 var result = await GetDataSourceAsync(1);
-                if (result?.Data == null) return;
+                if (result?.Data == null)
+                    return;
                 Init(result.Data, result.TotalPage);
             }
         });
@@ -160,7 +162,8 @@ public abstract class ListViewModelBase<TModel> : DarkraiseScreen
             }
         }
 
-        if ((result?.TotalPage ?? 0) <= 1) return;
+        if ((result?.TotalPage ?? 0) <= 1)
+            return;
 
         UpdatePagination(result!.TotalPage);
     }
@@ -204,8 +207,7 @@ public abstract class ListViewModelBase<TModel, TEditor> : ListViewModelBase<TMo
     /// </summary>
     protected virtual Task<bool> DeleteConfirmation()
     {
-        return Resolve<IDialogService>().ShowConfirmationAsync(
-            $"Are you sure you want to delete this {EntityName}?");
+        return Resolve<IDialogService>().ShowConfirmationAsync($"Are you sure you want to delete this {EntityName}?");
     }
 
     /// <summary>

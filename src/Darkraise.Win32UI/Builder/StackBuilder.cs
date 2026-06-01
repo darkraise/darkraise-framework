@@ -19,7 +19,21 @@ public class StackBuilder : ViewBuilder<Panel, StackBuilder>
             Control.Add(child);
     }
 
-    public StackBuilder Background(Graphics.Color c) { Control.BackgroundColor = c; return this; }
-    public StackBuilder Border(Graphics.Color c) { Control.BorderColor = c; return this; }
-    public StackBuilder CornerRadius(int r) { Control.CornerRadius = r; return this; }
+    public StackBuilder Background(Graphics.Color c)
+    {
+        Control.BackgroundColor = c;
+        return this;
+    }
+
+    public StackBuilder Border(Graphics.Color c)
+    {
+        Control.BorderColor = c;
+        return this;
+    }
+
+    public StackBuilder CornerRadius(int r)
+    {
+        Control.CornerRadius = r;
+        return this;
+    }
 }

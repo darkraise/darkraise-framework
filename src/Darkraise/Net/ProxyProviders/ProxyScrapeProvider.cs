@@ -8,7 +8,8 @@ namespace Darkraise.Net.ProxyProviders;
 /// </summary>
 public sealed class ProxyScrapeProvider : HttpProxyProviderBase
 {
-    private const string ApiUrl = "https://api.proxyscrape.com/v2/?request=displayproxies&protocol=all&timeout=2000&country=all&ssl=all&anonymity=all";
+    private const string ApiUrl =
+        "https://api.proxyscrape.com/v2/?request=displayproxies&protocol=all&timeout=2000&country=all&ssl=all&anonymity=all";
 
     /// <inheritdoc />
     public override string Name => "ProxyScrape";

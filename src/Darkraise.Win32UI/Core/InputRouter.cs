@@ -67,7 +67,8 @@ internal sealed class InputRouter
     public void HandleMouseDown(MouseButton button, int windowX, int windowY)
     {
         var target = _capturedControl ?? HitTestEngine.HitTest(_window, windowX, windowY);
-        if (target is null) return;
+        if (target is null)
+            return;
 
         _pressedControl = target;
         target.IsPressed = true;
@@ -82,7 +83,8 @@ internal sealed class InputRouter
     public void HandleMouseUp(MouseButton button, int windowX, int windowY)
     {
         var target = _capturedControl ?? _pressedControl;
-        if (target is null) return;
+        if (target is null)
+            return;
 
         bool wasPressed = target.IsPressed;
         target.IsPressed = false;
@@ -132,7 +134,8 @@ internal sealed class InputRouter
 
     public void SetFocus(Control? control, bool focusVisible = false)
     {
-        if (FocusedControl == control) return;
+        if (FocusedControl == control)
+            return;
 
         if (FocusedControl is not null)
         {
@@ -154,7 +157,8 @@ internal sealed class InputRouter
     /// <summary>Convert window coordinates to control-local coordinates.</summary>
     private static (int X, int Y) ToLocal(Control control, int windowX, int windowY)
     {
-        int x = windowX, y = windowY;
+        int x = windowX,
+            y = windowY;
         var current = control;
         while (current is not null && current is not Window)
         {

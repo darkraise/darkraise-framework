@@ -56,8 +56,18 @@ public class RenderPipelineAuditTests
     [Fact]
     public void BoxStyle_EqualsAndGetHashCode_Agree_WhenIdentical()
     {
-        var a = new BoxStyle { Background = new Color(255, 0, 128), BorderWidth = 2f, ClipChildren = true };
-        var b = new BoxStyle { Background = new Color(255, 0, 128), BorderWidth = 2f, ClipChildren = true };
+        var a = new BoxStyle
+        {
+            Background = new Color(255, 0, 128),
+            BorderWidth = 2f,
+            ClipChildren = true,
+        };
+        var b = new BoxStyle
+        {
+            Background = new Color(255, 0, 128),
+            BorderWidth = 2f,
+            ClipChildren = true,
+        };
 
         Assert.True(a.Equals(b));
         Assert.Equal(a.GetHashCode(), b.GetHashCode());
@@ -179,8 +189,7 @@ public class RenderPipelineAuditTests
     /// Mirrors the decode logic in Direct2DDrawingContext.GetTextFormat and DWriteTextMeasurer:
     ///   bit 0 → Bold, bit 1 → Italic.
     /// </summary>
-    private static (bool isBold, bool isItalic) DecodeFontStyle(int fontStyle) =>
-        ((fontStyle & 1) != 0, (fontStyle & 2) != 0);
+    private static (bool isBold, bool isItalic) DecodeFontStyle(int fontStyle) => ((fontStyle & 1) != 0, (fontStyle & 2) != 0);
 
     [Fact]
     public void FontStyle_Zero_IsNormalAndNotItalic()
@@ -220,9 +229,9 @@ public class RenderPipelineAuditTests
 
     [Theory]
     [InlineData(0, false, false)]
-    [InlineData(1, true,  false)]
+    [InlineData(1, true, false)]
     [InlineData(2, false, true)]
-    [InlineData(3, true,  true)]
+    [InlineData(3, true, true)]
     public void FontStyle_Bitmask_AllCombinations(int fontStyle, bool expectedBold, bool expectedItalic)
     {
         var (isBold, isItalic) = DecodeFontStyle(fontStyle);
@@ -280,8 +289,8 @@ public class RenderPipelineAuditTests
         var modified = original.WithAlpha(100);
 
         Assert.Equal(128, modified.R);
-        Assert.Equal(64,  modified.G);
-        Assert.Equal(32,  modified.B);
+        Assert.Equal(64, modified.G);
+        Assert.Equal(32, modified.B);
         Assert.Equal(100, modified.A);
     }
 
@@ -315,8 +324,9 @@ public class RenderPipelineAuditTests
     public void TransitionEngine_IsAnimating_FalseBeforeStart()
     {
         // Use reflection to instantiate the internal TransitionEngine
-        var engineType = typeof(Darkraise.Win32UI.Graphics.BoxStyle).Assembly
-            .GetType("Darkraise.Win32UI.Graphics.TransitionEngine")!;
+        var engineType = typeof(Darkraise.Win32UI.Graphics.BoxStyle).Assembly.GetType(
+            "Darkraise.Win32UI.Graphics.TransitionEngine"
+        )!;
         var engine = Activator.CreateInstance(engineType, nonPublic: true)!;
 
         var isAnimating = (bool)engineType.GetProperty("IsAnimating")!.GetValue(engine)!;
@@ -327,12 +337,13 @@ public class RenderPipelineAuditTests
     [Fact]
     public void TransitionEngine_Start_SetsCurrentToFrom()
     {
-        var engineType = typeof(Darkraise.Win32UI.Graphics.BoxStyle).Assembly
-            .GetType("Darkraise.Win32UI.Graphics.TransitionEngine")!;
+        var engineType = typeof(Darkraise.Win32UI.Graphics.BoxStyle).Assembly.GetType(
+            "Darkraise.Win32UI.Graphics.TransitionEngine"
+        )!;
         var engine = Activator.CreateInstance(engineType, nonPublic: true)!;
 
         var from = new BoxStyle { Background = new Color(255, 0, 0), Opacity = 0f };
-        var to   = new BoxStyle { Background = new Color(0, 0, 255), Opacity = 1f };
+        var to = new BoxStyle { Background = new Color(0, 0, 255), Opacity = 1f };
 
         engineType.GetMethod("Start")!.Invoke(engine, [from, to, 150f]);
 
@@ -344,12 +355,13 @@ public class RenderPipelineAuditTests
     [Fact]
     public void TransitionEngine_Tick_FullDuration_ReachesToStyle()
     {
-        var engineType = typeof(Darkraise.Win32UI.Graphics.BoxStyle).Assembly
-            .GetType("Darkraise.Win32UI.Graphics.TransitionEngine")!;
+        var engineType = typeof(Darkraise.Win32UI.Graphics.BoxStyle).Assembly.GetType(
+            "Darkraise.Win32UI.Graphics.TransitionEngine"
+        )!;
         var engine = Activator.CreateInstance(engineType, nonPublic: true)!;
 
         var from = new BoxStyle { Opacity = 0f };
-        var to   = new BoxStyle { Opacity = 1f };
+        var to = new BoxStyle { Opacity = 1f };
 
         engineType.GetMethod("Start")!.Invoke(engine, [from, to, 100f]);
         engineType.GetMethod("Tick")!.Invoke(engine, [100f]); // advance full duration
@@ -364,12 +376,13 @@ public class RenderPipelineAuditTests
     [Fact]
     public void TransitionEngine_Tick_MidPoint_HasIntermediateOpacity()
     {
-        var engineType = typeof(Darkraise.Win32UI.Graphics.BoxStyle).Assembly
-            .GetType("Darkraise.Win32UI.Graphics.TransitionEngine")!;
+        var engineType = typeof(Darkraise.Win32UI.Graphics.BoxStyle).Assembly.GetType(
+            "Darkraise.Win32UI.Graphics.TransitionEngine"
+        )!;
         var engine = Activator.CreateInstance(engineType, nonPublic: true)!;
 
         var from = new BoxStyle { Opacity = 0f };
-        var to   = new BoxStyle { Opacity = 1f };
+        var to = new BoxStyle { Opacity = 1f };
 
         engineType.GetMethod("Start")!.Invoke(engine, [from, to, 100f]);
         engineType.GetMethod("Tick")!.Invoke(engine, [50f]); // advance half
@@ -377,21 +390,26 @@ public class RenderPipelineAuditTests
         var current = (BoxStyle)engineType.GetProperty("Current")!.GetValue(engine)!;
 
         // Cubic ease-out at t=0.5: 1-(0.5)^3 = 0.875
-        Assert.True(current.Opacity > 0f && current.Opacity < 1f,
-            $"Opacity {current.Opacity} should be between 0 and 1 at mid-transition");
-        Assert.True(current.Opacity > 0.5f,
-            "Cubic ease-out front-loads progress — opacity should already exceed linear mid-point");
+        Assert.True(
+            current.Opacity > 0f && current.Opacity < 1f,
+            $"Opacity {current.Opacity} should be between 0 and 1 at mid-transition"
+        );
+        Assert.True(
+            current.Opacity > 0.5f,
+            "Cubic ease-out front-loads progress — opacity should already exceed linear mid-point"
+        );
     }
 
     [Fact]
     public void TransitionEngine_IsAnimating_TrueAfterPartialTick()
     {
-        var engineType = typeof(Darkraise.Win32UI.Graphics.BoxStyle).Assembly
-            .GetType("Darkraise.Win32UI.Graphics.TransitionEngine")!;
+        var engineType = typeof(Darkraise.Win32UI.Graphics.BoxStyle).Assembly.GetType(
+            "Darkraise.Win32UI.Graphics.TransitionEngine"
+        )!;
         var engine = Activator.CreateInstance(engineType, nonPublic: true)!;
 
         var from = new BoxStyle { Opacity = 0f };
-        var to   = new BoxStyle { Opacity = 1f };
+        var to = new BoxStyle { Opacity = 1f };
 
         engineType.GetMethod("Start")!.Invoke(engine, [from, to, 200f]);
         engineType.GetMethod("Tick")!.Invoke(engine, [50f]); // partial

@@ -9,7 +9,12 @@ using Darkraise.Win32UI.Layout;
 /// </summary>
 public class ToggleSwitch : Control, IFrameTickable
 {
-    public ToggleSwitch() { Cursor = CursorType.Hand; Focusable = true; UsesBoxModel = true; }
+    public ToggleSwitch()
+    {
+        Cursor = CursorType.Hand;
+        Focusable = true;
+        UsesBoxModel = true;
+    }
 
     private const int TrackWidth = 44;
     private const int TrackHeight = 24;
@@ -31,7 +36,8 @@ public class ToggleSwitch : Control, IFrameTickable
         get => _isOn;
         set
         {
-            if (_isOn == value) return;
+            if (_isOn == value)
+                return;
             _isOn = value;
 
             if (_initialized)
@@ -67,19 +73,37 @@ public class ToggleSwitch : Control, IFrameTickable
 
     protected internal override void OnClick()
     {
-        if (!Enabled) return;
+        if (!Enabled)
+            return;
         IsOn = !IsOn;
     }
 
-    protected internal override void OnMouseEnter() { base.OnMouseEnter(); InvalidateBoxStyle(); }
-    protected internal override void OnMouseLeave() { base.OnMouseLeave(); InvalidateBoxStyle(); }
-    protected internal override void OnGotFocus() { base.OnGotFocus(); InvalidateBoxStyle(); }
-    protected internal override void OnLostFocus() { base.OnLostFocus(); InvalidateBoxStyle(); }
-
-    protected override BoxStyle ComputeBoxStyle() => new BoxStyle
+    protected internal override void OnMouseEnter()
     {
-        FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null,
-    };
+        base.OnMouseEnter();
+        InvalidateBoxStyle();
+    }
+
+    protected internal override void OnMouseLeave()
+    {
+        base.OnMouseLeave();
+        InvalidateBoxStyle();
+    }
+
+    protected internal override void OnGotFocus()
+    {
+        base.OnGotFocus();
+        InvalidateBoxStyle();
+    }
+
+    protected internal override void OnLostFocus()
+    {
+        base.OnLostFocus();
+        InvalidateBoxStyle();
+    }
+
+    protected override BoxStyle ComputeBoxStyle() =>
+        new BoxStyle { FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null };
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
@@ -92,9 +116,7 @@ public class ToggleSwitch : Control, IFrameTickable
         var trackY = oy + (h - TrackHeight) / 2f;
 
         // Track background
-        var trackColor = _isOn
-            ? Tokens.Primary.Base
-            : (IsHovered ? Tokens.Surface3 : Tokens.Surface2);
+        var trackColor = _isOn ? Tokens.Primary.Base : (IsHovered ? Tokens.Surface3 : Tokens.Surface2);
 
         if (!Enabled)
             trackColor = Tokens.Surface2;
@@ -119,9 +141,19 @@ public class ToggleSwitch : Control, IFrameTickable
         {
             var labelX = ox + TrackWidth + Tokens.SpacingSm;
             var labelColor = Enabled ? Tokens.Foreground : Tokens.ForegroundSubtle;
-            Renderer.DrawText(ctx, Label, labelColor,
-                labelX, oy, w - TrackWidth - Tokens.SpacingSm, h,
-                Tokens.FontSizeMd, Tokens.FontWeightNormal, hAlign: 0, vAlign: 1);
+            Renderer.DrawText(
+                ctx,
+                Label,
+                labelColor,
+                labelX,
+                oy,
+                w - TrackWidth - Tokens.SpacingSm,
+                h,
+                Tokens.FontSizeMd,
+                Tokens.FontWeightNormal,
+                hAlign: 0,
+                vAlign: 1
+            );
         }
     }
 
@@ -139,7 +171,8 @@ public class ToggleSwitch : Control, IFrameTickable
 
     private void StartAnimation()
     {
-        if (_animating) return;
+        if (_animating)
+            return;
         _animating = true;
 
         if (IsVisualNode)

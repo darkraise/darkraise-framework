@@ -72,6 +72,5 @@ internal sealed class LiteralExpression : XPathExpression
     // -------------------------------------------------------------------------
 
     /// <inheritdoc/>
-    public override string ToString() =>
-        IsNumber ? NumberValue.ToString() : $"'{StringValue}'";
+    public override string ToString() => IsNumber ? NumberValue.ToString() : $"'{StringValue}'";
 }

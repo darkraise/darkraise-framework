@@ -21,9 +21,7 @@ public static class ApplicationExtensions
 
         return application is DarkraiseApplication darkraiseApp
             ? darkraiseApp.Container.GetRequiredService<T>()
-            : throw new NotSupportedException(
-                "Application must be a DarkraiseApplication in order to resolve services"
-            );
+            : throw new NotSupportedException("Application must be a DarkraiseApplication in order to resolve services");
     }
 
     /// <summary>
@@ -38,9 +36,7 @@ public static class ApplicationExtensions
 
         return application is DarkraiseApplication darkraiseApp
             ? darkraiseApp.Container.GetRequiredService(serviceType)
-            : throw new NotSupportedException(
-                "Application must be a DarkraiseApplication in order to resolve services"
-            );
+            : throw new NotSupportedException("Application must be a DarkraiseApplication in order to resolve services");
     }
 
     /// <summary>

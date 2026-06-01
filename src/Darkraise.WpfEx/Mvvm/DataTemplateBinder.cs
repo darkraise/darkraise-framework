@@ -46,10 +46,7 @@ internal static class DataTemplateBinder
                 if (resources.Contains(key))
                     continue;
 
-                var template = new DataTemplate(vmType)
-                {
-                    VisualTree = new FrameworkElementFactory(viewType)
-                };
+                var template = new DataTemplate(vmType) { VisualTree = new FrameworkElementFactory(viewType) };
                 template.Seal();
                 resources.Add(key, template);
             }

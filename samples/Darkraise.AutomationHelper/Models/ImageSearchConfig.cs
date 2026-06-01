@@ -20,58 +20,93 @@ public class ImageSearchConfig : DarkraisePropertyChangedBase
     public int Tolerance
     {
         get => _tolerance;
-        set { if (Set(ref _tolerance, value)) Changed?.Invoke(); }
+        set
+        {
+            if (Set(ref _tolerance, value))
+                Changed?.Invoke();
+        }
     }
 
     public CaptureFlags CaptureFlags
     {
         get => _captureFlags;
-        set { if (Set(ref _captureFlags, value)) Changed?.Invoke(); }
+        set
+        {
+            if (Set(ref _captureFlags, value))
+                Changed?.Invoke();
+        }
     }
 
     public bool UseSubRect
     {
         get => _useSubRect;
-        set { if (Set(ref _useSubRect, value)) Changed?.Invoke(); }
+        set
+        {
+            if (Set(ref _useSubRect, value))
+                Changed?.Invoke();
+        }
     }
 
     public int SubRectLeft
     {
         get => _subRectLeft;
-        set { if (Set(ref _subRectLeft, value)) Changed?.Invoke(); }
+        set
+        {
+            if (Set(ref _subRectLeft, value))
+                Changed?.Invoke();
+        }
     }
 
     public int SubRectTop
     {
         get => _subRectTop;
-        set { if (Set(ref _subRectTop, value)) Changed?.Invoke(); }
+        set
+        {
+            if (Set(ref _subRectTop, value))
+                Changed?.Invoke();
+        }
     }
 
     public int SubRectWidth
     {
         get => _subRectWidth;
-        set { if (Set(ref _subRectWidth, value)) Changed?.Invoke(); }
+        set
+        {
+            if (Set(ref _subRectWidth, value))
+                Changed?.Invoke();
+        }
     }
 
     public int SubRectHeight
     {
         get => _subRectHeight;
-        set { if (Set(ref _subRectHeight, value)) Changed?.Invoke(); }
+        set
+        {
+            if (Set(ref _subRectHeight, value))
+                Changed?.Invoke();
+        }
     }
 
     public double WaitTimeout
     {
         get => _waitTimeout;
-        set { if (Set(ref _waitTimeout, value)) Changed?.Invoke(); }
+        set
+        {
+            if (Set(ref _waitTimeout, value))
+                Changed?.Invoke();
+        }
     }
 
     public bool FailOnNotFound
     {
         get => _failOnNotFound;
-        set { if (Set(ref _failOnNotFound, value)) Changed?.Invoke(); }
+        set
+        {
+            if (Set(ref _failOnNotFound, value))
+                Changed?.Invoke();
+        }
     }
 
-    public AutoRect? GetSubRect() => _useSubRect
-        ? AutoRect.FromXYWH(_subRectLeft, _subRectTop, _subRectWidth, _subRectHeight)
-        : null;
+    public AutoRect? GetSubRect() =>
+        _useSubRect ? AutoRect.FromXYWH(_subRectLeft, _subRectTop, _subRectWidth, _subRectHeight) : null;
 }

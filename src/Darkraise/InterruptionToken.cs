@@ -39,7 +39,7 @@ public readonly struct InterruptionToken(CancellationTokenSource cancellationTok
         var allowPause = milliseconds > 1000;
         if (!allowPause)
         {
-             cancellationToken.WaitHandle.WaitOne(milliseconds);
+            cancellationToken.WaitHandle.WaitOne(milliseconds);
             return;
         }
         int elapsed = 0;
@@ -48,19 +48,16 @@ public readonly struct InterruptionToken(CancellationTokenSource cancellationTok
         do
         {
             Task.Run(() => token.WaitForResumeAsync()).GetAwaiter().GetResult();
-             cancellationToken.WaitHandle.WaitOne(waitStep);
+            cancellationToken.WaitHandle.WaitOne(waitStep);
             elapsed += waitStep;
         } while (elapsed < milliseconds && !IsCancellationRequested);
     }
 
     public static int GetSleepPeriod(int milliseconds)
     {
-        return milliseconds <= 500
-            ? 10
-            : milliseconds <= 3000
-                ? 100
-                : milliseconds <= 60000
-                    ? 500
-                    : 1000;
+        return milliseconds <= 500 ? 10
+            : milliseconds <= 3000 ? 100
+            : milliseconds <= 60000 ? 500
+            : 1000;
     }
 }

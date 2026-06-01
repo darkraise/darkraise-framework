@@ -17,14 +17,11 @@ internal static class OcfReader
         var rootFiles = xml.Root?.Element(OcfElements.RootFiles)?.Elements(OcfElements.RootFile);
         var ocf = new OcfDocument
         {
-            RootFiles = rootFiles.AsObjectList(
-                elem =>
-                    new OcfRootFile
-                    {
-                        FullPath = (string)elem.Attribute(OcfRootFile.Attributes.FullPath),
-                        MediaType = (string)elem.Attribute(OcfRootFile.Attributes.MediaType)
-                    }
-            )
+            RootFiles = rootFiles.AsObjectList(elem => new OcfRootFile
+            {
+                FullPath = (string)elem.Attribute(OcfRootFile.Attributes.FullPath),
+                MediaType = (string)elem.Attribute(OcfRootFile.Attributes.MediaType),
+            }),
         };
         return ocf;
     }

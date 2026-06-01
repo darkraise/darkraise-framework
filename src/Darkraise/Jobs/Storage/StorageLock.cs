@@ -23,7 +23,8 @@ internal sealed class StorageLock : IDisposable
     public static async Task<StorageLock?> TryAcquireAsync(
         SemaphoreSlim semaphore,
         TimeSpan timeout,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         var lockInstance = new StorageLock(semaphore);
         lockInstance._acquired = await semaphore.WaitAsync(timeout, cancellationToken);
@@ -36,9 +37,7 @@ internal sealed class StorageLock : IDisposable
     /// <param name="semaphore">The semaphore to acquire.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>A StorageLock.</returns>
-    public static async Task<StorageLock> AcquireAsync(
-        SemaphoreSlim semaphore,
-        CancellationToken cancellationToken = default)
+    public static async Task<StorageLock> AcquireAsync(SemaphoreSlim semaphore, CancellationToken cancellationToken = default)
     {
         var lockInstance = new StorageLock(semaphore);
         await semaphore.WaitAsync(cancellationToken);

@@ -29,11 +29,7 @@ public sealed class JobServer : IJobServer
     /// <param name="scopeFactory">The service scope factory for creating per-job scopes.</param>
     /// <param name="options">The jobs options.</param>
     /// <param name="logger">Optional logger.</param>
-    public JobServer(
-        IJobStorage storage,
-        IServiceScopeFactory scopeFactory,
-        JobsOptions options,
-        ISimpleLogger? logger = null)
+    public JobServer(IJobStorage storage, IServiceScopeFactory scopeFactory, JobsOptions options, ISimpleLogger? logger = null)
     {
         _storage = storage;
         _scopeFactory = scopeFactory;

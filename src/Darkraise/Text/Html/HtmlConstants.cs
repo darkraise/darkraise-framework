@@ -82,7 +82,9 @@ public static class HtmlConstants
     /// Named HTML character entities mapped to their Unicode code points.
     /// Covers the full set defined by the HTML5 specification.
     /// </summary>
-    public static readonly IReadOnlyDictionary<string, string> NamedEntities = new Dictionary<string, string>(StringComparer.Ordinal)
+    public static readonly IReadOnlyDictionary<string, string> NamedEntities = new Dictionary<string, string>(
+        StringComparer.Ordinal
+    )
     {
         // Latin-1 supplement
         { "nbsp", "\u00A0" },
@@ -181,7 +183,6 @@ public static class HtmlConstants
         { "yacute", "\u00FD" },
         { "thorn", "\u00FE" },
         { "yuml", "\u00FF" },
-
         // Greek letters
         { "Alpha", "\u0391" },
         { "Beta", "\u0392" },
@@ -235,7 +236,6 @@ public static class HtmlConstants
         { "thetasym", "\u03D1" },
         { "upsih", "\u03D2" },
         { "piv", "\u03D6" },
-
         // General punctuation
         { "bull", "\u2022" },
         { "hellip", "\u2026" },
@@ -243,14 +243,12 @@ public static class HtmlConstants
         { "Prime", "\u2033" },
         { "oline", "\u203E" },
         { "frasl", "\u2044" },
-
         // Letterlike symbols
         { "weierp", "\u2118" },
         { "image", "\u2111" },
         { "real", "\u211C" },
         { "trade", "\u2122" },
         { "alefsym", "\u2135" },
-
         // Arrows
         { "larr", "\u2190" },
         { "uarr", "\u2191" },
@@ -263,7 +261,6 @@ public static class HtmlConstants
         { "rArr", "\u21D2" },
         { "dArr", "\u21D3" },
         { "hArr", "\u21D4" },
-
         // Mathematical operators
         { "forall", "\u2200" },
         { "part", "\u2202" },
@@ -303,7 +300,6 @@ public static class HtmlConstants
         { "otimes", "\u2297" },
         { "perp", "\u22A5" },
         { "sdot", "\u22C5" },
-
         // Miscellaneous technical
         { "lceil", "\u2308" },
         { "rceil", "\u2309" },
@@ -311,28 +307,23 @@ public static class HtmlConstants
         { "rfloor", "\u230B" },
         { "lang", "\u2329" },
         { "rang", "\u232A" },
-
         // Geometric shapes
         { "loz", "\u25CA" },
-
         // Miscellaneous symbols
         { "spades", "\u2660" },
         { "clubs", "\u2663" },
         { "hearts", "\u2665" },
         { "diams", "\u2666" },
-
         // Latin Extended-A (used in i18n)
         { "OElig", "\u0152" },
         { "oelig", "\u0153" },
         { "Scaron", "\u0160" },
         { "scaron", "\u0161" },
         { "Yuml", "\u0178" },
-
         // Spacing modifier letters
         { "fnof", "\u0192" },
         { "circ", "\u02C6" },
         { "tilde", "\u02DC" },
-
         // General punctuation (continued)
         { "ensp", "\u2002" },
         { "emsp", "\u2003" },
@@ -355,7 +346,6 @@ public static class HtmlConstants
         { "lsaquo", "\u2039" },
         { "rsaquo", "\u203A" },
         { "euro", "\u20AC" },
-
         // XML / HTML predefined
         { "amp", "&" },
         { "lt", "<" },
@@ -447,7 +437,8 @@ public static class HtmlConstants
             var codePoint = int.Parse(
                 digits,
                 isHex ? System.Globalization.NumberStyles.HexNumber : System.Globalization.NumberStyles.Integer,
-                System.Globalization.CultureInfo.InvariantCulture);
+                System.Globalization.CultureInfo.InvariantCulture
+            );
 
             if (codePoint is <= 0 or > 0x10FFFF)
                 return "\uFFFD";

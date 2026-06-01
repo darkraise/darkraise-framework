@@ -14,8 +14,16 @@ public sealed class ThemeRenderer
 
     // ── Surface drawing ──
 
-    public void DrawSurface(IDrawingContext ctx, float x, float y, float w, float h,
-        Color background, Color? border = null, float? radius = null)
+    public void DrawSurface(
+        IDrawingContext ctx,
+        float x,
+        float y,
+        float w,
+        float h,
+        Color background,
+        Color? border = null,
+        float? radius = null
+    )
     {
         var r = radius ?? Tokens.RadiusMd;
         ctx.FillRoundedRect(x, y, w, h, r, background);
@@ -25,8 +33,20 @@ public sealed class ThemeRenderer
 
     // ── Text ──
 
-    public void DrawText(IDrawingContext ctx, string text, Color color, float x, float y, float w, float h,
-        float? fontSize = null, int fontWeight = 0, int hAlign = 0, int vAlign = 0, bool wordWrap = false)
+    public void DrawText(
+        IDrawingContext ctx,
+        string text,
+        Color color,
+        float x,
+        float y,
+        float w,
+        float h,
+        float? fontSize = null,
+        int fontWeight = 0,
+        int hAlign = 0,
+        int vAlign = 0,
+        bool wordWrap = false
+    )
     {
         var size = fontSize ?? Tokens.FontSizeMd;
         var style = fontWeight >= 600 ? 1 : 0;
@@ -34,8 +54,14 @@ public sealed class ThemeRenderer
     }
 
     /// <summary>Measure text using the active <see cref="IDrawingContext"/>.</summary>
-    public (float Width, float Height) MeasureText(IDrawingContext ctx, string text,
-        float? fontSize = null, int fontWeight = 0, float maxWidth = 10000f, bool wordWrap = false)
+    public (float Width, float Height) MeasureText(
+        IDrawingContext ctx,
+        string text,
+        float? fontSize = null,
+        int fontWeight = 0,
+        float maxWidth = 10000f,
+        bool wordWrap = false
+    )
     {
         var size = fontSize ?? Tokens.FontSizeMd;
         var style = fontWeight >= 600 ? 1 : 0;
@@ -46,8 +72,13 @@ public sealed class ThemeRenderer
     /// Measure text without an active render target using DirectWrite directly.
     /// Use this overload for hit-testing and layout calculations outside the paint pass.
     /// </summary>
-    public (float Width, float Height) MeasureText(string text,
-        float? fontSize = null, int fontWeight = 0, float maxWidth = 10000f, bool wordWrap = false)
+    public (float Width, float Height) MeasureText(
+        string text,
+        float? fontSize = null,
+        int fontWeight = 0,
+        float maxWidth = 10000f,
+        bool wordWrap = false
+    )
     {
         var size = fontSize ?? Tokens.FontSizeMd;
         var style = fontWeight >= 600 ? 1 : 0;
@@ -58,13 +89,19 @@ public sealed class ThemeRenderer
     /// Map a horizontal pixel offset to a character index in O(1) via DirectWrite.
     /// Drop-in replacement for per-character substring measurement loops.
     /// </summary>
-    public int HitTestPoint(string text, float pointX, float pointY = 0f,
-        float? fontSize = null, int fontWeight = 0, float maxWidth = 10000f, bool wordWrap = false)
+    public int HitTestPoint(
+        string text,
+        float pointX,
+        float pointY = 0f,
+        float? fontSize = null,
+        int fontWeight = 0,
+        float maxWidth = 10000f,
+        bool wordWrap = false
+    )
     {
         var size = fontSize ?? Tokens.FontSizeMd;
         var style = fontWeight >= 600 ? 1 : 0;
-        return DWriteTextMeasurer.Instance.HitTestPoint(text, Tokens.FontFamily, size, style,
-            pointX, pointY, maxWidth, wordWrap);
+        return DWriteTextMeasurer.Instance.HitTestPoint(text, Tokens.FontFamily, size, style, pointX, pointY, maxWidth, wordWrap);
     }
 
     // ── Dividers ──

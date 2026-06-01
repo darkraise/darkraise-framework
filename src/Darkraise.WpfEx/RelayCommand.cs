@@ -16,9 +16,7 @@ public class RelayCommand<T> : ICommand
     /// </summary>
     /// <param name="execute">The action to execute.</param>
     public RelayCommand(Action<T?> execute)
-        : this(null, execute)
-    {
-    }
+        : this(null, execute) { }
 
     /// <summary>
     /// Creates a new RelayCommand with the specified can-execute predicate and execute action.
@@ -65,9 +63,7 @@ public class RelayCommand : ICommand
     /// </summary>
     /// <param name="execute">The action to execute.</param>
     public RelayCommand(Action execute)
-        : this(null, execute)
-    {
-    }
+        : this(null, execute) { }
 
     /// <summary>
     /// Creates a new RelayCommand with the specified can-execute function and execute action.

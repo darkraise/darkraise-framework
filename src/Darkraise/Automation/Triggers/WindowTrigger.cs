@@ -55,8 +55,13 @@ public sealed class WindowTrigger
     /// <summary>Whether the trigger is enabled.</summary>
     public bool Enabled { get; set; } = true;
 
-    public WindowTrigger(WindowTriggerEvent triggerEvent, string? name, string? className,
-        string? programName, Action<WindowHandle> action)
+    public WindowTrigger(
+        WindowTriggerEvent triggerEvent,
+        string? name,
+        string? className,
+        string? programName,
+        Action<WindowHandle> action
+    )
     {
         Event = triggerEvent;
         Name = name;

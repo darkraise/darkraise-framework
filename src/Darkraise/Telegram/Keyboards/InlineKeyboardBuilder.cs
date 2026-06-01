@@ -37,10 +37,7 @@ public sealed class InlineKeyboardBuilder
 
     public InlineKeyboardMarkup Build()
     {
-        var keyboard = _rows
-            .Where(r => r.Count > 0)
-            .Select(r => r.ToArray())
-            .ToArray();
+        var keyboard = _rows.Where(r => r.Count > 0).Select(r => r.ToArray()).ToArray();
         return new InlineKeyboardMarkup(keyboard);
     }
 }

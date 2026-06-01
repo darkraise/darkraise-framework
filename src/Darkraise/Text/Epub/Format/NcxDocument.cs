@@ -89,7 +89,7 @@ public enum NcxPageTargetType
     Front = 1,
     Normal,
     Special,
-    Body
+    Body,
 }
 
 public class NcxPageList

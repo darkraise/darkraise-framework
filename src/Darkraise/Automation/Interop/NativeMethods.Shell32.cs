@@ -11,7 +11,13 @@ internal static partial class NativeMethods
 
     // Icon extraction - shell32.dll
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
-    internal static extern uint ExtractIconExW(string lpszFile, int nIconIndex, nint[]? phiconLarge, nint[]? phiconSmall, uint nIcons);
+    internal static extern uint ExtractIconExW(
+        string lpszFile,
+        int nIconIndex,
+        nint[]? phiconLarge,
+        nint[]? phiconSmall,
+        uint nIcons
+    );
 
     // Icon functions - user32.dll
     [DllImport("user32.dll", SetLastError = true)]
@@ -60,6 +66,7 @@ internal struct NOTIFYICONDATA
     public uint UFlags;
     public uint UCallbackMessage;
     public nint HIcon;
+
     [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
     public string SzTip;
 }

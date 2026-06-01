@@ -25,10 +25,7 @@ public static class ScriptScanner
 
     private static ScriptDefinition FromType(Type scriptType)
     {
-        var nameConst = scriptType.GetField(
-            SCRIPT_NAME_FIELD,
-            BindingFlags.Static | BindingFlags.NonPublic
-        );
+        var nameConst = scriptType.GetField(SCRIPT_NAME_FIELD, BindingFlags.Static | BindingFlags.NonPublic);
         var constructors = scriptType.GetConstructors();
         var constructor = constructors.FirstOrDefault(c => c.GetParameters().Length != 0);
         var constructorParams = constructor?.GetParameters();
@@ -84,10 +81,7 @@ public static class ScriptScanner
             .. members.Select(member =>
             {
                 var descAttribute = member.GetCustomAttribute<DescriptionAttribute>();
-                return new KeyValuePair<string, string>(
-                    member.Name,
-                    descAttribute?.Description ?? member.Name
-                );
+                return new KeyValuePair<string, string>(member.Name, descAttribute?.Description ?? member.Name);
             }),
         ];
     }

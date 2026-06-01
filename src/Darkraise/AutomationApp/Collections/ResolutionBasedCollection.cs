@@ -19,9 +19,7 @@ public abstract class ResolutionBasedCollection<T> : IResolutionBasedCollection<
                 return value;
             }
 
-            throw new KeyNotFoundException(
-                $"Key '{key}' not found for resolution {resolutionKey}, and no default value for it."
-            );
+            throw new KeyNotFoundException($"Key '{key}' not found for resolution {resolutionKey}, and no default value for it.");
         }
     }
 
@@ -40,11 +38,9 @@ public abstract class ResolutionBasedCollection<T> : IResolutionBasedCollection<
     }
 
     private static string GetKey(string resolutionKey, string key, bool isFullScreen) =>
-        string.IsNullOrWhiteSpace(resolutionKey)
-            ? key
-            : isFullScreen
-                ? $"{resolutionKey}_F_{key}"
-                : $"{resolutionKey}_{key}";
+        string.IsNullOrWhiteSpace(resolutionKey) ? key
+        : isFullScreen ? $"{resolutionKey}_F_{key}"
+        : $"{resolutionKey}_{key}";
 
     public bool ContainsKey(string key) => _dict.ContainsKey(key);
 

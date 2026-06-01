@@ -12,20 +12,39 @@ internal class NativeWindow : IDisposable
     public IntPtr Handle { get; private set; }
     public bool IsCreated => Handle != IntPtr.Zero;
 
-    public void CreateHandle(string className, string? text, uint style, uint exStyle,
-        int x, int y, int width, int height, IntPtr parent, uint extraClassStyle = 0)
+    public void CreateHandle(
+        string className,
+        string? text,
+        uint style,
+        uint exStyle,
+        int x,
+        int y,
+        int width,
+        int height,
+        IntPtr parent,
+        uint extraClassStyle = 0
+    )
     {
-        if (IsCreated) return;
+        if (IsCreated)
+            return;
 
         var registeredClass = WindowClass.Register(className, extraClassStyle);
         _gcHandle = GCHandle.Alloc(this);
 
         Handle = NativeMethods.CreateWindowExW(
-            exStyle, registeredClass, text ?? string.Empty, style,
-            x, y, width, height,
-            parent, IntPtr.Zero,
+            exStyle,
+            registeredClass,
+            text ?? string.Empty,
+            style,
+            x,
+            y,
+            width,
+            height,
+            parent,
+            IntPtr.Zero,
             NativeMethods.GetModuleHandle(null),
-            GCHandle.ToIntPtr(_gcHandle));
+            GCHandle.ToIntPtr(_gcHandle)
+        );
 
         if (Handle == IntPtr.Zero)
         {
@@ -36,7 +55,8 @@ internal class NativeWindow : IDisposable
 
     public void DestroyHandle()
     {
-        if (!IsCreated) return;
+        if (!IsCreated)
+            return;
         NativeMethods.DestroyWindow(Handle);
         Handle = IntPtr.Zero;
         if (_gcHandle.IsAllocated)

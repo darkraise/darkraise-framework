@@ -21,9 +21,7 @@ public static class ColorHelper
 
         if (delta > 0f)
         {
-            s = l > 0.5f
-                ? delta / (2f - max - min)
-                : delta / (max + min);
+            s = l > 0.5f ? delta / (2f - max - min) : delta / (max + min);
 
             if (max == r)
                 h = ((g - b) / delta) + (g < b ? 6f : 0f);
@@ -82,26 +80,26 @@ public static class ColorHelper
     public static Color GetContrastForeground(Color background)
     {
         var luminance = GetLuminance(background);
-        return luminance > 0.40
-            ? new Color(10, 10, 10)
-            : new Color(250, 250, 250);
+        return luminance > 0.40 ? new Color(10, 10, 10) : new Color(250, 250, 250);
     }
 
     private static float HueToRgb(float p, float q, float t)
     {
-        if (t < 0f) t += 1f;
-        if (t > 1f) t -= 1f;
-        if (t < 1f / 6f) return p + (q - p) * 6f * t;
-        if (t < 1f / 2f) return q;
-        if (t < 2f / 3f) return p + (q - p) * (2f / 3f - t) * 6f;
+        if (t < 0f)
+            t += 1f;
+        if (t > 1f)
+            t -= 1f;
+        if (t < 1f / 6f)
+            return p + (q - p) * 6f * t;
+        if (t < 1f / 2f)
+            return q;
+        if (t < 2f / 3f)
+            return p + (q - p) * (2f / 3f - t) * 6f;
         return p;
     }
 
     private static double LinearizeChannel(double channel) =>
-        channel <= 0.04045
-            ? channel / 12.92
-            : Math.Pow((channel + 0.055) / 1.055, 2.4);
+        channel <= 0.04045 ? channel / 12.92 : Math.Pow((channel + 0.055) / 1.055, 2.4);
 
-    private static byte ToByte(float value) =>
-        (byte)Math.Clamp(value * 255f + 0.5f, 0f, 255f);
+    private static byte ToByte(float value) => (byte)Math.Clamp(value * 255f + 0.5f, 0f, 255f);
 }

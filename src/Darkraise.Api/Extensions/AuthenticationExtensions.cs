@@ -22,8 +22,8 @@ public static class AuthenticationExtensions
     {
         var jwtSection = builder.Configuration.GetSection("Authentication:Jwt");
 
-        builder.Services
-            .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+        builder
+            .Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             .AddJwtBearer(opts =>
             {
                 opts.Authority = jwtSection["Authority"];
@@ -39,7 +39,7 @@ public static class AuthenticationExtensions
                     ValidateIssuer = true,
                     ValidateAudience = true,
                     ValidateLifetime = true,
-                    ValidateIssuerSigningKey = true
+                    ValidateIssuerSigningKey = true,
                 };
             });
 
@@ -60,13 +60,9 @@ public static class AuthenticationExtensions
     /// <param name="builder">The API builder.</param>
     /// <param name="configure">JWT Bearer configuration action.</param>
     /// <returns>The API builder for chaining.</returns>
-    public static DarkraiseApiBuilder WithJwtAuthentication(
-        this DarkraiseApiBuilder builder,
-        Action<JwtBearerOptions> configure)
+    public static DarkraiseApiBuilder WithJwtAuthentication(this DarkraiseApiBuilder builder, Action<JwtBearerOptions> configure)
     {
-        builder.Services
-            .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-            .AddJwtBearer(configure);
+        builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(configure);
 
         builder.Services.AddAuthorization();
 
@@ -89,7 +85,8 @@ public static class AuthenticationExtensions
     public static DarkraiseApiBuilder WithAuthentication(
         this DarkraiseApiBuilder builder,
         string defaultScheme,
-        Action<AuthenticationBuilder> configure)
+        Action<AuthenticationBuilder> configure
+    )
     {
         var authBuilder = builder.Services.AddAuthentication(defaultScheme);
         configure(authBuilder);
@@ -110,9 +107,7 @@ public static class AuthenticationExtensions
     /// <param name="builder">The API builder.</param>
     /// <param name="configure">Authorization configuration action.</param>
     /// <returns>The API builder for chaining.</returns>
-    public static DarkraiseApiBuilder WithAuthorization(
-        this DarkraiseApiBuilder builder,
-        Action<AuthorizationOptions> configure)
+    public static DarkraiseApiBuilder WithAuthorization(this DarkraiseApiBuilder builder, Action<AuthorizationOptions> configure)
     {
         builder.Services.AddAuthorization(configure);
         return builder;

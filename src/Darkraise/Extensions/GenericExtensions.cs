@@ -21,24 +21,22 @@ public static class GenericExtensions
     public static string GetDescription(this Enum value)
     {
         var fi = value.GetType().GetField(value.ToString());
-        return fi == null
-            ? string.Empty
+        return fi == null ? string.Empty
             : fi.GetCustomAttributes(typeof(DescriptionAttribute), false) is DescriptionAttribute[] attributes
             && attributes.Length != 0
                 ? attributes.First().Description
-                : value.ToString();
+            : value.ToString();
     }
 
     public static string GetDescription<T, TProperty>(this T obj, Expression<Func<T, TProperty>> property)
         where T : class
     {
         var fi = typeof(T).GetProperty(property.GetMemberInfo().Name);
-        return fi == null
-            ? string.Empty
+        return fi == null ? string.Empty
             : fi.GetCustomAttributes(typeof(DescriptionAttribute), false) is DescriptionAttribute[] attributes
             && attributes.Length != 0
                 ? attributes.First().Description
-                : obj.ToString() ?? string.Empty;
+            : obj.ToString() ?? string.Empty;
     }
 
     public static T ReplaceDefaultBy<T>(this T value, T replacedValue)

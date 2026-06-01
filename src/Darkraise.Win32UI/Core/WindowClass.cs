@@ -29,7 +29,7 @@ internal static class WindowClass
                     lpfnWndProc = Marshal.GetFunctionPointerForDelegate(_sharedWndProc),
                     hInstance = NativeMethods.GetModuleHandle(null),
                     hCursor = NativeMethods.LoadCursorW(IntPtr.Zero, (IntPtr)NativeConstants.IDC_ARROW),
-                    lpszClassName = (IntPtr)pClassName
+                    lpszClassName = (IntPtr)pClassName,
                 };
 
                 var atom = NativeMethods.RegisterClassExW(ref wc);

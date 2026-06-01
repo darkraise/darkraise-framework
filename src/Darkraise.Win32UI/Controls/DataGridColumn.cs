@@ -12,4 +12,8 @@ public class DataGridColumn
     public SortDirection? SortDirection { get; internal set; }
 }
 
-public enum SortDirection { Ascending, Descending }
+public enum SortDirection
+{
+    Ascending,
+    Descending,
+}

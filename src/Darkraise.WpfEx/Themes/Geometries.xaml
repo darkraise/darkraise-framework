@@ -1,80 +1,81 @@
 <ResourceDictionary
-    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:po="http://schemas.microsoft.com/winfx/2006/xaml/presentation/options">
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:po="http://schemas.microsoft.com/winfx/2006/xaml/presentation/options"
+>
+  <!-- Check Mark (for CheckBox, menu items) -->
+  <StreamGeometry x:Key="Darkraise.Geometry.Checkmark" po:Freeze="True">M 1.5,5.5 L 5,9 L 10.5,2.5</StreamGeometry>
 
-    <!-- Check Mark (for CheckBox, menu items) -->
-    <StreamGeometry x:Key="Darkraise.Geometry.Checkmark" po:Freeze="True">M 1.5,5.5 L 5,9 L 10.5,2.5</StreamGeometry>
+  <!-- Indeterminate dash (for CheckBox) -->
+  <StreamGeometry x:Key="Darkraise.Geometry.Minus" po:Freeze="True">M 2,6 L 10,6</StreamGeometry>
 
-    <!-- Indeterminate dash (for CheckBox) -->
-    <StreamGeometry x:Key="Darkraise.Geometry.Minus" po:Freeze="True">M 2,6 L 10,6</StreamGeometry>
+  <!-- Chevron Down (for ComboBox, Expander) -->
+  <StreamGeometry x:Key="Darkraise.Geometry.ChevronDown" po:Freeze="True">M 2,4 L 6,8 L 10,4</StreamGeometry>
 
-    <!-- Chevron Down (for ComboBox, Expander) -->
-    <StreamGeometry x:Key="Darkraise.Geometry.ChevronDown" po:Freeze="True">M 2,4 L 6,8 L 10,4</StreamGeometry>
+  <!-- Chevron Up -->
+  <StreamGeometry x:Key="Darkraise.Geometry.ChevronUp" po:Freeze="True">M 2,8 L 6,4 L 10,8</StreamGeometry>
 
-    <!-- Chevron Up -->
-    <StreamGeometry x:Key="Darkraise.Geometry.ChevronUp" po:Freeze="True">M 2,8 L 6,4 L 10,8</StreamGeometry>
+  <!-- Chevron Right (for TreeView, Menu submenu) -->
+  <StreamGeometry x:Key="Darkraise.Geometry.ChevronRight" po:Freeze="True">M 4,2 L 8,6 L 4,10</StreamGeometry>
 
-    <!-- Chevron Right (for TreeView, Menu submenu) -->
-    <StreamGeometry x:Key="Darkraise.Geometry.ChevronRight" po:Freeze="True">M 4,2 L 8,6 L 4,10</StreamGeometry>
+  <!-- Chevron Left -->
+  <StreamGeometry x:Key="Darkraise.Geometry.ChevronLeft" po:Freeze="True">M 8,2 L 4,6 L 8,10</StreamGeometry>
 
-    <!-- Chevron Left -->
-    <StreamGeometry x:Key="Darkraise.Geometry.ChevronLeft" po:Freeze="True">M 8,2 L 4,6 L 8,10</StreamGeometry>
+  <!-- Close X (for Window title bar, tags) -->
+  <StreamGeometry x:Key="Darkraise.Geometry.Close" po:Freeze="True">M 2,2 L 10,10 M 10,2 L 2,10</StreamGeometry>
 
-    <!-- Close X (for Window title bar, tags) -->
-    <StreamGeometry x:Key="Darkraise.Geometry.Close" po:Freeze="True">M 2,2 L 10,10 M 10,2 L 2,10</StreamGeometry>
+  <!-- Arrow Up (for ScrollBar, sorting) -->
+  <StreamGeometry x:Key="Darkraise.Geometry.ArrowUp" po:Freeze="True">M 2,8 L 6,3 L 10,8</StreamGeometry>
 
-    <!-- Arrow Up (for ScrollBar, sorting) -->
-    <StreamGeometry x:Key="Darkraise.Geometry.ArrowUp" po:Freeze="True">M 2,8 L 6,3 L 10,8</StreamGeometry>
+  <!-- Arrow Down -->
+  <StreamGeometry x:Key="Darkraise.Geometry.ArrowDown" po:Freeze="True">M 2,3 L 6,8 L 10,3</StreamGeometry>
 
-    <!-- Arrow Down -->
-    <StreamGeometry x:Key="Darkraise.Geometry.ArrowDown" po:Freeze="True">M 2,3 L 6,8 L 10,3</StreamGeometry>
+  <!-- Minimize (for Window title bar) -->
+  <StreamGeometry x:Key="Darkraise.Geometry.Minimize" po:Freeze="True">M 2,6 L 10,6</StreamGeometry>
 
-    <!-- Minimize (for Window title bar) -->
-    <StreamGeometry x:Key="Darkraise.Geometry.Minimize" po:Freeze="True">M 2,6 L 10,6</StreamGeometry>
+  <!-- Maximize (for Window title bar) -->
+  <StreamGeometry x:Key="Darkraise.Geometry.Maximize" po:Freeze="True">M 2,2 L 10,2 L 10,10 L 2,10 Z</StreamGeometry>
 
-    <!-- Maximize (for Window title bar) -->
-    <StreamGeometry x:Key="Darkraise.Geometry.Maximize" po:Freeze="True">M 2,2 L 10,2 L 10,10 L 2,10 Z</StreamGeometry>
+  <!-- Restore (for Window title bar) -->
+  <StreamGeometry x:Key="Darkraise.Geometry.Restore" po:Freeze="True"
+    >M 4,2 L 10,2 L 10,8 L 8,8 M 2,4 L 8,4 L 8,10 L 2,10 Z</StreamGeometry
+  >
 
-    <!-- Restore (for Window title bar) -->
-    <StreamGeometry x:Key="Darkraise.Geometry.Restore" po:Freeze="True">M 4,2 L 10,2 L 10,8 L 8,8 M 2,4 L 8,4 L 8,10 L 2,10 Z</StreamGeometry>
+  <!-- Radio dot (for RadioButton) -->
+  <EllipseGeometry x:Key="Darkraise.Geometry.RadioDot" po:Freeze="True" Center="6,6" RadiusX="3" RadiusY="3" />
 
-    <!-- Radio dot (for RadioButton) -->
-    <EllipseGeometry x:Key="Darkraise.Geometry.RadioDot" po:Freeze="True" Center="6,6" RadiusX="3" RadiusY="3" />
+  <!-- Sort ascending indicator -->
+  <StreamGeometry x:Key="Darkraise.Geometry.SortAsc" po:Freeze="True">M 3,7 L 6,3 L 9,7</StreamGeometry>
 
-    <!-- Sort ascending indicator -->
-    <StreamGeometry x:Key="Darkraise.Geometry.SortAsc" po:Freeze="True">M 3,7 L 6,3 L 9,7</StreamGeometry>
+  <!-- Sort descending indicator -->
+  <StreamGeometry x:Key="Darkraise.Geometry.SortDesc" po:Freeze="True">M 3,3 L 6,7 L 9,3</StreamGeometry>
 
-    <!-- Sort descending indicator -->
-    <StreamGeometry x:Key="Darkraise.Geometry.SortDesc" po:Freeze="True">M 3,3 L 6,7 L 9,3</StreamGeometry>
+  <!-- Dialog Icons -->
 
-    <!-- Dialog Icons -->
+  <!-- Information: circle with "i" -->
+  <GeometryGroup x:Key="Darkraise.Geometry.Dialog.Information" po:Freeze="True">
+    <EllipseGeometry Center="12,12" RadiusX="10" RadiusY="10" />
+    <RectangleGeometry Rect="11,10,2,7" />
+    <EllipseGeometry Center="12,7" RadiusX="1.2" RadiusY="1.2" />
+  </GeometryGroup>
 
-    <!-- Information: circle with "i" -->
-    <GeometryGroup x:Key="Darkraise.Geometry.Dialog.Information" po:Freeze="True">
-        <EllipseGeometry Center="12,12" RadiusX="10" RadiusY="10" />
-        <RectangleGeometry Rect="11,10,2,7" />
-        <EllipseGeometry Center="12,7" RadiusX="1.2" RadiusY="1.2" />
-    </GeometryGroup>
+  <!-- Warning: triangle with "!" -->
+  <GeometryGroup x:Key="Darkraise.Geometry.Dialog.Warning" po:Freeze="True">
+    <PathGeometry Figures="M 12,2 L 22,20 L 2,20 Z" />
+    <RectangleGeometry Rect="11,8,2,6" />
+    <EllipseGeometry Center="12,17" RadiusX="1.2" RadiusY="1.2" />
+  </GeometryGroup>
 
-    <!-- Warning: triangle with "!" -->
-    <GeometryGroup x:Key="Darkraise.Geometry.Dialog.Warning" po:Freeze="True">
-        <PathGeometry Figures="M 12,2 L 22,20 L 2,20 Z" />
-        <RectangleGeometry Rect="11,8,2,6" />
-        <EllipseGeometry Center="12,17" RadiusX="1.2" RadiusY="1.2" />
-    </GeometryGroup>
+  <!-- Error: circle with X (polygon X so EvenOdd cutout works with Fill) -->
+  <GeometryGroup x:Key="Darkraise.Geometry.Dialog.Error" po:Freeze="True">
+    <EllipseGeometry Center="12,12" RadiusX="10" RadiusY="10" />
+    <PathGeometry Figures="M 9,8 L 12,11 L 15,8 L 16,9 L 13,12 L 16,15 L 15,16 L 12,13 L 9,16 L 8,15 L 11,12 L 8,9 Z" />
+  </GeometryGroup>
 
-    <!-- Error: circle with X (polygon X so EvenOdd cutout works with Fill) -->
-    <GeometryGroup x:Key="Darkraise.Geometry.Dialog.Error" po:Freeze="True">
-        <EllipseGeometry Center="12,12" RadiusX="10" RadiusY="10" />
-        <PathGeometry Figures="M 9,8 L 12,11 L 15,8 L 16,9 L 13,12 L 16,15 L 15,16 L 12,13 L 9,16 L 8,15 L 11,12 L 8,9 Z" />
-    </GeometryGroup>
-
-    <!-- Question: circle with "?" -->
-    <GeometryGroup x:Key="Darkraise.Geometry.Dialog.Question" po:Freeze="True">
-        <EllipseGeometry Center="12,12" RadiusX="10" RadiusY="10" />
-        <PathGeometry Figures="M 10,8 C 10,5 14,5 14,8 C 14,10 12,10 12,12.5" />
-        <EllipseGeometry Center="12,16" RadiusX="1.2" RadiusY="1.2" />
-    </GeometryGroup>
-
+  <!-- Question: circle with "?" -->
+  <GeometryGroup x:Key="Darkraise.Geometry.Dialog.Question" po:Freeze="True">
+    <EllipseGeometry Center="12,12" RadiusX="10" RadiusY="10" />
+    <PathGeometry Figures="M 10,8 C 10,5 14,5 14,8 C 14,10 12,10 12,12.5" />
+    <EllipseGeometry Center="12,16" RadiusX="1.2" RadiusY="1.2" />
+  </GeometryGroup>
 </ResourceDictionary>

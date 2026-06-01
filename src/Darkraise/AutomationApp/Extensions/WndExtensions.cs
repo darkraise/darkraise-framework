@@ -1,10 +1,10 @@
-using Darkraise.AutomationApp.Images;
-using Darkraise.AutomationApp.Ocr;
 using Darkraise.Automation.Input;
 using Darkraise.Automation.Ocr;
 using Darkraise.Automation.Screen;
 using Darkraise.Automation.Types;
 using Darkraise.Automation.Windows;
+using Darkraise.AutomationApp.Images;
+using Darkraise.AutomationApp.Ocr;
 
 namespace Darkraise.AutomationApp.Extensions;
 

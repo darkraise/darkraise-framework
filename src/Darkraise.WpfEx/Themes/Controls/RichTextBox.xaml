@@ -1,98 +1,93 @@
 <ResourceDictionary
-    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+>
+  <!-- Default RichTextBox style -->
+  <Style TargetType="{x:Type RichTextBox}">
+    <Setter Property="FontFamily" Value="{DynamicResource Darkraise.FontFamily}" />
+    <Setter Property="FontSize" Value="{DynamicResource Darkraise.FontSize.Body}" />
+    <Setter Property="Foreground" Value="{DynamicResource Darkraise.Brush.Foreground}" />
+    <Setter Property="Background" Value="{DynamicResource Darkraise.Brush.Control.Background}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Darkraise.Brush.Border}" />
+    <Setter Property="BorderThickness" Value="{DynamicResource Darkraise.BorderThickness}" />
+    <Setter Property="CaretBrush" Value="{DynamicResource Darkraise.Brush.Foreground}" />
+    <Setter Property="SelectionBrush" Value="{DynamicResource Darkraise.Brush.Selection}" />
+    <Setter Property="Padding" Value="8" />
+    <Setter Property="SnapsToDevicePixels" Value="True" />
+    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type RichTextBox}">
+          <Grid>
+            <Border
+              x:Name="Chrome"
+              Background="{TemplateBinding Background}"
+              BorderBrush="{TemplateBinding BorderBrush}"
+              BorderThickness="{TemplateBinding BorderThickness}"
+              CornerRadius="{DynamicResource Darkraise.CornerRadius.Medium}"
+              SnapsToDevicePixels="True"
+            >
+              <Grid x:Name="InnerGrid" Margin="{TemplateBinding BorderThickness}" ClipToBounds="True">
+                <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}" Focusable="False" />
+              </Grid>
+            </Border>
+            <Border
+              x:Name="FocusAccent"
+              VerticalAlignment="Bottom"
+              Height="2"
+              CornerRadius="{DynamicResource Darkraise.CornerRadius.FocusAccent}"
+              Background="{DynamicResource Darkraise.Brush.Primary}"
+              IsHitTestVisible="False"
+              Visibility="Collapsed"
+            />
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource Darkraise.Brush.Border.Strong}" />
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+              <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource Darkraise.Brush.Border.Focus}" />
+              <Setter TargetName="Chrome" Property="BorderThickness" Value="{DynamicResource Darkraise.BorderThickness.Focus}" />
+              <Setter TargetName="InnerGrid" Property="Margin" Value="0" />
+              <Setter TargetName="FocusAccent" Property="Visibility" Value="Visible" />
+            </Trigger>
+            <Trigger Property="IsReadOnly" Value="True">
+              <Setter TargetName="Chrome" Property="Background" Value="Transparent" />
+              <Setter TargetName="Chrome" Property="BorderBrush" Value="Transparent" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter Property="Opacity" Value="{DynamicResource Darkraise.Opacity.Disabled}" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
 
-    <!-- Default RichTextBox style -->
-    <Style TargetType="{x:Type RichTextBox}">
-        <Setter Property="FontFamily" Value="{DynamicResource Darkraise.FontFamily}" />
-        <Setter Property="FontSize" Value="{DynamicResource Darkraise.FontSize.Body}" />
-        <Setter Property="Foreground" Value="{DynamicResource Darkraise.Brush.Foreground}" />
-        <Setter Property="Background" Value="{DynamicResource Darkraise.Brush.Control.Background}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource Darkraise.Brush.Border}" />
-        <Setter Property="BorderThickness" Value="{DynamicResource Darkraise.BorderThickness}" />
-        <Setter Property="CaretBrush" Value="{DynamicResource Darkraise.Brush.Foreground}" />
-        <Setter Property="SelectionBrush" Value="{DynamicResource Darkraise.Brush.Selection}" />
-        <Setter Property="Padding" Value="8" />
-        <Setter Property="SnapsToDevicePixels" Value="True" />
-        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="{x:Type RichTextBox}">
-                    <Grid>
-                        <Border
-                            x:Name="Chrome"
-                            Background="{TemplateBinding Background}"
-                            BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="{DynamicResource Darkraise.CornerRadius.Medium}"
-                            SnapsToDevicePixels="True">
-                            <Grid
-                                x:Name="InnerGrid"
-                                Margin="{TemplateBinding BorderThickness}"
-                                ClipToBounds="True">
-                                <ScrollViewer
-                                    x:Name="PART_ContentHost"
-                                    Margin="{TemplateBinding Padding}"
-                                    Focusable="False" />
-                            </Grid>
-                        </Border>
-                        <Border
-                            x:Name="FocusAccent"
-                            VerticalAlignment="Bottom"
-                            Height="2"
-                            CornerRadius="{DynamicResource Darkraise.CornerRadius.FocusAccent}"
-                            Background="{DynamicResource Darkraise.Brush.Primary}"
-                            IsHitTestVisible="False"
-                            Visibility="Collapsed" />
-                    </Grid>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource Darkraise.Brush.Border.Strong}" />
-                        </Trigger>
-                        <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource Darkraise.Brush.Border.Focus}" />
-                            <Setter TargetName="Chrome" Property="BorderThickness"
-                                    Value="{DynamicResource Darkraise.BorderThickness.Focus}" />
-                            <Setter TargetName="InnerGrid" Property="Margin" Value="0" />
-                            <Setter TargetName="FocusAccent" Property="Visibility" Value="Visible" />
-                        </Trigger>
-                        <Trigger Property="IsReadOnly" Value="True">
-                            <Setter TargetName="Chrome" Property="Background" Value="Transparent" />
-                            <Setter TargetName="Chrome" Property="BorderBrush" Value="Transparent" />
-                        </Trigger>
-                        <Trigger Property="IsEnabled" Value="False">
-                            <Setter Property="Opacity" Value="{DynamicResource Darkraise.Opacity.Disabled}" />
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
-
-    <!-- Read-only display RichTextBox (replaces TextBlockRichTextBox) -->
-    <Style x:Key="Darkraise.Style.RichTextBox.Display" TargetType="{x:Type RichTextBox}">
-        <Setter Property="Background" Value="Transparent" />
-        <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="IsReadOnly" Value="True" />
-        <Setter Property="IsTabStop" Value="False" />
-        <Setter Property="Focusable" Value="False" />
-        <Setter Property="CaretBrush" Value="Transparent" />
-        <Setter Property="SelectionBrush" Value="Transparent" />
-        <Setter Property="Foreground" Value="{DynamicResource Darkraise.Brush.Foreground}" />
-        <Setter Property="FontFamily" Value="{DynamicResource Darkraise.FontFamily}" />
-        <Setter Property="FontSize" Value="{DynamicResource Darkraise.FontSize.Body}" />
-        <Setter Property="Padding" Value="0" />
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="{x:Type RichTextBox}">
-                    <ScrollViewer
-                        x:Name="PART_ContentHost"
-                        Focusable="False"
-                        HorizontalScrollBarVisibility="Disabled"
-                        VerticalScrollBarVisibility="Disabled" />
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
-
+  <!-- Read-only display RichTextBox (replaces TextBlockRichTextBox) -->
+  <Style x:Key="Darkraise.Style.RichTextBox.Display" TargetType="{x:Type RichTextBox}">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="IsReadOnly" Value="True" />
+    <Setter Property="IsTabStop" Value="False" />
+    <Setter Property="Focusable" Value="False" />
+    <Setter Property="CaretBrush" Value="Transparent" />
+    <Setter Property="SelectionBrush" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource Darkraise.Brush.Foreground}" />
+    <Setter Property="FontFamily" Value="{DynamicResource Darkraise.FontFamily}" />
+    <Setter Property="FontSize" Value="{DynamicResource Darkraise.FontSize.Body}" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type RichTextBox}">
+          <ScrollViewer
+            x:Name="PART_ContentHost"
+            Focusable="False"
+            HorizontalScrollBarVisibility="Disabled"
+            VerticalScrollBarVisibility="Disabled"
+          />
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
 </ResourceDictionary>

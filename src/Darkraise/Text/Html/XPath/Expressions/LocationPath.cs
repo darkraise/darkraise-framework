@@ -188,7 +188,8 @@ internal sealed class LocationPath(bool isAbsolute, IReadOnlyList<LocationStep> 
     private static List<HtmlNode> ApplyPredicate(
         XPathExpression predicate,
         List<HtmlNode> nodes,
-        XPathEvaluationContext parentContext)
+        XPathEvaluationContext parentContext
+    )
     {
         var result = new List<HtmlNode>(nodes.Count);
         var size = nodes.Count;

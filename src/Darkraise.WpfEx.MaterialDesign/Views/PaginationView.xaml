@@ -1,86 +1,70 @@
 <UserControl
-    x:Class="Darkraise.WpfEx.Views.PaginationView"
-    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:cal="http://www.caliburnproject.org"
-    xmlns:converters="clr-namespace:Darkraise.WpfEx.Converters"
-    xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
-    xmlns:local="clr-namespace:Darkraise.WpfEx.Views"
-    xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-    xmlns:md="http://materialdesigninxaml.net/winfx/xaml/themes"
-    xmlns:mdConverters="clr-namespace:MaterialDesignThemes.Wpf.Converters;assembly=MaterialDesignThemes.Wpf"
-    d:DesignHeight="450"
-    d:DesignWidth="800"
-    mc:Ignorable="d">
-    <UserControl.Resources>
-        <ResourceDictionary>
-            <mdConverters:BrushRoundConverter x:Key="BrushRoundConverter" />
-            <converters:BorderClipConverter x:Key="BorderClipConverter" />
-        </ResourceDictionary>
-    </UserControl.Resources>
-    <Grid>
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="Auto" />
-            <ColumnDefinition Width="Auto" />
-            <ColumnDefinition Width="Auto" />
-            <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="Auto" />
-            <ColumnDefinition Width="Auto" />
-            <ColumnDefinition Width="Auto" />
-        </Grid.ColumnDefinitions>
+  x:Class="Darkraise.WpfEx.Views.PaginationView"
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:cal="http://www.caliburnproject.org"
+  xmlns:converters="clr-namespace:Darkraise.WpfEx.Converters"
+  xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+  xmlns:local="clr-namespace:Darkraise.WpfEx.Views"
+  xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+  xmlns:md="http://materialdesigninxaml.net/winfx/xaml/themes"
+  xmlns:mdConverters="clr-namespace:MaterialDesignThemes.Wpf.Converters;assembly=MaterialDesignThemes.Wpf"
+  d:DesignHeight="450"
+  d:DesignWidth="800"
+  mc:Ignorable="d"
+>
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <mdConverters:BrushRoundConverter x:Key="BrushRoundConverter" />
+      <converters:BorderClipConverter x:Key="BorderClipConverter" />
+    </ResourceDictionary>
+  </UserControl.Resources>
+  <Grid>
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="Auto" />
+      <ColumnDefinition Width="Auto" />
+      <ColumnDefinition Width="Auto" />
+      <ColumnDefinition Width="*" />
+      <ColumnDefinition Width="Auto" />
+      <ColumnDefinition Width="Auto" />
+      <ColumnDefinition Width="Auto" />
+    </Grid.ColumnDefinitions>
 
-        <Button
-            Grid.Column="0"
-            cal:Message.Attach="FirstPage()"
-            Content="{md:PackIcon Kind=FirstPage, Size=22}"
-            IsEnabled="{Binding IsFirstPageEnabled}"
-            ToolTip="1" />
-        <Button
-            Grid.Column="1"
-            cal:Message.Attach="PreviousPage()"
-            Content="{md:PackIcon Kind=KeyboardArrowLeft, Size=22}"
-            IsEnabled="{Binding IsFirstPageEnabled}"
-            ToolTip="Previous" />
-        <Border
-            Grid.Column="2"
-            Width="30"
-            Height="30"
-            Visibility="{Binding ShowPreviousDots}">
-            <md:PackIcon
-                Width="22"
-                Height="22"
-                HorizontalAlignment="Center"
-                VerticalAlignment="Bottom"
-                Kind="EllipsisHorizontal" />
-        </Border>
-        <ListBox
-            Grid.Column="3"
-            ItemsSource="{Binding PageList}"
-            SelectedItem="{Binding CurrentPage}" />
-        <Border
-            Grid.Column="4"
-            Width="30"
-            Height="30"
-            Visibility="{Binding ShowNextDots}">
-            <md:PackIcon
-                Width="22"
-                Height="22"
-                HorizontalAlignment="Center"
-                VerticalAlignment="Bottom"
-                Kind="EllipsisHorizontal" />
-        </Border>
+    <Button
+      Grid.Column="0"
+      cal:Message.Attach="FirstPage()"
+      Content="{md:PackIcon Kind=FirstPage, Size=22}"
+      IsEnabled="{Binding IsFirstPageEnabled}"
+      ToolTip="1"
+    />
+    <Button
+      Grid.Column="1"
+      cal:Message.Attach="PreviousPage()"
+      Content="{md:PackIcon Kind=KeyboardArrowLeft, Size=22}"
+      IsEnabled="{Binding IsFirstPageEnabled}"
+      ToolTip="Previous"
+    />
+    <Border Grid.Column="2" Width="30" Height="30" Visibility="{Binding ShowPreviousDots}">
+      <md:PackIcon Width="22" Height="22" HorizontalAlignment="Center" VerticalAlignment="Bottom" Kind="EllipsisHorizontal" />
+    </Border>
+    <ListBox Grid.Column="3" ItemsSource="{Binding PageList}" SelectedItem="{Binding CurrentPage}" />
+    <Border Grid.Column="4" Width="30" Height="30" Visibility="{Binding ShowNextDots}">
+      <md:PackIcon Width="22" Height="22" HorizontalAlignment="Center" VerticalAlignment="Bottom" Kind="EllipsisHorizontal" />
+    </Border>
 
-        <Button
-            Grid.Column="5"
-            cal:Message.Attach="NextPage()"
-            Content="{md:PackIcon Kind=KeyboardArrowRight, Size=22}"
-            IsEnabled="{Binding IsLastPageEnabled}"
-            ToolTip="Next" />
-        <Button
-            Grid.Column="6"
-            cal:Message.Attach="LastPage()"
-            Content="{md:PackIcon Kind=LastPage, Size=22}"
-            IsEnabled="{Binding IsLastPageEnabled}"
-            ToolTip="{Binding TotalPage}" />
-    </Grid>
+    <Button
+      Grid.Column="5"
+      cal:Message.Attach="NextPage()"
+      Content="{md:PackIcon Kind=KeyboardArrowRight, Size=22}"
+      IsEnabled="{Binding IsLastPageEnabled}"
+      ToolTip="Next"
+    />
+    <Button
+      Grid.Column="6"
+      cal:Message.Attach="LastPage()"
+      Content="{md:PackIcon Kind=LastPage, Size=22}"
+      IsEnabled="{Binding IsLastPageEnabled}"
+      ToolTip="{Binding TotalPage}"
+    />
+  </Grid>
 </UserControl>

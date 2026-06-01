@@ -16,11 +16,7 @@ public class RestClientTests
     [Fact]
     public void Constructor_WithOptions_UsesProvidedOptions()
     {
-        var options = new RestClientOptions
-        {
-            BaseUrl = new Uri("https://api.example.com"),
-            Timeout = TimeSpan.FromMinutes(2)
-        };
+        var options = new RestClientOptions { BaseUrl = new Uri("https://api.example.com"), Timeout = TimeSpan.FromMinutes(2) };
 
         using var client = new RestClient(options);
 
@@ -50,11 +46,9 @@ public class RestClientTests
     [Fact]
     public async Task ExecuteAsync_InvalidUrl_ReturnsErrorResponse()
     {
-        using var client = new RestClient(new RestClientOptions
-        {
-            BaseUrl = new Uri("http://localhost:1/"),
-            Timeout = TimeSpan.FromSeconds(2)
-        });
+        using var client = new RestClient(
+            new RestClientOptions { BaseUrl = new Uri("http://localhost:1/"), Timeout = TimeSpan.FromSeconds(2) }
+        );
 
         var response = await client.Get("nonexistent").ExecuteAsync();
 

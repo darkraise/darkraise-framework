@@ -99,7 +99,15 @@ internal static partial class NativeMethods
     internal static extern bool PostMessageW(nint hWnd, uint msg, nint wParam, nint lParam);
 
     [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-    internal static extern nint SendMessageTimeoutW(nint hWnd, uint msg, nint wParam, nint lParam, uint fuFlags, uint uTimeout, out nint lpdwResult);
+    internal static extern nint SendMessageTimeoutW(
+        nint hWnd,
+        uint msg,
+        nint wParam,
+        nint lParam,
+        uint fuFlags,
+        uint uTimeout,
+        out nint lpdwResult
+    );
 
     // Window info
     [DllImport("user32.dll", SetLastError = true)]
@@ -173,7 +181,15 @@ internal static partial class NativeMethods
     internal static extern uint MapVirtualKeyW(uint uCode, uint uMapType);
 
     [DllImport("user32.dll")]
-    internal static extern int ToUnicodeEx(uint wVirtKey, uint wScanCode, byte[] lpKeyState, [MarshalAs(UnmanagedType.LPWStr)] char[] pwszBuff, int cchBuff, uint wFlags, nint dwhkl);
+    internal static extern int ToUnicodeEx(
+        uint wVirtKey,
+        uint wScanCode,
+        byte[] lpKeyState,
+        [MarshalAs(UnmanagedType.LPWStr)] char[] pwszBuff,
+        int cchBuff,
+        uint wFlags,
+        nint dwhkl
+    );
 
     [DllImport("user32.dll")]
     internal static extern nint GetKeyboardLayout(uint idThread);
@@ -217,7 +233,15 @@ internal static partial class NativeMethods
 
     // WinEvent hooks
     [DllImport("user32.dll", SetLastError = true)]
-    internal static extern nint SetWinEventHook(uint eventMin, uint eventMax, nint hmodWinEventProc, WinEventProc lpfnWinEventProc, uint idProcess, uint idThread, uint dwFlags);
+    internal static extern nint SetWinEventHook(
+        uint eventMin,
+        uint eventMax,
+        nint hmodWinEventProc,
+        WinEventProc lpfnWinEventProc,
+        uint idProcess,
+        uint idThread,
+        uint dwFlags
+    );
 
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

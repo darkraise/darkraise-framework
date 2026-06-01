@@ -63,8 +63,8 @@ internal sealed class TabOverflowController
     }
 
     // Retained rectangle-shaped overload for existing tests that predate the along-axis API.
-    public void ScrollIntoView(Rectangle tabBounds, int stripLeft, int stripWidth)
-        => ScrollIntoView(tabBounds.X, tabBounds.Width, stripLeft, stripWidth);
+    public void ScrollIntoView(Rectangle tabBounds, int stripLeft, int stripWidth) =>
+        ScrollIntoView(tabBounds.X, tabBounds.Width, stripLeft, stripWidth);
 
     public IReadOnlyList<int> GetHiddenTabIndices(IReadOnlyList<Rectangle> tabBounds, int stripLeft, int stripWidth)
     {
@@ -86,7 +86,8 @@ internal sealed class TabOverflowController
 
     public ChevronZone HitTestChevron(int x, int y, Rectangle stripBounds, TabPosition position, TabOverflowMode mode)
     {
-        if (_overflowAmount <= 0) return ChevronZone.None;
+        if (_overflowAmount <= 0)
+            return ChevronZone.None;
 
         if (mode == TabOverflowMode.Scroll)
         {
@@ -112,19 +113,20 @@ internal sealed class TabOverflowController
         return ChevronZone.None;
     }
 
-    private static Rectangle GetScrollBackRect(Rectangle stripBounds, TabPosition position)
-        => position == TabPosition.Top
+    private static Rectangle GetScrollBackRect(Rectangle stripBounds, TabPosition position) =>
+        position == TabPosition.Top
             ? new Rectangle(stripBounds.X, stripBounds.Y, ChevronSize, stripBounds.Height)
             : new Rectangle(stripBounds.X, stripBounds.Y, stripBounds.Width, ChevronSize);
 
-    private static Rectangle GetScrollForwardRect(Rectangle stripBounds, TabPosition position)
-        => position == TabPosition.Top
+    private static Rectangle GetScrollForwardRect(Rectangle stripBounds, TabPosition position) =>
+        position == TabPosition.Top
             ? new Rectangle(stripBounds.X + stripBounds.Width - ChevronSize, stripBounds.Y, ChevronSize, stripBounds.Height)
             : new Rectangle(stripBounds.X, stripBounds.Y + stripBounds.Height - ChevronSize, stripBounds.Width, ChevronSize);
 
     public void PaintChevrons(IDrawingContext ctx, Rectangle stripBounds, TabPosition position, ThemeTokens tokens)
     {
-        if (_overflowAmount == 0) return;
+        if (_overflowAmount == 0)
+            return;
 
         if (position == TabPosition.Top)
         {
@@ -133,8 +135,10 @@ internal sealed class TabOverflowController
             if (CanScrollBack)
             {
                 var rect = GetScrollBackRect(stripBounds, position);
-                var bg = PressedZone == ChevronZone.Back ? tokens.Surface3
-                    : HoverZone == ChevronZone.Back ? tokens.Surface2 : tokens.Background;
+                var bg =
+                    PressedZone == ChevronZone.Back ? tokens.Surface3
+                    : HoverZone == ChevronZone.Back ? tokens.Surface2
+                    : tokens.Background;
                 var fg = HoverZone == ChevronZone.Back ? tokens.Foreground : tokens.ForegroundMuted;
                 ctx.FillRectangle(rect.X, rect.Y, rect.Width, rect.Height, bg);
                 DrawLeftChevron(ctx, rect.X + rect.Width / 2, cy, fg);
@@ -143,8 +147,10 @@ internal sealed class TabOverflowController
             if (CanScrollForward)
             {
                 var rect = GetScrollForwardRect(stripBounds, position);
-                var bg = PressedZone == ChevronZone.Forward ? tokens.Surface3
-                    : HoverZone == ChevronZone.Forward ? tokens.Surface2 : tokens.Background;
+                var bg =
+                    PressedZone == ChevronZone.Forward ? tokens.Surface3
+                    : HoverZone == ChevronZone.Forward ? tokens.Surface2
+                    : tokens.Background;
                 var fg = HoverZone == ChevronZone.Forward ? tokens.Foreground : tokens.ForegroundMuted;
                 ctx.FillRectangle(rect.X, rect.Y, rect.Width, rect.Height, bg);
                 DrawRightChevron(ctx, rect.X + rect.Width / 2, cy, fg);
@@ -157,8 +163,10 @@ internal sealed class TabOverflowController
             if (CanScrollBack)
             {
                 var rect = GetScrollBackRect(stripBounds, position);
-                var bg = PressedZone == ChevronZone.Back ? tokens.Surface3
-                    : HoverZone == ChevronZone.Back ? tokens.Surface2 : tokens.Background;
+                var bg =
+                    PressedZone == ChevronZone.Back ? tokens.Surface3
+                    : HoverZone == ChevronZone.Back ? tokens.Surface2
+                    : tokens.Background;
                 var fg = HoverZone == ChevronZone.Back ? tokens.Foreground : tokens.ForegroundMuted;
                 ctx.FillRectangle(rect.X, rect.Y, rect.Width, rect.Height, bg);
                 DrawUpChevron(ctx, cx, rect.Y + rect.Height / 2, fg);
@@ -167,8 +175,10 @@ internal sealed class TabOverflowController
             if (CanScrollForward)
             {
                 var rect = GetScrollForwardRect(stripBounds, position);
-                var bg = PressedZone == ChevronZone.Forward ? tokens.Surface3
-                    : HoverZone == ChevronZone.Forward ? tokens.Surface2 : tokens.Background;
+                var bg =
+                    PressedZone == ChevronZone.Forward ? tokens.Surface3
+                    : HoverZone == ChevronZone.Forward ? tokens.Surface2
+                    : tokens.Background;
                 var fg = HoverZone == ChevronZone.Forward ? tokens.Foreground : tokens.ForegroundMuted;
                 ctx.FillRectangle(rect.X, rect.Y, rect.Width, rect.Height, bg);
                 DrawDownChevron(ctx, cx, rect.Y + rect.Height / 2, fg);
@@ -182,8 +192,10 @@ internal sealed class TabOverflowController
     public void PaintMenuChevron(IDrawingContext ctx, Rectangle stripBounds, TabPosition position, ThemeTokens tokens)
     {
         var rect = GetMenuChevronRect(stripBounds, position);
-        var bg = PressedZone == ChevronZone.Menu ? tokens.Surface3
-            : HoverZone == ChevronZone.Menu ? tokens.Surface2 : tokens.Background;
+        var bg =
+            PressedZone == ChevronZone.Menu ? tokens.Surface3
+            : HoverZone == ChevronZone.Menu ? tokens.Surface2
+            : tokens.Background;
         var fg = HoverZone == ChevronZone.Menu ? tokens.Foreground : tokens.ForegroundMuted;
         ctx.FillRectangle(rect.X, rect.Y, rect.Width, rect.Height, bg);
 
@@ -192,8 +204,8 @@ internal sealed class TabOverflowController
         DrawDownChevron(ctx, cx, cy, fg);
     }
 
-    public Rectangle GetMenuChevronRect(Rectangle stripBounds, TabPosition position)
-        => position == TabPosition.Top
+    public Rectangle GetMenuChevronRect(Rectangle stripBounds, TabPosition position) =>
+        position == TabPosition.Top
             ? new Rectangle(stripBounds.X + stripBounds.Width - ChevronSize, stripBounds.Y, ChevronSize, stripBounds.Height)
             : new Rectangle(stripBounds.X, stripBounds.Y + stripBounds.Height - ChevronSize, stripBounds.Width, ChevronSize);
 

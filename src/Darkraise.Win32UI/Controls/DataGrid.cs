@@ -8,7 +8,11 @@ using Darkraise.Win32UI.Theming;
 
 public class DataGrid : Control, IScrollable, IFrameTickable
 {
-    public DataGrid() { Focusable = true; UsesBoxModel = true; }
+    public DataGrid()
+    {
+        Focusable = true;
+        UsesBoxModel = true;
+    }
 
     private IList? _itemsSource;
     private int _selectedIndex = -1;
@@ -48,16 +52,18 @@ public class DataGrid : Control, IScrollable, IFrameTickable
         {
             int count = _itemsSource?.Count ?? 0;
             var clamped = value < 0 || value >= count ? -1 : value;
-            if (_selectedIndex == clamped) return;
+            if (_selectedIndex == clamped)
+                return;
             _selectedIndex = clamped;
             Invalidate();
             SelectionChanged?.Invoke(_selectedIndex);
         }
     }
 
-    public object? SelectedItem => _selectedIndex >= 0 && _itemsSource is not null && _selectedIndex < _itemsSource.Count
-        ? _itemsSource[_selectedIndex]
-        : null;
+    public object? SelectedItem =>
+        _selectedIndex >= 0 && _itemsSource is not null && _selectedIndex < _itemsSource.Count
+            ? _itemsSource[_selectedIndex]
+            : null;
 
     public int RowHeight { get; set; } = 36;
     public int HeaderHeight { get; set; } = 36;
@@ -80,27 +86,30 @@ public class DataGrid : Control, IScrollable, IFrameTickable
 
     bool IScrollable.HandleScroll(int delta, bool horizontal)
     {
-        if (horizontal || MaxScroll <= 0) return false;
+        if (horizontal || MaxScroll <= 0)
+            return false;
 
         int scrollAmount = delta / NativeConstants.WHEEL_DELTA * 3 * 20;
         int previous = _scrollY;
         _scrollY = Math.Clamp(_scrollY - scrollAmount, 0, MaxScroll);
-        if (_scrollY == previous) return false;
+        if (_scrollY == previous)
+            return false;
         Invalidate();
         return true;
     }
 
     // ── Box Model ──
 
-    protected override BoxStyle ComputeBoxStyle() => new BoxStyle
-    {
-        Background = Tokens.SurfaceBase,
-        BorderColor = IsFocused ? Tokens.BorderFocus : Tokens.Border,
-        BorderWidth = 1f,
-        Radius = new CornerRadius(Tokens.RadiusMd),
-        ClipChildren = true,
-        FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null,
-    };
+    protected override BoxStyle ComputeBoxStyle() =>
+        new BoxStyle
+        {
+            Background = Tokens.SurfaceBase,
+            BorderColor = IsFocused ? Tokens.BorderFocus : Tokens.Border,
+            BorderWidth = 1f,
+            Radius = new CornerRadius(Tokens.RadiusMd),
+            ClipChildren = true,
+            FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null,
+        };
 
     // ── Painting ──
 
@@ -117,8 +126,16 @@ public class DataGrid : Control, IScrollable, IFrameTickable
     private void DrawHeader(IDrawingContext ctx, int[] colWidths, int totalWidth, int originX, int originY)
     {
         float innerRadius = Math.Max(Tokens.RadiusMd - BorderWidth, 0);
-        ctx.FillRoundedRectTopBottom(originX, originY, totalWidth, HeaderHeight, innerRadius,
-            Tokens.Surface2, roundTop: true, roundBottom: false);
+        ctx.FillRoundedRectTopBottom(
+            originX,
+            originY,
+            totalWidth,
+            HeaderHeight,
+            innerRadius,
+            Tokens.Surface2,
+            roundTop: true,
+            roundBottom: false
+        );
 
         int x = originX;
         for (int c = 0; c < Columns.Count && c < colWidths.Length; c++)
@@ -128,10 +145,19 @@ public class DataGrid : Control, IScrollable, IFrameTickable
             bool hasSortIcon = col.SortDirection.HasValue;
             int sortReserve = hasSortIcon ? (int)SortIconSize + 4 : 0;
 
-            Renderer.DrawText(ctx, col.Header.ToUpperInvariant(), Tokens.ForegroundMuted,
-                x + CellPaddingH, originY, cw - CellPaddingH * 2 - sortReserve, HeaderHeight,
-                Tokens.FontSizeSm, Tokens.FontWeightBold,
-                hAlign: 0, vAlign: 1);
+            Renderer.DrawText(
+                ctx,
+                col.Header.ToUpperInvariant(),
+                Tokens.ForegroundMuted,
+                x + CellPaddingH,
+                originY,
+                cw - CellPaddingH * 2 - sortReserve,
+                HeaderHeight,
+                Tokens.FontSizeSm,
+                Tokens.FontWeightBold,
+                hAlign: 0,
+                vAlign: 1
+            );
 
             if (hasSortIcon)
             {
@@ -140,8 +166,7 @@ public class DataGrid : Control, IScrollable, IFrameTickable
                 float centerX = iconX + SortIconSize / 2f;
                 float centerY = iconY + SortIconSize / 2f;
 
-                float angle = c == _sortAnimColumn ? _sortIconAngle
-                    : (col.SortDirection == SortDirection.Ascending ? 0f : 180f);
+                float angle = c == _sortAnimColumn ? _sortIconAngle : (col.SortDirection == SortDirection.Ascending ? 0f : 180f);
 
                 var iconState = ctx.SaveState();
                 ctx.Translate(-centerX, -centerY);
@@ -162,11 +187,13 @@ public class DataGrid : Control, IScrollable, IFrameTickable
 
     private void DrawRows(IDrawingContext ctx, int[] colWidths, int totalWidth, int totalHeight, int originX, int originY)
     {
-        if (_itemsSource is null || _itemsSource.Count == 0) return;
+        if (_itemsSource is null || _itemsSource.Count == 0)
+            return;
 
         int dataAreaTop = originY + HeaderHeight;
         int dataAreaHeight = totalHeight - HeaderHeight;
-        if (dataAreaHeight <= 0) return;
+        if (dataAreaHeight <= 0)
+            return;
 
         var state = ctx.SaveState();
         ctx.SetClip(originX, dataAreaTop + 1, totalWidth, dataAreaHeight - 1);
@@ -184,8 +211,7 @@ public class DataGrid : Control, IScrollable, IFrameTickable
             bool isAlternate = i % 2 == 1;
 
             if (isSelected)
-                ctx.FillRectangle(originX, rowY, totalWidth, RowHeight,
-                    Enabled ? Tokens.Primary.Base : Tokens.Surface3);
+                ctx.FillRectangle(originX, rowY, totalWidth, RowHeight, Enabled ? Tokens.Primary.Base : Tokens.Surface3);
             else if (isHovered && Enabled)
                 ctx.FillRectangle(originX, rowY, totalWidth, RowHeight, Tokens.Surface2);
             else if (isAlternate)
@@ -200,13 +226,23 @@ public class DataGrid : Control, IScrollable, IFrameTickable
                 if (item is not null && col.ValueGetter is not null)
                 {
                     var text = col.ValueGetter(item);
-                    var textColor = !Enabled ? Tokens.ForegroundSubtle
+                    var textColor =
+                        !Enabled ? Tokens.ForegroundSubtle
                         : isSelected ? Tokens.Primary.Foreground
                         : Tokens.Foreground;
-                    Renderer.DrawText(ctx, text, textColor,
-                        x + CellPaddingH, rowY, cw - CellPaddingH * 2, RowHeight,
-                        Tokens.FontSizeMd, Tokens.FontWeightNormal,
-                        hAlign: 0, vAlign: 1);
+                    Renderer.DrawText(
+                        ctx,
+                        text,
+                        textColor,
+                        x + CellPaddingH,
+                        rowY,
+                        cw - CellPaddingH * 2,
+                        RowHeight,
+                        Tokens.FontSizeMd,
+                        Tokens.FontWeightNormal,
+                        hAlign: 0,
+                        vAlign: 1
+                    );
                 }
 
                 if (c < Columns.Count - 1)
@@ -229,10 +265,19 @@ public class DataGrid : Control, IScrollable, IFrameTickable
         ctx.RestoreState(state);
     }
 
-    private static void DrawIconAt(IDrawingContext ctx, IconKind kind, float x, float y, float size, Color color, float strokeWidth)
+    private static void DrawIconAt(
+        IDrawingContext ctx,
+        IconKind kind,
+        float x,
+        float y,
+        float size,
+        Color color,
+        float strokeWidth
+    )
     {
         var pathData = IconData.GetPathData(kind);
-        if (pathData is null) return;
+        if (pathData is null)
+            return;
 
         var scale = size / 24f;
         var iconState = ctx.SaveState();
@@ -240,9 +285,7 @@ public class DataGrid : Control, IScrollable, IFrameTickable
 
         using var path = ctx.CreatePath();
         SvgPathParser.ParseToPath(path, pathData, scale);
-        ctx.StrokePath(path, color, strokeWidth,
-            lineCap: NativeConstants.LineCapRound,
-            lineJoin: NativeConstants.LineJoinRound);
+        ctx.StrokePath(path, color, strokeWidth, lineCap: NativeConstants.LineCapRound, lineJoin: NativeConstants.LineJoinRound);
 
         ctx.RestoreState(iconState);
     }
@@ -280,8 +323,7 @@ public class DataGrid : Control, IScrollable, IFrameTickable
 
     // ── Sort ──
 
-    private int SourceIndex(int displayRow) =>
-        _sortedIndices is not null ? _sortedIndices[displayRow] : displayRow;
+    private int SourceIndex(int displayRow) => _sortedIndices is not null ? _sortedIndices[displayRow] : displayRow;
 
     private void ApplySort(DataGridColumn column, SortDirection? direction)
     {
@@ -293,16 +335,20 @@ public class DataGrid : Control, IScrollable, IFrameTickable
 
         int count = _itemsSource.Count;
         var indices = new int[count];
-        for (int i = 0; i < count; i++) indices[i] = i;
+        for (int i = 0; i < count; i++)
+            indices[i] = i;
 
         var getter = column.ValueGetter;
-        Array.Sort(indices, (a, b) =>
-        {
-            var va = _itemsSource[a] is { } oa ? getter(oa) : "";
-            var vb = _itemsSource[b] is { } ob ? getter(ob) : "";
-            int cmp = string.Compare(va, vb, StringComparison.OrdinalIgnoreCase);
-            return direction == SortDirection.Descending ? -cmp : cmp;
-        });
+        Array.Sort(
+            indices,
+            (a, b) =>
+            {
+                var va = _itemsSource[a] is { } oa ? getter(oa) : "";
+                var vb = _itemsSource[b] is { } ob ? getter(ob) : "";
+                int cmp = string.Compare(va, vb, StringComparison.OrdinalIgnoreCase);
+                return direction == SortDirection.Descending ? -cmp : cmp;
+            }
+        );
 
         _sortedIndices = indices;
     }
@@ -311,7 +357,8 @@ public class DataGrid : Control, IScrollable, IFrameTickable
 
     private int[] CalculateColumnWidths(int totalWidth)
     {
-        if (Columns.Count == 0) return [];
+        if (Columns.Count == 0)
+            return [];
 
         var widths = new int[Columns.Count];
         int fixedTotal = 0;
@@ -351,8 +398,7 @@ public class DataGrid : Control, IScrollable, IFrameTickable
 
     // ── Hit testing ──
 
-    private int RowFromY(int y, int contentOriginY)
-        => (y - contentOriginY - HeaderHeight + _scrollY) / RowHeight;
+    private int RowFromY(int y, int contentOriginY) => (y - contentOriginY - HeaderHeight + _scrollY) / RowHeight;
 
     private int ColumnFromX(int x, int contentOriginX, int[] colWidths)
     {
@@ -360,7 +406,8 @@ public class DataGrid : Control, IScrollable, IFrameTickable
         for (int c = 0; c < colWidths.Length; c++)
         {
             cx += colWidths[c];
-            if (x < cx) return c;
+            if (x < cx)
+                return c;
         }
         return -1;
     }
@@ -438,24 +485,29 @@ public class DataGrid : Control, IScrollable, IFrameTickable
     {
         base.OnMouseDown(button, x, y);
 
-        if (button != MouseButton.Left) return;
+        if (button != MouseButton.Left)
+            return;
 
         int bw = BorderWidth;
         var colWidths = CalculateColumnWidths(ContentWidth);
 
         if (y >= bw && y <= bw + HeaderHeight)
         {
-            if (!IsSortable) return;
+            if (!IsSortable)
+                return;
 
             int col = ColumnFromX(x, bw, colWidths);
-            if (col < 0 || col >= Columns.Count) return;
+            if (col < 0 || col >= Columns.Count)
+                return;
 
             var column = Columns[col];
-            if (!column.Sortable) return;
+            if (!column.Sortable)
+                return;
 
             foreach (var c in Columns)
             {
-                if (c != column) c.SortDirection = null;
+                if (c != column)
+                    c.SortDirection = null;
             }
 
             var previous = column.SortDirection;
@@ -487,7 +539,8 @@ public class DataGrid : Control, IScrollable, IFrameTickable
     {
         base.OnKeyDown(keyCode);
         int count = _itemsSource?.Count ?? 0;
-        if (count == 0) return;
+        if (count == 0)
+            return;
 
         switch (keyCode)
         {
@@ -519,10 +572,12 @@ public class DataGrid : Control, IScrollable, IFrameTickable
 
     private void EnsureVisible(int index)
     {
-        if (index < 0 || Height <= 0) return;
+        if (index < 0 || Height <= 0)
+            return;
 
         int dataAreaH = DataAreaHeight;
-        if (dataAreaH <= 0) return;
+        if (dataAreaH <= 0)
+            return;
 
         int itemTop = index * RowHeight;
         int itemBottom = itemTop + RowHeight;
@@ -534,12 +589,25 @@ public class DataGrid : Control, IScrollable, IFrameTickable
             _scrollY = Math.Clamp(itemBottom - dataAreaH, 0, maxScroll);
     }
 
-    protected internal override void OnMouseEnter() { base.OnMouseEnter(); Invalidate(); }
+    protected internal override void OnMouseEnter()
+    {
+        base.OnMouseEnter();
+        Invalidate();
+    }
 
     // ── Focus ──
 
-    protected internal override void OnGotFocus() { base.OnGotFocus(); InvalidateBoxStyle(); }
-    protected internal override void OnLostFocus() { base.OnLostFocus(); InvalidateBoxStyle(); }
+    protected internal override void OnGotFocus()
+    {
+        base.OnGotFocus();
+        InvalidateBoxStyle();
+    }
+
+    protected internal override void OnLostFocus()
+    {
+        base.OnLostFocus();
+        InvalidateBoxStyle();
+    }
 
     // ── Layout ──
 

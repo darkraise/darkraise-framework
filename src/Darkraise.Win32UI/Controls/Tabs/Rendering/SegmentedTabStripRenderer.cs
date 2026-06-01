@@ -7,8 +7,7 @@ public sealed class SegmentedTabStripRenderer : ITabStripRenderer
 {
     public bool SupportsPosition(TabPosition position) => position == TabPosition.Top;
 
-    public TabHeaderPadding GetHeaderPadding(TabPosition position) =>
-        new(horizontal: 10, vertical: 6);
+    public TabHeaderPadding GetHeaderPadding(TabPosition position) => new(horizontal: 10, vertical: 6);
 
     public Size MeasureHeader(TabItem item, IDrawingContext ctx, in TabMeasureContext mc) =>
         TabGlyphLayout.MeasureHeader(item, ctx, in mc, GetHeaderPadding(mc.Position), minTextHeight: 18);
@@ -16,8 +15,14 @@ public sealed class SegmentedTabStripRenderer : ITabStripRenderer
     public void PaintStrip(IDrawingContext ctx, in TabStripRenderContext rc)
     {
         float outerRadius = rc.Tokens.RadiusLg;
-        ctx.FillRoundedRect(rc.StripBounds.X, rc.StripBounds.Y, rc.StripBounds.Width, rc.StripBounds.Height,
-            outerRadius, rc.Tokens.SurfaceSunken);
+        ctx.FillRoundedRect(
+            rc.StripBounds.X,
+            rc.StripBounds.Y,
+            rc.StripBounds.Width,
+            rc.StripBounds.Height,
+            outerRadius,
+            rc.Tokens.SurfaceSunken
+        );
 
         float innerRadius = rc.Tokens.RadiusMd;
         const int inset = 2;
@@ -49,7 +54,10 @@ public sealed class SegmentedTabStripRenderer : ITabStripRenderer
                 var weight = isActive ? rc.Tokens.FontWeightMedium : rc.Tokens.FontWeightNormal;
 
                 TabGlyphLayout.PaintHeaderContent(
-                    ctx, tab, b, horizontalPad,
+                    ctx,
+                    tab,
+                    b,
+                    horizontalPad,
                     tokens: rc.Tokens,
                     renderer: rc.Renderer,
                     textColor: textColor,
@@ -57,7 +65,8 @@ public sealed class SegmentedTabStripRenderer : ITabStripRenderer
                     closeColor: rc.Tokens.ForegroundMuted,
                     badgeFill: rc.Tokens.Primary.Base,
                     badgeText: rc.Tokens.Primary.Foreground,
-                    fontWeight: weight);
+                    fontWeight: weight
+                );
             }
 
             if (isFocused)

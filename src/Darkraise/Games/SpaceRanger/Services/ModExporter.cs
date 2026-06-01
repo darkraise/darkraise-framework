@@ -16,120 +16,123 @@ public class ModExporter(IModScanner scanner, IDatFileService datFileService) : 
         List<ModDiff> mods,
         CollectModsOptions options,
         IProgress<string>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
-        return await Task.Run(() =>
-        {
-            try
+        return await Task.Run(
+            () =>
             {
-                ModFileType[] fileTypes = [.. options.FileTypes];
-                var destRusLangFiles = new List<string>();
-
-                // Remove
-                foreach (var modDiff in mods.Where(m => m.DiffType == DiffType.Removed))
+                try
                 {
-                    if (modDiff.OldMod is not null)
-                        Directory.Delete(modDiff.OldMod.RootPath, true);
-                }
+                    ModFileType[] fileTypes = [.. options.FileTypes];
+                    var destRusLangFiles = new List<string>();
 
-                // Add
-                foreach (var modDiff in mods.Where(m => m.DiffType == DiffType.Added))
-                {
-                    if (modDiff.NewMod is null)
-                        continue;
-
-                    var filesList = modDiff.NewMod.Files;
-                    if (filesList.Count == 0)
-                        filesList = ModLoader.ScanModFiles(modDiff.NewMod, fileTypes);
-
-                    foreach (var file in filesList)
+                    // Remove
+                    foreach (var modDiff in mods.Where(m => m.DiffType == DiffType.Removed))
                     {
-                        var sourceFile = Path.Combine(modDiff.NewMod.RootPath, file.RelativePath);
-                        var destFile = Path.Combine(options.NewModsDirectory, file.RelativePath);
-                        if (File.Exists(sourceFile))
-                        {
-                            var destDir = Path.GetDirectoryName(destFile);
-                            PathHelper.EnsureDirectory(destDir!);
-                            File.Copy(sourceFile, destFile, true);
-                            if (file.FileType == ModFileType.RusLangDat)
-                                destRusLangFiles.Add(destFile);
-                        }
+                        if (modDiff.OldMod is not null)
+                            Directory.Delete(modDiff.OldMod.RootPath, true);
                     }
-                }
 
-                // Update
-                foreach (var modDiff in mods.Where(m => m.DiffType == DiffType.Modified))
-                {
-                    if (modDiff.NewMod is null || modDiff.OldMod is null)
-                        continue;
-
-                    foreach (var fileDiff in modDiff.FileDiffs)
+                    // Add
+                    foreach (var modDiff in mods.Where(m => m.DiffType == DiffType.Added))
                     {
-                        if (fileDiff.DiffType == DiffType.Removed)
-                        {
-                            if (File.Exists(fileDiff.OldFilePath))
-                                File.Delete(fileDiff.OldFilePath);
+                        if (modDiff.NewMod is null)
                             continue;
-                        }
 
-                        if (fileDiff.DiffType == DiffType.Added)
+                        var filesList = modDiff.NewMod.Files;
+                        if (filesList.Count == 0)
+                            filesList = ModLoader.ScanModFiles(modDiff.NewMod, fileTypes);
+
+                        foreach (var file in filesList)
                         {
-                            var destFile = fileDiff.NewFilePath.Replace(
-                                options.NewModsDirectory, options.OldModsDirectory);
-                            if (File.Exists(fileDiff.NewFilePath))
+                            var sourceFile = Path.Combine(modDiff.NewMod.RootPath, file.RelativePath);
+                            var destFile = Path.Combine(options.NewModsDirectory, file.RelativePath);
+                            if (File.Exists(sourceFile))
                             {
                                 var destDir = Path.GetDirectoryName(destFile);
                                 PathHelper.EnsureDirectory(destDir!);
-                                File.Copy(fileDiff.NewFilePath, destFile, true);
-                                if (fileDiff.FileType == ModFileType.RusLangDat)
+                                File.Copy(sourceFile, destFile, true);
+                                if (file.FileType == ModFileType.RusLangDat)
                                     destRusLangFiles.Add(destFile);
                             }
-                            continue;
                         }
+                    }
 
-                        if (fileDiff.DiffType == DiffType.Modified)
+                    // Update
+                    foreach (var modDiff in mods.Where(m => m.DiffType == DiffType.Modified))
+                    {
+                        if (modDiff.NewMod is null || modDiff.OldMod is null)
+                            continue;
+
+                        foreach (var fileDiff in modDiff.FileDiffs)
                         {
-                            if (File.Exists(fileDiff.NewFilePath))
+                            if (fileDiff.DiffType == DiffType.Removed)
                             {
-                                var destDir = Path.GetDirectoryName(fileDiff.OldFilePath);
+                                if (File.Exists(fileDiff.OldFilePath))
+                                    File.Delete(fileDiff.OldFilePath);
+                                continue;
+                            }
+
+                            if (fileDiff.DiffType == DiffType.Added)
+                            {
+                                var destFile = fileDiff.NewFilePath.Replace(options.NewModsDirectory, options.OldModsDirectory);
+                                if (File.Exists(fileDiff.NewFilePath))
+                                {
+                                    var destDir = Path.GetDirectoryName(destFile);
+                                    PathHelper.EnsureDirectory(destDir!);
+                                    File.Copy(fileDiff.NewFilePath, destFile, true);
+                                    if (fileDiff.FileType == ModFileType.RusLangDat)
+                                        destRusLangFiles.Add(destFile);
+                                }
+                                continue;
+                            }
+
+                            if (fileDiff.DiffType == DiffType.Modified)
+                            {
+                                if (File.Exists(fileDiff.NewFilePath))
+                                {
+                                    var destDir = Path.GetDirectoryName(fileDiff.OldFilePath);
+                                    PathHelper.EnsureDirectory(destDir!);
+                                    File.Copy(fileDiff.NewFilePath, fileDiff.OldFilePath, true);
+                                    if (fileDiff.FileType == ModFileType.RusLangDat)
+                                        destRusLangFiles.Add(fileDiff.OldFilePath);
+                                }
+                            }
+                        }
+                    }
+
+                    if (options.CreateEngFilesFromRusFiles)
+                    {
+                        foreach (var file in destRusLangFiles)
+                        {
+                            if (options.DecryptDestinationRusFiles)
+                                datFileService.DecryptDatFile(file);
+
+                            var rusRelative = file.Replace(options.NewModsDirectory, "");
+                            var engRelative = rusRelative.Replace("Rus", "Eng");
+                            var engFile = Path.Combine(options.NewModsDirectory, engRelative);
+
+                            if (File.Exists(file))
+                            {
+                                var destDir = Path.GetDirectoryName(engFile);
                                 PathHelper.EnsureDirectory(destDir!);
-                                File.Copy(fileDiff.NewFilePath, fileDiff.OldFilePath, true);
-                                if (fileDiff.FileType == ModFileType.RusLangDat)
-                                    destRusLangFiles.Add(fileDiff.OldFilePath);
+                                File.Copy(file, engFile, true);
+                                if (options.DecryptDestinationEngFiles)
+                                    datFileService.DecryptDatFile(engFile);
                             }
                         }
                     }
                 }
-
-                if (options.CreateEngFilesFromRusFiles)
+                catch (Exception ex)
                 {
-                    foreach (var file in destRusLangFiles)
-                    {
-                        if (options.DecryptDestinationRusFiles)
-                            datFileService.DecryptDatFile(file);
-
-                        var rusRelative = file.Replace(options.NewModsDirectory, "");
-                        var engRelative = rusRelative.Replace("Rus", "Eng");
-                        var engFile = Path.Combine(options.NewModsDirectory, engRelative);
-
-                        if (File.Exists(file))
-                        {
-                            var destDir = Path.GetDirectoryName(engFile);
-                            PathHelper.EnsureDirectory(destDir!);
-                            File.Copy(file, engFile, true);
-                            if (options.DecryptDestinationEngFiles)
-                                datFileService.DecryptDatFile(engFile);
-                        }
-                    }
+                    return ActionResult.Failed(ex.Message);
                 }
-            }
-            catch (Exception ex)
-            {
-                return ActionResult.Failed(ex.Message);
-            }
 
-            return ActionResult.Success();
-        }, cancellationToken);
+                return ActionResult.Success();
+            },
+            cancellationToken
+        );
     }
 
     /// <inheritdoc />
@@ -137,7 +140,8 @@ public class ModExporter(IModScanner scanner, IDatFileService datFileService) : 
         string sourceDirectory,
         string destinationDirectory,
         ModFileType[] fileTypes,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         var mods = await scanner.ScanModsAsync(sourceDirectory, true, cancellationToken);
         if (mods.IsSuccess && mods.Data is not null)
@@ -149,7 +153,8 @@ public class ModExporter(IModScanner scanner, IDatFileService datFileService) : 
         string destinationDirectory,
         List<Mod> mods,
         ModFileType[] fileTypes,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         foreach (var mod in mods)
             await ExportAsync(destinationDirectory, mod, fileTypes, cancellationToken);
@@ -160,19 +165,23 @@ public class ModExporter(IModScanner scanner, IDatFileService datFileService) : 
         string destinationDirectory,
         Mod mod,
         ModFileType[] fileTypes,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
-        await Task.Run(() =>
-        {
-            if (mod.Files.Count == 0)
-                mod.Files = ModLoader.ScanModFiles(mod, fileTypes);
-
-            foreach (var file in mod.Files)
+        await Task.Run(
+            () =>
             {
-                var sourceFile = file.FullPath;
-                var destFile = Path.Combine(destinationDirectory, file.RelativePath);
-                PathHelper.CopyFileSafe(sourceFile, destFile);
-            }
-        }, cancellationToken);
+                if (mod.Files.Count == 0)
+                    mod.Files = ModLoader.ScanModFiles(mod, fileTypes);
+
+                foreach (var file in mod.Files)
+                {
+                    var sourceFile = file.FullPath;
+                    var destFile = Path.Combine(destinationDirectory, file.RelativePath);
+                    PathHelper.CopyFileSafe(sourceFile, destFile);
+                }
+            },
+            cancellationToken
+        );
     }
 }

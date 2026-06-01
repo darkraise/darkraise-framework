@@ -5,10 +5,19 @@ namespace Darkraise.Automation.Interop;
 internal static partial class NativeMethods
 {
     [DllImport("oleacc.dll")]
-    internal static extern int AccessibleObjectFromWindow(nint hwnd, uint dwId, ref Guid riid, [MarshalAs(UnmanagedType.Interface)] out object ppvObject);
+    internal static extern int AccessibleObjectFromWindow(
+        nint hwnd,
+        uint dwId,
+        ref Guid riid,
+        [MarshalAs(UnmanagedType.Interface)] out object ppvObject
+    );
 
     [DllImport("oleacc.dll")]
-    internal static extern int AccessibleObjectFromPoint(POINT pt, [MarshalAs(UnmanagedType.Interface)] out object ppacc, out object pvarChild);
+    internal static extern int AccessibleObjectFromPoint(
+        POINT pt,
+        [MarshalAs(UnmanagedType.Interface)] out object ppacc,
+        out object pvarChild
+    );
 
     [DllImport("oleacc.dll")]
     internal static extern int WindowFromAccessibleObject([MarshalAs(UnmanagedType.Interface)] object pacc, out nint phwnd);
@@ -53,7 +62,10 @@ internal interface IAccessible
     [return: MarshalAs(UnmanagedType.BStr)]
     string? get_accHelp([MarshalAs(UnmanagedType.Struct)] object varChild);
 
-    int get_accHelpTopic([MarshalAs(UnmanagedType.BStr)] out string pszHelpFile, [MarshalAs(UnmanagedType.Struct)] object varChild);
+    int get_accHelpTopic(
+        [MarshalAs(UnmanagedType.BStr)] out string pszHelpFile,
+        [MarshalAs(UnmanagedType.Struct)] object varChild
+    );
 
     [return: MarshalAs(UnmanagedType.BStr)]
     string? get_accKeyboardShortcut([MarshalAs(UnmanagedType.Struct)] object varChild);
@@ -69,7 +81,13 @@ internal interface IAccessible
 
     void accSelect(int flagsSelect, [MarshalAs(UnmanagedType.Struct)] object varChild);
 
-    void accLocation(out int pxLeft, out int pyTop, out int pcxWidth, out int pcyHeight, [MarshalAs(UnmanagedType.Struct)] object varChild);
+    void accLocation(
+        out int pxLeft,
+        out int pyTop,
+        out int pcxWidth,
+        out int pcyHeight,
+        [MarshalAs(UnmanagedType.Struct)] object varChild
+    );
 
     [return: MarshalAs(UnmanagedType.Struct)]
     object? accNavigate(int navDir, [MarshalAs(UnmanagedType.Struct)] object varStart);

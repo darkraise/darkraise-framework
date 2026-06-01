@@ -95,10 +95,10 @@ internal static partial class NativeMethods
     internal static extern void CoTaskMemFree(nint pv);
 
     // BIF_* flags for BROWSEINFO.Flags
-    internal const uint BIF_RETURNONLYFSDIRS = 0x00000001U;   // only file-system directories
-    internal const uint BIF_NEWDIALOGSTYLE = 0x00000040U;     // modern resizable dialog
-    internal const uint BIF_NONEWFOLDERBUTTON = 0x00000200U;  // hide New Folder button
-    internal const uint BIF_EDITBOX = 0x00000010U;            // include an edit box
+    internal const uint BIF_RETURNONLYFSDIRS = 0x00000001U; // only file-system directories
+    internal const uint BIF_NEWDIALOGSTYLE = 0x00000040U; // modern resizable dialog
+    internal const uint BIF_NONEWFOLDERBUTTON = 0x00000200U; // hide New Folder button
+    internal const uint BIF_EDITBOX = 0x00000010U; // include an edit box
 
     // Multi-select file dialog
     internal const uint OFN_ALLOWMULTISELECT = 0x00000200U;
@@ -313,6 +313,7 @@ internal struct LOGFONT
     public byte LfClipPrecision;
     public byte LfQuality;
     public byte LfPitchAndFamily;
+
     [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)]
     public string LfFaceName;
 }

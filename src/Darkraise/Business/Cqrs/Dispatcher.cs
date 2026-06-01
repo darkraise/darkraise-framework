@@ -42,9 +42,14 @@ public sealed class Dispatcher : IDispatcher
 
         try
         {
-            var method = MethodCache.GetOrAdd(handlerType, t =>
-                t.GetMethod(nameof(IQueryHandler<IQuery<TResult>, TResult>.Handle))
-                ?? throw new InvalidOperationException($"Method 'Handle' not found on handler type {t.Name}. Ensure the type correctly implements IQueryHandler."));
+            var method = MethodCache.GetOrAdd(
+                handlerType,
+                t =>
+                    t.GetMethod(nameof(IQueryHandler<IQuery<TResult>, TResult>.Handle))
+                    ?? throw new InvalidOperationException(
+                        $"Method 'Handle' not found on handler type {t.Name}. Ensure the type correctly implements IQueryHandler."
+                    )
+            );
             var result = await ((Task<TResult>)method.Invoke(handler, [query, cancellationToken])!);
 
             sw.Stop();
@@ -55,7 +60,10 @@ public sealed class Dispatcher : IDispatcher
         catch (TargetInvocationException ex) when (ex.InnerException is not null)
         {
             sw.Stop();
-            _logger?.Error($"Query {queryType.Name} failed after {sw.ElapsedMilliseconds}ms: {ex.InnerException.Message}", ex.InnerException);
+            _logger?.Error(
+                $"Query {queryType.Name} failed after {sw.ElapsedMilliseconds}ms: {ex.InnerException.Message}",
+                ex.InnerException
+            );
             System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex.InnerException).Throw();
             throw; // Unreachable, but satisfies compiler
         }
@@ -87,9 +95,14 @@ public sealed class Dispatcher : IDispatcher
 
         try
         {
-            var method = MethodCache.GetOrAdd(handlerType, t =>
-                t.GetMethod(nameof(ICommandHandler<ICommand>.Handle))
-                ?? throw new InvalidOperationException($"Method 'Handle' not found on handler type {t.Name}. Ensure the type correctly implements ICommandHandler."));
+            var method = MethodCache.GetOrAdd(
+                handlerType,
+                t =>
+                    t.GetMethod(nameof(ICommandHandler<ICommand>.Handle))
+                    ?? throw new InvalidOperationException(
+                        $"Method 'Handle' not found on handler type {t.Name}. Ensure the type correctly implements ICommandHandler."
+                    )
+            );
             await (Task)method.Invoke(handler, [command, cancellationToken])!;
 
             sw.Stop();
@@ -98,7 +111,10 @@ public sealed class Dispatcher : IDispatcher
         catch (TargetInvocationException ex) when (ex.InnerException is not null)
         {
             sw.Stop();
-            _logger?.Error($"Command {commandType.Name} failed after {sw.ElapsedMilliseconds}ms: {ex.InnerException.Message}", ex.InnerException);
+            _logger?.Error(
+                $"Command {commandType.Name} failed after {sw.ElapsedMilliseconds}ms: {ex.InnerException.Message}",
+                ex.InnerException
+            );
             System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex.InnerException).Throw();
         }
         catch (Exception ex)
@@ -129,9 +145,14 @@ public sealed class Dispatcher : IDispatcher
 
         try
         {
-            var method = MethodCache.GetOrAdd(handlerType, t =>
-                t.GetMethod(nameof(ICommandHandler<ICommand<TResult>, TResult>.Handle))
-                ?? throw new InvalidOperationException($"Method 'Handle' not found on handler type {t.Name}. Ensure the type correctly implements ICommandHandler."));
+            var method = MethodCache.GetOrAdd(
+                handlerType,
+                t =>
+                    t.GetMethod(nameof(ICommandHandler<ICommand<TResult>, TResult>.Handle))
+                    ?? throw new InvalidOperationException(
+                        $"Method 'Handle' not found on handler type {t.Name}. Ensure the type correctly implements ICommandHandler."
+                    )
+            );
             var result = await ((Task<TResult>)method.Invoke(handler, [command, cancellationToken])!);
 
             sw.Stop();
@@ -142,7 +163,10 @@ public sealed class Dispatcher : IDispatcher
         catch (TargetInvocationException ex) when (ex.InnerException is not null)
         {
             sw.Stop();
-            _logger?.Error($"Command {commandType.Name} failed after {sw.ElapsedMilliseconds}ms: {ex.InnerException.Message}", ex.InnerException);
+            _logger?.Error(
+                $"Command {commandType.Name} failed after {sw.ElapsedMilliseconds}ms: {ex.InnerException.Message}",
+                ex.InnerException
+            );
             System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex.InnerException).Throw();
             throw; // Unreachable, but satisfies compiler
         }

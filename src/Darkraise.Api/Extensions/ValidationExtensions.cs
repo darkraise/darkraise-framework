@@ -89,9 +89,7 @@ internal sealed class ValidationFilter<T> : IEndpointFilter
             {
                 var errors = validationResults
                     .GroupBy(r => r.MemberNames.FirstOrDefault() ?? string.Empty)
-                    .ToDictionary(
-                        g => g.Key,
-                        g => g.Select(r => r.ErrorMessage ?? "Validation error").ToArray());
+                    .ToDictionary(g => g.Key, g => g.Select(r => r.ErrorMessage ?? "Validation error").ToArray());
 
                 return Results.ValidationProblem(errors);
             }

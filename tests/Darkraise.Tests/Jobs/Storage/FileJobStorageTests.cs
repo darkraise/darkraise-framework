@@ -19,7 +19,11 @@ public class FileJobStorageTests : IDisposable
         _storage.Dispose();
         if (Directory.Exists(_testDir))
         {
-            try { Directory.Delete(_testDir, true); } catch { }
+            try
+            {
+                Directory.Delete(_testDir, true);
+            }
+            catch { }
         }
     }
 
@@ -31,7 +35,7 @@ public class FileJobStorageTests : IDisposable
             JobTypeName = "TestJob, TestAssembly",
             State = state,
             CreatedAt = DateTime.UtcNow,
-            MaxRetries = 3
+            MaxRetries = 3,
         };
     }
 
@@ -206,7 +210,7 @@ public class FileJobStorageTests : IDisposable
             Id = "test-recurring",
             JobTypeName = "TestJob, TestAssembly",
             CronExpression = "* * * * *",
-            CreatedAt = DateTime.UtcNow
+            CreatedAt = DateTime.UtcNow,
         };
 
         await _storage.UpsertRecurringJobAsync(recurring);
@@ -220,14 +224,24 @@ public class FileJobStorageTests : IDisposable
     [Fact]
     public async Task GetAllRecurringJobs_ReturnsAll()
     {
-        await _storage.UpsertRecurringJobAsync(new RecurringJobRecord
-        {
-            Id = "r1", JobTypeName = "TestJob", CronExpression = "* * * * *", CreatedAt = DateTime.UtcNow
-        });
-        await _storage.UpsertRecurringJobAsync(new RecurringJobRecord
-        {
-            Id = "r2", JobTypeName = "TestJob", CronExpression = "0 * * * *", CreatedAt = DateTime.UtcNow
-        });
+        await _storage.UpsertRecurringJobAsync(
+            new RecurringJobRecord
+            {
+                Id = "r1",
+                JobTypeName = "TestJob",
+                CronExpression = "* * * * *",
+                CreatedAt = DateTime.UtcNow,
+            }
+        );
+        await _storage.UpsertRecurringJobAsync(
+            new RecurringJobRecord
+            {
+                Id = "r2",
+                JobTypeName = "TestJob",
+                CronExpression = "0 * * * *",
+                CreatedAt = DateTime.UtcNow,
+            }
+        );
 
         var all = await _storage.GetAllRecurringJobsAsync();
         Assert.Equal(2, all.Count);
@@ -236,10 +250,15 @@ public class FileJobStorageTests : IDisposable
     [Fact]
     public async Task DeleteRecurringJob_RemovesIt()
     {
-        await _storage.UpsertRecurringJobAsync(new RecurringJobRecord
-        {
-            Id = "r1", JobTypeName = "TestJob", CronExpression = "* * * * *", CreatedAt = DateTime.UtcNow
-        });
+        await _storage.UpsertRecurringJobAsync(
+            new RecurringJobRecord
+            {
+                Id = "r1",
+                JobTypeName = "TestJob",
+                CronExpression = "* * * * *",
+                CreatedAt = DateTime.UtcNow,
+            }
+        );
 
         await _storage.DeleteRecurringJobAsync("r1");
         var result = await _storage.GetRecurringJobAsync("r1");
@@ -252,18 +271,24 @@ public class FileJobStorageTests : IDisposable
     public async Task AddHistoryEntry_And_GetHistory_RoundTrip()
     {
         var jobId = "test-job";
-        await _storage.AddHistoryEntryAsync(jobId, new JobHistoryEntry
-        {
-            State = JobState.Enqueued,
-            Timestamp = DateTime.UtcNow,
-            Reason = "Created"
-        });
-        await _storage.AddHistoryEntryAsync(jobId, new JobHistoryEntry
-        {
-            State = JobState.Processing,
-            Timestamp = DateTime.UtcNow,
-            ServerName = "server-1"
-        });
+        await _storage.AddHistoryEntryAsync(
+            jobId,
+            new JobHistoryEntry
+            {
+                State = JobState.Enqueued,
+                Timestamp = DateTime.UtcNow,
+                Reason = "Created",
+            }
+        );
+        await _storage.AddHistoryEntryAsync(
+            jobId,
+            new JobHistoryEntry
+            {
+                State = JobState.Processing,
+                Timestamp = DateTime.UtcNow,
+                ServerName = "server-1",
+            }
+        );
 
         var history = await _storage.GetJobHistoryAsync(jobId);
         Assert.Equal(2, history.Count);
@@ -290,7 +315,8 @@ public class FileJobStorageTests : IDisposable
 
         var purged = await _storage.PurgeJobsAsync(
             completedBefore: DateTime.UtcNow.AddDays(-1),
-            failedBefore: DateTime.UtcNow.AddDays(-7));
+            failedBefore: DateTime.UtcNow.AddDays(-7)
+        );
 
         Assert.Equal(1, purged);
 

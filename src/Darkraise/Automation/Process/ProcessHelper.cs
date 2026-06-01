@@ -1,7 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Security.Principal;
 using Darkraise.Automation.Windows;
-
 // 'System.Diagnostics' is qualified with global:: throughout this file because the
 // compiler would otherwise try to resolve it as 'Darkraise.Automation.System.Diagnostics'
 // (a sub-namespace of Darkraise.Automation.Process's parent) when implicit usings are active.

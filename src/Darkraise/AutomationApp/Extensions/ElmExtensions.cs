@@ -1,9 +1,9 @@
 using Darkraise.Automation.Elements;
-using Darkraise.AutomationApp.Images;
-using Darkraise.AutomationApp.Ocr;
 using Darkraise.Automation.Ocr;
 using Darkraise.Automation.Screen;
 using Darkraise.Automation.Types;
+using Darkraise.AutomationApp.Images;
+using Darkraise.AutomationApp.Ocr;
 
 namespace Darkraise.AutomationApp.Extensions;
 
@@ -41,7 +41,9 @@ public static class ElmExtensions
         var window = clientArea.WndContainer;
         var elementRect = clientArea.Rect;
         return ImageHelpers.FindOneOfImages(
-            images.Select(image => (window, (AutoRect?)(image.ImageArea ?? elementRect), image.ImageDef.Image, image.ImageDef.Diff)),
+            images.Select(image =>
+                (window, (AutoRect?)(image.ImageArea ?? elementRect), image.ImageDef.Image, image.ImageDef.Diff)
+            ),
             interruptionToken,
             timeoutInMilliseconds
         );

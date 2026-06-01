@@ -48,7 +48,8 @@ public static class ViewLocator
     /// <summary>
     /// Registers an explicit View type for a ViewModel type, bypassing convention.
     /// </summary>
-    public static void Register<TViewModel, TView>() where TView : UIElement
+    public static void Register<TViewModel, TView>()
+        where TView : UIElement
     {
         lock (_lock)
         {
@@ -80,7 +81,7 @@ public static class ViewLocator
             {
                 Text = $"Cannot find view for {viewModel.GetType().FullName}.",
                 Margin = new Thickness(8),
-                TextWrapping = TextWrapping.Wrap
+                TextWrapping = TextWrapping.Wrap,
             };
 
         try
@@ -93,7 +94,7 @@ public static class ViewLocator
             {
                 Text = $"Error creating view {viewType.FullName}: {ex.Message}",
                 Margin = new Thickness(8),
-                TextWrapping = TextWrapping.Wrap
+                TextWrapping = TextWrapping.Wrap,
             };
         }
     }

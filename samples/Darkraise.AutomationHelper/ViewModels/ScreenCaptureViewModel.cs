@@ -1,11 +1,11 @@
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media.Imaging;
-using Darkraise.AutomationHelper.Services;
-using Darkraise.AutomationHelper.Windows;
 using Darkraise.Automation.Screen;
 using Darkraise.Automation.Types;
 using Darkraise.Automation.Windows;
+using Darkraise.AutomationHelper.Services;
+using Darkraise.AutomationHelper.Windows;
 using Darkraise.Mvvm;
 using Microsoft.Win32;
 
@@ -40,19 +40,31 @@ public class ScreenCaptureViewModel : DarkraiseScreen
     public BitmapSource? CapturedImage
     {
         get => _capturedImage;
-        set { _capturedImage = value; NotifyOfPropertyChange(); }
+        set
+        {
+            _capturedImage = value;
+            NotifyOfPropertyChange();
+        }
     }
 
     public string CaptureInfo
     {
         get => _captureInfo;
-        set { _captureInfo = value; NotifyOfPropertyChange(); }
+        set
+        {
+            _captureInfo = value;
+            NotifyOfPropertyChange();
+        }
     }
 
     public string GeneratedCode
     {
         get => _generatedCode;
-        set { _generatedCode = value; NotifyOfPropertyChange(); }
+        set
+        {
+            _generatedCode = value;
+            NotifyOfPropertyChange();
+        }
     }
 
     public void CaptureFullScreen()
@@ -84,10 +96,12 @@ public class ScreenCaptureViewModel : DarkraiseScreen
         var picker = new PickerOverlayWindow { Mode = PickerMode.Window };
         picker.ShowDialog();
 
-        if (picker.WasCancelled || picker.PickedWindow is null) return;
+        if (picker.WasCancelled || picker.PickedWindow is null)
+            return;
 
         var window = picker.PickedWindow.Value;
-        if (!window.IsAlive) return;
+        if (!window.IsAlive)
+            return;
 
         var imageData = _captureService.CaptureWindow(window);
         _lastImageData = imageData;
@@ -101,7 +115,8 @@ public class ScreenCaptureViewModel : DarkraiseScreen
 
     public void CaptureWindowFromPoint(WindowHandle window)
     {
-        if (!window.IsAlive) return;
+        if (!window.IsAlive)
+            return;
 
         var imageData = _captureService.CaptureWindow(window);
         _lastImageData = imageData;
@@ -135,20 +150,20 @@ public class ScreenCaptureViewModel : DarkraiseScreen
 
     public void SaveImage()
     {
-        if (_lastImageData is null || _lastImageData.Width <= 0) return;
+        if (_lastImageData is null || _lastImageData.Width <= 0)
+            return;
 
         var dialog = new SaveFileDialog
         {
             Filter = "PNG Image|*.png|BMP Image|*.bmp",
             DefaultExt = ".png",
-            FileName = $"capture_{DateTime.Now:yyyyMMdd_HHmmss}"
+            FileName = $"capture_{DateTime.Now:yyyyMMdd_HHmmss}",
         };
 
-        if (dialog.ShowDialog() != true) return;
+        if (dialog.ShowDialog() != true)
+            return;
 
-        var encoder = dialog.FilterIndex == 2
-            ? (BitmapEncoder)new BmpBitmapEncoder()
-            : new PngBitmapEncoder();
+        var encoder = dialog.FilterIndex == 2 ? (BitmapEncoder)new BmpBitmapEncoder() : new PngBitmapEncoder();
 
         encoder.Frames.Add(BitmapFrame.Create(CapturedImage!));
         using var stream = System.IO.File.Create(dialog.FileName);
@@ -164,9 +179,7 @@ public class ScreenCaptureViewModel : DarkraiseScreen
     static nint GetOwnWindowHandle()
     {
         var mainWnd = Application.Current.MainWindow;
-        return mainWnd is not null
-            ? new System.Windows.Interop.WindowInteropHelper(mainWnd).Handle
-            : 0;
+        return mainWnd is not null ? new System.Windows.Interop.WindowInteropHelper(mainWnd).Handle : 0;
     }
 
     static void MinimizeWindow(nint hwnd)
@@ -183,7 +196,8 @@ public class ScreenCaptureViewModel : DarkraiseScreen
 
     static string TruncateText(string? text, int maxLength)
     {
-        if (string.IsNullOrEmpty(text)) return "";
+        if (string.IsNullOrEmpty(text))
+            return "";
         return text.Length <= maxLength ? text : text[..maxLength] + "...";
     }
 }

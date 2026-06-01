@@ -97,12 +97,26 @@ public sealed class HopInfo
     /// <summary>
     /// Gets the sum of all round-trip times.
     /// </summary>
-    public double SumRtt { get { lock (_rttLock) return _sumRtt; } }
+    public double SumRtt
+    {
+        get
+        {
+            lock (_rttLock)
+                return _sumRtt;
+        }
+    }
 
     /// <summary>
     /// Gets the sum of squared round-trip times (for standard deviation).
     /// </summary>
-    public double SumSqRtt { get { lock (_rttLock) return _sumSqRtt; } }
+    public double SumSqRtt
+    {
+        get
+        {
+            lock (_rttLock)
+                return _sumSqRtt;
+        }
+    }
 
     /// <summary>
     /// Gets the packet loss percentage.
@@ -151,15 +165,19 @@ public sealed class HopInfo
     private static void InterlockedMin(ref long location, long value)
     {
         long current;
-        do { current = Interlocked.Read(ref location); }
-        while (value < current && Interlocked.CompareExchange(ref location, value, current) != current);
+        do
+        {
+            current = Interlocked.Read(ref location);
+        } while (value < current && Interlocked.CompareExchange(ref location, value, current) != current);
     }
 
     private static void InterlockedMax(ref long location, long value)
     {
         long current;
-        do { current = Interlocked.Read(ref location); }
-        while (value > current && Interlocked.CompareExchange(ref location, value, current) != current);
+        do
+        {
+            current = Interlocked.Read(ref location);
+        } while (value > current && Interlocked.CompareExchange(ref location, value, current) != current);
     }
 
     /// <summary>

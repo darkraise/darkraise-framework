@@ -6,8 +6,12 @@ namespace Darkraise.Helpers;
 
 public static class TaskHelper
 {
-    private static readonly TaskFactory _taskFactory =
-        new(CancellationToken.None, TaskCreationOptions.None, TaskContinuationOptions.None, TaskScheduler.Default);
+    private static readonly TaskFactory _taskFactory = new(
+        CancellationToken.None,
+        TaskCreationOptions.None,
+        TaskContinuationOptions.None,
+        TaskScheduler.Default
+    );
 
     public static void RunSync(Func<Task> func)
     {

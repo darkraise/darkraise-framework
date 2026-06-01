@@ -2,8 +2,8 @@ using System.Net.Http.Json;
 using System.Text;
 using Darkraise.Automation;
 using Darkraise.Automation.Ocr;
-using Darkraise.AutomationApp.Ocr.Google;
 using Darkraise.Automation.Types;
+using Darkraise.AutomationApp.Ocr.Google;
 
 namespace Darkraise.AutomationApp.Ocr;
 
@@ -28,9 +28,7 @@ public class DarkraiseGoogleVisionEngine : IOcrEngine
         if (!featuresText.StartsWith('{'))
             featuresText = "{ \"type\": \"" + featuresText + "\" }";
 
-        var imageContextJson = string.IsNullOrEmpty(ImageContext)
-            ? ""
-            : ",\r\n      \"imageContext\": " + ImageContext;
+        var imageContextJson = string.IsNullOrEmpty(ImageContext) ? "" : ",\r\n      \"imageContext\": " + ImageContext;
 
         var json =
             $"{{\r\n  \"requests\": [\r\n    {{\r\n      \"features\": [\r\n        {featuresText}\r\n      ],\r\n      \"image\": {{\r\n        \"content\": \"{Convert.ToBase64String(pngImageData)}\"\r\n      }}{imageContextJson}\r\n    }}\r\n  ]\r\n}}";
@@ -89,10 +87,14 @@ public class DarkraiseGoogleVisionEngine : IOcrEngine
     private static AutoRect PolygonsToRect(Vertex[] vertices)
     {
         return IOcrEngine.PolyToRect(
-            vertices[0].X, vertices[0].Y,
-            vertices[1].X, vertices[1].Y,
-            vertices[2].X, vertices[2].Y,
-            vertices[3].X, vertices[3].Y
+            vertices[0].X,
+            vertices[0].Y,
+            vertices[1].X,
+            vertices[1].Y,
+            vertices[2].X,
+            vertices[2].Y,
+            vertices[3].X,
+            vertices[3].Y
         );
     }
 }

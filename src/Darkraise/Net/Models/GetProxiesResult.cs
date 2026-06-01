@@ -29,6 +29,5 @@ public sealed class GetProxiesResult
     /// <summary>
     /// Creates a successful result with proxies.
     /// </summary>
-    public static GetProxiesResult Success(List<ProxyModel> proxies) =>
-        new() { IsProviderAlive = true, Proxies = proxies };
+    public static GetProxiesResult Success(List<ProxyModel> proxies) => new() { IsProviderAlive = true, Proxies = proxies };
 }

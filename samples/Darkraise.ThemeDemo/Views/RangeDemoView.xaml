@@ -1,53 +1,31 @@
 <UserControl
-    x:Class="Darkraise.ThemeDemo.Views.RangeDemoView"
-    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  x:Class="Darkraise.ThemeDemo.Views.RangeDemoView"
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+>
+  <ScrollViewer Padding="24,16">
+    <StackPanel Width="500" HorizontalAlignment="Left">
+      <TextBlock Margin="0,0,0,12" Style="{DynamicResource Darkraise.Style.TextBlock.Subtitle}" Text="Slider" />
+      <Slider Margin="0,0,0,8" Maximum="100" Value="65" />
+      <Slider Margin="0,0,0,8" IsEnabled="False" Maximum="100" Value="40" />
+      <Grid Margin="0,0,0,16">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <Slider Grid.Column="0" Width="20" Height="150" Maximum="100" Orientation="Vertical" Value="50" />
+      </Grid>
 
-    <ScrollViewer Padding="24,16">
-        <StackPanel Width="500" HorizontalAlignment="Left">
-            <TextBlock
-                Margin="0,0,0,12"
-                Style="{DynamicResource Darkraise.Style.TextBlock.Subtitle}"
-                Text="Slider" />
-            <Slider Margin="0,0,0,8" Maximum="100" Value="65" />
-            <Slider Margin="0,0,0,8" IsEnabled="False" Maximum="100" Value="40" />
-            <Grid Margin="0,0,0,16">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto" />
-                    <ColumnDefinition Width="*" />
-                </Grid.ColumnDefinitions>
-                <Slider
-                    Grid.Column="0"
-                    Width="20"
-                    Height="150"
-                    Maximum="100"
-                    Orientation="Vertical"
-                    Value="50" />
-            </Grid>
+      <TextBlock Margin="0,0,0,12" Style="{DynamicResource Darkraise.Style.TextBlock.Subtitle}" Text="ProgressBar" />
+      <ProgressBar Height="6" Margin="0,0,0,12" Maximum="100" Value="75" />
+      <TextBlock Margin="0,0,0,4" Style="{DynamicResource Darkraise.Style.TextBlock.Caption}" Text="Indeterminate:" />
+      <ProgressBar Height="6" Margin="0,0,0,12" IsIndeterminate="True" />
+      <TextBlock Margin="0,0,0,4" Style="{DynamicResource Darkraise.Style.TextBlock.Caption}" Text="Thicker bar:" />
+      <ProgressBar Height="16" Margin="0,0,0,12" Maximum="100" Value="45" />
 
-            <TextBlock
-                Margin="0,0,0,12"
-                Style="{DynamicResource Darkraise.Style.TextBlock.Subtitle}"
-                Text="ProgressBar" />
-            <ProgressBar Height="6" Margin="0,0,0,12" Maximum="100" Value="75" />
-            <TextBlock
-                Margin="0,0,0,4"
-                Style="{DynamicResource Darkraise.Style.TextBlock.Caption}"
-                Text="Indeterminate:" />
-            <ProgressBar Height="6" Margin="0,0,0,12" IsIndeterminate="True" />
-            <TextBlock
-                Margin="0,0,0,4"
-                Style="{DynamicResource Darkraise.Style.TextBlock.Caption}"
-                Text="Thicker bar:" />
-            <ProgressBar Height="16" Margin="0,0,0,12" Maximum="100" Value="45" />
-
-            <TextBlock
-                Margin="0,16,0,12"
-                Style="{DynamicResource Darkraise.Style.TextBlock.Subtitle}"
-                Text="DatePicker" />
-            <DatePicker Margin="0,0,0,12" SelectedDate="2026-03-10" />
-            <DatePicker Margin="0,0,0,12" IsEnabled="False" SelectedDate="2026-01-01" />
-        </StackPanel>
-    </ScrollViewer>
-
+      <TextBlock Margin="0,16,0,12" Style="{DynamicResource Darkraise.Style.TextBlock.Subtitle}" Text="DatePicker" />
+      <DatePicker Margin="0,0,0,12" SelectedDate="2026-03-10" />
+      <DatePicker Margin="0,0,0,12" IsEnabled="False" SelectedDate="2026-01-01" />
+    </StackPanel>
+  </ScrollViewer>
 </UserControl>

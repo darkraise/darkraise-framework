@@ -28,9 +28,7 @@ public class SimpleLogger : ISimpleLogger, IDisposable
     /// Creates a new simple logger with a single sink.
     /// </summary>
     public SimpleLogger(string categoryName, ILogSink sink)
-        : this(categoryName, [sink])
-    {
-    }
+        : this(categoryName, [sink]) { }
 
     /// <inheritdoc />
     public string CategoryName { get; }
@@ -111,7 +109,8 @@ public class SimpleLogger : ISimpleLogger, IDisposable
     /// <inheritdoc />
     public void Log(LogLevel level, string message, IReadOnlyList<LogEventProperty> properties, Exception? exception = null)
     {
-        if (!IsEnabled(level)) return;
+        if (!IsEnabled(level))
+            return;
 
         var logEvent = new LogEvent
         {
@@ -124,7 +123,7 @@ public class SimpleLogger : ISimpleLogger, IDisposable
             Properties = properties,
             TraceId = System.Diagnostics.Activity.Current?.TraceId.ToString(),
             SpanId = System.Diagnostics.Activity.Current?.SpanId.ToString(),
-            ParentSpanId = System.Diagnostics.Activity.Current?.ParentSpanId.ToString()
+            ParentSpanId = System.Diagnostics.Activity.Current?.ParentSpanId.ToString(),
         };
 
         Log(logEvent);
@@ -133,7 +132,8 @@ public class SimpleLogger : ISimpleLogger, IDisposable
     /// <inheritdoc />
     public void Log(LogEvent logEvent)
     {
-        if (Volatile.Read(ref _disposed) != 0 || !IsEnabled(logEvent.Level)) return;
+        if (Volatile.Read(ref _disposed) != 0 || !IsEnabled(logEvent.Level))
+            return;
 
         // Snapshot volatile arrays for safe iteration
         var filters = _filters;
@@ -143,7 +143,8 @@ public class SimpleLogger : ISimpleLogger, IDisposable
         // Apply filters
         foreach (var filter in filters)
         {
-            if (!filter.IsEnabled(logEvent)) return;
+            if (!filter.IsEnabled(logEvent))
+                return;
         }
 
         // Apply enrichers
@@ -161,7 +162,9 @@ public class SimpleLogger : ISimpleLogger, IDisposable
 
         if (scopeProperties.Count > 0 || contextProperties.Count > 0)
         {
-            var allProperties = new List<LogEventProperty>(logEvent.Properties.Count + scopeProperties.Count + contextProperties.Count);
+            var allProperties = new List<LogEventProperty>(
+                logEvent.Properties.Count + scopeProperties.Count + contextProperties.Count
+            );
             allProperties.AddRange(logEvent.Properties);
             allProperties.AddRange(scopeProperties);
             allProperties.AddRange(contextProperties);
@@ -179,7 +182,7 @@ public class SimpleLogger : ISimpleLogger, IDisposable
                 Properties = allProperties,
                 TraceId = logEvent.TraceId,
                 SpanId = logEvent.SpanId,
-                ParentSpanId = logEvent.ParentSpanId
+                ParentSpanId = logEvent.ParentSpanId,
             };
         }
 
@@ -196,7 +199,8 @@ public class SimpleLogger : ISimpleLogger, IDisposable
     /// <inheritdoc />
     public void Dispose()
     {
-        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            return;
 
         lock (_configLock)
         {
@@ -217,15 +221,11 @@ public class SimpleLogger<T> : SimpleLogger, ISimpleLogger<T>
     /// Creates a new simple logger using the type name as the category.
     /// </summary>
     public SimpleLogger(IEnumerable<ILogSink>? sinks = null)
-        : base(typeof(T).FullName ?? typeof(T).Name, sinks)
-    {
-    }
+        : base(typeof(T).FullName ?? typeof(T).Name, sinks) { }
 
     /// <summary>
     /// Creates a new simple logger with a single sink.
     /// </summary>
     public SimpleLogger(ILogSink sink)
-        : base(typeof(T).FullName ?? typeof(T).Name, [sink])
-    {
-    }
+        : base(typeof(T).FullName ?? typeof(T).Name, [sink]) { }
 }

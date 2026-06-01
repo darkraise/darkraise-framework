@@ -68,8 +68,7 @@ public static class HtmlCollectionExtensions
         {
             foreach (var node in source)
             {
-                if (node is HtmlElement element &&
-                    element.LocalName.Equals(tag, StringComparison.OrdinalIgnoreCase))
+                if (node is HtmlElement element && element.LocalName.Equals(tag, StringComparison.OrdinalIgnoreCase))
                 {
                     yield return element;
                 }
@@ -276,9 +275,7 @@ public static class HtmlCollectionExtensions
     /// <exception cref="ArgumentNullException">
     /// When <paramref name="elements"/> or <paramref name="predicate"/> is <see langword="null"/>.
     /// </exception>
-    public static IEnumerable<HtmlElement> Where(
-        this IEnumerable<HtmlElement> elements,
-        Func<HtmlElement, int, bool> predicate)
+    public static IEnumerable<HtmlElement> Where(this IEnumerable<HtmlElement> elements, Func<HtmlElement, int, bool> predicate)
     {
         if (elements is null)
         {
@@ -294,7 +291,8 @@ public static class HtmlCollectionExtensions
 
         static IEnumerable<HtmlElement> WhereWithIndexIterator(
             IEnumerable<HtmlElement> source,
-            Func<HtmlElement, int, bool> filter)
+            Func<HtmlElement, int, bool> filter
+        )
         {
             var index = 0;
             foreach (var element in source)

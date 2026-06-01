@@ -130,9 +130,9 @@ public static class RegistryHelper
             "HKCU" or "HKEY_CURRENT_USER" => Registry.CurrentUser,
             "HKLM" or "HKEY_LOCAL_MACHINE" => Registry.LocalMachine,
             "HKCR" or "HKEY_CLASSES_ROOT" => Registry.ClassesRoot,
-            "HKU"  or "HKEY_USERS" => Registry.Users,
+            "HKU" or "HKEY_USERS" => Registry.Users,
             "HKCC" or "HKEY_CURRENT_CONFIG" => Registry.CurrentConfig,
-            _ => throw new ArgumentException($"Unknown registry hive prefix: '{hive}'", nameof(keyPath))
+            _ => throw new ArgumentException($"Unknown registry hive prefix: '{hive}'", nameof(keyPath)),
         };
 
         return (root, subKeyPath);

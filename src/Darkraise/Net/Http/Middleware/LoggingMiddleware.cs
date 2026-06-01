@@ -12,7 +12,9 @@ public sealed class LoggingMiddleware(ISimpleLogger logger) : IRequestMiddleware
 
     ValueTask IResponseMiddleware.ProcessAsync(HttpResponseMessage response)
     {
-        logger.Debug($"HTTP {(int)response.StatusCode} {response.StatusCode} <- {response.RequestMessage?.Method} {RedactUri(response.RequestMessage?.RequestUri)}");
+        logger.Debug(
+            $"HTTP {(int)response.StatusCode} {response.StatusCode} <- {response.RequestMessage?.Method} {RedactUri(response.RequestMessage?.RequestUri)}"
+        );
         return ValueTask.CompletedTask;
     }
 

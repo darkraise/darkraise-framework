@@ -1,8 +1,8 @@
 <ResourceDictionary
-    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-
-    <!--
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+>
+  <!--
         GroupBox.xaml
         =============
         Visual tree:
@@ -18,75 +18,76 @@
         Triggers: property Triggers only
     -->
 
-    <Style TargetType="{x:Type GroupBox}">
-        <Setter Property="Background" Value="{DynamicResource Darkraise.Brush.Surface}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource Darkraise.Brush.Border}" />
-        <Setter Property="BorderThickness" Value="{DynamicResource Darkraise.BorderThickness}" />
-        <Setter Property="Foreground" Value="{DynamicResource Darkraise.Brush.Foreground}" />
-        <Setter Property="FontFamily" Value="{DynamicResource Darkraise.FontFamily}" />
-        <Setter Property="FontSize" Value="{DynamicResource Darkraise.FontSize.Body}" />
-        <Setter Property="Padding" Value="0" />
-        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-        <Setter Property="SnapsToDevicePixels" Value="True" />
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="{x:Type GroupBox}">
-                    <Border
-                        x:Name="Chrome"
-                        Background="{TemplateBinding Background}"
-                        BorderBrush="{TemplateBinding BorderBrush}"
-                        BorderThickness="{TemplateBinding BorderThickness}"
-                        CornerRadius="{DynamicResource Darkraise.CornerRadius.Large}"
-                        SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}">
-                        <Grid>
-                            <Grid.RowDefinitions>
-                                <!-- Header row: auto-sized to header content -->
-                                <RowDefinition Height="Auto" />
-                                <!-- Separator: 1 px hairline -->
-                                <RowDefinition Height="Auto" />
-                                <!-- Content area: fills remaining space -->
-                                <RowDefinition Height="*" />
-                            </Grid.RowDefinitions>
+  <Style TargetType="{x:Type GroupBox}">
+    <Setter Property="Background" Value="{DynamicResource Darkraise.Brush.Surface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Darkraise.Brush.Border}" />
+    <Setter Property="BorderThickness" Value="{DynamicResource Darkraise.BorderThickness}" />
+    <Setter Property="Foreground" Value="{DynamicResource Darkraise.Brush.Foreground}" />
+    <Setter Property="FontFamily" Value="{DynamicResource Darkraise.FontFamily}" />
+    <Setter Property="FontSize" Value="{DynamicResource Darkraise.FontSize.Body}" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+    <Setter Property="SnapsToDevicePixels" Value="True" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type GroupBox}">
+          <Border
+            x:Name="Chrome"
+            Background="{TemplateBinding Background}"
+            BorderBrush="{TemplateBinding BorderBrush}"
+            BorderThickness="{TemplateBinding BorderThickness}"
+            CornerRadius="{DynamicResource Darkraise.CornerRadius.Large}"
+            SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"
+          >
+            <Grid>
+              <Grid.RowDefinitions>
+                <!-- Header row: auto-sized to header content -->
+                <RowDefinition Height="Auto" />
+                <!-- Separator: 1 px hairline -->
+                <RowDefinition Height="Auto" />
+                <!-- Content area: fills remaining space -->
+                <RowDefinition Height="*" />
+              </Grid.RowDefinitions>
 
-                            <!-- Header area -->
-                            <Grid
-                                Grid.Row="0"
-                                Margin="12,8">
-                                <ContentPresenter
-                                    x:Name="HeaderSite"
-                                    ContentSource="Header"
-                                    RecognizesAccessKey="True"
-                                    SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"
-                                    TextElement.FontSize="{DynamicResource Darkraise.FontSize.Body}"
-                                    TextElement.FontWeight="{DynamicResource Darkraise.FontWeight.SemiBold}"
-                                    TextElement.Foreground="{DynamicResource Darkraise.Brush.Foreground.Secondary}" />
-                            </Grid>
+              <!-- Header area -->
+              <Grid Grid.Row="0" Margin="12,8">
+                <ContentPresenter
+                  x:Name="HeaderSite"
+                  ContentSource="Header"
+                  RecognizesAccessKey="True"
+                  SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"
+                  TextElement.FontSize="{DynamicResource Darkraise.FontSize.Body}"
+                  TextElement.FontWeight="{DynamicResource Darkraise.FontWeight.SemiBold}"
+                  TextElement.Foreground="{DynamicResource Darkraise.Brush.Foreground.Secondary}"
+                />
+              </Grid>
 
-                            <!-- 1-px separator between header and content -->
-                            <Border
-                                x:Name="HeaderSeparator"
-                                Grid.Row="1"
-                                Height="1"
-                                Background="{DynamicResource Darkraise.Brush.Border}"
-                                SnapsToDevicePixels="True" />
+              <!-- 1-px separator between header and content -->
+              <Border
+                x:Name="HeaderSeparator"
+                Grid.Row="1"
+                Height="1"
+                Background="{DynamicResource Darkraise.Brush.Border}"
+                SnapsToDevicePixels="True"
+              />
 
-                            <!-- Content area -->
-                            <ContentPresenter
-                                x:Name="ContentSite"
-                                Grid.Row="2"
-                                Margin="12"
-                                SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />
-                        </Grid>
-                    </Border>
+              <!-- Content area -->
+              <ContentPresenter
+                x:Name="ContentSite"
+                Grid.Row="2"
+                Margin="12"
+                SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"
+              />
+            </Grid>
+          </Border>
 
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsEnabled" Value="False">
-                            <Setter Property="Opacity" Value="{DynamicResource Darkraise.Opacity.Disabled}" />
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
-
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter Property="Opacity" Value="{DynamicResource Darkraise.Opacity.Disabled}" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
 </ResourceDictionary>

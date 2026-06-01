@@ -60,9 +60,7 @@ public class IconsDemoViewModel : DarkraiseScreen
     {
         _filteredIcons = string.IsNullOrWhiteSpace(_searchText)
             ? _allIcons
-            : _allIcons
-                .Where(k => k.ToString().Contains(_searchText, StringComparison.OrdinalIgnoreCase))
-                .ToArray();
+            : _allIcons.Where(k => k.ToString().Contains(_searchText, StringComparison.OrdinalIgnoreCase)).ToArray();
         OnPropertyChanged(nameof(FilteredCount));
         UpdatePagination();
     }
@@ -77,9 +75,6 @@ public class IconsDemoViewModel : DarkraiseScreen
 
     private void UpdatePagedIcons()
     {
-        PagedIcons = _filteredIcons
-            .Skip((Pagination.CurrentPage - 1) * PageSize)
-            .Take(PageSize)
-            .ToArray();
+        PagedIcons = _filteredIcons.Skip((Pagination.CurrentPage - 1) * PageSize).Take(PageSize).ToArray();
     }
 }

@@ -1,7 +1,7 @@
 using System.Reflection;
 using System.Windows;
-using Darkraise.Dialogs;
 using Darkraise.DependencyInjection;
+using Darkraise.Dialogs;
 using Darkraise.Logging;
 using Darkraise.Mvvm;
 
@@ -40,18 +40,24 @@ internal class ApplicationBootstrapper
         if (config.UseOverlayDialogs)
         {
             _container.AddSingleton<IWpfDialogService, OverlayDialogService>();
-            _container.Register(typeof(IDialogService), r => r.GetRequiredService<IWpfDialogService>(), ServiceLifetime.Singleton);
+            _container.Register(
+                typeof(IDialogService),
+                r => r.GetRequiredService<IWpfDialogService>(),
+                ServiceLifetime.Singleton
+            );
         }
         else
         {
             _container.AddSingleton<IWpfDialogService, WindowDialogService>();
-            _container.Register(typeof(IDialogService), r => r.GetRequiredService<IWpfDialogService>(), ServiceLifetime.Singleton);
+            _container.Register(
+                typeof(IDialogService),
+                r => r.GetRequiredService<IWpfDialogService>(),
+                ServiceLifetime.Singleton
+            );
         }
 
         // Add default logging
-        _container.AddLogging(builder => builder
-            .MinimumLevel(LogLevel.Debug)
-            .AddDebugSink());
+        _container.AddLogging(builder => builder.MinimumLevel(LogLevel.Debug).AddDebugSink());
 
         _logger = _container.GetService<ISimpleLoggerFactory>()?.CreateLogger<ApplicationBootstrapper>();
 
@@ -83,27 +89,20 @@ internal class ApplicationBootstrapper
             }
 
             _rootViewModelType =
-                rootRegistrations[0].ViewModelType
-                ?? throw new InvalidOperationException("Root ViewModel type is null.");
+                rootRegistrations[0].ViewModelType ?? throw new InvalidOperationException("Root ViewModel type is null.");
             _container.Register(_rootViewModelType, _rootViewModelType, ServiceLifetime.Singleton);
 
             if (config.AutoRegisterDefaultViewModels)
             {
                 foreach (var registration in viewModelRegistrations.Where(r => !r.IsRoot))
                 {
-                    _container.Register(
-                        registration.ViewModelType,
-                        registration.ViewModelType,
-                        registration.ServiceLifetime
-                    );
+                    _container.Register(registration.ViewModelType, registration.ViewModelType, registration.ServiceLifetime);
                 }
             }
         }
         catch (Exception ex)
         {
-            HandleViewModelException(
-                $"Unexpected error while scanning ViewModels: {ex.Message}"
-            );
+            HandleViewModelException($"Unexpected error while scanning ViewModels: {ex.Message}");
             return;
         }
 
@@ -131,11 +130,17 @@ internal class ApplicationBootstrapper
 
         // Activate the root ViewModel
         if (rootModel is DarkraiseScreen screen)
-            screen.ActivateAsync().ContinueWith(
-                t => System.Diagnostics.Debug.WriteLine($"Root ViewModel activation failed: {t.Exception?.GetBaseException()}"),
-                System.Threading.CancellationToken.None,
-                System.Threading.Tasks.TaskContinuationOptions.OnlyOnFaulted,
-                System.Threading.Tasks.TaskScheduler.Default);
+            screen
+                .ActivateAsync()
+                .ContinueWith(
+                    t =>
+                        System.Diagnostics.Debug.WriteLine(
+                            $"Root ViewModel activation failed: {t.Exception?.GetBaseException()}"
+                        ),
+                    System.Threading.CancellationToken.None,
+                    System.Threading.Tasks.TaskContinuationOptions.OnlyOnFaulted,
+                    System.Threading.Tasks.TaskScheduler.Default
+                );
     }
 
     private void HandleViewModelException(string error)

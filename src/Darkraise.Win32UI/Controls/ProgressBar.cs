@@ -6,7 +6,10 @@ using Darkraise.Win32UI.Layout;
 
 public class ProgressBar : Control
 {
-    public ProgressBar() { UsesBoxModel = true; }
+    public ProgressBar()
+    {
+        UsesBoxModel = true;
+    }
 
     private double _value;
     private bool _isIndeterminate;
@@ -14,13 +17,18 @@ public class ProgressBar : Control
 
     private const int AnimTimerId = 1;
     private const int DefaultHeight = 8;
+
     // ~0.012 fraction per 16 ms tick → full sweep in ~83 ticks (~1.3 s)
     private const float AnimStep = 0.012f;
 
     public double Value
     {
         get => _value;
-        set { _value = Math.Clamp(value, Min, Max); Invalidate(); }
+        set
+        {
+            _value = Math.Clamp(value, Min, Max);
+            Invalidate();
+        }
     }
 
     public double Min { get; set; }
@@ -121,9 +129,7 @@ public class ProgressBar : Control
         return new Size(w, h);
     }
 
-    private void StartAnimTimer() =>
-        NativeMethods.SetTimer(Handle, (IntPtr)AnimTimerId, 16, IntPtr.Zero);
+    private void StartAnimTimer() => NativeMethods.SetTimer(Handle, (IntPtr)AnimTimerId, 16, IntPtr.Zero);
 
-    private void StopAnimTimer() =>
-        NativeMethods.KillTimer(Handle, (IntPtr)AnimTimerId);
+    private void StopAnimTimer() => NativeMethods.KillTimer(Handle, (IntPtr)AnimTimerId);
 }

@@ -30,12 +30,15 @@ internal static class InputDialogHelper
         string lpClassName,
         string? lpWindowName,
         uint dwStyle,
-        int x, int y,
-        int nWidth, int nHeight,
+        int x,
+        int y,
+        int nWidth,
+        int nHeight,
         nint hWndParent,
         nint hMenu,
         nint hInstance,
-        nint lpParam);
+        nint lpParam
+    );
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     static extern nint SendMessageW(nint hWnd, uint msg, nint wParam, nint lParam);
@@ -194,7 +197,7 @@ internal static class InputDialogHelper
             HInstance = hInstance,
             HIcon = nint.Zero,
             HCursor = LoadCursorW(nint.Zero, (nint)32512), // IDC_ARROW
-            HbrBackground = (nint)6,  // COLOR_WINDOW + 1
+            HbrBackground = (nint)6, // COLOR_WINDOW + 1
             LpszMenuName = null,
             ClassName = className,
             HIconSm = nint.Zero,
@@ -218,12 +221,19 @@ internal static class InputDialogHelper
             0,
             className,
             title,
-            WS_OVERLAPPEDWINDOW & ~(uint)0x00040000 /* ~WS_THICKFRAME */, // no resizing
-            startX, startY, dlgW, dlgH,
+            WS_OVERLAPPEDWINDOW
+                & ~(uint)
+                    0x00040000 /* ~WS_THICKFRAME */
+            , // no resizing
+            startX,
+            startY,
+            dlgW,
+            dlgH,
             nint.Zero,
             nint.Zero,
             hInstance,
-            nint.Zero);
+            nint.Zero
+        );
 
         if (hWnd == nint.Zero)
         {
@@ -233,11 +243,7 @@ internal static class InputDialogHelper
 
         // Store the prompt in the STATIC child (created in WM_CREATE via CreateWindowExW).
         // We need to set text after the window is created; do it via SendMessage.
-        SendMessageW(
-            GetDlgItem(hWnd, ID_PROMPT),
-            WM_SETTEXT,
-            0,
-            Marshal.StringToHGlobalUni(prompt));
+        SendMessageW(GetDlgItem(hWnd, ID_PROMPT), WM_SETTEXT, 0, Marshal.StringToHGlobalUni(prompt));
 
         ShowWindow(hWnd, SW_SHOW);
         UpdateWindow(hWnd);
@@ -277,9 +283,7 @@ internal static class InputDialogHelper
                     if (controlId == ID_OK)
                     {
                         // Read text from the edit control.
-                        var editHwnd = _editHandle != nint.Zero
-                            ? _editHandle
-                            : GetDlgItem(hWnd, ID_EDIT);
+                        var editHwnd = _editHandle != nint.Zero ? _editHandle : GetDlgItem(hWnd, ID_EDIT);
 
                         var len = GetWindowTextLengthW(editHwnd);
                         if (len > 0)
@@ -341,17 +345,36 @@ internal static class InputDialogHelper
 
         // Prompt label (STATIC)
         CreateWindowExW(
-            0, "STATIC", "",
+            0,
+            "STATIC",
+            "",
             WS_CHILD | WS_VISIBLE | SS_LEFT,
-            margin, margin, clientW - margin * 2, labelH,
-            hWnd, (nint)ID_PROMPT, hInstance, nint.Zero);
+            margin,
+            margin,
+            clientW - margin * 2,
+            labelH,
+            hWnd,
+            (nint)ID_PROMPT,
+            hInstance,
+            nint.Zero
+        );
 
         // Edit control
         var editHwnd = CreateWindowExW(
-            0x0200 /* WS_EX_CLIENTEDGE */, "EDIT", "",
+            0x0200 /* WS_EX_CLIENTEDGE */
+            ,
+            "EDIT",
+            "",
             WS_CHILD | WS_VISIBLE | WS_BORDER | WS_TABSTOP | ES_AUTOHSCROLL,
-            margin, margin + labelH + 6, clientW - margin * 2, editH,
-            hWnd, (nint)ID_EDIT, hInstance, nint.Zero);
+            margin,
+            margin + labelH + 6,
+            clientW - margin * 2,
+            editH,
+            hWnd,
+            (nint)ID_EDIT,
+            hInstance,
+            nint.Zero
+        );
 
         _editHandle = editHwnd;
 
@@ -368,17 +391,35 @@ internal static class InputDialogHelper
         // OK button
         var btnTop = margin + labelH + 6 + editH + 12;
         CreateWindowExW(
-            0, "BUTTON", "OK",
+            0,
+            "BUTTON",
+            "OK",
             WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_DEFPUSHBUTTON,
-            clientW - margin - btnW * 2 - 6, btnTop, btnW, btnH,
-            hWnd, (nint)ID_OK, hInstance, nint.Zero);
+            clientW - margin - btnW * 2 - 6,
+            btnTop,
+            btnW,
+            btnH,
+            hWnd,
+            (nint)ID_OK,
+            hInstance,
+            nint.Zero
+        );
 
         // Cancel button
         CreateWindowExW(
-            0, "BUTTON", "Cancel",
+            0,
+            "BUTTON",
+            "Cancel",
             WS_CHILD | WS_VISIBLE | WS_TABSTOP | BS_PUSHBUTTON,
-            clientW - margin - btnW, btnTop, btnW, btnH,
-            hWnd, (nint)ID_CANCEL, hInstance, nint.Zero);
+            clientW - margin - btnW,
+            btnTop,
+            btnW,
+            btnH,
+            hWnd,
+            (nint)ID_CANCEL,
+            hInstance,
+            nint.Zero
+        );
     }
 
     // -------------------------------------------------------------------------
@@ -397,8 +438,10 @@ internal static class InputDialogHelper
         public nint HIcon;
         public nint HCursor;
         public nint HbrBackground;
+
         [MarshalAs(UnmanagedType.LPWStr)]
         public string? LpszMenuName;
+
         [MarshalAs(UnmanagedType.LPWStr)]
         public string? ClassName;
         public nint HIconSm;
@@ -416,8 +459,18 @@ internal static class InputDialogHelper
     }
 
     [StructLayout(LayoutKind.Sequential)]
-    struct POINT { public int X; public int Y; }
+    struct POINT
+    {
+        public int X;
+        public int Y;
+    }
 
     [StructLayout(LayoutKind.Sequential)]
-    struct RECT { public int Left, Top, Right, Bottom; }
+    struct RECT
+    {
+        public int Left,
+            Top,
+            Right,
+            Bottom;
+    }
 }

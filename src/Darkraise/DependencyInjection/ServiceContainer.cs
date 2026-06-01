@@ -44,7 +44,11 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
     #region IServiceRegistry
 
     /// <inheritdoc />
-    public IServiceRegistry Register(Type serviceType, Func<IServiceResolver, object> factory, ServiceLifetime lifetime = ServiceLifetime.Transient)
+    public IServiceRegistry Register(
+        Type serviceType,
+        Func<IServiceResolver, object> factory,
+        ServiceLifetime lifetime = ServiceLifetime.Transient
+    )
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         ArgumentNullException.ThrowIfNull(serviceType);
@@ -62,7 +66,8 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
     public IServiceRegistry Register(
         Type serviceType,
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] Type implementationType,
-        ServiceLifetime lifetime = ServiceLifetime.Transient)
+        ServiceLifetime lifetime = ServiceLifetime.Transient
+    )
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         ArgumentNullException.ThrowIfNull(serviceType);
@@ -107,7 +112,12 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
     }
 
     /// <inheritdoc />
-    public IServiceRegistry Register(string key, Type serviceType, Func<IServiceResolver, object> factory, ServiceLifetime lifetime = ServiceLifetime.Transient)
+    public IServiceRegistry Register(
+        string key,
+        Type serviceType,
+        Func<IServiceResolver, object> factory,
+        ServiceLifetime lifetime = ServiceLifetime.Transient
+    )
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         ArgumentNullException.ThrowIfNull(key);
@@ -127,7 +137,8 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
         string key,
         Type serviceType,
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] Type implementationType,
-        ServiceLifetime lifetime = ServiceLifetime.Transient)
+        ServiceLifetime lifetime = ServiceLifetime.Transient
+    )
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         ArgumentNullException.ThrowIfNull(key);
@@ -283,11 +294,14 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
         {
             if (scope is null)
             {
-                _logger?.Warning($"Scoped service {svcKey} resolved from root container. " +
-                    "This may lead to unexpected behavior. Use CreateScope() to create a scope first.");
+                _logger?.Warning(
+                    $"Scoped service {svcKey} resolved from root container. "
+                        + "This may lead to unexpected behavior. Use CreateScope() to create a scope first."
+                );
                 throw new InvalidOperationException(
-                    $"Cannot resolve scoped service '{svcKey}' from root container. " +
-                    "Use CreateScope() to create a scope first.");
+                    $"Cannot resolve scoped service '{svcKey}' from root container. "
+                        + "Use CreateScope() to create a scope first."
+                );
             }
             return scope.GetOrCreate(descriptor, () => CreateInstance(descriptor, scope));
         }
@@ -301,8 +315,10 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
         }
         else if (transientInstance is IDisposable)
         {
-            _logger?.Warning($"Transient IDisposable service {svcKey} resolved from root container. " +
-                "The caller is responsible for disposing this instance.");
+            _logger?.Warning(
+                $"Transient IDisposable service {svcKey} resolved from root container. "
+                    + "The caller is responsible for disposing this instance."
+            );
         }
         return transientInstance;
     }
@@ -341,7 +357,8 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
 
     private object CreateFromType(
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] Type type,
-        IServiceResolver resolver)
+        IServiceResolver resolver
+    )
     {
         // Circular dependency detection
         var stack = t_resolutionStack.Value ??= [];
@@ -364,8 +381,7 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
             // Find constructor with most parameters that can be satisfied
             var constructor = constructors
                 .OrderByDescending(c => c.GetParameters().Length)
-                .FirstOrDefault(c => c.GetParameters().All(p =>
-                    IsRegistered(p.ParameterType) || p.HasDefaultValue));
+                .FirstOrDefault(c => c.GetParameters().All(p => IsRegistered(p.ParameterType) || p.HasDefaultValue));
 
             if (constructor is null)
             {
@@ -395,9 +411,12 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
                     }
                     else
                     {
-                        _logger?.Error($"Cannot resolve parameter '{param.Name}' of type {param.ParameterType.Name} for {type.Name}");
+                        _logger?.Error(
+                            $"Cannot resolve parameter '{param.Name}' of type {param.ParameterType.Name} for {type.Name}"
+                        );
                         throw new InvalidOperationException(
-                            $"Cannot resolve parameter '{param.Name}' of type {param.ParameterType.Name} for {type.Name}");
+                            $"Cannot resolve parameter '{param.Name}' of type {param.ParameterType.Name} for {type.Name}"
+                        );
                     }
                 }
                 else
@@ -433,10 +452,14 @@ public sealed class ServiceContainer : IServiceRegistry, IServiceResolver, IServ
     {
         try
         {
-            if (instance is IDisposable d) d.Dispose();
-            else if (instance is IAsyncDisposable ad) ad.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            if (instance is IDisposable d)
+                d.Dispose();
+            else if (instance is IAsyncDisposable ad)
+                ad.DisposeAsync().AsTask().GetAwaiter().GetResult();
         }
-        catch { /* best-effort disposal on overwrite */ }
+        catch
+        { /* best-effort disposal on overwrite */
+        }
     }
 
     /// <summary>

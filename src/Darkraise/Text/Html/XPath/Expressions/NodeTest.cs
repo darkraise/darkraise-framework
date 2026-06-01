@@ -107,8 +107,7 @@ internal sealed class NodeTest(NodeTestKind kind, string? name = null)
     /// <param name="target">
     /// The processing-instruction target to match, or <see langword="null"/> to match all targets.
     /// </param>
-    internal static NodeTest ForProcessingInstruction(string? target = null) =>
-        new(NodeTestKind.ProcessingInstruction, target);
+    internal static NodeTest ForProcessingInstruction(string? target = null) => new(NodeTestKind.ProcessingInstruction, target);
 
     // -------------------------------------------------------------------------
     // Diagnostics
@@ -123,8 +122,7 @@ internal sealed class NodeTest(NodeTestKind kind, string? name = null)
             NodeTestKind.Node => "node()",
             NodeTestKind.Text => "text()",
             NodeTestKind.Comment => "comment()",
-            NodeTestKind.ProcessingInstruction =>
-                Name is null ? "processing-instruction()" : $"processing-instruction('{Name}')",
+            NodeTestKind.ProcessingInstruction => Name is null ? "processing-instruction()" : $"processing-instruction('{Name}')",
             _ => Kind.ToString(),
         };
 }

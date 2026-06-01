@@ -1,25 +1,22 @@
 <ResourceDictionary
-    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:dWpfControls="clr-namespace:Darkraise.WpfEx.Controls;assembly=Darkraise.WpfEx"
-    xmlns:md="http://materialdesigninxaml.net/winfx/xaml/themes">
-    <ResourceDictionary.MergedDictionaries>
-        <md:BundledTheme
-            BaseTheme="Dark"
-            ColorAdjustment="{md:ColorAdjustment}"
-            PrimaryColor="DeepPurple"
-            SecondaryColor="Lime" />
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:dWpfControls="clr-namespace:Darkraise.WpfEx.Controls;assembly=Darkraise.WpfEx"
+  xmlns:md="http://materialdesigninxaml.net/winfx/xaml/themes"
+>
+  <ResourceDictionary.MergedDictionaries>
+    <md:BundledTheme BaseTheme="Dark" ColorAdjustment="{md:ColorAdjustment}" PrimaryColor="DeepPurple" SecondaryColor="Lime" />
 
-        <ResourceDictionary Source="pack://application:,,,/MaterialDesignThemes.Wpf;component/Themes/MaterialDesign3.Defaults.xaml" />
+    <ResourceDictionary Source="pack://application:,,,/MaterialDesignThemes.Wpf;component/Themes/MaterialDesign3.Defaults.xaml" />
 
-        <ResourceDictionary Source="pack://application:,,,/Darkraise.WpfEx.MaterialDesign;component/Styles/DividerStyles.xaml" />
-        <ResourceDictionary Source="pack://application:,,,/Darkraise.WpfEx.MaterialDesign;component/Styles/CommonDialogStyles.xaml" />
-        <ResourceDictionary Source="pack://application:,,,/Darkraise.WpfEx.MaterialDesign;component/Styles/EditorDialogStyles.xaml" />
-        <ResourceDictionary Source="pack://application:,,,/Darkraise.WpfEx.MaterialDesign;component/Styles/PaginationStyles.xaml" />
-        <ResourceDictionary Source="pack://application:,,,/Darkraise.WpfEx.MaterialDesign;component/Styles/LoadingIndicatorStyles.xaml" />
-        <ResourceDictionary Source="pack://application:,,,/Darkraise.WpfEx.MaterialDesign;component/Styles/TabControlStyles.xaml" />
-        <ResourceDictionary Source="pack://application:,,,/Darkraise.WpfEx.MaterialDesign;component/Styles/MaterialDesignWindowStyle.xaml" />
-        <ResourceDictionary Source="pack://application:,,,/Darkraise.WpfEx;component/Themes/TextBlockRichTextBox.xaml" />
-    </ResourceDictionary.MergedDictionaries>
-    <Style BasedOn="{StaticResource MaterialDesignPaginationStyle}" TargetType="{x:Type dWpfControls:Pagination}" />
+    <ResourceDictionary Source="pack://application:,,,/Darkraise.WpfEx.MaterialDesign;component/Styles/DividerStyles.xaml" />
+    <ResourceDictionary Source="pack://application:,,,/Darkraise.WpfEx.MaterialDesign;component/Styles/CommonDialogStyles.xaml" />
+    <ResourceDictionary Source="pack://application:,,,/Darkraise.WpfEx.MaterialDesign;component/Styles/EditorDialogStyles.xaml" />
+    <ResourceDictionary Source="pack://application:,,,/Darkraise.WpfEx.MaterialDesign;component/Styles/PaginationStyles.xaml" />
+    <ResourceDictionary Source="pack://application:,,,/Darkraise.WpfEx.MaterialDesign;component/Styles/LoadingIndicatorStyles.xaml" />
+    <ResourceDictionary Source="pack://application:,,,/Darkraise.WpfEx.MaterialDesign;component/Styles/TabControlStyles.xaml" />
+    <ResourceDictionary Source="pack://application:,,,/Darkraise.WpfEx.MaterialDesign;component/Styles/MaterialDesignWindowStyle.xaml" />
+    <ResourceDictionary Source="pack://application:,,,/Darkraise.WpfEx;component/Themes/TextBlockRichTextBox.xaml" />
+  </ResourceDictionary.MergedDictionaries>
+  <Style BasedOn="{StaticResource MaterialDesignPaginationStyle}" TargetType="{x:Type dWpfControls:Pagination}" />
 </ResourceDictionary>

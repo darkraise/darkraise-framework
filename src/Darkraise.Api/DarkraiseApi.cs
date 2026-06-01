@@ -56,7 +56,11 @@ public static class DarkraiseApi
     /// <param name="args">Command line arguments.</param>
     /// <param name="configure">Configuration action for the API builder.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    public static Task RunAsync(string[] args, Action<DarkraiseApiBuilder> configure, CancellationToken cancellationToken = default)
+    public static Task RunAsync(
+        string[] args,
+        Action<DarkraiseApiBuilder> configure,
+        CancellationToken cancellationToken = default
+    )
     {
         var builder = CreateBuilder(args);
         configure(builder);

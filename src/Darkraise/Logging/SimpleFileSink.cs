@@ -37,7 +37,8 @@ public sealed class SimpleFileSink : ILogSink
         Encoding? encoding = null,
         long fileSizeLimitBytes = 10 * 1024 * 1024,
         int retainedFileCountLimit = 5,
-        bool append = true)
+        bool append = true
+    )
     {
         _filePath = filePath ?? throw new ArgumentNullException(nameof(filePath));
         MinimumLevel = minimumLevel;
@@ -77,14 +78,16 @@ public sealed class SimpleFileSink : ILogSink
     /// <inheritdoc />
     public void Emit(LogEvent logEvent)
     {
-        if (_disposed || logEvent.Level < MinimumLevel) return;
+        if (_disposed || logEvent.Level < MinimumLevel)
+            return;
 
         var message = _formatter.Format(logEvent);
         var messageBytes = _encoding.GetByteCount(message) + _encoding.GetByteCount(Environment.NewLine);
 
         lock (_lock)
         {
-            if (_disposed || _writer == null) return;
+            if (_disposed || _writer == null)
+                return;
 
             // Check if rotation is needed
             if (_fileSizeLimitBytes > 0 && _currentFileSize + messageBytes > _fileSizeLimitBytes)
@@ -95,7 +98,8 @@ public sealed class SimpleFileSink : ILogSink
             _writer.WriteLine(message);
             _currentFileSize += messageBytes;
 
-            if (AutoFlush || logEvent.Level >= LogLevel.Error) _writer.Flush();
+            if (AutoFlush || logEvent.Level >= LogLevel.Error)
+                _writer.Flush();
         }
     }
 
@@ -126,7 +130,8 @@ public sealed class SimpleFileSink : ILogSink
     /// <inheritdoc />
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_disposed)
+            return;
 
         lock (_lock)
         {
@@ -154,8 +159,14 @@ public sealed class SimpleFileSink : ILogSink
                     var oldFile = GetRotatedFilePath(i);
                     if (File.Exists(oldFile))
                     {
-                        try { File.Delete(oldFile); }
-                        catch (Exception ex) { System.Diagnostics.Trace.TraceWarning($"Log rotation: failed to delete {oldFile}: {ex.Message}"); }
+                        try
+                        {
+                            File.Delete(oldFile);
+                        }
+                        catch (Exception ex)
+                        {
+                            System.Diagnostics.Trace.TraceWarning($"Log rotation: failed to delete {oldFile}: {ex.Message}");
+                        }
                     }
                     else
                     {
@@ -174,10 +185,14 @@ public sealed class SimpleFileSink : ILogSink
                 {
                     try
                     {
-                        if (File.Exists(target)) File.Delete(target);
+                        if (File.Exists(target))
+                            File.Delete(target);
                         File.Move(source, target);
                     }
-                    catch (Exception ex) { System.Diagnostics.Trace.TraceWarning($"Log rotation: failed to move {source} -> {target}: {ex.Message}"); }
+                    catch (Exception ex)
+                    {
+                        System.Diagnostics.Trace.TraceWarning($"Log rotation: failed to move {source} -> {target}: {ex.Message}");
+                    }
                 }
             }
 
@@ -187,10 +202,14 @@ public sealed class SimpleFileSink : ILogSink
                 var firstRotated = GetRotatedFilePath(1);
                 try
                 {
-                    if (File.Exists(firstRotated)) File.Delete(firstRotated);
+                    if (File.Exists(firstRotated))
+                        File.Delete(firstRotated);
                     File.Move(_filePath, firstRotated);
                 }
-                catch (Exception ex) { System.Diagnostics.Trace.TraceWarning($"Log rotation: failed to rotate {_filePath}: {ex.Message}"); }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Trace.TraceWarning($"Log rotation: failed to rotate {_filePath}: {ex.Message}");
+                }
             }
         }
         catch

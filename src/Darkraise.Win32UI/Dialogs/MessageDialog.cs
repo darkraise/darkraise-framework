@@ -23,7 +23,12 @@ internal sealed class MessageDialog
 
     public DialogResult Show(IntPtr ownerHandle, string message, string title, DialogButtons buttons, MessageIcon icon)
     {
-        var dialog = new DialogWindow { Title = title, Width = DialogWidth, Height = MinDialogHeight };
+        var dialog = new DialogWindow
+        {
+            Title = title,
+            Width = DialogWidth,
+            Height = MinDialogHeight,
+        };
 
         var content = BuildContent(message, icon, buttons, dialog);
         dialog.Layout = new StackLayout(Orientation.Vertical);
@@ -152,8 +157,7 @@ internal sealed class MessageDialog
         CenterOnOwnerOrScreen(dialog, ownerHandle);
 
         // Nested message loop runs until the dialog is destroyed
-        while (NativeMethods.IsWindow(dialog.Handle) &&
-               NativeMethods.GetMessage(out var msg, IntPtr.Zero, 0, 0) > 0)
+        while (NativeMethods.IsWindow(dialog.Handle) && NativeMethods.GetMessage(out var msg, IntPtr.Zero, 0, 0) > 0)
         {
             NativeMethods.TranslateMessage(in msg);
             NativeMethods.DispatchMessageW(in msg);
@@ -168,10 +172,14 @@ internal sealed class MessageDialog
 
     private static void CenterOnOwnerOrScreen(DialogWindow dialog, IntPtr ownerHandle)
     {
-        int cx, cy;
+        int cx,
+            cy;
 
-        if (ownerHandle != IntPtr.Zero && NativeMethods.IsWindow(ownerHandle) &&
-            NativeMethods.GetWindowRect(ownerHandle, out var ownerRect))
+        if (
+            ownerHandle != IntPtr.Zero
+            && NativeMethods.IsWindow(ownerHandle)
+            && NativeMethods.GetWindowRect(ownerHandle, out var ownerRect)
+        )
         {
             cx = ownerRect.Left + (ownerRect.Width - dialog.Width) / 2;
             cy = ownerRect.Top + (ownerRect.Height - dialog.Height) / 2;
@@ -184,8 +192,15 @@ internal sealed class MessageDialog
             cy = (screenH - dialog.Height) / 2;
         }
 
-        NativeMethods.SetWindowPos(dialog.Handle, IntPtr.Zero, cx, cy, 0, 0,
-            NativeConstants.SWP_NOSIZE | NativeConstants.SWP_NOZORDER);
+        NativeMethods.SetWindowPos(
+            dialog.Handle,
+            IntPtr.Zero,
+            cx,
+            cy,
+            0,
+            0,
+            NativeConstants.SWP_NOSIZE | NativeConstants.SWP_NOZORDER
+        );
     }
 }
 
@@ -199,11 +214,15 @@ internal sealed class DialogWindow : ContainerControl
     public string Title { get; set; } = "";
 
     protected override string GetWindowClassName() => "DarkraiseDialogWindow";
+
     protected override string? GetWindowText() => Title;
 
     protected override uint GetWindowStyle() =>
-        NativeConstants.WS_OVERLAPPED | NativeConstants.WS_CAPTION | NativeConstants.WS_SYSMENU |
-        NativeConstants.WS_CLIPCHILDREN | NativeConstants.WS_CLIPSIBLINGS;
+        NativeConstants.WS_OVERLAPPED
+        | NativeConstants.WS_CAPTION
+        | NativeConstants.WS_SYSMENU
+        | NativeConstants.WS_CLIPCHILDREN
+        | NativeConstants.WS_CLIPSIBLINGS;
 
     protected override uint GetWindowExStyle() => 0;
 

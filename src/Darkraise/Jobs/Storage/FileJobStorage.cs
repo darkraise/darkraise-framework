@@ -15,7 +15,7 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
     };
 
     private string JobsFilePath => Path.Combine(_options.Directory, "jobs.json");
@@ -87,12 +87,7 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
     {
         using var lk = await StorageLock.AcquireAsync(_lock);
         var jobs = await ReadJobsAsync();
-        return jobs.Values
-            .Where(j => j.State == state)
-            .OrderByDescending(j => j.CreatedAt)
-            .Skip(skip)
-            .Take(take)
-            .ToList();
+        return jobs.Values.Where(j => j.State == state).OrderByDescending(j => j.CreatedAt).Skip(skip).Take(take).ToList();
     }
 
     /// <inheritdoc />
@@ -101,10 +96,7 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
         using var lk = await StorageLock.AcquireAsync(_lock);
         var jobs = await ReadJobsAsync();
 
-        var next = jobs.Values
-            .Where(j => j.State == JobState.Enqueued)
-            .OrderBy(j => j.CreatedAt)
-            .FirstOrDefault();
+        var next = jobs.Values.Where(j => j.State == JobState.Enqueued).OrderBy(j => j.CreatedAt).FirstOrDefault();
 
         if (next is null)
             return null;
@@ -122,8 +114,8 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
     {
         using var lk = await StorageLock.AcquireAsync(_lock);
         var jobs = await ReadJobsAsync();
-        return jobs.Values
-            .Where(j => j.State == JobState.Scheduled && j.ScheduledAt.HasValue && j.ScheduledAt.Value <= now)
+        return jobs
+            .Values.Where(j => j.State == JobState.Scheduled && j.ScheduledAt.HasValue && j.ScheduledAt.Value <= now)
             .OrderBy(j => j.ScheduledAt)
             .ToList();
     }
@@ -134,8 +126,8 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
         using var lk = await StorageLock.AcquireAsync(_lock);
         var jobs = await ReadJobsAsync();
 
-        var due = jobs.Values
-            .Where(j => j.State == JobState.Scheduled && j.ScheduledAt.HasValue && j.ScheduledAt.Value <= now)
+        var due = jobs
+            .Values.Where(j => j.State == JobState.Scheduled && j.ScheduledAt.HasValue && j.ScheduledAt.Value <= now)
             .OrderBy(j => j.ScheduledAt)
             .ToList();
 
@@ -156,8 +148,10 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
     {
         using var lk = await StorageLock.AcquireAsync(_lock);
         var jobs = await ReadJobsAsync();
-        return jobs.Values
-            .Where(j => j.State == JobState.Failed && j.NextRetryAt.HasValue && j.NextRetryAt.Value <= now && j.RetryCount < j.MaxRetries)
+        return jobs
+            .Values.Where(j =>
+                j.State == JobState.Failed && j.NextRetryAt.HasValue && j.NextRetryAt.Value <= now && j.RetryCount < j.MaxRetries
+            )
             .OrderBy(j => j.NextRetryAt)
             .ToList();
     }
@@ -167,9 +161,7 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
     {
         using var lk = await StorageLock.AcquireAsync(_lock);
         var jobs = await ReadJobsAsync();
-        return jobs.Values
-            .Where(j => j.ParentJobId == parentJobId && j.State == JobState.AwaitingParent)
-            .ToList();
+        return jobs.Values.Where(j => j.ParentJobId == parentJobId && j.State == JobState.AwaitingParent).ToList();
     }
 
     /// <inheritdoc />
@@ -179,22 +171,33 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
         var jobs = await ReadJobsAsync();
         var recurring = await ReadRecurringAsync();
 
-        var stats = new JobStatistics
-        {
-            Recurring = recurring.Count
-        };
+        var stats = new JobStatistics { Recurring = recurring.Count };
 
         foreach (var job in jobs.Values)
         {
             switch (job.State)
             {
-                case JobState.Enqueued: stats.Enqueued++; break;
-                case JobState.Processing: stats.Processing++; break;
-                case JobState.Scheduled: stats.Scheduled++; break;
-                case JobState.Succeeded: stats.Succeeded++; break;
-                case JobState.Failed: stats.Failed++; break;
-                case JobState.Deleted: stats.Deleted++; break;
-                case JobState.AwaitingParent: stats.AwaitingParent++; break;
+                case JobState.Enqueued:
+                    stats.Enqueued++;
+                    break;
+                case JobState.Processing:
+                    stats.Processing++;
+                    break;
+                case JobState.Scheduled:
+                    stats.Scheduled++;
+                    break;
+                case JobState.Succeeded:
+                    stats.Succeeded++;
+                    break;
+                case JobState.Failed:
+                    stats.Failed++;
+                    break;
+                case JobState.Deleted:
+                    stats.Deleted++;
+                    break;
+                case JobState.AwaitingParent:
+                    stats.AwaitingParent++;
+                    break;
             }
         }
 
@@ -273,11 +276,12 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
         var jobs = await ReadJobsAsync();
         var purged = 0;
 
-        var toPurge = jobs.Values
-            .Where(j =>
-                (j.State == JobState.Succeeded && j.CompletedAt.HasValue && j.CompletedAt.Value < completedBefore) ||
-                (j.State == JobState.Failed && j.CompletedAt.HasValue && j.CompletedAt.Value < failedBefore) ||
-                (j.State == JobState.Deleted))
+        var toPurge = jobs
+            .Values.Where(j =>
+                (j.State == JobState.Succeeded && j.CompletedAt.HasValue && j.CompletedAt.Value < completedBefore)
+                || (j.State == JobState.Failed && j.CompletedAt.HasValue && j.CompletedAt.Value < failedBefore)
+                || (j.State == JobState.Deleted)
+            )
             .Select(j => j.Id)
             .ToList();
 
@@ -312,7 +316,13 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
         catch (JsonException ex)
         {
             System.Diagnostics.Debug.WriteLine($"Job storage file corrupted: {ex.Message}");
-            try { File.Copy(JobsFilePath, JobsFilePath + ".corrupted", overwrite: true); } catch { /* best effort */ }
+            try
+            {
+                File.Copy(JobsFilePath, JobsFilePath + ".corrupted", overwrite: true);
+            }
+            catch
+            { /* best effort */
+            }
             return new Dictionary<string, JobRecord>();
         }
     }
@@ -339,7 +349,13 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
         catch (JsonException ex)
         {
             System.Diagnostics.Debug.WriteLine($"Job storage file corrupted: {ex.Message}");
-            try { File.Copy(RecurringFilePath, RecurringFilePath + ".corrupted", overwrite: true); } catch { /* best effort */ }
+            try
+            {
+                File.Copy(RecurringFilePath, RecurringFilePath + ".corrupted", overwrite: true);
+            }
+            catch
+            { /* best effort */
+            }
             return new Dictionary<string, RecurringJobRecord>();
         }
     }
@@ -375,7 +391,13 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
         catch (JsonException ex)
         {
             System.Diagnostics.Debug.WriteLine($"Job storage file corrupted: {ex.Message}");
-            try { File.Copy(path, path + ".corrupted", overwrite: true); } catch { /* best effort */ }
+            try
+            {
+                File.Copy(path, path + ".corrupted", overwrite: true);
+            }
+            catch
+            { /* best effort */
+            }
             return [];
         }
     }
@@ -394,7 +416,13 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
         var path = GetHistoryFilePath(jobId);
         if (File.Exists(path))
         {
-            try { File.Delete(path); } catch { /* Best effort */ }
+            try
+            {
+                File.Delete(path);
+            }
+            catch
+            { /* Best effort */
+            }
         }
     }
 

@@ -51,7 +51,10 @@ public partial class DataEvent(IRepositoryContext repositoryContext)
         NotifyEntityChanged(AfterDeletingHandlers, changes.DeletingEntryGroups);
     }
 
-    private void NotifyEntityChanged(List<EntityChangeHandler>? eventHandlers, IReadOnlyCollection<EntityGroupEntry> entriesGroups)
+    private void NotifyEntityChanged(
+        List<EntityChangeHandler>? eventHandlers,
+        IReadOnlyCollection<EntityGroupEntry> entriesGroups
+    )
     {
         if (eventHandlers == null || eventHandlers.Count == 0)
         {
@@ -149,7 +152,11 @@ public partial class DataEvent(IRepositoryContext repositoryContext)
             repoContext,
             propertyGroup.Property,
             propertyGroup
-                .Entries.Select(e => new PropertyValueEntry<TEntity, TProp>((TEntity)e.Entity, (TProp)e.OldValue, (TProp)e.NewValue))
+                .Entries.Select(e => new PropertyValueEntry<TEntity, TProp>(
+                    (TEntity)e.Entity,
+                    (TProp)e.OldValue,
+                    (TProp)e.NewValue
+                ))
                 .ToList()
         );
     }

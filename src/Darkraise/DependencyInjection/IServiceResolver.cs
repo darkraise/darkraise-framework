@@ -36,8 +36,8 @@ public interface IServiceResolver : System.IServiceProvider
     /// <param name="serviceType">The type of service to resolve.</param>
     /// <returns>The service instance.</returns>
     /// <exception cref="InvalidOperationException">Thrown when the service is not registered.</exception>
-    object GetRequiredKeyedService(string key, Type serviceType)
-        => throw new InvalidOperationException($"Service of type {serviceType.Name} with key '{key}' is not registered");
+    object GetRequiredKeyedService(string key, Type serviceType) =>
+        throw new InvalidOperationException($"Service of type {serviceType.Name} with key '{key}' is not registered");
 }
 
 /// <summary>
@@ -48,7 +48,8 @@ public static class ServiceResolverExtensions
     /// <summary>
     /// Gets a service of the specified type.
     /// </summary>
-    public static T? GetService<T>(this IServiceResolver resolver) where T : class
+    public static T? GetService<T>(this IServiceResolver resolver)
+        where T : class
     {
         return resolver.GetService(typeof(T)) as T;
     }
@@ -56,7 +57,8 @@ public static class ServiceResolverExtensions
     /// <summary>
     /// Gets a service of the specified type, throwing if not found.
     /// </summary>
-    public static T GetRequiredService<T>(this IServiceResolver resolver) where T : class
+    public static T GetRequiredService<T>(this IServiceResolver resolver)
+        where T : class
     {
         return (T)resolver.GetRequiredService(typeof(T));
     }
@@ -64,7 +66,8 @@ public static class ServiceResolverExtensions
     /// <summary>
     /// Gets a keyed service of the specified type.
     /// </summary>
-    public static T? GetKeyedService<T>(this IServiceResolver resolver, string key) where T : class
+    public static T? GetKeyedService<T>(this IServiceResolver resolver, string key)
+        where T : class
     {
         return resolver.GetKeyedService(key, typeof(T)) as T;
     }
@@ -72,7 +75,8 @@ public static class ServiceResolverExtensions
     /// <summary>
     /// Gets a keyed service of the specified type, throwing if not found.
     /// </summary>
-    public static T GetRequiredKeyedService<T>(this IServiceResolver resolver, string key) where T : class
+    public static T GetRequiredKeyedService<T>(this IServiceResolver resolver, string key)
+        where T : class
     {
         return (T)resolver.GetRequiredKeyedService(key, typeof(T));
     }

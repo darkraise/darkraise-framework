@@ -57,7 +57,7 @@ public static class EditorHost
         {
             Content = editorContent,
             DataContext = viewModel,
-            Style = DarkraiseApplication.Current?.Resources[dialogStyle] as Style
+            Style = DarkraiseApplication.Current?.Resources[dialogStyle] as Style,
         };
 
         return dialogIdentifier == null

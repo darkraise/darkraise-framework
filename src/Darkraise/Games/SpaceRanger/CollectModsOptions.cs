@@ -10,8 +10,7 @@ public class CollectModsOptions
     public string NewModsDirectory { get; set; } = string.Empty;
     public string OldModsDirectory { get; set; } = string.Empty;
 
-    public List<ModFileType> FileTypes { get; set; } =
-        [ModFileType.ModuleInfo, ModFileType.RusLangDat, ModFileType.Robots];
+    public List<ModFileType> FileTypes { get; set; } = [ModFileType.ModuleInfo, ModFileType.RusLangDat, ModFileType.Robots];
 
     public bool CollectChangedModsOnly { get; set; }
 

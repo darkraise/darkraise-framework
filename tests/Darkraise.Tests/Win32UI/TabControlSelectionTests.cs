@@ -58,9 +58,28 @@ public class TabControlSelectionTests
     public void ContentFactory_CalledOncePerTab_AcrossReActivations()
     {
         var tc = new TabControl();
-        int callsA = 0, callsB = 0;
-        tc.AddTab(new TabItem("A", () => { callsA++; return new Label(); }));
-        tc.AddTab(new TabItem("B", () => { callsB++; return new Label(); }));
+        int callsA = 0,
+            callsB = 0;
+        tc.AddTab(
+            new TabItem(
+                "A",
+                () =>
+                {
+                    callsA++;
+                    return new Label();
+                }
+            )
+        );
+        tc.AddTab(
+            new TabItem(
+                "B",
+                () =>
+                {
+                    callsB++;
+                    return new Label();
+                }
+            )
+        );
 
         Assert.Equal(1, callsA);
         Assert.Equal(0, callsB);
@@ -112,7 +131,8 @@ public class TabControlSelectionTests
         tc.SimulateLayoutForTests(
             new Rectangle(0, 0, 200, 40),
             Enumerable.Range(0, 10).Select(i => new Rectangle(i * 100, 0, 100, 40)).ToArray(),
-            overflowAmount: 800);
+            overflowAmount: 800
+        );
 
         int before = tc.GetScrollOffsetForTests();
         tc.SimulateMouseWheelForTests(delta: -120);
@@ -137,7 +157,8 @@ public class TabControlSelectionTests
                 new Rectangle(300, 0, 100, 40),
                 new Rectangle(400, 0, 100, 40),
             },
-            overflowAmount: 250);
+            overflowAmount: 250
+        );
 
         IReadOnlyList<int>? captured = null;
         tc.OverflowMenuInvokedForTests = list => captured = list;
@@ -159,7 +180,8 @@ public class TabControlSelectionTests
         tc.SimulateLayoutForTests(
             new Rectangle(0, 0, 200, 40),
             Enumerable.Range(0, 10).Select(i => new Rectangle(i * 100, 0, 100, 40)).ToArray(),
-            overflowAmount: 800);
+            overflowAmount: 800
+        );
 
         int before = tc.GetScrollOffsetForTests();
         tc.SimulateMouseWheelForTests(delta: -120);

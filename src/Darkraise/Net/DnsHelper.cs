@@ -16,7 +16,8 @@ public static class DnsHelper
     /// <exception cref="ArgumentException">Thrown if the host cannot be resolved.</exception>
     public static async Task<(string? Hostname, IPAddress Address)> ResolveAsync(
         string hostOrIp,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         if (IPAddress.TryParse(hostOrIp, out var address))
         {
@@ -59,7 +60,8 @@ public static class DnsHelper
     /// <returns>The resolution result, or null if resolution fails.</returns>
     public static async Task<(string? Hostname, IPAddress Address)?> TryResolveAsync(
         string hostOrIp,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         try
         {
@@ -78,16 +80,13 @@ public static class DnsHelper
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The resolved IP address.</returns>
     /// <exception cref="ArgumentException">Thrown if resolution fails.</exception>
-    public static async Task<IPAddress> ResolveHostnameAsync(
-        string hostname,
-        CancellationToken cancellationToken = default)
+    public static async Task<IPAddress> ResolveHostnameAsync(string hostname, CancellationToken cancellationToken = default)
     {
         if (IPAddress.TryParse(hostname, out var address))
             return address;
 
         var addresses = await Dns.GetHostAddressesAsync(hostname, cancellationToken);
-        return addresses.FirstOrDefault()
-            ?? throw new ArgumentException($"Cannot resolve hostname: {hostname}");
+        return addresses.FirstOrDefault() ?? throw new ArgumentException($"Cannot resolve hostname: {hostname}");
     }
 
     /// <summary>
@@ -96,9 +95,7 @@ public static class DnsHelper
     /// <param name="address">The IP address to resolve.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
     /// <returns>The resolved hostname, or the IP address as string if resolution fails.</returns>
-    public static async Task<string> ResolveAddressAsync(
-        IPAddress address,
-        CancellationToken cancellationToken = default)
+    public static async Task<string> ResolveAddressAsync(IPAddress address, CancellationToken cancellationToken = default)
     {
         try
         {

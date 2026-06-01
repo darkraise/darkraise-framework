@@ -12,7 +12,8 @@ public class ModScanner : IModScanner
     public async Task<ActionResult<List<Mod>>> ScanModsAsync(
         string rootDirectory,
         bool scanModFiles = false,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         var moduleInfoFiles = Directory.GetFiles(rootDirectory, "ModuleInfo.txt", SearchOption.AllDirectories);
         if (moduleInfoFiles.Length == 0)
@@ -41,12 +42,16 @@ public class ModScanner : IModScanner
     public Task<ActionResult<Mod>> PopulateModDetailsAsync(
         string modDirectory,
         bool scanModFiles = false,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
-        return Task.Run(() =>
-        {
-            var mod = ModLoader.FromFolder(modDirectory, scanModFiles);
-            return ActionResult.Success(mod);
-        }, cancellationToken);
+        return Task.Run(
+            () =>
+            {
+                var mod = ModLoader.FromFolder(modDirectory, scanModFiles);
+                return ActionResult.Success(mod);
+            },
+            cancellationToken
+        );
     }
 }

@@ -18,7 +18,11 @@ public class TabKeyboardControllerTests
         ThemeManager.Initialize(AppTheme.Dark, AccentPreset.Blue, SurfacePalette.Neutral);
     }
 
-    private static TabControl BuildControl(int tabCount, TabActivationMode mode = TabActivationMode.Automatic, TabPosition pos = TabPosition.Top)
+    private static TabControl BuildControl(
+        int tabCount,
+        TabActivationMode mode = TabActivationMode.Automatic,
+        TabPosition pos = TabPosition.Top
+    )
     {
         var tc = new TabControl { ActivationMode = mode, Position = pos };
         for (int i = 0; i < tabCount; i++)

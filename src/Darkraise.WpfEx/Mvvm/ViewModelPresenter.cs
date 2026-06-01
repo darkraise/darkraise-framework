@@ -13,12 +13,12 @@ public static class ViewModelPresenter
     /// <summary>
     /// Sets the ViewModel whose View should be displayed in the ContentControl.
     /// </summary>
-    public static readonly DependencyProperty ModelProperty =
-        DependencyProperty.RegisterAttached(
-            "Model",
-            typeof(object),
-            typeof(ViewModelPresenter),
-            new PropertyMetadata(null, OnModelChanged));
+    public static readonly DependencyProperty ModelProperty = DependencyProperty.RegisterAttached(
+        "Model",
+        typeof(object),
+        typeof(ViewModelPresenter),
+        new PropertyMetadata(null, OnModelChanged)
+    );
 
     /// <summary>
     /// Gets the Model attached property value.

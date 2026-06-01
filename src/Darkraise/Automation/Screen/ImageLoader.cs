@@ -10,10 +10,12 @@ public static class ImageLoader
 
     private static void EnsureGdipInitialized()
     {
-        if (Volatile.Read(ref _gdipToken) != 0) return;
+        if (Volatile.Read(ref _gdipToken) != 0)
+            return;
         lock (_gdipLock)
         {
-            if (_gdipToken != 0) return;
+            if (_gdipToken != 0)
+                return;
             var input = new GdiplusStartupInput { GdiplusVersion = 1 };
             GdiplusStartup(out _gdipToken, ref input, IntPtr.Zero);
         }
@@ -36,7 +38,13 @@ public static class ImageLoader
             GdipGetImageWidth(bitmap, out var width);
             GdipGetImageHeight(bitmap, out var height);
 
-            var rect = new GdipRect { X = 0, Y = 0, Width = width, Height = height };
+            var rect = new GdipRect
+            {
+                X = 0,
+                Y = 0,
+                Width = width,
+                Height = height,
+            };
             var bitmapData = new BitmapData();
             // PixelFormat32bppARGB = 0x26200A
             status = GdipBitmapLockBits(bitmap, ref rect, 1, 0x26200A, ref bitmapData);
@@ -80,7 +88,10 @@ public static class ImageLoader
     [StructLayout(LayoutKind.Sequential)]
     private struct GdipRect
     {
-        public int X, Y, Width, Height;
+        public int X,
+            Y,
+            Width,
+            Height;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -107,7 +118,13 @@ public static class ImageLoader
     private static extern int GdipGetImageHeight(nint image, out int height);
 
     [DllImport("gdiplus.dll")]
-    private static extern int GdipBitmapLockBits(nint bitmap, ref GdipRect rect, int flags, int format, ref BitmapData bitmapData);
+    private static extern int GdipBitmapLockBits(
+        nint bitmap,
+        ref GdipRect rect,
+        int flags,
+        int format,
+        ref BitmapData bitmapData
+    );
 
     [DllImport("gdiplus.dll")]
     private static extern int GdipBitmapUnlockBits(nint bitmap, ref BitmapData bitmapData);

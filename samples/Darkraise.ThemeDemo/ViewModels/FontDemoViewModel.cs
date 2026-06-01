@@ -76,9 +76,10 @@ public class FontDemoViewModel : DarkraiseScreen
         var dialog = new Microsoft.Win32.OpenFileDialog
         {
             Filter = "Font files (*.ttf;*.otf)|*.ttf;*.otf",
-            Title = "Select a font file"
+            Title = "Select a font file",
         };
-        if (dialog.ShowDialog() != true) return;
+        if (dialog.ShowDialog() != true)
+            return;
 
         DarkraiseTheme.SetFontFromFile(dialog.FileName);
         CustomFontPath = dialog.FileName;
@@ -91,9 +92,10 @@ public class FontDemoViewModel : DarkraiseScreen
         var dialog = new Microsoft.Win32.OpenFileDialog
         {
             Filter = "Font files (*.ttf;*.otf)|*.ttf;*.otf",
-            Title = "Select a monospace font file"
+            Title = "Select a monospace font file",
         };
-        if (dialog.ShowDialog() != true) return;
+        if (dialog.ShowDialog() != true)
+            return;
 
         DarkraiseTheme.SetMonoFontFromFile(dialog.FileName);
         CustomMonoFontPath = dialog.FileName;

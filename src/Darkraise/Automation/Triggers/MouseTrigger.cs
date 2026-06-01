@@ -57,8 +57,13 @@ public sealed class MouseTrigger
     /// <summary>If true, the mouse event is passed through to other applications. Default false (blocked).</summary>
     public bool ShareEvent { get; set; }
 
-    MouseTrigger(MouseTriggerEvent triggerEvent, Action action, MouseButton? button = null,
-        ModifierKeys modifiers = ModifierKeys.None, ScreenEdge? edge = null)
+    MouseTrigger(
+        MouseTriggerEvent triggerEvent,
+        Action action,
+        MouseButton? button = null,
+        ModifierKeys modifiers = ModifierKeys.None,
+        ScreenEdge? edge = null
+    )
     {
         Event = triggerEvent;
         Action = action;
@@ -68,22 +73,22 @@ public sealed class MouseTrigger
     }
 
     /// <summary>Creates a click trigger.</summary>
-    public static MouseTrigger OnClick(MouseButton button, ModifierKeys modifiers, Action action)
-        => new(MouseTriggerEvent.Click, action, button, modifiers);
+    public static MouseTrigger OnClick(MouseButton button, ModifierKeys modifiers, Action action) =>
+        new(MouseTriggerEvent.Click, action, button, modifiers);
 
     /// <summary>Creates a screen edge trigger.</summary>
-    public static MouseTrigger OnEdge(ScreenEdge edge, Action action)
-        => new(MouseTriggerEvent.Edge, action, edge: edge);
+    public static MouseTrigger OnEdge(ScreenEdge edge, Action action) => new(MouseTriggerEvent.Edge, action, edge: edge);
 
     /// <summary>Creates a wheel trigger.</summary>
-    public static MouseTrigger OnWheel(ModifierKeys modifiers, Action action)
-        => new(MouseTriggerEvent.Wheel, action, modifiers: modifiers);
+    public static MouseTrigger OnWheel(ModifierKeys modifiers, Action action) =>
+        new(MouseTriggerEvent.Wheel, action, modifiers: modifiers);
 
-    public override string ToString() => Event switch
-    {
-        MouseTriggerEvent.Click => $"Mouse(Click {Button} + {Modifiers})",
-        MouseTriggerEvent.Edge => $"Mouse(Edge {Edge})",
-        MouseTriggerEvent.Wheel => $"Mouse(Wheel + {Modifiers})",
-        _ => $"Mouse({Event})"
-    };
+    public override string ToString() =>
+        Event switch
+        {
+            MouseTriggerEvent.Click => $"Mouse(Click {Button} + {Modifiers})",
+            MouseTriggerEvent.Edge => $"Mouse(Edge {Edge})",
+            MouseTriggerEvent.Wheel => $"Mouse(Wheel + {Modifiers})",
+            _ => $"Mouse({Event})",
+        };
 }

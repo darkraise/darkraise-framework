@@ -7,8 +7,7 @@ namespace Darkraise.Text.Html.Core;
 /// </summary>
 public class HtmlElement : HtmlNode
 {
-    private readonly Dictionary<string, HtmlAttribute> _attributes =
-        new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, HtmlAttribute> _attributes = new(StringComparer.OrdinalIgnoreCase);
 
     // -------------------------------------------------------------------------
     // Identity
@@ -80,9 +79,7 @@ public class HtmlElement : HtmlNode
     /// Returns an empty array when no class attribute is present.
     /// </summary>
     public string[] ClassList =>
-        string.IsNullOrWhiteSpace(ClassName)
-            ? []
-            : ClassName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        string.IsNullOrWhiteSpace(ClassName) ? [] : ClassName.Split(' ', StringSplitOptions.RemoveEmptyEntries);
 
     // -------------------------------------------------------------------------
     // Attribute accessors
@@ -132,8 +129,7 @@ public class HtmlElement : HtmlNode
     /// Lookup is case-insensitive.
     /// </summary>
     /// <param name="name">The attribute name.</param>
-    public bool HasAttribute(string name) =>
-        !string.IsNullOrEmpty(name) && _attributes.ContainsKey(name);
+    public bool HasAttribute(string name) => !string.IsNullOrEmpty(name) && _attributes.ContainsKey(name);
 
     /// <summary>
     /// Removes the named attribute from this element.
@@ -513,14 +509,16 @@ public class HtmlElement : HtmlNode
         var sb = new StringBuilder(value.Length + 8);
         foreach (var ch in value)
         {
-            sb.Append(ch switch
-            {
-                '&' => "&amp;",
-                '"' => "&quot;",
-                '<' => "&lt;",
-                '>' => "&gt;",
-                _ => null,
-            } ?? ch.ToString());
+            sb.Append(
+                ch switch
+                {
+                    '&' => "&amp;",
+                    '"' => "&quot;",
+                    '<' => "&lt;",
+                    '>' => "&gt;",
+                    _ => null,
+                } ?? ch.ToString()
+            );
         }
 
         return sb.ToString();

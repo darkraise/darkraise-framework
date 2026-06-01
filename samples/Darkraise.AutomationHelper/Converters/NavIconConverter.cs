@@ -15,7 +15,7 @@ public class NavIconConverter : IValueConverter
             "Screen Capture" => "MonitorScreenshot",
             "Color Picker" => "Eyedropper",
             "Input Recorder" => "RecordCircle",
-            _ => "CircleOutline"
+            _ => "CircleOutline",
         };
     }
 

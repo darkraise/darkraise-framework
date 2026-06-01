@@ -17,6 +17,5 @@ public class ModNameEqualityComparer : IEqualityComparer<Mod>
         return x.ModuleInfo.Name == y.ModuleInfo.Name;
     }
 
-    public int GetHashCode([DisallowNull] Mod obj) =>
-        obj.ModuleInfo?.Name.GetHashCode() ?? obj.RootPath.GetHashCode();
+    public int GetHashCode([DisallowNull] Mod obj) => obj.ModuleInfo?.Name.GetHashCode() ?? obj.RootPath.GetHashCode();
 }

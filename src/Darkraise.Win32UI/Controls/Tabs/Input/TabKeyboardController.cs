@@ -41,7 +41,8 @@ internal sealed class TabKeyboardController
         if (step != 0)
         {
             int target = FindNextEnabled(FocusOrActive(), step);
-            if (target < 0) return true;
+            if (target < 0)
+                return true;
 
             if (_control.ActivationMode == TabActivationMode.Automatic)
             {
@@ -56,30 +57,34 @@ internal sealed class TabKeyboardController
             return true;
         }
 
-        if ((vkCode == VK_RETURN || vkCode == VK_SPACE)
+        if (
+            (vkCode == VK_RETURN || vkCode == VK_SPACE)
             && _control.ActivationMode == TabActivationMode.Manual
-            && _focusIndex >= 0 && _focusIndex < _control.Tabs.Count
-            && _control.Tabs[_focusIndex].IsEnabled)
+            && _focusIndex >= 0
+            && _focusIndex < _control.Tabs.Count
+            && _control.Tabs[_focusIndex].IsEnabled
+        )
         {
             _control.ActiveTabIndex = _focusIndex;
             return true;
         }
 
         // ── Extended shortcuts (gated) ──
-        if (!_control.EnableKeyboardShortcuts) return false;
+        if (!_control.EnableKeyboardShortcuts)
+            return false;
 
         if (ctrl && vkCode == VK_TAB)
         {
             int direction = shift ? -1 : +1;
             int target = FindNextEnabledWrap(_control.ActiveTabIndex, direction);
-            if (target >= 0) _control.ActiveTabIndex = target;
+            if (target >= 0)
+                _control.ActiveTabIndex = target;
             return true;
         }
 
         if (ctrl && vkCode == VK_W)
         {
-            if (_control.ActiveTabIndex >= 0
-                && _control.Tabs[_control.ActiveTabIndex].IsClosable)
+            if (_control.ActiveTabIndex >= 0 && _control.Tabs[_control.ActiveTabIndex].IsClosable)
             {
                 _control.RequestCloseTab(_control.ActiveTabIndex);
             }
@@ -89,14 +94,16 @@ internal sealed class TabKeyboardController
         if (vkCode == VK_HOME)
         {
             int first = FindFirstEnabled();
-            if (first >= 0) _control.ActiveTabIndex = first;
+            if (first >= 0)
+                _control.ActiveTabIndex = first;
             return true;
         }
 
         if (vkCode == VK_END)
         {
             int last = FindLastEnabled();
-            if (last >= 0) _control.ActiveTabIndex = last;
+            if (last >= 0)
+                _control.ActiveTabIndex = last;
             return true;
         }
 
@@ -111,15 +118,15 @@ internal sealed class TabKeyboardController
         return false;
     }
 
-    private int FocusOrActive() =>
-        _control.ActivationMode == TabActivationMode.Manual ? _focusIndex : _control.ActiveTabIndex;
+    private int FocusOrActive() => _control.ActivationMode == TabActivationMode.Manual ? _focusIndex : _control.ActiveTabIndex;
 
     private int FindNextEnabled(int from, int step)
     {
         int count = _control.Tabs.Count;
         for (int i = from + step; i >= 0 && i < count; i += step)
         {
-            if (_control.Tabs[i].IsEnabled) return i;
+            if (_control.Tabs[i].IsEnabled)
+                return i;
         }
         return -1;
     }
@@ -127,11 +134,13 @@ internal sealed class TabKeyboardController
     private int FindNextEnabledWrap(int from, int step)
     {
         int count = _control.Tabs.Count;
-        if (count == 0) return -1;
+        if (count == 0)
+            return -1;
         for (int i = 1; i <= count; i++)
         {
             int idx = ((from + step * i) % count + count) % count;
-            if (_control.Tabs[idx].IsEnabled) return idx;
+            if (_control.Tabs[idx].IsEnabled)
+                return idx;
         }
         return -1;
     }
@@ -139,14 +148,16 @@ internal sealed class TabKeyboardController
     private int FindFirstEnabled()
     {
         for (int i = 0; i < _control.Tabs.Count; i++)
-            if (_control.Tabs[i].IsEnabled) return i;
+            if (_control.Tabs[i].IsEnabled)
+                return i;
         return -1;
     }
 
     private int FindLastEnabled()
     {
         for (int i = _control.Tabs.Count - 1; i >= 0; i--)
-            if (_control.Tabs[i].IsEnabled) return i;
+            if (_control.Tabs[i].IsEnabled)
+                return i;
         return -1;
     }
 }

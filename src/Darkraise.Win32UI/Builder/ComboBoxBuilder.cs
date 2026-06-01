@@ -4,11 +4,13 @@ using Darkraise.Win32UI.Controls;
 
 public class ComboBoxBuilder : ViewBuilder<ComboBox, ComboBoxBuilder>
 {
-    public ComboBoxBuilder() : base(new ComboBox()) { }
+    public ComboBoxBuilder()
+        : base(new ComboBox()) { }
 
     public ComboBoxBuilder Items(params string[] items)
     {
-        foreach (var item in items) Control.Items.Add(item);
+        foreach (var item in items)
+            Control.Items.Add(item);
         return this;
     }
 

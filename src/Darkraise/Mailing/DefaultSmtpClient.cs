@@ -64,7 +64,9 @@ public sealed class DefaultSmtpClient(SmtpOptions options) : IEmailClient
             if (!IsSuccessResponse(greeting.Code))
                 return Failure($"Greeting failed: {greeting.Text}");
 
-            var ehloHost = Environment.MachineName.All(c => char.IsAsciiLetterOrDigit(c) || c == '-' || c == '.') ? Environment.MachineName : "localhost";
+            var ehloHost = Environment.MachineName.All(c => char.IsAsciiLetterOrDigit(c) || c == '-' || c == '.')
+                ? Environment.MachineName
+                : "localhost";
             var ehloResp = await SendCommandAsync(writer, reader, $"EHLO {ehloHost}", cancellationToken);
             if (!IsSuccessResponse(ehloResp.Code))
             {
@@ -89,7 +91,13 @@ public sealed class DefaultSmtpClient(SmtpOptions options) : IEmailClient
                 catch (Exception ex)
                 {
                     // TLS upgrade failed — try to send a clean QUIT on the plain stream.
-                    try { await SendCommandAsync(writer, reader, "QUIT", cancellationToken); } catch { /* best-effort */ }
+                    try
+                    {
+                        await SendCommandAsync(writer, reader, "QUIT", cancellationToken);
+                    }
+                    catch
+                    { /* best-effort */
+                    }
                     return Failure($"STARTTLS upgrade failed: {ex.Message}");
                 }
 
@@ -193,27 +201,33 @@ public sealed class DefaultSmtpClient(SmtpOptions options) : IEmailClient
         // Fix #6: when ValidateCertificates is false the remote certificate is accepted
         // unconditionally. This disables TLS trust verification and makes the connection
         // susceptible to man-in-the-middle attacks. Only use this in trusted/test environments.
-        var sslStream = new SslStream(innerStream, leaveInnerStreamOpen: true, (_, _, _, errors) =>
-            !options.ValidateCertificates || errors == SslPolicyErrors.None);
+        var sslStream = new SslStream(
+            innerStream,
+            leaveInnerStreamOpen: true,
+            (_, _, _, errors) => !options.ValidateCertificates || errors == SslPolicyErrors.None
+        );
 
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         cts.CancelAfter(options.ConnectTimeout);
-        await sslStream.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
-        {
-            TargetHost = host,
-        }, cts.Token);
+        await sslStream.AuthenticateAsClientAsync(new SslClientAuthenticationOptions { TargetHost = host }, cts.Token);
 
         return sslStream;
     }
 
     private async Task<SendResult> AuthenticateAsync(
-        StreamWriter writer, StreamReader reader, string ehloResponse, CancellationToken cancellationToken)
+        StreamWriter writer,
+        StreamReader reader,
+        string ehloResponse,
+        CancellationToken cancellationToken
+    )
     {
         var username = options.Username!;
         var password = options.Password!;
 
-        if (ehloResponse.Contains("AUTH", StringComparison.OrdinalIgnoreCase)
-            && ehloResponse.Contains("PLAIN", StringComparison.OrdinalIgnoreCase))
+        if (
+            ehloResponse.Contains("AUTH", StringComparison.OrdinalIgnoreCase)
+            && ehloResponse.Contains("PLAIN", StringComparison.OrdinalIgnoreCase)
+        )
         {
             var credentials = $"\0{username}\0{password}";
             var encoded = Convert.ToBase64String(Encoding.UTF8.GetBytes(credentials));
@@ -226,13 +240,21 @@ public sealed class DefaultSmtpClient(SmtpOptions options) : IEmailClient
         if (loginResp.Code != 334)
             return Failure($"AUTH LOGIN failed: {loginResp.Text}");
 
-        var userResp = await SendCommandAsync(writer, reader,
-            Convert.ToBase64String(Encoding.UTF8.GetBytes(username)), cancellationToken);
+        var userResp = await SendCommandAsync(
+            writer,
+            reader,
+            Convert.ToBase64String(Encoding.UTF8.GetBytes(username)),
+            cancellationToken
+        );
         if (userResp.Code != 334)
             return Failure($"AUTH LOGIN username failed: {userResp.Text}");
 
-        var passResp = await SendCommandAsync(writer, reader,
-            Convert.ToBase64String(Encoding.UTF8.GetBytes(password)), cancellationToken);
+        var passResp = await SendCommandAsync(
+            writer,
+            reader,
+            Convert.ToBase64String(Encoding.UTF8.GetBytes(password)),
+            cancellationToken
+        );
         if (passResp.Code != 235)
             return Failure($"AUTH LOGIN password failed: {passResp.Text}");
 
@@ -240,7 +262,11 @@ public sealed class DefaultSmtpClient(SmtpOptions options) : IEmailClient
     }
 
     private static async Task<SmtpResponse> SendCommandAsync(
-        StreamWriter writer, StreamReader reader, string command, CancellationToken cancellationToken)
+        StreamWriter writer,
+        StreamReader reader,
+        string command,
+        CancellationToken cancellationToken
+    )
     {
         await writer.WriteLineAsync(command.AsMemory(), cancellationToken);
         await writer.FlushAsync(cancellationToken);
@@ -259,8 +285,9 @@ public sealed class DefaultSmtpClient(SmtpOptions options) : IEmailClient
                 throw new InvalidOperationException("SMTP response exceeded maximum line count.");
 
             cancellationToken.ThrowIfCancellationRequested();
-            var line = await reader.ReadLineAsync(cancellationToken)
-                       ?? throw new InvalidOperationException("Connection closed unexpectedly.");
+            var line =
+                await reader.ReadLineAsync(cancellationToken)
+                ?? throw new InvalidOperationException("Connection closed unexpectedly.");
 
             if (line.Length < 3)
                 throw new InvalidOperationException($"Invalid SMTP response: {line}");
@@ -284,7 +311,10 @@ public sealed class DefaultSmtpClient(SmtpOptions options) : IEmailClient
 
         foreach (var line in lines)
         {
-            if (line.Length >= 3 && int.TryParse(line.AsSpan(0, 3), NumberStyles.None, CultureInfo.InvariantCulture, out var parsedCode))
+            if (
+                line.Length >= 3
+                && int.TryParse(line.AsSpan(0, 3), NumberStyles.None, CultureInfo.InvariantCulture, out var parsedCode)
+            )
                 code = parsedCode;
         }
 
@@ -299,10 +329,14 @@ public sealed class DefaultSmtpClient(SmtpOptions options) : IEmailClient
         sb.Append("From: ").Append(FormatMailAddress(message.From.DisplayName, message.From.Address)).Append("\r\n");
 
         if (message.To.Count > 0)
-            sb.Append("To: ").Append(string.Join(", ", message.To.Select(a => FormatMailAddress(a.DisplayName, a.Address)))).Append("\r\n");
+            sb.Append("To: ")
+                .Append(string.Join(", ", message.To.Select(a => FormatMailAddress(a.DisplayName, a.Address))))
+                .Append("\r\n");
 
         if (message.Cc.Count > 0)
-            sb.Append("Cc: ").Append(string.Join(", ", message.Cc.Select(a => FormatMailAddress(a.DisplayName, a.Address)))).Append("\r\n");
+            sb.Append("Cc: ")
+                .Append(string.Join(", ", message.Cc.Select(a => FormatMailAddress(a.DisplayName, a.Address))))
+                .Append("\r\n");
 
         sb.Append("Subject: ").Append(EncodeHeaderValue(message.Subject)).Append("\r\n");
         sb.Append($"Date: {DateTime.UtcNow:R}").Append("\r\n");
@@ -459,7 +493,8 @@ public sealed class DefaultSmtpClient(SmtpOptions options) : IEmailClient
 
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_disposed)
+            return;
         _disposed = true;
         _sendLock.Dispose();
         // Fix #10: GC.SuppressFinalize removed — this class has no finalizer.

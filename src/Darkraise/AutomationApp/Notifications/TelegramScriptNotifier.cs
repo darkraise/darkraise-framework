@@ -5,13 +5,9 @@ using Darkraise.Telegram.Models;
 
 namespace Darkraise.AutomationApp.Notifications;
 
-public class TelegramScriptNotifier(ITelegramBotClient telegramClient, AutomationOptions options)
-    : IScriptNotifier
+public class TelegramScriptNotifier(ITelegramBotClient telegramClient, AutomationOptions options) : IScriptNotifier
 {
-    public async Task NotifyAsync(
-        ScriptNotificationContext context,
-        CancellationToken cancellationToken = default
-    )
+    public async Task NotifyAsync(ScriptNotificationContext context, CancellationToken cancellationToken = default)
     {
         var chatId = options.TelegramChatId;
         if (string.IsNullOrEmpty(chatId))

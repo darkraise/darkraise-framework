@@ -1,8 +1,8 @@
 <ResourceDictionary
-    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-
-    <!--
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+>
+  <!--
         TextBox.xaml
         ============
         Default implicit styles for TextBox and PasswordBox, plus a named
@@ -27,322 +27,312 @@
             (they do not change at runtime).
     -->
 
-    <!-- ================================================================
+  <!-- ================================================================
          1. Default TextBox (implicit — no x:Key)
          ================================================================ -->
-    <Style TargetType="{x:Type TextBox}">
+  <Style TargetType="{x:Type TextBox}">
+    <!-- Layout -->
+    <Setter Property="Padding" Value="{DynamicResource Darkraise.Control.Padding}" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="HorizontalContentAlignment" Value="Left" />
 
-        <!-- Layout -->
-        <Setter Property="Padding" Value="{DynamicResource Darkraise.Control.Padding}" />
-        <Setter Property="VerticalContentAlignment" Value="Center" />
-        <Setter Property="HorizontalContentAlignment" Value="Left" />
+    <!-- Typography -->
+    <Setter Property="FontFamily" Value="{DynamicResource Darkraise.FontFamily}" />
+    <Setter Property="FontSize" Value="{DynamicResource Darkraise.FontSize.Body}" />
 
-        <!-- Typography -->
-        <Setter Property="FontFamily" Value="{DynamicResource Darkraise.FontFamily}" />
-        <Setter Property="FontSize" Value="{DynamicResource Darkraise.FontSize.Body}" />
+    <!-- Colors -->
+    <Setter Property="Background" Value="{DynamicResource Darkraise.Brush.Control.Background}" />
+    <Setter Property="Foreground" Value="{DynamicResource Darkraise.Brush.Foreground}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Darkraise.Brush.Border}" />
+    <Setter Property="BorderThickness" Value="{DynamicResource Darkraise.BorderThickness}" />
+    <Setter Property="CaretBrush" Value="{DynamicResource Darkraise.Brush.Foreground}" />
+    <Setter Property="SelectionBrush" Value="{DynamicResource Darkraise.Brush.Selection}" />
+    <Setter Property="SelectionTextBrush" Value="{DynamicResource Darkraise.Brush.Selection.Foreground}" />
 
-        <!-- Colors -->
-        <Setter Property="Background" Value="{DynamicResource Darkraise.Brush.Control.Background}" />
-        <Setter Property="Foreground" Value="{DynamicResource Darkraise.Brush.Foreground}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource Darkraise.Brush.Border}" />
-        <Setter Property="BorderThickness" Value="{DynamicResource Darkraise.BorderThickness}" />
-        <Setter Property="CaretBrush" Value="{DynamicResource Darkraise.Brush.Foreground}" />
-        <Setter Property="SelectionBrush" Value="{DynamicResource Darkraise.Brush.Selection}" />
-        <Setter Property="SelectionTextBrush" Value="{DynamicResource Darkraise.Brush.Selection.Foreground}" />
+    <!-- Behavioural -->
+    <Setter Property="AllowDrop" Value="True" />
+    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+    <Setter Property="KeyboardNavigation.TabNavigation" Value="None" />
+    <Setter Property="SnapsToDevicePixels" Value="True" />
+    <Setter Property="Stylus.IsFlicksEnabled" Value="False" />
+    <Setter Property="ScrollViewer.PanningMode" Value="VerticalFirst" />
 
-        <!-- Behavioural -->
-        <Setter Property="AllowDrop" Value="True" />
-        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-        <Setter Property="KeyboardNavigation.TabNavigation" Value="None" />
-        <Setter Property="SnapsToDevicePixels" Value="True" />
-        <Setter Property="Stylus.IsFlicksEnabled" Value="False" />
-        <Setter Property="ScrollViewer.PanningMode" Value="VerticalFirst" />
-
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="{x:Type TextBox}">
-                    <!--
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type TextBox}">
+          <!--
                         Outer Grid — provides a zero-cost clipping container
                         so the focus-accent border never bleeds outside.
                     -->
-                    <Grid>
-                        <!--
+          <Grid>
+            <!--
                             Chrome border — carries background, full border,
                             and corner radius for all non-focus states.
                         -->
-                        <Border
-                            x:Name="PART_Chrome"
-                            Background="{TemplateBinding Background}"
-                            BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="{DynamicResource Darkraise.CornerRadius.Medium}"
-                            SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}">
-
-                            <!--
+            <Border
+              x:Name="PART_Chrome"
+              Background="{TemplateBinding Background}"
+              BorderBrush="{TemplateBinding BorderBrush}"
+              BorderThickness="{TemplateBinding BorderThickness}"
+              CornerRadius="{DynamicResource Darkraise.CornerRadius.Medium}"
+              SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"
+            >
+              <!--
                                 Inner grid clips content to the rounded border
                                 area and hosts the scrollable text region.
                             -->
-                            <Grid
-                                x:Name="PART_InnerGrid"
-                                Margin="{TemplateBinding BorderThickness}"
-                                ClipToBounds="True">
-                                <ScrollViewer
-                                    x:Name="PART_ContentHost"
-                                    Focusable="False"
-                                    HorizontalScrollBarVisibility="Hidden"
-                                    Margin="{TemplateBinding Padding}"
-                                    VerticalScrollBarVisibility="Hidden"
-                                    VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
-                            </Grid>
-                        </Border>
+              <Grid x:Name="PART_InnerGrid" Margin="{TemplateBinding BorderThickness}" ClipToBounds="True">
+                <ScrollViewer
+                  x:Name="PART_ContentHost"
+                  Focusable="False"
+                  HorizontalScrollBarVisibility="Hidden"
+                  Margin="{TemplateBinding Padding}"
+                  VerticalScrollBarVisibility="Hidden"
+                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                />
+              </Grid>
+            </Border>
 
-                        <!--
+            <!--
                             Focus accent — a 2-px bottom border drawn on top
                             of PART_Chrome.  Invisible by default; Opacity
                             flips to 1 when the control is keyboard-focused.
                             CornerRadius bottom pair matches the chrome so the
                             accent visually caps the rounded bottom edge.
                         -->
-                        <Border
-                            x:Name="PART_FocusAccent"
-                            Height="2"
-                            VerticalAlignment="Bottom"
-                            HorizontalAlignment="Stretch"
-                            Background="{DynamicResource Darkraise.Brush.Primary}"
-                            CornerRadius="{DynamicResource Darkraise.CornerRadius.FocusAccent}"
-                            IsHitTestVisible="False"
-                            Opacity="0"
-                            SnapsToDevicePixels="True" />
-                    </Grid>
+            <Border
+              x:Name="PART_FocusAccent"
+              Height="2"
+              VerticalAlignment="Bottom"
+              HorizontalAlignment="Stretch"
+              Background="{DynamicResource Darkraise.Brush.Primary}"
+              CornerRadius="{DynamicResource Darkraise.CornerRadius.FocusAccent}"
+              IsHitTestVisible="False"
+              Opacity="0"
+              SnapsToDevicePixels="True"
+            />
+          </Grid>
 
-                    <ControlTemplate.Triggers>
+          <ControlTemplate.Triggers>
+            <!-- Hover: elevate border visibility -->
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="PART_Chrome" Property="BorderBrush" Value="{DynamicResource Darkraise.Brush.Border.Strong}" />
+            </Trigger>
 
-                        <!-- Hover: elevate border visibility -->
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="PART_Chrome" Property="BorderBrush"
-                                    Value="{DynamicResource Darkraise.Brush.Border.Strong}" />
-                        </Trigger>
+            <!-- Keyboard focus: thicken border uniformly, show bottom accent -->
+            <Trigger Property="IsKeyboardFocused" Value="True">
+              <Setter TargetName="PART_Chrome" Property="BorderBrush" Value="{DynamicResource Darkraise.Brush.Border.Focus}" />
+              <Setter
+                TargetName="PART_Chrome"
+                Property="BorderThickness"
+                Value="{DynamicResource Darkraise.BorderThickness.Focus}"
+              />
+              <Setter TargetName="PART_InnerGrid" Property="Margin" Value="0" />
+              <Setter TargetName="PART_FocusAccent" Property="Opacity" Value="1" />
+            </Trigger>
 
-                        <!-- Keyboard focus: thicken border uniformly, show bottom accent -->
-                        <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="PART_Chrome" Property="BorderBrush"
-                                    Value="{DynamicResource Darkraise.Brush.Border.Focus}" />
-                            <Setter TargetName="PART_Chrome" Property="BorderThickness"
-                                    Value="{DynamicResource Darkraise.BorderThickness.Focus}" />
-                            <Setter TargetName="PART_InnerGrid" Property="Margin" Value="0" />
-                            <Setter TargetName="PART_FocusAccent" Property="Opacity" Value="1" />
-                        </Trigger>
+            <!-- ReadOnly: transparent chrome, no interaction cues -->
+            <Trigger Property="IsReadOnly" Value="True">
+              <Setter TargetName="PART_Chrome" Property="Background" Value="Transparent" />
+              <Setter TargetName="PART_Chrome" Property="BorderBrush" Value="Transparent" />
+            </Trigger>
 
-                        <!-- ReadOnly: transparent chrome, no interaction cues -->
-                        <Trigger Property="IsReadOnly" Value="True">
-                            <Setter TargetName="PART_Chrome" Property="Background"
-                                    Value="Transparent" />
-                            <Setter TargetName="PART_Chrome" Property="BorderBrush"
-                                    Value="Transparent" />
-                        </Trigger>
-
-                        <!--
+            <!--
                             Disabled: reduced opacity so the structural layout
                             is preserved without duplicating brush overrides.
                             IsEnabled=False is evaluated last so it wins over
                             ReadOnly / Hover / Focus.
                         -->
-                        <Trigger Property="IsEnabled" Value="False">
-                            <Setter Property="Opacity" Value="{DynamicResource Darkraise.Opacity.Disabled}" />
-                            <Setter TargetName="PART_Chrome" Property="Background"
-                                    Value="{DynamicResource Darkraise.Brush.Control.Background.Disabled}" />
-                        </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter Property="Opacity" Value="{DynamicResource Darkraise.Opacity.Disabled}" />
+              <Setter
+                TargetName="PART_Chrome"
+                Property="Background"
+                Value="{DynamicResource Darkraise.Brush.Control.Background.Disabled}"
+              />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
 
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
-
-
-    <!-- ================================================================
+  <!-- ================================================================
          2. Underlined TextBox variant
          ================================================================ -->
-    <Style
-        x:Key="Darkraise.Style.TextBox.Underlined"
-        BasedOn="{StaticResource {x:Type TextBox}}"
-        TargetType="{x:Type TextBox}">
+  <Style x:Key="Darkraise.Style.TextBox.Underlined" BasedOn="{StaticResource {x:Type TextBox}}" TargetType="{x:Type TextBox}">
+    <!-- Override base layout/chrome -->
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="Padding" Value="{DynamicResource Darkraise.Control.Padding}" />
 
-        <!-- Override base layout/chrome -->
-        <Setter Property="Background" Value="Transparent" />
-        <Setter Property="BorderThickness" Value="0,0,0,1" />
-        <Setter Property="Padding" Value="{DynamicResource Darkraise.Control.Padding}" />
-
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="{x:Type TextBox}">
-                    <Grid>
-                        <!--
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type TextBox}">
+          <Grid>
+            <!--
                             Chrome border — bottom-only, no corner radius.
                             Background is always transparent for this variant.
                         -->
-                        <Border
-                            x:Name="PART_Chrome"
-                            Background="Transparent"
-                            BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="0"
-                            SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}">
-                            <Grid ClipToBounds="True">
-                                <ScrollViewer
-                                    x:Name="PART_ContentHost"
-                                    Focusable="False"
-                                    HorizontalScrollBarVisibility="Hidden"
-                                    Margin="{TemplateBinding Padding}"
-                                    VerticalScrollBarVisibility="Hidden"
-                                    VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
-                            </Grid>
-                        </Border>
+            <Border
+              x:Name="PART_Chrome"
+              Background="Transparent"
+              BorderBrush="{TemplateBinding BorderBrush}"
+              BorderThickness="{TemplateBinding BorderThickness}"
+              CornerRadius="0"
+              SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"
+            >
+              <Grid ClipToBounds="True">
+                <ScrollViewer
+                  x:Name="PART_ContentHost"
+                  Focusable="False"
+                  HorizontalScrollBarVisibility="Hidden"
+                  Margin="{TemplateBinding Padding}"
+                  VerticalScrollBarVisibility="Hidden"
+                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                />
+              </Grid>
+            </Border>
 
-                        <!--
+            <!--
                             Focus accent — 2-px bottom line, full width.
                             No corner radius needed since the chrome has none.
                         -->
-                        <Border
-                            x:Name="PART_FocusAccent"
-                            Height="2"
-                            VerticalAlignment="Bottom"
-                            HorizontalAlignment="Stretch"
-                            Background="{DynamicResource Darkraise.Brush.Primary}"
-                            IsHitTestVisible="False"
-                            Opacity="0"
-                            SnapsToDevicePixels="True" />
-                    </Grid>
+            <Border
+              x:Name="PART_FocusAccent"
+              Height="2"
+              VerticalAlignment="Bottom"
+              HorizontalAlignment="Stretch"
+              Background="{DynamicResource Darkraise.Brush.Primary}"
+              IsHitTestVisible="False"
+              Opacity="0"
+              SnapsToDevicePixels="True"
+            />
+          </Grid>
 
-                    <ControlTemplate.Triggers>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="PART_Chrome" Property="BorderBrush" Value="{DynamicResource Darkraise.Brush.Border.Strong}" />
+            </Trigger>
 
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="PART_Chrome" Property="BorderBrush"
-                                    Value="{DynamicResource Darkraise.Brush.Border.Strong}" />
-                        </Trigger>
+            <!-- Focus: replace the 1-px line with the 2-px accent -->
+            <Trigger Property="IsKeyboardFocused" Value="True">
+              <Setter TargetName="PART_Chrome" Property="BorderBrush" Value="Transparent" />
+              <Setter TargetName="PART_FocusAccent" Property="Opacity" Value="1" />
+            </Trigger>
 
-                        <!-- Focus: replace the 1-px line with the 2-px accent -->
-                        <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="PART_Chrome" Property="BorderBrush"
-                                    Value="Transparent" />
-                            <Setter TargetName="PART_FocusAccent" Property="Opacity" Value="1" />
-                        </Trigger>
+            <Trigger Property="IsReadOnly" Value="True">
+              <Setter TargetName="PART_Chrome" Property="BorderBrush" Value="Transparent" />
+            </Trigger>
 
-                        <Trigger Property="IsReadOnly" Value="True">
-                            <Setter TargetName="PART_Chrome" Property="BorderBrush"
-                                    Value="Transparent" />
-                        </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter Property="Opacity" Value="{DynamicResource Darkraise.Opacity.Disabled}" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
 
-                        <Trigger Property="IsEnabled" Value="False">
-                            <Setter Property="Opacity" Value="{DynamicResource Darkraise.Opacity.Disabled}" />
-                        </Trigger>
-
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
-
-
-    <!-- ================================================================
+  <!-- ================================================================
          3. Default PasswordBox (implicit — no x:Key)
          ================================================================ -->
-    <Style TargetType="{x:Type PasswordBox}">
+  <Style TargetType="{x:Type PasswordBox}">
+    <!-- Layout -->
+    <Setter Property="Padding" Value="{DynamicResource Darkraise.Control.Padding}" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="HorizontalContentAlignment" Value="Left" />
 
-        <!-- Layout -->
-        <Setter Property="Padding" Value="{DynamicResource Darkraise.Control.Padding}" />
-        <Setter Property="VerticalContentAlignment" Value="Center" />
-        <Setter Property="HorizontalContentAlignment" Value="Left" />
+    <!-- Typography -->
+    <Setter Property="FontFamily" Value="{DynamicResource Darkraise.FontFamily}" />
+    <Setter Property="FontSize" Value="{DynamicResource Darkraise.FontSize.Body}" />
 
-        <!-- Typography -->
-        <Setter Property="FontFamily" Value="{DynamicResource Darkraise.FontFamily}" />
-        <Setter Property="FontSize" Value="{DynamicResource Darkraise.FontSize.Body}" />
+    <!-- Colors -->
+    <Setter Property="Background" Value="{DynamicResource Darkraise.Brush.Control.Background}" />
+    <Setter Property="Foreground" Value="{DynamicResource Darkraise.Brush.Foreground}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Darkraise.Brush.Border}" />
+    <Setter Property="BorderThickness" Value="{DynamicResource Darkraise.BorderThickness}" />
+    <Setter Property="CaretBrush" Value="{DynamicResource Darkraise.Brush.Foreground}" />
+    <Setter Property="SelectionBrush" Value="{DynamicResource Darkraise.Brush.Selection}" />
 
-        <!-- Colors -->
-        <Setter Property="Background" Value="{DynamicResource Darkraise.Brush.Control.Background}" />
-        <Setter Property="Foreground" Value="{DynamicResource Darkraise.Brush.Foreground}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource Darkraise.Brush.Border}" />
-        <Setter Property="BorderThickness" Value="{DynamicResource Darkraise.BorderThickness}" />
-        <Setter Property="CaretBrush" Value="{DynamicResource Darkraise.Brush.Foreground}" />
-        <Setter Property="SelectionBrush" Value="{DynamicResource Darkraise.Brush.Selection}" />
+    <!-- Behavioural -->
+    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+    <Setter Property="KeyboardNavigation.TabNavigation" Value="None" />
+    <Setter Property="SnapsToDevicePixels" Value="True" />
+    <Setter Property="Stylus.IsFlicksEnabled" Value="False" />
+    <Setter Property="ScrollViewer.PanningMode" Value="VerticalFirst" />
 
-        <!-- Behavioural -->
-        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-        <Setter Property="KeyboardNavigation.TabNavigation" Value="None" />
-        <Setter Property="SnapsToDevicePixels" Value="True" />
-        <Setter Property="Stylus.IsFlicksEnabled" Value="False" />
-        <Setter Property="ScrollViewer.PanningMode" Value="VerticalFirst" />
-
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="{x:Type PasswordBox}">
-                    <Grid>
-                        <Border
-                            x:Name="PART_Chrome"
-                            Background="{TemplateBinding Background}"
-                            BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="{DynamicResource Darkraise.CornerRadius.Medium}"
-                            SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}">
-                            <Grid
-                                x:Name="PART_InnerGrid"
-                                Margin="{TemplateBinding BorderThickness}"
-                                ClipToBounds="True">
-                                <!--
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type PasswordBox}">
+          <Grid>
+            <Border
+              x:Name="PART_Chrome"
+              Background="{TemplateBinding Background}"
+              BorderBrush="{TemplateBinding BorderBrush}"
+              BorderThickness="{TemplateBinding BorderThickness}"
+              CornerRadius="{DynamicResource Darkraise.CornerRadius.Medium}"
+              SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"
+            >
+              <Grid x:Name="PART_InnerGrid" Margin="{TemplateBinding BorderThickness}" ClipToBounds="True">
+                <!--
                                     WPF PasswordBox requires the content host
                                     to be named PART_ContentHost; it must be a
                                     ScrollViewer derivative (or the framework
                                     will silently ignore the template and fall
                                     back to the Aero chrome).
                                 -->
-                                <ScrollViewer
-                                    x:Name="PART_ContentHost"
-                                    Focusable="False"
-                                    HorizontalScrollBarVisibility="Hidden"
-                                    Margin="{TemplateBinding Padding}"
-                                    VerticalScrollBarVisibility="Hidden"
-                                    VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
-                            </Grid>
-                        </Border>
+                <ScrollViewer
+                  x:Name="PART_ContentHost"
+                  Focusable="False"
+                  HorizontalScrollBarVisibility="Hidden"
+                  Margin="{TemplateBinding Padding}"
+                  VerticalScrollBarVisibility="Hidden"
+                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                />
+              </Grid>
+            </Border>
 
-                        <Border
-                            x:Name="PART_FocusAccent"
-                            Height="2"
-                            VerticalAlignment="Bottom"
-                            HorizontalAlignment="Stretch"
-                            Background="{DynamicResource Darkraise.Brush.Primary}"
-                            CornerRadius="{DynamicResource Darkraise.CornerRadius.FocusAccent}"
-                            IsHitTestVisible="False"
-                            Opacity="0"
-                            SnapsToDevicePixels="True" />
-                    </Grid>
+            <Border
+              x:Name="PART_FocusAccent"
+              Height="2"
+              VerticalAlignment="Bottom"
+              HorizontalAlignment="Stretch"
+              Background="{DynamicResource Darkraise.Brush.Primary}"
+              CornerRadius="{DynamicResource Darkraise.CornerRadius.FocusAccent}"
+              IsHitTestVisible="False"
+              Opacity="0"
+              SnapsToDevicePixels="True"
+            />
+          </Grid>
 
-                    <ControlTemplate.Triggers>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="PART_Chrome" Property="BorderBrush" Value="{DynamicResource Darkraise.Brush.Border.Strong}" />
+            </Trigger>
 
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="PART_Chrome" Property="BorderBrush"
-                                    Value="{DynamicResource Darkraise.Brush.Border.Strong}" />
-                        </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+              <Setter TargetName="PART_Chrome" Property="BorderBrush" Value="{DynamicResource Darkraise.Brush.Border.Focus}" />
+              <Setter
+                TargetName="PART_Chrome"
+                Property="BorderThickness"
+                Value="{DynamicResource Darkraise.BorderThickness.Focus}"
+              />
+              <Setter TargetName="PART_InnerGrid" Property="Margin" Value="0" />
+              <Setter TargetName="PART_FocusAccent" Property="Opacity" Value="1" />
+            </Trigger>
 
-                        <Trigger Property="IsKeyboardFocused" Value="True">
-                            <Setter TargetName="PART_Chrome" Property="BorderBrush"
-                                    Value="{DynamicResource Darkraise.Brush.Border.Focus}" />
-                            <Setter TargetName="PART_Chrome" Property="BorderThickness"
-                                    Value="{DynamicResource Darkraise.BorderThickness.Focus}" />
-                            <Setter TargetName="PART_InnerGrid" Property="Margin" Value="0" />
-                            <Setter TargetName="PART_FocusAccent" Property="Opacity" Value="1" />
-                        </Trigger>
-
-                        <Trigger Property="IsEnabled" Value="False">
-                            <Setter Property="Opacity" Value="{DynamicResource Darkraise.Opacity.Disabled}" />
-                            <Setter TargetName="PART_Chrome" Property="Background"
-                                    Value="{DynamicResource Darkraise.Brush.Control.Background.Disabled}" />
-                        </Trigger>
-
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
-
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter Property="Opacity" Value="{DynamicResource Darkraise.Opacity.Disabled}" />
+              <Setter
+                TargetName="PART_Chrome"
+                Property="Background"
+                Value="{DynamicResource Darkraise.Brush.Control.Background.Disabled}"
+              />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
 </ResourceDictionary>

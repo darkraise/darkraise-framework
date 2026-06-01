@@ -31,11 +31,8 @@ public sealed class OcrResult
     /// <summary>
     /// Bounding rectangle in screen coordinates, derived by adding the capture-region origin to <see cref="Rect"/>.
     /// </summary>
-    public AutoRect ScreenRect => new(
-        Rect.Left + ScreenOffsetX,
-        Rect.Top + ScreenOffsetY,
-        Rect.Right + ScreenOffsetX,
-        Rect.Bottom + ScreenOffsetY);
+    public AutoRect ScreenRect =>
+        new(Rect.Left + ScreenOffsetX, Rect.Top + ScreenOffsetY, Rect.Right + ScreenOffsetX, Rect.Bottom + ScreenOffsetY);
 
     /// <summary>
     /// Clicks the center of the matched text in screen coordinates.
@@ -63,7 +60,10 @@ public sealed class OcrResult
         var textBuilder = new System.Text.StringBuilder();
         var findBuilder = new System.Text.StringBuilder();
 
-        int left = int.MaxValue, top = int.MaxValue, right = int.MinValue, bottom = int.MinValue;
+        int left = int.MaxValue,
+            top = int.MaxValue,
+            right = int.MinValue,
+            bottom = int.MinValue;
 
         foreach (var word in words)
         {
@@ -75,10 +75,14 @@ public sealed class OcrResult
             findBuilder.Append(sep).Append(word.Text);
 
             var r = word.Rect;
-            if (r.Left < left) left = r.Left;
-            if (r.Top < top) top = r.Top;
-            if (r.Right > right) right = r.Right;
-            if (r.Bottom > bottom) bottom = r.Bottom;
+            if (r.Left < left)
+                left = r.Left;
+            if (r.Top < top)
+                top = r.Top;
+            if (r.Right > right)
+                right = r.Right;
+            if (r.Bottom > bottom)
+                bottom = r.Bottom;
         }
 
         return new OcrResult

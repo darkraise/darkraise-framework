@@ -20,20 +20,23 @@ public static class CqrsRegistration
     public static IServiceRegistry AddCqrs(
         this IServiceRegistry registry,
         Assembly assembly,
-        ServiceLifetime lifetime = ServiceLifetime.Scoped)
+        ServiceLifetime lifetime = ServiceLifetime.Scoped
+    )
     {
         // Register the dispatcher with optional logging support
         if (!registry.IsRegistered(typeof(IDispatcher)))
         {
-            var dispatcherLifetime = lifetime == ServiceLifetime.Singleton
-                ? ServiceLifetime.Singleton
-                : ServiceLifetime.Scoped;
+            var dispatcherLifetime = lifetime == ServiceLifetime.Singleton ? ServiceLifetime.Singleton : ServiceLifetime.Scoped;
 
-            registry.Register(typeof(IDispatcher), r =>
-            {
-                var logger = r.GetService<ISimpleLoggerFactory>()?.CreateLogger("CQRS.Dispatcher");
-                return new Dispatcher(r, logger);
-            }, dispatcherLifetime);
+            registry.Register(
+                typeof(IDispatcher),
+                r =>
+                {
+                    var logger = r.GetService<ISimpleLoggerFactory>()?.CreateLogger("CQRS.Dispatcher");
+                    return new Dispatcher(r, logger);
+                },
+                dispatcherLifetime
+            );
         }
 
         // Register query handlers
@@ -55,9 +58,7 @@ public static class CqrsRegistration
     /// <param name="lifetime">The service lifetime (default is Scoped).</param>
     /// <returns>The registry for chaining.</returns>
     [MethodImpl(MethodImplOptions.NoInlining)]
-    public static IServiceRegistry AddCqrs(
-        this IServiceRegistry registry,
-        ServiceLifetime lifetime = ServiceLifetime.Scoped)
+    public static IServiceRegistry AddCqrs(this IServiceRegistry registry, ServiceLifetime lifetime = ServiceLifetime.Scoped)
     {
         return registry.AddCqrs(Assembly.GetCallingAssembly(), lifetime);
     }
@@ -71,7 +72,8 @@ public static class CqrsRegistration
     /// <returns>The registry for chaining.</returns>
     public static IServiceRegistry AddQueryHandler<THandler>(
         this IServiceRegistry registry,
-        ServiceLifetime lifetime = ServiceLifetime.Scoped)
+        ServiceLifetime lifetime = ServiceLifetime.Scoped
+    )
         where THandler : class
     {
         EnsureDispatcherRegistered(registry);
@@ -88,7 +90,8 @@ public static class CqrsRegistration
     /// <returns>The registry for chaining.</returns>
     public static IServiceRegistry AddCommandHandler<THandler>(
         this IServiceRegistry registry,
-        ServiceLifetime lifetime = ServiceLifetime.Scoped)
+        ServiceLifetime lifetime = ServiceLifetime.Scoped
+    )
         where THandler : class
     {
         EnsureDispatcherRegistered(registry);
@@ -101,30 +104,40 @@ public static class CqrsRegistration
     {
         if (!registry.IsRegistered(typeof(IDispatcher)))
         {
-            registry.Register(typeof(IDispatcher), r =>
-            {
-                var logger = r.GetService<ISimpleLoggerFactory>()?.CreateLogger("CQRS.Dispatcher");
-                return new Dispatcher(r, logger);
-            }, ServiceLifetime.Scoped);
+            registry.Register(
+                typeof(IDispatcher),
+                r =>
+                {
+                    var logger = r.GetService<ISimpleLoggerFactory>()?.CreateLogger("CQRS.Dispatcher");
+                    return new Dispatcher(r, logger);
+                },
+                ServiceLifetime.Scoped
+            );
         }
     }
 
     private static Type[] GetLoadableTypes(Assembly assembly)
     {
-        try { return assembly.GetTypes(); }
-        catch (ReflectionTypeLoadException e) { return e.Types.Where(t => t is not null).ToArray()!; }
+        try
+        {
+            return assembly.GetTypes();
+        }
+        catch (ReflectionTypeLoadException e)
+        {
+            return e.Types.Where(t => t is not null).ToArray()!;
+        }
     }
 
     private static void RegisterHandlers(
         IServiceRegistry registry,
         Assembly assembly,
         Type handlerInterfaceType,
-        ServiceLifetime lifetime)
+        ServiceLifetime lifetime
+    )
     {
         var handlerTypes = GetLoadableTypes(assembly)
             .Where(t => t is { IsAbstract: false, IsClass: true })
-            .Where(t => t.GetInterfaces().Any(i =>
-                i.IsGenericType && i.GetGenericTypeDefinition() == handlerInterfaceType));
+            .Where(t => t.GetInterfaces().Any(i => i.IsGenericType && i.GetGenericTypeDefinition() == handlerInterfaceType));
 
         foreach (var handlerType in handlerTypes)
         {
@@ -136,7 +149,8 @@ public static class CqrsRegistration
         IServiceRegistry registry,
         Type handlerType,
         Type handlerInterfaceType,
-        ServiceLifetime lifetime)
+        ServiceLifetime lifetime
+    )
     {
         // Register concrete type
         if (!registry.IsRegistered(handlerType))
@@ -145,8 +159,11 @@ public static class CqrsRegistration
         }
 
         // Register by interface
-        foreach (var iface in handlerType.GetInterfaces()
-            .Where(i => i.IsGenericType && i.GetGenericTypeDefinition() == handlerInterfaceType))
+        foreach (
+            var iface in handlerType
+                .GetInterfaces()
+                .Where(i => i.IsGenericType && i.GetGenericTypeDefinition() == handlerInterfaceType)
+        )
         {
             if (!registry.IsRegistered(iface))
             {

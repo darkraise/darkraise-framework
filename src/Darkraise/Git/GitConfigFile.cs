@@ -69,16 +69,16 @@ public class GitConfigFile
     /// Gets all remote configurations.
     /// </summary>
     public IEnumerable<GitRemoteConfig> Remotes =>
-        _iniFile.Sections
-            .Where(s => s.SectionName == GitConsts.Section.Remote)
+        _iniFile
+            .Sections.Where(s => s.SectionName == GitConsts.Section.Remote)
             .Select(s => new GitRemoteConfig(s.SectionValue ?? "", s));
 
     /// <summary>
     /// Gets all branch configurations.
     /// </summary>
     public IEnumerable<GitBranchConfig> Branches =>
-        _iniFile.Sections
-            .Where(s => s.SectionName == GitConsts.Section.Branch)
+        _iniFile
+            .Sections.Where(s => s.SectionName == GitConsts.Section.Branch)
             .Select(s => new GitBranchConfig(s.SectionValue ?? "", s));
 
     /// <summary>

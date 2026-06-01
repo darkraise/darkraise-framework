@@ -12,10 +12,7 @@ public class ToolBar : ContainerControl
         UsesBoxModel = true;
     }
 
-    protected override BoxStyle ComputeBoxStyle() => new()
-    {
-        Background = Tokens.SurfaceHeader,
-    };
+    protected override BoxStyle ComputeBoxStyle() => new() { Background = Tokens.SurfaceHeader };
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
@@ -29,6 +26,5 @@ public class ToolBar : ContainerControl
         InvalidateBoxStyle();
     }
 
-    public override Size MeasureOverride(Size available) =>
-        new(available.Width, Height > 0 ? Height : Tokens.ControlHeight + 8);
+    public override Size MeasureOverride(Size available) => new(available.Width, Height > 0 ? Height : Tokens.ControlHeight + 8);
 }

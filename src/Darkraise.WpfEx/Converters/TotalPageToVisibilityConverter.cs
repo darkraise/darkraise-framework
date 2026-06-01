@@ -12,9 +12,7 @@ public class TotalPageToVisibilityConverter : IValueConverter
     /// <inheritdoc />
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
-        return int.TryParse(value?.ToString(), out var page) && page > 1
-            ? Visibility.Visible
-            : Visibility.Collapsed;
+        return int.TryParse(value?.ToString(), out var page) && page > 1 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <inheritdoc />

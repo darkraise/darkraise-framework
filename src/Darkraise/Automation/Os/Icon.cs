@@ -79,7 +79,8 @@ public sealed class Icon : IDisposable
     public static Icon? FromResource(nint hModule, int resourceId, int size = 32)
     {
         var hIcon = NativeMethods.LoadImageW(hModule, resourceId, NativeMethods.IMAGE_ICON, size, size, NativeMethods.LR_SHARED);
-        if (hIcon == 0) return null;
+        if (hIcon == 0)
+            return null;
 
         // LR_SHARED icons should not be destroyed by the application
         return new Icon(hIcon, ownsHandle: false, size, size);
@@ -100,7 +101,8 @@ public sealed class Icon : IDisposable
     /// <summary>Releases the icon handle if owned.</summary>
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_disposed)
+            return;
         _disposed = true;
         if (_ownsHandle && Handle != 0)
             NativeMethods.DestroyIcon(Handle);
@@ -112,7 +114,8 @@ public sealed class Icon : IDisposable
             return (0, 0);
 
         // Clean up bitmaps from ICONINFO
-        int w = 0, h = 0;
+        int w = 0,
+            h = 0;
         if (info.HbmColor != 0)
         {
             // We can't use GetObject without a full BITMAP struct, so use a reasonable default

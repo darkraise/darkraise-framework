@@ -70,7 +70,11 @@ public partial class NotionApiClient(HttpClient httpClient, NotionApiOptions opt
         return page;
     }
 
-    public async Task<Page?> CreatePage(string databaseId, Dictionary<string, Property> properties, CancellationToken cancellationToken = default)
+    public async Task<Page?> CreatePage(
+        string databaseId,
+        Dictionary<string, Property> properties,
+        CancellationToken cancellationToken = default
+    )
     {
         var url = $"{ApiEndpoints.Page}";
         var newPage = new Page
@@ -87,7 +91,11 @@ public partial class NotionApiClient(HttpClient httpClient, NotionApiOptions opt
         return page;
     }
 
-    public async Task<Page?> UpdatePage(string pageId, Dictionary<string, Property> properties, CancellationToken cancellationToken = default)
+    public async Task<Page?> UpdatePage(
+        string pageId,
+        Dictionary<string, Property> properties,
+        CancellationToken cancellationToken = default
+    )
     {
         ValidatePageId(pageId);
         var url = $"{ApiEndpoints.Page}/{Uri.EscapeDataString(pageId)}";

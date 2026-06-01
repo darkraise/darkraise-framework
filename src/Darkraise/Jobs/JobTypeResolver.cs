@@ -49,7 +49,8 @@ internal static class JobTypeResolver
     /// </summary>
     /// <typeparam name="T">The job type.</typeparam>
     /// <returns>The type name.</returns>
-    public static string GetTypeName<T>() where T : IJob
+    public static string GetTypeName<T>()
+        where T : IJob
     {
         return BuildTypeName(typeof(T));
     }
@@ -69,7 +70,8 @@ internal static class JobTypeResolver
     /// </summary>
     /// <typeparam name="TJob">The job type.</typeparam>
     /// <returns>The args type name, or null if the job takes no arguments.</returns>
-    public static string? GetArgsTypeName<TJob>() where TJob : IJob
+    public static string? GetArgsTypeName<TJob>()
+        where TJob : IJob
     {
         return GetArgsTypeName(typeof(TJob));
     }
@@ -81,7 +83,8 @@ internal static class JobTypeResolver
     /// <returns>The args type name, or null if the job takes no arguments.</returns>
     public static string? GetArgsTypeName(Type jobType)
     {
-        var jobInterface = jobType.GetInterfaces()
+        var jobInterface = jobType
+            .GetInterfaces()
             .FirstOrDefault(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IJob<>));
 
         var argsType = jobInterface?.GetGenericArguments()[0];

@@ -27,11 +27,16 @@ public abstract class OneActiveConductor<T> : DarkraiseScreen, IConductor
         set
         {
             if (!ReferenceEquals(_activeItem, value) && value is not null)
-                ActivateItemAsync(value).ContinueWith(
-                    t => System.Diagnostics.Debug.WriteLine($"ActiveItem activation failed: {t.Exception?.GetBaseException()}"),
-                    System.Threading.CancellationToken.None,
-                    System.Threading.Tasks.TaskContinuationOptions.OnlyOnFaulted,
-                    System.Threading.Tasks.TaskScheduler.Default);
+                ActivateItemAsync(value)
+                    .ContinueWith(
+                        t =>
+                            System.Diagnostics.Debug.WriteLine(
+                                $"ActiveItem activation failed: {t.Exception?.GetBaseException()}"
+                            ),
+                        System.Threading.CancellationToken.None,
+                        System.Threading.Tasks.TaskContinuationOptions.OnlyOnFaulted,
+                        System.Threading.Tasks.TaskScheduler.Default
+                    );
         }
     }
 

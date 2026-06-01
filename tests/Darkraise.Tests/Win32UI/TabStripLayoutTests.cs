@@ -26,7 +26,8 @@ public class TabStripLayoutTests
             fixedWidth: 160,
             minTabWidth: 80,
             maxTabWidth: 240,
-            dragState: null);
+            dragState: null
+        );
 
         Assert.Equal(3, result.TabBounds.Count);
         Assert.Equal(60, result.TabBounds[0].Width);
@@ -54,7 +55,8 @@ public class TabStripLayoutTests
             fixedWidth: 150,
             minTabWidth: 80,
             maxTabWidth: 240,
-            dragState: null);
+            dragState: null
+        );
 
         Assert.Equal(150, result.TabBounds[0].Width);
         Assert.Equal(150, result.TabBounds[1].Width);
@@ -81,7 +83,8 @@ public class TabStripLayoutTests
             fixedWidth: 160,
             minTabWidth: 80,
             maxTabWidth: 240,
-            dragState: null);
+            dragState: null
+        );
 
         Assert.All(result.TabBounds, r => Assert.Equal(100, r.Width));
     }
@@ -103,7 +106,8 @@ public class TabStripLayoutTests
             fixedWidth: 160,
             minTabWidth: 80,
             maxTabWidth: 240,
-            dragState: null);
+            dragState: null
+        );
 
         Assert.Equal(34, result.TabBounds[0].Width);
         Assert.Equal(34, result.TabBounds[1].Width);
@@ -131,7 +135,8 @@ public class TabStripLayoutTests
             fixedWidth: 160,
             minTabWidth: 80,
             maxTabWidth: 240,
-            dragState: null);
+            dragState: null
+        );
 
         Assert.Equal(100, result.TabBounds[0].Width);
         Assert.Equal(120, result.TabBounds[1].Width);
@@ -157,7 +162,8 @@ public class TabStripLayoutTests
             fixedWidth: 160,
             minTabWidth: 80,
             maxTabWidth: 240,
-            dragState: null);
+            dragState: null
+        );
 
         Assert.Equal(150, result.TabBounds[0].Width);
         Assert.Equal(150, result.TabBounds[1].Width);
@@ -183,7 +189,8 @@ public class TabStripLayoutTests
             fixedWidth: 160,
             minTabWidth: 80,
             maxTabWidth: 240,
-            dragState: null);
+            dragState: null
+        );
 
         Assert.All(result.TabBounds, r => Assert.Equal(80, r.Width));
         Assert.Equal(80, result.OverflowAmount);
@@ -207,7 +214,8 @@ public class TabStripLayoutTests
             fixedWidth: 160,
             minTabWidth: 80,
             maxTabWidth: 240,
-            dragState: null);
+            dragState: null
+        );
 
         Assert.Equal(240, result.TabBounds[0].Width);
     }
@@ -215,11 +223,7 @@ public class TabStripLayoutTests
     [Fact]
     public void Segmented_WrapsToTwoRows_WhenTabsDoNotFit()
     {
-        var tabs = new[]
-        {
-            new TabItem("A"), new TabItem("B"), new TabItem("C"),
-            new TabItem("D"), new TabItem("E"),
-        };
+        var tabs = new[] { new TabItem("A"), new TabItem("B"), new TabItem("C"), new TabItem("D"), new TabItem("E") };
 
         var result = TabStripLayout.ComputeBounds(
             tabs: tabs,
@@ -233,7 +237,8 @@ public class TabStripLayoutTests
             fixedWidth: 160,
             minTabWidth: 100,
             maxTabWidth: 240,
-            dragState: null);
+            dragState: null
+        );
 
         Assert.Equal(2, result.RowCount);
         Assert.Equal(0, result.TabBounds[0].Y);
@@ -263,7 +268,8 @@ public class TabStripLayoutTests
             fixedWidth: 160,
             minTabWidth: 80,
             maxTabWidth: 240,
-            dragState: null);
+            dragState: null
+        );
 
         Assert.All(result.TabBounds, r => Assert.Equal(100, r.Width));
     }
@@ -271,11 +277,7 @@ public class TabStripLayoutTests
     [Fact]
     public void Segmented_MultiRow_ReportsGrownStripHeight()
     {
-        var tabs = new[]
-        {
-            new TabItem("A"), new TabItem("B"), new TabItem("C"),
-            new TabItem("D"), new TabItem("E"),
-        };
+        var tabs = new[] { new TabItem("A"), new TabItem("B"), new TabItem("C"), new TabItem("D"), new TabItem("E") };
 
         var result = TabStripLayout.ComputeBounds(
             tabs: tabs,
@@ -289,7 +291,8 @@ public class TabStripLayoutTests
             fixedWidth: 160,
             minTabWidth: 100,
             maxTabWidth: 240,
-            dragState: null);
+            dragState: null
+        );
 
         Assert.Equal(2, result.RowCount);
         Assert.Equal(80, result.StripHeight);
@@ -312,7 +315,8 @@ public class TabStripLayoutTests
             fixedWidth: 160,
             minTabWidth: 100,
             maxTabWidth: 240,
-            dragState: null);
+            dragState: null
+        );
 
         Assert.Equal(1, result.RowCount);
         Assert.Equal(200, result.TabBounds[0].Width);
@@ -337,7 +341,8 @@ public class TabStripLayoutTests
             fixedWidth: 160,
             minTabWidth: 30,
             maxTabWidth: 80,
-            dragState: null);
+            dragState: null
+        );
 
         Assert.All(result.TabBounds, r => Assert.Equal(160, r.Width));
         Assert.Equal(0, result.TabBounds[0].X);
@@ -366,7 +371,8 @@ public class TabStripLayoutTests
             fixedWidth: 40,
             minTabWidth: 80,
             maxTabWidth: 240,
-            dragState: null);
+            dragState: null
+        );
 
         Assert.All(result.TabBounds, r => Assert.Equal(40, r.Height));
         Assert.All(result.TabBounds, r => Assert.Equal(160, r.Width));
@@ -392,7 +398,8 @@ public class TabStripLayoutTests
             fixedWidth: 160,
             minTabWidth: 40,
             maxTabWidth: 200,
-            dragState: null);
+            dragState: null
+        );
 
         Assert.All(result.TabBounds, r => Assert.Equal(100, r.Height));
         Assert.All(result.TabBounds, r => Assert.Equal(160, r.Width));
@@ -416,7 +423,8 @@ public class TabStripLayoutTests
             fixedWidth: 160,
             minTabWidth: 40,
             maxTabWidth: 240,
-            dragState: null);
+            dragState: null
+        );
 
         Assert.Equal(60, result.TabBounds[0].Height);
         Assert.Equal(60, result.TabBounds[1].Height);
@@ -448,7 +456,8 @@ public class TabStripLayoutTests
             fixedWidth: 160,
             minTabWidth: 80,
             maxTabWidth: 240,
-            dragState: drag);
+            dragState: drag
+        );
 
         Assert.Equal(0, result.TabBounds[1].X);
         Assert.Equal(100, result.TabBounds[2].X);

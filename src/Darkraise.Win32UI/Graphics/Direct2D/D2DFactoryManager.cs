@@ -16,14 +16,15 @@ internal static partial class D2DFactoryManager
     private static IntPtr _d2dFactoryPtr;
     private static IntPtr _dwriteFactoryPtr;
 
-    public static ID2D1Factory D2DFactory => _d2dFactory
-        ?? throw new InvalidOperationException("Direct2D not initialized. Call D2DFactoryManager.Initialize().");
+    public static ID2D1Factory D2DFactory =>
+        _d2dFactory ?? throw new InvalidOperationException("Direct2D not initialized. Call D2DFactoryManager.Initialize().");
 
     public static IDWriteFactory DWriteFactory
     {
         get
         {
-            if (_dwriteFactory is null) Initialize();
+            if (_dwriteFactory is null)
+                Initialize();
             return _dwriteFactory!;
         }
     }
@@ -34,10 +35,12 @@ internal static partial class D2DFactoryManager
 
     public static void Initialize()
     {
-        if (_d2dFactory is not null) return;
+        if (_d2dFactory is not null)
+            return;
         lock (s_initLock)
         {
-            if (_d2dFactory is not null) return;
+            if (_d2dFactory is not null)
+                return;
 
             InitializeCore();
         }
@@ -47,24 +50,17 @@ internal static partial class D2DFactoryManager
     {
         // Create D2D1 factory — MultiThreaded is safe for a shared-static instance
         var d2dIid = typeof(ID2D1Factory).GUID;
-        int hr = D2D1CreateFactory(
-            D2D1_FACTORY_TYPE.MultiThreaded,
-            in d2dIid,
-            IntPtr.Zero,
-            out _d2dFactoryPtr);
+        int hr = D2D1CreateFactory(D2D1_FACTORY_TYPE.MultiThreaded, in d2dIid, IntPtr.Zero, out _d2dFactoryPtr);
         Marshal.ThrowExceptionForHR(hr);
-        _d2dFactory = (ID2D1Factory)s_comWrappers.GetOrCreateObjectForComInstance(
-            _d2dFactoryPtr, CreateObjectFlags.UniqueInstance);
+        _d2dFactory = (ID2D1Factory)
+            s_comWrappers.GetOrCreateObjectForComInstance(_d2dFactoryPtr, CreateObjectFlags.UniqueInstance);
 
         // Create DirectWrite factory
         var dwriteIid = typeof(IDWriteFactory).GUID;
-        hr = DWriteCreateFactory(
-            DWRITE_FACTORY_TYPE.Shared,
-            in dwriteIid,
-            out _dwriteFactoryPtr);
+        hr = DWriteCreateFactory(DWRITE_FACTORY_TYPE.Shared, in dwriteIid, out _dwriteFactoryPtr);
         Marshal.ThrowExceptionForHR(hr);
-        _dwriteFactory = (IDWriteFactory)s_comWrappers.GetOrCreateObjectForComInstance(
-            _dwriteFactoryPtr, CreateObjectFlags.UniqueInstance);
+        _dwriteFactory = (IDWriteFactory)
+            s_comWrappers.GetOrCreateObjectForComInstance(_dwriteFactoryPtr, CreateObjectFlags.UniqueInstance);
     }
 
     /// <summary>
@@ -102,11 +98,9 @@ internal static partial class D2DFactoryManager
         D2D1_FACTORY_TYPE factoryType,
         in Guid riid,
         IntPtr pFactoryOptions,
-        out IntPtr ppFactory);
+        out IntPtr ppFactory
+    );
 
     [LibraryImport("dwrite.dll")]
-    private static partial int DWriteCreateFactory(
-        DWRITE_FACTORY_TYPE factoryType,
-        in Guid iid,
-        out IntPtr factory);
+    private static partial int DWriteCreateFactory(DWRITE_FACTORY_TYPE factoryType, in Guid iid, out IntPtr factory);
 }

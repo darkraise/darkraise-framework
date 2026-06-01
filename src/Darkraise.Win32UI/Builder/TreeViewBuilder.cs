@@ -5,7 +5,8 @@ using Darkraise.Win32UI.Graphics;
 
 public class TreeViewBuilder : ViewBuilder<TreeView, TreeViewBuilder>
 {
-    public TreeViewBuilder() : base(new TreeView()) { }
+    public TreeViewBuilder()
+        : base(new TreeView()) { }
 
     public TreeViewBuilder Nodes(params TreeNode[] nodes)
     {

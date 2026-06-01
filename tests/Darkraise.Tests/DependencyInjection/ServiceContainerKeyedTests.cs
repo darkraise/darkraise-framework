@@ -26,7 +26,9 @@ public class DefaultGreeter : IGreeter
 public class DisposableGreeter : IGreeter, IDisposable
 {
     public bool Disposed { get; private set; }
+
     public string Greet() => "Hi";
+
     public void Dispose() => Disposed = true;
 }
 
@@ -210,8 +212,7 @@ public class ServiceContainerKeyedTests : IDisposable
     [Fact]
     public void GetRequiredKeyedService_Throws_WhenNotRegistered()
     {
-        var ex = Assert.Throws<InvalidOperationException>(
-            () => _container.GetRequiredKeyedService<IGreeter>("nonexistent"));
+        var ex = Assert.Throws<InvalidOperationException>(() => _container.GetRequiredKeyedService<IGreeter>("nonexistent"));
 
         Assert.Contains("IGreeter", ex.Message);
         Assert.Contains("nonexistent", ex.Message);
@@ -293,8 +294,7 @@ public class ServiceContainerKeyedTests : IDisposable
     {
         _container.AddKeyedScoped<IGreeter, FormalGreeter>("formal");
 
-        Assert.Throws<InvalidOperationException>(
-            () => _container.GetRequiredKeyedService<IGreeter>("formal"));
+        Assert.Throws<InvalidOperationException>(() => _container.GetRequiredKeyedService<IGreeter>("formal"));
     }
 
     [Fact]
@@ -359,11 +359,14 @@ public class ServiceContainerKeyedTests : IDisposable
     {
         DisposableGreeter? greeter = null;
         var container = new ServiceContainer();
-        container.AddKeyedSingleton<IGreeter>("formal", _ =>
-        {
-            greeter = new DisposableGreeter();
-            return greeter;
-        });
+        container.AddKeyedSingleton<IGreeter>(
+            "formal",
+            _ =>
+            {
+                greeter = new DisposableGreeter();
+                return greeter;
+            }
+        );
 
         // Trigger creation
         container.GetRequiredKeyedService<IGreeter>("formal");
@@ -438,8 +441,7 @@ public class ServiceContainerKeyedTests : IDisposable
     [Fact]
     public void NonKeyed_GetRequiredService_ThrowsWhenNotRegistered()
     {
-        Assert.Throws<InvalidOperationException>(
-            () => _container.GetRequiredService<IGreeter>());
+        Assert.Throws<InvalidOperationException>(() => _container.GetRequiredService<IGreeter>());
     }
 
     #endregion

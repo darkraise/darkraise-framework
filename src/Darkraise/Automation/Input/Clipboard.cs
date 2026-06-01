@@ -24,9 +24,16 @@ public static class Clipboard
     /// <summary>Clears the clipboard.</summary>
     public static void Clear()
     {
-        if (!NativeMethods.OpenClipboard(0)) return;
-        try { NativeMethods.EmptyClipboard(); }
-        finally { NativeMethods.CloseClipboard(); }
+        if (!NativeMethods.OpenClipboard(0))
+            return;
+        try
+        {
+            NativeMethods.EmptyClipboard();
+        }
+        finally
+        {
+            NativeMethods.CloseClipboard();
+        }
     }
 
     /// <summary>
@@ -73,30 +80,32 @@ public static class Clipboard
         oldCts?.Dispose();
         var cts = _restoreCts!;
 
-        _ = Task.Run(async () =>
-        {
-            try
+        _ = Task.Run(
+            async () =>
             {
-                await Task.Delay(200, cts.Token);
-                SetText(text);
-            }
-            catch (OperationCanceledException) { }
-        }, cts.Token);
+                try
+                {
+                    await Task.Delay(200, cts.Token);
+                    SetText(text);
+                }
+                catch (OperationCanceledException) { }
+            },
+            cts.Token
+        );
     }
 
     /// <summary>Checks if the clipboard contains text.</summary>
-    public static bool ContainsText()
-        => NativeMethods.IsClipboardFormatAvailable(NativeConstants.CF_UNICODETEXT)
+    public static bool ContainsText() =>
+        NativeMethods.IsClipboardFormatAvailable(NativeConstants.CF_UNICODETEXT)
         || NativeMethods.IsClipboardFormatAvailable(NativeConstants.CF_TEXT);
 
     /// <summary>Checks if the clipboard contains an image.</summary>
-    public static bool ContainsImage()
-        => NativeMethods.IsClipboardFormatAvailable(NativeConstants.CF_BITMAP)
+    public static bool ContainsImage() =>
+        NativeMethods.IsClipboardFormatAvailable(NativeConstants.CF_BITMAP)
         || NativeMethods.IsClipboardFormatAvailable(NativeConstants.CF_DIB);
 
     /// <summary>Checks if the clipboard contains file drop list.</summary>
-    public static bool ContainsFiles()
-        => NativeMethods.IsClipboardFormatAvailable(NativeConstants.CF_HDROP);
+    public static bool ContainsFiles() => NativeMethods.IsClipboardFormatAvailable(NativeConstants.CF_HDROP);
 
     // -------------------------------------------------------------------------
     // Image support (CF_DIB - raw Device Independent Bitmap bytes)
@@ -108,27 +117,37 @@ public static class Clipboard
     /// </summary>
     public static byte[]? GetImageBytes()
     {
-        if (!NativeMethods.OpenClipboard(0)) return null;
+        if (!NativeMethods.OpenClipboard(0))
+            return null;
         try
         {
             var hData = NativeMethods.GetClipboardData(NativeConstants.CF_DIB);
-            if (hData == 0) return null;
+            if (hData == 0)
+                return null;
 
             var ptr = NativeMethods.GlobalLock(hData);
-            if (ptr == 0) return null;
+            if (ptr == 0)
+                return null;
 
             try
             {
                 var size = (int)NativeMethods.GlobalSize(hData);
-                if (size <= 0) return null;
+                if (size <= 0)
+                    return null;
 
                 var bytes = new byte[size];
                 Marshal.Copy(ptr, bytes, 0, size);
                 return bytes;
             }
-            finally { NativeMethods.GlobalUnlock(hData); }
+            finally
+            {
+                NativeMethods.GlobalUnlock(hData);
+            }
         }
-        finally { NativeMethods.CloseClipboard(); }
+        finally
+        {
+            NativeMethods.CloseClipboard();
+        }
     }
 
     /// <summary>
@@ -137,24 +156,39 @@ public static class Clipboard
     public static void SetImageBytes(byte[] dibData)
     {
         ArgumentNullException.ThrowIfNull(dibData);
-        if (!NativeMethods.OpenClipboard(0)) return;
+        if (!NativeMethods.OpenClipboard(0))
+            return;
         try
         {
             NativeMethods.EmptyClipboard();
 
             var hGlobal = NativeMethods.GlobalAlloc(NativeConstants.GHND, (nuint)dibData.Length);
-            if (hGlobal == 0) return;
+            if (hGlobal == 0)
+                return;
 
             var ptr = NativeMethods.GlobalLock(hGlobal);
-            if (ptr == 0) { NativeMethods.GlobalFree(hGlobal); return; }
+            if (ptr == 0)
+            {
+                NativeMethods.GlobalFree(hGlobal);
+                return;
+            }
 
-            try { Marshal.Copy(dibData, 0, ptr, dibData.Length); }
-            finally { NativeMethods.GlobalUnlock(hGlobal); }
+            try
+            {
+                Marshal.Copy(dibData, 0, ptr, dibData.Length);
+            }
+            finally
+            {
+                NativeMethods.GlobalUnlock(hGlobal);
+            }
 
             if (NativeMethods.SetClipboardData(NativeConstants.CF_DIB, hGlobal) == 0)
                 NativeMethods.GlobalFree(hGlobal);
         }
-        finally { NativeMethods.CloseClipboard(); }
+        finally
+        {
+            NativeMethods.CloseClipboard();
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -170,15 +204,18 @@ public static class Clipboard
         if (!NativeMethods.IsClipboardFormatAvailable(NativeConstants.CF_HDROP))
             return null;
 
-        if (!NativeMethods.OpenClipboard(0)) return null;
+        if (!NativeMethods.OpenClipboard(0))
+            return null;
         try
         {
             var hDrop = NativeMethods.GetClipboardData(NativeConstants.CF_HDROP);
-            if (hDrop == 0) return null;
+            if (hDrop == 0)
+                return null;
 
             // DragQueryFileW(hDrop, 0xFFFFFFFF, null, 0) returns the file count.
             var count = NativeMethods.DragQueryFileW(hDrop, 0xFFFFFFFF, null, 0);
-            if (count == 0) return [];
+            if (count == 0)
+                return [];
 
             var files = new string[count];
             for (uint i = 0; i < count; i++)
@@ -191,7 +228,10 @@ public static class Clipboard
             }
             return files;
         }
-        finally { NativeMethods.CloseClipboard(); }
+        finally
+        {
+            NativeMethods.CloseClipboard();
+        }
     }
 
     /// <summary>
@@ -200,7 +240,8 @@ public static class Clipboard
     public static void SetFiles(params string[] filePaths)
     {
         ArgumentNullException.ThrowIfNull(filePaths);
-        if (filePaths.Length == 0) return;
+        if (filePaths.Length == 0)
+            return;
 
         // DROPFILES structure layout (20 bytes):
         //   pFiles  (DWORD  - offset from start to the file list)
@@ -223,36 +264,48 @@ public static class Clipboard
         var pathBytes = pathChars.Length * 2; // UTF-16: 2 bytes per char
         var totalBytes = dropfilesSize + pathBytes;
 
-        if (!NativeMethods.OpenClipboard(0)) return;
+        if (!NativeMethods.OpenClipboard(0))
+            return;
         try
         {
             NativeMethods.EmptyClipboard();
 
             var hGlobal = NativeMethods.GlobalAlloc(NativeConstants.GHND, (nuint)totalBytes);
-            if (hGlobal == 0) return;
+            if (hGlobal == 0)
+                return;
 
             var ptr = NativeMethods.GlobalLock(hGlobal);
-            if (ptr == 0) { NativeMethods.GlobalFree(hGlobal); return; }
+            if (ptr == 0)
+            {
+                NativeMethods.GlobalFree(hGlobal);
+                return;
+            }
 
             try
             {
                 // Write DROPFILES header using Marshal.
                 // pFiles = dropfilesSize (offset to the path list)
                 Marshal.WriteInt32(ptr, 0, dropfilesSize); // pFiles
-                Marshal.WriteInt32(ptr, 4, 0);             // pt.x
-                Marshal.WriteInt32(ptr, 8, 0);             // pt.y
-                Marshal.WriteInt32(ptr, 12, 0);            // fNC  (false)
-                Marshal.WriteInt32(ptr, 16, 1);            // fWide (true = Unicode)
+                Marshal.WriteInt32(ptr, 4, 0); // pt.x
+                Marshal.WriteInt32(ptr, 8, 0); // pt.y
+                Marshal.WriteInt32(ptr, 12, 0); // fNC  (false)
+                Marshal.WriteInt32(ptr, 16, 1); // fWide (true = Unicode)
 
                 // Write the null-terminated UTF-16 path list.
                 Marshal.Copy(pathChars, 0, ptr + dropfilesSize, pathChars.Length);
             }
-            finally { NativeMethods.GlobalUnlock(hGlobal); }
+            finally
+            {
+                NativeMethods.GlobalUnlock(hGlobal);
+            }
 
             if (NativeMethods.SetClipboardData(NativeConstants.CF_HDROP, hGlobal) == 0)
                 NativeMethods.GlobalFree(hGlobal);
         }
-        finally { NativeMethods.CloseClipboard(); }
+        finally
+        {
+            NativeMethods.CloseClipboard();
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -267,22 +320,27 @@ public static class Clipboard
     public static string? GetHtml()
     {
         var cfHtml = GetCfHtml();
-        if (!NativeMethods.IsClipboardFormatAvailable(cfHtml)) return null;
+        if (!NativeMethods.IsClipboardFormatAvailable(cfHtml))
+            return null;
 
-        if (!NativeMethods.OpenClipboard(0)) return null;
+        if (!NativeMethods.OpenClipboard(0))
+            return null;
         try
         {
             var hData = NativeMethods.GetClipboardData(cfHtml);
-            if (hData == 0) return null;
+            if (hData == 0)
+                return null;
 
             var ptr = NativeMethods.GlobalLock(hData);
-            if (ptr == 0) return null;
+            if (ptr == 0)
+                return null;
 
             try
             {
                 // CF_HTML is a UTF-8 encoded null-terminated string.
                 var size = (int)NativeMethods.GlobalSize(hData);
-                if (size <= 0) return null;
+                if (size <= 0)
+                    return null;
 
                 var bytes = new byte[size];
                 Marshal.Copy(ptr, bytes, 0, size);
@@ -292,9 +350,15 @@ public static class Clipboard
                 var length = nullPos >= 0 ? nullPos : size;
                 return Encoding.UTF8.GetString(bytes, 0, length);
             }
-            finally { NativeMethods.GlobalUnlock(hData); }
+            finally
+            {
+                NativeMethods.GlobalUnlock(hData);
+            }
         }
-        finally { NativeMethods.CloseClipboard(); }
+        finally
+        {
+            NativeMethods.CloseClipboard();
+        }
     }
 
     /// <summary>
@@ -309,24 +373,39 @@ public static class Clipboard
         var payload = BuildCfHtmlPayload(html);
         var payloadBytes = Encoding.UTF8.GetBytes(payload + '\0'); // include null terminator
 
-        if (!NativeMethods.OpenClipboard(0)) return;
+        if (!NativeMethods.OpenClipboard(0))
+            return;
         try
         {
             NativeMethods.EmptyClipboard();
 
             var hGlobal = NativeMethods.GlobalAlloc(NativeConstants.GHND, (nuint)payloadBytes.Length);
-            if (hGlobal == 0) return;
+            if (hGlobal == 0)
+                return;
 
             var ptr = NativeMethods.GlobalLock(hGlobal);
-            if (ptr == 0) { NativeMethods.GlobalFree(hGlobal); return; }
+            if (ptr == 0)
+            {
+                NativeMethods.GlobalFree(hGlobal);
+                return;
+            }
 
-            try { Marshal.Copy(payloadBytes, 0, ptr, payloadBytes.Length); }
-            finally { NativeMethods.GlobalUnlock(hGlobal); }
+            try
+            {
+                Marshal.Copy(payloadBytes, 0, ptr, payloadBytes.Length);
+            }
+            finally
+            {
+                NativeMethods.GlobalUnlock(hGlobal);
+            }
 
             if (NativeMethods.SetClipboardData(cfHtml, hGlobal) == 0)
                 NativeMethods.GlobalFree(hGlobal);
         }
-        finally { NativeMethods.CloseClipboard(); }
+        finally
+        {
+            NativeMethods.CloseClipboard();
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -334,8 +413,7 @@ public static class Clipboard
     // -------------------------------------------------------------------------
 
     /// <summary>Returns true if the specified clipboard format is currently available.</summary>
-    public static bool HasFormat(uint format)
-        => NativeMethods.IsClipboardFormatAvailable(format);
+    public static bool HasFormat(uint format) => NativeMethods.IsClipboardFormatAvailable(format);
 
     /// <summary>
     /// Registers a named clipboard format and returns its format ID.
@@ -353,48 +431,76 @@ public static class Clipboard
 
     static string GetText()
     {
-        if (!NativeMethods.OpenClipboard(0)) return "";
+        if (!NativeMethods.OpenClipboard(0))
+            return "";
         try
         {
             var hData = NativeMethods.GetClipboardData(NativeConstants.CF_UNICODETEXT);
-            if (hData == 0) return "";
+            if (hData == 0)
+                return "";
 
             var ptr = NativeMethods.GlobalLock(hData);
-            if (ptr == 0) return "";
+            if (ptr == 0)
+                return "";
 
-            try { return Marshal.PtrToStringUni(ptr) ?? ""; }
-            finally { NativeMethods.GlobalUnlock(hData); }
+            try
+            {
+                return Marshal.PtrToStringUni(ptr) ?? "";
+            }
+            finally
+            {
+                NativeMethods.GlobalUnlock(hData);
+            }
         }
-        finally { NativeMethods.CloseClipboard(); }
+        finally
+        {
+            NativeMethods.CloseClipboard();
+        }
     }
 
     static void SetText(string text)
     {
-        if (!NativeMethods.OpenClipboard(0)) return;
+        if (!NativeMethods.OpenClipboard(0))
+            return;
         try
         {
             NativeMethods.EmptyClipboard();
 
             var bytes = (nuint)((text.Length + 1) * 2);
             var hGlobal = NativeMethods.GlobalAlloc(NativeConstants.GHND, bytes);
-            if (hGlobal == 0) return;
+            if (hGlobal == 0)
+                return;
 
             var ptr = NativeMethods.GlobalLock(hGlobal);
-            if (ptr == 0) { NativeMethods.GlobalFree(hGlobal); return; }
+            if (ptr == 0)
+            {
+                NativeMethods.GlobalFree(hGlobal);
+                return;
+            }
 
-            try { Marshal.Copy(text.ToCharArray(), 0, ptr, text.Length); }
-            finally { NativeMethods.GlobalUnlock(hGlobal); }
+            try
+            {
+                Marshal.Copy(text.ToCharArray(), 0, ptr, text.Length);
+            }
+            finally
+            {
+                NativeMethods.GlobalUnlock(hGlobal);
+            }
 
             if (NativeMethods.SetClipboardData(NativeConstants.CF_UNICODETEXT, hGlobal) == 0)
                 NativeMethods.GlobalFree(hGlobal);
         }
-        finally { NativeMethods.CloseClipboard(); }
+        finally
+        {
+            NativeMethods.CloseClipboard();
+        }
     }
 
     static uint GetCfHtml()
     {
         var value = Volatile.Read(ref _cfHtml);
-        if (value != 0) return value;
+        if (value != 0)
+            return value;
         value = NativeMethods.RegisterClipboardFormatW("HTML Format");
         Interlocked.CompareExchange(ref _cfHtml, value, 0);
         return Volatile.Read(ref _cfHtml);
@@ -416,11 +522,11 @@ public static class Clipboard
         // Placeholder header with dummy offsets (10-digit padded decimals).
         // We'll calculate real offsets after encoding the header itself.
         const string headerTemplate =
-            "Version:0.9\r\n" +
-            "StartHTML:0000000000\r\n" +
-            "EndHTML:0000000000\r\n" +
-            "StartFragment:0000000000\r\n" +
-            "EndFragment:0000000000\r\n";
+            "Version:0.9\r\n"
+            + "StartHTML:0000000000\r\n"
+            + "EndHTML:0000000000\r\n"
+            + "StartFragment:0000000000\r\n"
+            + "EndFragment:0000000000\r\n";
 
         // Calculate byte offsets (UTF-8).
         var headerBytes = Encoding.UTF8.GetByteCount(headerTemplate);
@@ -430,11 +536,11 @@ public static class Clipboard
         var endHtml = headerBytes + Encoding.UTF8.GetByteCount(fullHtml);
 
         var header =
-            "Version:0.9\r\n" +
-            $"StartHTML:{startHtml:D10}\r\n" +
-            $"EndHTML:{endHtml:D10}\r\n" +
-            $"StartFragment:{startFragment:D10}\r\n" +
-            $"EndFragment:{endFragment:D10}\r\n";
+            "Version:0.9\r\n"
+            + $"StartHTML:{startHtml:D10}\r\n"
+            + $"EndHTML:{endHtml:D10}\r\n"
+            + $"StartFragment:{startFragment:D10}\r\n"
+            + $"EndFragment:{endFragment:D10}\r\n";
 
         return header + fullHtml;
     }

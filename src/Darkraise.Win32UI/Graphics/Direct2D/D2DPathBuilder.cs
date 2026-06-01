@@ -8,7 +8,8 @@ internal sealed class D2DPathBuilder : IPathBuilder
     private ID2D1PathGeometry? _geometry;
     private ID2D1GeometrySink? _sink;
     private bool _figureOpen;
-    private float _currentX, _currentY;
+    private float _currentX,
+        _currentY;
 
     public D2DPathBuilder()
     {
@@ -91,12 +92,8 @@ internal sealed class D2DPathBuilder : IPathBuilder
             Point = new D2D1_POINT_2F(endX, endY),
             Size = new D2D1_SIZE_F { Width = rx, Height = ry },
             RotationAngle = 0,
-            SweepDirection = sweepAngle > 0
-                ? D2D1_SWEEP_DIRECTION.Clockwise
-                : D2D1_SWEEP_DIRECTION.CounterClockwise,
-            ArcSize = MathF.Abs(sweepAngle) > 180
-                ? D2D1_ARC_SIZE.Large
-                : D2D1_ARC_SIZE.Small,
+            SweepDirection = sweepAngle > 0 ? D2D1_SWEEP_DIRECTION.Clockwise : D2D1_SWEEP_DIRECTION.CounterClockwise,
+            ArcSize = MathF.Abs(sweepAngle) > 180 ? D2D1_ARC_SIZE.Large : D2D1_ARC_SIZE.Small,
         };
 
         _sink!.AddArc(in arcSegment);

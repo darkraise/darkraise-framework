@@ -30,12 +30,10 @@ public static class AutomationSetup
 
             if (ocrOptions.GoogleApiKeys.Count > 0)
             {
-                registry.AddSingleton<OcrGoogleCloudFactory>(r =>
-                    new OcrGoogleCloudFactory(
-                        r.GetRequiredService<ISimpleLoggerFactory>().CreateLogger<OcrGoogleCloudFactory>(),
-                        ocrOptions.GoogleApiKeys
-                    )
-                );
+                registry.AddSingleton<OcrGoogleCloudFactory>(r => new OcrGoogleCloudFactory(
+                    r.GetRequiredService<ISimpleLoggerFactory>().CreateLogger<OcrGoogleCloudFactory>(),
+                    ocrOptions.GoogleApiKeys
+                ));
             }
         }
         else
@@ -73,11 +71,7 @@ public static class AutomationSetup
                 );
             }
 
-            return new TelegramBotClient(new TelegramBotOptions
-            {
-                BotToken = options.TelegramBotToken,
-                Proxy = proxy,
-            });
+            return new TelegramBotClient(new TelegramBotOptions { BotToken = options.TelegramBotToken, Proxy = proxy });
         });
 
         registry.AddSingleton<IScriptNotifier, TelegramScriptNotifier>();

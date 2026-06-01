@@ -128,8 +128,7 @@ public static class HtmlNodeExtensions
         {
             foreach (var child in parent.ChildNodes)
             {
-                if (child is HtmlElement element &&
-                    element.LocalName.Equals(tag, StringComparison.OrdinalIgnoreCase))
+                if (child is HtmlElement element && element.LocalName.Equals(tag, StringComparison.OrdinalIgnoreCase))
                 {
                     yield return element;
                 }

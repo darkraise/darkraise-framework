@@ -264,10 +264,9 @@ public abstract class EditorViewModelBase<TModel> : DarkraiseScreen, INotifyData
     )
     {
         var memberName = propertySelector.GetMemberInfo().Name;
-        var compiled = (Func<TModel, TProperty>)_compiledExpressions.GetOrAdd(
-            $"{typeof(TModel).FullName}.{memberName}",
-            _ => propertySelector.Compile()
-        );
+        var compiled =
+            (Func<TModel, TProperty>)
+                _compiledExpressions.GetOrAdd($"{typeof(TModel).FullName}.{memberName}", _ => propertySelector.Compile());
         var propertyValue = compiled(_item);
         if (!Equals(propertyValue, newValue))
         {

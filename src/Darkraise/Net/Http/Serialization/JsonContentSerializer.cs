@@ -23,6 +23,9 @@ public sealed class JsonContentSerializer : IContentSerializer
     public HttpContent ToHttpContent<T>(T value)
     {
         var bytes = SerializeToBytes(value);
-        return new ByteArrayContent(bytes) { Headers = { ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(ContentType) { CharSet = "utf-8" } } };
+        return new ByteArrayContent(bytes)
+        {
+            Headers = { ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(ContentType) { CharSet = "utf-8" } },
+        };
     }
 }

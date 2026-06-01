@@ -15,7 +15,8 @@ public static class BindingExtensions
         this TControl control,
         TSource source,
         Expression<Func<TSource, TProp>> sourceProperty,
-        Action<TProp> apply)
+        Action<TProp> apply
+    )
         where TControl : Control
         where TSource : INotifyPropertyChanged
     {
@@ -27,17 +28,22 @@ public static class BindingExtensions
     /// <summary>
     /// Bind a TextBox.Text to a string property (two-way).
     /// </summary>
-    public static TextBox Bind<TSource>(
-        this TextBox textBox,
-        TSource source,
-        Expression<Func<TSource, string>> sourceProperty)
+    public static TextBox Bind<TSource>(this TextBox textBox, TSource source, Expression<Func<TSource, string>> sourceProperty)
         where TSource : INotifyPropertyChanged
     {
         var binding = new Binding<TSource, string>(
-            source, sourceProperty,
-            value => { if (textBox.Text != value) textBox.Text = value; },
-            value => { /* will be called from UpdateSource */ },
-            BindingMode.TwoWay);
+            source,
+            sourceProperty,
+            value =>
+            {
+                if (textBox.Text != value)
+                    textBox.Text = value;
+            },
+            value =>
+            { /* will be called from UpdateSource */
+            },
+            BindingMode.TwoWay
+        );
 
         textBox.TextChanged += newText => binding.UpdateSource(newText);
         TrackBinding(textBox, binding);
@@ -47,10 +53,7 @@ public static class BindingExtensions
     /// <summary>
     /// Bind a Label.Text to a string property (one-way).
     /// </summary>
-    public static Label BindText<TSource>(
-        this Label label,
-        TSource source,
-        Expression<Func<TSource, string>> sourceProperty)
+    public static Label BindText<TSource>(this Label label, TSource source, Expression<Func<TSource, string>> sourceProperty)
         where TSource : INotifyPropertyChanged
     {
         return label.Bind(source, sourceProperty, value => label.Text = value);
@@ -59,17 +62,16 @@ public static class BindingExtensions
     /// <summary>
     /// Bind a CheckBox.IsChecked to a bool property (two-way).
     /// </summary>
-    public static CheckBox Bind<TSource>(
-        this CheckBox checkBox,
-        TSource source,
-        Expression<Func<TSource, bool>> sourceProperty)
+    public static CheckBox Bind<TSource>(this CheckBox checkBox, TSource source, Expression<Func<TSource, bool>> sourceProperty)
         where TSource : INotifyPropertyChanged
     {
         var binding = new Binding<TSource, bool>(
-            source, sourceProperty,
+            source,
+            sourceProperty,
             value => checkBox.IsChecked = value,
             null,
-            BindingMode.TwoWay);
+            BindingMode.TwoWay
+        );
 
         checkBox.CheckedChanged += value => binding.UpdateSource(value);
         TrackBinding(checkBox, binding);
@@ -79,17 +81,16 @@ public static class BindingExtensions
     /// <summary>
     /// Bind a Slider.Value to a double property (two-way).
     /// </summary>
-    public static Slider Bind<TSource>(
-        this Slider slider,
-        TSource source,
-        Expression<Func<TSource, double>> sourceProperty)
+    public static Slider Bind<TSource>(this Slider slider, TSource source, Expression<Func<TSource, double>> sourceProperty)
         where TSource : INotifyPropertyChanged
     {
         var binding = new Binding<TSource, double>(
-            source, sourceProperty,
+            source,
+            sourceProperty,
             value => slider.Value = value,
             null,
-            BindingMode.TwoWay);
+            BindingMode.TwoWay
+        );
 
         slider.ValueChanged += value => binding.UpdateSource(value);
         TrackBinding(slider, binding);
@@ -102,7 +103,8 @@ public static class BindingExtensions
     public static TControl BindVisibility<TControl, TSource>(
         this TControl control,
         TSource source,
-        Expression<Func<TSource, bool>> sourceProperty)
+        Expression<Func<TSource, bool>> sourceProperty
+    )
         where TControl : Control
         where TSource : INotifyPropertyChanged
     {

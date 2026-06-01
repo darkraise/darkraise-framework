@@ -14,16 +14,25 @@ public class BindingLifecycleTests
         public string Name
         {
             get => _name;
-            set { _name = value; OnPropertyChanged(); }
+            set
+            {
+                _name = value;
+                OnPropertyChanged();
+            }
         }
 
         public int Count
         {
             get => _count;
-            set { _count = value; OnPropertyChanged(); }
+            set
+            {
+                _count = value;
+                OnPropertyChanged();
+            }
         }
 
         public event PropertyChangedEventHandler? PropertyChanged;
+
         private void OnPropertyChanged([CallerMemberName] string? name = null) =>
             PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
     }
@@ -48,8 +57,7 @@ public class BindingLifecycleTests
     [Fact]
     public void BindingEngine_InvalidExpression_Throws()
     {
-        Assert.Throws<ArgumentException>(() =>
-            BindingEngine.GetPropertyInfo<TestViewModel, string>(vm => vm.Name.ToUpper()));
+        Assert.Throws<ArgumentException>(() => BindingEngine.GetPropertyInfo<TestViewModel, string>(vm => vm.Name.ToUpper()));
     }
 
     // ── Initial sync ──
@@ -60,8 +68,7 @@ public class BindingLifecycleTests
         var vm = new TestViewModel { Name = "hello" };
         string? received = null;
 
-        using var binding = new Binding<TestViewModel, string>(
-            vm, v => v.Name, v => received = v);
+        using var binding = new Binding<TestViewModel, string>(vm, v => v.Name, v => received = v);
 
         Assert.Equal("hello", received);
     }
@@ -74,8 +81,7 @@ public class BindingLifecycleTests
         var vm = new TestViewModel { Name = "initial" };
         string? received = null;
 
-        using var binding = new Binding<TestViewModel, string>(
-            vm, v => v.Name, v => received = v);
+        using var binding = new Binding<TestViewModel, string>(vm, v => v.Name, v => received = v);
 
         vm.Name = "updated";
         Assert.Equal("updated", received);
@@ -87,8 +93,7 @@ public class BindingLifecycleTests
         var vm = new TestViewModel { Name = "test" };
         int callCount = 0;
 
-        using var binding = new Binding<TestViewModel, string>(
-            vm, v => v.Name, _ => callCount++);
+        using var binding = new Binding<TestViewModel, string>(vm, v => v.Name, _ => callCount++);
 
         callCount = 0; // reset after initial sync
         vm.Count = 42; // different property
@@ -102,11 +107,7 @@ public class BindingLifecycleTests
     {
         var vm = new TestViewModel { Name = "initial" };
 
-        using var binding = new Binding<TestViewModel, string>(
-            vm, v => v.Name,
-            _ => { },
-            _ => { },
-            BindingMode.TwoWay);
+        using var binding = new Binding<TestViewModel, string>(vm, v => v.Name, _ => { }, _ => { }, BindingMode.TwoWay);
 
         binding.UpdateSource("from-target");
         Assert.Equal("from-target", vm.Name);
@@ -118,11 +119,7 @@ public class BindingLifecycleTests
         var vm = new TestViewModel { Name = "initial" };
         int targetCalls = 0;
 
-        using var binding = new Binding<TestViewModel, string>(
-            vm, v => v.Name,
-            _ => targetCalls++,
-            _ => { },
-            BindingMode.TwoWay);
+        using var binding = new Binding<TestViewModel, string>(vm, v => v.Name, _ => targetCalls++, _ => { }, BindingMode.TwoWay);
 
         targetCalls = 0; // reset after initial sync
         binding.UpdateSource("new-value");
@@ -140,8 +137,7 @@ public class BindingLifecycleTests
         var vm = new TestViewModel { Name = "initial" };
         int callCount = 0;
 
-        var binding = new Binding<TestViewModel, string>(
-            vm, v => v.Name, _ => callCount++);
+        var binding = new Binding<TestViewModel, string>(vm, v => v.Name, _ => callCount++);
 
         callCount = 0; // reset after initial sync
         binding.Dispose();
@@ -155,8 +151,7 @@ public class BindingLifecycleTests
     {
         var vm = new TestViewModel { Name = "test" };
 
-        var binding = new Binding<TestViewModel, string>(
-            vm, v => v.Name, _ => { });
+        var binding = new Binding<TestViewModel, string>(vm, v => v.Name, _ => { });
 
         binding.Dispose();
         binding.Dispose(); // should not throw
@@ -170,8 +165,7 @@ public class BindingLifecycleTests
         var vm = new TestViewModel { Count = 0 };
         int? received = null;
 
-        using var binding = new Binding<TestViewModel, int>(
-            vm, v => v.Count, v => received = v);
+        using var binding = new Binding<TestViewModel, int>(vm, v => v.Count, v => received = v);
 
         Assert.Equal(0, received);
 
@@ -189,7 +183,14 @@ public class BindingLifecycleTests
         int callCount = 0;
 
         using var binding = new Binding<TestViewModel, string>(
-            vm, v => v.Name, v => { lastReceived = v; callCount++; });
+            vm,
+            v => v.Name,
+            v =>
+            {
+                lastReceived = v;
+                callCount++;
+            }
+        );
 
         callCount = 0;
         for (int i = 0; i < 100; i++)

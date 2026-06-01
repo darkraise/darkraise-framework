@@ -92,9 +92,7 @@ internal sealed class NativeFont : IDisposable
         return new NativeFont(dpi, bold, italic);
     }
 
-    internal static NativeFont RegularCached(int dpi) =>
-        _d.GetOrAdd(dpi, i => _CreateCached(i));
+    internal static NativeFont RegularCached(int dpi) => _d.GetOrAdd(dpi, i => _CreateCached(i));
 
-    internal static NativeFont BoldCached(int dpi) =>
-        _d.GetOrAdd(dpi | 0x10000, i => _CreateCached(i));
+    internal static NativeFont BoldCached(int dpi) => _d.GetOrAdd(dpi | 0x10000, i => _CreateCached(i));
 }

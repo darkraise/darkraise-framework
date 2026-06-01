@@ -9,18 +9,29 @@ public class ImageFinderTests
     public void FindInPixels_ExactMatch()
     {
         var screenshot = new ImageData(
-        [
-            0xFF000000, 0xFF000000, 0xFF000000, 0xFF000000,
-            0xFF000000, 0xFFFF0000, 0xFF00FF00, 0xFF000000,
-            0xFF000000, 0xFF0000FF, 0xFFFFFF00, 0xFF000000,
-            0xFF000000, 0xFF000000, 0xFF000000, 0xFF000000,
-        ], 4, 4);
+            [
+                0xFF000000,
+                0xFF000000,
+                0xFF000000,
+                0xFF000000,
+                0xFF000000,
+                0xFFFF0000,
+                0xFF00FF00,
+                0xFF000000,
+                0xFF000000,
+                0xFF0000FF,
+                0xFFFFFF00,
+                0xFF000000,
+                0xFF000000,
+                0xFF000000,
+                0xFF000000,
+                0xFF000000,
+            ],
+            4,
+            4
+        );
 
-        var template = new ImageData(
-        [
-            0xFFFF0000, 0xFF00FF00,
-            0xFF0000FF, 0xFFFFFF00,
-        ], 2, 2);
+        var template = new ImageData([0xFFFF0000, 0xFF00FF00, 0xFF0000FF, 0xFFFFFF00], 2, 2);
 
         var result = ImageFinder.FindInPixels(screenshot, template, 0);
         Assert.NotNull(result);
@@ -30,11 +41,7 @@ public class ImageFinderTests
     [Fact]
     public void FindInPixels_NotFound()
     {
-        var screenshot = new ImageData(
-        [
-            0xFF000000, 0xFF000000,
-            0xFF000000, 0xFF000000,
-        ], 2, 2);
+        var screenshot = new ImageData([0xFF000000, 0xFF000000, 0xFF000000, 0xFF000000], 2, 2);
 
         var template = new ImageData([0xFFFF0000], 1, 1);
 
@@ -46,14 +53,20 @@ public class ImageFinderTests
     public void FindInPixels_WithTolerance()
     {
         var screenshot = new ImageData(
-        [
-            0xFF800000, // R=0x80
-        ], 1, 1);
+            [
+                0xFF800000, // R=0x80
+            ],
+            1,
+            1
+        );
 
         var template = new ImageData(
-        [
-            0xFF850000, // R=0x85 (diff = 5)
-        ], 1, 1);
+            [
+                0xFF850000, // R=0x85 (diff = 5)
+            ],
+            1,
+            1
+        );
 
         // No tolerance — should not match
         Assert.Null(ImageFinder.FindInPixels(screenshot, template, 0));
@@ -78,17 +91,12 @@ public class ImageFinderTests
     public void FindInPixels_TopLeftCorner()
     {
         var screenshot = new ImageData(
-        [
-            0xFFFF0000, 0xFF00FF00, 0xFF000000,
-            0xFF0000FF, 0xFFFFFF00, 0xFF000000,
-            0xFF000000, 0xFF000000, 0xFF000000,
-        ], 3, 3);
+            [0xFFFF0000, 0xFF00FF00, 0xFF000000, 0xFF0000FF, 0xFFFFFF00, 0xFF000000, 0xFF000000, 0xFF000000, 0xFF000000],
+            3,
+            3
+        );
 
-        var template = new ImageData(
-        [
-            0xFFFF0000, 0xFF00FF00,
-            0xFF0000FF, 0xFFFFFF00,
-        ], 2, 2);
+        var template = new ImageData([0xFFFF0000, 0xFF00FF00, 0xFF0000FF, 0xFFFFFF00], 2, 2);
 
         var result = ImageFinder.FindInPixels(screenshot, template, 0);
         Assert.NotNull(result);
@@ -99,17 +107,12 @@ public class ImageFinderTests
     public void FindInPixels_BottomRightCorner()
     {
         var screenshot = new ImageData(
-        [
-            0xFF000000, 0xFF000000, 0xFF000000,
-            0xFF000000, 0xFFFF0000, 0xFF00FF00,
-            0xFF000000, 0xFF0000FF, 0xFFFFFF00,
-        ], 3, 3);
+            [0xFF000000, 0xFF000000, 0xFF000000, 0xFF000000, 0xFFFF0000, 0xFF00FF00, 0xFF000000, 0xFF0000FF, 0xFFFFFF00],
+            3,
+            3
+        );
 
-        var template = new ImageData(
-        [
-            0xFFFF0000, 0xFF00FF00,
-            0xFF0000FF, 0xFFFFFF00,
-        ], 2, 2);
+        var template = new ImageData([0xFFFF0000, 0xFF00FF00, 0xFF0000FF, 0xFFFFFF00], 2, 2);
 
         var result = ImageFinder.FindInPixels(screenshot, template, 0);
         Assert.NotNull(result);
@@ -119,18 +122,19 @@ public class ImageFinderTests
     [Fact]
     public void FindInPixels_TransparentTemplatePixels()
     {
-        var screenshot = new ImageData(
-        [
-            0xFFFF0000, 0xFF123456,
-            0xFF0000FF, 0xFF654321,
-        ], 2, 2);
+        var screenshot = new ImageData([0xFFFF0000, 0xFF123456, 0xFF0000FF, 0xFF654321], 2, 2);
 
         // Template with transparent pixel at (1,0)
         var template = new ImageData(
-        [
-            0xFFFF0000, 0x00000000, // transparent pixel should be skipped
-            0xFF0000FF, 0xFF654321,
-        ], 2, 2);
+            [
+                0xFFFF0000,
+                0x00000000, // transparent pixel should be skipped
+                0xFF0000FF,
+                0xFF654321,
+            ],
+            2,
+            2
+        );
 
         var result = ImageFinder.FindInPixels(screenshot, template, 0);
         Assert.NotNull(result);

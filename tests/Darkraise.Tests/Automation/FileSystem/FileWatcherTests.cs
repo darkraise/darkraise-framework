@@ -14,7 +14,11 @@ public class FileWatcherTests : IDisposable
 
     public void Dispose()
     {
-        try { Directory.Delete(_testDir, true); } catch { }
+        try
+        {
+            Directory.Delete(_testDir, true);
+        }
+        catch { }
     }
 
     [Fact]

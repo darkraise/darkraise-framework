@@ -12,7 +12,8 @@ internal static partial class NativeMethods
         int TokenInformationClass,
         nint TokenInformation,
         uint TokenInformationLength,
-        out uint ReturnLength);
+        out uint ReturnLength
+    );
 
     // TokenInformationClass values
     internal const int TokenElevation = 20;

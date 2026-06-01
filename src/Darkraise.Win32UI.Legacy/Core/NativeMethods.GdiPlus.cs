@@ -70,7 +70,15 @@ internal static partial class NativeMethods
     internal static partial int GdipDeletePath(IntPtr path);
 
     [LibraryImport("gdiplus.dll")]
-    internal static partial int GdipAddPathArc(IntPtr path, float x, float y, float width, float height, float startAngle, float sweepAngle);
+    internal static partial int GdipAddPathArc(
+        IntPtr path,
+        float x,
+        float y,
+        float width,
+        float height,
+        float startAngle,
+        float sweepAngle
+    );
 
     [LibraryImport("gdiplus.dll")]
     internal static partial int GdipAddPathLine(IntPtr path, float x1, float y1, float x2, float y2);
@@ -119,10 +127,28 @@ internal static partial class NativeMethods
 
     // Text drawing and measurement
     [LibraryImport("gdiplus.dll", StringMarshalling = StringMarshalling.Utf16)]
-    internal static partial int GdipDrawString(IntPtr graphics, string text, int length, IntPtr font, in GpRectF layoutRect, IntPtr stringFormat, IntPtr brush);
+    internal static partial int GdipDrawString(
+        IntPtr graphics,
+        string text,
+        int length,
+        IntPtr font,
+        in GpRectF layoutRect,
+        IntPtr stringFormat,
+        IntPtr brush
+    );
 
     [LibraryImport("gdiplus.dll", StringMarshalling = StringMarshalling.Utf16)]
-    internal static partial int GdipMeasureString(IntPtr graphics, string text, int length, IntPtr font, in GpRectF layoutRect, IntPtr stringFormat, out GpRectF boundingBox, out int codepointsFitted, out int linesFilled);
+    internal static partial int GdipMeasureString(
+        IntPtr graphics,
+        string text,
+        int length,
+        IntPtr font,
+        in GpRectF layoutRect,
+        IntPtr stringFormat,
+        out GpRectF boundingBox,
+        out int codepointsFitted,
+        out int linesFilled
+    );
 
     // Graphics state
     [LibraryImport("gdiplus.dll")]
@@ -172,5 +198,15 @@ internal static partial class NativeMethods
     internal static partial int GdipAddPathPolygon(IntPtr path, float[] points, int count);
 
     [LibraryImport("gdiplus.dll")]
-    internal static partial int GdipAddPathBezier(IntPtr path, float x1, float y1, float cx1, float cy1, float cx2, float cy2, float x2, float y2);
+    internal static partial int GdipAddPathBezier(
+        IntPtr path,
+        float x1,
+        float y1,
+        float cx1,
+        float cy1,
+        float cx2,
+        float cy2,
+        float x2,
+        float y2
+    );
 }

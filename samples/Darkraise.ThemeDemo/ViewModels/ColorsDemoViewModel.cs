@@ -48,7 +48,8 @@ public class ColorsDemoViewModel : DarkraiseScreen
 
     private void SelectColor(AccentColor? accent)
     {
-        if (accent is null) return;
+        if (accent is null)
+            return;
         SelectedAccent = accent;
         HexInput = FormatHex(accent.Value);
         DarkraiseTheme.SetPrimaryColor(accent.Value, accent.Foreground);

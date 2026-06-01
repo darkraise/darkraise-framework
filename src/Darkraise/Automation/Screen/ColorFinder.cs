@@ -24,7 +24,10 @@ public static class ColorFinder
         {
             return GdiColorToPixelColor(NativeMethods.GetPixel(hdc, x, y));
         }
-        finally { NativeMethods.ReleaseDC(0, hdc); }
+        finally
+        {
+            NativeMethods.ReleaseDC(0, hdc);
+        }
     }
 
     /// <summary>
@@ -44,15 +47,13 @@ public static class ColorFinder
     {
         ArgumentNullException.ThrowIfNull(image);
         if (x < 0 || x >= image.Width || y < 0 || y >= image.Height)
-            throw new ArgumentOutOfRangeException($"Coordinates ({x},{y}) are outside the image bounds ({image.Width}x{image.Height}).");
+            throw new ArgumentOutOfRangeException(
+                $"Coordinates ({x},{y}) are outside the image bounds ({image.Width}x{image.Height})."
+            );
 
         // ImageData stores pixels in 0xAARRGGBB format.
         var argb = image[x, y];
-        return new PixelColor(
-            R: (byte)(argb >> 16),
-            G: (byte)(argb >> 8),
-            B: (byte)argb,
-            A: (byte)(argb >> 24));
+        return new PixelColor(R: (byte)(argb >> 16), G: (byte)(argb >> 8), B: (byte)argb, A: (byte)(argb >> 24));
     }
 
     // -------------------------------------------------------------------------
@@ -64,11 +65,7 @@ public static class ColorFinder
     /// in the client area of <paramref name="window"/>, optionally restricted to <paramref name="area"/>.
     /// Returns null if no match is found.
     /// </summary>
-    public static AutoPoint? FindColor(
-        WindowHandle window,
-        PixelColor color,
-        int tolerance = 0,
-        AutoRect? area = null)
+    public static AutoPoint? FindColor(WindowHandle window, PixelColor color, int tolerance = 0, AutoRect? area = null)
     {
         var image = CaptureRegion(window, area);
         var searchArea = area ?? window.ClientRect;
@@ -93,11 +90,7 @@ public static class ColorFinder
     /// in the client area of <paramref name="window"/>, optionally restricted to <paramref name="area"/>.
     /// Returns an empty array if no match is found.
     /// </summary>
-    public static AutoPoint[] FindAllColors(
-        WindowHandle window,
-        PixelColor color,
-        int tolerance = 0,
-        AutoRect? area = null)
+    public static AutoPoint[] FindAllColors(WindowHandle window, PixelColor color, int tolerance = 0, AutoRect? area = null)
     {
         var image = CaptureRegion(window, area);
         var searchArea = area ?? window.ClientRect;
@@ -119,8 +112,7 @@ public static class ColorFinder
     // -------------------------------------------------------------------------
 
     /// <summary>Captures the window client area (or a sub-region thereof).</summary>
-    static ImageData CaptureRegion(WindowHandle window, AutoRect? area)
-        => ScreenCapture.CaptureWindow(window, area);
+    static ImageData CaptureRegion(WindowHandle window, AutoRect? area) => ScreenCapture.CaptureWindow(window, area);
 
     /// <summary>
     /// Returns true if the packed 0xAARRGGBB pixel value matches the target color
@@ -131,9 +123,7 @@ public static class ColorFinder
         var r = (byte)(argbPixel >> 16);
         var g = (byte)(argbPixel >> 8);
         var b = (byte)argbPixel;
-        return Math.Abs(r - target.R) <= tolerance
-            && Math.Abs(g - target.G) <= tolerance
-            && Math.Abs(b - target.B) <= tolerance;
+        return Math.Abs(r - target.R) <= tolerance && Math.Abs(g - target.G) <= tolerance && Math.Abs(b - target.B) <= tolerance;
     }
 
     /// <summary>
@@ -143,7 +133,8 @@ public static class ColorFinder
     static PixelColor GdiColorToPixelColor(uint gdiColor)
     {
         // CLR_INVALID – pixel could not be read (e.g. off-screen or access denied).
-        if (gdiColor == 0xFFFFFFFF) return default;
+        if (gdiColor == 0xFFFFFFFF)
+            return default;
 
         // GDI stores color as 0x00BBGGRR.
         var r = (byte)gdiColor;

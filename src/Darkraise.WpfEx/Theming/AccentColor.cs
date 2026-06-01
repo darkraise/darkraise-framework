@@ -66,34 +66,32 @@ public static class AccentColors
     /// All preset accent colors in hue order (red → rose, full spectrum).
     /// </summary>
     public static IReadOnlyList<AccentColor> All { get; } =
-    [
-        Red, Orange, Amber, Yellow, Lime, Green, Teal, Cyan,
-        Sky, Blue, Indigo, Violet, Purple, Pink, Rose
-    ];
+    [Red, Orange, Amber, Yellow, Lime, Green, Teal, Cyan, Sky, Blue, Indigo, Violet, Purple, Pink, Rose];
 
     /// <summary>
     /// Resolves an <see cref="AppAccent"/> enum value to its <see cref="AccentColor"/>.
     /// Returns null for <see cref="AppAccent.Default"/>.
     /// </summary>
-    public static AccentColor? FromAppAccent(AppAccent accent) => accent switch
-    {
-        AppAccent.Red => Red,
-        AppAccent.Orange => Orange,
-        AppAccent.Amber => Amber,
-        AppAccent.Yellow => Yellow,
-        AppAccent.Lime => Lime,
-        AppAccent.Green => Green,
-        AppAccent.Teal => Teal,
-        AppAccent.Cyan => Cyan,
-        AppAccent.Sky => Sky,
-        AppAccent.Blue => Blue,
-        AppAccent.Indigo => Indigo,
-        AppAccent.Violet => Violet,
-        AppAccent.Purple => Purple,
-        AppAccent.Pink => Pink,
-        AppAccent.Rose => Rose,
-        _ => null,
-    };
+    public static AccentColor? FromAppAccent(AppAccent accent) =>
+        accent switch
+        {
+            AppAccent.Red => Red,
+            AppAccent.Orange => Orange,
+            AppAccent.Amber => Amber,
+            AppAccent.Yellow => Yellow,
+            AppAccent.Lime => Lime,
+            AppAccent.Green => Green,
+            AppAccent.Teal => Teal,
+            AppAccent.Cyan => Cyan,
+            AppAccent.Sky => Sky,
+            AppAccent.Blue => Blue,
+            AppAccent.Indigo => Indigo,
+            AppAccent.Violet => Violet,
+            AppAccent.Purple => Purple,
+            AppAccent.Pink => Pink,
+            AppAccent.Rose => Rose,
+            _ => null,
+        };
 
     private static Color Hex(string hex) => (Color)ColorConverter.ConvertFromString(hex);
 }

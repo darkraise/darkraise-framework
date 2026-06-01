@@ -48,7 +48,8 @@ public sealed class ServiceRegistration
         Func<IServiceResolver, object>? factory,
         object? instance,
         ServiceLifetime lifetime,
-        string? key)
+        string? key
+    )
     {
         ServiceType = serviceType;
         ImplementationType = implementationType;
@@ -66,7 +67,8 @@ public sealed class ServiceRegistration
         Type serviceType,
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] Type implementationType,
         ServiceLifetime lifetime,
-        string? key = null)
+        string? key = null
+    )
     {
         return new ServiceRegistration(serviceType, implementationType, null, null, lifetime, key);
     }
@@ -74,7 +76,12 @@ public sealed class ServiceRegistration
     /// <summary>
     /// Creates a registration for a factory.
     /// </summary>
-    public static ServiceRegistration FromFactory(Type serviceType, Func<IServiceResolver, object> factory, ServiceLifetime lifetime, string? key = null)
+    public static ServiceRegistration FromFactory(
+        Type serviceType,
+        Func<IServiceResolver, object> factory,
+        ServiceLifetime lifetime,
+        string? key = null
+    )
     {
         return new ServiceRegistration(serviceType, null, factory, null, lifetime, key);
     }

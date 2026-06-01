@@ -1,16 +1,15 @@
 <wpfex:DarkraiseApplication
-    x:Class="Darkraise.ThemeDemo.App"
-    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:wpfex="clr-namespace:Darkraise.WpfEx;assembly=Darkraise.WpfEx"
-    xmlns:theming="clr-namespace:Darkraise.WpfEx.Theming;assembly=Darkraise.WpfEx">
-
-    <Application.Resources>
-        <ResourceDictionary>
-            <ResourceDictionary.MergedDictionaries>
-                <theming:DarkraiseThemeDictionary Theme="Dark" Accent="Teal"/>
-            </ResourceDictionary.MergedDictionaries>
-        </ResourceDictionary>
-    </Application.Resources>
-
+  x:Class="Darkraise.ThemeDemo.App"
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:wpfex="clr-namespace:Darkraise.WpfEx;assembly=Darkraise.WpfEx"
+  xmlns:theming="clr-namespace:Darkraise.WpfEx.Theming;assembly=Darkraise.WpfEx"
+>
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <theming:DarkraiseThemeDictionary Theme="Dark" Accent="Teal" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </Application.Resources>
 </wpfex:DarkraiseApplication>

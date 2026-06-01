@@ -12,9 +12,7 @@ public interface IModComparator
     /// <summary>
     /// Scans for collectible mod differences between two directories.
     /// </summary>
-    Task<List<ModDiff>> ScanCollectibleModsAsync(
-        CollectModsOptions options,
-        CancellationToken cancellationToken = default);
+    Task<List<ModDiff>> ScanCollectibleModsAsync(CollectModsOptions options, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Compares two mods and returns their differences.
@@ -23,7 +21,8 @@ public interface IModComparator
         Mod newMod,
         Mod oldMod,
         ModFileType[] acceptableFileTypes,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default
+    );
 
     /// <summary>
     /// Compares two ModuleInfo instances.
@@ -37,7 +36,8 @@ public interface IModComparator
         ModFile newFile,
         ModFile oldFile,
         ModFileType fileType,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default
+    );
 
     /// <summary>
     /// Compares two DatFile objects.
@@ -46,21 +46,16 @@ public interface IModComparator
         DatFile newFile,
         DatFile oldFile,
         bool getChangeDetails = false,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default
+    );
 
     /// <summary>
     /// Compares files by length.
     /// </summary>
-    Task<FileDiff?> CompareFileLengthAsync(
-        ModFile newFile,
-        ModFile oldFile,
-        CancellationToken cancellationToken = default);
+    Task<FileDiff?> CompareFileLengthAsync(ModFile newFile, ModFile oldFile, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Compares binary files using streaming comparison.
     /// </summary>
-    Task<FileDiff?> CompareBinaryFilesAsync(
-        ModFile newFile,
-        ModFile oldFile,
-        CancellationToken cancellationToken = default);
+    Task<FileDiff?> CompareBinaryFilesAsync(ModFile newFile, ModFile oldFile, CancellationToken cancellationToken = default);
 }

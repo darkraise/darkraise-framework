@@ -297,9 +297,7 @@ public static class HtmlElementExtensions
             return;
         }
 
-        var textNode = element.OwnerDocument is not null
-            ? element.OwnerDocument.CreateTextNode(text)
-            : new HtmlTextNode(text);
+        var textNode = element.OwnerDocument is not null ? element.OwnerDocument.CreateTextNode(text) : new HtmlTextNode(text);
 
         element.AppendChild(textNode);
     }
@@ -392,8 +390,8 @@ public static class HtmlElementExtensions
             throw new ArgumentNullException(nameof(wrapper));
         }
 
-        var parent = element.ParentNode
-            ?? throw new InvalidOperationException("Cannot wrap a detached element (it has no parent).");
+        var parent =
+            element.ParentNode ?? throw new InvalidOperationException("Cannot wrap a detached element (it has no parent).");
 
         // Place the wrapper where the element currently sits.
         parent.InsertBefore(wrapper, element);
@@ -418,8 +416,8 @@ public static class HtmlElementExtensions
             throw new ArgumentNullException(nameof(element));
         }
 
-        var parent = element.ParentNode
-            ?? throw new InvalidOperationException("Cannot unwrap a detached element (it has no parent).");
+        var parent =
+            element.ParentNode ?? throw new InvalidOperationException("Cannot unwrap a detached element (it has no parent).");
 
         // Snapshot children before mutation because the list is live.
         var children = element.ChildNodes.ToList();
@@ -475,8 +473,8 @@ public static class HtmlElementExtensions
             throw new ArgumentNullException(nameof(replacement));
         }
 
-        var parent = element.ParentNode
-            ?? throw new InvalidOperationException("Cannot replace a detached element (it has no parent).");
+        var parent =
+            element.ParentNode ?? throw new InvalidOperationException("Cannot replace a detached element (it has no parent).");
 
         parent.ReplaceChild(replacement, element);
     }

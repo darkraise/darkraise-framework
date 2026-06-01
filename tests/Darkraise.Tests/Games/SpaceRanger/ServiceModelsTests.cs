@@ -85,11 +85,7 @@ public sealed class ServiceModelsTests
     [Fact]
     public void ModDiff_StoresAllProperties()
     {
-        var diff = new ModDiff
-        {
-            Name = "TestMod",
-            DiffType = DiffType.Added,
-        };
+        var diff = new ModDiff { Name = "TestMod", DiffType = DiffType.Added };
 
         Assert.Equal("TestMod", diff.Name);
         Assert.Equal(DiffType.Added, diff.DiffType);

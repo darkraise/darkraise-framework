@@ -7,18 +7,13 @@ namespace Darkraise.Games.SpaceRanger.Helpers;
 /// </summary>
 public static class EncodingHelpers
 {
-    public static Encoding DetectEncoding(string filePath) =>
-        DetectEncoding(File.ReadAllBytes(filePath));
+    public static Encoding DetectEncoding(string filePath) => DetectEncoding(File.ReadAllBytes(filePath));
 
     public static Encoding DetectEncoding(byte[] buffer)
     {
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 
-        Encoding[] encodings =
-        [
-            Encoding.UTF8,
-            Encoding.Unicode,
-        ];
+        Encoding[] encodings = [Encoding.UTF8, Encoding.Unicode];
 
         foreach (var encoding in encodings)
         {

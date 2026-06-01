@@ -393,7 +393,8 @@ internal sealed class HtmlTreeBuilder
             var doctype = _document.CreateDocumentType(
                 doctypeToken.Name ?? "html",
                 doctypeToken.PublicId ?? string.Empty,
-                doctypeToken.SystemId ?? string.Empty);
+                doctypeToken.SystemId ?? string.Empty
+            );
             _document.AppendChild(doctype);
             _mode = InsertionMode.BeforeHtml;
             return;
@@ -604,10 +605,14 @@ internal sealed class HtmlTreeBuilder
         }
 
         // Whitespace, comments, and certain head-legal tags are delegated to InHead.
-        if (IsWhitespaceTextToken(token) ||
-            token is CommentToken ||
-            (token is StartTagToken noscriptChild &&
-             noscriptChild.TagName is "basefont" or "bgsound" or "link" or "meta" or "noframes" or "style"))
+        if (
+            IsWhitespaceTextToken(token)
+            || token is CommentToken
+            || (
+                token is StartTagToken noscriptChild
+                && noscriptChild.TagName is "basefont" or "bgsound" or "link" or "meta" or "noframes" or "style"
+            )
+        )
         {
             ProcessInHead(token);
             return;
@@ -787,11 +792,22 @@ internal sealed class HtmlTreeBuilder
                 return;
 
             // --- Headings ---
-            case "h1" or "h2" or "h3" or "h4" or "h5" or "h6":
+            case "h1"
+            or "h2"
+            or "h3"
+            or "h4"
+            or "h5"
+            or "h6":
                 ClosePElementInScope();
                 // Close any already-open heading of any level.
-                if (HasOpenElementInScope("h1") || HasOpenElementInScope("h2") || HasOpenElementInScope("h3") ||
-                    HasOpenElementInScope("h4") || HasOpenElementInScope("h5") || HasOpenElementInScope("h6"))
+                if (
+                    HasOpenElementInScope("h1")
+                    || HasOpenElementInScope("h2")
+                    || HasOpenElementInScope("h3")
+                    || HasOpenElementInScope("h4")
+                    || HasOpenElementInScope("h5")
+                    || HasOpenElementInScope("h6")
+                )
                 {
                     GenerateImpliedEndTags();
                     PopCurrentElement();
@@ -812,7 +828,8 @@ internal sealed class HtmlTreeBuilder
                 InsertElement(tag);
                 return;
 
-            case "dt" or "dd":
+            case "dt"
+            or "dd":
                 ClosePElementInScope();
                 if (HasOpenElement(name))
                 {
@@ -864,7 +881,8 @@ internal sealed class HtmlTreeBuilder
                 return;
 
             // --- <option> / <optgroup> ---
-            case "option" or "optgroup":
+            case "option"
+            or "optgroup":
                 if (CurrentNode?.LocalName is "option")
                 {
                     PopCurrentElement();
@@ -929,9 +947,20 @@ internal sealed class HtmlTreeBuilder
                 DispatchToken(tag); // reprocess as AfterBody
                 return;
 
-            case "h1" or "h2" or "h3" or "h4" or "h5" or "h6":
-                if (!HasOpenElementInScope("h1") && !HasOpenElementInScope("h2") && !HasOpenElementInScope("h3") &&
-                    !HasOpenElementInScope("h4") && !HasOpenElementInScope("h5") && !HasOpenElementInScope("h6"))
+            case "h1"
+            or "h2"
+            or "h3"
+            or "h4"
+            or "h5"
+            or "h6":
+                if (
+                    !HasOpenElementInScope("h1")
+                    && !HasOpenElementInScope("h2")
+                    && !HasOpenElementInScope("h3")
+                    && !HasOpenElementInScope("h4")
+                    && !HasOpenElementInScope("h5")
+                    && !HasOpenElementInScope("h6")
+                )
                 {
                     return; // Parse error.
                 }
@@ -950,7 +979,8 @@ internal sealed class HtmlTreeBuilder
                 PopUntilTagPopped("li");
                 return;
 
-            case "dt" or "dd":
+            case "dt"
+            or "dd":
                 if (!HasOpenElementInScope(name))
                 {
                     return;
@@ -1108,7 +1138,9 @@ internal sealed class HtmlTreeBuilder
 
                     return;
 
-                case "style" or "script" or "template":
+                case "style"
+                or "script"
+                or "template":
                     ProcessInHead(token);
                     return;
 
@@ -1153,8 +1185,20 @@ internal sealed class HtmlTreeBuilder
                 return;
             }
 
-            if (name is "body" or "caption" or "col" or "colgroup" or "html"
-                     or "tbody" or "td" or "tfoot" or "th" or "thead" or "tr")
+            if (
+                name
+                is "body"
+                    or "caption"
+                    or "col"
+                    or "colgroup"
+                    or "html"
+                    or "tbody"
+                    or "td"
+                    or "tfoot"
+                    or "th"
+                    or "thead"
+                    or "tr"
+            )
             {
                 return; // Parse error — ignore.
             }
@@ -1220,9 +1264,10 @@ internal sealed class HtmlTreeBuilder
             return;
         }
 
-        if (token is StartTagToken captionStart &&
-            captionStart.TagName is "caption" or "col" or "colgroup"
-                or "tbody" or "td" or "tfoot" or "th" or "thead" or "tr")
+        if (
+            token is StartTagToken captionStart
+            && captionStart.TagName is "caption" or "col" or "colgroup" or "tbody" or "td" or "tfoot" or "th" or "thead" or "tr"
+        )
         {
             if (HasOpenElementInScope("caption"))
             {
@@ -1236,9 +1281,21 @@ internal sealed class HtmlTreeBuilder
             return;
         }
 
-        if (token is EndTagToken endCaption &&
-            endCaption.TagName is "table" or "tbody" or "tfoot" or "thead"
-                or "tr" or "td" or "th" or "body" or "col" or "colgroup" or "html")
+        if (
+            token is EndTagToken endCaption
+            && endCaption.TagName
+                is "table"
+                    or "tbody"
+                    or "tfoot"
+                    or "thead"
+                    or "tr"
+                    or "td"
+                    or "th"
+                    or "body"
+                    or "col"
+                    or "colgroup"
+                    or "html"
+        )
         {
             if (HasOpenElementInScope("caption"))
             {
@@ -1347,12 +1404,12 @@ internal sealed class HtmlTreeBuilder
             return;
         }
 
-        if (token is StartTagToken sectionOrCaption &&
-            (sectionOrCaption.TagName == "caption" || TableSectionElements.Contains(sectionOrCaption.TagName)))
+        if (
+            token is StartTagToken sectionOrCaption
+            && (sectionOrCaption.TagName == "caption" || TableSectionElements.Contains(sectionOrCaption.TagName))
+        )
         {
-            if (HasOpenElementInTableScope("tbody") ||
-                HasOpenElementInTableScope("thead") ||
-                HasOpenElementInTableScope("tfoot"))
+            if (HasOpenElementInTableScope("tbody") || HasOpenElementInTableScope("thead") || HasOpenElementInTableScope("tfoot"))
             {
                 ClearStackBackToTableBodyContext();
                 PopCurrentElement();
@@ -1377,9 +1434,7 @@ internal sealed class HtmlTreeBuilder
 
         if (token is EndTagToken { TagName: "table" })
         {
-            if (HasOpenElementInTableScope("tbody") ||
-                HasOpenElementInTableScope("thead") ||
-                HasOpenElementInTableScope("tfoot"))
+            if (HasOpenElementInTableScope("tbody") || HasOpenElementInTableScope("thead") || HasOpenElementInTableScope("tfoot"))
             {
                 ClearStackBackToTableBodyContext();
                 PopCurrentElement();
@@ -1390,8 +1445,10 @@ internal sealed class HtmlTreeBuilder
             return;
         }
 
-        if (token is EndTagToken endSkip &&
-            endSkip.TagName is "body" or "caption" or "col" or "colgroup" or "html" or "td" or "th" or "tr")
+        if (
+            token is EndTagToken endSkip
+            && endSkip.TagName is "body" or "caption" or "col" or "colgroup" or "html" or "td" or "th" or "tr"
+        )
         {
             return; // Parse error — ignore.
         }
@@ -1414,8 +1471,10 @@ internal sealed class HtmlTreeBuilder
             return;
         }
 
-        if (token is StartTagToken rowBlock &&
-            rowBlock.TagName is "caption" or "col" or "colgroup" or "tbody" or "tfoot" or "thead" or "tr")
+        if (
+            token is StartTagToken rowBlock
+            && rowBlock.TagName is "caption" or "col" or "colgroup" or "tbody" or "tfoot" or "thead" or "tr"
+        )
         {
             CloseTableRow();
             DispatchToken(token);
@@ -1435,8 +1494,10 @@ internal sealed class HtmlTreeBuilder
             return;
         }
 
-        if (token is EndTagToken endSection &&
-            (endSection.TagName == "tbody" || endSection.TagName == "tfoot" || endSection.TagName == "thead"))
+        if (
+            token is EndTagToken endSection
+            && (endSection.TagName == "tbody" || endSection.TagName == "tfoot" || endSection.TagName == "thead")
+        )
         {
             if (HasOpenElementInTableScope(endSection.TagName))
             {
@@ -1447,8 +1508,10 @@ internal sealed class HtmlTreeBuilder
             return;
         }
 
-        if (token is EndTagToken endIgnore &&
-            endIgnore.TagName is "body" or "caption" or "col" or "colgroup" or "html" or "td" or "th")
+        if (
+            token is EndTagToken endIgnore
+            && endIgnore.TagName is "body" or "caption" or "col" or "colgroup" or "html" or "td" or "th"
+        )
         {
             return; // Parse error — ignore.
         }
@@ -1475,8 +1538,10 @@ internal sealed class HtmlTreeBuilder
             return;
         }
 
-        if (token is StartTagToken cellCloser &&
-            cellCloser.TagName is "caption" or "col" or "colgroup" or "tbody" or "td" or "tfoot" or "th" or "thead" or "tr")
+        if (
+            token is StartTagToken cellCloser
+            && cellCloser.TagName is "caption" or "col" or "colgroup" or "tbody" or "td" or "tfoot" or "th" or "thead" or "tr"
+        )
         {
             if (HasOpenElementInTableScope("td") || HasOpenElementInTableScope("th"))
             {
@@ -1615,9 +1680,7 @@ internal sealed class HtmlTreeBuilder
 
             if (name == "optgroup")
             {
-                if (CurrentNode?.LocalName == "option" &&
-                    _openElements.Count >= 2 &&
-                    _openElements[^2].LocalName == "optgroup")
+                if (CurrentNode?.LocalName == "option" && _openElements.Count >= 2 && _openElements[^2].LocalName == "optgroup")
                 {
                     PopCurrentElement(); // pop <option>
                 }
@@ -1667,8 +1730,10 @@ internal sealed class HtmlTreeBuilder
 
     private void ProcessInSelectInTable(HtmlToken token)
     {
-        if (token is StartTagToken startSit &&
-            startSit.TagName is "caption" or "table" or "tbody" or "tfoot" or "thead" or "tr" or "td" or "th")
+        if (
+            token is StartTagToken startSit
+            && startSit.TagName is "caption" or "table" or "tbody" or "tfoot" or "thead" or "tr" or "td" or "th"
+        )
         {
             PopUntilTagPopped("select");
             ResetInsertionModeAppropriately();
@@ -1676,8 +1741,10 @@ internal sealed class HtmlTreeBuilder
             return;
         }
 
-        if (token is EndTagToken endSit &&
-            endSit.TagName is "caption" or "table" or "tbody" or "tfoot" or "thead" or "tr" or "td" or "th")
+        if (
+            token is EndTagToken endSit
+            && endSit.TagName is "caption" or "table" or "tbody" or "tfoot" or "thead" or "tr" or "td" or "th"
+        )
         {
             if (HasOpenElementInTableScope(endSit.TagName))
             {
@@ -1889,9 +1956,11 @@ internal sealed class HtmlTreeBuilder
     private void RunAdoptionAgency(string subject)
     {
         // Step 1: If current node is the subject and is not in the AFE list, simply pop it.
-        if (CurrentNode is not null &&
-            CurrentNode.LocalName.Equals(subject, StringComparison.OrdinalIgnoreCase) &&
-            !_activeFormattingElements.Contains(CurrentNode))
+        if (
+            CurrentNode is not null
+            && CurrentNode.LocalName.Equals(subject, StringComparison.OrdinalIgnoreCase)
+            && !_activeFormattingElements.Contains(CurrentNode)
+        )
         {
             PopCurrentElement();
             return;
@@ -2108,8 +2177,7 @@ internal sealed class HtmlTreeBuilder
     /// The node into which newly created nodes are inserted.
     /// When foster parenting is active this redirects to the foster parent node.
     /// </summary>
-    private HtmlNode InsertionTarget =>
-        _fosterParentingEnabled ? FindFosterParent() : ((HtmlNode?)CurrentNode ?? _document);
+    private HtmlNode InsertionTarget => _fosterParentingEnabled ? FindFosterParent() : ((HtmlNode?)CurrentNode ?? _document);
 
     private void InsertNode(HtmlNode node)
     {
@@ -2279,10 +2347,26 @@ internal sealed class HtmlTreeBuilder
     /// standard scope-boundary elements defined by the HTML5 spec.
     /// </summary>
     private static bool IsStandardScopeBoundary(string tagName) =>
-        tagName is "html" or "table" or "applet" or "caption" or "td" or "th"
-            or "marquee" or "object" or "template"
-            or "mi" or "mo" or "mn" or "ms" or "mtext" or "annotation-xml"
-            or "foreignObject" or "desc" or "title" or "svg";
+        tagName
+            is "html"
+                or "table"
+                or "applet"
+                or "caption"
+                or "td"
+                or "th"
+                or "marquee"
+                or "object"
+                or "template"
+                or "mi"
+                or "mo"
+                or "mn"
+                or "ms"
+                or "mtext"
+                or "annotation-xml"
+                or "foreignObject"
+                or "desc"
+                or "title"
+                or "svg";
 
     /// <summary>
     /// Returns <see langword="true"/> when <paramref name="tagName"/> is a "special"
@@ -2290,19 +2374,89 @@ internal sealed class HtmlTreeBuilder
     /// agency algorithm and the "any other end tag" rule.
     /// </summary>
     private static bool IsSpecialElement(string tagName) =>
-        tagName is "address" or "applet" or "area" or "article" or "aside" or "base"
-            or "basefont" or "bgsound" or "blockquote" or "body" or "br" or "button"
-            or "caption" or "center" or "col" or "colgroup" or "dd" or "details" or "dir"
-            or "div" or "dl" or "dt" or "embed" or "fieldset" or "figcaption" or "figure"
-            or "footer" or "form" or "frame" or "frameset"
-            or "h1" or "h2" or "h3" or "h4" or "h5" or "h6"
-            or "head" or "header" or "hgroup" or "hr" or "html" or "iframe" or "img"
-            or "input" or "keygen" or "li" or "link" or "listing" or "main" or "marquee"
-            or "menu" or "meta" or "nav" or "noembed" or "noframes" or "noscript"
-            or "object" or "ol" or "p" or "param" or "plaintext" or "pre" or "script"
-            or "section" or "select" or "source" or "style" or "summary" or "table"
-            or "tbody" or "td" or "template" or "textarea" or "tfoot" or "th" or "thead"
-            or "title" or "tr" or "track" or "ul" or "wbr" or "xmp";
+        tagName
+            is "address"
+                or "applet"
+                or "area"
+                or "article"
+                or "aside"
+                or "base"
+                or "basefont"
+                or "bgsound"
+                or "blockquote"
+                or "body"
+                or "br"
+                or "button"
+                or "caption"
+                or "center"
+                or "col"
+                or "colgroup"
+                or "dd"
+                or "details"
+                or "dir"
+                or "div"
+                or "dl"
+                or "dt"
+                or "embed"
+                or "fieldset"
+                or "figcaption"
+                or "figure"
+                or "footer"
+                or "form"
+                or "frame"
+                or "frameset"
+                or "h1"
+                or "h2"
+                or "h3"
+                or "h4"
+                or "h5"
+                or "h6"
+                or "head"
+                or "header"
+                or "hgroup"
+                or "hr"
+                or "html"
+                or "iframe"
+                or "img"
+                or "input"
+                or "keygen"
+                or "li"
+                or "link"
+                or "listing"
+                or "main"
+                or "marquee"
+                or "menu"
+                or "meta"
+                or "nav"
+                or "noembed"
+                or "noframes"
+                or "noscript"
+                or "object"
+                or "ol"
+                or "p"
+                or "param"
+                or "plaintext"
+                or "pre"
+                or "script"
+                or "section"
+                or "select"
+                or "source"
+                or "style"
+                or "summary"
+                or "table"
+                or "tbody"
+                or "td"
+                or "template"
+                or "textarea"
+                or "tfoot"
+                or "th"
+                or "thead"
+                or "title"
+                or "tr"
+                or "track"
+                or "ul"
+                or "wbr"
+                or "xmp";
 
     // =========================================================================
     // Implied end tags and closing helpers
@@ -2322,8 +2476,7 @@ internal sealed class HtmlTreeBuilder
                 break;
             }
 
-            if (name is "dd" or "dt" or "li" or "optgroup" or "option"
-                     or "p" or "rb" or "rp" or "rt" or "rtc")
+            if (name is "dd" or "dt" or "li" or "optgroup" or "option" or "p" or "rb" or "rp" or "rt" or "rtc")
             {
                 PopCurrentElement();
             }
@@ -2621,8 +2774,7 @@ internal sealed class HtmlTreeBuilder
         {
             if (_openElements[i].LocalName == "table")
             {
-                return (HtmlNode?)_openElements[i]._parentNode
-                    ?? (i > 0 ? _openElements[i - 1] : (HtmlNode)_document);
+                return (HtmlNode?)_openElements[i]._parentNode ?? (i > 0 ? _openElements[i - 1] : (HtmlNode)_document);
             }
         }
 
@@ -2647,6 +2799,5 @@ internal sealed class HtmlTreeBuilder
     // Utility predicates
     // =========================================================================
 
-    private static bool IsWhitespaceTextToken(HtmlToken token) =>
-        token is TextToken { IsWhitespace: true };
+    private static bool IsWhitespaceTextToken(HtmlToken token) => token is TextToken { IsWhitespace: true };
 }

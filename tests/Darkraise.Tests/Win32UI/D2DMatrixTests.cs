@@ -54,10 +54,10 @@ public class D2DMatrixTests
     public void Rotation_90Degrees_SwapsAxes()
     {
         var r = D2D1_MATRIX_3X2_F.Rotation(90f);
-        Assert.InRange(r.M11, -Epsilon, Epsilon);     // cos(90) ≈ 0
+        Assert.InRange(r.M11, -Epsilon, Epsilon); // cos(90) ≈ 0
         Assert.InRange(r.M12 - 1f, -Epsilon, Epsilon); // sin(90) ≈ 1
         Assert.InRange(r.M21 + 1f, -Epsilon, Epsilon); // -sin(90) ≈ -1
-        Assert.InRange(r.M22, -Epsilon, Epsilon);       // cos(90) ≈ 0
+        Assert.InRange(r.M22, -Epsilon, Epsilon); // cos(90) ≈ 0
     }
 
     [Fact]

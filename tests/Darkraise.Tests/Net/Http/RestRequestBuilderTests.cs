@@ -19,9 +19,7 @@ public class RestRequestBuilderTests
     public void AddHeader_AddsToRequest()
     {
         using var client = new RestClient();
-        var request = client.Post("test")
-            .AddHeader("X-Custom", "value")
-            .Build();
+        var request = client.Post("test").AddHeader("X-Custom", "value").Build();
 
         Assert.True(request.Headers.ContainsKey("X-Custom"));
         Assert.Equal("value", request.Headers["X-Custom"]);
@@ -31,10 +29,7 @@ public class RestRequestBuilderTests
     public void AddQueryParameter_AddsToRequest()
     {
         using var client = new RestClient();
-        var request = client.Get("search")
-            .AddQueryParameter("q", "hello")
-            .AddQueryParameter("page", "1")
-            .Build();
+        var request = client.Get("search").AddQueryParameter("q", "hello").AddQueryParameter("page", "1").Build();
 
         Assert.Equal(2, request.QueryParameters.Count);
         Assert.Equal("hello", request.QueryParameters["q"]);
@@ -45,9 +40,7 @@ public class RestRequestBuilderTests
     public void AcceptJson_SetsAcceptHeader()
     {
         using var client = new RestClient();
-        var request = client.Get("api/data")
-            .AcceptJson()
-            .Build();
+        var request = client.Get("api/data").AcceptJson().Build();
 
         Assert.Equal(ContentType.Json, request.Headers["Accept"]);
     }
@@ -56,9 +49,7 @@ public class RestRequestBuilderTests
     public void WithJsonBody_SetsBody()
     {
         using var client = new RestClient();
-        var request = client.Post("api/data")
-            .WithJsonBody(new { Name = "test" })
-            .Build();
+        var request = client.Post("api/data").WithJsonBody(new { Name = "test" }).Build();
 
         Assert.NotNull(request.BodyBytes);
     }
@@ -67,9 +58,7 @@ public class RestRequestBuilderTests
     public void WithTimeout_SetsTimeout()
     {
         using var client = new RestClient();
-        var request = client.Get("slow-endpoint")
-            .WithTimeout(TimeSpan.FromMinutes(5))
-            .Build();
+        var request = client.Get("slow-endpoint").WithTimeout(TimeSpan.FromMinutes(5)).Build();
 
         Assert.Equal(TimeSpan.FromMinutes(5), request.Timeout);
     }
@@ -78,9 +67,7 @@ public class RestRequestBuilderTests
     public void WithBearerToken_SetsAuthenticator()
     {
         using var client = new RestClient();
-        var request = client.Get("secure")
-            .WithBearerToken("mytoken")
-            .Build();
+        var request = client.Get("secure").WithBearerToken("mytoken").Build();
 
         Assert.NotNull(request.Authenticator);
     }
@@ -89,7 +76,8 @@ public class RestRequestBuilderTests
     public void WithFormBody_SetsBody()
     {
         using var client = new RestClient();
-        var request = client.Post("form")
+        var request = client
+            .Post("form")
             .WithFormBody(form =>
             {
                 form["key1"] = "value1";

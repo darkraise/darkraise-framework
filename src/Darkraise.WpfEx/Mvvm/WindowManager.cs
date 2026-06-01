@@ -29,10 +29,7 @@ public class WindowManager : IWindowManager
     /// Creates a Window for the given ViewModel. Override in subclasses
     /// (e.g., DarkraiseWindowManager) to customize window creation.
     /// </summary>
-    protected virtual Window CreateWindow(
-        object rootModel,
-        bool isDialog,
-        IDictionary<string, object>? settings)
+    protected virtual Window CreateWindow(object rootModel, bool isDialog, IDictionary<string, object>? settings)
     {
         var view = ViewLocator.LocateForModel(rootModel);
         if (view is FrameworkElement fe)
@@ -49,9 +46,7 @@ public class WindowManager : IWindowManager
             {
                 Content = view,
                 SizeToContent = SizeToContent.WidthAndHeight,
-                WindowStartupLocation = isDialog
-                    ? WindowStartupLocation.CenterOwner
-                    : WindowStartupLocation.CenterScreen
+                WindowStartupLocation = isDialog ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen,
             };
 
             // Apply the themed window style if available so dialogs
@@ -63,11 +58,10 @@ public class WindowManager : IWindowManager
         // Bind Window.Title to DisplayName
         if (rootModel is IScreen)
         {
-            window.SetBinding(Window.TitleProperty, new Binding(nameof(IScreen.DisplayName))
-            {
-                Source = rootModel,
-                Mode = BindingMode.OneWay
-            });
+            window.SetBinding(
+                Window.TitleProperty,
+                new Binding(nameof(IScreen.DisplayName)) { Source = rootModel, Mode = BindingMode.OneWay }
+            );
         }
 
         // Wire TryCloseAsync → Window.Close and Window.Closed → DeactivateAsync
@@ -81,11 +75,15 @@ public class WindowManager : IWindowManager
                     window.Close();
             };
 
-            window.Closed += (_, _) => screen.DeactivateAsync(close: true).ContinueWith(
-                t => System.Diagnostics.Debug.WriteLine($"DeactivateAsync failed: {t.Exception?.GetBaseException()}"),
-                System.Threading.CancellationToken.None,
-                System.Threading.Tasks.TaskContinuationOptions.OnlyOnFaulted,
-                System.Threading.Tasks.TaskScheduler.Default);
+            window.Closed += (_, _) =>
+                screen
+                    .DeactivateAsync(close: true)
+                    .ContinueWith(
+                        t => System.Diagnostics.Debug.WriteLine($"DeactivateAsync failed: {t.Exception?.GetBaseException()}"),
+                        System.Threading.CancellationToken.None,
+                        System.Threading.Tasks.TaskContinuationOptions.OnlyOnFaulted,
+                        System.Threading.Tasks.TaskScheduler.Default
+                    );
         }
 
         // Set owner for dialogs

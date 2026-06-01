@@ -58,8 +58,7 @@ public sealed class HtmlParserTests
     [Fact]
     public void Parse_DocumentWithHtml401StrictDoctype_ParsesPublicAndSystemIdentifiers()
     {
-        const string html =
-            """
+        const string html = """
             <!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.01//EN" "http://www.w3.org/TR/html4/strict.dtd">
             <html><body></body></html>
             """;
@@ -822,11 +821,7 @@ public sealed class HtmlParserTests
         var body = doc.Body!;
 
         // Direct text-node children of body that are purely whitespace should be absent.
-        var pureWhitespaceNodes = body
-            .ChildNodes
-            .OfType<HtmlTextNode>()
-            .Where(t => string.IsNullOrWhiteSpace(t.Text))
-            .ToList();
+        var pureWhitespaceNodes = body.ChildNodes.OfType<HtmlTextNode>().Where(t => string.IsNullOrWhiteSpace(t.Text)).ToList();
 
         Assert.Empty(pureWhitespaceNodes);
     }
@@ -840,11 +835,7 @@ public sealed class HtmlParserTests
         var doc = HtmlParser.Parse(html, options);
         var body = doc.Body!;
 
-        var whitespaceNodes = body
-            .ChildNodes
-            .OfType<HtmlTextNode>()
-            .Where(t => string.IsNullOrWhiteSpace(t.Text))
-            .ToList();
+        var whitespaceNodes = body.ChildNodes.OfType<HtmlTextNode>().Where(t => string.IsNullOrWhiteSpace(t.Text)).ToList();
 
         Assert.NotEmpty(whitespaceNodes);
     }
@@ -1207,8 +1198,7 @@ public sealed class HtmlParserTests
     [Fact]
     public void Parse_DocumentWithMetaCharsetUtf8_DocumentEncodingIsUtf8()
     {
-        const string html =
-            """
+        const string html = """
             <html>
               <head><meta charset="utf-8"></head>
               <body></body>

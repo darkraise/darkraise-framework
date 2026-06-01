@@ -8,8 +8,11 @@ public class FlowLayoutTests
     private sealed class TestControl(int desiredWidth, int desiredHeight) : Control
     {
         public override Size MeasureOverride(Size available) => new(desiredWidth, desiredHeight);
+
         public override void ArrangeOverride(Rectangle bounds) => ArrangedBounds = bounds;
+
         public Rectangle ArrangedBounds { get; private set; }
+
         protected override string GetWindowClassName() => "FlowTestControl";
     }
 
@@ -95,8 +98,8 @@ public class FlowLayoutTests
 
         flow.Arrange(children, new Rectangle(0, 0, 300, 100), Padding.Zero);
 
-        Assert.Equal(5, a.ArrangedBounds.X);     // margin.Left
-        Assert.Equal(10, a.ArrangedBounds.Y);    // margin.Top
+        Assert.Equal(5, a.ArrangedBounds.X); // margin.Left
+        Assert.Equal(10, a.ArrangedBounds.Y); // margin.Top
         Assert.Equal(60, a.ArrangedBounds.Width);
         Assert.Equal(30, a.ArrangedBounds.Height);
     }
@@ -112,8 +115,8 @@ public class FlowLayoutTests
 
         flow.Arrange(children, new Rectangle(0, 0, 300, 100), new Padding(10, 20, 10, 20));
 
-        Assert.Equal(10, a.ArrangedBounds.X);  // padding.Left
-        Assert.Equal(20, a.ArrangedBounds.Y);  // padding.Top
+        Assert.Equal(10, a.ArrangedBounds.X); // padding.Left
+        Assert.Equal(20, a.ArrangedBounds.Y); // padding.Top
     }
 
     [Fact]

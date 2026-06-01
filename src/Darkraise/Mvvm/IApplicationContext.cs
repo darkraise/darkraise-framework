@@ -6,7 +6,8 @@ namespace Darkraise.Mvvm;
 /// </summary>
 public interface IApplicationContext
 {
-    T Resolve<T>() where T : class;
+    T Resolve<T>()
+        where T : class;
     object Resolve(Type serviceType);
     IUIDispatcher Dispatcher { get; }
 }

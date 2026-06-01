@@ -59,11 +59,7 @@ public class TabRendererTests
     public void TabGlyphLayout_IconRectIsLeftAlignedAt16Px()
     {
         var item = new TabItem("A") { Icon = IconKind.Settings };
-        var parts = TabGlyphLayout.Compute(
-            new Rectangle(0, 0, 200, 40),
-            item,
-            horizontalPadding: 16,
-            measuredBadgeTextWidth: 0);
+        var parts = TabGlyphLayout.Compute(new Rectangle(0, 0, 200, 40), item, horizontalPadding: 16, measuredBadgeTextWidth: 0);
         Assert.True(parts.HasIcon);
         Assert.Equal(16, parts.IconRect.Width);
         Assert.Equal(16, parts.IconRect.X);
@@ -74,11 +70,7 @@ public class TabRendererTests
     public void TabGlyphLayout_CloseRectIsRightAligned()
     {
         var item = new TabItem("A") { IsClosable = true };
-        var parts = TabGlyphLayout.Compute(
-            new Rectangle(0, 0, 200, 40),
-            item,
-            horizontalPadding: 16,
-            measuredBadgeTextWidth: 0);
+        var parts = TabGlyphLayout.Compute(new Rectangle(0, 0, 200, 40), item, horizontalPadding: 16, measuredBadgeTextWidth: 0);
         Assert.True(parts.HasClose);
         Assert.Equal(200 - 16 - TabGlyphLayout.CloseSize, parts.CloseRect.X);
     }
@@ -87,11 +79,7 @@ public class TabRendererTests
     public void TabGlyphLayout_BadgeLeftOfClose_WhenBothPresent()
     {
         var item = new TabItem("A") { IsClosable = true, Badge = "12" };
-        var parts = TabGlyphLayout.Compute(
-            new Rectangle(0, 0, 200, 40),
-            item,
-            horizontalPadding: 16,
-            measuredBadgeTextWidth: 20);
+        var parts = TabGlyphLayout.Compute(new Rectangle(0, 0, 200, 40), item, horizontalPadding: 16, measuredBadgeTextWidth: 20);
         Assert.True(parts.HasBadge);
         Assert.True(parts.HasClose);
         Assert.True(parts.BadgeRect.X + parts.BadgeRect.Width < parts.CloseRect.X);
@@ -101,11 +89,7 @@ public class TabRendererTests
     public void TabGlyphLayout_NoGlyphs_GivesFullWidthTextRect()
     {
         var item = new TabItem("Hello");
-        var parts = TabGlyphLayout.Compute(
-            new Rectangle(0, 0, 200, 40),
-            item,
-            horizontalPadding: 16,
-            measuredBadgeTextWidth: 0);
+        var parts = TabGlyphLayout.Compute(new Rectangle(0, 0, 200, 40), item, horizontalPadding: 16, measuredBadgeTextWidth: 0);
         Assert.False(parts.HasIcon);
         Assert.False(parts.HasBadge);
         Assert.False(parts.HasClose);
@@ -117,11 +101,7 @@ public class TabRendererTests
     public void TabGlyphLayout_NoDecorations_TextFillsEntireArea()
     {
         var item = new TabItem("Plain");
-        var parts = TabGlyphLayout.Compute(
-            new Rectangle(0, 0, 200, 40),
-            item,
-            horizontalPadding: 16,
-            measuredBadgeTextWidth: 0);
+        var parts = TabGlyphLayout.Compute(new Rectangle(0, 0, 200, 40), item, horizontalPadding: 16, measuredBadgeTextWidth: 0);
 
         Assert.False(parts.HasIcon);
         Assert.False(parts.HasBadge);
@@ -134,11 +114,7 @@ public class TabRendererTests
     public void TabGlyphLayout_IconOnly_TextShiftedRight()
     {
         var item = new TabItem("Text") { Icon = IconKind.Settings };
-        var parts = TabGlyphLayout.Compute(
-            new Rectangle(0, 0, 200, 40),
-            item,
-            horizontalPadding: 16,
-            measuredBadgeTextWidth: 0);
+        var parts = TabGlyphLayout.Compute(new Rectangle(0, 0, 200, 40), item, horizontalPadding: 16, measuredBadgeTextWidth: 0);
 
         Assert.True(parts.HasIcon);
         Assert.Equal(16, parts.IconRect.X); // icon at left padding
@@ -156,11 +132,7 @@ public class TabRendererTests
             Badge = "99",
             IsClosable = true,
         };
-        var parts = TabGlyphLayout.Compute(
-            new Rectangle(0, 0, 300, 40),
-            item,
-            horizontalPadding: 16,
-            measuredBadgeTextWidth: 20);
+        var parts = TabGlyphLayout.Compute(new Rectangle(0, 0, 300, 40), item, horizontalPadding: 16, measuredBadgeTextWidth: 20);
 
         // Order along the header: [pad] [icon] [gap] [text...] [gap] [badge] [gap] [close] [pad]
         Assert.True(parts.IconRect.X < parts.TextRect.X);
@@ -177,7 +149,8 @@ public class TabRendererTests
             new Rectangle(0, 0, 50, 40), // too narrow
             item,
             horizontalPadding: 16,
-            measuredBadgeTextWidth: 0);
+            measuredBadgeTextWidth: 0
+        );
 
         // Layout should not crash; text rect width clamped to >= 0
         Assert.True(parts.TextRect.Width >= 0);
@@ -191,7 +164,8 @@ public class TabRendererTests
             new Rectangle(100, 50, 200, 40), // non-zero origin
             item,
             horizontalPadding: 16,
-            measuredBadgeTextWidth: 0);
+            measuredBadgeTextWidth: 0
+        );
 
         int expectedCenterY = 50 + 40 / 2;
         Assert.Equal(expectedCenterY - TabGlyphLayout.IconSize / 2, parts.IconRect.Y);
@@ -217,11 +191,7 @@ public class TabRendererTests
     {
         // With single-side padding of 16, a 200-wide tab must leave 200 - 32 = 168 for text.
         var item = new TabItem("Overview");
-        var parts = TabGlyphLayout.Compute(
-            new Rectangle(0, 0, 200, 40),
-            item,
-            horizontalPadding: 16,
-            measuredBadgeTextWidth: 0);
+        var parts = TabGlyphLayout.Compute(new Rectangle(0, 0, 200, 40), item, horizontalPadding: 16, measuredBadgeTextWidth: 0);
 
         Assert.Equal(16, parts.TextRect.X);
         Assert.Equal(168, parts.TextRect.Width);
@@ -251,9 +221,12 @@ public class TabRendererTests
             new Rectangle(0, 0, measuredTabWidth, 40),
             new TabItem(header),
             horizontalPadding: pad.Left,
-            measuredBadgeTextWidth: 0);
+            measuredBadgeTextWidth: 0
+        );
 
-        Assert.True(parts.TextRect.Width >= textWidth,
-            $"TextRect.Width={parts.TextRect.Width} must fit text of width {textWidth}");
+        Assert.True(
+            parts.TextRect.Width >= textWidth,
+            $"TextRect.Width={parts.TextRect.Width} must fit text of width {textWidth}"
+        );
     }
 }

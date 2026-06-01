@@ -106,8 +106,17 @@ internal static class GdiPlusRenderer
     /// then filling inner shape with background. No pen stroke — perfectly
     /// uniform borders with smooth AA curves. CSS-style rendering.
     /// </summary>
-    public static void FillRoundedRectWithBorder(IntPtr graphics, float x, float y, float w, float h,
-        float radius, Color background, Color border, float borderWidth = 1f)
+    public static void FillRoundedRectWithBorder(
+        IntPtr graphics,
+        float x,
+        float y,
+        float w,
+        float h,
+        float radius,
+        Color background,
+        Color border,
+        float borderWidth = 1f
+    )
     {
         if (!TryGetFillBounds(x, y, w, h, out var outerRect))
             return;
@@ -147,7 +156,16 @@ internal static class GdiPlusRenderer
     /// Stroke-based rounded rect border. Use FillRoundedRectWithBorder for CSS-quality
     /// borders when background color is known.
     /// </summary>
-    public static void DrawRoundedRect(IntPtr graphics, float x, float y, float w, float h, float radius, Color color, float thickness = 1f)
+    public static void DrawRoundedRect(
+        IntPtr graphics,
+        float x,
+        float y,
+        float w,
+        float h,
+        float radius,
+        Color color,
+        float thickness = 1f
+    )
     {
         if (!TryGetFillBounds(x, y, w, h, out var outerRect))
             return;
@@ -176,9 +194,19 @@ internal static class GdiPlusRenderer
     }
 
     public static void DrawText(
-        IntPtr graphics, string text, string fontFamily, float fontSize, int fontStyle,
-        Color color, float x, float y, float w, float h,
-        int hAlign = 0, int vAlign = 0)
+        IntPtr graphics,
+        string text,
+        string fontFamily,
+        float fontSize,
+        int fontStyle,
+        Color color,
+        float x,
+        float y,
+        float w,
+        float h,
+        int hAlign = 0,
+        int vAlign = 0
+    )
     {
         NativeMethods.GdipCreateFontFamilyFromName(fontFamily, IntPtr.Zero, out var family);
         NativeMethods.GdipCreateFont(family, fontSize, fontStyle, NativeConstants.UnitPixel, out var font);
@@ -187,7 +215,13 @@ internal static class GdiPlusRenderer
         NativeMethods.GdipSetStringFormatLineAlign(format, vAlign);
         NativeMethods.GdipCreateSolidFill(color.ToArgb(), out var brush);
 
-        var rect = new GpRectF { X = x, Y = y, Width = w, Height = h };
+        var rect = new GpRectF
+        {
+            X = x,
+            Y = y,
+            Width = w,
+            Height = h,
+        };
         NativeMethods.GdipDrawString(graphics, text, text.Length, font, in rect, format, brush);
 
         NativeMethods.GdipDeleteBrush(brush);
@@ -197,15 +231,36 @@ internal static class GdiPlusRenderer
     }
 
     public static (float Width, float Height) MeasureText(
-        IntPtr graphics, string text, string fontFamily, float fontSize, int fontStyle,
-        float maxWidth = 10000f)
+        IntPtr graphics,
+        string text,
+        string fontFamily,
+        float fontSize,
+        int fontStyle,
+        float maxWidth = 10000f
+    )
     {
         NativeMethods.GdipCreateFontFamilyFromName(fontFamily, IntPtr.Zero, out var family);
         NativeMethods.GdipCreateFont(family, fontSize, fontStyle, NativeConstants.UnitPixel, out var font);
         NativeMethods.GdipCreateStringFormat(0, 0, out var format);
 
-        var layoutRect = new GpRectF { X = 0, Y = 0, Width = maxWidth, Height = 10000f };
-        NativeMethods.GdipMeasureString(graphics, text, text.Length, font, in layoutRect, format, out var boundingBox, out _, out _);
+        var layoutRect = new GpRectF
+        {
+            X = 0,
+            Y = 0,
+            Width = maxWidth,
+            Height = 10000f,
+        };
+        NativeMethods.GdipMeasureString(
+            graphics,
+            text,
+            text.Length,
+            font,
+            in layoutRect,
+            format,
+            out var boundingBox,
+            out _,
+            out _
+        );
 
         NativeMethods.GdipDeleteStringFormat(format);
         NativeMethods.GdipDeleteFont(font);
@@ -262,7 +317,13 @@ internal static class GdiPlusRenderer
         if (w <= 0 || h <= 0)
             return false;
 
-        rect = new GpRectF { X = x, Y = y, Width = w, Height = h };
+        rect = new GpRectF
+        {
+            X = x,
+            Y = y,
+            Width = w,
+            Height = h,
+        };
         return true;
     }
 
@@ -282,7 +343,7 @@ internal static class GdiPlusRenderer
             X = outerRect.X + inset,
             Y = outerRect.Y + inset,
             Width = width,
-            Height = height
+            Height = height,
         };
         return true;
     }
@@ -295,7 +356,17 @@ internal static class GdiPlusRenderer
         return Math.Min(radius, Math.Min(width, height) / 2f);
     }
 
-    internal static void FillRoundedRectSides(IntPtr graphics, float x, float y, float w, float h, float radius, Color color, bool roundLeft, bool roundRight)
+    internal static void FillRoundedRectSides(
+        IntPtr graphics,
+        float x,
+        float y,
+        float w,
+        float h,
+        float radius,
+        Color color,
+        bool roundLeft,
+        bool roundRight
+    )
     {
         if (!TryGetFillBounds(x, y, w, h, out var rect))
             return;
@@ -326,7 +397,16 @@ internal static class GdiPlusRenderer
         AddRoundedRectToPath(path, x, y, w, h, r, roundLeft: true, roundRight: true);
     }
 
-    internal static void AddRoundedRectToPath(IntPtr path, float x, float y, float w, float h, float r, bool roundLeft, bool roundRight)
+    internal static void AddRoundedRectToPath(
+        IntPtr path,
+        float x,
+        float y,
+        float w,
+        float h,
+        float r,
+        bool roundLeft,
+        bool roundRight
+    )
     {
         r = ClampCornerRadius(r, w, h);
         if (r <= 0)
@@ -365,7 +445,17 @@ internal static class GdiPlusRenderer
         NativeMethods.GdipClosePathFigure(path);
     }
 
-    internal static void FillRoundedRectTopBottom(IntPtr graphics, float x, float y, float w, float h, float radius, Color color, bool roundTop, bool roundBottom)
+    internal static void FillRoundedRectTopBottom(
+        IntPtr graphics,
+        float x,
+        float y,
+        float w,
+        float h,
+        float radius,
+        Color color,
+        bool roundTop,
+        bool roundBottom
+    )
     {
         if (!TryGetFillBounds(x, y, w, h, out var rect))
             return;
@@ -391,7 +481,16 @@ internal static class GdiPlusRenderer
         NativeMethods.GdipDeleteBrush(brush);
     }
 
-    internal static void AddRoundedRectToPathTopBottom(IntPtr path, float x, float y, float w, float h, float r, bool roundTop, bool roundBottom)
+    internal static void AddRoundedRectToPathTopBottom(
+        IntPtr path,
+        float x,
+        float y,
+        float w,
+        float h,
+        float r,
+        bool roundTop,
+        bool roundBottom
+    )
     {
         r = ClampCornerRadius(r, w, h);
         if (r <= 0)
@@ -459,7 +558,14 @@ internal static class GdiPlusRenderer
         NativeMethods.GdipDeleteBrush(brush);
     }
 
-    private static void FillRoundedRectRing(IntPtr graphics, GpRectF outerRect, float outerRadius, GpRectF innerRect, float innerRadius, Color color)
+    private static void FillRoundedRectRing(
+        IntPtr graphics,
+        GpRectF outerRect,
+        float outerRadius,
+        GpRectF innerRect,
+        float innerRadius,
+        Color color
+    )
     {
         NativeMethods.GdipCreateSolidFill(color.ToArgb(), out var brush);
         NativeMethods.GdipCreatePath(0, out var outerPath);
@@ -505,8 +611,7 @@ internal static class GdiPlusRenderer
         return state;
     }
 
-    public static void RestoreState(IntPtr graphics, uint state) =>
-        NativeMethods.GdipRestoreGraphics(graphics, state);
+    public static void RestoreState(IntPtr graphics, uint state) => NativeMethods.GdipRestoreGraphics(graphics, state);
 
     public static void SetClip(IntPtr graphics, int x, int y, int w, int h) =>
         NativeMethods.GdipSetClipRectI(graphics, x, y, w, h, 0);
@@ -522,6 +627,5 @@ internal static class GdiPlusRenderer
         NativeMethods.GdipDeletePath(path);
     }
 
-    public static void ResetClip(IntPtr graphics) =>
-        NativeMethods.GdipResetClip(graphics);
+    public static void ResetClip(IntPtr graphics) => NativeMethods.GdipResetClip(graphics);
 }

@@ -38,8 +38,14 @@ public static class SpecialFolders
             var hr = NativeMethods.SHGetKnownFolderPath(ref folderId, 0, 0, out var path);
             if (hr == 0 && path != 0)
             {
-                try { return Marshal.PtrToStringUni(path) ?? Path.Combine(UserProfile, "Downloads"); }
-                finally { Marshal.FreeCoTaskMem(path); }
+                try
+                {
+                    return Marshal.PtrToStringUni(path) ?? Path.Combine(UserProfile, "Downloads");
+                }
+                finally
+                {
+                    Marshal.FreeCoTaskMem(path);
+                }
             }
             return Path.Combine(UserProfile, "Downloads");
         }

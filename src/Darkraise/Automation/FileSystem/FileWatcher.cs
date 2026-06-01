@@ -21,8 +21,7 @@ public sealed class FileWatcher : IDisposable
     /// <param name="path">Full path to the file or directory to watch.</param>
     /// <param name="onChange">Callback invoked on each file system change.</param>
     /// <returns>A <see cref="FileWatcher"/> that must be disposed to stop watching.</returns>
-    public static FileWatcher Watch(string path, Action<FileWatchEventArgs> onChange)
-        => Watch(path, "*", onChange);
+    public static FileWatcher Watch(string path, Action<FileWatchEventArgs> onChange) => Watch(path, "*", onChange);
 
     /// <summary>
     /// Watches a directory for changes matching a filter pattern.
@@ -52,11 +51,12 @@ public sealed class FileWatcher : IDisposable
 
         var watcher = new FileSystemWatcher(directory, actualFilter)
         {
-            NotifyFilter = NotifyFilters.FileName
-                         | NotifyFilters.DirectoryName
-                         | NotifyFilters.LastWrite
-                         | NotifyFilters.Size
-                         | NotifyFilters.CreationTime,
+            NotifyFilter =
+                NotifyFilters.FileName
+                | NotifyFilters.DirectoryName
+                | NotifyFilters.LastWrite
+                | NotifyFilters.Size
+                | NotifyFilters.CreationTime,
             IncludeSubdirectories = false,
         };
 
@@ -89,7 +89,8 @@ public sealed class FileWatcher : IDisposable
     /// <summary>Releases all resources.</summary>
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_disposed)
+            return;
         _disposed = true;
         _watcher.EnableRaisingEvents = false;
         _watcher.Dispose();

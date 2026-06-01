@@ -179,7 +179,8 @@ public sealed class HtmlChildNodeList : IEnumerable<HtmlNode>, IReadOnlyList<Htm
             if (idx < 0)
             {
                 throw new HtmlDomException(
-                    $"The reference node '{referenceNode.NodeName}' is not a child of '{ParentNode.NodeName}'.");
+                    $"The reference node '{referenceNode.NodeName}' is not a child of '{ParentNode.NodeName}'."
+                );
             }
             EnsureNotAlreadyParented(newNode);
             _children.Insert(idx, newNode);
@@ -216,7 +217,8 @@ public sealed class HtmlChildNodeList : IEnumerable<HtmlNode>, IReadOnlyList<Htm
             if (idx < 0)
             {
                 throw new HtmlDomException(
-                    $"The reference node '{referenceNode.NodeName}' is not a child of '{ParentNode.NodeName}'.");
+                    $"The reference node '{referenceNode.NodeName}' is not a child of '{ParentNode.NodeName}'."
+                );
             }
             EnsureNotAlreadyParented(newNode);
             var insertAt = idx + 1;
@@ -469,8 +471,7 @@ public sealed class HtmlChildNodeList : IEnumerable<HtmlNode>, IReadOnlyList<Htm
     {
         if (node.ParentNode is not null && !ReferenceEquals(node.ParentNode, ParentNode))
         {
-            throw new HtmlDomException(
-                $"Node '{node.NodeName}' already belongs to a different parent. Remove it first.");
+            throw new HtmlDomException($"Node '{node.NodeName}' already belongs to a different parent. Remove it first.");
         }
     }
 }

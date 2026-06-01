@@ -31,8 +31,8 @@ public abstract class AuditInterceptor<TAudit> : IInterceptor
     {
         var lookupIds = args.Entities.Select(lookupProperty);
 
-        var dic = args.RepositoryContext
-            .Get<TLookup>(includeArchive: true)
+        var dic = args
+            .RepositoryContext.Get<TLookup>(includeArchive: true)
             .Where(e => lookupIds.Contains((TProp)e.Id))
             .ToDictionary(e => e.Id);
 
@@ -80,8 +80,10 @@ public abstract class AuditInterceptor<TAudit> : IInterceptor
         var items = changeSet
             .Select(e =>
             {
-                var oldLookupEntity = e.OldValue is not null && lookupEntities.TryGetValue(e.OldValue, out TLookup? oldVal) ? oldVal : null;
-                var newLookupEntity = e.NewValue is not null && lookupEntities.TryGetValue(e.NewValue, out TLookup? newVal) ? newVal : null;
+                var oldLookupEntity =
+                    e.OldValue is not null && lookupEntities.TryGetValue(e.OldValue, out TLookup? oldVal) ? oldVal : null;
+                var newLookupEntity =
+                    e.NewValue is not null && lookupEntities.TryGetValue(e.NewValue, out TLookup? newVal) ? newVal : null;
                 return createAudit(e, oldLookupEntity, newLookupEntity);
             })
             .Where(e => e is not null);

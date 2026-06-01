@@ -16,9 +16,7 @@ public static class CRC32
             var crc = i;
             for (var j = 0; j < 8; j++)
             {
-                crc = (crc & 1) == 1
-                    ? (crc >> 1) ^ Polynomial
-                    : crc >> 1;
+                crc = (crc & 1) == 1 ? (crc >> 1) ^ Polynomial : crc >> 1;
             }
             Crc32Table[i] = crc;
         }

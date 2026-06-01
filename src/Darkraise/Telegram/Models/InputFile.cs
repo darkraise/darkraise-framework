@@ -16,7 +16,9 @@ public sealed class InputFile : IDisposable
     private InputFile() { }
 
     public static InputFile FromFileId(string fileId) => new() { FileId = fileId };
+
     public static InputFile FromUrl(string url) => new() { Url = url };
+
     public static InputFile FromStream(Stream stream, string fileName)
     {
         ArgumentNullException.ThrowIfNull(stream);
@@ -37,7 +39,8 @@ public sealed class InputFile : IDisposable
     /// <inheritdoc />
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_disposed)
+            return;
         _disposed = true;
         Content?.Dispose();
     }

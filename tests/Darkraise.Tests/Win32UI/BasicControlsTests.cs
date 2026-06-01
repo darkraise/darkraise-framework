@@ -158,7 +158,12 @@ public class BasicControlsTests
     [Fact]
     public void ProgressBar_ClampValue()
     {
-        var pb = new ProgressBar { Min = 0, Max = 100, Value = 150 };
+        var pb = new ProgressBar
+        {
+            Min = 0,
+            Max = 100,
+            Value = 150,
+        };
         Assert.Equal(100, pb.Value);
     }
 

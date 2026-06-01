@@ -17,9 +17,7 @@ namespace Darkraise.Text.Html.XPath.Expressions;
 /// <param name="arguments">
 /// The ordered list of argument expressions passed to the function.
 /// </param>
-internal sealed class FunctionCallExpression(
-    string functionName,
-    IReadOnlyList<XPathExpression> arguments) : XPathExpression
+internal sealed class FunctionCallExpression(string functionName, IReadOnlyList<XPathExpression> arguments) : XPathExpression
 {
     /// <summary>Gets the name of the function being called.</summary>
     internal string FunctionName { get; } = functionName;
@@ -102,9 +100,7 @@ internal sealed class FunctionCallExpression(
 
     private object EvaluateLocalName(XPathEvaluationContext context)
     {
-        var node = Arguments.Count is 0
-            ? context.ContextNode
-            : FirstNode(Arguments[0].Evaluate(context));
+        var node = Arguments.Count is 0 ? context.ContextNode : FirstNode(Arguments[0].Evaluate(context));
 
         return node is HtmlElement el ? el.LocalName : string.Empty;
     }
@@ -203,9 +199,7 @@ internal sealed class FunctionCallExpression(
 
         var str = XPathConvert.ToString(Arguments[0].Evaluate(context));
         var start = (int)Math.Round(XPathConvert.ToNumber(Arguments[1].Evaluate(context))) - 1;
-        var length = Arguments.Count is 3
-            ? (int)Math.Round(XPathConvert.ToNumber(Arguments[2].Evaluate(context)))
-            : str.Length;
+        var length = Arguments.Count is 3 ? (int)Math.Round(XPathConvert.ToNumber(Arguments[2].Evaluate(context))) : str.Length;
 
         // Clamp to valid range.
         var clampedStart = Math.Max(0, start);
@@ -322,8 +316,7 @@ internal sealed class FunctionCallExpression(
     {
         if (Arguments.Count != expected)
         {
-            throw new XPathException(
-                $"Function '{FunctionName}' expects {expected} argument(s) but received {Arguments.Count}.");
+            throw new XPathException($"Function '{FunctionName}' expects {expected} argument(s) but received {Arguments.Count}.");
         }
     }
 
@@ -331,8 +324,7 @@ internal sealed class FunctionCallExpression(
     {
         if (value is not IReadOnlyList<HtmlNode> nodeSet)
         {
-            throw new XPathException(
-                $"Function '{functionName}' requires a node-set argument.");
+            throw new XPathException($"Function '{functionName}' requires a node-set argument.");
         }
 
         return nodeSet;

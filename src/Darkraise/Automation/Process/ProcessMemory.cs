@@ -29,7 +29,8 @@ public sealed class ProcessMemory : IDisposable
         var handle = NativeMethods.OpenProcess(
             NativeMethods.PROCESS_VM_READ | NativeMethods.PROCESS_VM_WRITE | NativeMethods.PROCESS_VM_OPERATION,
             false,
-            (uint)processId);
+            (uint)processId
+        );
 
         if (handle == 0)
             throw new AutomationException($"Cannot open process {processId}. Error: {Marshal.GetLastWin32Error()}");
@@ -55,7 +56,8 @@ public sealed class ProcessMemory : IDisposable
     /// <summary>
     /// Reads an unmanaged value type from the target process's memory.
     /// </summary>
-    public unsafe T Read<T>(nint address) where T : unmanaged
+    public unsafe T Read<T>(nint address)
+        where T : unmanaged
     {
         var bytes = Read(address, sizeof(T));
         fixed (byte* ptr = bytes)
@@ -77,7 +79,8 @@ public sealed class ProcessMemory : IDisposable
     /// <summary>
     /// Writes an unmanaged value type to the target process's memory.
     /// </summary>
-    public unsafe void Write<T>(nint address, T value) where T : unmanaged
+    public unsafe void Write<T>(nint address, T value)
+        where T : unmanaged
     {
         var bytes = new byte[sizeof(T)];
         fixed (byte* ptr = bytes)
@@ -94,9 +97,12 @@ public sealed class ProcessMemory : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         var addr = NativeMethods.VirtualAllocEx(
-            _processHandle, 0, (nuint)size,
+            _processHandle,
+            0,
+            (nuint)size,
             NativeMethods.MEM_COMMIT | NativeMethods.MEM_RESERVE,
-            NativeMethods.PAGE_READWRITE);
+            NativeMethods.PAGE_READWRITE
+        );
 
         if (addr == 0)
             throw new AutomationException($"VirtualAllocEx failed. Error: {Marshal.GetLastWin32Error()}");
@@ -125,7 +131,8 @@ public sealed class ProcessMemory : IDisposable
 
     void Dispose(bool disposing)
     {
-        if (_disposed) return;
+        if (_disposed)
+            return;
         _disposed = true;
         NativeMethods.CloseHandle(_processHandle);
     }

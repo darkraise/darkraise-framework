@@ -13,12 +13,9 @@ public abstract class HttpProxyProviderBase : IProxyProvider
     {
         var handler = new HttpClientHandler
         {
-            UseProxy = false // Don't use proxy for fetching proxy lists
+            UseProxy = false, // Don't use proxy for fetching proxy lists
         };
-        _sharedClient = new HttpClient(handler)
-        {
-            Timeout = TimeSpan.FromSeconds(30)
-        };
+        _sharedClient = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(30) };
         _sharedClient.DefaultRequestHeaders.Add("User-Agent", NetConstants.BrowserUserAgent);
     }
 

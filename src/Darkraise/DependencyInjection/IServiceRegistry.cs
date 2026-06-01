@@ -14,7 +14,11 @@ public interface IServiceRegistry
     /// <param name="factory">The factory function to create the service.</param>
     /// <param name="lifetime">The service lifetime.</param>
     /// <returns>The registry for chaining.</returns>
-    IServiceRegistry Register(Type serviceType, Func<IServiceResolver, object> factory, ServiceLifetime lifetime = ServiceLifetime.Transient);
+    IServiceRegistry Register(
+        Type serviceType,
+        Func<IServiceResolver, object> factory,
+        ServiceLifetime lifetime = ServiceLifetime.Transient
+    );
 
     /// <summary>
     /// Registers a service with its implementation type.
@@ -26,7 +30,8 @@ public interface IServiceRegistry
     IServiceRegistry Register(
         Type serviceType,
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] Type implementationType,
-        ServiceLifetime lifetime = ServiceLifetime.Transient);
+        ServiceLifetime lifetime = ServiceLifetime.Transient
+    );
 
     /// <summary>
     /// Registers a singleton instance.
@@ -51,8 +56,12 @@ public interface IServiceRegistry
     /// <param name="factory">The factory function to create the service.</param>
     /// <param name="lifetime">The service lifetime.</param>
     /// <returns>The registry for chaining.</returns>
-    IServiceRegistry Register(string key, Type serviceType, Func<IServiceResolver, object> factory, ServiceLifetime lifetime = ServiceLifetime.Transient)
-        => throw new NotSupportedException("Keyed services are not supported by this registry.");
+    IServiceRegistry Register(
+        string key,
+        Type serviceType,
+        Func<IServiceResolver, object> factory,
+        ServiceLifetime lifetime = ServiceLifetime.Transient
+    ) => throw new NotSupportedException("Keyed services are not supported by this registry.");
 
     /// <summary>
     /// Registers a keyed service with its implementation type.
@@ -66,8 +75,8 @@ public interface IServiceRegistry
         string key,
         Type serviceType,
         [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] Type implementationType,
-        ServiceLifetime lifetime = ServiceLifetime.Transient)
-        => throw new NotSupportedException("Keyed services are not supported by this registry.");
+        ServiceLifetime lifetime = ServiceLifetime.Transient
+    ) => throw new NotSupportedException("Keyed services are not supported by this registry.");
 
     /// <summary>
     /// Registers a keyed singleton instance.
@@ -76,8 +85,8 @@ public interface IServiceRegistry
     /// <param name="serviceType">The service type to register.</param>
     /// <param name="instance">The singleton instance.</param>
     /// <returns>The registry for chaining.</returns>
-    IServiceRegistry RegisterInstance(string key, Type serviceType, object instance)
-        => throw new NotSupportedException("Keyed services are not supported by this registry.");
+    IServiceRegistry RegisterInstance(string key, Type serviceType, object instance) =>
+        throw new NotSupportedException("Keyed services are not supported by this registry.");
 
     /// <summary>
     /// Checks if a keyed service type is registered.
@@ -96,7 +105,10 @@ public static class ServiceRegistryExtensions
     /// <summary>
     /// Registers a transient service.
     /// </summary>
-    public static IServiceRegistry AddTransient<TService, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TImplementation>(this IServiceRegistry registry)
+    public static IServiceRegistry AddTransient<
+        TService,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TImplementation
+    >(this IServiceRegistry registry)
         where TService : class
         where TImplementation : class, TService
     {
@@ -106,7 +118,10 @@ public static class ServiceRegistryExtensions
     /// <summary>
     /// Registers a transient service with a factory.
     /// </summary>
-    public static IServiceRegistry AddTransient<TService>(this IServiceRegistry registry, Func<IServiceResolver, TService> factory)
+    public static IServiceRegistry AddTransient<TService>(
+        this IServiceRegistry registry,
+        Func<IServiceResolver, TService> factory
+    )
         where TService : class
     {
         return registry.Register(typeof(TService), r => factory(r), ServiceLifetime.Transient);
@@ -115,7 +130,10 @@ public static class ServiceRegistryExtensions
     /// <summary>
     /// Registers a singleton service.
     /// </summary>
-    public static IServiceRegistry AddSingleton<TService, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TImplementation>(this IServiceRegistry registry)
+    public static IServiceRegistry AddSingleton<
+        TService,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TImplementation
+    >(this IServiceRegistry registry)
         where TService : class
         where TImplementation : class, TService
     {
@@ -125,7 +143,10 @@ public static class ServiceRegistryExtensions
     /// <summary>
     /// Registers a singleton service with a factory.
     /// </summary>
-    public static IServiceRegistry AddSingleton<TService>(this IServiceRegistry registry, Func<IServiceResolver, TService> factory)
+    public static IServiceRegistry AddSingleton<TService>(
+        this IServiceRegistry registry,
+        Func<IServiceResolver, TService> factory
+    )
         where TService : class
     {
         return registry.Register(typeof(TService), r => factory(r), ServiceLifetime.Singleton);
@@ -143,7 +164,10 @@ public static class ServiceRegistryExtensions
     /// <summary>
     /// Registers a scoped service.
     /// </summary>
-    public static IServiceRegistry AddScoped<TService, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TImplementation>(this IServiceRegistry registry)
+    public static IServiceRegistry AddScoped<
+        TService,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TImplementation
+    >(this IServiceRegistry registry)
         where TService : class
         where TImplementation : class, TService
     {
@@ -162,7 +186,10 @@ public static class ServiceRegistryExtensions
     /// <summary>
     /// Tries to register a service if not already registered.
     /// </summary>
-    public static IServiceRegistry TryAdd<TService, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TImplementation>(this IServiceRegistry registry, ServiceLifetime lifetime = ServiceLifetime.Transient)
+    public static IServiceRegistry TryAdd<
+        TService,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TImplementation
+    >(this IServiceRegistry registry, ServiceLifetime lifetime = ServiceLifetime.Transient)
         where TService : class
         where TImplementation : class, TService
     {
@@ -176,7 +203,10 @@ public static class ServiceRegistryExtensions
     /// <summary>
     /// Registers a keyed singleton service.
     /// </summary>
-    public static IServiceRegistry AddKeyedSingleton<TService, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TImplementation>(this IServiceRegistry registry, string key)
+    public static IServiceRegistry AddKeyedSingleton<
+        TService,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TImplementation
+    >(this IServiceRegistry registry, string key)
         where TService : class
         where TImplementation : class, TService
     {
@@ -186,7 +216,11 @@ public static class ServiceRegistryExtensions
     /// <summary>
     /// Registers a keyed singleton service with a factory.
     /// </summary>
-    public static IServiceRegistry AddKeyedSingleton<TService>(this IServiceRegistry registry, string key, Func<IServiceResolver, TService> factory)
+    public static IServiceRegistry AddKeyedSingleton<TService>(
+        this IServiceRegistry registry,
+        string key,
+        Func<IServiceResolver, TService> factory
+    )
         where TService : class
     {
         return registry.Register(key, typeof(TService), r => factory(r), ServiceLifetime.Singleton);
@@ -204,7 +238,10 @@ public static class ServiceRegistryExtensions
     /// <summary>
     /// Registers a keyed transient service.
     /// </summary>
-    public static IServiceRegistry AddKeyedTransient<TService, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TImplementation>(this IServiceRegistry registry, string key)
+    public static IServiceRegistry AddKeyedTransient<
+        TService,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TImplementation
+    >(this IServiceRegistry registry, string key)
         where TService : class
         where TImplementation : class, TService
     {
@@ -214,7 +251,11 @@ public static class ServiceRegistryExtensions
     /// <summary>
     /// Registers a keyed transient service with a factory.
     /// </summary>
-    public static IServiceRegistry AddKeyedTransient<TService>(this IServiceRegistry registry, string key, Func<IServiceResolver, TService> factory)
+    public static IServiceRegistry AddKeyedTransient<TService>(
+        this IServiceRegistry registry,
+        string key,
+        Func<IServiceResolver, TService> factory
+    )
         where TService : class
     {
         return registry.Register(key, typeof(TService), r => factory(r), ServiceLifetime.Transient);
@@ -223,7 +264,10 @@ public static class ServiceRegistryExtensions
     /// <summary>
     /// Registers a keyed scoped service.
     /// </summary>
-    public static IServiceRegistry AddKeyedScoped<TService, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TImplementation>(this IServiceRegistry registry, string key)
+    public static IServiceRegistry AddKeyedScoped<
+        TService,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TImplementation
+    >(this IServiceRegistry registry, string key)
         where TService : class
         where TImplementation : class, TService
     {
@@ -233,7 +277,11 @@ public static class ServiceRegistryExtensions
     /// <summary>
     /// Registers a keyed scoped service with a factory.
     /// </summary>
-    public static IServiceRegistry AddKeyedScoped<TService>(this IServiceRegistry registry, string key, Func<IServiceResolver, TService> factory)
+    public static IServiceRegistry AddKeyedScoped<TService>(
+        this IServiceRegistry registry,
+        string key,
+        Func<IServiceResolver, TService> factory
+    )
         where TService : class
     {
         return registry.Register(key, typeof(TService), r => factory(r), ServiceLifetime.Scoped);
@@ -242,7 +290,10 @@ public static class ServiceRegistryExtensions
     /// <summary>
     /// Tries to register a keyed service if not already registered with that key.
     /// </summary>
-    public static IServiceRegistry TryAddKeyed<TService, [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TImplementation>(this IServiceRegistry registry, string key, ServiceLifetime lifetime = ServiceLifetime.Transient)
+    public static IServiceRegistry TryAddKeyed<
+        TService,
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TImplementation
+    >(this IServiceRegistry registry, string key, ServiceLifetime lifetime = ServiceLifetime.Transient)
         where TService : class
         where TImplementation : class, TService
     {

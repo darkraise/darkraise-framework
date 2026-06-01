@@ -31,8 +31,10 @@ public sealed class TrayIcon : IDisposable
         get => _visible;
         set
         {
-            if (value) ShowInternal();
-            else HideInternal();
+            if (value)
+                ShowInternal();
+            else
+                HideInternal();
         }
     }
 
@@ -42,7 +44,8 @@ public sealed class TrayIcon : IDisposable
     /// <summary>Creates and shows the tray icon.</summary>
     public void Show()
     {
-        if (_disposed || _hwnd != 0) return;
+        if (_disposed || _hwnd != 0)
+            return;
 
         var ready = new ManualResetEventSlim(false);
 
@@ -54,19 +57,18 @@ public sealed class TrayIcon : IDisposable
                 if (msg == NativeMethods.WM_TRAYICON)
                 {
                     var mouseMsg = (uint)(lParam & 0xFFFF);
-                    if (mouseMsg == NativeConstants.WM_LBUTTONUP) OnClick?.Invoke();
-                    else if (mouseMsg == NativeConstants.WM_LBUTTONDBLCLK) OnDoubleClick?.Invoke();
-                    else if (mouseMsg == NativeConstants.WM_RBUTTONUP) OnRightClick?.Invoke();
+                    if (mouseMsg == NativeConstants.WM_LBUTTONUP)
+                        OnClick?.Invoke();
+                    else if (mouseMsg == NativeConstants.WM_LBUTTONDBLCLK)
+                        OnDoubleClick?.Invoke();
+                    else if (mouseMsg == NativeConstants.WM_RBUTTONUP)
+                        OnRightClick?.Invoke();
                     return 0;
                 }
                 return NativeMethods.DefWindowProcW(hWnd, msg, wParam, lParam);
             };
 
-            var wc = new WNDCLASS
-            {
-                LpfnWndProc = _wndProc,
-                LpszClassName = className,
-            };
+            var wc = new WNDCLASS { LpfnWndProc = _wndProc, LpszClassName = className };
             NativeMethods.RegisterClassW(ref wc);
 
             _hwnd = NativeMethods.CreateWindowExW(0, className, null, 0, 0, 0, 0, 0, 0, 0, 0, 0);
@@ -100,7 +102,8 @@ public sealed class TrayIcon : IDisposable
     /// <summary>Removes the tray icon and releases resources.</summary>
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_disposed)
+            return;
         _disposed = true;
         Hide();
         _thread?.Join(TimeSpan.FromSeconds(2));
@@ -109,7 +112,8 @@ public sealed class TrayIcon : IDisposable
 
     void ShowInternal()
     {
-        if (_hwnd == 0) return;
+        if (_hwnd == 0)
+            return;
         var nid = CreateNotifyIconData();
         nid.UFlags = NativeMethods.NIF_MESSAGE | NativeMethods.NIF_ICON | NativeMethods.NIF_TIP;
         nid.UCallbackMessage = NativeMethods.WM_TRAYICON;
@@ -121,7 +125,8 @@ public sealed class TrayIcon : IDisposable
 
     void HideInternal()
     {
-        if (_hwnd == 0 || !_visible) return;
+        if (_hwnd == 0 || !_visible)
+            return;
         var nid = CreateNotifyIconData();
         NativeMethods.Shell_NotifyIconW(NativeMethods.NIM_DELETE, ref nid);
         _visible = false;

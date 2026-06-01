@@ -117,9 +117,7 @@ public sealed class XPathEvaluator
     {
         var result = Evaluate(xpath, context);
 
-        return result is IReadOnlyList<HtmlNode> nodes
-            ? nodes
-            : [];
+        return result is IReadOnlyList<HtmlNode> nodes ? nodes : [];
     }
 
     /// <summary>

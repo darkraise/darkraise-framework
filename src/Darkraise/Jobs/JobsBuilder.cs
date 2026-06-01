@@ -21,7 +21,8 @@ public sealed class JobsBuilder
     /// </summary>
     /// <typeparam name="TJob">The job type to register.</typeparam>
     /// <returns>The builder for chaining.</returns>
-    public JobsBuilder AddJob<TJob>() where TJob : class, IJob
+    public JobsBuilder AddJob<TJob>()
+        where TJob : class, IJob
     {
         if (!_registry.IsRegistered(typeof(TJob)))
         {
@@ -44,7 +45,10 @@ public sealed class JobsBuilder
         var jobTypes = assembly
             .GetTypes()
             .Where(t => t is { IsAbstract: false, IsClass: true })
-            .Where(t => t.GetInterfaces().Any(i => i == typeof(IJob) || (i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IJob<>))));
+            .Where(t =>
+                t.GetInterfaces()
+                    .Any(i => i == typeof(IJob) || (i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IJob<>)))
+            );
 
         foreach (var jobType in jobTypes)
         {
@@ -71,11 +75,15 @@ public sealed class JobsBuilder
         _registry.RegisterInstance(typeof(FileStorageOptions), options);
 
         // Replace storage if not already using a custom one
-        _registry.Register(typeof(IJobStorage), r =>
-        {
-            var fileOptions = r.GetService<FileStorageOptions>() ?? new FileStorageOptions();
-            return new FileJobStorage(fileOptions);
-        }, ServiceLifetime.Singleton);
+        _registry.Register(
+            typeof(IJobStorage),
+            r =>
+            {
+                var fileOptions = r.GetService<FileStorageOptions>() ?? new FileStorageOptions();
+                return new FileJobStorage(fileOptions);
+            },
+            ServiceLifetime.Singleton
+        );
 
         return this;
     }
@@ -85,7 +93,8 @@ public sealed class JobsBuilder
     /// </summary>
     /// <typeparam name="TStorage">The storage implementation type.</typeparam>
     /// <returns>The builder for chaining.</returns>
-    public JobsBuilder UseStorage<TStorage>() where TStorage : class, IJobStorage
+    public JobsBuilder UseStorage<TStorage>()
+        where TStorage : class, IJobStorage
     {
         _registry.Register(typeof(IJobStorage), typeof(TStorage), ServiceLifetime.Singleton);
         return this;
@@ -104,8 +113,11 @@ public sealed class JobsBuilder
 
     private void RegisterJobInterfaces(Type jobType)
     {
-        foreach (var iface in jobType.GetInterfaces()
-            .Where(i => i == typeof(IJob) || (i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IJob<>))))
+        foreach (
+            var iface in jobType
+                .GetInterfaces()
+                .Where(i => i == typeof(IJob) || (i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IJob<>)))
+        )
         {
             // Register the concrete type by its interfaces for reflection-based resolution
             if (!_registry.IsRegistered(iface))

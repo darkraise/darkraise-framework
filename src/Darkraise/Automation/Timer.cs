@@ -75,7 +75,8 @@ public sealed class Timer : IDisposable
     /// <summary>Releases all resources used by the timer.</summary>
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_disposed)
+            return;
         _disposed = true;
         _isRunning = false;
         _timer?.Dispose();
@@ -84,15 +85,21 @@ public sealed class Timer : IDisposable
 
     void Start()
     {
-        if (_disposed) return;
+        if (_disposed)
+            return;
 
         _isRunning = true;
         var period = _oneShot ? Timeout.Infinite : _intervalMs;
-        _timer = new System.Threading.Timer(_ =>
-        {
-            if (_oneShot)
-                _isRunning = false;
-            _callback();
-        }, null, _intervalMs, period);
+        _timer = new System.Threading.Timer(
+            _ =>
+            {
+                if (_oneShot)
+                    _isRunning = false;
+                _callback();
+            },
+            null,
+            _intervalMs,
+            period
+        );
     }
 }

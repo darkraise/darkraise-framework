@@ -45,8 +45,7 @@ public static class DarkraiseTheme
     /// </summary>
     public static FontFamily FontFamily
     {
-        get => Application.Current.Resources[FontFamilyKey] as FontFamily
-               ?? new FontFamily("Segoe UI");
+        get => Application.Current.Resources[FontFamilyKey] as FontFamily ?? new FontFamily("Segoe UI");
         set => Application.Current.Resources[FontFamilyKey] = value;
     }
 
@@ -55,8 +54,7 @@ public static class DarkraiseTheme
     /// </summary>
     public static FontFamily MonoFontFamily
     {
-        get => Application.Current.Resources[MonoFontFamilyKey] as FontFamily
-               ?? new FontFamily("Consolas");
+        get => Application.Current.Resources[MonoFontFamilyKey] as FontFamily ?? new FontFamily("Consolas");
         set => Application.Current.Resources[MonoFontFamilyKey] = value;
     }
 
@@ -120,8 +118,7 @@ public static class DarkraiseTheme
     {
         var fullPath = Path.GetFullPath(filePath);
         var glyphTypeface = new GlyphTypeface(new Uri(fullPath));
-        var familyName = glyphTypeface.FamilyNames.TryGetValue(
-            CultureInfo.CurrentCulture, out var localized)
+        var familyName = glyphTypeface.FamilyNames.TryGetValue(CultureInfo.CurrentCulture, out var localized)
             ? localized
             : glyphTypeface.FamilyNames.Values.First();
         var directory = Path.GetDirectoryName(fullPath)!.Replace('\\', '/');
@@ -169,7 +166,8 @@ public static class DarkraiseTheme
 
     private static void EnsureThemeChangedSubscription()
     {
-        if (_themeChangedSubscribed) return;
+        if (_themeChangedSubscribed)
+            return;
         _themeChangedSubscribed = true;
         ThemeManager.ThemeChanged += OnThemeChanged;
     }

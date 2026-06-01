@@ -47,7 +47,8 @@ public class OverlayDialogHost : ContentControl
         nameof(IsOpen),
         typeof(bool),
         typeof(OverlayDialogHost),
-        new FrameworkPropertyMetadata(false));
+        new FrameworkPropertyMetadata(false)
+    );
 
     /// <summary>
     /// Identifies the <see cref="IsOpen"/> dependency property.
@@ -61,7 +62,8 @@ public class OverlayDialogHost : ContentControl
         nameof(CloseOnBackdropClick),
         typeof(bool),
         typeof(OverlayDialogHost),
-        new FrameworkPropertyMetadata(true));
+        new FrameworkPropertyMetadata(true)
+    );
 
     /// <summary>
     /// Identifies the <see cref="ShowCloseButton"/> dependency property.
@@ -70,13 +72,15 @@ public class OverlayDialogHost : ContentControl
         nameof(ShowCloseButton),
         typeof(bool),
         typeof(OverlayDialogHost),
-        new FrameworkPropertyMetadata(true));
+        new FrameworkPropertyMetadata(true)
+    );
 
     private static readonly DependencyPropertyKey DialogTitlePropertyKey = DependencyProperty.RegisterReadOnly(
         nameof(DialogTitle),
         typeof(string),
         typeof(OverlayDialogHost),
-        new FrameworkPropertyMetadata(string.Empty));
+        new FrameworkPropertyMetadata(string.Empty)
+    );
 
     /// <summary>
     /// Identifies the <see cref="DialogTitle"/> dependency property.
@@ -90,7 +94,8 @@ public class OverlayDialogHost : ContentControl
         nameof(OverlayOpacity),
         typeof(double),
         typeof(OverlayDialogHost),
-        new FrameworkPropertyMetadata(0.6));
+        new FrameworkPropertyMetadata(0.6)
+    );
 
     /// <summary>
     /// Gets whether a dialog is currently open.
@@ -148,7 +153,8 @@ public class OverlayDialogHost : ContentControl
     {
         DefaultStyleKeyProperty.OverrideMetadata(
             typeof(OverlayDialogHost),
-            new FrameworkPropertyMetadata(typeof(OverlayDialogHost)));
+            new FrameworkPropertyMetadata(typeof(OverlayDialogHost))
+        );
     }
 
     public OverlayDialogHost()
@@ -207,7 +213,8 @@ public class OverlayDialogHost : ContentControl
     {
         if (_overlay is null || _contentPresenter is null || _dialogContainer is null)
             throw new InvalidOperationException(
-                "OverlayDialogHost template has not been applied. Ensure the control is in the visual tree.");
+                "OverlayDialogHost template has not been applied. Ensure the control is in the visual tree."
+            );
 
         if (_isAnimating)
             throw new InvalidOperationException("Cannot show a dialog while an animation is in progress.");
@@ -255,10 +262,13 @@ public class OverlayDialogHost : ContentControl
             _ = s.ActivateAsync();
 
         // Focus the dialog content after layout
-        Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
-        {
-            _dialogContainer.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
-        });
+        Dispatcher.BeginInvoke(
+            DispatcherPriority.Input,
+            () =>
+            {
+                _dialogContainer.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
+            }
+        );
 
         return tcs.Task;
     }
@@ -305,10 +315,13 @@ public class OverlayDialogHost : ContentControl
                     AnimateCardIn();
 
                     // Restore focus
-                    Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
-                    {
-                        _dialogContainer!.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
-                    });
+                    Dispatcher.BeginInvoke(
+                        DispatcherPriority.Input,
+                        () =>
+                        {
+                            _dialogContainer!.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
+                        }
+                    );
                 }
             });
         }
@@ -368,7 +381,8 @@ public class OverlayDialogHost : ContentControl
 
     private void AnimateCardIn()
     {
-        if (_cardScale is null) return;
+        if (_cardScale is null)
+            return;
 
         _isAnimating = true;
         var duration = new Duration(TimeSpan.FromMilliseconds(140));

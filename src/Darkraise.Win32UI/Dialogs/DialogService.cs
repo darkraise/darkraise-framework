@@ -12,14 +12,14 @@ internal sealed class DialogService : IDialogService
         return Task.CompletedTask;
     }
 
-    public Task ShowInformationAsync(string message, string? title = null)
-        => ShowMessageAsync(message, title ?? "Information", MessageIcon.Information);
+    public Task ShowInformationAsync(string message, string? title = null) =>
+        ShowMessageAsync(message, title ?? "Information", MessageIcon.Information);
 
-    public Task ShowWarningAsync(string message, string? title = null)
-        => ShowMessageAsync(message, title ?? "Warning", MessageIcon.Warning);
+    public Task ShowWarningAsync(string message, string? title = null) =>
+        ShowMessageAsync(message, title ?? "Warning", MessageIcon.Warning);
 
-    public Task ShowErrorAsync(string message, string? title = null)
-        => ShowMessageAsync(message, title ?? "Error", MessageIcon.Error);
+    public Task ShowErrorAsync(string message, string? title = null) =>
+        ShowMessageAsync(message, title ?? "Error", MessageIcon.Error);
 
     public Task<bool> ShowConfirmationAsync(string message, string? title = null)
     {
@@ -28,7 +28,12 @@ internal sealed class DialogService : IDialogService
         return Task.FromResult(result == DialogResult.Yes);
     }
 
-    public Task<DialogResult> ShowDialogAsync(string message, string title, DialogButtons buttons, MessageIcon icon = MessageIcon.None)
+    public Task<DialogResult> ShowDialogAsync(
+        string message,
+        string title,
+        DialogButtons buttons,
+        MessageIcon icon = MessageIcon.None
+    )
     {
         var dialog = new MessageDialog();
         var result = dialog.Show(GetActiveOwner(), message, title, buttons, icon);

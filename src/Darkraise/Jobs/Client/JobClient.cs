@@ -24,13 +24,15 @@ public sealed class JobClient : IJobClient
     }
 
     /// <inheritdoc />
-    public Task<string> EnqueueAsync<TJob>() where TJob : IJob
+    public Task<string> EnqueueAsync<TJob>()
+        where TJob : IJob
     {
         return CreateJobAsync<TJob>(null, null, JobState.Enqueued, null, null);
     }
 
     /// <inheritdoc />
-    public Task<string> EnqueueAsync<TJob, TArgs>(TArgs args) where TJob : IJob<TArgs>
+    public Task<string> EnqueueAsync<TJob, TArgs>(TArgs args)
+        where TJob : IJob<TArgs>
     {
         var serializedArgs = JsonSerializer.Serialize(args, Constants.DefaultSerializerOptions);
         var argsTypeName = JobTypeResolver.GetArgsTypeName<TJob>();
@@ -38,25 +40,29 @@ public sealed class JobClient : IJobClient
     }
 
     /// <inheritdoc />
-    public Task<string> ScheduleAsync<TJob>(TimeSpan delay) where TJob : IJob
+    public Task<string> ScheduleAsync<TJob>(TimeSpan delay)
+        where TJob : IJob
     {
         return ScheduleAsync<TJob>(DateTime.UtcNow + delay);
     }
 
     /// <inheritdoc />
-    public Task<string> ScheduleAsync<TJob>(DateTime scheduledAt) where TJob : IJob
+    public Task<string> ScheduleAsync<TJob>(DateTime scheduledAt)
+        where TJob : IJob
     {
         return CreateJobAsync<TJob>(null, null, JobState.Scheduled, scheduledAt, null);
     }
 
     /// <inheritdoc />
-    public Task<string> ScheduleAsync<TJob, TArgs>(TArgs args, TimeSpan delay) where TJob : IJob<TArgs>
+    public Task<string> ScheduleAsync<TJob, TArgs>(TArgs args, TimeSpan delay)
+        where TJob : IJob<TArgs>
     {
         return ScheduleAsync<TJob, TArgs>(args, DateTime.UtcNow + delay);
     }
 
     /// <inheritdoc />
-    public Task<string> ScheduleAsync<TJob, TArgs>(TArgs args, DateTime scheduledAt) where TJob : IJob<TArgs>
+    public Task<string> ScheduleAsync<TJob, TArgs>(TArgs args, DateTime scheduledAt)
+        where TJob : IJob<TArgs>
     {
         var serializedArgs = JsonSerializer.Serialize(args, Constants.DefaultSerializerOptions);
         var argsTypeName = JobTypeResolver.GetArgsTypeName<TJob>();
@@ -64,7 +70,8 @@ public sealed class JobClient : IJobClient
     }
 
     /// <inheritdoc />
-    public async Task AddRecurringAsync<TJob>(string recurringJobId, string cronExpression) where TJob : IJob
+    public async Task AddRecurringAsync<TJob>(string recurringJobId, string cronExpression)
+        where TJob : IJob
     {
         var cron = CronExpression.Parse(cronExpression);
         var now = DateTime.UtcNow;
@@ -76,14 +83,15 @@ public sealed class JobClient : IJobClient
             ArgsTypeName = JobTypeResolver.GetArgsTypeName<TJob>(),
             CronExpression = cronExpression,
             CreatedAt = now,
-            NextExecutionAt = cron.GetNextOccurrence(now)
+            NextExecutionAt = cron.GetNextOccurrence(now),
         };
 
         await _storage.UpsertRecurringJobAsync(record);
     }
 
     /// <inheritdoc />
-    public async Task AddRecurringAsync<TJob, TArgs>(string recurringJobId, string cronExpression, TArgs args) where TJob : IJob<TArgs>
+    public async Task AddRecurringAsync<TJob, TArgs>(string recurringJobId, string cronExpression, TArgs args)
+        where TJob : IJob<TArgs>
     {
         var cron = CronExpression.Parse(cronExpression);
         var now = DateTime.UtcNow;
@@ -96,20 +104,22 @@ public sealed class JobClient : IJobClient
             SerializedArgs = JsonSerializer.Serialize(args, Constants.DefaultSerializerOptions),
             CronExpression = cronExpression,
             CreatedAt = now,
-            NextExecutionAt = cron.GetNextOccurrence(now)
+            NextExecutionAt = cron.GetNextOccurrence(now),
         };
 
         await _storage.UpsertRecurringJobAsync(record);
     }
 
     /// <inheritdoc />
-    public Task<string> ContinueWithAsync<TJob>(string parentJobId) where TJob : IJob
+    public Task<string> ContinueWithAsync<TJob>(string parentJobId)
+        where TJob : IJob
     {
         return CreateJobAsync<TJob>(null, null, JobState.AwaitingParent, null, parentJobId);
     }
 
     /// <inheritdoc />
-    public Task<string> ContinueWithAsync<TJob, TArgs>(string parentJobId, TArgs args) where TJob : IJob<TArgs>
+    public Task<string> ContinueWithAsync<TJob, TArgs>(string parentJobId, TArgs args)
+        where TJob : IJob<TArgs>
     {
         var serializedArgs = JsonSerializer.Serialize(args, Constants.DefaultSerializerOptions);
         var argsTypeName = JobTypeResolver.GetArgsTypeName<TJob>();
@@ -127,12 +137,15 @@ public sealed class JobClient : IJobClient
         job.CompletedAt = DateTime.UtcNow;
         await _storage.UpdateJobAsync(job);
 
-        await _storage.AddHistoryEntryAsync(jobId, new JobHistoryEntry
-        {
-            State = JobState.Deleted,
-            Timestamp = DateTime.UtcNow,
-            Reason = "Deleted by client"
-        });
+        await _storage.AddHistoryEntryAsync(
+            jobId,
+            new JobHistoryEntry
+            {
+                State = JobState.Deleted,
+                Timestamp = DateTime.UtcNow,
+                Reason = "Deleted by client",
+            }
+        );
 
         return true;
     }
@@ -155,12 +168,15 @@ public sealed class JobClient : IJobClient
         job.NextRetryAt = null;
         await _storage.UpdateJobAsync(job);
 
-        await _storage.AddHistoryEntryAsync(jobId, new JobHistoryEntry
-        {
-            State = JobState.Enqueued,
-            Timestamp = DateTime.UtcNow,
-            Reason = "Re-enqueued by client"
-        });
+        await _storage.AddHistoryEntryAsync(
+            jobId,
+            new JobHistoryEntry
+            {
+                State = JobState.Enqueued,
+                Timestamp = DateTime.UtcNow,
+                Reason = "Re-enqueued by client",
+            }
+        );
 
         return true;
     }
@@ -174,10 +190,12 @@ public sealed class JobClient : IJobClient
     /// <inheritdoc />
     public async Task<string> TriggerRecurringAsync(string recurringJobId)
     {
-        var recurring = await _storage.GetRecurringJobAsync(recurringJobId)
+        var recurring =
+            await _storage.GetRecurringJobAsync(recurringJobId)
             ?? throw new InvalidOperationException($"Recurring job '{recurringJobId}' not found.");
 
-        var jobType = JobTypeResolver.ResolveType(recurring.JobTypeName)
+        var jobType =
+            JobTypeResolver.ResolveType(recurring.JobTypeName)
             ?? throw new InvalidOperationException($"Cannot resolve job type: {recurring.JobTypeName}");
 
         var id = JobIdGenerator.NewId();
@@ -194,17 +212,20 @@ public sealed class JobClient : IJobClient
             CreatedAt = now,
             MaxRetries = maxRetries,
             TimeoutSeconds = timeoutSeconds,
-            RecurringJobId = recurringJobId
+            RecurringJobId = recurringJobId,
         };
 
         await _storage.CreateJobAsync(job);
 
-        await _storage.AddHistoryEntryAsync(id, new JobHistoryEntry
-        {
-            State = JobState.Enqueued,
-            Timestamp = now,
-            Reason = $"Triggered from recurring job '{recurringJobId}'"
-        });
+        await _storage.AddHistoryEntryAsync(
+            id,
+            new JobHistoryEntry
+            {
+                State = JobState.Enqueued,
+                Timestamp = now,
+                Reason = $"Triggered from recurring job '{recurringJobId}'",
+            }
+        );
 
         recurring.LastJobId = id;
         recurring.LastExecutedAt = now;
@@ -218,7 +239,9 @@ public sealed class JobClient : IJobClient
         string? serializedArgs,
         JobState state,
         DateTime? scheduledAt,
-        string? parentJobId) where TJob : IJob
+        string? parentJobId
+    )
+        where TJob : IJob
     {
         var id = JobIdGenerator.NewId();
         var now = DateTime.UtcNow;
@@ -235,23 +258,26 @@ public sealed class JobClient : IJobClient
             ScheduledAt = scheduledAt,
             MaxRetries = maxRetries,
             TimeoutSeconds = timeoutSeconds,
-            ParentJobId = parentJobId
+            ParentJobId = parentJobId,
         };
 
         await _storage.CreateJobAsync(job);
 
-        await _storage.AddHistoryEntryAsync(id, new JobHistoryEntry
-        {
-            State = state,
-            Timestamp = now,
-            Reason = state switch
+        await _storage.AddHistoryEntryAsync(
+            id,
+            new JobHistoryEntry
             {
-                JobState.Enqueued => "Enqueued by client",
-                JobState.Scheduled => $"Scheduled for {scheduledAt:O}",
-                JobState.AwaitingParent => $"Awaiting parent job '{parentJobId}'",
-                _ => null
+                State = state,
+                Timestamp = now,
+                Reason = state switch
+                {
+                    JobState.Enqueued => "Enqueued by client",
+                    JobState.Scheduled => $"Scheduled for {scheduledAt:O}",
+                    JobState.AwaitingParent => $"Awaiting parent job '{parentJobId}'",
+                    _ => null,
+                },
             }
-        });
+        );
 
         return id;
     }
@@ -261,16 +287,15 @@ public sealed class JobClient : IJobClient
         var maxRetries = _options.MaxRetries;
         int? timeoutSeconds = (int?)_options.JobTimeout.TotalSeconds;
 
-        var retryAttr = jobType.GetCustomAttributes(typeof(JobRetryAttribute), true)
-            .OfType<JobRetryAttribute>()
-            .FirstOrDefault();
+        var retryAttr = jobType.GetCustomAttributes(typeof(JobRetryAttribute), true).OfType<JobRetryAttribute>().FirstOrDefault();
 
         if (retryAttr is not null)
         {
             maxRetries = retryAttr.MaxRetries;
         }
 
-        var timeoutAttr = jobType.GetCustomAttributes(typeof(JobTimeoutAttribute), true)
+        var timeoutAttr = jobType
+            .GetCustomAttributes(typeof(JobTimeoutAttribute), true)
             .OfType<JobTimeoutAttribute>()
             .FirstOrDefault();
 

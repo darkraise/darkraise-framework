@@ -45,25 +45,41 @@ public class InputRecorderViewModel : DarkraiseScreen
     public bool IsRecording
     {
         get => _isRecording;
-        set { _isRecording = value; NotifyOfPropertyChange(); }
+        set
+        {
+            _isRecording = value;
+            NotifyOfPropertyChange();
+        }
     }
 
     public bool IsPaused
     {
         get => _isPaused;
-        set { _isPaused = value; NotifyOfPropertyChange(); }
+        set
+        {
+            _isPaused = value;
+            NotifyOfPropertyChange();
+        }
     }
 
     public string GeneratedCode
     {
         get => _generatedCode;
-        set { _generatedCode = value; NotifyOfPropertyChange(); }
+        set
+        {
+            _generatedCode = value;
+            NotifyOfPropertyChange();
+        }
     }
 
     public string StatusText
     {
         get => _statusText;
-        set { _statusText = value; NotifyOfPropertyChange(); }
+        set
+        {
+            _statusText = value;
+            NotifyOfPropertyChange();
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -80,7 +96,8 @@ public class InputRecorderViewModel : DarkraiseScreen
 
     public void TogglePause()
     {
-        if (_recordingService is null || !IsRecording) return;
+        if (_recordingService is null || !IsRecording)
+            return;
 
         if (IsPaused)
         {
@@ -105,7 +122,8 @@ public class InputRecorderViewModel : DarkraiseScreen
 
     public void UndoLastAction()
     {
-        if (RecordedActions.Count == 0) return;
+        if (RecordedActions.Count == 0)
+            return;
         RecordedActions.RemoveAt(RecordedActions.Count - 1);
         UpdateGeneratedCode();
 
@@ -141,7 +159,8 @@ public class InputRecorderViewModel : DarkraiseScreen
 
     void StopRecording()
     {
-        if (_recordingService is null) return;
+        if (_recordingService is null)
+            return;
 
         _recordingService.ActionRecorded -= OnActionRecorded;
         _recordingService.Stop();
@@ -212,7 +231,8 @@ public class InputRecorderViewModel : DarkraiseScreen
     static void RestoreApp()
     {
         var mainWindow = Application.Current?.MainWindow;
-        if (mainWindow is null) return;
+        if (mainWindow is null)
+            return;
         mainWindow.WindowState = WindowState.Normal;
         mainWindow.Activate();
     }

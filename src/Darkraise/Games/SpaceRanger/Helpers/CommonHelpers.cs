@@ -29,8 +29,7 @@ public static partial class CommonHelpers
     /// <summary>
     /// Counts the number of words in text.
     /// </summary>
-    public static int CountWords(string text) =>
-        text.Split(WordSeparator, StringSplitOptions.RemoveEmptyEntries).Length;
+    public static int CountWords(string text) => text.Split(WordSeparator, StringSplitOptions.RemoveEmptyEntries).Length;
 
     /// <summary>
     /// Checks if text appears to be a sentence (more than 3 words).

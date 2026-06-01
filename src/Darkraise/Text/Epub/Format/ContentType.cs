@@ -18,7 +18,7 @@ public enum EpubContentType
     ImageSvg,
     FontTruetype,
     FontOpentype,
-    Other
+    Other,
 }
 
 internal class ContentType
@@ -41,11 +41,10 @@ internal class ContentType
         { "image/svg+xml", EpubContentType.ImageSvg },
         { "font/truetype", EpubContentType.FontTruetype },
         { "font/opentype", EpubContentType.FontOpentype },
-        { "application/vnd.ms-opentype", EpubContentType.FontOpentype }
+        { "application/vnd.ms-opentype", EpubContentType.FontOpentype },
     };
 
-    public static readonly IReadOnlyDictionary<EpubContentType, string> ContentTypeToMimeType =
-        MimeTypeToContentType
-            .Where(pair => pair.Key != "application/vnd.ms-opentype") // Because it's defined twice.
-            .ToDictionary(pair => pair.Value, pair => pair.Key);
+    public static readonly IReadOnlyDictionary<EpubContentType, string> ContentTypeToMimeType = MimeTypeToContentType
+        .Where(pair => pair.Key != "application/vnd.ms-opentype") // Because it's defined twice.
+        .ToDictionary(pair => pair.Value, pair => pair.Key);
 }

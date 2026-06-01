@@ -1,51 +1,39 @@
 <UserControl
-    x:Class="Darkraise.ThemeDemo.Views.TextInputDemoView"
-    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  x:Class="Darkraise.ThemeDemo.Views.TextInputDemoView"
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+>
+  <ScrollViewer Padding="24,16">
+    <StackPanel Width="400" HorizontalAlignment="Left">
+      <TextBlock Margin="0,0,0,12" Style="{DynamicResource Darkraise.Style.TextBlock.Subtitle}" Text="TextBox" />
+      <TextBox Margin="0,0,0,12" Text="Default TextBox" />
+      <TextBox Margin="0,0,0,12" IsReadOnly="True" Text="Read-only TextBox" />
+      <TextBox Margin="0,0,0,12" IsEnabled="False" Text="Disabled TextBox" />
+      <TextBox
+        Margin="0,0,0,12"
+        AcceptsReturn="True"
+        Height="80"
+        Text="Multiline TextBox&#x0a;with AcceptsReturn=True"
+        VerticalScrollBarVisibility="Auto"
+      />
+      <TextBox Margin="0,0,0,12" Style="{DynamicResource Darkraise.Style.TextBox.Underlined}" Text="Underlined Variant" />
 
-    <ScrollViewer Padding="24,16">
-        <StackPanel Width="400" HorizontalAlignment="Left">
-            <TextBlock
-                Margin="0,0,0,12"
-                Style="{DynamicResource Darkraise.Style.TextBlock.Subtitle}"
-                Text="TextBox" />
-            <TextBox Margin="0,0,0,12" Text="Default TextBox" />
-            <TextBox Margin="0,0,0,12" IsReadOnly="True" Text="Read-only TextBox" />
-            <TextBox Margin="0,0,0,12" IsEnabled="False" Text="Disabled TextBox" />
-            <TextBox
-                Margin="0,0,0,12"
-                AcceptsReturn="True"
-                Height="80"
-                Text="Multiline TextBox&#x0a;with AcceptsReturn=True"
-                VerticalScrollBarVisibility="Auto" />
-            <TextBox
-                Margin="0,0,0,12"
-                Style="{DynamicResource Darkraise.Style.TextBox.Underlined}"
-                Text="Underlined Variant" />
+      <TextBlock Margin="0,16,0,12" Style="{DynamicResource Darkraise.Style.TextBlock.Subtitle}" Text="PasswordBox" />
+      <PasswordBox Margin="0,0,0,12" Password="secret123" />
+      <PasswordBox Margin="0,0,0,12" IsEnabled="False" Password="disabled" />
 
-            <TextBlock
-                Margin="0,16,0,12"
-                Style="{DynamicResource Darkraise.Style.TextBlock.Subtitle}"
-                Text="PasswordBox" />
-            <PasswordBox Margin="0,0,0,12" Password="secret123" />
-            <PasswordBox Margin="0,0,0,12" IsEnabled="False" Password="disabled" />
-
-            <TextBlock
-                Margin="0,16,0,12"
-                Style="{DynamicResource Darkraise.Style.TextBlock.Subtitle}"
-                Text="RichTextBox" />
-            <RichTextBox Height="100" Margin="0,0,0,12">
-                <FlowDocument>
-                    <Paragraph>
-                        <Run Text="This is a " />
-                        <Bold>RichTextBox</Bold>
-                        <Run Text=" with " />
-                        <Italic>formatted</Italic>
-                        <Run Text=" content." />
-                    </Paragraph>
-                </FlowDocument>
-            </RichTextBox>
-        </StackPanel>
-    </ScrollViewer>
-
+      <TextBlock Margin="0,16,0,12" Style="{DynamicResource Darkraise.Style.TextBlock.Subtitle}" Text="RichTextBox" />
+      <RichTextBox Height="100" Margin="0,0,0,12">
+        <FlowDocument>
+          <Paragraph>
+            <Run Text="This is a " />
+            <Bold>RichTextBox</Bold>
+            <Run Text=" with " />
+            <Italic>formatted</Italic>
+            <Run Text=" content." />
+          </Paragraph>
+        </FlowDocument>
+      </RichTextBox>
+    </StackPanel>
+  </ScrollViewer>
 </UserControl>

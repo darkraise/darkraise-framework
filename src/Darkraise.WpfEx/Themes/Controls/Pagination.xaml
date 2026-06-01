@@ -1,208 +1,225 @@
 <ResourceDictionary
-    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:controls="clr-namespace:Darkraise.WpfEx.Controls">
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:controls="clr-namespace:Darkraise.WpfEx.Controls"
+>
+  <!-- Pagination Page Button (ListBoxItem) -->
+  <Style x:Key="Darkraise.Style.Pagination.PageItem" TargetType="{x:Type ListBoxItem}">
+    <Setter Property="SnapsToDevicePixels" Value="True" />
+    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type ListBoxItem}">
+          <Border
+            x:Name="Bd"
+            Width="{Binding ItemSize, RelativeSource={RelativeSource AncestorType=controls:Pagination}}"
+            Height="{Binding ItemSize, RelativeSource={RelativeSource AncestorType=controls:Pagination}}"
+            CornerRadius="{DynamicResource Darkraise.CornerRadius.Medium}"
+            Background="Transparent"
+            SnapsToDevicePixels="True"
+          >
+            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Darkraise.Brush.Highlight}" />
+            </Trigger>
+            <Trigger Property="IsSelected" Value="True">
+              <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Darkraise.Brush.Primary}" />
+              <Setter Property="Foreground" Value="{DynamicResource Darkraise.Brush.Primary.Foreground}" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter Property="Opacity" Value="{DynamicResource Darkraise.Opacity.Disabled}" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
 
-    <!-- Pagination Page Button (ListBoxItem) -->
-    <Style x:Key="Darkraise.Style.Pagination.PageItem" TargetType="{x:Type ListBoxItem}">
-        <Setter Property="SnapsToDevicePixels" Value="True" />
-        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-        <Setter Property="Cursor" Value="Hand" />
-        <Setter Property="HorizontalContentAlignment" Value="Center" />
-        <Setter Property="VerticalContentAlignment" Value="Center" />
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="{x:Type ListBoxItem}">
-                    <Border
-                        x:Name="Bd"
-                        Width="{Binding ItemSize, RelativeSource={RelativeSource AncestorType=controls:Pagination}}"
-                        Height="{Binding ItemSize, RelativeSource={RelativeSource AncestorType=controls:Pagination}}"
-                        CornerRadius="{DynamicResource Darkraise.CornerRadius.Medium}"
-                        Background="Transparent"
-                        SnapsToDevicePixels="True">
-                        <ContentPresenter
-                            HorizontalAlignment="Center"
-                            VerticalAlignment="Center" />
-                    </Border>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Darkraise.Brush.Highlight}" />
-                        </Trigger>
-                        <Trigger Property="IsSelected" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Darkraise.Brush.Primary}" />
-                            <Setter Property="Foreground" Value="{DynamicResource Darkraise.Brush.Primary.Foreground}" />
-                        </Trigger>
-                        <Trigger Property="IsEnabled" Value="False">
-                            <Setter Property="Opacity" Value="{DynamicResource Darkraise.Opacity.Disabled}" />
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
+  <!-- Pagination ListBox -->
+  <Style x:Key="Darkraise.Style.Pagination.ListBox" TargetType="{x:Type ListBox}">
+    <Setter Property="ItemContainerStyle" Value="{DynamicResource Darkraise.Style.Pagination.PageItem}" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+    <Setter Property="ItemsPanel">
+      <Setter.Value>
+        <ItemsPanelTemplate>
+          <StackPanel Orientation="Horizontal" />
+        </ItemsPanelTemplate>
+      </Setter.Value>
+    </Setter>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type ListBox}">
+          <ItemsPresenter />
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
 
-    <!-- Pagination ListBox -->
-    <Style x:Key="Darkraise.Style.Pagination.ListBox" TargetType="{x:Type ListBox}">
-        <Setter Property="ItemContainerStyle" Value="{DynamicResource Darkraise.Style.Pagination.PageItem}" />
-        <Setter Property="Background" Value="Transparent" />
-        <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-        <Setter Property="ItemsPanel">
-            <Setter.Value>
-                <ItemsPanelTemplate>
-                    <StackPanel Orientation="Horizontal" />
-                </ItemsPanelTemplate>
-            </Setter.Value>
-        </Setter>
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="{x:Type ListBox}">
-                    <ItemsPresenter />
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
+  <!-- Pagination Navigation Button -->
+  <Style x:Key="Darkraise.Style.Pagination.NavButton" TargetType="{x:Type Button}">
+    <Setter Property="Width" Value="{Binding ItemSize, RelativeSource={RelativeSource AncestorType=controls:Pagination}}" />
+    <Setter Property="Height" Value="{Binding ItemSize, RelativeSource={RelativeSource AncestorType=controls:Pagination}}" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Foreground" Value="{DynamicResource Darkraise.Brush.Foreground.Secondary}" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+    <Setter Property="SnapsToDevicePixels" Value="True" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type Button}">
+          <Border
+            x:Name="Bd"
+            Background="{TemplateBinding Background}"
+            CornerRadius="{DynamicResource Darkraise.CornerRadius.Medium}"
+            SnapsToDevicePixels="True"
+          >
+            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Darkraise.Brush.Highlight}" />
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+              <Setter
+                TargetName="Bd"
+                Property="Background"
+                Value="{DynamicResource Darkraise.Brush.Control.Background.Pressed}"
+              />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter Property="Opacity" Value="0.3" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
 
-    <!-- Pagination Navigation Button -->
-    <Style x:Key="Darkraise.Style.Pagination.NavButton" TargetType="{x:Type Button}">
-        <Setter Property="Width" Value="{Binding ItemSize, RelativeSource={RelativeSource AncestorType=controls:Pagination}}" />
-        <Setter Property="Height" Value="{Binding ItemSize, RelativeSource={RelativeSource AncestorType=controls:Pagination}}" />
-        <Setter Property="Background" Value="Transparent" />
-        <Setter Property="Foreground" Value="{DynamicResource Darkraise.Brush.Foreground.Secondary}" />
-        <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="Cursor" Value="Hand" />
-        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-        <Setter Property="SnapsToDevicePixels" Value="True" />
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="{x:Type Button}">
-                    <Border
-                        x:Name="Bd"
-                        Background="{TemplateBinding Background}"
-                        CornerRadius="{DynamicResource Darkraise.CornerRadius.Medium}"
-                        SnapsToDevicePixels="True">
-                        <ContentPresenter
-                            HorizontalAlignment="Center"
-                            VerticalAlignment="Center" />
-                    </Border>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Darkraise.Brush.Highlight}" />
-                        </Trigger>
-                        <Trigger Property="IsPressed" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Darkraise.Brush.Control.Background.Pressed}" />
-                        </Trigger>
-                        <Trigger Property="IsEnabled" Value="False">
-                            <Setter Property="Opacity" Value="0.3" />
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
+  <!-- Three Dots Template -->
+  <DataTemplate x:Key="Darkraise.Template.Pagination.Dots">
+    <TextBlock
+      Text="..."
+      FontWeight="Bold"
+      Foreground="{DynamicResource Darkraise.Brush.Foreground.Hint}"
+      HorizontalAlignment="Center"
+      VerticalAlignment="Center"
+    />
+  </DataTemplate>
 
-    <!-- Three Dots Template -->
-    <DataTemplate x:Key="Darkraise.Template.Pagination.Dots">
-        <TextBlock
-            Text="..."
-            FontWeight="Bold"
-            Foreground="{DynamicResource Darkraise.Brush.Foreground.Hint}"
-            HorizontalAlignment="Center"
-            VerticalAlignment="Center" />
-    </DataTemplate>
+  <!-- Default Pagination Style -->
+  <Style x:Key="DefaultPaginationStyle" TargetType="{x:Type controls:Pagination}">
+    <Setter Property="FontFamily" Value="{DynamicResource Darkraise.FontFamily}" />
+    <Setter Property="FontSize" Value="{DynamicResource Darkraise.FontSize.Caption}" />
+    <Setter Property="Foreground" Value="{DynamicResource Darkraise.Brush.Foreground}" />
+    <Setter Property="NavigationButtonStyle" Value="{DynamicResource Darkraise.Style.Pagination.NavButton}" />
+    <Setter Property="PaginationListBoxStyle" Value="{DynamicResource Darkraise.Style.Pagination.ListBox}" />
+    <Setter Property="ThreeDotsContentTemplate" Value="{DynamicResource Darkraise.Template.Pagination.Dots}" />
+    <Setter Property="SnapsToDevicePixels" Value="True" />
+    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type controls:Pagination}">
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <!-- First Page -->
+            <Button
+              Command="{x:Static controls:Pagination.FirstPageCommand}"
+              IsEnabled="{TemplateBinding IsFirstPageEnabled}"
+              Style="{TemplateBinding NavigationButtonStyle}"
+            >
+              <Path
+                Data="{DynamicResource Darkraise.Geometry.ChevronLeft}"
+                Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                StrokeThickness="{DynamicResource Darkraise.Icon.StrokeThickness}"
+                Stretch="Uniform"
+                Width="10"
+                Height="10"
+              />
+            </Button>
 
-    <!-- Default Pagination Style -->
-    <Style x:Key="DefaultPaginationStyle" TargetType="{x:Type controls:Pagination}">
-        <Setter Property="FontFamily" Value="{DynamicResource Darkraise.FontFamily}" />
-        <Setter Property="FontSize" Value="{DynamicResource Darkraise.FontSize.Caption}" />
-        <Setter Property="Foreground" Value="{DynamicResource Darkraise.Brush.Foreground}" />
-        <Setter Property="NavigationButtonStyle" Value="{DynamicResource Darkraise.Style.Pagination.NavButton}" />
-        <Setter Property="PaginationListBoxStyle" Value="{DynamicResource Darkraise.Style.Pagination.ListBox}" />
-        <Setter Property="ThreeDotsContentTemplate" Value="{DynamicResource Darkraise.Template.Pagination.Dots}" />
-        <Setter Property="SnapsToDevicePixels" Value="True" />
-        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="{x:Type controls:Pagination}">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <!-- First Page -->
-                        <Button
-                            Command="{x:Static controls:Pagination.FirstPageCommand}"
-                            IsEnabled="{TemplateBinding IsFirstPageEnabled}"
-                            Style="{TemplateBinding NavigationButtonStyle}">
-                            <Path
-                                Data="{DynamicResource Darkraise.Geometry.ChevronLeft}"
-                                Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                StrokeThickness="{DynamicResource Darkraise.Icon.StrokeThickness}"
-                                Stretch="Uniform"
-                                Width="10" Height="10" />
-                        </Button>
+            <!-- Previous Page -->
+            <Button
+              Command="{x:Static controls:Pagination.PreviousPageCommand}"
+              IsEnabled="{TemplateBinding IsFirstPageEnabled}"
+              Style="{TemplateBinding NavigationButtonStyle}"
+            >
+              <Path
+                Data="{DynamicResource Darkraise.Geometry.ChevronLeft}"
+                Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                StrokeThickness="{DynamicResource Darkraise.Icon.StrokeThickness}"
+                Stretch="Uniform"
+                Width="8"
+                Height="8"
+              />
+            </Button>
 
-                        <!-- Previous Page -->
-                        <Button
-                            Command="{x:Static controls:Pagination.PreviousPageCommand}"
-                            IsEnabled="{TemplateBinding IsFirstPageEnabled}"
-                            Style="{TemplateBinding NavigationButtonStyle}">
-                            <Path
-                                Data="{DynamicResource Darkraise.Geometry.ChevronLeft}"
-                                Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                StrokeThickness="{DynamicResource Darkraise.Icon.StrokeThickness}"
-                                Stretch="Uniform"
-                                Width="8" Height="8" />
-                        </Button>
+            <!-- Previous Dots -->
+            <ContentPresenter
+              ContentTemplate="{TemplateBinding ThreeDotsContentTemplate}"
+              Visibility="{TemplateBinding PreviousDotsVisibility}"
+              Width="{TemplateBinding ItemSize}"
+              Height="{TemplateBinding ItemSize}"
+            />
 
-                        <!-- Previous Dots -->
-                        <ContentPresenter
-                            ContentTemplate="{TemplateBinding ThreeDotsContentTemplate}"
-                            Visibility="{TemplateBinding PreviousDotsVisibility}"
-                            Width="{TemplateBinding ItemSize}"
-                            Height="{TemplateBinding ItemSize}" />
+            <!-- Page Numbers -->
+            <ListBox
+              ItemsSource="{TemplateBinding PageListSource}"
+              SelectedItem="{Binding CurrentPage, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
+              Style="{TemplateBinding PaginationListBoxStyle}"
+            />
 
-                        <!-- Page Numbers -->
-                        <ListBox
-                            ItemsSource="{TemplateBinding PageListSource}"
-                            SelectedItem="{Binding CurrentPage, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
-                            Style="{TemplateBinding PaginationListBoxStyle}" />
+            <!-- Next Dots -->
+            <ContentPresenter
+              ContentTemplate="{TemplateBinding ThreeDotsContentTemplate}"
+              Visibility="{TemplateBinding NextDotsVisibility}"
+              Width="{TemplateBinding ItemSize}"
+              Height="{TemplateBinding ItemSize}"
+            />
 
-                        <!-- Next Dots -->
-                        <ContentPresenter
-                            ContentTemplate="{TemplateBinding ThreeDotsContentTemplate}"
-                            Visibility="{TemplateBinding NextDotsVisibility}"
-                            Width="{TemplateBinding ItemSize}"
-                            Height="{TemplateBinding ItemSize}" />
+            <!-- Next Page -->
+            <Button
+              Command="{x:Static controls:Pagination.NextPageCommand}"
+              IsEnabled="{TemplateBinding IsLastPageEnabled}"
+              Style="{TemplateBinding NavigationButtonStyle}"
+            >
+              <Path
+                Data="{DynamicResource Darkraise.Geometry.ChevronRight}"
+                Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                StrokeThickness="{DynamicResource Darkraise.Icon.StrokeThickness}"
+                Stretch="Uniform"
+                Width="8"
+                Height="8"
+              />
+            </Button>
 
-                        <!-- Next Page -->
-                        <Button
-                            Command="{x:Static controls:Pagination.NextPageCommand}"
-                            IsEnabled="{TemplateBinding IsLastPageEnabled}"
-                            Style="{TemplateBinding NavigationButtonStyle}">
-                            <Path
-                                Data="{DynamicResource Darkraise.Geometry.ChevronRight}"
-                                Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                StrokeThickness="{DynamicResource Darkraise.Icon.StrokeThickness}"
-                                Stretch="Uniform"
-                                Width="8" Height="8" />
-                        </Button>
+            <!-- Last Page -->
+            <Button
+              Command="{x:Static controls:Pagination.LastPageCommand}"
+              IsEnabled="{TemplateBinding IsLastPageEnabled}"
+              Style="{TemplateBinding NavigationButtonStyle}"
+            >
+              <Path
+                Data="{DynamicResource Darkraise.Geometry.ChevronRight}"
+                Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                StrokeThickness="{DynamicResource Darkraise.Icon.StrokeThickness}"
+                Stretch="Uniform"
+                Width="10"
+                Height="10"
+              />
+            </Button>
+          </StackPanel>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
 
-                        <!-- Last Page -->
-                        <Button
-                            Command="{x:Static controls:Pagination.LastPageCommand}"
-                            IsEnabled="{TemplateBinding IsLastPageEnabled}"
-                            Style="{TemplateBinding NavigationButtonStyle}">
-                            <Path
-                                Data="{DynamicResource Darkraise.Geometry.ChevronRight}"
-                                Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                                StrokeThickness="{DynamicResource Darkraise.Icon.StrokeThickness}"
-                                Stretch="Uniform"
-                                Width="10" Height="10" />
-                        </Button>
-                    </StackPanel>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
-
-    <!-- Implicit Pagination style -->
-    <Style TargetType="{x:Type controls:Pagination}" BasedOn="{StaticResource DefaultPaginationStyle}" />
-
+  <!-- Implicit Pagination style -->
+  <Style TargetType="{x:Type controls:Pagination}" BasedOn="{StaticResource DefaultPaginationStyle}" />
 </ResourceDictionary>

@@ -69,7 +69,8 @@ public sealed class SimpleTextFormatter : ILogFormatter
             var first = true;
             foreach (var prop in logEvent.Properties)
             {
-                if (!first) output.Write(", ");
+                if (!first)
+                    output.Write(", ");
                 first = false;
                 output.Write(prop.Name);
                 output.Write('=');
@@ -86,14 +87,15 @@ public sealed class SimpleTextFormatter : ILogFormatter
         }
     }
 
-    private static string GetLevelString(LogLevel level) => level switch
-    {
-        LogLevel.Trace => "TRC",
-        LogLevel.Debug => "DBG",
-        LogLevel.Information => "INF",
-        LogLevel.Warning => "WRN",
-        LogLevel.Error => "ERR",
-        LogLevel.Critical => "CRT",
-        _ => "???"
-    };
+    private static string GetLevelString(LogLevel level) =>
+        level switch
+        {
+            LogLevel.Trace => "TRC",
+            LogLevel.Debug => "DBG",
+            LogLevel.Information => "INF",
+            LogLevel.Warning => "WRN",
+            LogLevel.Error => "ERR",
+            LogLevel.Critical => "CRT",
+            _ => "???",
+        };
 }

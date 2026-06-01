@@ -6,8 +6,7 @@ namespace Darkraise.Automation.FileSystem;
 public static class PathName
 {
     /// <summary>Expands environment variables and resolves to a full path.</summary>
-    public static string Expand(string path)
-        => Path.GetFullPath(Environment.ExpandEnvironmentVariables(path));
+    public static string Expand(string path) => Path.GetFullPath(Environment.ExpandEnvironmentVariables(path));
 
     /// <summary>Returns true if the path is fully qualified (absolute).</summary>
     public static bool IsFullPath(string path) => Path.IsPathFullyQualified(path);

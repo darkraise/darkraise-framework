@@ -2,8 +2,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Serilog;
 using Serilog.Extensions.Logging;
-using SerilogILogger = Serilog.ILogger;
 using DkLogLevel = Darkraise.Logging.LogLevel;
+using SerilogILogger = Serilog.ILogger;
 
 namespace Darkraise.Logging.Serilog;
 
@@ -24,7 +24,8 @@ public static class SerilogExtensions
         this SimpleLoggerFactoryBuilder builder,
         SerilogILogger serilogLogger,
         DkLogLevel minimumLevel = DkLogLevel.Trace,
-        bool disposeLogger = false)
+        bool disposeLogger = false
+    )
     {
         return builder.AddSink(new SerilogSink(serilogLogger, minimumLevel, disposeLogger));
     }
@@ -37,7 +38,8 @@ public static class SerilogExtensions
     /// <returns>The logging builder for chaining.</returns>
     public static SimpleLoggerFactoryBuilder AddSerilogSink(
         this SimpleLoggerFactoryBuilder builder,
-        DkLogLevel minimumLevel = DkLogLevel.Trace)
+        DkLogLevel minimumLevel = DkLogLevel.Trace
+    )
     {
         return builder.AddSerilogSink(Log.Logger, minimumLevel);
     }
@@ -48,9 +50,7 @@ public static class SerilogExtensions
     /// <param name="config">The Serilog logger configuration.</param>
     /// <param name="enricher">The Darkraise enricher to adapt.</param>
     /// <returns>The Serilog configuration for chaining.</returns>
-    public static LoggerConfiguration WithDarkraiseEnricher(
-        this LoggerConfiguration config,
-        ILogEnricher enricher)
+    public static LoggerConfiguration WithDarkraiseEnricher(this LoggerConfiguration config, ILogEnricher enricher)
     {
         return config.Enrich.With(new SerilogEnricherAdapter(enricher));
     }
@@ -61,9 +61,7 @@ public static class SerilogExtensions
     /// <param name="services">The service collection.</param>
     /// <param name="configure">Action to configure Serilog.</param>
     /// <returns>The service collection for chaining.</returns>
-    public static IServiceCollection AddSerilogLogging(
-        this IServiceCollection services,
-        Action<LoggerConfiguration> configure)
+    public static IServiceCollection AddSerilogLogging(this IServiceCollection services, Action<LoggerConfiguration> configure)
     {
         var config = new LoggerConfiguration();
         configure(config);
@@ -86,9 +84,7 @@ public static class SerilogExtensions
     /// <param name="builder">The logging builder.</param>
     /// <param name="configure">Action to configure Serilog.</param>
     /// <returns>The logging builder for chaining.</returns>
-    public static ILoggingBuilder AddSerilog(
-        this ILoggingBuilder builder,
-        Action<LoggerConfiguration> configure)
+    public static ILoggingBuilder AddSerilog(this ILoggingBuilder builder, Action<LoggerConfiguration> configure)
     {
         var config = new LoggerConfiguration();
         configure(config);

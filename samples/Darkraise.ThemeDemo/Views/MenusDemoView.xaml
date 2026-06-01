@@ -1,93 +1,89 @@
 <UserControl
-    x:Class="Darkraise.ThemeDemo.Views.MenusDemoView"
-    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  x:Class="Darkraise.ThemeDemo.Views.MenusDemoView"
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+>
+  <StackPanel>
+    <!-- Menu -->
+    <TextBlock Margin="24,16,0,8" Style="{DynamicResource Darkraise.Style.TextBlock.Subtitle}" Text="Menu" />
+    <Menu>
+      <MenuItem Header="_File">
+        <MenuItem Header="_New" InputGestureText="Ctrl+N" />
+        <MenuItem Header="_Open" InputGestureText="Ctrl+O" />
+        <MenuItem Header="_Save" InputGestureText="Ctrl+S" />
+        <Separator />
+        <MenuItem Header="Recent Files">
+          <MenuItem Header="Document1.txt" />
+          <MenuItem Header="Spreadsheet.xlsx" />
+        </MenuItem>
+        <Separator />
+        <MenuItem Header="E_xit" InputGestureText="Alt+F4" />
+      </MenuItem>
+      <MenuItem Header="_Edit">
+        <MenuItem Header="_Undo" InputGestureText="Ctrl+Z" />
+        <MenuItem Header="_Redo" InputGestureText="Ctrl+Y" />
+        <Separator />
+        <MenuItem Header="Cu_t" InputGestureText="Ctrl+X" />
+        <MenuItem Header="_Copy" InputGestureText="Ctrl+C" />
+        <MenuItem Header="_Paste" InputGestureText="Ctrl+V" />
+      </MenuItem>
+      <MenuItem Header="_View">
+        <MenuItem Header="Show _Toolbar" IsCheckable="True" IsChecked="True" />
+        <MenuItem Header="Show _Status Bar" IsCheckable="True" IsChecked="True" />
+      </MenuItem>
+      <MenuItem Header="_Help">
+        <MenuItem Header="_About" />
+      </MenuItem>
+    </Menu>
 
-    <StackPanel>
-        <!-- Menu -->
-        <TextBlock
-            Margin="24,16,0,8"
-            Style="{DynamicResource Darkraise.Style.TextBlock.Subtitle}"
-            Text="Menu" />
-        <Menu>
-            <MenuItem Header="_File">
-                <MenuItem Header="_New" InputGestureText="Ctrl+N" />
-                <MenuItem Header="_Open" InputGestureText="Ctrl+O" />
-                <MenuItem Header="_Save" InputGestureText="Ctrl+S" />
-                <Separator />
-                <MenuItem Header="Recent Files">
-                    <MenuItem Header="Document1.txt" />
-                    <MenuItem Header="Spreadsheet.xlsx" />
-                </MenuItem>
-                <Separator />
-                <MenuItem Header="E_xit" InputGestureText="Alt+F4" />
-            </MenuItem>
-            <MenuItem Header="_Edit">
-                <MenuItem Header="_Undo" InputGestureText="Ctrl+Z" />
-                <MenuItem Header="_Redo" InputGestureText="Ctrl+Y" />
-                <Separator />
-                <MenuItem Header="Cu_t" InputGestureText="Ctrl+X" />
-                <MenuItem Header="_Copy" InputGestureText="Ctrl+C" />
-                <MenuItem Header="_Paste" InputGestureText="Ctrl+V" />
-            </MenuItem>
-            <MenuItem Header="_View">
-                <MenuItem Header="Show _Toolbar" IsCheckable="True" IsChecked="True" />
-                <MenuItem Header="Show _Status Bar" IsCheckable="True" IsChecked="True" />
-            </MenuItem>
-            <MenuItem Header="_Help">
-                <MenuItem Header="_About" />
-            </MenuItem>
-        </Menu>
+    <!-- ToolBar -->
+    <TextBlock Margin="24,16,0,8" Style="{DynamicResource Darkraise.Style.TextBlock.Subtitle}" Text="ToolBar" />
+    <ToolBarTray>
+      <ToolBar>
+        <Button Content="New" />
+        <Button Content="Open" />
+        <Button Content="Save" />
+        <Separator />
+        <ToggleButton Content="Bold" />
+        <ToggleButton Content="Italic" />
+        <Separator />
+        <ComboBox Width="100" SelectedIndex="0">
+          <ComboBoxItem Content="Arial" />
+          <ComboBoxItem Content="Segoe UI" />
+          <ComboBoxItem Content="Consolas" />
+        </ComboBox>
+      </ToolBar>
+    </ToolBarTray>
 
-        <!-- ToolBar -->
-        <TextBlock
-            Margin="24,16,0,8"
-            Style="{DynamicResource Darkraise.Style.TextBlock.Subtitle}"
-            Text="ToolBar" />
-        <ToolBarTray>
-            <ToolBar>
-                <Button Content="New" />
-                <Button Content="Open" />
-                <Button Content="Save" />
-                <Separator />
-                <ToggleButton Content="Bold" />
-                <ToggleButton Content="Italic" />
-                <Separator />
-                <ComboBox Width="100" SelectedIndex="0">
-                    <ComboBoxItem Content="Arial" />
-                    <ComboBoxItem Content="Segoe UI" />
-                    <ComboBoxItem Content="Consolas" />
-                </ComboBox>
-            </ToolBar>
-        </ToolBarTray>
-
-        <!-- ContextMenu demo -->
-        <TextBlock
-            Margin="24,16,0,8"
-            Style="{DynamicResource Darkraise.Style.TextBlock.Subtitle}"
-            Text="ContextMenu (Right-click below)" />
-        <Border
-            Height="80"
-            Margin="24,0,24,0"
-            Background="{DynamicResource Darkraise.Brush.Surface}"
-            BorderBrush="{DynamicResource Darkraise.Brush.Border}"
-            BorderThickness="1"
-            CornerRadius="{DynamicResource Darkraise.CornerRadius.Medium}">
-            <TextBlock
-                HorizontalAlignment="Center"
-                VerticalAlignment="Center"
-                Foreground="{DynamicResource Darkraise.Brush.Foreground.Secondary}"
-                Text="Right-click here for context menu" />
-            <Border.ContextMenu>
-                <ContextMenu>
-                    <MenuItem Header="Cut" InputGestureText="Ctrl+X" />
-                    <MenuItem Header="Copy" InputGestureText="Ctrl+C" />
-                    <MenuItem Header="Paste" InputGestureText="Ctrl+V" />
-                    <Separator />
-                    <MenuItem Header="Select All" InputGestureText="Ctrl+A" />
-                </ContextMenu>
-            </Border.ContextMenu>
-        </Border>
-    </StackPanel>
-
+    <!-- ContextMenu demo -->
+    <TextBlock
+      Margin="24,16,0,8"
+      Style="{DynamicResource Darkraise.Style.TextBlock.Subtitle}"
+      Text="ContextMenu (Right-click below)"
+    />
+    <Border
+      Height="80"
+      Margin="24,0,24,0"
+      Background="{DynamicResource Darkraise.Brush.Surface}"
+      BorderBrush="{DynamicResource Darkraise.Brush.Border}"
+      BorderThickness="1"
+      CornerRadius="{DynamicResource Darkraise.CornerRadius.Medium}"
+    >
+      <TextBlock
+        HorizontalAlignment="Center"
+        VerticalAlignment="Center"
+        Foreground="{DynamicResource Darkraise.Brush.Foreground.Secondary}"
+        Text="Right-click here for context menu"
+      />
+      <Border.ContextMenu>
+        <ContextMenu>
+          <MenuItem Header="Cut" InputGestureText="Ctrl+X" />
+          <MenuItem Header="Copy" InputGestureText="Ctrl+C" />
+          <MenuItem Header="Paste" InputGestureText="Ctrl+V" />
+          <Separator />
+          <MenuItem Header="Select All" InputGestureText="Ctrl+A" />
+        </ContextMenu>
+      </Border.ContextMenu>
+    </Border>
+  </StackPanel>
 </UserControl>

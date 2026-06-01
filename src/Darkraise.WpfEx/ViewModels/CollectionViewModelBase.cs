@@ -99,8 +99,7 @@ public abstract class CollectionViewModelBase<TModel, TEditor> : CollectionViewM
     /// </summary>
     protected virtual Task<bool> DeleteConfirmation()
     {
-        return Resolve<IDialogService>().ShowConfirmationAsync(
-            $"Are you sure you want to delete this {ModelDisplayName}?");
+        return Resolve<IDialogService>().ShowConfirmationAsync($"Are you sure you want to delete this {ModelDisplayName}?");
     }
 
     /// <summary>

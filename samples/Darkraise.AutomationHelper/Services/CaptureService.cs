@@ -34,7 +34,7 @@ public class CaptureService : ICaptureService
             var b = (byte)argb;
 
             var idx = i * 4;
-            byteArray[idx] = b;     // B
+            byteArray[idx] = b; // B
             byteArray[idx + 1] = g; // G
             byteArray[idx + 2] = r; // R
             byteArray[idx + 3] = a; // A
@@ -43,11 +43,13 @@ public class CaptureService : ICaptureService
         var bitmap = BitmapSource.Create(
             imageData.Width,
             imageData.Height,
-            96, 96,
+            96,
+            96,
             PixelFormats.Bgra32,
             null,
             byteArray,
-            imageData.Width * 4);
+            imageData.Width * 4
+        );
 
         bitmap.Freeze();
         return bitmap;

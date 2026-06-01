@@ -132,23 +132,20 @@ public sealed class HtmlWriterOptions
     {
         if (IndentChar is not ' ' and not '\t')
         {
-            throw new ArgumentException(
-                $"'{nameof(IndentChar)}' must be a space or tab character.",
-                nameof(IndentChar));
+            throw new ArgumentException($"'{nameof(IndentChar)}' must be a space or tab character.", nameof(IndentChar));
         }
 
         if (IndentSize <= 0)
         {
-            throw new ArgumentException(
-                $"'{nameof(IndentSize)}' must be greater than zero.",
-                nameof(IndentSize));
+            throw new ArgumentException($"'{nameof(IndentSize)}' must be greater than zero.", nameof(IndentSize));
         }
 
         if (AttributeQuoteChar is not '"' and not '\'')
         {
             throw new ArgumentException(
                 $"'{nameof(AttributeQuoteChar)}' must be a double-quote or single-quote character.",
-                nameof(AttributeQuoteChar));
+                nameof(AttributeQuoteChar)
+            );
         }
     }
 }

@@ -20,61 +20,101 @@ public class ElementSearchConfig : DarkraisePropertyChangedBase
     public ElementRole? Role
     {
         get => _role;
-        set { if (Set(ref _role, value)) Changed?.Invoke(); }
+        set
+        {
+            if (Set(ref _role, value))
+                Changed?.Invoke();
+        }
     }
 
     public string Name
     {
         get => _name;
-        set { if (Set(ref _name, value)) Changed?.Invoke(); }
+        set
+        {
+            if (Set(ref _name, value))
+                Changed?.Invoke();
+        }
     }
 
     public string Value
     {
         get => _value;
-        set { if (Set(ref _value, value)) Changed?.Invoke(); }
+        set
+        {
+            if (Set(ref _value, value))
+                Changed?.Invoke();
+        }
     }
 
     public string Description
     {
         get => _description;
-        set { if (Set(ref _description, value)) Changed?.Invoke(); }
+        set
+        {
+            if (Set(ref _description, value))
+                Changed?.Invoke();
+        }
     }
 
     public int MaxDepth
     {
         get => _maxDepth;
-        set { if (Set(ref _maxDepth, value)) Changed?.Invoke(); }
+        set
+        {
+            if (Set(ref _maxDepth, value))
+                Changed?.Invoke();
+        }
     }
 
     public bool FindHiddenToo
     {
         get => _findHiddenToo;
-        set { if (Set(ref _findHiddenToo, value)) Changed?.Invoke(); }
+        set
+        {
+            if (Set(ref _findHiddenToo, value))
+                Changed?.Invoke();
+        }
     }
 
     public bool UseRole
     {
         get => _useRole;
-        set { if (Set(ref _useRole, value)) Changed?.Invoke(); }
+        set
+        {
+            if (Set(ref _useRole, value))
+                Changed?.Invoke();
+        }
     }
 
     public bool UseName
     {
         get => _useName;
-        set { if (Set(ref _useName, value)) Changed?.Invoke(); }
+        set
+        {
+            if (Set(ref _useName, value))
+                Changed?.Invoke();
+        }
     }
 
     public bool UseValue
     {
         get => _useValue;
-        set { if (Set(ref _useValue, value)) Changed?.Invoke(); }
+        set
+        {
+            if (Set(ref _useValue, value))
+                Changed?.Invoke();
+        }
     }
 
     public bool UseDescription
     {
         get => _useDescription;
-        set { if (Set(ref _useDescription, value)) Changed?.Invoke(); }
+        set
+        {
+            if (Set(ref _useDescription, value))
+                Changed?.Invoke();
+        }
     }
 
     public void PopulateFrom(UIElement element)

@@ -74,7 +74,8 @@ public sealed class PopupMenu : IDisposable
     /// <returns>The selected item ID, or -1 if the menu was cancelled.</returns>
     public int Show(int? x = null, int? y = null)
     {
-        int posX, posY;
+        int posX,
+            posY;
         if (x.HasValue && y.HasValue)
         {
             posX = x.Value;
@@ -90,11 +91,7 @@ public sealed class PopupMenu : IDisposable
         // Create a temporary hidden window to own the menu
         var className = $"DarkraiseMenu_{Environment.TickCount64}";
         NativeMethods.WndProc wndProc = NativeMethods.DefWindowProcW;
-        var wc = new WNDCLASS
-        {
-            LpfnWndProc = wndProc,
-            LpszClassName = className,
-        };
+        var wc = new WNDCLASS { LpfnWndProc = wndProc, LpszClassName = className };
         NativeMethods.RegisterClassW(ref wc);
 
         var hwnd = NativeMethods.CreateWindowExW(0, className, null, 0, 0, 0, 0, 0, 0, 0, 0, 0);
@@ -102,7 +99,11 @@ public sealed class PopupMenu : IDisposable
         int result = NativeMethods.TrackPopupMenuEx(
             _hMenu,
             NativeMethods.TPM_RETURNCMD | NativeMethods.TPM_NONOTIFY | NativeMethods.TPM_LEFTALIGN,
-            posX, posY, hwnd, 0);
+            posX,
+            posY,
+            hwnd,
+            0
+        );
 
         NativeMethods.DestroyWindow(hwnd);
 
@@ -117,8 +118,11 @@ public sealed class PopupMenu : IDisposable
                 var wasChecked = _checkedState.TryGetValue(result, out var current) && current;
                 var nowChecked = !wasChecked;
                 _checkedState[result] = nowChecked;
-                NativeMethods.CheckMenuItem(_hMenu, (uint)result,
-                    NativeMethods.MF_BYCOMMAND | (nowChecked ? NativeMethods.MF_CHECKED : NativeMethods.MF_UNCHECKED));
+                NativeMethods.CheckMenuItem(
+                    _hMenu,
+                    (uint)result,
+                    NativeMethods.MF_BYCOMMAND | (nowChecked ? NativeMethods.MF_CHECKED : NativeMethods.MF_UNCHECKED)
+                );
                 onToggle?.Invoke(nowChecked);
             }
         }
@@ -132,7 +136,8 @@ public sealed class PopupMenu : IDisposable
     /// <summary>Destroys the menu and releases resources.</summary>
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_disposed)
+            return;
         _disposed = true;
         NativeMethods.DestroyMenu(_hMenu);
     }

@@ -6,7 +6,12 @@ using Darkraise.Win32UI.Layout;
 
 public class Slider : Control
 {
-    public Slider() { Cursor = CursorType.Hand; Focusable = true; UsesBoxModel = true; }
+    public Slider()
+    {
+        Cursor = CursorType.Hand;
+        Focusable = true;
+        UsesBoxModel = true;
+    }
 
     private double _value;
     private const int TrackHeight = 4;
@@ -21,7 +26,8 @@ public class Slider : Control
         set
         {
             var clamped = Math.Clamp(value, Min, Max);
-            if (clamped == _value) return;
+            if (clamped == _value)
+                return;
             _value = clamped;
             ValueChanged?.Invoke(_value);
             Invalidate();
@@ -35,10 +41,8 @@ public class Slider : Control
 
     public event Action<double>? ValueChanged;
 
-    protected override BoxStyle ComputeBoxStyle() => new BoxStyle
-    {
-        FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null,
-    };
+    protected override BoxStyle ComputeBoxStyle() =>
+        new BoxStyle { FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null };
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
@@ -64,14 +68,21 @@ public class Slider : Control
             var fraction = range > 0 ? (float)((_value - Min) / range) : 0f;
             var fillW = trackWidth * fraction;
             if (fillW > 0)
-                ctx.FillRoundedRectSides(trackLeft, trackY, fillW, TrackHeight, trackRadius,
-                    Tokens.Primary.Base, roundLeft: true, roundRight: false);
+                ctx.FillRoundedRectSides(
+                    trackLeft,
+                    trackY,
+                    fillW,
+                    TrackHeight,
+                    trackRadius,
+                    Tokens.Primary.Base,
+                    roundLeft: true,
+                    roundRight: false
+                );
         }
 
         // Thumb
-        var thumbCenterX = trackLeft + (trackWidth > 0
-            ? trackWidth * (float)((_value - Min) / Math.Max(Max - Min, double.Epsilon))
-            : 0f);
+        var thumbCenterX =
+            trackLeft + (trackWidth > 0 ? trackWidth * (float)((_value - Min) / Math.Max(Max - Min, double.Epsilon)) : 0f);
         var thumbCenterY = oy + h / 2f;
 
         Color thumbFill;
@@ -115,7 +126,9 @@ public class Slider : Control
 
             case SliderThumbShape.RoundedRect:
             {
-                const float tw = 20f, th = 14f, r = 4f;
+                const float tw = 20f,
+                    th = 14f,
+                    r = 4f;
                 float x = cx - tw / 2f;
                 float y = cy - th / 2f;
                 ctx.FillRoundedRect(x, y, tw, th, r, fill);
@@ -125,7 +138,8 @@ public class Slider : Control
 
             case SliderThumbShape.Square:
             {
-                const float s = 14f, r = 2f;
+                const float s = 14f,
+                    r = 2f;
                 float x = cx - s / 2f;
                 float y = cy - s / 2f;
                 ctx.FillRoundedRect(x, y, s, s, r, fill);
@@ -137,10 +151,17 @@ public class Slider : Control
             {
                 const float s = 12f;
 
-                int ax = 0, ay = 0;
+                int ax = 0,
+                    ay = 0;
                 Control? c = this;
-                while (c is not null && c is not Window) { ax += c.X; ay += c.Y; c = c.Parent; }
-                float absCx = ax + cx, absCy = ay + cy;
+                while (c is not null && c is not Window)
+                {
+                    ax += c.X;
+                    ay += c.Y;
+                    c = c.Parent;
+                }
+                float absCx = ax + cx,
+                    absCy = ay + cy;
 
                 var state = ctx.SaveState();
                 ctx.ResetTransform();
@@ -155,7 +176,9 @@ public class Slider : Control
 
             case SliderThumbShape.Line:
             {
-                const float tw = 6f, th = 20f, r = 3f;
+                const float tw = 6f,
+                    th = 20f,
+                    r = 3f;
                 float x = cx - tw / 2f;
                 float y = cy - th / 2f;
                 ctx.FillRoundedRect(x, y, tw, th, r, fill);
@@ -199,17 +222,37 @@ public class Slider : Control
         InvalidateBoxStyle();
     }
 
-    protected internal override void OnMouseEnter() { base.OnMouseEnter(); InvalidateBoxStyle(); }
-    protected internal override void OnMouseLeave() { base.OnMouseLeave(); InvalidateBoxStyle(); }
-    protected internal override void OnGotFocus() { base.OnGotFocus(); InvalidateBoxStyle(); }
-    protected internal override void OnLostFocus() { base.OnLostFocus(); InvalidateBoxStyle(); }
+    protected internal override void OnMouseEnter()
+    {
+        base.OnMouseEnter();
+        InvalidateBoxStyle();
+    }
+
+    protected internal override void OnMouseLeave()
+    {
+        base.OnMouseLeave();
+        InvalidateBoxStyle();
+    }
+
+    protected internal override void OnGotFocus()
+    {
+        base.OnGotFocus();
+        InvalidateBoxStyle();
+    }
+
+    protected internal override void OnLostFocus()
+    {
+        base.OnLostFocus();
+        InvalidateBoxStyle();
+    }
 
     private void UpdateValueFromX(int x)
     {
         var trackLeft = ThumbInset;
         var trackRight = Width - ThumbInset;
         var trackWidth = trackRight - trackLeft;
-        if (trackWidth <= 0) return;
+        if (trackWidth <= 0)
+            return;
 
         var fraction = Math.Clamp((double)(x - trackLeft) / trackWidth, 0, 1);
         var rawValue = Min + fraction * (Max - Min);

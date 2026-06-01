@@ -5,20 +5,22 @@ namespace Darkraise.Tests.Mailing;
 
 public class SmtpClientTests
 {
-    private static DefaultSmtpClient CreateClient(SmtpOptions? options = null)
-        => new(options ?? new SmtpOptions { Host = "smtp.example.com", Port = 587 });
+    private static DefaultSmtpClient CreateClient(SmtpOptions? options = null) =>
+        new(options ?? new SmtpOptions { Host = "smtp.example.com", Port = 587 });
 
     #region Socket Type Resolution
 
     [Fact]
     public void ResolveSocketType_Auto_Port465_ReturnsImplicitTls()
     {
-        using var client = new DefaultSmtpClient(new SmtpOptions
-        {
-            Host = "smtp.example.com",
-            Port = 465,
-            SocketType = SmtpSocketType.Auto
-        });
+        using var client = new DefaultSmtpClient(
+            new SmtpOptions
+            {
+                Host = "smtp.example.com",
+                Port = 465,
+                SocketType = SmtpSocketType.Auto,
+            }
+        );
 
         Assert.Equal(SmtpSocketType.ImplicitTls, client.ResolveSocketType());
     }
@@ -26,12 +28,14 @@ public class SmtpClientTests
     [Fact]
     public void ResolveSocketType_Auto_Port587_ReturnsStartTls()
     {
-        using var client = new DefaultSmtpClient(new SmtpOptions
-        {
-            Host = "smtp.example.com",
-            Port = 587,
-            SocketType = SmtpSocketType.Auto
-        });
+        using var client = new DefaultSmtpClient(
+            new SmtpOptions
+            {
+                Host = "smtp.example.com",
+                Port = 587,
+                SocketType = SmtpSocketType.Auto,
+            }
+        );
 
         Assert.Equal(SmtpSocketType.StartTls, client.ResolveSocketType());
     }
@@ -39,12 +43,14 @@ public class SmtpClientTests
     [Fact]
     public void ResolveSocketType_Auto_Port25_ReturnsStartTls()
     {
-        using var client = new DefaultSmtpClient(new SmtpOptions
-        {
-            Host = "smtp.example.com",
-            Port = 25,
-            SocketType = SmtpSocketType.Auto
-        });
+        using var client = new DefaultSmtpClient(
+            new SmtpOptions
+            {
+                Host = "smtp.example.com",
+                Port = 25,
+                SocketType = SmtpSocketType.Auto,
+            }
+        );
 
         Assert.Equal(SmtpSocketType.StartTls, client.ResolveSocketType());
     }
@@ -52,12 +58,14 @@ public class SmtpClientTests
     [Fact]
     public void ResolveSocketType_ExplicitOverridesAuto()
     {
-        using var client = new DefaultSmtpClient(new SmtpOptions
-        {
-            Host = "smtp.example.com",
-            Port = 465,
-            SocketType = SmtpSocketType.PlainText
-        });
+        using var client = new DefaultSmtpClient(
+            new SmtpOptions
+            {
+                Host = "smtp.example.com",
+                Port = 465,
+                SocketType = SmtpSocketType.PlainText,
+            }
+        );
 
         Assert.Equal(SmtpSocketType.PlainText, client.ResolveSocketType());
     }
@@ -69,13 +77,15 @@ public class SmtpClientTests
     [Fact]
     public void ResolveSocketType_UseSslTrue_AutoSocketType_ReturnsImplicitTls()
     {
-        using var client = new DefaultSmtpClient(new SmtpOptions
-        {
-            Host = "smtp.example.com",
-            Port = 587,
-            UseSsl = true,
-            SocketType = SmtpSocketType.Auto
-        });
+        using var client = new DefaultSmtpClient(
+            new SmtpOptions
+            {
+                Host = "smtp.example.com",
+                Port = 587,
+                UseSsl = true,
+                SocketType = SmtpSocketType.Auto,
+            }
+        );
 
         Assert.Equal(SmtpSocketType.ImplicitTls, client.ResolveSocketType());
     }
@@ -83,13 +93,15 @@ public class SmtpClientTests
     [Fact]
     public void ResolveSocketType_UseSslFalse_AutoSocketType_ReturnsStartTls()
     {
-        using var client = new DefaultSmtpClient(new SmtpOptions
-        {
-            Host = "smtp.example.com",
-            Port = 587,
-            UseSsl = false,
-            SocketType = SmtpSocketType.Auto
-        });
+        using var client = new DefaultSmtpClient(
+            new SmtpOptions
+            {
+                Host = "smtp.example.com",
+                Port = 587,
+                UseSsl = false,
+                SocketType = SmtpSocketType.Auto,
+            }
+        );
 
         Assert.Equal(SmtpSocketType.StartTls, client.ResolveSocketType());
     }
@@ -97,13 +109,15 @@ public class SmtpClientTests
     [Fact]
     public void ResolveSocketType_ExplicitSocketType_IgnoresUseSsl()
     {
-        using var client = new DefaultSmtpClient(new SmtpOptions
-        {
-            Host = "smtp.example.com",
-            Port = 587,
-            UseSsl = true,
-            SocketType = SmtpSocketType.StartTls
-        });
+        using var client = new DefaultSmtpClient(
+            new SmtpOptions
+            {
+                Host = "smtp.example.com",
+                Port = 587,
+                UseSsl = true,
+                SocketType = SmtpSocketType.StartTls,
+            }
+        );
 
         Assert.Equal(SmtpSocketType.StartTls, client.ResolveSocketType());
     }
@@ -184,10 +198,7 @@ public class SmtpClientTests
     public void BuildMimeMessage_PlainText_ContainsCorrectHeaders()
     {
         using var client = CreateClient();
-        var msg = new EmailMessage("Test Subject", "Hello World")
-        {
-            From = new MailAddress("sender@example.com"),
-        };
+        var msg = new EmailMessage("Test Subject", "Hello World") { From = new MailAddress("sender@example.com") };
         msg.To.Add(new MailAddress("recipient@example.com"));
 
         var mime = client.BuildMimeMessage(msg);
@@ -205,11 +216,7 @@ public class SmtpClientTests
     public void BuildMimeMessage_Html_ContainsMultipartAlternative()
     {
         using var client = CreateClient();
-        var msg = new EmailMessage("Test", "<p>Hello</p>")
-        {
-            From = new MailAddress("sender@example.com"),
-            IsBodyHtml = true,
-        };
+        var msg = new EmailMessage("Test", "<p>Hello</p>") { From = new MailAddress("sender@example.com"), IsBodyHtml = true };
         msg.To.Add(new MailAddress("recipient@example.com"));
 
         var mime = client.BuildMimeMessage(msg);
@@ -223,10 +230,7 @@ public class SmtpClientTests
     public void BuildMimeMessage_MultipleRecipients_AllListed()
     {
         using var client = CreateClient();
-        var msg = new EmailMessage("Test", "Body")
-        {
-            From = new MailAddress("sender@example.com"),
-        };
+        var msg = new EmailMessage("Test", "Body") { From = new MailAddress("sender@example.com") };
         msg.To.Add(new MailAddress("to1@example.com"));
         msg.To.Add(new MailAddress("to2@example.com"));
         msg.Cc.Add(new MailAddress("cc1@example.com"));
@@ -241,10 +245,7 @@ public class SmtpClientTests
     public void BuildMimeMessage_BccNotInHeaders()
     {
         using var client = CreateClient();
-        var msg = new EmailMessage("Test", "Body")
-        {
-            From = new MailAddress("sender@example.com"),
-        };
+        var msg = new EmailMessage("Test", "Body") { From = new MailAddress("sender@example.com") };
         msg.To.Add(new MailAddress("to@example.com"));
         msg.Bcc.Add(new MailAddress("secret@example.com"));
 
@@ -258,10 +259,7 @@ public class SmtpClientTests
     public void BuildMimeMessage_DisplayName_FormatsCorrectly()
     {
         using var client = CreateClient();
-        var msg = new EmailMessage("Test", "Body")
-        {
-            From = new MailAddress("sender@example.com", "John Doe"),
-        };
+        var msg = new EmailMessage("Test", "Body") { From = new MailAddress("sender@example.com", "John Doe") };
         msg.To.Add(new MailAddress("recipient@example.com", "Jane Doe"));
 
         var mime = client.BuildMimeMessage(msg);
@@ -304,10 +302,7 @@ public class SmtpClientTests
     public void BuildMimeMessage_NonAsciiSubject_IsEncoded()
     {
         using var client = CreateClient();
-        var msg = new EmailMessage("Thông báo", "Body")
-        {
-            From = new MailAddress("sender@example.com"),
-        };
+        var msg = new EmailMessage("Thông báo", "Body") { From = new MailAddress("sender@example.com") };
         msg.To.Add(new MailAddress("to@example.com"));
 
         var mime = client.BuildMimeMessage(msg);
@@ -391,14 +386,10 @@ public class SmtpClientTests
         var client = CreateClient();
         client.Dispose();
 
-        var msg = new EmailMessage("Test", "Body")
-        {
-            From = new MailAddress("sender@example.com"),
-        };
+        var msg = new EmailMessage("Test", "Body") { From = new MailAddress("sender@example.com") };
         msg.To.Add(new MailAddress("to@example.com"));
 
-        await Assert.ThrowsAsync<ObjectDisposedException>(() =>
-            client.SendAsync(msg, CancellationToken.None));
+        await Assert.ThrowsAsync<ObjectDisposedException>(() => client.SendAsync(msg, CancellationToken.None));
     }
 
     [Fact]

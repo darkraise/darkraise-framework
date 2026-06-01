@@ -26,9 +26,7 @@ internal static class ColorHelper
 
         if (delta > 0)
         {
-            s = l > 0.5
-                ? delta / (2.0 - max - min)
-                : delta / (max + min);
+            s = l > 0.5 ? delta / (2.0 - max - min) : delta / (max + min);
 
             if (max == r)
                 h = ((g - b) / delta + (g < b ? 6 : 0)) * 60;
@@ -58,18 +56,47 @@ internal static class ColorHelper
         double x = c * (1 - Math.Abs(h / 60 % 2 - 1));
         double m = l - c / 2;
 
-        double r, g, b;
-        if (h < 60) { r = c; g = x; b = 0; }
-        else if (h < 120) { r = x; g = c; b = 0; }
-        else if (h < 180) { r = 0; g = c; b = x; }
-        else if (h < 240) { r = 0; g = x; b = c; }
-        else if (h < 300) { r = x; g = 0; b = c; }
-        else { r = c; g = 0; b = x; }
+        double r,
+            g,
+            b;
+        if (h < 60)
+        {
+            r = c;
+            g = x;
+            b = 0;
+        }
+        else if (h < 120)
+        {
+            r = x;
+            g = c;
+            b = 0;
+        }
+        else if (h < 180)
+        {
+            r = 0;
+            g = c;
+            b = x;
+        }
+        else if (h < 240)
+        {
+            r = 0;
+            g = x;
+            b = c;
+        }
+        else if (h < 300)
+        {
+            r = x;
+            g = 0;
+            b = c;
+        }
+        else
+        {
+            r = c;
+            g = 0;
+            b = x;
+        }
 
-        return Color.FromRgb(
-            (byte)Math.Round((r + m) * 255),
-            (byte)Math.Round((g + m) * 255),
-            (byte)Math.Round((b + m) * 255));
+        return Color.FromRgb((byte)Math.Round((r + m) * 255), (byte)Math.Round((g + m) * 255), (byte)Math.Round((b + m) * 255));
     }
 
     /// <summary>
@@ -99,9 +126,7 @@ internal static class ColorHelper
         // Yellow and Lime.
         const double threshold = 0.40;
         double lum = RelativeLuminance(background);
-        return lum < threshold
-            ? Colors.White
-            : Color.FromRgb(0x1B, 0x1B, 0x1F);
+        return lum < threshold ? Colors.White : Color.FromRgb(0x1B, 0x1B, 0x1F);
     }
 
     /// <summary>
@@ -132,6 +157,5 @@ internal static class ColorHelper
         return Color.FromArgb(alpha, color.R, color.G, color.B);
     }
 
-    private static double Linearize(double v) =>
-        v <= 0.03928 ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4);
+    private static double Linearize(double v) => v <= 0.03928 ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4);
 }

@@ -16,16 +16,15 @@ public class WindowDialogService(IWindowManager windowManager) : IWpfDialogServi
     }
 
     /// <inheritdoc />
-    public Task ShowInformationAsync(string message, string? title)
-        => ShowMessageAsync(message, title ?? "Information", MessageIcon.Information);
+    public Task ShowInformationAsync(string message, string? title) =>
+        ShowMessageAsync(message, title ?? "Information", MessageIcon.Information);
 
     /// <inheritdoc />
-    public Task ShowWarningAsync(string message, string? title)
-        => ShowMessageAsync(message, title ?? "Warning", MessageIcon.Warning);
+    public Task ShowWarningAsync(string message, string? title) =>
+        ShowMessageAsync(message, title ?? "Warning", MessageIcon.Warning);
 
     /// <inheritdoc />
-    public Task ShowErrorAsync(string message, string? title)
-        => ShowMessageAsync(message, title ?? "Error", MessageIcon.Error);
+    public Task ShowErrorAsync(string message, string? title) => ShowMessageAsync(message, title ?? "Error", MessageIcon.Error);
 
     /// <inheritdoc />
     public async Task<bool> ShowConfirmationAsync(string message, string? title)

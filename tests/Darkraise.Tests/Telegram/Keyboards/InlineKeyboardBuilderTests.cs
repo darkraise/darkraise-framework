@@ -7,10 +7,7 @@ public class InlineKeyboardBuilderTests
     [Fact]
     public void Build_SingleRow_CreatesCorrectMarkup()
     {
-        var markup = new InlineKeyboardBuilder()
-            .AddButton("Button 1", "cb1")
-            .AddButton("Button 2", "cb2")
-            .Build();
+        var markup = new InlineKeyboardBuilder().AddButton("Button 1", "cb1").AddButton("Button 2", "cb2").Build();
 
         Assert.Single(markup.InlineKeyboard);
         Assert.Equal(2, markup.InlineKeyboard[0].Length);
@@ -36,9 +33,7 @@ public class InlineKeyboardBuilderTests
     [Fact]
     public void Build_WithUrlButton_SetsUrl()
     {
-        var markup = new InlineKeyboardBuilder()
-            .AddUrlButton("Visit", "https://example.com")
-            .Build();
+        var markup = new InlineKeyboardBuilder().AddUrlButton("Visit", "https://example.com").Build();
 
         Assert.Single(markup.InlineKeyboard);
         Assert.Equal("Visit", markup.InlineKeyboard[0][0].Text);
@@ -49,11 +44,7 @@ public class InlineKeyboardBuilderTests
     [Fact]
     public void Build_EmptyRowsAreFiltered()
     {
-        var markup = new InlineKeyboardBuilder()
-            .AddButton("Only", "only")
-            .NewRow()
-            .NewRow()
-            .Build();
+        var markup = new InlineKeyboardBuilder().AddButton("Only", "only").NewRow().NewRow().Build();
 
         Assert.Single(markup.InlineKeyboard);
     }

@@ -7,6 +7,5 @@ namespace Darkraise.DependencyInjection;
 public readonly record struct ServiceKey(Type ServiceType, string? Key)
 {
     /// <inheritdoc />
-    public override string ToString() =>
-        Key is null ? ServiceType.Name : $"{ServiceType.Name}[{Key}]";
+    public override string ToString() => Key is null ? ServiceType.Name : $"{ServiceType.Name}[{Key}]";
 }

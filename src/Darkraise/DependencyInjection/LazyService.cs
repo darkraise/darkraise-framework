@@ -4,16 +4,15 @@ namespace Darkraise.DependencyInjection;
 /// A lazy resolver that defers service resolution until first access.
 /// </summary>
 /// <typeparam name="T">The service type to resolve.</typeparam>
-public class LazyService<T> : Lazy<T> where T : class
+public class LazyService<T> : Lazy<T>
+    where T : class
 {
     /// <summary>
     /// Creates a new lazy service resolver.
     /// </summary>
     /// <param name="resolver">The service resolver.</param>
     public LazyService(IServiceResolver resolver)
-        : base(() => resolver.GetRequiredService<T>())
-    {
-    }
+        : base(() => resolver.GetRequiredService<T>()) { }
 }
 
 /// <summary>
@@ -29,9 +28,7 @@ public class KeyedLazyService<T> : Lazy<T>
     /// <param name="resolver">The service resolver.</param>
     /// <param name="key">The service key.</param>
     public KeyedLazyService(IServiceResolver resolver, string key)
-        : base(() => resolver.GetRequiredKeyedService<T>(ValidateKey(key)))
-    {
-    }
+        : base(() => resolver.GetRequiredKeyedService<T>(ValidateKey(key))) { }
 
     private static string ValidateKey(string key)
     {

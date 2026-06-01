@@ -66,9 +66,7 @@ internal struct ArrayBuilder_<T> : IDisposable
             num = s_minCap;
 
         var byteCount = (nuint)(num * sizeof(T));
-        _p = zeroInit
-            ? (T*)NativeMemory.AllocZeroed(byteCount)
-            : (T*)NativeMemory.Alloc(byteCount);
+        _p = zeroInit ? (T*)NativeMemory.AllocZeroed(byteCount) : (T*)NativeMemory.Alloc(byteCount);
         _cap = num;
         _len = count;
         return _p;

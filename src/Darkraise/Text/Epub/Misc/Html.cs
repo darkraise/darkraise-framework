@@ -9,10 +9,8 @@ internal static partial class Html
     private static readonly RegexOptions RegexOptions =
         RegexOptions.CultureInvariant | RegexOptions.IgnorePatternWhitespace | RegexOptions.ExplicitCapture;
     private static readonly RegexOptions RegexOptionsIgnoreCase = RegexOptions.IgnoreCase | RegexOptions;
-    private static readonly RegexOptions RegexOptionsIgnoreCaseSingleLine =
-        RegexOptions.Singleline | RegexOptionsIgnoreCase;
-    private static readonly RegexOptions RegexOptionsIgnoreCaseMultiLine =
-        RegexOptions.Multiline | RegexOptionsIgnoreCase;
+    private static readonly RegexOptions RegexOptionsIgnoreCaseSingleLine = RegexOptions.Singleline | RegexOptionsIgnoreCase;
+    private static readonly RegexOptions RegexOptionsIgnoreCaseMultiLine = RegexOptions.Multiline | RegexOptionsIgnoreCase;
 
     public static string GetContentAsPlainText(string html)
     {

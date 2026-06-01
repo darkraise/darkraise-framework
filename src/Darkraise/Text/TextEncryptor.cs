@@ -12,7 +12,7 @@ namespace Darkraise.Text;
 public static class TextEncryptor
 {
     private const int KeySizeBytes = 32; // AES-256
-    private const int IvSizeBytes = 16;  // AES block size
+    private const int IvSizeBytes = 16; // AES block size
     private const int SaltSizeBytes = 16;
     private const int Pbkdf2Iterations = 100_000;
 
@@ -110,11 +110,7 @@ public static class TextEncryptor
 
     private static byte[] DeriveKey(string password, byte[] salt)
     {
-        using var pbkdf2 = new Rfc2898DeriveBytes(
-            password,
-            salt,
-            Pbkdf2Iterations,
-            HashAlgorithmName.SHA256);
+        using var pbkdf2 = new Rfc2898DeriveBytes(password, salt, Pbkdf2Iterations, HashAlgorithmName.SHA256);
 
         return pbkdf2.GetBytes(KeySizeBytes);
     }

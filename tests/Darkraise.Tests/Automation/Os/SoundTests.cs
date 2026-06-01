@@ -63,7 +63,8 @@ public class SoundTests
     [Fact]
     public void SetVolume_ClampsToValidRange()
     {
-        if (!HasAudioEndpoint()) return;
+        if (!HasAudioEndpoint())
+            return;
 
         var original = Sound.GetVolume();
         try
@@ -83,7 +84,8 @@ public class SoundTests
     [Fact]
     public void SetVolume_RoundTrip()
     {
-        if (!HasAudioEndpoint()) return;
+        if (!HasAudioEndpoint())
+            return;
 
         var original = Sound.GetVolume();
         try
@@ -107,7 +109,8 @@ public class SoundTests
     [Fact]
     public void IsMuted_SetAndRestore()
     {
-        if (!HasAudioEndpoint()) return;
+        if (!HasAudioEndpoint())
+            return;
 
         var originalMuted = Sound.IsMuted;
         try

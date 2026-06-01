@@ -22,8 +22,8 @@ public sealed class JobMonitor : IJobMonitor
     public Task<JobRecord?> GetJobAsync(string jobId) => _storage.GetJobAsync(jobId);
 
     /// <inheritdoc />
-    public Task<IReadOnlyList<JobRecord>> GetJobsByStateAsync(JobState state, int skip = 0, int take = 50)
-        => _storage.GetJobsByStateAsync(state, skip, take);
+    public Task<IReadOnlyList<JobRecord>> GetJobsByStateAsync(JobState state, int skip = 0, int take = 50) =>
+        _storage.GetJobsByStateAsync(state, skip, take);
 
     /// <inheritdoc />
     public Task<IReadOnlyList<RecurringJobRecord>> GetRecurringJobsAsync() => _storage.GetAllRecurringJobsAsync();

@@ -10,8 +10,11 @@ namespace Darkraise.WpfEx;
 /// </summary>
 internal sealed class WpfApplicationContext(ServiceContainer container) : IApplicationContext
 {
-    public T Resolve<T>() where T : class => container.GetRequiredService<T>();
+    public T Resolve<T>()
+        where T : class => container.GetRequiredService<T>();
+
     public object Resolve(Type serviceType) => container.GetRequiredService(serviceType);
+
     public IUIDispatcher Dispatcher { get; } = new WpfDispatcher();
 }
 

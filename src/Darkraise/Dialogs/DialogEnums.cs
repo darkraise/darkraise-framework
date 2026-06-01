@@ -9,7 +9,7 @@ public enum DialogResult
     OK,
     Cancel,
     Yes,
-    No
+    No,
 }
 
 /// <summary>
@@ -21,7 +21,7 @@ public enum MessageIcon
     Information,
     Warning,
     Error,
-    Question
+    Question,
 }
 
 /// <summary>
@@ -32,5 +32,5 @@ public enum DialogButtons
     OK,
     OKCancel,
     YesNo,
-    YesNoCancel
+    YesNoCancel,
 }

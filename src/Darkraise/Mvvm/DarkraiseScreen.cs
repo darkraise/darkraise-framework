@@ -134,15 +134,17 @@ public abstract class DarkraiseScreen : DarkraisePropertyChangedBase, IScreen
     /// <summary>
     /// Compatibility alias for <see cref="DarkraisePropertyChangedBase.OnPropertyChanged"/>.
     /// </summary>
-    protected void NotifyOfPropertyChange([CallerMemberName] string? propertyName = null)
-        => OnPropertyChanged(propertyName);
+    protected void NotifyOfPropertyChange([CallerMemberName] string? propertyName = null) => OnPropertyChanged(propertyName);
 
     /// <summary>
     /// Resolves a service from the application's DI container.
     /// </summary>
-    protected static T Resolve<T>() where T : class =>
-        _appContext?.Resolve<T>() ?? throw new InvalidOperationException(
-            "ApplicationContext not set. Call DarkraiseScreen.SetApplicationContext() during app startup.");
+    protected static T Resolve<T>()
+        where T : class =>
+        _appContext?.Resolve<T>()
+        ?? throw new InvalidOperationException(
+            "ApplicationContext not set. Call DarkraiseScreen.SetApplicationContext() during app startup."
+        );
 
     /// <summary>
     /// Gets a logger for this ViewModel type.

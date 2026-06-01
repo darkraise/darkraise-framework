@@ -19,9 +19,7 @@ public static class BusinessExtensions
     /// <param name="builder">The API builder.</param>
     /// <param name="assembly">The assembly to scan for business actions.</param>
     /// <returns>The API builder for chaining.</returns>
-    public static DarkraiseApiBuilder AddBusinessActions<TContext>(
-        this DarkraiseApiBuilder builder,
-        Assembly assembly)
+    public static DarkraiseApiBuilder AddBusinessActions<TContext>(this DarkraiseApiBuilder builder, Assembly assembly)
         where TContext : IBoundedContext
     {
         builder.Services.AddCoreBusinessActions<TContext>(assembly);
@@ -57,9 +55,7 @@ public static class BusinessExtensions
     /// <summary>
     /// Registers business actions with MS DI using the core registration logic.
     /// </summary>
-    private static IServiceCollection AddCoreBusinessActions<TContext>(
-        this IServiceCollection services,
-        Assembly assembly)
+    private static IServiceCollection AddCoreBusinessActions<TContext>(this IServiceCollection services, Assembly assembly)
         where TContext : IBoundedContext
     {
         var businessBaseType = typeof(Business<TContext>);
@@ -73,8 +69,11 @@ public static class BusinessExtensions
         {
             services.TryAddScoped(actionType);
 
-            foreach (var iface in actionType.GetInterfaces()
-                .Where(i => typeof(IBusinessAction).IsAssignableFrom(i) && i != typeof(IBusinessAction)))
+            foreach (
+                var iface in actionType
+                    .GetInterfaces()
+                    .Where(i => typeof(IBusinessAction).IsAssignableFrom(i) && i != typeof(IBusinessAction))
+            )
             {
                 services.TryAdd(new ServiceDescriptor(iface, sp => sp.GetRequiredService(actionType), ServiceLifetime.Scoped));
             }

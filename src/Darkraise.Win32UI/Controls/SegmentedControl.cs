@@ -11,7 +11,12 @@ using Darkraise.Win32UI.Theming;
 /// </summary>
 public class SegmentedControl : Control
 {
-    public SegmentedControl() { Cursor = CursorType.Hand; Focusable = true; UsesBoxModel = true; }
+    public SegmentedControl()
+    {
+        Cursor = CursorType.Hand;
+        Focusable = true;
+        UsesBoxModel = true;
+    }
 
     private readonly List<string> _items = [];
     private readonly List<IconKind?> _icons = [];
@@ -33,15 +38,15 @@ public class SegmentedControl : Control
         get => _selectedIndex;
         set
         {
-            if (_selectedIndex == value) return;
+            if (_selectedIndex == value)
+                return;
             _selectedIndex = value;
             SelectionChanged?.Invoke(value);
             Invalidate();
         }
     }
 
-    public string? SelectedItem => _selectedIndex >= 0 && _selectedIndex < _items.Count
-        ? _items[_selectedIndex] : null;
+    public string? SelectedItem => _selectedIndex >= 0 && _selectedIndex < _items.Count ? _items[_selectedIndex] : null;
 
     public event Action<int>? SelectionChanged;
 
@@ -51,26 +56,25 @@ public class SegmentedControl : Control
         _icons.Add(icon);
     }
 
-    private int GetSegmentHeight() => SizeVariant switch
-    {
-        Theming.FontSize.Sm => Tokens.ControlHeightSm,
-        Theming.FontSize.Lg => Tokens.ControlHeightLg,
-        _ => Tokens.ControlHeight,
-    };
+    private int GetSegmentHeight() =>
+        SizeVariant switch
+        {
+            Theming.FontSize.Sm => Tokens.ControlHeightSm,
+            Theming.FontSize.Lg => Tokens.ControlHeightLg,
+            _ => Tokens.ControlHeight,
+        };
 
-    private float GetFontSize() => SizeVariant switch
-    {
-        Theming.FontSize.Sm => Tokens.FontSizeSm,
-        Theming.FontSize.Lg => Tokens.FontSizeLg,
-        _ => Tokens.FontSizeMd,
-    };
+    private float GetFontSize() =>
+        SizeVariant switch
+        {
+            Theming.FontSize.Sm => Tokens.FontSizeSm,
+            Theming.FontSize.Lg => Tokens.FontSizeLg,
+            _ => Tokens.FontSizeMd,
+        };
 
     // ── Box model ──
 
-    protected override BoxStyle ComputeBoxStyle() => new()
-    {
-        FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null,
-    };
+    protected override BoxStyle ComputeBoxStyle() => new() { FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null };
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
@@ -79,7 +83,8 @@ public class SegmentedControl : Control
 
     private void PaintSegments(IDrawingContext ctx, int w, int h)
     {
-        if (_items.Count == 0) return;
+        if (_items.Count == 0)
+            return;
 
         bool isVertical = Orientation == Orientation.Vertical;
         var fw = (float)w;
@@ -102,7 +107,8 @@ public class SegmentedControl : Control
             bool isLast = i == _items.Count - 1;
             bool isSel = i == _selectedIndex;
             bool isHov = i == _hoveredIndex && !isSel;
-            if (!isSel && !isHov) continue;
+            if (!isSel && !isHov)
+                continue;
 
             var fillColor = isFilled
                 ? (isSel ? Tokens.Primary.Base : Tokens.Surface3)
@@ -170,12 +176,39 @@ public class SegmentedControl : Control
                 else if (isFirst)
                 {
                     ctx.FillRoundedRectTopBottom(0, 0, fw, segH + bw, radius, accentColor, roundTop: true, roundBottom: false);
-                    ctx.FillRoundedRectTopBottom(bw, bw, fw - bw * 2, segH - bw, ir, innerColor, roundTop: true, roundBottom: false);
+                    ctx.FillRoundedRectTopBottom(
+                        bw,
+                        bw,
+                        fw - bw * 2,
+                        segH - bw,
+                        ir,
+                        innerColor,
+                        roundTop: true,
+                        roundBottom: false
+                    );
                 }
                 else if (isLast)
                 {
-                    ctx.FillRoundedRectTopBottom(0, sy - bw, fw, segH + bw, radius, accentColor, roundTop: false, roundBottom: true);
-                    ctx.FillRoundedRectTopBottom(bw, sy, fw - bw * 2, segH - bw, ir, innerColor, roundTop: false, roundBottom: true);
+                    ctx.FillRoundedRectTopBottom(
+                        0,
+                        sy - bw,
+                        fw,
+                        segH + bw,
+                        radius,
+                        accentColor,
+                        roundTop: false,
+                        roundBottom: true
+                    );
+                    ctx.FillRoundedRectTopBottom(
+                        bw,
+                        sy,
+                        fw - bw * 2,
+                        segH - bw,
+                        ir,
+                        innerColor,
+                        roundTop: false,
+                        roundBottom: true
+                    );
                 }
                 else
                 {
@@ -223,9 +256,7 @@ public class SegmentedControl : Control
                     ctx.FillRectangle(i * segW, 2, 1, segH - 4, Tokens.Border);
             }
 
-            var textColor = isSelected
-                ? (isFilled ? Tokens.Primary.Foreground : Tokens.Primary.Base)
-                : Tokens.Foreground;
+            var textColor = isSelected ? (isFilled ? Tokens.Primary.Foreground : Tokens.Primary.Base) : Tokens.Foreground;
 
             float cellX = isVertical ? 0 : i * segW;
             float cellY = isVertical ? i * segH : 0;
@@ -239,22 +270,48 @@ public class SegmentedControl : Control
                 float totalItemW = iconSize + 4 + Renderer.MeasureText(_items[i], fontSize).Width;
                 float startX = cellX + (cellW - totalItemW) / 2;
                 DrawIconAt(ctx, iconKind.Value, startX, cellY + (cellH - iconSize) / 2, iconSize, textColor, 2f);
-                Renderer.DrawText(ctx, _items[i], textColor,
-                    (int)(startX + iconSize + 4), (int)cellY, (int)cellW, (int)cellH,
-                    fontSize, Tokens.FontWeightMedium, hAlign: 0, vAlign: 1);
+                Renderer.DrawText(
+                    ctx,
+                    _items[i],
+                    textColor,
+                    (int)(startX + iconSize + 4),
+                    (int)cellY,
+                    (int)cellW,
+                    (int)cellH,
+                    fontSize,
+                    Tokens.FontWeightMedium,
+                    hAlign: 0,
+                    vAlign: 1
+                );
             }
             else if (iconKind.HasValue)
             {
                 float iconSize = fontSize + 2;
-                DrawIconAt(ctx, iconKind.Value,
-                    cellX + (cellW - iconSize) / 2, cellY + (cellH - iconSize) / 2, iconSize, textColor, 2f);
+                DrawIconAt(
+                    ctx,
+                    iconKind.Value,
+                    cellX + (cellW - iconSize) / 2,
+                    cellY + (cellH - iconSize) / 2,
+                    iconSize,
+                    textColor,
+                    2f
+                );
             }
             else
             {
-                Renderer.DrawText(ctx, _items[i], textColor,
-                    (int)cellX, (int)cellY, (int)cellW, (int)cellH,
-                    fontSize, isSelected ? Tokens.FontWeightMedium : Tokens.FontWeightNormal,
-                    hAlign: 1, vAlign: 1);
+                Renderer.DrawText(
+                    ctx,
+                    _items[i],
+                    textColor,
+                    (int)cellX,
+                    (int)cellY,
+                    (int)cellW,
+                    (int)cellH,
+                    fontSize,
+                    isSelected ? Tokens.FontWeightMedium : Tokens.FontWeightNormal,
+                    hAlign: 1,
+                    vAlign: 1
+                );
             }
         }
     }
@@ -268,7 +325,8 @@ public class SegmentedControl : Control
     protected internal override void OnMouseMove(int x, int y)
     {
         base.OnMouseMove(x, y);
-        if (_items.Count == 0) return;
+        if (_items.Count == 0)
+            return;
 
         int newHover;
         if (Orientation == Orientation.Vertical)
@@ -296,8 +354,17 @@ public class SegmentedControl : Control
         Invalidate();
     }
 
-    protected internal override void OnGotFocus() { base.OnGotFocus(); InvalidateBoxStyle(); }
-    protected internal override void OnLostFocus() { base.OnLostFocus(); InvalidateBoxStyle(); }
+    protected internal override void OnGotFocus()
+    {
+        base.OnGotFocus();
+        InvalidateBoxStyle();
+    }
+
+    protected internal override void OnLostFocus()
+    {
+        base.OnLostFocus();
+        InvalidateBoxStyle();
+    }
 
     protected internal override void OnThemeChanged()
     {
@@ -317,9 +384,7 @@ public class SegmentedControl : Control
             foreach (var item in _items)
                 measuredW = Math.Max(measuredW, (int)(item.Length * fontSize * 0.7f) + Tokens.SpacingLg * 2);
 
-            return new Size(
-                HasExplicitWidth ? Width : measuredW,
-                HasExplicitHeight ? Height : totalH);
+            return new Size(HasExplicitWidth ? Width : measuredW, HasExplicitHeight ? Height : totalH);
         }
 
         if (HasExplicitWidth)
@@ -332,10 +397,19 @@ public class SegmentedControl : Control
         return new Size(Math.Min(totalW, available.Width), HasExplicitHeight ? Height : segSize);
     }
 
-    private static void DrawIconAt(IDrawingContext ctx, IconKind kind, float x, float y, float size, Color color, float strokeWidth)
+    private static void DrawIconAt(
+        IDrawingContext ctx,
+        IconKind kind,
+        float x,
+        float y,
+        float size,
+        Color color,
+        float strokeWidth
+    )
     {
         var pathData = IconData.GetPathData(kind);
-        if (pathData is null) return;
+        if (pathData is null)
+            return;
 
         var scale = size / 24f;
         var state = ctx.SaveState();
@@ -343,9 +417,7 @@ public class SegmentedControl : Control
 
         using var path = ctx.CreatePath();
         SvgPathParser.ParseToPath(path, pathData, scale);
-        ctx.StrokePath(path, color, strokeWidth,
-            lineCap: NativeConstants.LineCapRound,
-            lineJoin: NativeConstants.LineJoinRound);
+        ctx.StrokePath(path, color, strokeWidth, lineCap: NativeConstants.LineCapRound, lineJoin: NativeConstants.LineJoinRound);
 
         ctx.RestoreState(state);
     }

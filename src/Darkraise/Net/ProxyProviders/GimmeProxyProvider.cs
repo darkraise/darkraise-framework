@@ -11,10 +11,7 @@ public sealed class GimmeProxyProvider : HttpProxyProviderBase
 {
     private const string ApiUrl = "https://gimmeproxy.com/api/getProxy";
 
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        PropertyNameCaseInsensitive = true
-    };
+    private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
 
     /// <inheritdoc />
     public override string Name => "GimmeProxy";

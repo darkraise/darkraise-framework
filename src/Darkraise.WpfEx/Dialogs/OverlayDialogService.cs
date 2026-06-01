@@ -10,8 +10,8 @@ namespace Darkraise.WpfEx;
 public class OverlayDialogService : IWpfDialogService
 {
     private static OverlayDialogHost Host =>
-        OverlayDialogHost.Current ?? throw new InvalidOperationException(
-            "No OverlayDialogHost found. Wrap your shell content in <OverlayDialogHost>.");
+        OverlayDialogHost.Current
+        ?? throw new InvalidOperationException("No OverlayDialogHost found. Wrap your shell content in <OverlayDialogHost>.");
 
     /// <inheritdoc />
     public async Task ShowMessageAsync(string message, string? title, MessageIcon icon)
@@ -21,16 +21,15 @@ public class OverlayDialogService : IWpfDialogService
     }
 
     /// <inheritdoc />
-    public Task ShowInformationAsync(string message, string? title)
-        => ShowMessageAsync(message, title ?? "Information", MessageIcon.Information);
+    public Task ShowInformationAsync(string message, string? title) =>
+        ShowMessageAsync(message, title ?? "Information", MessageIcon.Information);
 
     /// <inheritdoc />
-    public Task ShowWarningAsync(string message, string? title)
-        => ShowMessageAsync(message, title ?? "Warning", MessageIcon.Warning);
+    public Task ShowWarningAsync(string message, string? title) =>
+        ShowMessageAsync(message, title ?? "Warning", MessageIcon.Warning);
 
     /// <inheritdoc />
-    public Task ShowErrorAsync(string message, string? title)
-        => ShowMessageAsync(message, title ?? "Error", MessageIcon.Error);
+    public Task ShowErrorAsync(string message, string? title) => ShowMessageAsync(message, title ?? "Error", MessageIcon.Error);
 
     /// <inheritdoc />
     public async Task<bool> ShowConfirmationAsync(string message, string? title)

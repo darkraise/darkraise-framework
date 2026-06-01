@@ -39,7 +39,7 @@ public sealed class TraceContextEnricher : ILogEnricher
             Properties = properties,
             TraceId = activity.TraceId.ToString(),
             SpanId = activity.SpanId.ToString(),
-            ParentSpanId = activity.ParentSpanId.ToString()
+            ParentSpanId = activity.ParentSpanId.ToString(),
         };
     }
 }

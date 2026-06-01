@@ -29,8 +29,18 @@ public sealed class DatFileExtensionsTests : IDisposable
             Level = -1,
             Children =
             [
-                new DatItem { Type = DatItemType.Pair, Name = "A", Value = "1" },
-                new DatItem { Type = DatItemType.Pair, Name = "B", Value = "2" },
+                new DatItem
+                {
+                    Type = DatItemType.Pair,
+                    Name = "A",
+                    Value = "1",
+                },
+                new DatItem
+                {
+                    Type = DatItemType.Pair,
+                    Name = "B",
+                    Value = "2",
+                },
             ],
         };
         var datFile = new DatFile(root, SupportedFormats.HDMain);
@@ -48,7 +58,13 @@ public sealed class DatFileExtensionsTests : IDisposable
             Level = -1,
             Children =
             [
-                new DatItem { Type = DatItemType.Pair, Name = "Key", Value = "Value", Level = 0 },
+                new DatItem
+                {
+                    Type = DatItemType.Pair,
+                    Name = "Key",
+                    Value = "Value",
+                    Level = 0,
+                },
             ],
         };
         var datFile = new DatFile(root, SupportedFormats.HDMain);
@@ -70,7 +86,13 @@ public sealed class DatFileExtensionsTests : IDisposable
             Level = -1,
             Children =
             [
-                new DatItem { Type = DatItemType.Pair, Name = "Test", Value = "Data", Level = 0 },
+                new DatItem
+                {
+                    Type = DatItemType.Pair,
+                    Name = "Test",
+                    Value = "Data",
+                    Level = 0,
+                },
             ],
         };
         var datFile = new DatFile(root, SupportedFormats.HDMain);
@@ -92,7 +114,13 @@ public sealed class DatFileExtensionsTests : IDisposable
             Level = -1,
             Children =
             [
-                new DatItem { Type = DatItemType.Pair, Name = "X", Value = "Y", Level = 0 },
+                new DatItem
+                {
+                    Type = DatItemType.Pair,
+                    Name = "X",
+                    Value = "Y",
+                    Level = 0,
+                },
             ],
         };
         var datFile = new DatFile(root, SupportedFormats.HDMain);

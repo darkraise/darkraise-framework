@@ -8,8 +8,18 @@ public static class Column
         new() { Header = header, ValueGetter = getter };
 
     public static DataGridColumn Text(string header, Func<object, string> getter, int width) =>
-        new() { Header = header, ValueGetter = getter, Width = width };
+        new()
+        {
+            Header = header,
+            ValueGetter = getter,
+            Width = width,
+        };
 
     public static DataGridColumn Flex(string header, Func<object, string> getter, int flex = 1) =>
-        new() { Header = header, ValueGetter = getter, Flex = flex };
+        new()
+        {
+            Header = header,
+            ValueGetter = getter,
+            Flex = flex,
+        };
 }

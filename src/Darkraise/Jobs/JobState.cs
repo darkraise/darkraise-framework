@@ -11,5 +11,5 @@ public enum JobState
     Succeeded,
     Failed,
     Deleted,
-    AwaitingParent
+    AwaitingParent,
 }

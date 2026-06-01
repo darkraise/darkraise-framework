@@ -8,10 +8,7 @@ namespace Darkraise.Logging;
 /// </summary>
 public sealed class SimpleJsonFormatter : ILogFormatter
 {
-    private static readonly JsonWriterOptions WriterOptions = new()
-    {
-        Indented = false
-    };
+    private static readonly JsonWriterOptions WriterOptions = new() { Indented = false };
 
     /// <summary>
     /// Gets or sets whether to include exception details.
@@ -147,14 +144,15 @@ public sealed class SimpleJsonFormatter : ILogFormatter
         }
     }
 
-    private static string GetLevelString(LogLevel level) => level switch
-    {
-        LogLevel.Trace => "Verbose",
-        LogLevel.Debug => "Debug",
-        LogLevel.Information => "Information",
-        LogLevel.Warning => "Warning",
-        LogLevel.Error => "Error",
-        LogLevel.Critical => "Fatal",
-        _ => "Information"
-    };
+    private static string GetLevelString(LogLevel level) =>
+        level switch
+        {
+            LogLevel.Trace => "Verbose",
+            LogLevel.Debug => "Debug",
+            LogLevel.Information => "Information",
+            LogLevel.Warning => "Warning",
+            LogLevel.Error => "Error",
+            LogLevel.Critical => "Fatal",
+            _ => "Information",
+        };
 }

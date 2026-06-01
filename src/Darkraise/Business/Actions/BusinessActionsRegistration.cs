@@ -21,7 +21,8 @@ public static class BusinessActionsRegistration
     public static IServiceRegistry AddBusinessActions<TContext>(
         this IServiceRegistry registry,
         Assembly assembly,
-        ServiceLifetime lifetime = ServiceLifetime.Scoped)
+        ServiceLifetime lifetime = ServiceLifetime.Scoped
+    )
         where TContext : IBoundedContext
     {
         var businessBaseType = typeof(Business<TContext>);
@@ -39,8 +40,11 @@ public static class BusinessActionsRegistration
             }
 
             // Register by interface if it implements IBusinessAction
-            foreach (var iface in actionType.GetInterfaces()
-                .Where(i => typeof(IBusinessAction).IsAssignableFrom(i) && i != typeof(IBusinessAction)))
+            foreach (
+                var iface in actionType
+                    .GetInterfaces()
+                    .Where(i => typeof(IBusinessAction).IsAssignableFrom(i) && i != typeof(IBusinessAction))
+            )
             {
                 if (!registry.IsRegistered(iface))
                 {
@@ -62,7 +66,8 @@ public static class BusinessActionsRegistration
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static IServiceRegistry AddBusinessActions<TContext>(
         this IServiceRegistry registry,
-        ServiceLifetime lifetime = ServiceLifetime.Scoped)
+        ServiceLifetime lifetime = ServiceLifetime.Scoped
+    )
         where TContext : IBoundedContext
     {
         return registry.AddBusinessActions<TContext>(Assembly.GetCallingAssembly(), lifetime);
@@ -77,7 +82,8 @@ public static class BusinessActionsRegistration
     /// <returns>The registry for chaining.</returns>
     public static IServiceRegistry AddBusinessAction<TAction>(
         this IServiceRegistry registry,
-        ServiceLifetime lifetime = ServiceLifetime.Scoped)
+        ServiceLifetime lifetime = ServiceLifetime.Scoped
+    )
         where TAction : class, IBusinessAction
     {
         if (!registry.IsRegistered(typeof(TAction)))
@@ -86,8 +92,11 @@ public static class BusinessActionsRegistration
         }
 
         // Also register by interface
-        foreach (var iface in typeof(TAction).GetInterfaces()
-            .Where(i => typeof(IBusinessAction).IsAssignableFrom(i) && i != typeof(IBusinessAction)))
+        foreach (
+            var iface in typeof(TAction)
+                .GetInterfaces()
+                .Where(i => typeof(IBusinessAction).IsAssignableFrom(i) && i != typeof(IBusinessAction))
+        )
         {
             if (!registry.IsRegistered(iface))
             {
@@ -100,8 +109,14 @@ public static class BusinessActionsRegistration
 
     private static Type[] GetLoadableTypes(Assembly assembly)
     {
-        try { return assembly.GetTypes(); }
-        catch (ReflectionTypeLoadException e) { return e.Types.Where(t => t is not null).ToArray()!; }
+        try
+        {
+            return assembly.GetTypes();
+        }
+        catch (ReflectionTypeLoadException e)
+        {
+            return e.Types.Where(t => t is not null).ToArray()!;
+        }
     }
 
     private static bool IsSubclassOfGeneric(Type type, Type genericBase)

@@ -61,7 +61,8 @@ public sealed class EfCoreJobStorage : IJobStorage
     {
         await using var ctx = CreateContext();
         var existing = await ctx.Set<JobRecord>().FindAsync(job.Id);
-        if (existing is null) return;
+        if (existing is null)
+            return;
 
         ctx.Entry(existing).CurrentValues.SetValues(job);
         await ctx.SaveChangesAsync();
@@ -104,7 +105,8 @@ public sealed class EfCoreJobStorage : IJobStorage
                 .OrderBy(j => j.CreatedAt)
                 .FirstOrDefaultAsync();
 
-            if (job is null) return null;
+            if (job is null)
+                return null;
 
             job.State = JobState.Processing;
             job.StartedAt = DateTime.UtcNow;
@@ -163,7 +165,9 @@ public sealed class EfCoreJobStorage : IJobStorage
         await using var ctx = CreateContext();
         return await ctx.Set<JobRecord>()
             .AsNoTracking()
-            .Where(j => j.State == JobState.Failed && j.NextRetryAt != null && j.NextRetryAt <= now && j.RetryCount < j.MaxRetries)
+            .Where(j =>
+                j.State == JobState.Failed && j.NextRetryAt != null && j.NextRetryAt <= now && j.RetryCount < j.MaxRetries
+            )
             .OrderBy(j => j.NextRetryAt)
             .ToListAsync();
     }
@@ -196,13 +200,27 @@ public sealed class EfCoreJobStorage : IJobStorage
         {
             switch (group.State)
             {
-                case JobState.Enqueued: stats.Enqueued = group.Count; break;
-                case JobState.Processing: stats.Processing = group.Count; break;
-                case JobState.Scheduled: stats.Scheduled = group.Count; break;
-                case JobState.Succeeded: stats.Succeeded = group.Count; break;
-                case JobState.Failed: stats.Failed = group.Count; break;
-                case JobState.Deleted: stats.Deleted = group.Count; break;
-                case JobState.AwaitingParent: stats.AwaitingParent = group.Count; break;
+                case JobState.Enqueued:
+                    stats.Enqueued = group.Count;
+                    break;
+                case JobState.Processing:
+                    stats.Processing = group.Count;
+                    break;
+                case JobState.Scheduled:
+                    stats.Scheduled = group.Count;
+                    break;
+                case JobState.Succeeded:
+                    stats.Succeeded = group.Count;
+                    break;
+                case JobState.Failed:
+                    stats.Failed = group.Count;
+                    break;
+                case JobState.Deleted:
+                    stats.Deleted = group.Count;
+                    break;
+                case JobState.AwaitingParent:
+                    stats.AwaitingParent = group.Count;
+                    break;
             }
         }
 
@@ -264,7 +282,7 @@ public sealed class EfCoreJobStorage : IJobStorage
             Timestamp = entry.Timestamp,
             ServerName = entry.ServerName,
             Reason = entry.Reason,
-            DurationTicks = entry.Duration?.Ticks
+            DurationTicks = entry.Duration?.Ticks,
         };
 
         ctx.Set<JobHistoryEntity>().Add(entity);
@@ -282,14 +300,16 @@ public sealed class EfCoreJobStorage : IJobStorage
             .OrderBy(h => h.Timestamp)
             .ToListAsync();
 
-        return entities.Select(e => new JobHistoryEntry
-        {
-            State = (JobState)e.State,
-            Timestamp = e.Timestamp,
-            ServerName = e.ServerName,
-            Reason = e.Reason,
-            Duration = e.DurationTicks.HasValue ? TimeSpan.FromTicks(e.DurationTicks.Value) : null
-        }).ToList();
+        return entities
+            .Select(e => new JobHistoryEntry
+            {
+                State = (JobState)e.State,
+                Timestamp = e.Timestamp,
+                ServerName = e.ServerName,
+                Reason = e.Reason,
+                Duration = e.DurationTicks.HasValue ? TimeSpan.FromTicks(e.DurationTicks.Value) : null,
+            })
+            .ToList();
     }
 
     // --- Maintenance ---
@@ -302,23 +322,21 @@ public sealed class EfCoreJobStorage : IJobStorage
         // Get IDs of jobs to purge
         var jobIds = await ctx.Set<JobRecord>()
             .Where(j =>
-                (j.State == JobState.Succeeded && j.CompletedAt != null && j.CompletedAt < completedBefore) ||
-                (j.State == JobState.Failed && j.CompletedAt != null && j.CompletedAt < failedBefore) ||
-                (j.State == JobState.Deleted))
+                (j.State == JobState.Succeeded && j.CompletedAt != null && j.CompletedAt < completedBefore)
+                || (j.State == JobState.Failed && j.CompletedAt != null && j.CompletedAt < failedBefore)
+                || (j.State == JobState.Deleted)
+            )
             .Select(j => j.Id)
             .ToListAsync();
 
-        if (jobIds.Count == 0) return 0;
+        if (jobIds.Count == 0)
+            return 0;
 
         // Delete history entries for purged jobs
-        await ctx.Set<JobHistoryEntity>()
-            .Where(h => jobIds.Contains(h.JobId))
-            .ExecuteDeleteAsync();
+        await ctx.Set<JobHistoryEntity>().Where(h => jobIds.Contains(h.JobId)).ExecuteDeleteAsync();
 
         // Delete the jobs
-        var purged = await ctx.Set<JobRecord>()
-            .Where(j => jobIds.Contains(j.Id))
-            .ExecuteDeleteAsync();
+        var purged = await ctx.Set<JobRecord>().Where(j => jobIds.Contains(j.Id)).ExecuteDeleteAsync();
 
         return purged;
     }

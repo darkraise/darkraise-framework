@@ -39,7 +39,9 @@ public class CodeGenerator : ICodeGenerator
         sb.AppendLine();
 
         if (!string.IsNullOrEmpty(programName))
-            sb.AppendLine($"var wnd = WindowHandle.Wait({timeoutSeconds}, \"{name}\", \"{className}\", \"{EscapeString(programName)}\");");
+            sb.AppendLine(
+                $"var wnd = WindowHandle.Wait({timeoutSeconds}, \"{name}\", \"{className}\", \"{EscapeString(programName)}\");"
+            );
         else if (!string.IsNullOrEmpty(className))
             sb.AppendLine($"var wnd = WindowHandle.Wait({timeoutSeconds}, \"{name}\", \"{className}\");");
         else
@@ -76,7 +78,12 @@ public class CodeGenerator : ICodeGenerator
         return sb.ToString();
     }
 
-    public string GenerateElementCode(WindowSearchConfig windowConfig, ElementSearchConfig config, ElementAction action, FunctionFormat format)
+    public string GenerateElementCode(
+        WindowSearchConfig windowConfig,
+        ElementSearchConfig config,
+        ElementAction action,
+        FunctionFormat format
+    )
     {
         var sb = new StringBuilder();
 
@@ -166,7 +173,9 @@ public class CodeGenerator : ICodeGenerator
         sb.AppendLine("using Darkraise.Automation.Screen;");
         sb.AppendLine("using Darkraise.Automation.Types;");
         sb.AppendLine();
-        sb.AppendLine($"var image = ScreenCapture.CaptureScreen(AutoRect.FromXYWH({rect.Left}, {rect.Top}, {rect.Width}, {rect.Height}));");
+        sb.AppendLine(
+            $"var image = ScreenCapture.CaptureScreen(AutoRect.FromXYWH({rect.Left}, {rect.Top}, {rect.Width}, {rect.Height}));"
+        );
 
         return sb.ToString();
     }
@@ -205,17 +214,13 @@ public class CodeGenerator : ICodeGenerator
         sb.AppendLine();
 
         // Resolve name/className/programName based on Use* flags
-        var name = config.UseName && !string.IsNullOrEmpty(config.Name)
-            ? $"\"{EscapeString(config.Name)}\""
-            : null;
+        var name = config.UseName && !string.IsNullOrEmpty(config.Name) ? $"\"{EscapeString(config.Name)}\"" : null;
 
-        var className = config.UseClassName && !string.IsNullOrEmpty(config.ClassName)
-            ? $"\"{EscapeString(config.ClassName)}\""
-            : null;
+        var className =
+            config.UseClassName && !string.IsNullOrEmpty(config.ClassName) ? $"\"{EscapeString(config.ClassName)}\"" : null;
 
-        var programName = config.UseProgramName && !string.IsNullOrEmpty(config.ProgramName)
-            ? $"\"{EscapeString(config.ProgramName)}\""
-            : null;
+        var programName =
+            config.UseProgramName && !string.IsNullOrEmpty(config.ProgramName) ? $"\"{EscapeString(config.ProgramName)}\"" : null;
 
         var flags = config.FindHiddenToo ? "FindWindowFlags.HiddenToo" : null;
 
@@ -255,17 +260,18 @@ public class CodeGenerator : ICodeGenerator
         // Control (child window) search
         if (controlConfig is not null && format != FunctionFormat.FindAll)
         {
-            var ctrlName = controlConfig.UseName && !string.IsNullOrEmpty(controlConfig.Name)
-                ? $"\"{EscapeString(controlConfig.Name)}\""
-                : null;
+            var ctrlName =
+                controlConfig.UseName && !string.IsNullOrEmpty(controlConfig.Name)
+                    ? $"\"{EscapeString(controlConfig.Name)}\""
+                    : null;
 
-            var ctrlClassName = controlConfig.UseClassName && !string.IsNullOrEmpty(controlConfig.ClassName)
-                ? $"\"{EscapeString(controlConfig.ClassName)}\""
-                : null;
+            var ctrlClassName =
+                controlConfig.UseClassName && !string.IsNullOrEmpty(controlConfig.ClassName)
+                    ? $"\"{EscapeString(controlConfig.ClassName)}\""
+                    : null;
 
-            var ctrlId = controlConfig.UseControlId && controlConfig.ControlId.HasValue
-                ? controlConfig.ControlId.Value.ToString()
-                : null;
+            var ctrlId =
+                controlConfig.UseControlId && controlConfig.ControlId.HasValue ? controlConfig.ControlId.Value.ToString() : null;
 
             var ctrlFlags = controlConfig.FindHiddenToo ? "FindWindowFlags.HiddenToo" : null;
 
@@ -284,10 +290,15 @@ public class CodeGenerator : ICodeGenerator
         int lastNonNull = -1;
         for (int i = args.Length - 1; i >= 0; i--)
         {
-            if (args[i] is not null) { lastNonNull = i; break; }
+            if (args[i] is not null)
+            {
+                lastNonNull = i;
+                break;
+            }
         }
 
-        if (lastNonNull < 0) return "";
+        if (lastNonNull < 0)
+            return "";
 
         var parts = new string[lastNonNull + 1];
         for (int i = 0; i <= lastNonNull; i++)
@@ -299,21 +310,15 @@ public class CodeGenerator : ICodeGenerator
     static void AppendWindowFindCode(StringBuilder sb, WindowSearchConfig config)
     {
         // Build args list — only include fields that are checked and non-empty
-        var name = config.UseName && !string.IsNullOrEmpty(config.Name)
-            ? $"\"{EscapeString(config.Name)}\""
-            : "null";
+        var name = config.UseName && !string.IsNullOrEmpty(config.Name) ? $"\"{EscapeString(config.Name)}\"" : "null";
 
-        var className = config.UseClassName && !string.IsNullOrEmpty(config.ClassName)
-            ? $"\"{EscapeString(config.ClassName)}\""
-            : "null";
+        var className =
+            config.UseClassName && !string.IsNullOrEmpty(config.ClassName) ? $"\"{EscapeString(config.ClassName)}\"" : "null";
 
-        var programName = config.UseProgramName && !string.IsNullOrEmpty(config.ProgramName)
-            ? $"\"{EscapeString(config.ProgramName)}\""
-            : null;
+        var programName =
+            config.UseProgramName && !string.IsNullOrEmpty(config.ProgramName) ? $"\"{EscapeString(config.ProgramName)}\"" : null;
 
-        var hiddenFlag = config.FindHiddenToo
-            ? ", FindWindowFlags.HiddenToo"
-            : "";
+        var hiddenFlag = config.FindHiddenToo ? ", FindWindowFlags.HiddenToo" : "";
 
         if (programName is not null)
             sb.AppendLine($"var wnd = WindowHandle.Find({name}, {className}, {programName}{hiddenFlag});");
@@ -344,7 +349,7 @@ public class CodeGenerator : ICodeGenerator
             ElementAction.Collapse => $"{elmVar}?.Collapse();",
             ElementAction.Toggle => $"{elmVar}?.Toggle();",
             ElementAction.ScrollIntoView => $"{elmVar}?.ScrollIntoView();",
-            _ => ""
+            _ => "",
         };
 
         if (!string.IsNullOrEmpty(line))
@@ -353,12 +358,8 @@ public class CodeGenerator : ICodeGenerator
 
     static string EscapeString(string? value)
     {
-        if (value is null) return "";
-        return value
-            .Replace("\\", "\\\\")
-            .Replace("\"", "\\\"")
-            .Replace("\r", "\\r")
-            .Replace("\n", "\\n")
-            .Replace("\t", "\\t");
+        if (value is null)
+            return "";
+        return value.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "\\r").Replace("\n", "\\n").Replace("\t", "\\t");
     }
 }

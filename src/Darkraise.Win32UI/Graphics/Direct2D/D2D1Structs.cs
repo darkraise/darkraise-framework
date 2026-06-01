@@ -7,49 +7,84 @@ using System.Runtime.InteropServices;
 [StructLayout(LayoutKind.Sequential)]
 internal struct D2D1_POINT_2F
 {
-    public float X, Y;
-    public D2D1_POINT_2F(float x, float y) { X = x; Y = y; }
+    public float X,
+        Y;
+
+    public D2D1_POINT_2F(float x, float y)
+    {
+        X = x;
+        Y = y;
+    }
 }
 
 [StructLayout(LayoutKind.Sequential)]
 internal struct D2D1_SIZE_F
 {
-    public float Width, Height;
+    public float Width,
+        Height;
 }
 
 [StructLayout(LayoutKind.Sequential)]
 internal struct D2D1_SIZE_U
 {
-    public uint Width, Height;
-    public D2D1_SIZE_U(uint w, uint h) { Width = w; Height = h; }
+    public uint Width,
+        Height;
+
+    public D2D1_SIZE_U(uint w, uint h)
+    {
+        Width = w;
+        Height = h;
+    }
 }
 
 [StructLayout(LayoutKind.Sequential)]
 internal struct D2D1_RECT_F
 {
-    public float Left, Top, Right, Bottom;
-    public D2D1_RECT_F(float l, float t, float r, float b) { Left = l; Top = t; Right = r; Bottom = b; }
+    public float Left,
+        Top,
+        Right,
+        Bottom;
+
+    public D2D1_RECT_F(float l, float t, float r, float b)
+    {
+        Left = l;
+        Top = t;
+        Right = r;
+        Bottom = b;
+    }
 }
 
 [StructLayout(LayoutKind.Sequential)]
 internal struct D2D1_ROUNDED_RECT
 {
     public D2D1_RECT_F Rect;
-    public float RadiusX, RadiusY;
+    public float RadiusX,
+        RadiusY;
 }
 
 [StructLayout(LayoutKind.Sequential)]
 internal struct D2D1_ELLIPSE
 {
     public D2D1_POINT_2F Point;
-    public float RadiusX, RadiusY;
+    public float RadiusX,
+        RadiusY;
 }
 
 [StructLayout(LayoutKind.Sequential)]
 internal struct D2D1_COLOR_F
 {
-    public float R, G, B, A;
-    public D2D1_COLOR_F(float r, float g, float b, float a = 1f) { R = r; G = g; B = b; A = a; }
+    public float R,
+        G,
+        B,
+        A;
+
+    public D2D1_COLOR_F(float r, float g, float b, float a = 1f)
+    {
+        R = r;
+        G = g;
+        B = b;
+        A = a;
+    }
 
     /// Convert from our Color type (byte RGBA) to D2D1_COLOR_F (float RGBA)
     public static D2D1_COLOR_F FromColor(Darkraise.Win32UI.Graphics.Color color) =>
@@ -59,33 +94,50 @@ internal struct D2D1_COLOR_F
 [StructLayout(LayoutKind.Sequential)]
 internal struct D2D1_MATRIX_3X2_F
 {
-    public float M11, M12, M21, M22, M31, M32;
+    public float M11,
+        M12,
+        M21,
+        M22,
+        M31,
+        M32;
 
     public static D2D1_MATRIX_3X2_F Identity => new() { M11 = 1f, M22 = 1f };
 
     public static D2D1_MATRIX_3X2_F Translation(float x, float y) =>
-        new() { M11 = 1f, M22 = 1f, M31 = x, M32 = y };
+        new()
+        {
+            M11 = 1f,
+            M22 = 1f,
+            M31 = x,
+            M32 = y,
+        };
 
-    public static D2D1_MATRIX_3X2_F Scaling(float sx, float sy) =>
-        new() { M11 = sx, M22 = sy };
+    public static D2D1_MATRIX_3X2_F Scaling(float sx, float sy) => new() { M11 = sx, M22 = sy };
 
     public static D2D1_MATRIX_3X2_F Rotation(float angle)
     {
         float rad = angle * MathF.PI / 180f;
         float cos = MathF.Cos(rad);
         float sin = MathF.Sin(rad);
-        return new() { M11 = cos, M12 = sin, M21 = -sin, M22 = cos };
+        return new()
+        {
+            M11 = cos,
+            M12 = sin,
+            M21 = -sin,
+            M22 = cos,
+        };
     }
 
-    public static D2D1_MATRIX_3X2_F Multiply(D2D1_MATRIX_3X2_F a, D2D1_MATRIX_3X2_F b) => new()
-    {
-        M11 = a.M11 * b.M11 + a.M12 * b.M21,
-        M12 = a.M11 * b.M12 + a.M12 * b.M22,
-        M21 = a.M21 * b.M11 + a.M22 * b.M21,
-        M22 = a.M21 * b.M12 + a.M22 * b.M22,
-        M31 = a.M31 * b.M11 + a.M32 * b.M21 + b.M31,
-        M32 = a.M31 * b.M12 + a.M32 * b.M22 + b.M32,
-    };
+    public static D2D1_MATRIX_3X2_F Multiply(D2D1_MATRIX_3X2_F a, D2D1_MATRIX_3X2_F b) =>
+        new()
+        {
+            M11 = a.M11 * b.M11 + a.M12 * b.M21,
+            M12 = a.M11 * b.M12 + a.M12 * b.M22,
+            M21 = a.M21 * b.M11 + a.M22 * b.M21,
+            M22 = a.M21 * b.M12 + a.M22 * b.M22,
+            M31 = a.M31 * b.M11 + a.M32 * b.M21 + b.M31,
+            M32 = a.M31 * b.M12 + a.M32 * b.M22 + b.M32,
+        };
 }
 
 // ── Render target properties ──
@@ -95,7 +147,8 @@ internal struct D2D1_RENDER_TARGET_PROPERTIES
 {
     public D2D1_RENDER_TARGET_TYPE Type;
     public D2D1_PIXEL_FORMAT PixelFormat;
-    public float DpiX, DpiY;
+    public float DpiX,
+        DpiY;
     public D2D1_RENDER_TARGET_USAGE Usage;
     public D2D1_FEATURE_LEVEL MinLevel;
 }
@@ -103,7 +156,7 @@ internal struct D2D1_RENDER_TARGET_PROPERTIES
 [StructLayout(LayoutKind.Sequential)]
 internal struct D2D1_PIXEL_FORMAT
 {
-    public uint Format;  // DXGI_FORMAT
+    public uint Format; // DXGI_FORMAT
     public D2D1_ALPHA_MODE AlphaMode;
 }
 
@@ -130,13 +183,16 @@ internal struct D2D1_ARC_SEGMENT
 [StructLayout(LayoutKind.Sequential)]
 internal struct D2D1_BEZIER_SEGMENT
 {
-    public D2D1_POINT_2F Point1, Point2, Point3;
+    public D2D1_POINT_2F Point1,
+        Point2,
+        Point3;
 }
 
 [StructLayout(LayoutKind.Sequential)]
 internal struct D2D1_QUADRATIC_BEZIER_SEGMENT
 {
-    public D2D1_POINT_2F Point1, Point2;
+    public D2D1_POINT_2F Point1,
+        Point2;
 }
 
 // ── Gradient brush structs ──
@@ -184,11 +240,11 @@ internal struct D2D1_STROKE_STYLE_PROPERTIES
 internal struct D2D1_LAYER_PARAMETERS
 {
     public D2D1_RECT_F ContentBounds;
-    public IntPtr GeometricMask;  // ID2D1Geometry*
+    public IntPtr GeometricMask; // ID2D1Geometry*
     public D2D1_ANTIALIAS_MODE MaskAntialiasMode;
     public D2D1_MATRIX_3X2_F MaskTransform;
     public float Opacity;
-    public IntPtr OpacityBrush;  // ID2D1Brush*
+    public IntPtr OpacityBrush; // ID2D1Brush*
     public D2D1_LAYER_OPTIONS LayerOptions;
 }
 

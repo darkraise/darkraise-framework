@@ -17,9 +17,11 @@ public class OcrEngines
         if (!string.IsNullOrEmpty(options.AzureVisionEndpoint) && !string.IsNullOrEmpty(options.AzureVisionKey))
         {
             IImageUploader? uploader = null;
-            if (!string.IsNullOrEmpty(options.CloudinaryApiKey)
+            if (
+                !string.IsNullOrEmpty(options.CloudinaryApiKey)
                 && !string.IsNullOrEmpty(options.CloudinaryApiSecret)
-                && !string.IsNullOrEmpty(options.CloudinaryUploadUrl))
+                && !string.IsNullOrEmpty(options.CloudinaryUploadUrl)
+            )
             {
                 uploader = new CloudinaryUploader(
                     options.CloudinaryApiKey,
@@ -30,11 +32,7 @@ public class OcrEngines
 
             if (uploader != null)
             {
-                Azure = new DarkraiseAzureVisionEngine(
-                    options.AzureVisionEndpoint,
-                    options.AzureVisionKey,
-                    uploader
-                );
+                Azure = new DarkraiseAzureVisionEngine(options.AzureVisionEndpoint, options.AzureVisionKey, uploader);
             }
         }
     }

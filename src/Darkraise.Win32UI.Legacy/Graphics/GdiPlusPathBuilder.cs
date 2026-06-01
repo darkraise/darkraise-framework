@@ -8,7 +8,8 @@ using Darkraise.Win32UI.Legacy.Core;
 internal sealed class GdiPlusPathBuilder : IPathBuilder
 {
     public IntPtr NativeHandle { get; private set; }
-    private float _currentX, _currentY;
+    private float _currentX,
+        _currentY;
 
     public GdiPlusPathBuilder()
     {
@@ -54,28 +55,24 @@ internal sealed class GdiPlusPathBuilder : IPathBuilder
 
     // ── Absolute segment primitives ──
 
-    public void AddLine(float x1, float y1, float x2, float y2)
-        => NativeMethods.GdipAddPathLine(NativeHandle, x1, y1, x2, y2);
+    public void AddLine(float x1, float y1, float x2, float y2) => NativeMethods.GdipAddPathLine(NativeHandle, x1, y1, x2, y2);
 
-    public void AddArc(float x, float y, float w, float h, float startAngle, float sweepAngle)
-        => NativeMethods.GdipAddPathArc(NativeHandle, x, y, w, h, startAngle, sweepAngle);
+    public void AddArc(float x, float y, float w, float h, float startAngle, float sweepAngle) =>
+        NativeMethods.GdipAddPathArc(NativeHandle, x, y, w, h, startAngle, sweepAngle);
 
-    public void AddEllipse(float x, float y, float w, float h)
-        => NativeMethods.GdipAddPathEllipse(NativeHandle, x, y, w, h);
+    public void AddEllipse(float x, float y, float w, float h) => NativeMethods.GdipAddPathEllipse(NativeHandle, x, y, w, h);
 
-    public void AddBezier(float x1, float y1, float cx1, float cy1, float cx2, float cy2, float x2, float y2)
-        => NativeMethods.GdipAddPathBezier(NativeHandle, x1, y1, cx1, cy1, cx2, cy2, x2, y2);
+    public void AddBezier(float x1, float y1, float cx1, float cy1, float cx2, float cy2, float x2, float y2) =>
+        NativeMethods.GdipAddPathBezier(NativeHandle, x1, y1, cx1, cy1, cx2, cy2, x2, y2);
 
     // ── Figure control ──
 
-    public void CloseFigure()
-        => NativeMethods.GdipClosePathFigure(NativeHandle);
+    public void CloseFigure() => NativeMethods.GdipClosePathFigure(NativeHandle);
 
-    public void StartFigure()
-        => NativeMethods.GdipStartPathFigure(NativeHandle);
+    public void StartFigure() => NativeMethods.GdipStartPathFigure(NativeHandle);
 
-    public void AddRoundedRect(float x, float y, float w, float h, float radius)
-        => GdiPlusRenderer.AddRoundedRectToPath(NativeHandle, x, y, w, h, radius);
+    public void AddRoundedRect(float x, float y, float w, float h, float radius) =>
+        GdiPlusRenderer.AddRoundedRectToPath(NativeHandle, x, y, w, h, radius);
 
     public void Dispose()
     {

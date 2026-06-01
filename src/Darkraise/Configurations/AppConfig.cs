@@ -24,7 +24,8 @@ public class AppConfig<T> : IAppConfig<T>
     public static async Task<AppConfig<T>> CreateAsync(
         IConfigFileProvider fileProvider,
         string? filePath = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         var path = filePath ?? $"{AppDomain.CurrentDomain.FriendlyName}.config";
         T value;

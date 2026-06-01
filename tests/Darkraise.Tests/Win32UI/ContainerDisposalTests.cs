@@ -63,7 +63,8 @@ public class ContainerDisposalTests
 
         int alive = 0;
         foreach (var weak in weakRefs)
-            if (weak.IsAlive) alive++;
+            if (weak.IsAlive)
+                alive++;
 
         Assert.True(alive == 0, $"{alive} of {weakRefs.Count} disposed controls still rooted after Remove.");
         GC.KeepAlive(parent);
@@ -129,8 +130,10 @@ public class ContainerDisposalTests
 
         // 200 iterations * 26 controls per cycle = 5200 control allocations. None should remain
         // rooted. Real leaks blow this ceiling by orders of magnitude.
-        Assert.True(deltaKb < 64,
-            $"Memory grew by {deltaKb} KB across 200 attach/remove cycles ({perCycleBytes} bytes/cycle) — likely a leak.");
+        Assert.True(
+            deltaKb < 64,
+            $"Memory grew by {deltaKb} KB across 200 attach/remove cycles ({perCycleBytes} bytes/cycle) — likely a leak."
+        );
         GC.KeepAlive(parent);
     }
 
@@ -207,7 +210,11 @@ public class ContainerDisposalTests
         public string Text
         {
             get => _text;
-            set { _text = value; OnPropertyChanged(); }
+            set
+            {
+                _text = value;
+                OnPropertyChanged();
+            }
         }
 
         public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;

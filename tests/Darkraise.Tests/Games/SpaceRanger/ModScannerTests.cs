@@ -29,10 +29,7 @@ public sealed class ModScannerTests : IDisposable
 
         if (moduleInfoContent != null)
         {
-            File.WriteAllText(
-                Path.Combine(modDir, "ModuleInfo.txt"),
-                moduleInfoContent,
-                Encoding.UTF8);
+            File.WriteAllText(Path.Combine(modDir, "ModuleInfo.txt"), moduleInfoContent, Encoding.UTF8);
         }
 
         return modDir;

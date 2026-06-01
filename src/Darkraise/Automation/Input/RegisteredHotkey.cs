@@ -49,11 +49,7 @@ public sealed class RegisteredHotkey : IDisposable
         var hotkey = new RegisteredHotkey(id, callback);
         var startState = new StartState(new ManualResetEventSlim(false), (uint)key, fsModifiers);
 
-        var thread = new Thread(hotkey.MessageLoop)
-        {
-            IsBackground = true,
-            Name = $"Darkraise.Hotkey[{id}]"
-        };
+        var thread = new Thread(hotkey.MessageLoop) { IsBackground = true, Name = $"Darkraise.Hotkey[{id}]" };
         hotkey._thread = thread;
         thread.Start(startState);
 
@@ -67,16 +63,13 @@ public sealed class RegisteredHotkey : IDisposable
 
     void MessageLoop(object? state)
     {
-        if (state is not StartState s) return;
+        if (state is not StartState s)
+            return;
 
         const string className = "Darkraise.RegisteredHotkey";
         var wndProc = new NativeMethods.WndProc(WndProc);
 
-        var wc = new WNDCLASS
-        {
-            LpfnWndProc = wndProc,
-            LpszClassName = className
-        };
+        var wc = new WNDCLASS { LpfnWndProc = wndProc, LpszClassName = className };
 
         // Ignore failure — class may already be registered in this process.
         NativeMethods.RegisterClassW(ref wc);
@@ -86,14 +79,19 @@ public sealed class RegisteredHotkey : IDisposable
             lpClassName: className,
             lpWindowName: null,
             dwStyle: 0,
-            x: 0, y: 0, nWidth: 0, nHeight: 0,
+            x: 0,
+            y: 0,
+            nWidth: 0,
+            nHeight: 0,
             hWndParent: -3, // HWND_MESSAGE
-            hMenu: 0, hInstance: 0, lpParam: 0);
+            hMenu: 0,
+            hInstance: 0,
+            lpParam: 0
+        );
 
         if (hwnd == 0)
         {
-            s.Exception = new InvalidOperationException(
-                $"CreateWindowExW failed: 0x{Marshal.GetLastWin32Error():X8}");
+            s.Exception = new InvalidOperationException($"CreateWindowExW failed: 0x{Marshal.GetLastWin32Error():X8}");
             s.Ready.Set();
             return;
         }
@@ -104,8 +102,9 @@ public sealed class RegisteredHotkey : IDisposable
         {
             NativeMethods.DestroyWindow(hwnd);
             s.Exception = new InvalidOperationException(
-                $"RegisterHotKey failed: 0x{Marshal.GetLastWin32Error():X8}. " +
-                "The combination may already be in use by another process.");
+                $"RegisterHotKey failed: 0x{Marshal.GetLastWin32Error():X8}. "
+                    + "The combination may already be in use by another process."
+            );
             s.Ready.Set();
             return;
         }
@@ -129,8 +128,13 @@ public sealed class RegisteredHotkey : IDisposable
     {
         if (msg == NativeConstants.WM_HOTKEY && (int)wParam == _id)
         {
-            try { _callback(); }
-            catch { /* silently absorb — keep the message loop alive */ }
+            try
+            {
+                _callback();
+            }
+            catch
+            { /* silently absorb — keep the message loop alive */
+            }
             return 0;
         }
         return NativeMethods.DefWindowProcW(hWnd, msg, wParam, lParam);
@@ -139,7 +143,8 @@ public sealed class RegisteredHotkey : IDisposable
     /// <summary>Unregisters the hotkey and stops the background message loop.</summary>
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_disposed)
+            return;
         _disposed = true;
 
         _running = false;
@@ -154,10 +159,14 @@ public sealed class RegisteredHotkey : IDisposable
     static uint MapModifiers(ModifierKeys modifiers)
     {
         uint flags = 0;
-        if ((modifiers & ModifierKeys.Alt) != 0) flags |= NativeMethods.MOD_ALT;
-        if ((modifiers & ModifierKeys.Ctrl) != 0) flags |= NativeMethods.MOD_CONTROL;
-        if ((modifiers & ModifierKeys.Shift) != 0) flags |= NativeMethods.MOD_SHIFT;
-        if ((modifiers & ModifierKeys.Win) != 0) flags |= NativeMethods.MOD_WIN;
+        if ((modifiers & ModifierKeys.Alt) != 0)
+            flags |= NativeMethods.MOD_ALT;
+        if ((modifiers & ModifierKeys.Ctrl) != 0)
+            flags |= NativeMethods.MOD_CONTROL;
+        if ((modifiers & ModifierKeys.Shift) != 0)
+            flags |= NativeMethods.MOD_SHIFT;
+        if ((modifiers & ModifierKeys.Win) != 0)
+            flags |= NativeMethods.MOD_WIN;
         return flags;
     }
 

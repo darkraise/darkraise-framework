@@ -28,7 +28,8 @@ internal sealed class XPathEvaluationContext(
     HtmlNode contextNode,
     int position,
     int size,
-    IReadOnlyDictionary<string, object>? variables = null)
+    IReadOnlyDictionary<string, object>? variables = null
+)
 {
     /// <summary>Gets the node against which the current expression is being evaluated.</summary>
     internal HtmlNode ContextNode { get; } = contextNode;
@@ -55,8 +56,7 @@ internal sealed class XPathEvaluationContext(
     /// <param name="position">The one-based position of the node in the new node-set.</param>
     /// <param name="size">The total size of the new node-set.</param>
     /// <returns>A new <see cref="XPathEvaluationContext"/> instance.</returns>
-    internal XPathEvaluationContext WithNode(HtmlNode node, int position, int size) =>
-        new(node, position, size, Variables);
+    internal XPathEvaluationContext WithNode(HtmlNode node, int position, int size) => new(node, position, size, Variables);
 
     // -------------------------------------------------------------------------
     // Factory methods
@@ -81,8 +81,6 @@ internal sealed class XPathEvaluationContext(
     /// Variable bindings available during evaluation, keyed by variable name (without the leading <c>$</c>).
     /// </param>
     /// <returns>A new <see cref="XPathEvaluationContext"/> rooted at <paramref name="node"/>.</returns>
-    internal static XPathEvaluationContext ForNode(
-        HtmlNode node,
-        IReadOnlyDictionary<string, object> variables) =>
+    internal static XPathEvaluationContext ForNode(HtmlNode node, IReadOnlyDictionary<string, object> variables) =>
         new(node, 1, 1, variables);
 }

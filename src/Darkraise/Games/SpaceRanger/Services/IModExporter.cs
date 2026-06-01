@@ -16,7 +16,8 @@ public interface IModExporter
         List<ModDiff> mods,
         CollectModsOptions options,
         IProgress<string>? progress = null,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default
+    );
 
     /// <summary>
     /// Exports mods from source to destination directory.
@@ -25,7 +26,8 @@ public interface IModExporter
         string sourceDirectory,
         string destinationDirectory,
         ModFileType[] fileTypes,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default
+    );
 
     /// <summary>
     /// Exports a list of mods to a destination directory.
@@ -34,7 +36,8 @@ public interface IModExporter
         string destinationDirectory,
         List<Mod> mods,
         ModFileType[] fileTypes,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default
+    );
 
     /// <summary>
     /// Exports a single mod to a destination directory.
@@ -43,5 +46,6 @@ public interface IModExporter
         string destinationDirectory,
         Mod mod,
         ModFileType[] fileTypes,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default
+    );
 }

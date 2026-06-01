@@ -5,7 +5,8 @@ using Darkraise.Win32UI.Controls;
 
 public class DataGridBuilder : ViewBuilder<DataGrid, DataGridBuilder>
 {
-    public DataGridBuilder() : base(new DataGrid()) { }
+    public DataGridBuilder()
+        : base(new DataGrid()) { }
 
     public DataGridBuilder Columns(params DataGridColumn[] cols)
     {

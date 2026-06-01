@@ -27,7 +27,8 @@ public static class DataProviderExtensions
     /// <returns>The API builder for chaining.</returns>
     public static DarkraiseApiBuilder AddBoundedContext<TContext>(
         this DarkraiseApiBuilder builder,
-        Action<ApiBoundedContextBuilder<TContext>> configure)
+        Action<ApiBoundedContextBuilder<TContext>> configure
+    )
         where TContext : class, IBoundedContext
     {
         var contextBuilder = new ApiBoundedContextBuilder<TContext>(builder.Services, builder.Configuration);
@@ -44,7 +45,8 @@ public static class DataProviderExtensions
     /// <returns>The API builder for chaining.</returns>
     public static DarkraiseApiBuilder AddDataProviders(
         this DarkraiseApiBuilder builder,
-        Action<DataProviderConfigurator> configure)
+        Action<DataProviderConfigurator> configure
+    )
     {
         var configurator = new DataProviderConfigurator(builder);
         configure(configurator);
@@ -173,7 +175,9 @@ public sealed class ApiBoundedContextBuilder<TContext>
 
         if (_provider is null)
         {
-            throw new InvalidOperationException("Database provider is required. Call UseProvider() or specify Dbms in configuration.");
+            throw new InvalidOperationException(
+                "Database provider is required. Call UseProvider() or specify Dbms in configuration."
+            );
         }
 
         // Register interceptor types
@@ -187,27 +191,23 @@ public sealed class ApiBoundedContextBuilder<TContext>
         var modelConfig = _modelConfiguration;
         var interceptorTypes = _interceptorTypes.ToArray();
 
-        _services.Add(new ServiceDescriptor(
-            typeof(TContext),
-            sp =>
-            {
-                var interceptors = interceptorTypes
-                    .Select(t => (IInterceptor)sp.GetRequiredService(t))
-                    .ToArray();
+        _services.Add(
+            new ServiceDescriptor(
+                typeof(TContext),
+                sp =>
+                {
+                    var interceptors = interceptorTypes.Select(t => (IInterceptor)sp.GetRequiredService(t)).ToArray();
 
-                return CreateBoundedContext(provider, connectionString, modelConfig, interceptors);
-            },
-            _lifetime
-        ));
+                    return CreateBoundedContext(provider, connectionString, modelConfig, interceptors);
+                },
+                _lifetime
+            )
+        );
 
         // Also register as IBoundedContext
         if (typeof(TContext) != typeof(IBoundedContext) && typeof(IBoundedContext).IsAssignableFrom(typeof(TContext)))
         {
-            _services.Add(new ServiceDescriptor(
-                typeof(IBoundedContext),
-                sp => sp.GetRequiredService<TContext>(),
-                _lifetime
-            ));
+            _services.Add(new ServiceDescriptor(typeof(IBoundedContext), sp => sp.GetRequiredService<TContext>(), _lifetime));
         }
 
         return _services;
@@ -217,18 +217,15 @@ public sealed class ApiBoundedContextBuilder<TContext>
         IDatabaseProvider provider,
         string connectionString,
         Action<ModelBuilder>? modelConfig,
-        IInterceptor[] interceptors)
+        IInterceptor[] interceptors
+    )
     {
         var optionsBuilder = new DbContextOptionsBuilder<DataContext>();
         provider.Configure(optionsBuilder, connectionString);
 
         var contextType = typeof(TContext);
 
-        var ctor = contextType.GetConstructor([
-            typeof(DbContextOptions),
-            typeof(Action<ModelBuilder>),
-            typeof(IInterceptor[])
-        ]);
+        var ctor = contextType.GetConstructor([typeof(DbContextOptions), typeof(Action<ModelBuilder>), typeof(IInterceptor[])]);
 
         if (ctor is not null)
         {
@@ -242,9 +239,10 @@ public sealed class ApiBoundedContextBuilder<TContext>
         }
 
         throw new InvalidOperationException(
-            $"Type {contextType.Name} must have a constructor that accepts " +
-            "(DbContextOptions options, Action<ModelBuilder>? modelConfiguration, params IInterceptor[] interceptors) " +
-            "or a parameterless constructor.");
+            $"Type {contextType.Name} must have a constructor that accepts "
+                + "(DbContextOptions options, Action<ModelBuilder>? modelConfiguration, params IInterceptor[] interceptors) "
+                + "or a parameterless constructor."
+        );
     }
 }
 
@@ -270,7 +268,8 @@ public sealed class DataProviderConfigurator
     /// </summary>
     public DataProviderConfigurator AddContext<TContext>(
         string section,
-        Action<ApiBoundedContextBuilder<TContext>>? configure = null)
+        Action<ApiBoundedContextBuilder<TContext>>? configure = null
+    )
         where TContext : class, IBoundedContext
     {
         var contextBuilder = new ApiBoundedContextBuilder<TContext>(_builder.Services, _builder.Configuration);

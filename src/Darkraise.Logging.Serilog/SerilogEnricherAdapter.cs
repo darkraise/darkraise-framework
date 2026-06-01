@@ -1,8 +1,8 @@
 using Serilog.Core;
 using Serilog.Events;
-using SerilogLogEvent = Serilog.Events.LogEvent;
 using DkLogEvent = Darkraise.Logging.LogEvent;
 using DkLogLevel = Darkraise.Logging.LogLevel;
+using SerilogLogEvent = Serilog.Events.LogEvent;
 
 namespace Darkraise.Logging.Serilog;
 
@@ -26,7 +26,7 @@ public sealed class SerilogEnricherAdapter : ILogEventEnricher
             Timestamp = logEvent.Timestamp,
             Level = ConvertLevel(logEvent.Level),
             RenderedMessage = logEvent.RenderMessage(),
-            Exception = logEvent.Exception
+            Exception = logEvent.Exception,
         };
 
         var enrichedEvent = _darkraiseEnricher.Enrich(dkEvent);
@@ -39,14 +39,15 @@ public sealed class SerilogEnricherAdapter : ILogEventEnricher
         }
     }
 
-    private static DkLogLevel ConvertLevel(LogEventLevel level) => level switch
-    {
-        LogEventLevel.Verbose => DkLogLevel.Trace,
-        LogEventLevel.Debug => DkLogLevel.Debug,
-        LogEventLevel.Information => DkLogLevel.Information,
-        LogEventLevel.Warning => DkLogLevel.Warning,
-        LogEventLevel.Error => DkLogLevel.Error,
-        LogEventLevel.Fatal => DkLogLevel.Critical,
-        _ => DkLogLevel.Information
-    };
+    private static DkLogLevel ConvertLevel(LogEventLevel level) =>
+        level switch
+        {
+            LogEventLevel.Verbose => DkLogLevel.Trace,
+            LogEventLevel.Debug => DkLogLevel.Debug,
+            LogEventLevel.Information => DkLogLevel.Information,
+            LogEventLevel.Warning => DkLogLevel.Warning,
+            LogEventLevel.Error => DkLogLevel.Error,
+            LogEventLevel.Fatal => DkLogLevel.Critical,
+            _ => DkLogLevel.Information,
+        };
 }

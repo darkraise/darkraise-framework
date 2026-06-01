@@ -151,7 +151,9 @@ public class DarkraiseApplication : Application
         }
         else
         {
-            Configuration = JsonSerializer.Deserialize<ApplicationConfiguration>(File.ReadAllText(ConfigFileName)) ?? new ApplicationConfiguration();
+            Configuration =
+                JsonSerializer.Deserialize<ApplicationConfiguration>(File.ReadAllText(ConfigFileName))
+                ?? new ApplicationConfiguration();
         }
     }
 

@@ -8,7 +8,11 @@ internal struct POINT
     public int X;
     public int Y;
 
-    public POINT(int x, int y) { X = x; Y = y; }
+    public POINT(int x, int y)
+    {
+        X = x;
+        Y = y;
+    }
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -21,7 +25,10 @@ internal struct RECT
 
     public RECT(int left, int top, int right, int bottom)
     {
-        Left = left; Top = top; Right = right; Bottom = bottom;
+        Left = left;
+        Top = top;
+        Right = right;
+        Bottom = bottom;
     }
 
     public readonly int Width => Right - Left;
@@ -38,9 +45,14 @@ internal struct INPUT
 [StructLayout(LayoutKind.Explicit)]
 internal struct INPUTUNION
 {
-    [FieldOffset(0)] public MOUSEINPUT Mouse;
-    [FieldOffset(0)] public KEYBDINPUT Keyboard;
-    [FieldOffset(0)] public HARDWAREINPUT Hardware;
+    [FieldOffset(0)]
+    public MOUSEINPUT Mouse;
+
+    [FieldOffset(0)]
+    public KEYBDINPUT Keyboard;
+
+    [FieldOffset(0)]
+    public HARDWAREINPUT Hardware;
 }
 
 [StructLayout(LayoutKind.Sequential)]
@@ -185,6 +197,7 @@ internal struct PAINTSTRUCT
     public RECT RcPaint;
     public int FRestore;
     public int FIncUpdate;
+
     [MarshalAs(UnmanagedType.ByValArray, SizeConst = 32)]
     public byte[] RgbReserved;
 }
@@ -192,4 +205,12 @@ internal struct PAINTSTRUCT
 internal delegate bool EnumWindowsProc(nint hWnd, nint lParam);
 internal delegate bool EnumMonitorsProc(nint hMonitor, nint hdcMonitor, ref RECT lprcMonitor, nint dwData);
 internal delegate nint HookProc(int nCode, nint wParam, nint lParam);
-internal delegate void WinEventProc(nint hWinEventHook, uint eventType, nint hwnd, int idObject, int idChild, uint idEventThread, uint dwmsEventTime);
+internal delegate void WinEventProc(
+    nint hWinEventHook,
+    uint eventType,
+    nint hwnd,
+    int idObject,
+    int idChild,
+    uint idEventThread,
+    uint dwmsEventTime
+);

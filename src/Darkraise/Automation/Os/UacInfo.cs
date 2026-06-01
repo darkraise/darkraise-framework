@@ -54,7 +54,8 @@ public static class UacInfo
             {
                 // Get required buffer size
                 NativeMethods.GetTokenInformation(token, NativeMethods.TokenIntegrityLevel, nint.Zero, 0, out var needed);
-                if (needed == 0) return IntegrityLevel.Medium;
+                if (needed == 0)
+                    return IntegrityLevel.Medium;
 
                 var buffer = Marshal.AllocHGlobal((int)needed);
                 try
@@ -64,11 +65,13 @@ public static class UacInfo
 
                     var label = Marshal.PtrToStructure<TOKEN_MANDATORY_LABEL>(buffer);
                     var pSid = label.Label.Sid;
-                    if (pSid == nint.Zero) return IntegrityLevel.Medium;
+                    if (pSid == nint.Zero)
+                        return IntegrityLevel.Medium;
 
                     // The last sub-authority of the SID is the integrity level RID
                     var subAuthorityCount = Marshal.ReadByte(pSid, 1); // Second byte of SID is SubAuthorityCount
-                    if (subAuthorityCount == 0) return IntegrityLevel.Medium;
+                    if (subAuthorityCount == 0)
+                        return IntegrityLevel.Medium;
 
                     // Sub-authorities start at offset 8 in a SID structure
                     var rid = Marshal.ReadInt32(pSid, 8 + (subAuthorityCount - 1) * 4);

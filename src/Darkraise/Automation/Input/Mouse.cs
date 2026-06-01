@@ -66,8 +66,7 @@ public static class Mouse
     public static void MiddleClick(int x, int y) => ClickCore(MouseButton.Middle, x, y, 1);
 
     /// <summary>Clicks with the specified button at the specified coordinates.</summary>
-    public static void ClickEx(MouseButton button, int x, int y, int clickCount = 1)
-        => ClickCore(button, x, y, clickCount);
+    public static void ClickEx(MouseButton button, int x, int y, int clickCount = 1) => ClickCore(button, x, y, clickCount);
 
     /// <summary>Moves the cursor to the specified screen coordinates.</summary>
     public static void Move(int x, int y)
@@ -124,15 +123,17 @@ public static class Mouse
         Move(x1, y1);
         SendMouseEvent(downFlag, data);
         var holdTime = AutomationSettings.Mouse.ClickHoldTime;
-        if (holdTime > 0) Thread.Sleep(holdTime);
+        if (holdTime > 0)
+            Thread.Sleep(holdTime);
         Move(x2, y2);
-        if (holdTime > 0) Thread.Sleep(holdTime);
+        if (holdTime > 0)
+            Thread.Sleep(holdTime);
         SendMouseEvent(upFlag, data);
     }
 
     /// <summary>Drags from one point to another.</summary>
-    public static void Drag(AutoPoint from, AutoPoint to, MouseButton button = MouseButton.Left)
-        => Drag(from.X, from.Y, to.X, to.Y, button);
+    public static void Drag(AutoPoint from, AutoPoint to, MouseButton button = MouseButton.Left) =>
+        Drag(from.X, from.Y, to.X, to.Y, button);
 
     /// <summary>Drags relative to a window's client area.</summary>
     public static void Drag(WindowHandle window, int x1, int y1, int x2, int y2, MouseButton button = MouseButton.Left)
@@ -152,7 +153,7 @@ public static class Mouse
             MouseButton.Middle => 0x04,
             MouseButton.X1 => 0x05,
             MouseButton.X2 => 0x06,
-            _ => 0x01
+            _ => 0x01,
         };
         return AutomationWait.WaitFor(timeoutSeconds, () => (NativeMethods.GetAsyncKeyState(vk) & 0x8000) != 0);
     }
@@ -167,23 +168,27 @@ public static class Mouse
         for (int i = 0; i < clickCount; i++)
         {
             SendMouseEvent(downFlag, data);
-            if (opts.ClickHoldTime > 0) Thread.Sleep(opts.ClickHoldTime);
+            if (opts.ClickHoldTime > 0)
+                Thread.Sleep(opts.ClickHoldTime);
             SendMouseEvent(upFlag, data);
-            if (i < clickCount - 1 && opts.ClickSpeed > 0) Thread.Sleep(opts.ClickSpeed);
+            if (i < clickCount - 1 && opts.ClickSpeed > 0)
+                Thread.Sleep(opts.ClickSpeed);
         }
 
-        if (opts.ClickSpeed > 0) Thread.Sleep(opts.ClickSpeed);
+        if (opts.ClickSpeed > 0)
+            Thread.Sleep(opts.ClickSpeed);
     }
 
-    static (uint down, uint up, uint data) GetButtonFlags(MouseButton button) => button switch
-    {
-        MouseButton.Left => (NativeConstants.MOUSEEVENTF_LEFTDOWN, NativeConstants.MOUSEEVENTF_LEFTUP, 0),
-        MouseButton.Right => (NativeConstants.MOUSEEVENTF_RIGHTDOWN, NativeConstants.MOUSEEVENTF_RIGHTUP, 0),
-        MouseButton.Middle => (NativeConstants.MOUSEEVENTF_MIDDLEDOWN, NativeConstants.MOUSEEVENTF_MIDDLEUP, 0),
-        MouseButton.X1 => (NativeConstants.MOUSEEVENTF_XDOWN, NativeConstants.MOUSEEVENTF_XUP, NativeConstants.XBUTTON1),
-        MouseButton.X2 => (NativeConstants.MOUSEEVENTF_XDOWN, NativeConstants.MOUSEEVENTF_XUP, NativeConstants.XBUTTON2),
-        _ => (NativeConstants.MOUSEEVENTF_LEFTDOWN, NativeConstants.MOUSEEVENTF_LEFTUP, 0),
-    };
+    static (uint down, uint up, uint data) GetButtonFlags(MouseButton button) =>
+        button switch
+        {
+            MouseButton.Left => (NativeConstants.MOUSEEVENTF_LEFTDOWN, NativeConstants.MOUSEEVENTF_LEFTUP, 0),
+            MouseButton.Right => (NativeConstants.MOUSEEVENTF_RIGHTDOWN, NativeConstants.MOUSEEVENTF_RIGHTUP, 0),
+            MouseButton.Middle => (NativeConstants.MOUSEEVENTF_MIDDLEDOWN, NativeConstants.MOUSEEVENTF_MIDDLEUP, 0),
+            MouseButton.X1 => (NativeConstants.MOUSEEVENTF_XDOWN, NativeConstants.MOUSEEVENTF_XUP, NativeConstants.XBUTTON1),
+            MouseButton.X2 => (NativeConstants.MOUSEEVENTF_XDOWN, NativeConstants.MOUSEEVENTF_XUP, NativeConstants.XBUTTON2),
+            _ => (NativeConstants.MOUSEEVENTF_LEFTDOWN, NativeConstants.MOUSEEVENTF_LEFTUP, 0),
+        };
 
     static void SendMouseEvent(uint flags, uint data)
     {
@@ -192,8 +197,8 @@ public static class Mouse
             Type = NativeConstants.INPUT_MOUSE,
             Union = new INPUTUNION
             {
-                Mouse = new MOUSEINPUT { Flags = flags, MouseData = data }
-            }
+                Mouse = new MOUSEINPUT { Flags = flags, MouseData = data },
+            },
         };
         NativeMethods.SendInput(1, [input], Marshal.SizeOf<INPUT>());
     }

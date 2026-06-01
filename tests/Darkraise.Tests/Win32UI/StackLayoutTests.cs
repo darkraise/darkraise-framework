@@ -77,8 +77,8 @@ public class StackLayoutTests
         layout.Arrange(children, new Rectangle(0, 0, 200, 500), Padding.Zero);
 
         Assert.Equal(0, a.ArrangedBounds.Y);
-        Assert.Equal(40, b.ArrangedBounds.Y);   // 30 + 10
-        Assert.Equal(90, c.ArrangedBounds.Y);   // 40 + 40 + 10
+        Assert.Equal(40, b.ArrangedBounds.Y); // 30 + 10
+        Assert.Equal(90, c.ArrangedBounds.Y); // 40 + 40 + 10
     }
 
     [Fact]
@@ -93,9 +93,9 @@ public class StackLayoutTests
         layout.Arrange(children, new Rectangle(0, 0, 200, 500), Padding.Zero);
 
         Assert.Equal(0, a.ArrangedBounds.Y);
-        Assert.Equal(40, b.ArrangedBounds.Y);   // 30 (a.Height) + 10 (b.Margin.Top)
-        Assert.Equal(90, c.ArrangedBounds.Y);   // 40 + 40 (b.Height) + 10 (b.Margin.Bottom)
-        Assert.Equal(5, b.ArrangedBounds.X);    // b.Margin.Left
+        Assert.Equal(40, b.ArrangedBounds.Y); // 30 (a.Height) + 10 (b.Margin.Top)
+        Assert.Equal(90, c.ArrangedBounds.Y); // 40 + 40 (b.Height) + 10 (b.Margin.Bottom)
+        Assert.Equal(5, b.ArrangedBounds.X); // b.Margin.Left
         Assert.Equal(190, b.ArrangedBounds.Width); // 200 - 5 - 5 margins
     }
 
@@ -112,7 +112,7 @@ public class StackLayoutTests
 
         Assert.Equal(0, a.ArrangedBounds.Y);
         Assert.Equal(new Rectangle(), b.ArrangedBounds); // never arranged
-        Assert.Equal(35, c.ArrangedBounds.Y);  // 30 + 5 spacing (invisible b skipped)
+        Assert.Equal(35, c.ArrangedBounds.Y); // 30 + 5 spacing (invisible b skipped)
     }
 
     [Fact]
@@ -149,9 +149,9 @@ public class StackLayoutTests
 
         layout.Arrange(children, new Rectangle(0, 0, 200, 500), padding);
 
-        Assert.Equal(10, a.ArrangedBounds.X);       // padding.Left
-        Assert.Equal(20, a.ArrangedBounds.Y);       // padding.Top
-        Assert.Equal(180, a.ArrangedBounds.Width);  // 200 - 10 - 10
+        Assert.Equal(10, a.ArrangedBounds.X); // padding.Left
+        Assert.Equal(20, a.ArrangedBounds.Y); // padding.Top
+        Assert.Equal(180, a.ArrangedBounds.Width); // 200 - 10 - 10
     }
 
     [Fact]
@@ -165,7 +165,7 @@ public class StackLayoutTests
 
         var size = layout.Measure(children, new Size(200, 500), padding);
 
-        Assert.Equal(120, size.Width);  // max(80, 100) + 10 + 10
+        Assert.Equal(120, size.Width); // max(80, 100) + 10 + 10
         Assert.Equal(115, size.Height); // 30 + 40 + 5 + 20 + 20
     }
 
@@ -179,8 +179,8 @@ public class StackLayoutTests
 
         var size = layout.Measure(children, new Size(500, 200), Padding.Zero);
 
-        Assert.Equal(148, size.Width);  // 60 + 80 + 8
-        Assert.Equal(50, size.Height);  // max(30, 50)
+        Assert.Equal(148, size.Width); // 60 + 80 + 8
+        Assert.Equal(50, size.Height); // max(30, 50)
     }
 
     [Fact]
@@ -206,8 +206,8 @@ public class StackLayoutTests
 
         var size = layout.Measure(children, new Size(200, 500), Padding.Zero);
 
-        Assert.Equal(110, size.Width);  // 100 + 5 + 5
-        Assert.Equal(50, size.Height);  // 30 + 10 + 10
+        Assert.Equal(110, size.Width); // 100 + 5 + 5
+        Assert.Equal(50, size.Height); // 30 + 10 + 10
     }
 
     [Fact]
@@ -219,7 +219,7 @@ public class StackLayoutTests
 
         var size = layout.Measure(children, new Size(200, 500), padding);
 
-        Assert.Equal(20, size.Width);   // padding only
-        Assert.Equal(40, size.Height);  // padding only
+        Assert.Equal(20, size.Width); // padding only
+        Assert.Equal(40, size.Height); // padding only
     }
 }

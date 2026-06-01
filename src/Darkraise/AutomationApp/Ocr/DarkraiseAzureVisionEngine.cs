@@ -2,20 +2,25 @@ using System.Net.Http.Json;
 using System.Text;
 using Darkraise.Automation;
 using Darkraise.Automation.Ocr;
-using Darkraise.AutomationApp.Ocr.Uploaders;
 using Darkraise.Automation.Types;
+using Darkraise.AutomationApp.Ocr.Uploaders;
 
 namespace Darkraise.AutomationApp.Ocr;
 
-public class DarkraiseAzureVisionEngine(string endpointUrl, string apiKey, IImageUploader imageUploader, HttpClient? httpClient = null)
-    : IOcrEngine
+public class DarkraiseAzureVisionEngine(
+    string endpointUrl,
+    string apiKey,
+    IImageUploader imageUploader,
+    HttpClient? httpClient = null
+) : IOcrEngine
 {
     private readonly HttpClient _httpClient = httpClient ?? new HttpClient();
 
     public OcrWord[] Recognize(byte[] pngImageData, double scale)
     {
         var imageUrl = imageUploader.UploadAsync(Convert.ToBase64String(pngImageData)).GetAwaiter().GetResult();
-        var url = endpointUrl
+        var url =
+            endpointUrl
             + "computervision/imageanalysis:analyze?features=read&model-version=2023-10-01&language=en&api-version=2024-02-01";
         var json = "{\"url\": \"" + imageUrl + "\"}";
 
@@ -58,9 +63,7 @@ public class DarkraiseAzureVisionEngine(string endpointUrl, string apiKey, IImag
                         separator = "\r\n";
                 }
 
-                list.Add(
-                    new OcrWord(separator, line.words[i].text, PolygonToRect(line.words[i].boundingPolygon), scale)
-                );
+                list.Add(new OcrWord(separator, line.words[i].text, PolygonToRect(line.words[i].boundingPolygon), scale));
             }
         }
 
@@ -73,10 +76,14 @@ public class DarkraiseAzureVisionEngine(string endpointUrl, string apiKey, IImag
             throw new ArgumentException("Bounding polygon must have 4 points.");
 
         return IOcrEngine.PolyToRect(
-            boundingPolygons[0].x, boundingPolygons[0].y,
-            boundingPolygons[1].x, boundingPolygons[1].y,
-            boundingPolygons[2].x, boundingPolygons[2].y,
-            boundingPolygons[3].x, boundingPolygons[3].y
+            boundingPolygons[0].x,
+            boundingPolygons[0].y,
+            boundingPolygons[1].x,
+            boundingPolygons[1].y,
+            boundingPolygons[2].x,
+            boundingPolygons[2].y,
+            boundingPolygons[3].x,
+            boundingPolygons[3].y
         );
     }
 }

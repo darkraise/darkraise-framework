@@ -19,23 +19,22 @@ public record struct ListBoxItemContext
     /// Register a clickable action region within this item.
     /// When clicked, <see cref="ListBox.ItemAction"/> fires with the actionId.
     /// </summary>
-    public void AddAction(string actionId, float x, float y, float w, float h)
-        => Owner.RegisterAction(Index, actionId, x, y, w, h);
+    public void AddAction(string actionId, float x, float y, float w, float h) =>
+        Owner.RegisterAction(Index, actionId, x, y, w, h);
 
     /// <summary>Draw an icon at the given position using theme stroke style.</summary>
-    public void DrawIcon(IDrawingContext ctx, IconKind kind, float x, float y, float size,
-        float strokeWidth = 2f)
+    public void DrawIcon(IDrawingContext ctx, IconKind kind, float x, float y, float size, float strokeWidth = 2f)
     {
         var color = IsSelected ? Tokens.Primary.Foreground : Tokens.Foreground;
         DrawIcon(ctx, kind, x, y, size, color, strokeWidth);
     }
 
     /// <summary>Draw an icon at the given position with explicit color.</summary>
-    public void DrawIcon(IDrawingContext ctx, IconKind kind, float x, float y, float size,
-        Color color, float strokeWidth = 2f)
+    public void DrawIcon(IDrawingContext ctx, IconKind kind, float x, float y, float size, Color color, float strokeWidth = 2f)
     {
         var pathData = IconData.GetPathData(kind);
-        if (pathData is null) return;
+        if (pathData is null)
+            return;
 
         var scale = size / 24f;
         var state = ctx.SaveState();
@@ -43,9 +42,7 @@ public record struct ListBoxItemContext
 
         using var path = ctx.CreatePath();
         SvgPathParser.ParseToPath(path, pathData, scale);
-        ctx.StrokePath(path, color, strokeWidth,
-            lineCap: NativeConstants.LineCapRound,
-            lineJoin: NativeConstants.LineJoinRound);
+        ctx.StrokePath(path, color, strokeWidth, lineCap: NativeConstants.LineCapRound, lineJoin: NativeConstants.LineJoinRound);
 
         ctx.RestoreState(state);
     }
@@ -53,7 +50,12 @@ public record struct ListBoxItemContext
 
 public class ListBox : Control, IScrollable
 {
-    public ListBox() { Cursor = CursorType.Hand; Focusable = true; UsesBoxModel = true; }
+    public ListBox()
+    {
+        Cursor = CursorType.Hand;
+        Focusable = true;
+        UsesBoxModel = true;
+    }
 
     private readonly List<string> _items = [];
     private readonly HashSet<int> _selectedIndices = [];
@@ -86,8 +88,8 @@ public class ListBox : Control, IScrollable
     /// <summary>Fires when a registered action region within an item is clicked.</summary>
     public event Action<int, string>? ItemAction;
 
-    internal void RegisterAction(int index, string actionId, float x, float y, float w, float h)
-        => _actionAreas.Add((x, y, w, h, index, actionId));
+    internal void RegisterAction(int index, string actionId, float x, float y, float w, float h) =>
+        _actionAreas.Add((x, y, w, h, index, actionId));
 
     public int SelectedIndex
     {
@@ -95,13 +97,15 @@ public class ListBox : Control, IScrollable
         set
         {
             var clamped = value < 0 || value >= _items.Count ? -1 : value;
-            if (_selectedIndex == clamped) return;
+            if (_selectedIndex == clamped)
+                return;
             _selectedIndex = clamped;
 
             if (SelectionMode == ListSelectionMode.Single)
             {
                 _selectedIndices.Clear();
-                if (clamped >= 0) _selectedIndices.Add(clamped);
+                if (clamped >= 0)
+                    _selectedIndices.Add(clamped);
             }
 
             Invalidate();
@@ -109,9 +113,7 @@ public class ListBox : Control, IScrollable
         }
     }
 
-    public string? SelectedItem => _selectedIndex >= 0 && _selectedIndex < _items.Count
-        ? _items[_selectedIndex]
-        : null;
+    public string? SelectedItem => _selectedIndex >= 0 && _selectedIndex < _items.Count ? _items[_selectedIndex] : null;
 
     public event Action<int>? SelectionChanged;
 
@@ -128,12 +130,14 @@ public class ListBox : Control, IScrollable
 
     bool IScrollable.HandleScroll(int delta, bool horizontal)
     {
-        if (horizontal || MaxScroll <= 0) return false;
+        if (horizontal || MaxScroll <= 0)
+            return false;
 
         int scrollAmount = delta / NativeConstants.WHEEL_DELTA * 3 * 20;
         int previous = _scrollY;
         _scrollY = Math.Clamp(_scrollY - scrollAmount, 0, MaxScroll);
-        if (_scrollY == previous) return false;
+        if (_scrollY == previous)
+            return false;
         Invalidate();
         return true;
     }
@@ -178,7 +182,14 @@ public class ListBox : Control, IScrollable
             var isHovered = i == _hoveredIndex && !isSelected;
 
             if (isSelected)
-                ctx.FillRoundedRect(contentArea.X + fillInset, itemY, w - fillInset * 2, itemHeight, fillRadius, Tokens.Primary.Base);
+                ctx.FillRoundedRect(
+                    contentArea.X + fillInset,
+                    itemY,
+                    w - fillInset * 2,
+                    itemHeight,
+                    fillRadius,
+                    Tokens.Primary.Base
+                );
             else if (isHovered)
                 ctx.FillRoundedRect(contentArea.X + fillInset, itemY, w - fillInset * 2, itemHeight, fillRadius, Tokens.Surface2);
 
@@ -188,8 +199,12 @@ public class ListBox : Control, IScrollable
                 {
                     Index = i,
                     Text = _items[i],
-                    Bounds = new Layout.Rectangle((int)(contentArea.X + fillInset), (int)itemY,
-                        (int)(w - fillInset * 2), itemHeight),
+                    Bounds = new Layout.Rectangle(
+                        (int)(contentArea.X + fillInset),
+                        (int)itemY,
+                        (int)(w - fillInset * 2),
+                        itemHeight
+                    ),
                     IsSelected = isSelected,
                     IsHovered = isHovered,
                     Tokens = Tokens,
@@ -200,10 +215,19 @@ public class ListBox : Control, IScrollable
             else
             {
                 var textColor = isSelected ? Tokens.Primary.Foreground : Tokens.Foreground;
-                Renderer.DrawText(ctx, _items[i], textColor,
-                    contentArea.X + padding, itemY, w - padding * 2, itemHeight,
-                    Tokens.FontSizeMd, Tokens.FontWeightNormal,
-                    hAlign: 0, vAlign: 1);
+                Renderer.DrawText(
+                    ctx,
+                    _items[i],
+                    textColor,
+                    contentArea.X + padding,
+                    itemY,
+                    w - padding * 2,
+                    itemHeight,
+                    Tokens.FontSizeMd,
+                    Tokens.FontWeightNormal,
+                    hAlign: 0,
+                    vAlign: 1
+                );
             }
         }
 
@@ -249,7 +273,8 @@ public class ListBox : Control, IScrollable
     protected internal override void OnMouseUp(MouseButton button, int x, int y)
     {
         base.OnMouseUp(button, x, y);
-        if (button != MouseButton.Left) return;
+        if (button != MouseButton.Left)
+            return;
 
         foreach (var (ax, ay, aw, ah, index, actionId) in _actionAreas)
         {
@@ -272,7 +297,8 @@ public class ListBox : Control, IScrollable
 
         base.OnClick();
 
-        if (_hoveredIndex < 0 || _hoveredIndex >= _items.Count) return;
+        if (_hoveredIndex < 0 || _hoveredIndex >= _items.Count)
+            return;
 
         if (SelectionMode == ListSelectionMode.Multiple)
         {
@@ -291,7 +317,11 @@ public class ListBox : Control, IScrollable
         }
     }
 
-    protected internal override void OnMouseEnter() { base.OnMouseEnter(); Invalidate(); }
+    protected internal override void OnMouseEnter()
+    {
+        base.OnMouseEnter();
+        Invalidate();
+    }
 
     // ── Keyboard interaction ──
 
@@ -346,7 +376,8 @@ public class ListBox : Control, IScrollable
 
     private void EnsureVisible(int index)
     {
-        if (index < 0) return;
+        if (index < 0)
+            return;
 
         int itemTop = index * ItemStride;
         int itemBottom = itemTop + ItemHeight;
@@ -361,8 +392,17 @@ public class ListBox : Control, IScrollable
 
     // ── Focus ──
 
-    protected internal override void OnGotFocus() { base.OnGotFocus(); InvalidateBoxStyle(); }
-    protected internal override void OnLostFocus() { base.OnLostFocus(); InvalidateBoxStyle(); }
+    protected internal override void OnGotFocus()
+    {
+        base.OnGotFocus();
+        InvalidateBoxStyle();
+    }
+
+    protected internal override void OnLostFocus()
+    {
+        base.OnLostFocus();
+        InvalidateBoxStyle();
+    }
 
     // ── Layout ──
 

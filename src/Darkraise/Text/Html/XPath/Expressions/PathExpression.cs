@@ -21,9 +21,8 @@ namespace Darkraise.Text.Html.XPath.Expressions;
 /// <param name="predicates">
 /// One or more predicate expressions applied left-to-right to the node-set.
 /// </param>
-internal sealed class PathExpression(
-    XPathExpression filterExpression,
-    IReadOnlyList<XPathExpression> predicates) : XPathExpression
+internal sealed class PathExpression(XPathExpression filterExpression, IReadOnlyList<XPathExpression> predicates)
+    : XPathExpression
 {
     /// <summary>Gets the expression that produces the initial node-set to be filtered.</summary>
     internal XPathExpression FilterExpression { get; } = filterExpression;
@@ -51,8 +50,7 @@ internal sealed class PathExpression(
 
         if (rawResult is not IReadOnlyList<HtmlNode> nodes)
         {
-            throw new XPathException(
-                "A path expression filter must evaluate to a node-set.");
+            throw new XPathException("A path expression filter must evaluate to a node-set.");
         }
 
         var filtered = nodes.ToList();
@@ -72,7 +70,8 @@ internal sealed class PathExpression(
     private static List<HtmlNode> ApplyPredicate(
         XPathExpression predicate,
         List<HtmlNode> nodes,
-        XPathEvaluationContext parentContext)
+        XPathEvaluationContext parentContext
+    )
     {
         var result = new List<HtmlNode>(nodes.Count);
         var size = nodes.Count;

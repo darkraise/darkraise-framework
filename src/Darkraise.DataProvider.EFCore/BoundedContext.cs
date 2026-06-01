@@ -27,10 +27,12 @@ public class BoundedContext : IBoundedContext
     /// <param name="options">The DbContext options.</param>
     /// <param name="modelConfiguration">Optional model configuration action.</param>
     /// <param name="interceptors">Interceptors to register.</param>
-    public BoundedContext(DbContextOptions options, Action<ModelBuilder>? modelConfiguration = null, params IInterceptor[] interceptors)
-        : this(options, modelConfiguration, null, interceptors)
-    {
-    }
+    public BoundedContext(
+        DbContextOptions options,
+        Action<ModelBuilder>? modelConfiguration = null,
+        params IInterceptor[] interceptors
+    )
+        : this(options, modelConfiguration, null, interceptors) { }
 
     /// <summary>
     /// Creates a new BoundedContext with the specified DbContext options and logger.
@@ -43,7 +45,8 @@ public class BoundedContext : IBoundedContext
         DbContextOptions options,
         Action<ModelBuilder>? modelConfiguration,
         ISimpleLogger? logger,
-        params IInterceptor[] interceptors)
+        params IInterceptor[] interceptors
+    )
     {
         _logger = logger;
         _logger?.Debug($"Initializing BoundedContext {GetType().Name}");

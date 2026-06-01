@@ -7,14 +7,32 @@ internal static partial class NativeMethods
     // Process memory - kernel32.dll
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    internal static extern bool ReadProcessMemory(nint hProcess, nint lpBaseAddress, byte[] lpBuffer, nuint nSize, out nuint lpNumberOfBytesRead);
+    internal static extern bool ReadProcessMemory(
+        nint hProcess,
+        nint lpBaseAddress,
+        byte[] lpBuffer,
+        nuint nSize,
+        out nuint lpNumberOfBytesRead
+    );
 
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    internal static extern bool WriteProcessMemory(nint hProcess, nint lpBaseAddress, byte[] lpBuffer, nuint nSize, out nuint lpNumberOfBytesWritten);
+    internal static extern bool WriteProcessMemory(
+        nint hProcess,
+        nint lpBaseAddress,
+        byte[] lpBuffer,
+        nuint nSize,
+        out nuint lpNumberOfBytesWritten
+    );
 
     [DllImport("kernel32.dll", SetLastError = true)]
-    internal static extern nint VirtualAllocEx(nint hProcess, nint lpAddress, nuint dwSize, uint flAllocationType, uint flProtect);
+    internal static extern nint VirtualAllocEx(
+        nint hProcess,
+        nint lpAddress,
+        nuint dwSize,
+        uint flAllocationType,
+        uint flProtect
+    );
 
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

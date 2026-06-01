@@ -60,7 +60,8 @@ public partial class ScriptBase : IScript
             if (!IsSupported(out var currentResolution))
             {
                 var supportedResolutions = string.Join("\r\n", SupportedResolutions.Select(x => x.ToString()));
-                var errorMessage = $"Resolution not supported!\r\nDetected resolution: {currentResolution}\r\nSupported resolution:\r\n{supportedResolutions}";
+                var errorMessage =
+                    $"Resolution not supported!\r\nDetected resolution: {currentResolution}\r\nSupported resolution:\r\n{supportedResolutions}";
                 Logger.Error(new AutomationException(errorMessage), errorMessage);
                 Exit(ScriptExitCode.AutoOnFailed);
                 return;

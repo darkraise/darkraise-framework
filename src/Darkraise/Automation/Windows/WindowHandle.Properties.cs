@@ -12,9 +12,11 @@ public readonly partial struct WindowHandle
     {
         get
         {
-            if (IsNull) return "";
+            if (IsNull)
+                return "";
             var len = NativeMethods.GetWindowTextLengthW(_handle);
-            if (len <= 0) return "";
+            if (len <= 0)
+                return "";
             var buf = new char[len + 1];
             NativeMethods.GetWindowTextW(_handle, buf, buf.Length);
             return new string(buf, 0, len);
@@ -26,7 +28,8 @@ public readonly partial struct WindowHandle
     {
         get
         {
-            if (IsNull) return "";
+            if (IsNull)
+                return "";
             var buf = new char[256];
             var len = NativeMethods.GetClassNameW(_handle, buf, buf.Length);
             return len > 0 ? new string(buf, 0, len) : "";
@@ -41,11 +44,15 @@ public readonly partial struct WindowHandle
             try
             {
                 NativeMethods.GetWindowThreadProcessId(_handle, out var pid);
-                if (pid == 0) return "";
+                if (pid == 0)
+                    return "";
                 using var proc = SysDiagnostics.Process.GetProcessById((int)pid);
                 return proc.ProcessName;
             }
-            catch { return ""; }
+            catch
+            {
+                return "";
+            }
         }
     }
 
@@ -55,18 +62,21 @@ public readonly partial struct WindowHandle
         get
         {
             NativeMethods.GetWindowThreadProcessId(_handle, out var pid);
-            if (pid == 0) return "";
+            if (pid == 0)
+                return "";
             var hProc = NativeMethods.OpenProcess(NativeConstants.PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
-            if (hProc == 0) return "";
+            if (hProc == 0)
+                return "";
             try
             {
                 var buf = new char[1024];
                 uint size = (uint)buf.Length;
-                return NativeMethods.QueryFullProcessImageNameW(hProc, 0, buf, ref size)
-                    ? new string(buf, 0, (int)size)
-                    : "";
+                return NativeMethods.QueryFullProcessImageNameW(hProc, 0, buf, ref size) ? new string(buf, 0, (int)size) : "";
             }
-            finally { NativeMethods.CloseHandle(hProc); }
+            finally
+            {
+                NativeMethods.CloseHandle(hProc);
+            }
         }
     }
 
@@ -168,13 +178,20 @@ public readonly partial struct WindowHandle
     {
         get
         {
-            if (IsNull) return false;
-            var monitor = NativeMethods.MonitorFromWindow(_handle, 2 /* MONITOR_DEFAULTTONEAREST */);
+            if (IsNull)
+                return false;
+            var monitor = NativeMethods.MonitorFromWindow(
+                _handle,
+                2 /* MONITOR_DEFAULTTONEAREST */
+            );
             var info = new MONITORINFO { CbSize = (uint)Marshal.SizeOf<MONITORINFO>() };
-            if (!NativeMethods.GetMonitorInfo(monitor, ref info)) return false;
+            if (!NativeMethods.GetMonitorInfo(monitor, ref info))
+                return false;
             var rect = Rect;
-            return rect.Left <= info.RcMonitor.Left && rect.Top <= info.RcMonitor.Top
-                && rect.Right >= info.RcMonitor.Right && rect.Bottom >= info.RcMonitor.Bottom;
+            return rect.Left <= info.RcMonitor.Left
+                && rect.Top <= info.RcMonitor.Top
+                && rect.Right >= info.RcMonitor.Right
+                && rect.Bottom >= info.RcMonitor.Bottom;
         }
     }
 

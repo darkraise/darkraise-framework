@@ -24,42 +24,50 @@ internal static class ImageEncoder
         stream.Write([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
 
         // IHDR chunk
-        WriteChunk(stream, "IHDR"u8, writer =>
-        {
-            WriteBigEndian(writer, w);
-            WriteBigEndian(writer, h);
-            writer.WriteByte(8); // bit depth
-            writer.WriteByte(6); // color type: RGBA
-            writer.WriteByte(0); // compression
-            writer.WriteByte(0); // filter
-            writer.WriteByte(0); // interlace
-        });
+        WriteChunk(
+            stream,
+            "IHDR"u8,
+            writer =>
+            {
+                WriteBigEndian(writer, w);
+                WriteBigEndian(writer, h);
+                writer.WriteByte(8); // bit depth
+                writer.WriteByte(6); // color type: RGBA
+                writer.WriteByte(0); // compression
+                writer.WriteByte(0); // filter
+                writer.WriteByte(0); // interlace
+            }
+        );
 
         // IDAT chunk — raw pixel data compressed with zlib
-        WriteChunk(stream, "IDAT"u8, writer =>
-        {
-            // zlib header
-            writer.WriteByte(0x78);
-            writer.WriteByte(0x01);
-
-            using var deflate = new DeflateStream(writer, CompressionLevel.Fastest, leaveOpen: true);
-            var row = new byte[1 + w * 4]; // filter byte + RGBA
-            for (int y = 0; y < h; y++)
+        WriteChunk(
+            stream,
+            "IDAT"u8,
+            writer =>
             {
-                row[0] = 0; // filter: none
-                for (int x = 0; x < w; x++)
-                {
-                    var pixel = image[x, y]; // 0xAARRGGBB
-                    var offset = 1 + x * 4;
-                    row[offset + 0] = (byte)((pixel >> 16) & 0xFF); // R
-                    row[offset + 1] = (byte)((pixel >> 8) & 0xFF);  // G
-                    row[offset + 2] = (byte)(pixel & 0xFF);          // B
-                    row[offset + 3] = (byte)((pixel >> 24) & 0xFF); // A
-                }
+                // zlib header
+                writer.WriteByte(0x78);
+                writer.WriteByte(0x01);
 
-                deflate.Write(row, 0, row.Length);
+                using var deflate = new DeflateStream(writer, CompressionLevel.Fastest, leaveOpen: true);
+                var row = new byte[1 + w * 4]; // filter byte + RGBA
+                for (int y = 0; y < h; y++)
+                {
+                    row[0] = 0; // filter: none
+                    for (int x = 0; x < w; x++)
+                    {
+                        var pixel = image[x, y]; // 0xAARRGGBB
+                        var offset = 1 + x * 4;
+                        row[offset + 0] = (byte)((pixel >> 16) & 0xFF); // R
+                        row[offset + 1] = (byte)((pixel >> 8) & 0xFF); // G
+                        row[offset + 2] = (byte)(pixel & 0xFF); // B
+                        row[offset + 3] = (byte)((pixel >> 24) & 0xFF); // A
+                    }
+
+                    deflate.Write(row, 0, row.Length);
+                }
             }
-        });
+        );
 
         // IEND chunk
         WriteChunk(stream, "IEND"u8, _ => { });

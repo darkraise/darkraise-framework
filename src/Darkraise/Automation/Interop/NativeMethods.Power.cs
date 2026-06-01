@@ -19,7 +19,8 @@ internal static partial class NativeMethods
     internal static extern bool SetSuspendState(
         [MarshalAs(UnmanagedType.Bool)] bool bHibernate,
         [MarshalAs(UnmanagedType.Bool)] bool bForce,
-        [MarshalAs(UnmanagedType.Bool)] bool bWakeupEventsDisabled);
+        [MarshalAs(UnmanagedType.Bool)] bool bWakeupEventsDisabled
+    );
 
     // Power status - kernel32.dll
     [DllImport("kernel32.dll", SetLastError = true)]
@@ -43,7 +44,8 @@ internal static partial class NativeMethods
         ref TOKEN_PRIVILEGES NewState,
         uint BufferLength,
         nint PreviousState,
-        nint ReturnLength);
+        nint ReturnLength
+    );
 
     [DllImport("kernel32.dll")]
     internal static extern nint GetCurrentProcess();

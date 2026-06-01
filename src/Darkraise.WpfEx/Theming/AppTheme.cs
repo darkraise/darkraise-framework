@@ -6,5 +6,5 @@ namespace Darkraise.WpfEx.Theming;
 public enum AppTheme
 {
     Light,
-    Dark
+    Dark,
 }

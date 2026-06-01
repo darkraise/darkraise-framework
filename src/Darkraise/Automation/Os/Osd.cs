@@ -77,15 +77,27 @@ public sealed class Osd : IDisposable
             var (x, y) = ComputePosition(position, screen, width, height);
 
             // WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE
-            uint exStyle = NativeConstants.WS_EX_LAYERED | NativeConstants.WS_EX_TOPMOST
-                         | NativeConstants.WS_EX_TRANSPARENT | NativeConstants.WS_EX_TOOLWINDOW
-                         | NativeConstants.WS_EX_NOACTIVATE;
+            uint exStyle =
+                NativeConstants.WS_EX_LAYERED
+                | NativeConstants.WS_EX_TOPMOST
+                | NativeConstants.WS_EX_TRANSPARENT
+                | NativeConstants.WS_EX_TOOLWINDOW
+                | NativeConstants.WS_EX_NOACTIVATE;
 
             var hwnd = NativeMethods.CreateWindowExW(
-                exStyle, className, null,
+                exStyle,
+                className,
+                null,
                 NativeConstants.WS_POPUP | NativeConstants.WS_VISIBLE,
-                x, y, width, height,
-                0, 0, 0, 0);
+                x,
+                y,
+                width,
+                height,
+                0,
+                0,
+                0,
+                0
+            );
 
             if (hwnd != 0)
             {
@@ -152,15 +164,27 @@ public sealed class Osd : IDisposable
             };
             NativeMethods.RegisterClassW(ref wc);
 
-            uint exStyle = NativeConstants.WS_EX_LAYERED | NativeConstants.WS_EX_TOPMOST
-                         | NativeConstants.WS_EX_TRANSPARENT | NativeConstants.WS_EX_TOOLWINDOW
-                         | NativeConstants.WS_EX_NOACTIVATE;
+            uint exStyle =
+                NativeConstants.WS_EX_LAYERED
+                | NativeConstants.WS_EX_TOPMOST
+                | NativeConstants.WS_EX_TRANSPARENT
+                | NativeConstants.WS_EX_TOOLWINDOW
+                | NativeConstants.WS_EX_NOACTIVATE;
 
             var hwnd = NativeMethods.CreateWindowExW(
-                exStyle, className, null,
+                exStyle,
+                className,
+                null,
                 NativeConstants.WS_POPUP | NativeConstants.WS_VISIBLE,
-                rect.Left, rect.Top, rect.Width, rect.Height,
-                0, 0, 0, 0);
+                rect.Left,
+                rect.Top,
+                rect.Width,
+                rect.Height,
+                0,
+                0,
+                0,
+                0
+            );
 
             if (hwnd != 0)
             {
@@ -199,7 +223,8 @@ public sealed class Osd : IDisposable
     /// <summary>Destroys the overlay window and releases resources.</summary>
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_disposed)
+            return;
         _disposed = true;
         Hide();
         _hwnd = 0;
@@ -235,16 +260,31 @@ public sealed class Osd : IDisposable
 
         // Draw text
         var font = NativeMethods.CreateFontW(
-            -16, 0, 0, 0, NativeMethods.FW_NORMAL,
-            0, 0, 0, NativeMethods.DEFAULT_CHARSET,
-            NativeMethods.OUT_DEFAULT_PRECIS, NativeMethods.CLIP_DEFAULT_PRECIS,
-            NativeMethods.CLEARTYPE_QUALITY, NativeMethods.DEFAULT_PITCH,
-            "Segoe UI");
+            -16,
+            0,
+            0,
+            0,
+            NativeMethods.FW_NORMAL,
+            0,
+            0,
+            0,
+            NativeMethods.DEFAULT_CHARSET,
+            NativeMethods.OUT_DEFAULT_PRECIS,
+            NativeMethods.CLIP_DEFAULT_PRECIS,
+            NativeMethods.CLEARTYPE_QUALITY,
+            NativeMethods.DEFAULT_PITCH,
+            "Segoe UI"
+        );
         var oldFont = NativeMethods.SelectObject(memDc, font);
         NativeMethods.SetBkMode(memDc, NativeMethods.TRANSPARENT);
         NativeMethods.SetTextColor(memDc, 0x00FFFFFF); // white
-        NativeMethods.DrawTextW(memDc, text, -1, ref rc,
-            NativeMethods.DT_CENTER | NativeMethods.DT_VCENTER | NativeMethods.DT_SINGLELINE);
+        NativeMethods.DrawTextW(
+            memDc,
+            text,
+            -1,
+            ref rc,
+            NativeMethods.DT_CENTER | NativeMethods.DT_VCENTER | NativeMethods.DT_SINGLELINE
+        );
         NativeMethods.SelectObject(memDc, oldFont);
         NativeMethods.DeleteObject(font);
 
@@ -261,7 +301,17 @@ public sealed class Osd : IDisposable
             SourceConstantAlpha = 220,
             AlphaFormat = 0,
         };
-        NativeMethods.UpdateLayeredWindow(hwnd, screenDc, ref ptDst, ref size, memDc, ref ptSrc, 0, ref blend, NativeMethods.ULW_ALPHA);
+        NativeMethods.UpdateLayeredWindow(
+            hwnd,
+            screenDc,
+            ref ptDst,
+            ref size,
+            memDc,
+            ref ptSrc,
+            0,
+            ref blend,
+            NativeMethods.ULW_ALPHA
+        );
 
         NativeMethods.SelectObject(memDc, oldBmp);
         NativeMethods.DeleteObject(hBitmap);
@@ -296,7 +346,17 @@ public sealed class Osd : IDisposable
             SourceConstantAlpha = 200,
             AlphaFormat = 0,
         };
-        NativeMethods.UpdateLayeredWindow(hwnd, screenDc, ref ptDst, ref size, memDc, ref ptSrc, 0, ref blend, NativeMethods.ULW_ALPHA);
+        NativeMethods.UpdateLayeredWindow(
+            hwnd,
+            screenDc,
+            ref ptDst,
+            ref size,
+            memDc,
+            ref ptSrc,
+            0,
+            ref blend,
+            NativeMethods.ULW_ALPHA
+        );
 
         NativeMethods.SelectObject(memDc, oldBmp);
         NativeMethods.DeleteObject(hBitmap);

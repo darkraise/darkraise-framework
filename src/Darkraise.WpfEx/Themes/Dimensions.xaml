@@ -1,61 +1,60 @@
 <ResourceDictionary
-    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:s="clr-namespace:System;assembly=System.Runtime">
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:s="clr-namespace:System;assembly=System.Runtime"
+>
+  <!-- Corner Radius -->
+  <CornerRadius x:Key="Darkraise.CornerRadius.Small">2</CornerRadius>
+  <CornerRadius x:Key="Darkraise.CornerRadius.Medium">4</CornerRadius>
+  <CornerRadius x:Key="Darkraise.CornerRadius.Large">8</CornerRadius>
+  <CornerRadius x:Key="Darkraise.CornerRadius.Round">9999</CornerRadius>
 
-    <!-- Corner Radius -->
-    <CornerRadius x:Key="Darkraise.CornerRadius.Small">2</CornerRadius>
-    <CornerRadius x:Key="Darkraise.CornerRadius.Medium">4</CornerRadius>
-    <CornerRadius x:Key="Darkraise.CornerRadius.Large">8</CornerRadius>
-    <CornerRadius x:Key="Darkraise.CornerRadius.Round">9999</CornerRadius>
+  <!-- Spacing -->
+  <Thickness x:Key="Darkraise.Spacing.Xs">2</Thickness>
+  <Thickness x:Key="Darkraise.Spacing.Sm">4</Thickness>
+  <Thickness x:Key="Darkraise.Spacing.Md">8</Thickness>
+  <Thickness x:Key="Darkraise.Spacing.Lg">12</Thickness>
+  <Thickness x:Key="Darkraise.Spacing.Xl">16</Thickness>
+  <Thickness x:Key="Darkraise.Spacing.Xxl">24</Thickness>
 
-    <!-- Spacing -->
-    <Thickness x:Key="Darkraise.Spacing.Xs">2</Thickness>
-    <Thickness x:Key="Darkraise.Spacing.Sm">4</Thickness>
-    <Thickness x:Key="Darkraise.Spacing.Md">8</Thickness>
-    <Thickness x:Key="Darkraise.Spacing.Lg">12</Thickness>
-    <Thickness x:Key="Darkraise.Spacing.Xl">16</Thickness>
-    <Thickness x:Key="Darkraise.Spacing.Xxl">24</Thickness>
+  <!-- Control Heights -->
+  <s:Double x:Key="Darkraise.Control.Height">32</s:Double>
+  <s:Double x:Key="Darkraise.Control.Height.Small">24</s:Double>
+  <s:Double x:Key="Darkraise.Control.Height.Large">40</s:Double>
 
-    <!-- Control Heights -->
-    <s:Double x:Key="Darkraise.Control.Height">32</s:Double>
-    <s:Double x:Key="Darkraise.Control.Height.Small">24</s:Double>
-    <s:Double x:Key="Darkraise.Control.Height.Large">40</s:Double>
+  <!-- Control Padding -->
+  <Thickness x:Key="Darkraise.Control.Padding">8,2</Thickness>
+  <Thickness x:Key="Darkraise.Control.Padding.Small">6,1</Thickness>
+  <Thickness x:Key="Darkraise.Control.Padding.Large">10,4</Thickness>
+  <Thickness x:Key="Darkraise.Control.Padding.ExtraLarge">12,6</Thickness>
 
-    <!-- Control Padding -->
-    <Thickness x:Key="Darkraise.Control.Padding">8,2</Thickness>
-    <Thickness x:Key="Darkraise.Control.Padding.Small">6,1</Thickness>
-    <Thickness x:Key="Darkraise.Control.Padding.Large">10,4</Thickness>
-    <Thickness x:Key="Darkraise.Control.Padding.ExtraLarge">12,6</Thickness>
+  <!-- Border Thickness -->
+  <Thickness x:Key="Darkraise.BorderThickness">1</Thickness>
+  <Thickness x:Key="Darkraise.BorderThickness.Focus">2</Thickness>
 
-    <!-- Border Thickness -->
-    <Thickness x:Key="Darkraise.BorderThickness">1</Thickness>
-    <Thickness x:Key="Darkraise.BorderThickness.Focus">2</Thickness>
+  <!-- Icon Sizes -->
+  <s:Double x:Key="Darkraise.Icon.Size.Small">8</s:Double>
+  <s:Double x:Key="Darkraise.Icon.Size.Medium">12</s:Double>
+  <s:Double x:Key="Darkraise.Icon.Size">16</s:Double>
+  <s:Double x:Key="Darkraise.Icon.Size.Large">24</s:Double>
 
-    <!-- Icon Sizes -->
-    <s:Double x:Key="Darkraise.Icon.Size.Small">8</s:Double>
-    <s:Double x:Key="Darkraise.Icon.Size.Medium">12</s:Double>
-    <s:Double x:Key="Darkraise.Icon.Size">16</s:Double>
-    <s:Double x:Key="Darkraise.Icon.Size.Large">24</s:Double>
+  <!-- Icon Stroke -->
+  <s:Double x:Key="Darkraise.Icon.StrokeThickness">1.5</s:Double>
 
-    <!-- Icon Stroke -->
-    <s:Double x:Key="Darkraise.Icon.StrokeThickness">1.5</s:Double>
+  <!-- Focus Accent -->
+  <s:Double x:Key="Darkraise.FocusAccent.Height">2</s:Double>
+  <CornerRadius x:Key="Darkraise.CornerRadius.FocusAccent">0,0,4,4</CornerRadius>
 
-    <!-- Focus Accent -->
-    <s:Double x:Key="Darkraise.FocusAccent.Height">2</s:Double>
-    <CornerRadius x:Key="Darkraise.CornerRadius.FocusAccent">0,0,4,4</CornerRadius>
+  <!-- Opacity -->
+  <s:Double x:Key="Darkraise.Opacity.Disabled">0.4</s:Double>
+  <s:Double x:Key="Darkraise.Opacity.Inactive">0.5</s:Double>
 
-    <!-- Opacity -->
-    <s:Double x:Key="Darkraise.Opacity.Disabled">0.4</s:Double>
-    <s:Double x:Key="Darkraise.Opacity.Inactive">0.5</s:Double>
+  <!-- List Item Padding -->
+  <Thickness x:Key="Darkraise.ListItem.Padding">8,6</Thickness>
+  <Thickness x:Key="Darkraise.ListItem.Padding.Dense">8,4</Thickness>
 
-    <!-- List Item Padding -->
-    <Thickness x:Key="Darkraise.ListItem.Padding">8,6</Thickness>
-    <Thickness x:Key="Darkraise.ListItem.Padding.Dense">8,4</Thickness>
-
-    <!-- ScrollBar -->
-    <s:Double x:Key="Darkraise.ScrollBar.Width">6</s:Double>
-    <s:Double x:Key="Darkraise.ScrollBar.Width.Hover">10</s:Double>
-    <CornerRadius x:Key="Darkraise.ScrollBar.CornerRadius">3</CornerRadius>
-
+  <!-- ScrollBar -->
+  <s:Double x:Key="Darkraise.ScrollBar.Width">6</s:Double>
+  <s:Double x:Key="Darkraise.ScrollBar.Width.Hover">10</s:Double>
+  <CornerRadius x:Key="Darkraise.ScrollBar.CornerRadius">3</CornerRadius>
 </ResourceDictionary>

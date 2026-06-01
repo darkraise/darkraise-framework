@@ -4,5 +4,5 @@ public enum BackoffStrategy
 {
     Fixed,
     Linear,
-    Exponential
+    Exponential,
 }

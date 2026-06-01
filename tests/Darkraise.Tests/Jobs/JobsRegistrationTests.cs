@@ -20,7 +20,9 @@ public class RegTestArgs
 public class RegTypedJob : IJob<RegTestArgs>
 {
     public Task ExecuteAsync(JobContext context, CancellationToken cancellationToken = default) => Task.CompletedTask;
-    public Task ExecuteAsync(RegTestArgs args, JobContext context, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+    public Task ExecuteAsync(RegTestArgs args, JobContext context, CancellationToken cancellationToken = default) =>
+        Task.CompletedTask;
 }
 
 public class JobsRegistrationTests : IDisposable
@@ -36,7 +38,11 @@ public class JobsRegistrationTests : IDisposable
     {
         if (Directory.Exists(_testDir))
         {
-            try { Directory.Delete(_testDir, true); } catch { }
+            try
+            {
+                Directory.Delete(_testDir, true);
+            }
+            catch { }
         }
     }
 
@@ -44,8 +50,7 @@ public class JobsRegistrationTests : IDisposable
     public void AddJobs_RegistersAllCoreServices()
     {
         var container = new ServiceContainer();
-        container.AddJobs(opts => opts.WorkerCount = 2)
-            .ConfigureFileStorage(fs => fs.Directory = _testDir);
+        container.AddJobs(opts => opts.WorkerCount = 2).ConfigureFileStorage(fs => fs.Directory = _testDir);
 
         Assert.True(container.IsRegistered(typeof(JobsOptions)));
         Assert.True(container.IsRegistered(typeof(IJobStorage)));
@@ -58,11 +63,13 @@ public class JobsRegistrationTests : IDisposable
     public void AddJobs_ResolvesOptions()
     {
         var container = new ServiceContainer();
-        container.AddJobs(opts =>
-        {
-            opts.WorkerCount = 8;
-            opts.PollingInterval = TimeSpan.FromSeconds(10);
-        }).ConfigureFileStorage(fs => fs.Directory = _testDir);
+        container
+            .AddJobs(opts =>
+            {
+                opts.WorkerCount = 8;
+                opts.PollingInterval = TimeSpan.FromSeconds(10);
+            })
+            .ConfigureFileStorage(fs => fs.Directory = _testDir);
 
         var options = container.GetRequiredService<JobsOptions>();
         Assert.Equal(8, options.WorkerCount);
@@ -73,8 +80,7 @@ public class JobsRegistrationTests : IDisposable
     public void AddJobs_ResolvesStorage()
     {
         var container = new ServiceContainer();
-        container.AddJobs()
-            .ConfigureFileStorage(fs => fs.Directory = _testDir);
+        container.AddJobs().ConfigureFileStorage(fs => fs.Directory = _testDir);
 
         var storage = container.GetRequiredService<IJobStorage>();
         Assert.NotNull(storage);
@@ -85,8 +91,7 @@ public class JobsRegistrationTests : IDisposable
     public void AddJobs_ResolvesClient()
     {
         var container = new ServiceContainer();
-        container.AddJobs()
-            .ConfigureFileStorage(fs => fs.Directory = _testDir);
+        container.AddJobs().ConfigureFileStorage(fs => fs.Directory = _testDir);
 
         var client = container.GetRequiredService<IJobClient>();
         Assert.NotNull(client);
@@ -97,8 +102,7 @@ public class JobsRegistrationTests : IDisposable
     public void AddJobs_ResolvesMonitor()
     {
         var container = new ServiceContainer();
-        container.AddJobs()
-            .ConfigureFileStorage(fs => fs.Directory = _testDir);
+        container.AddJobs().ConfigureFileStorage(fs => fs.Directory = _testDir);
 
         var monitor = container.GetRequiredService<IJobMonitor>();
         Assert.NotNull(monitor);
@@ -109,8 +113,7 @@ public class JobsRegistrationTests : IDisposable
     public void AddJobs_ResolvesServer()
     {
         var container = new ServiceContainer();
-        container.AddJobs()
-            .ConfigureFileStorage(fs => fs.Directory = _testDir);
+        container.AddJobs().ConfigureFileStorage(fs => fs.Directory = _testDir);
 
         var server = container.GetRequiredService<IJobServer>();
         Assert.NotNull(server);
@@ -121,9 +124,7 @@ public class JobsRegistrationTests : IDisposable
     public void AddJob_RegistersJobType()
     {
         var container = new ServiceContainer();
-        container.AddJobs()
-            .ConfigureFileStorage(fs => fs.Directory = _testDir)
-            .AddJob<RegTestJob>();
+        container.AddJobs().ConfigureFileStorage(fs => fs.Directory = _testDir).AddJob<RegTestJob>();
 
         Assert.True(container.IsRegistered(typeof(RegTestJob)));
     }
@@ -132,9 +133,7 @@ public class JobsRegistrationTests : IDisposable
     public void AddJobs_Assembly_RegistersAllJobTypes()
     {
         var container = new ServiceContainer();
-        container.AddJobs()
-            .ConfigureFileStorage(fs => fs.Directory = _testDir)
-            .AddJobs(typeof(RegTestJob).Assembly);
+        container.AddJobs().ConfigureFileStorage(fs => fs.Directory = _testDir).AddJobs(typeof(RegTestJob).Assembly);
 
         Assert.True(container.IsRegistered(typeof(RegTestJob)));
         Assert.True(container.IsRegistered(typeof(RegTypedJob)));
@@ -144,8 +143,7 @@ public class JobsRegistrationTests : IDisposable
     public async Task Server_StartAndStop()
     {
         var container = new ServiceContainer();
-        container.AddJobs(opts => opts.WorkerCount = 1)
-            .ConfigureFileStorage(fs => fs.Directory = _testDir);
+        container.AddJobs(opts => opts.WorkerCount = 1).ConfigureFileStorage(fs => fs.Directory = _testDir);
 
         var server = container.GetRequiredService<IJobServer>();
         Assert.False(server.IsRunning);
@@ -161,13 +159,15 @@ public class JobsRegistrationTests : IDisposable
     public void CustomOptions_Applied()
     {
         var container = new ServiceContainer();
-        container.AddJobs(opts =>
-        {
-            opts.WorkerCount = 16;
-            opts.MaxRetries = 10;
-            opts.RetryBaseDelay = TimeSpan.FromMinutes(1);
-            opts.ServerName = "test-server";
-        }).ConfigureFileStorage(fs => fs.Directory = _testDir);
+        container
+            .AddJobs(opts =>
+            {
+                opts.WorkerCount = 16;
+                opts.MaxRetries = 10;
+                opts.RetryBaseDelay = TimeSpan.FromMinutes(1);
+                opts.ServerName = "test-server";
+            })
+            .ConfigureFileStorage(fs => fs.Directory = _testDir);
 
         var options = container.GetRequiredService<JobsOptions>();
         Assert.Equal(16, options.WorkerCount);
@@ -181,8 +181,7 @@ public class JobsRegistrationTests : IDisposable
     {
         var customStorage = new FileJobStorage(new FileStorageOptions { Directory = _testDir });
         var container = new ServiceContainer();
-        container.AddJobs()
-            .UseStorage(customStorage);
+        container.AddJobs().UseStorage(customStorage);
 
         var resolved = container.GetRequiredService<IJobStorage>();
         Assert.Same(customStorage, resolved);

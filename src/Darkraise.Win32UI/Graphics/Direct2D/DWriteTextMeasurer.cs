@@ -12,8 +12,14 @@ internal sealed class DWriteTextMeasurer
 
     private readonly Dictionary<(string Family, float Size, int Style, bool Wrap), IDWriteTextFormat> _formatCache = [];
 
-    public (float Width, float Height) MeasureText(string text, string fontFamily,
-        float fontSize, int fontStyle, float maxWidth = 10000f, bool wordWrap = false)
+    public (float Width, float Height) MeasureText(
+        string text,
+        string fontFamily,
+        float fontSize,
+        int fontStyle,
+        float maxWidth = 10000f,
+        bool wordWrap = false
+    )
     {
         if (string.IsNullOrEmpty(text))
         {
@@ -24,7 +30,13 @@ internal sealed class DWriteTextMeasurer
         var format = GetOrCreateFormat(fontFamily, fontSize, fontStyle, wordWrap);
 
         int hr = D2DFactoryManager.DWriteFactory.CreateTextLayout(
-            text, (uint)text.Length, format, maxWidth, 10000f, out var layout);
+            text,
+            (uint)text.Length,
+            format,
+            maxWidth,
+            10000f,
+            out var layout
+        );
         Marshal.ThrowExceptionForHR(hr);
 
         try
@@ -44,15 +56,30 @@ internal sealed class DWriteTextMeasurer
     /// replacing the per-character substring measurement loop callers used to
     /// implement themselves.
     /// </summary>
-    public unsafe int HitTestPoint(string text, string fontFamily, float fontSize, int fontStyle,
-        float pointX, float pointY, float maxWidth = 10000f, bool wordWrap = false)
+    public unsafe int HitTestPoint(
+        string text,
+        string fontFamily,
+        float fontSize,
+        int fontStyle,
+        float pointX,
+        float pointY,
+        float maxWidth = 10000f,
+        bool wordWrap = false
+    )
     {
-        if (string.IsNullOrEmpty(text) || pointX <= 0) return 0;
+        if (string.IsNullOrEmpty(text) || pointX <= 0)
+            return 0;
 
         var format = GetOrCreateFormat(fontFamily, fontSize, fontStyle, wordWrap);
 
         int hr = D2DFactoryManager.DWriteFactory.CreateTextLayout(
-            text, (uint)text.Length, format, maxWidth, 10000f, out var layout);
+            text,
+            (uint)text.Length,
+            format,
+            maxWidth,
+            10000f,
+            out var layout
+        );
         Marshal.ThrowExceptionForHR(hr);
 
         try
@@ -64,7 +91,8 @@ internal sealed class DWriteTextMeasurer
             int charIndex = (int)metrics.TextPosition;
             // A trailing hit means the click landed on the right half of the
             // glyph — the caret should snap to the position AFTER that glyph.
-            if (isTrailing != 0) charIndex += (int)metrics.Length;
+            if (isTrailing != 0)
+                charIndex += (int)metrics.Length;
             // Clamp defensively — DWrite may report positions past the text
             // length for clicks beyond the layout right edge.
             return Math.Clamp(charIndex, 0, text.Length);
@@ -84,9 +112,16 @@ internal sealed class DWriteTextMeasurer
         var weight = (fontStyle & 1) != 0 ? DWRITE_FONT_WEIGHT.Bold : DWRITE_FONT_WEIGHT.Normal;
         var style = (fontStyle & 2) != 0 ? DWRITE_FONT_STYLE.Italic : DWRITE_FONT_STYLE.Normal;
 
-        int hr = D2DFactoryManager.DWriteFactory.CreateTextFormat(fontFamily, IntPtr.Zero,
-            (int)weight, (int)style, (int)DWRITE_FONT_STRETCH.Normal,
-            fontSize, "en-us", out var format);
+        int hr = D2DFactoryManager.DWriteFactory.CreateTextFormat(
+            fontFamily,
+            IntPtr.Zero,
+            (int)weight,
+            (int)style,
+            (int)DWRITE_FONT_STRETCH.Normal,
+            fontSize,
+            "en-us",
+            out var format
+        );
         Marshal.ThrowExceptionForHR(hr);
 
         format.SetWordWrapping(wordWrap ? DWRITE_WORD_WRAPPING.Wrap : DWRITE_WORD_WRAPPING.NoWrap);

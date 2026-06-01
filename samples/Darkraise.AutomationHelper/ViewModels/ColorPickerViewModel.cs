@@ -2,11 +2,11 @@ using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
+using Darkraise.Automation.Screen;
+using Darkraise.Automation.Types;
 using Darkraise.AutomationHelper.Models;
 using Darkraise.AutomationHelper.Services;
 using Darkraise.AutomationHelper.Windows;
-using Darkraise.Automation.Screen;
-using Darkraise.Automation.Types;
 using Darkraise.Mvvm;
 
 namespace Darkraise.AutomationHelper.ViewModels;
@@ -37,15 +37,87 @@ public class ColorPickerViewModel : DarkraiseScreen
     public ICommand CopyHexCommand { get; }
     public ICommand CopyCodeCommand { get; }
 
-    public string ColorHex { get => _colorHex; set { _colorHex = value; NotifyOfPropertyChange(); } }
-    public string ColorRgb { get => _colorRgb; set { _colorRgb = value; NotifyOfPropertyChange(); } }
-    public int PixelX { get => _pixelX; set { _pixelX = value; NotifyOfPropertyChange(); } }
-    public int PixelY { get => _pixelY; set { _pixelY = value; NotifyOfPropertyChange(); } }
-    public string GeneratedCode { get => _generatedCode; set { _generatedCode = value; NotifyOfPropertyChange(); } }
-    public byte ColorR { get => _colorR; set { _colorR = value; NotifyOfPropertyChange(); } }
-    public byte ColorG { get => _colorG; set { _colorG = value; NotifyOfPropertyChange(); } }
-    public byte ColorB { get => _colorB; set { _colorB = value; NotifyOfPropertyChange(); } }
-    public SolidColorBrush SwatchBrush { get => _swatchBrush; set { _swatchBrush = value; NotifyOfPropertyChange(); } }
+    public string ColorHex
+    {
+        get => _colorHex;
+        set
+        {
+            _colorHex = value;
+            NotifyOfPropertyChange();
+        }
+    }
+    public string ColorRgb
+    {
+        get => _colorRgb;
+        set
+        {
+            _colorRgb = value;
+            NotifyOfPropertyChange();
+        }
+    }
+    public int PixelX
+    {
+        get => _pixelX;
+        set
+        {
+            _pixelX = value;
+            NotifyOfPropertyChange();
+        }
+    }
+    public int PixelY
+    {
+        get => _pixelY;
+        set
+        {
+            _pixelY = value;
+            NotifyOfPropertyChange();
+        }
+    }
+    public string GeneratedCode
+    {
+        get => _generatedCode;
+        set
+        {
+            _generatedCode = value;
+            NotifyOfPropertyChange();
+        }
+    }
+    public byte ColorR
+    {
+        get => _colorR;
+        set
+        {
+            _colorR = value;
+            NotifyOfPropertyChange();
+        }
+    }
+    public byte ColorG
+    {
+        get => _colorG;
+        set
+        {
+            _colorG = value;
+            NotifyOfPropertyChange();
+        }
+    }
+    public byte ColorB
+    {
+        get => _colorB;
+        set
+        {
+            _colorB = value;
+            NotifyOfPropertyChange();
+        }
+    }
+    public SolidColorBrush SwatchBrush
+    {
+        get => _swatchBrush;
+        set
+        {
+            _swatchBrush = value;
+            NotifyOfPropertyChange();
+        }
+    }
 
     public ObservableCollection<PickedColor> RecentColors { get; } = [];
 
@@ -63,7 +135,8 @@ public class ColorPickerViewModel : DarkraiseScreen
     public void PickColor()
     {
         var result = NativePointColorPicker.ShowDialog();
-        if (result is null) return;
+        if (result is null)
+            return;
 
         var point = result.Value.Point;
         PixelX = point.X;
@@ -78,11 +151,7 @@ public class ColorPickerViewModel : DarkraiseScreen
         ColorRgb = $"({color.R}, {color.G}, {color.B})";
         SwatchBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(color.R, color.G, color.B));
 
-        var picked = new PickedColor
-        {
-            Color = color,
-            Position = point
-        };
+        var picked = new PickedColor { Color = color, Position = point };
         RecentColors.Insert(0, picked);
 
         var codeGen = new CodeGenerator();
@@ -103,11 +172,7 @@ public class ColorPickerViewModel : DarkraiseScreen
         ColorRgb = $"({color.R}, {color.G}, {color.B})";
         SwatchBrush = new SolidColorBrush(System.Windows.Media.Color.FromRgb(color.R, color.G, color.B));
 
-        var picked = new PickedColor
-        {
-            Color = color,
-            Position = new AutoPoint(x, y)
-        };
+        var picked = new PickedColor { Color = color, Position = new AutoPoint(x, y) };
         RecentColors.Insert(0, picked);
 
         var codeGen = new CodeGenerator();
@@ -128,7 +193,8 @@ public class ColorPickerViewModel : DarkraiseScreen
 
     public void SelectRecentColor(PickedColor? color)
     {
-        if (color is null) return;
+        if (color is null)
+            return;
 
         PixelX = color.Position.X;
         PixelY = color.Position.Y;

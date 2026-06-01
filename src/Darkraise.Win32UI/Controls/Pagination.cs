@@ -7,7 +7,12 @@ using Darkraise.Win32UI.Theming;
 
 public class Pagination : Control
 {
-    public Pagination() { Cursor = CursorType.Hand; Focusable = true; UsesBoxModel = true; }
+    public Pagination()
+    {
+        Cursor = CursorType.Hand;
+        Focusable = true;
+        UsesBoxModel = true;
+    }
 
     private readonly List<Cell> _cells = [];
     private int _totalPages;
@@ -20,7 +25,8 @@ public class Pagination : Control
         get => _totalPages;
         set
         {
-            if (_totalPages == value) return;
+            if (_totalPages == value)
+                return;
             _totalPages = Math.Max(value, 0);
             CoerceCurrentPage();
             RebuildCells();
@@ -33,7 +39,8 @@ public class Pagination : Control
         set
         {
             int clamped = Math.Clamp(value, 1, Math.Max(_totalPages, 1));
-            if (_currentPage == clamped) return;
+            if (_currentPage == clamped)
+                return;
             _currentPage = clamped;
             RebuildCells();
             PageChanged?.Invoke(_currentPage);
@@ -45,7 +52,8 @@ public class Pagination : Control
         get => _visiblePageCount;
         set
         {
-            if (_visiblePageCount == value) return;
+            if (_visiblePageCount == value)
+                return;
             _visiblePageCount = Math.Clamp(value, 3, 9);
             RebuildCells();
         }
@@ -59,33 +67,49 @@ public class Pagination : Control
 
     // ── Sizing helpers ──
 
-    private int CellSize => SizeVariant switch
-    {
-        FontSize.Sm => Tokens.ControlHeightSm,
-        FontSize.Lg => Tokens.ControlHeightLg,
-        _ => Tokens.ControlHeight,
-    };
+    private int CellSize =>
+        SizeVariant switch
+        {
+            FontSize.Sm => Tokens.ControlHeightSm,
+            FontSize.Lg => Tokens.ControlHeightLg,
+            _ => Tokens.ControlHeight,
+        };
 
-    private float GetFontSize() => SizeVariant switch
-    {
-        FontSize.Sm => Tokens.FontSizeSm,
-        FontSize.Lg => Tokens.FontSizeLg,
-        _ => Tokens.FontSizeMd,
-    };
+    private float GetFontSize() =>
+        SizeVariant switch
+        {
+            FontSize.Sm => Tokens.FontSizeSm,
+            FontSize.Lg => Tokens.FontSizeLg,
+            _ => Tokens.FontSizeMd,
+        };
 
     private int CellGap => Variant == PaginationVariant.Filled ? 0 : Tokens.SpacingXs;
 
     // ── Cell model ──
 
-    private enum CellKind { First, Prev, Next, Last, Page, Ellipsis }
+    private enum CellKind
+    {
+        First,
+        Prev,
+        Next,
+        Last,
+        Page,
+        Ellipsis,
+    }
+
     private record struct Cell(CellKind Kind, int Page);
 
     private void RebuildCells()
     {
         _cells.Clear();
-        if (_totalPages <= 0) { Invalidate(); return; }
+        if (_totalPages <= 0)
+        {
+            Invalidate();
+            return;
+        }
 
-        if (ShowFirstLast) _cells.Add(new Cell(CellKind.First, 0));
+        if (ShowFirstLast)
+            _cells.Add(new Cell(CellKind.First, 0));
         _cells.Add(new Cell(CellKind.Prev, 0));
 
         var pages = ComputeVisiblePages();
@@ -99,7 +123,8 @@ public class Pagination : Control
         }
 
         _cells.Add(new Cell(CellKind.Next, 0));
-        if (ShowFirstLast) _cells.Add(new Cell(CellKind.Last, 0));
+        if (ShowFirstLast)
+            _cells.Add(new Cell(CellKind.Last, 0));
         Invalidate();
     }
 
@@ -138,14 +163,12 @@ public class Pagination : Control
 
     // ── Rendering ──
 
-    protected override BoxStyle ComputeBoxStyle() => new()
-    {
-        FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null,
-    };
+    protected override BoxStyle ComputeBoxStyle() => new() { FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null };
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
-        if (_cells.Count == 0) return;
+        if (_cells.Count == 0)
+            return;
 
         int size = CellSize;
         int gap = CellGap;
@@ -214,15 +237,15 @@ public class Pagination : Control
                     CellKind.Next => IconKind.ChevronRight,
                     _ => IconKind.ChevronsRight,
                 };
-                var color = isDisabled ? Tokens.ForegroundSubtle
+                var color =
+                    isDisabled ? Tokens.ForegroundSubtle
                     : isHovered ? Tokens.Foreground
                     : Tokens.ForegroundMuted;
                 DrawIconCentered(ctx, icon, x, y, size, fontSize, color);
             }
             else if (cell.Kind == CellKind.Ellipsis)
             {
-                Renderer.DrawText(ctx, "\u2026", Tokens.ForegroundMuted,
-                    x, y, size, size, fontSize, hAlign: 1, vAlign: 1);
+                Renderer.DrawText(ctx, "\u2026", Tokens.ForegroundMuted, x, y, size, size, fontSize, hAlign: 1, vAlign: 1);
             }
             else
             {
@@ -233,23 +256,30 @@ public class Pagination : Control
                     textColor = Tokens.Foreground;
 
                 var weight = isCurrentPage ? Tokens.FontWeightMedium : Tokens.FontWeightNormal;
-                Renderer.DrawText(ctx, cell.Page.ToString(), textColor,
-                    x, y, size, size, fontSize, weight, hAlign: 1, vAlign: 1);
+                Renderer.DrawText(ctx, cell.Page.ToString(), textColor, x, y, size, size, fontSize, weight, hAlign: 1, vAlign: 1);
             }
 
             x += size + gap;
         }
     }
 
-    private void DrawIconCentered(IDrawingContext ctx, IconKind kind, float cellX, float cellY,
-        int cellSize, float fontSize, Color color)
+    private void DrawIconCentered(
+        IDrawingContext ctx,
+        IconKind kind,
+        float cellX,
+        float cellY,
+        int cellSize,
+        float fontSize,
+        Color color
+    )
     {
         float iconSize = fontSize + 2;
         float ix = cellX + (cellSize - iconSize) / 2f;
         float iy = cellY + (cellSize - iconSize) / 2f;
 
         var pathData = IconData.GetPathData(kind);
-        if (pathData is null) return;
+        if (pathData is null)
+            return;
 
         var scale = iconSize / 24f;
         var state = ctx.SaveState();
@@ -257,9 +287,7 @@ public class Pagination : Control
 
         using var path = ctx.CreatePath();
         SvgPathParser.ParseToPath(path, pathData, scale);
-        ctx.StrokePath(path, color, 2f,
-            lineCap: NativeConstants.LineCapRound,
-            lineJoin: NativeConstants.LineJoinRound);
+        ctx.StrokePath(path, color, 2f, lineCap: NativeConstants.LineCapRound, lineJoin: NativeConstants.LineJoinRound);
 
         ctx.RestoreState(state);
     }
@@ -268,7 +296,8 @@ public class Pagination : Control
 
     protected internal override void OnClick()
     {
-        if (_hoveredIndex < 0 || _hoveredIndex >= _cells.Count) return;
+        if (_hoveredIndex < 0 || _hoveredIndex >= _cells.Count)
+            return;
 
         var cell = _cells[_hoveredIndex];
         switch (cell.Kind)
@@ -294,7 +323,8 @@ public class Pagination : Control
     protected internal override void OnMouseMove(int x, int y)
     {
         base.OnMouseMove(x, y);
-        if (_cells.Count == 0) return;
+        if (_cells.Count == 0)
+            return;
 
         int size = CellSize;
         int gap = CellGap;
@@ -312,7 +342,11 @@ public class Pagination : Control
     protected internal override void OnMouseLeave()
     {
         base.OnMouseLeave();
-        if (_hoveredIndex != -1) { _hoveredIndex = -1; Invalidate(); }
+        if (_hoveredIndex != -1)
+        {
+            _hoveredIndex = -1;
+            Invalidate();
+        }
     }
 
     // ── Keyboard ──
@@ -339,8 +373,17 @@ public class Pagination : Control
 
     // ── Focus ──
 
-    protected internal override void OnGotFocus() { base.OnGotFocus(); InvalidateBoxStyle(); }
-    protected internal override void OnLostFocus() { base.OnLostFocus(); InvalidateBoxStyle(); }
+    protected internal override void OnGotFocus()
+    {
+        base.OnGotFocus();
+        InvalidateBoxStyle();
+    }
+
+    protected internal override void OnLostFocus()
+    {
+        base.OnLostFocus();
+        InvalidateBoxStyle();
+    }
 
     protected internal override void OnThemeChanged()
     {
@@ -359,8 +402,6 @@ public class Pagination : Control
         int gap = CellGap;
         int totalW = _cells.Count > 0 ? _cells.Count * size + (_cells.Count - 1) * gap : size;
 
-        return new Size(
-            HasExplicitWidth ? Width : Math.Min(totalW, available.Width),
-            HasExplicitHeight ? Height : size);
+        return new Size(HasExplicitWidth ? Width : Math.Min(totalW, available.Width), HasExplicitHeight ? Height : size);
     }
 }

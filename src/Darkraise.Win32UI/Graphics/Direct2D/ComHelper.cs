@@ -8,10 +8,13 @@ namespace Darkraise.Win32UI.Graphics.Direct2D;
 internal static class ComHelper
 {
     /// <summary>Release a source-generated COM object and null the reference.</summary>
-    public static void Release<T>(ref T? comObject) where T : class
+    public static void Release<T>(ref T? comObject)
+        where T : class
     {
-        if (comObject is null) return;
-        if (comObject is IDisposable d) d.Dispose();
+        if (comObject is null)
+            return;
+        if (comObject is IDisposable d)
+            d.Dispose();
         comObject = null;
     }
 }

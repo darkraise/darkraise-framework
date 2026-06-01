@@ -1,10 +1,10 @@
 <ResourceDictionary
-    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
-    xmlns:theming="clr-namespace:Darkraise.WpfEx.Theming">
-
-    <!--
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+  xmlns:theming="clr-namespace:Darkraise.WpfEx.Theming"
+>
+  <!--
         Window.xaml
         ===========
         Keyed style: Darkraise.Style.Window
@@ -34,235 +34,235 @@
         Window instance (or via the style setters below).
     -->
 
-    <!-- Internal caption-button style — shared by min/max/close -->
-    <Style x:Key="Darkraise.Style.Window.CaptionButton" TargetType="{x:Type Button}">
-        <Setter Property="Background" Value="Transparent" />
-        <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="Width" Value="46" />
-        <Setter Property="Height" Value="36" />
-        <Setter Property="Padding" Value="0" />
-        <Setter Property="HorizontalContentAlignment" Value="Center" />
-        <Setter Property="VerticalContentAlignment" Value="Center" />
-        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-        <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True" />
-        <Setter Property="SnapsToDevicePixels" Value="True" />
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="{x:Type Button}">
-                    <Border
-                        x:Name="Bd"
-                        Background="{TemplateBinding Background}"
-                        SnapsToDevicePixels="True">
-                        <ContentPresenter
-                            HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                            VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
-                    </Border>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Darkraise.Brush.Control.Background.Hover}" />
-                        </Trigger>
-                        <Trigger Property="IsPressed" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Darkraise.Brush.Control.Background.Pressed}" />
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
+  <!-- Internal caption-button style — shared by min/max/close -->
+  <Style x:Key="Darkraise.Style.Window.CaptionButton" TargetType="{x:Type Button}">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Width" Value="46" />
+    <Setter Property="Height" Value="36" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+    <Setter Property="WindowChrome.IsHitTestVisibleInChrome" Value="True" />
+    <Setter Property="SnapsToDevicePixels" Value="True" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type Button}">
+          <Border x:Name="Bd" Background="{TemplateBinding Background}" SnapsToDevicePixels="True">
+            <ContentPresenter
+              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+            />
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Darkraise.Brush.Control.Background.Hover}" />
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+              <Setter
+                TargetName="Bd"
+                Property="Background"
+                Value="{DynamicResource Darkraise.Brush.Control.Background.Pressed}"
+              />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
 
-    <!-- Close button gets a red hover and rounded top-right corner to match the window -->
-    <Style x:Key="Darkraise.Style.Window.CloseButton" BasedOn="{StaticResource Darkraise.Style.Window.CaptionButton}" TargetType="{x:Type Button}">
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="{x:Type Button}">
-                    <Border
-                        x:Name="Bd"
-                        Background="{TemplateBinding Background}"
-                        CornerRadius="0,7,0,0"
-                        SnapsToDevicePixels="True">
-                        <ContentPresenter
-                            HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
-                            VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
-                    </Border>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Darkraise.Brush.Error}" />
-                        </Trigger>
-                        <Trigger Property="IsPressed" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Darkraise.Brush.Error}" />
-                            <Setter TargetName="Bd" Property="Opacity" Value="0.8" />
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
+  <!-- Close button gets a red hover and rounded top-right corner to match the window -->
+  <Style
+    x:Key="Darkraise.Style.Window.CloseButton"
+    BasedOn="{StaticResource Darkraise.Style.Window.CaptionButton}"
+    TargetType="{x:Type Button}"
+  >
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type Button}">
+          <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="0,7,0,0" SnapsToDevicePixels="True">
+            <ContentPresenter
+              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+            />
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Darkraise.Brush.Error}" />
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+              <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Darkraise.Brush.Error}" />
+              <Setter TargetName="Bd" Property="Opacity" Value="0.8" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
 
-    <!-- Main window style (keyed) -->
-    <Style x:Key="Darkraise.Style.Window" TargetType="{x:Type Window}">
-        <Setter Property="WindowStyle" Value="None" />
-        <Setter Property="AllowsTransparency" Value="True" />
-        <Setter Property="Background" Value="Transparent" />
-        <Setter Property="FontFamily" Value="{DynamicResource Darkraise.FontFamily}" />
-        <Setter Property="FontSize" Value="{DynamicResource Darkraise.FontSize.Body}" />
-        <Setter Property="Foreground" Value="{DynamicResource Darkraise.Brush.Foreground}" />
-        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-        <Setter Property="SnapsToDevicePixels" Value="True" />
-        <Setter Property="UseLayoutRounding" Value="True" />
-        <Setter Property="theming:WindowChromeHelper.EnableCaptionCommands" Value="True" />
-        <Setter Property="shell:WindowChrome.WindowChrome">
-            <Setter.Value>
-                <shell:WindowChrome
-                    CaptionHeight="36"
-                    CornerRadius="0"
-                    GlassFrameThickness="0"
-                    ResizeBorderThickness="4" />
-            </Setter.Value>
-        </Setter>
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="{x:Type Window}">
-                    <Border
-                        x:Name="WindowBorder"
-                        Background="{DynamicResource Darkraise.Brush.Background}"
-                        BorderBrush="{DynamicResource Darkraise.Brush.Border}"
-                        BorderThickness="1"
-                        CornerRadius="{DynamicResource Darkraise.CornerRadius.Large}"
-                        SnapsToDevicePixels="True">
+  <!-- Main window style (keyed) -->
+  <Style x:Key="Darkraise.Style.Window" TargetType="{x:Type Window}">
+    <Setter Property="WindowStyle" Value="None" />
+    <Setter Property="AllowsTransparency" Value="True" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="FontFamily" Value="{DynamicResource Darkraise.FontFamily}" />
+    <Setter Property="FontSize" Value="{DynamicResource Darkraise.FontSize.Body}" />
+    <Setter Property="Foreground" Value="{DynamicResource Darkraise.Brush.Foreground}" />
+    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+    <Setter Property="SnapsToDevicePixels" Value="True" />
+    <Setter Property="UseLayoutRounding" Value="True" />
+    <Setter Property="theming:WindowChromeHelper.EnableCaptionCommands" Value="True" />
+    <Setter Property="shell:WindowChrome.WindowChrome">
+      <Setter.Value>
+        <shell:WindowChrome CaptionHeight="36" CornerRadius="0" GlassFrameThickness="0" ResizeBorderThickness="4" />
+      </Setter.Value>
+    </Setter>
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type Window}">
+          <Border
+            x:Name="WindowBorder"
+            Background="{DynamicResource Darkraise.Brush.Background}"
+            BorderBrush="{DynamicResource Darkraise.Brush.Border}"
+            BorderThickness="1"
+            CornerRadius="{DynamicResource Darkraise.CornerRadius.Large}"
+            SnapsToDevicePixels="True"
+          >
+            <Grid>
+              <Grid.RowDefinitions>
+                <!-- Title bar: fixed 36 px -->
+                <RowDefinition Height="36" />
+                <!-- Content: fills the rest -->
+                <RowDefinition Height="*" />
+              </Grid.RowDefinitions>
 
-                        <Grid>
-                            <Grid.RowDefinitions>
-                                <!-- Title bar: fixed 36 px -->
-                                <RowDefinition Height="36" />
-                                <!-- Content: fills the rest -->
-                                <RowDefinition Height="*" />
-                            </Grid.RowDefinitions>
+              <!-- ── Title bar ── -->
+              <Border
+                x:Name="TitleBarBorder"
+                Grid.Row="0"
+                Background="{DynamicResource Darkraise.Brush.Surface}"
+                CornerRadius="7,7,0,0"
+              >
+                <Grid x:Name="TitleBar">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                  </Grid.ColumnDefinitions>
 
-                            <!-- ── Title bar ── -->
-                            <Border
-                                x:Name="TitleBarBorder"
-                                Grid.Row="0"
-                                Background="{DynamicResource Darkraise.Brush.Surface}"
-                                CornerRadius="7,7,0,0">
-                            <Grid x:Name="TitleBar">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
+                  <!-- Window title text -->
+                  <TextBlock
+                    x:Name="TitleText"
+                    Grid.Column="0"
+                    Margin="12,0,0,0"
+                    VerticalAlignment="Center"
+                    FontSize="{DynamicResource Darkraise.FontSize.Body}"
+                    FontWeight="{DynamicResource Darkraise.FontWeight.Medium}"
+                    Foreground="{DynamicResource Darkraise.Brush.Foreground}"
+                    Text="{TemplateBinding Title}"
+                    TextTrimming="CharacterEllipsis"
+                  />
 
-                                <!-- Window title text -->
-                                <TextBlock
-                                    x:Name="TitleText"
-                                    Grid.Column="0"
-                                    Margin="12,0,0,0"
-                                    VerticalAlignment="Center"
-                                    FontSize="{DynamicResource Darkraise.FontSize.Body}"
-                                    FontWeight="{DynamicResource Darkraise.FontWeight.Medium}"
-                                    Foreground="{DynamicResource Darkraise.Brush.Foreground}"
-                                    Text="{TemplateBinding Title}"
-                                    TextTrimming="CharacterEllipsis" />
+                  <!-- Caption buttons -->
+                  <StackPanel x:Name="CaptionButtons" Grid.Column="1" Orientation="Horizontal">
+                    <!-- Minimize -->
+                    <Button
+                      x:Name="MinBtn"
+                      Command="{x:Static SystemCommands.MinimizeWindowCommand}"
+                      Style="{DynamicResource Darkraise.Style.Window.CaptionButton}"
+                      ToolTip="Minimize"
+                    >
+                      <Viewbox Width="12" Height="12">
+                        <Path
+                          Data="{DynamicResource Darkraise.Geometry.Minimize}"
+                          Stroke="{DynamicResource Darkraise.Brush.Foreground}"
+                          StrokeThickness="{DynamicResource Darkraise.Icon.StrokeThickness}"
+                        />
+                      </Viewbox>
+                    </Button>
 
-                                <!-- Caption buttons -->
-                                <StackPanel
-                                    x:Name="CaptionButtons"
-                                    Grid.Column="1"
-                                    Orientation="Horizontal">
+                    <!-- Maximize / Restore -->
+                    <Button
+                      x:Name="MaxBtn"
+                      Command="{x:Static SystemCommands.MaximizeWindowCommand}"
+                      Style="{DynamicResource Darkraise.Style.Window.CaptionButton}"
+                      ToolTip="Maximize"
+                    >
+                      <Viewbox Width="12" Height="12">
+                        <Path
+                          x:Name="MaxPath"
+                          Data="{DynamicResource Darkraise.Geometry.Maximize}"
+                          Stroke="{DynamicResource Darkraise.Brush.Foreground}"
+                          StrokeLineJoin="Round"
+                          StrokeThickness="{DynamicResource Darkraise.Icon.StrokeThickness}"
+                        />
+                      </Viewbox>
+                    </Button>
 
-                                    <!-- Minimize -->
-                                    <Button
-                                        x:Name="MinBtn"
-                                        Command="{x:Static SystemCommands.MinimizeWindowCommand}"
-                                        Style="{DynamicResource Darkraise.Style.Window.CaptionButton}"
-                                        ToolTip="Minimize">
-                                        <Viewbox Width="12" Height="12">
-                                            <Path
-                                                Data="{DynamicResource Darkraise.Geometry.Minimize}"
-                                                Stroke="{DynamicResource Darkraise.Brush.Foreground}"
+                    <!-- Close -->
+                    <Button
+                      x:Name="CloseBtn"
+                      Command="{x:Static SystemCommands.CloseWindowCommand}"
+                      Style="{DynamicResource Darkraise.Style.Window.CloseButton}"
+                      ToolTip="Close"
+                    >
+                      <Viewbox Width="12" Height="12">
+                        <Path
+                          Data="{DynamicResource Darkraise.Geometry.Close}"
+                          Stroke="{DynamicResource Darkraise.Brush.Foreground}"
+                          StrokeThickness="{DynamicResource Darkraise.Icon.StrokeThickness}"
+                        />
+                      </Viewbox>
+                    </Button>
+                  </StackPanel>
+                </Grid>
+              </Border>
 
-                                                StrokeThickness="{DynamicResource Darkraise.Icon.StrokeThickness}" />
-                                        </Viewbox>
-                                    </Button>
+              <!-- ── Content area with adorner support ── -->
+              <AdornerDecorator Grid.Row="1">
+                <ContentPresenter />
+              </AdornerDecorator>
 
-                                    <!-- Maximize / Restore -->
-                                    <Button
-                                        x:Name="MaxBtn"
-                                        Command="{x:Static SystemCommands.MaximizeWindowCommand}"
-                                        Style="{DynamicResource Darkraise.Style.Window.CaptionButton}"
-                                        ToolTip="Maximize">
-                                        <Viewbox Width="12" Height="12">
-                                            <Path
-                                                x:Name="MaxPath"
-                                                Data="{DynamicResource Darkraise.Geometry.Maximize}"
-                                                Stroke="{DynamicResource Darkraise.Brush.Foreground}"
+              <!-- Resize grip (bottom-right corner) -->
+              <ResizeGrip
+                x:Name="ResizeGrip"
+                Grid.Row="1"
+                HorizontalAlignment="Right"
+                VerticalAlignment="Bottom"
+                IsTabStop="False"
+                SnapsToDevicePixels="True"
+                WindowChrome.ResizeGripDirection="BottomRight"
+              />
+            </Grid>
+          </Border>
 
-                                                StrokeLineJoin="Round"
-                                                StrokeThickness="{DynamicResource Darkraise.Icon.StrokeThickness}" />
-                                        </Viewbox>
-                                    </Button>
-
-                                    <!-- Close -->
-                                    <Button
-                                        x:Name="CloseBtn"
-                                        Command="{x:Static SystemCommands.CloseWindowCommand}"
-                                        Style="{DynamicResource Darkraise.Style.Window.CloseButton}"
-                                        ToolTip="Close">
-                                        <Viewbox Width="12" Height="12">
-                                            <Path
-                                                Data="{DynamicResource Darkraise.Geometry.Close}"
-                                                Stroke="{DynamicResource Darkraise.Brush.Foreground}"
-
-                                                StrokeThickness="{DynamicResource Darkraise.Icon.StrokeThickness}" />
-                                        </Viewbox>
-                                    </Button>
-                                </StackPanel>
-                            </Grid>
-                            </Border>
-
-                            <!-- ── Content area with adorner support ── -->
-                            <AdornerDecorator Grid.Row="1">
-                                <ContentPresenter />
-                            </AdornerDecorator>
-
-                            <!-- Resize grip (bottom-right corner) -->
-                            <ResizeGrip
-                                x:Name="ResizeGrip"
-                                Grid.Row="1"
-                                HorizontalAlignment="Right"
-                                VerticalAlignment="Bottom"
-                                IsTabStop="False"
-                                SnapsToDevicePixels="True"
-                                WindowChrome.ResizeGripDirection="BottomRight" />
-                        </Grid>
-                    </Border>
-
-                    <ControlTemplate.Triggers>
-                        <!-- Maximized: remove corner radius and border so the window fills the monitor edge -->
-                        <Trigger Property="WindowState" Value="Maximized">
-                            <Setter TargetName="WindowBorder" Property="CornerRadius" Value="0" />
-                            <Setter TargetName="WindowBorder" Property="BorderThickness" Value="0" />
-                            <Setter TargetName="TitleBarBorder" Property="CornerRadius" Value="0" />
-                            <!-- Swap to restore icon -->
-                            <Setter TargetName="MaxPath" Property="Data" Value="{DynamicResource Darkraise.Geometry.Restore}" />
-                            <Setter TargetName="MaxBtn" Property="Command" Value="{x:Static SystemCommands.RestoreWindowCommand}" />
-                            <Setter TargetName="MaxBtn" Property="ToolTip" Value="Restore" />
-                            <!-- Hide resize grip when maximized -->
-                            <Setter TargetName="ResizeGrip" Property="Visibility" Value="Collapsed" />
-                        </Trigger>
-                        <!-- NoResize: hide resize grip and caption min/max buttons -->
-                        <Trigger Property="ResizeMode" Value="NoResize">
-                            <Setter TargetName="ResizeGrip" Property="Visibility" Value="Collapsed" />
-                            <Setter TargetName="MinBtn" Property="Visibility" Value="Collapsed" />
-                            <Setter TargetName="MaxBtn" Property="Visibility" Value="Collapsed" />
-                        </Trigger>
-                        <!-- CanMinimize: hide maximize button only -->
-                        <Trigger Property="ResizeMode" Value="CanMinimize">
-                            <Setter TargetName="ResizeGrip" Property="Visibility" Value="Collapsed" />
-                            <Setter TargetName="MaxBtn" Property="Visibility" Value="Collapsed" />
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
-
+          <ControlTemplate.Triggers>
+            <!-- Maximized: remove corner radius and border so the window fills the monitor edge -->
+            <Trigger Property="WindowState" Value="Maximized">
+              <Setter TargetName="WindowBorder" Property="CornerRadius" Value="0" />
+              <Setter TargetName="WindowBorder" Property="BorderThickness" Value="0" />
+              <Setter TargetName="TitleBarBorder" Property="CornerRadius" Value="0" />
+              <!-- Swap to restore icon -->
+              <Setter TargetName="MaxPath" Property="Data" Value="{DynamicResource Darkraise.Geometry.Restore}" />
+              <Setter TargetName="MaxBtn" Property="Command" Value="{x:Static SystemCommands.RestoreWindowCommand}" />
+              <Setter TargetName="MaxBtn" Property="ToolTip" Value="Restore" />
+              <!-- Hide resize grip when maximized -->
+              <Setter TargetName="ResizeGrip" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+            <!-- NoResize: hide resize grip and caption min/max buttons -->
+            <Trigger Property="ResizeMode" Value="NoResize">
+              <Setter TargetName="ResizeGrip" Property="Visibility" Value="Collapsed" />
+              <Setter TargetName="MinBtn" Property="Visibility" Value="Collapsed" />
+              <Setter TargetName="MaxBtn" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+            <!-- CanMinimize: hide maximize button only -->
+            <Trigger Property="ResizeMode" Value="CanMinimize">
+              <Setter TargetName="ResizeGrip" Property="Visibility" Value="Collapsed" />
+              <Setter TargetName="MaxBtn" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
 </ResourceDictionary>

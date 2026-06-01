@@ -18,7 +18,8 @@ public sealed class UpdatePoller(ITelegramBotClient client, IUpdateHandler handl
                     limit: _options.Limit,
                     timeout: _options.Timeout,
                     allowedUpdates: _options.AllowedUpdates,
-                    cancellationToken: cancellationToken);
+                    cancellationToken: cancellationToken
+                );
 
                 foreach (var update in updates)
                 {

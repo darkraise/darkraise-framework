@@ -13,8 +13,13 @@ public sealed class WindowFinder
     readonly FindWindowFlags _flags;
     readonly Func<WindowHandle, bool>? _also;
 
-    public WindowFinder(string? name = null, string? className = null, string? programName = null,
-        FindWindowFlags flags = FindWindowFlags.None, Func<WindowHandle, bool>? also = null)
+    public WindowFinder(
+        string? name = null,
+        string? className = null,
+        string? programName = null,
+        FindWindowFlags flags = FindWindowFlags.None,
+        Func<WindowHandle, bool>? also = null
+    )
     {
         _name = name;
         _className = className;
@@ -27,16 +32,19 @@ public sealed class WindowFinder
     public WindowHandle Find()
     {
         WindowHandle result = default;
-        NativeMethods.EnumWindows((hWnd, _) =>
-        {
-            var w = new WindowHandle(hWnd);
-            if (Matches(w))
+        NativeMethods.EnumWindows(
+            (hWnd, _) =>
             {
-                result = w;
-                return false;
-            }
-            return true;
-        }, 0);
+                var w = new WindowHandle(hWnd);
+                if (Matches(w))
+                {
+                    result = w;
+                    return false;
+                }
+                return true;
+            },
+            0
+        );
         return result;
     }
 
@@ -44,13 +52,16 @@ public sealed class WindowFinder
     public WindowHandle[] FindAll()
     {
         var list = new List<WindowHandle>();
-        NativeMethods.EnumWindows((hWnd, _) =>
-        {
-            var w = new WindowHandle(hWnd);
-            if (Matches(w))
-                list.Add(w);
-            return true;
-        }, 0);
+        NativeMethods.EnumWindows(
+            (hWnd, _) =>
+            {
+                var w = new WindowHandle(hWnd);
+                if (Matches(w))
+                    list.Add(w);
+                return true;
+            },
+            0
+        );
         return [.. list];
     }
 
@@ -61,16 +72,22 @@ public sealed class WindowFinder
     public WindowHandle Wait(double timeoutSeconds)
     {
         var found = Find();
-        if (!found.IsNull) return found;
+        if (!found.IsNull)
+            return found;
 
-        var result = AutomationWait.WaitForValue<WindowHandle>(timeoutSeconds, () =>
-        {
-            var w = Find();
-            return w.IsNull ? null : (WindowHandle?)w;
-        });
+        var result = AutomationWait.WaitForValue<WindowHandle>(
+            timeoutSeconds,
+            () =>
+            {
+                var w = Find();
+                return w.IsNull ? null : (WindowHandle?)w;
+            }
+        );
 
-        return result ?? throw new TimeoutException(
-            $"Window not found within {timeoutSeconds}s. Name={_name}, Class={_className}, Program={_programName}");
+        return result
+            ?? throw new TimeoutException(
+                $"Window not found within {timeoutSeconds}s. Name={_name}, Class={_className}, Program={_programName}"
+            );
     }
 
     bool Matches(WindowHandle w)

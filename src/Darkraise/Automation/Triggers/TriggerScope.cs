@@ -34,8 +34,10 @@ public sealed class TriggerScope
     /// <summary>Checks if the given window matches this scope.</summary>
     internal bool Matches(WindowHandle window)
     {
-        if (_allWindows) return true;
-        if (_entries.Count == 0) return true;
+        if (_allWindows)
+            return true;
+        if (_entries.Count == 0)
+            return true;
 
         // Walk up the window hierarchy checking each entry
         var w = window;
@@ -47,7 +49,8 @@ public sealed class TriggerScope
                     return true;
             }
             var parent = w.TopLevelWindow;
-            if (parent == w) break;
+            if (parent == w)
+                break;
             w = parent;
         }
         return false;

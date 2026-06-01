@@ -15,7 +15,8 @@ public class ContextMenu
     {
         Close();
 
-        if (Items.Count == 0) return;
+        if (Items.Count == 0)
+            return;
 
         _popup = new MenuPopup(Items, Close);
         _popup.Show(screenX, screenY);

@@ -58,7 +58,8 @@ public class SimpleLoggerFactory : ISimpleLoggerFactory
         LogLevel minimumLevel,
         IEnumerable<ILogSink>? sinks = null,
         IEnumerable<ILogEnricher>? enrichers = null,
-        IEnumerable<ILogFilter>? filters = null)
+        IEnumerable<ILogFilter>? filters = null
+    )
     {
         _minimumLevel = minimumLevel;
         _sinks = sinks?.ToArray() ?? [];
@@ -73,16 +74,12 @@ public class SimpleLoggerFactory : ISimpleLoggerFactory
     /// <summary>
     /// Returns the configured sinks, falling back to the cached default console sink.
     /// </summary>
-    private ILogSink[] GetEffectiveSinks()
-        => _sinks.Length > 0 ? _sinks : [_defaultConsoleSink!];
+    private ILogSink[] GetEffectiveSinks() => _sinks.Length > 0 ? _sinks : [_defaultConsoleSink!];
 
     /// <inheritdoc />
     public ISimpleLogger CreateLogger(string categoryName)
     {
-        var logger = new SimpleLogger(categoryName, GetEffectiveSinks())
-        {
-            MinimumLevel = _minimumLevel
-        };
+        var logger = new SimpleLogger(categoryName, GetEffectiveSinks()) { MinimumLevel = _minimumLevel };
 
         foreach (var enricher in _enrichers)
             logger.AddEnricher(enricher);
@@ -96,10 +93,7 @@ public class SimpleLoggerFactory : ISimpleLoggerFactory
     /// <inheritdoc />
     public ISimpleLogger<T> CreateLogger<T>()
     {
-        var logger = new SimpleLogger<T>(GetEffectiveSinks())
-        {
-            MinimumLevel = _minimumLevel
-        };
+        var logger = new SimpleLogger<T>(GetEffectiveSinks()) { MinimumLevel = _minimumLevel };
 
         foreach (var enricher in _enrichers)
             logger.AddEnricher(enricher);
@@ -146,13 +140,17 @@ public class SimpleLoggerFactoryBuilder
         string path,
         LogLevel? minimumLevel = null,
         long? fileSizeLimitBytes = null,
-        int? retainedFileCountLimit = null)
+        int? retainedFileCountLimit = null
+    )
     {
-        _sinks.Add(new SimpleFileSink(
-            path,
-            minimumLevel ?? _minimumLevel,
-            fileSizeLimitBytes: fileSizeLimitBytes ?? 10 * 1024 * 1024,
-            retainedFileCountLimit: retainedFileCountLimit ?? 5));
+        _sinks.Add(
+            new SimpleFileSink(
+                path,
+                minimumLevel ?? _minimumLevel,
+                fileSizeLimitBytes: fileSizeLimitBytes ?? 10 * 1024 * 1024,
+                retainedFileCountLimit: retainedFileCountLimit ?? 5
+            )
+        );
         return this;
     }
 
@@ -198,7 +196,8 @@ public class SimpleLoggerFactoryBuilder
     public SimpleLoggerFactoryBuilder EnrichWithEnvironment(
         string? applicationName = null,
         string? environmentName = null,
-        string? version = null)
+        string? version = null
+    )
     {
         _enrichers.Add(new EnvironmentEnricher(applicationName, environmentName, version));
         return this;

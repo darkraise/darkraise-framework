@@ -148,10 +148,7 @@ public sealed class HtmlParser
     /// <returns>
     /// A new <see cref="HtmlDocument"/> whose tree contains the parsed fragment.
     /// </returns>
-    public static HtmlDocument ParseFragment(
-        string html,
-        HtmlElement? context = null,
-        HtmlParserOptions? options = null)
+    public static HtmlDocument ParseFragment(string html, HtmlElement? context = null, HtmlParserOptions? options = null)
     {
         if (html is null)
         {
@@ -195,7 +192,8 @@ public sealed class HtmlParser
         Stream stream,
         Encoding? encoding = null,
         HtmlParserOptions? options = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         if (stream is null)
         {
@@ -231,7 +229,8 @@ public sealed class HtmlParser
         string path,
         Encoding? encoding = null,
         HtmlParserOptions? options = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         if (path is null)
         {
@@ -244,7 +243,8 @@ public sealed class HtmlParser
             FileAccess.Read,
             FileShare.Read,
             bufferSize: 4096,
-            useAsync: true);
+            useAsync: true
+        );
 
         return await ParseAsync(stream, encoding, options, cancellationToken).ConfigureAwait(false);
     }
@@ -293,7 +293,8 @@ public sealed class HtmlParser
         Stream stream,
         Encoding? explicitEncoding,
         HtmlParserOptions options,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         var bytes = await ReadAllBytesAsync(stream, cancellationToken).ConfigureAwait(false);
         var encoding = ResolveEncoding(bytes, explicitEncoding, options);

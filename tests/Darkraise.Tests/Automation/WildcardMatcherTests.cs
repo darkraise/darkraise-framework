@@ -6,14 +6,14 @@ public class WildcardMatcherTests
 {
     [Theory]
     [InlineData("Hello World", "Hello World", true)]
-    [InlineData("Hello World", "hello world", true)]  // case insensitive default
+    [InlineData("Hello World", "hello world", true)] // case insensitive default
     [InlineData("Hello World", "Hello*", true)]
     [InlineData("Hello World", "*World", true)]
     [InlineData("Hello World", "*llo Wor*", true)]
     [InlineData("Hello World", "H?llo World", true)]
     [InlineData("Hello World", "H*d", true)]
     [InlineData("Hello World", "Goodbye", false)]
-    [InlineData("Hello World", "Hello", false)]  // must match entire string
+    [InlineData("Hello World", "Hello", false)] // must match entire string
     [InlineData("Hello World", "*", true)]
     [InlineData("", "*", true)]
     [InlineData("abc", "???", true)]

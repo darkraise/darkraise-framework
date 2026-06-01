@@ -1,91 +1,55 @@
 <UserControl
-    x:Class="Darkraise.ThemeDemo.Views.ButtonsDemoView"
-    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  x:Class="Darkraise.ThemeDemo.Views.ButtonsDemoView"
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+>
+  <ScrollViewer Padding="24,16">
+    <StackPanel>
+      <TextBlock Margin="0,0,0,12" Style="{DynamicResource Darkraise.Style.TextBlock.Subtitle}" Text="Button Variants" />
+      <WrapPanel>
+        <Button Margin="0,0,8,8" Content="Primary (Default)" />
+        <Button Margin="0,0,8,8" Content="Secondary" Style="{DynamicResource Darkraise.Style.Button.Secondary}" />
+        <Button Margin="0,0,8,8" Content="Outlined" Style="{DynamicResource Darkraise.Style.Button.Outlined}" />
+        <Button Margin="0,0,8,8" Content="Flat" Style="{DynamicResource Darkraise.Style.Button.Flat}" />
+        <Button Margin="0,0,8,8" Content="Danger" Style="{DynamicResource Darkraise.Style.Button.Danger}" />
+        <Button Margin="0,0,8,8" Content="X" Style="{DynamicResource Darkraise.Style.Button.Icon}" />
+      </WrapPanel>
 
-    <ScrollViewer Padding="24,16">
-        <StackPanel>
-            <TextBlock
-                Margin="0,0,0,12"
-                Style="{DynamicResource Darkraise.Style.TextBlock.Subtitle}"
-                Text="Button Variants" />
-            <WrapPanel>
-                <Button Margin="0,0,8,8" Content="Primary (Default)" />
-                <Button
-                    Margin="0,0,8,8"
-                    Content="Secondary"
-                    Style="{DynamicResource Darkraise.Style.Button.Secondary}" />
-                <Button
-                    Margin="0,0,8,8"
-                    Content="Outlined"
-                    Style="{DynamicResource Darkraise.Style.Button.Outlined}" />
-                <Button
-                    Margin="0,0,8,8"
-                    Content="Flat"
-                    Style="{DynamicResource Darkraise.Style.Button.Flat}" />
-                <Button
-                    Margin="0,0,8,8"
-                    Content="Danger"
-                    Style="{DynamicResource Darkraise.Style.Button.Danger}" />
-                <Button
-                    Margin="0,0,8,8"
-                    Content="X"
-                    Style="{DynamicResource Darkraise.Style.Button.Icon}" />
-            </WrapPanel>
+      <TextBlock Margin="0,16,0,12" Style="{DynamicResource Darkraise.Style.TextBlock.Subtitle}" Text="Disabled State" />
+      <WrapPanel>
+        <Button Margin="0,0,8,8" Content="Primary Disabled" IsEnabled="False" />
+        <Button
+          Margin="0,0,8,8"
+          Content="Secondary Disabled"
+          IsEnabled="False"
+          Style="{DynamicResource Darkraise.Style.Button.Secondary}"
+        />
+        <Button
+          Margin="0,0,8,8"
+          Content="Outlined Disabled"
+          IsEnabled="False"
+          Style="{DynamicResource Darkraise.Style.Button.Outlined}"
+        />
+      </WrapPanel>
 
-            <TextBlock
-                Margin="0,16,0,12"
-                Style="{DynamicResource Darkraise.Style.TextBlock.Subtitle}"
-                Text="Disabled State" />
-            <WrapPanel>
-                <Button Margin="0,0,8,8" Content="Primary Disabled" IsEnabled="False" />
-                <Button
-                    Margin="0,0,8,8"
-                    Content="Secondary Disabled"
-                    IsEnabled="False"
-                    Style="{DynamicResource Darkraise.Style.Button.Secondary}" />
-                <Button
-                    Margin="0,0,8,8"
-                    Content="Outlined Disabled"
-                    IsEnabled="False"
-                    Style="{DynamicResource Darkraise.Style.Button.Outlined}" />
-            </WrapPanel>
+      <TextBlock Margin="0,16,0,12" Style="{DynamicResource Darkraise.Style.TextBlock.Subtitle}" Text="ToggleButton" />
+      <WrapPanel>
+        <ToggleButton Margin="0,0,8,8" Content="Toggle Me" IsChecked="True" />
+        <ToggleButton Margin="0,0,8,8" Content="Unchecked" />
+        <ToggleButton Margin="0,0,8,8" Content="Disabled" IsEnabled="False" />
+      </WrapPanel>
 
-            <TextBlock
-                Margin="0,16,0,12"
-                Style="{DynamicResource Darkraise.Style.TextBlock.Subtitle}"
-                Text="ToggleButton" />
-            <WrapPanel>
-                <ToggleButton Margin="0,0,8,8" Content="Toggle Me" IsChecked="True" />
-                <ToggleButton Margin="0,0,8,8" Content="Unchecked" />
-                <ToggleButton Margin="0,0,8,8" Content="Disabled" IsEnabled="False" />
-            </WrapPanel>
+      <TextBlock Margin="0,16,0,12" Style="{DynamicResource Darkraise.Style.TextBlock.Subtitle}" Text="Switch Toggle" />
+      <StackPanel Orientation="Horizontal">
+        <ToggleButton Margin="0,0,12,0" IsChecked="True" Style="{DynamicResource Darkraise.Style.ToggleButton.Switch}" />
+        <ToggleButton Margin="0,0,12,0" Style="{DynamicResource Darkraise.Style.ToggleButton.Switch}" />
+        <ToggleButton IsEnabled="False" Style="{DynamicResource Darkraise.Style.ToggleButton.Switch}" />
+      </StackPanel>
 
-            <TextBlock
-                Margin="0,16,0,12"
-                Style="{DynamicResource Darkraise.Style.TextBlock.Subtitle}"
-                Text="Switch Toggle" />
-            <StackPanel Orientation="Horizontal">
-                <ToggleButton
-                    Margin="0,0,12,0"
-                    IsChecked="True"
-                    Style="{DynamicResource Darkraise.Style.ToggleButton.Switch}" />
-                <ToggleButton
-                    Margin="0,0,12,0"
-                    Style="{DynamicResource Darkraise.Style.ToggleButton.Switch}" />
-                <ToggleButton
-                    IsEnabled="False"
-                    Style="{DynamicResource Darkraise.Style.ToggleButton.Switch}" />
-            </StackPanel>
-
-            <TextBlock
-                Margin="0,16,0,12"
-                Style="{DynamicResource Darkraise.Style.TextBlock.Subtitle}"
-                Text="RepeatButton" />
-            <StackPanel Orientation="Horizontal">
-                <RepeatButton Margin="0,0,8,0" Content="Hold Me" Delay="300" Interval="100" />
-            </StackPanel>
-        </StackPanel>
-    </ScrollViewer>
-
+      <TextBlock Margin="0,16,0,12" Style="{DynamicResource Darkraise.Style.TextBlock.Subtitle}" Text="RepeatButton" />
+      <StackPanel Orientation="Horizontal">
+        <RepeatButton Margin="0,0,8,0" Content="Hold Me" Delay="300" Interval="100" />
+      </StackPanel>
+    </StackPanel>
+  </ScrollViewer>
 </UserControl>

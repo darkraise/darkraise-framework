@@ -14,7 +14,11 @@ internal static partial class NativeMethods
 
     // UxTheme — for themed scrollbars
     [LibraryImport("uxtheme.dll", SetLastError = true)]
-    internal static partial int SetWindowTheme(IntPtr hwnd, [MarshalAs(UnmanagedType.LPWStr)] string? pszSubAppName, [MarshalAs(UnmanagedType.LPWStr)] string? pszSubIdList);
+    internal static partial int SetWindowTheme(
+        IntPtr hwnd,
+        [MarshalAs(UnmanagedType.LPWStr)] string? pszSubAppName,
+        [MarshalAs(UnmanagedType.LPWStr)] string? pszSubIdList
+    );
 
     // Undocumented UxTheme ordinal 135 — SetPreferredAppMode
     // Enables dark mode for common controls (scrollbars, menus, etc.)

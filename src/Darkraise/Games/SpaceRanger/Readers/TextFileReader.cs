@@ -64,7 +64,8 @@ public class TextFileReader
             while (true)
             {
                 var blockLine = buffer.Get();
-                if (blockLine is null) break;
+                if (blockLine is null)
+                    break;
                 if (blockLine.LeftOf("//", false)?.Trim() == "}")
                     break;
 

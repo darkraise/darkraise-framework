@@ -29,9 +29,7 @@ public sealed class RouteTracer : IDisposable
     public RouteTracer(RouteTracingOptions options)
     {
         _options = options;
-        _buffer = Encoding.ASCII.GetBytes(
-            options.BufferData ?? new string('a', options.BufferSize)
-        );
+        _buffer = Encoding.ASCII.GetBytes(options.BufferData ?? new string('a', options.BufferSize));
     }
 
     /// <summary>
@@ -103,7 +101,8 @@ public sealed class RouteTracer : IDisposable
     public async Task PollResultsAsync(
         int intervalMs,
         IProgress<IReadOnlyList<HopInfo>> progress,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         if (!IsRunning)
             throw new InvalidOperationException("Tracer is not running.");
@@ -123,8 +122,7 @@ public sealed class RouteTracer : IDisposable
         try
         {
             var addresses = await Dns.GetHostAddressesAsync(destination, cancellationToken);
-            return addresses.FirstOrDefault()
-                ?? throw new ArgumentException($"Cannot resolve destination: {destination}");
+            return addresses.FirstOrDefault() ?? throw new ArgumentException($"Cannot resolve destination: {destination}");
         }
         catch (Exception ex) when (ex is not ArgumentException)
         {
@@ -164,10 +162,13 @@ public sealed class RouteTracer : IDisposable
             _probeTasks[hop] = hopTask;
 
             // Clean up task reference when hop task completes (keep hop data for results)
-            _ = hopTask.ContinueWith(t =>
-            {
-                _probeTasks.TryRemove(hop, out _);
-            }, TaskScheduler.Default);
+            _ = hopTask.ContinueWith(
+                t =>
+                {
+                    _probeTasks.TryRemove(hop, out _);
+                },
+                TaskScheduler.Default
+            );
         }
 
         await Task.WhenAll(_probeTasks.Values);
@@ -200,7 +201,8 @@ public sealed class RouteTracer : IDisposable
         HopInfo hopInfo,
         PingOptions pingOptions,
         bool isFirstProbe,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         var sentAt = DateTime.Now;
         hopInfo.LastSentAt = sentAt;
@@ -210,19 +212,22 @@ public sealed class RouteTracer : IDisposable
             TimeSpan.FromMilliseconds(_options.TimeoutMs),
             _buffer,
             pingOptions,
-            cancellationToken);
+            cancellationToken
+        );
 
         var receivedAt = DateTime.Now;
 
         if (_options.LogPingHistory)
         {
-            hopInfo.Stats.Add(new HopStats
-            {
-                SentAt = sentAt,
-                ReceivedAt = receivedAt,
-                Status = reply.Status,
-                RoundtripTime = reply.RoundtripTime
-            });
+            hopInfo.Stats.Add(
+                new HopStats
+                {
+                    SentAt = sentAt,
+                    ReceivedAt = receivedAt,
+                    Status = reply.Status,
+                    RoundtripTime = reply.RoundtripTime,
+                }
+            );
         }
 
         if (reply.Status is IPStatus.Success or IPStatus.TtlExpired)
@@ -238,10 +243,13 @@ public sealed class RouteTracer : IDisposable
 
                 if (isFirstProbe)
                 {
-                    _ = Task.Run(async () =>
-                    {
-                        hopInfo.HostName = await ResolveDnsAsync(reply.Address, cancellationToken);
-                    }, cancellationToken);
+                    _ = Task.Run(
+                        async () =>
+                        {
+                            hopInfo.HostName = await ResolveDnsAsync(reply.Address, cancellationToken);
+                        },
+                        cancellationToken
+                    );
                 }
             }
 

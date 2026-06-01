@@ -32,18 +32,15 @@ public class DatFileService : IDatFileService
     }
 
     /// <inheritdoc />
-    public DatFile? LoadDatFile(string filePath) =>
-        DatFileLoader.FromDatFile(filePath);
+    public DatFile? LoadDatFile(string filePath) => DatFileLoader.FromDatFile(filePath);
 
     /// <inheritdoc />
     public DatFile LoadFromText(string text, SupportedFormats format = SupportedFormats.HDMain, bool isRobots = false) =>
         DatFileLoader.FromText(text, format, isRobots);
 
     /// <inheritdoc />
-    public void SaveDatFile(DatFile datFile, string filePath) =>
-        datFile.SaveToDatFile(filePath);
+    public void SaveDatFile(DatFile datFile, string filePath) => datFile.SaveToDatFile(filePath);
 
     /// <inheritdoc />
-    public void SaveAsText(DatFile datFile, string filePath) =>
-        datFile.SaveToTextFile(filePath);
+    public void SaveAsText(DatFile datFile, string filePath) => datFile.SaveToTextFile(filePath);
 }

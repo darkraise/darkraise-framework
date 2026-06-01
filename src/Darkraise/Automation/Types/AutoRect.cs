@@ -15,22 +15,18 @@ public readonly record struct AutoRect(int Left, int Top, int Right, int Bottom)
     public AutoPoint Center => new(Left + Width / 2, Top + Height / 2);
     public AutoPoint Location => new(Left, Top);
 
-    public static AutoRect FromXYWH(int x, int y, int width, int height)
-        => new(x, y, x + width, y + height);
+    public static AutoRect FromXYWH(int x, int y, int width, int height) => new(x, y, x + width, y + height);
 
-    public bool Contains(int x, int y)
-        => x >= Left && x < Right && y >= Top && y < Bottom;
+    public bool Contains(int x, int y) => x >= Left && x < Right && y >= Top && y < Bottom;
 
     public bool Contains(AutoPoint point) => Contains(point.X, point.Y);
 
-    public bool IntersectsWith(AutoRect other)
-        => Left < other.Right && Right > other.Left && Top < other.Bottom && Bottom > other.Top;
+    public bool IntersectsWith(AutoRect other) =>
+        Left < other.Right && Right > other.Left && Top < other.Bottom && Bottom > other.Top;
 
-    public AutoRect Offset(int dx, int dy)
-        => new(Left + dx, Top + dy, Right + dx, Bottom + dy);
+    public AutoRect Offset(int dx, int dy) => new(Left + dx, Top + dy, Right + dx, Bottom + dy);
 
-    public AutoRect Inflate(int dx, int dy)
-        => new(Left - dx, Top - dy, Right + dx, Bottom + dy);
+    public AutoRect Inflate(int dx, int dy) => new(Left - dx, Top - dy, Right + dx, Bottom + dy);
 
     public override string ToString() => $"({Left}, {Top}, {Width}x{Height})";
 }

@@ -15,7 +15,8 @@ public static class DatItemLoader
         SupportedFormats format,
         int level = -1,
         DatItem? parent = null,
-        int depth = 0)
+        int depth = 0
+    )
     {
         if (depth > 100)
             throw new InvalidDataException("DAT file exceeds maximum nesting depth.");

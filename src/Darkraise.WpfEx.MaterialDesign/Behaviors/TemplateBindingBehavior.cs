@@ -27,8 +27,7 @@ public class TemplateBindingBehavior : Behavior<DependencyObject>
         if (TargetTemplatePropertyPath != null && TargetTemplatePropertyPath.PathParameters.Count > 1)
         {
             object[] parameters = TargetTemplatePropertyPath
-                .PathParameters
-                .Take(TargetTemplatePropertyPath.PathParameters.Count - 1)
+                .PathParameters.Take(TargetTemplatePropertyPath.PathParameters.Count - 1)
                 .ToArray();
             string path = string.Join(".", Enumerable.Range(0, parameters.Length).Select(x => $"({x})"));
             targetBinding.Path = new PropertyPath(path, parameters);
@@ -46,7 +45,7 @@ public class TemplateBindingBehavior : Behavior<DependencyObject>
                 {
                     Path = SourceProperty,
                     Source = AssociatedObject,
-                    Mode = BindingMode.OneWay
+                    Mode = BindingMode.OneWay,
                 }
             );
         }

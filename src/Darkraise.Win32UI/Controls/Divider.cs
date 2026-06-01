@@ -5,7 +5,10 @@ using Darkraise.Win32UI.Layout;
 
 public class Divider : Control
 {
-    public Divider() { UsesBoxModel = true; }
+    public Divider()
+    {
+        UsesBoxModel = true;
+    }
 
     public Orientation Orientation { get; set; } = Orientation.Horizontal;
 
@@ -14,13 +17,21 @@ public class Divider : Control
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
         if (Orientation == Orientation.Horizontal)
-            Renderer.DrawDivider(ctx,
-                contentArea.X, contentArea.Y + contentArea.Height / 2f,
-                contentArea.X + contentArea.Width, contentArea.Y + contentArea.Height / 2f);
+            Renderer.DrawDivider(
+                ctx,
+                contentArea.X,
+                contentArea.Y + contentArea.Height / 2f,
+                contentArea.X + contentArea.Width,
+                contentArea.Y + contentArea.Height / 2f
+            );
         else
-            Renderer.DrawDivider(ctx,
-                contentArea.X + contentArea.Width / 2f, contentArea.Y,
-                contentArea.X + contentArea.Width / 2f, contentArea.Y + contentArea.Height);
+            Renderer.DrawDivider(
+                ctx,
+                contentArea.X + contentArea.Width / 2f,
+                contentArea.Y,
+                contentArea.X + contentArea.Width / 2f,
+                contentArea.Y + contentArea.Height
+            );
     }
 
     public override Size MeasureOverride(Size available) =>

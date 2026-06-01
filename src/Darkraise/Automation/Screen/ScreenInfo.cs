@@ -58,8 +58,8 @@ public readonly struct ScreenInfo : IEquatable<ScreenInfo>
     }
 
     /// <summary>Gets the primary monitor.</summary>
-    public static ScreenInfo Primary
-        => new(NativeMethods.MonitorFromPoint(new POINT(0, 0), NativeConstants.MONITOR_DEFAULTTOPRIMARY));
+    public static ScreenInfo Primary =>
+        new(NativeMethods.MonitorFromPoint(new POINT(0, 0), NativeConstants.MONITOR_DEFAULTTOPRIMARY));
 
     /// <summary>Gets all monitors.</summary>
     public static ScreenInfo[] All
@@ -67,22 +67,27 @@ public readonly struct ScreenInfo : IEquatable<ScreenInfo>
         get
         {
             var list = new List<ScreenInfo>();
-            NativeMethods.EnumDisplayMonitors(0, 0, (hMonitor, _, ref _, _) =>
-            {
-                list.Add(new ScreenInfo(hMonitor));
-                return true;
-            }, 0);
+            NativeMethods.EnumDisplayMonitors(
+                0,
+                0,
+                (hMonitor, _, ref _, _) =>
+                {
+                    list.Add(new ScreenInfo(hMonitor));
+                    return true;
+                },
+                0
+            );
             return [.. list];
         }
     }
 
     /// <summary>Gets the monitor that contains the specified window.</summary>
-    public static ScreenInfo Of(WindowHandle window)
-        => new(NativeMethods.MonitorFromWindow(window.Handle, NativeConstants.MONITOR_DEFAULTTONEAREST));
+    public static ScreenInfo Of(WindowHandle window) =>
+        new(NativeMethods.MonitorFromWindow(window.Handle, NativeConstants.MONITOR_DEFAULTTONEAREST));
 
     /// <summary>Gets the monitor that contains the specified point.</summary>
-    public static ScreenInfo Of(AutoPoint point)
-        => new(NativeMethods.MonitorFromPoint(new POINT(point.X, point.Y), NativeConstants.MONITOR_DEFAULTTONEAREST));
+    public static ScreenInfo Of(AutoPoint point) =>
+        new(NativeMethods.MonitorFromPoint(new POINT(point.X, point.Y), NativeConstants.MONITOR_DEFAULTTONEAREST));
 
     /// <summary>Gets the monitor containing the mouse cursor.</summary>
     public static ScreenInfo OfMouse
@@ -126,9 +131,13 @@ public readonly struct ScreenInfo : IEquatable<ScreenInfo>
     }
 
     public bool Equals(ScreenInfo other) => Handle == other.Handle;
+
     public override bool Equals(object? obj) => obj is ScreenInfo other && Equals(other);
+
     public override int GetHashCode() => Handle.GetHashCode();
+
     public static bool operator ==(ScreenInfo a, ScreenInfo b) => a.Handle == b.Handle;
+
     public static bool operator !=(ScreenInfo a, ScreenInfo b) => a.Handle != b.Handle;
 
     public override string ToString() => $"Screen({DeviceName} {Rect})";

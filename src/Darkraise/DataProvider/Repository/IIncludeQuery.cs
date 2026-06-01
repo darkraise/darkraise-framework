@@ -8,9 +8,7 @@ namespace Darkraise.DataProvider.Repository;
 public interface IIncludableQuery<TEntity> : IQueryable<TEntity>
     where TEntity : class
 {
-    IThenIncludableQuery<TEntity, TProperty> Include<TProperty>(
-        Expression<Func<TEntity, TProperty>> navigationPropertyPath
-    );
+    IThenIncludableQuery<TEntity, TProperty> Include<TProperty>(Expression<Func<TEntity, TProperty>> navigationPropertyPath);
 
     IThenIncludableQuery<TEntity, TProperty> Include<TProperty>(
         Expression<Func<TEntity, List<TProperty>>> navigationPropertyPath

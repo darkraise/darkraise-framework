@@ -7,8 +7,13 @@ using Darkraise.Win32UI.Legacy.Core;
 /// </summary>
 internal sealed class GdiPlusTextMeasurer : ITextMeasurer
 {
-    public (float Width, float Height) MeasureText(string text, string fontFamily, float fontSize,
-        int fontStyle, float maxWidth = 10000f)
+    public (float Width, float Height) MeasureText(
+        string text,
+        string fontFamily,
+        float fontSize,
+        int fontStyle,
+        float maxWidth = 10000f
+    )
     {
         var hdc = NativeMethods.GetDC(IntPtr.Zero);
         var graphics = GdiPlusRenderer.CreateGraphicsFromHdc(hdc);

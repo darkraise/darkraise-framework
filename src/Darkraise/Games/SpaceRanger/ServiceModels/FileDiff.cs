@@ -16,12 +16,14 @@ public class FileDiff
 
     public void AddDiff(string key, DiffType diffType, string newValue = "", string oldValue = "")
     {
-        DiffItems.Add(new ItemDiff
-        {
-            Key = key,
-            DiffType = diffType,
-            OldValue = oldValue,
-            NewValue = newValue
-        });
+        DiffItems.Add(
+            new ItemDiff
+            {
+                Key = key,
+                DiffType = diffType,
+                OldValue = oldValue,
+                NewValue = newValue,
+            }
+        );
     }
 }

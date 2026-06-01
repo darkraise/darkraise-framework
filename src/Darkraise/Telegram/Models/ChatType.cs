@@ -1,3 +1,9 @@
 namespace Darkraise.Telegram.Models;
 
-public enum ChatType { Private, Group, Supergroup, Channel }
+public enum ChatType
+{
+    Private,
+    Group,
+    Supergroup,
+    Channel,
+}

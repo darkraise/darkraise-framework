@@ -73,10 +73,7 @@ public sealed class LogEvent
     /// <returns>A new LogEvent with the added property.</returns>
     public LogEvent WithProperty(string name, object? value)
     {
-        var properties = new List<LogEventProperty>(Properties)
-        {
-            new(name, value)
-        };
+        var properties = new List<LogEventProperty>(Properties) { new(name, value) };
 
         return new LogEvent
         {
@@ -91,7 +88,7 @@ public sealed class LogEvent
             Properties = properties,
             TraceId = TraceId,
             SpanId = SpanId,
-            ParentSpanId = ParentSpanId
+            ParentSpanId = ParentSpanId,
         };
     }
 
@@ -118,7 +115,7 @@ public sealed class LogEvent
             Properties = properties,
             TraceId = TraceId,
             SpanId = SpanId,
-            ParentSpanId = ParentSpanId
+            ParentSpanId = ParentSpanId,
         };
     }
 }

@@ -14,25 +14,30 @@ public static class WildcardMatcher
     /// </summary>
     public static bool IsMatch(string? input, string? pattern, FindWindowFlags flags = FindWindowFlags.None)
     {
-        if (pattern is null) return true;
-        if (input is null) return false;
+        if (pattern is null)
+            return true;
+        if (input is null)
+            return false;
 
         if ((flags & FindWindowFlags.Exact) != 0)
         {
-            var comparison = (flags & FindWindowFlags.CaseSensitive) != 0
-                ? StringComparison.Ordinal
-                : StringComparison.OrdinalIgnoreCase;
+            var comparison =
+                (flags & FindWindowFlags.CaseSensitive) != 0 ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
             return string.Equals(input, pattern, comparison);
         }
 
         if ((flags & FindWindowFlags.Regex) != 0 || pattern.StartsWith("**r "))
         {
             var regexPattern = pattern.StartsWith("**r ") ? pattern[4..] : pattern;
-            var options = (flags & FindWindowFlags.CaseSensitive) != 0
-                ? RegexOptions.None
-                : RegexOptions.IgnoreCase;
-            try { return Regex.IsMatch(input, regexPattern, options, TimeSpan.FromSeconds(1)); }
-            catch (RegexMatchTimeoutException) { return false; }
+            var options = (flags & FindWindowFlags.CaseSensitive) != 0 ? RegexOptions.None : RegexOptions.IgnoreCase;
+            try
+            {
+                return Regex.IsMatch(input, regexPattern, options, TimeSpan.FromSeconds(1));
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                return false;
+            }
         }
 
         return WildcardMatch(input, pattern, (flags & FindWindowFlags.CaseSensitive) != 0);
@@ -46,8 +51,10 @@ public static class WildcardMatcher
             pattern = pattern.ToLowerInvariant();
         }
 
-        int iInput = 0, iPattern = 0;
-        int starInput = -1, starPattern = -1;
+        int iInput = 0,
+            iPattern = 0;
+        int starInput = -1,
+            starPattern = -1;
 
         while (iInput < input.Length)
         {

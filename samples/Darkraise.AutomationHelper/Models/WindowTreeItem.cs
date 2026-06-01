@@ -13,10 +13,8 @@ public class WindowTreeItem
     public bool IsVisible { get; init; }
     public ObservableCollection<WindowTreeItem> Children { get; } = [];
 
-    public string Display => string.IsNullOrEmpty(Title)
-        ? $"[{ClassName}] ({ProgramName})"
-        : $"\"{TruncateText(Title, 50)}\" [{ClassName}]";
+    public string Display =>
+        string.IsNullOrEmpty(Title) ? $"[{ClassName}] ({ProgramName})" : $"\"{TruncateText(Title, 50)}\" [{ClassName}]";
 
-    static string TruncateText(string text, int maxLength)
-        => text.Length <= maxLength ? text : text[..maxLength] + "...";
+    static string TruncateText(string text, int maxLength) => text.Length <= maxLength ? text : text[..maxLength] + "...";
 }

@@ -26,7 +26,8 @@ public static class DataProviderRegistration
         this IServiceRegistry registry,
         IDatabaseProvider provider,
         string connectionString,
-        ServiceLifetime lifetime = ServiceLifetime.Scoped)
+        ServiceLifetime lifetime = ServiceLifetime.Scoped
+    )
         where TContext : class, IBoundedContext
     {
         return registry.AddBoundedContext<TContext>(provider, connectionString, null, lifetime);
@@ -49,7 +50,8 @@ public static class DataProviderRegistration
         string connectionString,
         Action<ModelBuilder>? modelConfig,
         ServiceLifetime lifetime = ServiceLifetime.Scoped,
-        params Type[] interceptorTypes)
+        params Type[] interceptorTypes
+    )
         where TContext : class, IBoundedContext
     {
         // Register interceptor types
@@ -62,17 +64,19 @@ public static class DataProviderRegistration
         }
 
         // Register the bounded context
-        registry.Register(typeof(TContext), r =>
-        {
-            var logger = r.GetService<ISimpleLoggerFactory>()?.CreateLogger($"DataProvider.{typeof(TContext).Name}");
-            logger?.Debug($"Creating bounded context {typeof(TContext).Name}");
+        registry.Register(
+            typeof(TContext),
+            r =>
+            {
+                var logger = r.GetService<ISimpleLoggerFactory>()?.CreateLogger($"DataProvider.{typeof(TContext).Name}");
+                logger?.Debug($"Creating bounded context {typeof(TContext).Name}");
 
-            var interceptors = interceptorTypes
-                .Select(t => (IInterceptor)r.GetRequiredService(t))
-                .ToArray();
+                var interceptors = interceptorTypes.Select(t => (IInterceptor)r.GetRequiredService(t)).ToArray();
 
-            return CreateBoundedContext<TContext>(provider, connectionString, modelConfig, interceptors, logger);
-        }, lifetime);
+                return CreateBoundedContext<TContext>(provider, connectionString, modelConfig, interceptors, logger);
+            },
+            lifetime
+        );
 
         // Also register as IBoundedContext
         if (typeof(TContext) != typeof(IBoundedContext) && typeof(IBoundedContext).IsAssignableFrom(typeof(TContext)))
@@ -100,7 +104,8 @@ public static class DataProviderRegistration
         string connectionString,
         Action<ModelBuilder>? modelConfig,
         IInterceptor[] interceptors,
-        ISimpleLogger? logger)
+        ISimpleLogger? logger
+    )
         where TContext : class, IBoundedContext
     {
         var optionsBuilder = new DbContextOptionsBuilder<DataContext>();
@@ -109,11 +114,7 @@ public static class DataProviderRegistration
         var contextType = typeof(TContext);
 
         // Find constructor that accepts (DbContextOptions, Action<ModelBuilder>, IInterceptor[])
-        var ctor = contextType.GetConstructor([
-            typeof(DbContextOptions),
-            typeof(Action<ModelBuilder>),
-            typeof(IInterceptor[])
-        ]);
+        var ctor = contextType.GetConstructor([typeof(DbContextOptions), typeof(Action<ModelBuilder>), typeof(IInterceptor[])]);
 
         if (ctor is not null)
         {
@@ -130,9 +131,10 @@ public static class DataProviderRegistration
         }
 
         throw new InvalidOperationException(
-            $"Type {contextType.Name} must have a constructor that accepts " +
-            "(DbContextOptions options, Action<ModelBuilder>? modelConfiguration, params IInterceptor[] interceptors) " +
-            "or a parameterless constructor.");
+            $"Type {contextType.Name} must have a constructor that accepts "
+                + "(DbContextOptions options, Action<ModelBuilder>? modelConfiguration, params IInterceptor[] interceptors) "
+                + "or a parameterless constructor."
+        );
     }
 }
 
@@ -249,7 +251,8 @@ public sealed class BoundedContextBuilder<TContext>
             _connectionString,
             _modelConfiguration,
             _lifetime,
-            _interceptorTypes.ToArray());
+            _interceptorTypes.ToArray()
+        );
     }
 }
 

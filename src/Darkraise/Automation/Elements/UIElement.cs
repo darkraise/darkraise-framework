@@ -24,19 +24,49 @@ public sealed class UIElement : IDisposable
     /// <summary>Gets the element name.</summary>
     public string? Name
     {
-        get { try { return _acc.get_accName(_childId); } catch { return null; } }
+        get
+        {
+            try
+            {
+                return _acc.get_accName(_childId);
+            }
+            catch
+            {
+                return null;
+            }
+        }
     }
 
     /// <summary>Gets the element value.</summary>
     public string? Value
     {
-        get { try { return _acc.get_accValue(_childId); } catch { return null; } }
+        get
+        {
+            try
+            {
+                return _acc.get_accValue(_childId);
+            }
+            catch
+            {
+                return null;
+            }
+        }
     }
 
     /// <summary>Gets the element description.</summary>
     public string? Description
     {
-        get { try { return _acc.get_accDescription(_childId); } catch { return null; } }
+        get
+        {
+            try
+            {
+                return _acc.get_accDescription(_childId);
+            }
+            catch
+            {
+                return null;
+            }
+        }
     }
 
     /// <summary>Gets the element role.</summary>
@@ -49,7 +79,10 @@ public sealed class UIElement : IDisposable
                 var role = _acc.get_accRole(_childId);
                 return role is int i ? (ElementRole)i : ElementRole.None;
             }
-            catch { return ElementRole.None; }
+            catch
+            {
+                return ElementRole.None;
+            }
         }
     }
 
@@ -74,20 +107,43 @@ public sealed class UIElement : IDisposable
                 var state = _acc.get_accState(_childId);
                 return state is int i ? (ElementState)i : ElementState.None;
             }
-            catch { return ElementState.None; }
+            catch
+            {
+                return ElementState.None;
+            }
         }
     }
 
     /// <summary>Gets the default action string.</summary>
     public string? DefaultAction
     {
-        get { try { return _acc.get_accDefaultAction(_childId); } catch { return null; } }
+        get
+        {
+            try
+            {
+                return _acc.get_accDefaultAction(_childId);
+            }
+            catch
+            {
+                return null;
+            }
+        }
     }
 
     /// <summary>Gets the keyboard shortcut.</summary>
     public string? KeyboardShortcut
     {
-        get { try { return _acc.get_accKeyboardShortcut(_childId); } catch { return null; } }
+        get
+        {
+            try
+            {
+                return _acc.get_accKeyboardShortcut(_childId);
+            }
+            catch
+            {
+                return null;
+            }
+        }
     }
 
     /// <summary>Gets the element's bounding rectangle in screen coordinates.</summary>
@@ -100,7 +156,10 @@ public sealed class UIElement : IDisposable
                 _acc.accLocation(out var left, out var top, out var width, out var height, _childId);
                 return new AutoRect(left, top, left + width, top + height);
             }
-            catch { return AutoRect.Empty; }
+            catch
+            {
+                return AutoRect.Empty;
+            }
         }
     }
 
@@ -117,7 +176,17 @@ public sealed class UIElement : IDisposable
     /// <summary>Gets the child count.</summary>
     public int ChildCount
     {
-        get { try { return _acc.get_accChildCount(); } catch { return 0; } }
+        get
+        {
+            try
+            {
+                return _acc.get_accChildCount();
+            }
+            catch
+            {
+                return 0;
+            }
+        }
     }
 
     /// <summary>Gets the parent element.</summary>
@@ -130,7 +199,10 @@ public sealed class UIElement : IDisposable
                 var parent = _acc.get_accParent();
                 return parent is IAccessible acc ? new UIElement(acc) : null;
             }
-            catch { return null; }
+            catch
+            {
+                return null;
+            }
         }
     }
 
@@ -146,7 +218,8 @@ public sealed class UIElement : IDisposable
         get
         {
             var count = ChildCount;
-            if (count == 0) return [];
+            if (count == 0)
+                return [];
 
             var list = new List<UIElement>();
             for (int i = 1; i <= count; i++)
@@ -168,7 +241,10 @@ public sealed class UIElement : IDisposable
     /// <summary>Performs the default action.</summary>
     public void Invoke()
     {
-        try { _acc.accDoDefaultAction(_childId); }
+        try
+        {
+            _acc.accDoDefaultAction(_childId);
+        }
         catch (COMException) { }
     }
 
@@ -189,21 +265,30 @@ public sealed class UIElement : IDisposable
     /// <summary>Sets the element value.</summary>
     public void SetValue(string value)
     {
-        try { _acc.set_accValue(_childId, value); }
+        try
+        {
+            _acc.set_accValue(_childId, value);
+        }
         catch (COMException) { }
     }
 
     /// <summary>Selects the element.</summary>
     public void Select()
     {
-        try { _acc.accSelect(2, _childId); } // SELFLAG_TAKESELECTION
+        try
+        {
+            _acc.accSelect(2, _childId);
+        } // SELFLAG_TAKESELECTION
         catch (COMException) { }
     }
 
     /// <summary>Sets focus on the element.</summary>
     public void Focus()
     {
-        try { _acc.accSelect(1, _childId); } // SELFLAG_TAKEFOCUS
+        try
+        {
+            _acc.accSelect(1, _childId);
+        } // SELFLAG_TAKEFOCUS
         catch (COMException) { }
     }
 
@@ -220,7 +305,8 @@ public sealed class UIElement : IDisposable
             try
             {
                 var parent = _acc.get_accParent();
-                if (parent is not IAccessible parentAcc) return null;
+                if (parent is not IAccessible parentAcc)
+                    return null;
 
                 var count = parentAcc.get_accChildCount();
                 // Find our position within the parent's children.
@@ -233,20 +319,23 @@ public sealed class UIElement : IDisposable
                             ? ReferenceEquals(ca, _acc)
                             : (child is int idx && (object)idx == _childId);
 
-                        if (!isSelf) continue;
+                        if (!isSelf)
+                            continue;
 
-                        if (i >= count) return null;
+                        if (i >= count)
+                            return null;
 
                         var next = parentAcc.get_accChild(i + 1);
-                        return next is IAccessible nextAcc
-                            ? new UIElement(nextAcc)
-                            : new UIElement(parentAcc, i + 1);
+                        return next is IAccessible nextAcc ? new UIElement(nextAcc) : new UIElement(parentAcc, i + 1);
                     }
                     catch { }
                 }
                 return null;
             }
-            catch { return null; }
+            catch
+            {
+                return null;
+            }
         }
     }
 
@@ -263,7 +352,8 @@ public sealed class UIElement : IDisposable
             try
             {
                 var parent = _acc.get_accParent();
-                if (parent is not IAccessible parentAcc) return null;
+                if (parent is not IAccessible parentAcc)
+                    return null;
 
                 var count = parentAcc.get_accChildCount();
                 for (int i = 1; i <= count; i++)
@@ -275,19 +365,22 @@ public sealed class UIElement : IDisposable
                             ? ReferenceEquals(ca, _acc)
                             : (child is int idx && (object)idx == _childId);
 
-                        if (!isSelf) continue;
-                        if (i <= 1) return null;
+                        if (!isSelf)
+                            continue;
+                        if (i <= 1)
+                            return null;
 
                         var prev = parentAcc.get_accChild(i - 1);
-                        return prev is IAccessible prevAcc
-                            ? new UIElement(prevAcc)
-                            : new UIElement(parentAcc, i - 1);
+                        return prev is IAccessible prevAcc ? new UIElement(prevAcc) : new UIElement(parentAcc, i - 1);
                     }
                     catch { }
                 }
                 return null;
             }
-            catch { return null; }
+            catch
+            {
+                return null;
+            }
         }
     }
 
@@ -309,13 +402,12 @@ public sealed class UIElement : IDisposable
     }
 
     /// <summary>Finds the first descendant with a matching name.</summary>
-    public UIElement? FindByName(string name, bool recursive = true)
-        => FindAll(e => string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase), recursive)
-            .FirstOrDefault();
+    public UIElement? FindByName(string name, bool recursive = true) =>
+        FindAll(e => string.Equals(e.Name, name, StringComparison.OrdinalIgnoreCase), recursive).FirstOrDefault();
 
     /// <summary>Finds the first descendant with a matching role.</summary>
-    public UIElement? FindByRole(ElementRole role, bool recursive = true)
-        => FindAll(e => e.Role == role, recursive).FirstOrDefault();
+    public UIElement? FindByRole(ElementRole role, bool recursive = true) =>
+        FindAll(e => e.Role == role, recursive).FirstOrDefault();
 
     /// <summary>Finds all descendants matching a predicate.</summary>
     public UIElement[] FindAll(Func<UIElement, bool> predicate, bool recursive = true)
@@ -347,7 +439,7 @@ public sealed class UIElement : IDisposable
                 "next" => current.NextSibling,
                 "previous" => current.PreviousSibling,
                 "child" => current.Children.FirstOrDefault(),
-                _ => null
+                _ => null,
             };
         }
         return current;
@@ -356,7 +448,10 @@ public sealed class UIElement : IDisposable
     /// <summary>Scrolls the element into view via MSAA accSelect.</summary>
     public void ScrollIntoView()
     {
-        try { _acc.accSelect(0x10, _childId); } // SELFLAG_EXTENDSELECTION attempts scroll
+        try
+        {
+            _acc.accSelect(0x10, _childId);
+        } // SELFLAG_EXTENDSELECTION attempts scroll
         catch (COMException) { }
     }
 
@@ -441,7 +536,10 @@ public sealed class UIElement : IDisposable
         if (!_disposed)
         {
             _disposed = true;
-            try { Marshal.ReleaseComObject(_acc); }
+            try
+            {
+                Marshal.ReleaseComObject(_acc);
+            }
             catch (InvalidComObjectException) { }
         }
     }

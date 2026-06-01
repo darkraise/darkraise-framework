@@ -18,16 +18,14 @@ public static class StringHelperExtensions
     /// Both <see langword="null"/> operands are considered equal; a single <see langword="null"/>
     /// is never equal to a non-<see langword="null"/> value.
     /// </summary>
-    public static bool Eq(this string? s, string? other,
-        StringComparison comparison = StringComparison.Ordinal)
-        => string.Equals(s, other, comparison);
+    public static bool Eq(this string? s, string? other, StringComparison comparison = StringComparison.Ordinal) =>
+        string.Equals(s, other, comparison);
 
     /// <summary>
     /// Returns <see langword="true"/> when <paramref name="s"/> equals <paramref name="other"/>
     /// using <see cref="StringComparison.OrdinalIgnoreCase"/>.
     /// </summary>
-    public static bool Eqi(this string? s, string? other)
-        => string.Equals(s, other, StringComparison.OrdinalIgnoreCase);
+    public static bool Eqi(this string? s, string? other) => string.Equals(s, other, StringComparison.OrdinalIgnoreCase);
 
     // -------------------------------------------------------------------------
     // Wildcard matching
@@ -47,13 +45,9 @@ public static class StringHelperExtensions
         ArgumentNullException.ThrowIfNull(pattern);
 
         // Convert wildcard to regex: escape regex meta-chars, then translate * and ?
-        var escaped = Regex.Escape(pattern)
-            .Replace(@"\*", ".*")
-            .Replace(@"\?", ".");
+        var escaped = Regex.Escape(pattern).Replace(@"\*", ".*").Replace(@"\?", ".");
 
-        var options = ignoreCase
-            ? RegexOptions.IgnoreCase | RegexOptions.Singleline
-            : RegexOptions.Singleline;
+        var options = ignoreCase ? RegexOptions.IgnoreCase | RegexOptions.Singleline : RegexOptions.Singleline;
 
         return Regex.IsMatch(s, $"^{escaped}$", options);
     }
@@ -89,8 +83,10 @@ public static class StringHelperExtensions
         ArgumentNullException.ThrowIfNull(pattern);
 
         var match = Regex.Match(s, pattern);
-        if (!match.Success) return null;
-        if (group < 0 || group >= match.Groups.Count) return null;
+        if (!match.Success)
+            return null;
+        if (group < 0 || group >= match.Groups.Count)
+            return null;
         return match.Groups[group].Value;
     }
 
@@ -115,27 +111,29 @@ public static class StringHelperExtensions
     /// Returns <paramref name="defaultValue"/> when <paramref name="s"/> is
     /// <see langword="null"/>, empty, or not parseable.
     /// </summary>
-    public static int ToInt(this string? s, int defaultValue = 0)
-        => int.TryParse(s, out var result) ? result : defaultValue;
+    public static int ToInt(this string? s, int defaultValue = 0) => int.TryParse(s, out var result) ? result : defaultValue;
 
     /// <summary>
     /// Parses <paramref name="s"/> as a <see cref="long"/>.
     /// Returns <paramref name="defaultValue"/> when <paramref name="s"/> is
     /// <see langword="null"/>, empty, or not parseable.
     /// </summary>
-    public static long ToLong(this string? s, long defaultValue = 0)
-        => long.TryParse(s, out var result) ? result : defaultValue;
+    public static long ToLong(this string? s, long defaultValue = 0) => long.TryParse(s, out var result) ? result : defaultValue;
 
     /// <summary>
     /// Parses <paramref name="s"/> as a <see cref="double"/>.
     /// Returns <paramref name="defaultValue"/> when <paramref name="s"/> is
     /// <see langword="null"/>, empty, or not parseable.
     /// </summary>
-    public static double ToDouble(this string? s, double defaultValue = 0)
-        => double.TryParse(s, System.Globalization.NumberStyles.Float,
-               System.Globalization.CultureInfo.InvariantCulture, out var result)
-           ? result
-           : defaultValue;
+    public static double ToDouble(this string? s, double defaultValue = 0) =>
+        double.TryParse(
+            s,
+            System.Globalization.NumberStyles.Float,
+            System.Globalization.CultureInfo.InvariantCulture,
+            out var result
+        )
+            ? result
+            : defaultValue;
 
     /// <summary>
     /// Parses <paramref name="s"/> as a <see cref="bool"/>.
@@ -145,12 +143,13 @@ public static class StringHelperExtensions
     /// </summary>
     public static bool ToBool(this string? s, bool defaultValue = false)
     {
-        if (string.IsNullOrWhiteSpace(s)) return defaultValue;
+        if (string.IsNullOrWhiteSpace(s))
+            return defaultValue;
         return s.Trim() switch
         {
             "1" or "yes" or "on" => true,
             "0" or "no" or "off" => false,
-            _ => bool.TryParse(s, out var result) ? result : defaultValue
+            _ => bool.TryParse(s, out var result) ? result : defaultValue,
         };
     }
 
@@ -172,16 +171,14 @@ public static class StringHelperExtensions
     /// Returns <see langword="null"/> when <paramref name="s"/> is <see langword="null"/>
     /// or an empty string; otherwise returns <paramref name="s"/> unchanged.
     /// </summary>
-    public static string? NullIfEmpty(this string? s)
-        => string.IsNullOrEmpty(s) ? null : s;
+    public static string? NullIfEmpty(this string? s) => string.IsNullOrEmpty(s) ? null : s;
 
     /// <summary>
     /// Returns <see langword="null"/> when <paramref name="s"/> is <see langword="null"/>,
     /// empty, or consists only of white-space characters; otherwise returns
     /// <paramref name="s"/> unchanged.
     /// </summary>
-    public static string? NullIfWhiteSpace(this string? s)
-        => string.IsNullOrWhiteSpace(s) ? null : s;
+    public static string? NullIfWhiteSpace(this string? s) => string.IsNullOrWhiteSpace(s) ? null : s;
 
     /// <summary>
     /// Returns the first <paramref name="count"/> characters of <paramref name="s"/>.
@@ -227,8 +224,10 @@ public static class StringHelperExtensions
         ArgumentNullException.ThrowIfNull(s);
         ArgumentOutOfRangeException.ThrowIfNegative(maxLength);
 
-        if (s.Length <= maxLength) return s;
-        if (suffix.Length >= maxLength) return s[..maxLength];
+        if (s.Length <= maxLength)
+            return s;
+        if (suffix.Length >= maxLength)
+            return s[..maxLength];
         return string.Concat(s.AsSpan(0, maxLength - suffix.Length), suffix);
     }
 
@@ -236,8 +235,7 @@ public static class StringHelperExtensions
     /// Removes <paramref name="prefix"/> from the beginning of <paramref name="s"/>
     /// if it is present; otherwise returns <paramref name="s"/> unchanged.
     /// </summary>
-    public static string RemovePrefix(this string s, string prefix,
-        StringComparison comparison = StringComparison.Ordinal)
+    public static string RemovePrefix(this string s, string prefix, StringComparison comparison = StringComparison.Ordinal)
     {
         ArgumentNullException.ThrowIfNull(s);
         ArgumentNullException.ThrowIfNull(prefix);
@@ -248,8 +246,7 @@ public static class StringHelperExtensions
     /// Removes <paramref name="suffix"/> from the end of <paramref name="s"/>
     /// if it is present; otherwise returns <paramref name="s"/> unchanged.
     /// </summary>
-    public static string RemoveSuffix(this string s, string suffix,
-        StringComparison comparison = StringComparison.Ordinal)
+    public static string RemoveSuffix(this string s, string suffix, StringComparison comparison = StringComparison.Ordinal)
     {
         ArgumentNullException.ThrowIfNull(s);
         ArgumentNullException.ThrowIfNull(suffix);
@@ -267,7 +264,8 @@ public static class StringHelperExtensions
         ArgumentNullException.ThrowIfNull(oldValue);
         ArgumentNullException.ThrowIfNull(newValue);
 
-        if (oldValue.Length == 0) return s;
+        if (oldValue.Length == 0)
+            return s;
         var idx = s.IndexOf(oldValue, StringComparison.Ordinal);
         return idx < 0 ? s : string.Concat(s.AsSpan(0, idx), newValue, s.AsSpan(idx + oldValue.Length));
     }
@@ -283,7 +281,8 @@ public static class StringHelperExtensions
         ArgumentNullException.ThrowIfNull(oldValue);
         ArgumentNullException.ThrowIfNull(newValue);
 
-        if (oldValue.Length == 0) return s;
+        if (oldValue.Length == 0)
+            return s;
         var idx = s.LastIndexOf(oldValue, StringComparison.Ordinal);
         return idx < 0 ? s : string.Concat(s.AsSpan(0, idx), newValue, s.AsSpan(idx + oldValue.Length));
     }

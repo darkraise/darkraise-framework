@@ -31,7 +31,10 @@ public static class Print
     {
         if (IsConsoleProcess)
         {
-            try { Console.Clear(); }
+            try
+            {
+                Console.Clear();
+            }
             catch (IOException) { }
         }
     }
@@ -51,8 +54,14 @@ public static class Print
     {
         get
         {
-            try { return !Console.IsOutputRedirected; }
-            catch { return false; }
+            try
+            {
+                return !Console.IsOutputRedirected;
+            }
+            catch
+            {
+                return false;
+            }
         }
     }
 }

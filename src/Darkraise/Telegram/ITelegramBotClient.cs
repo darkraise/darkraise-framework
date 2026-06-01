@@ -12,7 +12,8 @@ public interface ITelegramBotClient : IDisposable
         int? limit = null,
         int? timeout = null,
         string[]? allowedUpdates = null,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default
+    );
 
     Task<Message> SendMessageAsync(
         long chatId,
@@ -21,7 +22,8 @@ public interface ITelegramBotClient : IDisposable
         bool? disableNotification = null,
         int? replyToMessageId = null,
         IReplyMarkup? replyMarkup = null,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default
+    );
 
     Task<Message> EditMessageTextAsync(
         long chatId,
@@ -29,12 +31,10 @@ public interface ITelegramBotClient : IDisposable
         string text,
         ParseMode parseMode = ParseMode.None,
         IReplyMarkup? replyMarkup = null,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default
+    );
 
-    Task<bool> DeleteMessageAsync(
-        long chatId,
-        int messageId,
-        CancellationToken cancellationToken = default);
+    Task<bool> DeleteMessageAsync(long chatId, int messageId, CancellationToken cancellationToken = default);
 
     Task<Message> SendPhotoAsync(
         long chatId,
@@ -44,7 +44,8 @@ public interface ITelegramBotClient : IDisposable
         bool? disableNotification = null,
         int? replyToMessageId = null,
         IReplyMarkup? replyMarkup = null,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default
+    );
 
     Task<Message> SendDocumentAsync(
         long chatId,
@@ -54,7 +55,8 @@ public interface ITelegramBotClient : IDisposable
         bool? disableNotification = null,
         int? replyToMessageId = null,
         IReplyMarkup? replyMarkup = null,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default
+    );
 
     Task<Message> SendAudioAsync(
         long chatId,
@@ -67,7 +69,8 @@ public interface ITelegramBotClient : IDisposable
         bool? disableNotification = null,
         int? replyToMessageId = null,
         IReplyMarkup? replyMarkup = null,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default
+    );
 
     Task<Message> SendVideoAsync(
         long chatId,
@@ -80,7 +83,8 @@ public interface ITelegramBotClient : IDisposable
         bool? disableNotification = null,
         int? replyToMessageId = null,
         IReplyMarkup? replyMarkup = null,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default
+    );
 
     Task<Message> SendVoiceAsync(
         long chatId,
@@ -91,7 +95,8 @@ public interface ITelegramBotClient : IDisposable
         bool? disableNotification = null,
         int? replyToMessageId = null,
         IReplyMarkup? replyMarkup = null,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default
+    );
 
     Task<Chat> GetChatAsync(long chatId, CancellationToken cancellationToken = default);
 
@@ -105,7 +110,8 @@ public interface ITelegramBotClient : IDisposable
         bool? showAlert = null,
         string? url = null,
         int? cacheTime = null,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default
+    );
 
     Task<TelegramFile> GetFileAsync(string fileId, CancellationToken cancellationToken = default);
 

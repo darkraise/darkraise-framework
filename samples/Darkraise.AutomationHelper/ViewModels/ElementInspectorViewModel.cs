@@ -1,12 +1,12 @@
 using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Input;
-using Darkraise.AutomationHelper.Models;
-using Darkraise.AutomationHelper.Services;
-using Darkraise.AutomationHelper.Windows;
 using Darkraise.Automation.Elements;
 using Darkraise.Automation.Os;
 using Darkraise.Automation.Windows;
+using Darkraise.AutomationHelper.Models;
+using Darkraise.AutomationHelper.Services;
+using Darkraise.AutomationHelper.Windows;
 using Darkraise.Mvvm;
 using AutomationUIElement = Darkraise.Automation.Elements.UIElement;
 
@@ -86,19 +86,31 @@ public class ElementInspectorViewModel : DarkraiseScreen
     public string GeneratedCode
     {
         get => _generatedCode;
-        set { _generatedCode = value; NotifyOfPropertyChange(); }
+        set
+        {
+            _generatedCode = value;
+            NotifyOfPropertyChange();
+        }
     }
 
     public string WindowInfo
     {
         get => _windowInfo;
-        set { _windowInfo = value; NotifyOfPropertyChange(); }
+        set
+        {
+            _windowInfo = value;
+            NotifyOfPropertyChange();
+        }
     }
 
     public string TestResult
     {
         get => _testResult;
-        set { _testResult = value; NotifyOfPropertyChange(); }
+        set
+        {
+            _testResult = value;
+            NotifyOfPropertyChange();
+        }
     }
 
     public string ActionValue
@@ -144,10 +156,12 @@ public class ElementInspectorViewModel : DarkraiseScreen
         var picker = new PickerOverlayWindow { Mode = PickerMode.Window };
         picker.ShowDialog();
 
-        if (picker.WasCancelled || picker.PickedWindow is null) return;
+        if (picker.WasCancelled || picker.PickedWindow is null)
+            return;
 
         _targetWindow = picker.PickedWindow.Value;
-        if (!_targetWindow.IsAlive) return;
+        if (!_targetWindow.IsAlive)
+            return;
 
         WindowConfig.PopulateFrom(_targetWindow);
         WindowInfo = $"\"{TruncateText(_targetWindow.Name, 40)}\" [{_targetWindow.ClassName}] - {_targetWindow.ProgramName}";
@@ -159,7 +173,8 @@ public class ElementInspectorViewModel : DarkraiseScreen
         var picker = new PickerOverlayWindow { Mode = PickerMode.Element };
         picker.ShowDialog();
 
-        if (picker.WasCancelled) return;
+        if (picker.WasCancelled)
+            return;
 
         if (picker.PickedWindow is not null)
         {
@@ -171,9 +186,7 @@ public class ElementInspectorViewModel : DarkraiseScreen
         {
             var elm = picker.PickedElement;
 
-            WindowInfo = _targetWindow.IsAlive
-                ? $"\"{TruncateText(_targetWindow.Name, 40)}\" [{_targetWindow.ClassName}]"
-                : "";
+            WindowInfo = _targetWindow.IsAlive ? $"\"{TruncateText(_targetWindow.Name, 40)}\" [{_targetWindow.ClassName}]" : "";
 
             SearchConfig.PopulateFrom(elm);
 
@@ -231,7 +244,8 @@ public class ElementInspectorViewModel : DarkraiseScreen
 
     public void HighlightElement()
     {
-        if (_selectedElement is null) return;
+        if (_selectedElement is null)
+            return;
 
         var rect = _selectedElement.Rect;
         if (rect.Width > 0 && rect.Height > 0)
@@ -241,14 +255,15 @@ public class ElementInspectorViewModel : DarkraiseScreen
             _highlight = OsdRect.Show(rect, 0x00FFFF, 3);
             _highlight.StartAnimation(0x00FFFF, 0xFF0000, 250, 4);
 
-            Task.Delay(TimeSpan.FromSeconds(2)).ContinueWith(_ =>
-            {
-                Application.Current.Dispatcher.Invoke(() =>
+            Task.Delay(TimeSpan.FromSeconds(2))
+                .ContinueWith(_ =>
                 {
-                    _highlight?.Dispose();
-                    _highlight = null;
+                    Application.Current.Dispatcher.Invoke(() =>
+                    {
+                        _highlight?.Dispose();
+                        _highlight = null;
+                    });
                 });
-            });
         }
     }
 
@@ -310,14 +325,15 @@ public class ElementInspectorViewModel : DarkraiseScreen
                 _highlight = OsdRect.Show(rect, 0x00FF00, 3);
                 _highlight.StartAnimation(0x00FF00, 0x00FFFF, 250, 4);
 
-                Task.Delay(TimeSpan.FromSeconds(2)).ContinueWith(_ =>
-                {
-                    Application.Current.Dispatcher.Invoke(() =>
+                Task.Delay(TimeSpan.FromSeconds(2))
+                    .ContinueWith(_ =>
                     {
-                        _highlight?.Dispose();
-                        _highlight = null;
+                        Application.Current.Dispatcher.Invoke(() =>
+                        {
+                            _highlight?.Dispose();
+                            _highlight = null;
+                        });
                     });
-                });
             }
 
             // Execute action if not Find
@@ -358,9 +374,7 @@ public class ElementInspectorViewModel : DarkraiseScreen
                     break;
             }
 
-            var actionSuffix = SelectedAction != ElementAction.Find
-                ? $" | Action: {SelectedAction}"
-                : "";
+            var actionSuffix = SelectedAction != ElementAction.Find ? $" | Action: {SelectedAction}" : "";
 
             TestResult = $"Found: {elm.RoleText} \"{TruncateText(elm.Name, 40)}\"{actionSuffix}";
             elm.Dispose();
@@ -378,7 +392,8 @@ public class ElementInspectorViewModel : DarkraiseScreen
         ElementTree.Clear();
 
         var root = AutomationUIElement.FromWindow(_targetWindow);
-        if (root is null) return;
+        if (root is null)
+            return;
 
         var rootItem = CreateTreeItem(root);
         LoadChildren(rootItem, root, 0);
@@ -389,7 +404,8 @@ public class ElementInspectorViewModel : DarkraiseScreen
 
     void LoadChildren(ElementTreeItem parent, AutomationUIElement parentElement, int depth)
     {
-        if (depth > 8) return; // Limit depth to prevent hangs
+        if (depth > 8)
+            return; // Limit depth to prevent hangs
 
         try
         {
@@ -402,7 +418,9 @@ public class ElementInspectorViewModel : DarkraiseScreen
                 child.Dispose();
             }
         }
-        catch { /* Some elements may not support enumeration */ }
+        catch
+        { /* Some elements may not support enumeration */
+        }
     }
 
     void ShowElementProperties(ElementTreeItem item)
@@ -445,13 +463,14 @@ public class ElementInspectorViewModel : DarkraiseScreen
             Description = element.Description,
             State = element.State,
             DefaultAction = element.DefaultAction,
-            Rect = element.Rect
+            Rect = element.Rect,
         };
     }
 
     static string TruncateText(string? text, int maxLength)
     {
-        if (string.IsNullOrEmpty(text)) return "";
+        if (string.IsNullOrEmpty(text))
+            return "";
         return text.Length <= maxLength ? text : text[..maxLength] + "...";
     }
 

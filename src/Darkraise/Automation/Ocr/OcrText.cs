@@ -13,10 +13,7 @@ public readonly struct OcrText
 
     public OcrText ToCaseInsensitive()
     {
-        return new OcrText(
-            $"**i {Text}",
-            AlternativeTexts.Select(x => $"**i {x}").ToArray()
-        );
+        return new OcrText($"**i {Text}", AlternativeTexts.Select(x => $"**i {x}").ToArray());
     }
 
     public static implicit operator OcrText(string text) => new(text);

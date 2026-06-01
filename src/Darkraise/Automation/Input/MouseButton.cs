@@ -9,5 +9,5 @@ public enum MouseButton
     Right,
     Middle,
     X1,
-    X2
+    X2,
 }

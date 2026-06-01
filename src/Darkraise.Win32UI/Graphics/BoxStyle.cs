@@ -8,6 +8,7 @@ namespace Darkraise.Win32UI.Graphics;
 public struct BoxStyle : IEquatable<BoxStyle>
 {
     public Color? Background { get; init; }
+
     /// <summary>
     /// Optional gradient fill painted instead of (or behind) <see cref="Background"/>.
     /// When both are set the gradient paints first and the solid Background
@@ -24,26 +25,36 @@ public struct BoxStyle : IEquatable<BoxStyle>
     public float Opacity { get; init; } = 1f;
 
     public BoxStyle() { }
+
     public static BoxStyle Default => new();
 
     public bool Equals(BoxStyle other) =>
-        Background == other.Background &&
-        BorderColor == other.BorderColor &&
-        BorderWidth == other.BorderWidth &&
-        Radius == other.Radius &&
-        FocusRing == other.FocusRing &&
-        ClipChildren == other.ClipChildren &&
-        Opacity == other.Opacity &&
-        Shadows.Span.SequenceEqual(other.Shadows.Span);
+        Background == other.Background
+        && BorderColor == other.BorderColor
+        && BorderWidth == other.BorderWidth
+        && Radius == other.Radius
+        && FocusRing == other.FocusRing
+        && ClipChildren == other.ClipChildren
+        && Opacity == other.Opacity
+        && Shadows.Span.SequenceEqual(other.Shadows.Span);
 
     public override bool Equals(object? obj) => obj is BoxStyle other && Equals(other);
+
     public override int GetHashCode()
     {
         var h = new HashCode();
-        h.Add(Background); h.Add(BorderColor); h.Add(BorderWidth); h.Add(Radius);
-        h.Add(Opacity); h.Add(FocusRing); h.Add(ClipChildren); h.Add(Shadows.Length);
+        h.Add(Background);
+        h.Add(BorderColor);
+        h.Add(BorderWidth);
+        h.Add(Radius);
+        h.Add(Opacity);
+        h.Add(FocusRing);
+        h.Add(ClipChildren);
+        h.Add(Shadows.Length);
         return h.ToHashCode();
     }
+
     public static bool operator ==(BoxStyle left, BoxStyle right) => left.Equals(right);
+
     public static bool operator !=(BoxStyle left, BoxStyle right) => !left.Equals(right);
 }

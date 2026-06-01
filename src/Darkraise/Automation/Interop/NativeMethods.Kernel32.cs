@@ -5,7 +5,11 @@ namespace Darkraise.Automation.Interop;
 internal static partial class NativeMethods
 {
     [DllImport("kernel32.dll", SetLastError = true)]
-    internal static extern nint OpenProcess(uint dwDesiredAccess, [MarshalAs(UnmanagedType.Bool)] bool bInheritHandle, uint dwProcessId);
+    internal static extern nint OpenProcess(
+        uint dwDesiredAccess,
+        [MarshalAs(UnmanagedType.Bool)] bool bInheritHandle,
+        uint dwProcessId
+    );
 
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

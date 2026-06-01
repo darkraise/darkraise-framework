@@ -100,9 +100,11 @@ public class IniParser(IniScheme scheme)
             var commentIndex = -1;
             for (var i = 1; i < value.Length; i++)
             {
-                if (value[i] == _scheme.Comment[0]
+                if (
+                    value[i] == _scheme.Comment[0]
                     && value.AsSpan(i).StartsWith(_scheme.Comment.AsSpan())
-                    && char.IsWhiteSpace(value[i - 1]))
+                    && char.IsWhiteSpace(value[i - 1])
+                )
                 {
                     commentIndex = i;
                     break;

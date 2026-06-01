@@ -20,7 +20,8 @@ public class ShellViewModel : OneActiveConductor<DarkraiseScreen>
     [StructLayout(LayoutKind.Sequential)]
     struct POINT
     {
-        public int X, Y;
+        public int X,
+            Y;
     }
 
     public ShellViewModel()
@@ -147,7 +148,8 @@ public class ShellViewModel : OneActiveConductor<DarkraiseScreen>
     static void BringAppToFront()
     {
         var mainWindow = Application.Current.MainWindow;
-        if (mainWindow is null) return;
+        if (mainWindow is null)
+            return;
 
         mainWindow.WindowState = WindowState.Normal;
         mainWindow.Activate();
@@ -245,7 +247,8 @@ public class ShellViewModel : OneActiveConductor<DarkraiseScreen>
             vm.CopyHex();
     }
 
-    T? GetItem<T>() where T : DarkraiseScreen
+    T? GetItem<T>()
+        where T : DarkraiseScreen
     {
         foreach (var item in Items)
         {

@@ -15,9 +15,7 @@ public static class LoggingExtensions
     /// <param name="builder">The API builder.</param>
     /// <param name="configure">Logging configuration action.</param>
     /// <returns>The API builder for chaining.</returns>
-    public static DarkraiseApiBuilder ConfigureLogging(
-        this DarkraiseApiBuilder builder,
-        Action<ILoggingBuilder> configure)
+    public static DarkraiseApiBuilder ConfigureLogging(this DarkraiseApiBuilder builder, Action<ILoggingBuilder> configure)
     {
         builder.Builder.Logging.ClearProviders();
         configure(builder.Builder.Logging);
@@ -32,7 +30,8 @@ public static class LoggingExtensions
     /// <returns>The API builder for chaining.</returns>
     public static DarkraiseApiBuilder WithConsoleLogging(
         this DarkraiseApiBuilder builder,
-        LogLevel minimumLevel = LogLevel.Information)
+        LogLevel minimumLevel = LogLevel.Information
+    )
     {
         builder.Builder.Logging.AddConsole();
         builder.Builder.Logging.SetMinimumLevel(minimumLevel);
@@ -48,24 +47,28 @@ public static class LoggingExtensions
     {
         builder.UseMiddleware(app =>
         {
-            app.Use(async (context, next) =>
-            {
-                var logger = context.RequestServices.GetRequiredService<ILoggerFactory>()
-                    .CreateLogger("Darkraise.Api.RequestLogging");
+            app.Use(
+                async (context, next) =>
+                {
+                    var logger = context
+                        .RequestServices.GetRequiredService<ILoggerFactory>()
+                        .CreateLogger("Darkraise.Api.RequestLogging");
 
-                var start = DateTime.UtcNow;
-                logger.LogInformation("Request {Method} {Path} started", context.Request.Method, context.Request.Path);
+                    var start = DateTime.UtcNow;
+                    logger.LogInformation("Request {Method} {Path} started", context.Request.Method, context.Request.Path);
 
-                await next();
+                    await next();
 
-                var elapsed = DateTime.UtcNow - start;
-                logger.LogInformation(
-                    "Request {Method} {Path} completed with {StatusCode} in {ElapsedMs}ms",
-                    context.Request.Method,
-                    context.Request.Path,
-                    context.Response.StatusCode,
-                    elapsed.TotalMilliseconds);
-            });
+                    var elapsed = DateTime.UtcNow - start;
+                    logger.LogInformation(
+                        "Request {Method} {Path} completed with {StatusCode} in {ElapsedMs}ms",
+                        context.Request.Method,
+                        context.Request.Path,
+                        context.Response.StatusCode,
+                        elapsed.TotalMilliseconds
+                    );
+                }
+            );
         });
 
         return builder;

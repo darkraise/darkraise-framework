@@ -17,9 +17,8 @@ internal static class ViewModelDetector
     public static IEnumerable<ViewModelRegistration> ScanViewModels(IEnumerable<Assembly> assemblies)
     {
         var allViewModels = assemblies
-            .SelectMany(
-                assembly =>
-                    assembly.GetTypes().Where(type => type.Name.EndsWith("ViewModel") && !type.IsAbstract && !type.IsInterface)
+            .SelectMany(assembly =>
+                assembly.GetTypes().Where(type => type.Name.EndsWith("ViewModel") && !type.IsAbstract && !type.IsInterface)
             )
             .Select(CreateRegistrationModel);
 

@@ -37,37 +37,55 @@ public sealed class TriggerManager : IDisposable
     /// <summary>Whether triggers are globally disabled.</summary>
     public bool Disabled { get; set; }
 
-    public TriggerManager() : this(new TriggerOptions()) { }
+    public TriggerManager()
+        : this(new TriggerOptions()) { }
+
     public TriggerManager(TriggerOptions options) => _options = options;
 
     /// <summary>Adds a hotkey trigger.</summary>
     public HotkeyTrigger AddHotkey(KeyCode key, ModifierKeys modifiers, Action action)
     {
         var trigger = new HotkeyTrigger(key, modifiers, action);
-        lock (_triggerLock) _hotkeyTriggers.Add(trigger);
+        lock (_triggerLock)
+            _hotkeyTriggers.Add(trigger);
         return trigger;
     }
 
     /// <summary>Removes a hotkey trigger.</summary>
-    public bool RemoveHotkey(HotkeyTrigger trigger) { lock (_triggerLock) return _hotkeyTriggers.Remove(trigger); }
+    public bool RemoveHotkey(HotkeyTrigger trigger)
+    {
+        lock (_triggerLock)
+            return _hotkeyTriggers.Remove(trigger);
+    }
 
     /// <summary>Adds a window trigger.</summary>
-    public WindowTrigger AddWindow(WindowTriggerEvent triggerEvent, Action<WindowHandle> action,
-        string? name = null, string? className = null, string? programName = null)
+    public WindowTrigger AddWindow(
+        WindowTriggerEvent triggerEvent,
+        Action<WindowHandle> action,
+        string? name = null,
+        string? className = null,
+        string? programName = null
+    )
     {
         var trigger = new WindowTrigger(triggerEvent, name, className, programName, action);
-        lock (_triggerLock) _windowTriggers.Add(trigger);
+        lock (_triggerLock)
+            _windowTriggers.Add(trigger);
         return trigger;
     }
 
     /// <summary>Removes a window trigger.</summary>
-    public bool RemoveWindow(WindowTrigger trigger) { lock (_triggerLock) return _windowTriggers.Remove(trigger); }
+    public bool RemoveWindow(WindowTrigger trigger)
+    {
+        lock (_triggerLock)
+            return _windowTriggers.Remove(trigger);
+    }
 
     /// <summary>Adds an autotext trigger.</summary>
     public AutotextTrigger AddAutotext(string text, string replacement, AutotextFlags flags = AutotextFlags.None)
     {
         var trigger = new AutotextTrigger(text, replacement, flags);
-        lock (_triggerLock) _autotextTriggers.Add(trigger);
+        lock (_triggerLock)
+            _autotextTriggers.Add(trigger);
         return trigger;
     }
 
@@ -75,22 +93,32 @@ public sealed class TriggerManager : IDisposable
     public AutotextTrigger AddAutotext(string text, Action action, AutotextFlags flags = AutotextFlags.None)
     {
         var trigger = new AutotextTrigger(text, action, flags);
-        lock (_triggerLock) _autotextTriggers.Add(trigger);
+        lock (_triggerLock)
+            _autotextTriggers.Add(trigger);
         return trigger;
     }
 
     /// <summary>Removes an autotext trigger.</summary>
-    public bool RemoveAutotext(AutotextTrigger trigger) { lock (_triggerLock) return _autotextTriggers.Remove(trigger); }
+    public bool RemoveAutotext(AutotextTrigger trigger)
+    {
+        lock (_triggerLock)
+            return _autotextTriggers.Remove(trigger);
+    }
 
     /// <summary>Adds a mouse trigger.</summary>
     public MouseTrigger AddMouse(MouseTrigger trigger)
     {
-        lock (_triggerLock) _mouseTriggers.Add(trigger);
+        lock (_triggerLock)
+            _mouseTriggers.Add(trigger);
         return trigger;
     }
 
     /// <summary>Removes a mouse trigger.</summary>
-    public bool RemoveMouse(MouseTrigger trigger) { lock (_triggerLock) return _mouseTriggers.Remove(trigger); }
+    public bool RemoveMouse(MouseTrigger trigger)
+    {
+        lock (_triggerLock)
+            return _mouseTriggers.Remove(trigger);
+    }
 
     /// <summary>
     /// Starts the trigger processing loop on a background thread.
@@ -98,13 +126,10 @@ public sealed class TriggerManager : IDisposable
     /// </summary>
     public void Run()
     {
-        if (Interlocked.CompareExchange(ref _running, 1, 0) != 0) return;
+        if (Interlocked.CompareExchange(ref _running, 1, 0) != 0)
+            return;
 
-        _messageThread = new Thread(MessageLoop)
-        {
-            IsBackground = true,
-            Name = "TriggerManager"
-        };
+        _messageThread = new Thread(MessageLoop) { IsBackground = true, Name = "TriggerManager" };
         _messageThread.Start();
         _messageThread.Join(); // Block caller until stopped
     }
@@ -114,13 +139,10 @@ public sealed class TriggerManager : IDisposable
     /// </summary>
     public void RunAsync()
     {
-        if (Interlocked.CompareExchange(ref _running, 1, 0) != 0) return;
+        if (Interlocked.CompareExchange(ref _running, 1, 0) != 0)
+            return;
 
-        _messageThread = new Thread(MessageLoop)
-        {
-            IsBackground = true,
-            Name = "TriggerManager"
-        };
+        _messageThread = new Thread(MessageLoop) { IsBackground = true, Name = "TriggerManager" };
         _messageThread.Start();
     }
 
@@ -148,7 +170,11 @@ public sealed class TriggerManager : IDisposable
                 // Process Windows messages (required for hooks)
                 while (NativeMethods.PeekMessageW(out var msg, 0, 0, 0, 1)) // PM_REMOVE
                 {
-                    if (msg.Message == NativeConstants.WM_QUIT) { Interlocked.Exchange(ref _running, 0); break; }
+                    if (msg.Message == NativeConstants.WM_QUIT)
+                    {
+                        Interlocked.Exchange(ref _running, 0);
+                        break;
+                    }
                     NativeMethods.TranslateMessage(ref msg);
                     NativeMethods.DispatchMessageW(ref msg);
                 }
@@ -156,8 +182,14 @@ public sealed class TriggerManager : IDisposable
                 // Process queued actions
                 while (_actionQueue.TryDequeue(out var action))
                 {
-                    try { ExecuteAction(action); }
-                    catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"Trigger action failed: {ex}"); }
+                    try
+                    {
+                        ExecuteAction(action);
+                    }
+                    catch (Exception ex)
+                    {
+                        System.Diagnostics.Debug.WriteLine($"Trigger action failed: {ex}");
+                    }
                 }
 
                 Thread.Sleep(10);
@@ -188,8 +220,12 @@ public sealed class TriggerManager : IDisposable
             _winEventHook = NativeMethods.SetWinEventHook(
                 NativeConstants.EVENT_SYSTEM_FOREGROUND,
                 NativeConstants.EVENT_OBJECT_NAMECHANGE,
-                0, _winEventProc, 0, 0,
-                NativeConstants.WINEVENT_OUTOFCONTEXT | NativeConstants.WINEVENT_SKIPOWNPROCESS);
+                0,
+                _winEventProc,
+                0,
+                0,
+                NativeConstants.WINEVENT_OUTOFCONTEXT | NativeConstants.WINEVENT_SKIPOWNPROCESS
+            );
         }
     }
 
@@ -216,7 +252,8 @@ public sealed class TriggerManager : IDisposable
 
     bool OnKeyboardEvent(KeyboardHookData data)
     {
-        if (Disabled) return false;
+        if (Disabled)
+            return false;
         bool blocked = false;
 
         // Snapshot trigger lists under lock to avoid race conditions
@@ -233,13 +270,18 @@ public sealed class TriggerManager : IDisposable
         {
             foreach (var trigger in hotkeySnapshot)
             {
-                if (!trigger.Enabled) continue;
-                if (trigger.Key != data.Key) continue;
-                if (!ModifiersMatch(trigger.Modifiers)) continue;
-                if (trigger.Scope is not null && !trigger.Scope.Matches(WindowHandle.Active)) continue;
+                if (!trigger.Enabled)
+                    continue;
+                if (trigger.Key != data.Key)
+                    continue;
+                if (!ModifiersMatch(trigger.Modifiers))
+                    continue;
+                if (trigger.Scope is not null && !trigger.Scope.Matches(WindowHandle.Active))
+                    continue;
 
                 _actionQueue.Enqueue(trigger.Action);
-                if (!trigger.ShareEvent) blocked = true;
+                if (!trigger.ShareEvent)
+                    blocked = true;
             }
         }
 
@@ -255,7 +297,8 @@ public sealed class TriggerManager : IDisposable
                     lock (_typedCharsLock)
                     {
                         _typedChars.Add(typedChar.Value);
-                        if (_typedChars.Count > 100) _typedChars.RemoveRange(0, 50);
+                        if (_typedChars.Count > 100)
+                            _typedChars.RemoveRange(0, 50);
                     }
 
                     // Check for immediate (None postfix) and Key postfix triggers
@@ -276,7 +319,8 @@ public sealed class TriggerManager : IDisposable
                 }
                 else if (IsResetKey(data.Key))
                 {
-                    lock (_typedCharsLock) _typedChars.Clear();
+                    lock (_typedCharsLock)
+                        _typedChars.Clear();
                 }
             }
         }
@@ -292,24 +336,25 @@ public sealed class TriggerManager : IDisposable
         NativeMethods.GetKeyboardState(keyState);
         var chars = new char[4];
         var layout = NativeMethods.GetKeyboardLayout(0);
-        var result = NativeMethods.ToUnicodeEx(
-            (uint)data.Key, data.ScanCode, keyState, chars, chars.Length, 0, layout);
+        var result = NativeMethods.ToUnicodeEx((uint)data.Key, data.ScanCode, keyState, chars, chars.Length, 0, layout);
         return result == 1 ? chars[0] : null;
     }
 
     void CheckAutotextTriggers(AutotextTrigger[] triggers, AutotextPostfix postfixType)
     {
         string typed;
-        lock (_typedCharsLock) typed = new string(_typedChars.ToArray());
+        lock (_typedCharsLock)
+            typed = new string(_typedChars.ToArray());
 
         foreach (var trigger in triggers)
         {
-            if (!trigger.Enabled) continue;
-            if (trigger.Postfix != postfixType) continue;
+            if (!trigger.Enabled)
+                continue;
+            if (trigger.Postfix != postfixType)
+                continue;
 
-            var comparison = (trigger.Flags & AutotextFlags.MatchCase) != 0
-                ? StringComparison.Ordinal
-                : StringComparison.OrdinalIgnoreCase;
+            var comparison =
+                (trigger.Flags & AutotextFlags.MatchCase) != 0 ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
 
             if (typed.EndsWith(trigger.Text, comparison))
             {
@@ -318,7 +363,8 @@ public sealed class TriggerManager : IDisposable
                 var flags = trigger.Flags;
                 var action = trigger.Action;
 
-                lock (_typedCharsLock) _typedChars.Clear();
+                lock (_typedCharsLock)
+                    _typedChars.Clear();
                 _actionQueue.Enqueue(() =>
                 {
                     if ((flags & AutotextFlags.DontErase) == 0)
@@ -339,15 +385,18 @@ public sealed class TriggerManager : IDisposable
 
     bool OnMouseEvent(MouseHookData data)
     {
-        if (Disabled) return false;
+        if (Disabled)
+            return false;
         bool blocked = false;
 
         MouseTrigger[] mouseSnapshot;
-        lock (_triggerLock) mouseSnapshot = [.. _mouseTriggers];
+        lock (_triggerLock)
+            mouseSnapshot = [.. _mouseTriggers];
 
         foreach (var trigger in mouseSnapshot)
         {
-            if (!trigger.Enabled) continue;
+            if (!trigger.Enabled)
+                continue;
 
             switch (trigger.Event)
             {
@@ -359,7 +408,8 @@ public sealed class TriggerManager : IDisposable
                         if (trigger.Scope is null || trigger.Scope.Matches(WindowHandle.Active))
                         {
                             _actionQueue.Enqueue(trigger.Action);
-                            if (!trigger.ShareEvent) blocked = true;
+                            if (!trigger.ShareEvent)
+                                blocked = true;
                         }
                     }
                     break;
@@ -368,7 +418,8 @@ public sealed class TriggerManager : IDisposable
                     if (IsAtEdge(data.Position, trigger.Edge.Value))
                     {
                         _actionQueue.Enqueue(trigger.Action);
-                        if (!trigger.ShareEvent) blocked = true;
+                        if (!trigger.ShareEvent)
+                            blocked = true;
                     }
                     break;
 
@@ -376,7 +427,8 @@ public sealed class TriggerManager : IDisposable
                     if (ModifiersMatch(trigger.Modifiers))
                     {
                         _actionQueue.Enqueue(trigger.Action);
-                        if (!trigger.ShareEvent) blocked = true;
+                        if (!trigger.ShareEvent)
+                            blocked = true;
                     }
                     break;
             }
@@ -385,19 +437,31 @@ public sealed class TriggerManager : IDisposable
         return blocked;
     }
 
-    void OnWinEvent(nint hWinEventHook, uint eventType, nint hwnd, int idObject, int idChild, uint idEventThread, uint dwmsEventTime)
+    void OnWinEvent(
+        nint hWinEventHook,
+        uint eventType,
+        nint hwnd,
+        int idObject,
+        int idChild,
+        uint idEventThread,
+        uint dwmsEventTime
+    )
     {
-        if (Disabled || hwnd == 0) return;
+        if (Disabled || hwnd == 0)
+            return;
 
         var window = new WindowHandle(hwnd);
 
         WindowTrigger[] windowSnapshot;
-        lock (_triggerLock) windowSnapshot = [.. _windowTriggers];
+        lock (_triggerLock)
+            windowSnapshot = [.. _windowTriggers];
 
         foreach (var trigger in windowSnapshot)
         {
-            if (!trigger.Enabled) continue;
-            if (!trigger.MatchesWindow(window)) continue;
+            if (!trigger.Enabled)
+                continue;
+            if (!trigger.MatchesWindow(window))
+                continue;
 
             var shouldFire = (trigger.Event, eventType) switch
             {
@@ -409,10 +473,11 @@ public sealed class TriggerManager : IDisposable
                 (WindowTriggerEvent.VisibleNew, NativeConstants.EVENT_OBJECT_SHOW) => true,
                 (WindowTriggerEvent.NameChanged, NativeConstants.EVENT_OBJECT_NAMECHANGE) => true,
                 (WindowTriggerEvent.Destroyed, NativeConstants.EVENT_OBJECT_DESTROY) => true,
-                _ => false
+                _ => false,
             };
 
-            if (!shouldFire) continue;
+            if (!shouldFire)
+                continue;
 
             var capturedWindow = window;
             _actionQueue.Enqueue(() => trigger.Action(capturedWindow));
@@ -442,7 +507,8 @@ public sealed class TriggerManager : IDisposable
             return !Keyboard.IsPressed(KeyCode.Control)
                 && !Keyboard.IsPressed(KeyCode.Shift)
                 && !Keyboard.IsPressed(KeyCode.Alt)
-                && !Keyboard.IsPressed(KeyCode.LWin) && !Keyboard.IsPressed(KeyCode.RWin);
+                && !Keyboard.IsPressed(KeyCode.LWin)
+                && !Keyboard.IsPressed(KeyCode.RWin);
         }
 
         var ctrlRequired = (required & ModifierKeys.Ctrl) != 0;
@@ -467,16 +533,23 @@ public sealed class TriggerManager : IDisposable
             ScreenEdge.Right => pos.X >= screenW - 1,
             ScreenEdge.Top => pos.Y <= 0,
             ScreenEdge.Bottom => pos.Y >= screenH - 1,
-            _ => false
+            _ => false,
         };
     }
 
-    static bool IsPostfixKey(KeyCode key) => key is
-        KeyCode.Space or KeyCode.Tab or KeyCode.Enter;
+    static bool IsPostfixKey(KeyCode key) => key is KeyCode.Space or KeyCode.Tab or KeyCode.Enter;
 
-    static bool IsResetKey(KeyCode key) => key is
-        KeyCode.Escape or KeyCode.Left or KeyCode.Right or KeyCode.Up or KeyCode.Down or
-        KeyCode.Home or KeyCode.End or KeyCode.PageUp or KeyCode.PageDown;
+    static bool IsResetKey(KeyCode key) =>
+        key
+            is KeyCode.Escape
+                or KeyCode.Left
+                or KeyCode.Right
+                or KeyCode.Up
+                or KeyCode.Down
+                or KeyCode.Home
+                or KeyCode.End
+                or KeyCode.PageUp
+                or KeyCode.PageDown;
 
     public void Dispose()
     {

@@ -61,12 +61,7 @@ internal static class WinApi
     internal static extern bool GetTextExtentPoint32(IntPtr hdc, string lpString, int c, out SIZE psizl);
 
     [DllImport("gdi32.dll", CharSet = CharSet.Unicode, EntryPoint = "GetTextExtentPoint32W")]
-    internal static extern unsafe bool GetTextExtentPoint32(
-        IntPtr hdc,
-        char* lpString,
-        int c,
-        out SIZE psizl
-    );
+    internal static extern unsafe bool GetTextExtentPoint32(IntPtr hdc, char* lpString, int c, out SIZE psizl);
 
     [DllImport("gdi32.dll", CharSet = CharSet.Unicode, EntryPoint = "CreateFontW")]
     internal static extern IntPtr CreateFont(
@@ -99,12 +94,7 @@ internal static class WinApi
     internal static extern bool DrawEdge(IntPtr hdc, ref WINRECT qrc, uint edge, uint grfFlags);
 
     [DllImport("user32.dll", EntryPoint = "FindWindowExW")]
-    internal static extern nint FindWindowEx(
-        nint hWndParent,
-        nint hWndChildAfter,
-        string? lpszClass,
-        string? lpszWindow
-    );
+    internal static extern nint FindWindowEx(nint hWndParent, nint hWndChildAfter, string? lpszClass, string? lpszWindow);
 
     [DllImport("user32.dll", EntryPoint = "SendMessageTimeoutW")]
     internal static extern nint SendMessageTimeout(
@@ -151,15 +141,28 @@ internal static class WinApi
         public int width;
         public int height;
 
-        public SIZE(int w, int h) { width = w; height = h; }
+        public SIZE(int w, int h)
+        {
+            width = w;
+            height = h;
+        }
     }
 
     [StructLayout(LayoutKind.Sequential)]
     internal struct WINRECT
     {
-        public int Left, Top, Right, Bottom;
+        public int Left,
+            Top,
+            Right,
+            Bottom;
 
-        public WINRECT(int l, int t, int r, int b) { Left = l; Top = t; Right = r; Bottom = b; }
+        public WINRECT(int l, int t, int r, int b)
+        {
+            Left = l;
+            Top = t;
+            Right = r;
+            Bottom = b;
+        }
 
         public int Width => Right - Left;
         public int Height => Bottom - Top;

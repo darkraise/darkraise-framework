@@ -18,9 +18,7 @@ public static class ModuleInfoLoader
         var moduleInfo = new ModuleInfo(moduleInfoFile);
         var fileBytes = File.ReadAllBytes(moduleInfoFile);
 
-        var encoding = guessEncoding
-            ? EncodingHelpers.DetectEncoding(fileBytes)
-            : Encoding.Unicode;
+        var encoding = guessEncoding ? EncodingHelpers.DetectEncoding(fileBytes) : Encoding.Unicode;
 
         var text = encoding.GetString(fileBytes).TrimStart('\uFEFF');
         var lines = text.Split(["\r", "\n", "\r\n"], StringSplitOptions.RemoveEmptyEntries);

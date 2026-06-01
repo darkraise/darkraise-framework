@@ -37,10 +37,14 @@ public sealed class HotkeyTrigger
     string FormatModifiers()
     {
         var parts = new List<string>();
-        if ((Modifiers & ModifierKeys.Ctrl) != 0) parts.Add("Ctrl+");
-        if ((Modifiers & ModifierKeys.Shift) != 0) parts.Add("Shift+");
-        if ((Modifiers & ModifierKeys.Alt) != 0) parts.Add("Alt+");
-        if ((Modifiers & ModifierKeys.Win) != 0) parts.Add("Win+");
+        if ((Modifiers & ModifierKeys.Ctrl) != 0)
+            parts.Add("Ctrl+");
+        if ((Modifiers & ModifierKeys.Shift) != 0)
+            parts.Add("Shift+");
+        if ((Modifiers & ModifierKeys.Alt) != 0)
+            parts.Add("Alt+");
+        if ((Modifiers & ModifierKeys.Win) != 0)
+            parts.Add("Win+");
         return string.Concat(parts);
     }
 }

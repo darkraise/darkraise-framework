@@ -7,8 +7,7 @@ public sealed class PillsTabStripRenderer : ITabStripRenderer
 {
     public bool SupportsPosition(TabPosition position) => true;
 
-    public TabHeaderPadding GetHeaderPadding(TabPosition position) =>
-        new(horizontal: 14, vertical: 7);
+    public TabHeaderPadding GetHeaderPadding(TabPosition position) => new(horizontal: 14, vertical: 7);
 
     public Size MeasureHeader(TabItem item, IDrawingContext ctx, in TabMeasureContext mc) =>
         TabGlyphLayout.MeasureHeader(item, ctx, in mc, GetHeaderPadding(mc.Position), minTextHeight: 18);
@@ -30,7 +29,8 @@ public sealed class PillsTabStripRenderer : ITabStripRenderer
             int iy = b.Y + inset;
             int iw = b.Width - inset * 2;
             int ih = b.Height - inset * 2;
-            if (iw <= 0 || ih <= 0) continue;
+            if (iw <= 0 || ih <= 0)
+                continue;
 
             float radius = Math.Min(iw, ih) / 2f;
 
@@ -63,7 +63,10 @@ public sealed class PillsTabStripRenderer : ITabStripRenderer
 
                 var insetBounds = new Rectangle(ix, iy, iw, ih);
                 TabGlyphLayout.PaintHeaderContent(
-                    ctx, tab, insetBounds, horizontalPad,
+                    ctx,
+                    tab,
+                    insetBounds,
+                    horizontalPad,
                     tokens: rc.Tokens,
                     renderer: rc.Renderer,
                     textColor: textColor,
@@ -71,7 +74,8 @@ public sealed class PillsTabStripRenderer : ITabStripRenderer
                     closeColor: closeColor,
                     badgeFill: badgeFill,
                     badgeText: badgeText,
-                    fontWeight: weight);
+                    fontWeight: weight
+                );
             }
 
             if (isFocused)

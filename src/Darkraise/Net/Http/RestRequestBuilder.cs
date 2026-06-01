@@ -87,8 +87,7 @@ public sealed class RestRequestBuilder
     {
         var content = new MultipartFormDataContent();
         configure(content);
-        var boundary = content.Headers.ContentType?.Parameters
-            .FirstOrDefault(p => p.Name == "boundary")?.Value ?? string.Empty;
+        var boundary = content.Headers.ContentType?.Parameters.FirstOrDefault(p => p.Name == "boundary")?.Value ?? string.Empty;
         _bodyBytes = content.ReadAsByteArrayAsync().GetAwaiter().GetResult();
         _bodyContentType = $"multipart/form-data; boundary={boundary}";
         content.Dispose();
@@ -117,7 +116,7 @@ public sealed class RestRequestBuilder
             BodyBytes = _bodyBytes,
             BodyContentType = _bodyContentType,
             Authenticator = _authenticator,
-            Timeout = _timeout
+            Timeout = _timeout,
         };
     }
 

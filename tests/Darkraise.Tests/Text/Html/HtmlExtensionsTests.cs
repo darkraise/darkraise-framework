@@ -1330,8 +1330,7 @@ public sealed class HtmlCollectionExtensionsElementsTests
     [Fact]
     public void Elements_TagName_ThrowsArgumentNullException_WhenTagNameIsNull()
     {
-        Assert.Throws<ArgumentNullException>(
-            () => Enumerable.Empty<HtmlNode>().Elements(null!).ToList());
+        Assert.Throws<ArgumentNullException>(() => Enumerable.Empty<HtmlNode>().Elements(null!).ToList());
     }
 }
 
@@ -1372,7 +1371,9 @@ public sealed class HtmlCollectionExtensionsDescendantsTests
         child.AppendChild(new HtmlTextNode("inner"));
         child.AppendChild(HtmlFixture.El("span"));
 
-        var elements = new List<HtmlNode> { parent }.DescendantElements().ToList();
+        var elements = new List<HtmlNode> { parent }
+            .DescendantElements()
+            .ToList();
 
         Assert.All(elements, e => Assert.IsType<HtmlElement>(e));
         Assert.Equal(2, elements.Count); // p and span
@@ -1437,8 +1438,7 @@ public sealed class HtmlCollectionExtensionsAttrTests
     [Fact]
     public void Attr_Getter_ThrowsArgumentNullException_WhenNameIsNull()
     {
-        Assert.Throws<ArgumentNullException>(
-            () => Enumerable.Empty<HtmlElement>().Attr(null!));
+        Assert.Throws<ArgumentNullException>(() => Enumerable.Empty<HtmlElement>().Attr(null!));
     }
 
     [Fact]
@@ -1476,15 +1476,13 @@ public sealed class HtmlCollectionExtensionsAttrTests
     [Fact]
     public void Attr_Setter_ThrowsArgumentNullException_WhenNameIsNull()
     {
-        Assert.Throws<ArgumentNullException>(
-            () => Enumerable.Empty<HtmlElement>().Attr(null!, "v"));
+        Assert.Throws<ArgumentNullException>(() => Enumerable.Empty<HtmlElement>().Attr(null!, "v"));
     }
 
     [Fact]
     public void Attr_Setter_ThrowsArgumentNullException_WhenValueIsNull()
     {
-        Assert.Throws<ArgumentNullException>(
-            () => Enumerable.Empty<HtmlElement>().Attr("id", null!));
+        Assert.Throws<ArgumentNullException>(() => Enumerable.Empty<HtmlElement>().Attr("id", null!));
     }
 }
 
@@ -1546,13 +1544,7 @@ public sealed class HtmlCollectionExtensionsWhereTests
     [Fact]
     public void Where_WithIndex_FiltersUsingIndexPredicate()
     {
-        var elements = new[]
-        {
-            HtmlFixture.El("div"),
-            HtmlFixture.El("span"),
-            HtmlFixture.El("p"),
-            HtmlFixture.El("em"),
-        };
+        var elements = new[] { HtmlFixture.El("div"), HtmlFixture.El("span"), HtmlFixture.El("p"), HtmlFixture.El("em") };
 
         // Keep elements at even indices (0, 2).
         var result = elements.Where((_, i) => i % 2 == 0).ToList();
@@ -1566,18 +1558,17 @@ public sealed class HtmlCollectionExtensionsWhereTests
     public void Where_WithIndex_IndexIsZeroBased()
     {
         var captured = new List<int>();
-        var elements = new[]
-        {
-            HtmlFixture.El("a"),
-            HtmlFixture.El("b"),
-            HtmlFixture.El("c"),
-        };
+        var elements = new[] { HtmlFixture.El("a"), HtmlFixture.El("b"), HtmlFixture.El("c") };
 
-        elements.Where((_, i) =>
-        {
-            captured.Add(i);
-            return true;
-        }).ToList();
+        elements
+            .Where(
+                (_, i) =>
+                {
+                    captured.Add(i);
+                    return true;
+                }
+            )
+            .ToList();
 
         Assert.Equal([0, 1, 2], captured);
     }
@@ -1598,8 +1589,9 @@ public sealed class HtmlCollectionExtensionsWhereTests
     [Fact]
     public void Where_WithIndex_ThrowsArgumentNullException_WhenPredicateIsNull()
     {
-        Assert.Throws<ArgumentNullException>(
-            () => Enumerable.Empty<HtmlElement>().Where((Func<HtmlElement, int, bool>)null!).ToList());
+        Assert.Throws<ArgumentNullException>(() =>
+            Enumerable.Empty<HtmlElement>().Where((Func<HtmlElement, int, bool>)null!).ToList()
+        );
     }
 }
 
@@ -1766,12 +1758,7 @@ public sealed class HtmlExtensionsEdgeCaseTests
     [Fact]
     public void CollectionElements_IgnoresTextAndCommentNodes()
     {
-        var nodes = new List<HtmlNode>
-        {
-            new HtmlTextNode("raw text"),
-            HtmlFixture.El("p"),
-            new HtmlComment("a comment"),
-        };
+        var nodes = new List<HtmlNode> { new HtmlTextNode("raw text"), HtmlFixture.El("p"), new HtmlComment("a comment") };
 
         var result = nodes.Elements().ToList();
 
@@ -1782,12 +1769,7 @@ public sealed class HtmlExtensionsEdgeCaseTests
     [Fact]
     public void CollectionElements_TagName_IgnoresNonMatchingElements()
     {
-        var nodes = new List<HtmlNode>
-        {
-            HtmlFixture.El("div"),
-            HtmlFixture.El("span"),
-            new HtmlTextNode("text"),
-        };
+        var nodes = new List<HtmlNode> { HtmlFixture.El("div"), HtmlFixture.El("span"), new HtmlTextNode("text") };
 
         var result = nodes.Elements("div").ToList();
 

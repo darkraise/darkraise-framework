@@ -26,13 +26,7 @@ public static class OcrFinder
         return MatchText(result, textToFind, skip) ? result : null;
     }
 
-    public static OcrResult? Find(
-        AutoRect screenArea,
-        OcrText textToFind,
-        IOcrEngine engine,
-        double scale = 0,
-        int skip = 0
-    )
+    public static OcrResult? Find(AutoRect screenArea, OcrText textToFind, IOcrEngine engine, double scale = 0, int skip = 0)
     {
         var screenshot = ScreenCapture.CaptureScreen(screenArea);
         var pngData = ImageEncoder.EncodePng(screenshot);
@@ -58,11 +52,7 @@ public static class OcrFinder
         return OcrResult.FromWords(words, GetWindowCaptureOrigin(window, subRect));
     }
 
-    public static OcrResult? Recognize(
-        AutoRect screenArea,
-        IOcrEngine engine,
-        double scale = 2.0
-    )
+    public static OcrResult? Recognize(AutoRect screenArea, IOcrEngine engine, double scale = 2.0)
     {
         var screenshot = ScreenCapture.CaptureScreen(screenArea);
         var pngData = ImageEncoder.EncodePng(screenshot);
@@ -88,10 +78,13 @@ public static class OcrFinder
         double timeoutSeconds = 0,
         AutoRect? subRect = null,
         double scale = 0,
-        CaptureFlags captureFlags = CaptureFlags.Default)
+        CaptureFlags captureFlags = CaptureFlags.Default
+    )
     {
-        return AutomationWait.WaitFor(timeoutSeconds, () =>
-            Find(window, textToFind, engine, subRect, scale, captureFlags: captureFlags));
+        return AutomationWait.WaitFor(
+            timeoutSeconds,
+            () => Find(window, textToFind, engine, subRect, scale, captureFlags: captureFlags)
+        );
     }
 
     /// <summary>
@@ -102,10 +95,10 @@ public static class OcrFinder
         OcrText textToFind,
         IOcrEngine engine,
         double timeoutSeconds = 0,
-        double scale = 0)
+        double scale = 0
+    )
     {
-        return AutomationWait.WaitFor(timeoutSeconds, () =>
-            Find(screenArea, textToFind, engine, scale));
+        return AutomationWait.WaitFor(timeoutSeconds, () => Find(screenArea, textToFind, engine, scale));
     }
 
     /// <summary>
@@ -117,7 +110,8 @@ public static class OcrFinder
         IOcrEngine engine,
         AutoRect? subRect = null,
         double scale = 0,
-        CaptureFlags captureFlags = CaptureFlags.Default)
+        CaptureFlags captureFlags = CaptureFlags.Default
+    )
     {
         var screenshot = ScreenCapture.CaptureWindow(window, subRect, captureFlags);
         var pngData = ImageEncoder.EncodePng(screenshot);
@@ -132,11 +126,7 @@ public static class OcrFinder
     /// <summary>
     /// Finds all occurrences of text in the OCR output from a screen area.
     /// </summary>
-    public static OcrResult[] FindAll(
-        AutoRect screenArea,
-        OcrText textToFind,
-        IOcrEngine engine,
-        double scale = 0)
+    public static OcrResult[] FindAll(AutoRect screenArea, OcrText textToFind, IOcrEngine engine, double scale = 0)
     {
         var screenshot = ScreenCapture.CaptureScreen(screenArea);
         var pngData = ImageEncoder.EncodePng(screenshot);
@@ -201,9 +191,7 @@ public static class OcrFinder
             search = search[4..];
         }
 
-        var comparison = caseInsensitive
-            ? StringComparison.OrdinalIgnoreCase
-            : StringComparison.Ordinal;
+        var comparison = caseInsensitive ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 
         int found = 0;
         int startIndex = 0;

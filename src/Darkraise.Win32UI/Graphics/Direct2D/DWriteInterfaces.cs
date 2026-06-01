@@ -104,8 +104,8 @@ internal struct DWRITE_HIT_TEST_METRICS
     public float Width;
     public float Height;
     public uint BidiLevel;
-    public int IsText;     // BOOL
-    public int IsTrimmed;  // BOOL
+    public int IsText; // BOOL
+    public int IsTrimmed; // BOOL
 }
 
 // ────────────────────────────────────────────────────────────────
@@ -416,13 +416,19 @@ internal partial interface IDWriteTextLayout : IDWriteTextFormat
 
     // 38. HitTestTextPosition(textPosition, isTrailingHit, pointX, pointY, hitTestMetrics)
     [PreserveSig]
-    int HitTestTextPosition(uint textPosition, int isTrailingHit, out float pointX, out float pointY,
-        IntPtr hitTestMetrics);
+    int HitTestTextPosition(uint textPosition, int isTrailingHit, out float pointX, out float pointY, IntPtr hitTestMetrics);
 
     // 39. HitTestTextRange(textPosition, textLength, originX, originY, hitTestMetrics, maxCount, actualCount)
     [PreserveSig]
-    int HitTestTextRange(uint textPosition, uint textLength, float originX, float originY,
-        IntPtr hitTestMetrics, uint maxHitTestMetricsCount, out uint actualHitTestMetricsCount);
+    int HitTestTextRange(
+        uint textPosition,
+        uint textLength,
+        float originX,
+        float originY,
+        IntPtr hitTestMetrics,
+        uint maxHitTestMetricsCount,
+        out uint actualHitTestMetricsCount
+    );
 }
 
 // ────────────────────────────────────────────────────────────────
@@ -452,8 +458,12 @@ internal partial interface IDWriteFactory
 
     // 2. CreateCustomFontCollection(collectionLoader, collectionKey, collectionKeySize, fontCollection)
     [PreserveSig]
-    int CreateCustomFontCollection(IntPtr collectionLoader, IntPtr collectionKey,
-        uint collectionKeySize, out IntPtr fontCollection);
+    int CreateCustomFontCollection(
+        IntPtr collectionLoader,
+        IntPtr collectionKey,
+        uint collectionKeySize,
+        out IntPtr fontCollection
+    );
 
     // 3. RegisterFontCollectionLoader(fontCollectionLoader)
     [PreserveSig]
@@ -465,18 +475,27 @@ internal partial interface IDWriteFactory
 
     // 5. CreateFontFileReference(filePath, lastWriteTime, fontFile)
     [PreserveSig]
-    int CreateFontFileReference([MarshalAs(UnmanagedType.LPWStr)] string filePath,
-        IntPtr lastWriteTime, out IntPtr fontFile);
+    int CreateFontFileReference([MarshalAs(UnmanagedType.LPWStr)] string filePath, IntPtr lastWriteTime, out IntPtr fontFile);
 
     // 6. CreateCustomFontFileReference(fontFileReferenceKey, fontFileReferenceKeySize, fontFileLoader, fontFile)
     [PreserveSig]
-    int CreateCustomFontFileReference(IntPtr fontFileReferenceKey, uint fontFileReferenceKeySize,
-        IntPtr fontFileLoader, out IntPtr fontFile);
+    int CreateCustomFontFileReference(
+        IntPtr fontFileReferenceKey,
+        uint fontFileReferenceKeySize,
+        IntPtr fontFileLoader,
+        out IntPtr fontFile
+    );
 
     // 7. CreateFontFace(fontFaceType, numberOfFiles, fontFiles, faceIndex, fontFaceSimulationFlags, fontFace)
     [PreserveSig]
-    int CreateFontFace(int fontFaceType, uint numberOfFiles, IntPtr fontFiles,
-        uint faceIndex, int fontFaceSimulationFlags, out IntPtr fontFace);
+    int CreateFontFace(
+        int fontFaceType,
+        uint numberOfFiles,
+        IntPtr fontFiles,
+        uint faceIndex,
+        int fontFaceSimulationFlags,
+        out IntPtr fontFace
+    );
 
     // 8. CreateRenderingParams(renderingParams)
     [PreserveSig]
@@ -488,8 +507,14 @@ internal partial interface IDWriteFactory
 
     // 10. CreateCustomRenderingParams(gamma, enhancedContrast, clearTypeLevel, pixelGeometry, renderingMode, renderingParams)
     [PreserveSig]
-    int CreateCustomRenderingParams(float gamma, float enhancedContrast, float clearTypeLevel,
-        int pixelGeometry, int renderingMode, out IntPtr renderingParams);
+    int CreateCustomRenderingParams(
+        float gamma,
+        float enhancedContrast,
+        float clearTypeLevel,
+        int pixelGeometry,
+        int renderingMode,
+        out IntPtr renderingParams
+    );
 
     // 11. RegisterFontFileLoader(fontFileLoader)
     [PreserveSig]
@@ -509,7 +534,8 @@ internal partial interface IDWriteFactory
         int fontStretch,
         float fontSize,
         [MarshalAs(UnmanagedType.LPWStr)] string localeName,
-        out IDWriteTextFormat textFormat);
+        out IDWriteTextFormat textFormat
+    );
 
     // 14. CreateTypography(typography)
     [PreserveSig]
@@ -527,14 +553,22 @@ internal partial interface IDWriteFactory
         IDWriteTextFormat textFormat,
         float maxWidth,
         float maxHeight,
-        out IDWriteTextLayout textLayout);
+        out IDWriteTextLayout textLayout
+    );
 
     // 17. CreateGdiCompatibleTextLayout(string, stringLength, textFormat, layoutWidth, layoutHeight, pixelsPerDip, transform, useGdiNatural, textLayout)
     [PreserveSig]
-    int CreateGdiCompatibleTextLayout([MarshalAs(UnmanagedType.LPWStr)] string str,
-        uint stringLength, IntPtr textFormat, float layoutWidth, float layoutHeight,
-        float pixelsPerDip, IntPtr transform, [MarshalAs(UnmanagedType.Bool)] bool useGdiNatural,
-        out IntPtr textLayout);
+    int CreateGdiCompatibleTextLayout(
+        [MarshalAs(UnmanagedType.LPWStr)] string str,
+        uint stringLength,
+        IntPtr textFormat,
+        float layoutWidth,
+        float layoutHeight,
+        float pixelsPerDip,
+        IntPtr transform,
+        [MarshalAs(UnmanagedType.Bool)] bool useGdiNatural,
+        out IntPtr textLayout
+    );
 
     // 18. CreateEllipsisTrimmingSign(textFormat, trimmingSign)
     [PreserveSig]
@@ -546,14 +580,23 @@ internal partial interface IDWriteFactory
 
     // 20. CreateNumberSubstitution(substitutionMethod, localeName, ignoreUserOverride, numberSubstitution)
     [PreserveSig]
-    int CreateNumberSubstitution(int substitutionMethod,
+    int CreateNumberSubstitution(
+        int substitutionMethod,
         [MarshalAs(UnmanagedType.LPWStr)] string localeName,
         [MarshalAs(UnmanagedType.Bool)] bool ignoreUserOverride,
-        out IntPtr numberSubstitution);
+        out IntPtr numberSubstitution
+    );
 
     // 21. CreateGlyphRunAnalysis(glyphRun, pixelsPerDip, transform, renderingMode, measuringMode, baselineOriginX, baselineOriginY, glyphRunAnalysis)
     [PreserveSig]
-    int CreateGlyphRunAnalysis(IntPtr glyphRun, float pixelsPerDip, IntPtr transform,
-        int renderingMode, int measuringMode, float baselineOriginX, float baselineOriginY,
-        out IntPtr glyphRunAnalysis);
+    int CreateGlyphRunAnalysis(
+        IntPtr glyphRun,
+        float pixelsPerDip,
+        IntPtr transform,
+        int renderingMode,
+        int measuringMode,
+        float baselineOriginX,
+        float baselineOriginY,
+        out IntPtr glyphRunAnalysis
+    );
 }

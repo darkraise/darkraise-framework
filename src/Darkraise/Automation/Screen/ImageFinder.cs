@@ -19,25 +19,33 @@ public static class ImageFinder
     {
         var screenshot = ScreenCapture.CaptureScreen(area);
         var pos = FindInPixels(screenshot, image, tolerance);
-        if (pos is null) return null;
+        if (pos is null)
+            return null;
 
         var rect = new AutoRect(
             area.Left + pos.Value.X,
             area.Top + pos.Value.Y,
             area.Left + pos.Value.X + image.Width,
-            area.Top + pos.Value.Y + image.Height);
+            area.Top + pos.Value.Y + image.Height
+        );
         return new ImageMatch(rect);
     }
 
     /// <summary>
     /// Finds an image in a window's client area.
     /// </summary>
-    public static ImageMatch? Find(WindowHandle window, ImageData image, AutoRect? subRect = null,
-        int tolerance = 0, CaptureFlags flags = CaptureFlags.Default)
+    public static ImageMatch? Find(
+        WindowHandle window,
+        ImageData image,
+        AutoRect? subRect = null,
+        int tolerance = 0,
+        CaptureFlags flags = CaptureFlags.Default
+    )
     {
         var screenshot = ScreenCapture.CaptureWindow(window, subRect, flags);
         var pos = FindInPixels(screenshot, image, tolerance);
-        if (pos is null) return null;
+        if (pos is null)
+            return null;
 
         var clientScreen = window.ClientRectInScreen;
         var offsetX = subRect?.Left ?? 0;
@@ -47,7 +55,8 @@ public static class ImageFinder
             clientScreen.Left + offsetX + pos.Value.X,
             clientScreen.Top + offsetY + pos.Value.Y,
             clientScreen.Left + offsetX + pos.Value.X + image.Width,
-            clientScreen.Top + offsetY + pos.Value.Y + image.Height);
+            clientScreen.Top + offsetY + pos.Value.Y + image.Height
+        );
         return new ImageMatch(rect);
     }
 
@@ -62,10 +71,9 @@ public static class ImageFinder
         for (int i = 0; i < positions.Count; i++)
         {
             var p = positions[i];
-            results[i] = new ImageMatch(new AutoRect(
-                area.Left + p.X, area.Top + p.Y,
-                area.Left + p.X + image.Width,
-                area.Top + p.Y + image.Height));
+            results[i] = new ImageMatch(
+                new AutoRect(area.Left + p.X, area.Top + p.Y, area.Left + p.X + image.Width, area.Top + p.Y + image.Height)
+            );
         }
         return results;
     }
@@ -73,8 +81,13 @@ public static class ImageFinder
     /// <summary>
     /// Finds all occurrences of an image in a window's client area.
     /// </summary>
-    public static ImageMatch[] FindAll(WindowHandle window, ImageData image, AutoRect? subRect = null,
-        int tolerance = 0, CaptureFlags flags = CaptureFlags.Default)
+    public static ImageMatch[] FindAll(
+        WindowHandle window,
+        ImageData image,
+        AutoRect? subRect = null,
+        int tolerance = 0,
+        CaptureFlags flags = CaptureFlags.Default
+    )
     {
         var screenshot = ScreenCapture.CaptureWindow(window, subRect, flags);
         var positions = FindAllInPixels(screenshot, image, tolerance);
@@ -86,11 +99,14 @@ public static class ImageFinder
         for (int i = 0; i < positions.Count; i++)
         {
             var p = positions[i];
-            results[i] = new ImageMatch(new AutoRect(
-                clientScreen.Left + offsetX + p.X,
-                clientScreen.Top + offsetY + p.Y,
-                clientScreen.Left + offsetX + p.X + image.Width,
-                clientScreen.Top + offsetY + p.Y + image.Height));
+            results[i] = new ImageMatch(
+                new AutoRect(
+                    clientScreen.Left + offsetX + p.X,
+                    clientScreen.Top + offsetY + p.Y,
+                    clientScreen.Left + offsetX + p.X + image.Width,
+                    clientScreen.Top + offsetY + p.Y + image.Height
+                )
+            );
         }
         return results;
     }
@@ -111,9 +127,7 @@ public static class ImageFinder
             {
                 if (ColorsMatch(screenshot[x, y], color, tolerance))
                 {
-                    return new ImageMatch(new AutoRect(
-                        area.Left + x, area.Top + y,
-                        area.Left + x + 1, area.Top + y + 1));
+                    return new ImageMatch(new AutoRect(area.Left + x, area.Top + y, area.Left + x + 1, area.Top + y + 1));
                 }
             }
         }
@@ -123,8 +137,7 @@ public static class ImageFinder
     /// <summary>
     /// Waits for an image to appear in a screen region.
     /// </summary>
-    public static ImageMatch Wait(double timeoutSeconds, AutoRect area, ImageData image,
-        int tolerance = 0)
+    public static ImageMatch Wait(double timeoutSeconds, AutoRect area, ImageData image, int tolerance = 0)
     {
         var result = AutomationWait.WaitFor<ImageMatch>(timeoutSeconds, () => Find(area, image, tolerance));
         return result ?? throw new TimeoutException($"Image not found within {timeoutSeconds}s");
@@ -133,8 +146,14 @@ public static class ImageFinder
     /// <summary>
     /// Waits for an image to appear in a window.
     /// </summary>
-    public static ImageMatch Wait(double timeoutSeconds, WindowHandle window, ImageData image,
-        AutoRect? subRect = null, int tolerance = 0, CaptureFlags flags = CaptureFlags.Default)
+    public static ImageMatch Wait(
+        double timeoutSeconds,
+        WindowHandle window,
+        ImageData image,
+        AutoRect? subRect = null,
+        int tolerance = 0,
+        CaptureFlags flags = CaptureFlags.Default
+    )
     {
         var result = AutomationWait.WaitFor<ImageMatch>(timeoutSeconds, () => Find(window, image, subRect, tolerance, flags));
         return result ?? throw new TimeoutException($"Image not found within {timeoutSeconds}s");
@@ -143,8 +162,7 @@ public static class ImageFinder
     /// <summary>
     /// Waits for an image to disappear from a screen region.
     /// </summary>
-    public static bool WaitDisappear(double timeoutSeconds, AutoRect area, ImageData image,
-        int tolerance = 0)
+    public static bool WaitDisappear(double timeoutSeconds, AutoRect area, ImageData image, int tolerance = 0)
     {
         return AutomationWait.WaitFor(timeoutSeconds, () => Find(area, image, tolerance) is null);
     }
@@ -207,7 +225,8 @@ public static class ImageFinder
                 var tp = template[tx, ty];
 
                 // Skip fully transparent template pixels
-                if ((tp >> 24) == 0) continue;
+                if ((tp >> 24) == 0)
+                    continue;
 
                 if (!ColorsMatch(sp, tp, tolerance))
                     return false;
@@ -218,7 +237,8 @@ public static class ImageFinder
 
     static bool ColorsMatch(uint a, uint b, int tolerance)
     {
-        if (tolerance == 0) return (a & 0x00FFFFFF) == (b & 0x00FFFFFF);
+        if (tolerance == 0)
+            return (a & 0x00FFFFFF) == (b & 0x00FFFFFF);
 
         var dr = Math.Abs((int)((a >> 16) & 0xFF) - (int)((b >> 16) & 0xFF));
         var dg = Math.Abs((int)((a >> 8) & 0xFF) - (int)((b >> 8) & 0xFF));

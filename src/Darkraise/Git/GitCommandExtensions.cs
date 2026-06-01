@@ -14,7 +14,8 @@ public static class GitCommandExtensions
         bool bare = false,
         string? initialBranch = null,
         IProgress<GitProgressReporter>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         return command.ExecuteAsync(GitArguments.Init(directory, bare, initialBranch), progress, cancellationToken);
     }
@@ -27,7 +28,8 @@ public static class GitCommandExtensions
         string url,
         string name = "origin",
         IProgress<GitProgressReporter>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         return command.ExecuteAsync(GitArguments.RemoteAdd(url, name), progress, cancellationToken);
     }
@@ -39,7 +41,8 @@ public static class GitCommandExtensions
         this GitCommand command,
         string name,
         IProgress<GitProgressReporter>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         return command.ExecuteAsync(GitArguments.RemoteRemove(name), progress, cancellationToken);
     }
@@ -53,7 +56,8 @@ public static class GitCommandExtensions
         bool prune = false,
         bool all = false,
         IProgress<GitProgressReporter>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         return command.ExecuteAsync(GitArguments.Fetch(remote, prune, all), progress, cancellationToken);
     }
@@ -67,7 +71,8 @@ public static class GitCommandExtensions
         string? branch = null,
         bool rebase = false,
         IProgress<GitProgressReporter>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         return command.ExecuteAsync(GitArguments.Pull(remote, branch, rebase), progress, cancellationToken);
     }
@@ -82,7 +87,8 @@ public static class GitCommandExtensions
         bool setUpstream = false,
         bool force = false,
         IProgress<GitProgressReporter>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         return command.ExecuteAsync(GitArguments.Push(remote, branch, setUpstream, force), progress, cancellationToken);
     }
@@ -95,7 +101,8 @@ public static class GitCommandExtensions
         string branch,
         bool createBranch = false,
         IProgress<GitProgressReporter>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         return command.ExecuteAsync(GitArguments.Checkout(branch, createBranch), progress, cancellationToken);
     }
@@ -108,7 +115,8 @@ public static class GitCommandExtensions
         string branch,
         IEnumerable<string> files,
         IProgress<GitProgressReporter>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         return command.ExecuteAsync(GitArguments.Checkout(branch, files: files), progress, cancellationToken);
     }
@@ -120,7 +128,8 @@ public static class GitCommandExtensions
         this GitCommand command,
         string name,
         IProgress<GitProgressReporter>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         return command.ExecuteAsync(GitArguments.Branch(name), progress, cancellationToken);
     }
@@ -133,7 +142,8 @@ public static class GitCommandExtensions
         string name,
         bool force = false,
         IProgress<GitProgressReporter>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         return command.ExecuteAsync(GitArguments.Branch(name, delete: !force, forceDelete: force), progress, cancellationToken);
     }
@@ -145,7 +155,8 @@ public static class GitCommandExtensions
         this GitCommand command,
         IProgress<GitProgressReporter>? progress = null,
         CancellationToken cancellationToken = default,
-        params string[] files)
+        params string[] files
+    )
     {
         return command.ExecuteAsync(GitArguments.Add(files), progress, cancellationToken);
     }
@@ -156,7 +167,8 @@ public static class GitCommandExtensions
     public static Task<GitResult> AddAllAsync(
         this GitCommand command,
         IProgress<GitProgressReporter>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         return command.ExecuteAsync(GitArguments.Add(), progress, cancellationToken);
     }
@@ -170,7 +182,8 @@ public static class GitCommandExtensions
         bool amend = false,
         bool allowEmpty = false,
         IProgress<GitProgressReporter>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         return command.ExecuteAsync(GitArguments.Commit(message, amend, allowEmpty), progress, cancellationToken);
     }
@@ -182,7 +195,8 @@ public static class GitCommandExtensions
         this GitCommand command,
         bool porcelain = false,
         IProgress<GitProgressReporter>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         return command.ExecuteAsync(GitArguments.Status(porcelain), progress, cancellationToken);
     }
@@ -195,7 +209,8 @@ public static class GitCommandExtensions
         int? count = null,
         bool oneline = true,
         IProgress<GitProgressReporter>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         return command.ExecuteAsync(GitArguments.Log(count, oneline: oneline), progress, cancellationToken);
     }
@@ -208,7 +223,8 @@ public static class GitCommandExtensions
         bool staged = false,
         bool stat = false,
         IProgress<GitProgressReporter>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         return command.ExecuteAsync(GitArguments.Diff(staged, stat), progress, cancellationToken);
     }
@@ -220,7 +236,8 @@ public static class GitCommandExtensions
         this GitCommand command,
         string? message = null,
         IProgress<GitProgressReporter>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         return command.ExecuteAsync(GitArguments.Stash(message), progress, cancellationToken);
     }
@@ -232,7 +249,8 @@ public static class GitCommandExtensions
         this GitCommand command,
         int? index = null,
         IProgress<GitProgressReporter>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         return command.ExecuteAsync(GitArguments.StashPop(index), progress, cancellationToken);
     }
@@ -246,7 +264,8 @@ public static class GitCommandExtensions
         bool recursive = true,
         bool nameOnly = true,
         IProgress<GitProgressReporter>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         return command.ExecuteAsync(GitArguments.LsTree(treeish, recursive, nameOnly), progress, cancellationToken);
     }
@@ -259,7 +278,8 @@ public static class GitCommandExtensions
         string mode = "mixed",
         string target = "HEAD",
         IProgress<GitProgressReporter>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         return command.ExecuteAsync(GitArguments.Reset(mode, target), progress, cancellationToken);
     }
@@ -273,7 +293,8 @@ public static class GitCommandExtensions
         bool noFf = false,
         bool squash = false,
         IProgress<GitProgressReporter>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         return command.ExecuteAsync(GitArguments.Merge(branch, noFf, squash), progress, cancellationToken);
     }
@@ -286,7 +307,8 @@ public static class GitCommandExtensions
         string upstream,
         string? onto = null,
         IProgress<GitProgressReporter>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         return command.ExecuteAsync(GitArguments.Rebase(upstream, onto), progress, cancellationToken);
     }
@@ -300,7 +322,8 @@ public static class GitCommandExtensions
         string? message = null,
         string? commit = null,
         IProgress<GitProgressReporter>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         return command.ExecuteAsync(GitArguments.Tag(name, message, commit), progress, cancellationToken);
     }
@@ -312,7 +335,8 @@ public static class GitCommandExtensions
         this GitCommand command,
         string key,
         bool global = false,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         return command.ExecuteAsync(GitArguments.Config(key, global: global), cancellationToken: cancellationToken);
     }
@@ -326,7 +350,8 @@ public static class GitCommandExtensions
         string value,
         bool global = false,
         IProgress<GitProgressReporter>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         return command.ExecuteAsync(GitArguments.Config(key, value, global), progress, cancellationToken);
     }
@@ -339,7 +364,8 @@ public static class GitCommandExtensions
         string key,
         string value,
         bool global = false,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         return command.ExecuteAsync(GitArguments.ConfigAdd(key, value, global), cancellationToken: cancellationToken);
     }
@@ -351,7 +377,8 @@ public static class GitCommandExtensions
         this GitCommand command,
         string key,
         bool global = false,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         return command.ExecuteAsync(GitArguments.ConfigGetAll(key, global), cancellationToken: cancellationToken);
     }
@@ -364,7 +391,8 @@ public static class GitCommandExtensions
         string key,
         string? valueRegex = null,
         bool global = false,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         return command.ExecuteAsync(GitArguments.ConfigUnset(key, valueRegex, global), cancellationToken: cancellationToken);
     }
@@ -375,7 +403,8 @@ public static class GitCommandExtensions
     public static Task<GitResult> AddSafeDirectoryAsync(
         this GitCommand command,
         string path,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         var key = $"{GitConsts.Section.Safe}.{GitConsts.Property.Directory}";
         return command.ConfigAddAsync(key, path, global: true, cancellationToken);
@@ -386,11 +415,11 @@ public static class GitCommandExtensions
     /// </summary>
     public static async Task<IReadOnlyList<string>> GetSafeDirectoriesAsync(
         this GitCommand command,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         var key = $"{GitConsts.Section.Safe}.{GitConsts.Property.Directory}";
-        var result = await command.ConfigGetAllAsync(key, global: true, cancellationToken)
-            .ConfigureAwait(false);
+        var result = await command.ConfigGetAllAsync(key, global: true, cancellationToken).ConfigureAwait(false);
 
         return result.Success ? result.Output : [];
     }
@@ -401,15 +430,15 @@ public static class GitCommandExtensions
     public static async Task<bool> IsSafeDirectoryAsync(
         this GitCommand command,
         string path,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
-        var directories = await command.GetSafeDirectoriesAsync(cancellationToken)
-            .ConfigureAwait(false);
+        var directories = await command.GetSafeDirectoriesAsync(cancellationToken).ConfigureAwait(false);
 
         var normalized = path.Replace('\\', '/');
         return directories.Any(d =>
-            string.Equals(d.Replace('\\', '/'), normalized, StringComparison.OrdinalIgnoreCase) ||
-            d == "*");
+            string.Equals(d.Replace('\\', '/'), normalized, StringComparison.OrdinalIgnoreCase) || d == "*"
+        );
     }
 
     /// <summary>
@@ -418,7 +447,8 @@ public static class GitCommandExtensions
     public static Task<GitResult> RemoveSafeDirectoryAsync(
         this GitCommand command,
         string path,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         var key = $"{GitConsts.Section.Safe}.{GitConsts.Property.Directory}";
         // Use exact path as value regex to unset only the matching entry
@@ -431,9 +461,11 @@ public static class GitCommandExtensions
     /// </summary>
     public static async Task<string?> GetCurrentCommitAsync(
         this GitCommand command,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
-        var result = await command.ExecuteAsync(GitArguments.RevParse("HEAD"), cancellationToken: cancellationToken)
+        var result = await command
+            .ExecuteAsync(GitArguments.RevParse("HEAD"), cancellationToken: cancellationToken)
             .ConfigureAwait(false);
         return result.Success && result.Output.Count > 0 ? result.Output[0] : null;
     }
@@ -443,9 +475,11 @@ public static class GitCommandExtensions
     /// </summary>
     public static async Task<string?> GetCurrentBranchAsync(
         this GitCommand command,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
-        var result = await command.ExecuteAsync("rev-parse --abbrev-ref HEAD", cancellationToken: cancellationToken)
+        var result = await command
+            .ExecuteAsync("rev-parse --abbrev-ref HEAD", cancellationToken: cancellationToken)
             .ConfigureAwait(false);
         return result.Success && result.Output.Count > 0 ? result.Output[0] : null;
     }
@@ -455,10 +489,10 @@ public static class GitCommandExtensions
     /// </summary>
     public static async Task<IReadOnlyList<string>> GetRemotesAsync(
         this GitCommand command,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
-        var result = await command.ExecuteAsync("remote", cancellationToken: cancellationToken)
-            .ConfigureAwait(false);
+        var result = await command.ExecuteAsync("remote", cancellationToken: cancellationToken).ConfigureAwait(false);
         return result.Success ? result.Output : [];
     }
 
@@ -468,18 +502,17 @@ public static class GitCommandExtensions
     public static async Task<IReadOnlyList<string>> GetBranchesAsync(
         this GitCommand command,
         bool all = false,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
-        var result = await command.ExecuteAsync(GitArguments.Branch(listAll: all), cancellationToken: cancellationToken)
+        var result = await command
+            .ExecuteAsync(GitArguments.Branch(listAll: all), cancellationToken: cancellationToken)
             .ConfigureAwait(false);
 
         if (!result.Success)
             return [];
 
-        return result.Output
-            .Select(b => b.TrimStart('*', ' ').Trim())
-            .Where(b => !string.IsNullOrWhiteSpace(b))
-            .ToList();
+        return result.Output.Select(b => b.TrimStart('*', ' ').Trim()).Where(b => !string.IsNullOrWhiteSpace(b)).ToList();
     }
 
     /// <summary>
@@ -487,10 +520,10 @@ public static class GitCommandExtensions
     /// </summary>
     public static async Task<IReadOnlyList<string>> GetTagsAsync(
         this GitCommand command,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
-        var result = await command.ExecuteAsync("tag", cancellationToken: cancellationToken)
-            .ConfigureAwait(false);
+        var result = await command.ExecuteAsync("tag", cancellationToken: cancellationToken).ConfigureAwait(false);
         return result.Success ? result.Output : [];
     }
 }

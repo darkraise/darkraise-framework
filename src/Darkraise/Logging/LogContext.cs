@@ -11,8 +11,7 @@ public static class LogContext
     /// <summary>
     /// Gets the current context properties.
     /// </summary>
-    public static IReadOnlyDictionary<string, object?> Properties =>
-        ContextProperties.Value?.Data ?? ImmutableDict.Empty.Data;
+    public static IReadOnlyDictionary<string, object?> Properties => ContextProperties.Value?.Data ?? ImmutableDict.Empty.Data;
 
     /// <summary>
     /// Adds or updates a property in the current context.
@@ -56,7 +55,8 @@ public static class LogContext
     public static IEnumerable<LogEventProperty> GetProperties()
     {
         var dict = ContextProperties.Value?.Data;
-        if (dict == null) yield break;
+        if (dict == null)
+            yield break;
 
         foreach (var kvp in dict)
         {
@@ -88,7 +88,8 @@ public static class LogContext
 
         public void Dispose()
         {
-            if (_disposed) return;
+            if (_disposed)
+                return;
             _disposed = true;
             ContextProperties.Value = previous;
         }

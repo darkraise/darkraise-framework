@@ -154,9 +154,7 @@ internal sealed class XPathParser
 
         while (Current.Type is XPathTokenType.Equals or XPathTokenType.NotEquals)
         {
-            var op = Current.Type is XPathTokenType.Equals
-                ? BinaryOperator.Equal
-                : BinaryOperator.NotEqual;
+            var op = Current.Type is XPathTokenType.Equals ? BinaryOperator.Equal : BinaryOperator.NotEqual;
 
             Advance();
             var right = ParseRelationalExpr();
@@ -174,10 +172,13 @@ internal sealed class XPathParser
     {
         var left = ParseAdditiveExpr();
 
-        while (Current.Type is XPathTokenType.LessThan
-            or XPathTokenType.LessThanOrEqual
-            or XPathTokenType.GreaterThan
-            or XPathTokenType.GreaterThanOrEqual)
+        while (
+            Current.Type
+                is XPathTokenType.LessThan
+                    or XPathTokenType.LessThanOrEqual
+                    or XPathTokenType.GreaterThan
+                    or XPathTokenType.GreaterThanOrEqual
+        )
         {
             var op = Current.Type switch
             {
@@ -205,9 +206,7 @@ internal sealed class XPathParser
 
         while (Current.Type is XPathTokenType.Plus or XPathTokenType.Minus)
         {
-            var op = Current.Type is XPathTokenType.Plus
-                ? BinaryOperator.Add
-                : BinaryOperator.Subtract;
+            var op = Current.Type is XPathTokenType.Plus ? BinaryOperator.Add : BinaryOperator.Subtract;
 
             Advance();
             var right = ParseMultiplicativeExpr();
@@ -364,9 +363,7 @@ internal sealed class XPathParser
         var primary = ParsePrimaryExpr();
         var predicates = ParsePredicates();
 
-        XPathExpression filterResult = predicates.Count > 0
-            ? new PathExpression(primary, predicates)
-            : primary;
+        XPathExpression filterResult = predicates.Count > 0 ? new PathExpression(primary, predicates) : primary;
 
         // Continue with '/' or '//' path separator.
         if (Current.Type is not (XPathTokenType.Slash or XPathTokenType.DoubleSlash))
@@ -417,7 +414,8 @@ internal sealed class XPathParser
             XPathTokenType.NumberLiteral => ParseNumberLiteral(),
             XPathTokenType.Name or XPathTokenType.Div or XPathTokenType.Mod => ParseFunctionCall(),
             _ => throw ParseError(
-                $"Unexpected token '{Current.Value}' ({Current.Type}) where a primary expression was expected."),
+                $"Unexpected token '{Current.Value}' ({Current.Type}) where a primary expression was expected."
+            ),
         };
     }
 
@@ -464,15 +462,16 @@ internal sealed class XPathParser
         var token = Current;
         Expect(XPathTokenType.NumberLiteral);
 
-        if (!double.TryParse(
-            token.Value,
-            System.Globalization.NumberStyles.Any,
-            System.Globalization.CultureInfo.InvariantCulture,
-            out var number))
+        if (
+            !double.TryParse(
+                token.Value,
+                System.Globalization.NumberStyles.Any,
+                System.Globalization.CultureInfo.InvariantCulture,
+                out var number
+            )
+        )
         {
-            throw ParseError(
-                $"Invalid numeric literal '{token.Value}'.",
-                token.Position);
+            throw ParseError($"Invalid numeric literal '{token.Value}'.", token.Position);
         }
 
         return new LiteralExpression(number);
@@ -617,8 +616,7 @@ internal sealed class XPathParser
             return ParseNamedStep();
         }
 
-        throw ParseError(
-            $"Unexpected token '{Current.Value}' ({Current.Type}) where a location step was expected.");
+        throw ParseError($"Unexpected token '{Current.Value}' ({Current.Type}) where a location step was expected.");
     }
 
     // -------------------------------------------------------------------------
@@ -643,10 +641,11 @@ internal sealed class XPathParser
             {
                 throw ParseError(
                     $"'{name}' is not a recognised XPath axis name. "
-                    + "Valid axes are: ancestor, ancestor-or-self, attribute, child, descendant, "
-                    + "descendant-or-self, following, following-sibling, namespace, parent, "
-                    + "preceding, preceding-sibling, self.",
-                    namePos);
+                        + "Valid axes are: ancestor, ancestor-or-self, attribute, child, descendant, "
+                        + "descendant-or-self, following, following-sibling, namespace, parent, "
+                        + "preceding, preceding-sibling, self.",
+                    namePos
+                );
             }
 
             var nodeTest = ParseNodeTest(axis);
@@ -684,8 +683,14 @@ internal sealed class XPathParser
         // Name or node-type test keyword
         // Note: 'div' and 'mod' are valid element names but are lexed as operator tokens.
         // In node-test context, they should be treated as names.
-        if (Current.Type is XPathTokenType.Name or XPathTokenType.Div or XPathTokenType.Mod
-            or XPathTokenType.And or XPathTokenType.Or)
+        if (
+            Current.Type
+            is XPathTokenType.Name
+                or XPathTokenType.Div
+                or XPathTokenType.Mod
+                or XPathTokenType.And
+                or XPathTokenType.Or
+        )
         {
             var name = Current.Value;
             var namePos = Current.Position;
@@ -702,7 +707,8 @@ internal sealed class XPathParser
         _ = axis; // axis value is available if context-specific error messages are ever needed
         throw ParseError(
             $"Expected a node test (element name, '*', or type test such as 'node()') "
-            + $"but found '{Current.Value}' ({Current.Type}).");
+                + $"but found '{Current.Value}' ({Current.Type})."
+        );
     }
 
     // -------------------------------------------------------------------------
@@ -745,8 +751,9 @@ internal sealed class XPathParser
             default:
                 throw ParseError(
                     $"'{name}' is not a valid node-type test name. "
-                    + "Expected one of: node, text, comment, processing-instruction.",
-                    namePos);
+                        + "Expected one of: node, text, comment, processing-instruction.",
+                    namePos
+                );
         }
     }
 
@@ -763,16 +770,21 @@ internal sealed class XPathParser
         }
 
         // A keyword such as 'div' or 'mod' can be a valid attribute name.
-        if (Current.Type is XPathTokenType.Name or XPathTokenType.Div or XPathTokenType.Mod
-            or XPathTokenType.And or XPathTokenType.Or)
+        if (
+            Current.Type
+            is XPathTokenType.Name
+                or XPathTokenType.Div
+                or XPathTokenType.Mod
+                or XPathTokenType.And
+                or XPathTokenType.Or
+        )
         {
             var name = Current.Value;
             Advance();
             return new NodeTest(NodeTestKind.Name, name);
         }
 
-        throw ParseError(
-            $"Expected an attribute name or '*' after '@' but found '{Current.Value}' ({Current.Type}).");
+        throw ParseError($"Expected an attribute name or '*' after '@' but found '{Current.Value}' ({Current.Type}).");
     }
 
     // -------------------------------------------------------------------------
@@ -841,8 +853,7 @@ internal sealed class XPathParser
     /// that, when followed by <c>(</c>, introduces a node-type test rather than a function call
     /// that would be evaluated as a filter expression.
     /// </summary>
-    private static bool IsNodeTypeName(string name) =>
-        name is "node" or "text" or "comment" or "processing-instruction";
+    private static bool IsNodeTypeName(string name) => name is "node" or "text" or "comment" or "processing-instruction";
 
     // -------------------------------------------------------------------------
     // Token stream primitives
@@ -894,8 +905,7 @@ internal sealed class XPathParser
         if (Current.Type != expected)
         {
             var expectedDesc = description ?? expected.ToString();
-            throw ParseError(
-                $"Expected {expectedDesc} but found '{Current.Value}' ({Current.Type}).");
+            throw ParseError($"Expected {expectedDesc} but found '{Current.Value}' ({Current.Type}).");
         }
 
         Advance();
@@ -910,8 +920,7 @@ internal sealed class XPathParser
         if (Current.Type is not XPathTokenType.Name)
         {
             var expectedDesc = description ?? "an identifier";
-            throw ParseError(
-                $"Expected {expectedDesc} but found '{Current.Value}' ({Current.Type}).");
+            throw ParseError($"Expected {expectedDesc} but found '{Current.Value}' ({Current.Type}).");
         }
 
         var value = Current.Value;
@@ -930,8 +939,7 @@ internal sealed class XPathParser
     {
         if (Current.Type is not XPathTokenType.EndOfInput)
         {
-            throw ParseError(
-                $"Unexpected token '{Current.Value}' ({Current.Type}) after end of expression.");
+            throw ParseError($"Unexpected token '{Current.Value}' ({Current.Type}) after end of expression.");
         }
     }
 

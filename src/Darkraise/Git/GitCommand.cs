@@ -20,11 +20,11 @@ public sealed class GitCommand : IDisposable
     /// <param name="workingDirectory">The working directory for Git operations.</param>
     /// <param name="repositoryName">Optional name for the repository (used in progress reporting).</param>
     public GitCommand(string workingDirectory, string? repositoryName = null)
-        : this(GitHelper.GetInstalledGitPath()
-               ?? throw new FileNotFoundException("Git executable not found. Please install Git."),
-            workingDirectory, repositoryName)
-    {
-    }
+        : this(
+            GitHelper.GetInstalledGitPath() ?? throw new FileNotFoundException("Git executable not found. Please install Git."),
+            workingDirectory,
+            repositoryName
+        ) { }
 
     /// <summary>
     /// Creates a new GitCommand instance with a specific Git executable path.
@@ -98,7 +98,7 @@ public sealed class GitCommand : IDisposable
         {
             ExitCode = process.ExitCode,
             Output = output,
-            Error = error
+            Error = error,
         };
     }
 
@@ -112,7 +112,8 @@ public sealed class GitCommand : IDisposable
     public async Task<GitResult> ExecuteAsync(
         string arguments,
         IProgress<GitProgressReporter>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
 
@@ -157,13 +158,15 @@ public sealed class GitCommand : IDisposable
             await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
 
             var status = process.ExitCode == 0 ? ProgressStatus.Completed : ProgressStatus.Failed;
-            progress?.Report(new GitProgressReporter(status, $"Command completed with exit code {process.ExitCode}", _repositoryName));
+            progress?.Report(
+                new GitProgressReporter(status, $"Command completed with exit code {process.ExitCode}", _repositoryName)
+            );
 
             return new GitResult
             {
                 ExitCode = process.ExitCode,
                 Output = output,
-                Error = error
+                Error = error,
             };
         }
         catch (OperationCanceledException)
@@ -201,16 +204,15 @@ public sealed class GitCommand : IDisposable
         string arguments,
         Func<string, bool>? outputFilter = null,
         IProgress<GitProgressReporter>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         var result = await ExecuteAsync(arguments, progress, cancellationToken).ConfigureAwait(false);
 
         if (!result.Success)
             return [];
 
-        return outputFilter != null
-            ? result.Output.Where(outputFilter).ToList()
-            : result.Output.ToList();
+        return outputFilter != null ? result.Output.Where(outputFilter).ToList() : result.Output.ToList();
     }
 
     private Process CreateProcess(string arguments)
@@ -227,14 +229,15 @@ public sealed class GitCommand : IDisposable
                 StandardOutputEncoding = System.Text.Encoding.UTF8,
                 StandardErrorEncoding = System.Text.Encoding.UTF8,
             },
-            EnableRaisingEvents = true
+            EnableRaisingEvents = true,
         };
     }
 
     /// <inheritdoc />
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_disposed)
+            return;
         _disposed = true;
 
         foreach (var (_, process) in _processes)

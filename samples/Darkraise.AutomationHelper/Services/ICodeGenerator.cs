@@ -10,7 +10,12 @@ public interface ICodeGenerator
     string GenerateWindowFind(WindowHandle window);
     string GenerateWindowWait(WindowHandle window, double timeoutSeconds = 5);
     string GenerateElementFind(WindowHandle parentWindow, UIElement element);
-    string GenerateElementCode(WindowSearchConfig windowConfig, ElementSearchConfig config, ElementAction action, FunctionFormat format);
+    string GenerateElementCode(
+        WindowSearchConfig windowConfig,
+        ElementSearchConfig config,
+        ElementAction action,
+        FunctionFormat format
+    );
     string GenerateScreenCapture(AutoRect rect);
     string GenerateWindowCapture(WindowHandle window);
     string GenerateGetPixel(int x, int y);

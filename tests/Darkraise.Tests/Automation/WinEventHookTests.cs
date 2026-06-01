@@ -85,23 +85,20 @@ public class WinEventHookTests
     [Fact]
     public void Hook_ThrowsOnNullCallback()
     {
-        Assert.Throws<ArgumentNullException>(
-            () => WinEventHook.Hook(0, 0, null!));
+        Assert.Throws<ArgumentNullException>(() => WinEventHook.Hook(0, 0, null!));
     }
 
     [Fact]
     public void Hook_Dispose_DoesNotThrow()
     {
-        using var hook = WinEventHook.Hook(
-            WinEvents.Foreground, WinEvents.Foreground, _ => { });
+        using var hook = WinEventHook.Hook(WinEvents.Foreground, WinEvents.Foreground, _ => { });
         hook.Dispose();
     }
 
     [Fact]
     public void Hook_DisposeMultiple_DoesNotThrow()
     {
-        var hook = WinEventHook.Hook(
-            WinEvents.Foreground, WinEvents.Foreground, _ => { });
+        var hook = WinEventHook.Hook(WinEvents.Foreground, WinEvents.Foreground, _ => { });
         hook.Dispose();
         hook.Dispose(); // should not throw
     }

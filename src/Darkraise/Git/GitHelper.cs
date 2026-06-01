@@ -20,9 +20,7 @@ public static class GitHelper
         if (_cachedGitPath != null && File.Exists(_cachedGitPath))
             return _cachedGitPath;
 
-        _cachedGitPath = RuntimeInformation.IsOSPlatform(OSPlatform.Windows)
-            ? FindGitOnWindows()
-            : FindGitOnUnix();
+        _cachedGitPath = RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? FindGitOnWindows() : FindGitOnUnix();
 
         return _cachedGitPath;
     }
@@ -87,7 +85,7 @@ public static class GitHelper
             "/usr/bin/git",
             "/usr/local/bin/git",
             "/opt/homebrew/bin/git", // macOS Homebrew
-            "/opt/local/bin/git",    // macOS MacPorts
+            "/opt/local/bin/git", // macOS MacPorts
         ];
 
         foreach (var path in commonPaths)

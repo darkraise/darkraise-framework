@@ -83,7 +83,8 @@ public static partial class StringExtensions
     public static string? LeftOf(this string input, char separator)
     {
         ArgumentNullException.ThrowIfNull(input);
-        if (input.Length == 0) return null;
+        if (input.Length == 0)
+            return null;
 
         var sepIndex = input.IndexOf(separator);
         return sepIndex == -1 ? null : input[..sepIndex];
@@ -92,7 +93,8 @@ public static partial class StringExtensions
     public static string? LeftOf(this string input, string separator, bool nullIfNotFound = true)
     {
         ArgumentNullException.ThrowIfNull(input);
-        if (input.Length == 0) return null;
+        if (input.Length == 0)
+            return null;
 
         var sepIndex = input.IndexOf(separator);
         return sepIndex == -1
@@ -105,7 +107,8 @@ public static partial class StringExtensions
     public static string? RightOf(this string input, char separator)
     {
         ArgumentNullException.ThrowIfNull(input);
-        if (input.Length == 0) return null;
+        if (input.Length == 0)
+            return null;
 
         var sepIndex = input.IndexOf(separator);
         return sepIndex == -1 ? null : input.Substring(sepIndex + 1, input.Length - sepIndex - 1);
@@ -114,7 +117,8 @@ public static partial class StringExtensions
     public static string? RightOf(this string input, string separator)
     {
         ArgumentNullException.ThrowIfNull(input);
-        if (input.Length == 0) return null;
+        if (input.Length == 0)
+            return null;
 
         var sepIndex = input.IndexOf(separator);
         return sepIndex == -1 ? null : input.Substring(sepIndex + separator.Length, input.Length - sepIndex - separator.Length);
@@ -123,7 +127,8 @@ public static partial class StringExtensions
     public static string? LastLeftOf(this string input, char separator)
     {
         ArgumentNullException.ThrowIfNull(input);
-        if (input.Length == 0) return null;
+        if (input.Length == 0)
+            return null;
 
         var sepIndex = input.LastIndexOf(separator);
         return sepIndex == -1 ? null : input[..sepIndex];
@@ -132,7 +137,8 @@ public static partial class StringExtensions
     public static string? LastRightOf(this string input, char separator)
     {
         ArgumentNullException.ThrowIfNull(input);
-        if (input.Length == 0) return null;
+        if (input.Length == 0)
+            return null;
 
         var sepIndex = input.LastIndexOf(separator);
         return sepIndex == -1 ? null : input.Substring(sepIndex + 1, input.Length - sepIndex - 1);
@@ -141,7 +147,8 @@ public static partial class StringExtensions
     public static string? LastRightOf(this string input, string separator, bool includeSeparator = false)
     {
         ArgumentNullException.ThrowIfNull(input);
-        if (input.Length == 0) return null;
+        if (input.Length == 0)
+            return null;
 
         var sepIndex = input.LastIndexOf(separator);
         return sepIndex == -1 ? null
@@ -152,7 +159,8 @@ public static partial class StringExtensions
     public static string? LastLeftOf(this string input, string separator, bool includeSeparator = false)
     {
         ArgumentNullException.ThrowIfNull(input);
-        if (input.Length == 0) return null;
+        if (input.Length == 0)
+            return null;
 
         var sepIndex = input.LastIndexOf(separator);
         return sepIndex == -1 ? null

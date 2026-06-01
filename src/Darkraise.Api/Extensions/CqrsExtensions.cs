@@ -41,23 +41,19 @@ public static class CqrsExtensions
     private static IServiceCollection AddCoreCqrs(this IServiceCollection services, Assembly assembly)
     {
         // Register dispatcher with adapter
-        services.TryAddScoped<IDispatcher>(sp =>
-            new Dispatcher(new ApiServiceProviderAdapter(sp)));
+        services.TryAddScoped<IDispatcher>(sp => new Dispatcher(new ApiServiceProviderAdapter(sp)));
 
         // Register handlers
-        var handlerInterfaces = new[]
-        {
-            typeof(IQueryHandler<,>),
-            typeof(ICommandHandler<>),
-            typeof(ICommandHandler<,>)
-        };
+        var handlerInterfaces = new[] { typeof(IQueryHandler<,>), typeof(ICommandHandler<>), typeof(ICommandHandler<,>) };
 
         foreach (var type in assembly.GetTypes().Where(t => t is { IsAbstract: false, IsClass: true }))
         {
             foreach (var handlerInterface in handlerInterfaces)
             {
-                foreach (var iface in type.GetInterfaces()
-                    .Where(i => i.IsGenericType && i.GetGenericTypeDefinition() == handlerInterface))
+                foreach (
+                    var iface in type.GetInterfaces()
+                        .Where(i => i.IsGenericType && i.GetGenericTypeDefinition() == handlerInterface)
+                )
                 {
                     services.TryAddScoped(type);
                     services.TryAdd(new ServiceDescriptor(iface, sp => sp.GetRequiredService(type), MsServiceLifetime.Scoped));
@@ -76,6 +72,5 @@ internal sealed class ApiServiceProviderAdapter(IServiceProvider serviceProvider
 {
     public object? GetService(Type serviceType) => serviceProvider.GetService(serviceType);
 
-    public object GetRequiredService(Type serviceType) =>
-        serviceProvider.GetRequiredService(serviceType);
+    public object GetRequiredService(Type serviceType) => serviceProvider.GetRequiredService(serviceType);
 }

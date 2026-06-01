@@ -4,7 +4,8 @@ public sealed class RetryPolicy(RetryOptions options)
 {
     public async Task<HttpResponseMessage> ExecuteAsync(
         Func<Task<HttpResponseMessage>> action,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         HttpResponseMessage? lastResponse = null;
         Exception? lastException = null;
@@ -78,7 +79,7 @@ public sealed class RetryPolicy(RetryOptions options)
             BackoffStrategy.Fixed => options.BaseDelay,
             BackoffStrategy.Linear => TimeSpan.FromTicks(options.BaseDelay.Ticks * attempt),
             BackoffStrategy.Exponential => TimeSpan.FromTicks(options.BaseDelay.Ticks * (long)Math.Pow(2, attempt - 1)),
-            _ => options.BaseDelay
+            _ => options.BaseDelay,
         };
 
         if (delay > options.MaxDelay)
@@ -108,12 +109,15 @@ public sealed class RetryPolicy(RetryOptions options)
             return TimeSpan.FromSeconds(seconds);
 
         // HTTP-date form: "Retry-After: Wed, 21 Oct 2015 07:28:00 GMT"
-        if (DateTimeOffset.TryParseExact(
+        if (
+            DateTimeOffset.TryParseExact(
                 headerValue.Trim(),
                 "ddd, dd MMM yyyy HH:mm:ss 'GMT'",
                 System.Globalization.CultureInfo.InvariantCulture,
                 System.Globalization.DateTimeStyles.AssumeUniversal,
-                out var retryDate))
+                out var retryDate
+            )
+        )
         {
             var remaining = retryDate - DateTimeOffset.UtcNow;
             return remaining > TimeSpan.Zero ? remaining : TimeSpan.Zero;

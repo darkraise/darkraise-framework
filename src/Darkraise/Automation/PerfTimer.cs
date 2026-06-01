@@ -47,9 +47,8 @@ public sealed class PerfTimer : IDisposable
     /// Shows seconds (e.g., "1.234s") when elapsed is one second or more,
     /// otherwise shows milliseconds (e.g., "56.7ms").
     /// </summary>
-    public string ElapsedText => _sw.Elapsed.TotalSeconds >= 1
-        ? $"{_sw.Elapsed.TotalSeconds:F3}s"
-        : $"{_sw.Elapsed.TotalMilliseconds:F1}ms";
+    public string ElapsedText =>
+        _sw.Elapsed.TotalSeconds >= 1 ? $"{_sw.Elapsed.TotalSeconds:F3}s" : $"{_sw.Elapsed.TotalMilliseconds:F1}ms";
 
     /// <summary>
     /// Measures the execution time of a synchronous action.

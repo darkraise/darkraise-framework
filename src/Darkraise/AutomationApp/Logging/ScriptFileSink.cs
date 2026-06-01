@@ -27,10 +27,14 @@ public class ScriptFileSink : ILogSink
         var directory = ExpandVariables(options.DirectoryPath, variables);
         Directory.CreateDirectory(directory);
 
-        var debugFilename = options.DebugFilenamePattern
-            .Replace("{Timestamp:yyyy_MM_dd_HHmmss}", timestamp.ToString("yyyy_MM_dd_HHmmss"));
-        var errorFilename = options.ErrorFilenamePattern
-            .Replace("{Timestamp:yyyy_MM_dd_HHmmss}", timestamp.ToString("yyyy_MM_dd_HHmmss"));
+        var debugFilename = options.DebugFilenamePattern.Replace(
+            "{Timestamp:yyyy_MM_dd_HHmmss}",
+            timestamp.ToString("yyyy_MM_dd_HHmmss")
+        );
+        var errorFilename = options.ErrorFilenamePattern.Replace(
+            "{Timestamp:yyyy_MM_dd_HHmmss}",
+            timestamp.ToString("yyyy_MM_dd_HHmmss")
+        );
 
         _debugSink = new SimpleFileSink(
             Path.Combine(directory, debugFilename),

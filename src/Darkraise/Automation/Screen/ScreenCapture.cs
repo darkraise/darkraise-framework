@@ -73,7 +73,10 @@ public static class ScreenCapture
             var b = (color >> 16) & 0xFF;
             return 0xFF000000 | (r << 16) | (g << 8) | b;
         }
-        finally { NativeMethods.ReleaseDC(0, hdc); }
+        finally
+        {
+            NativeMethods.ReleaseDC(0, hdc);
+        }
     }
 
     /// <summary>
@@ -92,7 +95,8 @@ public static class ScreenCapture
             clientScreen.Left + rect.Left,
             clientScreen.Top + rect.Top,
             clientScreen.Left + rect.Right,
-            clientScreen.Top + rect.Bottom);
+            clientScreen.Top + rect.Bottom
+        );
         return CaptureScreen(screenRect);
     }
 
@@ -103,7 +107,10 @@ public static class ScreenCapture
         {
             return CaptureFromDC(hdc, rect.Left, rect.Top, rect.Width, rect.Height);
         }
-        finally { NativeMethods.ReleaseDC(window.Handle, hdc); }
+        finally
+        {
+            NativeMethods.ReleaseDC(window.Handle, hdc);
+        }
     }
 
     static ImageData CaptureViaPrintWindow(WindowHandle window, AutoRect rect)
@@ -114,15 +121,28 @@ public static class ScreenCapture
 
         var hdc = NativeMethods.GetDC(0);
         var hdcMem = NativeMethods.CreateCompatibleDC(hdc);
-        if (hdcMem == 0) { NativeMethods.ReleaseDC(0, hdc); return ImageData.Empty; }
+        if (hdcMem == 0)
+        {
+            NativeMethods.ReleaseDC(0, hdc);
+            return ImageData.Empty;
+        }
 
         var hBitmap = NativeMethods.CreateCompatibleBitmap(hdc, clientRect.Width, clientRect.Height);
-        if (hBitmap == 0) { NativeMethods.DeleteDC(hdcMem); NativeMethods.ReleaseDC(0, hdc); return ImageData.Empty; }
+        if (hBitmap == 0)
+        {
+            NativeMethods.DeleteDC(hdcMem);
+            NativeMethods.ReleaseDC(0, hdc);
+            return ImageData.Empty;
+        }
 
         var hOld = NativeMethods.SelectObject(hdcMem, hBitmap);
         try
         {
-            NativeMethods.PrintWindow(window.Handle, hdcMem, NativeConstants.PW_CLIENTONLY | NativeConstants.PW_RENDERFULLCONTENT);
+            NativeMethods.PrintWindow(
+                window.Handle,
+                hdcMem,
+                NativeConstants.PW_CLIENTONLY | NativeConstants.PW_RENDERFULLCONTENT
+            );
 
             var bmi = new BITMAPINFO
             {
@@ -133,8 +153,8 @@ public static class ScreenCapture
                     BiHeight = -rect.Height, // top-down
                     BiPlanes = 1,
                     BiBitCount = 32,
-                    BiCompression = NativeConstants.BI_RGB
-                }
+                    BiCompression = NativeConstants.BI_RGB,
+                },
             };
 
             var pixels = new uint[rect.Width * rect.Height];
@@ -147,8 +167,26 @@ public static class ScreenCapture
                 var hSubOld = NativeMethods.SelectObject(hdcSub, hSubBmp);
                 try
                 {
-                    NativeMethods.BitBlt(hdcSub, 0, 0, rect.Width, rect.Height, hdcMem, rect.Left, rect.Top, NativeConstants.SRCCOPY);
-                    NativeMethods.GetDIBits(hdcSub, hSubBmp, 0, (uint)rect.Height, pixelHandle.AddrOfPinnedObject(), ref bmi, NativeConstants.DIB_RGB_COLORS);
+                    NativeMethods.BitBlt(
+                        hdcSub,
+                        0,
+                        0,
+                        rect.Width,
+                        rect.Height,
+                        hdcMem,
+                        rect.Left,
+                        rect.Top,
+                        NativeConstants.SRCCOPY
+                    );
+                    NativeMethods.GetDIBits(
+                        hdcSub,
+                        hSubBmp,
+                        0,
+                        (uint)rect.Height,
+                        pixelHandle.AddrOfPinnedObject(),
+                        ref bmi,
+                        NativeConstants.DIB_RGB_COLORS
+                    );
                 }
                 finally
                 {
@@ -157,7 +195,10 @@ public static class ScreenCapture
                     NativeMethods.DeleteDC(hdcSub);
                 }
             }
-            finally { pixelHandle.Free(); }
+            finally
+            {
+                pixelHandle.Free();
+            }
 
             // Convert from BGRA to 0xAARRGGBB
             ConvertBgraToArgb(pixels);
@@ -202,17 +243,28 @@ public static class ScreenCapture
                     BiHeight = -height, // top-down
                     BiPlanes = 1,
                     BiBitCount = 32,
-                    BiCompression = NativeConstants.BI_RGB
-                }
+                    BiCompression = NativeConstants.BI_RGB,
+                },
             };
 
             var pixels = new uint[width * height];
             var handle = GCHandle.Alloc(pixels, GCHandleType.Pinned);
             try
             {
-                NativeMethods.GetDIBits(hdcMem, hBitmap, 0, (uint)height, handle.AddrOfPinnedObject(), ref bmi, NativeConstants.DIB_RGB_COLORS);
+                NativeMethods.GetDIBits(
+                    hdcMem,
+                    hBitmap,
+                    0,
+                    (uint)height,
+                    handle.AddrOfPinnedObject(),
+                    ref bmi,
+                    NativeConstants.DIB_RGB_COLORS
+                );
             }
-            finally { handle.Free(); }
+            finally
+            {
+                handle.Free();
+            }
 
             ConvertBgraToArgb(pixels);
             return new ImageData(pixels, width, height);
@@ -234,7 +286,8 @@ public static class ScreenCapture
             var g = (bgra >> 8) & 0xFF;
             var r = (bgra >> 16) & 0xFF;
             var a = (bgra >> 24) & 0xFF;
-            if (a == 0) a = 0xFF; // GDI bitmaps have 0 alpha
+            if (a == 0)
+                a = 0xFF; // GDI bitmaps have 0 alpha
             pixels[i] = (a << 24) | (r << 16) | (g << 8) | b;
         }
     }

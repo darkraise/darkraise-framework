@@ -30,7 +30,11 @@ public class TabCollectionTests
 
         TabItem? removed = null;
         int removedIndex = -1;
-        coll.ItemRemoved += (item, idx) => { removed = item; removedIndex = idx; };
+        coll.ItemRemoved += (item, idx) =>
+        {
+            removed = item;
+            removedIndex = idx;
+        };
 
         coll.RemoveAt(0);
 
@@ -52,8 +56,14 @@ public class TabCollectionTests
         coll.Add(c);
 
         TabItem? moved = null;
-        int fromIdx = -1, toIdx = -1;
-        coll.ItemMoved += (item, from, to) => { moved = item; fromIdx = from; toIdx = to; };
+        int fromIdx = -1,
+            toIdx = -1;
+        coll.ItemMoved += (item, from, to) =>
+        {
+            moved = item;
+            fromIdx = from;
+            toIdx = to;
+        };
 
         coll.Move(0, 2);
 

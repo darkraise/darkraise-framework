@@ -35,9 +35,7 @@ public static class ConstructorParamExtensions
             }
             catch
             {
-                Trace.WriteLine(
-                    $"Failed to parse value '{param.Value}' for type '{enumType.FullName}'"
-                );
+                Trace.WriteLine($"Failed to parse value '{param.Value}' for type '{enumType.FullName}'");
             }
         }
 

@@ -10,5 +10,5 @@ public enum ModifierKeys
     Ctrl = 1,
     Shift = 2,
     Alt = 4,
-    Win = 8
+    Win = 8,
 }

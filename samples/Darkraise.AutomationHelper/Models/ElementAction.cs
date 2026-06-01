@@ -13,5 +13,5 @@ public enum ElementAction
     Expand,
     Collapse,
     Toggle,
-    ScrollIntoView
+    ScrollIntoView,
 }

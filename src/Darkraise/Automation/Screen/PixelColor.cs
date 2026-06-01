@@ -7,8 +7,7 @@ namespace Darkraise.Automation.Screen;
 public readonly record struct PixelColor(byte R, byte G, byte B, byte A = 255)
 {
     /// <summary>Creates a PixelColor from a packed ARGB integer (0xAARRGGBB).</summary>
-    public static PixelColor FromArgb(int argb)
-        => new((byte)(argb >> 16), (byte)(argb >> 8), (byte)argb, (byte)(argb >> 24));
+    public static PixelColor FromArgb(int argb) => new((byte)(argb >> 16), (byte)(argb >> 8), (byte)argb, (byte)(argb >> 24));
 
     /// <summary>Creates an opaque PixelColor from three RGB components.</summary>
     public static PixelColor FromRgb(byte r, byte g, byte b) => new(r, g, b);
@@ -23,10 +22,8 @@ public readonly record struct PixelColor(byte R, byte G, byte B, byte A = 255)
     /// Returns true if this color is within the specified per-channel tolerance of <paramref name="other"/>.
     /// A tolerance of 0 requires an exact match.
     /// </summary>
-    public bool Matches(PixelColor other, int tolerance = 0)
-        => Math.Abs(R - other.R) <= tolerance
-        && Math.Abs(G - other.G) <= tolerance
-        && Math.Abs(B - other.B) <= tolerance;
+    public bool Matches(PixelColor other, int tolerance = 0) =>
+        Math.Abs(R - other.R) <= tolerance && Math.Abs(G - other.G) <= tolerance && Math.Abs(B - other.B) <= tolerance;
 
     // Named colors (common subset)
     public static readonly PixelColor Black = new(0, 0, 0);
@@ -40,6 +37,5 @@ public readonly record struct PixelColor(byte R, byte G, byte B, byte A = 255)
     /// Returns a hex string representation: #RRGGBB for opaque colors,
     /// #AARRGGBB when alpha is not fully opaque.
     /// </summary>
-    public override string ToString()
-        => A == 255 ? $"#{R:X2}{G:X2}{B:X2}" : $"#{A:X2}{R:X2}{G:X2}{B:X2}";
+    public override string ToString() => A == 255 ? $"#{R:X2}{G:X2}{B:X2}" : $"#{A:X2}{R:X2}{G:X2}{B:X2}";
 }

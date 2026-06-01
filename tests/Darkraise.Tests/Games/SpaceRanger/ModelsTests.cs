@@ -93,8 +93,20 @@ public sealed class ModelsTests
             Sorted = false,
             Children =
             [
-                new DatItem { Type = DatItemType.Pair, Name = "a", Value = "1", Level = 1 },
-                new DatItem { Type = DatItemType.Pair, Name = "b", Value = "2", Level = 1 },
+                new DatItem
+                {
+                    Type = DatItemType.Pair,
+                    Name = "a",
+                    Value = "1",
+                    Level = 1,
+                },
+                new DatItem
+                {
+                    Type = DatItemType.Pair,
+                    Name = "b",
+                    Value = "2",
+                    Level = 1,
+                },
             ],
         };
 
@@ -113,7 +125,13 @@ public sealed class ModelsTests
             Level = -1,
             Children =
             [
-                new DatItem { Type = DatItemType.Pair, Name = "x", Value = "y", Level = 0 },
+                new DatItem
+                {
+                    Type = DatItemType.Pair,
+                    Name = "x",
+                    Value = "y",
+                    Level = 0,
+                },
             ],
         };
 
@@ -141,7 +159,12 @@ public sealed class ModelsTests
     [Fact]
     public void DatFile_StoresFormatAndRoot()
     {
-        var root = new DatItem { Type = DatItemType.Block, Name = "Root", Level = -1 };
+        var root = new DatItem
+        {
+            Type = DatItemType.Block,
+            Name = "Root",
+            Level = -1,
+        };
         var datFile = new DatFile(root, SupportedFormats.HDMain);
 
         Assert.Equal(SupportedFormats.HDMain, datFile.Format);
@@ -155,7 +178,16 @@ public sealed class ModelsTests
         {
             Type = DatItemType.Block,
             Level = -1,
-            Children = [new DatItem { Type = DatItemType.Pair, Name = "k", Value = "v", Level = 0 }],
+            Children =
+            [
+                new DatItem
+                {
+                    Type = DatItemType.Pair,
+                    Name = "k",
+                    Value = "v",
+                    Level = 0,
+                },
+            ],
         };
         var datFile = new DatFile(root, SupportedFormats.HDMain);
 
@@ -267,10 +299,7 @@ public sealed class ModelsTests
     [Fact]
     public void ModuleInfo_ToString_IncludesMultipleFullDescriptions()
     {
-        var info = new ModuleInfo("test.txt")
-        {
-            FullDescription = ["Line 1", "Line 2", "Line 3"],
-        };
+        var info = new ModuleInfo("test.txt") { FullDescription = ["Line 1", "Line 2", "Line 3"] };
 
         var text = info.ToString();
         Assert.Contains("FullDescription=Line 1", text);

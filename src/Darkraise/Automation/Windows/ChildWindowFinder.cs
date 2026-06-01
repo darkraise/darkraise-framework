@@ -14,9 +14,14 @@ public sealed class ChildWindowFinder
     readonly FindWindowFlags _flags;
     readonly Func<WindowHandle, bool>? _also;
 
-    public ChildWindowFinder(nint parent, string? name = null, string? className = null,
-        int? controlId = null, FindWindowFlags flags = FindWindowFlags.None,
-        Func<WindowHandle, bool>? also = null)
+    public ChildWindowFinder(
+        nint parent,
+        string? name = null,
+        string? className = null,
+        int? controlId = null,
+        FindWindowFlags flags = FindWindowFlags.None,
+        Func<WindowHandle, bool>? also = null
+    )
     {
         _parent = parent;
         _name = name;
@@ -30,16 +35,20 @@ public sealed class ChildWindowFinder
     public WindowHandle Find()
     {
         WindowHandle result = default;
-        NativeMethods.EnumChildWindows(_parent, (hWnd, _) =>
-        {
-            var w = new WindowHandle(hWnd);
-            if (Matches(w))
+        NativeMethods.EnumChildWindows(
+            _parent,
+            (hWnd, _) =>
             {
-                result = w;
-                return false;
-            }
-            return true;
-        }, 0);
+                var w = new WindowHandle(hWnd);
+                if (Matches(w))
+                {
+                    result = w;
+                    return false;
+                }
+                return true;
+            },
+            0
+        );
         return result;
     }
 
@@ -47,13 +56,17 @@ public sealed class ChildWindowFinder
     public WindowHandle[] FindAll()
     {
         var list = new List<WindowHandle>();
-        NativeMethods.EnumChildWindows(_parent, (hWnd, _) =>
-        {
-            var w = new WindowHandle(hWnd);
-            if (Matches(w))
-                list.Add(w);
-            return true;
-        }, 0);
+        NativeMethods.EnumChildWindows(
+            _parent,
+            (hWnd, _) =>
+            {
+                var w = new WindowHandle(hWnd);
+                if (Matches(w))
+                    list.Add(w);
+                return true;
+            },
+            0
+        );
         return [.. list];
     }
 

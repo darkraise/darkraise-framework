@@ -395,8 +395,7 @@ public abstract class HtmlNode
     /// <exception cref="HtmlException">
     /// Thrown when the expression cannot be parsed or evaluation fails.
     /// </exception>
-    public virtual IReadOnlyList<HtmlNode> SelectNodes(string xpath) =>
-        XPath.XPathEvaluator.Default.SelectNodes(xpath, this);
+    public virtual IReadOnlyList<HtmlNode> SelectNodes(string xpath) => XPath.XPathEvaluator.Default.SelectNodes(xpath, this);
 
     /// <summary>
     /// Selects the first node matching the given XPath 1.0 expression relative to this node,
@@ -415,8 +414,7 @@ public abstract class HtmlNode
     /// <exception cref="HtmlException">
     /// Thrown when the expression cannot be parsed or evaluation fails.
     /// </exception>
-    public virtual HtmlNode? SelectSingleNode(string xpath) =>
-        XPath.XPathEvaluator.Default.SelectSingleNode(xpath, this);
+    public virtual HtmlNode? SelectSingleNode(string xpath) => XPath.XPathEvaluator.Default.SelectSingleNode(xpath, this);
 
     // -------------------------------------------------------------------------
     // Internal helpers

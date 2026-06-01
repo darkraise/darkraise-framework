@@ -11,7 +11,12 @@ public class SmokeTests
     [Fact]
     public void Window_CanBeCreated()
     {
-        var window = new Window { Title = "Test", Width = 800, Height = 600 };
+        var window = new Window
+        {
+            Title = "Test",
+            Width = 800,
+            Height = 600,
+        };
         Assert.Equal("Test", window.Title);
         Assert.Equal(800, window.Width);
     }
@@ -35,7 +40,12 @@ public class SmokeTests
     {
         ThemeManager.Initialize(AppTheme.Dark, AccentPreset.Blue, SurfacePalette.Neutral);
 
-        var window = new Window { Title = "Demo", Width = 800, Height = 600 };
+        var window = new Window
+        {
+            Title = "Demo",
+            Width = 800,
+            Height = 600,
+        };
         window.Layout = new StackLayout(Orientation.Vertical, spacing: 12);
 
         var panel1 = new Panel
@@ -43,14 +53,14 @@ public class SmokeTests
             BackgroundColor = ThemeManager.Current.Surface1,
             CornerRadius = ThemeManager.Current.RadiusMd,
             Width = 300,
-            Height = 100
+            Height = 100,
         };
 
         var panel2 = new Panel
         {
             BackgroundColor = ThemeManager.Current.Surface2,
             Width = 300,
-            Height = 100
+            Height = 100,
         };
 
         Assert.NotNull(window);
@@ -63,7 +73,8 @@ public class SmokeTests
     {
         foreach (var palette in Enum.GetValues<SurfacePalette>())
         {
-            if (palette == SurfacePalette.Custom) continue;
+            if (palette == SurfacePalette.Custom)
+                continue;
             foreach (var theme in Enum.GetValues<AppTheme>())
             {
                 ThemeManager.Initialize(theme, AccentPreset.Blue, palette);

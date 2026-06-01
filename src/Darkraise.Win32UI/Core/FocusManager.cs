@@ -13,12 +13,15 @@ internal static class FocusManager
     public static Control? GetNextFocusable(Control root, Control? current, bool reverse = false)
     {
         var all = GetFocusableControls(root);
-        if (all.Count == 0) return null;
+        if (all.Count == 0)
+            return null;
 
-        if (current is null) return all[0];
+        if (current is null)
+            return all[0];
 
         int idx = all.IndexOf(current);
-        if (idx < 0) return all[0];
+        if (idx < 0)
+            return all[0];
 
         if (reverse)
             return all[(idx - 1 + all.Count) % all.Count];
@@ -35,7 +38,8 @@ internal static class FocusManager
 
     private static void CollectFocusable(Control node, List<Control> result)
     {
-        if (!node.Visible || !node.Enabled) return;
+        if (!node.Visible || !node.Enabled)
+            return;
 
         if (node.Focusable && node.IsVisualNode)
             result.Add(node);

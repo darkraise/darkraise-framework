@@ -30,7 +30,8 @@ public sealed class LowLevelHook : IDisposable
                     (KeyCode)data.VkCode,
                     data.ScanCode,
                     (int)wParam == NativeConstants.WM_KEYUP || (int)wParam == NativeConstants.WM_SYSKEYUP,
-                    (data.Flags & 0x20) != 0); // LLKHF_ALTDOWN
+                    (data.Flags & 0x20) != 0
+                ); // LLKHF_ALTDOWN
                 if (callback(hookData))
                     return 1;
             }
@@ -40,7 +41,8 @@ public sealed class LowLevelHook : IDisposable
             NativeConstants.WH_KEYBOARD_LL,
             hook._hookProc,
             NativeMethods.GetModuleHandleW(null),
-            0);
+            0
+        );
         if (hook._hookHandle == 0)
             throw new AutomationException("Failed to set keyboard hook");
         return hook;
@@ -62,7 +64,8 @@ public sealed class LowLevelHook : IDisposable
                     new AutoPoint(data.Point.X, data.Point.Y),
                     (uint)wParam,
                     data.MouseData,
-                    data.Flags);
+                    data.Flags
+                );
                 if (callback(hookData))
                     return 1;
             }
@@ -72,7 +75,8 @@ public sealed class LowLevelHook : IDisposable
             NativeConstants.WH_MOUSE_LL,
             hook._hookProc,
             NativeMethods.GetModuleHandleW(null),
-            0);
+            0
+        );
         if (hook._hookHandle == 0)
             throw new AutomationException("Failed to set mouse hook");
         return hook;

@@ -29,10 +29,25 @@ internal static partial class NativeMethods
     internal static extern uint GetPixel(nint hdc, int x, int y);
 
     [DllImport("gdi32.dll")]
-    internal static extern nint CreateDIBSection(nint hdc, ref BITMAPINFO pbmi, uint usage, out nint ppvBits, nint hSection, uint offset);
+    internal static extern nint CreateDIBSection(
+        nint hdc,
+        ref BITMAPINFO pbmi,
+        uint usage,
+        out nint ppvBits,
+        nint hSection,
+        uint offset
+    );
 
     [DllImport("gdi32.dll")]
-    internal static extern int GetDIBits(nint hdc, nint hbm, uint start, uint cLines, nint lpvBits, ref BITMAPINFO lpbmi, uint usage);
+    internal static extern int GetDIBits(
+        nint hdc,
+        nint hbm,
+        uint start,
+        uint cLines,
+        nint lpvBits,
+        ref BITMAPINFO lpbmi,
+        uint usage
+    );
 
     // GDI text and brush functions for OSD rendering
     [DllImport("gdi32.dll")]
@@ -40,10 +55,21 @@ internal static partial class NativeMethods
 
     [DllImport("gdi32.dll", CharSet = CharSet.Unicode)]
     internal static extern nint CreateFontW(
-        int cHeight, int cWidth, int cEscapement, int cOrientation, int cWeight,
-        uint bItalic, uint bUnderline, uint bStrikeOut, uint iCharSet,
-        uint iOutPrecision, uint iClipPrecision, uint iQuality, uint iPitchAndFamily,
-        string? pszFaceName);
+        int cHeight,
+        int cWidth,
+        int cEscapement,
+        int cOrientation,
+        int cWeight,
+        uint bItalic,
+        uint bUnderline,
+        uint bStrikeOut,
+        uint iCharSet,
+        uint iOutPrecision,
+        uint iClipPrecision,
+        uint iQuality,
+        uint iPitchAndFamily,
+        string? pszFaceName
+    );
 
     [DllImport("gdi32.dll")]
     internal static extern int SetBkMode(nint hdc, int mode);

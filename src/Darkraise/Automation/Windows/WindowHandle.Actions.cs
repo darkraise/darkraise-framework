@@ -9,15 +9,18 @@ public readonly partial struct WindowHandle
     /// <summary>Activates the window and brings it to the foreground.</summary>
     public bool Activate()
     {
-        if (IsNull) return false;
-        if (IsMinimized) NativeMethods.ShowWindow(_handle, NativeConstants.SW_RESTORE);
+        if (IsNull)
+            return false;
+        if (IsMinimized)
+            NativeMethods.ShowWindow(_handle, NativeConstants.SW_RESTORE);
         return NativeMethods.SetForegroundWindow(_handle);
     }
 
     /// <summary>Sends WM_CLOSE to the window.</summary>
     public void Close()
     {
-        if (IsNull) return;
+        if (IsNull)
+            return;
         NativeMethods.PostMessageW(_handle, NativeConstants.WM_CLOSE, 0, 0);
     }
 
@@ -40,41 +43,64 @@ public readonly partial struct WindowHandle
     public void Restore() => NativeMethods.ShowWindow(_handle, NativeConstants.SW_RESTORE);
 
     /// <summary>Moves the window to the specified position.</summary>
-    public void Move(int x, int y)
-        => NativeMethods.SetWindowPos(_handle, 0, x, y, 0, 0,
-            NativeConstants.SWP_NOSIZE | NativeConstants.SWP_NOZORDER | NativeConstants.SWP_NOACTIVATE);
+    public void Move(int x, int y) =>
+        NativeMethods.SetWindowPos(
+            _handle,
+            0,
+            x,
+            y,
+            0,
+            0,
+            NativeConstants.SWP_NOSIZE | NativeConstants.SWP_NOZORDER | NativeConstants.SWP_NOACTIVATE
+        );
 
     /// <summary>Resizes the window.</summary>
-    public void Resize(int width, int height)
-        => NativeMethods.SetWindowPos(_handle, 0, 0, 0, width, height,
-            NativeConstants.SWP_NOMOVE | NativeConstants.SWP_NOZORDER | NativeConstants.SWP_NOACTIVATE);
+    public void Resize(int width, int height) =>
+        NativeMethods.SetWindowPos(
+            _handle,
+            0,
+            0,
+            0,
+            width,
+            height,
+            NativeConstants.SWP_NOMOVE | NativeConstants.SWP_NOZORDER | NativeConstants.SWP_NOACTIVATE
+        );
 
     /// <summary>Moves and resizes the window.</summary>
-    public void MoveResize(int x, int y, int width, int height)
-        => NativeMethods.SetWindowPos(_handle, 0, x, y, width, height,
-            NativeConstants.SWP_NOZORDER | NativeConstants.SWP_NOACTIVATE);
+    public void MoveResize(int x, int y, int width, int height) =>
+        NativeMethods.SetWindowPos(
+            _handle,
+            0,
+            x,
+            y,
+            width,
+            height,
+            NativeConstants.SWP_NOZORDER | NativeConstants.SWP_NOACTIVATE
+        );
 
     /// <summary>Moves and resizes the window to the specified rect.</summary>
-    public void MoveResize(AutoRect rect)
-        => MoveResize(rect.Left, rect.Top, rect.Width, rect.Height);
+    public void MoveResize(AutoRect rect) => MoveResize(rect.Left, rect.Top, rect.Width, rect.Height);
 
     /// <summary>Enables or disables the window.</summary>
     public void SetEnabled(bool enabled) => NativeMethods.EnableWindow(_handle, enabled);
 
     /// <summary>Sets or clears the always-on-top (topmost) style.</summary>
-    public void SetAlwaysOnTop(bool topmost)
-        => NativeMethods.SetWindowPos(_handle,
+    public void SetAlwaysOnTop(bool topmost) =>
+        NativeMethods.SetWindowPos(
+            _handle,
             topmost ? NativeConstants.HWND_TOPMOST : NativeConstants.HWND_NOTOPMOST,
-            0, 0, 0, 0,
-            NativeConstants.SWP_NOMOVE | NativeConstants.SWP_NOSIZE | NativeConstants.SWP_NOACTIVATE);
+            0,
+            0,
+            0,
+            0,
+            NativeConstants.SWP_NOMOVE | NativeConstants.SWP_NOSIZE | NativeConstants.SWP_NOACTIVATE
+        );
 
     /// <summary>Sends a window message synchronously.</summary>
-    public nint Send(uint msg, nint wParam = 0, nint lParam = 0)
-        => NativeMethods.SendMessageW(_handle, msg, wParam, lParam);
+    public nint Send(uint msg, nint wParam = 0, nint lParam = 0) => NativeMethods.SendMessageW(_handle, msg, wParam, lParam);
 
     /// <summary>Posts a window message asynchronously.</summary>
-    public bool Post(uint msg, nint wParam = 0, nint lParam = 0)
-        => NativeMethods.PostMessageW(_handle, msg, wParam, lParam);
+    public bool Post(uint msg, nint wParam = 0, nint lParam = 0) => NativeMethods.PostMessageW(_handle, msg, wParam, lParam);
 
     /// <summary>Sends a message with timeout.</summary>
     public nint SendTimeout(uint msg, nint wParam, nint lParam, uint timeoutMs, uint flags = NativeConstants.SMTO_ABORTIFHUNG)
@@ -87,8 +113,14 @@ public readonly partial struct WindowHandle
     public void SetText(string text)
     {
         var ptr = Marshal.StringToHGlobalUni(text);
-        try { Send(NativeConstants.WM_SETTEXT, 0, ptr); }
-        finally { Marshal.FreeHGlobal(ptr); }
+        try
+        {
+            Send(NativeConstants.WM_SETTEXT, 0, ptr);
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(ptr);
+        }
     }
 
     /// <summary>
@@ -114,7 +146,11 @@ public readonly partial struct WindowHandle
     {
         var exStyle = ExStyle;
         if ((exStyle & NativeConstants.WS_EX_LAYERED) == 0)
-            NativeMethods.SetWindowLongPtrW(_handle, NativeConstants.GWL_EXSTYLE, (nint)(exStyle | NativeConstants.WS_EX_LAYERED));
+            NativeMethods.SetWindowLongPtrW(
+                _handle,
+                NativeConstants.GWL_EXSTYLE,
+                (nint)(exStyle | NativeConstants.WS_EX_LAYERED)
+            );
         NativeMethods.SetLayeredWindowAttributes(_handle, 0, alpha, 0x02); // LWA_ALPHA
     }
 
@@ -134,7 +170,7 @@ public readonly partial struct WindowHandle
             hwnd = _handle,
             dwFlags = 0x03, // FLASHW_ALL
             uCount = (uint)count,
-            dwTimeout = 0
+            dwTimeout = 0,
         };
         NativeMethods.FlashWindowEx(ref fwi);
     }
@@ -148,7 +184,7 @@ public readonly partial struct WindowHandle
             hwnd = _handle,
             dwFlags = 0, // FLASHW_STOP
             uCount = 0,
-            dwTimeout = 0
+            dwTimeout = 0,
         };
         NativeMethods.FlashWindowEx(ref fwi);
     }
@@ -176,8 +212,18 @@ public readonly partial struct WindowHandle
         var current = Style;
         var newStyle = set ? (current | styleFlag) : (current & ~styleFlag);
         NativeMethods.SetWindowLongPtrW(_handle, NativeConstants.GWL_STYLE, (nint)newStyle);
-        NativeMethods.SetWindowPos(_handle, 0, 0, 0, 0, 0,
-            NativeConstants.SWP_NOMOVE | NativeConstants.SWP_NOSIZE | NativeConstants.SWP_NOZORDER | NativeConstants.SWP_FRAMECHANGED);
+        NativeMethods.SetWindowPos(
+            _handle,
+            0,
+            0,
+            0,
+            0,
+            0,
+            NativeConstants.SWP_NOMOVE
+                | NativeConstants.SWP_NOSIZE
+                | NativeConstants.SWP_NOZORDER
+                | NativeConstants.SWP_FRAMECHANGED
+        );
     }
 
     /// <summary>Sets an extended window style flag.</summary>
@@ -186,19 +232,43 @@ public readonly partial struct WindowHandle
         var current = ExStyle;
         var newStyle = set ? (current | styleFlag) : (current & ~styleFlag);
         NativeMethods.SetWindowLongPtrW(_handle, NativeConstants.GWL_EXSTYLE, (nint)newStyle);
-        NativeMethods.SetWindowPos(_handle, 0, 0, 0, 0, 0,
-            NativeConstants.SWP_NOMOVE | NativeConstants.SWP_NOSIZE | NativeConstants.SWP_NOZORDER | NativeConstants.SWP_FRAMECHANGED);
+        NativeMethods.SetWindowPos(
+            _handle,
+            0,
+            0,
+            0,
+            0,
+            0,
+            NativeConstants.SWP_NOMOVE
+                | NativeConstants.SWP_NOSIZE
+                | NativeConstants.SWP_NOZORDER
+                | NativeConstants.SWP_FRAMECHANGED
+        );
     }
 
     /// <summary>Brings window to the top of the Z-order without activating it.</summary>
-    public void BringToTop()
-        => NativeMethods.SetWindowPos(_handle, NativeConstants.HWND_TOP, 0, 0, 0, 0,
-            NativeConstants.SWP_NOMOVE | NativeConstants.SWP_NOSIZE | NativeConstants.SWP_NOACTIVATE);
+    public void BringToTop() =>
+        NativeMethods.SetWindowPos(
+            _handle,
+            NativeConstants.HWND_TOP,
+            0,
+            0,
+            0,
+            0,
+            NativeConstants.SWP_NOMOVE | NativeConstants.SWP_NOSIZE | NativeConstants.SWP_NOACTIVATE
+        );
 
     /// <summary>Sends the window to the bottom of the Z-order.</summary>
-    public void SendToBottom()
-        => NativeMethods.SetWindowPos(_handle, NativeConstants.HWND_BOTTOM, 0, 0, 0, 0,
-            NativeConstants.SWP_NOMOVE | NativeConstants.SWP_NOSIZE | NativeConstants.SWP_NOACTIVATE);
+    public void SendToBottom() =>
+        NativeMethods.SetWindowPos(
+            _handle,
+            NativeConstants.HWND_BOTTOM,
+            0,
+            0,
+            0,
+            0,
+            NativeConstants.SWP_NOMOVE | NativeConstants.SWP_NOSIZE | NativeConstants.SWP_NOACTIVATE
+        );
 
     /// <summary>
     /// Terminates the process that owns this window.
@@ -208,7 +278,8 @@ public readonly partial struct WindowHandle
     public bool Kill(int timeoutMs = 5000)
     {
         var pid = ProcessId;
-        if (pid == 0) return false;
+        if (pid == 0)
+            return false;
         return Process.ProcessHelper.Terminate((int)pid, waitForExit: true, timeoutMs);
     }
 
@@ -218,7 +289,8 @@ public readonly partial struct WindowHandle
     /// </summary>
     public void EnsureInScreen()
     {
-        if (IsNull) return;
+        if (IsNull)
+            return;
 
         var wndRect = Rect;
         var monitor = Screen.ScreenInfo.Of(new WindowHandle(_handle));
@@ -230,14 +302,20 @@ public readonly partial struct WindowHandle
         int h = wndRect.Height;
 
         // Clamp size to work area
-        if (w > work.Width) w = work.Width;
-        if (h > work.Height) h = work.Height;
+        if (w > work.Width)
+            w = work.Width;
+        if (h > work.Height)
+            h = work.Height;
 
         // Clamp position
-        if (x < work.Left) x = work.Left;
-        if (y < work.Top) y = work.Top;
-        if (x + w > work.Right) x = work.Right - w;
-        if (y + h > work.Bottom) y = work.Bottom - h;
+        if (x < work.Left)
+            x = work.Left;
+        if (y < work.Top)
+            y = work.Top;
+        if (x + w > work.Right)
+            x = work.Right - w;
+        if (y + h > work.Bottom)
+            y = work.Bottom - h;
 
         if (x != wndRect.Left || y != wndRect.Top || w != wndRect.Width || h != wndRect.Height)
             MoveResize(x, y, w, h);

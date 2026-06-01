@@ -30,8 +30,7 @@ public sealed class ModuleInfoLoaderTests : IDisposable
     [Fact]
     public void FromFile_MissingFile_ThrowsFileNotFoundException()
     {
-        Assert.Throws<FileNotFoundException>(() =>
-            ModuleInfoLoader.FromFile("/nonexistent/path/moduleinfo.txt"));
+        Assert.Throws<FileNotFoundException>(() => ModuleInfoLoader.FromFile("/nonexistent/path/moduleinfo.txt"));
     }
 
     [Fact]

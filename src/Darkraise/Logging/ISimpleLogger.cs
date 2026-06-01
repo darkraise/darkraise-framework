@@ -43,21 +43,21 @@ public interface ISimpleLogger<T> : ISimpleLogger;
 /// </summary>
 public static class SimpleLoggerExtensions
 {
-    public static void Trace(this ISimpleLogger logger, string message, Exception? exception = null)
-        => logger.Log(LogLevel.Trace, message, exception);
+    public static void Trace(this ISimpleLogger logger, string message, Exception? exception = null) =>
+        logger.Log(LogLevel.Trace, message, exception);
 
-    public static void Debug(this ISimpleLogger logger, string message, Exception? exception = null)
-        => logger.Log(LogLevel.Debug, message, exception);
+    public static void Debug(this ISimpleLogger logger, string message, Exception? exception = null) =>
+        logger.Log(LogLevel.Debug, message, exception);
 
-    public static void Information(this ISimpleLogger logger, string message, Exception? exception = null)
-        => logger.Log(LogLevel.Information, message, exception);
+    public static void Information(this ISimpleLogger logger, string message, Exception? exception = null) =>
+        logger.Log(LogLevel.Information, message, exception);
 
-    public static void Warning(this ISimpleLogger logger, string message, Exception? exception = null)
-        => logger.Log(LogLevel.Warning, message, exception);
+    public static void Warning(this ISimpleLogger logger, string message, Exception? exception = null) =>
+        logger.Log(LogLevel.Warning, message, exception);
 
-    public static void Error(this ISimpleLogger logger, string message, Exception? exception = null)
-        => logger.Log(LogLevel.Error, message, exception);
+    public static void Error(this ISimpleLogger logger, string message, Exception? exception = null) =>
+        logger.Log(LogLevel.Error, message, exception);
 
-    public static void Critical(this ISimpleLogger logger, string message, Exception? exception = null)
-        => logger.Log(LogLevel.Critical, message, exception);
+    public static void Critical(this ISimpleLogger logger, string message, Exception? exception = null) =>
+        logger.Log(LogLevel.Critical, message, exception);
 }

@@ -13,14 +13,22 @@ public class BindingEngineTests
         public string Name
         {
             get => _name;
-            set { _name = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Name))); }
+            set
+            {
+                _name = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Name)));
+            }
         }
 
         private int _count;
         public int Count
         {
             get => _count;
-            set { _count = value; PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Count))); }
+            set
+            {
+                _count = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Count)));
+            }
         }
     }
 
@@ -75,8 +83,7 @@ public class BindingEngineTests
     public void Binding_TwoWay_UpdateSource_SetsProperty()
     {
         var vm = new TestViewModel { Name = "original" };
-        var binding = new Binding<TestViewModel, string>(
-            vm, v => v.Name, _ => { }, _ => { }, BindingMode.TwoWay);
+        var binding = new Binding<TestViewModel, string>(vm, v => v.Name, _ => { }, _ => { }, BindingMode.TwoWay);
 
         binding.UpdateSource("updated");
         Assert.Equal("updated", vm.Name);
@@ -105,10 +112,16 @@ public class BindingEngineTests
         Binding<TestViewModel, string>? binding = null;
 
         binding = new Binding<TestViewModel, string>(
-            vm, v => v.Name,
-            v => { targetUpdates++; binding?.UpdateSource(v + "x"); }, // would loop without guard
+            vm,
+            v => v.Name,
+            v =>
+            {
+                targetUpdates++;
+                binding?.UpdateSource(v + "x");
+            }, // would loop without guard
             null,
-            BindingMode.TwoWay);
+            BindingMode.TwoWay
+        );
 
         vm.Name = "test";
         // _isUpdating guard prevents infinite recursion

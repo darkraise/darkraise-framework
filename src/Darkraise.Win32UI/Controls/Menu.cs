@@ -7,7 +7,11 @@ using Darkraise.Win32UI.Theming;
 
 public class Menu : Control
 {
-    public Menu() { Focusable = true; UsesBoxModel = true; }
+    public Menu()
+    {
+        Focusable = true;
+        UsesBoxModel = true;
+    }
 
     private int _highlightedIndex = -1;
     private MenuPopup? _openPopup;
@@ -21,10 +25,7 @@ public class Menu : Control
 
     // ── Box model ──
 
-    protected override BoxStyle ComputeBoxStyle() => new()
-    {
-        Background = Tokens.SurfaceHeader,
-    };
+    protected override BoxStyle ComputeBoxStyle() => new() { Background = Tokens.SurfaceHeader };
 
     // ── Painting ──
 
@@ -52,10 +53,19 @@ public class Menu : Control
             }
 
             var textColor = i == _openIndex ? Tokens.Primary.Foreground : Tokens.Foreground;
-            Renderer.DrawText(ctx, item.Text, textColor,
-                x + ItemPaddingH, 0, itemWidth - ItemPaddingH * 2, (int)h,
-                Tokens.FontSizeMd, Tokens.FontWeightNormal,
-                hAlign: 0, vAlign: 1);
+            Renderer.DrawText(
+                ctx,
+                item.Text,
+                textColor,
+                x + ItemPaddingH,
+                0,
+                itemWidth - ItemPaddingH * 2,
+                (int)h,
+                Tokens.FontSizeMd,
+                Tokens.FontWeightNormal,
+                hAlign: 0,
+                vAlign: 1
+            );
 
             x += itemWidth;
         }
@@ -68,7 +78,8 @@ public class Menu : Control
         base.OnMouseMove(x, y);
 
         int newHighlight = IndexFromX(x);
-        if (newHighlight == _highlightedIndex) return;
+        if (newHighlight == _highlightedIndex)
+            return;
 
         _highlightedIndex = newHighlight;
         Invalidate();
@@ -92,10 +103,12 @@ public class Menu : Control
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
     {
         base.OnMouseDown(button, x, y);
-        if (button != MouseButton.Left) return;
+        if (button != MouseButton.Left)
+            return;
 
         int index = IndexFromX(x);
-        if (index < 0 || index >= Items.Count) return;
+        if (index < 0 || index >= Items.Count)
+            return;
 
         if (_openPopup is not null && _openIndex == index)
             CloseDropdown();
@@ -105,10 +118,12 @@ public class Menu : Control
 
     private void OpenDropdown(int index)
     {
-        if (index < 0 || index >= Items.Count) return;
+        if (index < 0 || index >= Items.Count)
+            return;
 
         var item = Items[index];
-        if (item.Children.Count == 0 && item.Command is null) return;
+        if (item.Children.Count == 0 && item.Command is null)
+            return;
 
         // Close existing popup
         CloseDropdown();
@@ -135,7 +150,8 @@ public class Menu : Control
 
     internal void CloseDropdown()
     {
-        if (_openPopup is null) return;
+        if (_openPopup is null)
+            return;
 
         _openPopup.CloseAll();
         _openPopup = null;
@@ -153,7 +169,8 @@ public class Menu : Control
 
     private int IndexFromX(int x)
     {
-        if (Items.Count == 0) return -1;
+        if (Items.Count == 0)
+            return -1;
 
         int currentX = 0;
         for (int i = 0; i < Items.Count; i++)

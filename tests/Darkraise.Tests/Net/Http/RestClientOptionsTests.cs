@@ -29,7 +29,7 @@ public class RestClientOptionsTests
         {
             BaseUrl = new Uri("https://api.example.com"),
             Timeout = TimeSpan.FromMinutes(2),
-            UserAgent = "TestAgent/1.0"
+            UserAgent = "TestAgent/1.0",
         };
 
         Assert.Equal("https://api.example.com", options.BaseUrl!.ToString().TrimEnd('/'));

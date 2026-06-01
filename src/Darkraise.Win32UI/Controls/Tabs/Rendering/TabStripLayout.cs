@@ -42,7 +42,8 @@ public static class TabStripLayout
         int minTabWidth,
         int maxTabWidth,
         TabDragState? dragState,
-        int singleRowHeight = 0)
+        int singleRowHeight = 0
+    )
     {
         if (tabs.Count == 0)
             return new TabStripLayoutResult
@@ -66,9 +67,22 @@ public static class TabStripLayout
             TabSizing.Auto => LayoutAuto(tabs, stripBounds, scrollOffset, measureWidth, isVertical),
             TabSizing.Fixed => LayoutFixed(tabs, stripBounds, scrollOffset, fixedWidth, isVertical),
             TabSizing.Fill => variant == TabVariant.Segmented && !isVertical
-                ? LayoutSegmentedMultiRow(tabs, stripBounds, minTabWidth, singleRowHeight > 0 ? singleRowHeight : stripBounds.Height)
+                ? LayoutSegmentedMultiRow(
+                    tabs,
+                    stripBounds,
+                    minTabWidth,
+                    singleRowHeight > 0 ? singleRowHeight : stripBounds.Height
+                )
                 : LayoutFill(tabs, stripBounds, isVertical),
-            TabSizing.AutoWithMinMax => LayoutAutoWithMinMax(tabs, stripBounds, scrollOffset, measureWidth, minTabWidth, maxTabWidth, isVertical),
+            TabSizing.AutoWithMinMax => LayoutAutoWithMinMax(
+                tabs,
+                stripBounds,
+                scrollOffset,
+                measureWidth,
+                minTabWidth,
+                maxTabWidth,
+                isVertical
+            ),
             _ => throw new ArgumentOutOfRangeException(nameof(sizing)),
         };
 
@@ -89,7 +103,8 @@ public static class TabStripLayout
                 bounds[from].X + drag.DragGhostOffsetX,
                 bounds[from].Y + drag.DragGhostOffsetY,
                 bounds[from].Width,
-                bounds[from].Height);
+                bounds[from].Height
+            );
             return layout with { TabBounds = bounds };
         }
 
@@ -99,31 +114,34 @@ public static class TabStripLayout
 
         for (int i = rangeStart; i <= rangeEnd; i++)
         {
-            if (i == from) continue;
+            if (i == from)
+                continue;
             int shift = from < to ? -draggedWidth : draggedWidth;
-            bounds[i] = new Rectangle(
-                bounds[i].X + shift,
-                bounds[i].Y,
-                bounds[i].Width,
-                bounds[i].Height);
+            bounds[i] = new Rectangle(bounds[i].X + shift, bounds[i].Y, bounds[i].Width, bounds[i].Height);
         }
 
         int targetX = bounds[from].X;
         if (from < to)
         {
-            for (int i = from + 1; i <= to; i++) targetX += bounds[i].Width;
+            for (int i = from + 1; i <= to; i++)
+                targetX += bounds[i].Width;
         }
         else
         {
-            for (int i = from - 1; i >= to; i--) targetX -= bounds[i].Width;
+            for (int i = from - 1; i >= to; i--)
+                targetX -= bounds[i].Width;
         }
         bounds[from] = new Rectangle(
             targetX + drag.DragGhostOffsetX,
             bounds[from].Y + drag.DragGhostOffsetY,
             bounds[from].Width,
-            bounds[from].Height);
+            bounds[from].Height
+        );
 
-        return layout with { TabBounds = bounds };
+        return layout with
+        {
+            TabBounds = bounds,
+        };
     }
 
     private static Rectangle MakeTab(int along, int crossStart, int extent, int crossExtent, bool isVertical) =>
@@ -136,7 +154,8 @@ public static class TabStripLayout
         Rectangle stripBounds,
         int scrollOffset,
         Func<int, int> measureWidth,
-        bool isVertical)
+        bool isVertical
+    )
     {
         var bounds = new Rectangle[tabs.Count];
         int along = (isVertical ? stripBounds.Y : stripBounds.X) - scrollOffset;
@@ -169,7 +188,8 @@ public static class TabStripLayout
         Rectangle stripBounds,
         int scrollOffset,
         int fixedWidth,
-        bool isVertical)
+        bool isVertical
+    )
     {
         var bounds = new Rectangle[tabs.Count];
         int along = (isVertical ? stripBounds.Y : stripBounds.X) - scrollOffset;
@@ -202,7 +222,8 @@ public static class TabStripLayout
         Func<int, int> measureWidth,
         int minTabWidth,
         int maxTabWidth,
-        bool isVertical)
+        bool isVertical
+    )
     {
         var widths = new int[tabs.Count];
         int total = 0;
@@ -220,15 +241,18 @@ public static class TabStripLayout
             {
                 int shrinkable = 0;
                 for (int i = 0; i < widths.Length; i++)
-                    if (widths[i] > minTabWidth) shrinkable++;
+                    if (widths[i] > minTabWidth)
+                        shrinkable++;
 
-                if (shrinkable == 0) break;
+                if (shrinkable == 0)
+                    break;
 
                 int excess = total - available;
                 int perTab = Math.Max(1, excess / shrinkable);
                 for (int i = 0; i < widths.Length && total > available; i++)
                 {
-                    if (widths[i] <= minTabWidth) continue;
+                    if (widths[i] <= minTabWidth)
+                        continue;
                     int reduction = Math.Min(perTab, widths[i] - minTabWidth);
                     widths[i] -= reduction;
                     total -= reduction;
@@ -259,10 +283,7 @@ public static class TabStripLayout
         };
     }
 
-    private static TabStripLayoutResult LayoutFill(
-        IReadOnlyList<TabItem> tabs,
-        Rectangle stripBounds,
-        bool isVertical)
+    private static TabStripLayoutResult LayoutFill(IReadOnlyList<TabItem> tabs, Rectangle stripBounds, bool isVertical)
     {
         var bounds = new Rectangle[tabs.Count];
         int available = isVertical ? stripBounds.Height : stripBounds.Width;
@@ -295,7 +316,8 @@ public static class TabStripLayout
         IReadOnlyList<TabItem> tabs,
         Rectangle stripBounds,
         int minTabWidth,
-        int singleRowHeight)
+        int singleRowHeight
+    )
     {
         int tabsPerRow = Math.Max(1, stripBounds.Width / minTabWidth);
         if (tabsPerRow >= tabs.Count)

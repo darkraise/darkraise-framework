@@ -1,5 +1,4 @@
 using System.Text;
-
 // Alias required because the 'Darkraise.Automation.System' namespace introduced by
 // RegistryHelper/Sound would otherwise cause 'System.Diagnostics' to resolve as
 // 'Darkraise.Automation.System.Diagnostics' inside the Darkraise.Automation.Process namespace.
@@ -32,7 +31,8 @@ public static class ProcessLauncher
         string fileName,
         string? arguments = null,
         string? workingDirectory = null,
-        bool hidden = false)
+        bool hidden = false
+    )
     {
         ArgumentNullException.ThrowIfNull(fileName);
 
@@ -68,11 +68,7 @@ public static class ProcessLauncher
     /// <param name="timeoutMs">
     /// Maximum time to wait in milliseconds. 0 (the default) means wait indefinitely.
     /// </param>
-    public static int RunWait(
-        string fileName,
-        string? arguments = null,
-        string? workingDirectory = null,
-        int timeoutMs = 0)
+    public static int RunWait(string fileName, string? arguments = null, string? workingDirectory = null, int timeoutMs = 0)
     {
         ArgumentNullException.ThrowIfNull(fileName);
 
@@ -116,11 +112,7 @@ public static class ProcessLauncher
     {
         ArgumentNullException.ThrowIfNull(fileName);
 
-        var psi = new SysDiagnostics.ProcessStartInfo(fileName)
-        {
-            Verb = "runas",
-            UseShellExecute = true,
-        };
+        var psi = new SysDiagnostics.ProcessStartInfo(fileName) { Verb = "runas", UseShellExecute = true };
 
         if (arguments is not null)
             psi.Arguments = arguments;
@@ -158,7 +150,8 @@ public static class ProcessLauncher
         string fileName,
         string? arguments = null,
         string? workingDirectory = null,
-        int timeoutMs = 60_000)
+        int timeoutMs = 60_000
+    )
     {
         ArgumentNullException.ThrowIfNull(fileName);
 
@@ -196,7 +189,13 @@ public static class ProcessLauncher
             var exited = timeoutMs > 0 ? proc.WaitForExit(timeoutMs) : true;
             if (!exited)
             {
-                try { proc.Kill(entireProcessTree: true); } catch { /* best-effort */ }
+                try
+                {
+                    proc.Kill(entireProcessTree: true);
+                }
+                catch
+                { /* best-effort */
+                }
                 proc.WaitForExit(5_000);
             }
 
@@ -234,10 +233,7 @@ public static class ProcessLauncher
     {
         ArgumentNullException.ThrowIfNull(pathOrUrl);
 
-        var psi = new SysDiagnostics.ProcessStartInfo(pathOrUrl)
-        {
-            UseShellExecute = true,
-        };
+        var psi = new SysDiagnostics.ProcessStartInfo(pathOrUrl) { UseShellExecute = true };
 
         SysDiagnostics.Process.Start(psi);
     }
@@ -248,10 +244,7 @@ public static class ProcessLauncher
 
     static SysDiagnostics.ProcessStartInfo BuildStartInfo(string fileName, string? arguments, string? workingDirectory)
     {
-        var psi = new SysDiagnostics.ProcessStartInfo(fileName)
-        {
-            UseShellExecute = false,
-        };
+        var psi = new SysDiagnostics.ProcessStartInfo(fileName) { UseShellExecute = false };
 
         if (arguments is not null)
             psi.Arguments = arguments;

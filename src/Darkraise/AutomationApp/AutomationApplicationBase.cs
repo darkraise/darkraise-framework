@@ -1,20 +1,16 @@
 using Darkraise.Automation;
-using Darkraise.AutomationApp.Collections;
-using Darkraise.AutomationApp.Extensions;
-using Darkraise.AutomationApp.Images;
-using Darkraise.AutomationApp.Ocr;
 using Darkraise.Automation.Ocr;
 using Darkraise.Automation.Screen;
 using Darkraise.Automation.Types;
 using Darkraise.Automation.Windows;
+using Darkraise.AutomationApp.Collections;
+using Darkraise.AutomationApp.Extensions;
+using Darkraise.AutomationApp.Images;
+using Darkraise.AutomationApp.Ocr;
 
 namespace Darkraise.AutomationApp;
 
-public abstract class AutomationApplicationBase(
-    WindowHandle appWnd,
-    InterruptionToken interruptionToken,
-    string resolution = ""
-)
+public abstract class AutomationApplicationBase(WindowHandle appWnd, InterruptionToken interruptionToken, string resolution = "")
 {
     private int _defaultDiff = 20;
     protected abstract string AppName { get; }
@@ -52,12 +48,7 @@ public abstract class AutomationApplicationBase(
         return new() { Image = definedImage.Image, Diff = diff.Value };
     }
 
-    protected virtual ImageMatch? FindImage(
-        string imageKey,
-        string? rectKey = null,
-        int timeout = 0,
-        int? diff = null
-    )
+    protected virtual ImageMatch? FindImage(string imageKey, string? rectKey = null, int timeout = 0, int? diff = null)
     {
         if (string.IsNullOrEmpty(rectKey))
             return AppWnd.FindImage(GetImage(imageKey, diff ?? _defaultDiff), Token, timeoutInMilliseconds: timeout);
@@ -85,7 +76,14 @@ public abstract class AutomationApplicationBase(
     )
     {
         if (string.IsNullOrEmpty(rectKey))
-            return AppWnd.WaitForText(text, Token, timeoutInMilliseconds: timeout, engine: engine ?? DefaultEngine, engines: OcrEngines, skip: skip);
+            return AppWnd.WaitForText(
+                text,
+                Token,
+                timeoutInMilliseconds: timeout,
+                engine: engine ?? DefaultEngine,
+                engines: OcrEngines,
+                skip: skip
+            );
 
         if (Rectangles.ContainsKey(Resolution, rectKey, AppWnd.IsFullScreen))
             return AppWnd.WaitForText(
@@ -98,7 +96,14 @@ public abstract class AutomationApplicationBase(
                 skip: skip
             );
 
-        return AppWnd.WaitForText(text, Token, timeoutInMilliseconds: timeout, engine: engine ?? DefaultEngine, engines: OcrEngines, skip: skip);
+        return AppWnd.WaitForText(
+            text,
+            Token,
+            timeoutInMilliseconds: timeout,
+            engine: engine ?? DefaultEngine,
+            engines: OcrEngines,
+            skip: skip
+        );
     }
 
     protected virtual string? Recognize(string? rectKey = null, OcrEngine? engine = null)
@@ -107,14 +112,25 @@ public abstract class AutomationApplicationBase(
             return AppWnd.Recognize(engine ?? DefaultEngine, OcrEngines);
 
         if (Rectangles.ContainsKey(Resolution, rectKey, AppWnd.IsFullScreen))
-            return AppWnd.Recognize(engine ?? DefaultEngine, OcrEngines, areaToDetect: Rectangles[Resolution, rectKey, AppWnd.IsFullScreen]);
+            return AppWnd.Recognize(
+                engine ?? DefaultEngine,
+                OcrEngines,
+                areaToDetect: Rectangles[Resolution, rectKey, AppWnd.IsFullScreen]
+            );
 
         return AppWnd.Recognize(engine ?? DefaultEngine, OcrEngines);
     }
 
     protected virtual OcrResult? FindText(OcrText text, AutoRect rect, int timeout = 0, OcrEngine? engine = null)
     {
-        return AppWnd.WaitForText(text, Token, rect, timeoutInMilliseconds: timeout, engine: engine ?? DefaultEngine, engines: OcrEngines);
+        return AppWnd.WaitForText(
+            text,
+            Token,
+            rect,
+            timeoutInMilliseconds: timeout,
+            engine: engine ?? DefaultEngine,
+            engines: OcrEngines
+        );
     }
 
     protected virtual void Click(string locationKey)

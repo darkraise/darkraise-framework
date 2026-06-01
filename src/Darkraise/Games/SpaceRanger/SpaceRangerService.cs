@@ -35,7 +35,8 @@ public class SpaceRangerService : ISpaceRangerService
         IModScanner scanner,
         IModComparator comparator,
         IModExporter exporter,
-        IDatFileService datFileService)
+        IDatFileService datFileService
+    )
     {
         _scanner = scanner;
         _comparator = comparator;
@@ -49,15 +50,15 @@ public class SpaceRangerService : ISpaceRangerService
     public Task<ActionResult<List<Mod>>> ScanModsAsync(
         string rootDirectory,
         bool scanModFiles = false,
-        CancellationToken cancellationToken = default) =>
-        _scanner.ScanModsAsync(rootDirectory, scanModFiles, cancellationToken);
+        CancellationToken cancellationToken = default
+    ) => _scanner.ScanModsAsync(rootDirectory, scanModFiles, cancellationToken);
 
     /// <inheritdoc />
     public Task<ActionResult<Mod>> PopulateModDetailsAsync(
         string modDirectory,
         bool scanModFiles = false,
-        CancellationToken cancellationToken = default) =>
-        _scanner.PopulateModDetailsAsync(modDirectory, scanModFiles, cancellationToken);
+        CancellationToken cancellationToken = default
+    ) => _scanner.PopulateModDetailsAsync(modDirectory, scanModFiles, cancellationToken);
 
     #endregion
 
@@ -66,16 +67,16 @@ public class SpaceRangerService : ISpaceRangerService
     /// <inheritdoc />
     public Task<List<ModDiff>> ScanCollectibleModsAsync(
         CollectModsOptions options,
-        CancellationToken cancellationToken = default) =>
-        _comparator.ScanCollectibleModsAsync(options, cancellationToken);
+        CancellationToken cancellationToken = default
+    ) => _comparator.ScanCollectibleModsAsync(options, cancellationToken);
 
     /// <inheritdoc />
     public Task<ModDiff?> CompareModsAsync(
         Mod newMod,
         Mod oldMod,
         ModFileType[] acceptableFileTypes,
-        CancellationToken cancellationToken = default) =>
-        _comparator.CompareModsAsync(newMod, oldMod, acceptableFileTypes, cancellationToken);
+        CancellationToken cancellationToken = default
+    ) => _comparator.CompareModsAsync(newMod, oldMod, acceptableFileTypes, cancellationToken);
 
     /// <inheritdoc />
     public FileDiff? CompareModuleInfo(ModuleInfo newModuleInfo, ModuleInfo oldModuleInfo, bool compareRusOnly = true) =>
@@ -86,30 +87,30 @@ public class SpaceRangerService : ISpaceRangerService
         ModFile newFile,
         ModFile oldFile,
         ModFileType fileType,
-        CancellationToken cancellationToken = default) =>
-        _comparator.CompareDatFileAsync(newFile, oldFile, fileType, cancellationToken);
+        CancellationToken cancellationToken = default
+    ) => _comparator.CompareDatFileAsync(newFile, oldFile, fileType, cancellationToken);
 
     /// <inheritdoc />
     public Task<List<ItemDiff>?> CompareDatFileAsync(
         DatFile newFile,
         DatFile oldFile,
         bool getChangeDetails = false,
-        CancellationToken cancellationToken = default) =>
-        _comparator.CompareDatFileAsync(newFile, oldFile, getChangeDetails, cancellationToken);
+        CancellationToken cancellationToken = default
+    ) => _comparator.CompareDatFileAsync(newFile, oldFile, getChangeDetails, cancellationToken);
 
     /// <inheritdoc />
     public Task<FileDiff?> CompareFileLengthAsync(
         ModFile newFile,
         ModFile oldFile,
-        CancellationToken cancellationToken = default) =>
-        _comparator.CompareFileLengthAsync(newFile, oldFile, cancellationToken);
+        CancellationToken cancellationToken = default
+    ) => _comparator.CompareFileLengthAsync(newFile, oldFile, cancellationToken);
 
     /// <inheritdoc />
     public Task<FileDiff?> CompareBinaryFilesAsync(
         ModFile newFile,
         ModFile oldFile,
-        CancellationToken cancellationToken = default) =>
-        _comparator.CompareBinaryFilesAsync(newFile, oldFile, cancellationToken);
+        CancellationToken cancellationToken = default
+    ) => _comparator.CompareBinaryFilesAsync(newFile, oldFile, cancellationToken);
 
     #endregion
 
@@ -120,32 +121,32 @@ public class SpaceRangerService : ISpaceRangerService
         List<ModDiff> mods,
         CollectModsOptions options,
         IProgress<string>? progress = null,
-        CancellationToken cancellationToken = default) =>
-        _exporter.CollectModsAsync(mods, options, progress, cancellationToken);
+        CancellationToken cancellationToken = default
+    ) => _exporter.CollectModsAsync(mods, options, progress, cancellationToken);
 
     /// <inheritdoc />
     public Task ExportAsync(
         string sourceDirectory,
         string destinationDirectory,
         ModFileType[] fileTypes,
-        CancellationToken cancellationToken = default) =>
-        _exporter.ExportAsync(sourceDirectory, destinationDirectory, fileTypes, cancellationToken);
+        CancellationToken cancellationToken = default
+    ) => _exporter.ExportAsync(sourceDirectory, destinationDirectory, fileTypes, cancellationToken);
 
     /// <inheritdoc />
     public Task ExportAsync(
         string destinationDirectory,
         List<Mod> mods,
         ModFileType[] fileTypes,
-        CancellationToken cancellationToken = default) =>
-        _exporter.ExportAsync(destinationDirectory, mods, fileTypes, cancellationToken);
+        CancellationToken cancellationToken = default
+    ) => _exporter.ExportAsync(destinationDirectory, mods, fileTypes, cancellationToken);
 
     /// <inheritdoc />
     public Task ExportAsync(
         string destinationDirectory,
         Mod mod,
         ModFileType[] fileTypes,
-        CancellationToken cancellationToken = default) =>
-        _exporter.ExportAsync(destinationDirectory, mod, fileTypes, cancellationToken);
+        CancellationToken cancellationToken = default
+    ) => _exporter.ExportAsync(destinationDirectory, mod, fileTypes, cancellationToken);
 
     #endregion
 
@@ -160,20 +161,17 @@ public class SpaceRangerService : ISpaceRangerService
         _datFileService.EncryptDatFile(txtFilePath, outputFilePath);
 
     /// <inheritdoc />
-    public DatFile? LoadDatFile(string filePath) =>
-        _datFileService.LoadDatFile(filePath);
+    public DatFile? LoadDatFile(string filePath) => _datFileService.LoadDatFile(filePath);
 
     /// <inheritdoc />
     public DatFile LoadFromText(string text, SupportedFormats format = SupportedFormats.HDMain, bool isRobots = false) =>
         _datFileService.LoadFromText(text, format, isRobots);
 
     /// <inheritdoc />
-    public void SaveDatFile(DatFile datFile, string filePath) =>
-        _datFileService.SaveDatFile(datFile, filePath);
+    public void SaveDatFile(DatFile datFile, string filePath) => _datFileService.SaveDatFile(datFile, filePath);
 
     /// <inheritdoc />
-    public void SaveAsText(DatFile datFile, string filePath) =>
-        _datFileService.SaveAsText(datFile, filePath);
+    public void SaveAsText(DatFile datFile, string filePath) => _datFileService.SaveAsText(datFile, filePath);
 
     #endregion
 }

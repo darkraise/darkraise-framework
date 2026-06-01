@@ -103,7 +103,12 @@ public class ComplexControlsTests
     public void DockLayout_ArrangesChildren()
     {
         var dock = new DockLayout();
-        var panel = new Panel { Layout = dock, Width = 400, Height = 300 };
+        var panel = new Panel
+        {
+            Layout = dock,
+            Width = 400,
+            Height = 300,
+        };
         var top = new Panel { Height = 50 };
         var fill = new Panel();
         dock.SetDockPosition(top, DockPosition.Top);

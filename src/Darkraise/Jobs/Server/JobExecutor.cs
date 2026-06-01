@@ -15,11 +15,7 @@ internal sealed class JobExecutor
     private readonly JobsOptions _options;
     private readonly ISimpleLogger? _logger;
 
-    public JobExecutor(
-        IServiceScopeFactory scopeFactory,
-        IJobStorage storage,
-        JobsOptions options,
-        ISimpleLogger? logger)
+    public JobExecutor(IServiceScopeFactory scopeFactory, IJobStorage storage, JobsOptions options, ISimpleLogger? logger)
     {
         _scopeFactory = scopeFactory;
         _storage = storage;
@@ -41,10 +37,12 @@ internal sealed class JobExecutor
 
         try
         {
-            var jobType = JobTypeResolver.ResolveType(job.JobTypeName)
+            var jobType =
+                JobTypeResolver.ResolveType(job.JobTypeName)
                 ?? throw new InvalidOperationException($"Cannot resolve job type: {job.JobTypeName}");
 
-            var jobInstance = scope.Resolver.GetService(jobType) as IJob
+            var jobInstance =
+                scope.Resolver.GetService(jobType) as IJob
                 ?? throw new InvalidOperationException($"Cannot resolve job instance for type: {job.JobTypeName}");
 
             var context = new JobContext
@@ -56,7 +54,7 @@ internal sealed class JobExecutor
                 SerializedArgs = job.SerializedArgs,
                 RecurringJobId = job.RecurringJobId,
                 ParentJobId = job.ParentJobId,
-                Resolver = scope.Resolver
+                Resolver = scope.Resolver,
             };
 
             // Deserialize args and set on context if this is a typed job
@@ -69,23 +67,28 @@ internal sealed class JobExecutor
                     if (args is not null)
                     {
                         // For IJob<TArgs>, we need to call the typed ExecuteAsync via reflection
-                        var typedInterface = jobType.GetInterfaces()
+                        var typedInterface = jobType
+                            .GetInterfaces()
                             .FirstOrDefault(i => i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IJob<>));
 
                         if (typedInterface is not null)
                         {
-                            var typedMethod = typedInterface.GetMethod(nameof(IJob<object>.ExecuteAsync), [argsType, typeof(JobContext), typeof(CancellationToken)])
+                            var typedMethod =
+                                typedInterface.GetMethod(
+                                    nameof(IJob<object>.ExecuteAsync),
+                                    [argsType, typeof(JobContext), typeof(CancellationToken)]
+                                )
                                 ?? throw new InvalidOperationException(
-                                    $"Job {job.Id}: typed ExecuteAsync({argsType.Name}, JobContext, CancellationToken) not found on {jobType.FullName}.");
+                                    $"Job {job.Id}: typed ExecuteAsync({argsType.Name}, JobContext, CancellationToken) not found on {jobType.FullName}."
+                                );
 
-                            var invokeResult = typedMethod.Invoke(jobInstance, [args, context, cancellationToken])
+                            var invokeResult =
+                                typedMethod.Invoke(jobInstance, [args, context, cancellationToken])
                                 ?? throw new InvalidOperationException(
-                                    $"Job {job.Id}: typed ExecuteAsync returned null on {jobType.FullName}.");
+                                    $"Job {job.Id}: typed ExecuteAsync returned null on {jobType.FullName}."
+                                );
 
-                            await ExecuteWithTimeout(
-                                ct => (Task)invokeResult,
-                                job,
-                                cancellationToken);
+                            await ExecuteWithTimeout(ct => (Task)invokeResult, job, cancellationToken);
 
                             await MarkSucceeded(job, startedAt);
                             return;
@@ -95,10 +98,7 @@ internal sealed class JobExecutor
             }
 
             // Fall back to base IJob.ExecuteAsync
-            await ExecuteWithTimeout(
-                ct => jobInstance.ExecuteAsync(context, ct),
-                job,
-                cancellationToken);
+            await ExecuteWithTimeout(ct => jobInstance.ExecuteAsync(context, ct), job, cancellationToken);
 
             await MarkSucceeded(job, startedAt);
         }
@@ -111,13 +111,16 @@ internal sealed class JobExecutor
             job.ServerName = null;
             await _storage.UpdateJobAsync(job);
 
-            await _storage.AddHistoryEntryAsync(job.Id, new JobHistoryEntry
-            {
-                State = JobState.Enqueued,
-                Timestamp = DateTime.UtcNow,
-                ServerName = _options.ServerName,
-                Reason = "Re-enqueued due to server shutdown"
-            });
+            await _storage.AddHistoryEntryAsync(
+                job.Id,
+                new JobHistoryEntry
+                {
+                    State = JobState.Enqueued,
+                    Timestamp = DateTime.UtcNow,
+                    ServerName = _options.ServerName,
+                    Reason = "Re-enqueued due to server shutdown",
+                }
+            );
         }
         catch (Exception ex)
         {
@@ -126,11 +129,13 @@ internal sealed class JobExecutor
         }
     }
 
-    private async Task ExecuteWithTimeout(Func<CancellationToken, Task> action, JobRecord job, CancellationToken cancellationToken)
+    private async Task ExecuteWithTimeout(
+        Func<CancellationToken, Task> action,
+        JobRecord job,
+        CancellationToken cancellationToken
+    )
     {
-        var timeout = job.TimeoutSeconds.HasValue
-            ? TimeSpan.FromSeconds(job.TimeoutSeconds.Value)
-            : _options.JobTimeout;
+        var timeout = job.TimeoutSeconds.HasValue ? TimeSpan.FromSeconds(job.TimeoutSeconds.Value) : _options.JobTimeout;
 
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeoutCts.CancelAfter(timeout);
@@ -152,13 +157,16 @@ internal sealed class JobExecutor
         job.CompletedAt = now;
         await _storage.UpdateJobAsync(job);
 
-        await _storage.AddHistoryEntryAsync(job.Id, new JobHistoryEntry
-        {
-            State = JobState.Succeeded,
-            Timestamp = now,
-            ServerName = _options.ServerName,
-            Duration = now - startedAt
-        });
+        await _storage.AddHistoryEntryAsync(
+            job.Id,
+            new JobHistoryEntry
+            {
+                State = JobState.Succeeded,
+                Timestamp = now,
+                ServerName = _options.ServerName,
+                Duration = now - startedAt,
+            }
+        );
 
         _logger?.Debug($"Job {job.Id} succeeded in {(now - startedAt).TotalMilliseconds:F0}ms");
 
@@ -183,7 +191,9 @@ internal sealed class JobExecutor
             job.NextRetryAt = now + delay;
             job.State = JobState.Failed;
 
-            _logger?.Information($"Job {job.Id} failed, retry {job.RetryCount}/{job.MaxRetries} scheduled for {job.NextRetryAt:O}");
+            _logger?.Information(
+                $"Job {job.Id} failed, retry {job.RetryCount}/{job.MaxRetries} scheduled for {job.NextRetryAt:O}"
+            );
         }
         else
         {
@@ -194,14 +204,17 @@ internal sealed class JobExecutor
 
         await _storage.UpdateJobAsync(job);
 
-        await _storage.AddHistoryEntryAsync(job.Id, new JobHistoryEntry
-        {
-            State = JobState.Failed,
-            Timestamp = now,
-            ServerName = _options.ServerName,
-            Duration = now - startedAt,
-            Reason = exception.Message
-        });
+        await _storage.AddHistoryEntryAsync(
+            job.Id,
+            new JobHistoryEntry
+            {
+                State = JobState.Failed,
+                Timestamp = now,
+                ServerName = _options.ServerName,
+                Duration = now - startedAt,
+                Reason = exception.Message,
+            }
+        );
 
         // Propagate failure to waiting continuations when retries are exhausted
         if (isPermanentFailure)
@@ -218,13 +231,16 @@ internal sealed class JobExecutor
             continuation.State = JobState.Enqueued;
             await _storage.UpdateJobAsync(continuation);
 
-            await _storage.AddHistoryEntryAsync(continuation.Id, new JobHistoryEntry
-            {
-                State = JobState.Enqueued,
-                Timestamp = DateTime.UtcNow,
-                ServerName = _options.ServerName,
-                Reason = $"Parent job '{parentJobId}' succeeded"
-            });
+            await _storage.AddHistoryEntryAsync(
+                continuation.Id,
+                new JobHistoryEntry
+                {
+                    State = JobState.Enqueued,
+                    Timestamp = DateTime.UtcNow,
+                    ServerName = _options.ServerName,
+                    Reason = $"Parent job '{parentJobId}' succeeded",
+                }
+            );
 
             _logger?.Debug($"Continuation job {continuation.Id} enqueued (parent: {parentJobId})");
         }
@@ -244,13 +260,16 @@ internal sealed class JobExecutor
             continuation.LastError = $"Parent job '{parentJobId}' permanently failed";
             await _storage.UpdateJobAsync(continuation);
 
-            await _storage.AddHistoryEntryAsync(continuation.Id, new JobHistoryEntry
-            {
-                State = JobState.Failed,
-                Timestamp = now,
-                ServerName = _options.ServerName,
-                Reason = $"Parent job '{parentJobId}' permanently failed"
-            });
+            await _storage.AddHistoryEntryAsync(
+                continuation.Id,
+                new JobHistoryEntry
+                {
+                    State = JobState.Failed,
+                    Timestamp = now,
+                    ServerName = _options.ServerName,
+                    Reason = $"Parent job '{parentJobId}' permanently failed",
+                }
+            );
 
             _logger?.Warning($"Continuation job {continuation.Id} failed because parent '{parentJobId}' permanently failed");
         }

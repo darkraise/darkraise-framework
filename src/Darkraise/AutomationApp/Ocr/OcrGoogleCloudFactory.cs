@@ -9,8 +9,7 @@ public class GoogleCloudApiKey(string key, string email, DateTime? trialStarted 
     public string Email => email;
     public DateTime? TrialStarted => trialStarted;
 
-    public static implicit operator GoogleCloudApiKey((string key, string email) value) =>
-        new(value.key, value.email);
+    public static implicit operator GoogleCloudApiKey((string key, string email) value) => new(value.key, value.email);
 
     public static implicit operator GoogleCloudApiKey((string key, string email, DateTime trialStarted) value) =>
         new(value.key, value.email, value.trialStarted);
@@ -30,13 +29,8 @@ public class OcrGoogleCloudFactory
     public OcrGoogleCloudFactory(ISimpleLogger logger, IEnumerable<GoogleCloudApiKeyConfig> apiKeys)
     {
         _logger = logger;
-        _apiKeys = apiKeys
-            .Select(k => new GoogleCloudApiKey(k.Key, k.Email, k.TrialStarted))
-            .ToArray();
-        _apiInstances = _apiKeys.ToDictionary(
-            k => k.Key,
-            k => new DarkraiseGoogleVisionEngine(k.Key)
-        );
+        _apiKeys = apiKeys.Select(k => new GoogleCloudApiKey(k.Key, k.Email, k.TrialStarted)).ToArray();
+        _apiInstances = _apiKeys.ToDictionary(k => k.Key, k => new DarkraiseGoogleVisionEngine(k.Key));
     }
 
     public DarkraiseGoogleVisionEngine Get()
@@ -63,9 +57,7 @@ public class OcrGoogleCloudFactory
 
     public DarkraiseGoogleVisionEngine? GetTrial()
     {
-        var key = _apiKeys.FirstOrDefault(
-            x => x.TrialStarted.HasValue && x.TrialStarted.Value.AddDays(90) >= DateTime.UtcNow
-        );
+        var key = _apiKeys.FirstOrDefault(x => x.TrialStarted.HasValue && x.TrialStarted.Value.AddDays(90) >= DateTime.UtcNow);
         return key != null ? _apiInstances[key.Key] : null;
     }
 }

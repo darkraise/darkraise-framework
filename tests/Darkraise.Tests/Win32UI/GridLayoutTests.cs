@@ -8,8 +8,11 @@ public class GridLayoutTests
     private sealed class TestControl(int desiredWidth, int desiredHeight) : Control
     {
         public override Size MeasureOverride(Size available) => new(desiredWidth, desiredHeight);
+
         public override void ArrangeOverride(Rectangle bounds) => ArrangedBounds = bounds;
+
         public Rectangle ArrangedBounds { get; private set; }
+
         protected override string GetWindowClassName() => "GridTestControl";
     }
 

@@ -25,6 +25,5 @@ public class ElementTreeItem
         }
     }
 
-    static string TruncateText(string text, int maxLength)
-        => text.Length <= maxLength ? text : text[..maxLength] + "...";
+    static string TruncateText(string text, int maxLength) => text.Length <= maxLength ? text : text[..maxLength] + "...";
 }

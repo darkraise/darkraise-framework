@@ -96,10 +96,7 @@ public sealed class DarkraiseApiBuilder
     /// </summary>
     public DarkraiseApiBuilder WithCorsAllowAny()
     {
-        return WithCors(opts => opts.AddDefaultPolicy(policy => policy
-            .AllowAnyOrigin()
-            .AllowAnyMethod()
-            .AllowAnyHeader()));
+        return WithCors(opts => opts.AddDefaultPolicy(policy => policy.AllowAnyOrigin().AllowAnyMethod().AllowAnyHeader()));
     }
 
     /// <summary>
@@ -224,11 +221,7 @@ public sealed class DarkraiseApiBuilder
             _builder.Services.AddEndpointsApiExplorer();
             _builder.Services.AddSwaggerGen(opts =>
             {
-                opts.SwaggerDoc(_options.Version, new OpenApiInfo
-                {
-                    Title = _options.Title,
-                    Version = _options.Version
-                });
+                opts.SwaggerDoc(_options.Version, new OpenApiInfo { Title = _options.Title, Version = _options.Version });
             });
         }
 
@@ -285,10 +278,10 @@ public sealed class DarkraiseApiBuilder
         // Health checks
         if (_options.EnableHealthChecks)
         {
-            app.MapHealthChecks(_options.HealthChecksPath, new HealthCheckOptions
-            {
-                ResponseWriter = HealthCheckResponseWriter.WriteResponse
-            });
+            app.MapHealthChecks(
+                _options.HealthChecksPath,
+                new HealthCheckOptions { ResponseWriter = HealthCheckResponseWriter.WriteResponse }
+            );
         }
 
         // Custom endpoints

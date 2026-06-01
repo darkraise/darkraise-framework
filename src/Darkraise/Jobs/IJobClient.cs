@@ -10,7 +10,8 @@ public interface IJobClient
     /// </summary>
     /// <typeparam name="TJob">The job type.</typeparam>
     /// <returns>The job identifier.</returns>
-    Task<string> EnqueueAsync<TJob>() where TJob : IJob;
+    Task<string> EnqueueAsync<TJob>()
+        where TJob : IJob;
 
     /// <summary>
     /// Enqueues a fire-and-forget job with arguments for immediate execution.
@@ -19,7 +20,8 @@ public interface IJobClient
     /// <typeparam name="TArgs">The arguments type.</typeparam>
     /// <param name="args">The job arguments.</param>
     /// <returns>The job identifier.</returns>
-    Task<string> EnqueueAsync<TJob, TArgs>(TArgs args) where TJob : IJob<TArgs>;
+    Task<string> EnqueueAsync<TJob, TArgs>(TArgs args)
+        where TJob : IJob<TArgs>;
 
     /// <summary>
     /// Schedules a job to execute after the specified delay.
@@ -27,7 +29,8 @@ public interface IJobClient
     /// <typeparam name="TJob">The job type.</typeparam>
     /// <param name="delay">The delay before execution.</param>
     /// <returns>The job identifier.</returns>
-    Task<string> ScheduleAsync<TJob>(TimeSpan delay) where TJob : IJob;
+    Task<string> ScheduleAsync<TJob>(TimeSpan delay)
+        where TJob : IJob;
 
     /// <summary>
     /// Schedules a job to execute at the specified time.
@@ -35,7 +38,8 @@ public interface IJobClient
     /// <typeparam name="TJob">The job type.</typeparam>
     /// <param name="scheduledAt">The time to execute.</param>
     /// <returns>The job identifier.</returns>
-    Task<string> ScheduleAsync<TJob>(DateTime scheduledAt) where TJob : IJob;
+    Task<string> ScheduleAsync<TJob>(DateTime scheduledAt)
+        where TJob : IJob;
 
     /// <summary>
     /// Schedules a job with arguments to execute after the specified delay.
@@ -45,7 +49,8 @@ public interface IJobClient
     /// <param name="args">The job arguments.</param>
     /// <param name="delay">The delay before execution.</param>
     /// <returns>The job identifier.</returns>
-    Task<string> ScheduleAsync<TJob, TArgs>(TArgs args, TimeSpan delay) where TJob : IJob<TArgs>;
+    Task<string> ScheduleAsync<TJob, TArgs>(TArgs args, TimeSpan delay)
+        where TJob : IJob<TArgs>;
 
     /// <summary>
     /// Schedules a job with arguments to execute at the specified time.
@@ -55,7 +60,8 @@ public interface IJobClient
     /// <param name="args">The job arguments.</param>
     /// <param name="scheduledAt">The time to execute.</param>
     /// <returns>The job identifier.</returns>
-    Task<string> ScheduleAsync<TJob, TArgs>(TArgs args, DateTime scheduledAt) where TJob : IJob<TArgs>;
+    Task<string> ScheduleAsync<TJob, TArgs>(TArgs args, DateTime scheduledAt)
+        where TJob : IJob<TArgs>;
 
     /// <summary>
     /// Adds or updates a recurring job.
@@ -63,7 +69,8 @@ public interface IJobClient
     /// <typeparam name="TJob">The job type.</typeparam>
     /// <param name="recurringJobId">A unique identifier for the recurring job.</param>
     /// <param name="cronExpression">The cron expression for scheduling.</param>
-    Task AddRecurringAsync<TJob>(string recurringJobId, string cronExpression) where TJob : IJob;
+    Task AddRecurringAsync<TJob>(string recurringJobId, string cronExpression)
+        where TJob : IJob;
 
     /// <summary>
     /// Adds or updates a recurring job with arguments.
@@ -73,7 +80,8 @@ public interface IJobClient
     /// <param name="recurringJobId">A unique identifier for the recurring job.</param>
     /// <param name="cronExpression">The cron expression for scheduling.</param>
     /// <param name="args">The job arguments.</param>
-    Task AddRecurringAsync<TJob, TArgs>(string recurringJobId, string cronExpression, TArgs args) where TJob : IJob<TArgs>;
+    Task AddRecurringAsync<TJob, TArgs>(string recurringJobId, string cronExpression, TArgs args)
+        where TJob : IJob<TArgs>;
 
     /// <summary>
     /// Creates a continuation job that executes after the parent job succeeds.
@@ -81,7 +89,8 @@ public interface IJobClient
     /// <typeparam name="TJob">The job type.</typeparam>
     /// <param name="parentJobId">The parent job identifier.</param>
     /// <returns>The continuation job identifier.</returns>
-    Task<string> ContinueWithAsync<TJob>(string parentJobId) where TJob : IJob;
+    Task<string> ContinueWithAsync<TJob>(string parentJobId)
+        where TJob : IJob;
 
     /// <summary>
     /// Creates a continuation job with arguments that executes after the parent job succeeds.
@@ -91,7 +100,8 @@ public interface IJobClient
     /// <param name="parentJobId">The parent job identifier.</param>
     /// <param name="args">The job arguments.</param>
     /// <returns>The continuation job identifier.</returns>
-    Task<string> ContinueWithAsync<TJob, TArgs>(string parentJobId, TArgs args) where TJob : IJob<TArgs>;
+    Task<string> ContinueWithAsync<TJob, TArgs>(string parentJobId, TArgs args)
+        where TJob : IJob<TArgs>;
 
     /// <summary>
     /// Deletes a job.

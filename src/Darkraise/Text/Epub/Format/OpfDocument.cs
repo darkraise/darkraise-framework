@@ -39,7 +39,7 @@ internal static class OpfElements
 public enum EpubVersion
 {
     Epub2 = 2,
-    Epub3
+    Epub3,
 }
 
 public class OpfDocument
@@ -148,7 +148,7 @@ public class OpfMetadata
             return null;
         }
 
-         Metas.Remove(meta);
+        Metas.Remove(meta);
         return meta;
     }
 }
@@ -232,7 +232,7 @@ public class OpfManifest
         var item = id != null ? Items.FirstOrDefault(e => e.Id == id) : FindCoverItem();
         if (item != null)
         {
-             Items.Remove(item);
+            Items.Remove(item);
         }
     }
 }

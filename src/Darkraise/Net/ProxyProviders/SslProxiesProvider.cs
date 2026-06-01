@@ -58,8 +58,13 @@ public sealed class SslProxiesProvider : HttpProxyProviderBase
             var ip = cells[0].InnerText.Trim();
             var portStr = cells[1].InnerText.Trim();
 
-            if (IsValidIp(ip) && int.TryParse(portStr, out var port) && port > 0 && port <= 65535
-                && !ProxyModel.IsPrivateOrReservedAddress(ip))
+            if (
+                IsValidIp(ip)
+                && int.TryParse(portStr, out var port)
+                && port > 0
+                && port <= 65535
+                && !ProxyModel.IsPrivateOrReservedAddress(ip)
+            )
             {
                 proxies.Add(new ProxyModel { Host = ip, Port = port });
             }
@@ -70,9 +75,11 @@ public sealed class SslProxiesProvider : HttpProxyProviderBase
 
     private static bool IsValidIp(string ip)
     {
-        if (string.IsNullOrEmpty(ip)) return false;
+        if (string.IsNullOrEmpty(ip))
+            return false;
         var parts = ip.Split('.');
-        if (parts.Length != 4) return false;
+        if (parts.Length != 4)
+            return false;
         foreach (var part in parts)
         {
             if (!int.TryParse(part, out var num) || num < 0 || num > 255)

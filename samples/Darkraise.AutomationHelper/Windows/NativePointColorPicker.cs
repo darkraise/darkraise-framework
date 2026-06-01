@@ -154,7 +154,8 @@ public sealed class NativePointColorPicker : IDisposable
             CLIP_DEFAULT_PRECIS,
             DEFAULT_QUALITY,
             DEFAULT_PITCH,
-            "Segoe UI");
+            "Segoe UI"
+        );
         ReleaseDC(nint.Zero, screenDc);
     }
 
@@ -204,7 +205,8 @@ public sealed class NativePointColorPicker : IDisposable
             nint.Zero,
             nint.Zero,
             _hInstance,
-            GCHandle.ToIntPtr(_selfHandle));
+            GCHandle.ToIntPtr(_selfHandle)
+        );
 
         if (_hwnd == nint.Zero)
             throw new Win32Exception(Marshal.GetLastWin32Error(), "Failed to create native picker window.");
@@ -255,7 +257,7 @@ public sealed class NativePointColorPicker : IDisposable
             HbrBackground = nint.Zero,
             LpszMenuName = null,
             LpszClassName = _windowClassName,
-            HIconSm = nint.Zero
+            HIconSm = nint.Zero,
         };
 
         if (RegisterClassExW(ref wc) == 0)
@@ -350,11 +352,7 @@ public sealed class NativePointColorPicker : IDisposable
                 {
                     if (GetCursorPos(out var pt))
                     {
-                        SelectPoint(new POINT
-                        {
-                            X = pt.X - _virtualLeft,
-                            Y = pt.Y - _virtualTop
-                        });
+                        SelectPoint(new POINT { X = pt.X - _virtualLeft, Y = pt.Y - _virtualTop });
                     }
                     return nint.Zero;
                 }
@@ -448,7 +446,19 @@ public sealed class NativePointColorPicker : IDisposable
         int destX = panelX + PanelPadding;
         int destY = panelY + PanelPadding;
 
-        StretchBlt(dc, destX, destY, magnifierImageSize, magnifierImageSize, _memoryDc, srcX, srcY, SamplePixels, SamplePixels, SRCCOPY);
+        StretchBlt(
+            dc,
+            destX,
+            destY,
+            magnifierImageSize,
+            magnifierImageSize,
+            _memoryDc,
+            srcX,
+            srcY,
+            SamplePixels,
+            SamplePixels,
+            SRCCOPY
+        );
 
         var magnifierRect = new RECT(destX - 1, destY - 1, destX + magnifierImageSize + 1, destY + magnifierImageSize + 1);
         DrawRect(dc, magnifierRect, _borderPen);
@@ -468,16 +478,13 @@ public sealed class NativePointColorPicker : IDisposable
         var infoLine = $"({screenX}, {screenY})  #{color.R:X2}{color.G:X2}{color.B:X2}";
         const string guideLine = "Click/F3 pick  Esc cancel";
         var textTop = panelY + panelHeight - textAreaHeight + 1;
-        var infoRect = new RECT(
-            panelX + PanelPadding,
-            textTop,
-            panelX + panelWidth - PanelPadding,
-            textTop + textLineHeight);
+        var infoRect = new RECT(panelX + PanelPadding, textTop, panelX + panelWidth - PanelPadding, textTop + textLineHeight);
         var guideRect = new RECT(
             panelX + PanelPadding,
             textTop + textLineHeight + 1,
             panelX + panelWidth - PanelPadding,
-            panelY + panelHeight - 2);
+            panelY + panelHeight - 2
+        );
 
         var oldFont = nint.Zero;
         if (_infoFont != nint.Zero)
@@ -511,7 +518,8 @@ public sealed class NativePointColorPicker : IDisposable
             Math.Max(0, x - CursorCrossRadius - 1),
             Math.Max(0, y - CursorCrossRadius - 1),
             Math.Min(_width, x + CursorCrossRadius + 2),
-            Math.Min(_height, y + CursorCrossRadius + 2));
+            Math.Min(_height, y + CursorCrossRadius + 2)
+        );
     }
 
     void BlitBackground(nint dc, RECT rect)
@@ -577,7 +585,7 @@ public sealed class NativePointColorPicker : IDisposable
         {
             R = (byte)((argb >> 16) & 0xFF),
             G = (byte)((argb >> 8) & 0xFF),
-            B = (byte)(argb & 0xFF)
+            B = (byte)(argb & 0xFF),
         };
     }
 
@@ -603,7 +611,8 @@ public sealed class NativePointColorPicker : IDisposable
             Math.Clamp(rect.Left, 0, _width),
             Math.Clamp(rect.Top, 0, _height),
             Math.Clamp(rect.Right, 0, _width),
-            Math.Clamp(rect.Bottom, 0, _height));
+            Math.Clamp(rect.Bottom, 0, _height)
+        );
     }
 
     static RECT Union(RECT a, RECT b)
@@ -612,20 +621,16 @@ public sealed class NativePointColorPicker : IDisposable
             Math.Min(a.Left, b.Left),
             Math.Min(a.Top, b.Top),
             Math.Max(a.Right, b.Right),
-            Math.Max(a.Bottom, b.Bottom));
+            Math.Max(a.Bottom, b.Bottom)
+        );
     }
 
-    static uint ToColorRef(byte r, byte g, byte b)
-        => (uint)(r | (g << 8) | (b << 16));
+    static uint ToColorRef(byte r, byte g, byte b) => (uint)(r | (g << 8) | (b << 16));
 
     static POINT PointFromLParam(nint lParam)
     {
         long value = lParam.ToInt64();
-        return new POINT
-        {
-            X = unchecked((short)(value & 0xFFFF)),
-            Y = unchecked((short)((value >> 16) & 0xFFFF))
-        };
+        return new POINT { X = unchecked((short)(value & 0xFFFF)), Y = unchecked((short)((value >> 16) & 0xFFFF)) };
     }
 
     static void DrawLine(nint dc, int x1, int y1, int x2, int y2, nint pen)
@@ -729,8 +734,10 @@ public sealed class NativePointColorPicker : IDisposable
         public nint HIcon;
         public nint HCursor;
         public nint HbrBackground;
+
         [MarshalAs(UnmanagedType.LPWStr)]
         public string? LpszMenuName;
+
         [MarshalAs(UnmanagedType.LPWStr)]
         public string LpszClassName;
         public nint HIconSm;
@@ -780,7 +787,8 @@ public sealed class NativePointColorPicker : IDisposable
         nint hWndParent,
         nint hMenu,
         nint hInstance,
-        nint lpParam);
+        nint lpParam
+    );
 
     [DllImport("user32.dll")]
     static extern bool DestroyWindow(nint hWnd);
@@ -884,7 +892,8 @@ public sealed class NativePointColorPicker : IDisposable
         uint iClipPrecision,
         uint iQuality,
         uint iPitchAndFamily,
-        string? pszFaceName);
+        string? pszFaceName
+    );
 
     [DllImport("gdi32.dll")]
     static extern int GetDeviceCaps(nint hdc, int index);

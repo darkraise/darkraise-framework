@@ -25,17 +25,23 @@ public readonly partial struct WindowHandle : IEquatable<WindowHandle>
     public static WindowHandle Null => default;
 
     public static implicit operator nint(WindowHandle w) => w._handle;
+
     public static implicit operator WindowHandle(nint h) => new(h);
+
     public static bool operator ==(WindowHandle a, WindowHandle b) => a._handle == b._handle;
+
     public static bool operator !=(WindowHandle a, WindowHandle b) => a._handle != b._handle;
 
     public bool Equals(WindowHandle other) => _handle == other._handle;
+
     public override bool Equals(object? obj) => obj is WindowHandle other && Equals(other);
+
     public override int GetHashCode() => _handle.GetHashCode();
 
     public override string ToString()
     {
-        if (IsNull) return "0x0 (null)";
+        if (IsNull)
+            return "0x0 (null)";
         var name = Name;
         var cls = ClassName;
         var prog = ProgramName;

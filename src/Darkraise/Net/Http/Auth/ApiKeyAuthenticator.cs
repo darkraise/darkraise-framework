@@ -1,6 +1,7 @@
 namespace Darkraise.Net.Http.Auth;
 
-public sealed class ApiKeyAuthenticator(string parameterName, string apiKey, ApiKeyLocation location = ApiKeyLocation.Header) : IAuthenticator
+public sealed class ApiKeyAuthenticator(string parameterName, string apiKey, ApiKeyLocation location = ApiKeyLocation.Header)
+    : IAuthenticator
 {
     public ValueTask AuthenticateAsync(HttpRequestMessage request)
     {

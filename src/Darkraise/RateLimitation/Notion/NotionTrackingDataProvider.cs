@@ -8,24 +8,27 @@ public class NotionTrackingDataProvider(NotionApiClient apiClient, ITrackingCach
     public async Task<LimitTrackingObject> GetTrackingDataAsync(string serviceId, CancellationToken cancellationToken)
     {
         var cacheKey = $"tracking_data_{serviceId}";
-        return await cache.GetOrCreate(cacheKey, async () =>
-        {
-            var pageData = UuidHelpers.IsUuid(serviceId)
-                ? await apiClient.GetPage(serviceId)
-                : await apiClient.GetPageByTitle(serviceId);
-
-            var limit = pageData?.Properties["Limit"].Number;
-            var currentUsage = pageData?.Properties["Current Usage"].Number;
-            var resetDate = pageData?.Properties["Reset Date"].Date?.Start;
-
-            return new LimitTrackingObject
+        return await cache.GetOrCreate(
+            cacheKey,
+            async () =>
             {
-                ServiceId = serviceId,
-                CurrentUsage = ((int?)currentUsage) ?? 0,
-                Limit = ((int?)limit) ?? 0,
-                ResetDate = resetDate ?? DateTime.UtcNow.AddDays(1),
-            };
-        });
+                var pageData = UuidHelpers.IsUuid(serviceId)
+                    ? await apiClient.GetPage(serviceId)
+                    : await apiClient.GetPageByTitle(serviceId);
+
+                var limit = pageData?.Properties["Limit"].Number;
+                var currentUsage = pageData?.Properties["Current Usage"].Number;
+                var resetDate = pageData?.Properties["Reset Date"].Date?.Start;
+
+                return new LimitTrackingObject
+                {
+                    ServiceId = serviceId,
+                    CurrentUsage = ((int?)currentUsage) ?? 0,
+                    Limit = ((int?)limit) ?? 0,
+                    ResetDate = resetDate ?? DateTime.UtcNow.AddDays(1),
+                };
+            }
+        );
     }
 
     public async Task InitializeAsync(IEnumerable<string> serviceIds, CancellationToken cancellationToken)
@@ -81,7 +84,7 @@ public class NotionTrackingDataProvider(NotionApiClient apiClient, ITrackingCach
         var pageId = UuidHelpers.IsUuid(serviceId)
             ? serviceId
             : (await apiClient.GetPageByTitle(serviceId))?.Id
-              ?? throw new InvalidOperationException($"Notion page not found for service '{serviceId}'.");
+                ?? throw new InvalidOperationException($"Notion page not found for service '{serviceId}'.");
         var properties = new Dictionary<string, Property>
         {
             {
@@ -104,7 +107,7 @@ public class NotionTrackingDataProvider(NotionApiClient apiClient, ITrackingCach
         var pageId = UuidHelpers.IsUuid(updatedData.ServiceId)
             ? updatedData.ServiceId
             : (await apiClient.GetPageByTitle(updatedData.ServiceId))?.Id
-              ?? throw new InvalidOperationException($"Notion page not found for service '{updatedData.ServiceId}'.");
+                ?? throw new InvalidOperationException($"Notion page not found for service '{updatedData.ServiceId}'.");
         var properties = new Dictionary<string, Property>
         {
             {

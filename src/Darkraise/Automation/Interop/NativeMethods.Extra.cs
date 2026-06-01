@@ -25,12 +25,15 @@ internal static partial class NativeMethods
         string lpClassName,
         string? lpWindowName,
         uint dwStyle,
-        int x, int y,
-        int nWidth, int nHeight,
+        int x,
+        int y,
+        int nWidth,
+        int nHeight,
         nint hWndParent,
         nint hMenu,
         nint hInstance,
-        nint lpParam);
+        nint lpParam
+    );
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     internal static extern ushort RegisterClassW(ref WNDCLASS lpWndClass);
@@ -44,8 +47,16 @@ internal static partial class NativeMethods
     [DllImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static extern bool UpdateLayeredWindow(
-        nint hWnd, nint hdcDst, ref POINT pptDst, ref SIZE psize,
-        nint hdcSrc, ref POINT pptSrc, uint crKey, ref BLENDFUNCTION pblend, uint dwFlags);
+        nint hWnd,
+        nint hdcDst,
+        ref POINT pptDst,
+        ref SIZE psize,
+        nint hdcSrc,
+        ref POINT pptSrc,
+        uint crKey,
+        ref BLENDFUNCTION pblend,
+        uint dwFlags
+    );
 
     // Timer
     [DllImport("user32.dll")]
@@ -80,7 +91,14 @@ internal static partial class NativeMethods
 
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
-    internal static extern bool MoveWindow(nint hWnd, int X, int Y, int nWidth, int nHeight, [MarshalAs(UnmanagedType.Bool)] bool bRepaint);
+    internal static extern bool MoveWindow(
+        nint hWnd,
+        int X,
+        int Y,
+        int nWidth,
+        int nHeight,
+        [MarshalAs(UnmanagedType.Bool)] bool bRepaint
+    );
 
     // SetLayeredWindowAttributes flags
     internal const uint LWA_COLORKEY = 0x00000001;
@@ -101,7 +119,11 @@ internal struct SIZE
     public int Cx;
     public int Cy;
 
-    public SIZE(int cx, int cy) { Cx = cx; Cy = cy; }
+    public SIZE(int cx, int cy)
+    {
+        Cx = cx;
+        Cy = cy;
+    }
 }
 
 [StructLayout(LayoutKind.Sequential)]

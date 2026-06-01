@@ -44,10 +44,7 @@ public sealed class EnvironmentEnricher : ILogEnricher
     /// <param name="applicationName">The application name to include.</param>
     /// <param name="environmentName">The environment name (e.g., Development, Production).</param>
     /// <param name="version">The application version.</param>
-    public EnvironmentEnricher(
-        string? applicationName = null,
-        string? environmentName = null,
-        string? version = null)
+    public EnvironmentEnricher(string? applicationName = null, string? environmentName = null, string? version = null)
     {
         _applicationName = applicationName;
         _environmentName = environmentName;

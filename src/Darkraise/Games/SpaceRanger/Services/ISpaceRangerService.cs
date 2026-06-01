@@ -8,6 +8,4 @@ namespace Darkraise.Games.SpaceRanger.Services;
 /// Main service for managing Space Rangers mods.
 /// Provides functionality for scanning, comparing, and collecting mods.
 /// </summary>
-public interface ISpaceRangerService : IModScanner, IModComparator, IModExporter, IDatFileService
-{
-}
+public interface ISpaceRangerService : IModScanner, IModComparator, IModExporter, IDatFileService { }

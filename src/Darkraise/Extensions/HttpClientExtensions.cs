@@ -49,17 +49,9 @@ public static class HttpClientExtensions
         where TResponse : class
     {
         var resolvedOptions = options ?? Constants.DefaultSerializerOptions;
-        using var response = await httpClient.PostAsJsonAsync(
-            requestUri,
-            payload,
-            resolvedOptions,
-            cancellationToken
-        );
+        using var response = await httpClient.PostAsJsonAsync(requestUri, payload, resolvedOptions, cancellationToken);
         response.EnsureSuccessStatusCode();
-        return await response.Content.ReadFromJsonAsync<TResponse>(
-            resolvedOptions,
-            cancellationToken
-        );
+        return await response.Content.ReadFromJsonAsync<TResponse>(resolvedOptions, cancellationToken);
     }
 
     public static async Task<TResponse?> PostAsync<TRequest, TResponse>(

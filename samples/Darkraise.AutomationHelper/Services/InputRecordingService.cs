@@ -3,11 +3,11 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Windows;
 using System.Windows.Threading;
-using Darkraise.AutomationHelper.Models;
 using Darkraise.Automation.Input;
 using Darkraise.Automation.Triggers;
 using Darkraise.Automation.Types;
 using Darkraise.Automation.Windows;
+using Darkraise.AutomationHelper.Models;
 
 namespace Darkraise.AutomationHelper.Services;
 
@@ -28,7 +28,7 @@ public sealed class InputRecordingService : IInputRecordingService
         MouseMiddleDown,
         MouseMiddleUp,
         MouseMove,
-        MouseWheel
+        MouseWheel,
     }
 
     readonly struct RawInputEvent
@@ -94,10 +94,7 @@ public sealed class InputRecordingService : IInputRecordingService
 
     public InputRecordingService()
     {
-        _timer = new DispatcherTimer(DispatcherPriority.Background)
-        {
-            Interval = TimeSpan.FromMilliseconds(50)
-        };
+        _timer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(50) };
         _timer.Tick += OnTimerTick;
     }
 
@@ -107,7 +104,8 @@ public sealed class InputRecordingService : IInputRecordingService
 
     public void Start(RecordingOptions options)
     {
-        if (IsRecording) return;
+        if (IsRecording)
+            return;
 
         _options = options;
         _queue.Clear();
@@ -123,15 +121,12 @@ public sealed class InputRecordingService : IInputRecordingService
 
         // Capture own window handle so we can skip context events for ourselves
         var mainWindow = Application.Current?.MainWindow;
-        _ownWindowHandle = mainWindow is not null
-            ? new System.Windows.Interop.WindowInteropHelper(mainWindow).Handle
-            : 0;
+        _ownWindowHandle = mainWindow is not null ? new System.Windows.Interop.WindowInteropHelper(mainWindow).Handle : 0;
 
         if (options.RecordKeys || options.TextMode)
             _keyboardHook = LowLevelHook.SetKeyboardHook(OnKeyboardHook);
 
-        if (options.RecordMouseClicks || options.RecordMouseMovement ||
-            options.RecordMouseWheel || options.RecordMouseDrag)
+        if (options.RecordMouseClicks || options.RecordMouseMovement || options.RecordMouseWheel || options.RecordMouseDrag)
             _mouseHook = LowLevelHook.SetMouseHook(OnMouseHook);
 
         if (options.AutoInsertWindowContext)
@@ -159,7 +154,8 @@ public sealed class InputRecordingService : IInputRecordingService
 
     public void Stop()
     {
-        if (!IsRecording) return;
+        if (!IsRecording)
+            return;
         IsRecording = false;
         IsPaused = false;
 
@@ -183,7 +179,8 @@ public sealed class InputRecordingService : IInputRecordingService
 
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_disposed)
+            return;
         _disposed = true;
         Stop();
         GC.SuppressFinalize(this);
@@ -195,40 +192,55 @@ public sealed class InputRecordingService : IInputRecordingService
 
     bool OnKeyboardHook(KeyboardHookData data)
     {
-        if (!IsRecording || IsPaused) return false;
+        if (!IsRecording || IsPaused)
+            return false;
 
-        _queue.Enqueue(new RawInputEvent
-        {
-            Type = data.IsKeyUp ? RawEventType.KeyUp : RawEventType.KeyDown,
-            Key = data.Key,
-            IsKeyUp = data.IsKeyUp,
-            Timestamp = DateTime.Now
-        });
+        _queue.Enqueue(
+            new RawInputEvent
+            {
+                Type = data.IsKeyUp ? RawEventType.KeyUp : RawEventType.KeyDown,
+                Key = data.Key,
+                IsKeyUp = data.IsKeyUp,
+                Timestamp = DateTime.Now,
+            }
+        );
         return false; // pass-through; never block input
     }
 
     bool OnMouseHook(MouseHookData data)
     {
-        if (!IsRecording || IsPaused) return false;
+        if (!IsRecording || IsPaused)
+            return false;
 
         RawEventType type;
-        if (data.IsLeftDown) type = RawEventType.MouseLeftDown;
-        else if (data.IsLeftUp) type = RawEventType.MouseLeftUp;
-        else if (data.IsRightDown) type = RawEventType.MouseRightDown;
-        else if (data.IsRightUp) type = RawEventType.MouseRightUp;
-        else if (data.IsMiddleDown) type = RawEventType.MouseMiddleDown;
-        else if (data.IsMiddleUp) type = RawEventType.MouseMiddleUp;
-        else if (data.IsMove) type = RawEventType.MouseMove;
-        else if (data.IsWheel) type = RawEventType.MouseWheel;
-        else return false;
+        if (data.IsLeftDown)
+            type = RawEventType.MouseLeftDown;
+        else if (data.IsLeftUp)
+            type = RawEventType.MouseLeftUp;
+        else if (data.IsRightDown)
+            type = RawEventType.MouseRightDown;
+        else if (data.IsRightUp)
+            type = RawEventType.MouseRightUp;
+        else if (data.IsMiddleDown)
+            type = RawEventType.MouseMiddleDown;
+        else if (data.IsMiddleUp)
+            type = RawEventType.MouseMiddleUp;
+        else if (data.IsMove)
+            type = RawEventType.MouseMove;
+        else if (data.IsWheel)
+            type = RawEventType.MouseWheel;
+        else
+            return false;
 
-        _queue.Enqueue(new RawInputEvent
-        {
-            Type = type,
-            MousePosition = data.Position,
-            WheelDelta = data.WheelDelta,
-            Timestamp = DateTime.Now
-        });
+        _queue.Enqueue(
+            new RawInputEvent
+            {
+                Type = type,
+                MousePosition = data.Position,
+                WheelDelta = data.WheelDelta,
+                Timestamp = DateTime.Now,
+            }
+        );
         return false;
     }
 
@@ -236,14 +248,18 @@ public sealed class InputRecordingService : IInputRecordingService
     // queuing needed — we process directly here.
     void OnForegroundChanged(WinEventArgs args)
     {
-        if (!IsRecording || IsPaused) return;
-        if (args.Hwnd == _ownWindowHandle) return;
-        if (args.Hwnd == _lastForegroundHwnd) return;
+        if (!IsRecording || IsPaused)
+            return;
+        if (args.Hwnd == _ownWindowHandle)
+            return;
+        if (args.Hwnd == _lastForegroundHwnd)
+            return;
 
         _lastForegroundHwnd = args.Hwnd;
 
         var wnd = new WindowHandle(args.Hwnd);
-        if (!wnd.IsAlive) return;
+        if (!wnd.IsAlive)
+            return;
 
         var title = wnd.Name;
         var cls = wnd.ClassName;
@@ -258,7 +274,7 @@ public sealed class InputRecordingService : IInputRecordingService
             Description = $"Window: {TruncateTitle(title)}",
             GeneratedCode = code,
             Timestamp = DateTime.Now,
-            DelayFromPrevious = delay
+            DelayFromPrevious = delay,
         };
 
         FireAction(action);
@@ -273,8 +289,7 @@ public sealed class InputRecordingService : IInputRecordingService
     void DrainQueue()
     {
         // Text-idle flush: if buffer has content and 300ms have passed since last char
-        if (_textBuffer.Length > 0 &&
-            (DateTime.Now - _lastTextTime).TotalMilliseconds >= 300)
+        if (_textBuffer.Length > 0 && (DateTime.Now - _lastTextTime).TotalMilliseconds >= 300)
         {
             FlushTextBuffer();
         }
@@ -336,12 +351,29 @@ public sealed class InputRecordingService : IInputRecordingService
         var key = raw.Key;
 
         // Update modifier state
-        if (key is KeyCode.Control or KeyCode.LControl or KeyCode.RControl) { _ctrlDown = true; return; }
-        if (key is KeyCode.Alt or KeyCode.LAlt or KeyCode.RAlt) { _altDown = true; return; }
-        if (key is KeyCode.Shift or KeyCode.LShift or KeyCode.RShift) { _shiftDown = true; return; }
-        if (key is KeyCode.LWin or KeyCode.RWin) { _winDown = true; return; }
+        if (key is KeyCode.Control or KeyCode.LControl or KeyCode.RControl)
+        {
+            _ctrlDown = true;
+            return;
+        }
+        if (key is KeyCode.Alt or KeyCode.LAlt or KeyCode.RAlt)
+        {
+            _altDown = true;
+            return;
+        }
+        if (key is KeyCode.Shift or KeyCode.LShift or KeyCode.RShift)
+        {
+            _shiftDown = true;
+            return;
+        }
+        if (key is KeyCode.LWin or KeyCode.RWin)
+        {
+            _winDown = true;
+            return;
+        }
 
-        if (!_options.RecordKeys) return;
+        if (!_options.RecordKeys)
+            return;
 
         bool anyModifier = _ctrlDown || _altDown || _winDown;
 
@@ -362,7 +394,8 @@ public sealed class InputRecordingService : IInputRecordingService
 
         var delay = ComputeDelay();
         var comboStr = BuildComboString(key);
-        string description, code;
+        string description,
+            code;
 
         if (anyModifier || !IsPrintable(key))
         {
@@ -382,7 +415,7 @@ public sealed class InputRecordingService : IInputRecordingService
             Description = description,
             GeneratedCode = code,
             Timestamp = raw.Timestamp,
-            DelayFromPrevious = delay
+            DelayFromPrevious = delay,
         };
         FireAction(action);
     }
@@ -390,15 +423,20 @@ public sealed class InputRecordingService : IInputRecordingService
     void ProcessKeyUp(RawInputEvent raw)
     {
         var key = raw.Key;
-        if (key is KeyCode.Control or KeyCode.LControl or KeyCode.RControl) _ctrlDown = false;
-        else if (key is KeyCode.Alt or KeyCode.LAlt or KeyCode.RAlt) _altDown = false;
-        else if (key is KeyCode.Shift or KeyCode.LShift or KeyCode.RShift) _shiftDown = false;
-        else if (key is KeyCode.LWin or KeyCode.RWin) _winDown = false;
+        if (key is KeyCode.Control or KeyCode.LControl or KeyCode.RControl)
+            _ctrlDown = false;
+        else if (key is KeyCode.Alt or KeyCode.LAlt or KeyCode.RAlt)
+            _altDown = false;
+        else if (key is KeyCode.Shift or KeyCode.LShift or KeyCode.RShift)
+            _shiftDown = false;
+        else if (key is KeyCode.LWin or KeyCode.RWin)
+            _winDown = false;
     }
 
     void FlushTextBuffer()
     {
-        if (_textBuffer.Length == 0) return;
+        if (_textBuffer.Length == 0)
+            return;
 
         var text = _textBuffer.ToString();
         _textBuffer.Clear();
@@ -411,7 +449,7 @@ public sealed class InputRecordingService : IInputRecordingService
             Description = TruncateText(text),
             GeneratedCode = $"Keyboard.SendText(\"{escaped}\");",
             Timestamp = DateTime.Now,
-            DelayFromPrevious = delay
+            DelayFromPrevious = delay,
         };
         FireAction(action);
     }
@@ -422,7 +460,8 @@ public sealed class InputRecordingService : IInputRecordingService
 
     void ProcessMouseButtonDown(RawInputEvent raw, string button)
     {
-        if (!_options.RecordMouseClicks) return;
+        if (!_options.RecordMouseClicks)
+            return;
         // Click emitted on Up for left, Down for right/middle to match intent
     }
 
@@ -445,14 +484,15 @@ public sealed class InputRecordingService : IInputRecordingService
                     Description = $"Drag ({from.X},{from.Y}) -> ({to.X},{to.Y})",
                     GeneratedCode = $"Mouse.Drag({from.X}, {from.Y}, {to.X}, {to.Y});",
                     Timestamp = raw.Timestamp,
-                    DelayFromPrevious = delay
+                    DelayFromPrevious = delay,
                 };
                 FireAction(action);
                 return;
             }
         }
 
-        if (!_options.RecordMouseClicks) return;
+        if (!_options.RecordMouseClicks)
+            return;
 
         // Flush any accumulated text before a mouse click
         FlushTextBuffer();
@@ -467,17 +507,19 @@ public sealed class InputRecordingService : IInputRecordingService
             Description = desc,
             GeneratedCode = code,
             Timestamp = raw.Timestamp,
-            DelayFromPrevious = clickDelay
+            DelayFromPrevious = clickDelay,
         };
         FireAction(clickAction);
     }
 
     void ProcessMouseMove(RawInputEvent raw)
     {
-        if (!_options.RecordMouseMovement) return;
+        if (!_options.RecordMouseMovement)
+            return;
 
         // Throttle: max one move event per 100ms
-        if ((raw.Timestamp - _lastMoveTime).TotalMilliseconds < 100) return;
+        if ((raw.Timestamp - _lastMoveTime).TotalMilliseconds < 100)
+            return;
         _lastMoveTime = raw.Timestamp;
 
         var delay = ComputeDelay();
@@ -488,14 +530,15 @@ public sealed class InputRecordingService : IInputRecordingService
             Description = $"Move to ({pos.X}, {pos.Y})",
             GeneratedCode = $"Mouse.Move({pos.X}, {pos.Y});",
             Timestamp = raw.Timestamp,
-            DelayFromPrevious = delay
+            DelayFromPrevious = delay,
         };
         FireAction(action);
     }
 
     void ProcessMouseWheel(RawInputEvent raw)
     {
-        if (!_options.RecordMouseWheel) return;
+        if (!_options.RecordMouseWheel)
+            return;
 
         FlushTextBuffer();
         var delay = ComputeDelay();
@@ -506,7 +549,7 @@ public sealed class InputRecordingService : IInputRecordingService
             Description = $"Wheel {(delta > 0 ? "up" : "down")} ({delta})",
             GeneratedCode = $"Mouse.Wheel({delta});",
             Timestamp = raw.Timestamp,
-            DelayFromPrevious = delay
+            DelayFromPrevious = delay,
         };
         FireAction(action);
     }
@@ -538,9 +581,10 @@ public sealed class InputRecordingService : IInputRecordingService
                 {
                     var fgWnd = new WindowHandle(fgHwnd);
                     var clientPos = fgWnd.ScreenToClient(screenPos);
-                    code = button == "Left"
-                        ? $"Mouse.Click(wnd, {clientPos.X}, {clientPos.Y});"
-                        : $"Mouse.RightClick(wnd, {clientPos.X}, {clientPos.Y});";
+                    code =
+                        button == "Left"
+                            ? $"Mouse.Click(wnd, {clientPos.X}, {clientPos.Y});"
+                            : $"Mouse.RightClick(wnd, {clientPos.X}, {clientPos.Y});";
                     desc = $"{button} click at wnd ({clientPos.X}, {clientPos.Y})";
                 }
                 else
@@ -551,9 +595,10 @@ public sealed class InputRecordingService : IInputRecordingService
             }
             default:
             {
-                code = button == "Left"
-                    ? $"Mouse.Click({screenPos.X}, {screenPos.Y});"
-                    : $"Mouse.RightClick({screenPos.X}, {screenPos.Y});";
+                code =
+                    button == "Left"
+                        ? $"Mouse.Click({screenPos.X}, {screenPos.Y});"
+                        : $"Mouse.RightClick({screenPos.X}, {screenPos.Y});";
                 break;
             }
         }
@@ -564,10 +609,14 @@ public sealed class InputRecordingService : IInputRecordingService
     string BuildComboString(KeyCode key)
     {
         var parts = new List<string>(4);
-        if (_ctrlDown) parts.Add("Ctrl");
-        if (_altDown) parts.Add("Alt");
-        if (_shiftDown) parts.Add("Shift");
-        if (_winDown) parts.Add("Win");
+        if (_ctrlDown)
+            parts.Add("Ctrl");
+        if (_altDown)
+            parts.Add("Alt");
+        if (_shiftDown)
+            parts.Add("Shift");
+        if (_winDown)
+            parts.Add("Win");
         parts.Add(KeyCodeToName(key));
         return string.Join("+", parts);
     }
@@ -583,97 +632,91 @@ public sealed class InputRecordingService : IInputRecordingService
     // -------------------------------------------------------------------------
 
     static string Escape(string s) =>
-        s.Replace("\\", "\\\\")
-         .Replace("\"", "\\\"")
-         .Replace("\r", "\\r")
-         .Replace("\n", "\\n")
-         .Replace("\t", "\\t");
+        s.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\r", "\\r").Replace("\n", "\\n").Replace("\t", "\\t");
 
-    static string TruncateTitle(string title) =>
-        title.Length > 40 ? title[..37] + "..." : title;
+    static string TruncateTitle(string title) => title.Length > 40 ? title[..37] + "..." : title;
 
-    static string TruncateText(string text) =>
-        text.Length > 40 ? $"\"{text[..37]}...\"" : $"\"{text}\"";
+    static string TruncateText(string text) => text.Length > 40 ? $"\"{text[..37]}...\"" : $"\"{text}\"";
 
     static bool IsPrintable(KeyCode key) =>
-        (key >= KeyCode.A && key <= KeyCode.Z) ||
-        (key >= KeyCode.D0 && key <= KeyCode.D9) ||
-        key == KeyCode.Space;
+        (key >= KeyCode.A && key <= KeyCode.Z) || (key >= KeyCode.D0 && key <= KeyCode.D9) || key == KeyCode.Space;
 
-    static char? KeyToChar(KeyCode key, bool shift) => key switch
-    {
-        >= KeyCode.A and <= KeyCode.Z => shift ? (char)key : (char)(key + 32),
-        KeyCode.D0 when !shift => '0',
-        KeyCode.D1 when !shift => '1',
-        KeyCode.D2 when !shift => '2',
-        KeyCode.D3 when !shift => '3',
-        KeyCode.D4 when !shift => '4',
-        KeyCode.D5 when !shift => '5',
-        KeyCode.D6 when !shift => '6',
-        KeyCode.D7 when !shift => '7',
-        KeyCode.D8 when !shift => '8',
-        KeyCode.D9 when !shift => '9',
-        KeyCode.D0 when shift => ')',
-        KeyCode.D1 when shift => '!',
-        KeyCode.D2 when shift => '@',
-        KeyCode.D3 when shift => '#',
-        KeyCode.D4 when shift => '$',
-        KeyCode.D5 when shift => '%',
-        KeyCode.D6 when shift => '^',
-        KeyCode.D7 when shift => '&',
-        KeyCode.D8 when shift => '*',
-        KeyCode.D9 when shift => '(',
-        KeyCode.Space => ' ',
-        KeyCode.OemPeriod when !shift => '.',
-        KeyCode.OemPeriod when shift => '>',
-        KeyCode.OemComma when !shift => ',',
-        KeyCode.OemComma when shift => '<',
-        KeyCode.OemMinus when !shift => '-',
-        KeyCode.OemMinus when shift => '_',
-        KeyCode.OemPlus when !shift => '=',
-        KeyCode.OemPlus when shift => '+',
-        KeyCode.OemSemicolon when !shift => ';',
-        KeyCode.OemSemicolon when shift => ':',
-        KeyCode.OemQuestion when !shift => '/',
-        KeyCode.OemQuestion when shift => '?',
-        KeyCode.OemTilde when !shift => '`',
-        KeyCode.OemTilde when shift => '~',
-        KeyCode.OemOpenBrackets when !shift => '[',
-        KeyCode.OemOpenBrackets when shift => '{',
-        KeyCode.OemPipe when !shift => '\\',
-        KeyCode.OemPipe when shift => '|',
-        KeyCode.OemCloseBrackets when !shift => ']',
-        KeyCode.OemCloseBrackets when shift => '}',
-        KeyCode.OemQuotes when !shift => '\'',
-        KeyCode.OemQuotes when shift => '"',
-        KeyCode.OemBackslash when !shift => '\\',
-        KeyCode.OemBackslash when shift => '|',
-        _ => null
-    };
+    static char? KeyToChar(KeyCode key, bool shift) =>
+        key switch
+        {
+            >= KeyCode.A and <= KeyCode.Z => shift ? (char)key : (char)(key + 32),
+            KeyCode.D0 when !shift => '0',
+            KeyCode.D1 when !shift => '1',
+            KeyCode.D2 when !shift => '2',
+            KeyCode.D3 when !shift => '3',
+            KeyCode.D4 when !shift => '4',
+            KeyCode.D5 when !shift => '5',
+            KeyCode.D6 when !shift => '6',
+            KeyCode.D7 when !shift => '7',
+            KeyCode.D8 when !shift => '8',
+            KeyCode.D9 when !shift => '9',
+            KeyCode.D0 when shift => ')',
+            KeyCode.D1 when shift => '!',
+            KeyCode.D2 when shift => '@',
+            KeyCode.D3 when shift => '#',
+            KeyCode.D4 when shift => '$',
+            KeyCode.D5 when shift => '%',
+            KeyCode.D6 when shift => '^',
+            KeyCode.D7 when shift => '&',
+            KeyCode.D8 when shift => '*',
+            KeyCode.D9 when shift => '(',
+            KeyCode.Space => ' ',
+            KeyCode.OemPeriod when !shift => '.',
+            KeyCode.OemPeriod when shift => '>',
+            KeyCode.OemComma when !shift => ',',
+            KeyCode.OemComma when shift => '<',
+            KeyCode.OemMinus when !shift => '-',
+            KeyCode.OemMinus when shift => '_',
+            KeyCode.OemPlus when !shift => '=',
+            KeyCode.OemPlus when shift => '+',
+            KeyCode.OemSemicolon when !shift => ';',
+            KeyCode.OemSemicolon when shift => ':',
+            KeyCode.OemQuestion when !shift => '/',
+            KeyCode.OemQuestion when shift => '?',
+            KeyCode.OemTilde when !shift => '`',
+            KeyCode.OemTilde when shift => '~',
+            KeyCode.OemOpenBrackets when !shift => '[',
+            KeyCode.OemOpenBrackets when shift => '{',
+            KeyCode.OemPipe when !shift => '\\',
+            KeyCode.OemPipe when shift => '|',
+            KeyCode.OemCloseBrackets when !shift => ']',
+            KeyCode.OemCloseBrackets when shift => '}',
+            KeyCode.OemQuotes when !shift => '\'',
+            KeyCode.OemQuotes when shift => '"',
+            KeyCode.OemBackslash when !shift => '\\',
+            KeyCode.OemBackslash when shift => '|',
+            _ => null,
+        };
 
-    static string KeyCodeToName(KeyCode key) => key switch
-    {
-        KeyCode.Back => "Backspace",
-        KeyCode.Tab => "Tab",
-        KeyCode.Enter => "Enter",
-        KeyCode.Escape => "Escape",
-        KeyCode.Space => "Space",
-        KeyCode.PageUp => "PageUp",
-        KeyCode.PageDown => "PageDown",
-        KeyCode.End => "End",
-        KeyCode.Home => "Home",
-        KeyCode.Left => "Left",
-        KeyCode.Up => "Up",
-        KeyCode.Right => "Right",
-        KeyCode.Down => "Down",
-        KeyCode.Insert => "Insert",
-        KeyCode.Delete => "Delete",
-        KeyCode.PrintScreen => "PrintScreen",
-        >= KeyCode.F1 and <= KeyCode.F24 => $"F{(int)key - (int)KeyCode.F1 + 1}",
-        >= KeyCode.A and <= KeyCode.Z => ((char)key).ToString(),
-        >= KeyCode.D0 and <= KeyCode.D9 => ((char)key).ToString(),
-        _ => key.ToString()
-    };
+    static string KeyCodeToName(KeyCode key) =>
+        key switch
+        {
+            KeyCode.Back => "Backspace",
+            KeyCode.Tab => "Tab",
+            KeyCode.Enter => "Enter",
+            KeyCode.Escape => "Escape",
+            KeyCode.Space => "Space",
+            KeyCode.PageUp => "PageUp",
+            KeyCode.PageDown => "PageDown",
+            KeyCode.End => "End",
+            KeyCode.Home => "Home",
+            KeyCode.Left => "Left",
+            KeyCode.Up => "Up",
+            KeyCode.Right => "Right",
+            KeyCode.Down => "Down",
+            KeyCode.Insert => "Insert",
+            KeyCode.Delete => "Delete",
+            KeyCode.PrintScreen => "PrintScreen",
+            >= KeyCode.F1 and <= KeyCode.F24 => $"F{(int)key - (int)KeyCode.F1 + 1}",
+            >= KeyCode.A and <= KeyCode.Z => ((char)key).ToString(),
+            >= KeyCode.D0 and <= KeyCode.D9 => ((char)key).ToString(),
+            _ => key.ToString(),
+        };
 
     // GetForegroundWindow P/Invoke (minimal, only needed for mouse position mode)
     static class NativeMethods

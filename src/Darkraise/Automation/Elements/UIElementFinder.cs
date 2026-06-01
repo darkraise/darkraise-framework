@@ -23,30 +23,57 @@ public sealed class UIElementFinder
     }
 
     /// <summary>Filter by role.</summary>
-    public UIElementFinder WithRole(ElementRole role) { _role = role; return this; }
+    public UIElementFinder WithRole(ElementRole role)
+    {
+        _role = role;
+        return this;
+    }
 
     /// <summary>Filter by name (supports wildcards).</summary>
-    public UIElementFinder WithName(string name) { _name = name; return this; }
+    public UIElementFinder WithName(string name)
+    {
+        _name = name;
+        return this;
+    }
 
     /// <summary>Filter by value.</summary>
-    public UIElementFinder WithValue(string value) { _value = value; return this; }
+    public UIElementFinder WithValue(string value)
+    {
+        _value = value;
+        return this;
+    }
 
     /// <summary>Filter by state flags that must be set.</summary>
-    public UIElementFinder WithState(ElementState state) { _stateMask = state; _stateValue = state; return this; }
+    public UIElementFinder WithState(ElementState state)
+    {
+        _stateMask = state;
+        _stateValue = state;
+        return this;
+    }
 
     /// <summary>Maximum depth to search. Default 20.</summary>
-    public UIElementFinder MaxDepth(int depth) { _maxDepth = depth; return this; }
+    public UIElementFinder MaxDepth(int depth)
+    {
+        _maxDepth = depth;
+        return this;
+    }
 
     /// <summary>Set matching flags (case-sensitive, regex, etc.).</summary>
-    public UIElementFinder MatchFlags(FindWindowFlags flags) { _matchFlags = flags; return this; }
+    public UIElementFinder MatchFlags(FindWindowFlags flags)
+    {
+        _matchFlags = flags;
+        return this;
+    }
 
     /// <summary>Finds the first matching element.</summary>
     public UIElement? Find()
     {
         var root = UIElement.FromWindow(_window);
-        if (root is null) return null;
+        if (root is null)
+            return null;
 
-        if (Matches(root)) return root;
+        if (Matches(root))
+            return root;
         var found = SearchChildren(root, 0);
         root.Dispose(); // always dispose root — found element has its own IAccessible
         return found;
@@ -57,7 +84,8 @@ public sealed class UIElementFinder
     {
         var results = new List<UIElement>();
         var root = UIElement.FromWindow(_window);
-        if (root is null) return [];
+        if (root is null)
+            return [];
 
         if (Matches(root))
             results.Add(root);
@@ -78,11 +106,13 @@ public sealed class UIElementFinder
 
     UIElement? SearchChildren(UIElement parent, int depth)
     {
-        if (depth >= _maxDepth) return null;
+        if (depth >= _maxDepth)
+            return null;
 
         foreach (var child in parent.Children)
         {
-            if (Matches(child)) return child;
+            if (Matches(child))
+                return child;
             var found = SearchChildren(child, depth + 1);
             if (found is not null)
             {
@@ -96,7 +126,8 @@ public sealed class UIElementFinder
 
     void CollectChildren(UIElement parent, int depth, List<UIElement> results)
     {
-        if (depth >= _maxDepth) return;
+        if (depth >= _maxDepth)
+            return;
 
         foreach (var child in parent.Children)
         {

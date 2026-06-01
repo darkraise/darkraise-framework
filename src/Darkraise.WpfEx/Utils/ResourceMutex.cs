@@ -7,8 +7,9 @@ namespace Darkraise.WpfEx;
 /// </summary>
 internal sealed class ResourceMutex : IDisposable
 {
-    private static readonly ISimpleLogger Logger = new SimpleLogger(nameof(ResourceMutex))
-        .AddSink(new SimpleDebugSink(LogLevel.Warning));
+    private static readonly ISimpleLogger Logger = new SimpleLogger(nameof(ResourceMutex)).AddSink(
+        new SimpleDebugSink(LogLevel.Warning)
+    );
     private readonly string _mutexId;
     private readonly string _resourceName;
     private Mutex? _applicationMutex;
@@ -69,7 +70,9 @@ internal sealed class ResourceMutex : IDisposable
         }
         catch (UnauthorizedAccessException)
         {
-            Logger.Error($"{_resourceName} is most likely already running for a different user in the same session, can't create/get mutex {_mutexId} due to error.");
+            Logger.Error(
+                $"{_resourceName} is most likely already running for a different user in the same session, can't create/get mutex {_mutexId} due to error."
+            );
             IsLocked = false;
         }
         catch (Exception ex)

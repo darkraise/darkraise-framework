@@ -11,8 +11,8 @@ namespace Darkraise.Automation.Os;
 public static class Sound
 {
     // SND_* flag constants used with PlaySoundW.
-    const uint SND_ASYNC    = 0x00000001;
-    const uint SND_ALIAS    = 0x00010000;
+    const uint SND_ASYNC = 0x00000001;
+    const uint SND_ALIAS = 0x00010000;
     const uint SND_FILENAME = 0x00020000;
 
     /// <summary>
@@ -23,7 +23,8 @@ public static class Sound
     public static void Play(string wavFilePath, bool async = true)
     {
         uint flags = SND_FILENAME;
-        if (async) flags |= SND_ASYNC;
+        if (async)
+            flags |= SND_ASYNC;
         PlaySoundW(wavFilePath, 0, flags);
     }
 
@@ -35,8 +36,7 @@ public static class Sound
     /// </summary>
     /// <param name="frequency">Frequency of the beep in hertz (37–32767 Hz).</param>
     /// <param name="durationMs">Duration of the beep in milliseconds.</param>
-    public static void Beep(int frequency = 800, int durationMs = 200)
-        => Console.Beep(frequency, durationMs);
+    public static void Beep(int frequency = 800, int durationMs = 200) => Console.Beep(frequency, durationMs);
 
     /// <summary>Plays a named Windows system sound alias asynchronously.</summary>
     /// <param name="type">The system sound to play.</param>
@@ -44,12 +44,12 @@ public static class Sound
     {
         var alias = type switch
         {
-            SystemSoundType.Asterisk   => "SystemAsterisk",
-            SystemSoundType.Beep       => "SystemDefault",
+            SystemSoundType.Asterisk => "SystemAsterisk",
+            SystemSoundType.Beep => "SystemDefault",
             SystemSoundType.Exclamation => "SystemExclamation",
-            SystemSoundType.Hand       => "SystemHand",
-            SystemSoundType.Question   => "SystemQuestion",
-            _                          => "SystemDefault"
+            SystemSoundType.Hand => "SystemHand",
+            SystemSoundType.Question => "SystemQuestion",
+            _ => "SystemDefault",
         };
 
         PlaySoundW(alias, 0, SND_ALIAS | SND_ASYNC);
@@ -78,21 +78,11 @@ public static class Sound
         {
             // SVSFlagsAsync = 1; synchronous = 0
             uint flags = async ? 1u : 0u;
-            voiceType.InvokeMember(
-                "Speak",
-                BindingFlags.InvokeMethod,
-                binder: null,
-                target: voice,
-                args: [text, flags]);
+            voiceType.InvokeMember("Speak", BindingFlags.InvokeMethod, binder: null, target: voice, args: [text, flags]);
 
             if (!async)
             {
-                voiceType.InvokeMember(
-                    "WaitUntilDone",
-                    BindingFlags.InvokeMethod,
-                    binder: null,
-                    target: voice,
-                    args: [10_000]); // 10-second maximum wait
+                voiceType.InvokeMember("WaitUntilDone", BindingFlags.InvokeMethod, binder: null, target: voice, args: [10_000]); // 10-second maximum wait
             }
         }
         finally
@@ -114,9 +104,8 @@ public static class Sound
 
         try
         {
-            var result = (float)volume.GetType().InvokeMember(
-                "GetMasterVolumeLevelScalar",
-                BindingFlags.InvokeMethod, null, volume, null)!;
+            var result = (float)
+                volume.GetType().InvokeMember("GetMasterVolumeLevelScalar", BindingFlags.InvokeMethod, null, volume, null)!;
             return result;
         }
         finally
@@ -135,9 +124,9 @@ public static class Sound
 
         try
         {
-            volume.GetType().InvokeMember(
-                "SetMasterVolumeLevelScalar",
-                BindingFlags.InvokeMethod, null, volume, [level, Guid.Empty]);
+            volume
+                .GetType()
+                .InvokeMember("SetMasterVolumeLevelScalar", BindingFlags.InvokeMethod, null, volume, [level, Guid.Empty]);
         }
         finally
         {
@@ -156,9 +145,7 @@ public static class Sound
 
             try
             {
-                var result = (bool)volume.GetType().InvokeMember(
-                    "GetMute",
-                    BindingFlags.InvokeMethod, null, volume, null)!;
+                var result = (bool)volume.GetType().InvokeMember("GetMute", BindingFlags.InvokeMethod, null, volume, null)!;
                 return result;
             }
             finally
@@ -174,9 +161,7 @@ public static class Sound
 
             try
             {
-                volume.GetType().InvokeMember(
-                    "SetMute",
-                    BindingFlags.InvokeMethod, null, volume, [value, Guid.Empty]);
+                volume.GetType().InvokeMember("SetMute", BindingFlags.InvokeMethod, null, volume, [value, Guid.Empty]);
             }
             finally
             {
@@ -191,31 +176,47 @@ public static class Sound
         {
             // Create MMDeviceEnumerator COM object
             var enumeratorType = Type.GetTypeFromCLSID(new Guid("BCDE0395-E52F-467C-8E3D-C4579291692E"));
-            if (enumeratorType is null) return (null, null);
+            if (enumeratorType is null)
+                return (null, null);
 
             var enumerator = Activator.CreateInstance(enumeratorType);
-            if (enumerator is null) return (null, null);
+            if (enumerator is null)
+                return (null, null);
 
             // Get default audio endpoint (eRender=0, eConsole=0)
-            var device = enumeratorType.InvokeMember(
-                "QueryInterface", BindingFlags.InvokeMethod, null, enumerator, null);
+            var device = enumeratorType.InvokeMember("QueryInterface", BindingFlags.InvokeMethod, null, enumerator, null);
 
             // Use the IMMDeviceEnumerator::GetDefaultAudioEndpoint method
             // eRender = 0, eConsole = 0
             var endpoint = enumeratorType.InvokeMember(
                 "GetDefaultAudioEndpoint",
-                BindingFlags.InvokeMethod, null, enumerator, [0, 0]);
+                BindingFlags.InvokeMethod,
+                null,
+                enumerator,
+                [0, 0]
+            );
 
             Marshal.ReleaseComObject(enumerator);
 
-            if (endpoint is null) return (null, null);
+            if (endpoint is null)
+                return (null, null);
 
             // Activate IAudioEndpointVolume via IMMDevice.Activate
             var iidAudioEndpointVolume = new Guid("5CDF2C82-841E-4546-9722-0CF74078229A");
-            var volume = endpoint.GetType().InvokeMember(
-                "Activate",
-                BindingFlags.InvokeMethod, null, endpoint,
-                [iidAudioEndpointVolume, 0 /* CLSCTX_ALL */, nint.Zero]);
+            var volume = endpoint
+                .GetType()
+                .InvokeMember(
+                    "Activate",
+                    BindingFlags.InvokeMethod,
+                    null,
+                    endpoint,
+                    [
+                        iidAudioEndpointVolume,
+                        0 /* CLSCTX_ALL */
+                        ,
+                        nint.Zero,
+                    ]
+                );
 
             return (endpoint, volume);
         }
@@ -229,8 +230,10 @@ public static class Sound
     {
         try
         {
-            if (volume is not null) Marshal.ReleaseComObject(volume);
-            if (endpoint is not null) Marshal.ReleaseComObject(endpoint);
+            if (volume is not null)
+                Marshal.ReleaseComObject(volume);
+            if (endpoint is not null)
+                Marshal.ReleaseComObject(endpoint);
         }
         catch { }
     }
@@ -256,5 +259,5 @@ public enum SystemSoundType
     Hand,
 
     /// <summary>The question system sound.</summary>
-    Question
+    Question,
 }

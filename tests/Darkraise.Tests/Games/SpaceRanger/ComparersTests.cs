@@ -58,9 +58,7 @@ public sealed class ComparersTests
         var mod1 = new Mod("/a") { ModuleInfo = new ModuleInfo("a") { Name = "TestMod" } };
         var mod2 = new Mod("/b") { ModuleInfo = new ModuleInfo("b") { Name = "TestMod" } };
 
-        Assert.Equal(
-            ModNameEqualityComparer.Instance.GetHashCode(mod1),
-            ModNameEqualityComparer.Instance.GetHashCode(mod2));
+        Assert.Equal(ModNameEqualityComparer.Instance.GetHashCode(mod1), ModNameEqualityComparer.Instance.GetHashCode(mod2));
     }
 
     [Fact]
@@ -118,7 +116,8 @@ public sealed class ComparersTests
 
         Assert.Equal(
             ModFileRelativePathEqualityComparer.Instance.GetHashCode(file1),
-            ModFileRelativePathEqualityComparer.Instance.GetHashCode(file2));
+            ModFileRelativePathEqualityComparer.Instance.GetHashCode(file2)
+        );
     }
 
     [Fact]
@@ -172,7 +171,8 @@ public sealed class ComparersTests
 
         Assert.Equal(
             DatPairPathEqualityComparer.Instance.GetHashCode(item1),
-            DatPairPathEqualityComparer.Instance.GetHashCode(item2));
+            DatPairPathEqualityComparer.Instance.GetHashCode(item2)
+        );
     }
 
     [Fact]

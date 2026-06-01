@@ -20,8 +20,7 @@ public record OperationResult(bool Success, int? ErrorCode = null, string? Messa
     /// <summary>
     /// Creates a failed result with the specified message.
     /// </summary>
-    public static OperationResult Fail(string message, int? errorCode = null)
-        => new(false, errorCode, message);
+    public static OperationResult Fail(string message, int? errorCode = null) => new(false, errorCode, message);
 
     /// <summary>
     /// Creates a successful result with data.
@@ -31,6 +30,6 @@ public record OperationResult(bool Success, int? ErrorCode = null, string? Messa
     /// <summary>
     /// Creates a failed result with optional data.
     /// </summary>
-    public static OperationResult<T> Fail<T>(string message, T? data = default, int? errorCode = null)
-        => new(false, data, errorCode, message);
+    public static OperationResult<T> Fail<T>(string message, T? data = default, int? errorCode = null) =>
+        new(false, data, errorCode, message);
 }

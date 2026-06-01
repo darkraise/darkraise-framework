@@ -15,8 +15,13 @@ public readonly partial struct WindowHandle
     /// Finds a top-level window by name and/or class name.
     /// Supports wildcard patterns (* and ?) in name and className.
     /// </summary>
-    public static WindowHandle Find(string? name = null, string? className = null, string? programName = null,
-        FindWindowFlags flags = FindWindowFlags.None, Func<WindowHandle, bool>? also = null)
+    public static WindowHandle Find(
+        string? name = null,
+        string? className = null,
+        string? programName = null,
+        FindWindowFlags flags = FindWindowFlags.None,
+        Func<WindowHandle, bool>? also = null
+    )
     {
         var finder = new WindowFinder(name, className, programName, flags, also);
         return finder.Find();
@@ -25,8 +30,13 @@ public readonly partial struct WindowHandle
     /// <summary>
     /// Finds all top-level windows matching the criteria.
     /// </summary>
-    public static WindowHandle[] FindAll(string? name = null, string? className = null, string? programName = null,
-        FindWindowFlags flags = FindWindowFlags.None, Func<WindowHandle, bool>? also = null)
+    public static WindowHandle[] FindAll(
+        string? name = null,
+        string? className = null,
+        string? programName = null,
+        FindWindowFlags flags = FindWindowFlags.None,
+        Func<WindowHandle, bool>? also = null
+    )
     {
         var finder = new WindowFinder(name, className, programName, flags, also);
         return finder.FindAll();
@@ -36,15 +46,20 @@ public readonly partial struct WindowHandle
     /// Fast window find using FindWindowEx API. Less flexible but faster.
     /// Does not support wildcards.
     /// </summary>
-    public static WindowHandle FindFast(string? name = null, string? className = null)
-        => new(NativeMethods.FindWindowExW(0, 0, className, name));
+    public static WindowHandle FindFast(string? name = null, string? className = null) =>
+        new(NativeMethods.FindWindowExW(0, 0, className, name));
 
     /// <summary>
     /// Finds a window or waits for it to appear.
     /// </summary>
-    public static WindowHandle Wait(double timeoutSeconds, string? name = null, string? className = null,
-        string? programName = null, FindWindowFlags flags = FindWindowFlags.None,
-        Func<WindowHandle, bool>? also = null)
+    public static WindowHandle Wait(
+        double timeoutSeconds,
+        string? name = null,
+        string? className = null,
+        string? programName = null,
+        FindWindowFlags flags = FindWindowFlags.None,
+        Func<WindowHandle, bool>? also = null
+    )
     {
         var finder = new WindowFinder(name, className, programName, flags, also);
         return finder.Wait(timeoutSeconds);
@@ -56,7 +71,14 @@ public readonly partial struct WindowHandle
         get
         {
             var list = new List<WindowHandle>();
-            NativeMethods.EnumWindows((hWnd, _) => { list.Add(new WindowHandle(hWnd)); return true; }, 0);
+            NativeMethods.EnumWindows(
+                (hWnd, _) =>
+                {
+                    list.Add(new WindowHandle(hWnd));
+                    return true;
+                },
+                0
+            );
             return [.. list];
         }
     }
@@ -67,13 +89,16 @@ public readonly partial struct WindowHandle
         get
         {
             var list = new List<WindowHandle>();
-            NativeMethods.EnumWindows((hWnd, _) =>
-            {
-                var w = new WindowHandle(hWnd);
-                if (w.IsVisible && !w.Owner.IsAlive && w.IsTopLevel)
-                    list.Add(w);
-                return true;
-            }, 0);
+            NativeMethods.EnumWindows(
+                (hWnd, _) =>
+                {
+                    var w = new WindowHandle(hWnd);
+                    if (w.IsVisible && !w.Owner.IsAlive && w.IsTopLevel)
+                        list.Add(w);
+                    return true;
+                },
+                0
+            );
             return [.. list];
         }
     }

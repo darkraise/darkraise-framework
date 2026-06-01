@@ -32,7 +32,8 @@ public partial class PickerOverlayWindow : Window
     [StructLayout(LayoutKind.Sequential)]
     struct POINT
     {
-        public int X, Y;
+        public int X,
+            Y;
     }
 
     OsdRect? _highlight;
@@ -91,7 +92,8 @@ public partial class PickerOverlayWindow : Window
 
     void OnTimerTick(object? sender, EventArgs e)
     {
-        if (!GetCursorPos(out var pt)) return;
+        if (!GetCursorPos(out var pt))
+            return;
 
         // Temporarily make overlay transparent to hit-test
         SetTransparent(true);
@@ -161,7 +163,8 @@ public partial class PickerOverlayWindow : Window
 
     void OnMouseDown(object sender, MouseButtonEventArgs e)
     {
-        if (e.ChangedButton != MouseButton.Left) return;
+        if (e.ChangedButton != MouseButton.Left)
+            return;
         SelectAtCursorAndClose();
     }
 
@@ -254,7 +257,8 @@ public partial class PickerOverlayWindow : Window
 
     static string TruncateText(string? text, int maxLength)
     {
-        if (string.IsNullOrEmpty(text)) return "";
+        if (string.IsNullOrEmpty(text))
+            return "";
         return text.Length <= maxLength ? text : text[..maxLength] + "...";
     }
 }
@@ -263,5 +267,5 @@ public enum PickerMode
 {
     Window,
     Element,
-    Point
+    Point,
 }

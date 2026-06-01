@@ -316,8 +316,7 @@ public class HtmlDocument : HtmlNode
     /// Parser configuration, or <see langword="null"/> to use default options.
     /// </param>
     /// <returns>A new <see cref="HtmlDocument"/> representing the parsed document.</returns>
-    public static HtmlDocument Parse(string html, HtmlParserOptions? options = null) =>
-        HtmlParser.Parse(html, options);
+    public static HtmlDocument Parse(string html, HtmlParserOptions? options = null) => HtmlParser.Parse(html, options);
 
     /// <summary>
     /// Parses HTML from a <see cref="Stream"/> using the specified encoding.

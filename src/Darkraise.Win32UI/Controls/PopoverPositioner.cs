@@ -2,11 +2,7 @@ using Darkraise.Win32UI.Core;
 
 namespace Darkraise.Win32UI.Controls;
 
-internal readonly record struct PopoverPosition(
-    int X,
-    int Y,
-    PopoverPlacement ResolvedPlacement,
-    int ArrowOffset);
+internal readonly record struct PopoverPosition(int X, int Y, PopoverPlacement ResolvedPlacement, int ArrowOffset);
 
 internal static class PopoverPositioner
 {
@@ -20,7 +16,8 @@ internal static class PopoverPositioner
         int popoverHeight,
         PopoverPlacement placement,
         int offset,
-        bool showArrow)
+        bool showArrow
+    )
     {
         int totalOffset = offset + (showArrow ? ArrowHeight : 0);
 
@@ -33,8 +30,10 @@ internal static class PopoverPositioner
         {
             var flipped = FlipPrimaryAxis(placement);
             var (fx, fy) = ComputeRawPosition(triggerScreenRect, popoverWidth, popoverHeight, flipped, totalOffset);
-            if (FitsOnScreen(fx, fy, popoverWidth, popoverHeight, workArea) ||
-                AvailableSpace(flipped, triggerScreenRect, workArea) > AvailableSpace(placement, triggerScreenRect, workArea))
+            if (
+                FitsOnScreen(fx, fy, popoverWidth, popoverHeight, workArea)
+                || AvailableSpace(flipped, triggerScreenRect, workArea) > AvailableSpace(placement, triggerScreenRect, workArea)
+            )
             {
                 (x, y, resolved) = (fx, fy, flipped);
             }
@@ -57,8 +56,7 @@ internal static class PopoverPositioner
         return info.rcWork;
     }
 
-    private static (int X, int Y) ComputeRawPosition(
-        RECT trigger, int pw, int ph, PopoverPlacement placement, int offset)
+    private static (int X, int Y) ComputeRawPosition(RECT trigger, int pw, int ph, PopoverPlacement placement, int offset)
     {
         int triggerCx = trigger.Left + trigger.Width / 2;
         int triggerCy = trigger.Top + trigger.Height / 2;
@@ -85,53 +83,60 @@ internal static class PopoverPositioner
         };
     }
 
-    private static bool FitsOnScreen(int x, int y, int w, int h, RECT work)
-        => x >= work.Left && y >= work.Top && x + w <= work.Right && y + h <= work.Bottom;
+    private static bool FitsOnScreen(int x, int y, int w, int h, RECT work) =>
+        x >= work.Left && y >= work.Top && x + w <= work.Right && y + h <= work.Bottom;
 
-    private static PopoverPlacement FlipPrimaryAxis(PopoverPlacement p) => p switch
-    {
-        PopoverPlacement.Top => PopoverPlacement.Bottom,
-        PopoverPlacement.TopStart => PopoverPlacement.BottomStart,
-        PopoverPlacement.TopEnd => PopoverPlacement.BottomEnd,
-        PopoverPlacement.Bottom => PopoverPlacement.Top,
-        PopoverPlacement.BottomStart => PopoverPlacement.TopStart,
-        PopoverPlacement.BottomEnd => PopoverPlacement.TopEnd,
-        PopoverPlacement.Left => PopoverPlacement.Right,
-        PopoverPlacement.LeftStart => PopoverPlacement.RightStart,
-        PopoverPlacement.LeftEnd => PopoverPlacement.RightEnd,
-        PopoverPlacement.Right => PopoverPlacement.Left,
-        PopoverPlacement.RightStart => PopoverPlacement.LeftStart,
-        PopoverPlacement.RightEnd => PopoverPlacement.LeftEnd,
-        _ => p,
-    };
+    private static PopoverPlacement FlipPrimaryAxis(PopoverPlacement p) =>
+        p switch
+        {
+            PopoverPlacement.Top => PopoverPlacement.Bottom,
+            PopoverPlacement.TopStart => PopoverPlacement.BottomStart,
+            PopoverPlacement.TopEnd => PopoverPlacement.BottomEnd,
+            PopoverPlacement.Bottom => PopoverPlacement.Top,
+            PopoverPlacement.BottomStart => PopoverPlacement.TopStart,
+            PopoverPlacement.BottomEnd => PopoverPlacement.TopEnd,
+            PopoverPlacement.Left => PopoverPlacement.Right,
+            PopoverPlacement.LeftStart => PopoverPlacement.RightStart,
+            PopoverPlacement.LeftEnd => PopoverPlacement.RightEnd,
+            PopoverPlacement.Right => PopoverPlacement.Left,
+            PopoverPlacement.RightStart => PopoverPlacement.LeftStart,
+            PopoverPlacement.RightEnd => PopoverPlacement.LeftEnd,
+            _ => p,
+        };
 
-    private static int AvailableSpace(PopoverPlacement p, RECT trigger, RECT work) => p switch
-    {
-        PopoverPlacement.Top or PopoverPlacement.TopStart or PopoverPlacement.TopEnd
-            => trigger.Top - work.Top,
-        PopoverPlacement.Bottom or PopoverPlacement.BottomStart or PopoverPlacement.BottomEnd
-            => work.Bottom - trigger.Bottom,
-        PopoverPlacement.Left or PopoverPlacement.LeftStart or PopoverPlacement.LeftEnd
-            => trigger.Left - work.Left,
-        PopoverPlacement.Right or PopoverPlacement.RightStart or PopoverPlacement.RightEnd
-            => work.Right - trigger.Right,
-        _ => 0,
-    };
+    private static int AvailableSpace(PopoverPlacement p, RECT trigger, RECT work) =>
+        p switch
+        {
+            PopoverPlacement.Top or PopoverPlacement.TopStart or PopoverPlacement.TopEnd => trigger.Top - work.Top,
+            PopoverPlacement.Bottom or PopoverPlacement.BottomStart or PopoverPlacement.BottomEnd => work.Bottom - trigger.Bottom,
+            PopoverPlacement.Left or PopoverPlacement.LeftStart or PopoverPlacement.LeftEnd => trigger.Left - work.Left,
+            PopoverPlacement.Right or PopoverPlacement.RightStart or PopoverPlacement.RightEnd => work.Right - trigger.Right,
+            _ => 0,
+        };
 
     private static (int X, int Y) ClampToWorkArea(int x, int y, int w, int h, RECT work)
     {
-        if (x < work.Left) x = work.Left;
-        if (y < work.Top) y = work.Top;
-        if (x + w > work.Right) x = work.Right - w;
-        if (y + h > work.Bottom) y = work.Bottom - h;
+        if (x < work.Left)
+            x = work.Left;
+        if (y < work.Top)
+            y = work.Top;
+        if (x + w > work.Right)
+            x = work.Right - w;
+        if (y + h > work.Bottom)
+            y = work.Bottom - h;
         return (x, y);
     }
 
-    private static int CalculateArrowOffset(
-        RECT trigger, int popX, int popY, int popW, int popH, PopoverPlacement resolved)
+    private static int CalculateArrowOffset(RECT trigger, int popX, int popY, int popW, int popH, PopoverPlacement resolved)
     {
-        bool isVertical = resolved is PopoverPlacement.Top or PopoverPlacement.TopStart or PopoverPlacement.TopEnd
-            or PopoverPlacement.Bottom or PopoverPlacement.BottomStart or PopoverPlacement.BottomEnd;
+        bool isVertical =
+            resolved
+            is PopoverPlacement.Top
+                or PopoverPlacement.TopStart
+                or PopoverPlacement.TopEnd
+                or PopoverPlacement.Bottom
+                or PopoverPlacement.BottomStart
+                or PopoverPlacement.BottomEnd;
 
         if (isVertical)
         {

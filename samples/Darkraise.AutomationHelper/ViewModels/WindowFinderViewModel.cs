@@ -1,11 +1,11 @@
 using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Input;
+using Darkraise.Automation.Os;
+using Darkraise.Automation.Windows;
 using Darkraise.AutomationHelper.Models;
 using Darkraise.AutomationHelper.Services;
 using Darkraise.AutomationHelper.Windows;
-using Darkraise.Automation.Os;
-using Darkraise.Automation.Windows;
 using Darkraise.Mvvm;
 
 namespace Darkraise.AutomationHelper.ViewModels;
@@ -64,7 +64,11 @@ public class WindowFinderViewModel : DarkraiseScreen
     public string GeneratedCode
     {
         get => _generatedCode;
-        set { _generatedCode = value; NotifyOfPropertyChange(); }
+        set
+        {
+            _generatedCode = value;
+            NotifyOfPropertyChange();
+        }
     }
 
     public FunctionFormat SelectedFormat
@@ -72,7 +76,8 @@ public class WindowFinderViewModel : DarkraiseScreen
         get => _selectedFormat;
         set
         {
-            if (_selectedFormat == value) return;
+            if (_selectedFormat == value)
+                return;
             _selectedFormat = value;
             NotifyOfPropertyChange();
             UpdateGeneratedCode();
@@ -84,7 +89,8 @@ public class WindowFinderViewModel : DarkraiseScreen
         get => _useControl;
         set
         {
-            if (_useControl == value) return;
+            if (_useControl == value)
+                return;
             _useControl = value;
             NotifyOfPropertyChange();
             UpdateGeneratedCode();
@@ -94,7 +100,11 @@ public class WindowFinderViewModel : DarkraiseScreen
     public string TestResult
     {
         get => _testResult;
-        set { _testResult = value; NotifyOfPropertyChange(); }
+        set
+        {
+            _testResult = value;
+            NotifyOfPropertyChange();
+        }
     }
 
     public void PickWindow()
@@ -104,10 +114,12 @@ public class WindowFinderViewModel : DarkraiseScreen
             _pickerWindow = new PickerOverlayWindow { Mode = PickerMode.Window };
             _pickerWindow.ShowDialog();
 
-            if ((_pickerWindow?.WasCancelled ?? false) || _pickerWindow?.PickedWindow is null) return;
+            if ((_pickerWindow?.WasCancelled ?? false) || _pickerWindow?.PickedWindow is null)
+                return;
 
             var window = _pickerWindow.PickedWindow.Value;
-            if (!window.IsAlive) return;
+            if (!window.IsAlive)
+                return;
 
             SearchConfig.PopulateFrom(window);
 
@@ -128,7 +140,8 @@ public class WindowFinderViewModel : DarkraiseScreen
     {
         try
         {
-            if (!window.IsAlive) return;
+            if (!window.IsAlive)
+                return;
 
             SearchConfig.PopulateFrom(window);
 
@@ -173,12 +186,11 @@ public class WindowFinderViewModel : DarkraiseScreen
     {
         try
         {
-            var name = SearchConfig.UseName && !string.IsNullOrEmpty(SearchConfig.Name)
-                ? SearchConfig.Name : null;
-            var className = SearchConfig.UseClassName && !string.IsNullOrEmpty(SearchConfig.ClassName)
-                ? SearchConfig.ClassName : null;
-            var programName = SearchConfig.UseProgramName && !string.IsNullOrEmpty(SearchConfig.ProgramName)
-                ? SearchConfig.ProgramName : null;
+            var name = SearchConfig.UseName && !string.IsNullOrEmpty(SearchConfig.Name) ? SearchConfig.Name : null;
+            var className =
+                SearchConfig.UseClassName && !string.IsNullOrEmpty(SearchConfig.ClassName) ? SearchConfig.ClassName : null;
+            var programName =
+                SearchConfig.UseProgramName && !string.IsNullOrEmpty(SearchConfig.ProgramName) ? SearchConfig.ProgramName : null;
             var flags = SearchConfig.FindHiddenToo ? FindWindowFlags.HiddenToo : FindWindowFlags.None;
 
             WindowHandle wnd;
@@ -243,14 +255,15 @@ public class WindowFinderViewModel : DarkraiseScreen
         _highlight = OsdRect.Show(rect, 0x00FF00, 3);
         _highlight.StartAnimation(0x00FF00, 0x0000FF, 250, 4);
 
-        Task.Delay(TimeSpan.FromSeconds(2)).ContinueWith(_ =>
-        {
-            Application.Current.Dispatcher.Invoke(() =>
+        Task.Delay(TimeSpan.FromSeconds(2))
+            .ContinueWith(_ =>
             {
-                _highlight?.Dispose();
-                _highlight = null;
+                Application.Current.Dispatcher.Invoke(() =>
+                {
+                    _highlight?.Dispose();
+                    _highlight = null;
+                });
             });
-        });
     }
 
     public void UpdateGeneratedCode()
@@ -319,13 +332,14 @@ public class WindowFinderViewModel : DarkraiseScreen
             ClassName = wnd.ClassName,
             ProgramName = wnd.ProgramName,
             ProcessId = wnd.ProcessId,
-            IsVisible = wnd.IsVisible
+            IsVisible = wnd.IsVisible,
         };
     }
 
     static void PopulateChildren(WindowTreeItem parent, WindowHandle parentWnd, int depth = 0)
     {
-        if (depth > 5) return; // Limit depth
+        if (depth > 5)
+            return; // Limit depth
 
         var children = parentWnd.Children;
         foreach (var childWnd in children)

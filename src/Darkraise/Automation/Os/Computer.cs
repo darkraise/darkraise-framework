@@ -42,7 +42,8 @@ public static class Computer
     {
         EnableShutdownPrivilege();
         uint flags = NativeMethods.EWX_SHUTDOWN | NativeMethods.EWX_POWEROFF;
-        if (force) flags |= NativeMethods.EWX_FORCE;
+        if (force)
+            flags |= NativeMethods.EWX_FORCE;
         NativeMethods.ExitWindowsEx(flags, 0);
     }
 
@@ -52,7 +53,8 @@ public static class Computer
     {
         EnableShutdownPrivilege();
         uint flags = NativeMethods.EWX_REBOOT;
-        if (force) flags |= NativeMethods.EWX_FORCE;
+        if (force)
+            flags |= NativeMethods.EWX_FORCE;
         NativeMethods.ExitWindowsEx(flags, 0);
     }
 
@@ -61,7 +63,8 @@ public static class Computer
     public static void LogOff(bool force = false)
     {
         uint flags = NativeMethods.EWX_LOGOFF;
-        if (force) flags |= NativeMethods.EWX_FORCE;
+        if (force)
+            flags |= NativeMethods.EWX_FORCE;
         NativeMethods.ExitWindowsEx(flags, 0);
     }
 
@@ -75,17 +78,32 @@ public static class Computer
     public static void Lock() => NativeMethods.LockWorkStation();
 
     /// <summary>Turns off the monitor.</summary>
-    public static void ScreenOff()
-        => NativeMethods.SendMessageW(NativeMethods.HWND_BROADCAST, (uint)NativeMethods.WM_SYSCOMMAND, NativeMethods.SC_MONITORPOWER, 2);
+    public static void ScreenOff() =>
+        NativeMethods.SendMessageW(
+            NativeMethods.HWND_BROADCAST,
+            (uint)NativeMethods.WM_SYSCOMMAND,
+            NativeMethods.SC_MONITORPOWER,
+            2
+        );
 
     /// <summary>Turns on the monitor.</summary>
-    public static void ScreenOn()
-        => NativeMethods.SendMessageW(NativeMethods.HWND_BROADCAST, (uint)NativeMethods.WM_SYSCOMMAND, NativeMethods.SC_MONITORPOWER, -1);
+    public static void ScreenOn() =>
+        NativeMethods.SendMessageW(
+            NativeMethods.HWND_BROADCAST,
+            (uint)NativeMethods.WM_SYSCOMMAND,
+            NativeMethods.SC_MONITORPOWER,
+            -1
+        );
 
     static void EnableShutdownPrivilege()
     {
-        if (!NativeMethods.OpenProcessToken(NativeMethods.GetCurrentProcess(),
-            NativeMethods.TOKEN_ADJUST_PRIVILEGES | NativeMethods.TOKEN_QUERY, out var tokenHandle))
+        if (
+            !NativeMethods.OpenProcessToken(
+                NativeMethods.GetCurrentProcess(),
+                NativeMethods.TOKEN_ADJUST_PRIVILEGES | NativeMethods.TOKEN_QUERY,
+                out var tokenHandle
+            )
+        )
             return;
 
         try
@@ -96,11 +114,7 @@ public static class Computer
             var tp = new TOKEN_PRIVILEGES
             {
                 PrivilegeCount = 1,
-                Privileges = new LUID_AND_ATTRIBUTES
-                {
-                    Luid = luid,
-                    Attributes = NativeMethods.SE_PRIVILEGE_ENABLED
-                }
+                Privileges = new LUID_AND_ATTRIBUTES { Luid = luid, Attributes = NativeMethods.SE_PRIVILEGE_ENABLED },
             };
 
             NativeMethods.AdjustTokenPrivileges(tokenHandle, false, ref tp, 0, nint.Zero, nint.Zero);

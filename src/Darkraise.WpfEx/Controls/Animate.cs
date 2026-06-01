@@ -21,7 +21,8 @@ public class Animate : ContentControl
         nameof(Type),
         typeof(AnimationType),
         typeof(Animate),
-        new FrameworkPropertyMetadata(AnimationType.None, OnAnimationPropertyChanged));
+        new FrameworkPropertyMetadata(AnimationType.None, OnAnimationPropertyChanged)
+    );
 
     /// <summary>
     /// Identifies the <see cref="IsActive"/> dependency property.
@@ -30,7 +31,8 @@ public class Animate : ContentControl
         nameof(IsActive),
         typeof(bool),
         typeof(Animate),
-        new FrameworkPropertyMetadata(true, OnAnimationPropertyChanged));
+        new FrameworkPropertyMetadata(true, OnAnimationPropertyChanged)
+    );
 
     /// <summary>
     /// Identifies the <see cref="Duration"/> dependency property.
@@ -39,16 +41,15 @@ public class Animate : ContentControl
         nameof(Duration),
         typeof(TimeSpan?),
         typeof(Animate),
-        new FrameworkPropertyMetadata(null, OnAnimationPropertyChanged));
+        new FrameworkPropertyMetadata(null, OnAnimationPropertyChanged)
+    );
 
     private Border? _root;
     private Storyboard? _storyboard;
 
     static Animate()
     {
-        DefaultStyleKeyProperty.OverrideMetadata(
-            typeof(Animate),
-            new FrameworkPropertyMetadata(typeof(Animate)));
+        DefaultStyleKeyProperty.OverrideMetadata(typeof(Animate), new FrameworkPropertyMetadata(typeof(Animate)));
     }
 
     /// <summary>
@@ -118,23 +119,23 @@ public class Animate : ContentControl
         }
     }
 
-    private static Storyboard BuildStoryboard(AnimationType type, TimeSpan? customDuration) => type switch
-    {
-        AnimationType.Spin => BuildSpin(customDuration ?? TimeSpan.FromSeconds(1)),
-        AnimationType.Bounce => BuildBounce(customDuration ?? TimeSpan.FromSeconds(1)),
-        AnimationType.Pulse => BuildPulse(customDuration ?? TimeSpan.FromSeconds(2)),
-        AnimationType.Ping => BuildPing(customDuration ?? TimeSpan.FromSeconds(1)),
-        _ => new Storyboard(),
-    };
+    private static Storyboard BuildStoryboard(AnimationType type, TimeSpan? customDuration) =>
+        type switch
+        {
+            AnimationType.Spin => BuildSpin(customDuration ?? TimeSpan.FromSeconds(1)),
+            AnimationType.Bounce => BuildBounce(customDuration ?? TimeSpan.FromSeconds(1)),
+            AnimationType.Pulse => BuildPulse(customDuration ?? TimeSpan.FromSeconds(2)),
+            AnimationType.Ping => BuildPing(customDuration ?? TimeSpan.FromSeconds(1)),
+            _ => new Storyboard(),
+        };
 
     private static Storyboard BuildSpin(TimeSpan duration)
     {
-        var animation = new DoubleAnimation(0, 360, new Duration(duration))
-        {
-            RepeatBehavior = RepeatBehavior.Forever,
-        };
-        Storyboard.SetTargetProperty(animation,
-            new PropertyPath("(UIElement.RenderTransform).(TransformGroup.Children)[1].(RotateTransform.Angle)"));
+        var animation = new DoubleAnimation(0, 360, new Duration(duration)) { RepeatBehavior = RepeatBehavior.Forever };
+        Storyboard.SetTargetProperty(
+            animation,
+            new PropertyPath("(UIElement.RenderTransform).(TransformGroup.Children)[1].(RotateTransform.Angle)")
+        );
 
         var sb = new Storyboard();
         sb.Children.Add(animation);
@@ -152,14 +153,14 @@ public class Animate : ContentControl
         // 0% — at rest
         animation.KeyFrames.Add(new SplineDoubleKeyFrame(0, KeyTime.FromPercent(0)));
         // 50% — up
-        animation.KeyFrames.Add(new SplineDoubleKeyFrame(-6, KeyTime.FromPercent(0.5),
-            new KeySpline(0.8, 0, 1, 1)));
+        animation.KeyFrames.Add(new SplineDoubleKeyFrame(-6, KeyTime.FromPercent(0.5), new KeySpline(0.8, 0, 1, 1)));
         // 100% — back to rest
-        animation.KeyFrames.Add(new SplineDoubleKeyFrame(0, KeyTime.FromPercent(1),
-            new KeySpline(0, 0, 0.2, 1)));
+        animation.KeyFrames.Add(new SplineDoubleKeyFrame(0, KeyTime.FromPercent(1), new KeySpline(0, 0, 0.2, 1)));
 
-        Storyboard.SetTargetProperty(animation,
-            new PropertyPath("(UIElement.RenderTransform).(TransformGroup.Children)[2].(TranslateTransform.Y)"));
+        Storyboard.SetTargetProperty(
+            animation,
+            new PropertyPath("(UIElement.RenderTransform).(TransformGroup.Children)[2].(TranslateTransform.Y)")
+        );
 
         var sb = new Storyboard();
         sb.Children.Add(animation);
@@ -190,16 +191,20 @@ public class Animate : ContentControl
             RepeatBehavior = RepeatBehavior.Forever,
             EasingFunction = easing,
         };
-        Storyboard.SetTargetProperty(scaleX,
-            new PropertyPath("(UIElement.RenderTransform).(TransformGroup.Children)[0].(ScaleTransform.ScaleX)"));
+        Storyboard.SetTargetProperty(
+            scaleX,
+            new PropertyPath("(UIElement.RenderTransform).(TransformGroup.Children)[0].(ScaleTransform.ScaleX)")
+        );
 
         var scaleY = new DoubleAnimation(1, 2.0, new Duration(duration))
         {
             RepeatBehavior = RepeatBehavior.Forever,
             EasingFunction = easing,
         };
-        Storyboard.SetTargetProperty(scaleY,
-            new PropertyPath("(UIElement.RenderTransform).(TransformGroup.Children)[0].(ScaleTransform.ScaleY)"));
+        Storyboard.SetTargetProperty(
+            scaleY,
+            new PropertyPath("(UIElement.RenderTransform).(TransformGroup.Children)[0].(ScaleTransform.ScaleY)")
+        );
 
         var opacity = new DoubleAnimation(0.75, 0, new Duration(duration))
         {

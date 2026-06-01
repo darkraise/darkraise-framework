@@ -55,9 +55,7 @@ internal class NcxWriter
 
             if (ncx.PageList.NavInfo != null)
             {
-                pageListElement.Add(
-                    new XElement(NcxElements.NavInfo, new XElement(NcxElements.Text, ncx.PageList.NavInfo.Text))
-                );
+                pageListElement.Add(new XElement(NcxElements.NavInfo, new XElement(NcxElements.Text, ncx.PageList.NavInfo.Text)));
             }
 
             foreach (var pageTarget in ncx.PageList.PageTargets)
@@ -119,10 +117,7 @@ internal class NcxWriter
             }
             element.Add(new XElement(NcxElements.NavLabel, new XElement(NcxElements.Text, navPoint.NavLabelText)));
             element.Add(
-                new XElement(
-                    NcxElements.Content,
-                    new XAttribute(NcxNavPoint.Attributes.ContentSrc, navPoint.ContentSrc)
-                )
+                new XElement(NcxElements.Content, new XAttribute(NcxNavPoint.Attributes.ContentSrc, navPoint.ContentSrc))
             );
             root.Add(element);
 

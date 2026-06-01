@@ -31,7 +31,8 @@ internal sealed class TabCollection : IReadOnlyList<TabItem>
     public bool Remove(TabItem item)
     {
         var index = _items.IndexOf(item);
-        if (index < 0) return false;
+        if (index < 0)
+            return false;
         RemoveAt(index);
         return true;
     }
@@ -45,7 +46,8 @@ internal sealed class TabCollection : IReadOnlyList<TabItem>
 
     public void Move(int fromIndex, int toIndex)
     {
-        if (fromIndex == toIndex) return;
+        if (fromIndex == toIndex)
+            return;
         if (fromIndex < 0 || fromIndex >= _items.Count)
             throw new ArgumentOutOfRangeException(nameof(fromIndex));
         if (toIndex < 0 || toIndex >= _items.Count)
@@ -58,5 +60,6 @@ internal sealed class TabCollection : IReadOnlyList<TabItem>
     }
 
     public IEnumerator<TabItem> GetEnumerator() => _items.GetEnumerator();
+
     IEnumerator IEnumerable.GetEnumerator() => _items.GetEnumerator();
 }

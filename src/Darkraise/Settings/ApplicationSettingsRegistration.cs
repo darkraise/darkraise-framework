@@ -26,9 +26,7 @@ public static class ApplicationSettingsRegistration
     ///   <item><typeparamref name="TSettings"/> - The settings object directly</item>
     /// </list>
     /// </remarks>
-    public static IServiceRegistry AddApplicationSettings<TSettings>(
-        this IServiceRegistry registry,
-        string? filePath = null)
+    public static IServiceRegistry AddApplicationSettings<TSettings>(this IServiceRegistry registry, string? filePath = null)
         where TSettings : class, new()
     {
         var appSettings = new ApplicationSettings<TSettings>(filePath);
@@ -57,10 +55,13 @@ public static class ApplicationSettingsRegistration
     /// Uses reflection to invoke the <typeparamref name="TAppSettings"/> constructor when
     /// <paramref name="filePath"/> is non-null. Use the factory overload for NativeAOT compatibility.
     /// </remarks>
-    [RequiresUnreferencedCode("Use the factory overload AddApplicationSettings<TAppSettings, TSettings>(registry, factory, filePath) for NativeAOT compatibility")]
+    [RequiresUnreferencedCode(
+        "Use the factory overload AddApplicationSettings<TAppSettings, TSettings>(registry, factory, filePath) for NativeAOT compatibility"
+    )]
     public static IServiceRegistry AddApplicationSettings<TAppSettings, TSettings>(
         this IServiceRegistry registry,
-        string? filePath = null)
+        string? filePath = null
+    )
         where TSettings : new()
         where TAppSettings : ApplicationSettings<TSettings>, new()
     {
@@ -94,7 +95,8 @@ public static class ApplicationSettingsRegistration
     public static IServiceRegistry AddApplicationSettings<TAppSettings, TSettings>(
         this IServiceRegistry registry,
         Func<string?, TAppSettings> factory,
-        string? filePath = null)
+        string? filePath = null
+    )
         where TSettings : new()
         where TAppSettings : ApplicationSettings<TSettings>
     {
@@ -117,7 +119,8 @@ public static class ApplicationSettingsRegistration
     /// <returns>The registry for chaining.</returns>
     public static IServiceRegistry AddApplicationSettings<TSettings>(
         this IServiceRegistry registry,
-        Func<ApplicationSettings<TSettings>> factory)
+        Func<ApplicationSettings<TSettings>> factory
+    )
         where TSettings : class, new()
     {
         var appSettings = factory();

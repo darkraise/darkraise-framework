@@ -7,7 +7,10 @@ using Darkraise.Win32UI.Theming;
 
 public class Icon : Control
 {
-    public Icon() { UsesBoxModel = true; }
+    public Icon()
+    {
+        UsesBoxModel = true;
+    }
 
     private IconKind _kind;
     private float _iconSize = 24f;
@@ -23,7 +26,8 @@ public class Icon : Control
         get => _kind;
         set
         {
-            if (_kind == value) return;
+            if (_kind == value)
+                return;
             _kind = value;
             InvalidateCachedPath();
             Invalidate();
@@ -35,7 +39,8 @@ public class Icon : Control
         get => _iconSize;
         set
         {
-            if (_iconSize == value) return;
+            if (_iconSize == value)
+                return;
             _iconSize = value;
             InvalidateCachedPath();
             Invalidate();
@@ -45,13 +50,21 @@ public class Icon : Control
     public ThemeColor Color
     {
         get => _color;
-        set { _color = value; Invalidate(); }
+        set
+        {
+            _color = value;
+            Invalidate();
+        }
     }
 
     public float StrokeThickness
     {
         get => _strokeThickness;
-        set { _strokeThickness = value; Invalidate(); }
+        set
+        {
+            _strokeThickness = value;
+            Invalidate();
+        }
     }
 
     protected override BoxStyle ComputeBoxStyle() => BoxStyle.Default;
@@ -59,13 +72,15 @@ public class Icon : Control
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
         var pathData = IconData.GetPathData(Kind);
-        if (pathData is null) return;
+        if (pathData is null)
+            return;
 
         var color = ResolveColor(Color);
         float x = contentArea.X + (contentArea.Width - _iconSize) / 2f;
         float y = contentArea.Y + (contentArea.Height - _iconSize) / 2f;
         float scale = _iconSize / 24f;
-        if (scale <= 0f) return;
+        if (scale <= 0f)
+            return;
 
         if (_cachedPath is null || _cachedKind != Kind || _cachedScale != scale)
         {
@@ -79,9 +94,13 @@ public class Icon : Control
         var state = ctx.SaveState();
         ctx.Translate(x, y);
 
-        ctx.StrokePath(_cachedPath, color, _strokeThickness,
+        ctx.StrokePath(
+            _cachedPath,
+            color,
+            _strokeThickness,
             lineCap: NativeConstants.LineCapRound,
-            lineJoin: NativeConstants.LineJoinRound);
+            lineJoin: NativeConstants.LineJoinRound
+        );
 
         ctx.RestoreState(state);
     }

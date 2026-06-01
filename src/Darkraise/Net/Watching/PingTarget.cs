@@ -40,6 +40,6 @@ public sealed class PingTarget
     /// <summary>
     /// Gets the destination string for ping operations.
     /// </summary>
-    public string GetDestination() => IPAddress?.ToString() ?? Host
-        ?? throw new InvalidOperationException("No host or IP address specified.");
+    public string GetDestination() =>
+        IPAddress?.ToString() ?? Host ?? throw new InvalidOperationException("No host or IP address specified.");
 }

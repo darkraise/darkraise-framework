@@ -140,7 +140,8 @@ internal sealed class XPathLexer
             _ when IsNameStartChar(ch) => ReadName(tokenStart),
             _ => throw new HtmlParseException(
                 $"Unexpected character '{ch}' in XPath expression at position {tokenStart}.",
-                tokenStart),
+                tokenStart
+            ),
         };
     }
 
@@ -201,7 +202,8 @@ internal sealed class XPathLexer
         // A lone ':' is not valid in XPath 1.0 outside a QName (handled by ReadName).
         throw new HtmlParseException(
             $"Unexpected ':' in XPath expression at position {tokenStart}. Expected '::' axis separator.",
-            tokenStart);
+            tokenStart
+        );
     }
 
     private XPathToken ReadNotEquals(int tokenStart)
@@ -213,9 +215,7 @@ internal sealed class XPathLexer
             return new XPathToken(XPathTokenType.NotEquals, "!=", tokenStart);
         }
 
-        throw new HtmlParseException(
-            $"Unexpected '!' in XPath expression at position {tokenStart}. Expected '!='.",
-            tokenStart);
+        throw new HtmlParseException($"Unexpected '!' in XPath expression at position {tokenStart}. Expected '!='.", tokenStart);
     }
 
     private XPathToken ReadLessThan(int tokenStart)
@@ -312,7 +312,8 @@ internal sealed class XPathLexer
         throw new HtmlParseException(
             $"Unterminated string literal in XPath expression. "
                 + $"Opening {delimiter} at position {tokenStart} has no matching closing quote.",
-            tokenStart);
+            tokenStart
+        );
     }
 
     // -------------------------------------------------------------------------
@@ -379,13 +380,11 @@ internal sealed class XPathLexer
     /// Returns <see langword="true"/> when <paramref name="ch"/> may begin an XML Name:
     /// a letter, an underscore, or any non-ASCII Unicode letter.
     /// </summary>
-    private static bool IsNameStartChar(char ch) =>
-        char.IsLetter(ch) || ch == '_';
+    private static bool IsNameStartChar(char ch) => char.IsLetter(ch) || ch == '_';
 
     /// <summary>
     /// Returns <see langword="true"/> when <paramref name="ch"/> may appear anywhere
     /// inside an XML Name after the first character.
     /// </summary>
-    private static bool IsNameChar(char ch) =>
-        char.IsLetterOrDigit(ch) || ch == '_' || ch == '-' || ch == '.';
+    private static bool IsNameChar(char ch) => char.IsLetterOrDigit(ch) || ch == '_' || ch == '-' || ch == '.';
 }

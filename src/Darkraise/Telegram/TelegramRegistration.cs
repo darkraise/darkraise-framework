@@ -27,7 +27,10 @@ public static class TelegramRegistration
         return registry;
     }
 
-    public static IServiceRegistry AddTelegramPolling(this IServiceRegistry registry, Action<PollingOptions>? configurePolling = null)
+    public static IServiceRegistry AddTelegramPolling(
+        this IServiceRegistry registry,
+        Action<PollingOptions>? configurePolling = null
+    )
     {
         registry.AddSingleton<IUpdateHandler>(r =>
         {

@@ -49,7 +49,9 @@ public partial class ShellView : Window
                     HwndSource.FromHwnd(_hwnd)?.AddHook(_wndProcHook);
                 }
             }
-            catch { /* F3 may already be in use by another process */ }
+            catch
+            { /* F3 may already be in use by another process */
+            }
         }
     }
 
@@ -110,11 +112,16 @@ public partial class ShellView : Window
 
     void Bind(RoutedUICommand command, Action<object?> handler)
     {
-        CommandBindings.Add(new CommandBinding(command, (_, e) =>
-        {
-            handler(e.Parameter);
-            e.Handled = true;
-        }));
+        CommandBindings.Add(
+            new CommandBinding(
+                command,
+                (_, e) =>
+                {
+                    handler(e.Parameter);
+                    e.Handled = true;
+                }
+            )
+        );
     }
 
     ShellViewModel? Vm => DataContext as ShellViewModel;

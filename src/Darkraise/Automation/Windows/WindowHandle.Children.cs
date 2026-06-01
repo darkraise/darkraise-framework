@@ -8,8 +8,13 @@ public readonly partial struct WindowHandle
     /// <summary>
     /// Finds a child window/control by name, class, and/or control ID.
     /// </summary>
-    public WindowHandle Child(string? name = null, string? className = null, int? controlId = null,
-        FindWindowFlags flags = FindWindowFlags.None, Func<WindowHandle, bool>? also = null)
+    public WindowHandle Child(
+        string? name = null,
+        string? className = null,
+        int? controlId = null,
+        FindWindowFlags flags = FindWindowFlags.None,
+        Func<WindowHandle, bool>? also = null
+    )
     {
         var finder = new ChildWindowFinder(_handle, name, className, controlId, flags, also);
         return finder.Find();
@@ -18,8 +23,12 @@ public readonly partial struct WindowHandle
     /// <summary>
     /// Finds all child windows/controls matching the criteria.
     /// </summary>
-    public WindowHandle[] ChildAll(string? name = null, string? className = null,
-        FindWindowFlags flags = FindWindowFlags.None, Func<WindowHandle, bool>? also = null)
+    public WindowHandle[] ChildAll(
+        string? name = null,
+        string? className = null,
+        FindWindowFlags flags = FindWindowFlags.None,
+        Func<WindowHandle, bool>? also = null
+    )
     {
         var finder = new ChildWindowFinder(_handle, name, className, null, flags, also);
         return finder.FindAll();
@@ -28,8 +37,7 @@ public readonly partial struct WindowHandle
     /// <summary>
     /// Gets the child window at the specified client coordinates.
     /// </summary>
-    public WindowHandle ChildFromPoint(int x, int y)
-        => new(NativeMethods.RealChildWindowFromPoint(_handle, new POINT(x, y)));
+    public WindowHandle ChildFromPoint(int x, int y) => new(NativeMethods.RealChildWindowFromPoint(_handle, new POINT(x, y)));
 
     /// <summary>
     /// Gets all direct child windows.
@@ -40,12 +48,16 @@ public readonly partial struct WindowHandle
         {
             var list = new List<WindowHandle>();
             var parent = _handle;
-            NativeMethods.EnumChildWindows(_handle, (hWnd, _) =>
-            {
-                if (NativeMethods.GetParent(hWnd) == parent)
-                    list.Add(new WindowHandle(hWnd));
-                return true;
-            }, 0);
+            NativeMethods.EnumChildWindows(
+                _handle,
+                (hWnd, _) =>
+                {
+                    if (NativeMethods.GetParent(hWnd) == parent)
+                        list.Add(new WindowHandle(hWnd));
+                    return true;
+                },
+                0
+            );
             return [.. list];
         }
     }
@@ -58,11 +70,15 @@ public readonly partial struct WindowHandle
         get
         {
             var list = new List<WindowHandle>();
-            NativeMethods.EnumChildWindows(_handle, (hWnd, _) =>
-            {
-                list.Add(new WindowHandle(hWnd));
-                return true;
-            }, 0);
+            NativeMethods.EnumChildWindows(
+                _handle,
+                (hWnd, _) =>
+                {
+                    list.Add(new WindowHandle(hWnd));
+                    return true;
+                },
+                0
+            );
             return [.. list];
         }
     }

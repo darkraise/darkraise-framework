@@ -5,12 +5,8 @@ using Darkraise.Win32UI.Layout;
 
 public class TabDragControllerTests
 {
-    private static IReadOnlyList<Rectangle> ThreeEqualTabs() => new[]
-    {
-        new Rectangle(0, 0, 100, 40),
-        new Rectangle(100, 0, 100, 40),
-        new Rectangle(200, 0, 100, 40),
-    };
+    private static IReadOnlyList<Rectangle> ThreeEqualTabs() =>
+        new[] { new Rectangle(0, 0, 100, 40), new Rectangle(100, 0, 100, 40), new Rectangle(200, 0, 100, 40) };
 
     [Fact]
     public void MouseDown_OnTab_EntersPressed()

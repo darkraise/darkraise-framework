@@ -42,10 +42,7 @@ public static class DatFileLoader
     /// <summary>
     /// Parses a DAT file from text content.
     /// </summary>
-    public static DatFile FromText(
-        string text,
-        SupportedFormats format = SupportedFormats.HDMain,
-        bool isRobots = false)
+    public static DatFile FromText(string text, SupportedFormats format = SupportedFormats.HDMain, bool isRobots = false)
     {
         return new TextFileReader().FromText(text, format, isRobots);
     }

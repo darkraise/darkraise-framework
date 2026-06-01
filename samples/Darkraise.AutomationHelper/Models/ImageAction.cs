@@ -8,5 +8,5 @@ public enum ImageAction
     MouseRightClick,
     FindAll,
     Wait,
-    WaitDisappear
+    WaitDisappear,
 }

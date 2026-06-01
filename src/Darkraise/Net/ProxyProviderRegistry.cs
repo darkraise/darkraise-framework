@@ -29,7 +29,8 @@ public static class ProxyProviderRegistry
     /// </summary>
     /// <typeparam name="T">The provider type.</typeparam>
     /// <param name="name">Optional custom name. If null, uses the type's full name.</param>
-    public static void Register<T>(string? name = null) where T : IProxyProvider, new()
+    public static void Register<T>(string? name = null)
+        where T : IProxyProvider, new()
     {
         var key = name ?? typeof(T).FullName!;
         lock (_lock)

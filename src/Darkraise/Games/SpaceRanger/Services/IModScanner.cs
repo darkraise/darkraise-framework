@@ -13,7 +13,8 @@ public interface IModScanner
     Task<ActionResult<List<Mod>>> ScanModsAsync(
         string rootDirectory,
         bool scanModFiles = false,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default
+    );
 
     /// <summary>
     /// Loads mod details from a directory.
@@ -21,5 +22,6 @@ public interface IModScanner
     Task<ActionResult<Mod>> PopulateModDetailsAsync(
         string modDirectory,
         bool scanModFiles = false,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default
+    );
 }

@@ -18,5 +18,5 @@ public enum DialogResult
     /// <summary>
     /// User clicked the additional button.
     /// </summary>
-    Additional
+    Additional,
 }

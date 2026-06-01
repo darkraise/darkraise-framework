@@ -17,7 +17,9 @@ public static class DataTemplateBinder
     /// <summary>
     /// Scans assemblies and registers all concrete <see cref="ViewBase{T}"/> subtypes.
     /// </summary>
-    [RequiresUnreferencedCode("Scans assembly types via reflection. Use Register<TViewModel, TView>() for NativeAOT compatibility.")]
+    [RequiresUnreferencedCode(
+        "Scans assembly types via reflection. Use Register<TViewModel, TView>() for NativeAOT compatibility."
+    )]
     public static void ScanAndRegister(params Assembly[] assemblies)
     {
         foreach (var assembly in assemblies)
@@ -34,7 +36,8 @@ public static class DataTemplateBinder
 
             foreach (var type in types)
             {
-                if (type.IsAbstract || type.IsInterface) continue;
+                if (type.IsAbstract || type.IsInterface)
+                    continue;
 
                 var vmType = FindViewModelTypeArgument(type);
                 if (vmType is not null)
@@ -68,8 +71,7 @@ public static class DataTemplateBinder
     /// Returns null if no View can be resolved.
     /// </summary>
     [RequiresUnreferencedCode("View creation uses reflection. Use Register<TViewModel, TView>() for NativeAOT compatibility.")]
-    public static Control? CreateViewForModel(DarkraiseScreen viewModel)
-        => CreateViewWithInstance(viewModel).Root;
+    public static Control? CreateViewForModel(DarkraiseScreen viewModel) => CreateViewWithInstance(viewModel).Root;
 
     /// <summary>
     /// Same as <see cref="CreateViewForModel"/> but also returns the view
@@ -82,13 +84,14 @@ public static class DataTemplateBinder
     {
         ArgumentNullException.ThrowIfNull(viewModel);
 
-        var viewType = GetViewType(viewModel.GetType())
-            ?? ViewLocator.ResolveViewType(viewModel.GetType());
+        var viewType = GetViewType(viewModel.GetType()) ?? ViewLocator.ResolveViewType(viewModel.GetType());
 
-        if (viewType is null) return (null, null);
+        if (viewType is null)
+            return (null, null);
 
         var view = Activator.CreateInstance(viewType);
-        if (view is null) return (null, null);
+        if (view is null)
+            return (null, null);
 
         var initMethod = viewType.GetMethod("Initialize", BindingFlags.Instance | BindingFlags.NonPublic);
         initMethod?.Invoke(view, [viewModel]);

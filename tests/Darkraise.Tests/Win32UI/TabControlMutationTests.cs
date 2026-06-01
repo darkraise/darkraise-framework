@@ -60,8 +60,14 @@ public class TabControlMutationTests
         tc.AddTab(new TabItem("A"));
         tc.AddTab(new TabItem("B"));
         TabItem? moved = null;
-        int from = -1, to = -1;
-        tc.TabReordered += (t, f, t2) => { moved = t; from = f; to = t2; };
+        int from = -1,
+            to = -1;
+        tc.TabReordered += (t, f, t2) =>
+        {
+            moved = t;
+            from = f;
+            to = t2;
+        };
 
         tc.MoveTab(0, 1);
 
@@ -93,11 +99,7 @@ public class TabControlMutationTests
     public void HeaderTemplate_CrashingFactory_DoesNotThrow()
     {
         var tc = new TabControl();
-        var tab = new TabItem
-        {
-            Header = "Boom",
-            HeaderTemplate = _ => throw new InvalidOperationException("boom"),
-        };
+        var tab = new TabItem { Header = "Boom", HeaderTemplate = _ => throw new InvalidOperationException("boom") };
 
         var ex = Record.Exception(() => tc.AddTab(tab));
         Assert.Null(ex);
@@ -111,7 +113,11 @@ public class TabControlMutationTests
         var tab = new TabItem
         {
             Header = "Custom",
-            HeaderTemplate = _ => { creates++; return new Label(); },
+            HeaderTemplate = _ =>
+            {
+                creates++;
+                return new Label();
+            },
         };
         tc.AddTab(tab);
         tc.AddTab(new TabItem("B"));

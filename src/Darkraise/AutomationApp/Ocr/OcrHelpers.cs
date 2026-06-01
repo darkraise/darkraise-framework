@@ -97,7 +97,19 @@ public static class OcrHelpers
         bool caseInsensitive = false,
         int skip = 0,
         bool throwIfNotFound = false
-    ) => FindText(window, text, interruptionToken, engineType, engines, subRect, caseInsensitive, skip, throwIfNotFound, DefaultScales);
+    ) =>
+        FindText(
+            window,
+            text,
+            interruptionToken,
+            engineType,
+            engines,
+            subRect,
+            caseInsensitive,
+            skip,
+            throwIfNotFound,
+            DefaultScales
+        );
 
     public static OcrResult? FindText(
         WindowHandle window,
@@ -118,7 +130,18 @@ public static class OcrHelpers
         do
         {
             interruptionToken.WaitForCancelOrPause();
-            result = FindText(window, text, interruptionToken, engineType, engines, subRect, caseInsensitive, skip, throwIfNotFound: false, scales);
+            result = FindText(
+                window,
+                text,
+                interruptionToken,
+                engineType,
+                engines,
+                subRect,
+                caseInsensitive,
+                skip,
+                throwIfNotFound: false,
+                scales
+            );
             if (result != null)
                 break;
 
@@ -142,7 +165,19 @@ public static class OcrHelpers
         AutoRect? subRect = null,
         bool caseInsensitive = false,
         int skip = 0
-    ) => FindText(window, text, interruptionToken, timeoutInMilliseconds, engineType, engines, subRect, caseInsensitive, skip, DefaultScales);
+    ) =>
+        FindText(
+            window,
+            text,
+            interruptionToken,
+            timeoutInMilliseconds,
+            engineType,
+            engines,
+            subRect,
+            caseInsensitive,
+            skip,
+            DefaultScales
+        );
 
     public static List<OcrResult> FindAllTexts(
         WindowHandle window,
@@ -158,7 +193,16 @@ public static class OcrHelpers
         do
         {
             interruptionToken.WaitForCancelOrPause();
-            var foundOcr = FindText(window, text, interruptionToken, timeoutPerFind, engineType, engines, subRect, skip: results.Count);
+            var foundOcr = FindText(
+                window,
+                text,
+                interruptionToken,
+                timeoutPerFind,
+                engineType,
+                engines,
+                subRect,
+                skip: results.Count
+            );
             if (foundOcr != null)
                 results.Add(foundOcr);
             else

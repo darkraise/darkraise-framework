@@ -19,7 +19,8 @@ public static class Keyboard
     /// </summary>
     public static void Send(string keys)
     {
-        if (string.IsNullOrEmpty(keys)) return;
+        if (string.IsNullOrEmpty(keys))
+            return;
 
         if (keys.StartsWith('!'))
         {
@@ -51,8 +52,10 @@ public static class Keyboard
             }
 
             var part = remaining[..plusIdx].Trim();
-            if (part.Equals("Ctrl", StringComparison.OrdinalIgnoreCase) ||
-                part.Equals("Control", StringComparison.OrdinalIgnoreCase))
+            if (
+                part.Equals("Ctrl", StringComparison.OrdinalIgnoreCase)
+                || part.Equals("Control", StringComparison.OrdinalIgnoreCase)
+            )
             {
                 modifiers |= ModifierKeys.Ctrl;
             }
@@ -114,7 +117,8 @@ public static class Keyboard
     /// <param name="expression">The key-sequence expression to evaluate and send.</param>
     public static void SendKeys(string expression)
     {
-        if (string.IsNullOrEmpty(expression)) return;
+        if (string.IsNullOrEmpty(expression))
+            return;
 
         var pos = 0;
         var len = expression.Length;
@@ -144,7 +148,8 @@ public static class Keyboard
                 }
                 // Unescape \" sequences in the captured text
                 var text = expression[start..pos].Replace("\\\"", "\"");
-                if (pos < len) pos++; // skip closing quote
+                if (pos < len)
+                    pos++; // skip closing quote
                 SendText(text);
                 continue;
             }
@@ -158,7 +163,8 @@ public static class Keyboard
                     pos++;
 
                 var inner = expression[start..pos].Trim();
-                if (pos < len) pos++; // skip '}'
+                if (pos < len)
+                    pos++; // skip '}'
 
                 // Check for repeat count: "Enter 3"
                 var spaceIdx = inner.IndexOf(' ');
@@ -188,9 +194,7 @@ public static class Keyboard
             // Bare combo token: everything up to the next space, '{', or '"'
             {
                 var start = pos;
-                while (pos < len && !char.IsWhiteSpace(expression[pos])
-                                 && expression[pos] != '{'
-                                 && expression[pos] != '"')
+                while (pos < len && !char.IsWhiteSpace(expression[pos]) && expression[pos] != '{' && expression[pos] != '"')
                     pos++;
 
                 var token = expression[start..pos];
@@ -205,7 +209,8 @@ public static class Keyboard
     /// </summary>
     public static void SendText(string text)
     {
-        if (string.IsNullOrEmpty(text)) return;
+        if (string.IsNullOrEmpty(text))
+            return;
 
         var opts = AutomationSettings.Keyboard;
 
@@ -234,42 +239,51 @@ public static class Keyboard
     {
         SendKey(key, false);
         var speed = AutomationSettings.Keyboard.KeySpeed;
-        if (speed > 0) Thread.Sleep(speed);
+        if (speed > 0)
+            Thread.Sleep(speed);
         SendKey(key, true);
     }
 
     /// <summary>Checks if a key is currently pressed.</summary>
-    public static bool IsPressed(KeyCode key)
-        => (NativeMethods.GetAsyncKeyState((int)key) & 0x8000) != 0;
+    public static bool IsPressed(KeyCode key) => (NativeMethods.GetAsyncKeyState((int)key) & 0x8000) != 0;
 
     /// <summary>Checks if a toggle key (CapsLock, NumLock, ScrollLock) is toggled on.</summary>
-    public static bool IsToggled(KeyCode key)
-        => (NativeMethods.GetKeyState((int)key) & 0x0001) != 0;
+    public static bool IsToggled(KeyCode key) => (NativeMethods.GetKeyState((int)key) & 0x0001) != 0;
 
     /// <summary>Waits for a key to be pressed.</summary>
-    public static bool WaitForKey(double timeoutSeconds, KeyCode key)
-        => AutomationWait.WaitFor(timeoutSeconds, () => IsPressed(key));
+    public static bool WaitForKey(double timeoutSeconds, KeyCode key) =>
+        AutomationWait.WaitFor(timeoutSeconds, () => IsPressed(key));
 
     /// <summary>Sends a key combination with modifiers.</summary>
     public static void SendKeyCombo(ModifierKeys modifiers, KeyCode key)
     {
         var speed = AutomationSettings.Keyboard.KeySpeed;
 
-        if ((modifiers & ModifierKeys.Ctrl) != 0) SendKey(KeyCode.Control, false);
-        if ((modifiers & ModifierKeys.Shift) != 0) SendKey(KeyCode.Shift, false);
-        if ((modifiers & ModifierKeys.Alt) != 0) SendKey(KeyCode.Alt, false);
-        if ((modifiers & ModifierKeys.Win) != 0) SendKey(KeyCode.LWin, false);
+        if ((modifiers & ModifierKeys.Ctrl) != 0)
+            SendKey(KeyCode.Control, false);
+        if ((modifiers & ModifierKeys.Shift) != 0)
+            SendKey(KeyCode.Shift, false);
+        if ((modifiers & ModifierKeys.Alt) != 0)
+            SendKey(KeyCode.Alt, false);
+        if ((modifiers & ModifierKeys.Win) != 0)
+            SendKey(KeyCode.LWin, false);
 
         SendKey(key, false);
-        if (speed > 0) Thread.Sleep(speed);
+        if (speed > 0)
+            Thread.Sleep(speed);
         SendKey(key, true);
 
-        if ((modifiers & ModifierKeys.Win) != 0) SendKey(KeyCode.LWin, true);
-        if ((modifiers & ModifierKeys.Alt) != 0) SendKey(KeyCode.Alt, true);
-        if ((modifiers & ModifierKeys.Shift) != 0) SendKey(KeyCode.Shift, true);
-        if ((modifiers & ModifierKeys.Ctrl) != 0) SendKey(KeyCode.Control, true);
+        if ((modifiers & ModifierKeys.Win) != 0)
+            SendKey(KeyCode.LWin, true);
+        if ((modifiers & ModifierKeys.Alt) != 0)
+            SendKey(KeyCode.Alt, true);
+        if ((modifiers & ModifierKeys.Shift) != 0)
+            SendKey(KeyCode.Shift, true);
+        if ((modifiers & ModifierKeys.Ctrl) != 0)
+            SendKey(KeyCode.Control, true);
 
-        if (speed > 0) Thread.Sleep(speed);
+        if (speed > 0)
+            Thread.Sleep(speed);
     }
 
     static void SendKey(KeyCode key, bool keyUp)
@@ -292,8 +306,8 @@ public static class Keyboard
                     Vk = (ushort)key,
                     Scan = (ushort)scan,
                     Flags = flags,
-                }
-            }
+                },
+            },
         };
         NativeMethods.SendInput(1, [input], Marshal.SizeOf<INPUT>());
     }
@@ -314,12 +328,8 @@ public static class Keyboard
                         Type = NativeConstants.INPUT_KEYBOARD,
                         Union = new INPUTUNION
                         {
-                            Keyboard = new KEYBDINPUT
-                            {
-                                Scan = ch,
-                                Flags = NativeConstants.KEYEVENTF_UNICODE,
-                            }
-                        }
+                            Keyboard = new KEYBDINPUT { Scan = ch, Flags = NativeConstants.KEYEVENTF_UNICODE },
+                        },
                     },
                     new()
                     {
@@ -330,9 +340,9 @@ public static class Keyboard
                             {
                                 Scan = ch,
                                 Flags = NativeConstants.KEYEVENTF_UNICODE | NativeConstants.KEYEVENTF_KEYUP,
-                            }
-                        }
-                    }
+                            },
+                        },
+                    },
                 ];
             }
             else
@@ -346,24 +356,16 @@ public static class Keyboard
                         Type = NativeConstants.INPUT_KEYBOARD,
                         Union = new INPUTUNION
                         {
-                            Keyboard = new KEYBDINPUT
-                            {
-                                Scan = chars[0],
-                                Flags = NativeConstants.KEYEVENTF_UNICODE,
-                            }
-                        }
+                            Keyboard = new KEYBDINPUT { Scan = chars[0], Flags = NativeConstants.KEYEVENTF_UNICODE },
+                        },
                     },
                     new()
                     {
                         Type = NativeConstants.INPUT_KEYBOARD,
                         Union = new INPUTUNION
                         {
-                            Keyboard = new KEYBDINPUT
-                            {
-                                Scan = chars[1],
-                                Flags = NativeConstants.KEYEVENTF_UNICODE,
-                            }
-                        }
+                            Keyboard = new KEYBDINPUT { Scan = chars[1], Flags = NativeConstants.KEYEVENTF_UNICODE },
+                        },
                     },
                     new()
                     {
@@ -374,8 +376,8 @@ public static class Keyboard
                             {
                                 Scan = chars[1],
                                 Flags = NativeConstants.KEYEVENTF_UNICODE | NativeConstants.KEYEVENTF_KEYUP,
-                            }
-                        }
+                            },
+                        },
                     },
                     new()
                     {
@@ -386,13 +388,14 @@ public static class Keyboard
                             {
                                 Scan = chars[0],
                                 Flags = NativeConstants.KEYEVENTF_UNICODE | NativeConstants.KEYEVENTF_KEYUP,
-                            }
-                        }
-                    }
+                            },
+                        },
+                    },
                 ];
             }
             NativeMethods.SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<INPUT>());
-            if (charDelay > 0) Thread.Sleep(charDelay);
+            if (charDelay > 0)
+                Thread.Sleep(charDelay);
         }
     }
 
@@ -408,11 +411,25 @@ public static class Keyboard
             NativeMethods.PostMessageW(hwnd, NativeConstants.WM_CHAR, ch, 0);
     }
 
-    static bool IsExtendedKey(KeyCode key) => key is
-        KeyCode.Insert or KeyCode.Delete or KeyCode.Home or KeyCode.End or
-        KeyCode.PageUp or KeyCode.PageDown or KeyCode.Left or KeyCode.Right or
-        KeyCode.Up or KeyCode.Down or KeyCode.NumLock or KeyCode.PrintScreen or
-        KeyCode.Divide or KeyCode.RControl or KeyCode.RAlt or KeyCode.RWin or KeyCode.Apps;
+    static bool IsExtendedKey(KeyCode key) =>
+        key
+            is KeyCode.Insert
+                or KeyCode.Delete
+                or KeyCode.Home
+                or KeyCode.End
+                or KeyCode.PageUp
+                or KeyCode.PageDown
+                or KeyCode.Left
+                or KeyCode.Right
+                or KeyCode.Up
+                or KeyCode.Down
+                or KeyCode.NumLock
+                or KeyCode.PrintScreen
+                or KeyCode.Divide
+                or KeyCode.RControl
+                or KeyCode.RAlt
+                or KeyCode.RWin
+                or KeyCode.Apps;
 
     static KeyCode ParseKeyName(string name)
     {
@@ -434,49 +451,50 @@ public static class Keyboard
         throw new ArgumentException($"Unknown key name: '{name}'");
     }
 
-    static Dictionary<string, KeyCode> BuildKeyNameMap() => new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["enter"] = KeyCode.Enter,
-        ["return"] = KeyCode.Enter,
-        ["tab"] = KeyCode.Tab,
-        ["escape"] = KeyCode.Escape,
-        ["esc"] = KeyCode.Escape,
-        ["space"] = KeyCode.Space,
-        ["backspace"] = KeyCode.Back,
-        ["back"] = KeyCode.Back,
-        ["delete"] = KeyCode.Delete,
-        ["del"] = KeyCode.Delete,
-        ["insert"] = KeyCode.Insert,
-        ["ins"] = KeyCode.Insert,
-        ["home"] = KeyCode.Home,
-        ["end"] = KeyCode.End,
-        ["pageup"] = KeyCode.PageUp,
-        ["pgup"] = KeyCode.PageUp,
-        ["pagedown"] = KeyCode.PageDown,
-        ["pgdn"] = KeyCode.PageDown,
-        ["left"] = KeyCode.Left,
-        ["right"] = KeyCode.Right,
-        ["up"] = KeyCode.Up,
-        ["down"] = KeyCode.Down,
-        ["capslock"] = KeyCode.CapsLock,
-        ["numlock"] = KeyCode.NumLock,
-        ["scrolllock"] = KeyCode.ScrollLock,
-        ["printscreen"] = KeyCode.PrintScreen,
-        ["prtsc"] = KeyCode.PrintScreen,
-        ["pause"] = KeyCode.Pause,
-        ["f1"] = KeyCode.F1,
-        ["f2"] = KeyCode.F2,
-        ["f3"] = KeyCode.F3,
-        ["f4"] = KeyCode.F4,
-        ["f5"] = KeyCode.F5,
-        ["f6"] = KeyCode.F6,
-        ["f7"] = KeyCode.F7,
-        ["f8"] = KeyCode.F8,
-        ["f9"] = KeyCode.F9,
-        ["f10"] = KeyCode.F10,
-        ["f11"] = KeyCode.F11,
-        ["f12"] = KeyCode.F12,
-        ["apps"] = KeyCode.Apps,
-        ["menu"] = KeyCode.Apps,
-    };
+    static Dictionary<string, KeyCode> BuildKeyNameMap() =>
+        new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["enter"] = KeyCode.Enter,
+            ["return"] = KeyCode.Enter,
+            ["tab"] = KeyCode.Tab,
+            ["escape"] = KeyCode.Escape,
+            ["esc"] = KeyCode.Escape,
+            ["space"] = KeyCode.Space,
+            ["backspace"] = KeyCode.Back,
+            ["back"] = KeyCode.Back,
+            ["delete"] = KeyCode.Delete,
+            ["del"] = KeyCode.Delete,
+            ["insert"] = KeyCode.Insert,
+            ["ins"] = KeyCode.Insert,
+            ["home"] = KeyCode.Home,
+            ["end"] = KeyCode.End,
+            ["pageup"] = KeyCode.PageUp,
+            ["pgup"] = KeyCode.PageUp,
+            ["pagedown"] = KeyCode.PageDown,
+            ["pgdn"] = KeyCode.PageDown,
+            ["left"] = KeyCode.Left,
+            ["right"] = KeyCode.Right,
+            ["up"] = KeyCode.Up,
+            ["down"] = KeyCode.Down,
+            ["capslock"] = KeyCode.CapsLock,
+            ["numlock"] = KeyCode.NumLock,
+            ["scrolllock"] = KeyCode.ScrollLock,
+            ["printscreen"] = KeyCode.PrintScreen,
+            ["prtsc"] = KeyCode.PrintScreen,
+            ["pause"] = KeyCode.Pause,
+            ["f1"] = KeyCode.F1,
+            ["f2"] = KeyCode.F2,
+            ["f3"] = KeyCode.F3,
+            ["f4"] = KeyCode.F4,
+            ["f5"] = KeyCode.F5,
+            ["f6"] = KeyCode.F6,
+            ["f7"] = KeyCode.F7,
+            ["f8"] = KeyCode.F8,
+            ["f9"] = KeyCode.F9,
+            ["f10"] = KeyCode.F10,
+            ["f11"] = KeyCode.F11,
+            ["f12"] = KeyCode.F12,
+            ["apps"] = KeyCode.Apps,
+            ["menu"] = KeyCode.Apps,
+        };
 }

@@ -1,11 +1,18 @@
 namespace Darkraise.Win32UI.Layout;
 
-public enum GridSizeMode { Auto, Star, Pixel }
+public enum GridSizeMode
+{
+    Auto,
+    Star,
+    Pixel,
+}
 
 public record GridDefinition(GridSizeMode Mode, float Value = 1f)
 {
     public static GridDefinition Auto => new(GridSizeMode.Auto);
+
     public static GridDefinition Star(float weight = 1f) => new(GridSizeMode.Star, weight);
+
     public static GridDefinition Pixel(float size) => new(GridSizeMode.Pixel, size);
 }
 
@@ -16,17 +23,15 @@ public class GridLayout : ILayoutManager
 
     private readonly Dictionary<Controls.Control, (int Row, int Col, int RowSpan, int ColSpan)> _positions = [];
 
-    public void SetPosition(Controls.Control control, int row, int col, int rowSpan = 1, int colSpan = 1)
-        => _positions[control] = (row, col, rowSpan, colSpan);
+    public void SetPosition(Controls.Control control, int row, int col, int rowSpan = 1, int colSpan = 1) =>
+        _positions[control] = (row, col, rowSpan, colSpan);
 
-    public (int Row, int Col, int RowSpan, int ColSpan) GetPosition(Controls.Control control)
-        => _positions.GetValueOrDefault(control, (0, 0, 1, 1));
+    public (int Row, int Col, int RowSpan, int ColSpan) GetPosition(Controls.Control control) =>
+        _positions.GetValueOrDefault(control, (0, 0, 1, 1));
 
     public Size Measure(IReadOnlyList<Controls.Control> children, Size available, Padding padding)
     {
-        var area = new Size(
-            available.Width - padding.Horizontal,
-            available.Height - padding.Vertical);
+        var area = new Size(available.Width - padding.Horizontal, available.Height - padding.Vertical);
 
         var rowHeights = CalculateSizes(RowDefinitions, area.Height, children, isRow: true);
         var colWidths = CalculateSizes(ColumnDefinitions, area.Width, children, isRow: false);
@@ -43,14 +48,16 @@ public class GridLayout : ILayoutManager
             bounds.X + padding.Left,
             bounds.Y + padding.Top,
             bounds.Width - padding.Horizontal,
-            bounds.Height - padding.Vertical);
+            bounds.Height - padding.Vertical
+        );
 
         var rowHeights = CalculateSizes(RowDefinitions, area.Height, children, isRow: true);
         var colWidths = CalculateSizes(ColumnDefinitions, area.Width, children, isRow: false);
 
         foreach (var child in children)
         {
-            if (!child.Visible) continue;
+            if (!child.Visible)
+                continue;
 
             var (row, col, rowSpan, colSpan) = GetPosition(child);
 
@@ -63,7 +70,12 @@ public class GridLayout : ILayoutManager
         }
     }
 
-    private float[] CalculateSizes(List<GridDefinition> definitions, int totalSize, IReadOnlyList<Controls.Control> children, bool isRow)
+    private float[] CalculateSizes(
+        List<GridDefinition> definitions,
+        int totalSize,
+        IReadOnlyList<Controls.Control> children,
+        bool isRow
+    )
     {
         if (definitions.Count == 0)
             return [totalSize];
@@ -87,7 +99,8 @@ public class GridLayout : ILayoutManager
                     var maxSize = 0f;
                     foreach (var child in children)
                     {
-                        if (!child.Visible) continue;
+                        if (!child.Visible)
+                            continue;
                         var pos = GetPosition(child);
                         var idx = isRow ? pos.Row : pos.Col;
                         if (idx == i)

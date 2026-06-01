@@ -12,7 +12,7 @@ internal static class HealthCheckResponseWriter
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        WriteIndented = true
+        WriteIndented = true,
     };
 
     public static Task WriteResponse(HttpContext context, HealthReport report)
@@ -29,8 +29,8 @@ internal static class HealthCheckResponseWriter
                 Status = e.Value.Status.ToString(),
                 Duration = e.Value.Duration.TotalMilliseconds,
                 Description = e.Value.Description,
-                Error = e.Value.Exception?.Message
-            })
+                Error = e.Value.Exception?.Message,
+            }),
         };
 
         return context.Response.WriteAsync(JsonSerializer.Serialize(response, JsonOptions));

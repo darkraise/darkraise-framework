@@ -12,7 +12,11 @@ public sealed class CommandContext(ITelegramBotClient client, Message message, s
     public User? From => Message.From;
     public long ChatId => Message.Chat.Id;
 
-    public Task<Message> ReplyAsync(string text, ParseMode parseMode = ParseMode.None, CancellationToken cancellationToken = default)
+    public Task<Message> ReplyAsync(
+        string text,
+        ParseMode parseMode = ParseMode.None,
+        CancellationToken cancellationToken = default
+    )
     {
         return Client.SendMessageAsync(ChatId, text, parseMode, cancellationToken: cancellationToken);
     }

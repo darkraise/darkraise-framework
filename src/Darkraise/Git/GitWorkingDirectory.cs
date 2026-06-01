@@ -37,27 +37,34 @@ public class GitWorkingDirectory
     public async Task<IReadOnlyList<GitRepository>> ScanAsync(
         int maxDepth = -1,
         IProgress<GitProgressReporter>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
-        return await Task.Run(() =>
-        {
-            var repositories = new List<GitRepository>();
+        return await Task.Run(
+                () =>
+                {
+                    var repositories = new List<GitRepository>();
 
-            progress?.Report(new GitProgressReporter(ProgressStatus.Started, $"Scanning {_rootPath}..."));
+                    progress?.Report(new GitProgressReporter(ProgressStatus.Started, $"Scanning {_rootPath}..."));
 
-            try
-            {
-                ScanDirectory(_rootPath, 0, maxDepth, repositories, progress, cancellationToken);
-                progress?.Report(new GitProgressReporter(ProgressStatus.Completed, $"Found {repositories.Count} repositories"));
-            }
-            catch (OperationCanceledException)
-            {
-                progress?.Report(new GitProgressReporter(ProgressStatus.Cancelled, "Scan cancelled"));
-                throw;
-            }
+                    try
+                    {
+                        ScanDirectory(_rootPath, 0, maxDepth, repositories, progress, cancellationToken);
+                        progress?.Report(
+                            new GitProgressReporter(ProgressStatus.Completed, $"Found {repositories.Count} repositories")
+                        );
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        progress?.Report(new GitProgressReporter(ProgressStatus.Cancelled, "Scan cancelled"));
+                        throw;
+                    }
 
-            return repositories;
-        }, cancellationToken).ConfigureAwait(false);
+                    return repositories;
+                },
+                cancellationToken
+            )
+            .ConfigureAwait(false);
     }
 
     /// <summary>
@@ -95,7 +102,8 @@ public class GitWorkingDirectory
         string? name = null,
         bool bare = false,
         string? initialBranch = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         var targetPath = string.IsNullOrEmpty(name) ? _rootPath : Path.Combine(_rootPath, name);
 
@@ -103,7 +111,8 @@ public class GitWorkingDirectory
             Directory.CreateDirectory(targetPath);
 
         using var command = new GitCommand(targetPath);
-        var result = await command.ExecuteAsync(GitArguments.Init(bare: bare, initialBranch: initialBranch), cancellationToken: cancellationToken)
+        var result = await command
+            .ExecuteAsync(GitArguments.Init(bare: bare, initialBranch: initialBranch), cancellationToken: cancellationToken)
             .ConfigureAwait(false);
 
         if (!result.Success)
@@ -128,13 +137,13 @@ public class GitWorkingDirectory
         string? branch = null,
         int? depth = null,
         IProgress<GitProgressReporter>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         using var command = new GitCommand(_rootPath);
-        var result = await command.ExecuteAsync(
-            GitArguments.Clone(url, name, branch, depth),
-            progress,
-            cancellationToken).ConfigureAwait(false);
+        var result = await command
+            .ExecuteAsync(GitArguments.Clone(url, name, branch, depth), progress, cancellationToken)
+            .ConfigureAwait(false);
 
         if (!result.Success)
             throw new InvalidOperationException($"Failed to clone repository: {result.ErrorText}");
@@ -152,7 +161,8 @@ public class GitWorkingDirectory
         int maxDepth,
         List<GitRepository> repositories,
         IProgress<GitProgressReporter>? progress,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -203,7 +213,8 @@ public class GitWorkingDirectory
         string directory,
         int currentDepth,
         int maxDepth,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -245,9 +256,20 @@ public class GitWorkingDirectory
     private static bool IsExcludedDirectory(string name)
     {
         // Common directories to skip
-        return name is "node_modules" or "bin" or "obj" or "packages"
-            or "vendor" or "__pycache__" or "target" or "build"
-            or "dist" or "out" or ".vs" or ".idea" or ".vscode";
+        return name
+            is "node_modules"
+                or "bin"
+                or "obj"
+                or "packages"
+                or "vendor"
+                or "__pycache__"
+                or "target"
+                or "build"
+                or "dist"
+                or "out"
+                or ".vs"
+                or ".idea"
+                or ".vscode";
     }
 
     private static string GetRepoNameFromUrl(string url)

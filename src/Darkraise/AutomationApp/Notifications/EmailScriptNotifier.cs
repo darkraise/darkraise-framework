@@ -7,10 +7,7 @@ namespace Darkraise.AutomationApp.Notifications;
 
 public class EmailScriptNotifier(IEmailClient emailClient, AutomationOptions options) : IScriptNotifier
 {
-    public async Task NotifyAsync(
-        ScriptNotificationContext context,
-        CancellationToken cancellationToken = default
-    )
+    public async Task NotifyAsync(ScriptNotificationContext context, CancellationToken cancellationToken = default)
     {
         var emailAddress = options.NotificationEmailAddress;
         if (string.IsNullOrEmpty(emailAddress))
@@ -27,11 +24,7 @@ public class EmailScriptNotifier(IEmailClient emailClient, AutomationOptions opt
             + $"<strong>Time:</strong> {context.Timestamp:dd-MM-yyyy HH:mm:ss}<br>"
             + $"<strong>Details:</strong> {details}";
 
-        var message = new EmailMessage(subject, body)
-        {
-            From = new MailAddress(emailAddress),
-            IsBodyHtml = true
-        };
+        var message = new EmailMessage(subject, body) { From = new MailAddress(emailAddress), IsBodyHtml = true };
         message.To.Add(new MailAddress(emailAddress));
 
         await emailClient.SendAsync(message, cancellationToken);

@@ -76,19 +76,24 @@ public interface IPathBuilder : IDisposable
             return;
         }
 
-        float tl = radius.TopLeft, tr = radius.TopRight;
-        float br = radius.BottomRight, bl = radius.BottomLeft;
+        float tl = radius.TopLeft,
+            tr = radius.TopRight;
+        float br = radius.BottomRight,
+            bl = radius.BottomLeft;
 
         MoveTo(x + tl, y);
         LineTo(x + w - tr, y);
-        if (tr > 0) ArcTo(x + w - tr * 2, y, tr * 2, tr * 2, 270, 90);
+        if (tr > 0)
+            ArcTo(x + w - tr * 2, y, tr * 2, tr * 2, 270, 90);
         LineTo(x + w, y + h - br);
-        if (br > 0) ArcTo(x + w - br * 2, y + h - br * 2, br * 2, br * 2, 0, 90);
+        if (br > 0)
+            ArcTo(x + w - br * 2, y + h - br * 2, br * 2, br * 2, 0, 90);
         LineTo(x + bl, y + h);
-        if (bl > 0) ArcTo(x, y + h - bl * 2, bl * 2, bl * 2, 90, 90);
+        if (bl > 0)
+            ArcTo(x, y + h - bl * 2, bl * 2, bl * 2, 90, 90);
         LineTo(x, y + tl);
-        if (tl > 0) ArcTo(x, y, tl * 2, tl * 2, 180, 90);
+        if (tl > 0)
+            ArcTo(x, y, tl * 2, tl * 2, 180, 90);
         CloseFigure();
     }
-
 }

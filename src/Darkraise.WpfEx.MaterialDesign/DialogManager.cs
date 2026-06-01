@@ -28,7 +28,7 @@ public class DialogManager(IWindowManager windowManager)
             ShowOKButton = options.ShowOkButton,
             ShowCancelButton = options.ShowCancelButton,
             ShowAdditionalButton = options.ShowAdditionalButton,
-            AdditionalButtonContent = options.AdditionalButtonContent
+            AdditionalButtonContent = options.AdditionalButtonContent,
         };
 
         var result = await windowManager.ShowDialogAsync(

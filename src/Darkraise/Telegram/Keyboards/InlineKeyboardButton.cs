@@ -19,6 +19,5 @@ public sealed class InlineKeyboardButton
     public static InlineKeyboardButton WithCallbackData(string text, string callbackData) =>
         new() { Text = text, CallbackData = callbackData };
 
-    public static InlineKeyboardButton WithUrl(string text, string url) =>
-        new() { Text = text, Url = url };
+    public static InlineKeyboardButton WithUrl(string text, string url) => new() { Text = text, Url = url };
 }

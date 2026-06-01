@@ -19,7 +19,11 @@ public class DataContext : DbContext
     public readonly DataEvent Events;
     public readonly RepositoryContext RepositoryContext;
 
-    internal DataContext(Type boundedContextType, DbContextOptionsBuilder optionBuilder, Action<ModelBuilder>? onModelCreatingHandler)
+    internal DataContext(
+        Type boundedContextType,
+        DbContextOptionsBuilder optionBuilder,
+        Action<ModelBuilder>? onModelCreatingHandler
+    )
         : base(optionBuilder.Options)
     {
         BoundedContextType = boundedContextType;
@@ -81,9 +85,10 @@ public class DataContext : DbContext
         if (loopCount >= MaxSavingLoop && ChangeTracker.HasChanges())
         {
             System.Diagnostics.Trace.TraceWarning(
-                $"[DataContext] SaveChanges reached the maximum iteration limit ({MaxSavingLoop}). " +
-                "Some interceptor-triggered changes may not have been persisted. " +
-                "Consider increasing MaxSavingLoop or reviewing interceptor logic.");
+                $"[DataContext] SaveChanges reached the maximum iteration limit ({MaxSavingLoop}). "
+                    + "Some interceptor-triggered changes may not have been persisted. "
+                    + "Consider increasing MaxSavingLoop or reviewing interceptor logic."
+            );
         }
 
         Events.NotifyCompleted(RepositoryContext, new Lazy<ChangeSet>(() => tracker.GetChanges()!));
@@ -120,24 +125,28 @@ public class DataContext : DbContext
                 changeSet = ProcessBeforeSaving(scopeTracker);
             }
 
-            if (trans != null) await trans.CommitAsync(cancellationToken).ConfigureAwait(false);
+            if (trans != null)
+                await trans.CommitAsync(cancellationToken).ConfigureAwait(false);
         }
         catch
         {
-            if (trans != null) await trans.RollbackAsync(cancellationToken).ConfigureAwait(false);
+            if (trans != null)
+                await trans.RollbackAsync(cancellationToken).ConfigureAwait(false);
             throw;
         }
         finally
         {
-            if (trans != null) await trans.DisposeAsync().ConfigureAwait(false);
+            if (trans != null)
+                await trans.DisposeAsync().ConfigureAwait(false);
         }
 
         if (loopCount >= MaxSavingLoop && ChangeTracker.HasChanges())
         {
             System.Diagnostics.Trace.TraceWarning(
-                $"[DataContext] SaveChangesAsync reached the maximum iteration limit ({MaxSavingLoop}). " +
-                "Some interceptor-triggered changes may not have been persisted. " +
-                "Consider increasing MaxSavingLoop or reviewing interceptor logic.");
+                $"[DataContext] SaveChangesAsync reached the maximum iteration limit ({MaxSavingLoop}). "
+                    + "Some interceptor-triggered changes may not have been persisted. "
+                    + "Consider increasing MaxSavingLoop or reviewing interceptor logic."
+            );
         }
 
         Events.NotifyCompleted(RepositoryContext, new Lazy<ChangeSet>(() => tracker.GetChanges()!));

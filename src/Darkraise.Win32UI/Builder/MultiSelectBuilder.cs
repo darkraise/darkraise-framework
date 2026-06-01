@@ -4,11 +4,13 @@ using Darkraise.Win32UI.Controls;
 
 public class MultiSelectBuilder : ViewBuilder<MultiSelect, MultiSelectBuilder>
 {
-    public MultiSelectBuilder() : base(new MultiSelect()) { }
+    public MultiSelectBuilder()
+        : base(new MultiSelect()) { }
 
     public MultiSelectBuilder Items(params string[] items)
     {
-        foreach (var item in items) Control.Items.Add(item);
+        foreach (var item in items)
+            Control.Items.Add(item);
         return this;
     }
 
@@ -20,7 +22,8 @@ public class MultiSelectBuilder : ViewBuilder<MultiSelect, MultiSelectBuilder>
 
     public MultiSelectBuilder Selected(params int[] indices)
     {
-        foreach (var i in indices) Control.Select(i);
+        foreach (var i in indices)
+            Control.Select(i);
         return this;
     }
 

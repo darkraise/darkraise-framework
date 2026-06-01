@@ -69,7 +69,12 @@ internal class StructuredTextReader : IStructuredTextReader
     public IEnumerable<ParseData> ReadFromStream(Stream stream)
     {
         ArgumentNullException.ThrowIfNull(stream);
-        using var reader = new StreamReader(stream, Configuration.Encoding, detectEncodingFromByteOrderMarks: true, leaveOpen: true);
+        using var reader = new StreamReader(
+            stream,
+            Configuration.Encoding,
+            detectEncodingFromByteOrderMarks: true,
+            leaveOpen: true
+        );
         return ReadFromText(reader.ReadToEnd());
     }
 

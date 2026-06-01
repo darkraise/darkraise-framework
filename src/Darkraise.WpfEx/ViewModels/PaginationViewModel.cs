@@ -91,10 +91,12 @@ public partial class PaginationViewModel : DarkraisePropertyChangedBase
     /// <summary>
     /// Command to navigate to a specific page (parameter: page number).
     /// </summary>
-    public ICommand GoToPageCommand => new RelayCommand<object>(p =>
-    {
-        if (p is int page) GoToPage(page);
-    });
+    public ICommand GoToPageCommand =>
+        new RelayCommand<object>(p =>
+        {
+            if (p is int page)
+                GoToPage(page);
+        });
 
     /// <summary>
     /// Navigates to the next page.

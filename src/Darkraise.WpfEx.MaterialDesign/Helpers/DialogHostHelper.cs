@@ -176,7 +176,7 @@ public static class DialogHostHelper
         {
             Content = dialogContent,
             DataContext = viewModel,
-            Style = DarkraiseApplication.Current?.Resources[dialogStyle] as Style
+            Style = DarkraiseApplication.Current?.Resources[dialogStyle] as Style,
         };
 
         return dialogIdentifier == null

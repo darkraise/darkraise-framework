@@ -15,12 +15,7 @@ internal sealed class JobWorker
     private readonly ISimpleLogger? _logger;
     private Task? _workerTask;
 
-    public JobWorker(
-        int workerId,
-        IJobStorage storage,
-        JobExecutor executor,
-        JobsOptions options,
-        ISimpleLogger? logger)
+    public JobWorker(int workerId, IJobStorage storage, JobExecutor executor, JobsOptions options, ISimpleLogger? logger)
     {
         _workerId = workerId;
         _storage = storage;
@@ -72,12 +67,15 @@ internal sealed class JobWorker
                 var job = await _storage.FetchNextJobAsync(_options.ServerName);
                 if (job is not null)
                 {
-                    await _storage.AddHistoryEntryAsync(job.Id, new JobHistoryEntry
-                    {
-                        State = JobState.Processing,
-                        Timestamp = DateTime.UtcNow,
-                        ServerName = _options.ServerName
-                    });
+                    await _storage.AddHistoryEntryAsync(
+                        job.Id,
+                        new JobHistoryEntry
+                        {
+                            State = JobState.Processing,
+                            Timestamp = DateTime.UtcNow,
+                            ServerName = _options.ServerName,
+                        }
+                    );
 
                     await _executor.ExecuteAsync(job, cancellationToken);
                 }

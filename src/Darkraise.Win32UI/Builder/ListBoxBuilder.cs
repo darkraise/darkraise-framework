@@ -5,11 +5,13 @@ using Darkraise.Win32UI.Graphics;
 
 public class ListBoxBuilder : ViewBuilder<ListBox, ListBoxBuilder>
 {
-    public ListBoxBuilder() : base(new ListBox()) { }
+    public ListBoxBuilder()
+        : base(new ListBox()) { }
 
     public ListBoxBuilder Items(params string[] items)
     {
-        foreach (var item in items) Control.Items.Add(item);
+        foreach (var item in items)
+            Control.Items.Add(item);
         return this;
     }
 

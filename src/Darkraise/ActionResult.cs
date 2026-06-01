@@ -66,7 +66,7 @@ public class ActionResult
             IsSuccess = false,
             Reason = reason,
             Data = data,
-            Message = message
+            Message = message,
         };
     }
 }

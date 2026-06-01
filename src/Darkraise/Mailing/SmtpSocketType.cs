@@ -5,5 +5,5 @@ public enum SmtpSocketType
     Auto,
     PlainText,
     StartTls,
-    ImplicitTls
+    ImplicitTls,
 }

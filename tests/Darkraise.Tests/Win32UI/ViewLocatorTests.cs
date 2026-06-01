@@ -6,14 +6,15 @@ namespace Darkraise.Tests.Win32UI.ViewModels
     using Darkraise.Mvvm;
 
     public class SampleViewModel : DarkraiseScreen { }
+
     public class AnotherViewModel : DarkraiseScreen { }
 }
 
 namespace Darkraise.Tests.Win32UI.Views
 {
+    using Darkraise.Tests.Win32UI.ViewModels;
     using Darkraise.Win32UI.Controls;
     using Darkraise.Win32UI.Mvvm;
-    using Darkraise.Tests.Win32UI.ViewModels;
 
     public class SampleView : ViewBase<SampleViewModel>
     {

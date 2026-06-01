@@ -4,5 +4,5 @@ public enum MousePositionMode
 {
     Screen,
     Window,
-    Control
+    Control,
 }

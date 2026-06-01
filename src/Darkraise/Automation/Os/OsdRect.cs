@@ -72,7 +72,8 @@ public sealed class OsdRect : IDisposable
     /// </summary>
     public void Update(OsdRectEntry[] rects)
     {
-        if (_hwnd == 0) return;
+        if (_hwnd == 0)
+            return;
         _rects = rects;
 
         var bounds = ComputeBounds(rects);
@@ -110,7 +111,8 @@ public sealed class OsdRect : IDisposable
     /// <param name="cycles">Number of full cycles (A→B). 0 = infinite.</param>
     public void StartAnimation(uint colorA = 0x0000FF, uint colorB = 0xFF0000, int intervalMs = 250, int cycles = 4)
     {
-        if (_hwnd == 0) return;
+        if (_hwnd == 0)
+            return;
 
         _animColorA = colorA;
         _animColorB = colorB;
@@ -151,7 +153,8 @@ public sealed class OsdRect : IDisposable
     /// <summary>Destroys the overlay window and releases resources.</summary>
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_disposed)
+            return;
         _disposed = true;
         Hide();
         _hwnd = 0;
@@ -179,15 +182,27 @@ public sealed class OsdRect : IDisposable
 
             var bounds = ComputeBounds(_rects);
 
-            uint exStyle = NativeConstants.WS_EX_LAYERED | NativeConstants.WS_EX_TOPMOST
-                         | NativeConstants.WS_EX_TRANSPARENT | NativeConstants.WS_EX_TOOLWINDOW
-                         | NativeConstants.WS_EX_NOACTIVATE;
+            uint exStyle =
+                NativeConstants.WS_EX_LAYERED
+                | NativeConstants.WS_EX_TOPMOST
+                | NativeConstants.WS_EX_TRANSPARENT
+                | NativeConstants.WS_EX_TOOLWINDOW
+                | NativeConstants.WS_EX_NOACTIVATE;
 
             _hwnd = NativeMethods.CreateWindowExW(
-                exStyle, className, null,
+                exStyle,
+                className,
+                null,
                 NativeConstants.WS_POPUP | NativeConstants.WS_VISIBLE,
-                bounds.Left, bounds.Top, bounds.Width, bounds.Height,
-                0, 0, 0, 0);
+                bounds.Left,
+                bounds.Top,
+                bounds.Width,
+                bounds.Height,
+                0,
+                0,
+                0,
+                0
+            );
 
             if (_hwnd != 0)
             {
@@ -319,7 +334,8 @@ public sealed class OsdRect : IDisposable
         // Draw label above the rectangle
         int labelHeight = 18;
         int labelY = top - labelHeight - 2;
-        if (labelY < 0) labelY = top + 2; // Flip below if no space above
+        if (labelY < 0)
+            labelY = top + 2; // Flip below if no space above
 
         var labelRect = new RECT(left, labelY, right, labelY + labelHeight);
 
@@ -330,16 +346,31 @@ public sealed class OsdRect : IDisposable
 
         // Text
         var font = NativeMethods.CreateFontW(
-            -12, 0, 0, 0, NativeMethods.FW_BOLD,
-            0, 0, 0, NativeMethods.DEFAULT_CHARSET,
-            NativeMethods.OUT_DEFAULT_PRECIS, NativeMethods.CLIP_DEFAULT_PRECIS,
-            NativeMethods.CLEARTYPE_QUALITY, NativeMethods.DEFAULT_PITCH,
-            "Segoe UI");
+            -12,
+            0,
+            0,
+            0,
+            NativeMethods.FW_BOLD,
+            0,
+            0,
+            0,
+            NativeMethods.DEFAULT_CHARSET,
+            NativeMethods.OUT_DEFAULT_PRECIS,
+            NativeMethods.CLIP_DEFAULT_PRECIS,
+            NativeMethods.CLEARTYPE_QUALITY,
+            NativeMethods.DEFAULT_PITCH,
+            "Segoe UI"
+        );
         var oldFont = NativeMethods.SelectObject(hdc, font);
         NativeMethods.SetBkMode(hdc, NativeMethods.TRANSPARENT);
         NativeMethods.SetTextColor(hdc, 0x00FFFFFF); // white
-        NativeMethods.DrawTextW(hdc, label, -1, ref labelRect,
-            NativeMethods.DT_CENTER | NativeMethods.DT_VCENTER | NativeMethods.DT_SINGLELINE);
+        NativeMethods.DrawTextW(
+            hdc,
+            label,
+            -1,
+            ref labelRect,
+            NativeMethods.DT_CENTER | NativeMethods.DT_VCENTER | NativeMethods.DT_SINGLELINE
+        );
         NativeMethods.SelectObject(hdc, oldFont);
         NativeMethods.DeleteObject(font);
     }
@@ -349,16 +380,22 @@ public sealed class OsdRect : IDisposable
         if (rects.Length == 0)
             return AutoRect.Empty;
 
-        int left = int.MaxValue, top = int.MaxValue;
-        int right = int.MinValue, bottom = int.MinValue;
+        int left = int.MaxValue,
+            top = int.MaxValue;
+        int right = int.MinValue,
+            bottom = int.MinValue;
 
         foreach (var entry in rects)
         {
             var r = entry.Rect;
-            if (r.Left < left) left = r.Left;
-            if (r.Top < top) top = r.Top;
-            if (r.Right > right) right = r.Right;
-            if (r.Bottom > bottom) bottom = r.Bottom;
+            if (r.Left < left)
+                left = r.Left;
+            if (r.Top < top)
+                top = r.Top;
+            if (r.Right > right)
+                right = r.Right;
+            if (r.Bottom > bottom)
+                bottom = r.Bottom;
         }
 
         // Add padding for labels above rectangles

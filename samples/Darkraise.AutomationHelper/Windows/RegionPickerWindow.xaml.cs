@@ -57,7 +57,8 @@ public partial class RegionPickerWindow : Window
 
     void OnMouseDown(object sender, MouseButtonEventArgs e)
     {
-        if (e.ChangedButton != MouseButton.Left) return;
+        if (e.ChangedButton != MouseButton.Left)
+            return;
 
         _isDragging = true;
         _startPoint = e.GetPosition(SelectionCanvas);
@@ -76,7 +77,8 @@ public partial class RegionPickerWindow : Window
         var currentPoint = e.GetPosition(SelectionCanvas);
         UpdateMagnifier(currentPoint);
 
-        if (!_isDragging) return;
+        if (!_isDragging)
+            return;
 
         var x = Math.Min(_startPoint.X, currentPoint.X);
         var y = Math.Min(_startPoint.Y, currentPoint.Y);
@@ -96,7 +98,8 @@ public partial class RegionPickerWindow : Window
 
     void OnMouseUp(object sender, MouseButtonEventArgs e)
     {
-        if (!_isDragging || e.ChangedButton != MouseButton.Left) return;
+        if (!_isDragging || e.ChangedButton != MouseButton.Left)
+            return;
 
         _isDragging = false;
         ReleaseMouseCapture();
@@ -134,7 +137,8 @@ public partial class RegionPickerWindow : Window
             new Int32Rect(0, 0, MagnifierSampleSize, MagnifierSampleSize),
             _magnifierPixels,
             MagnifierSampleSize * 4,
-            0);
+            0
+        );
 
         var argb = _screenSnapshot.Pixels[(py * _screenSnapshot.Width) + px];
         var r = (byte)((argb >> 16) & 0xFF);

@@ -38,10 +38,7 @@ public class HotKeyTextBox : TextBox
 
     static HotKeyTextBox()
     {
-        DefaultStyleKeyProperty.OverrideMetadata(
-            typeof(HotKeyTextBox),
-            new FrameworkPropertyMetadata(typeof(HotKeyTextBox))
-        );
+        DefaultStyleKeyProperty.OverrideMetadata(typeof(HotKeyTextBox), new FrameworkPropertyMetadata(typeof(HotKeyTextBox)));
     }
 
     /// <summary>

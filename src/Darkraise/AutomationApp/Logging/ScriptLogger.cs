@@ -24,17 +24,13 @@ public class ScriptLogger : IDisposable
         }
     }
 
-    public void Debug(string message) =>
-        _logger.Debug($"[{_scriptName}] {message}");
+    public void Debug(string message) => _logger.Debug($"[{_scriptName}] {message}");
 
-    public void Info(string message) =>
-        _logger.Information($"[{_scriptName}] {message}");
+    public void Info(string message) => _logger.Information($"[{_scriptName}] {message}");
 
-    public void Warn(string message) =>
-        _logger.Warning($"[{_scriptName}] {message}");
+    public void Warn(string message) => _logger.Warning($"[{_scriptName}] {message}");
 
-    public void Error(Exception ex, string message = "") =>
-        _logger.Error($"[{_scriptName}] {message}", ex);
+    public void Error(Exception ex, string message = "") => _logger.Error($"[{_scriptName}] {message}", ex);
 
     public void Fatal(string message, Exception? ex = null)
     {

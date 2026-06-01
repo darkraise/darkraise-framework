@@ -37,6 +37,5 @@ public sealed class FormUrlEncodedSerializer : IContentSerializer
         return new FormUrlEncodedContent(properties);
     }
 
-    private static PropertyInfo[] GetProperties(Type type) =>
-        _propertyCache.GetOrAdd(type, static t => t.GetProperties());
+    private static PropertyInfo[] GetProperties(Type type) => _propertyCache.GetOrAdd(type, static t => t.GetProperties());
 }

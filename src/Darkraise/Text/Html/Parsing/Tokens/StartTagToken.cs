@@ -11,8 +11,7 @@ namespace Darkraise.Text.Html.Parsing.Tokens;
 /// <param name="isSelfClosing">
 /// <see langword="true"/> when the tag ends with <c>/&gt;</c> (XHTML syntax or an explicit self-close).
 /// </param>
-public sealed class StartTagToken(string tagName, IReadOnlyDictionary<string, string> attributes, bool isSelfClosing)
-    : HtmlToken
+public sealed class StartTagToken(string tagName, IReadOnlyDictionary<string, string> attributes, bool isSelfClosing) : HtmlToken
 {
     /// <inheritdoc/>
     public override TokenType Type => TokenType.StartTag;

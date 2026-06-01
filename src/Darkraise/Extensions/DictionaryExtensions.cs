@@ -10,7 +10,6 @@ public static class DictionaryExtensions
     {
         return queryParams == null || queryParams.Count == 0
             ? string.Empty
-            : string.Join('&', queryParams.Select(kvp =>
-                $"{Uri.EscapeDataString(kvp.Key)}={Uri.EscapeDataString(kvp.Value)}"));
+            : string.Join('&', queryParams.Select(kvp => $"{Uri.EscapeDataString(kvp.Key)}={Uri.EscapeDataString(kvp.Value)}"));
     }
 }

@@ -75,7 +75,7 @@ public class IniPropertyCollection : IEnumerable<IniProperty>
                 target[item.Key] = item.Value.Value;
                 continue;
             }
-             target.Add(item.Value);
+            target.Add(item.Value);
         }
     }
 

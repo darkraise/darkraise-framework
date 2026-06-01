@@ -13,7 +13,8 @@ public abstract partial class Business<TContext>
     /// Base class for business actions that return a result with no arguments.
     /// </summary>
     public abstract class Action<TResult>(TContext context, params IInterceptor[] interceptors)
-        : Business<TContext>(context, interceptors), IBusinessAction<TResult>
+        : Business<TContext>(context, interceptors),
+            IBusinessAction<TResult>
     {
         public abstract Task<TResult> Handle(CancellationToken cancellationToken = default);
     }
@@ -22,7 +23,8 @@ public abstract partial class Business<TContext>
     /// Base class for business actions that take arguments and return a result.
     /// </summary>
     public abstract class Action<TArgs, TResult>(TContext context, params IInterceptor[] interceptors)
-        : Business<TContext>(context, interceptors), IBusinessAction<TArgs, TResult>
+        : Business<TContext>(context, interceptors),
+            IBusinessAction<TArgs, TResult>
     {
         public abstract Task<TResult> Handle(TArgs args, CancellationToken cancellationToken = default);
     }
@@ -31,7 +33,8 @@ public abstract partial class Business<TContext>
     /// Base class for business actions that return no result with no arguments.
     /// </summary>
     public abstract class ActionNoResult(TContext context, params IInterceptor[] interceptors)
-        : Business<TContext>(context, interceptors), IBusinessActionNoResult
+        : Business<TContext>(context, interceptors),
+            IBusinessActionNoResult
     {
         public abstract Task Handle(CancellationToken cancellationToken = default);
     }
@@ -40,7 +43,8 @@ public abstract partial class Business<TContext>
     /// Base class for business actions that take arguments and return no result.
     /// </summary>
     public abstract class ActionNoResult<TArgs>(TContext context, params IInterceptor[] interceptors)
-        : Business<TContext>(context, interceptors), IBusinessActionNoResult<TArgs>
+        : Business<TContext>(context, interceptors),
+            IBusinessActionNoResult<TArgs>
     {
         public abstract Task Handle(TArgs args, CancellationToken cancellationToken = default);
     }

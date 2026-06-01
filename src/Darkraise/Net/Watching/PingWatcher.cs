@@ -29,9 +29,8 @@ public sealed class PingWatcher : IDisposable
     /// <summary>
     /// Creates a new ping watcher with default options.
     /// </summary>
-    public PingWatcher() : this(new PingWatcherOptions())
-    {
-    }
+    public PingWatcher()
+        : this(new PingWatcherOptions()) { }
 
     /// <summary>
     /// Gets the watcher options.
@@ -64,45 +63,49 @@ public sealed class PingWatcher : IDisposable
         _result = new PingWatchResult { Hostname = target.Host };
         _cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
-        _watchTask = Task.Run(async () =>
-        {
-            var destination = target.GetDestination();
-
-            while (!_cts.Token.IsCancellationRequested)
+        _watchTask = Task.Run(
+            async () =>
             {
-                try
-                {
-                    var reply = await _ping.SendPingAsync(
-                        destination,
-                        TimeSpan.FromMilliseconds(_options.TimeoutMs),
-                        _buffer,
-                        pingOptions,
-                        _cts.Token);
+                var destination = target.GetDestination();
 
-                    if (reply.Status == IPStatus.Success)
+                while (!_cts.Token.IsCancellationRequested)
+                {
+                    try
                     {
-                        _result.RecordSuccess(reply.Address, reply.RoundtripTime);
+                        var reply = await _ping.SendPingAsync(
+                            destination,
+                            TimeSpan.FromMilliseconds(_options.TimeoutMs),
+                            _buffer,
+                            pingOptions,
+                            _cts.Token
+                        );
+
+                        if (reply.Status == IPStatus.Success)
+                        {
+                            _result.RecordSuccess(reply.Address, reply.RoundtripTime);
+                        }
+                        else
+                        {
+                            _result.RecordFailure();
+                        }
                     }
-                    else
+                    catch (PingException)
                     {
                         _result.RecordFailure();
                     }
-                }
-                catch (PingException)
-                {
-                    _result.RecordFailure();
-                }
-                catch (OperationCanceledException)
-                {
-                    break;
-                }
+                    catch (OperationCanceledException)
+                    {
+                        break;
+                    }
 
-                if (!_options.ContinuousMode)
-                    break;
+                    if (!_options.ContinuousMode)
+                        break;
 
-                await Task.Delay(_options.IntervalMs, _cts.Token);
-            }
-        }, _cts.Token);
+                    await Task.Delay(_options.IntervalMs, _cts.Token);
+                }
+            },
+            _cts.Token
+        );
 
         return Task.CompletedTask;
     }
@@ -122,9 +125,7 @@ public sealed class PingWatcher : IDisposable
     /// </summary>
     /// <param name="progress">Progress reporter for result updates.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    public async Task PollResultsAsync(
-        IProgress<PingWatchResult>? progress = null,
-        CancellationToken cancellationToken = default)
+    public async Task PollResultsAsync(IProgress<PingWatchResult>? progress = null, CancellationToken cancellationToken = default)
     {
         try
         {

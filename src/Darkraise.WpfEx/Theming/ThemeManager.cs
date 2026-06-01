@@ -69,7 +69,9 @@ public static class ThemeManager
     public static void SetTheme(AppTheme theme)
     {
         if (_themeDictionary == null)
-            throw new InvalidOperationException("ThemeManager has not been initialized. Use DarkraiseThemeDictionary in App.xaml or call Initialize() first.");
+            throw new InvalidOperationException(
+                "ThemeManager has not been initialized. Use DarkraiseThemeDictionary in App.xaml or call Initialize() first."
+            );
 
         if (CurrentTheme == theme)
             return;
@@ -94,10 +96,11 @@ public static class ThemeManager
         SetTheme(CurrentTheme == AppTheme.Light ? AppTheme.Dark : AppTheme.Light);
     }
 
-    internal static Uri GetColorsUri(AppTheme theme) => theme switch
-    {
-        AppTheme.Light => LightColorsUri,
-        AppTheme.Dark => DarkColorsUri,
-        _ => DarkColorsUri
-    };
+    internal static Uri GetColorsUri(AppTheme theme) =>
+        theme switch
+        {
+            AppTheme.Light => LightColorsUri,
+            AppTheme.Dark => DarkColorsUri,
+            _ => DarkColorsUri,
+        };
 }

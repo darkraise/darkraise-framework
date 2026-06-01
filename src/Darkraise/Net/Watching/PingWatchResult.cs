@@ -53,7 +53,14 @@ public sealed class PingWatchResult
     /// <summary>
     /// Gets the sum of all round-trip times.
     /// </summary>
-    public double SumRtt { get { lock (_rttLock) return _sumRtt; } }
+    public double SumRtt
+    {
+        get
+        {
+            lock (_rttLock)
+                return _sumRtt;
+        }
+    }
 
     /// <summary>
     /// Gets the packet loss percentage.
@@ -109,14 +116,18 @@ public sealed class PingWatchResult
     private static void InterlockedMin(ref long location, long value)
     {
         long current;
-        do { current = Interlocked.Read(ref location); }
-        while (value < current && Interlocked.CompareExchange(ref location, value, current) != current);
+        do
+        {
+            current = Interlocked.Read(ref location);
+        } while (value < current && Interlocked.CompareExchange(ref location, value, current) != current);
     }
 
     private static void InterlockedMax(ref long location, long value)
     {
         long current;
-        do { current = Interlocked.Read(ref location); }
-        while (value > current && Interlocked.CompareExchange(ref location, value, current) != current);
+        do
+        {
+            current = Interlocked.Read(ref location);
+        } while (value > current && Interlocked.CompareExchange(ref location, value, current) != current);
     }
 }

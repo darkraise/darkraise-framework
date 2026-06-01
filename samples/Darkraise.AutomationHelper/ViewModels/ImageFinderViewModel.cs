@@ -2,13 +2,13 @@ using System.Text;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media.Imaging;
-using Darkraise.AutomationHelper.Models;
-using Darkraise.AutomationHelper.Services;
-using Darkraise.AutomationHelper.Windows;
 using Darkraise.Automation.Os;
 using Darkraise.Automation.Screen;
 using Darkraise.Automation.Types;
 using Darkraise.Automation.Windows;
+using Darkraise.AutomationHelper.Models;
+using Darkraise.AutomationHelper.Services;
+using Darkraise.AutomationHelper.Windows;
 using Darkraise.Mvvm;
 using Microsoft.Win32;
 
@@ -70,7 +70,11 @@ public class ImageFinderViewModel : DarkraiseScreen
     public BitmapSource? TemplatePreview
     {
         get => _templatePreview;
-        set { _templatePreview = value; NotifyOfPropertyChange(); }
+        set
+        {
+            _templatePreview = value;
+            NotifyOfPropertyChange();
+        }
     }
 
     public ImageSearchConfig SearchConfig { get; }
@@ -92,7 +96,11 @@ public class ImageFinderViewModel : DarkraiseScreen
     public string TargetWindowInfo
     {
         get => _targetWindowInfo;
-        set { _targetWindowInfo = value; NotifyOfPropertyChange(); }
+        set
+        {
+            _targetWindowInfo = value;
+            NotifyOfPropertyChange();
+        }
     }
 
     public bool UseWindow
@@ -123,19 +131,31 @@ public class ImageFinderViewModel : DarkraiseScreen
     public string GeneratedCode
     {
         get => _generatedCode;
-        set { _generatedCode = value; NotifyOfPropertyChange(); }
+        set
+        {
+            _generatedCode = value;
+            NotifyOfPropertyChange();
+        }
     }
 
     public string TestResult
     {
         get => _testResult;
-        set { _testResult = value; NotifyOfPropertyChange(); }
+        set
+        {
+            _testResult = value;
+            NotifyOfPropertyChange();
+        }
     }
 
     public string TemplateInfo
     {
         get => _templateInfo;
-        set { _templateInfo = value; NotifyOfPropertyChange(); }
+        set
+        {
+            _templateInfo = value;
+            NotifyOfPropertyChange();
+        }
     }
 
     // --- Actions ---
@@ -165,10 +185,12 @@ public class ImageFinderViewModel : DarkraiseScreen
         var picker = new PickerOverlayWindow { Mode = PickerMode.Window };
         picker.ShowDialog();
 
-        if (picker.WasCancelled || picker.PickedWindow is null) return;
+        if (picker.WasCancelled || picker.PickedWindow is null)
+            return;
 
         var wnd = picker.PickedWindow.Value;
-        if (!wnd.IsAlive) return;
+        if (!wnd.IsAlive)
+            return;
 
         _targetWindow = wnd;
         TargetWindowInfo = $"\"{TruncateText(wnd.Name, 40)}\" [{wnd.ClassName}]";
@@ -184,7 +206,8 @@ public class ImageFinderViewModel : DarkraiseScreen
             Title = "Load Template Image",
         };
 
-        if (dialog.ShowDialog() != true) return;
+        if (dialog.ShowDialog() != true)
+            return;
 
         var filePath = dialog.FileName;
         var imageData = ImageLoader.LoadFromFile(filePath);
@@ -200,7 +223,8 @@ public class ImageFinderViewModel : DarkraiseScreen
 
     public void SaveTemplate()
     {
-        if (_templatePreview is null) return;
+        if (_templatePreview is null)
+            return;
 
         var dialog = new SaveFileDialog
         {
@@ -209,11 +233,10 @@ public class ImageFinderViewModel : DarkraiseScreen
             FileName = $"template_{DateTime.Now:yyyyMMdd_HHmmss}",
         };
 
-        if (dialog.ShowDialog() != true) return;
+        if (dialog.ShowDialog() != true)
+            return;
 
-        var encoder = dialog.FilterIndex == 2
-            ? (BitmapEncoder)new BmpBitmapEncoder()
-            : new PngBitmapEncoder();
+        var encoder = dialog.FilterIndex == 2 ? (BitmapEncoder)new BmpBitmapEncoder() : new PngBitmapEncoder();
 
         encoder.Frames.Add(BitmapFrame.Create(_templatePreview));
         using var stream = System.IO.File.Create(dialog.FileName);
@@ -278,14 +301,15 @@ public class ImageFinderViewModel : DarkraiseScreen
                 _highlight = OsdRect.Show(match.Rect, 0x00FF00, 3);
                 _highlight.StartAnimation(0x00FF00, 0xFF0000, 250, 4);
 
-                Task.Delay(TimeSpan.FromSeconds(2)).ContinueWith(_ =>
-                {
-                    Application.Current.Dispatcher.Invoke(() =>
+                Task.Delay(TimeSpan.FromSeconds(2))
+                    .ContinueWith(_ =>
                     {
-                        _highlight?.Dispose();
-                        _highlight = null;
+                        Application.Current.Dispatcher.Invoke(() =>
+                        {
+                            _highlight?.Dispose();
+                            _highlight = null;
+                        });
                     });
-                });
             }
             else
             {
@@ -306,7 +330,8 @@ public class ImageFinderViewModel : DarkraiseScreen
 
     public void SetTargetWindowFromPoint(WindowHandle wnd)
     {
-        if (!wnd.IsAlive) return;
+        if (!wnd.IsAlive)
+            return;
 
         _targetWindow = wnd;
         TargetWindowInfo = $"\"{TruncateText(wnd.Name, 40)}\" [{wnd.ClassName}]";
@@ -338,9 +363,8 @@ public class ImageFinderViewModel : DarkraiseScreen
         sb.AppendLine();
 
         var tolerancePart = SearchConfig.Tolerance > 0 ? $", tolerance: {SearchConfig.Tolerance}" : "";
-        var flagsPart = SearchConfig.CaptureFlags != CaptureFlags.Default
-            ? $", flags: CaptureFlags.{SearchConfig.CaptureFlags}"
-            : "";
+        var flagsPart =
+            SearchConfig.CaptureFlags != CaptureFlags.Default ? $", flags: CaptureFlags.{SearchConfig.CaptureFlags}" : "";
         var subRectPart = SearchConfig.UseSubRect
             ? $", subRect: AutoRect.FromXYWH({SearchConfig.SubRectLeft}, {SearchConfig.SubRectTop}, {SearchConfig.SubRectWidth}, {SearchConfig.SubRectHeight})"
             : "";
@@ -369,10 +393,14 @@ public class ImageFinderViewModel : DarkraiseScreen
                     sb.AppendLine($"var matches = ImageFinder.FindAll(wnd, template{subRectPart}{tolerancePart}{flagsPart});");
                     break;
                 case ImageAction.Wait:
-                    sb.AppendLine($"var match = ImageFinder.Wait({timeoutPart}, wnd, template{subRectPart}{tolerancePart}{flagsPart});");
+                    sb.AppendLine(
+                        $"var match = ImageFinder.Wait({timeoutPart}, wnd, template{subRectPart}{tolerancePart}{flagsPart});"
+                    );
                     break;
                 case ImageAction.WaitDisappear:
-                    sb.AppendLine($"ImageFinder.WaitDisappear({timeoutPart}, wnd, template{subRectPart}{tolerancePart}{flagsPart});");
+                    sb.AppendLine(
+                        $"ImageFinder.WaitDisappear({timeoutPart}, wnd, template{subRectPart}{tolerancePart}{flagsPart});"
+                    );
                     break;
             }
         }
@@ -421,7 +449,8 @@ public class ImageFinderViewModel : DarkraiseScreen
 
     static string TruncateText(string? text, int maxLength)
     {
-        if (string.IsNullOrEmpty(text)) return "";
+        if (string.IsNullOrEmpty(text))
+            return "";
         return text.Length <= maxLength ? text : text[..maxLength] + "...";
     }
 }

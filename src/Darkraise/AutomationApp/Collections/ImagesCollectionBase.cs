@@ -38,7 +38,8 @@ public abstract class ImagesCollectionBase : ResolutionBasedCollection<ImageDefi
                 .Select(field => field.GetValue(null)?.ToString())
                 .Where(resolutionKey => !string.IsNullOrEmpty(resolutionKey))
                 .Select(x => x!)
-                .ToList() ?? [];
+                .ToList()
+            ?? [];
 
         var files = Directory.GetFiles(ImageAbsolutePath, "*.png", SearchOption.AllDirectories);
         var images = files.Select(file =>
@@ -57,10 +58,7 @@ public abstract class ImagesCollectionBase : ResolutionBasedCollection<ImageDefi
                     isFullScreen = relativeFileSegments[0].Equals("F", StringComparison.OrdinalIgnoreCase);
                 }
 
-                keyPrefix = string.Join(
-                    "_",
-                    relativeFileSegments.Skip(1).Where(x => x != fileNameWithExtension)
-                );
+                keyPrefix = string.Join("_", relativeFileSegments.Skip(1).Where(x => x != fileNameWithExtension));
             }
 
             return new

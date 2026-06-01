@@ -2,11 +2,11 @@ using System.Diagnostics;
 using System.Text;
 using Darkraise.Automation;
 using Darkraise.Automation.Input;
+using Darkraise.Automation.Triggers;
+using Darkraise.Automation.Windows;
 using Darkraise.AutomationApp.Logging;
 using Darkraise.AutomationApp.Notifications;
 using Darkraise.AutomationApp.Script;
-using Darkraise.Automation.Triggers;
-using Darkraise.Automation.Windows;
 using Darkraise.DependencyInjection;
 
 namespace Darkraise.AutomationApp;
@@ -173,21 +173,13 @@ public abstract partial class ScriptBase : DarkraisePropertyChangedBase
                 {
                     var message = $"Expected AutomationException while executing script [{GetScriptName()}].";
                     Logger.Error(auEx, message);
-                    return new ScriptRunResult
-                    {
-                        StopReason = StopReason.Failed,
-                        Details = $"{message}\r\n{auEx.Message}",
-                    };
+                    return new ScriptRunResult { StopReason = StopReason.Failed, Details = $"{message}\r\n{auEx.Message}" };
                 }
                 catch (Exception ex)
                 {
                     var message = $"Unexpected Exception while executing script [{GetScriptName()}].";
                     Logger.Error(ex, message);
-                    return new ScriptRunResult
-                    {
-                        StopReason = StopReason.Failed,
-                        Details = $"{message}\r\n{ex.Message}",
-                    };
+                    return new ScriptRunResult { StopReason = StopReason.Failed, Details = $"{message}\r\n{ex.Message}" };
                 }
             },
             _interruptionTokenSource.CancellationToken
@@ -197,34 +189,46 @@ public abstract partial class ScriptBase : DarkraisePropertyChangedBase
 
     private void SetupTriggers()
     {
-        _triggers.AddHotkey(KeyCode.P, ModifierKeys.Ctrl, () =>
-        {
-            switch (_status)
+        _triggers.AddHotkey(
+            KeyCode.P,
+            ModifierKeys.Ctrl,
+            () =>
             {
-                case ScriptStatus.Running:
-                    Pause();
-                    break;
-                case ScriptStatus.Paused:
-                    Resume();
-                    break;
-                case ScriptStatus.Standby:
-                case ScriptStatus.Stopped:
-                    StartInnerTask();
-                    break;
+                switch (_status)
+                {
+                    case ScriptStatus.Running:
+                        Pause();
+                        break;
+                    case ScriptStatus.Paused:
+                        Resume();
+                        break;
+                    case ScriptStatus.Standby:
+                    case ScriptStatus.Stopped:
+                        StartInnerTask();
+                        break;
+                }
             }
-        });
+        );
 
-        _triggers.AddHotkey(KeyCode.Q, ModifierKeys.Ctrl, () =>
-        {
-            if (IsRunning)
-                Stop();
-        });
+        _triggers.AddHotkey(
+            KeyCode.Q,
+            ModifierKeys.Ctrl,
+            () =>
+            {
+                if (IsRunning)
+                    Stop();
+            }
+        );
 
-        _triggers.AddHotkey(KeyCode.X, ModifierKeys.Ctrl, () =>
-        {
-            if (Status != ScriptStatus.Stopping)
-                Exit(ScriptExitCode.Manual);
-        });
+        _triggers.AddHotkey(
+            KeyCode.X,
+            ModifierKeys.Ctrl,
+            () =>
+            {
+                if (Status != ScriptStatus.Stopping)
+                    Exit(ScriptExitCode.Manual);
+            }
+        );
 
         _triggers.RunAsync();
     }

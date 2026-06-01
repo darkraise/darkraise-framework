@@ -20,17 +20,20 @@ public static class DataGridAssist
     private const string TextBoxEditingStyleKey = "Darkraise.Style.DataGrid.TextBox";
 
     public static bool GetApplyTheme(DependencyObject obj) => (bool)obj.GetValue(ApplyThemeProperty);
+
     public static void SetApplyTheme(DependencyObject obj, bool value) => obj.SetValue(ApplyThemeProperty, value);
 
     public static readonly DependencyProperty ApplyThemeProperty = DependencyProperty.RegisterAttached(
         "ApplyTheme",
         typeof(bool),
         typeof(DataGridAssist),
-        new PropertyMetadata(false, OnApplyThemeChanged));
+        new PropertyMetadata(false, OnApplyThemeChanged)
+    );
 
     private static void OnApplyThemeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is not DataGrid dataGrid) return;
+        if (d is not DataGrid dataGrid)
+            return;
 
         if ((bool)e.NewValue)
         {
@@ -58,12 +61,16 @@ public static class DataGridAssist
     /// </summary>
     private static void OnCheckBoxColumnClick(object sender, MouseButtonEventArgs e)
     {
-        if (sender is not DataGrid { IsReadOnly: false } dataGrid) return;
-        if (e.OriginalSource is not DependencyObject source) return;
+        if (sender is not DataGrid { IsReadOnly: false } dataGrid)
+            return;
+        if (e.OriginalSource is not DependencyObject source)
+            return;
 
         var cell = FindAncestor<DataGridCell>(source);
-        if (cell is null || cell.IsEditing || cell.IsReadOnly) return;
-        if (cell.Column is not DataGridCheckBoxColumn) return;
+        if (cell is null || cell.IsEditing || cell.IsReadOnly)
+            return;
+        if (cell.Column is not DataGridCheckBoxColumn)
+            return;
 
         cell.Focus();
         dataGrid.BeginEdit(e);
@@ -83,37 +90,52 @@ public static class DataGridAssist
             {
                 // Only apply if the user hasn't explicitly set a style on the column
                 case DataGridCheckBoxColumn cbCol:
-                    if (cbElementStyle is not null &&
-                        cbCol.ReadLocalValue(DataGridCheckBoxColumn.ElementStyleProperty) == DependencyProperty.UnsetValue)
+                    if (
+                        cbElementStyle is not null
+                        && cbCol.ReadLocalValue(DataGridCheckBoxColumn.ElementStyleProperty) == DependencyProperty.UnsetValue
+                    )
                         cbCol.ElementStyle = cbElementStyle;
-                    if (cbEditingStyle is not null &&
-                        cbCol.ReadLocalValue(DataGridCheckBoxColumn.EditingElementStyleProperty) == DependencyProperty.UnsetValue)
+                    if (
+                        cbEditingStyle is not null
+                        && cbCol.ReadLocalValue(DataGridCheckBoxColumn.EditingElementStyleProperty)
+                            == DependencyProperty.UnsetValue
+                    )
                         cbCol.EditingElementStyle = cbEditingStyle;
                     break;
 
                 case DataGridComboBoxColumn comboCol:
-                    if (comboDisplayStyle is not null &&
-                        comboCol.ReadLocalValue(DataGridComboBoxColumn.ElementStyleProperty) == DependencyProperty.UnsetValue)
+                    if (
+                        comboDisplayStyle is not null
+                        && comboCol.ReadLocalValue(DataGridComboBoxColumn.ElementStyleProperty) == DependencyProperty.UnsetValue
+                    )
                         comboCol.ElementStyle = comboDisplayStyle;
-                    if (comboEditingStyle is not null &&
-                        comboCol.ReadLocalValue(DataGridComboBoxColumn.EditingElementStyleProperty) == DependencyProperty.UnsetValue)
+                    if (
+                        comboEditingStyle is not null
+                        && comboCol.ReadLocalValue(DataGridComboBoxColumn.EditingElementStyleProperty)
+                            == DependencyProperty.UnsetValue
+                    )
                         comboCol.EditingElementStyle = comboEditingStyle;
                     break;
 
                 case DataGridTextColumn textCol:
-                    if (textEditingStyle is not null &&
-                        textCol.ReadLocalValue(DataGridBoundColumn.EditingElementStyleProperty) == DependencyProperty.UnsetValue)
+                    if (
+                        textEditingStyle is not null
+                        && textCol.ReadLocalValue(DataGridBoundColumn.EditingElementStyleProperty)
+                            == DependencyProperty.UnsetValue
+                    )
                         textCol.EditingElementStyle = textEditingStyle;
                     break;
             }
         }
     }
 
-    private static T? FindAncestor<T>(DependencyObject? d) where T : DependencyObject
+    private static T? FindAncestor<T>(DependencyObject? d)
+        where T : DependencyObject
     {
         while (d is not null)
         {
-            if (d is T match) return match;
+            if (d is T match)
+                return match;
             d = VisualTreeHelper.GetParent(d);
         }
         return null;

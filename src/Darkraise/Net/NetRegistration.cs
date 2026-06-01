@@ -27,8 +27,10 @@ public static class NetRegistration
 
         // Register services
         registry.AddSingleton<IPinger, Pinger>();
-        registry.AddSingleton<ProxyService>(r =>
-            new ProxyService(r.GetRequiredService<IPinger>(), r.GetService<ISimpleLoggerFactory>()));
+        registry.AddSingleton<ProxyService>(r => new ProxyService(
+            r.GetRequiredService<IPinger>(),
+            r.GetService<ISimpleLoggerFactory>()
+        ));
 
         return registry;
     }
@@ -42,8 +44,10 @@ public static class NetRegistration
     public static IServiceRegistry AddProxyServiceCore(this IServiceRegistry registry)
     {
         registry.AddSingleton<IPinger, Pinger>();
-        registry.AddSingleton<ProxyService>(r =>
-            new ProxyService(r.GetRequiredService<IPinger>(), r.GetService<ISimpleLoggerFactory>()));
+        registry.AddSingleton<ProxyService>(r => new ProxyService(
+            r.GetRequiredService<IPinger>(),
+            r.GetService<ISimpleLoggerFactory>()
+        ));
         return registry;
     }
 

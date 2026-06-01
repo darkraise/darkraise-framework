@@ -137,10 +137,7 @@ public class TabControlCloseTests
         var tc = new TabControl();
         tc.AddTab(new TabItem("A") { IsClosable = true });
         tc.AddTab(new TabItem("B") { IsClosable = true });
-        tc.SimulateLayoutForTests(
-            new Rectangle(0, 0, 400, 40),
-            new Rectangle(0, 0, 200, 40),
-            new Rectangle(200, 0, 200, 40));
+        tc.SimulateLayoutForTests(new Rectangle(0, 0, 400, 40), new Rectangle(0, 0, 200, 40), new Rectangle(200, 0, 200, 40));
 
         tc.SimulateMouseDownForTests(MouseButton.Middle, 100, 20);
 
@@ -154,10 +151,7 @@ public class TabControlCloseTests
         var tc = new TabControl();
         tc.AddTab(new TabItem("A")); // not closable
         tc.AddTab(new TabItem("B"));
-        tc.SimulateLayoutForTests(
-            new Rectangle(0, 0, 400, 40),
-            new Rectangle(0, 0, 200, 40),
-            new Rectangle(200, 0, 200, 40));
+        tc.SimulateLayoutForTests(new Rectangle(0, 0, 400, 40), new Rectangle(0, 0, 200, 40), new Rectangle(200, 0, 200, 40));
 
         tc.SimulateMouseDownForTests(MouseButton.Middle, 100, 20);
 
@@ -170,10 +164,7 @@ public class TabControlCloseTests
         var tc = new TabControl { CloseOnMiddleClick = false };
         tc.AddTab(new TabItem("A") { IsClosable = true });
         tc.AddTab(new TabItem("B") { IsClosable = true });
-        tc.SimulateLayoutForTests(
-            new Rectangle(0, 0, 400, 40),
-            new Rectangle(0, 0, 200, 40),
-            new Rectangle(200, 0, 200, 40));
+        tc.SimulateLayoutForTests(new Rectangle(0, 0, 400, 40), new Rectangle(0, 0, 200, 40), new Rectangle(200, 0, 200, 40));
 
         tc.SimulateMouseDownForTests(MouseButton.Middle, 100, 20);
 

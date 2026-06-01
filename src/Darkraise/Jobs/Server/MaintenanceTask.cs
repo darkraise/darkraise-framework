@@ -36,7 +36,10 @@ internal sealed class MaintenanceTask
     {
         if (_maintenanceTask is not null)
         {
-            try { await _maintenanceTask; }
+            try
+            {
+                await _maintenanceTask;
+            }
             catch (OperationCanceledException) { }
         }
     }

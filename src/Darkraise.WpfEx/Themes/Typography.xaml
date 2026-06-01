@@ -1,67 +1,66 @@
 <ResourceDictionary
-    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:s="clr-namespace:System;assembly=System.Runtime">
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+  xmlns:s="clr-namespace:System;assembly=System.Runtime"
+>
+  <!-- Font Families -->
+  <FontFamily x:Key="Darkraise.FontFamily">Segoe UI Variable, Segoe UI, sans-serif</FontFamily>
+  <FontFamily x:Key="Darkraise.FontFamily.Mono">Cascadia Mono, Consolas, monospace</FontFamily>
 
-    <!-- Font Families -->
-    <FontFamily x:Key="Darkraise.FontFamily">Segoe UI Variable, Segoe UI, sans-serif</FontFamily>
-    <FontFamily x:Key="Darkraise.FontFamily.Mono">Cascadia Mono, Consolas, monospace</FontFamily>
+  <!-- Font Sizes -->
+  <s:Double x:Key="Darkraise.FontSize.Caption">12</s:Double>
+  <s:Double x:Key="Darkraise.FontSize.Body">14</s:Double>
+  <s:Double x:Key="Darkraise.FontSize.BodyLarge">16</s:Double>
+  <s:Double x:Key="Darkraise.FontSize.Subtitle">20</s:Double>
+  <s:Double x:Key="Darkraise.FontSize.Title">28</s:Double>
+  <s:Double x:Key="Darkraise.FontSize.Display">40</s:Double>
 
-    <!-- Font Sizes -->
-    <s:Double x:Key="Darkraise.FontSize.Caption">12</s:Double>
-    <s:Double x:Key="Darkraise.FontSize.Body">14</s:Double>
-    <s:Double x:Key="Darkraise.FontSize.BodyLarge">16</s:Double>
-    <s:Double x:Key="Darkraise.FontSize.Subtitle">20</s:Double>
-    <s:Double x:Key="Darkraise.FontSize.Title">28</s:Double>
-    <s:Double x:Key="Darkraise.FontSize.Display">40</s:Double>
+  <!-- Font Weights -->
+  <FontWeight x:Key="Darkraise.FontWeight.Regular">Regular</FontWeight>
+  <FontWeight x:Key="Darkraise.FontWeight.Medium">Medium</FontWeight>
+  <FontWeight x:Key="Darkraise.FontWeight.SemiBold">SemiBold</FontWeight>
+  <FontWeight x:Key="Darkraise.FontWeight.Bold">Bold</FontWeight>
 
-    <!-- Font Weights -->
-    <FontWeight x:Key="Darkraise.FontWeight.Regular">Regular</FontWeight>
-    <FontWeight x:Key="Darkraise.FontWeight.Medium">Medium</FontWeight>
-    <FontWeight x:Key="Darkraise.FontWeight.SemiBold">SemiBold</FontWeight>
-    <FontWeight x:Key="Darkraise.FontWeight.Bold">Bold</FontWeight>
+  <!-- Typography Styles (named text block styles) -->
+  <Style x:Key="Darkraise.Style.TextBlock.Caption" TargetType="TextBlock">
+    <Setter Property="FontFamily" Value="{DynamicResource Darkraise.FontFamily}" />
+    <Setter Property="FontSize" Value="{StaticResource Darkraise.FontSize.Caption}" />
+    <Setter Property="FontWeight" Value="{StaticResource Darkraise.FontWeight.Regular}" />
+    <Setter Property="Foreground" Value="{DynamicResource Darkraise.Brush.Foreground.Secondary}" />
+  </Style>
 
-    <!-- Typography Styles (named text block styles) -->
-    <Style x:Key="Darkraise.Style.TextBlock.Caption" TargetType="TextBlock">
-        <Setter Property="FontFamily" Value="{DynamicResource Darkraise.FontFamily}" />
-        <Setter Property="FontSize" Value="{StaticResource Darkraise.FontSize.Caption}" />
-        <Setter Property="FontWeight" Value="{StaticResource Darkraise.FontWeight.Regular}" />
-        <Setter Property="Foreground" Value="{DynamicResource Darkraise.Brush.Foreground.Secondary}" />
-    </Style>
+  <Style x:Key="Darkraise.Style.TextBlock.Body" TargetType="TextBlock">
+    <Setter Property="FontFamily" Value="{DynamicResource Darkraise.FontFamily}" />
+    <Setter Property="FontSize" Value="{StaticResource Darkraise.FontSize.Body}" />
+    <Setter Property="FontWeight" Value="{StaticResource Darkraise.FontWeight.Regular}" />
+    <Setter Property="Foreground" Value="{DynamicResource Darkraise.Brush.Foreground}" />
+  </Style>
 
-    <Style x:Key="Darkraise.Style.TextBlock.Body" TargetType="TextBlock">
-        <Setter Property="FontFamily" Value="{DynamicResource Darkraise.FontFamily}" />
-        <Setter Property="FontSize" Value="{StaticResource Darkraise.FontSize.Body}" />
-        <Setter Property="FontWeight" Value="{StaticResource Darkraise.FontWeight.Regular}" />
-        <Setter Property="Foreground" Value="{DynamicResource Darkraise.Brush.Foreground}" />
-    </Style>
+  <Style x:Key="Darkraise.Style.TextBlock.BodyLarge" TargetType="TextBlock">
+    <Setter Property="FontFamily" Value="{DynamicResource Darkraise.FontFamily}" />
+    <Setter Property="FontSize" Value="{StaticResource Darkraise.FontSize.BodyLarge}" />
+    <Setter Property="FontWeight" Value="{StaticResource Darkraise.FontWeight.Regular}" />
+    <Setter Property="Foreground" Value="{DynamicResource Darkraise.Brush.Foreground}" />
+  </Style>
 
-    <Style x:Key="Darkraise.Style.TextBlock.BodyLarge" TargetType="TextBlock">
-        <Setter Property="FontFamily" Value="{DynamicResource Darkraise.FontFamily}" />
-        <Setter Property="FontSize" Value="{StaticResource Darkraise.FontSize.BodyLarge}" />
-        <Setter Property="FontWeight" Value="{StaticResource Darkraise.FontWeight.Regular}" />
-        <Setter Property="Foreground" Value="{DynamicResource Darkraise.Brush.Foreground}" />
-    </Style>
+  <Style x:Key="Darkraise.Style.TextBlock.Subtitle" TargetType="TextBlock">
+    <Setter Property="FontFamily" Value="{DynamicResource Darkraise.FontFamily}" />
+    <Setter Property="FontSize" Value="{StaticResource Darkraise.FontSize.Subtitle}" />
+    <Setter Property="FontWeight" Value="{StaticResource Darkraise.FontWeight.SemiBold}" />
+    <Setter Property="Foreground" Value="{DynamicResource Darkraise.Brush.Foreground}" />
+  </Style>
 
-    <Style x:Key="Darkraise.Style.TextBlock.Subtitle" TargetType="TextBlock">
-        <Setter Property="FontFamily" Value="{DynamicResource Darkraise.FontFamily}" />
-        <Setter Property="FontSize" Value="{StaticResource Darkraise.FontSize.Subtitle}" />
-        <Setter Property="FontWeight" Value="{StaticResource Darkraise.FontWeight.SemiBold}" />
-        <Setter Property="Foreground" Value="{DynamicResource Darkraise.Brush.Foreground}" />
-    </Style>
+  <Style x:Key="Darkraise.Style.TextBlock.Title" TargetType="TextBlock">
+    <Setter Property="FontFamily" Value="{DynamicResource Darkraise.FontFamily}" />
+    <Setter Property="FontSize" Value="{StaticResource Darkraise.FontSize.Title}" />
+    <Setter Property="FontWeight" Value="{StaticResource Darkraise.FontWeight.SemiBold}" />
+    <Setter Property="Foreground" Value="{DynamicResource Darkraise.Brush.Foreground}" />
+  </Style>
 
-    <Style x:Key="Darkraise.Style.TextBlock.Title" TargetType="TextBlock">
-        <Setter Property="FontFamily" Value="{DynamicResource Darkraise.FontFamily}" />
-        <Setter Property="FontSize" Value="{StaticResource Darkraise.FontSize.Title}" />
-        <Setter Property="FontWeight" Value="{StaticResource Darkraise.FontWeight.SemiBold}" />
-        <Setter Property="Foreground" Value="{DynamicResource Darkraise.Brush.Foreground}" />
-    </Style>
-
-    <Style x:Key="Darkraise.Style.TextBlock.Display" TargetType="TextBlock">
-        <Setter Property="FontFamily" Value="{DynamicResource Darkraise.FontFamily}" />
-        <Setter Property="FontSize" Value="{StaticResource Darkraise.FontSize.Display}" />
-        <Setter Property="FontWeight" Value="{StaticResource Darkraise.FontWeight.Bold}" />
-        <Setter Property="Foreground" Value="{DynamicResource Darkraise.Brush.Foreground}" />
-    </Style>
-
+  <Style x:Key="Darkraise.Style.TextBlock.Display" TargetType="TextBlock">
+    <Setter Property="FontFamily" Value="{DynamicResource Darkraise.FontFamily}" />
+    <Setter Property="FontSize" Value="{StaticResource Darkraise.FontSize.Display}" />
+    <Setter Property="FontWeight" Value="{StaticResource Darkraise.FontWeight.Bold}" />
+    <Setter Property="Foreground" Value="{DynamicResource Darkraise.Brush.Foreground}" />
+  </Style>
 </ResourceDictionary>

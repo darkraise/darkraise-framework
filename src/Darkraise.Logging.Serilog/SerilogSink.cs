@@ -1,11 +1,11 @@
 using Serilog;
 using Serilog.Events;
-using SerilogLogLevel = Serilog.Events.LogEventLevel;
+using DkLogEvent = Darkraise.Logging.LogEvent;
+using DkLogEventProperty = Darkraise.Logging.LogEventProperty;
+using DkLogLevel = Darkraise.Logging.LogLevel;
 using SerilogLogEvent = Serilog.Events.LogEvent;
 using SerilogLogEventProperty = Serilog.Events.LogEventProperty;
-using DkLogEvent = Darkraise.Logging.LogEvent;
-using DkLogLevel = Darkraise.Logging.LogLevel;
-using DkLogEventProperty = Darkraise.Logging.LogEventProperty;
+using SerilogLogLevel = Serilog.Events.LogEventLevel;
 
 namespace Darkraise.Logging.Serilog;
 
@@ -58,16 +58,17 @@ public sealed class SerilogSink : ILogSink
         }
     }
 
-    private static SerilogLogLevel ConvertLevel(DkLogLevel level) => level switch
-    {
-        DkLogLevel.Trace => SerilogLogLevel.Verbose,
-        DkLogLevel.Debug => SerilogLogLevel.Debug,
-        DkLogLevel.Information => SerilogLogLevel.Information,
-        DkLogLevel.Warning => SerilogLogLevel.Warning,
-        DkLogLevel.Error => SerilogLogLevel.Error,
-        DkLogLevel.Critical => SerilogLogLevel.Fatal,
-        _ => SerilogLogLevel.Information
-    };
+    private static SerilogLogLevel ConvertLevel(DkLogLevel level) =>
+        level switch
+        {
+            DkLogLevel.Trace => SerilogLogLevel.Verbose,
+            DkLogLevel.Debug => SerilogLogLevel.Debug,
+            DkLogLevel.Information => SerilogLogLevel.Information,
+            DkLogLevel.Warning => SerilogLogLevel.Warning,
+            DkLogLevel.Error => SerilogLogLevel.Error,
+            DkLogLevel.Critical => SerilogLogLevel.Fatal,
+            _ => SerilogLogLevel.Information,
+        };
 
     private static readonly global::Serilog.Parsing.MessageTemplateParser TemplateParser = new();
 
@@ -99,12 +100,7 @@ public sealed class SerilogSink : ILogSink
 
         var messageTemplate = TemplateParser.Parse(logEvent.MessageTemplate ?? logEvent.RenderedMessage ?? "");
 
-        return new SerilogLogEvent(
-            logEvent.Timestamp,
-            level,
-            logEvent.Exception,
-            messageTemplate,
-            properties);
+        return new SerilogLogEvent(logEvent.Timestamp, level, logEvent.Exception, messageTemplate, properties);
     }
 
     private static LogEventPropertyValue CreateScalarValue(object? value)

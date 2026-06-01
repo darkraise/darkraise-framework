@@ -46,8 +46,18 @@ public sealed class DatItemExtensionsTests
             Level = -1,
             Children =
             [
-                new DatItem { Type = DatItemType.Pair, Name = "A", Value = "1" },
-                new DatItem { Type = DatItemType.Pair, Name = "B", Value = "2" },
+                new DatItem
+                {
+                    Type = DatItemType.Pair,
+                    Name = "A",
+                    Value = "1",
+                },
+                new DatItem
+                {
+                    Type = DatItemType.Pair,
+                    Name = "B",
+                    Value = "2",
+                },
             ],
         };
 
@@ -66,14 +76,24 @@ public sealed class DatItemExtensionsTests
             Level = -1,
             Children =
             [
-                new DatItem { Type = DatItemType.Pair, Name = "Top", Value = "0" },
+                new DatItem
+                {
+                    Type = DatItemType.Pair,
+                    Name = "Top",
+                    Value = "0",
+                },
                 new DatItem
                 {
                     Type = DatItemType.Block,
                     Name = "Sub",
                     Children =
                     [
-                        new DatItem { Type = DatItemType.Pair, Name = "Inner", Value = "1" },
+                        new DatItem
+                        {
+                            Type = DatItemType.Pair,
+                            Name = "Inner",
+                            Value = "1",
+                        },
                     ],
                 },
             ],
@@ -100,7 +120,12 @@ public sealed class DatItemExtensionsTests
             Type = DatItemType.Block,
             Children =
             [
-                new DatItem { Type = DatItemType.Block, Name = "Empty", Children = [] },
+                new DatItem
+                {
+                    Type = DatItemType.Block,
+                    Name = "Empty",
+                    Children = [],
+                },
             ],
         };
 
@@ -136,7 +161,13 @@ public sealed class DatItemExtensionsTests
             Sorted = false,
             Children =
             [
-                new DatItem { Type = DatItemType.Pair, Name = "K", Value = "V", Level = 1 },
+                new DatItem
+                {
+                    Type = DatItemType.Pair,
+                    Name = "K",
+                    Value = "V",
+                    Level = 1,
+                },
             ],
         };
 

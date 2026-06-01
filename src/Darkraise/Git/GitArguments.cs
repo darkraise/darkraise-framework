@@ -7,7 +7,11 @@ public static class GitArguments
 {
     private static readonly HashSet<string> AllowedResetModes = new(StringComparer.OrdinalIgnoreCase)
     {
-        "soft", "mixed", "hard", "merge", "keep"
+        "soft",
+        "mixed",
+        "hard",
+        "merge",
+        "keep",
     };
 
     /// <summary>
@@ -341,7 +345,8 @@ public static class GitArguments
         if (!AllowedResetModes.Contains(mode))
             throw new ArgumentException(
                 $"Invalid reset mode '{mode}'. Allowed values: {string.Join(", ", AllowedResetModes)}.",
-                nameof(mode));
+                nameof(mode)
+            );
 
         SanitizeRefName(target, nameof(target));
 
@@ -545,8 +550,7 @@ public static class GitArguments
         foreach (var c in value)
         {
             if (char.IsControl(c) && c != '\t')
-                throw new ArgumentException(
-                    $"Value cannot contain control characters (found U+{(int)c:X4}).", paramName);
+                throw new ArgumentException($"Value cannot contain control characters (found U+{(int)c:X4}).", paramName);
         }
     }
 

@@ -15,12 +15,16 @@ internal static class SvgPathParser
     /// </summary>
     public static void ParseToPath(IPathBuilder builder, string svgData)
     {
-        if (string.IsNullOrEmpty(svgData)) return;
+        if (string.IsNullOrEmpty(svgData))
+            return;
 
         var tokenizer = new SvgTokenizer(svgData);
-        float cx = 0, cy = 0;
-        float sx = 0, sy = 0;
-        float lastCx2 = 0, lastCy2 = 0;
+        float cx = 0,
+            cy = 0;
+        float sx = 0,
+            sy = 0;
+        float lastCx2 = 0,
+            lastCy2 = 0;
         char lastCmd = '\0';
         bool figureStarted = false;
 
@@ -33,7 +37,12 @@ internal static class SvgPathParser
             }
             else
             {
-                cmd = lastCmd switch { 'M' => 'L', 'm' => 'l', _ => lastCmd };
+                cmd = lastCmd switch
+                {
+                    'M' => 'L',
+                    'm' => 'l',
+                    _ => lastCmd,
+                };
             }
 
             bool isRelative = char.IsLower(cmd);
@@ -43,28 +52,44 @@ internal static class SvgPathParser
             {
                 case 'M':
                 {
-                    float x = tokenizer.ReadFloat(), y = tokenizer.ReadFloat();
-                    if (isRelative) { x += cx; y += cy; }
-                    if (figureStarted) builder.StartFigure();
+                    float x = tokenizer.ReadFloat(),
+                        y = tokenizer.ReadFloat();
+                    if (isRelative)
+                    {
+                        x += cx;
+                        y += cy;
+                    }
+                    if (figureStarted)
+                        builder.StartFigure();
                     builder.MoveTo(x, y);
-                    cx = x; cy = y; sx = x; sy = y;
+                    cx = x;
+                    cy = y;
+                    sx = x;
+                    sy = y;
                     figureStarted = true;
                     lastCmd = cmd;
                     break;
                 }
                 case 'L':
                 {
-                    float x = tokenizer.ReadFloat(), y = tokenizer.ReadFloat();
-                    if (isRelative) { x += cx; y += cy; }
+                    float x = tokenizer.ReadFloat(),
+                        y = tokenizer.ReadFloat();
+                    if (isRelative)
+                    {
+                        x += cx;
+                        y += cy;
+                    }
                     builder.AddLine(cx, cy, x, y);
-                    cx = x; cy = y;
+                    cx = x;
+                    cy = y;
                     lastCmd = cmd;
                     break;
                 }
                 case 'H':
                 {
                     float x = tokenizer.ReadFloat();
-                    if (isRelative) x += cx;
+                    if (isRelative)
+                        x += cx;
                     builder.AddLine(cx, cy, x, cy);
                     cx = x;
                     lastCmd = cmd;
@@ -73,7 +98,8 @@ internal static class SvgPathParser
                 case 'V':
                 {
                     float y = tokenizer.ReadFloat();
-                    if (isRelative) y += cy;
+                    if (isRelative)
+                        y += cy;
                     builder.AddLine(cx, cy, cx, y);
                     cy = y;
                     lastCmd = cmd;
@@ -81,78 +107,149 @@ internal static class SvgPathParser
                 }
                 case 'C':
                 {
-                    float x1 = tokenizer.ReadFloat(), y1 = tokenizer.ReadFloat();
-                    float x2 = tokenizer.ReadFloat(), y2 = tokenizer.ReadFloat();
-                    float x = tokenizer.ReadFloat(), y = tokenizer.ReadFloat();
-                    if (isRelative) { x1 += cx; y1 += cy; x2 += cx; y2 += cy; x += cx; y += cy; }
+                    float x1 = tokenizer.ReadFloat(),
+                        y1 = tokenizer.ReadFloat();
+                    float x2 = tokenizer.ReadFloat(),
+                        y2 = tokenizer.ReadFloat();
+                    float x = tokenizer.ReadFloat(),
+                        y = tokenizer.ReadFloat();
+                    if (isRelative)
+                    {
+                        x1 += cx;
+                        y1 += cy;
+                        x2 += cx;
+                        y2 += cy;
+                        x += cx;
+                        y += cy;
+                    }
                     builder.AddBezier(cx, cy, x1, y1, x2, y2, x, y);
-                    lastCx2 = x2; lastCy2 = y2;
-                    cx = x; cy = y;
+                    lastCx2 = x2;
+                    lastCy2 = y2;
+                    cx = x;
+                    cy = y;
                     lastCmd = cmd;
                     break;
                 }
                 case 'S':
                 {
-                    float x1, y1;
-                    if (lastCmd is 'C' or 'c' or 'S' or 's') { x1 = 2 * cx - lastCx2; y1 = 2 * cy - lastCy2; }
-                    else { x1 = cx; y1 = cy; }
-                    float x2 = tokenizer.ReadFloat(), y2 = tokenizer.ReadFloat();
-                    float x = tokenizer.ReadFloat(), y = tokenizer.ReadFloat();
-                    if (isRelative) { x2 += cx; y2 += cy; x += cx; y += cy; }
+                    float x1,
+                        y1;
+                    if (lastCmd is 'C' or 'c' or 'S' or 's')
+                    {
+                        x1 = 2 * cx - lastCx2;
+                        y1 = 2 * cy - lastCy2;
+                    }
+                    else
+                    {
+                        x1 = cx;
+                        y1 = cy;
+                    }
+                    float x2 = tokenizer.ReadFloat(),
+                        y2 = tokenizer.ReadFloat();
+                    float x = tokenizer.ReadFloat(),
+                        y = tokenizer.ReadFloat();
+                    if (isRelative)
+                    {
+                        x2 += cx;
+                        y2 += cy;
+                        x += cx;
+                        y += cy;
+                    }
                     builder.AddBezier(cx, cy, x1, y1, x2, y2, x, y);
-                    lastCx2 = x2; lastCy2 = y2;
-                    cx = x; cy = y;
+                    lastCx2 = x2;
+                    lastCy2 = y2;
+                    cx = x;
+                    cy = y;
                     lastCmd = cmd;
                     break;
                 }
                 case 'Q':
                 {
-                    float qx1 = tokenizer.ReadFloat(), qy1 = tokenizer.ReadFloat();
-                    float x = tokenizer.ReadFloat(), y = tokenizer.ReadFloat();
-                    if (isRelative) { qx1 += cx; qy1 += cy; x += cx; y += cy; }
-                    float cp1x = cx + 2f / 3f * (qx1 - cx), cp1y = cy + 2f / 3f * (qy1 - cy);
-                    float cp2x = x + 2f / 3f * (qx1 - x), cp2y = y + 2f / 3f * (qy1 - y);
+                    float qx1 = tokenizer.ReadFloat(),
+                        qy1 = tokenizer.ReadFloat();
+                    float x = tokenizer.ReadFloat(),
+                        y = tokenizer.ReadFloat();
+                    if (isRelative)
+                    {
+                        qx1 += cx;
+                        qy1 += cy;
+                        x += cx;
+                        y += cy;
+                    }
+                    float cp1x = cx + 2f / 3f * (qx1 - cx),
+                        cp1y = cy + 2f / 3f * (qy1 - cy);
+                    float cp2x = x + 2f / 3f * (qx1 - x),
+                        cp2y = y + 2f / 3f * (qy1 - y);
                     builder.AddBezier(cx, cy, cp1x, cp1y, cp2x, cp2y, x, y);
-                    lastCx2 = qx1; lastCy2 = qy1;
-                    cx = x; cy = y;
+                    lastCx2 = qx1;
+                    lastCy2 = qy1;
+                    cx = x;
+                    cy = y;
                     lastCmd = cmd;
                     break;
                 }
                 case 'T':
                 {
-                    float qx1, qy1;
-                    if (lastCmd is 'Q' or 'q' or 'T' or 't') { qx1 = 2 * cx - lastCx2; qy1 = 2 * cy - lastCy2; }
-                    else { qx1 = cx; qy1 = cy; }
-                    float x = tokenizer.ReadFloat(), y = tokenizer.ReadFloat();
-                    if (isRelative) { x += cx; y += cy; }
-                    float cp1x = cx + 2f / 3f * (qx1 - cx), cp1y = cy + 2f / 3f * (qy1 - cy);
-                    float cp2x = x + 2f / 3f * (qx1 - x), cp2y = y + 2f / 3f * (qy1 - y);
+                    float qx1,
+                        qy1;
+                    if (lastCmd is 'Q' or 'q' or 'T' or 't')
+                    {
+                        qx1 = 2 * cx - lastCx2;
+                        qy1 = 2 * cy - lastCy2;
+                    }
+                    else
+                    {
+                        qx1 = cx;
+                        qy1 = cy;
+                    }
+                    float x = tokenizer.ReadFloat(),
+                        y = tokenizer.ReadFloat();
+                    if (isRelative)
+                    {
+                        x += cx;
+                        y += cy;
+                    }
+                    float cp1x = cx + 2f / 3f * (qx1 - cx),
+                        cp1y = cy + 2f / 3f * (qy1 - cy);
+                    float cp2x = x + 2f / 3f * (qx1 - x),
+                        cp2y = y + 2f / 3f * (qy1 - y);
                     builder.AddBezier(cx, cy, cp1x, cp1y, cp2x, cp2y, x, y);
-                    lastCx2 = qx1; lastCy2 = qy1;
-                    cx = x; cy = y;
+                    lastCx2 = qx1;
+                    lastCy2 = qy1;
+                    cx = x;
+                    cy = y;
                     lastCmd = cmd;
                     break;
                 }
                 case 'A':
                 {
-                    float rx = tokenizer.ReadFloat(), ry = tokenizer.ReadFloat();
+                    float rx = tokenizer.ReadFloat(),
+                        ry = tokenizer.ReadFloat();
                     float xRotation = tokenizer.ReadFloat();
-                    float largeArcFlag = tokenizer.ReadFloat(), sweepFlag = tokenizer.ReadFloat();
-                    float x = tokenizer.ReadFloat(), y = tokenizer.ReadFloat();
-                    if (isRelative) { x += cx; y += cy; }
+                    float largeArcFlag = tokenizer.ReadFloat(),
+                        sweepFlag = tokenizer.ReadFloat();
+                    float x = tokenizer.ReadFloat(),
+                        y = tokenizer.ReadFloat();
+                    if (isRelative)
+                    {
+                        x += cx;
+                        y += cy;
+                    }
                     // For arcs, delegate to the GDI+ native path if available, otherwise approximate
                     if (builder.NativeHandle != IntPtr.Zero)
                         AddSvgArc(builder.NativeHandle, cx, cy, rx, ry, xRotation, largeArcFlag != 0, sweepFlag != 0, x, y);
                     else
                         AddSvgArcViaBuilder(builder, cx, cy, rx, ry, xRotation, largeArcFlag != 0, sweepFlag != 0, x, y);
-                    cx = x; cy = y;
+                    cx = x;
+                    cy = y;
                     lastCmd = cmd;
                     break;
                 }
                 case 'Z':
                 {
                     builder.CloseFigure();
-                    cx = sx; cy = sy;
+                    cx = sx;
+                    cy = sy;
                     figureStarted = false;
                     lastCmd = cmd;
                     break;
@@ -169,12 +266,16 @@ internal static class SvgPathParser
     /// </summary>
     public static void ParseToGdiPath(IntPtr path, string svgData)
     {
-        if (string.IsNullOrEmpty(svgData)) return;
+        if (string.IsNullOrEmpty(svgData))
+            return;
 
         var tokenizer = new SvgTokenizer(svgData);
-        float cx = 0, cy = 0;       // current point
-        float sx = 0, sy = 0;       // start of current subpath (for Z)
-        float lastCx2 = 0, lastCy2 = 0; // last control point for smooth curves
+        float cx = 0,
+            cy = 0; // current point
+        float sx = 0,
+            sy = 0; // start of current subpath (for Z)
+        float lastCx2 = 0,
+            lastCy2 = 0; // last control point for smooth curves
         char lastCmd = '\0';
         bool figureStarted = false;
 
@@ -206,14 +307,20 @@ internal static class SvgPathParser
                 {
                     float x = tokenizer.ReadFloat();
                     float y = tokenizer.ReadFloat();
-                    if (isRelative) { x += cx; y += cy; }
+                    if (isRelative)
+                    {
+                        x += cx;
+                        y += cy;
+                    }
 
                     // Each M starts a new subpath
                     if (figureStarted)
                         NativeMethods.GdipStartPathFigure(path);
 
-                    cx = x; cy = y;
-                    sx = x; sy = y;
+                    cx = x;
+                    cy = y;
+                    sx = x;
+                    sy = y;
                     figureStarted = true;
                     lastCmd = cmd;
                     break;
@@ -223,9 +330,14 @@ internal static class SvgPathParser
                 {
                     float x = tokenizer.ReadFloat();
                     float y = tokenizer.ReadFloat();
-                    if (isRelative) { x += cx; y += cy; }
+                    if (isRelative)
+                    {
+                        x += cx;
+                        y += cy;
+                    }
                     NativeMethods.GdipAddPathLine(path, cx, cy, x, y);
-                    cx = x; cy = y;
+                    cx = x;
+                    cy = y;
                     lastCmd = cmd;
                     break;
                 }
@@ -233,7 +345,8 @@ internal static class SvgPathParser
                 case 'H': // horizontal lineto
                 {
                     float x = tokenizer.ReadFloat();
-                    if (isRelative) x += cx;
+                    if (isRelative)
+                        x += cx;
                     NativeMethods.GdipAddPathLine(path, cx, cy, x, cy);
                     cx = x;
                     lastCmd = cmd;
@@ -243,7 +356,8 @@ internal static class SvgPathParser
                 case 'V': // vertical lineto
                 {
                     float y = tokenizer.ReadFloat();
-                    if (isRelative) y += cy;
+                    if (isRelative)
+                        y += cy;
                     NativeMethods.GdipAddPathLine(path, cx, cy, cx, y);
                     cy = y;
                     lastCmd = cmd;
@@ -260,13 +374,18 @@ internal static class SvgPathParser
                     float y = tokenizer.ReadFloat();
                     if (isRelative)
                     {
-                        x1 += cx; y1 += cy;
-                        x2 += cx; y2 += cy;
-                        x += cx; y += cy;
+                        x1 += cx;
+                        y1 += cy;
+                        x2 += cx;
+                        y2 += cy;
+                        x += cx;
+                        y += cy;
                     }
                     NativeMethods.GdipAddPathBezier(path, cx, cy, x1, y1, x2, y2, x, y);
-                    lastCx2 = x2; lastCy2 = y2;
-                    cx = x; cy = y;
+                    lastCx2 = x2;
+                    lastCy2 = y2;
+                    cx = x;
+                    cy = y;
                     lastCmd = cmd;
                     break;
                 }
@@ -274,7 +393,8 @@ internal static class SvgPathParser
                 case 'S': // smooth cubic bezier
                 {
                     // Reflect previous control point
-                    float x1, y1;
+                    float x1,
+                        y1;
                     if (lastCmd is 'C' or 'c' or 'S' or 's')
                     {
                         x1 = 2 * cx - lastCx2;
@@ -292,12 +412,16 @@ internal static class SvgPathParser
                     float y = tokenizer.ReadFloat();
                     if (isRelative)
                     {
-                        x2 += cx; y2 += cy;
-                        x += cx; y += cy;
+                        x2 += cx;
+                        y2 += cy;
+                        x += cx;
+                        y += cy;
                     }
                     NativeMethods.GdipAddPathBezier(path, cx, cy, x1, y1, x2, y2, x, y);
-                    lastCx2 = x2; lastCy2 = y2;
-                    cx = x; cy = y;
+                    lastCx2 = x2;
+                    lastCy2 = y2;
+                    cx = x;
+                    cy = y;
                     lastCmd = cmd;
                     break;
                 }
@@ -310,8 +434,10 @@ internal static class SvgPathParser
                     float y = tokenizer.ReadFloat();
                     if (isRelative)
                     {
-                        qx1 += cx; qy1 += cy;
-                        x += cx; y += cy;
+                        qx1 += cx;
+                        qy1 += cy;
+                        x += cx;
+                        y += cy;
                     }
                     // Convert quadratic to cubic: CP1 = P0 + 2/3*(Q1-P0), CP2 = P2 + 2/3*(Q1-P2)
                     float cp1x = cx + 2f / 3f * (qx1 - cx);
@@ -319,15 +445,18 @@ internal static class SvgPathParser
                     float cp2x = x + 2f / 3f * (qx1 - x);
                     float cp2y = y + 2f / 3f * (qy1 - y);
                     NativeMethods.GdipAddPathBezier(path, cx, cy, cp1x, cp1y, cp2x, cp2y, x, y);
-                    lastCx2 = qx1; lastCy2 = qy1; // store quadratic CP for T command reflection
-                    cx = x; cy = y;
+                    lastCx2 = qx1;
+                    lastCy2 = qy1; // store quadratic CP for T command reflection
+                    cx = x;
+                    cy = y;
                     lastCmd = cmd;
                     break;
                 }
 
                 case 'T': // smooth quadratic bezier
                 {
-                    float qx1, qy1;
+                    float qx1,
+                        qy1;
                     if (lastCmd is 'Q' or 'q' or 'T' or 't')
                     {
                         qx1 = 2 * cx - lastCx2;
@@ -341,15 +470,21 @@ internal static class SvgPathParser
 
                     float x = tokenizer.ReadFloat();
                     float y = tokenizer.ReadFloat();
-                    if (isRelative) { x += cx; y += cy; }
+                    if (isRelative)
+                    {
+                        x += cx;
+                        y += cy;
+                    }
 
                     float cp1x = cx + 2f / 3f * (qx1 - cx);
                     float cp1y = cy + 2f / 3f * (qy1 - cy);
                     float cp2x = x + 2f / 3f * (qx1 - x);
                     float cp2y = y + 2f / 3f * (qy1 - y);
                     NativeMethods.GdipAddPathBezier(path, cx, cy, cp1x, cp1y, cp2x, cp2y, x, y);
-                    lastCx2 = qx1; lastCy2 = qy1;
-                    cx = x; cy = y;
+                    lastCx2 = qx1;
+                    lastCy2 = qy1;
+                    cx = x;
+                    cy = y;
                     lastCmd = cmd;
                     break;
                 }
@@ -363,11 +498,15 @@ internal static class SvgPathParser
                     float sweepFlag = tokenizer.ReadFloat();
                     float x = tokenizer.ReadFloat();
                     float y = tokenizer.ReadFloat();
-                    if (isRelative) { x += cx; y += cy; }
+                    if (isRelative)
+                    {
+                        x += cx;
+                        y += cy;
+                    }
 
-                    AddSvgArc(path, cx, cy, rx, ry, xRotation,
-                        largeArcFlag != 0, sweepFlag != 0, x, y);
-                    cx = x; cy = y;
+                    AddSvgArc(path, cx, cy, rx, ry, xRotation, largeArcFlag != 0, sweepFlag != 0, x, y);
+                    cx = x;
+                    cy = y;
                     lastCmd = cmd;
                     break;
                 }
@@ -375,7 +514,8 @@ internal static class SvgPathParser
                 case 'Z': // close path
                 {
                     NativeMethods.GdipClosePathFigure(path);
-                    cx = sx; cy = sy;
+                    cx = sx;
+                    cy = sy;
                     figureStarted = false;
                     lastCmd = cmd;
                     break;
@@ -393,41 +533,68 @@ internal static class SvgPathParser
     /// Convert an SVG endpoint-parameterized arc via <see cref="IPathBuilder"/> bezier approximation.
     /// Used when no native GDI+ path handle is available (e.g., D2D backend).
     /// </summary>
-    private static void AddSvgArcViaBuilder(IPathBuilder builder,
-        float x1, float y1,
-        float rx, float ry, float xRotationDeg,
-        bool largeArc, bool sweep,
-        float x2, float y2)
+    private static void AddSvgArcViaBuilder(
+        IPathBuilder builder,
+        float x1,
+        float y1,
+        float rx,
+        float ry,
+        float xRotationDeg,
+        bool largeArc,
+        bool sweep,
+        float x2,
+        float y2
+    )
     {
-        if (Math.Abs(x1 - x2) < 1e-6f && Math.Abs(y1 - y2) < 1e-6f) return;
+        if (Math.Abs(x1 - x2) < 1e-6f && Math.Abs(y1 - y2) < 1e-6f)
+            return;
         if (rx < 1e-6f || ry < 1e-6f)
         {
             builder.AddLine(x1, y1, x2, y2);
             return;
         }
 
-        rx = Math.Abs(rx); ry = Math.Abs(ry);
+        rx = Math.Abs(rx);
+        ry = Math.Abs(ry);
         double phi = xRotationDeg * Math.PI / 180.0;
-        double cosPhi = Math.Cos(phi), sinPhi = Math.Sin(phi);
-        double dx2 = (x1 - x2) / 2.0, dy2 = (y1 - y2) / 2.0;
-        double x1p = cosPhi * dx2 + sinPhi * dy2, y1p = -sinPhi * dx2 + cosPhi * dy2;
-        double rxSq = (double)rx * rx, rySq = (double)ry * ry;
-        double x1pSq = x1p * x1p, y1pSq = y1p * y1p;
+        double cosPhi = Math.Cos(phi),
+            sinPhi = Math.Sin(phi);
+        double dx2 = (x1 - x2) / 2.0,
+            dy2 = (y1 - y2) / 2.0;
+        double x1p = cosPhi * dx2 + sinPhi * dy2,
+            y1p = -sinPhi * dx2 + cosPhi * dy2;
+        double rxSq = (double)rx * rx,
+            rySq = (double)ry * ry;
+        double x1pSq = x1p * x1p,
+            y1pSq = y1p * y1p;
         double lambda = x1pSq / rxSq + y1pSq / rySq;
-        if (lambda > 1.0) { var s = Math.Sqrt(lambda); rx = (float)(s * rx); ry = (float)(s * ry); rxSq = (double)rx * rx; rySq = (double)ry * ry; }
+        if (lambda > 1.0)
+        {
+            var s = Math.Sqrt(lambda);
+            rx = (float)(s * rx);
+            ry = (float)(s * ry);
+            rxSq = (double)rx * rx;
+            rySq = (double)ry * ry;
+        }
         double num = rxSq * rySq - rxSq * y1pSq - rySq * x1pSq;
         double den = rxSq * y1pSq + rySq * x1pSq;
         double sq = den > 0 ? Math.Sqrt(Math.Max(0, num / den)) : 0;
-        if (largeArc == sweep) sq = -sq;
-        double cxp = sq * rx * y1p / ry, cyp = -sq * ry * x1p / rx;
+        if (largeArc == sweep)
+            sq = -sq;
+        double cxp = sq * rx * y1p / ry,
+            cyp = -sq * ry * x1p / rx;
         double centerX = cosPhi * cxp - sinPhi * cyp + (x1 + x2) / 2.0;
         double centerY = sinPhi * cxp + cosPhi * cyp + (y1 + y2) / 2.0;
-        double ux = (x1p - cxp) / rx, uy = (y1p - cyp) / ry;
-        double vx = (-x1p - cxp) / rx, vy = (-y1p - cyp) / ry;
+        double ux = (x1p - cxp) / rx,
+            uy = (y1p - cyp) / ry;
+        double vx = (-x1p - cxp) / rx,
+            vy = (-y1p - cyp) / ry;
         double theta1 = AngleBetween(1, 0, ux, uy);
         double dtheta = AngleBetween(ux, uy, vx, vy);
-        if (!sweep && dtheta > 0) dtheta -= 2 * Math.PI;
-        if (sweep && dtheta < 0) dtheta += 2 * Math.PI;
+        if (!sweep && dtheta > 0)
+            dtheta -= 2 * Math.PI;
+        if (sweep && dtheta < 0)
+            dtheta += 2 * Math.PI;
 
         // Approximate with bezier segments via IPathBuilder
         int segments = (int)Math.Ceiling(Math.Abs(dtheta) / (Math.PI / 2));
@@ -435,18 +602,36 @@ internal static class SvgPathParser
         double theta = theta1;
         for (int i = 0; i < segments; i++)
         {
-            double t1 = theta, t2 = theta + segmentAngle;
+            double t1 = theta,
+                t2 = theta + segmentAngle;
             double dt = t2 - t1;
             double alpha = Math.Sin(dt) * (Math.Sqrt(4 + 3 * Math.Pow(Math.Tan(dt / 2), 2)) - 1) / 3.0;
-            double cos1 = Math.Cos(t1), sin1 = Math.Sin(t1), cos2 = Math.Cos(t2), sin2 = Math.Sin(t2);
-            double ex1 = rx * cos1, ey1 = ry * sin1;
-            double px1 = cosPhi * ex1 - sinPhi * ey1 + centerX, py1 = sinPhi * ex1 + cosPhi * ey1 + centerY;
-            double tdx1 = cosPhi * (-rx * sin1) - sinPhi * (ry * cos1), tdy1 = sinPhi * (-rx * sin1) + cosPhi * (ry * cos1);
-            double ex2 = rx * cos2, ey2 = ry * sin2;
-            double px2 = cosPhi * ex2 - sinPhi * ey2 + centerX, py2 = sinPhi * ex2 + cosPhi * ey2 + centerY;
-            double tdx2 = cosPhi * (-rx * sin2) - sinPhi * (ry * cos2), tdy2 = sinPhi * (-rx * sin2) + cosPhi * (ry * cos2);
-            builder.AddBezier((float)px1, (float)py1, (float)(px1 + alpha * tdx1), (float)(py1 + alpha * tdy1),
-                (float)(px2 - alpha * tdx2), (float)(py2 - alpha * tdy2), (float)px2, (float)py2);
+            double cos1 = Math.Cos(t1),
+                sin1 = Math.Sin(t1),
+                cos2 = Math.Cos(t2),
+                sin2 = Math.Sin(t2);
+            double ex1 = rx * cos1,
+                ey1 = ry * sin1;
+            double px1 = cosPhi * ex1 - sinPhi * ey1 + centerX,
+                py1 = sinPhi * ex1 + cosPhi * ey1 + centerY;
+            double tdx1 = cosPhi * (-rx * sin1) - sinPhi * (ry * cos1),
+                tdy1 = sinPhi * (-rx * sin1) + cosPhi * (ry * cos1);
+            double ex2 = rx * cos2,
+                ey2 = ry * sin2;
+            double px2 = cosPhi * ex2 - sinPhi * ey2 + centerX,
+                py2 = sinPhi * ex2 + cosPhi * ey2 + centerY;
+            double tdx2 = cosPhi * (-rx * sin2) - sinPhi * (ry * cos2),
+                tdy2 = sinPhi * (-rx * sin2) + cosPhi * (ry * cos2);
+            builder.AddBezier(
+                (float)px1,
+                (float)py1,
+                (float)(px1 + alpha * tdx1),
+                (float)(py1 + alpha * tdy1),
+                (float)(px2 - alpha * tdx2),
+                (float)(py2 - alpha * tdy2),
+                (float)px2,
+                (float)py2
+            );
             theta = t2;
         }
     }
@@ -455,14 +640,22 @@ internal static class SvgPathParser
     /// Convert an SVG endpoint-parameterized arc to one or more GDI+ center-parameterized arcs.
     /// Based on the SVG spec appendix F.6.5 conversion algorithm.
     /// </summary>
-    private static void AddSvgArc(IntPtr path,
-        float x1, float y1,
-        float rx, float ry, float xRotationDeg,
-        bool largeArc, bool sweep,
-        float x2, float y2)
+    private static void AddSvgArc(
+        IntPtr path,
+        float x1,
+        float y1,
+        float rx,
+        float ry,
+        float xRotationDeg,
+        bool largeArc,
+        bool sweep,
+        float x2,
+        float y2
+    )
     {
         // Degenerate cases
-        if (Math.Abs(x1 - x2) < 1e-6f && Math.Abs(y1 - y2) < 1e-6f) return;
+        if (Math.Abs(x1 - x2) < 1e-6f && Math.Abs(y1 - y2) < 1e-6f)
+            return;
         if (rx < 1e-6f || ry < 1e-6f)
         {
             NativeMethods.GdipAddPathLine(path, x1, y1, x2, y2);
@@ -509,7 +702,8 @@ internal static class SvgPathParser
             sq = Math.Sqrt(sq);
         }
 
-        if (largeArc == sweep) sq = -sq;
+        if (largeArc == sweep)
+            sq = -sq;
 
         double cxp = sq * rx * y1p / ry;
         double cyp = -sq * ry * x1p / rx;
@@ -529,8 +723,10 @@ internal static class SvgPathParser
         double theta1 = AngleBetween(1, 0, ux, uy);
         double dtheta = AngleBetween(ux, uy, vx, vy);
 
-        if (!sweep && dtheta > 0) dtheta -= 2 * Math.PI;
-        if (sweep && dtheta < 0) dtheta += 2 * Math.PI;
+        if (!sweep && dtheta > 0)
+            dtheta -= 2 * Math.PI;
+        if (sweep && dtheta < 0)
+            dtheta += 2 * Math.PI;
 
         // Convert to GDI+ arc parameters (bounding rect + start/sweep angles in degrees)
         // GDI+ uses a bounding rectangle for the ellipse and angles in degrees.
@@ -556,9 +752,16 @@ internal static class SvgPathParser
     /// <summary>
     /// Approximate a rotated elliptical arc with cubic bezier segments.
     /// </summary>
-    private static void AddArcAsBeziers(IntPtr path,
-        double cx, double cy, double rx, double ry,
-        double phi, double theta1, double dtheta)
+    private static void AddArcAsBeziers(
+        IntPtr path,
+        double cx,
+        double cy,
+        double rx,
+        double ry,
+        double phi,
+        double theta1,
+        double dtheta
+    )
     {
         // Split into segments of at most PI/2
         int segments = (int)Math.Ceiling(Math.Abs(dtheta) / (Math.PI / 2));
@@ -580,10 +783,17 @@ internal static class SvgPathParser
     /// <summary>
     /// Convert a single arc segment (up to PI/2) to a cubic bezier on the path.
     /// </summary>
-    private static void AddArcBezierSegment(IntPtr path,
-        double cx, double cy, double rx, double ry,
-        double cosPhi, double sinPhi,
-        double t1, double t2)
+    private static void AddArcBezierSegment(
+        IntPtr path,
+        double cx,
+        double cy,
+        double rx,
+        double ry,
+        double cosPhi,
+        double sinPhi,
+        double t1,
+        double t2
+    )
     {
         double dt = t2 - t1;
         double alpha = Math.Sin(dt) * (Math.Sqrt(4 + 3 * Math.Pow(Math.Tan(dt / 2), 2)) - 1) / 3.0;
@@ -623,11 +833,17 @@ internal static class SvgPathParser
         double cp2x = px2 - alpha * tdx2;
         double cp2y = py2 - alpha * tdy2;
 
-        NativeMethods.GdipAddPathBezier(path,
-            (float)px1, (float)py1,
-            (float)cp1x, (float)cp1y,
-            (float)cp2x, (float)cp2y,
-            (float)px2, (float)py2);
+        NativeMethods.GdipAddPathBezier(
+            path,
+            (float)px1,
+            (float)py1,
+            (float)cp1x,
+            (float)cp1y,
+            (float)cp2x,
+            (float)cp2y,
+            (float)px2,
+            (float)py2
+        );
     }
 
     /// <summary>
@@ -636,10 +852,12 @@ internal static class SvgPathParser
     private static double AngleBetween(double ux, double uy, double vx, double vy)
     {
         double n = Math.Sqrt(ux * ux + uy * uy) * Math.Sqrt(vx * vx + vy * vy);
-        if (n < 1e-10) return 0;
+        if (n < 1e-10)
+            return 0;
         double cos = Math.Clamp((ux * vx + uy * vy) / n, -1, 1);
         double angle = Math.Acos(cos);
-        if (ux * vy - uy * vx < 0) angle = -angle;
+        if (ux * vy - uy * vx < 0)
+            angle = -angle;
         return angle;
     }
 
@@ -670,7 +888,8 @@ internal static class SvgPathParser
         public bool PeekIsCommand()
         {
             SkipSeparators();
-            if (_pos >= _data.Length) return false;
+            if (_pos >= _data.Length)
+                return false;
             char c = _data[_pos];
             // A command letter is any ASCII letter except 'e'/'E' (part of exponent in numbers)
             return c is (>= 'A' and <= 'Z' and not 'E') or (>= 'a' and <= 'z' and not 'e');

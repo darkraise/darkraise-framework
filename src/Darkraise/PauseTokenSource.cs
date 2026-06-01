@@ -119,7 +119,7 @@ public class PauseTokenSource
         // avoid deadlocks
         if (context == null)
         {
-             ThreadPool.QueueUserWorkItem(
+            ThreadPool.QueueUserWorkItem(
                 (a) =>
                 {
                     if (a != null)

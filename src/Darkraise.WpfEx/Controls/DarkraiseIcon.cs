@@ -18,7 +18,8 @@ public class DarkraiseIcon : Control
         nameof(Kind),
         typeof(IconKind),
         typeof(DarkraiseIcon),
-        new FrameworkPropertyMetadata(IconKind.None, OnKindChanged));
+        new FrameworkPropertyMetadata(IconKind.None, OnKindChanged)
+    );
 
     /// <summary>
     /// Identifies the <see cref="Size"/> dependency property.
@@ -27,7 +28,8 @@ public class DarkraiseIcon : Control
         nameof(Size),
         typeof(double),
         typeof(DarkraiseIcon),
-        new FrameworkPropertyMetadata(16.0, null, CoerceSize));
+        new FrameworkPropertyMetadata(16.0, null, CoerceSize)
+    );
 
     /// <summary>
     /// Identifies the <see cref="StrokeThickness"/> dependency property.
@@ -36,7 +38,8 @@ public class DarkraiseIcon : Control
         nameof(StrokeThickness),
         typeof(double),
         typeof(DarkraiseIcon),
-        new FrameworkPropertyMetadata(1.5));
+        new FrameworkPropertyMetadata(1.5)
+    );
 
     /// <summary>
     /// Identifies the <see cref="IsFilled"/> dependency property.
@@ -45,7 +48,8 @@ public class DarkraiseIcon : Control
         nameof(IsFilled),
         typeof(bool),
         typeof(DarkraiseIcon),
-        new FrameworkPropertyMetadata(false));
+        new FrameworkPropertyMetadata(false)
+    );
 
     /// <summary>
     /// Identifies the <see cref="GeometryKey"/> dependency property.
@@ -54,7 +58,8 @@ public class DarkraiseIcon : Control
         nameof(GeometryKey),
         typeof(string),
         typeof(DarkraiseIcon),
-        new FrameworkPropertyMetadata(null, OnGeometryKeyChanged));
+        new FrameworkPropertyMetadata(null, OnGeometryKeyChanged)
+    );
 
     /// <summary>
     /// Identifies the <see cref="Data"/> dependency property.
@@ -63,13 +68,12 @@ public class DarkraiseIcon : Control
         nameof(Data),
         typeof(Geometry),
         typeof(DarkraiseIcon),
-        new FrameworkPropertyMetadata(null));
+        new FrameworkPropertyMetadata(null)
+    );
 
     static DarkraiseIcon()
     {
-        DefaultStyleKeyProperty.OverrideMetadata(
-            typeof(DarkraiseIcon),
-            new FrameworkPropertyMetadata(typeof(DarkraiseIcon)));
+        DefaultStyleKeyProperty.OverrideMetadata(typeof(DarkraiseIcon), new FrameworkPropertyMetadata(typeof(DarkraiseIcon)));
     }
 
     /// <summary>
@@ -152,16 +156,19 @@ public class DarkraiseIcon : Control
         if (kind == IconKind.None)
             return null;
 
-        var cached = s_geometryCache.GetOrAdd(kind, static k =>
-        {
-            var pathData = IconData.GetPathData(k);
-            if (pathData is null)
-                return Geometry.Empty;
+        var cached = s_geometryCache.GetOrAdd(
+            kind,
+            static k =>
+            {
+                var pathData = IconData.GetPathData(k);
+                if (pathData is null)
+                    return Geometry.Empty;
 
-            var geometry = Geometry.Parse(pathData);
-            geometry.Freeze();
-            return geometry;
-        });
+                var geometry = Geometry.Parse(pathData);
+                geometry.Freeze();
+                return geometry;
+            }
+        );
 
         return cached == Geometry.Empty ? null : cached;
     }

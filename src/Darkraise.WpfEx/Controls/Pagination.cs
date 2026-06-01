@@ -74,11 +74,7 @@ public class Pagination : Control
         nameof(TotalPages),
         typeof(int),
         typeof(Pagination),
-        new FrameworkPropertyMetadata(
-            0,
-            FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
-            TotalPagePropertyChangedCallback
-        )
+        new FrameworkPropertyMetadata(0, FrameworkPropertyMetadataOptions.BindsTwoWayByDefault, TotalPagePropertyChangedCallback)
     );
 
     /// <summary>
@@ -154,8 +150,10 @@ public class Pagination : Control
         var pagination = (Pagination)d;
         var value = (int)baseValue;
         var total = pagination.TotalPages;
-        if (value < 1) return 1;
-        if (total > 0 && value > total) return total;
+        if (value < 1)
+            return 1;
+        if (total > 0 && value > total)
+            return total;
         return value;
     }
 
@@ -287,7 +285,7 @@ public class Pagination : Control
         var pagination = (Pagination)d;
         var args = new RoutedPropertyChangedEventArgs<int>((int)e.OldValue, (int)e.NewValue)
         {
-            RoutedEvent = CurrentPageChangedEvent
+            RoutedEvent = CurrentPageChangedEvent,
         };
         pagination.RaiseEvent(args);
         DeterminePageList(pagination);
@@ -314,10 +312,13 @@ public class Pagination : Control
 
     /// <summary>Command to navigate to the next page.</summary>
     public static readonly RoutedCommand NextPageCommand = new();
+
     /// <summary>Command to navigate to the previous page.</summary>
     public static readonly RoutedCommand PreviousPageCommand = new();
+
     /// <summary>Command to navigate to the first page.</summary>
     public static readonly RoutedCommand FirstPageCommand = new();
+
     /// <summary>Command to navigate to the last page.</summary>
     public static readonly RoutedCommand LastPageCommand = new();
 
@@ -332,38 +333,48 @@ public class Pagination : Control
     public Pagination()
     {
         PageListSource = [];
-        CommandBindings.Add(new CommandBinding(NextPageCommand, NextPageHandler,
-            (s, e) => e.CanExecute = ((Pagination)s).CurrentPage < ((Pagination)s).TotalPages));
-        CommandBindings.Add(new CommandBinding(PreviousPageCommand, PreviousPageHandler,
-            (s, e) => e.CanExecute = ((Pagination)s).CurrentPage > 1));
+        CommandBindings.Add(
+            new CommandBinding(
+                NextPageCommand,
+                NextPageHandler,
+                (s, e) => e.CanExecute = ((Pagination)s).CurrentPage < ((Pagination)s).TotalPages
+            )
+        );
+        CommandBindings.Add(
+            new CommandBinding(PreviousPageCommand, PreviousPageHandler, (s, e) => e.CanExecute = ((Pagination)s).CurrentPage > 1)
+        );
         CommandBindings.Add(new CommandBinding(FirstPageCommand, FirstPageHandler));
         CommandBindings.Add(new CommandBinding(LastPageCommand, LastPageHandler));
     }
 
     private void NextPageHandler(object sender, ExecutedRoutedEventArgs executedRoutedEventArgs)
     {
-        if (executedRoutedEventArgs.Handled) return;
+        if (executedRoutedEventArgs.Handled)
+            return;
         CurrentPage++;
         executedRoutedEventArgs.Handled = true;
     }
 
     private void PreviousPageHandler(object sender, ExecutedRoutedEventArgs executedRoutedEventArgs)
     {
-        if (executedRoutedEventArgs.Handled) return;
+        if (executedRoutedEventArgs.Handled)
+            return;
         CurrentPage--;
         executedRoutedEventArgs.Handled = true;
     }
 
     private void FirstPageHandler(object sender, ExecutedRoutedEventArgs executedRoutedEventArgs)
     {
-        if (executedRoutedEventArgs.Handled) return;
+        if (executedRoutedEventArgs.Handled)
+            return;
         CurrentPage = 1;
         executedRoutedEventArgs.Handled = true;
     }
 
     private void LastPageHandler(object sender, ExecutedRoutedEventArgs executedRoutedEventArgs)
     {
-        if (executedRoutedEventArgs.Handled) return;
+        if (executedRoutedEventArgs.Handled)
+            return;
         CurrentPage = TotalPages;
         executedRoutedEventArgs.Handled = true;
     }
@@ -402,10 +413,7 @@ public class Pagination : Control
             else if (pagination.CurrentPage > pagination.TotalPages - (pagination.MaxVisiblePageCount / 2))
             {
                 pagination.PageListSource = new ObservableCollection<int>(
-                    Enumerable.Range(
-                        pagination.TotalPages - pagination.VisiblePageCount + 1,
-                        pagination.VisiblePageCount
-                    )
+                    Enumerable.Range(pagination.TotalPages - pagination.VisiblePageCount + 1, pagination.VisiblePageCount)
                 );
                 pagination.NextDotsVisibility = Visibility.Collapsed;
                 pagination.PreviousDotsVisibility = Visibility.Visible;
@@ -413,10 +421,7 @@ public class Pagination : Control
             else
             {
                 pagination.PageListSource = new ObservableCollection<int>(
-                    Enumerable.Range(
-                        pagination.CurrentPage - (pagination.VisiblePageCount / 2),
-                        pagination.VisiblePageCount
-                    )
+                    Enumerable.Range(pagination.CurrentPage - (pagination.VisiblePageCount / 2), pagination.VisiblePageCount)
                 );
                 pagination.NextDotsVisibility = Visibility.Visible;
                 pagination.PreviousDotsVisibility = Visibility.Visible;

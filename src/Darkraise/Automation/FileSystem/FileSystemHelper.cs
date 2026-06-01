@@ -84,8 +84,7 @@ public static class FileSystemHelper
         {
             candidate = Path.Combine(directory, $"{nameWithoutExt} ({counter}){extension}");
             counter++;
-        }
-        while (File.Exists(candidate));
+        } while (File.Exists(candidate));
 
         return candidate;
     }
@@ -154,16 +153,14 @@ public static class FileSystemHelper
             unitIndex++;
         }
 
-        return unitIndex == 0
-            ? $"{(long)value} {units[unitIndex]}"
-            : $"{value:F2} {units[unitIndex]}";
+        return unitIndex == 0 ? $"{(long)value} {units[unitIndex]}" : $"{value:F2} {units[unitIndex]}";
     }
 
     /// <summary>Reads all text from a file.</summary>
     /// <param name="path">Full path to the file.</param>
     /// <param name="encoding">Text encoding. Defaults to UTF-8.</param>
-    public static string LoadText(string path, System.Text.Encoding? encoding = null)
-        => encoding is null ? File.ReadAllText(path) : File.ReadAllText(path, encoding);
+    public static string LoadText(string path, System.Text.Encoding? encoding = null) =>
+        encoding is null ? File.ReadAllText(path) : File.ReadAllText(path, encoding);
 
     /// <summary>Reads all bytes from a file.</summary>
     public static byte[] LoadBytes(string path) => File.ReadAllBytes(path);
@@ -174,8 +171,10 @@ public static class FileSystemHelper
     /// <param name="encoding">Text encoding. Defaults to UTF-8.</param>
     public static void SaveText(string path, string content, System.Text.Encoding? encoding = null)
     {
-        if (encoding is null) File.WriteAllText(path, content);
-        else File.WriteAllText(path, content, encoding);
+        if (encoding is null)
+            File.WriteAllText(path, content);
+        else
+            File.WriteAllText(path, content, encoding);
     }
 
     /// <summary>Writes bytes to a file, creating it if necessary.</summary>

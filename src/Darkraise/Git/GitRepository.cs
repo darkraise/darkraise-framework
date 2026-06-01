@@ -115,7 +115,8 @@ public class GitRepository : IDisposable
     private string? GetCurrentBranch()
     {
         var head = GetHead();
-        if (head == null) return null;
+        if (head == null)
+            return null;
 
         const string refPrefix = "ref: refs/heads/";
         if (head.StartsWith(refPrefix))
@@ -171,8 +172,7 @@ public class GitRepository : IDisposable
     /// </summary>
     public async Task<GitResult> StatusAsync(CancellationToken cancellationToken = default)
     {
-        return await _command.ExecuteAsync("status --porcelain", cancellationToken: cancellationToken)
-            .ConfigureAwait(false);
+        return await _command.ExecuteAsync("status --porcelain", cancellationToken: cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -180,8 +180,7 @@ public class GitRepository : IDisposable
     /// </summary>
     public async Task<IReadOnlyList<string>> GetRemotesAsync(CancellationToken cancellationToken = default)
     {
-        var result = await _command.ExecuteAsync("remote", cancellationToken: cancellationToken)
-            .ConfigureAwait(false);
+        var result = await _command.ExecuteAsync("remote", cancellationToken: cancellationToken).ConfigureAwait(false);
         return result.Success ? result.Output : [];
     }
 
@@ -190,19 +189,18 @@ public class GitRepository : IDisposable
     /// </summary>
     /// <param name="includeRemote">Include remote branches.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
-    public async Task<IReadOnlyList<string>> GetBranchesAsync(bool includeRemote = false, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<string>> GetBranchesAsync(
+        bool includeRemote = false,
+        CancellationToken cancellationToken = default
+    )
     {
         var args = includeRemote ? "branch -a" : "branch";
-        var result = await _command.ExecuteAsync(args, cancellationToken: cancellationToken)
-            .ConfigureAwait(false);
+        var result = await _command.ExecuteAsync(args, cancellationToken: cancellationToken).ConfigureAwait(false);
 
         if (!result.Success)
             return [];
 
-        return result.Output
-            .Select(b => b.TrimStart('*', ' '))
-            .Where(b => !string.IsNullOrWhiteSpace(b))
-            .ToList();
+        return result.Output.Select(b => b.TrimStart('*', ' ')).Where(b => !string.IsNullOrWhiteSpace(b)).ToList();
     }
 
     /// <summary>
@@ -211,10 +209,10 @@ public class GitRepository : IDisposable
     public async Task<GitResult> FetchAsync(
         string remote = "origin",
         IProgress<GitProgressReporter>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
-        return await _command.ExecuteAsync(GitArguments.Fetch(remote), progress, cancellationToken)
-            .ConfigureAwait(false);
+        return await _command.ExecuteAsync(GitArguments.Fetch(remote), progress, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -224,10 +222,10 @@ public class GitRepository : IDisposable
         string remote = "origin",
         string? branch = null,
         IProgress<GitProgressReporter>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
-        return await _command.ExecuteAsync(GitArguments.Pull(remote, branch), progress, cancellationToken)
-            .ConfigureAwait(false);
+        return await _command.ExecuteAsync(GitArguments.Pull(remote, branch), progress, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -236,10 +234,10 @@ public class GitRepository : IDisposable
     public async Task<GitResult> CheckoutAsync(
         string branch,
         IProgress<GitProgressReporter>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
-        return await _command.ExecuteAsync(GitArguments.Checkout(branch), progress, cancellationToken)
-            .ConfigureAwait(false);
+        return await _command.ExecuteAsync(GitArguments.Checkout(branch), progress, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -251,9 +249,11 @@ public class GitRepository : IDisposable
     public async Task<IReadOnlyList<string>> GetLogAsync(
         int count = 10,
         string format = "oneline",
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
-        var result = await _command.ExecuteAsync(GitArguments.Log(count, format), cancellationToken: cancellationToken)
+        var result = await _command
+            .ExecuteAsync(GitArguments.Log(count, format), cancellationToken: cancellationToken)
             .ConfigureAwait(false);
         return result.Success ? result.Output : [];
     }
@@ -277,7 +277,8 @@ public class GitRepository : IDisposable
     /// <inheritdoc />
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_disposed)
+            return;
         _disposed = true;
         _command.Dispose();
         GC.SuppressFinalize(this);

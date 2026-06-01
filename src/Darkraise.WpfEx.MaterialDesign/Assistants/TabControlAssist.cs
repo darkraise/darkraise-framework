@@ -15,13 +15,12 @@ public static class TabControlAssist
     /// <summary>
     /// The alignment of the horizontal tab headers in the TabControl.
     /// </summary>
-    public static readonly DependencyProperty TabHeaderHorizontalAlignmentProperty =
-        DependencyProperty.RegisterAttached(
-            "TabHeaderHorizontalAlignment",
-            typeof(HorizontalAlignment),
-            typeof(TabControlAssist),
-            new FrameworkPropertyMetadata(HorizontalAlignment.Left, FrameworkPropertyMetadataOptions.Inherits, null)
-        );
+    public static readonly DependencyProperty TabHeaderHorizontalAlignmentProperty = DependencyProperty.RegisterAttached(
+        "TabHeaderHorizontalAlignment",
+        typeof(HorizontalAlignment),
+        typeof(TabControlAssist),
+        new FrameworkPropertyMetadata(HorizontalAlignment.Left, FrameworkPropertyMetadataOptions.Inherits, null)
+    );
 
     /// <summary>
     /// Gets the alignment of the horizontal tab headers.
@@ -358,10 +357,7 @@ public static class TabControlAssist
 
     static TabControlAssist()
     {
-        CommandManager.RegisterClassCommandBinding(
-            typeof(TabControl),
-            new CommandBinding(CloseTabCommand, CloseTabHandler)
-        );
+        CommandManager.RegisterClassCommandBinding(typeof(TabControl), new CommandBinding(CloseTabCommand, CloseTabHandler));
     }
 
     private static void CloseTabHandler(object sender, ExecutedRoutedEventArgs executedRoutedEventArgs)

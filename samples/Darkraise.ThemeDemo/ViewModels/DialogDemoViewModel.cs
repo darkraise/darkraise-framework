@@ -48,7 +48,8 @@ public class DialogDemoViewModel : DarkraiseScreen
                 "Do you want to save changes before closing?",
                 "Unsaved Changes",
                 DialogButtons.OKCancel,
-                MessageIcon.Question);
+                MessageIcon.Question
+            );
             LastResult = $"OK/Cancel result: {result}";
         });
 
@@ -58,7 +59,8 @@ public class DialogDemoViewModel : DarkraiseScreen
                 "You have unsaved changes. Do you want to save before exiting?",
                 "Save Changes",
                 DialogButtons.YesNoCancel,
-                MessageIcon.Warning);
+                MessageIcon.Warning
+            );
             LastResult = $"Yes/No/Cancel result: {result}";
         });
 
@@ -68,7 +70,8 @@ public class DialogDemoViewModel : DarkraiseScreen
                 "Would you like to enable automatic updates?",
                 "Auto Updates",
                 DialogButtons.YesNo,
-                MessageIcon.Question);
+                MessageIcon.Question
+            );
             LastResult = $"Question result: {result}";
         });
     }

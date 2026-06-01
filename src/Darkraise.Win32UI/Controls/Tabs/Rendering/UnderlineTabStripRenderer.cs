@@ -7,8 +7,7 @@ public sealed class UnderlineTabStripRenderer : ITabStripRenderer
 {
     public bool SupportsPosition(TabPosition position) => true;
 
-    public TabHeaderPadding GetHeaderPadding(TabPosition position) =>
-        new(horizontal: 12, vertical: 10);
+    public TabHeaderPadding GetHeaderPadding(TabPosition position) => new(horizontal: 12, vertical: 10);
 
     public Size MeasureHeader(TabItem item, IDrawingContext ctx, in TabMeasureContext mc) =>
         TabGlyphLayout.MeasureHeader(item, ctx, in mc, GetHeaderPadding(mc.Position), minTextHeight: 20);
@@ -48,7 +47,10 @@ public sealed class UnderlineTabStripRenderer : ITabStripRenderer
                 var weight = isActive ? rc.Tokens.FontWeightMedium : rc.Tokens.FontWeightNormal;
 
                 TabGlyphLayout.PaintHeaderContent(
-                    ctx, tab, b, horizontalPad,
+                    ctx,
+                    tab,
+                    b,
+                    horizontalPad,
                     tokens: rc.Tokens,
                     renderer: rc.Renderer,
                     textColor: textColor,
@@ -56,7 +58,8 @@ public sealed class UnderlineTabStripRenderer : ITabStripRenderer
                     closeColor: rc.Tokens.ForegroundMuted,
                     badgeFill: accent,
                     badgeText: rc.Tokens.Primary.Foreground,
-                    fontWeight: weight);
+                    fontWeight: weight
+                );
             }
 
             if (isActive)
@@ -97,7 +100,10 @@ public sealed class UnderlineTabStripRenderer : ITabStripRenderer
                 var weight = isActive ? rc.Tokens.FontWeightMedium : rc.Tokens.FontWeightNormal;
 
                 TabGlyphLayout.PaintHeaderContent(
-                    ctx, tab, b, horizontalPad,
+                    ctx,
+                    tab,
+                    b,
+                    horizontalPad,
                     tokens: rc.Tokens,
                     renderer: rc.Renderer,
                     textColor: textColor,
@@ -105,7 +111,8 @@ public sealed class UnderlineTabStripRenderer : ITabStripRenderer
                     closeColor: rc.Tokens.ForegroundMuted,
                     badgeFill: accent,
                     badgeText: rc.Tokens.Primary.Foreground,
-                    fontWeight: weight);
+                    fontWeight: weight
+                );
             }
 
             if (isActive)

@@ -37,7 +37,10 @@ internal sealed class RecurringJobScheduler
     {
         if (_schedulerTask is not null)
         {
-            try { await _schedulerTask; }
+            try
+            {
+                await _schedulerTask;
+            }
             catch (OperationCanceledException) { }
         }
     }
@@ -98,7 +101,7 @@ internal sealed class RecurringJobScheduler
             CreatedAt = now,
             MaxRetries = maxRetries,
             TimeoutSeconds = timeoutSeconds,
-            RecurringJobId = recurring.Id
+            RecurringJobId = recurring.Id,
         };
 
         // Update NextExecutionAt BEFORE enqueuing so that concurrent poll cycles
@@ -115,13 +118,16 @@ internal sealed class RecurringJobScheduler
 
         await _storage.CreateJobAsync(job);
 
-        await _storage.AddHistoryEntryAsync(id, new JobHistoryEntry
-        {
-            State = JobState.Enqueued,
-            Timestamp = now,
-            ServerName = _options.ServerName,
-            Reason = $"Recurring job '{recurring.Id}' triggered"
-        });
+        await _storage.AddHistoryEntryAsync(
+            id,
+            new JobHistoryEntry
+            {
+                State = JobState.Enqueued,
+                Timestamp = now,
+                ServerName = _options.ServerName,
+                Reason = $"Recurring job '{recurring.Id}' triggered",
+            }
+        );
 
         _logger?.Debug($"Recurring job '{recurring.Id}' enqueued as job {id}, next at {recurring.NextExecutionAt:O}");
     }
@@ -131,14 +137,13 @@ internal sealed class RecurringJobScheduler
         var maxRetries = _options.MaxRetries;
         int? timeoutSeconds = null;
 
-        var retryAttr = jobType.GetCustomAttributes(typeof(JobRetryAttribute), true)
-            .OfType<JobRetryAttribute>()
-            .FirstOrDefault();
+        var retryAttr = jobType.GetCustomAttributes(typeof(JobRetryAttribute), true).OfType<JobRetryAttribute>().FirstOrDefault();
 
         if (retryAttr is not null)
             maxRetries = retryAttr.MaxRetries;
 
-        var timeoutAttr = jobType.GetCustomAttributes(typeof(JobTimeoutAttribute), true)
+        var timeoutAttr = jobType
+            .GetCustomAttributes(typeof(JobTimeoutAttribute), true)
             .OfType<JobTimeoutAttribute>()
             .FirstOrDefault();
 

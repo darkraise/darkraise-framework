@@ -10,8 +10,19 @@ public readonly struct Coord
     readonly CoordType _type;
     readonly double _fraction;
 
-    Coord(int value, CoordType type) { _value = value; _type = type; _fraction = 0; }
-    Coord(double fraction) { _value = 0; _type = CoordType.Fraction; _fraction = fraction; }
+    Coord(int value, CoordType type)
+    {
+        _value = value;
+        _type = type;
+        _fraction = 0;
+    }
+
+    Coord(double fraction)
+    {
+        _value = 0;
+        _type = CoordType.Fraction;
+        _fraction = fraction;
+    }
 
     /// <summary>Absolute coordinate value.</summary>
     public static Coord Absolute(int value) => new(value, CoordType.Absolute);
@@ -26,28 +37,31 @@ public readonly struct Coord
     public static Coord Reverse(int value) => new(value, CoordType.Reverse);
 
     public static implicit operator Coord(int value) => Absolute(value);
+
     public static implicit operator Coord(double value) => Fraction(value);
 
     /// <summary>
     /// Resolves this coordinate to an absolute pixel value within a range.
     /// </summary>
-    public int Resolve(int rangeStart, int rangeSize) => _type switch
-    {
-        CoordType.Absolute => rangeStart + _value,
-        CoordType.Center => rangeStart + rangeSize / 2,
-        CoordType.Fraction => rangeStart + (int)(_fraction * rangeSize),
-        CoordType.Reverse => rangeStart + rangeSize - _value,
-        _ => rangeStart + _value,
-    };
+    public int Resolve(int rangeStart, int rangeSize) =>
+        _type switch
+        {
+            CoordType.Absolute => rangeStart + _value,
+            CoordType.Center => rangeStart + rangeSize / 2,
+            CoordType.Fraction => rangeStart + (int)(_fraction * rangeSize),
+            CoordType.Reverse => rangeStart + rangeSize - _value,
+            _ => rangeStart + _value,
+        };
 
-    public override string ToString() => _type switch
-    {
-        CoordType.Absolute => _value.ToString(),
-        CoordType.Center => "center",
-        CoordType.Fraction => $"{_fraction:F2}f",
-        CoordType.Reverse => $"-{_value}",
-        _ => _value.ToString(),
-    };
+    public override string ToString() =>
+        _type switch
+        {
+            CoordType.Absolute => _value.ToString(),
+            CoordType.Center => "center",
+            CoordType.Fraction => $"{_fraction:F2}f",
+            CoordType.Reverse => $"-{_value}",
+            _ => _value.ToString(),
+        };
 }
 
 public enum CoordType
@@ -55,5 +69,5 @@ public enum CoordType
     Absolute,
     Center,
     Fraction,
-    Reverse
+    Reverse,
 }

@@ -1304,9 +1304,7 @@ internal sealed class HtmlTokenizer
                 _rawEndTagName = string.Empty;
                 _state = TokenizerState.Data;
 
-                return raw.Length > 0
-                    ? new TextToken(raw) { Line = _tokenLine, Column = _tokenColumn }
-                    : null;
+                return raw.Length > 0 ? new TextToken(raw) { Line = _tokenLine, Column = _tokenColumn } : null;
             }
 
             case TokenizerState.CDATASection:
@@ -1326,9 +1324,7 @@ internal sealed class HtmlTokenizer
                 _buffer.Clear();
                 _state = TokenizerState.Data;
 
-                return cdataText.Length > 0
-                    ? new TextToken(cdataText) { Line = _tokenLine, Column = _tokenColumn }
-                    : null;
+                return cdataText.Length > 0 ? new TextToken(cdataText) { Line = _tokenLine, Column = _tokenColumn } : null;
             }
 
             case TokenizerState.TagOpen:
@@ -1753,8 +1749,7 @@ internal sealed class HtmlTokenizer
 
     private static bool IsAsciiAlphanumeric(char c) => IsAsciiAlpha(c) || char.IsAsciiDigit(c);
 
-    private static bool IsHexDigit(char c) =>
-        char.IsAsciiDigit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+    private static bool IsHexDigit(char c) => char.IsAsciiDigit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
 
     private static bool IsSurrogate(int codePoint) => codePoint is >= 0xD800 and <= 0xDFFF;
 

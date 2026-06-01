@@ -28,20 +28,25 @@ public static class GrafanaExtensions
         string serviceName,
         string instanceId,
         string apiKey,
-        string? endpoint = null)
+        string? endpoint = null
+    )
     {
         var otlpEndpoint = endpoint ?? GrafanaCloudEndpoint;
 
-        return services.AddOpenTelemetryLogging(serviceName, options =>
-        {
-            options.AddOtlpExporter(exporterOptions =>
+        return services.AddOpenTelemetryLogging(
+            serviceName,
+            options =>
             {
-                exporterOptions.Endpoint = new Uri(otlpEndpoint);
-                exporterOptions.Protocol = OtlpExportProtocol.HttpProtobuf;
-                exporterOptions.Headers = $"Authorization=Basic {Convert.ToBase64String(
+                options.AddOtlpExporter(exporterOptions =>
+                {
+                    exporterOptions.Endpoint = new Uri(otlpEndpoint);
+                    exporterOptions.Protocol = OtlpExportProtocol.HttpProtobuf;
+                    exporterOptions.Headers =
+                        $"Authorization=Basic {Convert.ToBase64String(
                     System.Text.Encoding.UTF8.GetBytes($"{instanceId}:{apiKey}"))}";
-            });
-        });
+                });
+            }
+        );
     }
 
     /// <summary>
@@ -54,7 +59,8 @@ public static class GrafanaExtensions
     public static IServiceCollection AddLocalGrafanaLogging(
         this IServiceCollection services,
         string serviceName,
-        string otlpEndpoint = "http://localhost:4317")
+        string otlpEndpoint = "http://localhost:4317"
+    )
     {
         return services.AddOpenTelemetryLoggingWithOtlp(serviceName, otlpEndpoint);
     }

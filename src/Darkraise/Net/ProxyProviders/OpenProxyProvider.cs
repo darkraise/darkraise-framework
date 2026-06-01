@@ -11,10 +11,7 @@ public sealed class OpenProxyProvider : HttpProxyProviderBase
 {
     private const string ApiUrl = "https://api.openproxy.space/lists/http";
 
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        PropertyNameCaseInsensitive = true
-    };
+    private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
 
     /// <inheritdoc />
     public override string Name => "OpenProxy";
@@ -32,8 +29,8 @@ public sealed class OpenProxyProvider : HttpProxyProviderBase
             if (response?.Data is null || response.Data.Count == 0)
                 return GetProxiesResult.Failed("No data in response");
 
-            var proxies = response.Data
-                .Where(d => d.Items is not null)
+            var proxies = response
+                .Data.Where(d => d.Items is not null)
                 .SelectMany(d => d.Items!)
                 .Select(ParseHostPort)
                 .Where(p => p is not null)

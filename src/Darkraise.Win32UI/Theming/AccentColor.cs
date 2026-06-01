@@ -5,8 +5,23 @@ using Darkraise.Win32UI.Graphics;
 public enum AccentPreset
 {
     Default,
-    Red, Orange, Amber, Yellow, Lime, Green, Emerald, Teal, Cyan, Sky,
-    Blue, Indigo, Violet, Purple, Fuchsia, Pink, Rose,
+    Red,
+    Orange,
+    Amber,
+    Yellow,
+    Lime,
+    Green,
+    Emerald,
+    Teal,
+    Cyan,
+    Sky,
+    Blue,
+    Indigo,
+    Violet,
+    Purple,
+    Fuchsia,
+    Pink,
+    Rose,
 }
 
 public static class AccentColor
@@ -18,7 +33,8 @@ public static class AccentColor
     /// </summary>
     public static Color GetBaseColor(AccentPreset preset)
     {
-        if (preset == AccentPreset.Default) preset = AccentPreset.Blue;
+        if (preset == AccentPreset.Default)
+            preset = AccentPreset.Blue;
         return AccentPalette.Shade(preset, 500);
     }
 

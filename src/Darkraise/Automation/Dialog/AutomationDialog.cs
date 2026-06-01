@@ -25,7 +25,8 @@ public static class AutomationDialog
         string text,
         string? title = null,
         DialogButtons buttons = DialogButtons.Ok,
-        DialogIcon icon = DialogIcon.None)
+        DialogIcon icon = DialogIcon.None
+    )
     {
         ArgumentNullException.ThrowIfNull(text);
 
@@ -38,27 +39,27 @@ public static class AutomationDialog
     /// Displays an error dialog with an OK button and the error icon.
     /// Returns the user's choice (always <see cref="DialogResult.Ok"/> for a single-button dialog).
     /// </summary>
-    public static DialogResult ShowError(string text, string? title = null)
-        => Show(text, title ?? "Error", DialogButtons.Ok, DialogIcon.Error);
+    public static DialogResult ShowError(string text, string? title = null) =>
+        Show(text, title ?? "Error", DialogButtons.Ok, DialogIcon.Error);
 
     /// <summary>
     /// Displays a warning dialog with an OK button and the warning icon.
     /// </summary>
-    public static DialogResult ShowWarning(string text, string? title = null)
-        => Show(text, title ?? "Warning", DialogButtons.Ok, DialogIcon.Warning);
+    public static DialogResult ShowWarning(string text, string? title = null) =>
+        Show(text, title ?? "Warning", DialogButtons.Ok, DialogIcon.Warning);
 
     /// <summary>
     /// Displays an informational dialog with an OK button and the information icon.
     /// </summary>
-    public static DialogResult ShowInfo(string text, string? title = null)
-        => Show(text, title ?? "Information", DialogButtons.Ok, DialogIcon.Info);
+    public static DialogResult ShowInfo(string text, string? title = null) =>
+        Show(text, title ?? "Information", DialogButtons.Ok, DialogIcon.Info);
 
     /// <summary>
     /// Displays a Yes/No question dialog with the question icon.
     /// Returns <see langword="true"/> if the user clicked Yes.
     /// </summary>
-    public static bool ShowYesNo(string text, string? title = null)
-        => Show(text, title ?? "Question", DialogButtons.YesNo, DialogIcon.Question) == DialogResult.Yes;
+    public static bool ShowYesNo(string text, string? title = null) =>
+        Show(text, title ?? "Question", DialogButtons.YesNo, DialogIcon.Question) == DialogResult.Yes;
 
     // -------------------------------------------------------------------------
     // Input dialog
@@ -104,10 +105,7 @@ public static class AutomationDialog
     /// character internally. Pass <see langword="null"/> to show all files.
     /// </param>
     /// <param name="initialDirectory">Initial directory, or <see langword="null"/> for the current directory.</param>
-    public static string? ShowOpenFile(
-        string? title = null,
-        string? filter = null,
-        string? initialDirectory = null)
+    public static string? ShowOpenFile(string? title = null, string? filter = null, string? initialDirectory = null)
     {
         var fileBuffer = new char[FileBufferSize];
         var ofn = BuildOpenFileName(title, filter, initialDirectory, fileBuffer);
@@ -133,7 +131,8 @@ public static class AutomationDialog
         string? title = null,
         string? filter = null,
         string? initialDirectory = null,
-        string? defaultFileName = null)
+        string? defaultFileName = null
+    )
     {
         var fileBuffer = new char[FileBufferSize];
 
@@ -174,9 +173,7 @@ public static class AutomationDialog
             PidlRoot = nint.Zero,
             PszDisplayName = new string(displayNameBuffer),
             LpszTitle = title,
-            UlFlags = NativeMethods.BIF_RETURNONLYFSDIRS
-                    | NativeMethods.BIF_NEWDIALOGSTYLE
-                    | NativeMethods.BIF_EDITBOX,
+            UlFlags = NativeMethods.BIF_RETURNONLYFSDIRS | NativeMethods.BIF_NEWDIALOGSTYLE | NativeMethods.BIF_EDITBOX,
             LpfnCallback = nint.Zero,
             LParam = nint.Zero,
         };
@@ -210,15 +207,11 @@ public static class AutomationDialog
     /// <param name="title">Dialog title.</param>
     /// <param name="filter">File type filter (pipe-separated).</param>
     /// <param name="initialDirectory">Initial directory.</param>
-    public static string[]? ShowOpenFiles(
-        string? title = null,
-        string? filter = null,
-        string? initialDirectory = null)
+    public static string[]? ShowOpenFiles(string? title = null, string? filter = null, string? initialDirectory = null)
     {
         var fileBuffer = new char[FileBufferSize];
         var ofn = BuildOpenFileName(title, filter, initialDirectory, fileBuffer);
-        ofn.Flags |= NativeMethods.OFN_FILEMUSTEXIST | NativeMethods.OFN_PATHMUSTEXIST
-                    | NativeMethods.OFN_ALLOWMULTISELECT;
+        ofn.Flags |= NativeMethods.OFN_FILEMUSTEXIST | NativeMethods.OFN_PATHMUSTEXIST | NativeMethods.OFN_ALLOWMULTISELECT;
 
         if (!NativeMethods.GetOpenFileNameW(ref ofn))
             return null;
@@ -228,8 +221,10 @@ public static class AutomationDialog
         // Multi-select: directory + null-separated file names
         // Single select: just the full path
         var parts = raw.Split('\0', StringSplitOptions.RemoveEmptyEntries);
-        if (parts.Length == 0) return null;
-        if (parts.Length == 1) return parts; // single file selected
+        if (parts.Length == 0)
+            return null;
+        if (parts.Length == 1)
+            return parts; // single file selected
 
         // First part is the directory, rest are file names
         var directory = parts[0];
@@ -313,7 +308,8 @@ public static class AutomationDialog
                 cf.IPointSize / 10,
                 chosen.LfWeight >= 700,
                 chosen.LfItalic != 0,
-                cf.RgbColors);
+                cf.RgbColors
+            );
         }
         finally
         {
@@ -328,11 +324,7 @@ public static class AutomationDialog
     const int FileBufferSize = 8192;
     const int MaxPathLength = 260;
 
-    static OPENFILENAME BuildOpenFileName(
-        string? title,
-        string? filter,
-        string? initialDirectory,
-        char[] fileBuffer)
+    static OPENFILENAME BuildOpenFileName(string? title, string? filter, string? initialDirectory, char[] fileBuffer)
     {
         return new OPENFILENAME
         {
@@ -344,10 +336,11 @@ public static class AutomationDialog
             MaxFile = (uint)fileBuffer.Length,
             InitialDir = initialDirectory,
             Title = title,
-            Flags = NativeMethods.OFN_EXPLORER
-                  | NativeMethods.OFN_ENABLESIZING
-                  | NativeMethods.OFN_HIDEREADONLY
-                  | NativeMethods.OFN_NOCHANGEDIR,
+            Flags =
+                NativeMethods.OFN_EXPLORER
+                | NativeMethods.OFN_ENABLESIZING
+                | NativeMethods.OFN_HIDEREADONLY
+                | NativeMethods.OFN_NOCHANGEDIR,
         };
     }
 
@@ -365,37 +358,40 @@ public static class AutomationDialog
         return filter.Replace('|', '\0') + '\0';
     }
 
-    static uint ToMbButtons(DialogButtons buttons) => buttons switch
-    {
-        DialogButtons.Ok => NativeMethods.MB_OK,
-        DialogButtons.OkCancel => NativeMethods.MB_OKCANCEL,
-        DialogButtons.YesNo => NativeMethods.MB_YESNO,
-        DialogButtons.YesNoCancel => NativeMethods.MB_YESNOCANCEL,
-        DialogButtons.RetryCancel => NativeMethods.MB_RETRYCANCEL,
-        DialogButtons.AbortRetryIgnore => NativeMethods.MB_ABORTRETRYIGNORE,
-        _ => NativeMethods.MB_OK,
-    };
+    static uint ToMbButtons(DialogButtons buttons) =>
+        buttons switch
+        {
+            DialogButtons.Ok => NativeMethods.MB_OK,
+            DialogButtons.OkCancel => NativeMethods.MB_OKCANCEL,
+            DialogButtons.YesNo => NativeMethods.MB_YESNO,
+            DialogButtons.YesNoCancel => NativeMethods.MB_YESNOCANCEL,
+            DialogButtons.RetryCancel => NativeMethods.MB_RETRYCANCEL,
+            DialogButtons.AbortRetryIgnore => NativeMethods.MB_ABORTRETRYIGNORE,
+            _ => NativeMethods.MB_OK,
+        };
 
-    static uint ToMbIcon(DialogIcon icon) => icon switch
-    {
-        DialogIcon.Info => NativeMethods.MB_ICONINFORMATION,
-        DialogIcon.Warning => NativeMethods.MB_ICONWARNING,
-        DialogIcon.Error => NativeMethods.MB_ICONERROR,
-        DialogIcon.Question => NativeMethods.MB_ICONQUESTION,
-        _ => 0u,
-    };
+    static uint ToMbIcon(DialogIcon icon) =>
+        icon switch
+        {
+            DialogIcon.Info => NativeMethods.MB_ICONINFORMATION,
+            DialogIcon.Warning => NativeMethods.MB_ICONWARNING,
+            DialogIcon.Error => NativeMethods.MB_ICONERROR,
+            DialogIcon.Question => NativeMethods.MB_ICONQUESTION,
+            _ => 0u,
+        };
 
-    static DialogResult ToDialogResult(int raw) => raw switch
-    {
-        NativeMethods.IDOK => DialogResult.Ok,
-        NativeMethods.IDCANCEL => DialogResult.Cancel,
-        NativeMethods.IDYES => DialogResult.Yes,
-        NativeMethods.IDNO => DialogResult.No,
-        NativeMethods.IDRETRY => DialogResult.Retry,
-        NativeMethods.IDABORT => DialogResult.Abort,
-        NativeMethods.IDIGNORE => DialogResult.Ignore,
-        _ => DialogResult.None,
-    };
+    static DialogResult ToDialogResult(int raw) =>
+        raw switch
+        {
+            NativeMethods.IDOK => DialogResult.Ok,
+            NativeMethods.IDCANCEL => DialogResult.Cancel,
+            NativeMethods.IDYES => DialogResult.Yes,
+            NativeMethods.IDNO => DialogResult.No,
+            NativeMethods.IDRETRY => DialogResult.Retry,
+            NativeMethods.IDABORT => DialogResult.Abort,
+            NativeMethods.IDIGNORE => DialogResult.Ignore,
+            _ => DialogResult.None,
+        };
 }
 
 // ---------------------------------------------------------------------------

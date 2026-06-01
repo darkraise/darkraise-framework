@@ -29,12 +29,7 @@ public static class ObjectExtensions
         return currentValue;
     }
 
-    public static void SetPropertyValue(
-        this object value,
-        string path,
-        object propertyValue,
-        string pathDelimiter = ":"
-    )
+    public static void SetPropertyValue(this object value, string path, object propertyValue, string pathDelimiter = ":")
     {
         var props = path.Split(pathDelimiter);
         var currentValue = value;

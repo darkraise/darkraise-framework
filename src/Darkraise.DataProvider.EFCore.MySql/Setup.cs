@@ -54,15 +54,11 @@ public static class Setup
     public static IServiceRegistry AddBoundedContextMySql<TContext>(
         this IServiceRegistry registry,
         string connectionString,
-        ServiceLifetime lifetime = ServiceLifetime.Scoped)
+        ServiceLifetime lifetime = ServiceLifetime.Scoped
+    )
         where TContext : class, IBoundedContext
     {
-        return registry
-            .AddBoundedContext<TContext>()
-            .UseMySql()
-            .UseConnection(connectionString)
-            .WithLifetime(lifetime)
-            .Build();
+        return registry.AddBoundedContext<TContext>().UseMySql().UseConnection(connectionString).WithLifetime(lifetime).Build();
     }
 
     /// <summary>

@@ -43,20 +43,21 @@ public class ChangeSetBuilder
     }
 
     public bool HasChange =>
-        _addingEntries.Count > 0
-        || _updatingEntries.Count > 0
-        || _deletingEntries.Count > 0
-        || _propertyEntries.Count > 0;
+        _addingEntries.Count > 0 || _updatingEntries.Count > 0 || _deletingEntries.Count > 0 || _propertyEntries.Count > 0;
 
     public void Push(EntityEntry entry)
     {
-        if (_processing) return;
+        if (_processing)
+            return;
         _processing = true;
         try
         {
             PushCore(entry);
         }
-        finally { _processing = false; }
+        finally
+        {
+            _processing = false;
+        }
     }
 
     void PushCore(EntityEntry entry)
@@ -74,7 +75,9 @@ public class ChangeSetBuilder
             && !_allAddingEntities.Contains(entry.Entity)
             && (
                 propertyChanges = entry
-                    .Properties.Where(x => x.IsModified && x.Metadata.PropertyInfo != null && !object.Equals(x.CurrentValue, x.OriginalValue))
+                    .Properties.Where(x =>
+                        x.IsModified && x.Metadata.PropertyInfo != null && !object.Equals(x.CurrentValue, x.OriginalValue)
+                    )
                     .ToList()
             ).Count > 0
         )

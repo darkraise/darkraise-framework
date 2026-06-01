@@ -26,11 +26,7 @@ public sealed class HtmlWriter
     // Raw-text elements — their content is never entity-encoded or indented.
     // -------------------------------------------------------------------------
 
-    private static readonly HashSet<string> RawTextElements = new(StringComparer.OrdinalIgnoreCase)
-    {
-        "script",
-        "style",
-    };
+    private static readonly HashSet<string> RawTextElements = new(StringComparer.OrdinalIgnoreCase) { "script", "style" };
 
     // -------------------------------------------------------------------------
     // Elements whose optional closing tag may be omitted (HTML5 §8.1.2.4).
@@ -198,7 +194,8 @@ public sealed class HtmlWriter
         HtmlDocument doc,
         Stream stream,
         Encoding? encoding = null,
-        HtmlWriterOptions? options = null)
+        HtmlWriterOptions? options = null
+    )
     {
         if (doc is null)
         {
@@ -234,7 +231,8 @@ public sealed class HtmlWriter
     public static Task<string> WriteAsync(
         HtmlDocument doc,
         HtmlWriterOptions? options = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         cancellationToken.ThrowIfCancellationRequested();
 
@@ -256,7 +254,8 @@ public sealed class HtmlWriter
     public static Task<string> WriteAsync(
         HtmlNode node,
         HtmlWriterOptions? options = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         cancellationToken.ThrowIfCancellationRequested();
         return Task.FromResult(Write(node, options));
@@ -280,7 +279,8 @@ public sealed class HtmlWriter
         HtmlDocument doc,
         TextWriter writer,
         HtmlWriterOptions? options = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         if (doc is null)
         {
@@ -314,7 +314,8 @@ public sealed class HtmlWriter
         HtmlNode node,
         TextWriter writer,
         HtmlWriterOptions? options = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         if (node is null)
         {
@@ -393,11 +394,7 @@ public sealed class HtmlWriter
     // DOCTYPE
     // -------------------------------------------------------------------------
 
-    private static void WriteDocumentType(
-        HtmlDocumentType docType,
-        TextWriter writer,
-        HtmlWriterOptions options,
-        int depth)
+    private static void WriteDocumentType(HtmlDocumentType docType, TextWriter writer, HtmlWriterOptions options, int depth)
     {
         WriteIndent(writer, options, depth);
         writer.Write("<!DOCTYPE ");
@@ -436,7 +433,8 @@ public sealed class HtmlWriter
         TextWriter writer,
         HtmlWriterOptions options,
         int depth,
-        bool parentIsRaw)
+        bool parentIsRaw
+    )
     {
         var isRaw = RawTextElements.Contains(element.LocalName);
         var isVoid = element.IsVoidElement;
@@ -548,7 +546,8 @@ public sealed class HtmlWriter
         TextWriter writer,
         HtmlWriterOptions options,
         int depth,
-        bool parentIsRaw)
+        bool parentIsRaw
+    )
     {
         if (!parentIsRaw)
         {
@@ -732,7 +731,10 @@ public sealed class HtmlWriter
             return true;
         }
 
-        if (next is HtmlElement nextElement && nextElement.LocalName.Equals(element.LocalName, StringComparison.OrdinalIgnoreCase))
+        if (
+            next is HtmlElement nextElement
+            && nextElement.LocalName.Equals(element.LocalName, StringComparison.OrdinalIgnoreCase)
+        )
         {
             // Same-tag sibling follows: the new open tag implicitly closes this one.
             return true;

@@ -1,78 +1,43 @@
 <UserControl
-    x:Class="Darkraise.ThemeDemo.Views.SelectionDemoView"
-    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  x:Class="Darkraise.ThemeDemo.Views.SelectionDemoView"
+  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+>
+  <ScrollViewer Padding="24,16">
+    <StackPanel>
+      <TextBlock Margin="0,0,0,12" Style="{DynamicResource Darkraise.Style.TextBlock.Subtitle}" Text="CheckBox" />
+      <StackPanel Margin="0,0,0,16">
+        <CheckBox Margin="0,0,0,6" Content="Unchecked" IsChecked="False" />
+        <CheckBox Margin="0,0,0,6" Content="Checked" IsChecked="True" />
+        <CheckBox Margin="0,0,0,6" Content="Indeterminate" IsChecked="{x:Null}" IsThreeState="True" />
+        <CheckBox Margin="0,0,0,6" Content="Disabled Checked" IsChecked="True" IsEnabled="False" />
+        <CheckBox Content="Disabled Unchecked" IsEnabled="False" />
+      </StackPanel>
 
-    <ScrollViewer Padding="24,16">
-        <StackPanel>
-            <TextBlock
-                Margin="0,0,0,12"
-                Style="{DynamicResource Darkraise.Style.TextBlock.Subtitle}"
-                Text="CheckBox" />
-            <StackPanel Margin="0,0,0,16">
-                <CheckBox Margin="0,0,0,6" Content="Unchecked" IsChecked="False" />
-                <CheckBox Margin="0,0,0,6" Content="Checked" IsChecked="True" />
-                <CheckBox
-                    Margin="0,0,0,6"
-                    Content="Indeterminate"
-                    IsChecked="{x:Null}"
-                    IsThreeState="True" />
-                <CheckBox
-                    Margin="0,0,0,6"
-                    Content="Disabled Checked"
-                    IsChecked="True"
-                    IsEnabled="False" />
-                <CheckBox Content="Disabled Unchecked" IsEnabled="False" />
-            </StackPanel>
+      <TextBlock Margin="0,8,0,12" Style="{DynamicResource Darkraise.Style.TextBlock.Subtitle}" Text="RadioButton" />
+      <StackPanel Margin="0,0,0,16">
+        <RadioButton Margin="0,0,0,6" Content="Option A" GroupName="Demo" IsChecked="True" />
+        <RadioButton Margin="0,0,0,6" Content="Option B" GroupName="Demo" />
+        <RadioButton Margin="0,0,0,6" Content="Option C" GroupName="Demo" />
+        <RadioButton Content="Disabled" GroupName="Demo" IsEnabled="False" />
+      </StackPanel>
 
-            <TextBlock
-                Margin="0,8,0,12"
-                Style="{DynamicResource Darkraise.Style.TextBlock.Subtitle}"
-                Text="RadioButton" />
-            <StackPanel Margin="0,0,0,16">
-                <RadioButton
-                    Margin="0,0,0,6"
-                    Content="Option A"
-                    GroupName="Demo"
-                    IsChecked="True" />
-                <RadioButton Margin="0,0,0,6" Content="Option B" GroupName="Demo" />
-                <RadioButton Margin="0,0,0,6" Content="Option C" GroupName="Demo" />
-                <RadioButton Content="Disabled" GroupName="Demo" IsEnabled="False" />
-            </StackPanel>
-
-            <TextBlock
-                Margin="0,8,0,12"
-                Style="{DynamicResource Darkraise.Style.TextBlock.Subtitle}"
-                Text="ComboBox" />
-            <ComboBox
-                Width="300"
-                Margin="0,0,0,12"
-                HorizontalAlignment="Left"
-                SelectedIndex="0">
-                <ComboBoxItem Content="First Option" />
-                <ComboBoxItem Content="Second Option" />
-                <ComboBoxItem Content="Third Option" />
-                <ComboBoxItem Content="Fourth Option" />
-                <ComboBoxItem Content="Fifth Option" />
-            </ComboBox>
-            <ComboBox
-                Width="300"
-                Margin="0,0,0,12"
-                HorizontalAlignment="Left"
-                IsEnabled="False"
-                SelectedIndex="0">
-                <ComboBoxItem Content="Disabled ComboBox" />
-            </ComboBox>
-            <ComboBox
-                Width="300"
-                HorizontalAlignment="Left"
-                IsEditable="True"
-                Text="Editable ComboBox">
-                <ComboBoxItem Content="Apple" />
-                <ComboBoxItem Content="Banana" />
-                <ComboBoxItem Content="Cherry" />
-            </ComboBox>
-        </StackPanel>
-    </ScrollViewer>
-
+      <TextBlock Margin="0,8,0,12" Style="{DynamicResource Darkraise.Style.TextBlock.Subtitle}" Text="ComboBox" />
+      <ComboBox Width="300" Margin="0,0,0,12" HorizontalAlignment="Left" SelectedIndex="0">
+        <ComboBoxItem Content="First Option" />
+        <ComboBoxItem Content="Second Option" />
+        <ComboBoxItem Content="Third Option" />
+        <ComboBoxItem Content="Fourth Option" />
+        <ComboBoxItem Content="Fifth Option" />
+      </ComboBox>
+      <ComboBox Width="300" Margin="0,0,0,12" HorizontalAlignment="Left" IsEnabled="False" SelectedIndex="0">
+        <ComboBoxItem Content="Disabled ComboBox" />
+      </ComboBox>
+      <ComboBox Width="300" HorizontalAlignment="Left" IsEditable="True" Text="Editable ComboBox">
+        <ComboBoxItem Content="Apple" />
+        <ComboBoxItem Content="Banana" />
+        <ComboBoxItem Content="Cherry" />
+      </ComboBox>
+    </StackPanel>
+  </ScrollViewer>
 </UserControl>

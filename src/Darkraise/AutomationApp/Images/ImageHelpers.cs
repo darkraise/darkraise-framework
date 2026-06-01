@@ -56,7 +56,15 @@ public static class ImageHelpers
             interruptionToken.WaitForCancelOrPause();
             foreach (var (window, subRect, imagePath, diff) in images)
             {
-                result = FindImage(window, imagePath, diff, interruptionToken, subRect, timeoutInMilliseconds: 0, throwIfNotFound: false);
+                result = FindImage(
+                    window,
+                    imagePath,
+                    diff,
+                    interruptionToken,
+                    subRect,
+                    timeoutInMilliseconds: 0,
+                    throwIfNotFound: false
+                );
                 if (result != null)
                     break;
             }

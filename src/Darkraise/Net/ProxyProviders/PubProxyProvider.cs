@@ -11,10 +11,7 @@ public sealed class PubProxyProvider : HttpProxyProviderBase
 {
     private const string ApiUrl = "https://pubproxy.com/api/proxy";
 
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        PropertyNameCaseInsensitive = true
-    };
+    private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
 
     /// <inheritdoc />
     public override string Name => "PubProxy";
@@ -32,9 +29,10 @@ public sealed class PubProxyProvider : HttpProxyProviderBase
             if (response?.Data is null || response.Data.Count == 0)
                 return GetProxiesResult.Failed("No data in response");
 
-            var proxies = response.Data
-                .Where(p => !string.IsNullOrEmpty(p.Ip) && int.TryParse(p.Port, out _)
-                    && !ProxyModel.IsPrivateOrReservedAddress(p.Ip!))
+            var proxies = response
+                .Data.Where(p =>
+                    !string.IsNullOrEmpty(p.Ip) && int.TryParse(p.Port, out _) && !ProxyModel.IsPrivateOrReservedAddress(p.Ip!)
+                )
                 .Select(p => new ProxyModel { Host = p.Ip!, Port = int.Parse(p.Port!) })
                 .ToList();
 

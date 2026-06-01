@@ -37,7 +37,10 @@ internal sealed class ScheduledJobPoller
     {
         if (_pollerTask is not null)
         {
-            try { await _pollerTask; }
+            try
+            {
+                await _pollerTask;
+            }
             catch (OperationCanceledException) { }
         }
     }
@@ -58,13 +61,16 @@ internal sealed class ScheduledJobPoller
                 foreach (var job in dueJobs)
                 {
                     // History write is a separate operation; the state transition is already persisted above.
-                    await _storage.AddHistoryEntryAsync(job.Id, new JobHistoryEntry
-                    {
-                        State = JobState.Enqueued,
-                        Timestamp = now,
-                        ServerName = _options.ServerName,
-                        Reason = "Scheduled time reached"
-                    });
+                    await _storage.AddHistoryEntryAsync(
+                        job.Id,
+                        new JobHistoryEntry
+                        {
+                            State = JobState.Enqueued,
+                            Timestamp = now,
+                            ServerName = _options.ServerName,
+                            Reason = "Scheduled time reached",
+                        }
+                    );
 
                     _logger?.Debug($"Scheduled job {job.Id} enqueued");
                 }
@@ -81,13 +87,16 @@ internal sealed class ScheduledJobPoller
                     job.ServerName = null;
                     await _storage.UpdateJobAsync(job);
 
-                    await _storage.AddHistoryEntryAsync(job.Id, new JobHistoryEntry
-                    {
-                        State = JobState.Enqueued,
-                        Timestamp = now,
-                        ServerName = _options.ServerName,
-                        Reason = $"Retry {job.RetryCount}/{job.MaxRetries}"
-                    });
+                    await _storage.AddHistoryEntryAsync(
+                        job.Id,
+                        new JobHistoryEntry
+                        {
+                            State = JobState.Enqueued,
+                            Timestamp = now,
+                            ServerName = _options.ServerName,
+                            Reason = $"Retry {job.RetryCount}/{job.MaxRetries}",
+                        }
+                    );
 
                     _logger?.Debug($"Failed job {job.Id} re-enqueued for retry {job.RetryCount}/{job.MaxRetries}");
                 }

@@ -17,15 +17,19 @@ public class BoxModelRendererTests
         public bool ContentPainted { get; private set; }
         public Rectangle? ContentArea { get; private set; }
 
-        public BoxModelControl() { UsesBoxModel = true; }
-
-        protected override BoxStyle ComputeBoxStyle() => new()
+        public BoxModelControl()
         {
-            Background = BgColor,
-            Radius = new CornerRadius(8f),
-            BorderColor = new Color(200, 200, 200),
-            BorderWidth = 1f,
-        };
+            UsesBoxModel = true;
+        }
+
+        protected override BoxStyle ComputeBoxStyle() =>
+            new()
+            {
+                Background = BgColor,
+                Radius = new CornerRadius(8f),
+                BorderColor = new Color(200, 200, 200),
+                BorderWidth = 1f,
+            };
 
         protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
         {
@@ -34,7 +38,9 @@ public class BoxModelRendererTests
         }
 
         public override Size MeasureOverride(Size available) => new(100, 40);
+
         public override void ArrangeOverride(Rectangle bounds) { }
+
         protected override string GetWindowClassName() => "BoxModelTestControl";
     }
 
@@ -42,9 +48,15 @@ public class BoxModelRendererTests
     {
         public bool LegacyPainted { get; private set; }
 
-        protected internal override void OnPaint(PaintEventArgs e) { LegacyPainted = true; }
+        protected internal override void OnPaint(PaintEventArgs e)
+        {
+            LegacyPainted = true;
+        }
+
         public override Size MeasureOverride(Size available) => new(100, 40);
+
         public override void ArrangeOverride(Rectangle bounds) { }
+
         protected override string GetWindowClassName() => "LegacyTestControl";
     }
 
@@ -67,8 +79,8 @@ public class BoxModelRendererTests
     {
         var ctrl = new BoxModelControl { BgColor = new Color(255, 0, 0) };
         // Force style computation via reflection (InvalidateBoxStyle is protected)
-        typeof(Control).GetMethod("InvalidateBoxStyle",
-            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+        typeof(Control)
+            .GetMethod("InvalidateBoxStyle", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
             .Invoke(ctrl, [true]);
 
         var style = ctrl.CurrentBoxStyle;

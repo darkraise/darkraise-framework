@@ -18,5 +18,5 @@ public enum ServiceLifetime
     /// <summary>
     /// A single instance is created per scope.
     /// </summary>
-    Scoped
+    Scoped,
 }

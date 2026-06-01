@@ -6,7 +6,12 @@ using Darkraise.Win32UI.Layout;
 
 public class CheckBox : Control
 {
-    public CheckBox() { Cursor = CursorType.Hand; Focusable = true; UsesBoxModel = true; }
+    public CheckBox()
+    {
+        Cursor = CursorType.Hand;
+        Focusable = true;
+        UsesBoxModel = true;
+    }
 
     private int _indicatorSize;
     private int _indicatorGap;
@@ -32,27 +37,41 @@ public class CheckBox : Control
     public string Text
     {
         get => _text;
-        set { _text = value; Invalidate(); }
+        set
+        {
+            _text = value;
+            Invalidate();
+        }
     }
 
     public bool IsChecked
     {
         get => _isChecked;
-        set { _isChecked = value; _isIndeterminate = false; Invalidate(); CheckedChanged?.Invoke(value); }
+        set
+        {
+            _isChecked = value;
+            _isIndeterminate = false;
+            Invalidate();
+            CheckedChanged?.Invoke(value);
+        }
     }
 
     public bool IsIndeterminate
     {
         get => _isIndeterminate;
-        set { _isIndeterminate = value; if (value) _isChecked = false; Invalidate(); }
+        set
+        {
+            _isIndeterminate = value;
+            if (value)
+                _isChecked = false;
+            Invalidate();
+        }
     }
 
     public event Action<bool>? CheckedChanged;
 
-    protected override BoxStyle ComputeBoxStyle() => new BoxStyle
-    {
-        FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null,
-    };
+    protected override BoxStyle ComputeBoxStyle() =>
+        new BoxStyle { FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null };
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
@@ -69,10 +88,19 @@ public class CheckBox : Control
         {
             var fg = Enabled ? Tokens.Foreground : Tokens.ForegroundSubtle;
             float textX = contentArea.X + IndicatorSize + IndicatorGap;
-            Renderer.DrawText(ctx, _text, fg,
-                textX, contentArea.Y, w - IndicatorSize - IndicatorGap, h,
-                Tokens.FontSizeMd, Tokens.FontWeightNormal,
-                hAlign: 0, vAlign: 1);
+            Renderer.DrawText(
+                ctx,
+                _text,
+                fg,
+                textX,
+                contentArea.Y,
+                w - IndicatorSize - IndicatorGap,
+                h,
+                Tokens.FontSizeMd,
+                Tokens.FontWeightNormal,
+                hAlign: 0,
+                vAlign: 1
+            );
         }
     }
 
@@ -90,14 +118,16 @@ public class CheckBox : Control
 
         if (_isChecked || _isIndeterminate)
         {
-            var fill = IsPressed ? Tokens.Primary.Pressed
+            var fill =
+                IsPressed ? Tokens.Primary.Pressed
                 : IsHovered ? Tokens.Primary.Hover
                 : Tokens.Primary.Base;
             ctx.FillRoundedRect(x, y, s, s, radius, fill);
         }
         else
         {
-            var fill = IsPressed ? Tokens.Surface3
+            var fill =
+                IsPressed ? Tokens.Surface3
                 : IsHovered ? Tokens.Surface2
                 : Tokens.Surface1;
             ctx.FillRoundedRect(x, y, s, s, radius, fill);
@@ -122,7 +152,8 @@ public class CheckBox : Control
 
     protected internal override void OnClick()
     {
-        if (!Enabled) return;
+        if (!Enabled)
+            return;
 
         if (_isIndeterminate)
         {
@@ -138,12 +169,41 @@ public class CheckBox : Control
         CheckedChanged?.Invoke(_isChecked);
     }
 
-    protected internal override void OnMouseEnter() { base.OnMouseEnter(); InvalidateBoxStyle(); }
-    protected internal override void OnMouseLeave() { base.OnMouseLeave(); InvalidateBoxStyle(); }
-    protected internal override void OnMouseDown(MouseButton button, int x, int y) { base.OnMouseDown(button, x, y); InvalidateBoxStyle(); }
-    protected internal override void OnMouseUp(MouseButton button, int x, int y) { base.OnMouseUp(button, x, y); InvalidateBoxStyle(); }
-    protected internal override void OnGotFocus() { base.OnGotFocus(); InvalidateBoxStyle(); }
-    protected internal override void OnLostFocus() { base.OnLostFocus(); InvalidateBoxStyle(); }
+    protected internal override void OnMouseEnter()
+    {
+        base.OnMouseEnter();
+        InvalidateBoxStyle();
+    }
+
+    protected internal override void OnMouseLeave()
+    {
+        base.OnMouseLeave();
+        InvalidateBoxStyle();
+    }
+
+    protected internal override void OnMouseDown(MouseButton button, int x, int y)
+    {
+        base.OnMouseDown(button, x, y);
+        InvalidateBoxStyle();
+    }
+
+    protected internal override void OnMouseUp(MouseButton button, int x, int y)
+    {
+        base.OnMouseUp(button, x, y);
+        InvalidateBoxStyle();
+    }
+
+    protected internal override void OnGotFocus()
+    {
+        base.OnGotFocus();
+        InvalidateBoxStyle();
+    }
+
+    protected internal override void OnLostFocus()
+    {
+        base.OnLostFocus();
+        InvalidateBoxStyle();
+    }
 
     public override Size MeasureOverride(Size available)
     {

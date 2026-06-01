@@ -35,10 +35,7 @@ public sealed class RestClient : IRestClient
         if (Options.AutoDecompress)
             handler.AutomaticDecompression = DecompressionMethods.All;
 
-        _httpClient = new HttpClient(handler)
-        {
-            Timeout = Options.Timeout
-        };
+        _httpClient = new HttpClient(handler) { Timeout = Options.Timeout };
 
         if (!string.IsNullOrEmpty(Options.UserAgent))
             _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd(Options.UserAgent);
@@ -50,7 +47,8 @@ public sealed class RestClient : IRestClient
         _retryPolicy = Options.Retry is not null ? new RetryPolicy(Options.Retry) : null;
     }
 
-    public RestClient(Action<RestClientOptions> configure) : this(ApplyConfigure(configure)) { }
+    public RestClient(Action<RestClientOptions> configure)
+        : this(ApplyConfigure(configure)) { }
 
     private static RestClientOptions ApplyConfigure(Action<RestClientOptions> configure)
     {
@@ -60,9 +58,13 @@ public sealed class RestClient : IRestClient
     }
 
     public RestRequestBuilder Get(string resource) => new(this, HttpMethod.Get, resource);
+
     public RestRequestBuilder Post(string resource) => new(this, HttpMethod.Post, resource);
+
     public RestRequestBuilder Put(string resource) => new(this, HttpMethod.Put, resource);
+
     public RestRequestBuilder Patch(string resource) => new(this, HttpMethod.Patch, resource);
+
     public RestRequestBuilder Delete(string resource) => new(this, HttpMethod.Delete, resource);
 
     public async Task<RestResponse> ExecuteAsync(RestRequest request, CancellationToken cancellationToken = default)
@@ -95,7 +97,7 @@ public sealed class RestClient : IRestClient
             {
                 StatusCode = HttpStatusCode.InternalServerError,
                 ErrorMessage = ex.Message,
-                ErrorException = ex
+                ErrorException = ex,
             };
         }
     }
@@ -124,7 +126,7 @@ public sealed class RestClient : IRestClient
                     ContentType = response.ContentType,
                     ResponseUri = response.ResponseUri,
                     ErrorMessage = $"Deserialization failed: {ex.Message}",
-                    ErrorException = ex
+                    ErrorException = ex,
                 };
             }
         }
@@ -139,7 +141,7 @@ public sealed class RestClient : IRestClient
             ResponseUri = response.ResponseUri,
             ErrorMessage = response.ErrorMessage,
             ErrorException = response.ErrorException,
-            Data = data
+            Data = data,
         };
     }
 
@@ -180,13 +182,16 @@ public sealed class RestClient : IRestClient
 
             await Middleware.ProcessRequestAsync(httpRequest);
 
-            if (httpRequest.Options.TryGetValue(new HttpRequestOptionsKey<string>("ApiKeyParam"), out var apiKeyParam) &&
-                httpRequest.Options.TryGetValue(new HttpRequestOptionsKey<string>("ApiKeyValue"), out var apiKeyValue))
+            if (
+                httpRequest.Options.TryGetValue(new HttpRequestOptionsKey<string>("ApiKeyParam"), out var apiKeyParam)
+                && httpRequest.Options.TryGetValue(new HttpRequestOptionsKey<string>("ApiKeyValue"), out var apiKeyValue)
+            )
             {
                 var uriBuilder = new UriBuilder(httpRequest.RequestUri!);
                 var existing = uriBuilder.Query.TrimStart('?');
                 var separator = string.IsNullOrEmpty(existing) ? string.Empty : "&";
-                uriBuilder.Query = $"{existing}{separator}{Uri.EscapeDataString(apiKeyParam)}={Uri.EscapeDataString(apiKeyValue)}";
+                uriBuilder.Query =
+                    $"{existing}{separator}{Uri.EscapeDataString(apiKeyParam)}={Uri.EscapeDataString(apiKeyValue)}";
                 httpRequest.RequestUri = uriBuilder.Uri;
             }
 
@@ -242,12 +247,12 @@ public sealed class RestClient : IRestClient
 
         if (request.QueryParameters.Count > 0)
         {
-            var queryString = string.Join('&', request.QueryParameters
-                .Select(kvp => $"{Uri.EscapeDataString(kvp.Key)}={Uri.EscapeDataString(kvp.Value)}"));
+            var queryString = string.Join(
+                '&',
+                request.QueryParameters.Select(kvp => $"{Uri.EscapeDataString(kvp.Key)}={Uri.EscapeDataString(kvp.Value)}")
+            );
 
-            resource = resource.Contains('?')
-                ? $"{resource}&{queryString}"
-                : $"{resource}?{queryString}";
+            resource = resource.Contains('?') ? $"{resource}&{queryString}" : $"{resource}?{queryString}";
         }
 
         if (Options.BaseUrl is not null)
@@ -268,8 +273,8 @@ public sealed class RestClient : IRestClient
 
         // Fix #6: Use GroupBy to correctly handle duplicate header names instead of
         // ToDictionary which would throw on collision.
-        var headers = httpResponse.Headers
-            .Concat(httpResponse.Content.Headers)
+        var headers = httpResponse
+            .Headers.Concat(httpResponse.Content.Headers)
             .GroupBy(h => h.Key)
             .ToDictionary(g => g.Key, g => g.SelectMany(h => h.Value));
 
@@ -280,7 +285,7 @@ public sealed class RestClient : IRestClient
             RawBytes = rawBytes,
             Headers = headers,
             ContentType = httpResponse.Content.Headers.ContentType?.MediaType,
-            ResponseUri = httpResponse.RequestMessage?.RequestUri
+            ResponseUri = httpResponse.RequestMessage?.RequestUri,
         };
     }
 
@@ -290,8 +295,14 @@ public sealed class RestClient : IRestClient
         if (string.IsNullOrEmpty(charSet))
             return null;
 
-        try { return Encoding.GetEncoding(charSet); }
-        catch (ArgumentException) { return null; }
+        try
+        {
+            return Encoding.GetEncoding(charSet);
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
     }
 
     public void Dispose()
@@ -320,34 +331,45 @@ public sealed class RestClient : IRestClient
         }
 
         public override void Flush() => inner.Flush();
+
         public override Task FlushAsync(CancellationToken cancellationToken) => inner.FlushAsync(cancellationToken);
 
         public override int Read(byte[] buffer, int offset, int count) => inner.Read(buffer, offset, count);
+
         public override int Read(Span<byte> buffer) => inner.Read(buffer);
+
         public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
             inner.ReadAsync(buffer, offset, count, cancellationToken);
+
         public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) =>
             inner.ReadAsync(buffer, cancellationToken);
 
         public override long Seek(long offset, SeekOrigin origin) => inner.Seek(offset, origin);
+
         public override void SetLength(long value) => inner.SetLength(value);
 
         public override void Write(byte[] buffer, int offset, int count) => inner.Write(buffer, offset, count);
+
         public override void Write(ReadOnlySpan<byte> buffer) => inner.Write(buffer);
+
         public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) =>
             inner.WriteAsync(buffer, offset, count, cancellationToken);
+
         public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default) =>
             inner.WriteAsync(buffer, cancellationToken);
 
         public override int ReadByte() => inner.ReadByte();
+
         public override void WriteByte(byte value) => inner.WriteByte(value);
 
         public override IAsyncResult BeginRead(byte[] buffer, int offset, int count, AsyncCallback? callback, object? state) =>
             inner.BeginRead(buffer, offset, count, callback, state);
+
         public override int EndRead(IAsyncResult asyncResult) => inner.EndRead(asyncResult);
 
         public override IAsyncResult BeginWrite(byte[] buffer, int offset, int count, AsyncCallback? callback, object? state) =>
             inner.BeginWrite(buffer, offset, count, callback, state);
+
         public override void EndWrite(IAsyncResult asyncResult) => inner.EndWrite(asyncResult);
 
         protected override void Dispose(bool disposing)

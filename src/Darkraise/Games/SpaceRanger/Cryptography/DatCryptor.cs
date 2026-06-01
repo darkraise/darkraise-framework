@@ -19,11 +19,10 @@ public static class DatCryptor
         SupportedFormats.HDCache,
         SupportedFormats.ReloadMain,
         SupportedFormats.ReloadCache,
-        SupportedFormats.SR1
+        SupportedFormats.SR1,
     ];
 
-    public static readonly SupportedFormats[] CacheFormats =
-        [SupportedFormats.HDCache, SupportedFormats.ReloadCache];
+    public static readonly SupportedFormats[] CacheFormats = [SupportedFormats.HDCache, SupportedFormats.ReloadCache];
 
     /// <summary>
     /// Generates a random encryption key.
@@ -36,7 +35,8 @@ public static class DatCryptor
     public static int GetNextKey(int key)
     {
         var k = key % 0x1F31D * 0x41A7 - key / 0x1F31D * 0xB14;
-        if (k < 1) k += 0x7FFFFFFF;
+        if (k < 1)
+            k += 0x7FFFFFFF;
         return k;
     }
 
@@ -57,7 +57,8 @@ public static class DatCryptor
     /// </summary>
     public static bool IsSigned(byte[] data)
     {
-        if (data.Length < 8) return false;
+        if (data.Length < 8)
+            return false;
         var check = ByteArrayHelpers.TakeLeft(data, 8);
         var sign = GetSign(ByteArrayHelpers.SkipLeft(data, 8));
         return check.SequenceEqual(sign);
@@ -108,7 +109,8 @@ public static class DatCryptor
     public static SupportedFormats? TryDecrypt(byte[] rawBuffer, out byte[] result)
     {
         result = [];
-        if (rawBuffer.Length < 16) return null;
+        if (rawBuffer.Length < 16)
+            return null;
 
         using var ms = new MemoryStream(rawBuffer);
         using var reader = new BinaryReader(ms);
@@ -144,7 +146,8 @@ public static class DatCryptor
     /// </summary>
     public static SupportedFormats? GuessFormat(byte[] rawBuffer)
     {
-        if (rawBuffer.Length < 16) return null;
+        if (rawBuffer.Length < 16)
+            return null;
 
         using var ms = new MemoryStream(rawBuffer);
         using var reader = new BinaryReader(ms);
@@ -171,10 +174,11 @@ public static class DatCryptor
     {
         var k = key ^ encryptKey;
         var zlBuffer = data.Select(b =>
-        {
-            k = GetNextKey(k);
-            return (byte)(b ^ ((k - 1) & 0xFF));
-        }).ToArray();
+            {
+                k = GetNextKey(k);
+                return (byte)(b ^ ((k - 1) & 0xFF));
+            })
+            .ToArray();
         return BitConverter.ToUInt32(zlBuffer, 0) == Zlib.ZL01Signature;
     }
 

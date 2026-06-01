@@ -68,7 +68,8 @@ internal sealed class TransitionEngine
 
     private static Color? LerpNullableColor(Color? from, Color? to, float t)
     {
-        if (from is null && to is null) return null;
+        if (from is null && to is null)
+            return null;
         var f = from ?? Color.Transparent;
         var tt = to ?? Color.Transparent;
         return Color.Lerp(f, tt, t);

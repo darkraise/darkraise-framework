@@ -51,12 +51,7 @@ public partial class ScriptBase
         return result;
     }
 
-    protected TResult Step<TArg, TResult>(
-        Func<TArg, TResult> func,
-        TArg arg,
-        string? traceMessage = null,
-        params string[] args
-    )
+    protected TResult Step<TArg, TResult>(Func<TArg, TResult> func, TArg arg, string? traceMessage = null, params string[] args)
     {
         PreStep(func.Method, traceMessage, args);
         Token.WaitForCancelOrPause();

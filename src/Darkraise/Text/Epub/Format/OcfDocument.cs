@@ -10,8 +10,7 @@ public class OcfDocument
 
     private OcfRootFile rootFile;
     public string RootFilePath =>
-        rootFile?.FullPath
-        ?? (rootFile = RootFiles.FirstOrDefault(e => e.MediaType == Constants.OcfMediaType))?.FullPath;
+        rootFile?.FullPath ?? (rootFile = RootFiles.FirstOrDefault(e => e.MediaType == Constants.OcfMediaType))?.FullPath;
 }
 
 public class OcfRootFile

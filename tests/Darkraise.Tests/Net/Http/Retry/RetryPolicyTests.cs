@@ -24,19 +24,22 @@ public class RetryPolicyTests
     [Fact]
     public async Task Execute_FailsThenSucceeds_Retries()
     {
-        var policy = new RetryPolicy(new RetryOptions
-        {
-            MaxRetries = 3,
-            BaseDelay = TimeSpan.FromMilliseconds(10),
-            Strategy = BackoffStrategy.Fixed
-        });
+        var policy = new RetryPolicy(
+            new RetryOptions
+            {
+                MaxRetries = 3,
+                BaseDelay = TimeSpan.FromMilliseconds(10),
+                Strategy = BackoffStrategy.Fixed,
+            }
+        );
         var attempts = 0;
 
         var response = await policy.ExecuteAsync(() =>
         {
             attempts++;
-            return Task.FromResult(new HttpResponseMessage(
-                attempts < 3 ? HttpStatusCode.InternalServerError : HttpStatusCode.OK));
+            return Task.FromResult(
+                new HttpResponseMessage(attempts < 3 ? HttpStatusCode.InternalServerError : HttpStatusCode.OK)
+            );
         });
 
         Assert.Equal(3, attempts);
@@ -46,12 +49,14 @@ public class RetryPolicyTests
     [Fact]
     public async Task Execute_AllFail_ReturnsLastResponse()
     {
-        var policy = new RetryPolicy(new RetryOptions
-        {
-            MaxRetries = 2,
-            BaseDelay = TimeSpan.FromMilliseconds(10),
-            Strategy = BackoffStrategy.Fixed
-        });
+        var policy = new RetryPolicy(
+            new RetryOptions
+            {
+                MaxRetries = 2,
+                BaseDelay = TimeSpan.FromMilliseconds(10),
+                Strategy = BackoffStrategy.Fixed,
+            }
+        );
         var attempts = 0;
 
         var response = await policy.ExecuteAsync(() =>
@@ -67,11 +72,7 @@ public class RetryPolicyTests
     [Fact]
     public async Task Execute_HttpException_Retries()
     {
-        var policy = new RetryPolicy(new RetryOptions
-        {
-            MaxRetries = 1,
-            BaseDelay = TimeSpan.FromMilliseconds(10)
-        });
+        var policy = new RetryPolicy(new RetryOptions { MaxRetries = 1, BaseDelay = TimeSpan.FromMilliseconds(10) });
         var attempts = 0;
 
         var response = await policy.ExecuteAsync(() =>
@@ -105,19 +106,20 @@ public class RetryPolicyTests
     [Fact]
     public async Task Execute_CustomShouldRetry()
     {
-        var policy = new RetryPolicy(new RetryOptions
-        {
-            MaxRetries = 2,
-            BaseDelay = TimeSpan.FromMilliseconds(10),
-            ShouldRetry = r => r.StatusCode == HttpStatusCode.BadRequest
-        });
+        var policy = new RetryPolicy(
+            new RetryOptions
+            {
+                MaxRetries = 2,
+                BaseDelay = TimeSpan.FromMilliseconds(10),
+                ShouldRetry = r => r.StatusCode == HttpStatusCode.BadRequest,
+            }
+        );
         var attempts = 0;
 
         var response = await policy.ExecuteAsync(() =>
         {
             attempts++;
-            return Task.FromResult(new HttpResponseMessage(
-                attempts < 3 ? HttpStatusCode.BadRequest : HttpStatusCode.OK));
+            return Task.FromResult(new HttpResponseMessage(attempts < 3 ? HttpStatusCode.BadRequest : HttpStatusCode.OK));
         });
 
         Assert.Equal(3, attempts);

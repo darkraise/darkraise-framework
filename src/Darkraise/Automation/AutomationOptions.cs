@@ -99,5 +99,5 @@ public enum TextSendMethod
     Paste,
 
     /// <summary>Use WM_CHAR messages.</summary>
-    WmChar
+    WmChar,
 }

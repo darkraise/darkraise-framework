@@ -39,5 +39,5 @@ public enum LogLevel
     /// <summary>
     /// Not used for writing log messages. Specifies that logging is disabled.
     /// </summary>
-    None = 6
+    None = 6,
 }

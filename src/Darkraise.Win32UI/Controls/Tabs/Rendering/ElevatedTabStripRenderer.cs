@@ -7,8 +7,7 @@ public sealed class ElevatedTabStripRenderer : ITabStripRenderer
 {
     public bool SupportsPosition(TabPosition position) => true;
 
-    public TabHeaderPadding GetHeaderPadding(TabPosition position) =>
-        new(horizontal: 16, vertical: 8);
+    public TabHeaderPadding GetHeaderPadding(TabPosition position) => new(horizontal: 16, vertical: 8);
 
     public Size MeasureHeader(TabItem item, IDrawingContext ctx, in TabMeasureContext mc) =>
         TabGlyphLayout.MeasureHeader(item, ctx, in mc, GetHeaderPadding(mc.Position), minTextHeight: 20);
@@ -26,14 +25,21 @@ public sealed class ElevatedTabStripRenderer : ITabStripRenderer
         // Strip backdrop: a sunken surface behind the headers so the active tab
         // (which uses SurfaceBase) reads as a raised card rather than blending
         // into a Background-colored parent window.
-        ctx.FillRectangle(rc.StripBounds.X, rc.StripBounds.Y, rc.StripBounds.Width, rc.StripBounds.Height, rc.Tokens.SurfaceSunken);
+        ctx.FillRectangle(
+            rc.StripBounds.X,
+            rc.StripBounds.Y,
+            rc.StripBounds.Width,
+            rc.StripBounds.Height,
+            rc.Tokens.SurfaceSunken
+        );
 
         float radius = rc.Tokens.RadiusMd;
         var corners = new CornerRadius(radius, radius, 0, 0);
         float sepY = rc.StripBounds.Y + rc.StripBounds.Height;
         int horizontalPad = GetHeaderPadding(TabPosition.Top).Left;
 
-        int activeX = 0, activeW = 0;
+        int activeX = 0,
+            activeW = 0;
         if (rc.ActiveIndex >= 0 && rc.ActiveIndex < rc.TabBounds.Count)
         {
             var ab = rc.TabBounds[rc.ActiveIndex];
@@ -75,7 +81,10 @@ public sealed class ElevatedTabStripRenderer : ITabStripRenderer
                 var weight = isActive ? rc.Tokens.FontWeightMedium : rc.Tokens.FontWeightNormal;
 
                 TabGlyphLayout.PaintHeaderContent(
-                    ctx, tab, b, horizontalPad,
+                    ctx,
+                    tab,
+                    b,
+                    horizontalPad,
                     tokens: rc.Tokens,
                     renderer: rc.Renderer,
                     textColor: textColor,
@@ -83,7 +92,8 @@ public sealed class ElevatedTabStripRenderer : ITabStripRenderer
                     closeColor: rc.Tokens.ForegroundMuted,
                     badgeFill: rc.Tokens.Primary.Base,
                     badgeText: rc.Tokens.Primary.Foreground,
-                    fontWeight: weight);
+                    fontWeight: weight
+                );
             }
 
             if (isFocused)
@@ -96,14 +106,21 @@ public sealed class ElevatedTabStripRenderer : ITabStripRenderer
 
     private void PaintLeft(IDrawingContext ctx, in TabStripRenderContext rc)
     {
-        ctx.FillRectangle(rc.StripBounds.X, rc.StripBounds.Y, rc.StripBounds.Width, rc.StripBounds.Height, rc.Tokens.SurfaceSunken);
+        ctx.FillRectangle(
+            rc.StripBounds.X,
+            rc.StripBounds.Y,
+            rc.StripBounds.Width,
+            rc.StripBounds.Height,
+            rc.Tokens.SurfaceSunken
+        );
 
         float radius = rc.Tokens.RadiusMd;
         var corners = new CornerRadius(radius, 0, 0, radius);
         float sepX = rc.StripBounds.X + rc.StripBounds.Width;
         int horizontalPad = GetHeaderPadding(TabPosition.Left).Left;
 
-        int activeY = 0, activeH = 0;
+        int activeY = 0,
+            activeH = 0;
         if (rc.ActiveIndex >= 0 && rc.ActiveIndex < rc.TabBounds.Count)
         {
             var ab = rc.TabBounds[rc.ActiveIndex];
@@ -145,7 +162,10 @@ public sealed class ElevatedTabStripRenderer : ITabStripRenderer
                 var weight = isActive ? rc.Tokens.FontWeightMedium : rc.Tokens.FontWeightNormal;
 
                 TabGlyphLayout.PaintHeaderContent(
-                    ctx, tab, b, horizontalPad,
+                    ctx,
+                    tab,
+                    b,
+                    horizontalPad,
                     tokens: rc.Tokens,
                     renderer: rc.Renderer,
                     textColor: textColor,
@@ -153,7 +173,8 @@ public sealed class ElevatedTabStripRenderer : ITabStripRenderer
                     closeColor: rc.Tokens.ForegroundMuted,
                     badgeFill: rc.Tokens.Primary.Base,
                     badgeText: rc.Tokens.Primary.Foreground,
-                    fontWeight: weight);
+                    fontWeight: weight
+                );
             }
 
             if (isFocused)

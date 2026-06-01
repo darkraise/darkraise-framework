@@ -17,10 +17,7 @@ public class ScriptDefinition
             throw new AutomationException("Cannot create script without required constructor params");
         }
 
-        return (IScript?)Activator.CreateInstance(
-            ScriptType,
-            [.. DefaultConstructorParams.Select(x => x.Value)]
-        );
+        return (IScript?)Activator.CreateInstance(ScriptType, [.. DefaultConstructorParams.Select(x => x.Value)]);
     }
 
     public IScript? CreateScript(IEnumerable<IConstructorParam> constructorParams)
@@ -30,9 +27,6 @@ public class ScriptDefinition
             return CreateScript();
         }
 
-        return (IScript?)Activator.CreateInstance(
-            ScriptType,
-            [.. constructorParams.Select(x => x.ToParamValue())]
-        );
+        return (IScript?)Activator.CreateInstance(ScriptType, [.. constructorParams.Select(x => x.ToParamValue())]);
     }
 }

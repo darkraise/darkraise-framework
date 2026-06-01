@@ -64,10 +64,7 @@ internal enum BinaryOperator
 /// <param name="left">The left-hand operand.</param>
 /// <param name="operator">The binary operator to apply.</param>
 /// <param name="right">The right-hand operand.</param>
-internal sealed class BinaryExpression(
-    XPathExpression left,
-    BinaryOperator @operator,
-    XPathExpression right) : XPathExpression
+internal sealed class BinaryExpression(XPathExpression left, BinaryOperator @operator, XPathExpression right) : XPathExpression
 {
     /// <summary>Gets the left-hand operand.</summary>
     internal XPathExpression Left { get; } = left;
@@ -94,14 +91,12 @@ internal sealed class BinaryExpression(
         // Short-circuit evaluation for logical operators.
         if (Operator is BinaryOperator.And)
         {
-            return XPathConvert.ToBoolean(Left.Evaluate(context))
-                && XPathConvert.ToBoolean(Right.Evaluate(context));
+            return XPathConvert.ToBoolean(Left.Evaluate(context)) && XPathConvert.ToBoolean(Right.Evaluate(context));
         }
 
         if (Operator is BinaryOperator.Or)
         {
-            return XPathConvert.ToBoolean(Left.Evaluate(context))
-                || XPathConvert.ToBoolean(Right.Evaluate(context));
+            return XPathConvert.ToBoolean(Left.Evaluate(context)) || XPathConvert.ToBoolean(Right.Evaluate(context));
         }
 
         var leftValue = Left.Evaluate(context);
@@ -119,8 +114,7 @@ internal sealed class BinaryExpression(
             BinaryOperator.LessThan => XPathConvert.ToNumber(leftValue) < XPathConvert.ToNumber(rightValue),
             BinaryOperator.LessThanOrEqual => XPathConvert.ToNumber(leftValue) <= XPathConvert.ToNumber(rightValue),
             BinaryOperator.GreaterThan => XPathConvert.ToNumber(leftValue) > XPathConvert.ToNumber(rightValue),
-            BinaryOperator.GreaterThanOrEqual =>
-                XPathConvert.ToNumber(leftValue) >= XPathConvert.ToNumber(rightValue),
+            BinaryOperator.GreaterThanOrEqual => XPathConvert.ToNumber(leftValue) >= XPathConvert.ToNumber(rightValue),
             _ => throw new XPathException($"Unsupported binary operator: {Operator}"),
         };
     }
@@ -134,8 +128,11 @@ internal sealed class BinaryExpression(
         // Node-set comparisons: true when any combination of string values are equal.
         if (left is IReadOnlyList<HtmlNode> leftNodes && right is IReadOnlyList<HtmlNode> rightNodes)
         {
-            return leftNodes.Any(l => rightNodes.Any(r =>
-                string.Equals(XPathConvert.NodeToString(l), XPathConvert.NodeToString(r), StringComparison.Ordinal)));
+            return leftNodes.Any(l =>
+                rightNodes.Any(r =>
+                    string.Equals(XPathConvert.NodeToString(l), XPathConvert.NodeToString(r), StringComparison.Ordinal)
+                )
+            );
         }
 
         if (left is IReadOnlyList<HtmlNode> lns)

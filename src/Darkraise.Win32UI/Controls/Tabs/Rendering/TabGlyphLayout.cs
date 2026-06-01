@@ -33,10 +33,10 @@ public static class TabGlyphLayout
         IDrawingContext ctx,
         in TabMeasureContext mc,
         TabHeaderPadding padding,
-        int minTextHeight)
+        int minTextHeight
+    )
     {
-        var (textWidth, textHeight) = mc.Renderer.MeasureText(
-            ctx, item.Header, mc.Tokens.FontSizeMd, mc.Tokens.FontWeightNormal);
+        var (textWidth, textHeight) = mc.Renderer.MeasureText(ctx, item.Header, mc.Tokens.FontSizeMd, mc.Tokens.FontWeightNormal);
 
         int iconWidth = item.Icon.HasValue ? IconSize : 0;
         int iconGap = item.Icon.HasValue ? IconGap : 0;
@@ -45,8 +45,15 @@ public static class TabGlyphLayout
         int closeWidth = item.IsClosable ? CloseSize : 0;
         int closeGap = item.IsClosable ? CloseGap : 0;
 
-        int totalWidth = padding.Horizontal + iconWidth + iconGap + (int)MathF.Ceiling(textWidth)
-            + badgeGap + badgeWidth + closeGap + closeWidth;
+        int totalWidth =
+            padding.Horizontal
+            + iconWidth
+            + iconGap
+            + (int)MathF.Ceiling(textWidth)
+            + badgeGap
+            + badgeWidth
+            + closeGap
+            + closeWidth;
         int totalHeight = padding.Vertical + Math.Max((int)MathF.Ceiling(textHeight), minTextHeight);
         return new Size(totalWidth, totalHeight);
     }
@@ -55,11 +62,7 @@ public static class TabGlyphLayout
     /// Split a tab header rectangle into icon / text / badge / close sub-rectangles.
     /// Layout is: [padding][icon][gap][text grows][gap][badge][gap][close][padding].
     /// </summary>
-    public static HeaderParts Compute(
-        Rectangle tabBounds,
-        TabItem item,
-        int horizontalPadding,
-        int measuredBadgeTextWidth)
+    public static HeaderParts Compute(Rectangle tabBounds, TabItem item, int horizontalPadding, int measuredBadgeTextWidth)
     {
         int left = tabBounds.X + horizontalPadding;
         int right = tabBounds.X + tabBounds.Width - horizontalPadding;
@@ -116,19 +119,25 @@ public static class TabGlyphLayout
     public static void PaintIcon(IDrawingContext ctx, IconKind kind, Rectangle rect, Color color, float strokeThickness = 2f)
     {
         var pathData = IconData.GetPathData(kind);
-        if (pathData is null) return;
+        if (pathData is null)
+            return;
 
         float scale = rect.Width / 24f;
-        if (scale <= 0f) return;
+        if (scale <= 0f)
+            return;
 
         var state = ctx.SaveState();
         ctx.Translate(rect.X, rect.Y);
 
         using var path = ctx.CreatePath();
         SvgPathParser.ParseToPath(path, pathData, scale);
-        ctx.StrokePath(path, color, strokeThickness,
+        ctx.StrokePath(
+            path,
+            color,
+            strokeThickness,
             lineCap: NativeConstants.LineCapRound,
-            lineJoin: NativeConstants.LineJoinRound);
+            lineJoin: NativeConstants.LineJoinRound
+        );
 
         ctx.RestoreState(state);
     }
@@ -162,7 +171,8 @@ public static class TabGlyphLayout
         Color closeColor,
         Color badgeFill,
         Color badgeText,
-        int fontWeight)
+        int fontWeight
+    )
     {
         int badgeTextWidth = 0;
         if (item.Badge is not null)
@@ -178,18 +188,44 @@ public static class TabGlyphLayout
 
         bool anyAccessory = parts.HasIcon || parts.HasBadge || parts.HasClose;
         int textHAlign = anyAccessory ? 0 : 1;
-        renderer.DrawText(ctx, item.Header, textColor,
-            parts.TextRect.X, parts.TextRect.Y, parts.TextRect.Width, parts.TextRect.Height,
-            tokens.FontSizeMd, fontWeight, hAlign: textHAlign, vAlign: 1);
+        renderer.DrawText(
+            ctx,
+            item.Header,
+            textColor,
+            parts.TextRect.X,
+            parts.TextRect.Y,
+            parts.TextRect.Width,
+            parts.TextRect.Height,
+            tokens.FontSizeMd,
+            fontWeight,
+            hAlign: textHAlign,
+            vAlign: 1
+        );
 
         if (parts.HasBadge && item.Badge is not null)
         {
             float radius = parts.BadgeRect.Height / 2f;
-            ctx.FillRoundedRect(parts.BadgeRect.X, parts.BadgeRect.Y,
-                parts.BadgeRect.Width, parts.BadgeRect.Height, radius, badgeFill);
-            renderer.DrawText(ctx, item.Badge, badgeText,
-                parts.BadgeRect.X, parts.BadgeRect.Y, parts.BadgeRect.Width, parts.BadgeRect.Height,
-                tokens.FontSizeSm, tokens.FontWeightMedium, hAlign: 1, vAlign: 1);
+            ctx.FillRoundedRect(
+                parts.BadgeRect.X,
+                parts.BadgeRect.Y,
+                parts.BadgeRect.Width,
+                parts.BadgeRect.Height,
+                radius,
+                badgeFill
+            );
+            renderer.DrawText(
+                ctx,
+                item.Badge,
+                badgeText,
+                parts.BadgeRect.X,
+                parts.BadgeRect.Y,
+                parts.BadgeRect.Width,
+                parts.BadgeRect.Height,
+                tokens.FontSizeSm,
+                tokens.FontWeightMedium,
+                hAlign: 1,
+                vAlign: 1
+            );
         }
 
         if (parts.HasClose)

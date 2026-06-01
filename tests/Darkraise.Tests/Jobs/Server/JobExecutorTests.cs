@@ -9,6 +9,7 @@ namespace Darkraise.Tests.Jobs.Server;
 public class SuccessJob : IJob
 {
     public static bool Executed { get; set; }
+
     public Task ExecuteAsync(JobContext context, CancellationToken cancellationToken = default)
     {
         Executed = true;
@@ -82,7 +83,11 @@ public class JobExecutorTests : IDisposable
     {
         if (Directory.Exists(_testDir))
         {
-            try { Directory.Delete(_testDir, true); } catch { }
+            try
+            {
+                Directory.Delete(_testDir, true);
+            }
+            catch { }
         }
     }
 
@@ -95,7 +100,7 @@ public class JobExecutorTests : IDisposable
             JobTypeName = typeof(SuccessJob).AssemblyQualifiedName!,
             State = JobState.Processing,
             CreatedAt = DateTime.UtcNow,
-            MaxRetries = 3
+            MaxRetries = 3,
         };
         await _storage.CreateJobAsync(job);
 
@@ -118,7 +123,7 @@ public class JobExecutorTests : IDisposable
             State = JobState.Processing,
             CreatedAt = DateTime.UtcNow,
             MaxRetries = 3,
-            RetryCount = 0
+            RetryCount = 0,
         };
         await _storage.CreateJobAsync(job);
 
@@ -142,7 +147,7 @@ public class JobExecutorTests : IDisposable
             State = JobState.Processing,
             CreatedAt = DateTime.UtcNow,
             MaxRetries = 1,
-            RetryCount = 0
+            RetryCount = 0,
         };
         await _storage.CreateJobAsync(job);
 
@@ -165,7 +170,7 @@ public class JobExecutorTests : IDisposable
             State = JobState.Processing,
             CreatedAt = DateTime.UtcNow,
             MaxRetries = 3,
-            TimeoutSeconds = 1 // 1 second timeout
+            TimeoutSeconds = 1, // 1 second timeout
         };
         await _storage.CreateJobAsync(job);
 
@@ -188,7 +193,7 @@ public class JobExecutorTests : IDisposable
             SerializedArgs = """{"value":"hello"}""",
             State = JobState.Processing,
             CreatedAt = DateTime.UtcNow,
-            MaxRetries = 3
+            MaxRetries = 3,
         };
         await _storage.CreateJobAsync(job);
 
@@ -209,7 +214,7 @@ public class JobExecutorTests : IDisposable
             JobTypeName = typeof(SuccessJob).AssemblyQualifiedName!,
             State = JobState.Processing,
             CreatedAt = DateTime.UtcNow,
-            MaxRetries = 3
+            MaxRetries = 3,
         };
         var continuation = new JobRecord
         {
@@ -218,7 +223,7 @@ public class JobExecutorTests : IDisposable
             State = JobState.AwaitingParent,
             ParentJobId = "parent-1",
             CreatedAt = DateTime.UtcNow,
-            MaxRetries = 3
+            MaxRetries = 3,
         };
 
         await _storage.CreateJobAsync(parentJob);
@@ -240,7 +245,7 @@ public class JobExecutorTests : IDisposable
             JobTypeName = typeof(SuccessJob).AssemblyQualifiedName!,
             State = JobState.Processing,
             CreatedAt = DateTime.UtcNow,
-            MaxRetries = 3
+            MaxRetries = 3,
         };
         await _storage.CreateJobAsync(job);
 

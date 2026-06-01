@@ -141,7 +141,8 @@ internal static class XPathConvert
             trimmed,
             System.Globalization.NumberStyles.Float,
             System.Globalization.CultureInfo.InvariantCulture,
-            out var result)
+            out var result
+        )
             ? result
             : double.NaN;
     }

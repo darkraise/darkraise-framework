@@ -54,7 +54,8 @@ public static class Setup
     public static IServiceRegistry AddBoundedContextPostgres<TContext>(
         this IServiceRegistry registry,
         string connectionString,
-        ServiceLifetime lifetime = ServiceLifetime.Scoped)
+        ServiceLifetime lifetime = ServiceLifetime.Scoped
+    )
         where TContext : class, IBoundedContext
     {
         return registry

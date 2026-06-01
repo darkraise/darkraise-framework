@@ -19,7 +19,9 @@ public class TestJobArgs
 public class TypedTestJob : IJob<TestJobArgs>
 {
     public Task ExecuteAsync(JobContext context, CancellationToken cancellationToken = default) => Task.CompletedTask;
-    public Task ExecuteAsync(TestJobArgs args, JobContext context, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
+    public Task ExecuteAsync(TestJobArgs args, JobContext context, CancellationToken cancellationToken = default) =>
+        Task.CompletedTask;
 }
 
 [JobRetry(5, RetryBaseDelaySeconds = 60)]
@@ -47,7 +49,11 @@ public class JobClientTests : IDisposable
         _storage.Dispose();
         if (Directory.Exists(_testDir))
         {
-            try { Directory.Delete(_testDir, true); } catch { }
+            try
+            {
+                Directory.Delete(_testDir, true);
+            }
+            catch { }
         }
     }
 
@@ -116,8 +122,7 @@ public class JobClientTests : IDisposable
     [Fact]
     public async Task AddRecurring_InvalidCron_Throws()
     {
-        await Assert.ThrowsAsync<FormatException>(() =>
-            _client.AddRecurringAsync<SimpleTestJob>("bad", "invalid"));
+        await Assert.ThrowsAsync<FormatException>(() => _client.AddRecurringAsync<SimpleTestJob>("bad", "invalid"));
     }
 
     [Fact]

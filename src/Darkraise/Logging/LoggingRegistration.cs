@@ -32,22 +32,30 @@ public static class LoggingRegistration
         registry.AddSingleton<ISimpleLoggerFactory>(factory);
 
         // Register non-generic ISimpleLogger resolved with a "Default" category name.
-        registry.Register(typeof(ISimpleLogger), r =>
-        {
-            var loggerFactory = r.GetRequiredService<ISimpleLoggerFactory>();
-            return loggerFactory.CreateLogger("Default");
-        }, ServiceLifetime.Transient);
+        registry.Register(
+            typeof(ISimpleLogger),
+            r =>
+            {
+                var loggerFactory = r.GetRequiredService<ISimpleLoggerFactory>();
+                return loggerFactory.CreateLogger("Default");
+            },
+            ServiceLifetime.Transient
+        );
 
         // The core ServiceContainer does not support open generic registration.
         // Register a Func<Type, ISimpleLogger> delegate so code can create category-specific
         // loggers without coupling to ISimpleLoggerFactory directly.
         // For typed ISimpleLogger<T> injection, use AddLoggerFor<T>() or inject
         // ISimpleLoggerFactory and call CreateLogger<T>() yourself.
-        registry.Register(typeof(Func<Type, ISimpleLogger>), r =>
-        {
-            var loggerFactory = r.GetRequiredService<ISimpleLoggerFactory>();
-            return (Func<Type, ISimpleLogger>)(t => loggerFactory.CreateLogger(t.FullName ?? t.Name));
-        }, ServiceLifetime.Singleton);
+        registry.Register(
+            typeof(Func<Type, ISimpleLogger>),
+            r =>
+            {
+                var loggerFactory = r.GetRequiredService<ISimpleLoggerFactory>();
+                return (Func<Type, ISimpleLogger>)(t => loggerFactory.CreateLogger(t.FullName ?? t.Name));
+            },
+            ServiceLifetime.Singleton
+        );
 
         return registry;
     }
@@ -60,9 +68,7 @@ public static class LoggingRegistration
     /// <returns>The registry for chaining.</returns>
     public static IServiceRegistry AddConsoleLogging(this IServiceRegistry registry, LogLevel minimumLevel = LogLevel.Information)
     {
-        return registry.AddLogging(builder => builder
-            .MinimumLevel(minimumLevel)
-            .AddConsoleSink());
+        return registry.AddLogging(builder => builder.MinimumLevel(minimumLevel).AddConsoleSink());
     }
 
     /// <summary>
@@ -75,11 +81,10 @@ public static class LoggingRegistration
     public static IServiceRegistry AddFileLogging(
         this IServiceRegistry registry,
         string path,
-        LogLevel minimumLevel = LogLevel.Information)
+        LogLevel minimumLevel = LogLevel.Information
+    )
     {
-        return registry.AddLogging(builder => builder
-            .MinimumLevel(minimumLevel)
-            .AddFileSink(path));
+        return registry.AddLogging(builder => builder.MinimumLevel(minimumLevel).AddFileSink(path));
     }
 
     /// <summary>
@@ -92,12 +97,10 @@ public static class LoggingRegistration
     public static IServiceRegistry AddConsoleAndFileLogging(
         this IServiceRegistry registry,
         string filePath,
-        LogLevel minimumLevel = LogLevel.Information)
+        LogLevel minimumLevel = LogLevel.Information
+    )
     {
-        return registry.AddLogging(builder => builder
-            .MinimumLevel(minimumLevel)
-            .AddConsoleSink()
-            .AddFileSink(filePath));
+        return registry.AddLogging(builder => builder.MinimumLevel(minimumLevel).AddConsoleSink().AddFileSink(filePath));
     }
 
     /// <summary>
@@ -115,11 +118,15 @@ public static class LoggingRegistration
     /// <returns>The registry for chaining.</returns>
     public static IServiceRegistry AddLoggerFor<T>(this IServiceRegistry registry)
     {
-        registry.Register(typeof(ISimpleLogger<T>), r =>
-        {
-            var loggerFactory = r.GetRequiredService<ISimpleLoggerFactory>();
-            return loggerFactory.CreateLogger<T>();
-        }, ServiceLifetime.Transient);
+        registry.Register(
+            typeof(ISimpleLogger<T>),
+            r =>
+            {
+                var loggerFactory = r.GetRequiredService<ISimpleLoggerFactory>();
+                return loggerFactory.CreateLogger<T>();
+            },
+            ServiceLifetime.Transient
+        );
 
         return registry;
     }

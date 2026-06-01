@@ -44,9 +44,7 @@ public abstract partial class Business<TContext> : IDisposable
     /// <param name="context">The bounded context.</param>
     /// <param name="interceptors">Optional interceptors to register on first save.</param>
     protected Business(TContext context, params IInterceptor[] interceptors)
-        : this(context, null, interceptors)
-    {
-    }
+        : this(context, null, interceptors) { }
 
     /// <summary>
     /// Creates a new business service with the specified bounded context and logger.

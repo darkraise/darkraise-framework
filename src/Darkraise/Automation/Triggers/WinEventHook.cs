@@ -28,8 +28,13 @@ public sealed class WinEventHook : IDisposable
     /// <param name="processId">Process ID filter. 0 = all processes.</param>
     /// <param name="threadId">Thread ID filter. 0 = all threads.</param>
     /// <returns>A <see cref="WinEventHook"/> that must be disposed to unhook.</returns>
-    public static WinEventHook Hook(uint eventMin, uint eventMax, Action<WinEventArgs> callback,
-        uint processId = 0, uint threadId = 0)
+    public static WinEventHook Hook(
+        uint eventMin,
+        uint eventMax,
+        Action<WinEventArgs> callback,
+        uint processId = 0,
+        uint threadId = 0
+    )
     {
         ArgumentNullException.ThrowIfNull(callback);
 
@@ -39,24 +44,31 @@ public sealed class WinEventHook : IDisposable
         };
 
         var hook = NativeMethods.SetWinEventHook(
-            eventMin, eventMax, 0, proc, processId, threadId,
-            NativeConstants.WINEVENT_OUTOFCONTEXT | NativeConstants.WINEVENT_SKIPOWNPROCESS);
+            eventMin,
+            eventMax,
+            0,
+            proc,
+            processId,
+            threadId,
+            NativeConstants.WINEVENT_OUTOFCONTEXT | NativeConstants.WINEVENT_SKIPOWNPROCESS
+        );
 
         return new WinEventHook(hook, proc);
     }
 
     /// <summary>Hooks the foreground window change event.</summary>
-    public static WinEventHook HookForeground(Action<WinEventArgs> callback)
-        => Hook(NativeConstants.EVENT_SYSTEM_FOREGROUND, NativeConstants.EVENT_SYSTEM_FOREGROUND, callback);
+    public static WinEventHook HookForeground(Action<WinEventArgs> callback) =>
+        Hook(NativeConstants.EVENT_SYSTEM_FOREGROUND, NativeConstants.EVENT_SYSTEM_FOREGROUND, callback);
 
     /// <summary>Hooks the window name change event.</summary>
-    public static WinEventHook HookNameChange(Action<WinEventArgs> callback)
-        => Hook(NativeConstants.EVENT_OBJECT_NAMECHANGE, NativeConstants.EVENT_OBJECT_NAMECHANGE, callback);
+    public static WinEventHook HookNameChange(Action<WinEventArgs> callback) =>
+        Hook(NativeConstants.EVENT_OBJECT_NAMECHANGE, NativeConstants.EVENT_OBJECT_NAMECHANGE, callback);
 
     /// <summary>Unhooks the event.</summary>
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_disposed)
+            return;
         _disposed = true;
         if (_hook != 0)
         {

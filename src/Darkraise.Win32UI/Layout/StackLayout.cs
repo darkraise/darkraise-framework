@@ -1,10 +1,23 @@
 namespace Darkraise.Win32UI.Layout;
 
 /// <summary>Cross-axis alignment for stacked children.</summary>
-public enum StackAlign { Start, Center, End, Stretch }
+public enum StackAlign
+{
+    Start,
+    Center,
+    End,
+    Stretch,
+}
 
 /// <summary>Main-axis distribution of stacked children.</summary>
-public enum StackJustify { Start, Center, End, Between, Around }
+public enum StackJustify
+{
+    Start,
+    Center,
+    End,
+    Between,
+    Around,
+}
 
 public class StackLayout(Orientation orientation, int spacing = 0) : ILayoutManager
 {
@@ -25,13 +38,15 @@ public class StackLayout(Orientation orientation, int spacing = 0) : ILayoutMana
 
         // For vertical stacking, children get parent's width but unlimited height
         // For horizontal stacking, children get parent's height but unlimited width
-        var childAvailable = Orientation == Orientation.Vertical
-            ? new Size(Math.Max(available.Width - padding.Horizontal, 0), int.MaxValue)
-            : new Size(int.MaxValue, Math.Max(available.Height - padding.Vertical, 0));
+        var childAvailable =
+            Orientation == Orientation.Vertical
+                ? new Size(Math.Max(available.Width - padding.Horizontal, 0), int.MaxValue)
+                : new Size(int.MaxValue, Math.Max(available.Height - padding.Vertical, 0));
 
         foreach (var child in children)
         {
-            if (!child.Visible) continue;
+            if (!child.Visible)
+                continue;
 
             visibleCount++;
             var childSize = child.MeasureOverride(childAvailable);
@@ -55,21 +70,17 @@ public class StackLayout(Orientation orientation, int spacing = 0) : ILayoutMana
         totalMain += Orientation == Orientation.Vertical ? padding.Vertical : padding.Horizontal;
         maxCross += Orientation == Orientation.Vertical ? padding.Horizontal : padding.Vertical;
 
-        return Orientation == Orientation.Vertical
-            ? new Size(maxCross, totalMain)
-            : new Size(totalMain, maxCross);
+        return Orientation == Orientation.Vertical ? new Size(maxCross, totalMain) : new Size(totalMain, maxCross);
     }
 
     public void Arrange(IReadOnlyList<Controls.Control> children, Rectangle bounds, Padding padding)
     {
         int crossStart = Orientation == Orientation.Vertical ? padding.Left : padding.Top;
-        int crossSize = Orientation == Orientation.Vertical
-            ? bounds.Width - padding.Horizontal
-            : bounds.Height - padding.Vertical;
+        int crossSize =
+            Orientation == Orientation.Vertical ? bounds.Width - padding.Horizontal : bounds.Height - padding.Vertical;
         int mainStart = Orientation == Orientation.Vertical ? padding.Top : padding.Left;
-        int mainTotal = Orientation == Orientation.Vertical
-            ? bounds.Height - padding.Vertical
-            : bounds.Width - padding.Horizontal;
+        int mainTotal =
+            Orientation == Orientation.Vertical ? bounds.Height - padding.Vertical : bounds.Width - padding.Horizontal;
 
         // First pass: measure every visible child so we can compute the total
         // main-axis content size and apply Justify distribution.
@@ -79,19 +90,23 @@ public class StackLayout(Orientation orientation, int spacing = 0) : ILayoutMana
         for (int i = 0; i < children.Count; i++)
         {
             var child = children[i];
-            if (!child.Visible) { measured[i] = default; continue; }
+            if (!child.Visible)
+            {
+                measured[i] = default;
+                continue;
+            }
             visibleCount++;
             var m = child.Margin;
             // When Align=Stretch the child is offered the full cross extent; for
             // other alignments we still offer the full cross so the measurement
             // is honest about wanted size, then we place into a smaller box.
-            var avail = Orientation == Orientation.Vertical
-                ? new Size(System.Math.Max(crossSize - m.Horizontal, 0), int.MaxValue)
-                : new Size(int.MaxValue, System.Math.Max(crossSize - m.Vertical, 0));
+            var avail =
+                Orientation == Orientation.Vertical
+                    ? new Size(System.Math.Max(crossSize - m.Horizontal, 0), int.MaxValue)
+                    : new Size(int.MaxValue, System.Math.Max(crossSize - m.Vertical, 0));
             measured[i] = child.MeasureOverride(avail);
-            desiredMain += Orientation == Orientation.Vertical
-                ? measured[i].Height + m.Vertical
-                : measured[i].Width + m.Horizontal;
+            desiredMain +=
+                Orientation == Orientation.Vertical ? measured[i].Height + m.Vertical : measured[i].Width + m.Horizontal;
         }
         if (visibleCount > 1)
             desiredMain += Spacing * (visibleCount - 1);
@@ -102,14 +117,24 @@ public class StackLayout(Orientation orientation, int spacing = 0) : ILayoutMana
         int free = System.Math.Max(mainTotal - desiredMain, 0);
         switch (Justify)
         {
-            case StackJustify.Start:                                 break;
-            case StackJustify.Center:  leadOffset = free / 2;        break;
-            case StackJustify.End:     leadOffset = free;            break;
+            case StackJustify.Start:
+                break;
+            case StackJustify.Center:
+                leadOffset = free / 2;
+                break;
+            case StackJustify.End:
+                leadOffset = free;
+                break;
             case StackJustify.Between:
-                if (visibleCount > 1) extraGap = free / (visibleCount - 1);
+                if (visibleCount > 1)
+                    extraGap = free / (visibleCount - 1);
                 break;
             case StackJustify.Around:
-                if (visibleCount > 0) { extraGap = free / visibleCount; leadOffset = extraGap / 2; }
+                if (visibleCount > 0)
+                {
+                    extraGap = free / visibleCount;
+                    leadOffset = extraGap / 2;
+                }
                 break;
         }
 
@@ -118,22 +143,29 @@ public class StackLayout(Orientation orientation, int spacing = 0) : ILayoutMana
         for (int i = 0; i < children.Count; i++)
         {
             var child = children[i];
-            if (!child.Visible) continue;
+            if (!child.Visible)
+                continue;
             var m = child.Margin;
             var desired = measured[i];
 
             // Resolve the cross-axis position + size from the Align setting.
-            int crossExtent = Orientation == Orientation.Vertical
-                ? System.Math.Max(crossSize - m.Horizontal, 0)
-                : System.Math.Max(crossSize - m.Vertical, 0);
-            int childCrossSize = Align == StackAlign.Stretch
-                ? crossExtent
-                : (Orientation == Orientation.Vertical ? desired.Width : desired.Height);
+            int crossExtent =
+                Orientation == Orientation.Vertical
+                    ? System.Math.Max(crossSize - m.Horizontal, 0)
+                    : System.Math.Max(crossSize - m.Vertical, 0);
+            int childCrossSize =
+                Align == StackAlign.Stretch
+                    ? crossExtent
+                    : (Orientation == Orientation.Vertical ? desired.Width : desired.Height);
             int childCrossOffset = Align switch
             {
-                StackAlign.Center  => crossStart + (Orientation == Orientation.Vertical ? m.Left : m.Top) + (crossExtent - childCrossSize) / 2,
-                StackAlign.End     => crossStart + (Orientation == Orientation.Vertical ? m.Left : m.Top) + (crossExtent - childCrossSize),
-                _                  => crossStart + (Orientation == Orientation.Vertical ? m.Left : m.Top),
+                StackAlign.Center => crossStart
+                    + (Orientation == Orientation.Vertical ? m.Left : m.Top)
+                    + (crossExtent - childCrossSize) / 2,
+                StackAlign.End => crossStart
+                    + (Orientation == Orientation.Vertical ? m.Left : m.Top)
+                    + (crossExtent - childCrossSize),
+                _ => crossStart + (Orientation == Orientation.Vertical ? m.Left : m.Top),
             };
 
             if (Orientation == Orientation.Vertical)

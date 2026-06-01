@@ -38,45 +38,61 @@ public static class JobsRegistration
         // Register file storage as default if no storage registered
         if (!registry.IsRegistered(typeof(IJobStorage)))
         {
-            registry.Register(typeof(IJobStorage), r =>
-            {
-                var fileOptions = r.GetService<FileStorageOptions>() ?? new FileStorageOptions();
-                return new FileJobStorage(fileOptions);
-            }, ServiceLifetime.Singleton);
+            registry.Register(
+                typeof(IJobStorage),
+                r =>
+                {
+                    var fileOptions = r.GetService<FileStorageOptions>() ?? new FileStorageOptions();
+                    return new FileJobStorage(fileOptions);
+                },
+                ServiceLifetime.Singleton
+            );
         }
 
         // Register client
         if (!registry.IsRegistered(typeof(IJobClient)))
         {
-            registry.Register(typeof(IJobClient), r =>
-            {
-                var storage = r.GetRequiredService<IJobStorage>();
-                var opts = r.GetRequiredService<JobsOptions>();
-                return new JobClient(storage, opts);
-            }, ServiceLifetime.Singleton);
+            registry.Register(
+                typeof(IJobClient),
+                r =>
+                {
+                    var storage = r.GetRequiredService<IJobStorage>();
+                    var opts = r.GetRequiredService<JobsOptions>();
+                    return new JobClient(storage, opts);
+                },
+                ServiceLifetime.Singleton
+            );
         }
 
         // Register monitor
         if (!registry.IsRegistered(typeof(IJobMonitor)))
         {
-            registry.Register(typeof(IJobMonitor), r =>
-            {
-                var storage = r.GetRequiredService<IJobStorage>();
-                return new JobMonitor(storage);
-            }, ServiceLifetime.Singleton);
+            registry.Register(
+                typeof(IJobMonitor),
+                r =>
+                {
+                    var storage = r.GetRequiredService<IJobStorage>();
+                    return new JobMonitor(storage);
+                },
+                ServiceLifetime.Singleton
+            );
         }
 
         // Register server
         if (!registry.IsRegistered(typeof(IJobServer)))
         {
-            registry.Register(typeof(IJobServer), r =>
-            {
-                var storage = r.GetRequiredService<IJobStorage>();
-                var scopeFactory = r.GetRequiredService<IServiceScopeFactory>();
-                var opts = r.GetRequiredService<JobsOptions>();
-                var logger = r.GetService<ISimpleLoggerFactory>()?.CreateLogger("Jobs.Server");
-                return new JobServer(storage, scopeFactory, opts, logger);
-            }, ServiceLifetime.Singleton);
+            registry.Register(
+                typeof(IJobServer),
+                r =>
+                {
+                    var storage = r.GetRequiredService<IJobStorage>();
+                    var scopeFactory = r.GetRequiredService<IServiceScopeFactory>();
+                    var opts = r.GetRequiredService<JobsOptions>();
+                    var logger = r.GetService<ISimpleLoggerFactory>()?.CreateLogger("Jobs.Server");
+                    return new JobServer(storage, scopeFactory, opts, logger);
+                },
+                ServiceLifetime.Singleton
+            );
         }
 
         return new JobsBuilder(registry);

@@ -46,7 +46,9 @@ public class BuilderTests
     [Fact]
     public void View_Stack_WithChildren()
     {
-        Control ctrl = View.Stack(Orientation.Vertical, 12,
+        Control ctrl = View.Stack(
+            Orientation.Vertical,
+            12,
             View.Label("Title"),
             View.TextBox().Placeholder("Name"),
             View.Button("OK").Variant(ButtonVariant.Primary)
@@ -109,9 +111,9 @@ public class BuilderTests
     [Fact]
     public void View_Panel_WithChildren()
     {
-        Control ctrl = View.Panel(
-            View.Label("Inside panel")
-        ).Background(new Darkraise.Win32UI.Graphics.Color(30, 30, 30)).CornerRadius(8);
+        Control ctrl = View.Panel(View.Label("Inside panel"))
+            .Background(new Darkraise.Win32UI.Graphics.Color(30, 30, 30))
+            .CornerRadius(8);
         var panel = Assert.IsType<Panel>(ctrl);
         Assert.Equal(8, panel.CornerRadius);
     }
@@ -119,11 +121,7 @@ public class BuilderTests
     [Fact]
     public void ImplicitConversion_WorksInParams()
     {
-        Control stack = View.Stack(Orientation.Vertical,
-            View.Label("A"),
-            View.Label("B"),
-            View.Label("C")
-        );
+        Control stack = View.Stack(Orientation.Vertical, View.Label("A"), View.Label("B"), View.Label("C"));
         var panel = Assert.IsType<Panel>(stack);
         Assert.Equal(3, panel.Children.Count);
     }
@@ -131,9 +129,13 @@ public class BuilderTests
     [Fact]
     public void ComplexComposition_Works()
     {
-        Control form = View.Stack(Orientation.Vertical, 12,
+        Control form = View.Stack(
+            Orientation.Vertical,
+            12,
             View.Label("Login").FontSize(FontSize.Xl).Bold(),
-            View.Stack(Orientation.Vertical, 8,
+            View.Stack(
+                Orientation.Vertical,
+                8,
                 View.Label("Email").FontSize(FontSize.Sm).Medium(),
                 View.TextBox().Placeholder("user@example.com"),
                 View.Label("Password").FontSize(FontSize.Sm).Medium(),

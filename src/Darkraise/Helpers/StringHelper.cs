@@ -31,6 +31,5 @@ public static class StringHelper
     //        return _random.Next(2, maxLength);
     //    };
 
-
     //}
 }

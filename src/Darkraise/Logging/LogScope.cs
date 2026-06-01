@@ -56,7 +56,8 @@ public sealed class LogScope : IDisposable
     /// <typeparam name="TState">The type of state object.</typeparam>
     /// <param name="state">The state object.</param>
     /// <returns>A disposable scope object.</returns>
-    public static LogScope Push<TState>(TState state) where TState : notnull
+    public static LogScope Push<TState>(TState state)
+        where TState : notnull
     {
         var properties = ExtractProperties(state);
         return Push([.. properties]);
@@ -90,12 +91,14 @@ public sealed class LogScope : IDisposable
 
     public void Dispose()
     {
-        if (_disposed) return;
+        if (_disposed)
+            return;
         _disposed = true;
         CurrentScope.Value = _parent;
     }
 
-    private static IEnumerable<LogEventProperty> ExtractProperties<TState>(TState state) where TState : notnull
+    private static IEnumerable<LogEventProperty> ExtractProperties<TState>(TState state)
+        where TState : notnull
     {
         if (state is IEnumerable<KeyValuePair<string, object?>> kvps)
         {

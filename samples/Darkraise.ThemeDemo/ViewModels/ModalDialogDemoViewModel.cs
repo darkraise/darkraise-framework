@@ -20,7 +20,10 @@ public class ModalDialogDemoViewModel : DarkraiseScreen
             {
                 var vm = new Darkraise.WpfEx.Dialogs.ViewModels.MessageDialogViewModel(
                     "This is a plain message rendered as an in-window overlay.",
-                    "Overlay Message", MessageIcon.None, DialogButtons.OK);
+                    "Overlay Message",
+                    MessageIcon.None,
+                    DialogButtons.OK
+                );
                 await host.ShowAsync(vm);
                 LastResult = "Overlay message closed.";
             });
@@ -32,7 +35,10 @@ public class ModalDialogDemoViewModel : DarkraiseScreen
             {
                 var vm = new Darkraise.WpfEx.Dialogs.ViewModels.MessageDialogViewModel(
                     "The operation completed successfully.",
-                    "Information", MessageIcon.Information, DialogButtons.OK);
+                    "Information",
+                    MessageIcon.Information,
+                    DialogButtons.OK
+                );
                 await host.ShowAsync(vm);
                 LastResult = "Information overlay closed.";
             });
@@ -44,7 +50,10 @@ public class ModalDialogDemoViewModel : DarkraiseScreen
             {
                 var vm = new Darkraise.WpfEx.Dialogs.ViewModels.MessageDialogViewModel(
                     "This action may have unintended side effects.",
-                    "Warning", MessageIcon.Warning, DialogButtons.OK);
+                    "Warning",
+                    MessageIcon.Warning,
+                    DialogButtons.OK
+                );
                 await host.ShowAsync(vm);
                 LastResult = "Warning overlay closed.";
             });
@@ -56,7 +65,10 @@ public class ModalDialogDemoViewModel : DarkraiseScreen
             {
                 var vm = new Darkraise.WpfEx.Dialogs.ViewModels.MessageDialogViewModel(
                     "An unexpected error occurred while processing the request.",
-                    "Error", MessageIcon.Error, DialogButtons.OK);
+                    "Error",
+                    MessageIcon.Error,
+                    DialogButtons.OK
+                );
                 await host.ShowAsync(vm);
                 LastResult = "Error overlay closed.";
             });
@@ -68,7 +80,10 @@ public class ModalDialogDemoViewModel : DarkraiseScreen
             {
                 var vm = new Darkraise.WpfEx.Dialogs.ViewModels.MessageDialogViewModel(
                     "Are you sure you want to delete this item?",
-                    "Confirm Delete", MessageIcon.Question, DialogButtons.YesNo);
+                    "Confirm Delete",
+                    MessageIcon.Question,
+                    DialogButtons.YesNo
+                );
                 var result = await host.ShowAsync(vm);
                 LastResult = result == true ? "Confirmed (Yes)" : "Declined (No)";
             });
@@ -80,13 +95,19 @@ public class ModalDialogDemoViewModel : DarkraiseScreen
             {
                 var vm1 = new Darkraise.WpfEx.Dialogs.ViewModels.MessageDialogViewModel(
                     "This is the first (outer) modal. Click OK to open a nested modal on top.",
-                    "Outer Modal", MessageIcon.Information, DialogButtons.OK);
+                    "Outer Modal",
+                    MessageIcon.Information,
+                    DialogButtons.OK
+                );
                 // Show first modal — when it closes (OK clicked), show nested
                 await host.ShowAsync(vm1);
 
                 var vm2 = new Darkraise.WpfEx.Dialogs.ViewModels.MessageDialogViewModel(
                     "This is a nested modal on top of the first one!",
-                    "Nested Modal", MessageIcon.Question, DialogButtons.YesNo);
+                    "Nested Modal",
+                    MessageIcon.Question,
+                    DialogButtons.YesNo
+                );
                 var nestedResult = await host.ShowAsync(vm2);
                 LastResult = $"Nested modal result: {(nestedResult == true ? "Yes" : "No")}";
             });
@@ -98,7 +119,10 @@ public class ModalDialogDemoViewModel : DarkraiseScreen
             {
                 var vm = new Darkraise.WpfEx.Dialogs.ViewModels.MessageDialogViewModel(
                     "Do you want to save changes before closing?",
-                    "Unsaved Changes", MessageIcon.Question, DialogButtons.OKCancel);
+                    "Unsaved Changes",
+                    MessageIcon.Question,
+                    DialogButtons.OKCancel
+                );
                 await host.ShowAsync(vm);
                 LastResult = $"OK/Cancel result: {vm.Result}";
             });
@@ -110,7 +134,10 @@ public class ModalDialogDemoViewModel : DarkraiseScreen
             {
                 var vm = new Darkraise.WpfEx.Dialogs.ViewModels.MessageDialogViewModel(
                     "You have unsaved changes. Do you want to save before exiting?",
-                    "Save Changes", MessageIcon.Warning, DialogButtons.YesNoCancel);
+                    "Save Changes",
+                    MessageIcon.Warning,
+                    DialogButtons.YesNoCancel
+                );
                 await host.ShowAsync(vm);
                 LastResult = $"Yes/No/Cancel result: {vm.Result}";
             });

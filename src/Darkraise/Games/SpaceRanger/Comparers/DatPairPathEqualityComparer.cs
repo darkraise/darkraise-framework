@@ -17,6 +17,5 @@ public class DatPairPathEqualityComparer : IEqualityComparer<DatItem>
         return $"{x.Path} - {x.Name}" == $"{y.Path} - {y.Name}";
     }
 
-    public int GetHashCode([DisallowNull] DatItem obj) =>
-        $"{obj.Path} - {obj.Name}".GetHashCode();
+    public int GetHashCode([DisallowNull] DatItem obj) => $"{obj.Path} - {obj.Name}".GetHashCode();
 }

@@ -19,8 +19,7 @@ namespace Darkraise.Text.Html.Parsing.Tokens;
 /// <see langword="true"/> when the parser was forced into quirks mode as a result of this
 /// declaration being malformed or absent, matching the HTML5 specification rules.
 /// </param>
-public sealed class DoctypeToken(string? name, string? publicId, string? systemId, bool forceQuirks)
-    : HtmlToken
+public sealed class DoctypeToken(string? name, string? publicId, string? systemId, bool forceQuirks) : HtmlToken
 {
     /// <inheritdoc/>
     public override TokenType Type => TokenType.Doctype;

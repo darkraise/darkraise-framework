@@ -38,28 +38,28 @@ public sealed class GitResult
     /// <summary>
     /// Creates a successful result with the specified output.
     /// </summary>
-    public static GitResult Succeeded(IReadOnlyList<string> output) => new()
-    {
-        ExitCode = 0,
-        Output = output,
-        Error = []
-    };
+    public static GitResult Succeeded(IReadOnlyList<string> output) =>
+        new()
+        {
+            ExitCode = 0,
+            Output = output,
+            Error = [],
+        };
 
     /// <summary>
     /// Creates a failed result with the specified exit code and error.
     /// </summary>
-    public static GitResult Failed(int exitCode, IReadOnlyList<string> error) => new()
-    {
-        ExitCode = exitCode,
-        Output = [],
-        Error = error
-    };
+    public static GitResult Failed(int exitCode, IReadOnlyList<string> error) =>
+        new()
+        {
+            ExitCode = exitCode,
+            Output = [],
+            Error = error,
+        };
 }
 
 /// <summary>
 /// Reporter for Git execution progress.
 /// </summary>
-public sealed record GitProgressReporter(
-    ProgressStatus Status,
-    string? Message = null,
-    string? RepositoryName = null) : Reporter(Status, Message: Message);
+public sealed record GitProgressReporter(ProgressStatus Status, string? Message = null, string? RepositoryName = null)
+    : Reporter(Status, Message: Message);
