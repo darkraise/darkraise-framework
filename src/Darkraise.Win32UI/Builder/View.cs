@@ -162,7 +162,7 @@ public static class View
     public static Controls.Alert Alert(
         string title,
         string description = "",
-        Controls.Alert.AlertVariant variant = Controls.Alert.AlertVariant.Default
+        Controls.SemanticVariant variant = Controls.SemanticVariant.Default
     ) =>
         new()
         {
@@ -171,10 +171,8 @@ public static class View
             Variant = variant,
         };
 
-    public static Controls.Banner Banner(
-        string text,
-        Controls.Banner.BannerVariant variant = Controls.Banner.BannerVariant.Default
-    ) => new() { Text = text, Variant = variant };
+    public static Controls.Banner Banner(string text, Controls.SemanticVariant variant = Controls.SemanticVariant.Default) =>
+        new() { Text = text, Variant = variant };
 
     public static Controls.EmptyState EmptyState(string title, string description = "") =>
         new() { Title = title, Description = description };

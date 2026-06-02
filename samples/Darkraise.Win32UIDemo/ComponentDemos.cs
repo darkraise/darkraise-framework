@@ -404,32 +404,38 @@ internal static class ComponentDemos
                     new Alert
                     {
                         Title = "Default",
-                        Description = "Standard.",
-                        Variant = Alert.AlertVariant.Default,
+                        Description = "Neutral border.",
+                        Variant = SemanticVariant.Default,
+                    },
+                    new Alert
+                    {
+                        Title = "Accent",
+                        Description = "Uses the active accent.",
+                        Variant = SemanticVariant.Accent,
                     },
                     new Alert
                     {
                         Title = "Destructive",
                         Description = "Failed.",
-                        Variant = Alert.AlertVariant.Destructive,
-                    },
-                    new Alert
-                    {
-                        Title = "Success",
-                        Description = "Saved.",
-                        Variant = Alert.AlertVariant.Success,
+                        Variant = SemanticVariant.Destructive,
                     },
                     new Alert
                     {
                         Title = "Warning",
                         Description = "Heads up.",
-                        Variant = Alert.AlertVariant.Warning,
+                        Variant = SemanticVariant.Warning,
+                    },
+                    new Alert
+                    {
+                        Title = "Success",
+                        Description = "Saved.",
+                        Variant = SemanticVariant.Success,
                     },
                     new Alert
                     {
                         Title = "Info",
                         Description = "FYI.",
-                        Variant = Alert.AlertVariant.Info,
+                        Variant = SemanticVariant.Info,
                     }
                 )
         ),
@@ -439,8 +445,13 @@ internal static class ComponentDemos
             () =>
                 Page(
                     "Banner",
-                    "Full-width tinted row.",
-                    new Banner { Text = "System maintenance scheduled.", Variant = Banner.BannerVariant.Info }
+                    "Full-width tinted status row — six semantic variants.",
+                    new Banner { Text = "Default — a neutral message.", Variant = SemanticVariant.Default },
+                    new Banner { Text = "Accent — uses the active accent.", Variant = SemanticVariant.Accent },
+                    new Banner { Text = "Destructive — something went wrong.", Variant = SemanticVariant.Destructive },
+                    new Banner { Text = "Warning — heads up, please review.", Variant = SemanticVariant.Warning },
+                    new Banner { Text = "Success — your changes were saved.", Variant = SemanticVariant.Success },
+                    new Banner { Text = "Info — system maintenance scheduled.", Variant = SemanticVariant.Info }
                 )
         ),
         new(
@@ -555,7 +566,7 @@ internal static class ComponentDemos
                                     "Cancel",
                                     "Publish",
                                     ButtonVariant.Primary,
-                                    DialogVariant.Default,
+                                    SemanticVariant.Default,
                                     IconKind.CloudUpload
                                 )
                         ),
@@ -565,11 +576,11 @@ internal static class ComponentDemos
                         BuildModalDemo("Non-dismissible", BuildNonDismissibleDialog)
                     ),
                     Row(
-                        BuildModalDemo("Accent", () => BuildVariantDialog(DialogVariant.Accent)),
-                        BuildModalDemo("Success", () => BuildVariantDialog(DialogVariant.Success)),
-                        BuildModalDemo("Warning", () => BuildVariantDialog(DialogVariant.Warning)),
-                        BuildModalDemo("Info", () => BuildVariantDialog(DialogVariant.Info)),
-                        BuildModalDemo("Destructive", () => BuildVariantDialog(DialogVariant.Destructive))
+                        BuildModalDemo("Accent", () => BuildVariantDialog(SemanticVariant.Accent)),
+                        BuildModalDemo("Success", () => BuildVariantDialog(SemanticVariant.Success)),
+                        BuildModalDemo("Warning", () => BuildVariantDialog(SemanticVariant.Warning)),
+                        BuildModalDemo("Info", () => BuildVariantDialog(SemanticVariant.Info)),
+                        BuildModalDemo("Destructive", () => BuildVariantDialog(SemanticVariant.Destructive))
                     )
                 )
         ),
@@ -1746,7 +1757,7 @@ internal static class ComponentDemos
         string cancelText,
         string confirmText,
         ButtonVariant confirmVariant,
-        DialogVariant variant = DialogVariant.Default,
+        SemanticVariant variant = SemanticVariant.Default,
         IconKind? titleIcon = null
     )
     {
@@ -1772,26 +1783,26 @@ internal static class ComponentDemos
     }
 
     // One dialog per semantic variant — shows the border + title tint + a matching title icon.
-    private static Dialog BuildVariantDialog(DialogVariant variant)
+    private static Dialog BuildVariantDialog(SemanticVariant variant)
     {
         var (title, body, icon) = variant switch
         {
-            DialogVariant.Accent => (
+            SemanticVariant.Accent => (
                 "Accent dialog",
                 "Uses the active accent colour for the border and title.",
                 IconKind.Sparkles
             ),
-            DialogVariant.Success => ("Changes saved", "Your changes were saved successfully.", IconKind.CircleCheck),
-            DialogVariant.Warning => ("Heads up", "This action may have unintended side effects.", IconKind.TriangleAlert),
-            DialogVariant.Info => ("Did you know?", "You can reopen closed tabs with Ctrl+Shift+T.", IconKind.Info),
-            DialogVariant.Destructive => (
+            SemanticVariant.Success => ("Changes saved", "Your changes were saved successfully.", IconKind.CircleCheck),
+            SemanticVariant.Warning => ("Heads up", "This action may have unintended side effects.", IconKind.TriangleAlert),
+            SemanticVariant.Info => ("Did you know?", "You can reopen closed tabs with Ctrl+Shift+T.", IconKind.Info),
+            SemanticVariant.Destructive => (
                 "Delete this item?",
                 "This permanently removes the item. This cannot be undone.",
                 IconKind.Trash2
             ),
             _ => ("Dialog", "A standard dialog.", IconKind.MessageCircle),
         };
-        var confirm = variant == DialogVariant.Destructive ? ButtonVariant.Destructive : ButtonVariant.Primary;
+        var confirm = variant == SemanticVariant.Destructive ? ButtonVariant.Destructive : ButtonVariant.Primary;
         return BuildConfirmDialog(title, body, "Cancel", "OK", confirm, variant, icon);
     }
 
@@ -1801,7 +1812,7 @@ internal static class ComponentDemos
         var dialog = new Dialog
         {
             Title = "What's new",
-            Variant = DialogVariant.Accent,
+            Variant = SemanticVariant.Accent,
             TitleIcon = IconKind.Gift,
         };
         var body = new LPC.Stack { Gap = LPC.StackGap.Md };
@@ -1967,12 +1978,12 @@ internal static class ComponentDemos
     private static Control BuildToastDemo()
     {
         var row = new LPC.Inline { Gap = LPC.StackGap.Density };
-        (string Label, ToastType Type)[] kinds =
+        (string Label, SemanticVariant Type)[] kinds =
         [
-            ("Info", ToastType.Info),
-            ("Success", ToastType.Success),
-            ("Warning", ToastType.Warning),
-            ("Error", ToastType.Error),
+            ("Info", SemanticVariant.Info),
+            ("Success", SemanticVariant.Success),
+            ("Warning", SemanticVariant.Warning),
+            ("Error", SemanticVariant.Destructive),
         ];
         foreach (var (label, type) in kinds)
         {

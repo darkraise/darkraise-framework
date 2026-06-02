@@ -236,10 +236,11 @@ public class Plan6Tests
     }
 
     [Fact]
-    public void Toast_TypesExist()
+    public void SemanticVariant_AllValues()
     {
-        // Verify enum values exist
-        Assert.Equal(4, Enum.GetValues<ToastType>().Length);
+        // Default, Accent, Destructive, Warning, Success, Info — the shared
+        // status/feedback variant set (Banner, Alert, Dialog, Toast, Sonner).
+        Assert.Equal(6, Enum.GetValues<SemanticVariant>().Length);
     }
 
     [Fact]

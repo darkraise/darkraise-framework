@@ -12,16 +12,7 @@ using Darkraise.Win32UI.Theming;
 /// </summary>
 public class Alert : Panel
 {
-    public enum AlertVariant
-    {
-        Default,
-        Destructive,
-        Success,
-        Warning,
-        Info,
-    }
-
-    private AlertVariant _variant = AlertVariant.Default;
+    private SemanticVariant _variant = SemanticVariant.Default;
 
     public Alert()
     {
@@ -31,7 +22,7 @@ public class Alert : Panel
         Layout = new StackLayout(Orientation.Vertical, 4);
     }
 
-    public AlertVariant Variant
+    public SemanticVariant Variant
     {
         get => _variant;
         set
@@ -59,6 +50,9 @@ public class Alert : Panel
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
         var (_, border) = VariantColors();
+        // Neutral Default uses the normal foreground for the title (the neutral
+        // border colour would be too low-contrast); variants tint it.
+        var titleColor = _variant == SemanticVariant.Default ? Tokens.Foreground : border;
         float y = contentArea.Y;
         if (!string.IsNullOrEmpty(Title))
         {
@@ -67,7 +61,7 @@ public class Alert : Panel
                 Tokens.FontFamily,
                 Tokens.FontSizeMd,
                 fontStyle: 1,
-                border,
+                titleColor,
                 contentArea.X,
                 y,
                 contentArea.Width,
@@ -103,14 +97,7 @@ public class Alert : Panel
         return new Layout.Size(HasExplicitWidth ? Width : System.Math.Max(available.Width, 240), HasExplicitHeight ? Height : h);
     }
 
-    private (Color Background, Color Border) VariantColors() =>
-        _variant switch
-        {
-            AlertVariant.Destructive => (Tokens.Surface1, Tokens.Destructive.Base),
-            AlertVariant.Success => (Tokens.Surface1, Tokens.Success.Base),
-            AlertVariant.Warning => (Tokens.Surface1, Tokens.Warning.Base),
-            AlertVariant.Info => (Tokens.Surface1, Tokens.Info.Base),
-            // Default tracks the active accent (Tokens.Primary is the accent-derived set).
-            _ => (Tokens.Surface1, Tokens.Primary.Base),
-        };
+    // Surface background with a variant-tinted border. Default is neutral (Border);
+    // Accent tracks the active accent; the rest use their semantic colour set.
+    private (Color Background, Color Border) VariantColors() => (Tokens.Surface1, _variant.Colors(Tokens)?.Base ?? Tokens.Border);
 }

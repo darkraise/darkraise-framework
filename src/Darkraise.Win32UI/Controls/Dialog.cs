@@ -5,21 +5,6 @@ using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
 /// <summary>
-/// Semantic colour variant for a <see cref="Dialog"/>. Drives the card border and
-/// the title (and the <see cref="AlertDialog"/> accent). <see cref="Default"/> keeps
-/// a neutral border and a normal-foreground title.
-/// </summary>
-public enum DialogVariant
-{
-    Default,
-    Accent,
-    Destructive,
-    Success,
-    Warning,
-    Info,
-}
-
-/// <summary>
 /// Modal overlay with a centered card laid out as three parts — Header (title +
 /// close button), Body (<see cref="Content"/>), and Footer (<see cref="Footer"/>).
 /// Mirrors the web template's <c>&lt;Dialog&gt;</c>: a topmost visual-node child of
@@ -30,7 +15,7 @@ public enum DialogVariant
 /// <remarks>
 /// Usage:
 /// <code>
-/// var dialog = new Dialog { Title = "Confirm", Variant = DialogVariant.Accent };
+/// var dialog = new Dialog { Title = "Confirm", Variant = SemanticVariant.Accent };
 /// dialog.Content = View.Label("Delete this item?");
 /// dialog.Footer = footerButtons;
 /// window.Add(dialog);
@@ -77,7 +62,7 @@ public class Dialog : ContainerControl, IFrameTickable, IVisualEffect
     public bool ShowCloseButton { get; set; } = true;
 
     /// <summary>Semantic colour applied to the card border and title.</summary>
-    public DialogVariant Variant { get; set; } = DialogVariant.Default;
+    public SemanticVariant Variant { get; set; } = SemanticVariant.Default;
 
     /// <summary>Backdrop blur radius in DIPs applied behind the card. Set 0 to disable (flat scrim only).</summary>
     public float BackdropBlur { get; set; } = 8f;
@@ -257,19 +242,10 @@ public class Dialog : ContainerControl, IFrameTickable, IVisualEffect
     public event System.Action? Opened;
     public event System.Action? Closed;
 
-    /// <summary>Border / title colour for the active variant.</summary>
-    protected Color AccentColor =>
-        Variant switch
-        {
-            DialogVariant.Accent => Tokens.Primary.Base,
-            DialogVariant.Destructive => Tokens.Destructive.Base,
-            DialogVariant.Success => Tokens.Success.Base,
-            DialogVariant.Warning => Tokens.Warning.Base,
-            DialogVariant.Info => Tokens.Info.Base,
-            _ => Tokens.Border,
-        };
+    /// <summary>Border / title colour for the active variant (neutral border for Default).</summary>
+    protected Color AccentColor => Variant.Colors(Tokens)?.Base ?? Tokens.Border;
 
-    private Color TitleColor => Variant == DialogVariant.Default ? Tokens.Foreground : AccentColor;
+    private Color TitleColor => Variant == SemanticVariant.Default ? Tokens.Foreground : AccentColor;
 
     protected override BoxStyle ComputeBoxStyle() =>
         new()
@@ -496,13 +472,13 @@ public class Dialog : ContainerControl, IFrameTickable, IVisualEffect
 /// <summary>
 /// <see cref="Dialog"/> pre-styled for destructive confirmation (e.g. "Delete this
 /// item?") — defaults <see cref="Dialog.Variant"/> to
-/// <see cref="DialogVariant.Destructive"/> so the border and title render in the
+/// <see cref="SemanticVariant.Destructive"/> so the border and title render in the
 /// destructive accent. Body content and the action footer are up to the caller.
 /// </summary>
 public class AlertDialog : Dialog
 {
     public AlertDialog()
     {
-        Variant = DialogVariant.Destructive;
+        Variant = SemanticVariant.Destructive;
     }
 }

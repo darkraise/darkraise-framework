@@ -6,7 +6,7 @@ using Darkraise.Win32UI.Theming;
 
 /// <summary>
 /// Toast queue manager — mirrors the web template's <c>&lt;Sonner&gt;</c>.
-/// Attach to a Window via <see cref="Show(string, ToastVariant)"/>; toasts
+/// Attach to a Window via <see cref="Show(string, SemanticVariant)"/>; toasts
 /// stack from the bottom-right and auto-dismiss after their lifetime.
 /// </summary>
 /// <remarks>
@@ -18,15 +18,6 @@ using Darkraise.Win32UI.Theming;
 /// </remarks>
 public class Sonner : Panel, IFrameTickable
 {
-    public enum ToastVariant
-    {
-        Default,
-        Destructive,
-        Success,
-        Warning,
-        Info,
-    }
-
     public Sonner()
     {
         Padding = new Padding(16);
@@ -38,9 +29,9 @@ public class Sonner : Panel, IFrameTickable
 
     public System.TimeSpan DefaultLifetime { get; set; } = System.TimeSpan.FromSeconds(4);
 
-    public void Show(string message, ToastVariant variant = ToastVariant.Default)
+    public void Show(string message, SemanticVariant variant = SemanticVariant.Default)
     {
-        var toast = new Toast { Message = message };
+        var toast = new Toast { Message = message, Variant = variant };
         Add(toast);
         _active.Add(new ActiveToast(toast, System.Environment.TickCount64 + (long)DefaultLifetime.TotalMilliseconds));
     }

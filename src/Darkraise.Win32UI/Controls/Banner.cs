@@ -12,23 +12,14 @@ using Darkraise.Win32UI.Theming;
 /// </summary>
 public class Banner : Panel
 {
-    public enum BannerVariant
-    {
-        Default,
-        Destructive,
-        Success,
-        Warning,
-        Info,
-    }
-
-    private BannerVariant _variant = BannerVariant.Default;
+    private SemanticVariant _variant = SemanticVariant.Default;
 
     public Banner()
     {
         Padding = new Padding(16, 10);
     }
 
-    public BannerVariant Variant
+    public SemanticVariant Variant
     {
         get => _variant;
         set
@@ -42,47 +33,35 @@ public class Banner : Panel
 
     protected override BoxStyle ComputeBoxStyle()
     {
-        var bg = _variant switch
+        return new BoxStyle { Background = TintColors().Background, Radius = new CornerRadius(0) };
+    }
+
+    // Tinted background + readable foreground per variant. Default is the neutral
+    // surface; the fixed status variants use deep/pale palette shades; Accent is
+    // derived from the live Tokens.Primary so it tracks a custom accent colour
+    // (which the AccentPreset path would miss) and stays consistent with Alert/Dialog.
+    private (Color Background, Color Foreground) TintColors()
+    {
+        bool dark = ThemeManager.Theme == AppTheme.Dark;
+        return _variant switch
         {
-            BannerVariant.Destructive => AccentPalette.Shade(
-                AccentPreset.Red,
-                Theming.ThemeManager.Theme == AppTheme.Dark ? 900 : 100
+            SemanticVariant.Default => (Tokens.Surface1, Tokens.Foreground),
+            SemanticVariant.Accent => (
+                Color.Lerp(Tokens.Primary.Base, Tokens.Surface1, dark ? 0.78f : 0.86f),
+                Color.Lerp(Tokens.Primary.Base, dark ? new Color(255, 255, 255) : new Color(0, 0, 0), dark ? 0.5f : 0.35f)
             ),
-            BannerVariant.Success => AccentPalette.Shade(
-                AccentPreset.Emerald,
-                Theming.ThemeManager.Theme == AppTheme.Dark ? 900 : 100
+            _ => (
+                AccentPalette.Shade(_variant.Preset()!.Value, dark ? 900 : 100),
+                AccentPalette.Shade(_variant.Preset()!.Value, dark ? 200 : 800)
             ),
-            BannerVariant.Warning => AccentPalette.Shade(
-                AccentPreset.Amber,
-                Theming.ThemeManager.Theme == AppTheme.Dark ? 900 : 100
-            ),
-            BannerVariant.Info => AccentPalette.Shade(AccentPreset.Blue, Theming.ThemeManager.Theme == AppTheme.Dark ? 900 : 100),
-            _ => Tokens.Surface1,
         };
-        return new BoxStyle { Background = bg, Radius = new CornerRadius(0) };
     }
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
         if (string.IsNullOrEmpty(Text))
             return;
-        var fg = _variant switch
-        {
-            BannerVariant.Destructive => AccentPalette.Shade(
-                AccentPreset.Red,
-                Theming.ThemeManager.Theme == AppTheme.Dark ? 200 : 800
-            ),
-            BannerVariant.Success => AccentPalette.Shade(
-                AccentPreset.Emerald,
-                Theming.ThemeManager.Theme == AppTheme.Dark ? 200 : 800
-            ),
-            BannerVariant.Warning => AccentPalette.Shade(
-                AccentPreset.Amber,
-                Theming.ThemeManager.Theme == AppTheme.Dark ? 200 : 800
-            ),
-            BannerVariant.Info => AccentPalette.Shade(AccentPreset.Blue, Theming.ThemeManager.Theme == AppTheme.Dark ? 200 : 800),
-            _ => Tokens.Foreground,
-        };
+        var fg = TintColors().Foreground;
         ctx.DrawText(
             Text,
             Tokens.FontFamily,

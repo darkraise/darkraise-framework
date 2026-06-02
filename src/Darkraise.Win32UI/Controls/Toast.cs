@@ -6,14 +6,6 @@ using Darkraise.Win32UI.Graphics.Direct2D;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
-public enum ToastType
-{
-    Info,
-    Success,
-    Warning,
-    Error,
-}
-
 /// <summary>
 /// Non-modal, auto-dismissing notification popup. Displays in the top-right corner of the screen.
 /// </summary>
@@ -27,7 +19,7 @@ public class Toast : Control
     private static readonly IntPtr DismissTimerId = 1;
 
     public string Message { get; set; } = "";
-    public ToastType Type { get; set; }
+    public SemanticVariant Variant { get; set; } = SemanticVariant.Default;
     public TimeSpan Duration { get; set; } = TimeSpan.FromSeconds(3);
 
     // Like Popover/Window, a top-level popup HWND must own its D2D render target
@@ -52,12 +44,12 @@ public class Toast : Control
     /// <summary>
     /// Show a toast notification at the top-right of the screen.
     /// </summary>
-    public static void Show(string message, ToastType type = ToastType.Info, TimeSpan? duration = null)
+    public static void Show(string message, SemanticVariant variant = SemanticVariant.Info, TimeSpan? duration = null)
     {
         var toast = new Toast
         {
             Message = message,
-            Type = type,
+            Variant = variant,
             Duration = duration ?? TimeSpan.FromSeconds(3),
             Width = ToastWidth,
             Height = ToastHeight,
@@ -99,12 +91,14 @@ public class Toast : Control
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
         var tokens = Tokens;
-        var (accentColor, iconKind) = Type switch
+        var (accentColor, iconKind) = Variant switch
         {
-            ToastType.Success => (tokens.Success.Base, IconKind.CircleCheck),
-            ToastType.Warning => (tokens.Warning.Base, IconKind.TriangleAlert),
-            ToastType.Error => (tokens.Destructive.Base, IconKind.CircleX),
-            _ => (tokens.Primary.Base, IconKind.Info),
+            SemanticVariant.Success => (tokens.Success.Base, IconKind.CircleCheck),
+            SemanticVariant.Warning => (tokens.Warning.Base, IconKind.TriangleAlert),
+            SemanticVariant.Destructive => (tokens.Destructive.Base, IconKind.CircleX),
+            SemanticVariant.Info => (tokens.Info.Base, IconKind.Info),
+            SemanticVariant.Accent => (tokens.Primary.Base, IconKind.Sparkles),
+            _ => (tokens.Primary.Base, IconKind.Bell),
         };
 
         float w = contentArea.Width;
