@@ -5,27 +5,60 @@ using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
 /// <summary>
-/// Modal overlay with a centered titled card. Mirrors the web template's
-/// <c>&lt;Dialog&gt;</c>. Implemented as a topmost visual-node child of
-/// the Window so it covers the entire client area with a backdrop tint
-/// and a card that grows to fit Content. Dismissible via Escape or by
-/// clicking outside the card when <see cref="Dismissible"/> is true.
+/// Semantic colour variant for a <see cref="Dialog"/>. Drives the card border and
+/// the title (and the <see cref="AlertDialog"/> accent). <see cref="Default"/> keeps
+/// a neutral border and a normal-foreground title.
+/// </summary>
+public enum DialogVariant
+{
+    Default,
+    Accent,
+    Destructive,
+    Success,
+    Warning,
+    Info,
+}
+
+/// <summary>
+/// Modal overlay with a centered card laid out as three parts — Header (title +
+/// close button), Body (<see cref="Content"/>), and Footer (<see cref="Footer"/>).
+/// Mirrors the web template's <c>&lt;Dialog&gt;</c>: a topmost visual-node child of
+/// the Window covering the client area with a blurred, dimmed backdrop. Dismissible
+/// via Escape, the close button, or clicking outside the card when
+/// <see cref="Dismissible"/> is true. <see cref="Variant"/> tints the border + title.
 /// </summary>
 /// <remarks>
 /// Usage:
 /// <code>
-/// var dialog = new Dialog { Title = "Confirm" };
+/// var dialog = new Dialog { Title = "Confirm", Variant = DialogVariant.Accent };
 /// dialog.Content = View.Label("Delete this item?");
+/// dialog.Footer = footerButtons;
 /// window.Add(dialog);
 /// dialog.IsOpen = true;
 /// </code>
-/// Focus trap and tab navigation are intentionally not wired in this
-/// first cut — typical Win32UI app shells don't yet have a focus manager
-/// that supports tab cycling within a sub-tree. Keyboard interaction is
-/// limited to Escape-to-dismiss.
 /// </remarks>
-public class Dialog : ContainerControl
+public class Dialog : ContainerControl, IFrameTickable, IVisualEffect
 {
+    private const int Pad = 20;
+    private const int HeaderH = 56;
+    private const int FooterH = 60;
+    private const int CloseHit = 28;
+    private const int CloseGlyph = 13;
+    private const int TitleIconSize = 18;
+    private const int TitleIconGap = 10;
+
+    // Vertical breathing room around the body content — applied equally above and
+    // below so the content sits centered between the header and footer dividers.
+    private const int BodyPad = 16;
+
+    // Card sizes to its content, clamped to these bounds (and to the window minus
+    // a margin). Long content should host a ScrollViewer, which fills the capped
+    // body height and scrolls.
+    private const int MinCardW = 280;
+    private const int MaxCardW = 560;
+    private const int MaxCardH = 600;
+    private const int Margin = 40;
+
     public Dialog()
     {
         UsesBoxModel = true;
@@ -34,7 +67,28 @@ public class Dialog : ContainerControl
     }
 
     public string Title { get; set; } = "";
+
+    /// <summary>Optional icon shown to the left of the title, tinted with the variant accent.</summary>
+    public IconKind? TitleIcon { get; set; }
+
     public bool Dismissible { get; set; } = true;
+
+    /// <summary>Show the close (×) button in the top-right of the header.</summary>
+    public bool ShowCloseButton { get; set; } = true;
+
+    /// <summary>Semantic colour applied to the card border and title.</summary>
+    public DialogVariant Variant { get; set; } = DialogVariant.Default;
+
+    /// <summary>Backdrop blur radius in DIPs applied behind the card. Set 0 to disable (flat scrim only).</summary>
+    public float BackdropBlur { get; set; } = 8f;
+
+    private bool _closeHover;
+
+    // ── Enter/leave animation (backdrop fade + card scale + fade) ──
+    private float _animProgress; // 0 = hidden, 1 = fully shown
+    private float _animTarget = 1f;
+    private bool _animRegistered;
+    private float Eased => OverlayMotion.EaseOut(_animProgress);
 
     private bool _isOpen;
     public bool IsOpen
@@ -45,9 +99,9 @@ public class Dialog : ContainerControl
             if (_isOpen == value)
                 return;
             _isOpen = value;
-            Visible = value;
             if (value)
             {
+                Visible = true;
                 // Re-attach to the end of parent's children so we paint on
                 // top and HitTestEngine (which walks reverse z-order) routes
                 // input to us before anything underneath.
@@ -60,14 +114,116 @@ public class Dialog : ContainerControl
                 // OnKeyDown on the modal subtree, not whatever control was
                 // previously focused.
                 OwnerWindow?.SetFocus(this);
+                _animTarget = 1f;
+                if (OwnerWindow?.FrameScheduler is not null)
+                {
+                    Opacity = Eased; // ramp from current progress (0 on a fresh open)
+                    StartAnim();
+                }
+                else
+                {
+                    _animProgress = 1f;
+                    Opacity = 1f;
+                }
                 Opened?.Invoke();
             }
             else
             {
-                Closed?.Invoke();
+                _closeHover = false;
+                _animTarget = 0f;
+                if (Visible && OwnerWindow?.FrameScheduler is not null)
+                {
+                    // Animate the card + backdrop out; hide + fire Closed on completion.
+                    StartAnim();
+                }
+                else
+                {
+                    _animProgress = 0f;
+                    Opacity = 1f;
+                    Visible = false;
+                    Closed?.Invoke();
+                }
             }
             Invalidate();
         }
+    }
+
+    // ── Animation driver (main-window FrameScheduler) ──
+
+    private void StartAnim()
+    {
+        if (OwnerWindow?.FrameScheduler is { } fs && !_animRegistered)
+        {
+            fs.RegisterContinuous(this);
+            _animRegistered = true;
+        }
+    }
+
+    private void StopAnim()
+    {
+        if (_animRegistered)
+        {
+            OwnerWindow?.FrameScheduler?.UnregisterContinuous(this);
+            _animRegistered = false;
+        }
+    }
+
+    void IFrameTickable.OnFrameTick(float deltaMs)
+    {
+        float step = deltaMs / OverlayMotion.DefaultDurationMs;
+        if (_animProgress < _animTarget)
+            _animProgress = System.Math.Min(_animTarget, _animProgress + step);
+        else if (_animProgress > _animTarget)
+            _animProgress = System.Math.Max(_animTarget, _animProgress - step);
+
+        // Fade the WHOLE dialog (backdrop + card + content) as one node-level
+        // opacity layer so it reads as a single unit, not per-control.
+        Opacity = Eased;
+
+        if (_animProgress == _animTarget)
+        {
+            StopAnim();
+            if (_animTarget <= 0f)
+            {
+                Visible = false;
+                Closed?.Invoke();
+            }
+        }
+    }
+
+    // ── IVisualEffect — scales the Content + Footer children about the card centre,
+    // in step with the card chrome in OnPaintContent. The fade is the node-level
+    // Opacity (above), so EffectOpacity stays 1 to avoid a second, disjoint layer. ──
+    float IVisualEffect.EffectOpacity => 1f;
+
+    void IVisualEffect.ApplyEffectTransform(IDrawingContext ctx, float w, float h)
+    {
+        if (_animProgress >= 0.999f)
+            return;
+        var card = CardRect(new Rectangle(0, 0, (int)w, (int)h));
+        ApplyCardZoom(ctx, card);
+    }
+
+    bool IVisualEffect.ClipToBounds => false;
+
+    // Web "zoom-in-95": scale the card 0.95 → 1 about its centre (world-space pivot).
+    private void ApplyCardZoom(IDrawingContext ctx, Rectangle card)
+    {
+        float scale = 0.95f + 0.05f * Eased;
+        if (scale >= 1f)
+            return;
+        float pcx = card.X + card.Width / 2f;
+        float pcy = card.Y + card.Height / 2f;
+        var (wx, wy) = ctx.TransformPoint(pcx, pcy);
+        ctx.Translate(-wx, -wy);
+        ctx.Scale(scale, scale);
+        ctx.Translate(wx, wy);
+    }
+
+    protected override void OnDisposing()
+    {
+        StopAnim();
+        base.OnDisposing();
     }
 
     private Control? _content;
@@ -101,22 +257,74 @@ public class Dialog : ContainerControl
     public event System.Action? Opened;
     public event System.Action? Closed;
 
+    /// <summary>Border / title colour for the active variant.</summary>
+    protected Color AccentColor =>
+        Variant switch
+        {
+            DialogVariant.Accent => Tokens.Primary.Base,
+            DialogVariant.Destructive => Tokens.Destructive.Base,
+            DialogVariant.Success => Tokens.Success.Base,
+            DialogVariant.Warning => Tokens.Warning.Base,
+            DialogVariant.Info => Tokens.Info.Base,
+            _ => Tokens.Border,
+        };
+
+    private Color TitleColor => Variant == DialogVariant.Default ? Tokens.Foreground : AccentColor;
+
     protected override BoxStyle ComputeBoxStyle() =>
         new()
         {
-            // Backdrop alpha — translucent black so the underlying UI fades.
-            Background = new Color(0, 0, 0, 128),
+            // No flat fill here — the backdrop (blur of the UI behind + a dimming
+            // scrim) is painted in OnPaintContent so it can sample the already-
+            // rendered content underneath the dialog.
             ClipChildren = false,
         };
 
+    /// <summary>
+    /// Paint the full-window backdrop: a blur of the UI behind the dialog plus a
+    /// dimming scrim. Call it first in <c>OnPaintContent</c>, before drawing the card.
+    /// </summary>
+    protected void PaintBackdrop(IDrawingContext ctx)
+    {
+        // Painted at full strength; the node-level Opacity (driven by the open
+        // progress) fades the whole dialog — backdrop included — as one unit.
+        var scrim = new Color(0, 0, 0, 110);
+        if (BackdropBlur > 0)
+            ctx.FillRoundedRectBackdropBlur(0, 0, Width, Height, new CornerRadius(0), BackdropBlur, scrim);
+        else
+            ctx.FillRectangle(0, 0, Width, Height, scrim);
+    }
+
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
-        // Draw the centered card. The Content / Footer child controls have
-        // already been arranged into their slots by ArrangeOverride below.
-        var card = CardRect(contentArea);
-        ctx.FillRoundedRect(card.X, card.Y, card.Width, card.Height, Tokens.RadiusLg, Tokens.SurfaceRaised);
-        ctx.DrawRoundedRect(card.X, card.Y, card.Width, card.Height, Tokens.RadiusLg, Tokens.Border, 1f);
+        PaintBackdrop(ctx);
 
+        var card = CardRect(contentArea);
+
+        // Scale the card chrome in step with the children (IVisualEffect) about the
+        // same card-centre pivot, so the card moves as one rigid unit. The fade is
+        // the node-level Opacity — no per-chrome opacity layer here.
+        bool animating = _animProgress < 0.999f;
+        uint cardState = 0;
+        if (animating)
+        {
+            cardState = ctx.SaveState();
+            ApplyCardZoom(ctx, card);
+        }
+
+        // Card surface + 1px variant border.
+        ctx.FillRoundedRect(card.X, card.Y, card.Width, card.Height, Tokens.RadiusLg, Tokens.SurfaceRaised);
+        ctx.DrawRoundedRect(card.X, card.Y, card.Width, card.Height, Tokens.RadiusLg, AccentColor, 1f);
+
+        // ── Header: optional icon + title (left), close button (right). ──
+        var close = CloseRect(card);
+        int titleRight = ShowCloseButton ? close.X - 8 : card.Right - Pad;
+        int titleX = card.X + Pad;
+        if (TitleIcon is { } icon)
+        {
+            IconPainter.Stroke(ctx, icon, titleX, card.Y + (HeaderH - TitleIconSize) / 2f, TitleIconSize, TitleColor);
+            titleX += TitleIconSize + TitleIconGap;
+        }
         if (!string.IsNullOrEmpty(Title))
         {
             ctx.DrawText(
@@ -124,54 +332,117 @@ public class Dialog : ContainerControl
                 Tokens.FontFamily,
                 Tokens.FontSizeLg,
                 fontStyle: 1,
-                Tokens.Foreground,
-                card.X + 20,
-                card.Y + 16,
-                card.Width - 40,
-                24,
+                TitleColor,
+                titleX,
+                card.Y,
+                System.Math.Max(titleRight - titleX, 0),
+                HeaderH,
                 hAlign: 0,
                 vAlign: 1
             );
         }
+
+        if (ShowCloseButton)
+            PaintCloseButton(ctx, close);
+
+        // Header / footer hairlines — inset 1px so they sit inside the card border
+        // instead of being painted over it.
+        ctx.DrawLine(card.X + 1, card.Y + HeaderH, card.Right - 1, card.Y + HeaderH, Tokens.Border, 1f);
+        if (Footer is not null)
+            ctx.DrawLine(card.X + 1, card.Bottom - FooterH, card.Right - 1, card.Bottom - FooterH, Tokens.Border, 1f);
+
+        if (animating)
+            ctx.RestoreState(cardState);
+    }
+
+    private void PaintCloseButton(IDrawingContext ctx, Rectangle close)
+    {
+        if (_closeHover)
+        {
+            // Faint foreground tint as the hover highlight — flips correctly
+            // between light/dark since it tracks the theme foreground.
+            var fg = Tokens.Foreground;
+            ctx.FillRoundedRect(close.X, close.Y, close.Width, close.Height, 6f, new Color(fg.R, fg.G, fg.B, 26));
+        }
+
+        var glyph = _closeHover ? Tokens.Foreground : Tokens.ForegroundMuted;
+        float cx = close.X + close.Width / 2f;
+        float cy = close.Y + close.Height / 2f;
+        float g = CloseGlyph / 2f;
+        ctx.DrawLine(cx - g, cy - g, cx + g, cy + g, glyph, 1.5f);
+        ctx.DrawLine(cx - g, cy + g, cx + g, cy - g, glyph, 1.5f);
     }
 
     public override void ArrangeOverride(Rectangle bounds)
     {
         base.ArrangeOverride(bounds);
         var card = CardRect(new Rectangle(0, 0, bounds.Width, bounds.Height));
-        const int titleH = 44;
-        const int footerH = 56;
-        const int contentPad = 20;
 
         if (Content is not null)
         {
             Content.IsVisualNode = true;
+            // Equal BodyPad above (below the header divider) and below (above the
+            // footer divider / card bottom) so the content is vertically balanced.
+            int bodyTop = card.Y + HeaderH + BodyPad;
+            int bodyBottom = card.Bottom - (Footer is not null ? FooterH : 0) - BodyPad;
             Content.ArrangeOverride(
-                new Rectangle(
-                    card.X + contentPad,
-                    card.Y + titleH,
-                    card.Width - contentPad * 2,
-                    card.Height - titleH - (Footer is not null ? footerH : contentPad)
-                )
+                new Rectangle(card.X + Pad, bodyTop, card.Width - Pad * 2, System.Math.Max(bodyBottom - bodyTop, 0))
             );
         }
         if (Footer is not null)
         {
             Footer.IsVisualNode = true;
-            Footer.ArrangeOverride(
-                new Rectangle(card.X + contentPad, card.Y + card.Height - footerH + 8, card.Width - contentPad * 2, footerH - 16)
-            );
+            Footer.ArrangeOverride(new Rectangle(card.X + Pad, card.Bottom - FooterH + 12, card.Width - Pad * 2, FooterH - 24));
         }
     }
 
-    private static Rectangle CardRect(Rectangle bounds)
+    // Size the card to its content (header + body + footer), centered, and clamped
+    // to [MinCardW, MaxCardW] x [.., MaxCardH] and to the window minus a margin.
+    private Rectangle CardRect(Rectangle bounds)
     {
-        int w = System.Math.Min(System.Math.Max(bounds.Width - 80, 320), 560);
-        int h = System.Math.Min(System.Math.Max(bounds.Height - 120, 200), 480);
+        int maxW = System.Math.Clamp(bounds.Width - Margin * 2, MinCardW, MaxCardW);
+        int maxH = System.Math.Min(MaxCardH, System.Math.Max(bounds.Height - Margin * 2, HeaderH + Pad));
+
+        int footerReserve = Footer is not null ? FooterH : 0;
+        int innerMaxW = System.Math.Max(maxW - Pad * 2, 0);
+        int maxBodyH = System.Math.Max(maxH - HeaderH - BodyPad * 2 - footerReserve, 0);
+
+        // Measure the body. A ScrollViewer fills the finite height we offer (and
+        // scrolls); natural content (Stack/Label/etc.) returns its own height, so
+        // the card ends up exactly as tall as the content up to maxH.
+        int contentW = 0,
+            contentH = 0;
+        if (Content is not null)
+        {
+            var cs = Content.MeasureOverride(new Size(innerMaxW, maxBodyH));
+            contentW = cs.Width;
+            contentH = cs.Height;
+        }
+
+        int footerW = Footer is not null ? Footer.MeasureOverride(new Size(innerMaxW, FooterH)).Width : 0;
+
+        float titleTextW = string.IsNullOrEmpty(Title) ? 0f : Renderer.MeasureText(Title, Tokens.FontSizeLg, 700).Width;
+        int titleW =
+            (TitleIcon is not null ? TitleIconSize + TitleIconGap : 0)
+            + (int)System.MathF.Ceiling(titleTextW)
+            + (ShowCloseButton ? CloseHit + 8 : 0);
+
+        int desiredW = System.Math.Max(System.Math.Max(contentW, footerW), titleW) + Pad * 2;
+        int w = System.Math.Clamp(desiredW, MinCardW, maxW);
+
+        int bodyH = Content is not null ? BodyPad * 2 + contentH : 0;
+        int desiredH = HeaderH + bodyH + footerReserve;
+        int h = System.Math.Clamp(desiredH, HeaderH + footerReserve, maxH);
+
         int x = bounds.X + (bounds.Width - w) / 2;
         int y = bounds.Y + (bounds.Height - h) / 2;
         return new Rectangle(x, y, w, h);
     }
+
+    private static Rectangle CloseRect(Rectangle card) =>
+        new(card.Right - Pad - CloseHit, card.Y + (HeaderH - CloseHit) / 2, CloseHit, CloseHit);
+
+    private static bool Contains(Rectangle r, int x, int y) => x >= r.X && x < r.X + r.Width && y >= r.Y && y < r.Y + r.Height;
 
     protected internal override void OnKeyDown(int keyCode)
     {
@@ -180,58 +451,58 @@ public class Dialog : ContainerControl
             IsOpen = false; // VK_ESCAPE
     }
 
+    protected internal override void OnMouseMove(int x, int y)
+    {
+        base.OnMouseMove(x, y);
+        bool over = ShowCloseButton && Contains(CloseRect(CardRect(new Rectangle(0, 0, Width, Height))), x, y);
+        Cursor = over ? CursorType.Hand : CursorType.Arrow;
+        if (over != _closeHover)
+        {
+            _closeHover = over;
+            Invalidate();
+        }
+    }
+
+    protected internal override void OnMouseLeave()
+    {
+        base.OnMouseLeave();
+        if (_closeHover)
+        {
+            _closeHover = false;
+            Invalidate();
+        }
+    }
+
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
     {
         base.OnMouseDown(button, x, y);
-        if (!Dismissible || button != MouseButton.Left)
+        if (button != MouseButton.Left)
             return;
+
         var card = CardRect(new Rectangle(0, 0, Width, Height));
-        if (x < card.X || x >= card.X + card.Width || y < card.Y || y >= card.Y + card.Height)
+
+        // Close button dismisses regardless of Dismissible — it's an explicit affordance.
+        if (ShowCloseButton && Contains(CloseRect(card), x, y))
+        {
+            IsOpen = false;
+            return;
+        }
+
+        if (Dismissible && !Contains(card, x, y))
             IsOpen = false;
     }
 }
 
 /// <summary>
-/// <see cref="Dialog"/> variant pre-styled for destructive confirmation
-/// (e.g. "Delete this item?"). Title renders in the destructive accent and
-/// <see cref="Dismissible"/> defaults to <c>true</c> — same dismissal
-/// rules as the base Dialog. Body content and the action footer are
-/// up to the caller.
+/// <see cref="Dialog"/> pre-styled for destructive confirmation (e.g. "Delete this
+/// item?") — defaults <see cref="Dialog.Variant"/> to
+/// <see cref="DialogVariant.Destructive"/> so the border and title render in the
+/// destructive accent. Body content and the action footer are up to the caller.
 /// </summary>
 public class AlertDialog : Dialog
 {
-    protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
+    public AlertDialog()
     {
-        var card = CardRectPublic(contentArea);
-        ctx.FillRoundedRect(card.X, card.Y, card.Width, card.Height, Tokens.RadiusLg, Tokens.SurfaceRaised);
-        ctx.DrawRoundedRect(card.X, card.Y, card.Width, card.Height, Tokens.RadiusLg, Tokens.Destructive.Base, 2f);
-
-        if (!string.IsNullOrEmpty(Title))
-        {
-            ctx.DrawText(
-                Title,
-                Tokens.FontFamily,
-                Tokens.FontSizeLg,
-                fontStyle: 1,
-                Tokens.Destructive.Base,
-                card.X + 20,
-                card.Y + 16,
-                card.Width - 40,
-                24,
-                hAlign: 0,
-                vAlign: 1
-            );
-        }
-    }
-
-    // Inherits ArrangeOverride from Dialog. CardRect is private in the base
-    // so re-compute the same math here.
-    private static Rectangle CardRectPublic(Rectangle bounds)
-    {
-        int w = System.Math.Min(System.Math.Max(bounds.Width - 80, 320), 560);
-        int h = System.Math.Min(System.Math.Max(bounds.Height - 120, 200), 480);
-        int x = bounds.X + (bounds.Width - w) / 2;
-        int y = bounds.Y + (bounds.Height - h) / 2;
-        return new Rectangle(x, y, w, h);
+        Variant = DialogVariant.Destructive;
     }
 }

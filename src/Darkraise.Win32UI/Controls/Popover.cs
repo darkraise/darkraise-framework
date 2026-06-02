@@ -29,10 +29,26 @@ public class Popover : ContainerControl
     private int _popupWidth;
     private int _popupHeight;
 
+    // ── Enter/leave animation (driven by this popup HWND's own WM_TIMER) ──
+    private const int AnimTimerId = 0x5041; // 'PA'
+    private float _animProgress; // 0 = hidden, 1 = fully shown
+    private bool _animRunning;
+    private bool _leaving; // window kept alive (non-interactive) until the leave finishes
+    private long _lastAnimTick;
+
     public Popover()
     {
         UsesBoxModel = true;
     }
+
+    /// <summary>Whether to play the open/close transition. Subclasses may disable it.</summary>
+    protected virtual bool AnimateTransitions => true;
+
+    /// <summary>Initial zoom scale on enter — web "zoom-in-95"; 1 keeps a pure fade.</summary>
+    protected virtual float EnterScale => 0.95f;
+
+    /// <summary>Slide (px) the content travels in from the trigger side on enter — web "slide-in-from-side-2".</summary>
+    protected virtual float EnterSlide => 8f;
 
     // ── Properties ──
 
@@ -162,6 +178,19 @@ public class Popover : ContainerControl
 
             _d2dContext.BeginFrame();
 
+            // Wrap the content (and any text) in the enter/leave motion: fade +
+            // zoom + slide from the trigger side. RestoreState unwinds both the
+            // opacity layer and the transform.
+            float p = AnimateTransitions ? _animProgress : 1f;
+            bool faded = p < 0.999f;
+            uint fxState = 0;
+            if (faded)
+            {
+                fxState = _d2dContext.SaveState();
+                _d2dContext.PushOpacity(OverlayMotion.Opacity(p));
+                ApplyEnterMotion(_d2dContext, w, h);
+            }
+
             var paintArgs = new PaintEventArgs(_d2dContext, new Layout.Rectangle(0, 0, w, h));
             OnPaint(paintArgs);
 
@@ -172,6 +201,9 @@ public class Popover : ContainerControl
                 VisualTreeRenderer.Render(Content, _d2dContext, Content.Width, Content.Height);
                 _d2dContext.RestoreState(cstate);
             }
+
+            if (faded)
+                _d2dContext.RestoreState(fxState);
 
             int hr = rt.EndDraw(out _, out _);
             if (_d2dManager.CheckDeviceLost(hr))
@@ -265,6 +297,21 @@ public class Popover : ContainerControl
         if (_isOpen)
             return;
 
+        // Re-opening while the leave animation is still tearing the window down:
+        // reuse the live window/D2D/content and just reverse back to shown.
+        if (_leaving && Handle != IntPtr.Zero)
+        {
+            _leaving = false;
+            _isOpen = true;
+            if (!_openPopovers.Contains(this))
+                _openPopovers.Add(this);
+            StartAnim();
+            if (CapturesMouseOnOpen)
+                NativeMethods.SetCapture(Handle);
+            Opened?.Invoke();
+            return;
+        }
+
         // Decide whether we stack on top of an existing popover or replace it.
         // A new popover is "nested" when its trigger lives inside the visual
         // subtree of an already-open popover's content — e.g. a ComboBox
@@ -343,6 +390,19 @@ public class Popover : ContainerControl
             NativeMethods.SetCapture(Handle);
         }
 
+        // Start the enter transition (content fades + zooms + slides in from the
+        // trigger side). The window chrome is already shown; the content animates.
+        if (AnimateTransitions)
+        {
+            _animProgress = 0f;
+            _leaving = false;
+            StartAnim();
+        }
+        else
+        {
+            _animProgress = 1f;
+        }
+
         SubscribeToAncestorScroll();
 
         Opened?.Invoke();
@@ -353,6 +413,26 @@ public class Popover : ContainerControl
     {
         if (!_isOpen)
             return;
+        LogicalClose();
+
+        // Keep the window alive (non-interactive) and play the leave transition;
+        // the real teardown happens once the content has animated out.
+        if (AnimateTransitions && Handle != IntPtr.Zero && _d2dManager is not null)
+        {
+            _leaving = true;
+            StartAnim();
+        }
+        else
+        {
+            Teardown();
+        }
+    }
+
+    // Release capture / leave the popover stack / fire Closed immediately, while
+    // the window may linger for the leave animation. After this the popup no
+    // longer participates in interaction (see the guard in HandleMessage).
+    private void LogicalClose()
+    {
         _isOpen = false;
         _suppressNextToggle = false;
 
@@ -370,6 +450,16 @@ public class Popover : ContainerControl
                 NativeMethods.SetCapture(top.Handle);
         }
 
+        Closed?.Invoke();
+    }
+
+    // Destroy the window + D2D resources. Called either immediately (no
+    // animation) or after the leave animation completes.
+    private void Teardown()
+    {
+        StopAnim();
+        _leaving = false;
+
         if (Content is not null)
             Detach(Content);
 
@@ -379,8 +469,88 @@ public class Popover : ContainerControl
         _d2dManager = null;
 
         DestroyHandle();
+    }
 
-        Closed?.Invoke();
+    // ── Animation driver (per-popup WM_TIMER) ──
+
+    private void StartAnim()
+    {
+        if (Handle == IntPtr.Zero)
+            return;
+        _lastAnimTick = 0;
+        if (!_animRunning)
+        {
+            NativeMethods.SetTimer(Handle, (IntPtr)AnimTimerId, OverlayMotion.FrameIntervalMs, IntPtr.Zero);
+            _animRunning = true;
+        }
+        NativeMethods.InvalidateRect(Handle, IntPtr.Zero, false);
+    }
+
+    private void StopAnim()
+    {
+        if (_animRunning && Handle != IntPtr.Zero)
+            NativeMethods.KillTimer(Handle, (IntPtr)AnimTimerId);
+        _animRunning = false;
+    }
+
+    private void AdvanceAnim()
+    {
+        long now = Environment.TickCount64;
+        float dt = _lastAnimTick == 0 ? OverlayMotion.FrameIntervalMs : MathF.Min(now - _lastAnimTick, 100f);
+        _lastAnimTick = now;
+
+        float target = _leaving ? 0f : 1f;
+        float step = dt / OverlayMotion.DefaultDurationMs;
+        if (_animProgress < target)
+            _animProgress = MathF.Min(target, _animProgress + step);
+        else if (_animProgress > target)
+            _animProgress = MathF.Max(target, _animProgress - step);
+
+        if (Handle != IntPtr.Zero)
+            NativeMethods.InvalidateRect(Handle, IntPtr.Zero, false);
+
+        if (_animProgress == target)
+        {
+            StopAnim();
+            if (_leaving)
+                Teardown();
+        }
+    }
+
+    // Zoom about the trigger-side edge + slide in from that side, matching the
+    // popup's placement (a bottom popup grows down from its top edge, etc.).
+    private void ApplyEnterMotion(IDrawingContext ctx, float w, float h)
+    {
+        float pivotX = w / 2f,
+            pivotY = h / 2f,
+            dx = 0f,
+            dy = 0f;
+        switch (Placement)
+        {
+            case PopoverPlacement.Top:
+            case PopoverPlacement.TopStart:
+            case PopoverPlacement.TopEnd:
+                pivotY = h;
+                dy = EnterSlide; // above trigger → starts lower, rises into place
+                break;
+            case PopoverPlacement.Left:
+            case PopoverPlacement.LeftStart:
+            case PopoverPlacement.LeftEnd:
+                pivotX = w;
+                dx = EnterSlide; // left of trigger → starts right, slides left
+                break;
+            case PopoverPlacement.Right:
+            case PopoverPlacement.RightStart:
+            case PopoverPlacement.RightEnd:
+                pivotX = 0;
+                dx = -EnterSlide; // right of trigger → starts left, slides right
+                break;
+            default: // Bottom*
+                pivotY = 0;
+                dy = -EnterSlide; // below trigger → starts higher, drops into place
+                break;
+        }
+        OverlayMotion.Apply(ctx, _animProgress, pivotX, pivotY, dx, dy, EnterScale);
     }
 
     // ── Positioning ──
@@ -508,11 +678,35 @@ public class Popover : ContainerControl
 
     internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
     {
+        // While the leave animation finishes the popup is logically closed and
+        // non-interactive — only paint + the animation timer keep running.
+        if (
+            !_isOpen
+            && msg
+                is NativeConstants.WM_MOUSEMOVE
+                    or NativeConstants.WM_LBUTTONDOWN
+                    or NativeConstants.WM_LBUTTONUP
+                    or NativeConstants.WM_RBUTTONDOWN
+                    or NativeConstants.WM_CAPTURECHANGED
+                    or NativeConstants.WM_KEYDOWN
+        )
+        {
+            return IntPtr.Zero;
+        }
+
         switch (msg)
         {
             case NativeConstants.WM_PAINT:
                 HandlePaint();
                 return IntPtr.Zero;
+
+            case NativeConstants.WM_TIMER:
+                if ((int)wParam == AnimTimerId)
+                {
+                    AdvanceAnim();
+                    return IntPtr.Zero;
+                }
+                break;
 
             case NativeConstants.WM_ERASEBKGND:
                 return (IntPtr)1;
@@ -550,7 +744,17 @@ public class Popover : ContainerControl
                     _hoveredChild.OnMouseLeave();
                     _hoveredChild = null;
                 }
-                NativeMethods.SetCursor(NativeMethods.LoadCursorW(IntPtr.Zero, (IntPtr)NativeConstants.IDC_ARROW));
+                int cursorId = (_hoveredChild?.Cursor) switch
+                {
+                    CursorType.Hand => NativeConstants.IDC_HAND,
+                    CursorType.IBeam => NativeConstants.IDC_IBEAM,
+                    CursorType.SizeWE => NativeConstants.IDC_SIZEWE,
+                    CursorType.SizeNS => NativeConstants.IDC_SIZENS,
+                    CursorType.SizeAll => NativeConstants.IDC_SIZEALL,
+                    CursorType.Wait => NativeConstants.IDC_WAIT,
+                    _ => NativeConstants.IDC_ARROW,
+                };
+                NativeMethods.SetCursor(NativeMethods.LoadCursorW(IntPtr.Zero, (IntPtr)cursorId));
                 Invalidate();
                 return IntPtr.Zero;
             }
@@ -784,8 +988,11 @@ public class Popover : ContainerControl
 
     protected override void OnDisposing()
     {
+        // Synchronous teardown on dispose — never defer to the leave animation.
         if (_isOpen)
-            Close();
+            LogicalClose();
+        if (_leaving || Handle != IntPtr.Zero || _d2dManager is not null)
+            Teardown();
         Target = null;
         base.OnDisposing();
     }

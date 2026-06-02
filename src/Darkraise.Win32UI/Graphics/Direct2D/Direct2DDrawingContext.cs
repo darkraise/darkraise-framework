@@ -17,6 +17,16 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
         OpacityLayer,
     }
 
+    // Records everything needed to re-push a clip/layer after SuspendClips —
+    // CopyFromRenderTarget (backdrop blur) fails while any clip or layer is active.
+    private readonly struct ClipEntry(ClipKind kind, IntPtr geomPtr, D2D1_RECT_F rect, float opacity)
+    {
+        public readonly ClipKind Kind = kind;
+        public readonly IntPtr GeomPtr = geomPtr;
+        public readonly D2D1_RECT_F Rect = rect;
+        public readonly float Opacity = opacity;
+    }
+
     private readonly ID2D1RenderTarget _rt;
     private readonly D2DDeviceContextHelper? _deviceContext;
     private Dictionary<int, ID2D1SolidColorBrush> _brushCache = [];
@@ -36,7 +46,7 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
         (float W, float H)
     > _measureCache = [];
     private readonly Stack<(D2D1_MATRIX_3X2_F Transform, int ClipDepth)> _stateStack = [];
-    private readonly Stack<(ClipKind Kind, IntPtr GeomPtr)> _clipStack = [];
+    private readonly Stack<ClipEntry> _clipStack = [];
     private D2D1_MATRIX_3X2_F _currentTransform = D2D1_MATRIX_3X2_F.Identity;
     private readonly Dictionary<int, ID2D1StrokeStyle> _strokeStyleCache = [];
 
@@ -54,10 +64,10 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
     internal void BeginFrame()
     {
         // Release any held geometry pointers from the previous frame
-        foreach (var (_, geomPtr) in _clipStack)
+        foreach (var entry in _clipStack)
         {
-            if (geomPtr != IntPtr.Zero)
-                Marshal.Release(geomPtr);
+            if (entry.GeomPtr != IntPtr.Zero)
+                Marshal.Release(entry.GeomPtr);
         }
         _clipStack.Clear();
         _stateStack.Clear();
@@ -569,7 +579,7 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
     {
         var rect = new D2D1_RECT_F(x, y, x + w, y + h);
         _rt.PushAxisAlignedClip(in rect, D2D1_ANTIALIAS_MODE.PerPrimitive);
-        _clipStack.Push((ClipKind.AxisAligned, IntPtr.Zero));
+        _clipStack.Push(new ClipEntry(ClipKind.AxisAligned, IntPtr.Zero, rect, 0f));
     }
 
     public void SetClipRoundedRect(float x, float y, float w, float h, CornerRadius radius)
@@ -609,7 +619,7 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
 
         if (TryPushLayerWithMask(geomPtr))
         {
-            _clipStack.Push((ClipKind.GeometryLayer, geomPtr));
+            _clipStack.Push(new ClipEntry(ClipKind.GeometryLayer, geomPtr, default, 0f));
         }
         else
         {
@@ -636,7 +646,7 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
         int hr = geom.GetBounds(IntPtr.Zero, out var bounds);
         Marshal.ThrowExceptionForHR(hr);
         _rt.PushAxisAlignedClip(in bounds, D2D1_ANTIALIAS_MODE.PerPrimitive);
-        _clipStack.Push((ClipKind.AxisAligned, IntPtr.Zero));
+        _clipStack.Push(new ClipEntry(ClipKind.AxisAligned, IntPtr.Zero, bounds, 0f));
     }
 
     /// <summary>
@@ -713,16 +723,16 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
     {
         if (_clipStack.Count == 0)
             return;
-        var (kind, geomPtr) = _clipStack.Pop();
-        switch (kind)
+        var entry = _clipStack.Pop();
+        switch (entry.Kind)
         {
             case ClipKind.AxisAligned:
                 _rt.PopAxisAlignedClip();
                 break;
             case ClipKind.GeometryLayer:
                 _rt.PopLayer();
-                if (geomPtr != IntPtr.Zero)
-                    Marshal.Release(geomPtr);
+                if (entry.GeomPtr != IntPtr.Zero)
+                    Marshal.Release(entry.GeomPtr);
                 break;
             case ClipKind.OpacityLayer:
                 _rt.PopLayer();
@@ -732,7 +742,7 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
 
     // ── Opacity layers ──
 
-    public void PushOpacity(float opacity)
+    private void RawPushOpacityLayer(float opacity)
     {
         var layerParams = new D2D1_LAYER_PARAMETERS
         {
@@ -749,9 +759,54 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
             OpacityBrush = IntPtr.Zero,
             LayerOptions = D2D1_LAYER_OPTIONS.None,
         };
-
         _rt.PushLayer(in layerParams, null);
-        _clipStack.Push((ClipKind.OpacityLayer, IntPtr.Zero));
+    }
+
+    public void PushOpacity(float opacity)
+    {
+        RawPushOpacityLayer(opacity);
+        _clipStack.Push(new ClipEntry(ClipKind.OpacityLayer, IntPtr.Zero, default, opacity));
+    }
+
+    // Pop every active clip/layer (recording them) so CopyFromRenderTarget can run,
+    // then restore via ResumeClips. The backdrop blur is the only caller.
+    private List<ClipEntry> SuspendClips()
+    {
+        var saved = new List<ClipEntry>(_clipStack.Count);
+        while (_clipStack.Count > 0)
+        {
+            var e = _clipStack.Pop();
+            saved.Add(e); // topmost first
+            if (e.Kind == ClipKind.AxisAligned)
+                _rt.PopAxisAlignedClip();
+            else
+                _rt.PopLayer();
+        }
+        return saved;
+    }
+
+    private void ResumeClips(List<ClipEntry> saved)
+    {
+        // Re-push bottom-up so the original stack order is restored exactly.
+        for (int i = saved.Count - 1; i >= 0; i--)
+        {
+            var e = saved[i];
+            switch (e.Kind)
+            {
+                case ClipKind.AxisAligned:
+                    _rt.PushAxisAlignedClip(in e.Rect, D2D1_ANTIALIAS_MODE.PerPrimitive);
+                    _clipStack.Push(e);
+                    break;
+                case ClipKind.GeometryLayer:
+                    if (TryPushLayerWithMask(e.GeomPtr))
+                        _clipStack.Push(e);
+                    break;
+                case ClipKind.OpacityLayer:
+                    RawPushOpacityLayer(e.Opacity);
+                    _clipStack.Push(e);
+                    break;
+            }
+        }
     }
 
     public void PopOpacity()
@@ -760,6 +815,330 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
         {
             _clipStack.Pop();
             _rt.PopLayer();
+        }
+    }
+
+    // ── Backdrop blur ──
+
+    // True Gaussian blur via the built-in CLSID_D2D1GaussianBlur effect — identical
+    // to CSS backdrop-filter: blur(). Needs ID2D1DeviceContext. Returns false on any
+    // failure so the caller falls back to the dual-filter pyramid.
+    // ID2D1DeviceContext vtable: CreateEffect=63, DrawImage=83.
+    // ID2D1Effect vtable: SetValue=9, SetInput=14, GetOutput=18.
+    private unsafe bool TryGaussianBlur(
+        IntPtr snapshot,
+        float x,
+        float y,
+        float w,
+        float h,
+        CornerRadius radius,
+        float blurRadius
+    )
+    {
+        IntPtr dc = _deviceContext!.Handle;
+        if (dc == IntPtr.Zero)
+            return false;
+        IntPtr effect = IntPtr.Zero;
+        IntPtr output = IntPtr.Zero;
+        bool clip = false;
+        try
+        {
+            IntPtr* dcVtbl = *(IntPtr**)dc;
+            var createEffect = (delegate* unmanaged[Stdcall]<IntPtr, Guid*, IntPtr*, int>)dcVtbl[63];
+            var clsid = D2DDeviceContextHelper.CLSID_D2D1GaussianBlur;
+            int hr = createEffect(dc, &clsid, &effect);
+            if (hr < 0 || effect == IntPtr.Zero)
+                return false;
+
+            IntPtr* effVtbl = *(IntPtr**)effect;
+            var setValue = (delegate* unmanaged[Stdcall]<IntPtr, uint, int, void*, uint, int>)effVtbl[9];
+            var setInput = (delegate* unmanaged[Stdcall]<IntPtr, uint, IntPtr, int, void>)effVtbl[14];
+            var getOutput = (delegate* unmanaged[Stdcall]<IntPtr, IntPtr*, void>)effVtbl[18];
+
+            setInput(effect, 0, snapshot, 1);
+            float sigma = MathF.Max(blurRadius, 0.5f);
+            // PROP 0 = STANDARD_DEVIATION (FLOAT=5); PROP 2 = BORDER_MODE (ENUM=11),
+            // HARD(1) clamps edge pixels so the blur doesn't fade to transparent
+            // at the region edges (matches CSS backdrop-filter edge handling).
+            setValue(effect, 0, 5, &sigma, sizeof(float));
+            uint borderHard = 1;
+            setValue(effect, 2, 11, &borderHard, sizeof(uint));
+            getOutput(effect, &output);
+            if (output == IntPtr.Zero)
+                return false;
+
+            SetClipRoundedRect(x, y, w, h, radius);
+            clip = true;
+            var drawImage = (delegate* unmanaged[Stdcall]<IntPtr, IntPtr, D2D1_POINT_2F*, D2D1_RECT_F*, int, int, void>)
+                dcVtbl[83];
+            var offset = new D2D1_POINT_2F(x, y);
+            drawImage(
+                dc,
+                output,
+                &offset,
+                null,
+                1 /* linear */
+                ,
+                0 /* source-over */
+            );
+            ResetClip();
+            clip = false;
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+        finally
+        {
+            if (clip)
+                ResetClip();
+            if (output != IntPtr.Zero)
+                Marshal.Release(output);
+            if (effect != IntPtr.Zero)
+                Marshal.Release(effect);
+        }
+    }
+
+    // Halve a bitmap into a fresh compatible render target with bilinear filtering.
+    private unsafe bool DownsampleStep(
+        IntPtr src,
+        uint srcW,
+        uint srcH,
+        uint dstW,
+        uint dstH,
+        out ID2D1BitmapRenderTarget? rt,
+        out IntPtr bmp
+    )
+    {
+        rt = null;
+        bmp = IntPtr.Zero;
+        var size = new D2D1_SIZE_U(dstW, dstH);
+        if (_rt.CreateCompatibleRenderTarget(IntPtr.Zero, (IntPtr)(&size), IntPtr.Zero, 0, out var crt) < 0 || crt is null)
+            return false;
+        var s = new D2D1_RECT_F(0, 0, srcW, srcH);
+        var d = new D2D1_RECT_F(0, 0, dstW, dstH);
+        crt.BeginDraw();
+        crt.Clear(IntPtr.Zero);
+        crt.DrawBitmap(
+            src,
+            (IntPtr)(&d),
+            1f,
+            1 /* linear */
+            ,
+            (IntPtr)(&s)
+        );
+        crt.EndDraw(out _, out _);
+        if (crt.GetBitmap(out bmp) < 0 || bmp == IntPtr.Zero)
+        {
+            (crt as IDisposable)?.Dispose();
+            return false;
+        }
+        rt = crt;
+        return true;
+    }
+
+    // Re-render a smaller bitmap into an existing (larger) render target with
+    // bilinear filtering. The target's own bitmap pointer (already held by the
+    // caller) reflects the new content after EndDraw — no extra GetBitmap ref.
+    private unsafe bool UpsampleStep(ID2D1BitmapRenderTarget rt, IntPtr src, uint srcW, uint srcH, uint dstW, uint dstH)
+    {
+        var s = new D2D1_RECT_F(0, 0, srcW, srcH);
+        var d = new D2D1_RECT_F(0, 0, dstW, dstH);
+        rt.BeginDraw();
+        rt.Clear(IntPtr.Zero);
+        rt.DrawBitmap(
+            src,
+            (IntPtr)(&d),
+            1f,
+            1 /* linear */
+            ,
+            (IntPtr)(&s)
+        );
+        return rt.EndDraw(out _, out _) >= 0;
+    }
+
+    // Real backdrop blur. Snapshot the already-rendered region into an offscreen
+    // bitmap (ID2D1Bitmap::CopyFromRenderTarget), then composite a few slightly
+    // offset copies back at incremental-average opacity — a 3x3 box blur — clipped
+    // to the rounded rect, with a dimming tint on top. Uses only base
+    // ID2D1RenderTarget / ID2D1Bitmap methods, so it renders identically on the
+    // GPU HwndRenderTarget and the software DC target the capture harness uses.
+    // CopyFromRenderTarget is dispatched through the vtable (slot 9) because the
+    // typed ID2D1Bitmap interface isn't declared; every COM failure (or any
+    // exception) falls back to the flat tint, so a dialog never fails to paint.
+    public unsafe void FillRoundedRectBackdropBlur(
+        float x,
+        float y,
+        float w,
+        float h,
+        CornerRadius radius,
+        float blurRadius,
+        Color tint
+    )
+    {
+        if (w <= 0 || h <= 0)
+            return;
+
+        IntPtr bmpPtr = IntPtr.Zero;
+        IntPtr rtPtr = IntPtr.Zero;
+        bool clipped = false;
+        var pyramid = new List<(ID2D1BitmapRenderTarget Rt, IntPtr Bmp, uint W, uint H)>();
+        try
+        {
+            // Map the region's corners to absolute device pixels.
+            var (wx0, wy0) = TransformPoint(x, y);
+            var (wx1, wy1) = TransformPoint(x + w, y + h);
+            _rt.GetDpi(out float dpiX, out float dpiY);
+            float scaleX = dpiX / 96f,
+                scaleY = dpiY / 96f;
+            var px = _rt.GetPixelSize();
+
+            int left = Math.Clamp((int)MathF.Floor(MathF.Min(wx0, wx1) * scaleX), 0, (int)px.Width);
+            int top = Math.Clamp((int)MathF.Floor(MathF.Min(wy0, wy1) * scaleY), 0, (int)px.Height);
+            int right = Math.Clamp((int)MathF.Ceiling(MathF.Max(wx0, wx1) * scaleX), 0, (int)px.Width);
+            int bottom = Math.Clamp((int)MathF.Ceiling(MathF.Max(wy0, wy1) * scaleY), 0, (int)px.Height);
+            uint pw = (uint)Math.Max(right - left, 0);
+            uint ph = (uint)Math.Max(bottom - top, 0);
+            if (pw == 0 || ph == 0)
+            {
+                FillRoundedRect(x, y, w, h, radius.TopLeft, tint);
+                return;
+            }
+
+            // Snapshot bitmap matching the RT's pixel format, at 96 DPI so its DIP
+            // extent equals its pixel extent (keeps the draw-back math 1:1).
+            var props = new D2D1_BITMAP_PROPERTIES
+            {
+                PixelFormat = _rt.GetPixelFormat(),
+                DpiX = 96f,
+                DpiY = 96f,
+            };
+            int hr = _rt.CreateBitmap(new D2D1_SIZE_U(pw, ph), IntPtr.Zero, 0, (IntPtr)(&props), out bmpPtr);
+            if (hr < 0 || bmpPtr == IntPtr.Zero)
+            {
+                FillRoundedRect(x, y, w, h, radius.TopLeft, tint);
+                return;
+            }
+
+            rtPtr = (IntPtr)ComInterfaceMarshaller<ID2D1RenderTarget>.ConvertToUnmanaged(_rt);
+            if (rtPtr == IntPtr.Zero)
+            {
+                FillRoundedRect(x, y, w, h, radius.TopLeft, tint);
+                return;
+            }
+            var dst = new D2D1_POINT_2U(0, 0);
+            var srcU = new D2D1_RECT_U((uint)left, (uint)top, (uint)right, (uint)bottom);
+            // ID2D1Bitmap vtable: 0..2 IUnknown, 3 GetFactory, 4 GetSize,
+            // 5 GetPixelSize, 6 GetPixelFormat, 7 GetDpi, 8 CopyFromBitmap,
+            // 9 CopyFromRenderTarget.
+            IntPtr* vtbl = *(IntPtr**)bmpPtr;
+            var copyFromRt = (delegate* unmanaged[Stdcall]<IntPtr, D2D1_POINT_2U*, IntPtr, D2D1_RECT_U*, int>)vtbl[9];
+            // CopyFromRenderTarget fails (D2DERR_RENDER_TARGET_HAS_LAYER_OR_CLIPRECT)
+            // if any clip/layer is active, so suspend the whole clip stack for the
+            // copy and restore it immediately after.
+            int copyHr;
+            var savedClips = SuspendClips();
+            try
+            {
+                _rt.Flush(out _, out _);
+                copyHr = copyFromRt(bmpPtr, &dst, rtPtr, &srcU);
+            }
+            finally
+            {
+                ResumeClips(savedClips);
+            }
+            if (copyHr < 0)
+            {
+                FillRoundedRect(x, y, w, h, radius.TopLeft, tint);
+                return;
+            }
+
+            // Preferred path: the true Direct2D Gaussian-blur effect (identical to
+            // CSS backdrop-filter: blur). Available whenever the render target
+            // exposes ID2D1DeviceContext (Windows 8+). Falls through to the
+            // dual-filter pyramid below on older systems / software rasterizers.
+            if (_deviceContext is { IsAvailable: true } && TryGaussianBlur(bmpPtr, x, y, w, h, radius, blurRadius))
+            {
+                FillRoundedRect(x, y, w, h, radius.TopLeft, tint);
+                return;
+            }
+
+            // Fallback dual-filter blur: build a downsample pyramid (progressive bilinear
+            // halving — each step box-averages 2x2), then progressively bilinear-
+            // UPSAMPLE back up the chain a step at a time before the final draw to
+            // the region. Progressive up/down sampling approximates a Gaussian far
+            // better than a single big upscale (which leaves visible linear facets),
+            // giving the smooth frosted-glass look of CSS backdrop-filter: blur().
+            int levels = (int)Math.Clamp(MathF.Log2(MathF.Max(blurRadius, 2f)) + 1f, 2f, 6f);
+            IntPtr srcBmp = bmpPtr;
+            uint cw = pw,
+                ch = ph;
+            for (int lvl = 0; lvl < levels; lvl++)
+            {
+                uint nw = Math.Max(1u, cw / 2);
+                uint nh = Math.Max(1u, ch / 2);
+                if (nw < 2 || nh < 2)
+                    break;
+                if (!DownsampleStep(srcBmp, cw, ch, nw, nh, out var crt, out var levelBmp))
+                    break;
+                pyramid.Add((crt, levelBmp, nw, nh));
+                srcBmp = levelBmp;
+                cw = nw;
+                ch = nh;
+            }
+
+            // Progressive upsample: walk back up the pyramid, doubling each step by
+            // re-rendering the smaller level into the next-larger level's render
+            // target. Each bilinear 2x upscale smooths the previous result.
+            for (int i = pyramid.Count - 2; i >= 0; i--)
+            {
+                var (rt, bmp, lw, lh) = pyramid[i];
+                if (!UpsampleStep(rt, srcBmp, cw, ch, lw, lh))
+                    break;
+                srcBmp = bmp; // same pointer, content refreshed by the re-render
+                cw = lw;
+                ch = lh;
+            }
+
+            // Final bilinear upscale of the smoothed result over the region,
+            // clipped to the rounded rect.
+            SetClipRoundedRect(x, y, w, h, radius);
+            clipped = true;
+            var blurSrc = new D2D1_RECT_F(0, 0, cw, ch);
+            var blurDst = new D2D1_RECT_F(x, y, x + w, y + h);
+            _rt.DrawBitmap(
+                srcBmp,
+                (IntPtr)(&blurDst),
+                1f,
+                1 /* linear */
+                ,
+                (IntPtr)(&blurSrc)
+            );
+            ResetClip();
+            clipped = false;
+
+            // Dimming scrim over the blurred backdrop.
+            FillRoundedRect(x, y, w, h, radius.TopLeft, tint);
+        }
+        catch
+        {
+            FillRoundedRect(x, y, w, h, radius.TopLeft, tint);
+        }
+        finally
+        {
+            if (clipped)
+                ResetClip();
+            foreach (var (rt, bmp, _, _) in pyramid)
+            {
+                if (bmp != IntPtr.Zero)
+                    Marshal.Release(bmp);
+                (rt as IDisposable)?.Dispose();
+            }
+            if (rtPtr != IntPtr.Zero)
+                ComInterfaceMarshaller<ID2D1RenderTarget>.Free((void*)rtPtr);
+            if (bmpPtr != IntPtr.Zero)
+                Marshal.Release(bmpPtr);
         }
     }
 
@@ -1010,10 +1389,10 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
         _strokeStyleCache.Clear();
 
         // Release any held geometry pointers
-        foreach (var (_, geomPtr) in _clipStack)
+        foreach (var entry in _clipStack)
         {
-            if (geomPtr != IntPtr.Zero)
-                Marshal.Release(geomPtr);
+            if (entry.GeomPtr != IntPtr.Zero)
+                Marshal.Release(entry.GeomPtr);
         }
         _clipStack.Clear();
 

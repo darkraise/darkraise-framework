@@ -98,6 +98,29 @@ public static class BindingExtensions
     }
 
     /// <summary>
+    /// Bind an AngleSlider.ValueDegrees to a float property (two-way).
+    /// </summary>
+    public static AngleSlider Bind<TSource>(
+        this AngleSlider slider,
+        TSource source,
+        Expression<Func<TSource, float>> sourceProperty
+    )
+        where TSource : INotifyPropertyChanged
+    {
+        var binding = new Binding<TSource, float>(
+            source,
+            sourceProperty,
+            value => slider.ValueDegrees = value,
+            null,
+            BindingMode.TwoWay
+        );
+
+        slider.ValueChanged += value => binding.UpdateSource(value);
+        TrackBinding(slider, binding);
+        return slider;
+    }
+
+    /// <summary>
     /// Bind visibility to a bool property (one-way).
     /// </summary>
     public static TControl BindVisibility<TControl, TSource>(

@@ -18,8 +18,19 @@ public class Label : Control
         get => _text;
         set
         {
+            if (_text == value)
+                return;
             _text = value;
             Invalidate();
+            // Text drives the measured size of an auto-sized label, so a bare
+            // Invalidate (repaint only) would clip a label whose bound value
+            // grows. Re-run host layout when the text can affect the measured
+            // size. A non-wrapping label's height is font-driven (constant), so
+            // a pinned width already fixes its footprint — repaint only, no
+            // full-tree relayout on every bound update (e.g. a live drag value).
+            bool sizePinned = HasExplicitWidth && (HasExplicitHeight || !Wrap);
+            if (!sizePinned)
+                RequestHostLayout();
         }
     }
 
@@ -70,5 +81,24 @@ public class Label : Control
             HasExplicitWidth ? Width : Math.Min((int)Math.Ceiling(tw) + 2, available.Width),
             HasExplicitHeight ? Height : Math.Max((int)Math.Ceiling(th) + 2, (int)(fontSize + 4))
         );
+    }
+
+    // Walk up to the nearest render host (closest non-visual-node ancestor) and
+    // re-run its layout. A visual node's own Invalidate() only repaints; it never
+    // re-measures, so a changed text width would otherwise never reach the parent.
+    private void RequestHostLayout()
+    {
+        Control? current = Parent;
+        while (current is not null)
+        {
+            if (!current.IsVisualNode)
+            {
+                if (current is ContainerControl host)
+                    host.PerformLayout();
+                return;
+            }
+            current = current.Parent;
+        }
+        OwnerWindow?.PerformLayout();
     }
 }

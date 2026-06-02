@@ -110,6 +110,7 @@ public class Alert : Panel
             AlertVariant.Success => (Tokens.Surface1, Tokens.Success.Base),
             AlertVariant.Warning => (Tokens.Surface1, Tokens.Warning.Base),
             AlertVariant.Info => (Tokens.Surface1, Tokens.Info.Base),
-            _ => (Tokens.Surface1, Tokens.Border),
+            // Default tracks the active accent (Tokens.Primary is the accent-derived set).
+            _ => (Tokens.Surface1, Tokens.Primary.Base),
         };
 }

@@ -35,6 +35,20 @@ public class Toast : Control
     private D2DRenderTargetManager? _d2dManager;
     private Direct2DDrawingContext? _d2dContext;
 
+    // ── Enter/leave animation ──
+    // A toast is a non-layered top-level window: its opaque surface can't scale or
+    // fade in place (that needs a layered window), so the WHOLE window slides as
+    // one unit (the canonical toast motion) while the content fades.
+    private static readonly IntPtr AnimTimerId = 2; // DismissTimerId is 1
+    private const float SlideDistance = 48f;
+    private const float AnimDurationMs = 220f;
+    private float _animProgress; // 0 = hidden/out, 1 = fully shown
+    private bool _animRunning;
+    private bool _leaving;
+    private long _lastAnimTick;
+    private int _targetX;
+    private int _targetY;
+
     /// <summary>
     /// Show a toast notification at the top-right of the screen.
     /// </summary>
@@ -130,7 +144,12 @@ public class Toast : Control
                 return (IntPtr)1;
 
             case NativeConstants.WM_TIMER when wParam == DismissTimerId:
-                Dismiss();
+                NativeMethods.KillTimer(Handle, DismissTimerId);
+                BeginLeave();
+                return IntPtr.Zero;
+
+            case NativeConstants.WM_TIMER when wParam == AnimTimerId:
+                AdvanceAnim();
                 return IntPtr.Zero;
         }
 
@@ -156,7 +175,20 @@ public class Toast : Control
             }
 
             _d2dContext.BeginFrame();
+
+            // Fade the content while the window position supplies the slide.
+            bool faded = _animProgress < 0.999f;
+            uint fxState = 0;
+            if (faded)
+            {
+                fxState = _d2dContext.SaveState();
+                _d2dContext.PushOpacity(OverlayMotion.Opacity(_animProgress));
+            }
+
             VisualTreeRenderer.Render(this, _d2dContext, w, h);
+
+            if (faded)
+                _d2dContext.RestoreState(fxState);
 
             int hr = rt.EndDraw(out _, out _);
             if (_d2dManager.CheckDeviceLost(hr))
@@ -184,15 +216,48 @@ public class Toast : Control
         _d2dManager.Create();
         _d2dContext = new Direct2DDrawingContext(_d2dManager.RenderTarget, _d2dManager.DeviceContext);
 
+        // Slide in from the right: place the window one slide-distance past its
+        // target, then ease back to target while the content fades.
+        _targetX = X;
+        _targetY = Y;
+        NativeMethods.SetWindowPos(
+            Handle,
+            IntPtr.Zero,
+            _targetX + (int)SlideDistance,
+            _targetY,
+            0,
+            0,
+            NativeConstants.SWP_NOSIZE | NativeConstants.SWP_NOZORDER | NativeConstants.SWP_NOACTIVATE
+        );
         NativeMethods.ShowWindow(Handle, NativeConstants.SW_SHOWNORMAL);
+
+        _animProgress = 0f;
+        _leaving = false;
+        StartAnim();
 
         // Start auto-dismiss timer
         NativeMethods.SetTimer(Handle, DismissTimerId, (uint)Duration.TotalMilliseconds, IntPtr.Zero);
     }
 
-    private void Dismiss()
+    // Begin the leave animation; the real teardown runs once it completes.
+    private void BeginLeave()
     {
-        NativeMethods.KillTimer(Handle, DismissTimerId);
+        if (_leaving)
+            return;
+        if (Handle == IntPtr.Zero || _d2dManager is null)
+        {
+            DismissNow();
+            return;
+        }
+        _leaving = true;
+        StartAnim();
+    }
+
+    private void DismissNow()
+    {
+        StopAnim();
+        if (Handle != IntPtr.Zero)
+            NativeMethods.KillTimer(Handle, DismissTimerId);
 
         _d2dContext?.Dispose();
         _d2dContext = null;
@@ -202,6 +267,62 @@ public class Toast : Control
         DestroyHandle();
         _activeToasts.Remove(this);
         PositionToasts();
+    }
+
+    private void StartAnim()
+    {
+        if (Handle == IntPtr.Zero)
+            return;
+        _lastAnimTick = 0;
+        if (!_animRunning)
+        {
+            NativeMethods.SetTimer(Handle, AnimTimerId, (uint)OverlayMotion.FrameIntervalMs, IntPtr.Zero);
+            _animRunning = true;
+        }
+    }
+
+    private void StopAnim()
+    {
+        if (_animRunning && Handle != IntPtr.Zero)
+            NativeMethods.KillTimer(Handle, AnimTimerId);
+        _animRunning = false;
+    }
+
+    private void AdvanceAnim()
+    {
+        long now = Environment.TickCount64;
+        float dt = _lastAnimTick == 0 ? OverlayMotion.FrameIntervalMs : MathF.Min(now - _lastAnimTick, 100f);
+        _lastAnimTick = now;
+
+        float target = _leaving ? 0f : 1f;
+        float step = dt / AnimDurationMs;
+        if (_animProgress < target)
+            _animProgress = MathF.Min(target, _animProgress + step);
+        else if (_animProgress > target)
+            _animProgress = MathF.Max(target, _animProgress - step);
+
+        float e = OverlayMotion.EaseOut(_animProgress);
+        int x = _targetX + (int)((1f - e) * SlideDistance);
+        if (Handle != IntPtr.Zero)
+        {
+            NativeMethods.SetWindowPos(
+                Handle,
+                IntPtr.Zero,
+                x,
+                _targetY,
+                0,
+                0,
+                NativeConstants.SWP_NOSIZE | NativeConstants.SWP_NOZORDER | NativeConstants.SWP_NOACTIVATE
+            );
+            NativeMethods.InvalidateRect(Handle, IntPtr.Zero, false);
+        }
+
+        if (_animProgress == target)
+        {
+            StopAnim();
+            if (_leaving)
+                DismissNow();
+        }
     }
 
     private void DrawIcon(IDrawingContext ctx, IconKind kind, Color color, float iconPx, float containerH)
@@ -233,18 +354,23 @@ public class Toast : Control
         {
             int x = screenW - ToastWidth - ScreenPadding;
             int y = yOffset;
+            toast._targetX = x;
+            toast._targetY = y;
 
             if (toast.Handle != IntPtr.Zero)
             {
-                NativeMethods.SetWindowPos(
-                    toast.Handle,
-                    IntPtr.Zero,
-                    x,
-                    y,
-                    0,
-                    0,
-                    NativeConstants.SWP_NOSIZE | NativeConstants.SWP_NOZORDER | NativeConstants.SWP_NOACTIVATE
-                );
+                // A toast mid-slide drives its own position; leave it alone (it eases
+                // toward the updated target) so reflow doesn't jump it.
+                if (!toast._animRunning)
+                    NativeMethods.SetWindowPos(
+                        toast.Handle,
+                        IntPtr.Zero,
+                        x,
+                        y,
+                        0,
+                        0,
+                        NativeConstants.SWP_NOSIZE | NativeConstants.SWP_NOZORDER | NativeConstants.SWP_NOACTIVATE
+                    );
             }
             else
             {

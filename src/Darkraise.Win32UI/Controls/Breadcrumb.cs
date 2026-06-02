@@ -86,6 +86,33 @@ public class Breadcrumb : Control
         return new Layout.Size(HasExplicitWidth ? Width : (int)System.MathF.Ceiling(totalW), HasExplicitHeight ? Height : 20);
     }
 
+    protected internal override void OnMouseMove(int x, int y)
+    {
+        base.OnMouseMove(x, y);
+        if (Items.Length == 0)
+        {
+            Cursor = CursorType.Arrow;
+            return;
+        }
+        // Re-measure items left-to-right to map x → item index (matches OnMouseDown).
+        float cursor = 0;
+        var fs = Tokens.FontSizeSm;
+        var hit = CursorType.Arrow;
+        for (int i = 0; i < Items.Length; i++)
+        {
+            var (tw, _) = Renderer.MeasureText(Items[i], fs);
+            if (x >= cursor && x < cursor + tw + 4)
+            {
+                hit = i < Items.Length - 1 ? CursorType.Hand : CursorType.Arrow;
+                break;
+            }
+            cursor += tw + 4;
+            if (i < Items.Length - 1)
+                cursor += SepWidth;
+        }
+        Cursor = hit;
+    }
+
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
     {
         base.OnMouseDown(button, x, y);

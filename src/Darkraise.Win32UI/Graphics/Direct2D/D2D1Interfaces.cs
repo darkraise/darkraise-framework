@@ -363,7 +363,7 @@ internal partial interface ID2D1RenderTarget : ID2D1Resource
         IntPtr desiredPixelSize,
         IntPtr desiredFormat,
         int options,
-        out IntPtr bitmapRenderTarget
+        out ID2D1BitmapRenderTarget bitmapRenderTarget
     );
 
     // 10. CreateLayer(size, layer)
@@ -588,6 +588,20 @@ internal partial interface ID2D1DCRenderTarget : ID2D1RenderTarget
 {
     [PreserveSig]
     int BindDC(IntPtr hDC, in D2D_RECT_L subRect);
+}
+
+// ────────────────────────────────────────────────────────────────
+// ID2D1BitmapRenderTarget — offscreen render target backed by a bitmap.
+// Created via ID2D1RenderTarget::CreateCompatibleRenderTarget; adds GetBitmap.
+// Used for the downsample-pyramid backdrop blur.
+// ────────────────────────────────────────────────────────────────
+
+[GeneratedComInterface]
+[Guid("2cd90695-12e2-11dc-9fed-001143a055f9")]
+internal partial interface ID2D1BitmapRenderTarget : ID2D1RenderTarget
+{
+    [PreserveSig]
+    int GetBitmap(out IntPtr bitmap);
 }
 
 // ────────────────────────────────────────────────────────────────

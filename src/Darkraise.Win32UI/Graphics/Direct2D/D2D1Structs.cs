@@ -160,6 +160,46 @@ internal struct D2D1_PIXEL_FORMAT
     public D2D1_ALPHA_MODE AlphaMode;
 }
 
+// ── Bitmap snapshot types (used by the backdrop-blur path) ──
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct D2D1_POINT_2U
+{
+    public uint X,
+        Y;
+
+    public D2D1_POINT_2U(uint x, uint y)
+    {
+        X = x;
+        Y = y;
+    }
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct D2D1_RECT_U
+{
+    public uint Left,
+        Top,
+        Right,
+        Bottom;
+
+    public D2D1_RECT_U(uint l, uint t, uint r, uint b)
+    {
+        Left = l;
+        Top = t;
+        Right = r;
+        Bottom = b;
+    }
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct D2D1_BITMAP_PROPERTIES
+{
+    public D2D1_PIXEL_FORMAT PixelFormat;
+    public float DpiX;
+    public float DpiY;
+}
+
 [StructLayout(LayoutKind.Sequential)]
 internal struct D2D1_HWND_RENDER_TARGET_PROPERTIES
 {

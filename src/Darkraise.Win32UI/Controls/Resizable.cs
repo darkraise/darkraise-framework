@@ -132,6 +132,16 @@ public class Resizable : ContainerControl
     protected internal override void OnMouseMove(int x, int y)
     {
         base.OnMouseMove(x, y);
+        bool overHandle =
+            Orientation == Orientation.Horizontal
+                ? System.Math.Abs(x - (int)(Width * LeftFraction)) <= HandleWidth
+                : System.Math.Abs(y - (int)(Height * LeftFraction)) <= HandleWidth;
+        Cursor =
+            overHandle || _dragging
+                ? Orientation == Orientation.Horizontal
+                    ? CursorType.SizeWE
+                    : CursorType.SizeNS
+                : CursorType.Arrow;
         if (!_dragging)
             return;
         if (Orientation == Orientation.Horizontal)

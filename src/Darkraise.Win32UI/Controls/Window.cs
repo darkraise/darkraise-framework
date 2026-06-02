@@ -995,6 +995,7 @@ public class Window : ContainerControl
 
         ID2D1DCRenderTarget? dcRt = null;
         Direct2DDrawingContext? ctx = null;
+        Graphics.Direct2D.D2DDeviceContextHelper? dcDeviceContext = null;
         byte[]? pixels = null;
         try
         {
@@ -1023,7 +1024,8 @@ public class Window : ContainerControl
             };
             dcRt.BindDC(memDc, in bindRect);
 
-            ctx = new Direct2DDrawingContext(dcRt, null);
+            dcDeviceContext = Graphics.Direct2D.D2DDeviceContextHelper.TryCreate(dcRt);
+            ctx = new Direct2DDrawingContext(dcRt, dcDeviceContext);
             dcRt.BeginDraw();
             var bg = D2D1_COLOR_F.FromColor(_chrome.ResolveBackground(Tokens));
             unsafe
@@ -1042,6 +1044,7 @@ public class Window : ContainerControl
         finally
         {
             ctx?.Dispose();
+            dcDeviceContext?.Dispose();
             ComHelper.Release(ref dcRt);
             NativeMethods.SelectObject(memDc, oldObj);
             NativeMethods.DeleteObject(dib);

@@ -10,7 +10,7 @@ using Darkraise.Win32UI.Theming;
 /// parent (left / right / top / bottom) with a translucent backdrop
 /// overlay behind. Often used for narrow form sheets or filter panels.
 /// </summary>
-public class Drawer : ContainerControl
+public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
 {
     public enum DrawerSide
     {
@@ -30,6 +30,12 @@ public class Drawer : ContainerControl
     public int Extent { get; set; } = 360;
     public bool Dismissible { get; set; } = true;
 
+    // ── Enter/leave animation (backdrop fade + sheet slide from the edge) ──
+    private float _animProgress; // 0 = hidden, 1 = fully shown
+    private float _animTarget = 1f;
+    private bool _animRegistered;
+    private float Eased => OverlayMotion.EaseOut(_animProgress);
+
     private bool _isOpen;
     public bool IsOpen
     {
@@ -39,9 +45,110 @@ public class Drawer : ContainerControl
             if (_isOpen == value)
                 return;
             _isOpen = value;
-            Visible = value;
+            if (value)
+            {
+                Visible = true;
+                _animTarget = 1f;
+                if (OwnerWindow?.FrameScheduler is not null)
+                {
+                    Opacity = Eased;
+                    StartAnim();
+                }
+                else
+                {
+                    _animProgress = 1f;
+                    Opacity = 1f;
+                }
+            }
+            else
+            {
+                _animTarget = 0f;
+                if (Visible && OwnerWindow?.FrameScheduler is not null)
+                    StartAnim(); // scale + fade out, then hide on completion
+                else
+                {
+                    _animProgress = 0f;
+                    Opacity = 1f;
+                    Visible = false;
+                }
+            }
             Invalidate();
         }
+    }
+
+    // ── Animation driver (main-window FrameScheduler) ──
+
+    private void StartAnim()
+    {
+        if (OwnerWindow?.FrameScheduler is { } fs && !_animRegistered)
+        {
+            fs.RegisterContinuous(this);
+            _animRegistered = true;
+        }
+    }
+
+    private void StopAnim()
+    {
+        if (_animRegistered)
+        {
+            OwnerWindow?.FrameScheduler?.UnregisterContinuous(this);
+            _animRegistered = false;
+        }
+    }
+
+    void IFrameTickable.OnFrameTick(float deltaMs)
+    {
+        float step = deltaMs / OverlayMotion.DefaultDurationMs;
+        if (_animProgress < _animTarget)
+            _animProgress = System.Math.Min(_animTarget, _animProgress + step);
+        else if (_animProgress > _animTarget)
+            _animProgress = System.Math.Max(_animTarget, _animProgress - step);
+
+        // Fade the whole drawer (backdrop + sheet) as one node-level layer.
+        Opacity = Eased;
+
+        if (_animProgress == _animTarget)
+        {
+            StopAnim();
+            if (_animTarget <= 0f)
+                Visible = false;
+        }
+    }
+
+    // ── IVisualEffect — slides the Content child in from the anchored edge (web
+    // sheet/drawer motion), in step with the sheet chrome in OnPaintContent. The
+    // backdrop + sheet fade together via the node-level Opacity. ──
+    float IVisualEffect.EffectOpacity => 1f;
+
+    void IVisualEffect.ApplyEffectTransform(IDrawingContext ctx, float w, float h)
+    {
+        if (_animProgress >= 0.999f)
+            return;
+        var (dx, dy) = SheetSlide();
+        ctx.Translate(dx, dy);
+    }
+
+    bool IVisualEffect.ClipToBounds => false;
+
+    // Offset the sheet by its full extent toward the anchored edge at progress 0,
+    // easing to zero — the window edge clips the off-screen portion.
+    private (float dx, float dy) SheetSlide()
+    {
+        float off = (1f - Eased) * Extent;
+        return Side switch
+        {
+            DrawerSide.Right => (off, 0f),
+            DrawerSide.Left => (-off, 0f),
+            DrawerSide.Top => (0f, -off),
+            DrawerSide.Bottom => (0f, off),
+            _ => (off, 0f),
+        };
+    }
+
+    protected override void OnDisposing()
+    {
+        StopAnim();
+        base.OnDisposing();
     }
 
     private Control? _content;
@@ -58,20 +165,34 @@ public class Drawer : ContainerControl
         }
     }
 
-    protected override BoxStyle ComputeBoxStyle() =>
-        new()
-        {
-            // Full-window backdrop with translucent tint.
-            Background = new Color(0, 0, 0, 96),
-            ClipChildren = false,
-        };
+    // The translucent backdrop is painted (and faded) in OnPaintContent so it can
+    // ramp with the open progress, rather than as a static box-model background.
+    protected override BoxStyle ComputeBoxStyle() => new() { ClipChildren = false };
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
+        // Backdrop scrim at full strength; the node-level Opacity fades it in step
+        // with the sheet so the whole drawer animates as one.
+        ctx.FillRectangle(0, 0, Width, Height, new Color(0, 0, 0, 96));
+
         var sheet = SheetRect(contentArea);
+
+        // Slide the sheet chrome in step with the Content child (IVisualEffect).
+        bool animating = _animProgress < 0.999f;
+        uint st = 0;
+        if (animating)
+        {
+            st = ctx.SaveState();
+            var (dx, dy) = SheetSlide();
+            ctx.Translate(dx, dy);
+        }
+
         ctx.FillRectangle(sheet.X, sheet.Y, sheet.Width, sheet.Height, Tokens.SurfaceRaised);
         // Edge stroke
         ctx.DrawRectangle(sheet.X, sheet.Y, sheet.Width, sheet.Height, Tokens.Border, 1f);
+
+        if (animating)
+            ctx.RestoreState(st);
     }
 
     public override void ArrangeOverride(Rectangle bounds)

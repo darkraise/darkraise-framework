@@ -22,7 +22,7 @@ public sealed class Binding<TSource, TProp> : IDisposable
     private readonly PropertyInfo _propertyInfo;
     private readonly string _propertyName;
     private readonly Action<TProp> _applyToTarget;
-    private readonly Action<TProp>? _applyToSource;
+    private readonly bool _twoWay;
     private bool _isUpdating;
 
     public Binding(
@@ -37,7 +37,8 @@ public sealed class Binding<TSource, TProp> : IDisposable
         _propertyInfo = BindingEngine.GetPropertyInfo(sourceExpression);
         _propertyName = _propertyInfo.Name;
         _applyToTarget = applyToTarget;
-        _applyToSource = mode == BindingMode.TwoWay ? applyToSource : null;
+        _twoWay = mode == BindingMode.TwoWay;
+        _ = applyToSource; // Source writes go through reflection in UpdateSource; the delegate is retained only for API compatibility.
 
         _source.PropertyChanged += OnSourceChanged;
 
@@ -75,7 +76,7 @@ public sealed class Binding<TSource, TProp> : IDisposable
     /// </summary>
     public void UpdateSource(TProp value)
     {
-        if (_isUpdating || _applyToSource is null)
+        if (_isUpdating || !_twoWay)
             return;
         _isUpdating = true;
         try

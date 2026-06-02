@@ -197,6 +197,12 @@ public class Collapsible : Panel, IFrameTickable
         );
     }
 
+    protected internal override void OnMouseMove(int x, int y)
+    {
+        base.OnMouseMove(x, y);
+        Cursor = (y < HeaderHeight && !string.IsNullOrEmpty(Title)) ? CursorType.Hand : CursorType.Arrow;
+    }
+
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
     {
         base.OnMouseDown(button, x, y);

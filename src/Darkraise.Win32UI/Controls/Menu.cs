@@ -78,6 +78,7 @@ public class Menu : Control
         base.OnMouseMove(x, y);
 
         int newHighlight = IndexFromX(x);
+        Cursor = newHighlight >= 0 ? CursorType.Hand : CursorType.Arrow;
         if (newHighlight == _highlightedIndex)
             return;
 

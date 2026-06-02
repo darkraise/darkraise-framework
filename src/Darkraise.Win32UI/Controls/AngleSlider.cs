@@ -18,7 +18,29 @@ public class AngleSlider : Control
         Cursor = CursorType.Hand;
     }
 
-    public float ValueDegrees { get; set; }
+    private float _valueDegrees;
+
+    /// <summary>
+    /// Current angle in degrees, normalised to <c>[0, 360)</c>. Setting this
+    /// (e.g. from a binding) repaints and raises <see cref="ValueChanged"/>, so
+    /// it is safe to drive two-way bindings through it.
+    /// </summary>
+    public float ValueDegrees
+    {
+        get => _valueDegrees;
+        set
+        {
+            if (!float.IsFinite(value))
+                return;
+            var normalized = ((value % 360f) + 360f) % 360f;
+            if (normalized == _valueDegrees)
+                return;
+            _valueDegrees = normalized;
+            ValueChanged?.Invoke(_valueDegrees);
+            Invalidate();
+        }
+    }
+
     public event System.Action<float>? ValueChanged;
 
     protected override BoxStyle ComputeBoxStyle() => BoxStyle.Default;
@@ -63,9 +85,7 @@ public class AngleSlider : Control
     {
         int cx = Width / 2;
         int cy = Height / 2;
-        float a = System.MathF.Atan2(y - cy, x - cx) * 180f / System.MathF.PI;
-        ValueDegrees = (a + 360f) % 360f;
-        ValueChanged?.Invoke(ValueDegrees);
-        Invalidate();
+        // The setter normalises to [0, 360) and raises ValueChanged + repaints.
+        ValueDegrees = System.MathF.Atan2(y - cy, x - cx) * 180f / System.MathF.PI;
     }
 }

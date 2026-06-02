@@ -277,6 +277,14 @@ internal class MenuPopup : Control
         base.OnMouseMove(x, y);
 
         int newHighlight = IndexFromY(y);
+        Cursor =
+            newHighlight >= 0
+            && newHighlight < _items.Count
+            && _items[newHighlight].IsEnabled
+            && !_items[newHighlight].IsSeparator
+                ? CursorType.Hand
+                : CursorType.Arrow;
+
         if (newHighlight == _highlightedIndex)
             return;
 

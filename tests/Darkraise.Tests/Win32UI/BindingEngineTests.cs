@@ -91,6 +91,29 @@ public class BindingEngineTests
     }
 
     [Fact]
+    public void Binding_TwoWay_NullApplyToSource_StillWritesSource()
+    {
+        // Two-way control helpers (Slider/CheckBox/AngleSlider) pass null for
+        // applyToSource and write back through reflection; UpdateSource must
+        // still update the source in TwoWay mode.
+        var vm = new TestViewModel { Name = "original" };
+        using var binding = new Binding<TestViewModel, string>(vm, v => v.Name, _ => { }, null, BindingMode.TwoWay);
+
+        binding.UpdateSource("from-target");
+        Assert.Equal("from-target", vm.Name);
+    }
+
+    [Fact]
+    public void Binding_OneWay_UpdateSource_DoesNotWriteSource()
+    {
+        var vm = new TestViewModel { Name = "original" };
+        using var binding = new Binding<TestViewModel, string>(vm, v => v.Name, _ => { });
+
+        binding.UpdateSource("ignored");
+        Assert.Equal("original", vm.Name);
+    }
+
+    [Fact]
     public void Binding_Dispose_StopsUpdates()
     {
         var vm = new TestViewModel { Name = "initial" };

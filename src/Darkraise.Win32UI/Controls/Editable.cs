@@ -15,7 +15,8 @@ public class Editable : ContainerControl
     public Editable()
     {
         UsesBoxModel = true;
-        _label = new Label { Text = "" };
+        Cursor = CursorType.Hand;
+        _label = new Label { Text = "", Cursor = CursorType.Hand };
         _editor = new TextBox { Visible = false };
         // Commit when the editor loses focus. Control doesn't currently
         // expose a public LostFocus event, so commit is triggered by an

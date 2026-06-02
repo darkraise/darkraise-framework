@@ -11,7 +11,7 @@ using Darkraise.Win32UI.Layout;
 /// so visual animation still works for decorative content. Interactive wrapped controls
 /// should use retained mode.
 /// </summary>
-public class Animate : ContainerControl, IFrameTickable
+public class Animate : ContainerControl, IFrameTickable, IVisualEffect
 {
     public Animate()
     {
@@ -146,6 +146,13 @@ public class Animate : ContainerControl, IFrameTickable
 
     /// <summary>True if the animation needs children rendered twice (base + animated overlay).</summary>
     internal bool NeedsDualRender => _isActive && Type == AnimationType.Ping;
+
+    // ── IVisualEffect (renderer-driven opacity/transform; see VisualTreeRenderer) ──
+    float IVisualEffect.EffectOpacity => GetAnimationOpacity();
+
+    void IVisualEffect.ApplyEffectTransform(IDrawingContext ctx, float w, float h) => ApplyAnimationTransform(ctx, w, h);
+
+    bool IVisualEffect.ClipToBounds => false;
 
     /// <summary>Compute the current opacity for Pulse and Ping animations.</summary>
     internal float GetAnimationOpacity()

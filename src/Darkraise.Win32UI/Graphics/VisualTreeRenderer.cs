@@ -62,9 +62,11 @@ internal static class VisualTreeRenderer
         bool clipped = false;
         if (node is ContainerControl container && container.Children.Count > 0)
         {
-            // CSS animation: apply transform + opacity BEFORE clipping so the
-            // clip is in the animated coordinate space (matches browser behavior).
+            // Render-time effect wrappers (Animate, Transition) apply an opacity +
+            // transform to their children BEFORE clipping so the clip is in the
+            // animated coordinate space (matches browser behavior).
             var animate = node as Animate;
+            var effect = node as IVisualEffect;
             bool hasAnimOpacity = false;
 
             // Ping dual render: render children at identity FIRST (persistent base element),
@@ -81,19 +83,25 @@ internal static class VisualTreeRenderer
 
             // The animation transform mutates ctx directly. Snapshot the state
             // before applying it so it is unwound after the children render —
-            // Animate sets ClipChildren=false, so the clip path (which would
+            // effect wrappers set ClipChildren=false, so the clip path (which would
             // otherwise restore the transform) never runs and the rotation/scale
-            // would leak into every sibling painted after this node.
+            // would leak into every sibling painted after this node. RestoreState
+            // also unwinds any clip/opacity layer pushed below.
             uint animState = ctx.SaveState();
-            if (animate is not null)
+            if (effect is not null)
             {
-                float animOpacity = animate.GetAnimationOpacity();
+                // Slide clips children to the node box in NODE space, before the
+                // transform, so a translated child reveals/hides within the box.
+                if (effect.ClipToBounds)
+                    ctx.SetClip(0, 0, (int)w, (int)h);
+
+                float animOpacity = effect.EffectOpacity;
                 if (animOpacity < 1f)
                 {
                     ctx.PushOpacity(animOpacity);
                     hasAnimOpacity = true;
                 }
-                animate.ApplyAnimationTransform(ctx, w, h);
+                effect.ApplyEffectTransform(ctx, w, h);
             }
 
             if (style.ClipChildren)

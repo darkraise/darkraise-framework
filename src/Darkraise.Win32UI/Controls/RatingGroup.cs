@@ -36,10 +36,14 @@ public class RatingGroup : Control
         {
             int sx = contentArea.X + i * (starSize + gap);
             int sy = contentArea.Y + (contentArea.Height - starSize) / 2;
-            var fill = i < activeUpTo ? Tokens.Warning.Base : Tokens.Surface3;
-            // Approximate a star with a centred filled circle — fine for a
-            // first cut; replace with a path-built 5-point star later.
-            ctx.FillEllipse(sx, sy, starSize, starSize, fill);
+            // Approximate a star with a centred circle — fine for a first cut;
+            // replace with a path-built 5-point star later. Active stars are a
+            // solid accent fill; empty stars are a muted outline ring so they
+            // stay visible on any surface (a near-background fill would vanish).
+            if (i < activeUpTo)
+                ctx.FillEllipse(sx, sy, starSize, starSize, Tokens.Warning.Base);
+            else
+                ctx.DrawEllipse(sx, sy, starSize, starSize, Tokens.ForegroundMuted, 1.5f);
         }
     }
 

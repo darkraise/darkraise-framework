@@ -14,7 +14,15 @@ public class UserMenu : Panel
         Padding = new Padding(0);
         Layout = new StackLayout(Orientation.Horizontal, 8) { Align = StackAlign.Center };
 
-        _avatar = new Avatar { Initials = "U", Size = Avatar.AvatarSize.Md };
+        // The avatar is the clickable trigger that opens the menu — give it the
+        // hand cursor (Avatar itself is a non-interactive display control, so we
+        // set it on this instance rather than globally).
+        _avatar = new Avatar
+        {
+            Initials = "U",
+            Size = Avatar.AvatarSize.Md,
+            Cursor = CursorType.Hand,
+        };
         _menu = new DropdownMenu { Target = _avatar };
         Add(_avatar);
     }

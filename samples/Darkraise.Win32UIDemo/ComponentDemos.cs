@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UIDemo;
 
+using Darkraise.Win32UI.Binding;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.LayoutPrimitives;
 using Darkraise.Win32UI.Controls.Tabs;
@@ -280,13 +281,8 @@ internal static class ComponentDemos
             () =>
                 Page(
                     "AngleSlider",
-                    "360-degree angle selector.",
-                    new AngleSlider
-                    {
-                        Width = 100,
-                        Height = 100,
-                        ValueDegrees = 45,
-                    }
+                    "360-degree angle selector. The value is exposed via a two-way binding to a view model; the label binds to the same value and updates live as you drag.",
+                    BuildAngleSlider()
                 )
         ),
         new("RatingGroup", IconKind.Star, () => Page("RatingGroup", "Five-star rating.", new RatingGroup { Max = 5, Value = 4 })),
@@ -548,20 +544,32 @@ internal static class ComponentDemos
             () =>
                 Page(
                     "Dialog",
-                    "Modal overlay.",
-                    BuildModalDemo(
-                        "Open Dialog",
-                        () =>
-                            new Dialog
-                            {
-                                Title = "Confirm action",
-                                Content = new Label
-                                {
-                                    Text = "Are you sure?",
-                                    Wrap = true,
-                                    Width = 360,
-                                },
-                            }
+                    "Modal over a blurred backdrop. Three parts (header with close button, body, footer). Flows plus the six semantic variants that tint the border + title.",
+                    Row(
+                        BuildModalDemo(
+                            "Confirm",
+                            () =>
+                                BuildConfirmDialog(
+                                    "Publish changes?",
+                                    "This pushes your draft to production. You can roll back from the deploy history at any time.",
+                                    "Cancel",
+                                    "Publish",
+                                    ButtonVariant.Primary,
+                                    DialogVariant.Default,
+                                    IconKind.CloudUpload
+                                )
+                        ),
+                        BuildModalDemo("Rich", BuildRichDialog),
+                        BuildModalDemo("Form", BuildFormDialog),
+                        BuildModalDemo("Scrollable", BuildScrollableDialog),
+                        BuildModalDemo("Non-dismissible", BuildNonDismissibleDialog)
+                    ),
+                    Row(
+                        BuildModalDemo("Accent", () => BuildVariantDialog(DialogVariant.Accent)),
+                        BuildModalDemo("Success", () => BuildVariantDialog(DialogVariant.Success)),
+                        BuildModalDemo("Warning", () => BuildVariantDialog(DialogVariant.Warning)),
+                        BuildModalDemo("Info", () => BuildVariantDialog(DialogVariant.Info)),
+                        BuildModalDemo("Destructive", () => BuildVariantDialog(DialogVariant.Destructive))
                     )
                 )
         ),
@@ -571,20 +579,41 @@ internal static class ComponentDemos
             () =>
                 Page(
                     "AlertDialog",
-                    "Destructive-confirmation.",
-                    BuildModalDemo(
-                        "Open AlertDialog",
-                        () =>
-                            new AlertDialog
-                            {
-                                Title = "Delete this item?",
-                                Content = new Label
-                                {
-                                    Text = "Cannot be undone.",
-                                    Wrap = true,
-                                    Width = 360,
-                                },
-                            }
+                    "Destructive-confirmation modal — destructive accent border, blurred backdrop. Delete, sign-out, and discard-changes flows.",
+                    Row(
+                        BuildModalDemo(
+                            "Delete item",
+                            () =>
+                                BuildAlertDialog(
+                                    "Delete this item?",
+                                    "This permanently removes the item and its history. This action cannot be undone.",
+                                    "Cancel",
+                                    "Delete",
+                                    IconKind.Trash2
+                                )
+                        ),
+                        BuildModalDemo(
+                            "Sign out",
+                            () =>
+                                BuildAlertDialog(
+                                    "Sign out of Darkraise?",
+                                    "You'll need to sign in again to reach your workspace and pending tasks.",
+                                    "Stay signed in",
+                                    "Sign out",
+                                    IconKind.LogOut
+                                )
+                        ),
+                        BuildModalDemo(
+                            "Discard",
+                            () =>
+                                BuildAlertDialog(
+                                    "Discard changes?",
+                                    "Your unsaved edits to this document will be lost.",
+                                    "Keep editing",
+                                    "Discard",
+                                    IconKind.RotateCcw
+                                )
+                        )
                     )
                 )
         ),
@@ -990,16 +1019,16 @@ internal static class ComponentDemos
         new(
             "Animate",
             IconKind.Zap,
+            () => Page("Animate", "Continuous animation wrapper — spin, pulse, bounce, and ping.", BuildAnimate())
+        ),
+        new(
+            "Transition",
+            IconKind.Shuffle,
             () =>
                 Page(
-                    "Animate",
-                    "CSS-style animation wrapper.",
-                    new Animate
-                    {
-                        Type = AnimationType.Spin,
-                        Duration = System.TimeSpan.FromSeconds(2),
-                        Child = new Icon { Kind = IconKind.LoaderCircle, IconSize = 24 },
-                    }
+                    "Transition",
+                    "Enter/leave animation for a single child — fade, fly, slide, scale. Toggle each showcase, or page through the combined multi-page view.",
+                    BuildTransition()
                 )
         ),
         new(
@@ -1217,6 +1246,50 @@ internal static class ComponentDemos
         return s;
     }
 
+    // AngleSlider wired to a view model: dragging the thumb pushes ValueDegrees
+    // into the bound model (two-way), and the value label reads back from the
+    // same model property — so the exposed value drives both directions.
+    private static Control BuildAngleSlider()
+    {
+        var model = new AngleSliderModel { Angle = 45 };
+
+        var slider = new AngleSlider { Width = 120, Height = 120 }.Bind(model, m => m.Angle);
+
+        // Fixed width so the live value updates by repaint alone (no per-frame
+        // relayout) while still fitting the widest reading ("360°").
+        var valueLabel = new Label
+        {
+            FontWeight = 700,
+            FontSizeKind = FontSize.Xl,
+            Width = 100,
+        };
+        valueLabel.Bind(model, m => m.Angle, v => valueLabel.Text = $"{v:0}°");
+
+        var hint = new Label
+        {
+            Text = "Drag the thumb — the value updates live through the bound view model.",
+            TextColor = ThemeColor.Muted,
+        };
+
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Md, Align = StackAlign.Start };
+        stack.Add(slider);
+        stack.Add(valueLabel);
+        stack.Add(hint);
+        return stack;
+    }
+
+    // Minimal observable model demonstrating that AngleSlider.ValueDegrees is
+    // exposed and bindable; Set raises PropertyChanged so bound targets refresh.
+    private sealed class AngleSliderModel : Darkraise.DarkraisePropertyChangedBase
+    {
+        private float _angle;
+        public float Angle
+        {
+            get => _angle;
+            set => Set(ref _angle, value);
+        }
+    }
+
     private static Control BuildCascade()
     {
         var cs = new CascadeSelect();
@@ -1258,6 +1331,187 @@ internal static class ComponentDemos
         card.Add(new Label { Text = "Padded surface with border + shadow.", Wrap = true });
         card.Add(new Button { Text = "Action" });
         return card;
+    }
+
+    // ─── Animate ────────────────────────────────────────────────────────────
+
+    private static Control AnimateCell(string label, AnimationType type, System.TimeSpan duration, Control child)
+    {
+        var col = new LPC.Stack { Gap = LPC.StackGap.Sm, Align = StackAlign.Center };
+        col.Add(
+            new Animate
+            {
+                Type = type,
+                Duration = duration,
+                Child = child,
+            }
+        );
+        col.Add(new Label { Text = label, TextColor = ThemeColor.Muted });
+        return col;
+    }
+
+    private static Control BuildAnimate()
+    {
+        var row = new LPC.Inline { Gap = LPC.StackGap.Lg, Align = StackAlign.Center };
+        row.Add(
+            AnimateCell(
+                "Spin",
+                AnimationType.Spin,
+                System.TimeSpan.FromSeconds(1.2),
+                new Icon
+                {
+                    Kind = IconKind.LoaderCircle,
+                    IconSize = 28,
+                    Color = ThemeColor.Primary,
+                }
+            )
+        );
+        row.Add(
+            AnimateCell(
+                "Pulse",
+                AnimationType.Pulse,
+                System.TimeSpan.FromSeconds(1.5),
+                new Icon
+                {
+                    Kind = IconKind.Heart,
+                    IconSize = 28,
+                    Color = ThemeColor.Primary,
+                }
+            )
+        );
+        row.Add(
+            AnimateCell(
+                "Bounce",
+                AnimationType.Bounce,
+                System.TimeSpan.FromMilliseconds(700),
+                new Icon
+                {
+                    Kind = IconKind.ArrowDown,
+                    IconSize = 28,
+                    Color = ThemeColor.Primary,
+                }
+            )
+        );
+        row.Add(
+            AnimateCell(
+                "Ping",
+                AnimationType.Ping,
+                System.TimeSpan.FromSeconds(1.2),
+                new Icon
+                {
+                    Kind = IconKind.Bell,
+                    IconSize = 28,
+                    Color = ThemeColor.Primary,
+                }
+            )
+        );
+        return row;
+    }
+
+    // ─── Transition ─────────────────────────────────────────────────────────
+
+    private static Card TransitionCardContent(IconKind icon, string title)
+    {
+        var card = new Card { Width = 168 };
+        card.Add(
+            new Icon
+            {
+                Kind = icon,
+                IconSize = 24,
+                Color = ThemeColor.Primary,
+            }
+        );
+        card.Add(new Label { Text = title, FontWeight = 700 });
+        card.Add(new Label { Text = "Transition target", TextColor = ThemeColor.Muted });
+        return card;
+    }
+
+    private static Control TransitionShowcase(string label, TransitionType type, TransitionDirection direction)
+    {
+        var transition = new Transition
+        {
+            Type = type,
+            Direction = direction,
+            Duration = System.TimeSpan.FromMilliseconds(450),
+            Child = TransitionCardContent(IconKind.Sparkles, label),
+        };
+
+        var toggle = new Button { Text = "Toggle", Variant = ButtonVariant.Outline };
+        toggle.Click += () => transition.Show = !transition.Show;
+
+        var col = new LPC.Stack { Gap = LPC.StackGap.Sm, Align = StackAlign.Center };
+        col.Add(transition);
+        col.Add(new Label { Text = label, FontWeight = 600 });
+        col.Add(toggle);
+        return col;
+    }
+
+    private static Control BuildTransitionMultiPage()
+    {
+        (IconKind Icon, string Title)[] defs =
+        [
+            (IconKind.LayoutDashboard, "Overview"),
+            (IconKind.ListChecks, "Details"),
+            (IconKind.Settings, "Settings"),
+        ];
+        var transitions = new Transition[defs.Length];
+        for (int i = 0; i < defs.Length; i++)
+        {
+            transitions[i] = new Transition
+            {
+                Type = TransitionType.Fade,
+                Duration = System.TimeSpan.FromMilliseconds(350),
+                Child = TransitionCardContent(defs[i].Icon, defs[i].Title),
+                Show = i == 0,
+            };
+        }
+
+        // Pages overlap in a fixed host (no layout = all children fill the bounds);
+        // only one is shown at a time, so paging cross-fades between them.
+        var host = new Panel { Width = 200, Height = 150 };
+        foreach (var t in transitions)
+            host.Add(t);
+
+        int current = 0;
+        void Goto(int next)
+        {
+            next = ((next % transitions.Length) + transitions.Length) % transitions.Length;
+            if (next == current)
+                return;
+            transitions[current].Show = false;
+            transitions[next].Show = true;
+            current = next;
+        }
+
+        var prev = new Button { Text = "Prev", Variant = ButtonVariant.Outline };
+        prev.Click += () => Goto(current - 1);
+        var next = new Button { Text = "Next", Variant = ButtonVariant.Primary };
+        next.Click += () => Goto(current + 1);
+
+        var nav = new LPC.Inline { Gap = LPC.StackGap.Sm };
+        nav.Add(prev);
+        nav.Add(next);
+
+        var col = new LPC.Stack { Gap = LPC.StackGap.Md, Align = StackAlign.Start };
+        col.Add(host);
+        col.Add(nav);
+        return col;
+    }
+
+    private static Control BuildTransition()
+    {
+        var singles = new LPC.Inline { Gap = LPC.StackGap.Lg, Align = StackAlign.Start };
+        singles.Add(TransitionShowcase("Fade", TransitionType.Fade, TransitionDirection.Up));
+        singles.Add(TransitionShowcase("Fly", TransitionType.Fly, TransitionDirection.Up));
+        singles.Add(TransitionShowcase("Slide", TransitionType.Slide, TransitionDirection.Down));
+        singles.Add(TransitionShowcase("Scale", TransitionType.Scale, TransitionDirection.Up));
+
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        stack.Add(new Label { Text = "Single transitions — toggle each to replay enter / leave:", TextColor = ThemeColor.Muted });
+        stack.Add(singles);
+        stack.Add(new Label { Text = "Combined — multi-page view (cross-fade between pages):", TextColor = ThemeColor.Muted });
+        stack.Add(BuildTransitionMultiPage());
+        return stack;
     }
 
     private static Control BuildAccordion()
@@ -1442,6 +1696,249 @@ internal static class ComponentDemos
             }
         };
         return btn;
+    }
+
+    // ─── Dialog / AlertDialog builders ──────────────────────────────────────
+
+    // A right-aligned footer whose buttons all dismiss the dialog (demo-only).
+    private static Control DialogFooter(Dialog dialog, params (string Text, ButtonVariant Variant)[] buttons)
+    {
+        var footer = new LPC.Inline { Gap = LPC.StackGap.Sm, Justify = StackJustify.End };
+        foreach (var (text, variant) in buttons)
+        {
+            var b = new Button { Text = text, Variant = variant };
+            b.Click += () => dialog.IsOpen = false;
+            footer.Add(b);
+        }
+        return footer;
+    }
+
+    // A labelled icon + (bold title + muted description) row — a rich body line.
+    private static Control DialogIconRow(IconKind icon, string title, string desc)
+    {
+        var row = new LPC.Inline { Gap = LPC.StackGap.Sm, Align = StackAlign.Start };
+        row.Add(
+            new Icon
+            {
+                Kind = icon,
+                IconSize = 18,
+                Color = ThemeColor.Primary,
+            }
+        );
+        var text = new LPC.Stack { Gap = LPC.StackGap.Xs, Width = 380 };
+        text.Add(new Label { Text = title, FontWeight = 600 });
+        text.Add(
+            new Label
+            {
+                Text = desc,
+                Wrap = true,
+                Width = 380,
+                TextColor = ThemeColor.Muted,
+            }
+        );
+        row.Add(text);
+        return row;
+    }
+
+    private static Dialog BuildConfirmDialog(
+        string title,
+        string body,
+        string cancelText,
+        string confirmText,
+        ButtonVariant confirmVariant,
+        DialogVariant variant = DialogVariant.Default,
+        IconKind? titleIcon = null
+    )
+    {
+        var dialog = new Dialog
+        {
+            Title = title,
+            Variant = variant,
+            TitleIcon = titleIcon,
+        };
+        var content = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        content.Add(
+            new Label
+            {
+                Text = body,
+                Wrap = true,
+                Width = 460,
+                TextColor = ThemeColor.Muted,
+            }
+        );
+        dialog.Content = content;
+        dialog.Footer = DialogFooter(dialog, (cancelText, ButtonVariant.Outline), (confirmText, confirmVariant));
+        return dialog;
+    }
+
+    // One dialog per semantic variant — shows the border + title tint + a matching title icon.
+    private static Dialog BuildVariantDialog(DialogVariant variant)
+    {
+        var (title, body, icon) = variant switch
+        {
+            DialogVariant.Accent => (
+                "Accent dialog",
+                "Uses the active accent colour for the border and title.",
+                IconKind.Sparkles
+            ),
+            DialogVariant.Success => ("Changes saved", "Your changes were saved successfully.", IconKind.CircleCheck),
+            DialogVariant.Warning => ("Heads up", "This action may have unintended side effects.", IconKind.TriangleAlert),
+            DialogVariant.Info => ("Did you know?", "You can reopen closed tabs with Ctrl+Shift+T.", IconKind.Info),
+            DialogVariant.Destructive => (
+                "Delete this item?",
+                "This permanently removes the item. This cannot be undone.",
+                IconKind.Trash2
+            ),
+            _ => ("Dialog", "A standard dialog.", IconKind.MessageCircle),
+        };
+        var confirm = variant == DialogVariant.Destructive ? ButtonVariant.Destructive : ButtonVariant.Primary;
+        return BuildConfirmDialog(title, body, "Cancel", "OK", confirm, variant, icon);
+    }
+
+    // Richer body: a title icon plus a list of icon rows (a "what's new" panel).
+    private static Control BuildRichDialog()
+    {
+        var dialog = new Dialog
+        {
+            Title = "What's new",
+            Variant = DialogVariant.Accent,
+            TitleIcon = IconKind.Gift,
+        };
+        var body = new LPC.Stack { Gap = LPC.StackGap.Md };
+        body.Add(
+            new Label
+            {
+                Text = "Highlights from this release:",
+                Wrap = true,
+                Width = 420,
+                TextColor = ThemeColor.Muted,
+            }
+        );
+        body.Add(DialogIconRow(IconKind.Sparkles, "Frosted dialogs", "Modals blur the backdrop with a real Gaussian effect."));
+        body.Add(
+            DialogIconRow(IconKind.LayoutGrid, "WPF layout panels", "Grid, Dock, Wrap, Uniform, Canvas and Viewbox containers.")
+        );
+        body.Add(
+            DialogIconRow(IconKind.MousePointer, "Pointer cursors", "Every interactive control now shows the right cursor.")
+        );
+        dialog.Content = body;
+        dialog.Footer = DialogFooter(dialog, ("Later", ButtonVariant.Outline), ("Got it", ButtonVariant.Primary));
+        return dialog;
+    }
+
+    private static Control BuildFormDialog()
+    {
+        var dialog = new Dialog { Title = "Edit profile", TitleIcon = IconKind.UserCog };
+        var form = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        form.Add(
+            new Label
+            {
+                Text = "Update your account details. Changes apply immediately.",
+                Wrap = true,
+                Width = 460,
+                TextColor = ThemeColor.Muted,
+            }
+        );
+        form.Add(
+            new Field
+            {
+                Label = "Display name",
+                Input = new TextBox { Placeholder = "Ada Lovelace", Width = 440 },
+            }
+        );
+        form.Add(
+            new Field
+            {
+                Label = "Email",
+                Input = new TextBox { Placeholder = "ada@darkraise.dev", Width = 440 },
+            }
+        );
+        form.Add(
+            new Field
+            {
+                Label = "Bio",
+                Input = new Textarea
+                {
+                    Placeholder = "A short bio…",
+                    Width = 440,
+                    Height = 60,
+                },
+            }
+        );
+        dialog.Content = form;
+        dialog.Footer = DialogFooter(dialog, ("Cancel", ButtonVariant.Outline), ("Save changes", ButtonVariant.Primary));
+        return dialog;
+    }
+
+    private static Control BuildScrollableDialog()
+    {
+        const string para =
+            "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation.";
+        var dialog = new Dialog { Title = "Terms of service", TitleIcon = IconKind.FileText };
+        var inner = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        for (int i = 1; i <= 12; i++)
+            inner.Add(
+                new Label
+                {
+                    Text = $"{i}. {para}",
+                    Wrap = true,
+                    Width = 440,
+                    TextColor = ThemeColor.Muted,
+                }
+            );
+        var sv = new ScrollViewer();
+        sv.Add(inner);
+        dialog.Content = sv;
+        dialog.Footer = DialogFooter(dialog, ("Decline", ButtonVariant.Outline), ("Accept", ButtonVariant.Primary));
+        return dialog;
+    }
+
+    private static Control BuildNonDismissibleDialog()
+    {
+        var dialog = new Dialog
+        {
+            Title = "Action required",
+            Dismissible = false,
+            ShowCloseButton = false,
+            TitleIcon = IconKind.ShieldAlert,
+        };
+        var content = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        content.Add(
+            new Label
+            {
+                Text = "This dialog can't be dismissed by clicking outside or pressing Escape — you must choose an action below.",
+                Wrap = true,
+                Width = 460,
+                TextColor = ThemeColor.Muted,
+            }
+        );
+        dialog.Content = content;
+        dialog.Footer = DialogFooter(dialog, ("Got it", ButtonVariant.Primary));
+        return dialog;
+    }
+
+    private static AlertDialog BuildAlertDialog(
+        string title,
+        string body,
+        string cancelText,
+        string confirmText,
+        IconKind titleIcon = IconKind.TriangleAlert
+    )
+    {
+        var dialog = new AlertDialog { Title = title, TitleIcon = titleIcon };
+        var content = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        content.Add(
+            new Label
+            {
+                Text = body,
+                Wrap = true,
+                Width = 460,
+                TextColor = ThemeColor.Muted,
+            }
+        );
+        dialog.Content = content;
+        dialog.Footer = DialogFooter(dialog, (cancelText, ButtonVariant.Outline), (confirmText, ButtonVariant.Destructive));
+        return dialog;
     }
 
     private static Control BuildMenu()

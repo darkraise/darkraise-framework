@@ -261,6 +261,8 @@ public class TreeView : Control, IFrameTickable
             _hoveredIndex = newHovered;
             Invalidate();
         }
+
+        Cursor = newHovered != -1 ? CursorType.Hand : CursorType.Arrow;
     }
 
     protected internal override void OnMouseLeave()

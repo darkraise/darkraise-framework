@@ -57,7 +57,6 @@ public class TabControl : ContainerControl, IScrollable
 
     public TabControl()
     {
-        Cursor = CursorType.Hand;
         Focusable = true;
         UsesBoxModel = true;
 
@@ -569,6 +568,10 @@ public class TabControl : ContainerControl, IScrollable
             _hoverIndex = hit;
             Invalidate();
         }
+
+        bool overTab = hit >= 0 && _tabs[hit].IsEnabled;
+        bool overClose = HitTestCloseButton(x, y) >= 0;
+        Cursor = overTab || overClose || chevronZone != ChevronZone.None ? CursorType.Hand : CursorType.Arrow;
     }
 
     protected internal override void OnMouseLeave()

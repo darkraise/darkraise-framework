@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Graphics.Direct2D;
 
 using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.Marshalling;
 
 /// <summary>
 /// Provides access to <c>ID2D1DeviceContext</c> methods via raw vtable calls.
@@ -32,15 +33,23 @@ internal sealed class D2DDeviceContextHelper : IDisposable
     /// </summary>
     public bool IsAvailable => _deviceContext != IntPtr.Zero;
 
+    /// <summary>The raw <c>ID2D1DeviceContext*</c> for vtable calls (CreateEffect/DrawImage).</summary>
+    internal IntPtr Handle => _deviceContext;
+
     /// <summary>
     /// Try to obtain <c>ID2D1DeviceContext</c> from an existing render target via QueryInterface.
-    /// Returns <c>null</c> if the render target does not support the interface (Windows 7,
-    /// software rasterizer, or the object is not a recognised COM wrapper).
+    /// Returns <c>null</c> if the render target does not support the interface (Windows 7 or a
+    /// software rasterizer without the D3D 10.1+ runtime).
     /// </summary>
-    public static D2DDeviceContextHelper? TryCreate(ID2D1RenderTarget renderTarget)
+    /// <remarks>
+    /// The native render-target pointer is obtained with <see cref="ComInterfaceMarshaller{T}"/>
+    /// — which UNWRAPS the source-generated RCW to the real COM object — NOT
+    /// <c>GetOrCreateComInterfaceForObject</c>, which builds a CCW around the managed wrapper that
+    /// only exposes the declared interface (so the <c>ID2D1DeviceContext</c> QI always failed).
+    /// </remarks>
+    public static unsafe D2DDeviceContextHelper? TryCreate(ID2D1RenderTarget renderTarget)
     {
-        // GetComInterfaceForObject AddRefs — we own this ref and must release it.
-        IntPtr rtPtr = D2DFactoryManager.GetComInterfaceForObject(renderTarget);
+        IntPtr rtPtr = (IntPtr)ComInterfaceMarshaller<ID2D1RenderTarget>.ConvertToUnmanaged(renderTarget);
         if (rtPtr == IntPtr.Zero)
             return null;
 
@@ -55,8 +64,7 @@ internal sealed class D2DDeviceContextHelper : IDisposable
         }
         finally
         {
-            // Release the ref we got from GetComInterfaceForObject.
-            Marshal.Release(rtPtr);
+            ComInterfaceMarshaller<ID2D1RenderTarget>.Free((void*)rtPtr);
         }
     }
 
