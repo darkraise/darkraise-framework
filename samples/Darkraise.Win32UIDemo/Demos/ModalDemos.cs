@@ -1,0 +1,645 @@
+namespace Darkraise.Win32UIDemo.Demos;
+
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+using LPC = Darkraise.Win32UI.Controls.LayoutPrimitives;
+using static Darkraise.Win32UIDemo.ComponentDemos;
+
+internal static class ModalDemos
+{
+    public static IEnumerable<Entry> Entries()
+    {
+        yield return new Entry(
+            "Dialog",
+            IconKind.MessageCircle,
+            () => Page("Dialog", "Modal over a blurred backdrop. Header, body, footer. Flows plus six semantic variants.", BuildDialog())
+        );
+        yield return new Entry(
+            "AlertDialog",
+            IconKind.AlertOctagon,
+            () => Page("AlertDialog", "Destructive-confirmation modal — destructive accent border.", BuildAlert())
+        );
+        yield return new Entry(
+            "Drawer",
+            IconKind.PanelRightOpen,
+            () => Page("Drawer", "Side-anchored sliding panel with a backdrop overlay.", BuildDrawer())
+        );
+        yield return new Entry(
+            "Sheet",
+            IconKind.PanelBottomOpen,
+            () => Page("Sheet", "Bottom-anchored sheet — Drawer pinned to the bottom edge.", BuildSheet())
+        );
+    }
+
+    private static Control BuildDialog()
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+
+        stack.Add(
+            Section(
+                "Flows",
+                Row(
+                    BuildModalDemo(
+                        "Confirm",
+                        () =>
+                            BuildConfirmDialog(
+                                "Publish changes?",
+                                "This pushes your draft to production. You can roll back from the deploy history at any time.",
+                                "Cancel",
+                                "Publish",
+                                ButtonVariant.Primary,
+                                SemanticVariant.Default,
+                                IconKind.CloudUpload
+                            )
+                    ),
+                    BuildModalDemo("Rich", BuildRichDialog),
+                    BuildModalDemo("Form", BuildFormDialog),
+                    BuildModalDemo("Scrollable", BuildScrollableDialog),
+                    BuildModalDemo("Non-dismissible", BuildNonDismissibleDialog)
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Semantic variants",
+                WrapRow(
+                    BuildModalDemo("Default", () => BuildVariantDialog(SemanticVariant.Default)),
+                    BuildModalDemo("Accent", () => BuildVariantDialog(SemanticVariant.Accent)),
+                    BuildModalDemo("Success", () => BuildVariantDialog(SemanticVariant.Success)),
+                    BuildModalDemo("Warning", () => BuildVariantDialog(SemanticVariant.Warning)),
+                    BuildModalDemo("Info", () => BuildVariantDialog(SemanticVariant.Info)),
+                    BuildModalDemo("Destructive", () => BuildVariantDialog(SemanticVariant.Destructive))
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "No close button",
+                Row(
+                    BuildModalDemo(
+                        "Hidden close affordance",
+                        () =>
+                        {
+                            var d = BuildConfirmDialog(
+                                "Continue?",
+                                "The header close button is hidden — choose an action from the footer.",
+                                "Back",
+                                "Continue",
+                                ButtonVariant.Primary,
+                                SemanticVariant.Default,
+                                IconKind.ArrowRight
+                            );
+                            d.ShowCloseButton = false;
+                            return d;
+                        }
+                    )
+                )
+            )
+        );
+
+        stack.Add(Section("In context", BuildDialogContextCard()));
+
+        return stack;
+    }
+
+    private static Control BuildDialogContextCard()
+    {
+        var card = new Card { Width = 360 };
+        card.Add(new Label { Text = "Deploy to production", FontWeight = 600, FontSizeKind = FontSize.Lg });
+        card.Add(
+            new Label
+            {
+                Text = "Confirm before pushing the current build live.",
+                Wrap = true,
+                Width = 320,
+                TextColor = ThemeColor.Muted,
+            }
+        );
+        card.Add(
+            BuildModalDemo(
+                "Review deploy",
+                () =>
+                    BuildConfirmDialog(
+                        "Deploy build #482?",
+                        "All checks passed. This will become the live release for every user.",
+                        "Cancel",
+                        "Deploy",
+                        ButtonVariant.Primary,
+                        SemanticVariant.Success,
+                        IconKind.CloudUpload
+                    )
+            )
+        );
+        return card;
+    }
+
+    private static Control BuildAlert()
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+
+        stack.Add(
+            Section(
+                "Destructive confirmations",
+                Row(
+                    BuildModalDemo(
+                        "Delete item",
+                        () =>
+                            BuildAlertDialog(
+                                "Delete this item?",
+                                "This permanently removes the item and its history. This action cannot be undone.",
+                                "Cancel",
+                                "Delete",
+                                IconKind.Trash2
+                            )
+                    ),
+                    BuildModalDemo(
+                        "Sign out",
+                        () =>
+                            BuildAlertDialog(
+                                "Sign out of Darkraise?",
+                                "You'll need to sign in again to reach your workspace and pending tasks.",
+                                "Stay signed in",
+                                "Sign out",
+                                IconKind.LogOut
+                            )
+                    ),
+                    BuildModalDemo(
+                        "Discard",
+                        () =>
+                            BuildAlertDialog(
+                                "Discard changes?",
+                                "Your unsaved edits to this document will be lost.",
+                                "Keep editing",
+                                "Discard",
+                                IconKind.RotateCcw
+                            )
+                    )
+                )
+            )
+        );
+
+        stack.Add(Section("In context", BuildAlertContextCard()));
+
+        return stack;
+    }
+
+    private static Control BuildAlertContextCard()
+    {
+        var card = new Card { Width = 360 };
+        card.Add(new Label { Text = "Danger zone", FontWeight = 600, FontSizeKind = FontSize.Lg, TextColor = ThemeColor.Destructive });
+        card.Add(
+            new Label
+            {
+                Text = "Deleting your workspace removes every project permanently.",
+                Wrap = true,
+                Width = 320,
+                TextColor = ThemeColor.Muted,
+            }
+        );
+        card.Add(
+            BuildModalDemo(
+                "Delete workspace",
+                () =>
+                    BuildAlertDialog(
+                        "Delete workspace?",
+                        "This deletes all projects, members, and history. This cannot be undone.",
+                        "Cancel",
+                        "Delete workspace",
+                        IconKind.Trash2
+                    )
+            )
+        );
+        return card;
+    }
+
+    private static Control BuildDrawer()
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+
+        stack.Add(
+            Section(
+                "Sides",
+                WrapRow(
+                    BuildModalDemo(
+                        "Left",
+                        () => BuildSidePanel(Drawer.DrawerSide.Left, 320, "Left drawer", "Anchored to the left edge — common for navigation.")
+                    ),
+                    BuildModalDemo(
+                        "Right",
+                        () => BuildSidePanel(Drawer.DrawerSide.Right, 320, "Right drawer", "Anchored to the right edge — common for filters or details.")
+                    ),
+                    BuildModalDemo(
+                        "Top",
+                        () => BuildSidePanel(Drawer.DrawerSide.Top, 240, "Top drawer", "Slides down from the top edge.")
+                    ),
+                    BuildModalDemo(
+                        "Bottom",
+                        () => BuildSidePanel(Drawer.DrawerSide.Bottom, 240, "Bottom drawer", "Slides up from the bottom edge.")
+                    )
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Non-dismissible",
+                Row(
+                    BuildModalDemo(
+                        "Locked backdrop",
+                        () =>
+                        {
+                            var d = BuildSidePanel(
+                                Drawer.DrawerSide.Right,
+                                320,
+                                "Locked drawer",
+                                "Clicking the backdrop won't close this drawer."
+                            );
+                            d.Dismissible = false;
+                            return d;
+                        }
+                    )
+                )
+            )
+        );
+
+        stack.Add(Section("With content", Row(BuildModalDemo("Filters panel", BuildFilterDrawer))));
+
+        return stack;
+    }
+
+    private static Control BuildSheet()
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+
+        stack.Add(
+            Section(
+                "Bottom sheet",
+                Row(
+                    BuildModalDemo(
+                        "Open Sheet",
+                        () =>
+                            new Sheet
+                            {
+                                Content = new Label
+                                {
+                                    Text = "A bottom sheet slides up from the bottom edge — handy for quick actions on compact layouts.",
+                                    Wrap = true,
+                                    Width = 480,
+                                },
+                            }
+                    )
+                )
+            )
+        );
+
+        stack.Add(Section("With content", Row(BuildModalDemo("Share sheet", BuildShareSheet))));
+
+        return stack;
+    }
+
+    private static Drawer BuildSidePanel(Drawer.DrawerSide side, int extent, string title, string body)
+    {
+        bool horizontal = side is Drawer.DrawerSide.Left or Drawer.DrawerSide.Right;
+        int textWidth = horizontal ? extent - 40 : 480;
+        var content = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        content.Add(new Label { Text = title, FontWeight = 600, FontSizeKind = FontSize.Lg });
+        content.Add(
+            new Label
+            {
+                Text = body,
+                Wrap = true,
+                Width = textWidth,
+                TextColor = ThemeColor.Muted,
+            }
+        );
+        return new Drawer
+        {
+            Side = side,
+            Extent = extent,
+            Content = content,
+        };
+    }
+
+    private static Drawer BuildFilterDrawer()
+    {
+        var content = new LPC.Stack { Gap = LPC.StackGap.Md };
+        content.Add(new Label { Text = "Filters", FontWeight = 600, FontSizeKind = FontSize.Lg });
+        content.Add(
+            new Field
+            {
+                Label = "Search",
+                Input = new TextBox { Placeholder = "Keyword…", Width = 280 },
+            }
+        );
+        content.Add(new CheckBox { Text = "In stock only" });
+        content.Add(new CheckBox { Text = "On sale" });
+        content.Add(new CheckBox { Text = "Free shipping" });
+        return new Drawer
+        {
+            Side = Drawer.DrawerSide.Right,
+            Extent = 320,
+            Content = content,
+        };
+    }
+
+    private static Sheet BuildShareSheet()
+    {
+        var content = new LPC.Stack { Gap = LPC.StackGap.Md };
+        content.Add(new Label { Text = "Share", FontWeight = 600, FontSizeKind = FontSize.Lg });
+        content.Add(
+            new Label
+            {
+                Text = "Send this document to a teammate or copy the link.",
+                Wrap = true,
+                Width = 480,
+                TextColor = ThemeColor.Muted,
+            }
+        );
+        var actions = new LPC.Inline { Gap = LPC.StackGap.Sm };
+        actions.Add(new Button { Text = "Copy link", Variant = ButtonVariant.Outline });
+        actions.Add(new Button { Text = "Email", Variant = ButtonVariant.Outline });
+        actions.Add(new Button { Text = "Send", Variant = ButtonVariant.Primary });
+        content.Add(actions);
+        return new Sheet { Content = content };
+    }
+
+    // ─── Modal trigger helper ───────────────────────────────────────────────
+
+    private static Control BuildModalDemo(string buttonText, System.Func<Control> create)
+    {
+        Control? modal = null;
+        bool attached = false;
+        var btn = new Button { Text = buttonText, Variant = ButtonVariant.Primary };
+        btn.Click += () =>
+        {
+            modal ??= create();
+            if (!attached)
+            {
+                Control? cursor = btn;
+                Window? w = null;
+                while (cursor is not null)
+                {
+                    if (cursor is Window win)
+                    {
+                        w = win;
+                        break;
+                    }
+                    cursor = cursor.Parent;
+                }
+                if (w is not null)
+                {
+                    w.Add(modal);
+                    attached = true;
+                }
+            }
+            switch (modal)
+            {
+                case Dialog d:
+                    d.IsOpen = true;
+                    break;
+                case Drawer dw:
+                    dw.IsOpen = true;
+                    break;
+            }
+        };
+        return btn;
+    }
+
+    // ─── Dialog / AlertDialog builders ──────────────────────────────────────
+
+    private static Control DialogFooter(Dialog dialog, params (string Text, ButtonVariant Variant)[] buttons)
+    {
+        var footer = new LPC.Inline { Gap = LPC.StackGap.Sm, Justify = StackJustify.End };
+        foreach (var (text, variant) in buttons)
+        {
+            var b = new Button { Text = text, Variant = variant };
+            b.Click += () => dialog.IsOpen = false;
+            footer.Add(b);
+        }
+        return footer;
+    }
+
+    private static Control DialogIconRow(IconKind icon, string title, string desc)
+    {
+        var row = new LPC.Inline { Gap = LPC.StackGap.Sm, Align = StackAlign.Start };
+        row.Add(
+            new Icon
+            {
+                Kind = icon,
+                IconSize = 18,
+                Color = ThemeColor.Primary,
+            }
+        );
+        var text = new LPC.Stack { Gap = LPC.StackGap.Xs, Width = 380 };
+        text.Add(new Label { Text = title, FontWeight = 600 });
+        text.Add(
+            new Label
+            {
+                Text = desc,
+                Wrap = true,
+                Width = 380,
+                TextColor = ThemeColor.Muted,
+            }
+        );
+        row.Add(text);
+        return row;
+    }
+
+    private static Dialog BuildConfirmDialog(
+        string title,
+        string body,
+        string cancelText,
+        string confirmText,
+        ButtonVariant confirmVariant,
+        SemanticVariant variant = SemanticVariant.Default,
+        IconKind? titleIcon = null
+    )
+    {
+        var dialog = new Dialog
+        {
+            Title = title,
+            Variant = variant,
+            TitleIcon = titleIcon,
+        };
+        var content = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        content.Add(
+            new Label
+            {
+                Text = body,
+                Wrap = true,
+                Width = 460,
+                TextColor = ThemeColor.Muted,
+            }
+        );
+        dialog.Content = content;
+        dialog.Footer = DialogFooter(dialog, (cancelText, ButtonVariant.Outline), (confirmText, confirmVariant));
+        return dialog;
+    }
+
+    private static Dialog BuildVariantDialog(SemanticVariant variant)
+    {
+        var (title, body, icon) = variant switch
+        {
+            SemanticVariant.Accent => (
+                "Accent dialog",
+                "Uses the active accent colour for the border and title.",
+                IconKind.Sparkles
+            ),
+            SemanticVariant.Success => ("Changes saved", "Your changes were saved successfully.", IconKind.CircleCheck),
+            SemanticVariant.Warning => ("Heads up", "This action may have unintended side effects.", IconKind.TriangleAlert),
+            SemanticVariant.Info => ("Did you know?", "You can reopen closed tabs with Ctrl+Shift+T.", IconKind.Info),
+            SemanticVariant.Destructive => (
+                "Delete this item?",
+                "This permanently removes the item. This cannot be undone.",
+                IconKind.Trash2
+            ),
+            _ => ("Dialog", "A standard dialog.", IconKind.MessageCircle),
+        };
+        var confirm = variant == SemanticVariant.Destructive ? ButtonVariant.Destructive : ButtonVariant.Primary;
+        return BuildConfirmDialog(title, body, "Cancel", "OK", confirm, variant, icon);
+    }
+
+    private static Control BuildRichDialog()
+    {
+        var dialog = new Dialog
+        {
+            Title = "What's new",
+            Variant = SemanticVariant.Accent,
+            TitleIcon = IconKind.Gift,
+        };
+        var body = new LPC.Stack { Gap = LPC.StackGap.Md };
+        body.Add(
+            new Label
+            {
+                Text = "Highlights from this release:",
+                Wrap = true,
+                Width = 420,
+                TextColor = ThemeColor.Muted,
+            }
+        );
+        body.Add(DialogIconRow(IconKind.Sparkles, "Frosted dialogs", "Modals blur the backdrop with a real Gaussian effect."));
+        body.Add(DialogIconRow(IconKind.LayoutGrid, "WPF layout panels", "Grid, Dock, Wrap, and Uniform containers."));
+        body.Add(DialogIconRow(IconKind.MousePointer, "Pointer cursors", "Every interactive control now shows the right cursor."));
+        dialog.Content = body;
+        dialog.Footer = DialogFooter(dialog, ("Later", ButtonVariant.Outline), ("Got it", ButtonVariant.Primary));
+        return dialog;
+    }
+
+    private static Control BuildFormDialog()
+    {
+        var dialog = new Dialog { Title = "Edit profile", TitleIcon = IconKind.UserCog };
+        var form = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        form.Add(
+            new Label
+            {
+                Text = "Update your account details. Changes apply immediately.",
+                Wrap = true,
+                Width = 460,
+                TextColor = ThemeColor.Muted,
+            }
+        );
+        form.Add(
+            new Field
+            {
+                Label = "Display name",
+                Input = new TextBox { Placeholder = "Ada Lovelace", Width = 440 },
+            }
+        );
+        form.Add(
+            new Field
+            {
+                Label = "Email",
+                Input = new TextBox { Placeholder = "ada@darkraise.dev", Width = 440 },
+            }
+        );
+        form.Add(
+            new Field
+            {
+                Label = "Bio",
+                Input = new Textarea
+                {
+                    Placeholder = "A short bio…",
+                    Width = 440,
+                    Height = 60,
+                },
+            }
+        );
+        dialog.Content = form;
+        dialog.Footer = DialogFooter(dialog, ("Cancel", ButtonVariant.Outline), ("Save changes", ButtonVariant.Primary));
+        return dialog;
+    }
+
+    private static Control BuildScrollableDialog()
+    {
+        const string para =
+            "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation.";
+        var dialog = new Dialog { Title = "Terms of service", TitleIcon = IconKind.FileText };
+        var inner = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        for (int i = 1; i <= 12; i++)
+            inner.Add(
+                new Label
+                {
+                    Text = $"{i}. {para}",
+                    Wrap = true,
+                    Width = 440,
+                    TextColor = ThemeColor.Muted,
+                }
+            );
+        var sv = new ScrollViewer();
+        sv.Add(inner);
+        dialog.Content = sv;
+        dialog.Footer = DialogFooter(dialog, ("Decline", ButtonVariant.Outline), ("Accept", ButtonVariant.Primary));
+        return dialog;
+    }
+
+    private static Control BuildNonDismissibleDialog()
+    {
+        var dialog = new Dialog
+        {
+            Title = "Action required",
+            Dismissible = false,
+            ShowCloseButton = false,
+            TitleIcon = IconKind.ShieldAlert,
+        };
+        var content = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        content.Add(
+            new Label
+            {
+                Text = "This dialog can't be dismissed by clicking outside or pressing Escape — you must choose an action below.",
+                Wrap = true,
+                Width = 460,
+                TextColor = ThemeColor.Muted,
+            }
+        );
+        dialog.Content = content;
+        dialog.Footer = DialogFooter(dialog, ("Got it", ButtonVariant.Primary));
+        return dialog;
+    }
+
+    private static AlertDialog BuildAlertDialog(
+        string title,
+        string body,
+        string cancelText,
+        string confirmText,
+        IconKind titleIcon = IconKind.TriangleAlert
+    )
+    {
+        var dialog = new AlertDialog { Title = title, TitleIcon = titleIcon };
+        var content = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        content.Add(
+            new Label
+            {
+                Text = body,
+                Wrap = true,
+                Width = 460,
+                TextColor = ThemeColor.Muted,
+            }
+        );
+        dialog.Content = content;
+        dialog.Footer = DialogFooter(dialog, (cancelText, ButtonVariant.Outline), (confirmText, ButtonVariant.Destructive));
+        return dialog;
+    }
+}

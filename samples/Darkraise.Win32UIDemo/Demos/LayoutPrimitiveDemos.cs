@@ -1,0 +1,853 @@
+namespace Darkraise.Win32UIDemo.Demos;
+
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+using LPC = Darkraise.Win32UI.Controls.LayoutPrimitives;
+using static Darkraise.Win32UIDemo.ComponentDemos;
+
+internal static class LayoutPrimitiveDemos
+{
+    public static IEnumerable<Entry> Entries()
+    {
+        yield return new Entry("Box", IconKind.Box, () => Page("Box", "Padded surface block with spacing, surface, radius, and border knobs.", BuildBox()));
+        yield return new Entry("Stack", IconKind.Layers, () => Page("Stack", "Vertical layout primitive with gap, align, and justify.", BuildStack()));
+        yield return new Entry(
+            "Inline",
+            IconKind.AlignHorizontalDistributeCenter,
+            () => Page("Inline", "Horizontal counterpart of Stack with gap, align, and justify.", BuildInline())
+        );
+        yield return new Entry("Center", IconKind.AlignCenter, () => Page("Center", "Centres a single child inside a fixed host.", BuildCenter()));
+        yield return new Entry("Grid", IconKind.LayoutGrid, () => Page("Grid", "Equal-column grid with configurable columns and gap.", BuildGrid()));
+        yield return new Entry(
+            "Spacer",
+            IconKind.Minus,
+            () => Page("Spacer", "Fixed-size blank gap inserted into a Stack or Inline to split groups.", BuildSpacer())
+        );
+        yield return new Entry(
+            "Label",
+            IconKind.Type,
+            () => Page("Label", "Static text primitive: font-size kind, weight, theme colour, wrapping, and horizontal alignment.", BuildLabel())
+        );
+    }
+
+    private static Control BuildLabel()
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+
+        stack.Add(
+            Section(
+                "Font size (FontSizeKind)",
+                new Label { Text = "Small — FontSize.Sm", FontSizeKind = FontSize.Sm },
+                new Label { Text = "Medium — FontSize.Md", FontSizeKind = FontSize.Md },
+                new Label { Text = "Large — FontSize.Lg", FontSizeKind = FontSize.Lg },
+                new Label { Text = "Extra large — FontSize.Xl", FontSizeKind = FontSize.Xl }
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Font weight",
+                new Label { Text = "Regular — 400", FontWeight = 400 },
+                new Label { Text = "Medium — 500", FontWeight = 500 },
+                new Label { Text = "Semibold — 600", FontWeight = 600 },
+                new Label { Text = "Bold — 700", FontWeight = 700 }
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Theme colour (TextColor)",
+                new Label { Text = "Default", TextColor = ThemeColor.Default },
+                new Label { Text = "Primary", TextColor = ThemeColor.Primary, FontWeight = 600 },
+                new Label { Text = "Muted", TextColor = ThemeColor.Muted },
+                new Label { Text = "Subtle", TextColor = ThemeColor.Subtle },
+                new Label { Text = "Destructive", TextColor = ThemeColor.Destructive },
+                new Label { Text = "Success", TextColor = ThemeColor.Success },
+                new Label { Text = "Warning", TextColor = ThemeColor.Warning }
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Wrapping",
+                new Label
+                {
+                    Text =
+                        "Wrap = true lets a label flow across multiple lines once it reaches its width. This paragraph keeps going to demonstrate the soft-wrap behaviour over several lines of body copy, while a non-wrapping label stays on a single line.",
+                    Wrap = true,
+                    Width = 460,
+                    TextColor = ThemeColor.Muted,
+                }
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Horizontal alignment (HAlign)",
+                AlignedLabel("HAlign = 0 (left)", 0),
+                AlignedLabel("HAlign = 1 (center)", 1),
+                AlignedLabel("HAlign = 2 (right)", 2)
+            )
+        );
+
+        stack.Add(Section("In context", BuildLabelContext()));
+
+        return stack;
+    }
+
+    private static Control AlignedLabel(string text, int hAlign)
+    {
+        var host = new Panel
+        {
+            Surface = SurfaceLevel.Surface1,
+            ShowBorder = true,
+            Padding = new Padding(8),
+            Width = 360,
+        };
+        host.Add(new Label { Text = text, HAlign = hAlign, Width = 340 });
+        return host;
+    }
+
+    private static Control BuildLabelContext()
+    {
+        var card = new LPC.Box
+        {
+            Spacing = LPC.Box.BoxPadding.Lg,
+            Variant = LPC.Box.BoxSurfaceVariant.Card,
+            Rounded = LPC.Box.BoxRounded.Lg,
+            Bordered = true,
+            Width = 320,
+        };
+        var col = new LPC.Stack { Gap = LPC.StackGap.Xs };
+        col.Add(new Label { Text = "Monthly revenue", TextColor = ThemeColor.Muted, FontSizeKind = FontSize.Sm });
+        col.Add(new Label { Text = "$48,290", FontSizeKind = FontSize.Xl, FontWeight = 700 });
+        col.Add(new Label { Text = "+12.5% from last month", TextColor = ThemeColor.Success, FontSizeKind = FontSize.Sm });
+        card.Add(col);
+        return card;
+    }
+
+    private static LPC.Box Swatch(string text, LPC.Box.BoxSurfaceVariant variant = LPC.Box.BoxSurfaceVariant.Card, int width = 0)
+    {
+        var box = new LPC.Box
+        {
+            Spacing = LPC.Box.BoxPadding.Sm,
+            Variant = variant,
+            Rounded = LPC.Box.BoxRounded.Md,
+            Bordered = true,
+        };
+        if (width > 0)
+            box.Width = width;
+        box.Add(new Label { Text = text });
+        return box;
+    }
+
+    private static LPC.Box Tile(string text, int height = 56)
+    {
+        var box = new LPC.Box
+        {
+            Spacing = LPC.Box.BoxPadding.Sm,
+            Variant = LPC.Box.BoxSurfaceVariant.Muted,
+            Rounded = LPC.Box.BoxRounded.Md,
+            Height = height,
+        };
+        box.Add(new Label { Text = text, TextColor = ThemeColor.Muted });
+        return box;
+    }
+
+    private static Control BuildBox()
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+
+        stack.Add(
+            Section(
+                "Padding (BoxPadding)",
+                WrapRow(
+                    LabelledBox("None", LPC.Box.BoxPadding.None),
+                    LabelledBox("Sm", LPC.Box.BoxPadding.Sm),
+                    LabelledBox("Md", LPC.Box.BoxPadding.Md),
+                    LabelledBox("Lg", LPC.Box.BoxPadding.Lg),
+                    LabelledBox("Xl", LPC.Box.BoxPadding.Xl),
+                    LabelledBox("Density", LPC.Box.BoxPadding.Density)
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Surface variant (BoxSurfaceVariant)",
+                WrapRow(
+                    SurfaceBox("None", LPC.Box.BoxSurfaceVariant.None),
+                    SurfaceBox("Muted", LPC.Box.BoxSurfaceVariant.Muted),
+                    SurfaceBox("Card", LPC.Box.BoxSurfaceVariant.Card),
+                    SurfaceBox("Accent", LPC.Box.BoxSurfaceVariant.Accent)
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Rounded (BoxRounded)",
+                WrapRow(
+                    RoundedBox("None", LPC.Box.BoxRounded.None),
+                    RoundedBox("Sm", LPC.Box.BoxRounded.Sm),
+                    RoundedBox("Md", LPC.Box.BoxRounded.Md),
+                    RoundedBox("Lg", LPC.Box.BoxRounded.Lg),
+                    RoundedBox("Full", LPC.Box.BoxRounded.Full)
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Bordered",
+                WrapRow(
+                    BorderedBox("Bordered = false", false),
+                    BorderedBox("Bordered = true", true)
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Widths",
+                Width200(),
+                Width320(),
+                Width440()
+            )
+        );
+
+        stack.Add(
+            Section(
+                "In context",
+                BuildBoxContext()
+            )
+        );
+
+        return stack;
+    }
+
+    private static Control LabelledBox(string label, LPC.Box.BoxPadding padding)
+    {
+        var box = new LPC.Box
+        {
+            Spacing = padding,
+            Variant = LPC.Box.BoxSurfaceVariant.Muted,
+            Rounded = LPC.Box.BoxRounded.Md,
+            Bordered = true,
+            Width = 130,
+        };
+        box.Add(new Label { Text = label });
+        return box;
+    }
+
+    private static Control SurfaceBox(string label, LPC.Box.BoxSurfaceVariant variant)
+    {
+        var box = new LPC.Box
+        {
+            Spacing = LPC.Box.BoxPadding.Md,
+            Variant = variant,
+            Rounded = LPC.Box.BoxRounded.Md,
+            Bordered = true,
+            Width = 140,
+        };
+        box.Add(new Label { Text = label });
+        return box;
+    }
+
+    private static Control RoundedBox(string label, LPC.Box.BoxRounded rounded)
+    {
+        var box = new LPC.Box
+        {
+            Spacing = LPC.Box.BoxPadding.Md,
+            Variant = LPC.Box.BoxSurfaceVariant.Card,
+            Rounded = rounded,
+            Bordered = true,
+            Width = 120,
+            Height = 72,
+        };
+        box.Add(new Label { Text = label });
+        return box;
+    }
+
+    private static Control BorderedBox(string label, bool bordered)
+    {
+        var box = new LPC.Box
+        {
+            Spacing = LPC.Box.BoxPadding.Md,
+            Variant = LPC.Box.BoxSurfaceVariant.Muted,
+            Rounded = LPC.Box.BoxRounded.Md,
+            Bordered = bordered,
+            Width = 180,
+        };
+        box.Add(new Label { Text = label });
+        return box;
+    }
+
+    private static Control Width200()
+    {
+        var box = new LPC.Box
+        {
+            Spacing = LPC.Box.BoxPadding.Md,
+            Variant = LPC.Box.BoxSurfaceVariant.Card,
+            Rounded = LPC.Box.BoxRounded.Md,
+            Bordered = true,
+            Width = 200,
+        };
+        box.Add(new Label { Text = "Width = 200" });
+        return box;
+    }
+
+    private static Control Width320()
+    {
+        var box = new LPC.Box
+        {
+            Spacing = LPC.Box.BoxPadding.Md,
+            Variant = LPC.Box.BoxSurfaceVariant.Card,
+            Rounded = LPC.Box.BoxRounded.Md,
+            Bordered = true,
+            Width = 320,
+        };
+        box.Add(new Label { Text = "Width = 320" });
+        return box;
+    }
+
+    private static Control Width440()
+    {
+        var box = new LPC.Box
+        {
+            Spacing = LPC.Box.BoxPadding.Md,
+            Variant = LPC.Box.BoxSurfaceVariant.Card,
+            Rounded = LPC.Box.BoxRounded.Md,
+            Bordered = true,
+            Width = 440,
+        };
+        box.Add(new Label { Text = "Width = 440" });
+        return box;
+    }
+
+    private static Control BuildBoxContext()
+    {
+        var card = new LPC.Box
+        {
+            Spacing = LPC.Box.BoxPadding.Lg,
+            Variant = LPC.Box.BoxSurfaceVariant.Card,
+            Rounded = LPC.Box.BoxRounded.Lg,
+            Bordered = true,
+            Width = 360,
+        };
+        var inner = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        inner.Add(new Label { Text = "Account", FontSizeKind = FontSize.Lg, FontWeight = 600 });
+        inner.Add(new Label { Text = "Manage your profile and preferences.", TextColor = ThemeColor.Muted, Wrap = true });
+        inner.Add(new Divider());
+        inner.Add(new Button { Text = "Edit profile", Variant = ButtonVariant.Primary });
+        card.Add(inner);
+        return card;
+    }
+
+    private static Control BuildStack()
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+
+        stack.Add(
+            Section(
+                "Gap (StackGap)",
+                WrapRow(
+                    GapStack("None", LPC.StackGap.None),
+                    GapStack("Xs", LPC.StackGap.Xs),
+                    GapStack("Sm", LPC.StackGap.Sm),
+                    GapStack("Md", LPC.StackGap.Md),
+                    GapStack("Lg", LPC.StackGap.Lg),
+                    GapStack("Xl", LPC.StackGap.Xl),
+                    GapStack("Density", LPC.StackGap.Density)
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Align (cross-axis)",
+                WrapRow(
+                    AlignStack("Start", StackAlign.Start),
+                    AlignStack("Center", StackAlign.Center),
+                    AlignStack("End", StackAlign.End),
+                    AlignStack("Stretch", StackAlign.Stretch)
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Justify (main-axis)",
+                WrapRow(
+                    JustifyStack("Start", StackJustify.Start),
+                    JustifyStack("Center", StackJustify.Center),
+                    JustifyStack("End", StackJustify.End),
+                    JustifyStack("Between", StackJustify.Between),
+                    JustifyStack("Around", StackJustify.Around)
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "In context",
+                BuildStackContext()
+            )
+        );
+
+        return stack;
+    }
+
+    private static Control GapStack(string label, LPC.StackGap gap)
+    {
+        var col = new LPC.Stack { Gap = LPC.StackGap.Xs, Width = 150 };
+        col.Add(new Label { Text = label, TextColor = ThemeColor.Muted });
+        var inner = new LPC.Stack { Gap = gap };
+        inner.Add(Tile("A", 28));
+        inner.Add(Tile("B", 28));
+        inner.Add(Tile("C", 28));
+        col.Add(inner);
+        return col;
+    }
+
+    private static Control AlignStack(string label, StackAlign align)
+    {
+        var region = RegionPanel(label, SurfaceLevel.Surface1, 180);
+        var inner = new LPC.Stack { Gap = LPC.StackGap.Sm, Align = align };
+        inner.Add(new Button { Text = "Short", Variant = ButtonVariant.Outline });
+        inner.Add(new Button { Text = "A longer label", Variant = ButtonVariant.Outline });
+        region.Add(inner);
+        return region;
+    }
+
+    private static Control JustifyStack(string label, StackJustify justify)
+    {
+        var region = RegionPanel(label, SurfaceLevel.Surface1, 160);
+        region.Height = 200;
+        var inner = new LPC.Stack
+        {
+            Gap = LPC.StackGap.Sm,
+            Justify = justify,
+            Align = StackAlign.Stretch,
+            Height = 160,
+        };
+        inner.Add(Tile("One", 28));
+        inner.Add(Tile("Two", 28));
+        region.Add(inner);
+        return region;
+    }
+
+    private static Control BuildStackContext()
+    {
+        var card = new LPC.Box
+        {
+            Spacing = LPC.Box.BoxPadding.Lg,
+            Variant = LPC.Box.BoxSurfaceVariant.Card,
+            Rounded = LPC.Box.BoxRounded.Lg,
+            Bordered = true,
+            Width = 320,
+        };
+        var form = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        form.Add(new Label { Text = "Sign in", FontSizeKind = FontSize.Lg, FontWeight = 600 });
+        form.Add(new TextBox { Placeholder = "Email" });
+        form.Add(new TextBox { Placeholder = "Password" });
+        form.Add(new Button { Text = "Continue", Variant = ButtonVariant.Primary });
+        card.Add(form);
+        return card;
+    }
+
+    private static Control BuildInline()
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+
+        stack.Add(
+            Section(
+                "Gap (StackGap)",
+                GapInline("None", LPC.StackGap.None),
+                GapInline("Xs", LPC.StackGap.Xs),
+                GapInline("Sm", LPC.StackGap.Sm),
+                GapInline("Md", LPC.StackGap.Md),
+                GapInline("Lg", LPC.StackGap.Lg),
+                GapInline("Xl", LPC.StackGap.Xl),
+                GapInline("Density", LPC.StackGap.Density)
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Align (cross-axis)",
+                AlignInline("Start", StackAlign.Start),
+                AlignInline("Center", StackAlign.Center),
+                AlignInline("End", StackAlign.End),
+                AlignInline("Stretch", StackAlign.Stretch)
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Justify (main-axis)",
+                JustifyInline("Start", StackJustify.Start),
+                JustifyInline("Center", StackJustify.Center),
+                JustifyInline("End", StackJustify.End),
+                JustifyInline("Between", StackJustify.Between),
+                JustifyInline("Around", StackJustify.Around)
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Wrap",
+                BuildInlineWrap()
+            )
+        );
+
+        stack.Add(
+            Section(
+                "In context",
+                BuildInlineContext()
+            )
+        );
+
+        return stack;
+    }
+
+    private static Control GapInline(string label, LPC.StackGap gap)
+    {
+        var col = new LPC.Stack { Gap = LPC.StackGap.Xs };
+        col.Add(new Label { Text = label, TextColor = ThemeColor.Muted });
+        var inner = new LPC.Inline { Gap = gap };
+        inner.Add(new Badge { Text = "one", Variant = Badge.BadgeVariant.Secondary });
+        inner.Add(new Badge { Text = "two", Variant = Badge.BadgeVariant.Secondary });
+        inner.Add(new Badge { Text = "three", Variant = Badge.BadgeVariant.Secondary });
+        col.Add(inner);
+        return col;
+    }
+
+    private static Control AlignInline(string label, StackAlign align)
+    {
+        var col = new LPC.Stack { Gap = LPC.StackGap.Xs };
+        col.Add(new Label { Text = label, TextColor = ThemeColor.Muted });
+        var region = RegionPanel(string.Empty, SurfaceLevel.Surface1, 360);
+        region.Height = 88;
+        var inner = new LPC.Inline { Gap = LPC.StackGap.Sm, Align = align };
+        inner.Add(Tile("Tall", 56));
+        inner.Add(Tile("Short", 28));
+        inner.Add(Tile("Mid", 40));
+        region.Add(inner);
+        col.Add(region);
+        return col;
+    }
+
+    private static Control JustifyInline(string label, StackJustify justify)
+    {
+        var col = new LPC.Stack { Gap = LPC.StackGap.Xs };
+        col.Add(new Label { Text = label, TextColor = ThemeColor.Muted });
+        var region = RegionPanel(string.Empty, SurfaceLevel.Surface1, 420);
+        var inner = new LPC.Inline { Gap = LPC.StackGap.Sm, Justify = justify, Width = 396 };
+        inner.Add(new Badge { Text = "alpha", Variant = Badge.BadgeVariant.Secondary });
+        inner.Add(new Badge { Text = "beta", Variant = Badge.BadgeVariant.Secondary });
+        inner.Add(new Badge { Text = "gamma", Variant = Badge.BadgeVariant.Secondary });
+        region.Add(inner);
+        col.Add(region);
+        return col;
+    }
+
+    private static Control BuildInlineWrap()
+    {
+        var region = RegionPanel(string.Empty, SurfaceLevel.Surface1, 320);
+        var inner = new LPC.Inline { Gap = LPC.StackGap.Sm, Wrap = true, Width = 296 };
+        for (int i = 1; i <= 12; i++)
+            inner.Add(new Badge { Text = $"tag-{i}", Variant = Badge.BadgeVariant.Outline });
+        region.Add(inner);
+        return region;
+    }
+
+    private static Control BuildInlineContext()
+    {
+        var card = new LPC.Box
+        {
+            Spacing = LPC.Box.BoxPadding.Md,
+            Variant = LPC.Box.BoxSurfaceVariant.Card,
+            Rounded = LPC.Box.BoxRounded.Lg,
+            Bordered = true,
+            Width = 440,
+        };
+        var bar = new LPC.Inline { Gap = LPC.StackGap.Sm, Justify = StackJustify.Between, Width = 408 };
+        bar.Add(new Label { Text = "Unsaved changes", TextColor = ThemeColor.Muted });
+        var actions = new LPC.Inline { Gap = LPC.StackGap.Sm };
+        actions.Add(new Button { Text = "Discard", Variant = ButtonVariant.Ghost });
+        actions.Add(new Button { Text = "Save", Variant = ButtonVariant.Primary });
+        bar.Add(actions);
+        card.Add(bar);
+        return card;
+    }
+
+    private static Control BuildCenter()
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+
+        stack.Add(
+            Section(
+                "Default (vertical centering)",
+                CenterHost(c =>
+                {
+                    c.Add(new Button { Text = "Centered" });
+                })
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Inline = true (horizontal)",
+                CenterHost(c =>
+                {
+                    c.Inline = true;
+                    c.Add(new Badge { Text = "Inline centered", Variant = Badge.BadgeVariant.Secondary });
+                })
+            )
+        );
+
+        stack.Add(
+            Section(
+                "MinHeight (CenterMinHeight)",
+                MinHeightCenter("None", LPC.Center.CenterMinHeight.None),
+                MinHeightCenter("Screen", LPC.Center.CenterMinHeight.Screen),
+                MinHeightCenter("Full", LPC.Center.CenterMinHeight.Full)
+            )
+        );
+
+        stack.Add(
+            Section(
+                "In context",
+                BuildCenterContext()
+            )
+        );
+
+        return stack;
+    }
+
+    private static Control CenterHost(System.Action<LPC.Center> configure)
+    {
+        var host = new Panel
+        {
+            Surface = SurfaceLevel.Surface1,
+            ShowBorder = true,
+            Width = 360,
+            Height = 140,
+        };
+        var center = new LPC.Center { Width = 360, Height = 140 };
+        configure(center);
+        host.Add(center);
+        return host;
+    }
+
+    private static Control MinHeightCenter(string label, LPC.Center.CenterMinHeight minHeight)
+    {
+        var col = new LPC.Stack { Gap = LPC.StackGap.Xs };
+        col.Add(new Label { Text = label, TextColor = ThemeColor.Muted });
+        var host = new Panel
+        {
+            Surface = SurfaceLevel.Surface1,
+            ShowBorder = true,
+            Width = 360,
+            Height = 120,
+        };
+        var center = new LPC.Center { MinHeight = minHeight, Width = 360, Height = 120 };
+        center.Add(new Button { Text = "Content", Variant = ButtonVariant.Outline });
+        host.Add(center);
+        col.Add(host);
+        return col;
+    }
+
+    private static Control BuildCenterContext()
+    {
+        var host = new Panel
+        {
+            Surface = SurfaceLevel.Sunken,
+            ShowBorder = true,
+            Width = 420,
+            Height = 200,
+        };
+        var center = new LPC.Center { Width = 420, Height = 200 };
+        var empty = new LPC.Stack { Gap = LPC.StackGap.Sm, Align = StackAlign.Center };
+        empty.Add(new Icon { Kind = IconKind.Inbox, IconSize = 32 });
+        empty.Add(new Label { Text = "No items yet", FontWeight = 600 });
+        empty.Add(new Button { Text = "Add item", Variant = ButtonVariant.Primary });
+        center.Add(empty);
+        host.Add(center);
+        return host;
+    }
+
+    private static Control BuildGrid()
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+
+        stack.Add(
+            Section(
+                "Columns (GridCols)",
+                ColsGrid("Cols1", LPC.Grid.GridCols.Cols1, 4),
+                ColsGrid("Cols2", LPC.Grid.GridCols.Cols2, 4),
+                ColsGrid("Cols3", LPC.Grid.GridCols.Cols3, 6),
+                ColsGrid("Cols4", LPC.Grid.GridCols.Cols4, 8),
+                ColsGrid("Cols6", LPC.Grid.GridCols.Cols6, 6),
+                ColsGrid("Cols12", LPC.Grid.GridCols.Cols12, 12)
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Gap (GridGap)",
+                GapGrid("None", LPC.Grid.GridGap.None),
+                GapGrid("Xs", LPC.Grid.GridGap.Xs),
+                GapGrid("Sm", LPC.Grid.GridGap.Sm),
+                GapGrid("Md", LPC.Grid.GridGap.Md),
+                GapGrid("Lg", LPC.Grid.GridGap.Lg),
+                GapGrid("Xl", LPC.Grid.GridGap.Xl)
+            )
+        );
+
+        stack.Add(
+            Section(
+                "In context",
+                BuildGridContext()
+            )
+        );
+
+        return stack;
+    }
+
+    private static Control ColsGrid(string label, LPC.Grid.GridCols cols, int cellCount)
+    {
+        var col = new LPC.Stack { Gap = LPC.StackGap.Xs };
+        col.Add(new Label { Text = label, TextColor = ThemeColor.Muted });
+        var grid = new LPC.Grid
+        {
+            Cols = cols,
+            Gap = LPC.Grid.GridGap.Sm,
+            Width = 480,
+        };
+        for (int i = 1; i <= cellCount; i++)
+            grid.Add(Tile($"{i}", 48));
+        col.Add(grid);
+        return col;
+    }
+
+    private static Control GapGrid(string label, LPC.Grid.GridGap gap)
+    {
+        var col = new LPC.Stack { Gap = LPC.StackGap.Xs };
+        col.Add(new Label { Text = label, TextColor = ThemeColor.Muted });
+        var grid = new LPC.Grid
+        {
+            Cols = LPC.Grid.GridCols.Cols3,
+            Gap = gap,
+            Width = 480,
+        };
+        for (int i = 1; i <= 6; i++)
+            grid.Add(Tile($"{i}", 48));
+        col.Add(grid);
+        return col;
+    }
+
+    private static Control BuildGridContext()
+    {
+        var grid = new LPC.Grid
+        {
+            Cols = LPC.Grid.GridCols.Cols2,
+            Gap = LPC.Grid.GridGap.Md,
+            Width = 480,
+        };
+        grid.Add(StatCard("Revenue", "$12.4k"));
+        grid.Add(StatCard("Users", "1,284"));
+        grid.Add(StatCard("Sessions", "8,902"));
+        grid.Add(StatCard("Bounce", "32%"));
+        return grid;
+    }
+
+    private static Control StatCard(string title, string value)
+    {
+        var box = new LPC.Box
+        {
+            Spacing = LPC.Box.BoxPadding.Md,
+            Variant = LPC.Box.BoxSurfaceVariant.Card,
+            Rounded = LPC.Box.BoxRounded.Md,
+            Bordered = true,
+        };
+        var col = new LPC.Stack { Gap = LPC.StackGap.Xs };
+        col.Add(new Label { Text = title, TextColor = ThemeColor.Muted });
+        col.Add(new Label { Text = value, FontSizeKind = FontSize.Lg, FontWeight = 700 });
+        box.Add(col);
+        return box;
+    }
+
+    private static Control BuildSpacer()
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+
+        stack.Add(
+            Section(
+                "Push apart in a row",
+                SpacerRow(120)
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Sizes",
+                SizedSpacerRow("Size = 40", 40),
+                SizedSpacerRow("Size = 120", 120),
+                SizedSpacerRow("Size = 220", 220)
+            )
+        );
+
+        stack.Add(
+            Section(
+                "In context",
+                BuildSpacerContext()
+            )
+        );
+
+        return stack;
+    }
+
+    private static Control SpacerRow(int size)
+    {
+        var row = new LPC.Inline { Gap = LPC.StackGap.Sm, Width = 480 };
+        row.Add(new Button { Text = "Left", Variant = ButtonVariant.Outline });
+        row.Add(new Button { Text = "Middle", Variant = ButtonVariant.Outline });
+        row.Add(new SpacerControl(size));
+        row.Add(new Button { Text = "Right", Variant = ButtonVariant.Outline });
+        return row;
+    }
+
+    private static Control SizedSpacerRow(string label, int size)
+    {
+        var col = new LPC.Stack { Gap = LPC.StackGap.Xs };
+        col.Add(new Label { Text = label, TextColor = ThemeColor.Muted });
+        var row = new LPC.Inline { Gap = LPC.StackGap.Sm };
+        row.Add(new Badge { Text = "start", Variant = Badge.BadgeVariant.Secondary });
+        row.Add(new SpacerControl(size));
+        row.Add(new Badge { Text = "end", Variant = Badge.BadgeVariant.Secondary });
+        col.Add(row);
+        return col;
+    }
+
+    private static Control BuildSpacerContext()
+    {
+        var card = new LPC.Box
+        {
+            Spacing = LPC.Box.BoxPadding.Md,
+            Variant = LPC.Box.BoxSurfaceVariant.Card,
+            Rounded = LPC.Box.BoxRounded.Lg,
+            Bordered = true,
+            Width = 440,
+        };
+        var bar = new LPC.Inline { Gap = LPC.StackGap.Sm, Width = 408 };
+        bar.Add(new Icon { Kind = IconKind.FileText, IconSize = 18 });
+        bar.Add(new Label { Text = "report.pdf", FontWeight = 600 });
+        bar.Add(new SpacerControl(160));
+        bar.Add(new Button { Text = "Download", Variant = ButtonVariant.Primary });
+        card.Add(bar);
+        return card;
+    }
+}

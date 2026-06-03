@@ -21,13 +21,11 @@ public class ShellView : ViewBase<ShellViewModel>, ITitleBarProvider
         var titleBar = new WindowTitleBar { Title = "Darkraise Win32UI", TitleVisible = true };
 
         // Brand icon on the left of the title text.
-        titleBar.Icon = new BrandLogo
+        titleBar.Icon = new Icon
         {
-            Name = "Darkraise",
-            Initial = "D",
-            ShowName = false,
-            Width = 32,
-            Height = 32,
+            Kind = IconKind.Sparkles,
+            IconSize = 18,
+            Color = ThemeColor.Primary,
         };
 
         // ThemeSwitcher anchored to the right of the free-form content slot.

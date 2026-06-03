@@ -1,0 +1,524 @@
+namespace Darkraise.Win32UIDemo.Demos;
+
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+using LPC = Darkraise.Win32UI.Controls.LayoutPrimitives;
+using static Darkraise.Win32UIDemo.ComponentDemos;
+
+internal static class StatusDemos
+{
+    public static IEnumerable<Entry> Entries()
+    {
+        yield return new Entry(
+            "Badge",
+            IconKind.BadgeCheck,
+            () => Page("Badge", "Pill-shaped status indicator with semantic and fixed-accent variants.", BuildBadge())
+        );
+        yield return new Entry("Kbd", IconKind.Keyboard, () => Page("Kbd", "Inline keycap label rendered in a monospace font.", BuildKbd()));
+        yield return new Entry(
+            "Spinner",
+            IconKind.LoaderCircle,
+            () => Page("Spinner", "Continuously rotating loading indicator.", BuildSpinner())
+        );
+        yield return new Entry("Skeleton", IconKind.Square, () => Page("Skeleton", "Pulsing placeholder for loading content.", BuildSkeleton()));
+        yield return new Entry("Stat", IconKind.BarChart3, () => Page("Stat", "Numeric KPI display with optional trend delta.", BuildStat()));
+        yield return new Entry("Avatar", IconKind.User, () => Page("Avatar", "Circular initials avatar.", BuildAvatar()));
+        yield return new Entry(
+            "ProgressBar",
+            IconKind.Loader,
+            () => Page("ProgressBar", "Determinate and indeterminate progress.", BuildProgressBar())
+        );
+        yield return new Entry(
+            "NotificationBell",
+            IconKind.Bell,
+            () => Page("NotificationBell", "Header bell with an unread-count badge.", BuildNotificationBell())
+        );
+    }
+
+    private static Control BuildBadge()
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+
+        stack.Add(
+            Section(
+                "Semantic variants",
+                WrapRow(
+                    new Badge { Text = "Default" },
+                    new Badge { Text = "Secondary", Variant = Badge.BadgeVariant.Secondary },
+                    new Badge { Text = "Destructive", Variant = Badge.BadgeVariant.Destructive },
+                    new Badge { Text = "Outline", Variant = Badge.BadgeVariant.Outline }
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Accent palette",
+                WrapRow(
+                    new Badge { Text = "Red", Variant = Badge.BadgeVariant.Red },
+                    new Badge { Text = "Orange", Variant = Badge.BadgeVariant.Orange },
+                    new Badge { Text = "Amber", Variant = Badge.BadgeVariant.Amber },
+                    new Badge { Text = "Yellow", Variant = Badge.BadgeVariant.Yellow },
+                    new Badge { Text = "Lime", Variant = Badge.BadgeVariant.Lime },
+                    new Badge { Text = "Green", Variant = Badge.BadgeVariant.Green },
+                    new Badge { Text = "Emerald", Variant = Badge.BadgeVariant.Emerald },
+                    new Badge { Text = "Teal", Variant = Badge.BadgeVariant.Teal },
+                    new Badge { Text = "Cyan", Variant = Badge.BadgeVariant.Cyan },
+                    new Badge { Text = "Sky", Variant = Badge.BadgeVariant.Sky },
+                    new Badge { Text = "Blue", Variant = Badge.BadgeVariant.Blue },
+                    new Badge { Text = "Indigo", Variant = Badge.BadgeVariant.Indigo },
+                    new Badge { Text = "Violet", Variant = Badge.BadgeVariant.Violet },
+                    new Badge { Text = "Purple", Variant = Badge.BadgeVariant.Purple },
+                    new Badge { Text = "Fuchsia", Variant = Badge.BadgeVariant.Fuchsia },
+                    new Badge { Text = "Pink", Variant = Badge.BadgeVariant.Pink },
+                    new Badge { Text = "Rose", Variant = Badge.BadgeVariant.Rose }
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Sizes",
+                WrapRow(
+                    new Badge { Text = "Small", Size = Badge.BadgeSize.Sm },
+                    new Badge { Text = "Medium", Size = Badge.BadgeSize.Md },
+                    new Badge { Text = "Large", Size = Badge.BadgeSize.Lg }
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "With count",
+                WrapRow(
+                    new Badge { Text = "3", Variant = Badge.BadgeVariant.Destructive, Size = Badge.BadgeSize.Sm },
+                    new Badge { Text = "12", Variant = Badge.BadgeVariant.Secondary },
+                    new Badge { Text = "99+", Variant = Badge.BadgeVariant.Default }
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "In context",
+                Row(new Label { Text = "Build status", FontWeight = 600 }, new Badge { Text = "Passing", Variant = Badge.BadgeVariant.Green }),
+                Row(new Label { Text = "Deployment", FontWeight = 600 }, new Badge { Text = "Failed", Variant = Badge.BadgeVariant.Destructive }),
+                Row(new Label { Text = "Plan", FontWeight = 600 }, new Badge { Text = "Beta", Variant = Badge.BadgeVariant.Outline })
+            )
+        );
+
+        return stack;
+    }
+
+    private static Control BuildKbd()
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+
+        stack.Add(
+            Section(
+                "Sizes",
+                WrapRow(
+                    new Kbd { Text = "Esc", Size = Kbd.KbdSize.Sm },
+                    new Kbd { Text = "Esc", Size = Kbd.KbdSize.Md },
+                    new Kbd { Text = "Esc", Size = Kbd.KbdSize.Lg }
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Single keys",
+                WrapRow(
+                    new Kbd { Text = "Ctrl" },
+                    new Kbd { Text = "Shift" },
+                    new Kbd { Text = "Alt" },
+                    new Kbd { Text = "Tab" },
+                    new Kbd { Text = "Enter" },
+                    new Kbd { Text = "Space" },
+                    new Kbd { Text = "Esc" },
+                    new Kbd { Text = "/" }
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Combinations",
+                Row(new Kbd { Text = "Ctrl" }, new Label { Text = "+" }, new Kbd { Text = "S" }),
+                Row(new Kbd { Text = "Ctrl" }, new Label { Text = "+" }, new Kbd { Text = "Shift" }, new Label { Text = "+" }, new Kbd { Text = "P" }),
+                Row(new Kbd { Text = "Cmd" }, new Label { Text = "+" }, new Kbd { Text = "K" })
+            )
+        );
+
+        stack.Add(
+            Section(
+                "In context",
+                Row(new Label { Text = "Save the document" }, new Kbd { Text = "Ctrl", Size = Kbd.KbdSize.Sm }, new Kbd { Text = "S", Size = Kbd.KbdSize.Sm }),
+                Row(new Label { Text = "Open command palette" }, new Kbd { Text = "Ctrl", Size = Kbd.KbdSize.Sm }, new Kbd { Text = "Shift", Size = Kbd.KbdSize.Sm }, new Kbd { Text = "P", Size = Kbd.KbdSize.Sm })
+            )
+        );
+
+        return stack;
+    }
+
+    private static Control BuildSpinner()
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+
+        stack.Add(
+            Section(
+                "Sizes",
+                WrapRow(
+                    new Spinner { Size = Spinner.SpinnerSize.Sm },
+                    new Spinner { Size = Spinner.SpinnerSize.Md },
+                    new Spinner { Size = Spinner.SpinnerSize.Lg }
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Variants",
+                WrapRow(
+                    new Spinner { Variant = Spinner.SpinnerVariant.Default, Size = Spinner.SpinnerSize.Lg },
+                    new Spinner { Variant = Spinner.SpinnerVariant.Primary, Size = Spinner.SpinnerSize.Lg },
+                    new Spinner { Variant = Spinner.SpinnerVariant.Muted, Size = Spinner.SpinnerSize.Lg }
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "In context",
+                Row(new Spinner { Variant = Spinner.SpinnerVariant.Primary }, new Label { Text = "Loading data..." }),
+                BuildSpinnerCard()
+            )
+        );
+
+        return stack;
+    }
+
+    private static Control BuildSpinnerCard()
+    {
+        var card = new Card { Width = 320 };
+        var row = new LPC.Inline { Gap = LPC.StackGap.Md, Align = StackAlign.Center };
+        row.Add(new Spinner { Variant = Spinner.SpinnerVariant.Primary, Size = Spinner.SpinnerSize.Lg });
+        var text = new LPC.Stack { Gap = LPC.StackGap.Xs };
+        text.Add(new Label { Text = "Syncing workspace", FontWeight = 600 });
+        text.Add(new Label { Text = "This may take a few moments.", TextColor = ThemeColor.Muted });
+        row.Add(text);
+        card.Add(row);
+        return card;
+    }
+
+    private static Control BuildSkeleton()
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+
+        stack.Add(
+            Section(
+                "Lines",
+                new Skeleton { Width = 320, Height = 14 },
+                new Skeleton { Width = 280, Height = 14 },
+                new Skeleton { Width = 200, Height = 14 }
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Block",
+                new Skeleton { Width = 320, Height = 96, CornerRadius = 8 }
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Avatar circle",
+                WrapRow(
+                    new Skeleton { Width = 24, Height = 24, CornerRadius = 9999 },
+                    new Skeleton { Width = 32, Height = 32, CornerRadius = 9999 },
+                    new Skeleton { Width = 48, Height = 48, CornerRadius = 9999 }
+                )
+            )
+        );
+
+        stack.Add(Section("Composed card", BuildSkeletonCard()));
+
+        return stack;
+    }
+
+    private static Control BuildSkeletonCard()
+    {
+        var card = new Card { Width = 340 };
+
+        var header = new LPC.Inline { Gap = LPC.StackGap.Md, Align = StackAlign.Center };
+        header.Add(new Skeleton { Width = 48, Height = 48, CornerRadius = 9999 });
+        var headerText = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        headerText.Add(new Skeleton { Width = 160, Height = 14 });
+        headerText.Add(new Skeleton { Width = 100, Height = 12 });
+        header.Add(headerText);
+        card.Add(header);
+
+        card.Add(new Skeleton { Width = 300, Height = 14 });
+        card.Add(new Skeleton { Width = 280, Height = 14 });
+        card.Add(new Skeleton { Width = 220, Height = 14 });
+        card.Add(new Skeleton { Width = 96, Height = 32, CornerRadius = 6 });
+
+        return card;
+    }
+
+    private static Control BuildStat()
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+
+        stack.Add(
+            Section(
+                "Positive trend",
+                new Stat
+                {
+                    Label = "Revenue",
+                    Value = "$48,290",
+                    Trend = "+12.5%",
+                    TrendIsPositive = true,
+                }
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Negative trend",
+                new Stat
+                {
+                    Label = "Sessions",
+                    Value = "12,431",
+                    Trend = "-3.1%",
+                    TrendIsPositive = false,
+                }
+            )
+        );
+
+        stack.Add(
+            Section(
+                "No trend",
+                new Stat { Label = "Active users", Value = "8,204" }
+            )
+        );
+
+        stack.Add(
+            Section(
+                "KPI row",
+                WrapRow(
+                    new Stat
+                    {
+                        Label = "Revenue",
+                        Value = "$48,290",
+                        Trend = "+12.5%",
+                        TrendIsPositive = true,
+                        Width = 150,
+                    },
+                    new Stat
+                    {
+                        Label = "Orders",
+                        Value = "1,284",
+                        Trend = "+4.0%",
+                        TrendIsPositive = true,
+                        Width = 150,
+                    },
+                    new Stat
+                    {
+                        Label = "Refunds",
+                        Value = "37",
+                        Trend = "-8.2%",
+                        TrendIsPositive = false,
+                        Width = 150,
+                    },
+                    new Stat
+                    {
+                        Label = "Uptime",
+                        Value = "99.9%",
+                        Width = 150,
+                    }
+                )
+            )
+        );
+
+        return stack;
+    }
+
+    private static Control BuildAvatar()
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+
+        stack.Add(
+            Section(
+                "Sizes",
+                WrapRow(
+                    new Avatar { Initials = "AB", Size = Avatar.AvatarSize.Sm },
+                    new Avatar { Initials = "CD", Size = Avatar.AvatarSize.Md },
+                    new Avatar { Initials = "EF", Size = Avatar.AvatarSize.Lg }
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Custom background",
+                WrapRow(
+                    new Avatar { Initials = "JS", Size = Avatar.AvatarSize.Lg, CustomBackground = new Color(220, 60, 70) },
+                    new Avatar { Initials = "ML", Size = Avatar.AvatarSize.Lg, CustomBackground = new Color(50, 150, 90) },
+                    new Avatar { Initials = "RK", Size = Avatar.AvatarSize.Lg, CustomBackground = new Color(70, 110, 220) }
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Stacked group",
+                BuildAvatarGroup()
+            )
+        );
+
+        stack.Add(
+            Section(
+                "In context",
+                Row(
+                    new Avatar { Initials = "AB", Size = Avatar.AvatarSize.Md },
+                    BuildAvatarMeta()
+                )
+            )
+        );
+
+        return stack;
+    }
+
+    private static Control BuildAvatarGroup()
+    {
+        var row = new LPC.Inline { Gap = LPC.StackGap.Xs, Align = StackAlign.Center };
+        row.Add(new Avatar { Initials = "AB", CustomBackground = new Color(70, 110, 220) });
+        row.Add(new Avatar { Initials = "CD", CustomBackground = new Color(50, 150, 90) });
+        row.Add(new Avatar { Initials = "EF", CustomBackground = new Color(220, 60, 70) });
+        row.Add(new Avatar { Initials = "+5", CustomBackground = new Color(120, 120, 130) });
+        return row;
+    }
+
+    private static Control BuildAvatarMeta()
+    {
+        var col = new LPC.Stack { Gap = LPC.StackGap.Xs };
+        col.Add(new Label { Text = "Ada Byron", FontWeight = 600 });
+        col.Add(new Label { Text = "ada@example.com", TextColor = ThemeColor.Muted });
+        return col;
+    }
+
+    private static Control BuildProgressBar()
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+
+        stack.Add(
+            Section(
+                "Values",
+                ProgressRow("0%", new ProgressBar { Value = 0, Width = 320 }),
+                ProgressRow("35%", new ProgressBar { Value = 35, Width = 320 }),
+                ProgressRow("60%", new ProgressBar { Value = 60, Width = 320 }),
+                ProgressRow("100%", new ProgressBar { Value = 100, Width = 320 })
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Widths",
+                new ProgressBar { Value = 50, Width = 160 },
+                new ProgressBar { Value = 50, Width = 240 },
+                new ProgressBar { Value = 50, Width = 360 }
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Heights",
+                new ProgressBar { Value = 70, Width = 320, Height = 4 },
+                new ProgressBar { Value = 70, Width = 320, Height = 8 },
+                new ProgressBar { Value = 70, Width = 320, Height = 14 }
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Indeterminate",
+                new ProgressBar { IsIndeterminate = true, Width = 320 }
+            )
+        );
+
+        stack.Add(Section("In context", BuildProgressCard()));
+
+        return stack;
+    }
+
+    private static Control ProgressRow(string label, Control bar)
+    {
+        var row = new LPC.Inline { Gap = LPC.StackGap.Md, Align = StackAlign.Center };
+        row.Add(new Label { Text = label, Width = 48, TextColor = ThemeColor.Muted });
+        row.Add(bar);
+        return row;
+    }
+
+    private static Control BuildProgressCard()
+    {
+        var card = new Card { Width = 360 };
+        card.Add(new Label { Text = "Uploading files", FontWeight = 600 });
+        card.Add(new Label { Text = "3 of 5 files complete", TextColor = ThemeColor.Muted });
+        card.Add(new ProgressBar { Value = 60, Width = 320 });
+        return card;
+    }
+
+    private static Control BuildNotificationBell()
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+
+        stack.Add(
+            Section(
+                "Counts",
+                WrapRow(
+                    BellCell("None", new NotificationBell { UnreadCount = 0 }),
+                    BellCell("Small", new NotificationBell { UnreadCount = 3 }),
+                    BellCell("Double", new NotificationBell { UnreadCount = 42 }),
+                    BellCell("Overflow", new NotificationBell { UnreadCount = 128 })
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "In context",
+                BuildBellHeader()
+            )
+        );
+
+        return stack;
+    }
+
+    private static Control BellCell(string label, Control bell)
+    {
+        var col = new LPC.Stack { Gap = LPC.StackGap.Xs, Align = StackAlign.Center };
+        col.Add(bell);
+        col.Add(new Label { Text = label, TextColor = ThemeColor.Muted });
+        return col;
+    }
+
+    private static Control BuildBellHeader()
+    {
+        var panel = new Panel
+        {
+            Surface = SurfaceLevel.Header,
+            ShowBorder = true,
+            Padding = new Padding(12),
+            Width = 320,
+        };
+        var row = new LPC.Inline { Gap = LPC.StackGap.Md, Align = StackAlign.Center, Justify = StackJustify.Between };
+        row.Add(new Label { Text = "Dashboard", FontWeight = 700 });
+        row.Add(new NotificationBell { UnreadCount = 5 });
+        panel.Add(row);
+        return panel;
+    }
+}

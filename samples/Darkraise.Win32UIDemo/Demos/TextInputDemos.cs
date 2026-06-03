@@ -1,0 +1,461 @@
+namespace Darkraise.Win32UIDemo.Demos;
+
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+using LPC = Darkraise.Win32UI.Controls.LayoutPrimitives;
+using static Darkraise.Win32UIDemo.ComponentDemos;
+
+internal static class TextInputDemos
+{
+    public static IEnumerable<Entry> Entries()
+    {
+        yield return new Entry("TextBox", IconKind.FormInput, () => Page("TextBox", "Single-line text input.", BuildTextBox()));
+        yield return new Entry("Textarea", IconKind.AlignLeft, () => Page("Textarea", "Multi-line text input.", BuildTextarea()));
+        yield return new Entry(
+            "NumberInput",
+            IconKind.Hash,
+            () => Page("NumberInput", "Numeric input with step buttons.", BuildNumberInput())
+        );
+        yield return new Entry(
+            "PasswordInput",
+            IconKind.KeyRound,
+            () => Page("PasswordInput", "Masked text input.", BuildPasswordInput())
+        );
+        yield return new Entry("TagsInput", IconKind.Tag, () => Page("TagsInput", "Comma to add a tag.", BuildTagsInput()));
+        yield return new Entry(
+            "InputOTP",
+            IconKind.KeyboardMusic,
+            () => Page("InputOTP", "Separated character boxes for codes.", BuildInputOtp())
+        );
+        yield return new Entry(
+            "Field",
+            IconKind.FormInput,
+            () => Page("Field", "Label + Input + Hint/Error scaffold.", BuildField())
+        );
+    }
+
+    private static Control BuildTextBox()
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+
+        stack.Add(
+            Section(
+                "States",
+                WrapRow(
+                    LabelOver("Placeholder", new TextBox { Width = 240, Placeholder = "Enter text…" }),
+                    LabelOver("With value", new TextBox { Width = 240, Text = "Ada Lovelace" }),
+                    LabelOver("Disabled", new TextBox { Width = 240, Text = "Read-only value", Enabled = false }),
+                    LabelOver("Read-only", new TextBox { Width = 240, Text = "Cannot edit", IsReadOnly = true }),
+                    LabelOver("Error", new TextBox { Width = 240, Text = "not-an-email", HasError = true })
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Widths",
+                WrapRow(
+                    LabelOver("Narrow", new TextBox { Width = 120, Placeholder = "120px" }),
+                    LabelOver("Medium", new TextBox { Width = 240, Placeholder = "240px" }),
+                    LabelOver("Wide", new TextBox { Width = 400, Placeholder = "400px" })
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Heights",
+                WrapRow(
+                    LabelOver("Default", new TextBox { Width = 200, Placeholder = "Auto height" }),
+                    LabelOver("Tall", new TextBox { Width = 200, Height = 48, Placeholder = "48px tall" })
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Constraints",
+                WrapRow(
+                    LabelOver("Max length 10", new TextBox { Width = 200, MaxLength = 10, Placeholder = "10 chars max" }),
+                    LabelOver("Custom password char", new TextBox { Width = 200, IsPassword = true, PasswordChar = '*', Text = "secret" })
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "In context",
+                FieldRow(
+                    new Field
+                    {
+                        Label = "Email",
+                        Hint = "We'll never share it.",
+                        Required = true,
+                        Input = new TextBox { Width = 320, Placeholder = "you@example.com" },
+                    }
+                )
+            )
+        );
+
+        return stack;
+    }
+
+    private static Control BuildTextarea()
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+
+        stack.Add(
+            Section(
+                "States",
+                WrapRow(
+                    LabelOver("Placeholder", new Textarea { Width = 320, Height = 96, Placeholder = "Type here…" }),
+                    LabelOver(
+                        "With value",
+                        new Textarea { Width = 320, Height = 96, Text = "The quick brown fox jumps over the lazy dog." }
+                    ),
+                    LabelOver("Disabled", new Textarea { Width = 320, Height = 96, Text = "Read-only content.", Enabled = false }),
+                    LabelOver("Error", new Textarea { Width = 320, Height = 96, Text = "Too short.", HasError = true })
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Heights",
+                WrapRow(
+                    LabelOver("Compact", new Textarea { Width = 320, Height = 60, Placeholder = "60px" }),
+                    LabelOver("Default", new Textarea { Width = 320, Height = 96, Placeholder = "96px" }),
+                    LabelOver("Tall", new Textarea { Width = 320, Height = 160, Placeholder = "160px" })
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "In context",
+                FieldRow(
+                    new Field
+                    {
+                        Label = "Bio",
+                        Hint = "A short description for your profile.",
+                        Input = new Textarea { Width = 440, Height = 96, Placeholder = "Tell us about yourself…" },
+                    }
+                )
+            )
+        );
+
+        return stack;
+    }
+
+    private static Control BuildNumberInput()
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+
+        stack.Add(
+            Section(
+                "States",
+                WrapRow(
+                    LabelOver("Default", new NumberInput { Width = 160, Value = 10 }),
+                    LabelOver("Disabled", new NumberInput { Width = 160, Value = 5, Enabled = false })
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Bounds and step",
+                WrapRow(
+                    LabelOver("0 – 100, step 1", new NumberInput { Width = 160, Value = 50, Step1 = 1, Min = 0, Max = 100 }),
+                    LabelOver("0 – 10, step 0.5", new NumberInput { Width = 160, Value = 2.5, Step1 = 0.5, Min = 0, Max = 10 }),
+                    LabelOver("Unbounded, step 5", new NumberInput { Width = 160, Value = 100, Step1 = 5 })
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Values",
+                WrapRow(
+                    LabelOver("Min", new NumberInput { Width = 160, Value = 0, Min = 0, Max = 100 }),
+                    LabelOver("Mid", new NumberInput { Width = 160, Value = 50, Min = 0, Max = 100 }),
+                    LabelOver("Max", new NumberInput { Width = 160, Value = 100, Min = 0, Max = 100 })
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "In context",
+                FieldRow(
+                    new Field
+                    {
+                        Label = "Quantity",
+                        Hint = "Between 1 and 99.",
+                        Input = new NumberInput
+                        {
+                            Width = 160,
+                            Value = 1,
+                            Step1 = 1,
+                            Min = 1,
+                            Max = 99,
+                        },
+                    }
+                )
+            )
+        );
+
+        return stack;
+    }
+
+    private static Control BuildPasswordInput()
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+
+        stack.Add(
+            Section(
+                "States",
+                WrapRow(
+                    LabelOver("Placeholder", new PasswordInput { Width = 280, Placeholder = "••••••••" }),
+                    LabelOver("With value", new PasswordInput { Width = 280, Text = "hunter2password" }),
+                    LabelOver("Disabled", new PasswordInput { Width = 280, Text = "locked", Enabled = false }),
+                    LabelOver("Error", new PasswordInput { Width = 280, Text = "short", HasError = true })
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Mask character",
+                WrapRow(
+                    LabelOver("Bullet (default)", new PasswordInput { Width = 200, Text = "password" }),
+                    LabelOver("Asterisk", new PasswordInput { Width = 200, Text = "password", PasswordChar = '*' })
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "In context",
+                FieldRow(
+                    new Field
+                    {
+                        Label = "Password",
+                        Hint = "At least 8 characters.",
+                        Required = true,
+                        Input = new PasswordInput { Width = 320, Placeholder = "••••••••" },
+                    }
+                )
+            )
+        );
+
+        return stack;
+    }
+
+    private static Control BuildTagsInput()
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+
+        stack.Add(Section("Empty", FieldRow(new TagsInput { Width = 480 })));
+
+        stack.Add(Section("Pre-filled", FieldRow(WithTags(new TagsInput { Width = 480 }, "design", "win32", "direct2d"))));
+
+        stack.Add(
+            Section(
+                "Disabled",
+                FieldRow(WithTags(new TagsInput { Width = 480, Enabled = false }, "locked", "read-only"))
+            )
+        );
+
+        stack.Add(
+            Section(
+                "In context",
+                FieldRow(
+                    new Field
+                    {
+                        Label = "Skills",
+                        Hint = "Press comma to add a tag.",
+                        Input = WithTags(new TagsInput { Width = 440 }, "csharp", "win32"),
+                    }
+                )
+            )
+        );
+
+        return stack;
+    }
+
+    private static Control BuildInputOtp()
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+
+        stack.Add(
+            Section(
+                "Lengths",
+                LabelOver("4 boxes", new InputOTP { Length = 4 }),
+                LabelOver("6 boxes", new InputOTP { Length = 6 })
+            )
+        );
+
+        stack.Add(Section("Disabled", FieldRow(new InputOTP { Length = 6, Enabled = false })));
+
+        stack.Add(
+            Section(
+                "In context",
+                FieldRow(
+                    new Field
+                    {
+                        Label = "Verification code",
+                        Hint = "Enter the 6-digit code we sent you.",
+                        Required = true,
+                        Input = new InputOTP { Length = 6 },
+                    }
+                )
+            )
+        );
+
+        return stack;
+    }
+
+    private static Control BuildField()
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+
+        stack.Add(
+            Section(
+                "States",
+                FieldRow(
+                    new Field
+                    {
+                        Label = "Plain label",
+                        Input = new TextBox { Width = 320, Placeholder = "No hint or error" },
+                    }
+                ),
+                FieldRow(
+                    new Field
+                    {
+                        Label = "With hint",
+                        Hint = "This text explains the field.",
+                        Input = new TextBox { Width = 320, Placeholder = "you@example.com" },
+                    }
+                ),
+                FieldRow(
+                    new Field
+                    {
+                        Label = "Required",
+                        Required = true,
+                        Hint = "Marked with an asterisk.",
+                        Input = new TextBox { Width = 320, Placeholder = "Required value" },
+                    }
+                ),
+                FieldRow(
+                    new Field
+                    {
+                        Label = "With error",
+                        Error = "Must be at least 8 characters.",
+                        Input = new PasswordInput { Width = 320, HasError = true, Text = "short" },
+                    }
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Wrapping different inputs",
+                FieldRow(
+                    new Field
+                    {
+                        Label = "Text",
+                        Input = new TextBox { Width = 320, Placeholder = "Single line" },
+                    }
+                ),
+                FieldRow(
+                    new Field
+                    {
+                        Label = "Password",
+                        Input = new PasswordInput { Width = 320, Placeholder = "••••••••" },
+                    }
+                ),
+                FieldRow(
+                    new Field
+                    {
+                        Label = "Textarea",
+                        Input = new Textarea { Width = 320, Height = 80, Placeholder = "Multi line" },
+                    }
+                ),
+                FieldRow(
+                    new Field
+                    {
+                        Label = "Select",
+                        Hint = "Choose a country.",
+                        Input = MakeCombo("Select a country…", "Vietnam", "United States", "Germany", "Japan"),
+                    }
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "In context",
+                BuildSignupCard()
+            )
+        );
+
+        return stack;
+    }
+
+    private static Control BuildSignupCard()
+    {
+        var card = new Card { Width = 420 };
+        card.Add(new Label { Text = "Create account", FontSizeKind = FontSize.Lg, FontWeight = 600 });
+        card.Add(
+            new Field
+            {
+                Label = "Email",
+                Required = true,
+                Input = new TextBox { Placeholder = "you@example.com" },
+            }
+        );
+        card.Add(
+            new Field
+            {
+                Label = "Password",
+                Hint = "At least 8 characters.",
+                Required = true,
+                Input = new PasswordInput { Placeholder = "••••••••" },
+            }
+        );
+        card.Add(new Button { Text = "Sign up", Variant = ButtonVariant.Primary });
+        return card;
+    }
+
+    private static ComboBox MakeCombo(string placeholder, params string[] items)
+    {
+        var combo = new ComboBox { Width = 320, Placeholder = placeholder };
+        foreach (var item in items)
+            combo.Items.Add(item);
+        return combo;
+    }
+
+    private static TagsInput WithTags(TagsInput input, params string[] tags)
+    {
+        foreach (var tag in tags)
+            input.AddTag(tag);
+        return input;
+    }
+
+    private static Control LabelOver(string caption, Control control)
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Xs };
+        stack.Add(new Label { Text = caption, FontSizeKind = FontSize.Sm, TextColor = ThemeColor.Muted });
+        stack.Add(control);
+        return stack;
+    }
+
+    private static Control FieldRow(params Control[] items)
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Md };
+        foreach (var item in items)
+            stack.Add(item);
+        return stack;
+    }
+}

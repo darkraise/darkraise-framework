@@ -1,0 +1,528 @@
+namespace Darkraise.Win32UIDemo.Demos;
+
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+using LPC = Darkraise.Win32UI.Controls.LayoutPrimitives;
+using static Darkraise.Win32UIDemo.ComponentDemos;
+
+internal static class ContainerDemos
+{
+    public static IEnumerable<Entry> Entries()
+    {
+        yield return new Entry("Card", IconKind.Square, () => Page("Card", "Raised surface container with border + shadow.", BuildCard()));
+        yield return new Entry(
+            "Collapsible",
+            IconKind.ChevronDown,
+            () => Page("Collapsible", "Header click to expand a single pane.", BuildCollapsible())
+        );
+        yield return new Entry(
+            "Accordion",
+            IconKind.ChevronsDownUp,
+            () => Page("Accordion", "Multiple Collapsibles — single vs multi expansion, standalone and nested in a Card.", BuildAccordionDemo())
+        );
+        yield return new Entry("Steps", IconKind.ListOrdered, () => Page("Steps", "Numbered progress indicator.", BuildSteps()));
+        yield return new Entry(
+            "Resizable",
+            IconKind.MoveHorizontal,
+            () => Page("Resizable", "Two-pane split with a draggable divider handle.", BuildResizable())
+        );
+        yield return new Entry("Carousel", IconKind.Images, () => Page("Carousel", "Single-slide show with prev / next controls.", BuildCarousel()));
+        yield return new Entry("Divider", IconKind.Minus, () => Page("Divider", "Horizontal and vertical separators.", BuildDivider()));
+        yield return new Entry(
+            "Panel",
+            IconKind.Box,
+            () => Page("Panel", "Generic container — surfaces, borders, corner radius, padding, and a Layout slot.", BuildPanel())
+        );
+        yield return new Entry(
+            "ScrollViewer",
+            IconKind.ScrollText,
+            () => Page("ScrollViewer", "Clips and scrolls overflowing content within a fixed viewport.", BuildScrollViewer())
+        );
+    }
+
+    // ─── Card ────────────────────────────────────────────────────────────────
+
+    private static Control BuildCard()
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        stack.Add(Section("Basic", BasicCard()));
+        stack.Add(Section("With header + footer", HeaderFooterCard()));
+        stack.Add(Section("With actions", ActionsCard()));
+
+        var widths = new LPC.Inline { Gap = LPC.StackGap.Md, Align = StackAlign.Start };
+        widths.Add(SizedCard(220, "Narrow", "Width = 220."));
+        widths.Add(SizedCard(320, "Medium", "Width = 320."));
+        stack.Add(Section("Widths", widths));
+
+        stack.Add(Section("Stat in context", StatCard()));
+        return stack;
+    }
+
+    private static Card BasicCard()
+    {
+        var card = new Card { Width = 320 };
+        card.Add(new Label { Text = "Card Title", FontSizeKind = FontSize.Lg, FontWeight = 700 });
+        card.Add(new Label { Text = "Padded surface with border + shadow.", Wrap = true, Width = 280 });
+        return card;
+    }
+
+    private static Card SizedCard(int width, string title, string body)
+    {
+        var card = new Card { Width = width };
+        card.Add(new Label { Text = title, FontWeight = 600 });
+        card.Add(new Label { Text = body, Wrap = true, Width = width - 40 });
+        return card;
+    }
+
+    private static Card HeaderFooterCard()
+    {
+        var card = new Card { Width = 360 };
+        card.Add(new Label { Text = "Notifications", FontSizeKind = FontSize.Lg, FontWeight = 700 });
+        card.Add(new Label { Text = "Choose how you want to be notified.", TextColor = ThemeColor.Muted, Wrap = true, Width = 320 });
+        card.Add(new Divider());
+        card.Add(new CheckBox { Text = "Email", IsChecked = true });
+        card.Add(new CheckBox { Text = "Push" });
+        card.Add(new Divider());
+        card.Add(new Label { Text = "Updated just now.", TextColor = ThemeColor.Muted });
+        return card;
+    }
+
+    private static Card ActionsCard()
+    {
+        var card = new Card { Width = 360 };
+        card.Add(new Label { Text = "Delete project", FontSizeKind = FontSize.Lg, FontWeight = 700 });
+        card.Add(new Label { Text = "Once deleted, this cannot be undone.", TextColor = ThemeColor.Muted, Wrap = true, Width = 320 });
+        var actions = new LPC.Inline { Gap = LPC.StackGap.Sm, Justify = StackJustify.End };
+        actions.Add(new Button { Text = "Cancel", Variant = ButtonVariant.Outline });
+        actions.Add(new Button { Text = "Delete", Variant = ButtonVariant.Destructive });
+        card.Add(actions);
+        return card;
+    }
+
+    private static Card StatCard()
+    {
+        var card = new Card { Width = 280 };
+        card.Add(new Stat { Label = "Active users", Value = "12,431", Trend = "+8.2%", TrendIsPositive = true });
+        card.Add(new ProgressBar { Value = 72, Width = 240 });
+        return card;
+    }
+
+    // ─── Collapsible ──────────────────────────────────────────────────────────
+
+    private static Control BuildCollapsible()
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+
+        stack.Add(
+            Section(
+                "Open (default)",
+                new Collapsible
+                {
+                    Title = "Click to collapse",
+                    Content = new Label { Text = "Visible content. Click the header to slide it closed.", Wrap = true, Width = 480 },
+                    Width = 520,
+                    Height = 100,
+                    IsOpen = true,
+                }
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Closed",
+                new Collapsible
+                {
+                    Title = "Click to expand",
+                    Content = new Label { Text = "Hidden until the header is clicked.", Wrap = true, Width = 480 },
+                    Width = 520,
+                    Height = 100,
+                    IsOpen = false,
+                }
+            )
+        );
+
+        stack.Add(Section("Rich content", RichCollapsible()));
+        return stack;
+    }
+
+    private static Collapsible RichCollapsible()
+    {
+        var body = new LPC.Stack { Gap = LPC.StackGap.Sm, Width = 480 };
+        body.Add(new Label { Text = "A pane can host any control tree:", TextColor = ThemeColor.Muted, Wrap = true, Width = 460 });
+        body.Add(new Field { Label = "Display name", Input = new TextBox { Placeholder = "Ada Lovelace", Width = 320 } });
+        var row = new LPC.Inline { Gap = LPC.StackGap.Sm };
+        row.Add(new Badge { Text = "Owner" });
+        row.Add(new Badge { Text = "Editor", Variant = Badge.BadgeVariant.Secondary });
+        body.Add(row);
+        return new Collapsible
+        {
+            Title = "Profile details",
+            Content = body,
+            Width = 520,
+            Height = 160,
+            IsOpen = true,
+        };
+    }
+
+    // ─── Accordion ────────────────────────────────────────────────────────────
+
+    private static Control BuildAccordionDemo()
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        stack.Add(Section("Single expansion — opening a pane closes the others", BuildAccordion()));
+        stack.Add(Section("Multi expansion — multiple panes open at once", BuildMultiAccordion()));
+        stack.Add(Section("Nested in a Card — an FAQ panel", BuildCardAccordion()));
+        return stack;
+    }
+
+    private static Accordion BuildAccordion()
+    {
+        var a = new Accordion { SingleExpansion = true, Width = 540 };
+        a.AddPane("General", new Label { Text = "App-wide preferences.", Wrap = true, Width = 480 }, startOpen: true);
+        a.AddPane("Notifications", new Label { Text = "Email and push toggles.", Wrap = true, Width = 480 });
+        a.AddPane("Security", new Label { Text = "Two-factor auth.", Wrap = true, Width = 480 });
+        return a;
+    }
+
+    private static Accordion BuildMultiAccordion()
+    {
+        var a = new Accordion { SingleExpansion = false, Width = 540 };
+        a.AddPane("Shipping", new Label { Text = "Free over $50.", Wrap = true, Width = 480 }, startOpen: true);
+        a.AddPane("Returns", new Label { Text = "30-day window.", Wrap = true, Width = 480 }, startOpen: true);
+        a.AddPane("Warranty", new Label { Text = "One year limited.", Wrap = true, Width = 480 });
+        return a;
+    }
+
+    private static Card BuildCardAccordion()
+    {
+        var card = new Card { Width = 540 };
+        card.Add(new Label { Text = "Frequently asked", FontSizeKind = FontSize.Lg, FontWeight = 700 });
+
+        var a = new Accordion { SingleExpansion = true };
+        a.AddPane(
+            "What is Darkraise.Win32UI?",
+            new Label { Text = "A pure Win32/Direct2D UI framework with zero third-party dependencies.", Wrap = true, Width = 460 },
+            startOpen: true
+        );
+        a.AddPane(
+            "Is it NativeAOT compatible?",
+            new Label { Text = "Yes — the framework is trim- and AOT-friendly out of the box.", Wrap = true, Width = 460 }
+        );
+        a.AddPane(
+            "Can I theme it?",
+            new Label { Text = "Light and dark modes plus accent, radius, and background-style axes.", Wrap = true, Width = 460 }
+        );
+        card.Add(a);
+        return card;
+    }
+
+    // ─── Steps ────────────────────────────────────────────────────────────────
+
+    private static Control BuildSteps()
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        string[] labels = ["Account", "Profile", "Plan", "Done"];
+
+        stack.Add(Section("First step", new Steps { Labels = labels, CurrentStep = 0, Width = 540, Height = 60 }));
+        stack.Add(Section("In progress", new Steps { Labels = labels, CurrentStep = 1, Width = 540, Height = 60 }));
+        stack.Add(Section("Almost done", new Steps { Labels = labels, CurrentStep = 2, Width = 540, Height = 60 }));
+        stack.Add(Section("Completed", new Steps { Labels = labels, CurrentStep = 4, Width = 540, Height = 60 }));
+
+        stack.Add(
+            Section(
+                "Widths",
+                new Steps { Labels = ["One", "Two", "Three"], CurrentStep = 1, Width = 360, Height = 60 },
+                new Steps { Labels = ["One", "Two", "Three"], CurrentStep = 1, Width = 600, Height = 60 }
+            )
+        );
+
+        stack.Add(Section("In context — checkout wizard", StepsCard()));
+        return stack;
+    }
+
+    private static Card StepsCard()
+    {
+        var card = new Card { Width = 600 };
+        card.Add(new Label { Text = "Checkout", FontSizeKind = FontSize.Lg, FontWeight = 700 });
+        card.Add(new Steps { Labels = ["Cart", "Shipping", "Payment", "Review"], CurrentStep = 2, Width = 560, Height = 60 });
+        var actions = new LPC.Inline { Gap = LPC.StackGap.Sm, Justify = StackJustify.End };
+        actions.Add(new Button { Text = "Back", Variant = ButtonVariant.Outline });
+        actions.Add(new Button { Text = "Continue", Variant = ButtonVariant.Primary });
+        card.Add(actions);
+        return card;
+    }
+
+    // ─── Resizable ────────────────────────────────────────────────────────────
+
+    private static Control BuildResizable()
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+
+        stack.Add(
+            Section(
+                "Horizontal split (50 / 50)",
+                new Resizable
+                {
+                    Left = SplitPane("Left", SurfaceLevel.Surface1),
+                    Right = SplitPane("Right", SurfaceLevel.Surface2),
+                    Width = 520,
+                    Height = 120,
+                    LeftFraction = 0.5f,
+                }
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Horizontal split (30 / 70)",
+                new Resizable
+                {
+                    Left = SplitPane("Sidebar", SurfaceLevel.Surface2),
+                    Right = SplitPane("Content", SurfaceLevel.Surface1),
+                    Width = 520,
+                    Height = 120,
+                    LeftFraction = 0.3f,
+                }
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Vertical split (40 / 60)",
+                new Resizable
+                {
+                    Orientation = Orientation.Vertical,
+                    Left = SplitPane("Top", SurfaceLevel.Surface1),
+                    Right = SplitPane("Bottom", SurfaceLevel.Surface2),
+                    Width = 360,
+                    Height = 220,
+                    LeftFraction = 0.4f,
+                }
+            )
+        );
+
+        return stack;
+    }
+
+    private static Panel SplitPane(string text, SurfaceLevel surface)
+    {
+        var p = new Panel { Surface = surface, Padding = new Padding(12), Layout = new StackLayout(Orientation.Vertical, 0) };
+        p.Add(new Label { Text = text, TextColor = ThemeColor.Muted });
+        return p;
+    }
+
+    // ─── Carousel ─────────────────────────────────────────────────────────────
+
+    private static Control BuildCarousel()
+    {
+        var c = new Carousel { Width = 520, Height = 180 };
+        c.Add(CarouselSlide("Slide 1", SurfaceLevel.Surface2));
+        c.Add(CarouselSlide("Slide 2", SurfaceLevel.Surface1));
+        c.Add(CarouselSlide("Slide 3", SurfaceLevel.Surface3));
+        c.ActiveIndex = 0;
+
+        var prev = new Button { Text = "Prev", Variant = ButtonVariant.Outline };
+        var next = new Button { Text = "Next", Variant = ButtonVariant.Outline };
+        prev.Click += () => c.Prev();
+        next.Click += () => c.Next();
+
+        var controls = new LPC.Inline { Gap = LPC.StackGap.Sm };
+        controls.Add(prev);
+        controls.Add(next);
+
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Md, Align = StackAlign.Start };
+        stack.Add(c);
+        stack.Add(controls);
+        return Section("Single-slide show — page with the buttons or dot indicators", stack);
+    }
+
+    private static Panel CarouselSlide(string text, SurfaceLevel surface)
+    {
+        var p = new Panel { Surface = surface, Padding = new Padding(16), Layout = new StackLayout(Orientation.Vertical, 6) };
+        p.Add(new Label { Text = text, FontSizeKind = FontSize.Lg, FontWeight = 700 });
+        p.Add(new Label { Text = "Carousel slide content.", TextColor = ThemeColor.Muted });
+        return p;
+    }
+
+    // ─── Divider ──────────────────────────────────────────────────────────────
+
+    private static Control BuildDivider()
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+
+        var horiz = new LPC.Stack { Gap = LPC.StackGap.Sm, Width = 360 };
+        horiz.Add(new Label { Text = "Above the divider" });
+        horiz.Add(new Divider());
+        horiz.Add(new Label { Text = "Below the divider" });
+        stack.Add(Section("Horizontal", horiz));
+
+        var vert = new LPC.Inline { Gap = LPC.StackGap.Md, Align = StackAlign.Center, Height = 32 };
+        vert.Add(new Label { Text = "Left" });
+        vert.Add(new Divider { Orientation = Orientation.Vertical, Width = 1, Height = 24 });
+        vert.Add(new Label { Text = "Middle" });
+        vert.Add(new Divider { Orientation = Orientation.Vertical, Width = 1, Height = 24 });
+        vert.Add(new Label { Text = "Right" });
+        stack.Add(Section("Vertical — between inline items", vert));
+
+        return stack;
+    }
+
+    // ─── Panel ────────────────────────────────────────────────────────────────
+
+    private static Control BuildPanel()
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+
+        stack.Add(
+            Section(
+                "Surface levels",
+                SurfacePanel("Raised", SurfaceLevel.Raised),
+                SurfacePanel("Sunken", SurfaceLevel.Sunken),
+                SurfacePanel("Surface1", SurfaceLevel.Surface1),
+                SurfacePanel("Surface2", SurfaceLevel.Surface2),
+                SurfacePanel("Surface3", SurfaceLevel.Surface3)
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Border",
+                BorderedPanel("ShowBorder = true", true),
+                BorderedPanel("No border (default)", false)
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Corner radius",
+                RadiusPanel("CornerRadius = 0", 0),
+                RadiusPanel("CornerRadius = 8", 8),
+                RadiusPanel("CornerRadius = 20", 20)
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Padding",
+                PaddingPanel("Padding = 4", 4),
+                PaddingPanel("Padding = 16", 16),
+                PaddingPanel("Padding = 32", 32)
+            )
+        );
+
+        stack.Add(Section("Layout slot — horizontal StackLayout", LayoutPanel()));
+        return stack;
+    }
+
+    private static Panel SurfacePanel(string label, SurfaceLevel surface)
+    {
+        var p = new Panel
+        {
+            Surface = surface,
+            ShowBorder = true,
+            CornerRadius = 8,
+            Padding = new Padding(16),
+            Layout = new StackLayout(Orientation.Vertical, 4),
+            Width = 320,
+        };
+        p.Add(new Label { Text = label, FontWeight = 600 });
+        p.Add(new Label { Text = $"Surface = {surface}.", TextColor = ThemeColor.Muted });
+        return p;
+    }
+
+    private static Panel BorderedPanel(string label, bool border)
+    {
+        var p = new Panel
+        {
+            Surface = SurfaceLevel.Surface1,
+            ShowBorder = border,
+            CornerRadius = 8,
+            Padding = new Padding(14),
+            Layout = new StackLayout(Orientation.Vertical, 0),
+            Width = 320,
+        };
+        p.Add(new Label { Text = label });
+        return p;
+    }
+
+    private static Panel RadiusPanel(string label, int radius)
+    {
+        var p = new Panel
+        {
+            Surface = SurfaceLevel.Surface2,
+            ShowBorder = true,
+            CornerRadius = radius,
+            Padding = new Padding(14),
+            Layout = new StackLayout(Orientation.Vertical, 0),
+            Width = 320,
+        };
+        p.Add(new Label { Text = label });
+        return p;
+    }
+
+    private static Panel PaddingPanel(string label, int pad)
+    {
+        var p = new Panel
+        {
+            Surface = SurfaceLevel.Surface1,
+            ShowBorder = true,
+            CornerRadius = 8,
+            Padding = new Padding(pad),
+            Layout = new StackLayout(Orientation.Vertical, 0),
+            Width = 320,
+        };
+        p.Add(new Label { Text = label });
+        return p;
+    }
+
+    private static Panel LayoutPanel()
+    {
+        var p = new Panel
+        {
+            Surface = SurfaceLevel.Surface1,
+            ShowBorder = true,
+            CornerRadius = 8,
+            Padding = new Padding(12),
+            Layout = new StackLayout(Orientation.Horizontal, 8),
+            Width = 360,
+        };
+        p.Add(new Button { Text = "One", Variant = ButtonVariant.Outline });
+        p.Add(new Button { Text = "Two", Variant = ButtonVariant.Outline });
+        p.Add(new Button { Text = "Three", Variant = ButtonVariant.Outline });
+        return p;
+    }
+
+    // ─── ScrollViewer ─────────────────────────────────────────────────────────
+
+    private static Control BuildScrollViewer()
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+
+        stack.Add(Section("Long vertical content (fixed 200px height)", LongScroller()));
+        stack.Add(Section("Scroll inside a Card", CardScroller()));
+        return stack;
+    }
+
+    private static ScrollViewer LongScroller()
+    {
+        var inner = new Panel { Padding = new Padding(0), Layout = new StackLayout(Orientation.Vertical, 8), Width = 480 };
+        for (int i = 0; i < 30; i++)
+            inner.Add(new Label { Text = $"Line {i + 1}" });
+        var sv = new ScrollViewer { Width = 520, Height = 200 };
+        sv.Add(inner);
+        return sv;
+    }
+
+    private static Card CardScroller()
+    {
+        var card = new Card { Width = 420, Height = 220 };
+        var inner = new LPC.Stack { Gap = LPC.StackGap.Sm, Width = 360 };
+        for (int i = 1; i <= 20; i++)
+            inner.Add(new Label { Text = $"{i}. Scrollable row inside a fixed-height Card.", Wrap = true, Width = 340 });
+        var sv = new ScrollViewer();
+        sv.Add(inner);
+        card.Add(sv);
+        return card;
+    }
+}

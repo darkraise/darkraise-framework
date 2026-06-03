@@ -1,0 +1,258 @@
+namespace Darkraise.Win32UIDemo.Demos;
+
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+using LPC = Darkraise.Win32UI.Controls.LayoutPrimitives;
+using static Darkraise.Win32UIDemo.ComponentDemos;
+
+internal static class ThemeDemos
+{
+    public static IEnumerable<Entry> Entries()
+    {
+        yield return new Entry(
+            "Theme",
+            IconKind.Palette,
+            () => Page("Theme", "Live theme axis controls (Mode, Preset, Background, Accent, Radius).", BuildTheme())
+        );
+        yield return new Entry(
+            "ThemeSettings",
+            IconKind.Palette,
+            () =>
+                Page(
+                    "ThemeSettings",
+                    "Reusable theme-axis form. Drop into a Popover, Dialog, or settings page without re-implementing the axis wiring.",
+                    BuildThemeSettings()
+                )
+        );
+        yield return new Entry(
+            "ThemeSwitcher",
+            IconKind.Palette,
+            () =>
+                Page(
+                    "ThemeSwitcher",
+                    "Icon button that opens a popover hosting a ThemeSettings panel. Click the palette glyph to open.",
+                    BuildThemeSwitcher()
+                )
+        );
+    }
+
+    private static Control BuildTheme()
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+
+        stack.Add(
+            Section(
+                "Live panel",
+                new ThemeSettings { Width = 420 },
+                Muted("Every control below wires directly to ThemeManager — changing an axis re-skins the whole app instantly.")
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Axes",
+                AxisLine("Mode", "Light / Dark / System — System follows the OS Apps-use-light-theme preference."),
+                AxisLine("Preset", "Default / Glass / Sci-fi — swaps the surface recipe, radii, and shadow ramps."),
+                AxisLine("Background", "Solid / Gradient — paints the page canvas."),
+                AxisLine("Accent Color", "Nine-swatch grid driving the Primary color set plus derived chart colors."),
+                AxisLine("Radius", "Sharp / Subtle / Rounded / Pill — global corner-radius scale on a discrete slider.")
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Current state",
+                StateRow("Mode", ThemeManager.Mode.ToString()),
+                StateRow("Theme", ThemeManager.Theme.ToString()),
+                StateRow("Preset", ThemeManager.Preset.ToString()),
+                StateRow("Background", ThemeManager.BackgroundStyle.ToString()),
+                StateRow("Accent", ThemeManager.Accent.ToString()),
+                StateRow("Surface", ThemeManager.Surface.ToString()),
+                StateRow("Radius", ThemeManager.RadiusAxis.ToString())
+            )
+        );
+
+        return stack;
+    }
+
+    private static Control BuildThemeSettings()
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+
+        stack.Add(Section("Compact (Width 320)", new ThemeSettings { Width = 320 }));
+
+        stack.Add(Section("Popover width (420)", new ThemeSettings { Width = 420 }));
+
+        stack.Add(Section("Narrow (Width 280)", new ThemeSettings { Width = 280 }));
+
+        stack.Add(
+            Section(
+                "In context",
+                CardBox(
+                    "Appearance",
+                    "Embed the axis form directly in a settings page — no popover required.",
+                    new ThemeSettings { Width = 360 }
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Axis reference",
+                AxisLine("Mode", "Segmented control, three options (Light / Dark / System)."),
+                AxisLine("Preset", "Segmented control, three options (Default / Glass / Sci-fi)."),
+                AxisLine("Background", "Segmented control, two options (Solid / Gradient)."),
+                AxisLine("Accent Color", "Two-row circular-swatch grid; active swatch carries a foreground ring."),
+                AxisLine("Radius", "Discrete slider with a right-aligned value label.")
+            )
+        );
+
+        return stack;
+    }
+
+    private static Control BuildThemeSwitcher()
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+
+        stack.Add(
+            Section("Trigger", Row(new ThemeSwitcher()), Muted("Click the palette glyph — the popover drops the full ThemeSettings form."))
+        );
+
+        stack.Add(
+            Section(
+                "In a header row",
+                MockHeader()
+            )
+        );
+
+        stack.Add(
+            Section(
+                "In a card",
+                CardBox(
+                    "Quick theme",
+                    "Pin the switcher anywhere — toolbars, settings panels, dialogs.",
+                    Row(
+                        new Label
+                        {
+                            Text = "Appearance",
+                            FontWeight = 500,
+                        },
+                        new ThemeSwitcher()
+                    )
+                )
+            )
+        );
+
+        return stack;
+    }
+
+    private static Card CardBox(string title, string description, params Control[] body)
+    {
+        var card = new Card { Width = 460 };
+        card.Add(
+            new Label
+            {
+                Text = title,
+                FontSizeKind = FontSize.Lg,
+                FontWeight = 600,
+            }
+        );
+        card.Add(
+            new Label
+            {
+                Text = description,
+                TextColor = ThemeColor.Muted,
+                Wrap = true,
+            }
+        );
+        card.Add(new Divider());
+        foreach (var c in body)
+            card.Add(c);
+        return card;
+    }
+
+    private static Panel MockHeader()
+    {
+        var header = new Panel
+        {
+            Surface = SurfaceLevel.Header,
+            ShowBorder = true,
+            Padding = new Padding(12),
+            Width = 460,
+            Layout = new StackLayout(Orientation.Horizontal, 12) { Align = StackAlign.Center, Justify = StackJustify.Between },
+        };
+        header.Add(
+            new Label
+            {
+                Text = "Darkraise",
+                FontWeight = 600,
+            }
+        );
+        header.Add(new ThemeSwitcher());
+        return header;
+    }
+
+    private static Control AxisLine(string name, string detail)
+    {
+        var row = new Panel
+        {
+            Surface = SurfaceLevel.None,
+            Padding = new Padding(0),
+            Layout = new StackLayout(Orientation.Horizontal, 12) { Align = StackAlign.Start },
+        };
+        row.Add(
+            new Label
+            {
+                Text = name,
+                FontWeight = 600,
+                Width = 110,
+            }
+        );
+        row.Add(
+            new Label
+            {
+                Text = detail,
+                TextColor = ThemeColor.Muted,
+                Wrap = true,
+                Width = 360,
+            }
+        );
+        return row;
+    }
+
+    private static Control StateRow(string name, string value)
+    {
+        var row = new Panel
+        {
+            Surface = SurfaceLevel.None,
+            Padding = new Padding(0),
+            Layout = new StackLayout(Orientation.Horizontal, 12) { Align = StackAlign.Center },
+        };
+        row.Add(
+            new Label
+            {
+                Text = name,
+                TextColor = ThemeColor.Muted,
+                Width = 110,
+            }
+        );
+        row.Add(
+            new Label
+            {
+                Text = value,
+                FontWeight = 500,
+            }
+        );
+        return row;
+    }
+
+    private static Label Muted(string text) =>
+        new()
+        {
+            Text = text,
+            TextColor = ThemeColor.Muted,
+            Wrap = true,
+            Width = 460,
+        };
+}

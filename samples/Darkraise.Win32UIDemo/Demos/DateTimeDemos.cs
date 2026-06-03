@@ -1,0 +1,364 @@
+namespace Darkraise.Win32UIDemo.Demos;
+
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+using LPC = Darkraise.Win32UI.Controls.LayoutPrimitives;
+using static Darkraise.Win32UIDemo.ComponentDemos;
+
+internal static class DateTimeDemos
+{
+    public static IEnumerable<Entry> Entries()
+    {
+        yield return new Entry(
+            "DateInput",
+            IconKind.CalendarDays,
+            () => Page("DateInput", "Text-only date entry with parsing and placeholder.", BuildDateInput())
+        );
+        yield return new Entry(
+            "TimePicker",
+            IconKind.Clock,
+            () => Page("TimePicker", "Text-only time entry with HH:mm placeholder.", BuildTimePicker())
+        );
+        yield return new Entry(
+            "DatePicker",
+            IconKind.CalendarDays,
+            () => Page("DatePicker", "Text input with a calendar popup.", BuildDatePicker())
+        );
+        yield return new Entry(
+            "Calendar",
+            IconKind.CalendarRange,
+            () => Page("Calendar", "Month grid with year and decade display modes.", BuildCalendar())
+        );
+    }
+
+    private static Control BuildDateInput()
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+
+        stack.Add(Section("Placeholder", new DateInput { Width = 180 }));
+
+        stack.Add(
+            Section(
+                "Custom placeholder",
+                new DateInput { Width = 180, Placeholder = "Birth date" }
+            )
+        );
+
+        stack.Add(Section("With value", new DateInput { Width = 180, Value = new DateOnly(2026, 3, 28) }));
+
+        stack.Add(
+            Section(
+                "Format examples",
+                LabeledRow("ISO (yyyy-MM-dd)", new DateInput { Width = 180, Value = new DateOnly(2026, 3, 28) }),
+                LabeledRow(
+                    "Text value",
+                    new DateInput { Width = 180, Text = "March 28, 2026", Placeholder = "yyyy-MM-dd" }
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "States",
+                LabeledRow("Read-only", new DateInput { Width = 180, Value = new DateOnly(2026, 3, 28), IsReadOnly = true }),
+                LabeledRow("Error", new DateInput { Width = 180, Text = "not-a-date", HasError = true }),
+                LabeledRow(
+                    "Disabled",
+                    new DateInput
+                    {
+                        Width = 180,
+                        Value = new DateOnly(2026, 3, 28),
+                        Enabled = false,
+                    }
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "In context",
+                RegionField("Start date", new DateInput { Width = 200, Placeholder = "yyyy-MM-dd" }),
+                RegionField("End date", new DateInput { Width = 200, Value = new DateOnly(2026, 12, 31) })
+            )
+        );
+
+        return stack;
+    }
+
+    private static Control BuildTimePicker()
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+
+        stack.Add(Section("Placeholder", new TimePicker()));
+
+        stack.Add(Section("With value", new TimePicker { Value = new TimeOnly(14, 30) }));
+
+        stack.Add(
+            Section(
+                "Values",
+                LabeledRow("Morning", new TimePicker { Value = new TimeOnly(9, 0) }),
+                LabeledRow("Noon", new TimePicker { Value = new TimeOnly(12, 0) }),
+                LabeledRow("Evening", new TimePicker { Value = new TimeOnly(18, 45) })
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Wider entry",
+                LabeledRow("Default width", new TimePicker()),
+                LabeledRow("Custom width", new TimePicker { Width = 120, Value = new TimeOnly(23, 15) })
+            )
+        );
+
+        stack.Add(
+            Section(
+                "States",
+                LabeledRow("Read-only", new TimePicker { Value = new TimeOnly(8, 30), IsReadOnly = true }),
+                LabeledRow("Error", new TimePicker { Text = "99:99", HasError = true }),
+                LabeledRow("Disabled", new TimePicker { Value = new TimeOnly(8, 30), Enabled = false })
+            )
+        );
+
+        stack.Add(
+            Section(
+                "In context",
+                RegionField("From", new TimePicker { Value = new TimeOnly(9, 0) }),
+                RegionField("To", new TimePicker { Value = new TimeOnly(17, 30) })
+            )
+        );
+
+        return stack;
+    }
+
+    private static Control BuildDatePicker()
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+
+        stack.Add(Section("Placeholder", new DatePicker { Width = 220 }));
+
+        stack.Add(Section("With value", new DatePicker { Width = 220, SelectedDate = new DateTime(2026, 3, 28) }));
+
+        stack.Add(
+            Section(
+                "Custom placeholder",
+                new DatePicker { Width = 220, Placeholder = "Pick a delivery date" }
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Display formats",
+                LabeledRow(
+                    "ISO date",
+                    new DatePicker
+                    {
+                        Width = 220,
+                        SelectedDate = new DateTime(2026, 3, 28),
+                        DisplayFormat = DateTimeFormat.IsoDate,
+                    }
+                ),
+                LabeledRow(
+                    "Short date",
+                    new DatePicker
+                    {
+                        Width = 220,
+                        SelectedDate = new DateTime(2026, 3, 28),
+                        DisplayFormat = DateTimeFormat.ShortDate,
+                    }
+                ),
+                LabeledRow(
+                    "Medium date",
+                    new DatePicker
+                    {
+                        Width = 220,
+                        SelectedDate = new DateTime(2026, 3, 28),
+                        DisplayFormat = DateTimeFormat.MediumDate,
+                    }
+                ),
+                LabeledRow(
+                    "Long date",
+                    new DatePicker
+                    {
+                        Width = 240,
+                        SelectedDate = new DateTime(2026, 3, 28),
+                        DisplayFormat = DateTimeFormat.LongDate,
+                    }
+                ),
+                LabeledRow(
+                    "Custom format",
+                    new DatePicker
+                    {
+                        Width = 220,
+                        SelectedDate = new DateTime(2026, 3, 28),
+                        DisplayFormat = DateTimeFormat.Custom,
+                        Format = "ddd, dd MMM yyyy",
+                    }
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Bounded range",
+                LabeledRow(
+                    "Min/Max this month",
+                    new DatePicker
+                    {
+                        Width = 220,
+                        SelectedDate = new DateTime(2026, 3, 15),
+                        MinDate = new DateTime(2026, 3, 1),
+                        MaxDate = new DateTime(2026, 3, 31),
+                    }
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "States",
+                LabeledRow("Disabled", new DatePicker { Width = 220, SelectedDate = new DateTime(2026, 3, 28), Enabled = false })
+            )
+        );
+
+        stack.Add(
+            Section(
+                "In context",
+                RegionField("Appointment", new DatePicker { Width = 240, Placeholder = "Select a date" })
+            )
+        );
+
+        return stack;
+    }
+
+    private static Control BuildCalendar()
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+
+        stack.Add(
+            Section(
+                "Month view",
+                new Calendar { DisplayDate = new DateTime(2026, 3, 1), SelectedDate = new DateTime(2026, 3, 28) }
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Display modes",
+                LabeledRow(
+                    "Month",
+                    new Calendar
+                    {
+                        DisplayDate = new DateTime(2026, 3, 1),
+                        SelectedDate = new DateTime(2026, 3, 28),
+                        DisplayMode = CalendarDisplayMode.Month,
+                    }
+                ),
+                LabeledRow(
+                    "Year",
+                    new Calendar
+                    {
+                        DisplayDate = new DateTime(2026, 3, 1),
+                        SelectedDate = new DateTime(2026, 3, 28),
+                        DisplayMode = CalendarDisplayMode.Year,
+                    }
+                ),
+                LabeledRow(
+                    "Decade",
+                    new Calendar
+                    {
+                        DisplayDate = new DateTime(2026, 3, 1),
+                        SelectedDate = new DateTime(2026, 3, 28),
+                        DisplayMode = CalendarDisplayMode.Decade,
+                    }
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "States",
+                LabeledRow(
+                    "No selection",
+                    new Calendar { DisplayDate = new DateTime(2026, 3, 1), SelectedDate = null }
+                ),
+                LabeledRow(
+                    "Bounded range",
+                    new Calendar
+                    {
+                        DisplayDate = new DateTime(2026, 3, 1),
+                        SelectedDate = new DateTime(2026, 3, 15),
+                        MinDate = new DateTime(2026, 3, 8),
+                        MaxDate = new DateTime(2026, 3, 22),
+                    }
+                ),
+                LabeledRow(
+                    "Disabled",
+                    new Calendar
+                    {
+                        DisplayDate = new DateTime(2026, 3, 1),
+                        SelectedDate = new DateTime(2026, 3, 28),
+                        Enabled = false,
+                    }
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Options",
+                LabeledRow(
+                    "Without today button",
+                    new Calendar
+                    {
+                        DisplayDate = new DateTime(2026, 3, 1),
+                        SelectedDate = new DateTime(2026, 3, 28),
+                        ShowTodayButton = false,
+                    }
+                ),
+                LabeledRow(
+                    "Hide out-of-month days",
+                    new Calendar
+                    {
+                        DisplayDate = new DateTime(2026, 3, 1),
+                        SelectedDate = new DateTime(2026, 3, 28),
+                        ShowOutOfMonthDays = false,
+                    }
+                ),
+                LabeledRow(
+                    "Week starts Monday",
+                    new Calendar
+                    {
+                        DisplayDate = new DateTime(2026, 3, 1),
+                        SelectedDate = new DateTime(2026, 3, 28),
+                        FirstDayOfWeek = DayOfWeek.Monday,
+                    }
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Sizes",
+                LabeledRow("Wider grid", new Calendar { Width = 340, DisplayDate = new DateTime(2026, 3, 1) })
+            )
+        );
+
+        return stack;
+    }
+
+    private static Control LabeledRow(string label, Control control)
+    {
+        var row = new LPC.Stack { Gap = LPC.StackGap.Xs };
+        row.Add(new Label { Text = label, FontSizeKind = FontSize.Sm, TextColor = ThemeColor.Muted });
+        row.Add(control);
+        return row;
+    }
+
+    private static Control RegionField(string label, Control control)
+    {
+        var panel = RegionPanel(label, SurfaceLevel.Surface1);
+        panel.Add(control);
+        return panel;
+    }
+}
