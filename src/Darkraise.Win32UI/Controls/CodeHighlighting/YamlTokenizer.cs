@@ -157,8 +157,18 @@ public sealed class YamlTokenizer : ISyntaxTokenizer
 
         if (ch == '#')
         {
-            c.ScanToEnd();
-            output.Add(new CodeToken(start, c.Pos - start, TokenKind.Comment));
+            // A '#' only begins a comment when preceded by whitespace (or at line start); otherwise
+            // it belongs to the surrounding bare scalar (e.g. a URL fragment or a colour like #fff).
+            if (c.Pos == 0 || char.IsWhiteSpace(c.Line[c.Pos - 1]))
+            {
+                c.ScanToEnd();
+                output.Add(new CodeToken(start, c.Pos - start, TokenKind.Comment));
+            }
+            else
+            {
+                ScanBareScalar(ref c);
+                output.Add(new CodeToken(start, c.Pos - start, TokenKind.Default));
+            }
             return;
         }
 
@@ -254,7 +264,9 @@ public sealed class YamlTokenizer : ISyntaxTokenizer
         while (!c.Eof)
         {
             char k = c.Current;
-            if (k == ' ' || k == '\t' || k == ',' || k == '#' || k == '{' || k == '}' || k == '[' || k == ']')
+            // '#' is intentionally NOT a terminator here: inside a bare scalar it is a literal
+            // character (a comment '#' is always preceded by whitespace, which already breaks the loop).
+            if (k == ' ' || k == '\t' || k == ',' || k == '{' || k == '}' || k == '[' || k == ']')
                 break;
             c.Advance();
         }

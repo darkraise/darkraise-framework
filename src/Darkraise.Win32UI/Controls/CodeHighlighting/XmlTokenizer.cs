@@ -12,6 +12,8 @@ public sealed class XmlTokenizer : ISyntaxTokenizer
     private const int CtxComment = 1;
     private const int CtxCdata = 2;
     private const int CtxInsideTag = 3;
+    private const int CtxPi = 4;
+    private const int CtxDoctype = 5;
 
     private readonly CodeLanguage _language;
 
@@ -41,6 +43,16 @@ public sealed class XmlTokenizer : ISyntaxTokenizer
                     state.Context = CtxInsideTag;
                     return;
                 }
+                state.Context = CtxNone;
+                break;
+            case CtxPi:
+                if (!ResumeUntil(ref c, "?>", TokenKind.Preprocessor, output))
+                    return;
+                state.Context = CtxNone;
+                break;
+            case CtxDoctype:
+                if (!ResumeUntil(ref c, ">", TokenKind.Preprocessor, output))
+                    return;
                 state.Context = CtxNone;
                 break;
         }
@@ -80,14 +92,24 @@ public sealed class XmlTokenizer : ISyntaxTokenizer
                 else if (c.StartsWith("<?"))
                 {
                     int start = c.Pos;
-                    c.ScanUntil("?>");
+                    bool closed = c.ScanUntil("?>");
                     output.Add(new CodeToken(start, c.Pos - start, TokenKind.Preprocessor));
+                    if (!closed)
+                    {
+                        state.Context = CtxPi;
+                        return;
+                    }
                 }
                 else if (c.StartsWith("<!"))
                 {
                     int start = c.Pos;
-                    c.ScanUntil(">");
+                    bool closed = c.ScanUntil(">");
                     output.Add(new CodeToken(start, c.Pos - start, TokenKind.Preprocessor));
+                    if (!closed)
+                    {
+                        state.Context = CtxDoctype;
+                        return;
+                    }
                 }
                 else
                 {

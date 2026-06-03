@@ -23,7 +23,8 @@ public sealed class JsonTokenizer : ISyntaxTokenizer
         {
             int commentStart = c.Pos;
             bool closed = c.ScanUntil("*/");
-            output.Add(new CodeToken(commentStart, c.Pos - commentStart, TokenKind.Comment));
+            if (c.Pos > commentStart) // skip an empty continuation line — never emit a zero-length token
+                output.Add(new CodeToken(commentStart, c.Pos - commentStart, TokenKind.Comment));
             if (!closed)
             {
                 state.Context = CtxBlockComment;

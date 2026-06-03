@@ -9,6 +9,8 @@ namespace Darkraise.Win32UI.Controls.CodeHighlighting;
 public sealed class BashTokenizer : ISyntaxTokenizer
 {
     private const int CtxNone = 0;
+    private const int CtxSingleString = 1;
+    private const int CtxDoubleString = 2;
 
     private static readonly HashSet<string> _keywords = new()
     {
@@ -81,7 +83,20 @@ public sealed class BashTokenizer : ISyntaxTokenizer
     {
         var c = new LexerCursor(line);
 
-        if (c.StartsWith("#!"))
+        // Resume a quoted string carried over from a previous line before anything else.
+        if (state.Context == CtxSingleString || state.Context == CtxDoubleString)
+        {
+            int s = c.Pos;
+            char quote = state.Context == CtxSingleString ? '\'' : '"';
+            char escape = state.Context == CtxSingleString ? '\0' : '\\';
+            bool resumed = ResumeQuoted(ref c, quote, escape);
+            if (c.Pos > s)
+                output.Add(new CodeToken(s, c.Pos - s, TokenKind.String));
+            if (!resumed)
+                return; // still unterminated — keep the carry
+            state.Context = CtxNone;
+        }
+        else if (c.StartsWith("#!"))
         {
             output.Add(new CodeToken(0, line.Length, TokenKind.Preprocessor));
             state = default;
@@ -113,19 +128,27 @@ public sealed class BashTokenizer : ISyntaxTokenizer
             {
                 int start = c.Pos;
                 c.Advance();
-                while (!c.Eof && c.Current != '\'')
-                    c.Advance();
-                if (!c.Eof)
-                    c.Advance();
+                bool closed = ResumeQuoted(ref c, '\'', '\0');
                 output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                if (!closed)
+                {
+                    state.Context = CtxSingleString;
+                    return;
+                }
                 continue;
             }
 
             if (ch == '"')
             {
                 int start = c.Pos;
-                c.ScanString('"');
+                c.Advance();
+                bool closed = ResumeQuoted(ref c, '"', '\\');
                 output.Add(new CodeToken(start, c.Pos - start, TokenKind.String));
+                if (!closed)
+                {
+                    state.Context = CtxDoubleString;
+                    return;
+                }
                 continue;
             }
 
@@ -221,5 +244,27 @@ public sealed class BashTokenizer : ISyntaxTokenizer
         if (_builtins.Contains(text))
             return TokenKind.Function;
         return TokenKind.Default;
+    }
+
+    /// <summary>
+    /// Scan a quoted-string body — the cursor sits just past the opening quote (or at the start of a
+    /// continuation line) — up to and including the closing <paramref name="quote"/>. Returns true if
+    /// it closed on this line, false if it ran to end of line (the caller carries the string forward).
+    /// </summary>
+    private static bool ResumeQuoted(ref LexerCursor c, char quote, char escape)
+    {
+        while (!c.Eof)
+        {
+            char ch = c.Current;
+            if (escape != '\0' && ch == escape)
+            {
+                c.Advance(2);
+                continue;
+            }
+            c.Advance();
+            if (ch == quote)
+                return true;
+        }
+        return false;
     }
 }
