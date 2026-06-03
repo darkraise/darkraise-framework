@@ -27,6 +27,14 @@ public class Collapsible : Panel, IFrameTickable
 
     public string Title { get; set; } = "";
 
+    /// <summary>
+    /// Raised whenever <see cref="IsOpen"/> changes, with the new state. Fires on
+    /// the logical state change (when toggled or set), not when the slide
+    /// animation settles — so coordinators like <see cref="Accordion"/> can react
+    /// immediately rather than waiting for a later input event.
+    /// </summary>
+    public event Action<bool>? OpenChanged;
+
     private bool _isOpen = true;
     private float _openFraction = 1f; // 0 = collapsed, 1 = fully expanded
     private bool _animating;
@@ -50,6 +58,7 @@ public class Collapsible : Panel, IFrameTickable
             if (_isOpen == value)
                 return;
             _isOpen = value;
+            OpenChanged?.Invoke(value);
             if (_content is null)
             {
                 Invalidate();

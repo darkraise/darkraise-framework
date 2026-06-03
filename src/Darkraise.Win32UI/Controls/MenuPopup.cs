@@ -60,29 +60,33 @@ internal class MenuPopup : Control
         foreach (var item in _items)
             height += item.IsSeparator ? SeparatorHeight : itemHeight;
 
-        // Estimate width: measure text if possible, otherwise use minimum
+        // Size to the widest item. The popup is measured before its HWND exists,
+        // so callers cannot pass a render context; without a windowless fallback
+        // the width pinned to MinItemWidth and longer item labels were clipped.
+        // Item text draws at FontWeightNormal / FontSizeMd (shortcut at FontSizeSm).
         int width = MinItemWidth;
-        if (measureContext is not null)
+        foreach (var item in _items)
         {
-            foreach (var item in _items)
+            if (item.IsSeparator)
+                continue;
+
+            var (textW, _) =
+                measureContext is not null ? Renderer.MeasureText(measureContext, item.Text) : Renderer.MeasureText(item.Text);
+            int itemWidth = IconAreaWidth + ItemPaddingH + (int)textW + ItemPaddingH;
+
+            if (!string.IsNullOrEmpty(item.ShortcutText))
             {
-                if (item.IsSeparator)
-                    continue;
-
-                var (textW, _) = Renderer.MeasureText(measureContext, item.Text);
-                int itemWidth = IconAreaWidth + ItemPaddingH + (int)textW + ItemPaddingH;
-
-                if (!string.IsNullOrEmpty(item.ShortcutText))
-                {
-                    var (shortW, _) = Renderer.MeasureText(measureContext, item.ShortcutText, Tokens.FontSizeSm);
-                    itemWidth += ShortcutPadding + (int)shortW;
-                }
-
-                if (item.HasChildren)
-                    itemWidth += 16; // sub-arrow
-
-                width = Math.Max(width, itemWidth + ItemPaddingH);
+                var (shortW, _) =
+                    measureContext is not null
+                        ? Renderer.MeasureText(measureContext, item.ShortcutText, Tokens.FontSizeSm)
+                        : Renderer.MeasureText(item.ShortcutText, Tokens.FontSizeSm);
+                itemWidth += ShortcutPadding + (int)shortW;
             }
+
+            if (item.HasChildren)
+                itemWidth += 16; // sub-arrow
+
+            width = Math.Max(width, itemWidth + ItemPaddingH);
         }
 
         return (width, height);

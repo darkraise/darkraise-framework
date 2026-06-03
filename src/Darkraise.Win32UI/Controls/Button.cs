@@ -32,6 +32,24 @@ public class Button : Control
     public ICommand? Command { get; set; }
     public object? CommandParameter { get; set; }
 
+    public enum IconPlacement
+    {
+        Leading,
+        Trailing,
+    }
+
+    // Gap between the icon and the text when both are present.
+    private const int IconTextGap = 8;
+
+    /// <summary>Optional icon rendered inside the button, beside the text.</summary>
+    public IconKind? Icon { get; set; }
+
+    /// <summary>Whether the icon sits before (Leading) or after (Trailing) the text.</summary>
+    public IconPlacement IconPosition { get; set; } = IconPlacement.Leading;
+
+    /// <summary>Icon edge length in pixels.</summary>
+    public float IconSize { get; set; } = 16f;
+
     /// <summary>
     /// Custom color set override. When set, uses these colors instead of theme tokens
     /// for the button background/foreground. Useful for showing specific colors (e.g., accent previews).
@@ -68,23 +86,46 @@ public class Button : Control
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
         var (_, fg, _) = GetColors();
-        if (string.IsNullOrEmpty(Text))
+        bool hasText = !string.IsNullOrEmpty(Text);
+        bool hasIcon = Icon.HasValue;
+        if (!hasText && !hasIcon)
             return;
 
         var fontSize = Tokens.FontSizeMd;
         var fontStyle = Tokens.FontWeightMedium >= 600 ? 1 : 0;
 
-        // Cache text measurement to avoid per-frame COM allocations
-        if (_measuredForText != Text)
+        float tw = 0f,
+            th = 0f;
+        if (hasText)
         {
-            _textSize = ctx.MeasureText(Text, Tokens.FontFamily, fontSize, fontStyle, contentArea.Width);
-            _measuredForText = Text;
+            // Cache text measurement to avoid per-frame COM allocations.
+            if (_measuredForText != Text)
+            {
+                _textSize = ctx.MeasureText(Text, Tokens.FontFamily, fontSize, fontStyle, contentArea.Width);
+                _measuredForText = Text;
+            }
+            (tw, th) = _textSize;
         }
-        var (tw, th) = _textSize;
-        float textX = contentArea.X + (contentArea.Width - tw) / 2f;
-        float textY = contentArea.Y + MathF.Floor((contentArea.Height - th) / 2f);
 
-        ctx.DrawText(Text, Tokens.FontFamily, fontSize, fontStyle, fg, textX, textY, tw + 1, th + 1, hAlign: 0, vAlign: 0);
+        // Lay out icon + text as a single centred group so the icon reads as part
+        // of the button rather than sitting beside it.
+        float iconW = hasIcon ? IconSize : 0f;
+        float gap = hasIcon && hasText ? IconTextGap : 0f;
+        float groupW = iconW + gap + tw;
+        float startX = contentArea.X + (contentArea.Width - groupW) / 2f;
+        float iconX = IconPosition == IconPlacement.Leading ? startX : startX + tw + gap;
+        float textX = IconPosition == IconPlacement.Leading ? startX + iconW + gap : startX;
+
+        if (hasIcon)
+        {
+            float iconY = contentArea.Y + (contentArea.Height - IconSize) / 2f;
+            IconPainter.Stroke(ctx, Icon.Value, iconX, iconY, IconSize, fg);
+        }
+        if (hasText)
+        {
+            float textY = contentArea.Y + MathF.Floor((contentArea.Height - th) / 2f);
+            ctx.DrawText(Text, Tokens.FontFamily, fontSize, fontStyle, fg, textX, textY, tw + 1, th + 1, hAlign: 0, vAlign: 0);
+        }
     }
 
     private (Color bg, Color fg, Color? border) GetColors()
@@ -203,8 +244,10 @@ public class Button : Control
         if (Width > 0 && Height > 0)
             return new Size(Width, Height);
         var h = Height > 0 ? Height : Tokens.ControlHeight;
-        var textW = string.IsNullOrEmpty(Text) ? 0 : (int)Renderer.MeasureText(Text, Tokens.FontSizeMd).Width;
-        var w = Width > 0 ? Width : textW + Tokens.ButtonPaddingX * 2;
+        var textW = string.IsNullOrEmpty(Text) ? 0 : (int)Renderer.MeasureText(Text, Tokens.FontSizeMd, Tokens.FontWeightMedium).Width;
+        int iconW = Icon.HasValue ? (int)MathF.Ceiling(IconSize) : 0;
+        int gap = Icon.HasValue && !string.IsNullOrEmpty(Text) ? IconTextGap : 0;
+        var w = Width > 0 ? Width : textW + iconW + gap + Tokens.ButtonPaddingX * 2;
         return new Size(w, h);
     }
 }

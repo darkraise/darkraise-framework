@@ -93,8 +93,21 @@ public class Alert : Panel
     {
         if (HasExplicitWidth && HasExplicitHeight)
             return new Layout.Size(Width, Height);
-        int h = (string.IsNullOrEmpty(Title) ? 0 : 22) + (string.IsNullOrEmpty(Description) ? 0 : 18) + 24;
-        return new Layout.Size(HasExplicitWidth ? Width : System.Math.Max(available.Width, 240), HasExplicitHeight ? Height : h);
+
+        int effectiveWidth = HasExplicitWidth ? Width : System.Math.Max(available.Width, 240);
+        int titleH = string.IsNullOrEmpty(Title) ? 0 : 22;
+        int descH = 0;
+        if (!string.IsNullOrEmpty(Description))
+        {
+            // The description wraps, so reserve its true wrapped height at the
+            // content width rather than a fixed single line — otherwise a
+            // multi-line description is clipped at the bottom.
+            float wrapWidth = System.Math.Max(effectiveWidth - Padding.Horizontal, 1);
+            var (_, dh) = Renderer.MeasureText(Description, Tokens.FontSizeSm, fontWeight: 0, maxWidth: wrapWidth, wordWrap: true);
+            descH = (int)System.Math.Ceiling(dh);
+        }
+        int h = titleH + descH + Padding.Vertical;
+        return new Layout.Size(effectiveWidth, HasExplicitHeight ? Height : h);
     }
 
     // Surface background with a variant-tinted border. Default is neutral (Border);

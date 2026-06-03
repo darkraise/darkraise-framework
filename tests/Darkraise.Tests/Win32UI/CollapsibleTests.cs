@@ -130,4 +130,40 @@ public class CollapsibleTests
         Assert.Equal(HeaderHeight, content.ArrangedBounds.Y);
         Assert.Equal(100, content.ArrangedBounds.Height);
     }
+
+    [Fact]
+    public void SingleExpansion_OpeningOnePane_ClosesSiblingsImmediately()
+    {
+        // Regression: opening a pane must collapse its siblings as a direct result
+        // of the open-state change. Previously the Accordion coordinated on
+        // MouseExited, so a sibling stayed open until the mouse later left the
+        // just-opened pane ("doesn't collapse until I move my mouse").
+        var acc = new Accordion { IsVisualNode = true, Width = 540 };
+        acc.AddPane("First", new TestControl(200, 100), startOpen: true);
+        acc.AddPane("Second", new TestControl(200, 80));
+
+        var first = (Collapsible)acc.Children[0];
+        var second = (Collapsible)acc.Children[1];
+        Assert.True(first.IsOpen);
+        Assert.False(second.IsOpen);
+
+        second.IsOpen = true;
+
+        Assert.True(second.IsOpen);
+        Assert.False(first.IsOpen);
+    }
+
+    [Fact]
+    public void OpenChanged_FiresWithNewState_OnEachToggle()
+    {
+        var pane = new Collapsible { IsVisualNode = true, Content = new TestControl(200, 100) };
+        var states = new List<bool>();
+        pane.OpenChanged += isOpen => states.Add(isOpen);
+
+        pane.IsOpen = false;
+        pane.IsOpen = true;
+        pane.IsOpen = true; // no-op: already open, must not raise again
+
+        Assert.Equal([false, true], states);
+    }
 }

@@ -74,8 +74,10 @@ public class Label : Control
             return new Size(0, (int)(fontSize + 4));
 
         float maxWidth = Wrap ? Math.Max(available.Width, 1) : 10000f;
-        int fontStyle = FontWeight >= 600 ? 1 : 0;
-        var (tw, th) = Renderer.MeasureText(Text, fontSize, fontStyle, maxWidth, wordWrap: Wrap);
+        // Pass the real FontWeight — Renderer.MeasureText derives bold from a
+        // weight (>=600), so handing it the 0/1 style flag would always measure
+        // as regular and clip the wider bold glyphs on the trailing edge.
+        var (tw, th) = Renderer.MeasureText(Text, fontSize, FontWeight, maxWidth, wordWrap: Wrap);
 
         return new Size(
             HasExplicitWidth ? Width : Math.Min((int)Math.Ceiling(tw) + 2, available.Width),

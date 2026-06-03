@@ -30,6 +30,23 @@ public class BasicControlsTests
         Assert.Equal(ThemeColor.Muted, label.TextColor);
     }
 
+    [Fact]
+    public void Label_BoldText_MeasuresWiderThanRegular()
+    {
+        // Regression: a bold label must be measured with bold metrics so its box
+        // covers the wider bold glyphs. Previously the measure path received a
+        // style flag (0/1) where it expected a font weight (>=600), so bold text
+        // was measured as regular and the wider bold rendering clipped on the
+        // trailing edge ("Build status" -> "Build statu").
+        var regular = new Label { Text = "Build status", FontWeight = 400 };
+        var bold = new Label { Text = "Build status", FontWeight = 700 };
+
+        int regularWidth = regular.MeasureOverride(new Size(int.MaxValue, int.MaxValue)).Width;
+        int boldWidth = bold.MeasureOverride(new Size(int.MaxValue, int.MaxValue)).Width;
+
+        Assert.True(boldWidth > regularWidth, $"bold width ({boldWidth}) must exceed regular width ({regularWidth})");
+    }
+
     // ── Divider ──
 
     [Fact]

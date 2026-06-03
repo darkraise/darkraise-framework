@@ -89,7 +89,7 @@ public class Toggle : Control
 
     public override Layout.Size MeasureOverride(Layout.Size available)
     {
-        var (tw, _) = Renderer.MeasureText(Text, Tokens.FontSizeSm);
+        var (tw, _) = Renderer.MeasureText(Text, Tokens.FontSizeSm, fontWeight: 700);
         return new Layout.Size(HasExplicitWidth ? Width : (int)tw + 24, HasExplicitHeight ? Height : Tokens.ControlHeightSm);
     }
 }

@@ -52,6 +52,10 @@ public class Highlight : Control
             return;
         var before = Text[..idx];
         var match = Text.Substring(idx, Query.Length);
+        // Measure (and below, draw) the match at the SAME weight as the full text
+        // painted above — the match is emphasised by the accent colour + pill, not
+        // by weight. A bold overlay would be wider than the regular glyphs beneath
+        // it and bleed over the trailing text.
         var (beforeW, _) = Renderer.MeasureText(before, Tokens.FontSizeMd);
         var (matchW, matchH) = Renderer.MeasureText(match, Tokens.FontSizeMd);
         float midY = contentArea.Y + (contentArea.Height - matchH) / 2f;
@@ -67,7 +71,7 @@ public class Highlight : Control
             match,
             Tokens.FontFamily,
             Tokens.FontSizeMd,
-            fontStyle: 1,
+            fontStyle: 0,
             Tokens.Primary.Base,
             contentArea.X + beforeW,
             contentArea.Y,

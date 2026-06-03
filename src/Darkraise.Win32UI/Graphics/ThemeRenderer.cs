@@ -86,6 +86,25 @@ public sealed class ThemeRenderer
     }
 
     /// <summary>
+    /// Measure text in an explicit font family without an active render target.
+    /// Controls that draw with a non-theme family (e.g. a monospace keycap) must
+    /// measure with that same family, otherwise the proportional UI font
+    /// under-measures the wider glyphs and the draw clips on the trailing edge.
+    /// </summary>
+    public (float Width, float Height) MeasureText(
+        string text,
+        string fontFamily,
+        float fontSize,
+        int fontWeight = 0,
+        float maxWidth = 10000f,
+        bool wordWrap = false
+    )
+    {
+        var style = fontWeight >= 600 ? 1 : 0;
+        return DWriteTextMeasurer.Instance.MeasureText(text, fontFamily, fontSize, style, maxWidth, wordWrap);
+    }
+
+    /// <summary>
     /// Map a horizontal pixel offset to a character index in O(1) via DirectWrite.
     /// Drop-in replacement for per-character substring measurement loops.
     /// </summary>

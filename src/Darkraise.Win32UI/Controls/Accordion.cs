@@ -44,10 +44,10 @@ public class Accordion : Panel
         };
         if (SingleExpansion)
         {
-            // Hook into mouse-down on the pane to coordinate with siblings.
-            // Reading IsOpen post-click and closing peers — easier than
-            // exposing an OpenChanged event on Collapsible for one consumer.
-            pane.MouseExited += () => CoordinateSingleExpansion(pane);
+            // Collapse siblings the instant a pane's open state changes, so the
+            // close happens on the same click that opened this pane — not on a
+            // later input event.
+            pane.OpenChanged += _ => CoordinateSingleExpansion(pane);
         }
         Add(pane);
         return this;
