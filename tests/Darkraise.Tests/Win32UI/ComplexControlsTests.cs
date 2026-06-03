@@ -78,13 +78,6 @@ public class ComplexControlsTests
     }
 
     [Fact]
-    public void StatusBar_IsContainerWithLayout()
-    {
-        var sb = new StatusBar();
-        Assert.NotNull(sb.Layout);
-    }
-
-    [Fact]
     public void DatePicker_DefaultProperties()
     {
         var dp = new DatePicker();

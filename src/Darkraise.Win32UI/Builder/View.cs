@@ -44,8 +44,6 @@ public static class View
 
     public static ToolBarBuilder ToolBar(params Control[] items) => new(items);
 
-    public static StatusBarBuilder StatusBar(params Control[] items) => new(items);
-
     public static DatePickerBuilder DatePicker() => new();
 
     public static CalendarBuilder Calendar() => new();
@@ -93,19 +91,14 @@ public static class View
 
     public static CenterBuilder Center(Control child) => new(child);
 
-    public static ContainerBuilder Container(params Control[] children) => new(children);
-
-    public static SectionBuilder Section(params Control[] children) => new(children);
-
     public static GridBuilder Grid(params Control[] children) => new(children);
 
     // ── WPF-style layout panels ──
     //
     // GridPanel (explicit row/col tracks, star sizing, spans), DockPanel
-    // (edge docking + LastChildFill), WrapPanel (wrapping flow, H or V),
-    // UniformGrid (equal cells), Canvas (absolute positioning), and Viewbox
-    // (scale a single child to fit). Border → Box, GroupBox → Fieldset,
-    // Expander → Collapsible, Separator → Divider already exist.
+    // (edge docking + LastChildFill), WrapPanel (wrapping flow, H or V), and
+    // UniformGrid (equal cells). Border → Box, Expander → Collapsible,
+    // Separator → Divider already exist.
 
     public static GridPanelBuilder GridPanel() => new();
 
@@ -114,10 +107,6 @@ public static class View
     public static WrapPanelBuilder WrapPanel(params Control[] children) => new(children);
 
     public static UniformGridBuilder UniformGrid(params Control[] children) => new(children);
-
-    public static CanvasBuilder Canvas() => new();
-
-    public static ViewboxBuilder Viewbox(Control child) => new(child);
 
     // ── Phase 5a small visual primitives ──
 
@@ -174,9 +163,6 @@ public static class View
     public static Controls.Banner Banner(string text, Controls.SemanticVariant variant = Controls.SemanticVariant.Default) =>
         new() { Text = text, Variant = variant };
 
-    public static Controls.EmptyState EmptyState(string title, string description = "") =>
-        new() { Title = title, Description = description };
-
     public static Controls.Stat Stat(string label, string value, string trend = "", bool trendIsPositive = true) =>
         new()
         {
@@ -214,20 +200,10 @@ public static class View
             Required = required,
         };
 
-    public static Controls.Fieldset Fieldset(string legend, params Control[] children)
-    {
-        var fs = new Controls.Fieldset { Legend = legend };
-        foreach (var c in children)
-            fs.Add(c);
-        return fs;
-    }
-
     public static Controls.HoverCard HoverCard(Control target, Control content) => new() { Target = target, Content = content };
 
     public static Controls.Avatar Avatar(string initials, Controls.Avatar.AvatarSize size = Controls.Avatar.AvatarSize.Md) =>
         new() { Initials = initials, Size = size };
-
-    public static Controls.Switch Switch() => new();
 
     public static Controls.ButtonGroup ButtonGroup(params Control[] children)
     {
@@ -256,37 +232,10 @@ public static class View
 
     public static Controls.PasswordInput PasswordInput() => new();
 
-    // ── Composite layouts (Phase 6) ──
-
-    public static Controls.PageHeader PageHeader(
-        string title,
-        string description = "",
-        string[]? breadcrumbs = null,
-        Control? actions = null
-    ) =>
-        new()
-        {
-            Title = title,
-            Description = description,
-            Breadcrumbs = breadcrumbs ?? [],
-            Actions = actions,
-        };
-
-    public static Controls.BrandLogo BrandLogo(string name = "Darkraise", string initial = "D") =>
-        new() { Name = name, Initial = initial };
-
-    public static Controls.SidebarLayout SidebarLayout(Control sidebar, Control content) =>
-        new() { Sidebar = sidebar, Content = content };
-
-    public static Controls.TopNavLayout TopNavLayout(Control header, Control content) =>
-        new() { Header = header, Content = content };
-
     public static Controls.Drawer Drawer(Control content, Controls.Drawer.DrawerSide side = Controls.Drawer.DrawerSide.Right) =>
         new() { Content = content, Side = side };
 
     public static Controls.Sheet Sheet(Control content) => new() { Content = content };
-
-    public static Controls.Command Command(string[] items) => new() { Items = items };
 
     public static Controls.RadioGroup RadioGroup() => new();
 
@@ -294,22 +243,9 @@ public static class View
 
     public static Controls.RatingGroup RatingGroup(int max = 5, int value = 0) => new() { Max = max, Value = value };
 
-    public static Controls.AspectRatio AspectRatio(float ratio, Control child)
-    {
-        var ar = new Controls.AspectRatio { Ratio = ratio };
-        ar.Add(child);
-        return ar;
-    }
-
     public static Controls.Highlight Highlight(string text, string query = "") => new() { Text = text, Query = query };
 
     public static Controls.Toggle Toggle(string text, bool isOn = false) => new() { Text = text, IsOn = isOn };
-
-    public static Controls.ToggleGroup ToggleGroup(bool singleSelect = false) => new() { SingleSelect = singleSelect };
-
-    public static Controls.SegmentGroup SegmentGroup() => new();
-
-    public static Controls.Clipboard Clipboard(string text) => new() { Text = text };
 
     public static Controls.Swap Swap(Control on, Control off, bool isOn = false) =>
         new()
@@ -327,17 +263,7 @@ public static class View
 
     public static Controls.TagsInput TagsInput() => new();
 
-    public static Controls.Editable Editable(string value = "") => new() { Value = value };
-
     public static Controls.InputOTP InputOTP(int length = 6) => new() { Length = length };
-
-    public static Controls.FloatingPanel FloatingPanel(string title, params Control[] children)
-    {
-        var fp = new Controls.FloatingPanel { Title = title };
-        foreach (var c in children)
-            fp.Add(c);
-        return fp;
-    }
 
     public static Controls.Resizable Resizable(Control left, Control right, Orientation orientation = Orientation.Horizontal) =>
         new()
@@ -358,19 +284,6 @@ public static class View
 
     public static Controls.AngleSlider AngleSlider(float startDegrees = 0) => new() { ValueDegrees = startDegrees };
 
-    public static Controls.FileUpload FileUpload(string prompt = "Drop files here or click to browse") =>
-        new() { Prompt = prompt };
-
-    public static Controls.Tour Tour() => new();
-
-    public static Controls.Menubar Menubar() => new();
-
-    public static Controls.NavigationMenu NavigationMenu() => new();
-
-    public static Controls.Sonner Sonner() => new();
-
-    public static Controls.Select Select() => new();
-
     // ── P5c heavies (stubs/functional) ──
 
     public static Controls.Chart Chart(double[] series, Controls.Chart.ChartKind kind = Controls.Chart.ChartKind.Line) =>
@@ -382,82 +295,20 @@ public static class View
 
     public static Controls.JsonTreeView JsonTreeView(string json) => new() { Json = json };
 
+    public static CodeDisplayBuilder Code(
+        string code = "",
+        Controls.CodeHighlighting.CodeLanguage language = Controls.CodeHighlighting.CodeLanguage.PlainText
+    ) => new(code, language);
+
     public static Controls.SignaturePad SignaturePad() => new();
-
-    public static Controls.ImageCropper ImageCropper(float aspectRatio = 1f) => new() { AspectRatio = aspectRatio };
-
-    public static Controls.ImageEditor ImageEditor() => new();
 
     public static Controls.VirtualizedDropdownMenu VirtualizedDropdownMenu(Control target) => new() { Target = target };
 
     public static Controls.CascadeSelect CascadeSelect() => new();
 
-    // ── P6 remaining composites ──
-
-    public static Controls.StackedLayout StackedLayout(Control header, Control subHeader, Control content) =>
-        new()
-        {
-            Header = header,
-            SubHeader = subHeader,
-            Content = content,
-        };
-
-    public static Controls.SplitPanelLayout SplitPanelLayout(Control left, Control right) => new() { Left = left, Right = right };
-
-    public static Controls.LayoutSwitcher LayoutSwitcher() => new();
-
     public static Controls.NotificationBell NotificationBell(int unreadCount = 0) => new() { UnreadCount = unreadCount };
 
-    public static Controls.UserMenu UserMenu(string initials = "U")
-    {
-        var um = new Controls.UserMenu();
-        um.Initials = initials;
-        return um;
-    }
-
-    public static Controls.SearchCommand SearchCommand() => new();
-
-    public static Controls.LayoutHeader LayoutHeader() => new();
-
-    public static Controls.MobileDrawer MobileDrawer(Control content) => new() { Content = content };
-
-    // ── Phase 7 higher-level systems ──
-
-    public static Controls.DataTable DataTable() => new();
-
-    public static Controls.ErrorLayout ErrorLayout(
-        string code = "404",
-        string title = "Page not found",
-        string description = ""
-    ) =>
-        new()
-        {
-            StatusCode = code,
-            Title = title,
-            Description = description,
-        };
-
     public static Controls.ThemeSwitcher ThemeSwitcher() => new();
-
-    // ── Final additions after coverage audit ──
-
-    public static Controls.Breadcrumb Breadcrumb(params string[] items) => new() { Items = items };
-
-    public static Controls.DownloadTrigger DownloadTrigger(string text, string fileName, byte[] data) =>
-        new()
-        {
-            Text = text,
-            FileName = fileName,
-            Data = data,
-        };
-
-    public static Controls.Frame Frame(params Control[] children)
-    {
-        var f = new Controls.Frame();
-        foreach (var c in children)
-            f.Add(c);
-        return f;
-    }
 
     // ── Decorators ──
 

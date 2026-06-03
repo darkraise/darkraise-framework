@@ -25,7 +25,6 @@ public class ElevationClippingTests
     {
         Assert.False(new Darkraise.Win32UI.Controls.LayoutPrimitives.Stack().CurrentBoxStyle.ClipChildren);
         Assert.False(new Darkraise.Win32UI.Controls.LayoutPrimitives.Box().CurrentBoxStyle.ClipChildren);
-        Assert.False(new Darkraise.Win32UI.Controls.LayoutPrimitives.Container().CurrentBoxStyle.ClipChildren);
     }
 
     [Fact]
