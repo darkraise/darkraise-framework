@@ -58,4 +58,54 @@ public sealed class CodeDocument
 
         Changed?.Invoke();
     }
+
+    /// <summary>
+    /// Replace the text between two positions with <paramref name="text"/> (which may contain newlines),
+    /// returning the position immediately after the inserted text. Insert is an empty range; delete is
+    /// empty <paramref name="text"/>. Positions are normalized and clamped, so callers may pass them in
+    /// any order. Raises <see cref="Changed"/>.
+    /// </summary>
+    public (int Line, int Col) ReplaceRange(int startLine, int startCol, int endLine, int endCol, string text)
+    {
+        if (startLine > endLine || (startLine == endLine && startCol > endCol))
+            (startLine, startCol, endLine, endCol) = (endLine, endCol, startLine, startCol);
+
+        text = (text ?? "").Replace("\r\n", "\n").Replace("\r", "\n");
+
+        startLine = Math.Clamp(startLine, 0, _lines.Count - 1);
+        endLine = Math.Clamp(endLine, 0, _lines.Count - 1);
+        startCol = Math.Clamp(startCol, 0, _lines[startLine].Length);
+        endCol = Math.Clamp(endCol, 0, _lines[endLine].Length);
+
+        string prefix = _lines[startLine][..startCol];
+        string suffix = _lines[endLine][endCol..];
+        var inserted = text.Split('\n');
+
+        _lines.RemoveRange(startLine, endLine - startLine + 1);
+
+        int resultLine;
+        int resultCol;
+        if (inserted.Length == 1)
+        {
+            _lines.Insert(startLine, prefix + inserted[0] + suffix);
+            resultLine = startLine;
+            resultCol = prefix.Length + inserted[0].Length;
+        }
+        else
+        {
+            var replacement = new List<string>(inserted.Length) { prefix + inserted[0] };
+            for (int i = 1; i < inserted.Length - 1; i++)
+                replacement.Add(inserted[i]);
+            replacement.Add(inserted[^1] + suffix);
+            _lines.InsertRange(startLine, replacement);
+            resultLine = startLine + inserted.Length - 1;
+            resultCol = inserted[^1].Length;
+        }
+
+        if (_lines.Count == 0)
+            _lines.Add("");
+        _text = string.Join('\n', _lines);
+        Changed?.Invoke();
+        return (resultLine, resultCol);
+    }
 }

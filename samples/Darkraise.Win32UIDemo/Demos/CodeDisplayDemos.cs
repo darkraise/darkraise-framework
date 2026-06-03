@@ -32,6 +32,12 @@ internal static class CodeDisplayDemos
         stack.Add(Section("Options", Options()));
         stack.Add(Section("Long file — vertical + horizontal scrolling (fixed 260px viewport)", LongFile()));
         stack.Add(Section("Selection + copy — click-drag to select, Ctrl+C to copy, button copies all", SelectionDemo()));
+        stack.Add(
+            Section(
+                "Editable (experimental) — click to focus, then type; arrows, Backspace, Delete, and Enter all work",
+                EditableDemo()
+            )
+        );
         return stack;
     }
 
@@ -107,6 +113,18 @@ internal static class CodeDisplayDemos
             Height = 260,
         };
         return cd;
+    }
+
+    private static Control EditableDemo()
+    {
+        return new CodeDisplay
+        {
+            Language = CodeLanguage.CSharp,
+            Code = "// Click here, then type. Editing is experimental (no undo yet).\nvar greeting = \"Hello, world\";\n",
+            Width = BlockWidth,
+            Height = 160,
+            ReadOnly = false,
+        };
     }
 
     private static Control SelectionDemo()

@@ -132,6 +132,11 @@ internal sealed class InputRouter
         FocusedControl?.OnKeyUp(keyCode);
     }
 
+    public void HandleChar(char c)
+    {
+        FocusedControl?.OnChar(c);
+    }
+
     public void SetFocus(Control? control, bool focusVisible = false)
     {
         if (FocusedControl == control)

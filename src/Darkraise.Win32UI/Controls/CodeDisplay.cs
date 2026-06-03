@@ -9,17 +9,18 @@ using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
 /// <summary>
-/// A read-only, syntax-highlighted source-code viewer. Renders monospace text on a sunken code
-/// surface with a pinned line-number gutter, mouse text selection, a copy button, and its own
-/// virtualized vertical + horizontal scrolling.
+/// A syntax-highlighted source-code viewer and lightweight editor. Renders monospace text on a sunken
+/// code surface with a pinned line-number gutter, a caret, mouse text selection, a copy button, and its
+/// own virtualized vertical + horizontal scrolling. Read-only by default; set <see cref="ReadOnly"/> to
+/// <c>false</c> to enable editing (typing, insert/delete, Enter).
 /// </summary>
 /// <remarks>
-/// The control owns its viewport (rather than relying on an outer <see cref="ScrollViewer"/>) so it
-/// can pin the gutter, paint only the visible lines, and — in a future <c>CodeEditor</c> — host a
-/// caret that follows the scroll offset. The text lives in a <see cref="CodeDocument"/> and is
-/// tokenized one line at a time via an <see cref="ISyntaxTokenizer"/>, with each line's end-state
-/// cached so an editor can re-tokenize incrementally after an edit. Set <see cref="ReadOnly"/> to
-/// <c>false</c> in that future phase to enable editing; today it is always read-only.
+/// The control owns its viewport (rather than relying on an outer <see cref="ScrollViewer"/>) so it can
+/// pin the gutter, paint only the visible lines, and host a caret that follows the scroll offset. The
+/// text lives in a <see cref="CodeDocument"/> (edited via <see cref="CodeDocument.ReplaceRange"/>) and is
+/// tokenized one line at a time via an <see cref="ISyntaxTokenizer"/>, with each line's end-state cached
+/// — the seam for future incremental re-tokenization. Editing currently re-tokenizes the whole document
+/// per change; undo/redo and incremental re-tokenization are not yet implemented.
 /// </remarks>
 public class CodeDisplay : Control, IScrollable
 {
@@ -83,6 +84,10 @@ public class CodeDisplay : Control, IScrollable
 
     // Sticky visual column for vertical caret movement (Up/Down/PageUp/PageDown preserve it).
     private int _desiredCol;
+
+    // True while CodeDisplay is editing its own document, so OnDocumentChanged keeps the caret/scroll
+    // (the reset there is only for an external full-text replacement via Code/SetText).
+    private bool _editing;
 
     // Scrollbar drag.
     private bool _draggingV,
@@ -153,8 +158,8 @@ public class CodeDisplay : Control, IScrollable
     public bool ShowCopyButton { get; set; } = true;
 
     /// <summary>
-    /// Whether the view is read-only. Always true today; reserved as the enable-editing switch for
-    /// the future <c>CodeEditor</c>.
+    /// When true (the default) the control is a read-only viewer. Set to false to enable editing:
+    /// typing inserts text, Backspace/Delete remove it, and Enter splits the line.
     /// </summary>
     public bool ReadOnly { get; set; } = true;
 
@@ -642,6 +647,14 @@ public class CodeDisplay : Control, IScrollable
         Invalidate(); // hide the caret
     }
 
+    protected internal override void OnChar(char c)
+    {
+        // Printable text only; editing keys (backspace, delete, enter) are handled in HandleKey.
+        if (ReadOnly || c < ' ' || c == (char)127)
+            return;
+        InsertText(c.ToString());
+    }
+
     protected internal override void OnKeyDown(int keyCode)
     {
         bool ctrl = (NativeMethods.GetKeyState(0x11) & 0x8000) != 0;
@@ -662,6 +675,16 @@ public class CodeDisplay : Control, IScrollable
                 return;
             case 0x41 when ctrl: // Ctrl+A — select all
                 SelectAll();
+                return;
+
+            case 0x08 when !ReadOnly: // Backspace
+                DeleteSelectionOrChar(forward: false);
+                return;
+            case 0x2E when !ReadOnly: // Delete
+                DeleteSelectionOrChar(forward: true);
+                return;
+            case 0x0D when !ReadOnly: // Enter
+                InsertText("\n");
                 return;
 
             case 0x25: // Left
@@ -858,8 +881,62 @@ public class CodeDisplay : Control, IScrollable
         else if (cx + margin > _scrollX + _viewTextW)
             _scrollX = cx + margin - _viewTextW;
 
-        _scrollX = Math.Clamp(_scrollX, 0, _maxScrollX);
-        _scrollY = Math.Clamp(_scrollY, 0, _maxScrollY);
+        // Clamp against freshly-computed content extents (an edit may have changed line count / width).
+        int maxY = Math.Max(0, _document.LineCount * _lineHeight - _viewTextH);
+        int maxX = Math.Max(0, (int)Math.Ceiling(_maxLineCols * _charWidth) - _viewTextW);
+        _scrollX = Math.Clamp(_scrollX, 0, maxX);
+        _scrollY = Math.Clamp(_scrollY, 0, maxY);
+    }
+
+    // ── Editing ──
+
+    private void InsertText(string text)
+    {
+        if (ReadOnly || string.IsNullOrEmpty(text))
+            return;
+        var (sL, sC, eL, eC) = _hasSelection ? OrderedSelection() : (_caretLine, _caretCol, _caretLine, _caretCol);
+        _editing = true;
+        var (l, c) = _document.ReplaceRange(sL, sC, eL, eC, text);
+        _editing = false;
+        _hasSelection = false;
+        EnsureMetrics();
+        EnsureTokens();
+        MoveCaret(l, c, false);
+    }
+
+    private void DeleteSelectionOrChar(bool forward)
+    {
+        if (ReadOnly)
+            return;
+        int sL,
+            sC,
+            eL,
+            eC;
+        if (_hasSelection)
+        {
+            (sL, sC, eL, eC) = OrderedSelection();
+        }
+        else if (forward)
+        {
+            (sL, sC) = (_caretLine, _caretCol);
+            (eL, eC) = StepRight(_caretLine, _caretCol);
+            if (sL == eL && sC == eC)
+                return; // caret at end of document
+        }
+        else
+        {
+            (eL, eC) = (_caretLine, _caretCol);
+            (sL, sC) = StepLeft(_caretLine, _caretCol);
+            if (sL == eL && sC == eC)
+                return; // caret at start of document
+        }
+        _editing = true;
+        var (l, c) = _document.ReplaceRange(sL, sC, eL, eC, "");
+        _editing = false;
+        _hasSelection = false;
+        EnsureMetrics();
+        EnsureTokens();
+        MoveCaret(l, c, false);
     }
 
     private void DragVTo(int y)
@@ -981,11 +1058,15 @@ public class CodeDisplay : Control, IScrollable
     private void OnDocumentChanged()
     {
         _tokensDirty = true;
-        _scrollX = 0;
-        _scrollY = 0;
-        _hasSelection = false;
-        _anchorLine = _anchorCol = _caretLine = _caretCol = 0;
-        _desiredCol = 0;
+        if (!_editing)
+        {
+            // External full-text replacement (Code/SetText): reset the view and caret.
+            _scrollX = 0;
+            _scrollY = 0;
+            _hasSelection = false;
+            _anchorLine = _anchorCol = _caretLine = _caretCol = 0;
+            _desiredCol = 0;
+        }
         if (!HasExplicitWidth || !HasExplicitHeight)
             RequestHostLayout();
         Invalidate();

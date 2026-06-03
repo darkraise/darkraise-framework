@@ -555,7 +555,8 @@ public class Window : ContainerControl
                         tb3.SyncAndInvalidate();
                         return IntPtr.Zero;
                     }
-                    break;
+                    _inputRouter.HandleChar((char)(int)wParam);
+                    return IntPtr.Zero;
                 }
                 case NativeConstants.WM_MOUSEWHEEL:
                 case NativeConstants.WM_MOUSEHWHEEL:

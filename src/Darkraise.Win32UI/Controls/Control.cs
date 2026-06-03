@@ -392,6 +392,7 @@ public abstract class Control : IDisposable
                 NativeConstants.WM_KILLFOCUS => HandleLostFocus(),
                 NativeConstants.WM_KEYDOWN => HandleKeyDown(wParam, lParam),
                 NativeConstants.WM_KEYUP => HandleKeyUp(wParam, lParam),
+                NativeConstants.WM_CHAR => HandleCharMsg(wParam),
                 NativeConstants.WM_DPICHANGED => HandleDpiChanged(wParam, lParam),
                 NativeConstants.WM_SETCURSOR => HandleSetCursor(lParam),
                 NativeConstants.WM_MOUSEWHEEL => BubbleToParent(msg, wParam, lParam),
@@ -512,6 +513,12 @@ public abstract class Control : IDisposable
         return IntPtr.Zero;
     }
 
+    private IntPtr HandleCharMsg(IntPtr wParam)
+    {
+        OnChar((char)(int)wParam);
+        return IntPtr.Zero;
+    }
+
     private IntPtr HandleDpiChanged(IntPtr wParam, IntPtr lParam)
     {
         int newDpi = HighWord(wParam);
@@ -607,6 +614,13 @@ public abstract class Control : IDisposable
     protected internal virtual void OnKeyDown(int keyCode) { }
 
     protected internal virtual void OnKeyUp(int keyCode) { }
+
+    /// <summary>
+    /// A translated character was typed while this control had focus (Win32 <c>WM_CHAR</c>).
+    /// <paramref name="c"/> may be a control character (e.g. backspace, carriage return); editable
+    /// controls typically insert printable characters here and handle editing keys in <see cref="OnKeyDown"/>.
+    /// </summary>
+    protected internal virtual void OnChar(char c) { }
 
     protected internal virtual void OnThemeChanged()
     {
