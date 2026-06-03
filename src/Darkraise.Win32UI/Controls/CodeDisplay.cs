@@ -35,6 +35,7 @@ public class CodeDisplay : Control, IScrollable
     private const int CopyBtnSize = 28;
     private const int CopyBtnMargin = 8;
     private const int CopyIconSize = 16;
+    private const int CaretWidth = 2;
 
     private readonly CodeDocument _document = new();
     private CodeLanguage _language = CodeLanguage.PlainText;
@@ -79,6 +80,9 @@ public class CodeDisplay : Control, IScrollable
         _caretCol;
     private bool _hasSelection;
     private bool _selecting;
+
+    // Sticky visual column for vertical caret movement (Up/Down/PageUp/PageDown preserve it).
+    private int _desiredCol;
 
     // Scrollbar drag.
     private bool _draggingV,
@@ -368,6 +372,12 @@ public class CodeDisplay : Control, IScrollable
                 PaintSelection(ctx, line, y, palette);
                 PaintLine(ctx, line, y, palette);
             }
+            if (IsFocused && _caretLine >= firstLine && _caretLine <= lastLine)
+            {
+                int cy = _textTop - _scrollY + _caretLine * _lineHeight;
+                float cx = _textX - _scrollX + VisualColumn(_document.GetLine(_caretLine), _caretCol) * _charWidth;
+                ctx.FillRectangle(cx, cy, CaretWidth, _lineHeight, palette.Default);
+            }
             ctx.ResetClip();
         }
 
@@ -535,6 +545,7 @@ public class CodeDisplay : Control, IScrollable
         {
             (_caretLine, _caretCol) = PositionFromPoint(x, y);
             _hasSelection = _caretLine != _anchorLine || _caretCol != _anchorCol;
+            _desiredCol = VisualColumn(_document.GetLine(_caretLine), _caretCol);
             Invalidate();
             return;
         }
@@ -592,6 +603,7 @@ public class CodeDisplay : Control, IScrollable
         (_caretLine, _caretCol) = (_anchorLine, _anchorCol);
         _hasSelection = false;
         _selecting = true;
+        _desiredCol = VisualColumn(_document.GetLine(_caretLine), _caretCol);
         CaptureMouse();
         Invalidate();
     }
@@ -618,48 +630,97 @@ public class CodeDisplay : Control, IScrollable
         }
     }
 
+    protected internal override void OnGotFocus()
+    {
+        base.OnGotFocus();
+        Invalidate(); // show the caret
+    }
+
+    protected internal override void OnLostFocus()
+    {
+        base.OnLostFocus();
+        Invalidate(); // hide the caret
+    }
+
     protected internal override void OnKeyDown(int keyCode)
     {
-        EnsureInputLayout();
         bool ctrl = (NativeMethods.GetKeyState(0x11) & 0x8000) != 0;
+        bool shift = (NativeMethods.GetKeyState(0x10) & 0x8000) != 0;
+        HandleKey(keyCode, ctrl, shift);
+    }
+
+    /// <summary>Key handling split from the Win32 modifier read so caret navigation is unit-testable.</summary>
+    internal void HandleKey(int keyCode, bool ctrl, bool shift)
+    {
+        EnsureInputLayout();
+        int last = _document.LineCount - 1;
 
         switch (keyCode)
         {
-            case 0x43 when ctrl: // C
+            case 0x43 when ctrl: // Ctrl+C — copy
                 CopySelectionOrAll();
                 return;
-            case 0x41 when ctrl: // A
+            case 0x41 when ctrl: // Ctrl+A — select all
                 SelectAll();
                 return;
-            case 0x22: // PageDown
-                ScrollByY(_viewTextH);
+
+            case 0x25: // Left
+                if (ctrl)
+                {
+                    var (l, c) = PrevWord(_caretLine, _caretCol);
+                    MoveCaret(l, c, shift);
+                }
+                else if (!shift && _hasSelection)
+                {
+                    var (sL, sC, _, _) = OrderedSelection();
+                    MoveCaret(sL, sC, false);
+                }
+                else
+                {
+                    var (l, c) = StepLeft(_caretLine, _caretCol);
+                    MoveCaret(l, c, shift);
+                }
                 return;
-            case 0x21: // PageUp
-                ScrollByY(-_viewTextH);
+
+            case 0x27: // Right
+                if (ctrl)
+                {
+                    var (l, c) = NextWord(_caretLine, _caretCol);
+                    MoveCaret(l, c, shift);
+                }
+                else if (!shift && _hasSelection)
+                {
+                    var (_, _, eL, eC) = OrderedSelection();
+                    MoveCaret(eL, eC, false);
+                }
+                else
+                {
+                    var (l, c) = StepRight(_caretLine, _caretCol);
+                    MoveCaret(l, c, shift);
+                }
+                return;
+
+            case 0x26: // Up
+                MoveVertical(-1, shift);
                 return;
             case 0x28: // Down
-                ScrollByY(_lineHeight);
+                MoveVertical(1, shift);
                 return;
-            case 0x26: // Up
-                ScrollByY(-_lineHeight);
+            case 0x21: // PageUp
+                MoveVertical(-VisibleLineCount(), shift);
                 return;
-            case 0x27: // Right
-                ScrollByX((int)(_charWidth * 4));
+            case 0x22: // PageDown
+                MoveVertical(VisibleLineCount(), shift);
                 return;
-            case 0x25: // Left
-                ScrollByX(-(int)(_charWidth * 4));
-                return;
+
             case 0x24: // Home
-                if (ctrl)
-                    SetScroll(_scrollX, 0);
-                else
-                    SetScroll(0, _scrollY);
+                MoveCaret(ctrl ? 0 : _caretLine, 0, shift);
                 return;
             case 0x23: // End
                 if (ctrl)
-                    SetScroll(_scrollX, _maxScrollY);
+                    MoveCaret(last, _document.GetLine(last).Length, shift);
                 else
-                    SetScroll(_maxScrollX, _scrollY);
+                    MoveCaret(_caretLine, _document.GetLine(_caretLine).Length, shift);
                 return;
         }
     }
@@ -692,19 +753,113 @@ public class CodeDisplay : Control, IScrollable
         return true;
     }
 
-    private void ScrollByY(int dy) => SetScroll(_scrollX, _scrollY + dy);
+    // ── Caret navigation ──
 
-    private void ScrollByX(int dx) => SetScroll(_scrollX + dx, _scrollY);
+    /// <summary>Current caret line (0-based). Read-only introspection for tests and future editor APIs.</summary>
+    internal int CaretLine => _caretLine;
 
-    private void SetScroll(int x, int y)
+    /// <summary>Current caret column (0-based raw character index).</summary>
+    internal int CaretColumn => _caretCol;
+
+    /// <summary>Whether a non-empty selection currently exists.</summary>
+    internal bool HasSelection => _hasSelection;
+
+    /// <summary>The selected text, or empty when there is no selection.</summary>
+    internal string SelectedText => _hasSelection ? ExtractSelection() : string.Empty;
+
+    private int VisibleLineCount() => Math.Max(1, _viewTextH / Math.Max(1, _lineHeight));
+
+    private void MoveCaret(int line, int col, bool extend, bool updateDesired = true)
     {
-        int nx = Math.Clamp(x, 0, _maxScrollX);
-        int ny = Math.Clamp(y, 0, _maxScrollY);
-        if (nx == _scrollX && ny == _scrollY)
-            return;
-        _scrollX = nx;
-        _scrollY = ny;
+        int lc = _document.LineCount;
+        _caretLine = Math.Clamp(line, 0, lc - 1);
+        _caretCol = Math.Clamp(col, 0, _document.GetLine(_caretLine).Length);
+        if (!extend)
+        {
+            _anchorLine = _caretLine;
+            _anchorCol = _caretCol;
+        }
+        _hasSelection = _anchorLine != _caretLine || _anchorCol != _caretCol;
+        if (updateDesired)
+            _desiredCol = VisualColumn(_document.GetLine(_caretLine), _caretCol);
+        EnsureCaretVisible();
         Invalidate();
+    }
+
+    private void MoveVertical(int deltaLines, bool extend)
+    {
+        int target = Math.Clamp(_caretLine + deltaLines, 0, _document.LineCount - 1);
+        int col = RawIndexFromVisualColumn(_document.GetLine(target), _desiredCol);
+        MoveCaret(target, col, extend, updateDesired: false);
+    }
+
+    private (int Line, int Col) StepLeft(int line, int col)
+    {
+        if (col > 0)
+            return (line, col - 1);
+        if (line > 0)
+            return (line - 1, _document.GetLine(line - 1).Length);
+        return (0, 0);
+    }
+
+    private (int Line, int Col) StepRight(int line, int col)
+    {
+        int len = _document.GetLine(line).Length;
+        if (col < len)
+            return (line, col + 1);
+        if (line < _document.LineCount - 1)
+            return (line + 1, 0);
+        return (line, len);
+    }
+
+    private (int Line, int Col) PrevWord(int line, int col)
+    {
+        if (col == 0)
+            return StepLeft(line, col);
+        string s = _document.GetLine(line);
+        int i = col;
+        while (i > 0 && char.IsWhiteSpace(s[i - 1]))
+            i--;
+        while (i > 0 && IsWordChar(s[i - 1]))
+            i--;
+        return (line, i == col ? Math.Max(0, col - 1) : i);
+    }
+
+    private (int Line, int Col) NextWord(int line, int col)
+    {
+        string s = _document.GetLine(line);
+        if (col >= s.Length)
+            return StepRight(line, col);
+        int i = col;
+        while (i < s.Length && IsWordChar(s[i]))
+            i++;
+        while (i < s.Length && char.IsWhiteSpace(s[i]))
+            i++;
+        return (line, i == col ? Math.Min(s.Length, col + 1) : i);
+    }
+
+    private static bool IsWordChar(char ch) => char.IsLetterOrDigit(ch) || ch == '_';
+
+    private void EnsureCaretVisible()
+    {
+        if (_lineHeight <= 0 || _charWidth <= 0)
+            return;
+
+        int top = _caretLine * _lineHeight;
+        if (top < _scrollY)
+            _scrollY = top;
+        else if (top + _lineHeight > _scrollY + _viewTextH)
+            _scrollY = top + _lineHeight - _viewTextH;
+
+        int cx = (int)(VisualColumn(_document.GetLine(_caretLine), _caretCol) * _charWidth);
+        int margin = (int)(_charWidth * 2);
+        if (cx - margin < _scrollX)
+            _scrollX = cx - margin;
+        else if (cx + margin > _scrollX + _viewTextW)
+            _scrollX = cx + margin - _viewTextW;
+
+        _scrollX = Math.Clamp(_scrollX, 0, _maxScrollX);
+        _scrollY = Math.Clamp(_scrollY, 0, _maxScrollY);
     }
 
     private void DragVTo(int y)
@@ -760,6 +915,8 @@ public class CodeDisplay : Control, IScrollable
         _caretLine = last;
         _caretCol = _document.GetLine(last).Length;
         _hasSelection = _caretLine > 0 || _caretCol > 0;
+        _desiredCol = VisualColumn(_document.GetLine(_caretLine), _caretCol);
+        EnsureCaretVisible();
         Invalidate();
     }
 
@@ -827,6 +984,8 @@ public class CodeDisplay : Control, IScrollable
         _scrollX = 0;
         _scrollY = 0;
         _hasSelection = false;
+        _anchorLine = _anchorCol = _caretLine = _caretCol = 0;
+        _desiredCol = 0;
         if (!HasExplicitWidth || !HasExplicitHeight)
             RequestHostLayout();
         Invalidate();
