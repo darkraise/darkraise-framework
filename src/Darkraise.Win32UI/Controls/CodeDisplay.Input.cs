@@ -1,0 +1,970 @@
+namespace Darkraise.Win32UI.Controls;
+
+using System.Text;
+using System.Text.RegularExpressions;
+using Darkraise.Win32UI.Controls.CodeActions;
+using Darkraise.Win32UI.Controls.CodeHighlighting;
+using Darkraise.Win32UI.Controls.CodeLenses;
+using Darkraise.Win32UI.Controls.Completion;
+using Darkraise.Win32UI.Controls.Diagnostics;
+using Darkraise.Win32UI.Controls.Diff;
+using Darkraise.Win32UI.Controls.Editing;
+using Darkraise.Win32UI.Controls.InlayHints;
+using Darkraise.Win32UI.Controls.Refactoring;
+using Darkraise.Win32UI.Controls.Snippets;
+using Darkraise.Win32UI.Controls.Symbols;
+using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Graphics.Direct2D;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+
+public partial class CodeDisplay
+{
+    // ── Input ──
+
+    private void EnsureInputLayout()
+    {
+        EnsureMetrics();
+        EnsureTokens();
+        if (_contentRect.Width <= 0 || _contentRect.Height <= 0)
+            UpdateLayout(InnerBox());
+    }
+
+    protected internal override void OnMouseMove(int x, int y)
+    {
+        EnsureInputLayout();
+
+        if (_boxSelecting)
+        {
+            AutoScrollForDrag(x, y);
+            var (vl, vc) = VisualPositionFromPoint(x, y);
+            ApplyBoxSelection(vl, vc);
+            return;
+        }
+        if (_selecting)
+        {
+            AutoScrollForDrag(x, y);
+            ExtendSelectionTo(x, y);
+            return;
+        }
+        if (_draggingV)
+        {
+            DragVTo(y);
+            return;
+        }
+        if (_draggingH)
+        {
+            DragHTo(x);
+            return;
+        }
+
+        bool overCopy = ShowCopyButton && Contains(CopyButtonRect(), x, y);
+        if (overCopy != _copyHover)
+        {
+            _copyHover = overCopy;
+            if (!overCopy)
+                _copied = false;
+            Invalidate();
+        }
+
+        bool overBulb = _lightbulbVisibleNow && Contains(LightbulbRect(), x, y);
+        if (overBulb != _lightbulbHover)
+        {
+            _lightbulbHover = overBulb;
+            Invalidate();
+        }
+
+        // Hover tooltips: arm a dwell timer over the word under the pointer (only in the text area).
+        if (
+            (_hoverProviders.Count > 0 || _diagnostics.Count > 0)
+            && !_completionActive
+            && x >= _textX
+            && x < _textX + _viewTextW
+            && y >= _textTop
+            && y < _textTop + _viewTextH
+        )
+            UpdateHoverTarget(x, y);
+        else if (_hoverActive || _hoverWordLine >= 0)
+            DismissHover();
+    }
+
+    protected internal override void OnMouseDown(MouseButton button, int x, int y)
+    {
+        if (button != MouseButton.Left)
+            return;
+        EnsureInputLayout();
+        DismissHover();
+        DismissSymbolPicker();
+
+        // A click on the lightbulb opens the quick-fix menu; a click anywhere else dismisses an open menu /
+        // rename box first, then proceeds as a normal text click.
+        if (_lightbulbVisibleNow && Contains(LightbulbRect(), x, y))
+        {
+            ShowCodeActions();
+            return;
+        }
+        if (_codeActionMenuActive)
+            DismissCodeActions();
+        if (_renameActive)
+            CancelRename();
+
+        if (ShowCopyButton && Contains(CopyButtonRect(), x, y))
+        {
+            CopyAll();
+            return;
+        }
+
+        if (_showMinimap && Contains(MinimapRect(), x, y))
+        {
+            MinimapScrollTo(y);
+            return;
+        }
+
+        // Click a fold chevron in the gutter to collapse/expand that region.
+        if (_showLineNumbers && _gutterW > 0 && x >= _contentRect.X && x < _contentRect.X + _gutterW && y >= _textTop)
+        {
+            int gutterRow = Math.Clamp(
+                (y - _textTop + _scrollY) / Math.Max(1, _lineHeight),
+                0,
+                Math.Max(0, VisibleRowCount() - 1)
+            );
+            int gutterLine = RowToLine(gutterRow);
+            // Click the change bar (left edge) to peek the original text of that change.
+            if (
+                _baseline is not null
+                && x < _contentRect.X + 8
+                && (ChangeKindAt(gutterLine) != ChangeKind.None || HasDeletionAbove(gutterLine))
+            )
+            {
+                TogglePeek(gutterLine);
+                return;
+            }
+            if (IsFoldable(gutterLine))
+            {
+                ToggleFold(gutterLine);
+                return;
+            }
+        }
+
+        if (
+            _vbar
+            && x >= _contentRect.X + _contentRect.Width - _minimapW - ScrollbarSize
+            && x < _contentRect.X + _contentRect.Width - _minimapW
+            && y >= _textTop
+            && y <= _textTop + _viewTextH
+        )
+        {
+            _draggingV = true;
+            _dragStart = y;
+            _dragStartScroll = _scrollY;
+            CaptureMouse();
+            return;
+        }
+        if (_hbar && y >= _contentRect.Y + _contentRect.Height - ScrollbarSize && x >= _textX && x <= _textX + _viewTextW)
+        {
+            _draggingH = true;
+            _dragStart = x;
+            _dragStartScroll = _scrollX;
+            CaptureMouse();
+            return;
+        }
+
+        // A click on a code-lens annotation row runs that lens's command instead of moving the caret.
+        if (_codeLensByLine.Count > 0 && y >= _textTop && x >= _textX)
+        {
+            int lensRow = Math.Clamp((y - _textTop + _scrollY) / Math.Max(1, _lineHeight), 0, Math.Max(0, VisibleRowCount() - 1));
+            if (IsLensRow(lensRow))
+            {
+                InvokeCodeLensAt(RowToLine(lensRow), x);
+                return;
+            }
+        }
+
+        _coalesceBroken = true;
+        DismissPeek(); // a click in the text area dismisses the original-text peek
+        bool altDown = (NativeMethods.GetKeyState(0x12) & 0x8000) != 0;
+        bool shiftDown = (NativeMethods.GetKeyState(0x10) & 0x8000) != 0;
+        var (line, col) = PositionFromPoint(x, y);
+
+        if (altDown && shiftDown)
+        {
+            // Shift+Alt+drag → column (box) selection: a caret per line across the dragged rectangle.
+            var (vl, vc) = VisualPositionFromPoint(x, y);
+            _boxAnchorLine = vl;
+            _boxAnchorVisCol = vc;
+            _boxSelecting = true;
+            _secondaryCarets.Clear();
+            CaptureMouse();
+            ApplyBoxSelection(vl, vc);
+            return;
+        }
+
+        if (altDown)
+        {
+            // Alt+Click adds a caret at the clicked position; it becomes primary and a drag extends it.
+            _secondaryCarets.Add(PrimaryCaret());
+            (_anchorLine, _anchorCol) = (line, col);
+            (_caretLine, _caretCol) = (line, col);
+            _hasSelection = false;
+            _wordAnchorStart = _wordAnchorEnd = -1;
+            _desiredCol = VisualColumn(_document.GetLine(_caretLine), _caretCol);
+            MergeCarets();
+            _selecting = true;
+            CaptureMouse();
+            Invalidate();
+            RaiseStateChanged();
+            return;
+        }
+
+        _secondaryCarets.Clear(); // a plain click collapses any multi-cursor state
+
+        long now = Environment.TickCount64;
+        bool near = Math.Abs(x - _lastClickX) <= 4 && Math.Abs(y - _lastClickY) <= 4;
+        _clickCount = now - _lastClickTick <= MultiClickMs && near ? _clickCount + 1 : 1;
+        _lastClickTick = now;
+        _lastClickX = x;
+        _lastClickY = y;
+
+        int mode = (_clickCount - 1) % 3; // 0 = caret, 1 = word, 2 = line
+
+        if (mode == 1)
+        {
+            SelectWordAt(line, col);
+        }
+        else if (mode == 2)
+        {
+            SelectLineAt(line);
+        }
+        else
+        {
+            (_anchorLine, _anchorCol) = (line, col);
+            (_caretLine, _caretCol) = (line, col);
+            _hasSelection = false;
+            _wordAnchorStart = _wordAnchorEnd = -1;
+            _desiredCol = VisualColumn(_document.GetLine(_caretLine), _caretCol);
+            Invalidate();
+            RaiseStateChanged();
+        }
+
+        _selecting = true;
+        CaptureMouse();
+    }
+
+    protected internal override void OnMouseUp(MouseButton button, int x, int y)
+    {
+        if (button != MouseButton.Left)
+            return;
+        if (_selecting || _draggingV || _draggingH || _boxSelecting)
+            ReleaseMouseCapture();
+        _selecting = false;
+        _draggingV = false;
+        _draggingH = false;
+        _boxSelecting = false;
+    }
+
+    protected internal override void OnMouseLeave()
+    {
+        base.OnMouseLeave();
+        DismissHover();
+        if (_copyHover || _copied)
+        {
+            _copyHover = false;
+            _copied = false;
+            Invalidate();
+        }
+    }
+
+    protected internal override void OnGotFocus()
+    {
+        base.OnGotFocus();
+        _caretBlinkOn = true;
+        RestartBlink();
+        Invalidate(); // show the caret
+    }
+
+    protected internal override void OnLostFocus()
+    {
+        base.OnLostFocus();
+        _coalesceBroken = true;
+        StopBlink();
+        DismissCompletion();
+        DismissHover();
+        DismissSignature();
+        DismissSymbolPicker();
+        Invalidate(); // hide the caret
+    }
+
+    // ── Caret blink ──
+
+    // Show the caret solid and (re)start the blink interval. Called on focus and on any caret activity so
+    // the caret never blinks mid-keystroke. No-op without focus or before the message loop exists (tests).
+    private void RestartBlink()
+    {
+        _caretBlinkOn = true;
+        if (!_caretBlink || !IsFocused || !MessageLoop.IsInitialized)
+            return;
+        _blinkTimer ??= new System.Threading.Timer(
+            _ => MessageLoop.BeginInvoke(BlinkTick),
+            null,
+            System.Threading.Timeout.Infinite,
+            System.Threading.Timeout.Infinite
+        );
+        _blinkTimer.Change(CaretBlinkMs, CaretBlinkMs);
+    }
+
+    private void StopBlink()
+    {
+        _blinkTimer?.Change(System.Threading.Timeout.Infinite, System.Threading.Timeout.Infinite);
+        _caretBlinkOn = true; // steady (and visible) whenever blinking is paused
+    }
+
+    // Runs on the UI thread (posted from the timer thread). Flips the caret and repaints just this control.
+    private void BlinkTick()
+    {
+        if (!_caretBlink || !IsFocused)
+            return;
+        _caretBlinkOn = !_caretBlinkOn;
+        Invalidate();
+    }
+
+    /// <summary>Whether the caret is currently in its visible blink phase (test hook).</summary>
+    internal bool DebugCaretOn => _caretBlinkOn;
+
+    /// <summary>Flip the blink phase as the timer would, without needing focus or a running loop (test hook).</summary>
+    internal void DebugBlinkTick() => _caretBlinkOn = !_caretBlinkOn;
+
+    /// <summary>Invoke the real focus-gated blink tick (test hook — exercises the IsFocused/CaretBlink gate).</summary>
+    internal void DebugRealBlinkTick() => BlinkTick();
+
+    protected internal override void OnChar(char c)
+    {
+        // Printable text only; editing keys (backspace, delete, enter, tab) are handled in HandleKey.
+        if (c < ' ' || c == (char)127)
+            return;
+        if (_symbolPickerActive)
+        {
+            _symbolPickerFilter += c; // type to filter the Go-to-Symbol list (not into the document)
+            RefreshSymbolPicker();
+            Invalidate();
+            return;
+        }
+        if (_renameActive)
+        {
+            RenameTypeChar(c); // type into the rename box, not the document
+            return;
+        }
+        if (ReadOnly)
+            return;
+        // Typing at an active snippet stop is mirrored across its linked placeholders; if the caret has left
+        // the stop, end the session and type normally.
+        if (_snippetActive && !HasMultipleCarets)
+        {
+            if (SnippetTypeChar(c))
+                return;
+            EndSnippetSession();
+        }
+        if (HasMultipleCarets)
+            InsertAtAllCarets(c.ToString());
+        else
+            TypeChar(c);
+        if (c is '(' or ',')
+            UpdateSignatureHelp(trigger: true); // typing into a call shows / advances signature help
+        else if (c is ')')
+            UpdateSignatureHelp(trigger: false); // closing a call re-evaluates (dismiss or outer signature)
+    }
+
+    protected internal override void OnKeyDown(int keyCode)
+    {
+        DismissHover(); // any keystroke dismisses a hover tooltip
+        DismissPeek();
+        bool ctrl = (NativeMethods.GetKeyState(0x11) & 0x8000) != 0;
+        bool shift = (NativeMethods.GetKeyState(0x10) & 0x8000) != 0;
+        bool alt = (NativeMethods.GetKeyState(0x12) & 0x8000) != 0;
+        HandleKey(keyCode, ctrl, shift, alt);
+    }
+
+    /// <summary>Key handling split from the Win32 modifier read so navigation and editing are unit-testable.</summary>
+    internal void HandleKey(int keyCode, bool ctrl, bool shift, bool alt = false)
+    {
+        EnsureInputLayout();
+        int last = _document.LineCount - 1;
+
+        // The inline rename box owns every key while it's open (printable chars arrive via OnChar).
+        if (_renameActive)
+        {
+            HandleRenameKey(keyCode);
+            return;
+        }
+
+        // The Go-to-Symbol quick-pick owns navigation/accept/dismiss/filter keys while it's open.
+        if (_symbolPickerActive)
+        {
+            switch (keyCode)
+            {
+                case 0x26: // Up
+                    MoveSymbolPicker(-1);
+                    return;
+                case 0x28: // Down
+                    MoveSymbolPicker(1);
+                    return;
+                case 0x0D: // Enter
+                    AcceptSymbolPicker();
+                    return;
+                case 0x1B: // Esc
+                    DismissSymbolPicker();
+                    return;
+                case 0x08: // Backspace — trim the filter
+                    if (_symbolPickerFilter.Length > 0)
+                    {
+                        _symbolPickerFilter = _symbolPickerFilter[..^1];
+                        RefreshSymbolPicker();
+                        Invalidate();
+                    }
+                    return;
+            }
+            return; // swallow other keys while the picker is open (printable chars arrive via OnChar)
+        }
+
+        // Autocomplete owns the arrow/accept/dismiss keys while its list is open. Other keys fall through
+        // (typing extends the prefix and re-filters; navigating away dismisses via RefreshCompletion).
+        if (_completionActive)
+        {
+            switch (keyCode)
+            {
+                case 0x26: // Up
+                    MoveCompletionSelection(-1);
+                    return;
+                case 0x28: // Down
+                    MoveCompletionSelection(1);
+                    return;
+                case 0x09: // Tab
+                case 0x0D: // Enter
+                    AcceptCompletion();
+                    return;
+                case 0x1B: // Esc
+                    DismissCompletion();
+                    return;
+            }
+        }
+
+        // The code-action menu owns navigation/accept/dismiss while it's open.
+        if (_codeActionMenuActive)
+        {
+            switch (keyCode)
+            {
+                case 0x26: // Up
+                    MoveCodeActionSelection(-1);
+                    return;
+                case 0x28: // Down
+                    MoveCodeActionSelection(1);
+                    return;
+                case 0x0D: // Enter
+                    AcceptCodeAction();
+                    return;
+                case 0x1B: // Esc
+                    DismissCodeActions();
+                    return;
+            }
+            return; // swallow other keys while the menu is open
+        }
+
+        // A snippet session claims Tab / Shift+Tab (move between stops), Esc (end), and mirrors Backspace/Delete.
+        // Caret navigation and ctrl/alt commands leave snippet mode, then run normally. Plain printable keydowns
+        // fall through untouched — their character arrives via OnChar, which does the linked-edit mirroring.
+        if (_snippetActive)
+        {
+            switch (keyCode)
+            {
+                case 0x09 when shift: // Shift+Tab — previous stop
+                    SnippetPreviousStop();
+                    return;
+                case 0x09: // Tab — next stop
+                    SnippetNextStop();
+                    return;
+                case 0x1B: // Esc — end session
+                    EndSnippetSession();
+                    return;
+                case 0x08 when !ReadOnly && !ctrl: // Backspace (mirrored within the stop)
+                    if (SnippetDelete(forward: false))
+                        return;
+                    EndSnippetSession();
+                    break;
+                case 0x2E when !ReadOnly && !ctrl: // Delete (mirrored within the stop)
+                    if (SnippetDelete(forward: true))
+                        return;
+                    EndSnippetSession();
+                    break;
+                case 0x0D // Enter
+                or 0x21 // PageUp
+                or 0x22 // PageDown
+                or 0x23 // End
+                or 0x24 // Home
+                or 0x25 // Left
+                or 0x26 // Up
+                or 0x27 // Right
+                or 0x28: // Down — any caret navigation leaves snippet mode
+                    EndSnippetSession();
+                    break;
+                default:
+                    if (ctrl || alt)
+                        EndSnippetSession(); // any ctrl/alt command ends the session
+                    break;
+            }
+        }
+
+        // Multi-cursor: plain movement keys move every caret. The add-caret commands (Ctrl+Alt+Up/Down,
+        // Ctrl+D, Ctrl+Shift+L) and Esc-collapse are handled in the switch below; this only claims pure nav.
+        if (HasMultipleCarets && TryHandleMultiCaretNav(keyCode, ctrl, shift, alt))
+            return;
+
+        switch (keyCode)
+        {
+            case 0x20 when ctrl && shift: // Ctrl+Shift+Space — trigger signature help
+                ShowSignatureHelp();
+                return;
+            case 0x4F when ctrl && shift: // Ctrl+Shift+O — Go to Symbol
+                ShowGoToSymbol();
+                return;
+            case 0x77 when shift: // Shift+F8 — previous diagnostic
+                PreviousDiagnostic();
+                return;
+            case 0x77: // F8 — next diagnostic
+                NextDiagnostic();
+                return;
+            case 0x74 when alt && shift: // Shift+Alt+F5 — previous change
+                PreviousChange();
+                return;
+            case 0x74 when alt: // Alt+F5 — next change
+                NextChange();
+                return;
+            case 0x20 when ctrl && !ReadOnly: // Ctrl+Space — trigger autocomplete
+                TriggerCompletion();
+                return;
+            case 0xBE when ctrl && !ReadOnly: // Ctrl+. — quick fixes / code actions
+                ShowCodeActions();
+                return;
+            case 0x71 when !ReadOnly: // F2 — rename the symbol under the caret
+                BeginRename();
+                return;
+            case 0x43 when ctrl: // Ctrl+C — copy
+                CopySelectionOrAll();
+                return;
+            case 0x58 when ctrl && !ReadOnly: // Ctrl+X — cut
+                Cut();
+                return;
+            case 0x56 when ctrl && !ReadOnly: // Ctrl+V — paste
+                Paste();
+                return;
+            case 0x5A when ctrl && !ReadOnly && !shift: // Ctrl+Z — undo
+                Undo();
+                return;
+            case 0x59 when ctrl && !ReadOnly: // Ctrl+Y — redo
+            case 0x5A when ctrl && !ReadOnly && shift: // Ctrl+Shift+Z — redo
+                Redo();
+                return;
+            case 0x41 when ctrl: // Ctrl+A — select all
+                SelectAll();
+                return;
+            case 0xBB when ctrl: // Ctrl++ — zoom in
+            case 0x6B when ctrl: // Ctrl+NumpadAdd
+                ZoomIn();
+                return;
+            case 0xBD when ctrl: // Ctrl+- — zoom out
+            case 0x6D when ctrl: // Ctrl+NumpadSubtract
+                ZoomOut();
+                return;
+            case 0x30 when ctrl: // Ctrl+0 — reset zoom
+                ResetZoom();
+                return;
+            case 0x5A when alt: // Alt+Z — toggle word wrap
+                WordWrap = !WordWrap;
+                return;
+            case 0xBF when ctrl && !ReadOnly: // Ctrl+/ — toggle line comment
+                ToggleLineComment();
+                return;
+            case 0x41 when alt && shift && !ReadOnly: // Shift+Alt+A — toggle block comment
+                ToggleBlockComment();
+                return;
+
+            case 0x46 when ctrl: // Ctrl+F — request find
+                FindRequested?.Invoke();
+                return;
+            case 0x48 when ctrl && !ReadOnly: // Ctrl+H — request replace
+                ReplaceRequested?.Invoke();
+                return;
+            case 0x47 when ctrl: // Ctrl+G — request go-to-line
+                GoToLineRequested?.Invoke();
+                return;
+            case 0x44 when ctrl && !ReadOnly: // Ctrl+D — select word / add caret at next occurrence
+                AddNextOccurrence();
+                return;
+            case 0x4C when ctrl && shift && !ReadOnly: // Ctrl+Shift+L — caret on every occurrence
+                SelectAllOccurrences();
+                return;
+            case 0x4C when ctrl && !shift: // Ctrl+L — select the current line
+                SelectCurrentLine();
+                return;
+            case 0x72 when _matches.Count > 0: // F3 — next / previous match
+                if (shift)
+                    FindPrevious();
+                else
+                    FindNext();
+                return;
+            case 0x1B when _signatureActive: // Esc — dismiss signature help
+                DismissSignature();
+                return;
+            case 0x1B when HasMultipleCarets: // Esc — collapse multi-cursor to one caret
+                CollapseCarets();
+                return;
+            case 0x1B when _searchQuery.Length > 0: // Esc — clear active search
+                ClearSearch();
+                return;
+
+            case 0xDD when ctrl: // Ctrl+] — jump to (Shift: select to) the matching bracket
+                if (shift)
+                    SelectToMatchingBracket();
+                else
+                    JumpToMatchingBracket();
+                return;
+
+            case 0x09 when !ReadOnly: // Tab / Shift+Tab — indent / outdent
+                if (shift)
+                    Outdent();
+                else
+                    Indent();
+                return;
+
+            case 0x08 when !ReadOnly: // Backspace (Ctrl: delete the previous word)
+                if (ctrl)
+                    DeleteWord(forward: false);
+                else
+                    DeleteSelectionOrChar(forward: false);
+                return;
+            case 0x2E when !ReadOnly: // Delete (Ctrl: delete the next word)
+                if (ctrl)
+                    DeleteWord(forward: true);
+                else
+                    DeleteSelectionOrChar(forward: true);
+                return;
+            case 0x0D when ctrl && shift && !ReadOnly: // Ctrl+Shift+Enter — open a line above
+                InsertLineAbove();
+                return;
+            case 0x0D when ctrl && !ReadOnly: // Ctrl+Enter — open a line below
+                InsertLineBelow();
+                return;
+            case 0x0D when !ReadOnly: // Enter
+                InsertNewLine();
+                return;
+            case 0x54 when ctrl && !ReadOnly: // Ctrl+T — transpose characters
+                TransposeChars();
+                return;
+
+            case 0x26 when ctrl && alt && !ReadOnly: // Ctrl+Alt+Up — add a caret above
+                AddCaretAbove();
+                return;
+            case 0x28 when ctrl && alt && !ReadOnly: // Ctrl+Alt+Down — add a caret below
+                AddCaretBelow();
+                return;
+            case 0x26 when alt && !ReadOnly: // Alt+Up — move line up / Shift+Alt+Up — duplicate up
+                if (shift)
+                    DuplicateLines(below: false);
+                else
+                    MoveLines(down: false);
+                return;
+            case 0x28 when alt && !ReadOnly: // Alt+Down — move line down / Shift+Alt+Down — duplicate down
+                if (shift)
+                    DuplicateLines(below: true);
+                else
+                    MoveLines(down: true);
+                return;
+            case 0x4B when ctrl && shift && !ReadOnly: // Ctrl+Shift+K — delete line(s)
+                DeleteLines();
+                return;
+            case 0x4A when ctrl && !ReadOnly: // Ctrl+J — join lines
+                JoinLines();
+                return;
+
+            case 0x27 when alt && shift: // Shift+Alt+Right — expand selection
+                ExpandSelection();
+                return;
+            case 0x25 when alt && shift: // Shift+Alt+Left — shrink selection
+                ShrinkSelection();
+                return;
+
+            case 0x25: // Left
+                _coalesceBroken = true;
+                if (ctrl)
+                    MoveCaret(PrevWord(_caretLine, _caretCol), shift);
+                else if (!shift && _hasSelection)
+                {
+                    var (sL, sC, _, _) = OrderedSelection();
+                    MoveCaret(sL, sC, false);
+                }
+                else
+                    MoveCaret(StepLeft(_caretLine, _caretCol), shift);
+                return;
+
+            case 0x27: // Right
+                _coalesceBroken = true;
+                if (ctrl)
+                    MoveCaret(NextWord(_caretLine, _caretCol), shift);
+                else if (!shift && _hasSelection)
+                {
+                    var (_, _, eL, eC) = OrderedSelection();
+                    MoveCaret(eL, eC, false);
+                }
+                else
+                    MoveCaret(StepRight(_caretLine, _caretCol), shift);
+                return;
+
+            case 0x26: // Up
+                _coalesceBroken = true;
+                MoveVertical(-1, shift);
+                return;
+            case 0x28: // Down
+                _coalesceBroken = true;
+                MoveVertical(1, shift);
+                return;
+            case 0x21: // PageUp
+                _coalesceBroken = true;
+                MoveVertical(-VisibleLineCount(), shift);
+                return;
+            case 0x22: // PageDown
+                _coalesceBroken = true;
+                MoveVertical(VisibleLineCount(), shift);
+                return;
+
+            case 0x24: // Home — smart: first non-whitespace, then column 0
+                _coalesceBroken = true;
+                MoveCaret(ctrl ? 0 : _caretLine, ctrl ? 0 : SmartHomeColumn(_caretLine), shift);
+                return;
+            case 0x23: // End
+                _coalesceBroken = true;
+                if (ctrl)
+                    MoveCaret(last, _document.GetLine(last).Length, shift);
+                else
+                    MoveCaret(_caretLine, _document.GetLine(_caretLine).Length, shift);
+                return;
+        }
+    }
+
+    // ── Scrolling ──
+
+    bool IScrollable.HandleScroll(int delta, bool horizontal)
+    {
+        EnsureInputLayout();
+        DismissHover();
+        DismissPeek();
+        if (horizontal)
+        {
+            if (_maxScrollX <= 0)
+                return false;
+            int amt = (int)Math.Round((double)delta / 120 * 3 * _charWidth);
+            int next = Math.Clamp(_scrollX - amt, 0, _maxScrollX);
+            if (next == _scrollX)
+                return false;
+            _scrollX = next;
+            Invalidate();
+            return true;
+        }
+        if (_maxScrollY <= 0)
+            return false;
+        int amtY = (int)Math.Round((double)delta / 120 * 3 * _lineHeight);
+        int nextY = Math.Clamp(_scrollY - amtY, 0, _maxScrollY);
+        if (nextY == _scrollY)
+            return false;
+        _scrollY = nextY;
+        Invalidate();
+        return true;
+    }
+
+    private void AutoScrollForDrag(int x, int y)
+    {
+        bool outside = y < _textTop || y > _textTop + _viewTextH || x < _textX || x > _textX + _viewTextW;
+        if (!outside)
+            return;
+
+        // Throttle so the scroll speed is bounded by wall-clock, not the mouse-message rate.
+        long now = Environment.TickCount64;
+        if (now - _lastAutoScrollTick < AutoScrollIntervalMs)
+            return;
+        _lastAutoScrollTick = now;
+
+        int step = Math.Max(1, _lineHeight);
+        if (y < _textTop)
+            _scrollY = Math.Max(0, _scrollY - step);
+        else if (y > _textTop + _viewTextH)
+            _scrollY = Math.Min(_maxScrollY, _scrollY + step);
+        if (x < _textX)
+            _scrollX = Math.Max(0, _scrollX - (int)(_charWidth * 4));
+        else if (x > _textX + _viewTextW)
+            _scrollX = Math.Min(_maxScrollX, _scrollX + (int)(_charWidth * 4));
+    }
+
+    // ── Caret navigation ──
+
+    /// <summary>Current caret line (0-based).</summary>
+    public int CaretLine => _caretLine;
+
+    /// <summary>Current caret column (0-based raw character index).</summary>
+    public int CaretColumn => _caretCol;
+
+    /// <summary>Whether a non-empty selection currently exists.</summary>
+    public bool HasSelection => _hasSelection;
+
+    /// <summary>The selected text, or empty when there is no selection.</summary>
+    public string SelectedText => _hasSelection ? ExtractSelection() : string.Empty;
+
+    /// <summary>Number of characters currently selected (0 when there is no selection).</summary>
+    public int SelectionLength
+    {
+        get
+        {
+            if (!_hasSelection)
+                return 0;
+            // Count from the ordered coordinates without materializing the selected text.
+            var (sL, sC, eL, eC) = OrderedSelection();
+            if (sL == eL)
+                return eC - sC;
+            int len = _document.GetLine(sL).Length - sC + 1; // +1 for the line's trailing newline
+            for (int i = sL + 1; i < eL; i++)
+                len += _document.GetLine(i).Length + 1;
+            return len + eC;
+        }
+    }
+
+    private int VisibleLineCount() => Math.Max(1, _viewTextH / Math.Max(1, _lineHeight));
+
+    private void MoveCaret((int Line, int Col) pos, bool extend) => MoveCaret(pos.Line, pos.Col, extend);
+
+    private void MoveCaret(int line, int col, bool extend, bool updateDesired = true)
+    {
+        int lc = _document.LineCount;
+        _caretLine = Math.Clamp(line, 0, lc - 1);
+        _caretCol = Math.Clamp(col, 0, _document.GetLine(_caretLine).Length);
+        if (!extend)
+        {
+            _anchorLine = _caretLine;
+            _anchorCol = _caretCol;
+        }
+        _hasSelection = _anchorLine != _caretLine || _anchorCol != _caretCol;
+        if (updateDesired)
+            _desiredCol = VisualColumn(_document.GetLine(_caretLine), _caretCol);
+        RestartBlink(); // any caret activity shows the caret solid, then resumes blinking after a pause
+        DismissHover(); // a moving caret dismisses any hover tooltip
+        if (_completionActive)
+            RefreshCompletion(); // re-filter as the prefix grows/shrinks, or dismiss when the caret leaves
+        if (_signatureActive)
+            UpdateSignatureHelp(trigger: false); // re-count the active argument, or dismiss when the caret leaves the call
+        EnsureCaretVisible();
+        Invalidate();
+        RaiseStateChanged();
+    }
+
+    private void MoveVertical(int deltaLines, bool extend)
+    {
+        // Move by VISUAL rows: skips folded regions and steps between wrap segments, preserving screen column.
+        int curRow = LineColToRow(_caretLine, _caretCol);
+        int screenCol = Math.Max(0, _desiredCol - RowSegBase(curRow)); // desired column relative to the row's start
+        int targetRow = Math.Clamp(curRow + deltaLines, 0, Math.Max(0, VisibleRowCount() - 1));
+        if (IsLensRow(targetRow))
+        {
+            // A code-lens annotation row holds no caret-addressable text. Step past it in the travel direction,
+            // then reverse off a boundary (e.g. a lens on the first line when moving up) to a real text row.
+            int dir = deltaLines < 0 ? -1 : 1;
+            while (IsLensRow(targetRow) && targetRow + dir >= 0 && targetRow + dir < VisibleRowCount())
+                targetRow += dir;
+            while (IsLensRow(targetRow) && targetRow - dir >= 0 && targetRow - dir < VisibleRowCount())
+                targetRow -= dir;
+        }
+        int target = RowToLine(targetRow);
+        int col = RawIndexFromVisualColumn(_document.GetLine(target), RowSegBase(targetRow) + screenCol);
+        col = Math.Clamp(col, RowStart(targetRow), RowEnd(targetRow));
+        MoveCaret(target, col, extend, updateDesired: false);
+    }
+
+    private int SmartHomeColumn(int line)
+    {
+        string s = _document.GetLine(line);
+        int firstNonWs = 0;
+        while (firstNonWs < s.Length && (s[firstNonWs] == ' ' || s[firstNonWs] == '\t'))
+            firstNonWs++;
+        if (firstNonWs == s.Length)
+            return 0; // blank/whitespace-only line
+        return _caretCol == firstNonWs ? 0 : firstNonWs;
+    }
+
+    private (int Line, int Col) StepLeft(int line, int col)
+    {
+        if (col > 0)
+            return (line, col - 1);
+        if (line > 0)
+            return (line - 1, _document.GetLine(line - 1).Length);
+        return (0, 0);
+    }
+
+    private (int Line, int Col) StepRight(int line, int col)
+    {
+        int len = _document.GetLine(line).Length;
+        if (col < len)
+            return (line, col + 1);
+        if (line < _document.LineCount - 1)
+            return (line + 1, 0);
+        return (line, len);
+    }
+
+    private (int Line, int Col) PrevWord(int line, int col)
+    {
+        if (col == 0)
+            return StepLeft(line, col);
+        string s = _document.GetLine(line);
+        int i = col;
+        while (i > 0 && char.IsWhiteSpace(s[i - 1]))
+            i--;
+        while (i > 0 && IsWordChar(s[i - 1]))
+            i--;
+        return (line, i == col ? Math.Max(0, col - 1) : i);
+    }
+
+    private (int Line, int Col) NextWord(int line, int col)
+    {
+        string s = _document.GetLine(line);
+        if (col >= s.Length)
+            return StepRight(line, col);
+        int i = col;
+        while (i < s.Length && IsWordChar(s[i]))
+            i++;
+        while (i < s.Length && char.IsWhiteSpace(s[i]))
+            i++;
+        return (line, i == col ? Math.Min(s.Length, col + 1) : i);
+    }
+
+    private static bool IsWordChar(char ch) => char.IsLetterOrDigit(ch) || ch == '_';
+
+    private void EnsureCaretVisible()
+    {
+        // Skip until a real layout exists; the first paint computes the viewport and re-checks.
+        if (_lineHeight <= 0 || _charWidth <= 0 || _viewTextW <= 0 || _viewTextH <= 0)
+            return;
+
+        int top = LineColToRow(_caretLine, _caretCol) * _lineHeight;
+        if (top < _scrollY)
+            _scrollY = top;
+        else if (top + _lineHeight > _scrollY + _viewTextH)
+            _scrollY = top + _lineHeight - _viewTextH;
+
+        int cx = (int)(VisualColumn(_document.GetLine(_caretLine), _caretCol) * _charWidth);
+        int margin = (int)(_charWidth * 2);
+        if (cx - margin < _scrollX)
+            _scrollX = cx - margin;
+        else if (cx + margin > _scrollX + _viewTextW)
+            _scrollX = cx + margin - _viewTextW;
+
+        // Clamp against freshly-computed content extents (an edit may have changed line count / width).
+        int maxY = Math.Max(0, VisibleRowCount() * _lineHeight - _viewTextH);
+        int maxX = Math.Max(0, (int)Math.Ceiling(_maxLineCols * _charWidth) - _viewTextW);
+        _scrollX = Math.Clamp(_scrollX, 0, maxX);
+        _scrollY = Math.Clamp(_scrollY, 0, maxY);
+    }
+}

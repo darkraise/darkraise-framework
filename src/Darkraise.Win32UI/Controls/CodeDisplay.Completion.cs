@@ -1,0 +1,740 @@
+namespace Darkraise.Win32UI.Controls;
+
+using System.Text;
+using System.Text.RegularExpressions;
+using Darkraise.Win32UI.Controls.CodeActions;
+using Darkraise.Win32UI.Controls.CodeHighlighting;
+using Darkraise.Win32UI.Controls.CodeLenses;
+using Darkraise.Win32UI.Controls.Completion;
+using Darkraise.Win32UI.Controls.Diagnostics;
+using Darkraise.Win32UI.Controls.Diff;
+using Darkraise.Win32UI.Controls.Editing;
+using Darkraise.Win32UI.Controls.InlayHints;
+using Darkraise.Win32UI.Controls.Refactoring;
+using Darkraise.Win32UI.Controls.Snippets;
+using Darkraise.Win32UI.Controls.Symbols;
+using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Graphics.Direct2D;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+
+public partial class CodeDisplay
+{
+    // ── Autocomplete (document words) ──
+
+    private const int CompletionMaxItems = 200;
+
+    /// <summary>Whether the autocomplete list is currently shown.</summary>
+    public bool IsCompletionActive => _completionActive;
+
+    /// <summary>
+    /// Show the document-word completion list for the identifier being typed (Ctrl+Space): every distinct
+    /// word in the document that starts with the current prefix. No-op when read-only or when nothing matches.
+    /// </summary>
+    public void TriggerCompletion()
+    {
+        if (ReadOnly)
+            return;
+        EnsureInputLayout();
+        _secondaryCarets.Clear(); // single-caret feature
+        int start = WordStartBefore(_caretLine, _caretCol);
+        string prefix = _document.GetLine(_caretLine)[start.._caretCol];
+        var items = GatherCompletions(prefix);
+        if (items.Count == 0)
+        {
+            DismissCompletion();
+            return;
+        }
+        _completionActive = true;
+        _completionLine = _caretLine;
+        _completionStartCol = start;
+        _completionItems = items;
+        _completionIndex = 0;
+        Invalidate();
+        RaiseStateChanged();
+    }
+
+    /// <summary>Accept the highlighted completion, replacing the typed prefix. No-op when inactive.</summary>
+    public void AcceptCompletion()
+    {
+        if (ReadOnly || !_completionActive || _completionIndex < 0 || _completionIndex >= _completionItems.Count)
+            return;
+        var item = _completionItems[_completionIndex];
+        int line = _completionLine,
+            start = _completionStartCol;
+        DismissCompletion(); // before the edit so the edit's caret move doesn't re-trigger a refresh
+        if (_caretLine != line || _caretCol < start)
+            return;
+        if (item.IsSnippet)
+            InsertSnippetOver(line, start, _caretLine, _caretCol, SnippetParser.Parse(item.Snippet!));
+        else
+            ApplyEdit(line, start, _caretLine, _caretCol, item.Insert, EditKind.Other);
+    }
+
+    /// <summary>Dismiss the completion list.</summary>
+    public void DismissCompletion()
+    {
+        if (!_completionActive)
+            return;
+        _completionActive = false;
+        _completionItems = [];
+        Invalidate();
+        RaiseStateChanged();
+    }
+
+    private void MoveCompletionSelection(int delta)
+    {
+        if (!_completionActive || _completionItems.Count == 0)
+            return;
+        _completionIndex = (_completionIndex + delta + _completionItems.Count) % _completionItems.Count;
+        Invalidate();
+    }
+
+    // Re-filter the list against the (possibly extended/shortened) prefix after a caret move/edit; dismiss
+    // when the caret leaves the word being completed.
+    private void RefreshCompletion()
+    {
+        if (!_completionActive)
+            return;
+        if (_caretLine != _completionLine || _caretCol < _completionStartCol)
+        {
+            DismissCompletion();
+            return;
+        }
+        string prefix = _document.GetLine(_completionLine)[_completionStartCol.._caretCol];
+        var items = GatherCompletions(prefix);
+        if (items.Count == 0)
+        {
+            DismissCompletion();
+            return;
+        }
+        _completionItems = items;
+        if (_completionIndex >= items.Count)
+            _completionIndex = 0;
+        Invalidate();
+    }
+
+    private int WordStartBefore(int line, int col)
+    {
+        string s = _document.GetLine(line);
+        int i = Math.Min(col, s.Length);
+        while (i > 0 && IsWordChar(s[i - 1]))
+            i--;
+        return i;
+    }
+
+    /// <summary>Register a custom completion provider. Earlier providers win when two items share insert text.</summary>
+    public void AddCompletionProvider(ICompletionProvider provider)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        _completionProviders.Add(provider);
+    }
+
+    /// <summary>Remove all completion providers (including the built-in keyword and document-word providers).</summary>
+    public void ClearCompletionProviders() => _completionProviders.Clear();
+
+    // Merge every provider's candidates for the prefix: de-duplicate by insert text (first provider wins),
+    // sort by priority then label, and cap the list.
+    private List<CompletionItem> GatherCompletions(string prefix)
+    {
+        var context = new CompletionContext
+        {
+            Prefix = prefix,
+            Line = _caretLine,
+            Column = _caretCol,
+            LineText = _document.GetLine(_caretLine),
+            Language = _language,
+            LineCount = _document.LineCount,
+            GetLine = _document.GetLine,
+        };
+        var byInsert = new Dictionary<string, CompletionItem>(StringComparer.Ordinal);
+        foreach (var provider in _completionProviders)
+        {
+            foreach (var item in provider.GetCompletions(context))
+                byInsert.TryAdd(item.Insert, item);
+            if (byInsert.Count >= CompletionMaxItems * 2)
+                break; // enough gathered — stop querying further providers
+        }
+        var list = new List<CompletionItem>(byInsert.Values);
+        list.Sort(
+            static (a, b) =>
+            {
+                int p = a.SortPriority.CompareTo(b.SortPriority);
+                return p != 0 ? p : string.CompareOrdinal(a.Label, b.Label);
+            }
+        );
+        if (list.Count > CompletionMaxItems)
+            list.RemoveRange(CompletionMaxItems, list.Count - CompletionMaxItems);
+        return list;
+    }
+
+    /// <summary>The current completion candidate labels (test hook).</summary>
+    internal IReadOnlyList<string> DebugCompletionItems()
+    {
+        var labels = new List<string>(_completionItems.Count);
+        foreach (var c in _completionItems)
+            labels.Add(c.Label);
+        return labels;
+    }
+
+    /// <summary>The current completion candidate kinds, parallel to <see cref="DebugCompletionItems"/> (test hook).</summary>
+    internal IReadOnlyList<CompletionItemKind> DebugCompletionKinds()
+    {
+        var kinds = new List<CompletionItemKind>(_completionItems.Count);
+        foreach (var c in _completionItems)
+            kinds.Add(c.Kind);
+        return kinds;
+    }
+
+    /// <summary>The highlighted completion index (test hook).</summary>
+    internal int DebugCompletionIndex => _completionIndex;
+
+    private void PaintCompletion(IDrawingContext ctx)
+    {
+        const int maxVisible = 8;
+        int count = _completionItems.Count;
+        int itemH = _lineHeight;
+        int start = Math.Clamp(_completionIndex - maxVisible / 2, 0, Math.Max(0, count - maxVisible));
+        int shown = Math.Min(maxVisible, count - start);
+
+        int glyphW = (int)(_charWidth * 1.8f);
+        int maxLabel = 1,
+            maxDetail = 0;
+        for (int i = start; i < start + shown; i++)
+        {
+            maxLabel = Math.Max(maxLabel, _completionItems[i].Label.Length);
+            maxDetail = Math.Max(maxDetail, _completionItems[i].Detail?.Length ?? 0);
+        }
+        // Reserve a right-hand column for the (right-aligned) detail so it never overlaps the label.
+        int detailReserveW = maxDetail > 0 ? (int)(maxDetail * _charWidth) + 8 : 0;
+        int textW = (int)(maxLabel * _charWidth) + detailReserveW;
+        int boxW = Math.Clamp(glyphW + textW + 16, (int)(_charWidth * 12), 460);
+        int boxH = shown * itemH + 4;
+
+        int caretVis = VisualColumn(_document.GetLine(_completionLine), _completionStartCol);
+        int px = (int)(_textX - _scrollX + caretVis * _charWidth);
+        int py = _textTop - _scrollY + (_completionLine + 1) * _lineHeight;
+        if (py + boxH > _contentRect.Y + _contentRect.Height)
+            py = _textTop - _scrollY + _completionLine * _lineHeight - boxH; // flip above when no room below
+        ClampPopup(ref px, ref py, ref boxW, boxH);
+
+        int labelX = px + 6 + glyphW;
+        int labelW = Math.Max(0, boxW - glyphW - 12 - detailReserveW);
+        ctx.FillRoundedRectWithBorder(px, py, boxW, boxH, Tokens.RadiusSm, Tokens.Surface3, Tokens.Border, 1f);
+        for (int i = 0; i < shown; i++)
+        {
+            int idx = start + i;
+            var item = _completionItems[idx];
+            int iy = py + 2 + i * itemH;
+            if (idx == _completionIndex)
+                ctx.FillRectangle(px + 2, iy, boxW - 4, itemH, Palette.Selection);
+            var (glyph, glyphColor) = CompletionGlyph(item.Kind);
+            ctx.DrawText(glyph, _fontFamily, _fontSize, 0, glyphColor, px + 6, iy, glyphW, itemH, 0, 1);
+            ctx.DrawText(item.Label, _fontFamily, _fontSize, 0, Tokens.Foreground, labelX, iy, labelW, itemH, 0, 1);
+            if (!string.IsNullOrEmpty(item.Detail) && detailReserveW > 0)
+            {
+                int dW = Math.Min((int)(item.Detail.Length * _charWidth), detailReserveW - 8);
+                ctx.DrawText(
+                    item.Detail,
+                    _fontFamily,
+                    _fontSize,
+                    0,
+                    Tokens.ForegroundMuted,
+                    px + boxW - dW - 8,
+                    iy,
+                    dW,
+                    itemH,
+                    0,
+                    1
+                );
+            }
+        }
+    }
+
+    // A one-letter badge + colour per completion kind, coloured from the active syntax palette.
+    private (string Glyph, Color Color) CompletionGlyph(CompletionItemKind kind)
+    {
+        var p = Palette;
+        return kind switch
+        {
+            CompletionItemKind.Keyword => ("K", p.Keyword),
+            CompletionItemKind.Snippet => ("S", p.String),
+            CompletionItemKind.Function => ("F", p.Function),
+            CompletionItemKind.Method => ("M", p.Function),
+            CompletionItemKind.Variable => ("V", p.Variable),
+            CompletionItemKind.Field => ("F", p.Variable),
+            CompletionItemKind.Property => ("P", p.Property),
+            CompletionItemKind.Class => ("C", p.Type),
+            CompletionItemKind.Type => ("T", p.Type),
+            CompletionItemKind.Constant => ("#", p.Constant),
+            CompletionItemKind.Module => ("M", p.Type),
+            _ => ("·", Tokens.ForegroundMuted),
+        };
+    }
+
+    // ── Hover tooltips ──
+
+    /// <summary>Register a hover provider, queried when the pointer dwells over a word.</summary>
+    public void AddHoverProvider(IHoverProvider provider)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        _hoverProviders.Add(provider);
+    }
+
+    /// <summary>Remove all hover providers.</summary>
+    public void ClearHoverProviders() => _hoverProviders.Clear();
+
+    private void UpdateHoverTarget(int x, int y)
+    {
+        var (line, col) = PositionFromPoint(x, y);
+        var (start, end) = WordRangeAt(line, col);
+        if (end <= start)
+        {
+            // No word here, but a diagnostic at this position is still hoverable — track its span instead.
+            var d = DiagnosticAt(line, col);
+            if (d is null)
+            {
+                DismissHover();
+                return;
+            }
+            string text = _document.GetLine(line);
+            start = Math.Clamp(d.StartColumn, 0, text.Length);
+            end = Math.Clamp(Math.Max(d.EndColumn, d.StartColumn + 1), start + 1, Math.Max(start + 1, text.Length));
+        }
+        if (_hoverWordLine == line && _hoverWordStart == start && _hoverWordEnd == end)
+        {
+            _hoverPointerX = x; // same word — keep the pending/shown hover
+            _hoverPointerY = y;
+            return;
+        }
+        DismissHover();
+        _hoverWordLine = line; // remember the pending word so staying within it doesn't re-trigger
+        _hoverWordStart = start;
+        _hoverWordEnd = end;
+        ScheduleHover(x, y);
+    }
+
+    private void ScheduleHover(int x, int y)
+    {
+        _hoverPointerX = x;
+        _hoverPointerY = y;
+        if (!MessageLoop.IsInitialized)
+            return;
+        _hoverTimer ??= new System.Threading.Timer(
+            _ =>
+            {
+                if (_hoverTickPending)
+                    return; // a HoverTick is already queued to the UI thread
+                _hoverTickPending = true;
+                MessageLoop.BeginInvoke(HoverTick);
+            },
+            null,
+            System.Threading.Timeout.Infinite,
+            System.Threading.Timeout.Infinite
+        );
+        _hoverTimer.Change(HoverDelayMs, System.Threading.Timeout.Infinite);
+    }
+
+    private void StopHoverTimer() => _hoverTimer?.Change(System.Threading.Timeout.Infinite, System.Threading.Timeout.Infinite);
+
+    private void HoverTick()
+    {
+        _hoverTickPending = false;
+        if (
+            (_hoverProviders.Count == 0 && _diagnostics.Count == 0)
+            || _completionActive
+            || _hoverWordLine < 0
+            || _hoverWordLine >= _document.LineCount
+        )
+            return;
+        var (line, col) = PositionFromPoint(_hoverPointerX, _hoverPointerY);
+        ShowHoverAt(line, col);
+    }
+
+    private void ShowHoverAt(int line, int col)
+    {
+        if ((_hoverProviders.Count == 0 && _diagnostics.Count == 0) || (uint)line >= (uint)_document.LineCount)
+            return;
+        var (start, end) = WordRangeAt(line, col);
+        // A diagnostic under the pointer takes precedence; otherwise query hover providers for the word.
+        HoverInfo? info = DiagnosticHover(line, col);
+        if (info is null && end > start)
+        {
+            string s = _document.GetLine(line);
+            info = QueryHover(
+                new HoverContext
+                {
+                    Line = line,
+                    Column = col,
+                    Word = s[start..end],
+                    LineText = s,
+                    Language = _language,
+                }
+            );
+        }
+        if (info is null)
+        {
+            DismissHover();
+            return;
+        }
+        _hoverActive = true;
+        _hoverInfo = info;
+        _hoverWordLine = line;
+        _hoverWordStart = end > start ? start : col; // anchor at the word, or the pointer column for a diagnostic on whitespace
+        _hoverWordEnd = end > start ? end : col;
+        Invalidate();
+    }
+
+    private HoverInfo? DiagnosticHover(int line, int col)
+    {
+        var d = DiagnosticAt(line, col);
+        if (d is null)
+            return null;
+        string title = d.Severity switch
+        {
+            DiagnosticSeverity.Error => "Error",
+            DiagnosticSeverity.Warning => "Warning",
+            DiagnosticSeverity.Info => "Info",
+            _ => "Hint",
+        };
+        if (!string.IsNullOrEmpty(d.Source))
+            title += " (" + d.Source + ")";
+        return new HoverInfo { Title = title, Content = d.Message };
+    }
+
+    private HoverInfo? QueryHover(HoverContext ctx)
+    {
+        foreach (var provider in _hoverProviders)
+        {
+            var info = provider.GetHover(ctx);
+            if (info is not null)
+                return info;
+        }
+        return null;
+    }
+
+    private void DismissHover()
+    {
+        StopHoverTimer();
+        bool was = _hoverActive;
+        _hoverActive = false;
+        _hoverInfo = null;
+        _hoverWordLine = _hoverWordStart = _hoverWordEnd = -1;
+        if (was)
+            Invalidate();
+    }
+
+    private void PaintHover(IDrawingContext ctx)
+    {
+        if (!_hoverActive || _hoverInfo is null)
+            return;
+        var rows = new List<(string Text, bool Strong)>();
+        if (!string.IsNullOrEmpty(_hoverInfo.Title))
+            rows.Add((_hoverInfo.Title!, true));
+        foreach (var ln in _hoverInfo.Content.Split('\n'))
+            rows.Add((ln, false));
+
+        int maxLen = 1;
+        foreach (var (t, _) in rows)
+            maxLen = Math.Max(maxLen, t.Length);
+        int boxW = Math.Clamp((int)(maxLen * _charWidth) + 16, (int)(_charWidth * 8), 480);
+        int boxH = rows.Count * _lineHeight + 8;
+
+        int wy = LineYCol(_hoverWordLine, _hoverWordStart);
+        int px = (int)ColX(_hoverWordLine, _hoverWordStart);
+        int py = wy + _lineHeight + 2;
+        if (py + boxH > _contentRect.Y + _contentRect.Height)
+            py = wy - boxH - 2; // flip above the word when no room below
+        ClampPopup(ref px, ref py, ref boxW, boxH);
+
+        ctx.FillRoundedRectWithBorder(px, py, boxW, boxH, Tokens.RadiusSm, Tokens.Surface3, Tokens.Border, 1f);
+        int ty = py + 4;
+        foreach (var (t, strong) in rows)
+        {
+            ctx.DrawText(
+                t,
+                _fontFamily,
+                _fontSize,
+                0,
+                strong ? Tokens.Foreground : Tokens.ForegroundMuted,
+                px + 8,
+                ty,
+                boxW - 16,
+                _lineHeight,
+                0,
+                1
+            );
+            ty += _lineHeight;
+        }
+    }
+
+    /// <summary>The hover info for the word at (line, col), bypassing the dwell timer (test hook).</summary>
+    internal HoverInfo? DebugHoverAt(int line, int col)
+    {
+        if ((uint)line >= (uint)_document.LineCount)
+            return null;
+        var diag = DiagnosticHover(line, col);
+        if (diag is not null)
+            return diag;
+        var (start, end) = WordRangeAt(line, col);
+        if (end <= start)
+            return null;
+        string s = _document.GetLine(line);
+        return QueryHover(
+            new HoverContext
+            {
+                Line = line,
+                Column = col,
+                Word = s[start..end],
+                LineText = s,
+                Language = _language,
+            }
+        );
+    }
+
+    /// <summary>Whether a hover tooltip is currently shown (test hook).</summary>
+    internal bool DebugHoverActive => _hoverActive;
+
+    /// <summary>Force-show a hover at (line, col), bypassing the dwell timer (test hook).</summary>
+    internal void DebugShowHover(int line, int col)
+    {
+        EnsureInputLayout();
+        ShowHoverAt(line, col);
+    }
+
+    // ── Signature help ──
+
+    /// <summary>Register a signature-help provider, queried while the caret is inside a call's arguments.</summary>
+    public void AddSignatureHelpProvider(ISignatureHelpProvider provider)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        _signatureProviders.Add(provider);
+    }
+
+    /// <summary>Remove all signature-help providers.</summary>
+    public void ClearSignatureHelpProviders() => _signatureProviders.Clear();
+
+    /// <summary>Manually request signature help for the call the caret is inside (VS Code Ctrl+Shift+Space).</summary>
+    public void ShowSignatureHelp()
+    {
+        EnsureInputLayout();
+        UpdateSignatureHelp(trigger: true);
+    }
+
+    private const int SignatureScanMaxLines = 30;
+
+    // Scan back (across lines, so multi-line calls work) to the unmatched '(' of the enclosing call; report its
+    // function name, the active argument index (top-level commas before the caret), and the '(' position so the
+    // popup can anchor to the call site. False when the caret isn't inside a named call.
+    private bool TryGetCallContext(out string functionName, out int activeParameter, out int parenLine, out int parenCol)
+    {
+        functionName = "";
+        activeParameter = 0;
+        parenLine = -1;
+        parenCol = -1;
+        int depth = 0,
+            commas = 0,
+            line = _caretLine,
+            scanned = 0;
+        while (line >= 0 && scanned < SignatureScanMaxLines && parenLine < 0)
+        {
+            string s = _document.GetLine(line);
+            int from = line == _caretLine ? Math.Min(_caretCol, s.Length) - 1 : s.Length - 1;
+            for (int i = from; i >= 0; i--)
+            {
+                char c = s[i];
+                if (!IsCodePosition(line, i))
+                    continue; // ignore parens/commas inside strings & comments
+                if (c == ')')
+                    depth++;
+                else if (c == '(')
+                {
+                    if (depth == 0)
+                    {
+                        parenLine = line;
+                        parenCol = i;
+                        break;
+                    }
+                    depth--;
+                }
+                else if (c == ',' && depth == 0)
+                    commas++;
+                else if (c is ';' or '{' or '}')
+                    return false; // a statement boundary → the caret isn't inside a call
+            }
+            line--;
+            scanned++;
+        }
+        if (parenLine < 0)
+            return false; // no enclosing '('
+        string ps = _document.GetLine(parenLine);
+        int end = parenCol;
+        while (end > 0 && char.IsWhiteSpace(ps[end - 1]))
+            end--;
+        int start = end;
+        while (start > 0 && IsWordChar(ps[start - 1]))
+            start--;
+        if (start == end)
+            return false; // a grouping paren, not a call
+        functionName = ps[start..end];
+        activeParameter = commas;
+        return true;
+    }
+
+    private void UpdateSignatureHelp(bool trigger)
+    {
+        if (_signatureProviders.Count == 0)
+        {
+            DismissSignature(); // providers were cleared — drop any shown signature
+            return;
+        }
+        if (!trigger && !_signatureActive)
+            return;
+        if (!TryGetCallContext(out var func, out var activeParam, out var parenLine, out var parenCol))
+        {
+            DismissSignature();
+            return;
+        }
+        var ctx = new SignatureHelpContext
+        {
+            Line = _caretLine,
+            Column = _caretCol,
+            LineText = _document.GetLine(_caretLine),
+            Language = _language,
+            FunctionName = func,
+            ActiveParameter = activeParam,
+        };
+        SignatureHelp? help = null;
+        foreach (var provider in _signatureProviders)
+        {
+            help = provider.GetSignatureHelp(ctx);
+            if (help is not null)
+                break;
+        }
+        if (help is null)
+        {
+            DismissSignature();
+            return;
+        }
+        _signatureActive = true;
+        _signatureHelp = help;
+        _signatureActiveParam = activeParam;
+        _signatureLine = parenLine; // anchor the popup to the call's opening parenthesis
+        _signatureCol = parenCol;
+        Invalidate();
+    }
+
+    private void DismissSignature()
+    {
+        if (!_signatureActive)
+            return;
+        _signatureActive = false;
+        _signatureHelp = null;
+        Invalidate();
+    }
+
+    // Clamp a popup rectangle to the text viewport (left of the scrollbar/minimap, within top/bottom).
+    private void ClampPopup(ref int px, ref int py, ref int boxW, int boxH)
+    {
+        int left = _contentRect.X;
+        int right = _textX + _viewTextW;
+        boxW = Math.Min(boxW, Math.Max(1, right - left));
+        px = Math.Clamp(px, left, Math.Max(left, right - boxW));
+        int top = _contentRect.Y;
+        int bottom = _contentRect.Y + _contentRect.Height;
+        py = Math.Clamp(py, top, Math.Max(top, bottom - boxH));
+    }
+
+    // The character span of the active parameter within a (single-line) signature label, walked from the first
+    // '(' over the top-level argument list — robust against the parameter text recurring in the function name.
+    private static (int Start, int Length) ActiveParamSpan(string label, int activeParam)
+    {
+        int p0 = label.IndexOf('(');
+        if (p0 < 0 || activeParam < 0)
+            return (-1, 0);
+        int depth = 0,
+            seg = 0,
+            segStart = p0 + 1;
+        for (int i = p0 + 1; i < label.Length; i++)
+        {
+            char c = label[i];
+            if (c is '(' or '[' or '{')
+                depth++;
+            else if (c is ')' or ']' or '}')
+            {
+                if (depth == 0)
+                    return seg == activeParam ? TrimSpan(label, segStart, i) : (-1, 0);
+                depth--;
+            }
+            else if (c == ',' && depth == 0)
+            {
+                if (seg == activeParam)
+                    return TrimSpan(label, segStart, i);
+                seg++;
+                segStart = i + 1;
+            }
+        }
+        return seg == activeParam ? TrimSpan(label, segStart, label.Length) : (-1, 0);
+    }
+
+    private static (int Start, int Length) TrimSpan(string s, int start, int end)
+    {
+        while (start < end && char.IsWhiteSpace(s[start]))
+            start++;
+        while (end > start && char.IsWhiteSpace(s[end - 1]))
+            end--;
+        return (start, end - start);
+    }
+
+    private void PaintSignature(IDrawingContext ctx)
+    {
+        if (!_signatureActive || _signatureHelp is null)
+            return;
+        string label = _signatureHelp.Label;
+        int boxW = Math.Clamp((int)(label.Length * _charWidth) + 16, (int)(_charWidth * 8), 520);
+        int boxH = _lineHeight + 8;
+
+        int px = (int)ColX(_signatureLine, _signatureCol);
+        int caretY = LineYCol(_signatureLine, _signatureCol);
+        int py = caretY - boxH - 2; // signature help sits above the call site by convention
+        if (py < _contentRect.Y)
+            py = caretY + _lineHeight + 2; // flip below when no room above
+        ClampPopup(ref px, ref py, ref boxW, boxH);
+
+        ctx.FillRoundedRectWithBorder(px, py, boxW, boxH, Tokens.RadiusSm, Tokens.Surface3, Tokens.Border, 1f);
+        ctx.DrawText(label, _fontFamily, _fontSize, 0, Tokens.ForegroundMuted, px + 8, py + 4, boxW - 16, _lineHeight, 0, 1);
+
+        var (aStart, aLen) = ActiveParamSpan(label, _signatureActiveParam);
+        if (aLen > 0)
+        {
+            float ax = px + 8 + aStart * _charWidth;
+            ctx.DrawText(
+                label.Substring(aStart, aLen),
+                _fontFamily,
+                _fontSize,
+                0,
+                Palette.Keyword,
+                ax,
+                py + 4,
+                (int)(aLen * _charWidth) + 2,
+                _lineHeight,
+                0,
+                1
+            );
+        }
+    }
+
+    /// <summary>The active parameter's (start, length) span within the current signature label (test hook).</summary>
+    internal (int Start, int Length) DebugActiveParamSpan() =>
+        _signatureActive && _signatureHelp is not null ? ActiveParamSpan(_signatureHelp.Label, _signatureActiveParam) : (-1, 0);
+
+    /// <summary>The active signature label, or null when no signature is shown (test hook).</summary>
+    internal string? DebugSignatureLabel => _signatureActive ? _signatureHelp?.Label : null;
+
+    /// <summary>The active-parameter index of the shown signature (test hook).</summary>
+    internal int DebugSignatureActiveParam => _signatureActiveParam;
+
+    /// <summary>Whether signature help is currently shown (test hook).</summary>
+    internal bool DebugSignatureActive => _signatureActive;
+}

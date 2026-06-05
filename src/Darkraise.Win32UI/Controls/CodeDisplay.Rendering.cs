@@ -1,0 +1,932 @@
+namespace Darkraise.Win32UI.Controls;
+
+using System.Text;
+using System.Text.RegularExpressions;
+using Darkraise.Win32UI.Controls.CodeActions;
+using Darkraise.Win32UI.Controls.CodeHighlighting;
+using Darkraise.Win32UI.Controls.CodeLenses;
+using Darkraise.Win32UI.Controls.Completion;
+using Darkraise.Win32UI.Controls.Diagnostics;
+using Darkraise.Win32UI.Controls.Diff;
+using Darkraise.Win32UI.Controls.Editing;
+using Darkraise.Win32UI.Controls.InlayHints;
+using Darkraise.Win32UI.Controls.Refactoring;
+using Darkraise.Win32UI.Controls.Snippets;
+using Darkraise.Win32UI.Controls.Symbols;
+using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Graphics.Direct2D;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+
+public partial class CodeDisplay
+{
+    // ── Painting ──
+
+    protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
+    {
+        EnsureMetrics();
+        EnsureTokens();
+        UpdateLayout(contentArea);
+
+        var palette = Palette;
+
+        // Iterate VISUAL ROWS; map each to a document line (identity when nothing is folded). firstLine/lastLine
+        // are the document-line range currently visible, used by the line-filtered painters.
+        int rowCount = VisibleRowCount();
+        int firstRow = Math.Max(0, _scrollY / _lineHeight);
+        int lastRow = Math.Min(rowCount - 1, (_scrollY + _viewTextH) / _lineHeight);
+        int firstLine = RowToLine(firstRow);
+        int lastLine = RowToLine(lastRow);
+
+        // Text region (clipped so long lines and selection never bleed into the gutter/scrollbars).
+        if (_viewTextW > 0 && _viewTextH > 0)
+        {
+            ctx.SetClip(_textX, _textTop, _viewTextW, _viewTextH);
+
+            // Multi-cursor: paint every caret and its selection. These single-caret affordances (current-line
+            // glow, occurrence highlight, bracket match) are suppressed while multiple carets are active.
+            var multiCarets = HasMultipleCarets ? AllCarets() : null;
+
+            bool bracketColors = _bracketColorization && Palette.BracketColors is { Length: > 0 };
+            if (bracketColors)
+                EnsureBracketDepths();
+
+            if (
+                HighlightCurrentLine
+                && IsFocused
+                && !_hasSelection
+                && !HasMultipleCarets
+                && _caretLine >= firstLine
+                && _caretLine <= lastLine
+            )
+            {
+                int hy = LineYCol(_caretLine, _caretCol);
+                ctx.FillRectangle(_textX, hy, _viewTextW, _lineHeight, palette.CurrentLine);
+            }
+
+            if (IsFocused && !HasMultipleCarets && GetOccurrences().Count > 0)
+                PaintOccurrences(ctx, firstLine, lastLine, palette);
+
+            PaintMatches(ctx, firstLine, lastLine, palette);
+
+            for (int row = firstRow; row <= lastRow; row++)
+            {
+                int line = RowToLine(row);
+                int y = _textTop - _scrollY + row * _lineHeight;
+                if (IsLensRow(row))
+                {
+                    PaintCodeLensRow(ctx, line, y, palette); // reserved annotation row above the line
+                    continue;
+                }
+                int segStart = _rowStart[row];
+                // Horizontal origin offset for a wrapped continuation row (0 for a normal/first-segment row).
+                // The text clip then naturally shows only this segment's slice of the line.
+                int segBase = segStart == 0 ? 0 : VisualColumn(_document.GetLine(line), segStart);
+                if (multiCarets is null)
+                {
+                    PaintSelection(ctx, line, y, palette, segBase);
+                }
+                else
+                {
+                    foreach (var c in multiCarets)
+                        if (c.HasSelection)
+                        {
+                            var (sL, sC, eL, eC) = c.Ordered();
+                            PaintSelectionRange(ctx, line, y, palette, sL, sC, eL, eC, segBase);
+                        }
+                }
+                if (_showIndentGuides && segStart == 0)
+                    PaintIndentGuides(ctx, line, y, palette);
+                PaintLine(ctx, line, y, palette, segBase);
+                if (bracketColors)
+                    PaintBracketColors(ctx, line, y, palette, segBase);
+                if (_inlayProviders.Count > 0)
+                    PaintInlayHints(ctx, line, y, segStart, _rowEnd[row], segBase);
+                if (_showWhitespace)
+                    PaintWhitespace(ctx, line, y, palette, segBase);
+                if (_diagnostics.Count > 0)
+                    PaintDiagnosticSquiggles(ctx, line, y, segStart, _rowEnd[row]);
+                if (IsFolded(line))
+                    PaintFoldIndicator(ctx, line, y, palette);
+            }
+            if (_rulers.Length > 0)
+                PaintRulers(ctx, palette);
+            if (IsFocused && !_hasSelection && !HasMultipleCarets && GetBracketMatch(out var bracketA, out var bracketB))
+            {
+                DrawBracketOutline(ctx, bracketA, firstLine, lastLine, palette);
+                DrawBracketOutline(ctx, bracketB, firstLine, lastLine, palette);
+            }
+            if (IsFocused && _caretBlinkOn)
+            {
+                if (multiCarets is null)
+                {
+                    DrawCaret(ctx, _caretLine, _caretCol, firstLine, lastLine, palette);
+                }
+                else
+                {
+                    foreach (var c in multiCarets)
+                        DrawCaret(ctx, c.CaretLine, c.CaretCol, firstLine, lastLine, palette);
+                }
+            }
+            ctx.ResetClip();
+        }
+
+        // Gutter (pinned — unaffected by horizontal scroll).
+        if (_showLineNumbers && _gutterW > 0)
+        {
+            ctx.SetClip(contentArea.X, contentArea.Y, _gutterW, contentArea.Height);
+            int numRight = contentArea.X + _gutterW - GutterRightPad;
+            int numLeft = contentArea.X + GutterLeftPad;
+            for (int row = firstRow; row <= lastRow; row++)
+            {
+                if (IsLensRow(row))
+                    continue; // the annotation row borrows no gutter (no line number / marker)
+                int line = RowToLine(row);
+                int y = _textTop - _scrollY + row * _lineHeight;
+                bool active = IsFocused && line == _caretLine;
+                if (_baseline is not null)
+                    PaintChangeGutter(ctx, line, y, contentArea, palette); // change bar first; markers draw on top
+                if (_bookmarks.Count > 0 && _bookmarks.Contains(line))
+                {
+                    int mh = Math.Min(_lineHeight - 4, 12);
+                    int my = y + (_lineHeight - mh) / 2;
+                    ctx.FillRoundedRect(contentArea.X + 2, my, 3, mh, 1.5f, Tokens.Primary.Base);
+                }
+                if (_diagnostics.Count > 0 && TryLineSeverity(line, out var lineSev))
+                {
+                    int dia = Math.Min(_lineHeight - 6, 8);
+                    int dy = y + (_lineHeight - dia) / 2;
+                    ctx.FillEllipse(contentArea.X + 5, dy, dia, dia, SeverityColor(lineSev));
+                }
+                if (IsFoldable(line))
+                {
+                    const int chev = 9;
+                    float fx = contentArea.X + _gutterW - GutterRightPad + 2;
+                    float fy = y + (_lineHeight - chev) / 2f;
+                    IconPainter.Stroke(
+                        ctx,
+                        IsFolded(line) ? IconKind.ChevronRight : IconKind.ChevronDown,
+                        fx,
+                        fy,
+                        chev,
+                        palette.Gutter,
+                        1.5f
+                    );
+                }
+                ctx.DrawText(
+                    (line + 1).ToString(),
+                    _fontFamily,
+                    _fontSize,
+                    0,
+                    active ? palette.GutterActive : palette.Gutter,
+                    numLeft,
+                    y,
+                    numRight - numLeft,
+                    _lineHeight,
+                    hAlign: 2,
+                    vAlign: 1
+                );
+            }
+            ctx.ResetClip();
+
+            // Subtle separator between gutter and text.
+            ctx.FillRectangle(contentArea.X + _gutterW, contentArea.Y, 1, contentArea.Height, Tokens.BorderSubtle);
+        }
+
+        if (_stickyScroll)
+            PaintStickyHeaders(ctx, contentArea, palette);
+        if (_showBreadcrumbs)
+            PaintBreadcrumbs(ctx, contentArea);
+    }
+
+    // ── Bracket-pair colorization ──
+
+    private static bool IsOpenBracket(char c) => c is '(' or '[' or '{';
+
+    private static bool IsCloseBracket(char c) => c is ')' or ']' or '}';
+
+    // Nesting depth (code-position brackets only) at the start of each line. Recomputed lazily once per
+    // edit/language change; reused across repaints.
+    private void EnsureBracketDepths()
+    {
+        if (!_bracketDepthsDirty)
+            return;
+        EnsureTokens();
+        _lineStartDepth.Clear();
+        int depth = 0;
+        int n = _document.LineCount;
+        for (int line = 0; line < n; line++)
+        {
+            _lineStartDepth.Add(depth);
+            string s = _document.GetLine(line);
+            for (int i = 0; i < s.Length; i++)
+            {
+                char c = s[i];
+                if (IsOpenBracket(c) && IsCodePosition(line, i))
+                    depth++;
+                else if (IsCloseBracket(c) && IsCodePosition(line, i))
+                    depth = Math.Max(0, depth - 1);
+            }
+        }
+        _bracketDepthsDirty = false;
+    }
+
+    // Overdraw each code-position bracket on the line in its nesting-depth colour (matching opener/closer
+    // share a colour). Drawn on top of the normal token glyph, so it never disturbs layout.
+    private void PaintBracketColors(IDrawingContext ctx, int lineIndex, int y, SyntaxTheme palette, int segBase = 0)
+    {
+        var colors = palette.BracketColors;
+        if (colors is null || colors.Length == 0 || (uint)lineIndex >= (uint)_lineStartDepth.Count)
+            return;
+
+        string s = _document.GetLine(lineIndex);
+        float right = _textX + _viewTextW;
+        int depth = _lineStartDepth[lineIndex];
+        int visCol = 0;
+        for (int i = 0; i < s.Length; i++)
+        {
+            char c = s[i];
+            if (c == '\t')
+            {
+                visCol += _tabSize - visCol % _tabSize;
+                continue;
+            }
+            bool open = IsOpenBracket(c);
+            bool close = IsCloseBracket(c);
+            if ((open || close) && IsCodePosition(lineIndex, i))
+            {
+                int colorIdx;
+                if (open)
+                {
+                    colorIdx = depth;
+                    depth++;
+                }
+                else
+                {
+                    depth = Math.Max(0, depth - 1);
+                    colorIdx = depth;
+                }
+                float x = _textX - _scrollX + (visCol - segBase) * _charWidth + InlayShift(lineIndex, i);
+                if (x + _charWidth >= _textX && x <= right)
+                    ctx.DrawText(
+                        c.ToString(),
+                        _fontFamily,
+                        _fontSize,
+                        0,
+                        colors[colorIdx % colors.Length],
+                        x,
+                        y,
+                        _charWidth,
+                        _lineHeight,
+                        0,
+                        1
+                    );
+            }
+            visCol++;
+        }
+    }
+
+    /// <summary>Bracket nesting depth at the start of each line (test hook for colorization).</summary>
+    internal IReadOnlyList<int> DebugLineStartDepths()
+    {
+        EnsureBracketDepths();
+        return _lineStartDepth;
+    }
+
+    private void PaintLine(IDrawingContext ctx, int lineIndex, int y, SyntaxTheme palette, int segBase = 0)
+    {
+        string line = _document.GetLine(lineIndex);
+        var tokens = _lineTokens[lineIndex];
+        int rawPos = 0;
+        int visCol = 0;
+        float right = _textX + _viewTextW;
+
+        foreach (var t in tokens)
+        {
+            for (int i = rawPos; i < t.Start && i < line.Length; i++)
+                visCol += line[i] == '\t' ? _tabSize - visCol % _tabSize : 1;
+            rawPos = t.Start;
+
+            float x = _textX - _scrollX + (visCol - segBase) * _charWidth + InlayShift(lineIndex, t.Start);
+            // Advance through the token's own characters, expanding any tabs — multi-line continuation
+            // tokens (block comments, verbatim/triple-quoted strings) can legitimately contain them.
+            int tokenVisStart = visCol;
+            for (int i = t.Start; i < t.End && i < line.Length; i++)
+                visCol += line[i] == '\t' ? _tabSize - visCol % _tabSize : 1;
+            float runW = (visCol - tokenVisStart) * _charWidth;
+
+            if (x + runW >= _textX && x <= right && t.Start >= 0 && t.End <= line.Length && t.Length > 0)
+            {
+                string text = line.Substring(t.Start, t.Length);
+                int style = t.Kind is TokenKind.Comment or TokenKind.DocComment ? 2 : 0; // italic comments
+                ctx.DrawText(text, _fontFamily, _fontSize, style, palette.Resolve(t.Kind), x, y, right - x, _lineHeight, 0, 1);
+            }
+
+            rawPos = t.End;
+        }
+    }
+
+    private void PaintSelection(IDrawingContext ctx, int lineIndex, int y, SyntaxTheme palette, int segBase = 0)
+    {
+        if (!_hasSelection)
+            return;
+        var (sL, sC, eL, eC) = OrderedSelection();
+        PaintSelectionRange(ctx, lineIndex, y, palette, sL, sC, eL, eC, segBase);
+    }
+
+    private void PaintSelectionRange(
+        IDrawingContext ctx,
+        int lineIndex,
+        int y,
+        SyntaxTheme palette,
+        int sL,
+        int sC,
+        int eL,
+        int eC,
+        int segBase = 0
+    )
+    {
+        if (lineIndex < sL || lineIndex > eL)
+            return;
+
+        string line = _document.GetLine(lineIndex);
+        int startCol = lineIndex == sL ? sC : 0;
+        int endCol = lineIndex == eL ? eC : line.Length;
+        int vStart = VisualColumn(line, startCol);
+        int vEnd = VisualColumn(line, endCol);
+
+        float shiftStart = InlayShift(lineIndex, startCol);
+        float x = _textX - _scrollX + (vStart - segBase) * _charWidth + shiftStart;
+        float w = (vEnd - vStart) * _charWidth + (InlayShift(lineIndex, endCol) - shiftStart);
+        if (lineIndex < eL)
+            w += _charWidth * 0.4f; // hint that the trailing newline is part of the selection
+        ctx.FillRectangle(x, y, w, _lineHeight, palette.Selection);
+    }
+
+    private void DrawCaret(IDrawingContext ctx, int caretLine, int caretCol, int firstLine, int lastLine, SyntaxTheme palette)
+    {
+        if (caretLine < firstLine || caretLine > lastLine || !IsLineVisible(caretLine))
+            return;
+        int cy = LineYCol(caretLine, caretCol);
+        float cx = ColX(caretLine, caretCol);
+        ctx.FillRectangle(cx, cy, CaretWidth, _lineHeight, palette.Default);
+    }
+
+    // Draw a faint glyph in each whitespace cell: a centred middot for a space, a left-aligned arrow at the
+    // start of a tab. Each glyph is positioned by exact column math (like the caret), so alignment holds
+    // regardless of the marker glyph's own advance width.
+    private void PaintWhitespace(IDrawingContext ctx, int lineIndex, int y, SyntaxTheme palette, int segBase = 0)
+    {
+        string line = _document.GetLine(lineIndex);
+        float right = _textX + _viewTextW;
+        int visCol = 0;
+        for (int i = 0; i < line.Length; i++)
+        {
+            char c = line[i];
+            if (c == '\t')
+            {
+                float x = _textX - _scrollX + (visCol - segBase) * _charWidth + InlayShift(lineIndex, i);
+                if (x + _charWidth >= _textX && x <= right)
+                    ctx.DrawText("→", _fontFamily, _fontSize, 0, palette.Whitespace, x, y, _charWidth, _lineHeight, 0, 1);
+                visCol += _tabSize - visCol % _tabSize;
+            }
+            else if (c == ' ')
+            {
+                float x = _textX - _scrollX + (visCol - segBase) * _charWidth + InlayShift(lineIndex, i);
+                if (x + _charWidth >= _textX && x <= right)
+                    ctx.DrawText("·", _fontFamily, _fontSize, 0, palette.Whitespace, x, y, _charWidth, _lineHeight, 1, 1);
+                visCol++;
+            }
+            else
+            {
+                visCol++;
+            }
+        }
+    }
+
+    private void PaintIndentGuides(IDrawingContext ctx, int lineIndex, int y, SyntaxTheme palette)
+    {
+        int width = IndentGuideWidth(lineIndex);
+        float left = _textX;
+        float right = _textX + _viewTextW;
+        // A guide marks the start of each indent level: columns 0, tabSize, 2·tabSize, … up to (not
+        // including) the content column, so a line indented k levels shows k guides.
+        for (int col = 0; col < width; col += _tabSize)
+        {
+            float x = _textX - _scrollX + col * _charWidth;
+            if (x >= left && x <= right)
+                ctx.FillRectangle(x, y, 1f, _lineHeight, palette.IndentGuide);
+        }
+    }
+
+    // Indentation depth (in visual columns) used to draw a line's guides. A blank line continues the
+    // indentation shared by its nearest non-blank neighbours above and below, so guides don't break across
+    // empty lines inside a block.
+    private int IndentGuideWidth(int lineIndex)
+    {
+        string line = _document.GetLine(lineIndex);
+        if (!IsLeadingWhitespaceOnly(line, line.Length))
+            return VisualColumn(line, LeadingWhitespace(line));
+
+        // The scan is bounded so a pathological run of blank lines can't make every blank visible line
+        // walk the whole region each paint; past the cap a blank line simply shows no continuing guides.
+        int upW = NearestIndent(lineIndex, step: -1);
+        int downW = NearestIndent(lineIndex, step: +1);
+        return Math.Min(upW, downW);
+    }
+
+    private const int IndentGuideScanMaxLines = 500;
+
+    // Leading visual width of the nearest non-blank line in the given direction, within the scan cap; 0 if
+    // none is found in range.
+    private int NearestIndent(int from, int step)
+    {
+        int n = _document.LineCount;
+        for (int i = from + step, scanned = 0; i >= 0 && i < n && scanned < IndentGuideScanMaxLines; i += step, scanned++)
+        {
+            string s = _document.GetLine(i);
+            if (!IsLeadingWhitespaceOnly(s, s.Length))
+                return VisualColumn(s, LeadingWhitespace(s));
+        }
+        return 0;
+    }
+
+    /// <summary>The indentation depth (visual columns) used to draw a line's guides (test hook).</summary>
+    internal int DebugIndentGuideWidth(int line) => IndentGuideWidth(line);
+
+    private void PaintRulers(IDrawingContext ctx, SyntaxTheme palette)
+    {
+        float left = _textX;
+        float right = _textX + _viewTextW;
+        foreach (int col in _rulers)
+        {
+            float x = _textX - _scrollX + col * _charWidth;
+            if (x >= left && x <= right)
+                ctx.FillRectangle(x, _textTop, 1f, _viewTextH, palette.Ruler);
+        }
+    }
+
+    private void PaintMatches(IDrawingContext ctx, int firstLine, int lastLine, SyntaxTheme palette)
+    {
+        if (_matches.Count == 0)
+            return;
+        // _matches is sorted by (line, col); skip to the first one in view, then draw until past it.
+        int i = FirstMatchInLine(firstLine);
+        for (; i < _matches.Count; i++)
+        {
+            var m = _matches[i];
+            if (m.Line > lastLine)
+                break;
+            if (!IsLineVisible(m.Line))
+                continue;
+            string line = _document.GetLine(m.Line);
+            int vStart = VisualColumn(line, m.Col);
+            int vEnd = VisualColumn(line, m.Col + m.Length);
+            int my = LineYCol(m.Line, m.Col);
+            float mx = ColX(m.Line, m.Col);
+            float mw = (vEnd - vStart) * _charWidth;
+            ctx.FillRectangle(mx, my, mw, _lineHeight, i == _currentMatch ? palette.MatchCurrent : palette.MatchHighlight);
+        }
+    }
+
+    private int FirstMatchInLine(int line)
+    {
+        int lo = 0,
+            hi = _matches.Count;
+        while (lo < hi)
+        {
+            int mid = (lo + hi) / 2;
+            if (_matches[mid].Line < line)
+                lo = mid + 1;
+            else
+                hi = mid;
+        }
+        return lo;
+    }
+
+    // ── Occurrence highlight ──
+
+    /// <summary>The current occurrences (recomputed only when the caret/selection/document/search state
+    /// changes). Empty when there is nothing to highlight or fewer than two instances exist.</summary>
+    private List<(int Line, int Col, int Length)> GetOccurrences()
+    {
+        var sig = (
+            _caretLine,
+            _caretCol,
+            _anchorLine,
+            _anchorCol,
+            _hasSelection,
+            _searchQuery.Length > 0,
+            _docGeneration,
+            _highlightOccurrences
+        );
+        if (sig != _occSig)
+        {
+            _occSig = sig;
+            ComputeOccurrences();
+        }
+        return _occurrences;
+    }
+
+    /// <summary>The text whose occurrences to highlight, and whether to require whole-word matches, or
+    /// <c>null</c> when nothing should be highlighted (feature off, search active, multi-line/blank
+    /// selection, or caret not on a word). Focus is checked by the caller, not here, so it stays testable.</summary>
+    private (string Text, bool WholeWord)? OccurrenceQuery()
+    {
+        if (!_highlightOccurrences || _searchQuery.Length > 0)
+            return null;
+
+        if (_hasSelection)
+        {
+            var (sL, sC, eL, eC) = OrderedSelection();
+            if (sL != eL)
+                return null; // only single-line selections highlight
+            string text = _document.GetLine(sL)[sC..eC];
+            if (text.Length == 0 || IsAllWhitespace(text))
+                return null;
+            return (text, false); // exact substring, case-sensitive
+        }
+
+        var (ws, we) = WordRangeAt(_caretLine, _caretCol);
+        if (ws == we)
+            return null;
+        return (_document.GetLine(_caretLine)[ws..we], true); // whole word, case-sensitive
+    }
+
+    private void ComputeOccurrences()
+    {
+        _occurrences.Clear();
+        var query = OccurrenceQuery();
+        if (query is null)
+            return;
+        var (text, wholeWord) = query.Value;
+
+        int n = _document.LineCount;
+        for (int line = 0; line < n; line++)
+        {
+            string s = _document.GetLine(line);
+            int from = 0;
+            while (from <= s.Length - text.Length)
+            {
+                int idx = s.IndexOf(text, from, StringComparison.Ordinal);
+                if (idx < 0)
+                    break;
+                if (!wholeWord || IsWholeWord(s, idx, text.Length))
+                    _occurrences.Add((line, idx, text.Length));
+                from = idx + text.Length;
+            }
+        }
+
+        if (_occurrences.Count < 2)
+            _occurrences.Clear(); // a unique token has nothing to "highlight against"
+    }
+
+    private static bool IsAllWhitespace(string s)
+    {
+        foreach (char c in s)
+            if (!char.IsWhiteSpace(c))
+                return false;
+        return true;
+    }
+
+    private void PaintOccurrences(IDrawingContext ctx, int firstLine, int lastLine, SyntaxTheme palette)
+    {
+        int i = FirstOccurrenceInLine(firstLine);
+        for (; i < _occurrences.Count; i++)
+        {
+            var m = _occurrences[i];
+            if (m.Line > lastLine)
+                break;
+            if (!IsLineVisible(m.Line))
+                continue;
+            string line = _document.GetLine(m.Line);
+            int vStart = VisualColumn(line, m.Col);
+            int vEnd = VisualColumn(line, m.Col + m.Length);
+            int my = LineYCol(m.Line, m.Col);
+            float mx = ColX(m.Line, m.Col);
+            float mw = (vEnd - vStart) * _charWidth;
+            ctx.FillRectangle(mx, my, mw, _lineHeight, palette.OccurrenceHighlight);
+        }
+    }
+
+    private int FirstOccurrenceInLine(int line)
+    {
+        int lo = 0,
+            hi = _occurrences.Count;
+        while (lo < hi)
+        {
+            int mid = (lo + hi) / 2;
+            if (_occurrences[mid].Line < line)
+                lo = mid + 1;
+            else
+                hi = mid;
+        }
+        return lo;
+    }
+
+    /// <summary>The current occurrence-highlight spans (test hook; ignores the focus gate).</summary>
+    internal IReadOnlyList<(int Line, int Col, int Length)> DebugOccurrences()
+    {
+        EnsureTokens();
+        return GetOccurrences();
+    }
+
+    private void DrawBracketOutline(
+        IDrawingContext ctx,
+        (int Line, int Col) pos,
+        int firstLine,
+        int lastLine,
+        SyntaxTheme palette
+    )
+    {
+        if (pos.Line < firstLine || pos.Line > lastLine || !IsLineVisible(pos.Line))
+            return;
+        float x = ColX(pos.Line, pos.Col);
+        int by = LineYCol(pos.Line, pos.Col);
+        ctx.DrawRectangle(x, by, _charWidth, _lineHeight, palette.BracketMatch, 1f);
+    }
+
+    // ── Bracket matching ──
+
+    private const int BracketScanMaxLines = 5000;
+
+    // The match is recomputed only when the caret position or the document changes, not on every repaint
+    // (a repaint with the caret next to an unmatched bracket would otherwise re-scan up to 5000 lines).
+    private bool _bracketCacheValid;
+    private int _bracketCacheLine = -1,
+        _bracketCacheCol = -1,
+        _bracketCacheGen = -1;
+    private int _docGeneration;
+    private bool _bracketHasMatch;
+    private (int Line, int Col) _bracketA,
+        _bracketB;
+
+    private bool GetBracketMatch(out (int Line, int Col) a, out (int Line, int Col) b)
+    {
+        if (
+            !_bracketCacheValid
+            || _bracketCacheLine != _caretLine
+            || _bracketCacheCol != _caretCol
+            || _bracketCacheGen != _docGeneration
+        )
+        {
+            _bracketHasMatch = TryGetBracketMatch(out _bracketA, out _bracketB);
+            _bracketCacheValid = true;
+            _bracketCacheLine = _caretLine;
+            _bracketCacheCol = _caretCol;
+            _bracketCacheGen = _docGeneration;
+        }
+        a = _bracketA;
+        b = _bracketB;
+        return _bracketHasMatch;
+    }
+
+    /// <summary>
+    /// When the caret is adjacent to a bracket, find that bracket and its match (skipping brackets inside
+    /// strings/comments). Prefers the bracket immediately before the caret, then the one at the caret.
+    /// </summary>
+    private bool TryGetBracketMatch(out (int Line, int Col) a, out (int Line, int Col) b)
+    {
+        a = default;
+        b = default;
+        string line = _document.GetLine(_caretLine);
+
+        if (_caretCol > 0 && IsBracketChar(line[_caretCol - 1]) && IsCodePosition(_caretLine, _caretCol - 1))
+        {
+            a = (_caretLine, _caretCol - 1);
+            return TryMatchBracket(a, line[_caretCol - 1], out b);
+        }
+        if (_caretCol < line.Length && IsBracketChar(line[_caretCol]) && IsCodePosition(_caretLine, _caretCol))
+        {
+            a = (_caretLine, _caretCol);
+            return TryMatchBracket(a, line[_caretCol], out b);
+        }
+        return false;
+    }
+
+    private bool TryMatchBracket((int Line, int Col) start, char bracket, out (int Line, int Col) match)
+    {
+        match = default;
+        (char open, char close, int dir) = bracket switch
+        {
+            '(' => ('(', ')', 1),
+            '[' => ('[', ']', 1),
+            '{' => ('{', '}', 1),
+            ')' => ('(', ')', -1),
+            ']' => ('[', ']', -1),
+            '}' => ('{', '}', -1),
+            _ => ('\0', '\0', 0),
+        };
+        if (dir == 0)
+            return false;
+
+        int depth = 1;
+        if (dir > 0)
+        {
+            int limit = Math.Min(_document.LineCount, start.Line + BracketScanMaxLines);
+            for (int ln = start.Line; ln < limit; ln++)
+            {
+                string s = _document.GetLine(ln);
+                for (int c = ln == start.Line ? start.Col + 1 : 0; c < s.Length; c++)
+                {
+                    char ch = s[c];
+                    if ((ch != open && ch != close) || !IsCodePosition(ln, c))
+                        continue;
+                    if (ch == open)
+                        depth++;
+                    else if (--depth == 0)
+                    {
+                        match = (ln, c);
+                        return true;
+                    }
+                }
+            }
+        }
+        else
+        {
+            int limit = Math.Max(-1, start.Line - BracketScanMaxLines);
+            for (int ln = start.Line; ln > limit; ln--)
+            {
+                string s = _document.GetLine(ln);
+                for (int c = ln == start.Line ? start.Col - 1 : s.Length - 1; c >= 0; c--)
+                {
+                    char ch = s[c];
+                    if ((ch != open && ch != close) || !IsCodePosition(ln, c))
+                        continue;
+                    if (ch == close)
+                        depth++;
+                    else if (--depth == 0)
+                    {
+                        match = (ln, c);
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /// <summary>True unless the position falls inside a string or comment token (where brackets are literal).</summary>
+    private bool IsCodePosition(int line, int col)
+    {
+        if ((uint)line >= (uint)_lineTokens.Count)
+            return true;
+        foreach (var t in _lineTokens[line])
+        {
+            if (t.Start > col)
+                break;
+            if (col < t.End)
+                return t.Kind
+                    is not (
+                        TokenKind.String
+                        or TokenKind.StringEscape
+                        or TokenKind.Comment
+                        or TokenKind.DocComment
+                        or TokenKind.Regex
+                    );
+        }
+        return true;
+    }
+
+    protected internal override void OnPaintForeground(IDrawingContext ctx, Rectangle contentArea)
+    {
+        if (_showMinimap)
+            PaintMinimap(ctx);
+        if (_vbar)
+            PaintVScrollbar(ctx);
+        if (_hbar)
+            PaintHScrollbar(ctx);
+        if (ShowCopyButton)
+            PaintCopyButton(ctx);
+        _lightbulbVisibleNow = false;
+        if (_codeActionProviders.Count > 0)
+            PaintLightbulb(ctx); // sits under the popups; self-gates on whether actions exist at the caret
+        if (_peekLine >= 0)
+            PaintDiffPeek(ctx);
+        if (_hoverActive)
+            PaintHover(ctx);
+        if (_signatureActive)
+            PaintSignature(ctx);
+        if (_completionActive && _completionItems.Count > 0)
+            PaintCompletion(ctx); // completion takes visual precedence over hover/signature
+        if (_codeActionMenuActive)
+            PaintCodeActionMenu(ctx);
+        if (_renameActive)
+            PaintRenameBox(ctx);
+        if (_symbolPickerActive)
+            PaintSymbolPicker(ctx);
+    }
+
+    private Rectangle MinimapRect() => new(_contentRect.X + _contentRect.Width - _minimapW, _textTop, _minimapW, _viewTextH);
+
+    private float MinimapScale() => Math.Min(3f, (float)_viewTextH / Math.Max(1, _document.LineCount));
+
+    // A scaled overview: one faint bar per line (length ∝ content, offset ∝ indent), plus a viewport box.
+    private void PaintMinimap(IDrawingContext ctx)
+    {
+        var r = MinimapRect();
+        if (r.Width <= 2 || r.Height <= 0)
+            return;
+        ctx.FillRectangle(r.X, r.Y, r.Width, r.Height, Tokens.SurfaceSunken);
+
+        int total = _document.LineCount;
+        float scale = MinimapScale();
+        var bar = Tokens.ForegroundMuted;
+        int stride = Math.Max(1, (int)(total / Math.Max(1f, r.Height)));
+        for (int line = 0; line < total; line += stride)
+        {
+            string s = _document.GetLine(line);
+            int lead = LeadingWhitespace(s);
+            int len = s.Length - lead;
+            float by = r.Y + line * scale;
+            if (by >= r.Y + r.Height)
+                break;
+            if (len <= 0)
+                continue;
+            float indent = Math.Min(r.Width * 0.4f, VisualColumn(s, lead) * 0.7f);
+            float bw = Math.Min(r.Width - 3 - indent, len * 0.7f);
+            ctx.FillRectangle(r.X + 2 + indent, by, Math.Max(1f, bw), Math.Max(1f, scale * 0.8f), bar);
+        }
+
+        int topRow = _scrollY / Math.Max(1, _lineHeight);
+        int topLine = RowToLine(topRow);
+        int botLine = RowToLine(Math.Min(VisibleRowCount() - 1, topRow + _viewTextH / Math.Max(1, _lineHeight)));
+        float vy = r.Y + topLine * scale;
+        float vh = Math.Max(6f, (botLine - topLine + 1) * scale);
+        var fg = Tokens.Foreground;
+        ctx.FillRectangle(r.X, vy, r.Width, vh, new Color(fg.R, fg.G, fg.B, 32));
+    }
+
+    private void MinimapScrollTo(int y)
+    {
+        var r = MinimapRect();
+        int total = Math.Max(1, _document.LineCount);
+        float scale = MinimapScale();
+        int targetLine = Math.Clamp((int)((y - r.Y) / Math.Max(0.001f, scale)), 0, total - 1);
+        _scrollY = Math.Clamp(LineToRow(targetLine) * _lineHeight - _viewTextH / 2, 0, _maxScrollY);
+        Invalidate();
+    }
+
+    /// <summary>The document line the minimap maps a y-coordinate to (test hook).</summary>
+    internal int DebugMinimapLineAt(int y)
+    {
+        EnsureInputLayout();
+        var r = MinimapRect();
+        return Math.Clamp((int)((y - r.Y) / Math.Max(0.001f, MinimapScale())), 0, Math.Max(0, _document.LineCount - 1));
+    }
+
+    private Color ThumbColor(bool dragging) =>
+        dragging
+            ? Tokens.ForegroundMuted
+            : new Color(Tokens.ForegroundMuted.R, Tokens.ForegroundMuted.G, Tokens.ForegroundMuted.B, 150);
+
+    private void PaintVScrollbar(IDrawingContext ctx)
+    {
+        int contentH = _document.LineCount * _lineHeight;
+        if (contentH <= _viewTextH)
+            return;
+        int trackX = _contentRect.X + _contentRect.Width - _minimapW - ScrollbarSize;
+        int trackY = _textTop;
+        int thumbH = Math.Max(ScrollbarMinThumb, (int)((double)_viewTextH * _viewTextH / contentH));
+        int space = _viewTextH - thumbH;
+        int thumbY = _maxScrollY > 0 ? trackY + (int)((double)_scrollY / _maxScrollY * space) : trackY;
+        ctx.FillRoundedRect(trackX + 1, thumbY, ScrollbarSize - 2, thumbH, (ScrollbarSize - 2) / 2f, ThumbColor(_draggingV));
+    }
+
+    private void PaintHScrollbar(IDrawingContext ctx)
+    {
+        int contentW = (int)Math.Ceiling(_maxLineCols * _charWidth);
+        if (contentW <= _viewTextW)
+            return;
+        int trackY = _contentRect.Y + _contentRect.Height - ScrollbarSize;
+        int trackX = _textX;
+        int thumbW = Math.Max(ScrollbarMinThumb, (int)((double)_viewTextW * _viewTextW / contentW));
+        int space = _viewTextW - thumbW;
+        int thumbX = _maxScrollX > 0 ? trackX + (int)((double)_scrollX / _maxScrollX * space) : trackX;
+        ctx.FillRoundedRect(thumbX, trackY + 1, thumbW, ScrollbarSize - 2, (ScrollbarSize - 2) / 2f, ThumbColor(_draggingH));
+    }
+
+    private Rectangle CopyButtonRect()
+    {
+        int bx = _contentRect.X + _contentRect.Width - _minimapW - CopyBtnSize - CopyBtnMargin - (_vbar ? ScrollbarSize : 0);
+        int by = _contentRect.Y + CopyBtnMargin;
+        return new Rectangle(bx, by, CopyBtnSize, CopyBtnSize);
+    }
+
+    private void PaintCopyButton(IDrawingContext ctx)
+    {
+        var r = CopyButtonRect();
+        var bg = _copyHover ? Tokens.Surface3 : Tokens.Surface2;
+        ctx.FillRoundedRectWithBorder(r.X, r.Y, r.Width, r.Height, Tokens.RadiusSm, bg, Tokens.Border, 1f);
+
+        var kind = _copied ? IconKind.Check : IconKind.Copy;
+        var color =
+            _copied ? Tokens.Success.Base
+            : _copyHover ? Tokens.Foreground
+            : Tokens.ForegroundMuted;
+        float ix = r.X + (r.Width - CopyIconSize) / 2f;
+        float iy = r.Y + (r.Height - CopyIconSize) / 2f;
+        IconPainter.Stroke(ctx, kind, ix, iy, CopyIconSize, color, 2f);
+    }
+}
