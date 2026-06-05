@@ -759,6 +759,11 @@ public class Popover : ContainerControl
                 return IntPtr.Zero;
             }
 
+            case NativeConstants.WM_MOUSEWHEEL:
+            case NativeConstants.WM_MOUSEHWHEEL:
+                RouteMouseWheel(msg, wParam, lParam);
+                return IntPtr.Zero;
+
             case NativeConstants.WM_LBUTTONDOWN:
             {
                 int mx = LowWord(lParam),
@@ -863,6 +868,25 @@ public class Popover : ContainerControl
         }
 
         return base.HandleMessage(msg, wParam, lParam);
+    }
+
+    // Route the mouse wheel to a scrollable control under the cursor inside the popup (e.g. a
+    // CodeDisplay or ListBox). Without this, a popup HWND only scrolls via its scrollbar.
+    private void RouteMouseWheel(uint msg, IntPtr wParam, IntPtr lParam)
+    {
+        // WM_MOUSEWHEEL/HWHEEL carry SCREEN coordinates in lParam — convert to popup-client space.
+        var pt = new POINT { X = LowWord(lParam), Y = HighWord(lParam) };
+        NativeMethods.ScreenToClient(Handle, ref pt);
+        int delta = HighWord(wParam);
+        bool horizontal = msg == NativeConstants.WM_MOUSEHWHEEL || (LowWord(wParam) & NativeConstants.MK_SHIFT) != 0;
+
+        Control? current = HitTestEngine.HitTest(this, pt.X, pt.Y);
+        while (current is not null)
+        {
+            if (current is IScrollable scrollable && scrollable.HandleScroll(delta, horizontal))
+                return;
+            current = current.Parent;
+        }
     }
 
     private static int LowWord(IntPtr value) => unchecked((short)(long)value);

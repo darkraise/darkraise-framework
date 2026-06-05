@@ -114,6 +114,12 @@ internal sealed class InputRouter
         if (keyCode == 0x09) // VK_TAB
         {
             bool ctrl = (NativeMethods.GetKeyState(0x11) & 0x8000) != 0; // VK_CONTROL
+            // A focused editor (e.g. CodeDisplay) can claim Tab to insert indentation.
+            if (!ctrl && FocusedControl?.WantsTabKey == true)
+            {
+                FocusedControl.OnKeyDown(keyCode);
+                return;
+            }
             if (!ctrl)
             {
                 bool reverse = (NativeMethods.GetKeyState(0x10) & 0x8000) != 0; // VK_SHIFT

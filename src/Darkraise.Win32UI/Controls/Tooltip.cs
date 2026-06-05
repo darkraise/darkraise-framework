@@ -60,7 +60,14 @@ public class Tooltip : Popover
         _hoverPending = true;
         var win = TargetOwnerWindow();
         if (win?.FrameScheduler is { } fs)
+        {
+            // The shim is never added to the visual tree, so it has no OwnerWindow of its own. Give it the
+            // target's window before registering: FrameScheduler.Tick drops any continuous control whose
+            // OwnerWindow is null (treating it as orphaned), which would otherwise unregister the shim
+            // before its first tick — so the dwell timer would never advance and the tooltip never opens.
+            _hoverTickShim.OwnerWindow = win;
             fs.RegisterContinuous(_hoverTickShim);
+        }
     }
 
     private void OnTargetExited()

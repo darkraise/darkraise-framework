@@ -54,6 +54,9 @@ public class TextBox : Control
 
     public event Action<string>? TextChanged;
 
+    /// <summary>Give this text box keyboard focus.</summary>
+    public void Focus() => (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.SetFocus(this, focusVisible: true);
+
     protected override void OnHandleCreated()
     {
         base.OnHandleCreated();

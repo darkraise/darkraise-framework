@@ -616,6 +616,13 @@ public abstract class Control : IDisposable
     protected internal virtual void OnKeyUp(int keyCode) { }
 
     /// <summary>
+    /// When <c>true</c>, a plain Tab pressed while this control has focus is delivered to
+    /// <see cref="OnKeyDown"/> (e.g. to insert indentation) instead of moving focus to the next
+    /// control. Shift+Tab is likewise claimed. Defaults to <c>false</c>.
+    /// </summary>
+    protected internal virtual bool WantsTabKey => false;
+
+    /// <summary>
     /// A translated character was typed while this control had focus (Win32 <c>WM_CHAR</c>).
     /// <paramref name="c"/> may be a control character (e.g. backspace, carriage return); editable
     /// controls typically insert printable characters here and handle editing keys in <see cref="OnKeyDown"/>.
