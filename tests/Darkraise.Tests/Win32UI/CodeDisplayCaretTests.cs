@@ -63,10 +63,23 @@ public class CodeDisplayCaretTests
     public void Left_AtLineStart_WrapsToPrevLineEnd()
     {
         var cd = Make();
-        cd.HandleKey(Down, false, false); // (1, ~)
-        cd.HandleKey(Home, false, false); // (1, 0)
+        cd.HandleKey(Down, false, false); // (1, 0) — caret already at line start
         cd.HandleKey(Left, false, false);
         Assert.Equal((0, 8), (cd.CaretLine, cd.CaretColumn));
+    }
+
+    [Fact]
+    public void Home_TogglesBetweenFirstNonWhitespaceAndColumnZero()
+    {
+        var cd = Make();
+        cd.HandleKey(Down, false, false); // line 1 "  two"
+        cd.HandleKey(End, false, false); // (1, 5)
+        cd.HandleKey(Home, false, false); // smart home → first non-whitespace (col 2)
+        Assert.Equal((1, 2), (cd.CaretLine, cd.CaretColumn));
+        cd.HandleKey(Home, false, false); // already there → column 0
+        Assert.Equal((1, 0), (cd.CaretLine, cd.CaretColumn));
+        cd.HandleKey(Home, false, false); // back to first non-whitespace
+        Assert.Equal((1, 2), (cd.CaretLine, cd.CaretColumn));
     }
 
     [Fact]
