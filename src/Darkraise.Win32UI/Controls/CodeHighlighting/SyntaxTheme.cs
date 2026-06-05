@@ -41,6 +41,46 @@ public sealed class SyntaxTheme
     public Color Selection { get; init; }
     public Color CurrentLine { get; init; }
 
+    /// <summary>Background behind every search match.</summary>
+    public Color MatchHighlight { get; init; }
+
+    /// <summary>Background behind the active search match (when it is not also the selection).</summary>
+    public Color MatchCurrent { get; init; }
+
+    /// <summary>Outline drawn around a bracket and its match when the caret is adjacent to one.</summary>
+    public Color BracketMatch { get; init; }
+
+    /// <summary>Glyphs drawn for spaces and tabs when whitespace rendering is enabled.</summary>
+    public Color Whitespace { get; init; }
+
+    /// <summary>Vertical guide lines drawn at each indentation level.</summary>
+    public Color IndentGuide { get; init; }
+
+    /// <summary>Vertical guide lines drawn at configured ruler columns.</summary>
+    public Color Ruler { get; init; }
+
+    /// <summary>Background behind every other occurrence of the word/selection under the caret.</summary>
+    public Color OccurrenceHighlight { get; init; }
+
+    /// <summary>Cycled colours for bracket-pair colorization, indexed by nesting depth.</summary>
+    public Color[] BracketColors { get; init; } = [];
+
+    /// <summary>Squiggle / gutter colours for diagnostics by severity.</summary>
+    public Color DiagnosticError { get; init; }
+
+    public Color DiagnosticWarning { get; init; }
+
+    public Color DiagnosticInfo { get; init; }
+
+    public Color DiagnosticHint { get; init; }
+
+    /// <summary>Change-gutter bar colours: added / modified lines and the deleted-lines marker.</summary>
+    public Color DiffAdded { get; init; }
+
+    public Color DiffModified { get; init; }
+
+    public Color DiffDeleted { get; init; }
+
     /// <summary>Resolve the colour for a token category.</summary>
     public Color Resolve(TokenKind kind) =>
         kind switch
@@ -99,6 +139,21 @@ public sealed class SyntaxTheme
         GutterActive = new(198, 198, 198),
         Selection = new(38, 79, 120),
         CurrentLine = new(42, 45, 46),
+        MatchHighlight = new(95, 79, 38),
+        MatchCurrent = new(156, 122, 48),
+        BracketMatch = new(122, 138, 153),
+        Whitespace = new(88, 88, 92),
+        IndentGuide = new(64, 64, 64),
+        Ruler = new(94, 94, 94),
+        OccurrenceHighlight = new(64, 71, 82),
+        BracketColors = [new(255, 215, 0), new(218, 112, 214), new(23, 159, 255)], // gold / orchid / blue (VS Code Dark)
+        DiagnosticError = new(241, 76, 76),
+        DiagnosticWarning = new(204, 167, 0),
+        DiagnosticInfo = new(58, 150, 221),
+        DiagnosticHint = new(140, 140, 140),
+        DiffAdded = new(70, 156, 96),
+        DiffModified = new(58, 130, 200),
+        DiffDeleted = new(201, 70, 70),
     };
 
     /// <summary>Light palette (VS Code "Light+" inspired).</summary>
@@ -129,5 +184,20 @@ public sealed class SyntaxTheme
         GutterActive = new(36, 41, 47),
         Selection = new(173, 214, 255),
         CurrentLine = new(240, 240, 240),
+        MatchHighlight = new(255, 223, 146),
+        MatchCurrent = new(255, 188, 84),
+        BracketMatch = new(150, 150, 150),
+        Whitespace = new(179, 179, 179),
+        IndentGuide = new(211, 211, 211),
+        Ruler = new(211, 211, 211),
+        OccurrenceHighlight = new(214, 222, 232),
+        BracketColors = [new(4, 49, 250), new(49, 147, 49), new(123, 56, 20)], // blue / green / brown (VS Code Light)
+        DiagnosticError = new(229, 36, 43),
+        DiagnosticWarning = new(191, 138, 0),
+        DiagnosticInfo = new(22, 118, 192),
+        DiagnosticHint = new(110, 110, 110),
+        DiffAdded = new(103, 174, 110),
+        DiffModified = new(70, 142, 209),
+        DiffDeleted = new(216, 80, 80),
     };
 }

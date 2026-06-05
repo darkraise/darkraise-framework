@@ -11,6 +11,37 @@ internal static partial class CodeClipboard
     private const uint GMEM_MOVEABLE = 0x0002;
     private const uint CF_UNICODETEXT = 13;
 
+    /// <summary>Read Unicode text from the clipboard, or <c>null</c> when it holds no text.</summary>
+    public static string? GetText()
+    {
+        if (!IsClipboardFormatAvailable(CF_UNICODETEXT) || !OpenClipboard(IntPtr.Zero))
+            return null;
+
+        try
+        {
+            IntPtr hMem = GetClipboardData(CF_UNICODETEXT);
+            if (hMem == IntPtr.Zero)
+                return null;
+
+            IntPtr source = GlobalLock(hMem);
+            if (source == IntPtr.Zero)
+                return null;
+
+            try
+            {
+                return Marshal.PtrToStringUni(source);
+            }
+            finally
+            {
+                GlobalUnlock(hMem);
+            }
+        }
+        finally
+        {
+            CloseClipboard();
+        }
+    }
+
     /// <summary>Place <paramref name="text"/> on the clipboard as Unicode text. Returns true on success.</summary>
     public static bool SetText(string text)
     {
@@ -69,6 +100,13 @@ internal static partial class CodeClipboard
     [LibraryImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool CloseClipboard();
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool IsClipboardFormatAvailable(uint format);
+
+    [LibraryImport("user32.dll", SetLastError = true)]
+    private static partial IntPtr GetClipboardData(uint uFormat);
 
     [LibraryImport("user32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

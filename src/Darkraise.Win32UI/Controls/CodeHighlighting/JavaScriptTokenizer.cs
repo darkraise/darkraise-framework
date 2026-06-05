@@ -65,7 +65,42 @@ public sealed class JavaScriptTokenizer : ISyntaxTokenizer
 
     private static readonly HashSet<string> _constants = new() { "true", "false", "null", "undefined", "NaN", "Infinity" };
 
+    // Built-in globals offered for completion (JS is dynamically typed, so these aren't highlighted as types).
+    private static readonly HashSet<string> _globals = new()
+    {
+        "Array",
+        "Object",
+        "String",
+        "Number",
+        "Boolean",
+        "Symbol",
+        "BigInt",
+        "Date",
+        "RegExp",
+        "Function",
+        "Promise",
+        "Map",
+        "Set",
+        "WeakMap",
+        "WeakSet",
+        "JSON",
+        "Math",
+        "Error",
+        "console",
+        "document",
+        "window",
+        "globalThis",
+        "parseInt",
+        "parseFloat",
+        "isNaN",
+        "isFinite",
+    };
+
     public CodeLanguage Language => CodeLanguage.JavaScript;
+
+    private static readonly string[] _completionWords = [.. _keywords, .. _controlKeywords, .. _constants, .. _globals];
+
+    public IReadOnlyCollection<string> CompletionWords => _completionWords;
 
     public void Tokenize(string line, ref TokenizerState state, List<CodeToken> output)
     {

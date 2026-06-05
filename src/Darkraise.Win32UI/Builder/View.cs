@@ -300,6 +300,12 @@ public static class View
         Controls.CodeHighlighting.CodeLanguage language = Controls.CodeHighlighting.CodeLanguage.PlainText
     ) => new(code, language);
 
+    /// <summary>An editable <see cref="Controls.CodeDisplay"/> (read-only disabled).</summary>
+    public static CodeDisplayBuilder CodeEditor(
+        string code = "",
+        Controls.CodeHighlighting.CodeLanguage language = Controls.CodeHighlighting.CodeLanguage.PlainText
+    ) => new CodeDisplayBuilder(code, language).ReadOnly(false);
+
     public static Controls.SignaturePad SignaturePad() => new();
 
     public static Controls.VirtualizedDropdownMenu VirtualizedDropdownMenu(Control target) => new() { Target = target };

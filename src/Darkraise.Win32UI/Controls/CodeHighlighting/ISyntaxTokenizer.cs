@@ -21,6 +21,12 @@ public interface ISyntaxTokenizer
     CodeLanguage Language { get; }
 
     /// <summary>
+    /// Words offered for keyword autocompletion in this language (keywords, built-in types, constants).
+    /// Empty by default for markup / plain-text tokenizers.
+    /// </summary>
+    IReadOnlyCollection<string> CompletionWords => [];
+
+    /// <summary>
     /// Append the tokens for <paramref name="line"/> to <paramref name="output"/>, updating
     /// <paramref name="state"/> from the line's entry context to its exit context.
     /// </summary>

@@ -135,6 +135,10 @@ public sealed class SqlTokenizer : ISyntaxTokenizer
         "CURRENT_USER",
     };
 
+    private static readonly string[] _completionWords = [.. _keywords, .. _types, .. _constants];
+
+    public IReadOnlyCollection<string> CompletionWords => _completionWords;
+
     public void Tokenize(string line, ref TokenizerState state, List<CodeToken> output)
     {
         var c = new LexerCursor(line);
