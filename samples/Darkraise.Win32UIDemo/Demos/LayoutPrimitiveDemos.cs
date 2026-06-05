@@ -3,22 +3,38 @@ namespace Darkraise.Win32UIDemo.Demos;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
-using LPC = Darkraise.Win32UI.Controls.LayoutPrimitives;
 using static Darkraise.Win32UIDemo.ComponentDemos;
+using LPC = Darkraise.Win32UI.Controls.LayoutPrimitives;
 
 internal static class LayoutPrimitiveDemos
 {
     public static IEnumerable<Entry> Entries()
     {
-        yield return new Entry("Box", IconKind.Box, () => Page("Box", "Padded surface block with spacing, surface, radius, and border knobs.", BuildBox()));
-        yield return new Entry("Stack", IconKind.Layers, () => Page("Stack", "Vertical layout primitive with gap, align, and justify.", BuildStack()));
+        yield return new Entry(
+            "Box",
+            IconKind.Box,
+            () => Page("Box", "Padded surface block with spacing, surface, radius, and border knobs.", BuildBox())
+        );
+        yield return new Entry(
+            "Stack",
+            IconKind.Layers,
+            () => Page("Stack", "Vertical layout primitive with gap, align, and justify.", BuildStack())
+        );
         yield return new Entry(
             "Inline",
             IconKind.AlignHorizontalDistributeCenter,
             () => Page("Inline", "Horizontal counterpart of Stack with gap, align, and justify.", BuildInline())
         );
-        yield return new Entry("Center", IconKind.AlignCenter, () => Page("Center", "Centres a single child inside a fixed host.", BuildCenter()));
-        yield return new Entry("Grid", IconKind.LayoutGrid, () => Page("Grid", "Equal-column grid with configurable columns and gap.", BuildGrid()));
+        yield return new Entry(
+            "Center",
+            IconKind.AlignCenter,
+            () => Page("Center", "Centres a single child inside a fixed host.", BuildCenter())
+        );
+        yield return new Entry(
+            "Grid",
+            IconKind.LayoutGrid,
+            () => Page("Grid", "Equal-column grid with configurable columns and gap.", BuildGrid())
+        );
         yield return new Entry(
             "Spacer",
             IconKind.Minus,
@@ -27,7 +43,12 @@ internal static class LayoutPrimitiveDemos
         yield return new Entry(
             "Label",
             IconKind.Type,
-            () => Page("Label", "Static text primitive: font-size kind, weight, theme colour, wrapping, and horizontal alignment.", BuildLabel())
+            () =>
+                Page(
+                    "Label",
+                    "Static text primitive: font-size kind, weight, theme colour, wrapping, and horizontal alignment.",
+                    BuildLabel()
+                )
         );
     }
 
@@ -59,7 +80,12 @@ internal static class LayoutPrimitiveDemos
             Section(
                 "Theme colour (TextColor)",
                 new Label { Text = "Default", TextColor = ThemeColor.Default },
-                new Label { Text = "Primary", TextColor = ThemeColor.Primary, FontWeight = 600 },
+                new Label
+                {
+                    Text = "Primary",
+                    TextColor = ThemeColor.Primary,
+                    FontWeight = 600,
+                },
                 new Label { Text = "Muted", TextColor = ThemeColor.Muted },
                 new Label { Text = "Subtle", TextColor = ThemeColor.Subtle },
                 new Label { Text = "Destructive", TextColor = ThemeColor.Destructive },
@@ -105,7 +131,14 @@ internal static class LayoutPrimitiveDemos
             Padding = new Padding(8),
             Width = 360,
         };
-        host.Add(new Label { Text = text, HAlign = hAlign, Width = 340 });
+        host.Add(
+            new Label
+            {
+                Text = text,
+                HAlign = hAlign,
+                Width = 340,
+            }
+        );
         return host;
     }
 
@@ -120,9 +153,30 @@ internal static class LayoutPrimitiveDemos
             Width = 320,
         };
         var col = new LPC.Stack { Gap = LPC.StackGap.Xs };
-        col.Add(new Label { Text = "Monthly revenue", TextColor = ThemeColor.Muted, FontSizeKind = FontSize.Sm });
-        col.Add(new Label { Text = "$48,290", FontSizeKind = FontSize.Xl, FontWeight = 700 });
-        col.Add(new Label { Text = "+12.5% from last month", TextColor = ThemeColor.Success, FontSizeKind = FontSize.Sm });
+        col.Add(
+            new Label
+            {
+                Text = "Monthly revenue",
+                TextColor = ThemeColor.Muted,
+                FontSizeKind = FontSize.Sm,
+            }
+        );
+        col.Add(
+            new Label
+            {
+                Text = "$48,290",
+                FontSizeKind = FontSize.Xl,
+                FontWeight = 700,
+            }
+        );
+        col.Add(
+            new Label
+            {
+                Text = "+12.5% from last month",
+                TextColor = ThemeColor.Success,
+                FontSizeKind = FontSize.Sm,
+            }
+        );
         card.Add(col);
         return card;
     }
@@ -198,31 +252,11 @@ internal static class LayoutPrimitiveDemos
             )
         );
 
-        stack.Add(
-            Section(
-                "Bordered",
-                WrapRow(
-                    BorderedBox("Bordered = false", false),
-                    BorderedBox("Bordered = true", true)
-                )
-            )
-        );
+        stack.Add(Section("Bordered", WrapRow(BorderedBox("Bordered = false", false), BorderedBox("Bordered = true", true))));
 
-        stack.Add(
-            Section(
-                "Widths",
-                Width200(),
-                Width320(),
-                Width440()
-            )
-        );
+        stack.Add(Section("Widths", Width200(), Width320(), Width440()));
 
-        stack.Add(
-            Section(
-                "In context",
-                BuildBoxContext()
-            )
-        );
+        stack.Add(Section("In context", BuildBoxContext()));
 
         return stack;
     }
@@ -337,8 +371,22 @@ internal static class LayoutPrimitiveDemos
             Width = 360,
         };
         var inner = new LPC.Stack { Gap = LPC.StackGap.Sm };
-        inner.Add(new Label { Text = "Account", FontSizeKind = FontSize.Lg, FontWeight = 600 });
-        inner.Add(new Label { Text = "Manage your profile and preferences.", TextColor = ThemeColor.Muted, Wrap = true });
+        inner.Add(
+            new Label
+            {
+                Text = "Account",
+                FontSizeKind = FontSize.Lg,
+                FontWeight = 600,
+            }
+        );
+        inner.Add(
+            new Label
+            {
+                Text = "Manage your profile and preferences.",
+                TextColor = ThemeColor.Muted,
+                Wrap = true,
+            }
+        );
         inner.Add(new Divider());
         inner.Add(new Button { Text = "Edit profile", Variant = ButtonVariant.Primary });
         card.Add(inner);
@@ -389,12 +437,7 @@ internal static class LayoutPrimitiveDemos
             )
         );
 
-        stack.Add(
-            Section(
-                "In context",
-                BuildStackContext()
-            )
-        );
+        stack.Add(Section("In context", BuildStackContext()));
 
         return stack;
     }
@@ -449,7 +492,14 @@ internal static class LayoutPrimitiveDemos
             Width = 320,
         };
         var form = new LPC.Stack { Gap = LPC.StackGap.Sm };
-        form.Add(new Label { Text = "Sign in", FontSizeKind = FontSize.Lg, FontWeight = 600 });
+        form.Add(
+            new Label
+            {
+                Text = "Sign in",
+                FontSizeKind = FontSize.Lg,
+                FontWeight = 600,
+            }
+        );
         form.Add(new TextBox { Placeholder = "Email" });
         form.Add(new TextBox { Placeholder = "Password" });
         form.Add(new Button { Text = "Continue", Variant = ButtonVariant.Primary });
@@ -495,19 +545,9 @@ internal static class LayoutPrimitiveDemos
             )
         );
 
-        stack.Add(
-            Section(
-                "Wrap",
-                BuildInlineWrap()
-            )
-        );
+        stack.Add(Section("Wrap", BuildInlineWrap()));
 
-        stack.Add(
-            Section(
-                "In context",
-                BuildInlineContext()
-            )
-        );
+        stack.Add(Section("In context", BuildInlineContext()));
 
         return stack;
     }
@@ -544,7 +584,12 @@ internal static class LayoutPrimitiveDemos
         var col = new LPC.Stack { Gap = LPC.StackGap.Xs };
         col.Add(new Label { Text = label, TextColor = ThemeColor.Muted });
         var region = RegionPanel(string.Empty, SurfaceLevel.Surface1, 420);
-        var inner = new LPC.Inline { Gap = LPC.StackGap.Sm, Justify = justify, Width = 396 };
+        var inner = new LPC.Inline
+        {
+            Gap = LPC.StackGap.Sm,
+            Justify = justify,
+            Width = 396,
+        };
         inner.Add(new Badge { Text = "alpha", Variant = Badge.BadgeVariant.Secondary });
         inner.Add(new Badge { Text = "beta", Variant = Badge.BadgeVariant.Secondary });
         inner.Add(new Badge { Text = "gamma", Variant = Badge.BadgeVariant.Secondary });
@@ -556,7 +601,12 @@ internal static class LayoutPrimitiveDemos
     private static Control BuildInlineWrap()
     {
         var region = RegionPanel(string.Empty, SurfaceLevel.Surface1, 320);
-        var inner = new LPC.Inline { Gap = LPC.StackGap.Sm, Wrap = true, Width = 296 };
+        var inner = new LPC.Inline
+        {
+            Gap = LPC.StackGap.Sm,
+            Wrap = true,
+            Width = 296,
+        };
         for (int i = 1; i <= 12; i++)
             inner.Add(new Badge { Text = $"tag-{i}", Variant = Badge.BadgeVariant.Outline });
         region.Add(inner);
@@ -573,7 +623,12 @@ internal static class LayoutPrimitiveDemos
             Bordered = true,
             Width = 440,
         };
-        var bar = new LPC.Inline { Gap = LPC.StackGap.Sm, Justify = StackJustify.Between, Width = 408 };
+        var bar = new LPC.Inline
+        {
+            Gap = LPC.StackGap.Sm,
+            Justify = StackJustify.Between,
+            Width = 408,
+        };
         bar.Add(new Label { Text = "Unsaved changes", TextColor = ThemeColor.Muted });
         var actions = new LPC.Inline { Gap = LPC.StackGap.Sm };
         actions.Add(new Button { Text = "Discard", Variant = ButtonVariant.Ghost });
@@ -617,12 +672,7 @@ internal static class LayoutPrimitiveDemos
             )
         );
 
-        stack.Add(
-            Section(
-                "In context",
-                BuildCenterContext()
-            )
-        );
+        stack.Add(Section("In context", BuildCenterContext()));
 
         return stack;
     }
@@ -653,7 +703,12 @@ internal static class LayoutPrimitiveDemos
             Width = 360,
             Height = 120,
         };
-        var center = new LPC.Center { MinHeight = minHeight, Width = 360, Height = 120 };
+        var center = new LPC.Center
+        {
+            MinHeight = minHeight,
+            Width = 360,
+            Height = 120,
+        };
         center.Add(new Button { Text = "Content", Variant = ButtonVariant.Outline });
         host.Add(center);
         col.Add(host);
@@ -707,12 +762,7 @@ internal static class LayoutPrimitiveDemos
             )
         );
 
-        stack.Add(
-            Section(
-                "In context",
-                BuildGridContext()
-            )
-        );
+        stack.Add(Section("In context", BuildGridContext()));
 
         return stack;
     }
@@ -775,7 +825,14 @@ internal static class LayoutPrimitiveDemos
         };
         var col = new LPC.Stack { Gap = LPC.StackGap.Xs };
         col.Add(new Label { Text = title, TextColor = ThemeColor.Muted });
-        col.Add(new Label { Text = value, FontSizeKind = FontSize.Lg, FontWeight = 700 });
+        col.Add(
+            new Label
+            {
+                Text = value,
+                FontSizeKind = FontSize.Lg,
+                FontWeight = 700,
+            }
+        );
         box.Add(col);
         return box;
     }
@@ -784,12 +841,7 @@ internal static class LayoutPrimitiveDemos
     {
         var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
 
-        stack.Add(
-            Section(
-                "Push apart in a row",
-                SpacerRow(120)
-            )
-        );
+        stack.Add(Section("Push apart in a row", SpacerRow(120)));
 
         stack.Add(
             Section(
@@ -800,12 +852,7 @@ internal static class LayoutPrimitiveDemos
             )
         );
 
-        stack.Add(
-            Section(
-                "In context",
-                BuildSpacerContext()
-            )
-        );
+        stack.Add(Section("In context", BuildSpacerContext()));
 
         return stack;
     }

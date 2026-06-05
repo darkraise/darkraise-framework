@@ -18,8 +18,8 @@ internal static class CodeDisplayDemos
             () =>
                 Page(
                     "CodeDisplay",
-                    "Syntax-highlighted source viewer — line-number gutter, mouse selection, copy button, and its own "
-                        + "virtualized scrolling. Built on a layered document + tokenizer architecture that can grow into a code editor.",
+                    "Syntax-highlighted source viewer and editor — line-number gutter, mouse selection, copy button, its own "
+                        + "virtualized scrolling, and (when editable) incremental re-highlighting, undo/redo, clipboard, and indentation.",
                     Build()
                 )
         );
@@ -34,7 +34,8 @@ internal static class CodeDisplayDemos
         stack.Add(Section("Selection + copy — click-drag to select, Ctrl+C to copy, button copies all", SelectionDemo()));
         stack.Add(
             Section(
-                "Editable (experimental) — click to focus, then type; arrows, Backspace, Delete, and Enter all work",
+                "Code editor — click to focus and type. Tab/Shift+Tab indent, Enter auto-indents, Ctrl+Z/Ctrl+Y undo/redo, "
+                    + "Ctrl+X/C/V cut/copy/paste, Ctrl+/ toggle comment, Alt+↑/↓ move line, Shift+Alt+↓ duplicate, Ctrl+Shift+K delete line",
                 EditableDemo()
             )
         );
@@ -120,10 +121,11 @@ internal static class CodeDisplayDemos
         return new CodeDisplay
         {
             Language = CodeLanguage.CSharp,
-            Code = "// Click here, then type. Editing is experimental (no undo yet).\nvar greeting = \"Hello, world\";\n",
+            Code = EditableSample,
             Width = BlockWidth,
-            Height = 160,
+            Height = 220,
             ReadOnly = false,
+            HighlightCurrentLine = true,
         };
     }
 
@@ -166,6 +168,16 @@ internal static class CodeDisplayDemos
     }
 
     // ─── Samples ──────────────────────────────────────────────────────────────
+
+    private const string EditableSample = """
+        // A fully editable buffer — try the shortcuts above.
+        public int Fibonacci(int n)
+        {
+            if (n < 2)
+                return n;
+            return Fibonacci(n - 1) + Fibonacci(n - 2);
+        }
+        """;
 
     private const string CSharpSample = """
         using System;

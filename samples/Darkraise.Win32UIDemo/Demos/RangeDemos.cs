@@ -4,8 +4,8 @@ using Darkraise.Win32UI.Binding;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
-using LPC = Darkraise.Win32UI.Controls.LayoutPrimitives;
 using static Darkraise.Win32UIDemo.ComponentDemos;
+using LPC = Darkraise.Win32UI.Controls.LayoutPrimitives;
 
 internal static class RangeDemos
 {
@@ -45,16 +45,62 @@ internal static class RangeDemos
         stack.Add(
             Section(
                 "Values across the range",
-                LabeledSlider("Min (0)", new Slider { Min = 0, Max = 100, Value = 0, Width = 320 }),
-                LabeledSlider("Mid (35)", new Slider { Min = 0, Max = 100, Value = 35, Width = 320 }),
-                LabeledSlider("Full (100)", new Slider { Min = 0, Max = 100, Value = 100, Width = 320 })
+                """
+                new Slider { Min = 0, Max = 100, Value = 0, Width = 320 }
+                new Slider { Min = 0, Max = 100, Value = 35, Width = 320 }
+                new Slider { Min = 0, Max = 100, Value = 100, Width = 320 }
+                """,
+                LabeledSlider(
+                    "Min (0)",
+                    new Slider
+                    {
+                        Min = 0,
+                        Max = 100,
+                        Value = 0,
+                        Width = 320,
+                    }
+                ),
+                LabeledSlider(
+                    "Mid (35)",
+                    new Slider
+                    {
+                        Min = 0,
+                        Max = 100,
+                        Value = 35,
+                        Width = 320,
+                    }
+                ),
+                LabeledSlider(
+                    "Full (100)",
+                    new Slider
+                    {
+                        Min = 0,
+                        Max = 100,
+                        Value = 100,
+                        Width = 320,
+                    }
+                )
             )
         );
 
         stack.Add(
             Section(
                 "Custom range and step",
-                LabeledSlider("Range -50 to 50, value 0", new Slider { Min = -50, Max = 50, Value = 0, Width = 320 }),
+                """
+                new Slider { Min = -50, Max = 50, Value = 0, Width = 320 }
+                new Slider { Min = 0, Max = 100, Value = 40, Step = 10, Width = 320 }
+                new Slider { Min = 0, Max = 100, Value = 50, Step = 25, Width = 320 }
+                """,
+                LabeledSlider(
+                    "Range -50 to 50, value 0",
+                    new Slider
+                    {
+                        Min = -50,
+                        Max = 50,
+                        Value = 0,
+                        Width = 320,
+                    }
+                ),
                 LabeledSlider(
                     "Stepped by 10 (0..100, value 40)",
                     new Slider
@@ -83,17 +129,73 @@ internal static class RangeDemos
         stack.Add(
             Section(
                 "Thumb shapes",
-                LabeledSlider("Circle", new Slider { Value = 60, Width = 280, ThumbShape = SliderThumbShape.Circle }),
-                LabeledSlider("Rounded rect", new Slider { Value = 60, Width = 280, ThumbShape = SliderThumbShape.RoundedRect }),
-                LabeledSlider("Square", new Slider { Value = 60, Width = 280, ThumbShape = SliderThumbShape.Square }),
-                LabeledSlider("Diamond", new Slider { Value = 60, Width = 280, ThumbShape = SliderThumbShape.Diamond }),
-                LabeledSlider("Line", new Slider { Value = 60, Width = 280, ThumbShape = SliderThumbShape.Line })
+                """
+                new Slider { Value = 60, Width = 280, ThumbShape = SliderThumbShape.Circle }
+                new Slider
+                {
+                    Value = 60,
+                    Width = 280,
+                    ThumbShape = SliderThumbShape.RoundedRect,
+                }
+                new Slider { Value = 60, Width = 280, ThumbShape = SliderThumbShape.Square }
+                new Slider { Value = 60, Width = 280, ThumbShape = SliderThumbShape.Diamond }
+                new Slider { Value = 60, Width = 280, ThumbShape = SliderThumbShape.Line }
+                """,
+                LabeledSlider(
+                    "Circle",
+                    new Slider
+                    {
+                        Value = 60,
+                        Width = 280,
+                        ThumbShape = SliderThumbShape.Circle,
+                    }
+                ),
+                LabeledSlider(
+                    "Rounded rect",
+                    new Slider
+                    {
+                        Value = 60,
+                        Width = 280,
+                        ThumbShape = SliderThumbShape.RoundedRect,
+                    }
+                ),
+                LabeledSlider(
+                    "Square",
+                    new Slider
+                    {
+                        Value = 60,
+                        Width = 280,
+                        ThumbShape = SliderThumbShape.Square,
+                    }
+                ),
+                LabeledSlider(
+                    "Diamond",
+                    new Slider
+                    {
+                        Value = 60,
+                        Width = 280,
+                        ThumbShape = SliderThumbShape.Diamond,
+                    }
+                ),
+                LabeledSlider(
+                    "Line",
+                    new Slider
+                    {
+                        Value = 60,
+                        Width = 280,
+                        ThumbShape = SliderThumbShape.Line,
+                    }
+                )
             )
         );
 
         stack.Add(
             Section(
                 "States",
+                """
+                new Slider { Value = 50, Width = 280 }
+                new Slider { Value = 50, Width = 280, Enabled = false }
+                """,
                 LabeledSlider("Enabled", new Slider { Value = 50, Width = 280 }),
                 LabeledSlider(
                     "Disabled",
@@ -107,7 +209,29 @@ internal static class RangeDemos
             )
         );
 
-        stack.Add(Section("In context", BuildSliderInField()));
+        stack.Add(
+            Section(
+                "In context",
+                """
+                var field = new Field
+                {
+                    Label = "Volume",
+                    Hint = "Drag to adjust the output level.",
+                };
+                field.Input = new Slider { Min = 0, Max = 100, Value = 70, Width = 320 };
+
+                var card = new Card { Width = 380 };
+                card.Add(new Label
+                {
+                    Text = "Audio settings",
+                    FontWeight = 600,
+                    FontSizeKind = FontSize.Lg,
+                });
+                card.Add(field);
+                """,
+                BuildSliderInField()
+            )
+        );
 
         return stack;
     }
@@ -133,7 +257,14 @@ internal static class RangeDemos
         };
 
         var card = new Card { Width = 380 };
-        card.Add(new Label { Text = "Audio settings", FontWeight = 600, FontSizeKind = FontSize.Lg });
+        card.Add(
+            new Label
+            {
+                Text = "Audio settings",
+                FontWeight = 600,
+                FontSizeKind = FontSize.Lg,
+            }
+        );
         card.Add(field);
         return card;
     }
@@ -156,28 +287,73 @@ internal static class RangeDemos
         var bound = new LPC.Stack { Gap = LPC.StackGap.Md, Align = StackAlign.Start };
         bound.Add(slider);
         bound.Add(valueLabel);
-        bound.Add(new Label { Text = "Drag the thumb — the value updates live through the bound view model.", TextColor = ThemeColor.Muted });
-        stack.Add(Section("Two-way bound", bound));
+        bound.Add(
+            new Label
+            {
+                Text = "Drag the thumb — the value updates live through the bound view model.",
+                TextColor = ThemeColor.Muted,
+            }
+        );
+        stack.Add(
+            Section(
+                "Two-way bound",
+                """
+                var model = new AngleSliderModel { Angle = 45 };
+                var slider = new AngleSlider { Width = 120, Height = 120 }
+                    .Bind(model, m => m.Angle);
+
+                var valueLabel = new Label
+                {
+                    FontWeight = 700,
+                    FontSizeKind = FontSize.Xl,
+                    Width = 100,
+                };
+                valueLabel.Bind(model, m => m.Angle, v => valueLabel.Text = $"{v:0}°");
+                """,
+                bound
+            )
+        );
 
         stack.Add(
             Section(
                 "Fixed angles",
-                WrapRow(
-                    FixedAngle("0°", 0f),
-                    FixedAngle("90°", 90f),
-                    FixedAngle("180°", 180f),
-                    FixedAngle("270°", 270f)
-                )
+                """
+                new AngleSlider { Width = 80, Height = 80, ValueDegrees = 0f }
+                new AngleSlider { Width = 80, Height = 80, ValueDegrees = 90f }
+                new AngleSlider { Width = 80, Height = 80, ValueDegrees = 180f }
+                new AngleSlider { Width = 80, Height = 80, ValueDegrees = 270f }
+                """,
+                WrapRow(FixedAngle("0°", 0f), FixedAngle("90°", 90f), FixedAngle("180°", 180f), FixedAngle("270°", 270f))
             )
         );
 
         stack.Add(
             Section(
                 "Sizes",
+                """
+                new AngleSlider { Width = 64, Height = 64, ValueDegrees = 45f }
+                new AngleSlider { Width = 96, Height = 96, ValueDegrees = 45f }
+                new AngleSlider { Width = 128, Height = 128, ValueDegrees = 45f }
+                """,
                 Row(
-                    new AngleSlider { Width = 64, Height = 64, ValueDegrees = 45f },
-                    new AngleSlider { Width = 96, Height = 96, ValueDegrees = 45f },
-                    new AngleSlider { Width = 128, Height = 128, ValueDegrees = 45f }
+                    new AngleSlider
+                    {
+                        Width = 64,
+                        Height = 64,
+                        ValueDegrees = 45f,
+                    },
+                    new AngleSlider
+                    {
+                        Width = 96,
+                        Height = 96,
+                        ValueDegrees = 45f,
+                    },
+                    new AngleSlider
+                    {
+                        Width = 128,
+                        Height = 128,
+                        ValueDegrees = 45f,
+                    }
                 )
             )
         );
@@ -188,7 +364,14 @@ internal static class RangeDemos
     private static Control FixedAngle(string caption, float degrees)
     {
         var col = new LPC.Stack { Gap = LPC.StackGap.Xs, Align = StackAlign.Center };
-        col.Add(new AngleSlider { Width = 80, Height = 80, ValueDegrees = degrees });
+        col.Add(
+            new AngleSlider
+            {
+                Width = 80,
+                Height = 80,
+                ValueDegrees = degrees,
+            }
+        );
         col.Add(new Label { Text = caption, TextColor = ThemeColor.Muted });
         return col;
     }
@@ -200,6 +383,12 @@ internal static class RangeDemos
         stack.Add(
             Section(
                 "Values (max 5)",
+                """
+                new RatingGroup { Max = 5, Value = 0 }
+                new RatingGroup { Max = 5, Value = 2 }
+                new RatingGroup { Max = 5, Value = 4 }
+                new RatingGroup { Max = 5, Value = 5 }
+                """,
                 LabeledRating("Empty (0)", new RatingGroup { Max = 5, Value = 0 }),
                 LabeledRating("Two stars", new RatingGroup { Max = 5, Value = 2 }),
                 LabeledRating("Four stars", new RatingGroup { Max = 5, Value = 4 }),
@@ -210,6 +399,11 @@ internal static class RangeDemos
         stack.Add(
             Section(
                 "Different maximums",
+                """
+                new RatingGroup { Max = 3, Value = 2 }
+                new RatingGroup { Max = 7, Value = 5 }
+                new RatingGroup { Max = 10, Value = 8 }
+                """,
                 LabeledRating("Out of 3", new RatingGroup { Max = 3, Value = 2 }),
                 LabeledRating("Out of 7", new RatingGroup { Max = 7, Value = 5 }),
                 LabeledRating("Out of 10", new RatingGroup { Max = 10, Value = 8 })
@@ -219,6 +413,10 @@ internal static class RangeDemos
         stack.Add(
             Section(
                 "States",
+                """
+                new RatingGroup { Max = 5, Value = 3 }
+                new RatingGroup { Max = 5, Value = 4, IsReadOnly = true }
+                """,
                 LabeledRating("Interactive (click to set)", new RatingGroup { Max = 5, Value = 3 }),
                 LabeledRating(
                     "Read-only",
@@ -232,7 +430,27 @@ internal static class RangeDemos
             )
         );
 
-        stack.Add(Section("In context", BuildRatingInCard()));
+        stack.Add(
+            Section(
+                "In context",
+                """
+                var card = new Card { Width = 360 };
+                card.Add(new Label
+                {
+                    Text = "Rate this product",
+                    FontWeight = 600,
+                    FontSizeKind = FontSize.Lg,
+                });
+                card.Add(new Label
+                {
+                    Text = "Your feedback helps others decide.",
+                    TextColor = ThemeColor.Muted,
+                });
+                card.Add(new RatingGroup { Max = 5, Value = 4 });
+                """,
+                BuildRatingInCard()
+            )
+        );
 
         return stack;
     }
@@ -248,7 +466,14 @@ internal static class RangeDemos
     private static Control BuildRatingInCard()
     {
         var card = new Card { Width = 360 };
-        card.Add(new Label { Text = "Rate this product", FontWeight = 600, FontSizeKind = FontSize.Lg });
+        card.Add(
+            new Label
+            {
+                Text = "Rate this product",
+                FontWeight = 600,
+                FontSizeKind = FontSize.Lg,
+            }
+        );
         card.Add(new Label { Text = "Your feedback helps others decide.", TextColor = ThemeColor.Muted });
         card.Add(new RatingGroup { Max = 5, Value = 4 });
         return card;
@@ -258,18 +483,57 @@ internal static class RangeDemos
     {
         var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
 
-        stack.Add(Section("Default", new ColorPicker { Width = 480 }));
+        stack.Add(
+            Section(
+                "Default",
+                """
+                new ColorPicker { Width = 480 }
+                """,
+                new ColorPicker { Width = 480 }
+            )
+        );
 
         stack.Add(
             Section(
                 "Widths",
+                """
+                new ColorPicker { Width = 260 }
+                new ColorPicker { Width = 380 }
+                new ColorPicker { Width = 520 }
+                """,
                 LabeledPicker("Narrow (260)", new ColorPicker { Width = 260 }),
                 LabeledPicker("Medium (380)", new ColorPicker { Width = 380 }),
                 LabeledPicker("Wide (520)", new ColorPicker { Width = 520 })
             )
         );
 
-        stack.Add(Section("In context", BuildColorPickerInCard()));
+        stack.Add(
+            Section(
+                "In context",
+                """
+                var selected = new Label
+                {
+                    Text = "Pick an accent color",
+                    FontWeight = 600,
+                    TextColor = ThemeColor.Muted,
+                };
+
+                var picker = new ColorPicker { Width = 420 };
+                picker.ColorPicked += _ => selected.Text = "Accent selected";
+
+                var card = new Card { Width = 460 };
+                card.Add(new Label
+                {
+                    Text = "Theme accent",
+                    FontWeight = 600,
+                    FontSizeKind = FontSize.Lg,
+                });
+                card.Add(selected);
+                card.Add(picker);
+                """,
+                BuildColorPickerInCard()
+            )
+        );
 
         return stack;
     }
@@ -284,13 +548,25 @@ internal static class RangeDemos
 
     private static Control BuildColorPickerInCard()
     {
-        var selected = new Label { Text = "Pick an accent color", FontWeight = 600, TextColor = ThemeColor.Muted };
+        var selected = new Label
+        {
+            Text = "Pick an accent color",
+            FontWeight = 600,
+            TextColor = ThemeColor.Muted,
+        };
 
         var picker = new ColorPicker { Width = 420 };
         picker.ColorPicked += _ => selected.Text = "Accent selected";
 
         var card = new Card { Width = 460 };
-        card.Add(new Label { Text = "Theme accent", FontWeight = 600, FontSizeKind = FontSize.Lg });
+        card.Add(
+            new Label
+            {
+                Text = "Theme accent",
+                FontWeight = 600,
+                FontSizeKind = FontSize.Lg,
+            }
+        );
         card.Add(selected);
         card.Add(picker);
         return card;

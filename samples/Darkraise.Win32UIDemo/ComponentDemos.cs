@@ -1,6 +1,8 @@
 namespace Darkraise.Win32UIDemo;
 
+using Darkraise.Win32UI.Builder;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Controls.CodeHighlighting;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 using Darkraise.Win32UIDemo.Demos;
@@ -33,6 +35,7 @@ internal static class ComponentDemos
         .. NavigationDemos.Entries(),
         .. DataDemos.Entries(),
         .. CodeDisplayDemos.Entries(),
+        .. CodeEditorDemos.Entries(),
         .. MediaDemos.Entries(),
         .. LayoutPrimitiveDemos.Entries(),
         .. PanelLayoutDemos.Entries(),
@@ -114,6 +117,81 @@ internal static class ComponentDemos
         foreach (var c in items)
             stack.Add(c);
         return stack;
+    }
+
+    /// <summary>
+    /// A titled sub-section whose heading carries a "view code" button; clicking it pops a read-only,
+    /// syntax-highlighted <see cref="CodeDisplay"/> with the snippet that produces the showcase.
+    /// </summary>
+    internal static Control Section(string heading, string code, params Control[] items)
+    {
+        var header = new LPC.Inline { Gap = LPC.StackGap.Sm, Align = StackAlign.Center };
+        header.Add(
+            new Label
+            {
+                Text = heading,
+                FontWeight = 600,
+                TextColor = ThemeColor.Muted,
+            }
+        );
+        header.Add(CodeButton(code));
+
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        stack.Add(header);
+        foreach (var c in items)
+            stack.Add(c);
+        return stack;
+    }
+
+    // A compact "</>" button that opens a popover showing the supplied code snippet in a CodeDisplay.
+    internal static Control CodeButton(string code)
+    {
+        code = code.Trim('\n');
+        var button = new Button
+        {
+            Icon = IconKind.Code2,
+            Variant = ButtonVariant.Ghost,
+            IconSize = 15f,
+            Width = 30,
+            Height = 26,
+        };
+
+        const int MaxW = 760;
+        const int MaxH = 440;
+        var lines = code.Split('\n');
+        int maxLen = 1;
+        foreach (var l in lines)
+            maxLen = System.Math.Max(maxLen, l.Length);
+        // Size to fit the longest line so there is no horizontal scrollbar (snippets are formatted to
+        // stay within MaxW), and cap the height so the popover never grows past the view (taller
+        // snippets scroll vertically inside the CodeDisplay).
+        int width = System.Math.Clamp((int)(maxLen * 8.0f) + 56, 320, MaxW);
+        int height = System.Math.Min(lines.Length * 19 + 14, MaxH);
+
+        var view = new CodeDisplay
+        {
+            Code = code,
+            Language = CodeLanguage.CSharp,
+            Width = width,
+            Height = height,
+            ShowLineNumbers = false,
+            ShowCopyButton = true,
+            // Fill the rounded popover as one flat surface (the popover supplies the rounded frame).
+            ShowBorder = false,
+            CornerRadius = 0,
+        };
+
+        _ = new Popover
+        {
+            Target = button,
+            Content = view,
+            Placement = PopoverPlacement.BottomEnd,
+            ContentPadding = 0,
+            MaxWidth = MaxW,
+            MaxHeight = MaxH,
+        };
+        View.Tooltip(button, "View code");
+        return button;
     }
 
     // A labelled, bordered region panel for the page-layout showcase demos.

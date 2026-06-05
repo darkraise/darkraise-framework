@@ -3,8 +3,8 @@ namespace Darkraise.Win32UIDemo.Demos;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
-using LPC = Darkraise.Win32UI.Controls.LayoutPrimitives;
 using static Darkraise.Win32UIDemo.ComponentDemos;
+using LPC = Darkraise.Win32UI.Controls.LayoutPrimitives;
 
 internal static class ModalDemos
 {
@@ -13,7 +13,12 @@ internal static class ModalDemos
         yield return new Entry(
             "Dialog",
             IconKind.MessageCircle,
-            () => Page("Dialog", "Modal over a blurred backdrop. Header, body, footer. Flows plus six semantic variants.", BuildDialog())
+            () =>
+                Page(
+                    "Dialog",
+                    "Modal over a blurred backdrop. Header, body, footer. Flows plus six semantic variants.",
+                    BuildDialog()
+                )
         );
         yield return new Entry(
             "AlertDialog",
@@ -39,6 +44,24 @@ internal static class ModalDemos
         stack.Add(
             Section(
                 "Flows",
+                """
+                var dialog = new Dialog
+                {
+                    Title = "Publish changes?",
+                    Variant = SemanticVariant.Default,
+                    TitleIcon = IconKind.CloudUpload,
+                };
+                dialog.Content = new Label
+                {
+                    Text = "This pushes your draft to production.",
+                    Wrap = true,
+                };
+                dialog.Footer = DialogFooter(
+                    dialog,
+                    ("Cancel", ButtonVariant.Outline),
+                    ("Publish", ButtonVariant.Primary));
+                dialog.IsOpen = true;
+                """,
                 Row(
                     BuildModalDemo(
                         "Confirm",
@@ -64,6 +87,38 @@ internal static class ModalDemos
         stack.Add(
             Section(
                 "Semantic variants",
+                """
+                new Dialog
+                {
+                    Title = "Accent dialog",
+                    Variant = SemanticVariant.Accent,
+                    TitleIcon = IconKind.Sparkles,
+                }
+                new Dialog
+                {
+                    Title = "Changes saved",
+                    Variant = SemanticVariant.Success,
+                    TitleIcon = IconKind.CircleCheck,
+                }
+                new Dialog
+                {
+                    Title = "Heads up",
+                    Variant = SemanticVariant.Warning,
+                    TitleIcon = IconKind.TriangleAlert,
+                }
+                new Dialog
+                {
+                    Title = "Did you know?",
+                    Variant = SemanticVariant.Info,
+                    TitleIcon = IconKind.Info,
+                }
+                new Dialog
+                {
+                    Title = "Delete this?",
+                    Variant = SemanticVariant.Destructive,
+                    TitleIcon = IconKind.Trash2,
+                }
+                """,
                 WrapRow(
                     BuildModalDemo("Default", () => BuildVariantDialog(SemanticVariant.Default)),
                     BuildModalDemo("Accent", () => BuildVariantDialog(SemanticVariant.Accent)),
@@ -78,6 +133,23 @@ internal static class ModalDemos
         stack.Add(
             Section(
                 "No close button",
+                """
+                var dialog = new Dialog
+                {
+                    Title = "Continue?",
+                    TitleIcon = IconKind.ArrowRight,
+                    ShowCloseButton = false,
+                };
+                dialog.Content = new Label
+                {
+                    Text = "Choose an action from the footer.",
+                    Wrap = true,
+                };
+                dialog.Footer = DialogFooter(
+                    dialog,
+                    ("Back", ButtonVariant.Outline),
+                    ("Continue", ButtonVariant.Primary));
+                """,
                 Row(
                     BuildModalDemo(
                         "Hidden close affordance",
@@ -100,7 +172,31 @@ internal static class ModalDemos
             )
         );
 
-        stack.Add(Section("In context", BuildDialogContextCard()));
+        stack.Add(
+            Section(
+                "In context",
+                """
+                var card = new Card { Width = 360 };
+                card.Add(new Label
+                {
+                    Text = "Deploy to production",
+                    FontWeight = 600,
+                    FontSizeKind = FontSize.Lg,
+                });
+                card.Add(new Label
+                {
+                    Text = "Confirm before pushing the current build live.",
+                    Wrap = true,
+                });
+                card.Add(BuildModalDemo("Review deploy", () => BuildConfirmDialog(
+                    "Deploy build #482?",
+                    "This will become the live release for every user.",
+                    "Cancel", "Deploy",
+                    ButtonVariant.Primary, SemanticVariant.Success, IconKind.CloudUpload)));
+                """,
+                BuildDialogContextCard()
+            )
+        );
 
         return stack;
     }
@@ -108,7 +204,14 @@ internal static class ModalDemos
     private static Control BuildDialogContextCard()
     {
         var card = new Card { Width = 360 };
-        card.Add(new Label { Text = "Deploy to production", FontWeight = 600, FontSizeKind = FontSize.Lg });
+        card.Add(
+            new Label
+            {
+                Text = "Deploy to production",
+                FontWeight = 600,
+                FontSizeKind = FontSize.Lg,
+            }
+        );
         card.Add(
             new Label
             {
@@ -143,6 +246,23 @@ internal static class ModalDemos
         stack.Add(
             Section(
                 "Destructive confirmations",
+                """
+                var dialog = new AlertDialog
+                {
+                    Title = "Delete this item?",
+                    TitleIcon = IconKind.Trash2,
+                };
+                dialog.Content = new Label
+                {
+                    Text = "This permanently removes the item and its history.",
+                    Wrap = true,
+                };
+                dialog.Footer = DialogFooter(
+                    dialog,
+                    ("Cancel", ButtonVariant.Outline),
+                    ("Delete", ButtonVariant.Destructive));
+                dialog.IsOpen = true;
+                """,
                 Row(
                     BuildModalDemo(
                         "Delete item",
@@ -181,7 +301,31 @@ internal static class ModalDemos
             )
         );
 
-        stack.Add(Section("In context", BuildAlertContextCard()));
+        stack.Add(
+            Section(
+                "In context",
+                """
+                var card = new Card { Width = 360 };
+                card.Add(new Label
+                {
+                    Text = "Danger zone",
+                    FontWeight = 600,
+                    FontSizeKind = FontSize.Lg,
+                    TextColor = ThemeColor.Destructive,
+                });
+                card.Add(new Label
+                {
+                    Text = "Deleting your workspace removes every project permanently.",
+                    Wrap = true,
+                });
+                card.Add(BuildModalDemo("Delete workspace", () => BuildAlertDialog(
+                    "Delete workspace?",
+                    "This deletes all projects, members, and history. This cannot be undone.",
+                    "Cancel", "Delete workspace", IconKind.Trash2)));
+                """,
+                BuildAlertContextCard()
+            )
+        );
 
         return stack;
     }
@@ -189,7 +333,15 @@ internal static class ModalDemos
     private static Control BuildAlertContextCard()
     {
         var card = new Card { Width = 360 };
-        card.Add(new Label { Text = "Danger zone", FontWeight = 600, FontSizeKind = FontSize.Lg, TextColor = ThemeColor.Destructive });
+        card.Add(
+            new Label
+            {
+                Text = "Danger zone",
+                FontWeight = 600,
+                FontSizeKind = FontSize.Lg,
+                TextColor = ThemeColor.Destructive,
+            }
+        );
         card.Add(
             new Label
             {
@@ -222,14 +374,52 @@ internal static class ModalDemos
         stack.Add(
             Section(
                 "Sides",
+                """
+                new Drawer
+                {
+                    Side = Drawer.DrawerSide.Left,
+                    Extent = 320,
+                    Content = leftContent,
+                }
+                new Drawer
+                {
+                    Side = Drawer.DrawerSide.Right,
+                    Extent = 320,
+                    Content = rightContent,
+                }
+                new Drawer
+                {
+                    Side = Drawer.DrawerSide.Top,
+                    Extent = 240,
+                    Content = topContent,
+                }
+                new Drawer
+                {
+                    Side = Drawer.DrawerSide.Bottom,
+                    Extent = 240,
+                    Content = bottomContent,
+                }
+                """,
                 WrapRow(
                     BuildModalDemo(
                         "Left",
-                        () => BuildSidePanel(Drawer.DrawerSide.Left, 320, "Left drawer", "Anchored to the left edge — common for navigation.")
+                        () =>
+                            BuildSidePanel(
+                                Drawer.DrawerSide.Left,
+                                320,
+                                "Left drawer",
+                                "Anchored to the left edge — common for navigation."
+                            )
                     ),
                     BuildModalDemo(
                         "Right",
-                        () => BuildSidePanel(Drawer.DrawerSide.Right, 320, "Right drawer", "Anchored to the right edge — common for filters or details.")
+                        () =>
+                            BuildSidePanel(
+                                Drawer.DrawerSide.Right,
+                                320,
+                                "Right drawer",
+                                "Anchored to the right edge — common for filters or details."
+                            )
                     ),
                     BuildModalDemo(
                         "Top",
@@ -246,6 +436,16 @@ internal static class ModalDemos
         stack.Add(
             Section(
                 "Non-dismissible",
+                """
+                var drawer = new Drawer
+                {
+                    Side = Drawer.DrawerSide.Right,
+                    Extent = 320,
+                    Content = content,
+                    Dismissible = false,
+                };
+                drawer.IsOpen = true;
+                """,
                 Row(
                     BuildModalDemo(
                         "Locked backdrop",
@@ -265,7 +465,34 @@ internal static class ModalDemos
             )
         );
 
-        stack.Add(Section("With content", Row(BuildModalDemo("Filters panel", BuildFilterDrawer))));
+        stack.Add(
+            Section(
+                "With content",
+                """
+                var content = new LPC.Stack { Gap = LPC.StackGap.Md };
+                content.Add(new Label
+                {
+                    Text = "Filters",
+                    FontWeight = 600,
+                    FontSizeKind = FontSize.Lg,
+                });
+                content.Add(new Field
+                {
+                    Label = "Search",
+                    Input = new TextBox { Placeholder = "Keyword…", Width = 280 },
+                });
+                content.Add(new CheckBox { Text = "In stock only" });
+                content.Add(new CheckBox { Text = "On sale" });
+                var drawer = new Drawer
+                {
+                    Side = Drawer.DrawerSide.Right,
+                    Extent = 320,
+                    Content = content,
+                };
+                """,
+                Row(BuildModalDemo("Filters panel", BuildFilterDrawer))
+            )
+        );
 
         return stack;
     }
@@ -277,6 +504,18 @@ internal static class ModalDemos
         stack.Add(
             Section(
                 "Bottom sheet",
+                """
+                var sheet = new Sheet
+                {
+                    Content = new Label
+                    {
+                        Text = "A bottom sheet slides up from the bottom edge.",
+                        Wrap = true,
+                        Width = 480,
+                    },
+                };
+                sheet.IsOpen = true;
+                """,
                 Row(
                     BuildModalDemo(
                         "Open Sheet",
@@ -285,7 +524,8 @@ internal static class ModalDemos
                             {
                                 Content = new Label
                                 {
-                                    Text = "A bottom sheet slides up from the bottom edge — handy for quick actions on compact layouts.",
+                                    Text =
+                                        "A bottom sheet slides up from the bottom edge — handy for quick actions on compact layouts.",
                                     Wrap = true,
                                     Width = 480,
                                 },
@@ -295,7 +535,32 @@ internal static class ModalDemos
             )
         );
 
-        stack.Add(Section("With content", Row(BuildModalDemo("Share sheet", BuildShareSheet))));
+        stack.Add(
+            Section(
+                "With content",
+                """
+                var content = new LPC.Stack { Gap = LPC.StackGap.Md };
+                content.Add(new Label
+                {
+                    Text = "Share",
+                    FontWeight = 600,
+                    FontSizeKind = FontSize.Lg,
+                });
+                content.Add(new Label
+                {
+                    Text = "Send this document to a teammate or copy the link.",
+                    Wrap = true,
+                });
+                var actions = new LPC.Inline { Gap = LPC.StackGap.Sm };
+                actions.Add(new Button { Text = "Copy link", Variant = ButtonVariant.Outline });
+                actions.Add(new Button { Text = "Email", Variant = ButtonVariant.Outline });
+                actions.Add(new Button { Text = "Send", Variant = ButtonVariant.Primary });
+                content.Add(actions);
+                var sheet = new Sheet { Content = content };
+                """,
+                Row(BuildModalDemo("Share sheet", BuildShareSheet))
+            )
+        );
 
         return stack;
     }
@@ -305,7 +570,14 @@ internal static class ModalDemos
         bool horizontal = side is Drawer.DrawerSide.Left or Drawer.DrawerSide.Right;
         int textWidth = horizontal ? extent - 40 : 480;
         var content = new LPC.Stack { Gap = LPC.StackGap.Sm };
-        content.Add(new Label { Text = title, FontWeight = 600, FontSizeKind = FontSize.Lg });
+        content.Add(
+            new Label
+            {
+                Text = title,
+                FontWeight = 600,
+                FontSizeKind = FontSize.Lg,
+            }
+        );
         content.Add(
             new Label
             {
@@ -326,7 +598,14 @@ internal static class ModalDemos
     private static Drawer BuildFilterDrawer()
     {
         var content = new LPC.Stack { Gap = LPC.StackGap.Md };
-        content.Add(new Label { Text = "Filters", FontWeight = 600, FontSizeKind = FontSize.Lg });
+        content.Add(
+            new Label
+            {
+                Text = "Filters",
+                FontWeight = 600,
+                FontSizeKind = FontSize.Lg,
+            }
+        );
         content.Add(
             new Field
             {
@@ -348,7 +627,14 @@ internal static class ModalDemos
     private static Sheet BuildShareSheet()
     {
         var content = new LPC.Stack { Gap = LPC.StackGap.Md };
-        content.Add(new Label { Text = "Share", FontWeight = 600, FontSizeKind = FontSize.Lg });
+        content.Add(
+            new Label
+            {
+                Text = "Share",
+                FontWeight = 600,
+                FontSizeKind = FontSize.Lg,
+            }
+        );
         content.Add(
             new Label
             {
@@ -522,7 +808,9 @@ internal static class ModalDemos
         );
         body.Add(DialogIconRow(IconKind.Sparkles, "Frosted dialogs", "Modals blur the backdrop with a real Gaussian effect."));
         body.Add(DialogIconRow(IconKind.LayoutGrid, "WPF layout panels", "Grid, Dock, Wrap, and Uniform containers."));
-        body.Add(DialogIconRow(IconKind.MousePointer, "Pointer cursors", "Every interactive control now shows the right cursor."));
+        body.Add(
+            DialogIconRow(IconKind.MousePointer, "Pointer cursors", "Every interactive control now shows the right cursor.")
+        );
         dialog.Content = body;
         dialog.Footer = DialogFooter(dialog, ("Later", ButtonVariant.Outline), ("Got it", ButtonVariant.Primary));
         return dialog;

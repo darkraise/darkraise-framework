@@ -3,8 +3,8 @@ namespace Darkraise.Win32UIDemo.Demos;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
-using LPC = Darkraise.Win32UI.Controls.LayoutPrimitives;
 using static Darkraise.Win32UIDemo.ComponentDemos;
+using LPC = Darkraise.Win32UI.Controls.LayoutPrimitives;
 
 internal static class ThemeDemos
 {
@@ -116,15 +116,14 @@ internal static class ThemeDemos
         var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
 
         stack.Add(
-            Section("Trigger", Row(new ThemeSwitcher()), Muted("Click the palette glyph — the popover drops the full ThemeSettings form."))
-        );
-
-        stack.Add(
             Section(
-                "In a header row",
-                MockHeader()
+                "Trigger",
+                Row(new ThemeSwitcher()),
+                Muted("Click the palette glyph — the popover drops the full ThemeSettings form.")
             )
         );
+
+        stack.Add(Section("In a header row", MockHeader()));
 
         stack.Add(
             Section(
@@ -132,14 +131,7 @@ internal static class ThemeDemos
                 CardBox(
                     "Quick theme",
                     "Pin the switcher anywhere — toolbars, settings panels, dialogs.",
-                    Row(
-                        new Label
-                        {
-                            Text = "Appearance",
-                            FontWeight = 500,
-                        },
-                        new ThemeSwitcher()
-                    )
+                    Row(new Label { Text = "Appearance", FontWeight = 500 }, new ThemeSwitcher())
                 )
             )
         );
@@ -182,13 +174,7 @@ internal static class ThemeDemos
             Width = 460,
             Layout = new StackLayout(Orientation.Horizontal, 12) { Align = StackAlign.Center, Justify = StackJustify.Between },
         };
-        header.Add(
-            new Label
-            {
-                Text = "Darkraise",
-                FontWeight = 600,
-            }
-        );
+        header.Add(new Label { Text = "Darkraise", FontWeight = 600 });
         header.Add(new ThemeSwitcher());
         return header;
     }
@@ -237,13 +223,7 @@ internal static class ThemeDemos
                 Width = 110,
             }
         );
-        row.Add(
-            new Label
-            {
-                Text = value,
-                FontWeight = 500,
-            }
-        );
+        row.Add(new Label { Text = value, FontWeight = 500 });
         return row;
     }
 

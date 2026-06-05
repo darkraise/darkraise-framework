@@ -4,8 +4,8 @@ using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.LayoutPrimitives;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
-using LPC = Darkraise.Win32UI.Controls.LayoutPrimitives;
 using static Darkraise.Win32UIDemo.ComponentDemos;
+using LPC = Darkraise.Win32UI.Controls.LayoutPrimitives;
 
 internal static class PanelLayoutDemos
 {
@@ -198,7 +198,12 @@ internal static class PanelLayoutDemos
 
     private static Control BuildDockNoFill()
     {
-        var dp = new DockPanel { Width = 520, Height = 120, LastChildFill = false };
+        var dp = new DockPanel
+        {
+            Width = 520,
+            Height = 120,
+            LastChildFill = false,
+        };
 
         var left = RegionPanel("Left — 120px", SurfaceLevel.Surface2);
         left.Width = 120;
@@ -339,12 +344,7 @@ internal static class PanelLayoutDemos
             "panels",
             "framework",
         ];
-        var palette = new[]
-        {
-            Badge.BadgeVariant.Default,
-            Badge.BadgeVariant.Secondary,
-            Badge.BadgeVariant.Outline,
-        };
+        var palette = new[] { Badge.BadgeVariant.Default, Badge.BadgeVariant.Secondary, Badge.BadgeVariant.Outline };
         for (int i = 0; i < tags.Length; i++)
             panel.Add(new Badge { Text = tags[i], Variant = palette[i % palette.Length] });
         return panel;

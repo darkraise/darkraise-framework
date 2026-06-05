@@ -3,8 +3,8 @@ namespace Darkraise.Win32UIDemo.Demos;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
-using LPC = Darkraise.Win32UI.Controls.LayoutPrimitives;
 using static Darkraise.Win32UIDemo.ComponentDemos;
+using LPC = Darkraise.Win32UI.Controls.LayoutPrimitives;
 
 internal static class DateTimeDemos
 {
@@ -36,24 +36,57 @@ internal static class DateTimeDemos
     {
         var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
 
-        stack.Add(Section("Placeholder", new DateInput { Width = 180 }));
+        stack.Add(
+            Section(
+                "Placeholder",
+                """
+                new DateInput { Width = 180 }
+                """,
+                new DateInput { Width = 180 }
+            )
+        );
 
         stack.Add(
             Section(
                 "Custom placeholder",
+                """
+                new DateInput { Width = 180, Placeholder = "Birth date" }
+                """,
                 new DateInput { Width = 180, Placeholder = "Birth date" }
             )
         );
 
-        stack.Add(Section("With value", new DateInput { Width = 180, Value = new DateOnly(2026, 3, 28) }));
+        stack.Add(
+            Section(
+                "With value",
+                """
+                new DateInput { Width = 180, Value = new DateOnly(2026, 3, 28) }
+                """,
+                new DateInput { Width = 180, Value = new DateOnly(2026, 3, 28) }
+            )
+        );
 
         stack.Add(
             Section(
                 "Format examples",
+                """
+                new DateInput { Width = 180, Value = new DateOnly(2026, 3, 28) }
+                new DateInput
+                {
+                    Width = 180,
+                    Text = "March 28, 2026",
+                    Placeholder = "yyyy-MM-dd",
+                }
+                """,
                 LabeledRow("ISO (yyyy-MM-dd)", new DateInput { Width = 180, Value = new DateOnly(2026, 3, 28) }),
                 LabeledRow(
                     "Text value",
-                    new DateInput { Width = 180, Text = "March 28, 2026", Placeholder = "yyyy-MM-dd" }
+                    new DateInput
+                    {
+                        Width = 180,
+                        Text = "March 28, 2026",
+                        Placeholder = "yyyy-MM-dd",
+                    }
                 )
             )
         );
@@ -61,8 +94,39 @@ internal static class DateTimeDemos
         stack.Add(
             Section(
                 "States",
-                LabeledRow("Read-only", new DateInput { Width = 180, Value = new DateOnly(2026, 3, 28), IsReadOnly = true }),
-                LabeledRow("Error", new DateInput { Width = 180, Text = "not-a-date", HasError = true }),
+                """
+                new DateInput
+                {
+                    Width = 180,
+                    Value = new DateOnly(2026, 3, 28),
+                    IsReadOnly = true,
+                }
+                new DateInput { Width = 180, Text = "not-a-date", HasError = true }
+                new DateInput
+                {
+                    Width = 180,
+                    Value = new DateOnly(2026, 3, 28),
+                    Enabled = false,
+                }
+                """,
+                LabeledRow(
+                    "Read-only",
+                    new DateInput
+                    {
+                        Width = 180,
+                        Value = new DateOnly(2026, 3, 28),
+                        IsReadOnly = true,
+                    }
+                ),
+                LabeledRow(
+                    "Error",
+                    new DateInput
+                    {
+                        Width = 180,
+                        Text = "not-a-date",
+                        HasError = true,
+                    }
+                ),
                 LabeledRow(
                     "Disabled",
                     new DateInput
@@ -78,6 +142,10 @@ internal static class DateTimeDemos
         stack.Add(
             Section(
                 "In context",
+                """
+                new DateInput { Width = 200, Placeholder = "yyyy-MM-dd" }
+                new DateInput { Width = 200, Value = new DateOnly(2026, 12, 31) }
+                """,
                 RegionField("Start date", new DateInput { Width = 200, Placeholder = "yyyy-MM-dd" }),
                 RegionField("End date", new DateInput { Width = 200, Value = new DateOnly(2026, 12, 31) })
             )
@@ -90,13 +158,34 @@ internal static class DateTimeDemos
     {
         var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
 
-        stack.Add(Section("Placeholder", new TimePicker()));
+        stack.Add(
+            Section(
+                "Placeholder",
+                """
+                new TimePicker()
+                """,
+                new TimePicker()
+            )
+        );
 
-        stack.Add(Section("With value", new TimePicker { Value = new TimeOnly(14, 30) }));
+        stack.Add(
+            Section(
+                "With value",
+                """
+                new TimePicker { Value = new TimeOnly(14, 30) }
+                """,
+                new TimePicker { Value = new TimeOnly(14, 30) }
+            )
+        );
 
         stack.Add(
             Section(
                 "Values",
+                """
+                new TimePicker { Value = new TimeOnly(9, 0) }
+                new TimePicker { Value = new TimeOnly(12, 0) }
+                new TimePicker { Value = new TimeOnly(18, 45) }
+                """,
                 LabeledRow("Morning", new TimePicker { Value = new TimeOnly(9, 0) }),
                 LabeledRow("Noon", new TimePicker { Value = new TimeOnly(12, 0) }),
                 LabeledRow("Evening", new TimePicker { Value = new TimeOnly(18, 45) })
@@ -106,6 +195,10 @@ internal static class DateTimeDemos
         stack.Add(
             Section(
                 "Wider entry",
+                """
+                new TimePicker()
+                new TimePicker { Width = 120, Value = new TimeOnly(23, 15) }
+                """,
                 LabeledRow("Default width", new TimePicker()),
                 LabeledRow("Custom width", new TimePicker { Width = 120, Value = new TimeOnly(23, 15) })
             )
@@ -114,6 +207,11 @@ internal static class DateTimeDemos
         stack.Add(
             Section(
                 "States",
+                """
+                new TimePicker { Value = new TimeOnly(8, 30), IsReadOnly = true }
+                new TimePicker { Text = "99:99", HasError = true }
+                new TimePicker { Value = new TimeOnly(8, 30), Enabled = false }
+                """,
                 LabeledRow("Read-only", new TimePicker { Value = new TimeOnly(8, 30), IsReadOnly = true }),
                 LabeledRow("Error", new TimePicker { Text = "99:99", HasError = true }),
                 LabeledRow("Disabled", new TimePicker { Value = new TimeOnly(8, 30), Enabled = false })
@@ -123,6 +221,10 @@ internal static class DateTimeDemos
         stack.Add(
             Section(
                 "In context",
+                """
+                new TimePicker { Value = new TimeOnly(9, 0) }
+                new TimePicker { Value = new TimeOnly(17, 30) }
+                """,
                 RegionField("From", new TimePicker { Value = new TimeOnly(9, 0) }),
                 RegionField("To", new TimePicker { Value = new TimeOnly(17, 30) })
             )
@@ -135,13 +237,32 @@ internal static class DateTimeDemos
     {
         var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
 
-        stack.Add(Section("Placeholder", new DatePicker { Width = 220 }));
+        stack.Add(
+            Section(
+                "Placeholder",
+                """
+                new DatePicker { Width = 220 }
+                """,
+                new DatePicker { Width = 220 }
+            )
+        );
 
-        stack.Add(Section("With value", new DatePicker { Width = 220, SelectedDate = new DateTime(2026, 3, 28) }));
+        stack.Add(
+            Section(
+                "With value",
+                """
+                new DatePicker { Width = 220, SelectedDate = new DateTime(2026, 3, 28) }
+                """,
+                new DatePicker { Width = 220, SelectedDate = new DateTime(2026, 3, 28) }
+            )
+        );
 
         stack.Add(
             Section(
                 "Custom placeholder",
+                """
+                new DatePicker { Width = 220, Placeholder = "Pick a delivery date" }
+                """,
                 new DatePicker { Width = 220, Placeholder = "Pick a delivery date" }
             )
         );
@@ -149,6 +270,22 @@ internal static class DateTimeDemos
         stack.Add(
             Section(
                 "Display formats",
+                """
+                new DatePicker
+                {
+                    Width = 220,
+                    SelectedDate = new DateTime(2026, 3, 28),
+                    DisplayFormat = DateTimeFormat.IsoDate,
+                }
+                new DatePicker { DisplayFormat = DateTimeFormat.ShortDate }
+                new DatePicker { DisplayFormat = DateTimeFormat.MediumDate }
+                new DatePicker { DisplayFormat = DateTimeFormat.LongDate }
+                new DatePicker
+                {
+                    DisplayFormat = DateTimeFormat.Custom,
+                    Format = "ddd, dd MMM yyyy",
+                }
+                """,
                 LabeledRow(
                     "ISO date",
                     new DatePicker
@@ -201,6 +338,15 @@ internal static class DateTimeDemos
         stack.Add(
             Section(
                 "Bounded range",
+                """
+                new DatePicker
+                {
+                    Width = 220,
+                    SelectedDate = new DateTime(2026, 3, 15),
+                    MinDate = new DateTime(2026, 3, 1),
+                    MaxDate = new DateTime(2026, 3, 31),
+                }
+                """,
                 LabeledRow(
                     "Min/Max this month",
                     new DatePicker
@@ -217,13 +363,32 @@ internal static class DateTimeDemos
         stack.Add(
             Section(
                 "States",
-                LabeledRow("Disabled", new DatePicker { Width = 220, SelectedDate = new DateTime(2026, 3, 28), Enabled = false })
+                """
+                new DatePicker
+                {
+                    Width = 220,
+                    SelectedDate = new DateTime(2026, 3, 28),
+                    Enabled = false,
+                }
+                """,
+                LabeledRow(
+                    "Disabled",
+                    new DatePicker
+                    {
+                        Width = 220,
+                        SelectedDate = new DateTime(2026, 3, 28),
+                        Enabled = false,
+                    }
+                )
             )
         );
 
         stack.Add(
             Section(
                 "In context",
+                """
+                new DatePicker { Width = 240, Placeholder = "Select a date" }
+                """,
                 RegionField("Appointment", new DatePicker { Width = 240, Placeholder = "Select a date" })
             )
         );
@@ -238,6 +403,13 @@ internal static class DateTimeDemos
         stack.Add(
             Section(
                 "Month view",
+                """
+                new Calendar
+                {
+                    DisplayDate = new DateTime(2026, 3, 1),
+                    SelectedDate = new DateTime(2026, 3, 28),
+                }
+                """,
                 new Calendar { DisplayDate = new DateTime(2026, 3, 1), SelectedDate = new DateTime(2026, 3, 28) }
             )
         );
@@ -245,6 +417,11 @@ internal static class DateTimeDemos
         stack.Add(
             Section(
                 "Display modes",
+                """
+                new Calendar { DisplayMode = CalendarDisplayMode.Month }
+                new Calendar { DisplayMode = CalendarDisplayMode.Year }
+                new Calendar { DisplayMode = CalendarDisplayMode.Decade }
+                """,
                 LabeledRow(
                     "Month",
                     new Calendar
@@ -278,10 +455,18 @@ internal static class DateTimeDemos
         stack.Add(
             Section(
                 "States",
-                LabeledRow(
-                    "No selection",
-                    new Calendar { DisplayDate = new DateTime(2026, 3, 1), SelectedDate = null }
-                ),
+                """
+                new Calendar { DisplayDate = new DateTime(2026, 3, 1), SelectedDate = null }
+                new Calendar
+                {
+                    DisplayDate = new DateTime(2026, 3, 1),
+                    SelectedDate = new DateTime(2026, 3, 15),
+                    MinDate = new DateTime(2026, 3, 8),
+                    MaxDate = new DateTime(2026, 3, 22),
+                }
+                new Calendar { SelectedDate = new DateTime(2026, 3, 28), Enabled = false }
+                """,
+                LabeledRow("No selection", new Calendar { DisplayDate = new DateTime(2026, 3, 1), SelectedDate = null }),
                 LabeledRow(
                     "Bounded range",
                     new Calendar
@@ -307,6 +492,11 @@ internal static class DateTimeDemos
         stack.Add(
             Section(
                 "Options",
+                """
+                new Calendar { ShowTodayButton = false }
+                new Calendar { ShowOutOfMonthDays = false }
+                new Calendar { FirstDayOfWeek = DayOfWeek.Monday }
+                """,
                 LabeledRow(
                     "Without today button",
                     new Calendar
@@ -340,6 +530,9 @@ internal static class DateTimeDemos
         stack.Add(
             Section(
                 "Sizes",
+                """
+                new Calendar { Width = 340, DisplayDate = new DateTime(2026, 3, 1) }
+                """,
                 LabeledRow("Wider grid", new Calendar { Width = 340, DisplayDate = new DateTime(2026, 3, 1) })
             )
         );
@@ -350,7 +543,14 @@ internal static class DateTimeDemos
     private static Control LabeledRow(string label, Control control)
     {
         var row = new LPC.Stack { Gap = LPC.StackGap.Xs };
-        row.Add(new Label { Text = label, FontSizeKind = FontSize.Sm, TextColor = ThemeColor.Muted });
+        row.Add(
+            new Label
+            {
+                Text = label,
+                FontSizeKind = FontSize.Sm,
+                TextColor = ThemeColor.Muted,
+            }
+        );
         row.Add(control);
         return row;
     }

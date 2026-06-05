@@ -3,8 +3,8 @@ namespace Darkraise.Win32UIDemo.Demos;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
-using LPC = Darkraise.Win32UI.Controls.LayoutPrimitives;
 using static Darkraise.Win32UIDemo.ComponentDemos;
+using LPC = Darkraise.Win32UI.Controls.LayoutPrimitives;
 
 internal static class TextInputDemos
 {
@@ -42,12 +42,58 @@ internal static class TextInputDemos
         stack.Add(
             Section(
                 "States",
+                """
+                new TextBox { Width = 240, Placeholder = "Enter text…" }
+                new TextBox { Width = 240, Text = "Ada Lovelace" }
+                new TextBox
+                {
+                    Width = 240,
+                    Text = "Read-only value",
+                    Enabled = false,
+                }
+                new TextBox
+                {
+                    Width = 240,
+                    Text = "Cannot edit",
+                    IsReadOnly = true,
+                }
+                new TextBox
+                {
+                    Width = 240,
+                    Text = "not-an-email",
+                    HasError = true,
+                }
+                """,
                 WrapRow(
                     LabelOver("Placeholder", new TextBox { Width = 240, Placeholder = "Enter text…" }),
                     LabelOver("With value", new TextBox { Width = 240, Text = "Ada Lovelace" }),
-                    LabelOver("Disabled", new TextBox { Width = 240, Text = "Read-only value", Enabled = false }),
-                    LabelOver("Read-only", new TextBox { Width = 240, Text = "Cannot edit", IsReadOnly = true }),
-                    LabelOver("Error", new TextBox { Width = 240, Text = "not-an-email", HasError = true })
+                    LabelOver(
+                        "Disabled",
+                        new TextBox
+                        {
+                            Width = 240,
+                            Text = "Read-only value",
+                            Enabled = false,
+                        }
+                    ),
+                    LabelOver(
+                        "Read-only",
+                        new TextBox
+                        {
+                            Width = 240,
+                            Text = "Cannot edit",
+                            IsReadOnly = true,
+                        }
+                    ),
+                    LabelOver(
+                        "Error",
+                        new TextBox
+                        {
+                            Width = 240,
+                            Text = "not-an-email",
+                            HasError = true,
+                        }
+                    )
                 )
             )
         );
@@ -55,6 +101,11 @@ internal static class TextInputDemos
         stack.Add(
             Section(
                 "Widths",
+                """
+                new TextBox { Width = 120, Placeholder = "120px" }
+                new TextBox { Width = 240, Placeholder = "240px" }
+                new TextBox { Width = 400, Placeholder = "400px" }
+                """,
                 WrapRow(
                     LabelOver("Narrow", new TextBox { Width = 120, Placeholder = "120px" }),
                     LabelOver("Medium", new TextBox { Width = 240, Placeholder = "240px" }),
@@ -66,9 +117,26 @@ internal static class TextInputDemos
         stack.Add(
             Section(
                 "Heights",
+                """
+                new TextBox { Width = 200, Placeholder = "Auto height" }
+                new TextBox
+                {
+                    Width = 200,
+                    Height = 48,
+                    Placeholder = "48px tall",
+                }
+                """,
                 WrapRow(
                     LabelOver("Default", new TextBox { Width = 200, Placeholder = "Auto height" }),
-                    LabelOver("Tall", new TextBox { Width = 200, Height = 48, Placeholder = "48px tall" })
+                    LabelOver(
+                        "Tall",
+                        new TextBox
+                        {
+                            Width = 200,
+                            Height = 48,
+                            Placeholder = "48px tall",
+                        }
+                    )
                 )
             )
         );
@@ -76,9 +144,41 @@ internal static class TextInputDemos
         stack.Add(
             Section(
                 "Constraints",
+                """
+                new TextBox
+                {
+                    Width = 200,
+                    MaxLength = 10,
+                    Placeholder = "10 chars max",
+                }
+                new TextBox
+                {
+                    Width = 200,
+                    IsPassword = true,
+                    PasswordChar = '*',
+                    Text = "secret",
+                }
+                """,
                 WrapRow(
-                    LabelOver("Max length 10", new TextBox { Width = 200, MaxLength = 10, Placeholder = "10 chars max" }),
-                    LabelOver("Custom password char", new TextBox { Width = 200, IsPassword = true, PasswordChar = '*', Text = "secret" })
+                    LabelOver(
+                        "Max length 10",
+                        new TextBox
+                        {
+                            Width = 200,
+                            MaxLength = 10,
+                            Placeholder = "10 chars max",
+                        }
+                    ),
+                    LabelOver(
+                        "Custom password char",
+                        new TextBox
+                        {
+                            Width = 200,
+                            IsPassword = true,
+                            PasswordChar = '*',
+                            Text = "secret",
+                        }
+                    )
                 )
             )
         );
@@ -86,6 +186,19 @@ internal static class TextInputDemos
         stack.Add(
             Section(
                 "In context",
+                """
+                new Field
+                {
+                    Label = "Email",
+                    Hint = "We'll never share it.",
+                    Required = true,
+                    Input = new TextBox
+                    {
+                        Width = 320,
+                        Placeholder = "you@example.com",
+                    },
+                }
+                """,
                 FieldRow(
                     new Field
                     {
@@ -108,14 +221,73 @@ internal static class TextInputDemos
         stack.Add(
             Section(
                 "States",
+                """
+                new Textarea
+                {
+                    Width = 320,
+                    Height = 96,
+                    Placeholder = "Type here…",
+                }
+                new Textarea
+                {
+                    Width = 320,
+                    Height = 96,
+                    Text = "The quick brown fox jumps over the lazy dog.",
+                }
+                new Textarea
+                {
+                    Width = 320,
+                    Height = 96,
+                    Text = "Read-only content.",
+                    Enabled = false,
+                }
+                new Textarea
+                {
+                    Width = 320,
+                    Height = 96,
+                    Text = "Too short.",
+                    HasError = true,
+                }
+                """,
                 WrapRow(
-                    LabelOver("Placeholder", new Textarea { Width = 320, Height = 96, Placeholder = "Type here…" }),
+                    LabelOver(
+                        "Placeholder",
+                        new Textarea
+                        {
+                            Width = 320,
+                            Height = 96,
+                            Placeholder = "Type here…",
+                        }
+                    ),
                     LabelOver(
                         "With value",
-                        new Textarea { Width = 320, Height = 96, Text = "The quick brown fox jumps over the lazy dog." }
+                        new Textarea
+                        {
+                            Width = 320,
+                            Height = 96,
+                            Text = "The quick brown fox jumps over the lazy dog.",
+                        }
                     ),
-                    LabelOver("Disabled", new Textarea { Width = 320, Height = 96, Text = "Read-only content.", Enabled = false }),
-                    LabelOver("Error", new Textarea { Width = 320, Height = 96, Text = "Too short.", HasError = true })
+                    LabelOver(
+                        "Disabled",
+                        new Textarea
+                        {
+                            Width = 320,
+                            Height = 96,
+                            Text = "Read-only content.",
+                            Enabled = false,
+                        }
+                    ),
+                    LabelOver(
+                        "Error",
+                        new Textarea
+                        {
+                            Width = 320,
+                            Height = 96,
+                            Text = "Too short.",
+                            HasError = true,
+                        }
+                    )
                 )
             )
         );
@@ -123,10 +295,44 @@ internal static class TextInputDemos
         stack.Add(
             Section(
                 "Heights",
+                """
+                new Textarea { Width = 320, Height = 60, Placeholder = "60px" }
+                new Textarea { Width = 320, Height = 96, Placeholder = "96px" }
+                new Textarea
+                {
+                    Width = 320,
+                    Height = 160,
+                    Placeholder = "160px",
+                }
+                """,
                 WrapRow(
-                    LabelOver("Compact", new Textarea { Width = 320, Height = 60, Placeholder = "60px" }),
-                    LabelOver("Default", new Textarea { Width = 320, Height = 96, Placeholder = "96px" }),
-                    LabelOver("Tall", new Textarea { Width = 320, Height = 160, Placeholder = "160px" })
+                    LabelOver(
+                        "Compact",
+                        new Textarea
+                        {
+                            Width = 320,
+                            Height = 60,
+                            Placeholder = "60px",
+                        }
+                    ),
+                    LabelOver(
+                        "Default",
+                        new Textarea
+                        {
+                            Width = 320,
+                            Height = 96,
+                            Placeholder = "96px",
+                        }
+                    ),
+                    LabelOver(
+                        "Tall",
+                        new Textarea
+                        {
+                            Width = 320,
+                            Height = 160,
+                            Placeholder = "160px",
+                        }
+                    )
                 )
             )
         );
@@ -134,12 +340,30 @@ internal static class TextInputDemos
         stack.Add(
             Section(
                 "In context",
+                """
+                new Field
+                {
+                    Label = "Bio",
+                    Hint = "A short description for your profile.",
+                    Input = new Textarea
+                    {
+                        Width = 440,
+                        Height = 96,
+                        Placeholder = "Tell us about yourself…",
+                    },
+                }
+                """,
                 FieldRow(
                     new Field
                     {
                         Label = "Bio",
                         Hint = "A short description for your profile.",
-                        Input = new Textarea { Width = 440, Height = 96, Placeholder = "Tell us about yourself…" },
+                        Input = new Textarea
+                        {
+                            Width = 440,
+                            Height = 96,
+                            Placeholder = "Tell us about yourself…",
+                        },
                     }
                 )
             )
@@ -155,9 +379,21 @@ internal static class TextInputDemos
         stack.Add(
             Section(
                 "States",
+                """
+                new NumberInput { Width = 160, Value = 10 }
+                new NumberInput { Width = 160, Value = 5, Enabled = false }
+                """,
                 WrapRow(
                     LabelOver("Default", new NumberInput { Width = 160, Value = 10 }),
-                    LabelOver("Disabled", new NumberInput { Width = 160, Value = 5, Enabled = false })
+                    LabelOver(
+                        "Disabled",
+                        new NumberInput
+                        {
+                            Width = 160,
+                            Value = 5,
+                            Enabled = false,
+                        }
+                    )
                 )
             )
         );
@@ -165,10 +401,57 @@ internal static class TextInputDemos
         stack.Add(
             Section(
                 "Bounds and step",
+                """
+                new NumberInput
+                {
+                    Width = 160,
+                    Value = 50,
+                    Step1 = 1,
+                    Min = 0,
+                    Max = 100,
+                }
+                new NumberInput
+                {
+                    Width = 160,
+                    Value = 2.5,
+                    Step1 = 0.5,
+                    Min = 0,
+                    Max = 10,
+                }
+                new NumberInput { Width = 160, Value = 100, Step1 = 5 }
+                """,
                 WrapRow(
-                    LabelOver("0 – 100, step 1", new NumberInput { Width = 160, Value = 50, Step1 = 1, Min = 0, Max = 100 }),
-                    LabelOver("0 – 10, step 0.5", new NumberInput { Width = 160, Value = 2.5, Step1 = 0.5, Min = 0, Max = 10 }),
-                    LabelOver("Unbounded, step 5", new NumberInput { Width = 160, Value = 100, Step1 = 5 })
+                    LabelOver(
+                        "0 – 100, step 1",
+                        new NumberInput
+                        {
+                            Width = 160,
+                            Value = 50,
+                            Step1 = 1,
+                            Min = 0,
+                            Max = 100,
+                        }
+                    ),
+                    LabelOver(
+                        "0 – 10, step 0.5",
+                        new NumberInput
+                        {
+                            Width = 160,
+                            Value = 2.5,
+                            Step1 = 0.5,
+                            Min = 0,
+                            Max = 10,
+                        }
+                    ),
+                    LabelOver(
+                        "Unbounded, step 5",
+                        new NumberInput
+                        {
+                            Width = 160,
+                            Value = 100,
+                            Step1 = 5,
+                        }
+                    )
                 )
             )
         );
@@ -176,10 +459,42 @@ internal static class TextInputDemos
         stack.Add(
             Section(
                 "Values",
+                """
+                new NumberInput { Width = 160, Value = 0, Min = 0, Max = 100 }
+                new NumberInput { Width = 160, Value = 50, Min = 0, Max = 100 }
+                new NumberInput { Width = 160, Value = 100, Min = 0, Max = 100 }
+                """,
                 WrapRow(
-                    LabelOver("Min", new NumberInput { Width = 160, Value = 0, Min = 0, Max = 100 }),
-                    LabelOver("Mid", new NumberInput { Width = 160, Value = 50, Min = 0, Max = 100 }),
-                    LabelOver("Max", new NumberInput { Width = 160, Value = 100, Min = 0, Max = 100 })
+                    LabelOver(
+                        "Min",
+                        new NumberInput
+                        {
+                            Width = 160,
+                            Value = 0,
+                            Min = 0,
+                            Max = 100,
+                        }
+                    ),
+                    LabelOver(
+                        "Mid",
+                        new NumberInput
+                        {
+                            Width = 160,
+                            Value = 50,
+                            Min = 0,
+                            Max = 100,
+                        }
+                    ),
+                    LabelOver(
+                        "Max",
+                        new NumberInput
+                        {
+                            Width = 160,
+                            Value = 100,
+                            Min = 0,
+                            Max = 100,
+                        }
+                    )
                 )
             )
         );
@@ -187,6 +502,21 @@ internal static class TextInputDemos
         stack.Add(
             Section(
                 "In context",
+                """
+                new Field
+                {
+                    Label = "Quantity",
+                    Hint = "Between 1 and 99.",
+                    Input = new NumberInput
+                    {
+                        Width = 160,
+                        Value = 1,
+                        Step1 = 1,
+                        Min = 1,
+                        Max = 99,
+                    },
+                }
+                """,
                 FieldRow(
                     new Field
                     {
@@ -215,11 +545,43 @@ internal static class TextInputDemos
         stack.Add(
             Section(
                 "States",
+                """
+                new PasswordInput { Width = 280, Placeholder = "••••••••" }
+                new PasswordInput { Width = 280, Text = "hunter2password" }
+                new PasswordInput
+                {
+                    Width = 280,
+                    Text = "locked",
+                    Enabled = false,
+                }
+                new PasswordInput
+                {
+                    Width = 280,
+                    Text = "short",
+                    HasError = true,
+                }
+                """,
                 WrapRow(
                     LabelOver("Placeholder", new PasswordInput { Width = 280, Placeholder = "••••••••" }),
                     LabelOver("With value", new PasswordInput { Width = 280, Text = "hunter2password" }),
-                    LabelOver("Disabled", new PasswordInput { Width = 280, Text = "locked", Enabled = false }),
-                    LabelOver("Error", new PasswordInput { Width = 280, Text = "short", HasError = true })
+                    LabelOver(
+                        "Disabled",
+                        new PasswordInput
+                        {
+                            Width = 280,
+                            Text = "locked",
+                            Enabled = false,
+                        }
+                    ),
+                    LabelOver(
+                        "Error",
+                        new PasswordInput
+                        {
+                            Width = 280,
+                            Text = "short",
+                            HasError = true,
+                        }
+                    )
                 )
             )
         );
@@ -227,9 +589,26 @@ internal static class TextInputDemos
         stack.Add(
             Section(
                 "Mask character",
+                """
+                new PasswordInput { Width = 200, Text = "password" }
+                new PasswordInput
+                {
+                    Width = 200,
+                    Text = "password",
+                    PasswordChar = '*',
+                }
+                """,
                 WrapRow(
                     LabelOver("Bullet (default)", new PasswordInput { Width = 200, Text = "password" }),
-                    LabelOver("Asterisk", new PasswordInput { Width = 200, Text = "password", PasswordChar = '*' })
+                    LabelOver(
+                        "Asterisk",
+                        new PasswordInput
+                        {
+                            Width = 200,
+                            Text = "password",
+                            PasswordChar = '*',
+                        }
+                    )
                 )
             )
         );
@@ -237,6 +616,19 @@ internal static class TextInputDemos
         stack.Add(
             Section(
                 "In context",
+                """
+                new Field
+                {
+                    Label = "Password",
+                    Hint = "At least 8 characters.",
+                    Required = true,
+                    Input = new PasswordInput
+                    {
+                        Width = 320,
+                        Placeholder = "••••••••",
+                    },
+                }
+                """,
                 FieldRow(
                     new Field
                     {
@@ -256,13 +648,37 @@ internal static class TextInputDemos
     {
         var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
 
-        stack.Add(Section("Empty", FieldRow(new TagsInput { Width = 480 })));
+        stack.Add(
+            Section(
+                "Empty",
+                """
+                new TagsInput { Width = 480 }
+                """,
+                FieldRow(new TagsInput { Width = 480 })
+            )
+        );
 
-        stack.Add(Section("Pre-filled", FieldRow(WithTags(new TagsInput { Width = 480 }, "design", "win32", "direct2d"))));
+        stack.Add(
+            Section(
+                "Pre-filled",
+                """
+                var tags = new TagsInput { Width = 480 };
+                tags.AddTag("design");
+                tags.AddTag("win32");
+                tags.AddTag("direct2d");
+                """,
+                FieldRow(WithTags(new TagsInput { Width = 480 }, "design", "win32", "direct2d"))
+            )
+        );
 
         stack.Add(
             Section(
                 "Disabled",
+                """
+                var tags = new TagsInput { Width = 480, Enabled = false };
+                tags.AddTag("locked");
+                tags.AddTag("read-only");
+                """,
                 FieldRow(WithTags(new TagsInput { Width = 480, Enabled = false }, "locked", "read-only"))
             )
         );
@@ -270,6 +686,18 @@ internal static class TextInputDemos
         stack.Add(
             Section(
                 "In context",
+                """
+                var tags = new TagsInput { Width = 440 };
+                tags.AddTag("csharp");
+                tags.AddTag("win32");
+
+                new Field
+                {
+                    Label = "Skills",
+                    Hint = "Press comma to add a tag.",
+                    Input = tags,
+                }
+                """,
                 FieldRow(
                     new Field
                     {
@@ -291,16 +719,37 @@ internal static class TextInputDemos
         stack.Add(
             Section(
                 "Lengths",
+                """
+                new InputOTP { Length = 4 }
+                new InputOTP { Length = 6 }
+                """,
                 LabelOver("4 boxes", new InputOTP { Length = 4 }),
                 LabelOver("6 boxes", new InputOTP { Length = 6 })
             )
         );
 
-        stack.Add(Section("Disabled", FieldRow(new InputOTP { Length = 6, Enabled = false })));
+        stack.Add(
+            Section(
+                "Disabled",
+                """
+                new InputOTP { Length = 6, Enabled = false }
+                """,
+                FieldRow(new InputOTP { Length = 6, Enabled = false })
+            )
+        );
 
         stack.Add(
             Section(
                 "In context",
+                """
+                new Field
+                {
+                    Label = "Verification code",
+                    Hint = "Enter the 6-digit code we sent you.",
+                    Required = true,
+                    Input = new InputOTP { Length = 6 },
+                }
+                """,
                 FieldRow(
                     new Field
                     {
@@ -323,6 +772,49 @@ internal static class TextInputDemos
         stack.Add(
             Section(
                 "States",
+                """
+                new Field
+                {
+                    Label = "Plain label",
+                    Input = new TextBox
+                    {
+                        Width = 320,
+                        Placeholder = "No hint or error",
+                    },
+                }
+                new Field
+                {
+                    Label = "With hint",
+                    Hint = "This text explains the field.",
+                    Input = new TextBox
+                    {
+                        Width = 320,
+                        Placeholder = "you@example.com",
+                    },
+                }
+                new Field
+                {
+                    Label = "Required",
+                    Required = true,
+                    Hint = "Marked with an asterisk.",
+                    Input = new TextBox
+                    {
+                        Width = 320,
+                        Placeholder = "Required value",
+                    },
+                }
+                new Field
+                {
+                    Label = "With error",
+                    Error = "Must be at least 8 characters.",
+                    Input = new PasswordInput
+                    {
+                        Width = 320,
+                        HasError = true,
+                        Text = "short",
+                    },
+                }
+                """,
                 FieldRow(
                     new Field
                     {
@@ -352,7 +844,12 @@ internal static class TextInputDemos
                     {
                         Label = "With error",
                         Error = "Must be at least 8 characters.",
-                        Input = new PasswordInput { Width = 320, HasError = true, Text = "short" },
+                        Input = new PasswordInput
+                        {
+                            Width = 320,
+                            HasError = true,
+                            Text = "short",
+                        },
                     }
                 )
             )
@@ -361,6 +858,53 @@ internal static class TextInputDemos
         stack.Add(
             Section(
                 "Wrapping different inputs",
+                """
+                new Field
+                {
+                    Label = "Text",
+                    Input = new TextBox
+                    {
+                        Width = 320,
+                        Placeholder = "Single line",
+                    },
+                }
+                new Field
+                {
+                    Label = "Password",
+                    Input = new PasswordInput
+                    {
+                        Width = 320,
+                        Placeholder = "••••••••",
+                    },
+                }
+                new Field
+                {
+                    Label = "Textarea",
+                    Input = new Textarea
+                    {
+                        Width = 320,
+                        Height = 80,
+                        Placeholder = "Multi line",
+                    },
+                }
+                new Field
+                {
+                    Label = "Select",
+                    Hint = "Choose a country.",
+                    Input = new ComboBox
+                    {
+                        Width = 320,
+                        Placeholder = "Select a country…",
+                        Items =
+                        {
+                            "Vietnam",
+                            "United States",
+                            "Germany",
+                            "Japan",
+                        },
+                    },
+                }
+                """,
                 FieldRow(
                     new Field
                     {
@@ -379,7 +923,12 @@ internal static class TextInputDemos
                     new Field
                     {
                         Label = "Textarea",
-                        Input = new Textarea { Width = 320, Height = 80, Placeholder = "Multi line" },
+                        Input = new Textarea
+                        {
+                            Width = 320,
+                            Height = 80,
+                            Placeholder = "Multi line",
+                        },
                     }
                 ),
                 FieldRow(
@@ -396,6 +945,33 @@ internal static class TextInputDemos
         stack.Add(
             Section(
                 "In context",
+                """
+                var card = new Card { Width = 420 };
+                card.Add(new Label
+                {
+                    Text = "Create account",
+                    FontSizeKind = FontSize.Lg,
+                    FontWeight = 600,
+                });
+                card.Add(new Field
+                {
+                    Label = "Email",
+                    Required = true,
+                    Input = new TextBox { Placeholder = "you@example.com" },
+                });
+                card.Add(new Field
+                {
+                    Label = "Password",
+                    Hint = "At least 8 characters.",
+                    Required = true,
+                    Input = new PasswordInput { Placeholder = "••••••••" },
+                });
+                card.Add(new Button
+                {
+                    Text = "Sign up",
+                    Variant = ButtonVariant.Primary,
+                });
+                """,
                 BuildSignupCard()
             )
         );
@@ -406,7 +982,14 @@ internal static class TextInputDemos
     private static Control BuildSignupCard()
     {
         var card = new Card { Width = 420 };
-        card.Add(new Label { Text = "Create account", FontSizeKind = FontSize.Lg, FontWeight = 600 });
+        card.Add(
+            new Label
+            {
+                Text = "Create account",
+                FontSizeKind = FontSize.Lg,
+                FontWeight = 600,
+            }
+        );
         card.Add(
             new Field
             {
@@ -446,7 +1029,14 @@ internal static class TextInputDemos
     private static Control LabelOver(string caption, Control control)
     {
         var stack = new LPC.Stack { Gap = LPC.StackGap.Xs };
-        stack.Add(new Label { Text = caption, FontSizeKind = FontSize.Sm, TextColor = ThemeColor.Muted });
+        stack.Add(
+            new Label
+            {
+                Text = caption,
+                FontSizeKind = FontSize.Sm,
+                TextColor = ThemeColor.Muted,
+            }
+        );
         stack.Add(control);
         return stack;
     }

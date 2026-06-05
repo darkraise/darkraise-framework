@@ -3,8 +3,8 @@ namespace Darkraise.Win32UIDemo.Demos;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
-using LPC = Darkraise.Win32UI.Controls.LayoutPrimitives;
 using static Darkraise.Win32UIDemo.ComponentDemos;
+using LPC = Darkraise.Win32UI.Controls.LayoutPrimitives;
 
 internal static class ButtonsDemos
 {
@@ -30,7 +30,11 @@ internal static class ButtonsDemos
             IconKind.ToggleRight,
             () => Page("ToggleSwitch", "Sliding iOS-style on/off switch.", BuildToggleSwitch())
         );
-        yield return new Entry("Swap", IconKind.ArrowLeftRight, () => Page("Swap", "Click to swap between two states.", BuildSwap()));
+        yield return new Entry(
+            "Swap",
+            IconKind.ArrowLeftRight,
+            () => Page("Swap", "Click to swap between two states.", BuildSwap())
+        );
     }
 
     private static Control BuildButton()
@@ -40,6 +44,13 @@ internal static class ButtonsDemos
         stack.Add(
             Section(
                 "Variants",
+                """
+                new Button { Text = "Primary",     Variant = ButtonVariant.Primary }
+                new Button { Text = "Secondary",   Variant = ButtonVariant.Secondary }
+                new Button { Text = "Destructive", Variant = ButtonVariant.Destructive }
+                new Button { Text = "Ghost",       Variant = ButtonVariant.Ghost }
+                new Button { Text = "Outline",     Variant = ButtonVariant.Outline }
+                """,
                 WrapRow(
                     new Button { Text = "Primary", Variant = ButtonVariant.Primary },
                     new Button { Text = "Secondary", Variant = ButtonVariant.Secondary },
@@ -53,6 +64,38 @@ internal static class ButtonsDemos
         stack.Add(
             Section(
                 "Disabled",
+                """
+                new Button
+                {
+                    Text = "Primary",
+                    Variant = ButtonVariant.Primary,
+                    Enabled = false,
+                }
+                new Button
+                {
+                    Text = "Secondary",
+                    Variant = ButtonVariant.Secondary,
+                    Enabled = false,
+                }
+                new Button
+                {
+                    Text = "Destructive",
+                    Variant = ButtonVariant.Destructive,
+                    Enabled = false,
+                }
+                new Button
+                {
+                    Text = "Ghost",
+                    Variant = ButtonVariant.Ghost,
+                    Enabled = false,
+                }
+                new Button
+                {
+                    Text = "Outline",
+                    Variant = ButtonVariant.Outline,
+                    Enabled = false,
+                }
+                """,
                 WrapRow(
                     new Button
                     {
@@ -91,6 +134,20 @@ internal static class ButtonsDemos
         stack.Add(
             Section(
                 "Custom width",
+                """
+                new Button
+                {
+                    Text = "Narrow",
+                    Variant = ButtonVariant.Secondary,
+                    Width = 96,
+                }
+                new Button
+                {
+                    Text = "Wide button",
+                    Variant = ButtonVariant.Secondary,
+                    Width = 220,
+                }
+                """,
                 WrapRow(
                     new Button
                     {
@@ -108,11 +165,48 @@ internal static class ButtonsDemos
             )
         );
 
-        stack.Add(Section("Full width", FullWidthButton()));
+        stack.Add(
+            Section(
+                "Full width",
+                """
+                var col = new Stack { Gap = StackGap.Sm, Width = 360 };
+                col.Add(new Button { Text = "Continue", Variant = ButtonVariant.Primary });
+                col.Add(new Button { Text = "Cancel",   Variant = ButtonVariant.Outline });
+                """,
+                FullWidthButton()
+            )
+        );
 
         stack.Add(
             Section(
                 "Icon + label",
+                """
+                new Button
+                {
+                    Text = "Save",
+                    Icon = IconKind.Save,
+                    Variant = ButtonVariant.Primary,
+                }
+                new Button
+                {
+                    Text = "Delete",
+                    Icon = IconKind.Trash,
+                    Variant = ButtonVariant.Destructive,
+                }
+                new Button
+                {
+                    Text = "Download",
+                    Icon = IconKind.Download,
+                    Variant = ButtonVariant.Outline,
+                }
+                new Button
+                {
+                    Text = "Continue",
+                    Icon = IconKind.ArrowRight,
+                    IconPosition = Button.IconPlacement.Trailing,
+                    Variant = ButtonVariant.Secondary,
+                }
+                """,
                 WrapRow(
                     new Button
                     {
@@ -146,6 +240,11 @@ internal static class ButtonsDemos
         stack.Add(
             Section(
                 "Icon only",
+                """
+                new Button { Icon = IconKind.Plus,     Variant = ButtonVariant.Primary }
+                new Button { Icon = IconKind.Settings, Variant = ButtonVariant.Outline }
+                new Button { Icon = IconKind.Heart,    Variant = ButtonVariant.Ghost }
+                """,
                 WrapRow(
                     new Button { Icon = IconKind.Plus, Variant = ButtonVariant.Primary },
                     new Button { Icon = IconKind.Settings, Variant = ButtonVariant.Outline },
@@ -154,7 +253,31 @@ internal static class ButtonsDemos
             )
         );
 
-        stack.Add(Section("In context", ConfirmCard()));
+        stack.Add(
+            Section(
+                "In context",
+                """
+                var card = new Card { Width = 360 };
+                card.Add(new Label
+                {
+                    Text = "Delete project?",
+                    FontSizeKind = FontSize.Lg,
+                    FontWeight = 700,
+                });
+                card.Add(new Label
+                {
+                    Text = "This action cannot be undone.",
+                    TextColor = ThemeColor.Muted,
+                    Wrap = true,
+                });
+                var footer = new Inline { Gap = StackGap.Sm, Justify = StackJustify.End };
+                footer.Add(new Button { Text = "Cancel", Variant = ButtonVariant.Outline });
+                footer.Add(new Button { Text = "Delete", Variant = ButtonVariant.Destructive });
+                card.Add(footer);
+                """,
+                ConfirmCard()
+            )
+        );
 
         return stack;
     }
@@ -178,7 +301,14 @@ internal static class ButtonsDemos
                 FontWeight = 700,
             }
         );
-        card.Add(new Label { Text = "This action cannot be undone.", TextColor = ThemeColor.Muted, Wrap = true });
+        card.Add(
+            new Label
+            {
+                Text = "This action cannot be undone.",
+                TextColor = ThemeColor.Muted,
+                Wrap = true,
+            }
+        );
         var footer = new LPC.Inline { Gap = LPC.StackGap.Sm, Justify = StackJustify.End };
         footer.Add(new Button { Text = "Cancel", Variant = ButtonVariant.Outline });
         footer.Add(new Button { Text = "Delete", Variant = ButtonVariant.Destructive });
@@ -194,13 +324,38 @@ internal static class ButtonsDemos
         formatting.Add(new Button { Text = "Bold", Variant = ButtonVariant.Outline });
         formatting.Add(new Button { Text = "Italic", Variant = ButtonVariant.Outline });
         formatting.Add(new Button { Text = "Underline", Variant = ButtonVariant.Outline });
-        stack.Add(Section("Joined row", formatting));
+        stack.Add(
+            Section(
+                "Joined row",
+                """
+                var formatting = new ButtonGroup();
+                formatting.Add(
+                    new Button { Text = "Bold", Variant = ButtonVariant.Outline });
+                formatting.Add(
+                    new Button { Text = "Italic", Variant = ButtonVariant.Outline });
+                formatting.Add(
+                    new Button { Text = "Underline", Variant = ButtonVariant.Outline });
+                """,
+                formatting
+            )
+        );
 
         var mixed = new ButtonGroup();
         mixed.Add(new Button { Text = "Save", Variant = ButtonVariant.Primary });
         mixed.Add(new Button { Text = "Save as", Variant = ButtonVariant.Secondary });
         mixed.Add(new Button { Text = "Discard", Variant = ButtonVariant.Outline });
-        stack.Add(Section("Mixed variants", mixed));
+        stack.Add(
+            Section(
+                "Mixed variants",
+                """
+                var mixed = new ButtonGroup();
+                mixed.Add(new Button { Text = "Save",    Variant = ButtonVariant.Primary });
+                mixed.Add(new Button { Text = "Save as", Variant = ButtonVariant.Secondary });
+                mixed.Add(new Button { Text = "Discard", Variant = ButtonVariant.Outline });
+                """,
+                mixed
+            )
+        );
 
         var vertical = new ButtonGroup
         {
@@ -210,7 +365,25 @@ internal static class ButtonsDemos
         vertical.Add(new Button { Text = "Top", Variant = ButtonVariant.Outline });
         vertical.Add(new Button { Text = "Middle", Variant = ButtonVariant.Outline });
         vertical.Add(new Button { Text = "Bottom", Variant = ButtonVariant.Outline });
-        stack.Add(Section("Vertical", vertical));
+        stack.Add(
+            Section(
+                "Vertical",
+                """
+                var vertical = new ButtonGroup
+                {
+                    Layout = new StackLayout(Orientation.Vertical, spacing: 0)
+                    {
+                        Align = StackAlign.Stretch,
+                    },
+                    Width = 160,
+                };
+                vertical.Add(new Button { Text = "Top", Variant = ButtonVariant.Outline });
+                vertical.Add(new Button { Text = "Middle", Variant = ButtonVariant.Outline });
+                vertical.Add(new Button { Text = "Bottom", Variant = ButtonVariant.Outline });
+                """,
+                vertical
+            )
+        );
 
         var pager = new ButtonGroup();
         pager.Add(new Button { Text = "Prev", Variant = ButtonVariant.Outline });
@@ -218,7 +391,20 @@ internal static class ButtonsDemos
         pager.Add(new Button { Text = "2", Variant = ButtonVariant.Outline });
         pager.Add(new Button { Text = "3", Variant = ButtonVariant.Outline });
         pager.Add(new Button { Text = "Next", Variant = ButtonVariant.Outline });
-        stack.Add(Section("Toolbar / pager", pager));
+        stack.Add(
+            Section(
+                "Toolbar / pager",
+                """
+                var pager = new ButtonGroup();
+                pager.Add(new Button { Text = "Prev", Variant = ButtonVariant.Outline });
+                pager.Add(new Button { Text = "1",    Variant = ButtonVariant.Primary });
+                pager.Add(new Button { Text = "2",    Variant = ButtonVariant.Outline });
+                pager.Add(new Button { Text = "3",    Variant = ButtonVariant.Outline });
+                pager.Add(new Button { Text = "Next", Variant = ButtonVariant.Outline });
+                """,
+                pager
+            )
+        );
 
         return stack;
     }
@@ -227,11 +413,24 @@ internal static class ButtonsDemos
     {
         var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
 
-        stack.Add(Section("States", WrapRow(new Toggle { Text = "Off" }, new Toggle { Text = "On", IsOn = true })));
+        stack.Add(
+            Section(
+                "States",
+                """
+                new Toggle { Text = "Off" }
+                new Toggle { Text = "On", IsOn = true }
+                """,
+                WrapRow(new Toggle { Text = "Off" }, new Toggle { Text = "On", IsOn = true })
+            )
+        );
 
         stack.Add(
             Section(
                 "Disabled",
+                """
+                new Toggle { Text = "Off", Enabled = false }
+                new Toggle { Text = "On", IsOn = true, Enabled = false }
+                """,
                 WrapRow(
                     new Toggle { Text = "Off", Enabled = false },
                     new Toggle
@@ -248,14 +447,37 @@ internal static class ButtonsDemos
         formatting.Add(new Toggle { Text = "B", IsOn = true });
         formatting.Add(new Toggle { Text = "I" });
         formatting.Add(new Toggle { Text = "U" });
-        stack.Add(Section("Formatting bar", formatting));
+        stack.Add(
+            Section(
+                "Formatting bar",
+                """
+                var formatting = new Inline { Gap = StackGap.Xs };
+                formatting.Add(new Toggle { Text = "B", IsOn = true });
+                formatting.Add(new Toggle { Text = "I" });
+                formatting.Add(new Toggle { Text = "U" });
+                """,
+                formatting
+            )
+        );
 
         var alignment = new LPC.Inline { Gap = LPC.StackGap.Xs };
         alignment.Add(new Toggle { Text = "Left", IsOn = true });
         alignment.Add(new Toggle { Text = "Center" });
         alignment.Add(new Toggle { Text = "Right" });
         alignment.Add(new Toggle { Text = "Justify" });
-        stack.Add(Section("In context", alignment));
+        stack.Add(
+            Section(
+                "In context",
+                """
+                var alignment = new Inline { Gap = StackGap.Xs };
+                alignment.Add(new Toggle { Text = "Left", IsOn = true });
+                alignment.Add(new Toggle { Text = "Center" });
+                alignment.Add(new Toggle { Text = "Right" });
+                alignment.Add(new Toggle { Text = "Justify" });
+                """,
+                alignment
+            )
+        );
 
         return stack;
     }
@@ -264,11 +486,24 @@ internal static class ButtonsDemos
     {
         var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
 
-        stack.Add(Section("States", WrapRow(new ToggleSwitch(), new ToggleSwitch { IsOn = true })));
+        stack.Add(
+            Section(
+                "States",
+                """
+                new ToggleSwitch()
+                new ToggleSwitch { IsOn = true }
+                """,
+                WrapRow(new ToggleSwitch(), new ToggleSwitch { IsOn = true })
+            )
+        );
 
         stack.Add(
             Section(
                 "Disabled",
+                """
+                new ToggleSwitch { Enabled = false }
+                new ToggleSwitch { IsOn = true, Enabled = false }
+                """,
                 WrapRow(new ToggleSwitch { Enabled = false }, new ToggleSwitch { IsOn = true, Enabled = false })
             )
         );
@@ -276,12 +511,42 @@ internal static class ButtonsDemos
         stack.Add(
             Section(
                 "With label",
+                """
+                new ToggleSwitch { Label = "Enable notifications" }
+                new ToggleSwitch { Label = "Dark mode", IsOn = true }
+                """,
                 new ToggleSwitch { Label = "Enable notifications" },
                 new ToggleSwitch { Label = "Dark mode", IsOn = true }
             )
         );
 
-        stack.Add(Section("In context", SettingsCard()));
+        stack.Add(
+            Section(
+                "In context",
+                """
+                var card = new Card { Width = 380 };
+                card.Add(new Label
+                {
+                    Text = "Preferences",
+                    FontSizeKind = FontSize.Lg,
+                    FontWeight = 700,
+                });
+                card.Add(
+                    SettingsRow("Email alerts", "Send a summary every morning.", on: true));
+                card.Add(new Divider());
+                card.Add(
+                    SettingsRow("Push notifications", "Notify on this device.", on: false));
+                card.Add(new Divider());
+                card.Add(
+                    SettingsRow(
+                        "Sync (read-only)",
+                        "Managed by your administrator.",
+                        on: true,
+                        enabled: false));
+                """,
+                SettingsCard()
+            )
+        );
 
         return stack;
     }
@@ -323,6 +588,15 @@ internal static class ButtonsDemos
         stack.Add(
             Section(
                 "Text labels",
+                """
+                new Swap
+                {
+                    OnContent = new Label { Text = "Light" },
+                    OffContent = new Label { Text = "Dark" },
+                    Width = 100,
+                    Height = 32,
+                }
+                """,
                 new Swap
                 {
                     OnContent = new Label { Text = "Light" },
@@ -336,6 +610,15 @@ internal static class ButtonsDemos
         stack.Add(
             Section(
                 "Theme mode (icons)",
+                """
+                new Swap
+                {
+                    OnContent = new Icon { Kind = IconKind.Sun, IconSize = 22 },
+                    OffContent = new Icon { Kind = IconKind.Moon, IconSize = 22 },
+                    Width = 40,
+                    Height = 40,
+                }
+                """,
                 new Swap
                 {
                     OnContent = new Icon { Kind = IconKind.Sun, IconSize = 22 },
@@ -349,11 +632,41 @@ internal static class ButtonsDemos
         stack.Add(
             Section(
                 "Play / pause",
+                """
                 new Swap
                 {
                     IsOn = true,
-                    OnContent = new Icon { Kind = IconKind.Pause, IconSize = 22, Color = ThemeColor.Primary },
-                    OffContent = new Icon { Kind = IconKind.Play, IconSize = 22, Color = ThemeColor.Primary },
+                    OnContent = new Icon
+                    {
+                        Kind = IconKind.Pause,
+                        IconSize = 22,
+                        Color = ThemeColor.Primary,
+                    },
+                    OffContent = new Icon
+                    {
+                        Kind = IconKind.Play,
+                        IconSize = 22,
+                        Color = ThemeColor.Primary,
+                    },
+                    Width = 40,
+                    Height = 40,
+                }
+                """,
+                new Swap
+                {
+                    IsOn = true,
+                    OnContent = new Icon
+                    {
+                        Kind = IconKind.Pause,
+                        IconSize = 22,
+                        Color = ThemeColor.Primary,
+                    },
+                    OffContent = new Icon
+                    {
+                        Kind = IconKind.Play,
+                        IconSize = 22,
+                        Color = ThemeColor.Primary,
+                    },
                     Width = 40,
                     Height = 40,
                 }
@@ -363,10 +676,29 @@ internal static class ButtonsDemos
         stack.Add(
             Section(
                 "In context",
+                """
                 new Swap
                 {
                     OnContent = new Icon { Kind = IconKind.Volume, IconSize = 22 },
-                    OffContent = new Icon { Kind = IconKind.VolumeX, IconSize = 22, Color = ThemeColor.Muted },
+                    OffContent = new Icon
+                    {
+                        Kind = IconKind.VolumeX,
+                        IconSize = 22,
+                        Color = ThemeColor.Muted,
+                    },
+                    Width = 40,
+                    Height = 40,
+                }
+                """,
+                new Swap
+                {
+                    OnContent = new Icon { Kind = IconKind.Volume, IconSize = 22 },
+                    OffContent = new Icon
+                    {
+                        Kind = IconKind.VolumeX,
+                        IconSize = 22,
+                        Color = ThemeColor.Muted,
+                    },
                     Width = 40,
                     Height = 40,
                 }

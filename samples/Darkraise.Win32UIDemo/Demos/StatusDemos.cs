@@ -4,8 +4,8 @@ using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
-using LPC = Darkraise.Win32UI.Controls.LayoutPrimitives;
 using static Darkraise.Win32UIDemo.ComponentDemos;
+using LPC = Darkraise.Win32UI.Controls.LayoutPrimitives;
 
 internal static class StatusDemos
 {
@@ -16,14 +16,26 @@ internal static class StatusDemos
             IconKind.BadgeCheck,
             () => Page("Badge", "Pill-shaped status indicator with semantic and fixed-accent variants.", BuildBadge())
         );
-        yield return new Entry("Kbd", IconKind.Keyboard, () => Page("Kbd", "Inline keycap label rendered in a monospace font.", BuildKbd()));
+        yield return new Entry(
+            "Kbd",
+            IconKind.Keyboard,
+            () => Page("Kbd", "Inline keycap label rendered in a monospace font.", BuildKbd())
+        );
         yield return new Entry(
             "Spinner",
             IconKind.LoaderCircle,
             () => Page("Spinner", "Continuously rotating loading indicator.", BuildSpinner())
         );
-        yield return new Entry("Skeleton", IconKind.Square, () => Page("Skeleton", "Pulsing placeholder for loading content.", BuildSkeleton()));
-        yield return new Entry("Stat", IconKind.BarChart3, () => Page("Stat", "Numeric KPI display with optional trend delta.", BuildStat()));
+        yield return new Entry(
+            "Skeleton",
+            IconKind.Square,
+            () => Page("Skeleton", "Pulsing placeholder for loading content.", BuildSkeleton())
+        );
+        yield return new Entry(
+            "Stat",
+            IconKind.BarChart3,
+            () => Page("Stat", "Numeric KPI display with optional trend delta.", BuildStat())
+        );
         yield return new Entry("Avatar", IconKind.User, () => Page("Avatar", "Circular initials avatar.", BuildAvatar()));
         yield return new Entry(
             "ProgressBar",
@@ -44,6 +56,12 @@ internal static class StatusDemos
         stack.Add(
             Section(
                 "Semantic variants",
+                """
+                new Badge { Text = "Default" }
+                new Badge { Text = "Secondary", Variant = Badge.BadgeVariant.Secondary }
+                new Badge { Text = "Destructive", Variant = Badge.BadgeVariant.Destructive }
+                new Badge { Text = "Outline", Variant = Badge.BadgeVariant.Outline }
+                """,
                 WrapRow(
                     new Badge { Text = "Default" },
                     new Badge { Text = "Secondary", Variant = Badge.BadgeVariant.Secondary },
@@ -56,6 +74,13 @@ internal static class StatusDemos
         stack.Add(
             Section(
                 "Accent palette",
+                """
+                new Badge { Text = "Red", Variant = Badge.BadgeVariant.Red }
+                new Badge { Text = "Green", Variant = Badge.BadgeVariant.Green }
+                new Badge { Text = "Blue", Variant = Badge.BadgeVariant.Blue }
+                new Badge { Text = "Violet", Variant = Badge.BadgeVariant.Violet }
+                new Badge { Text = "Rose", Variant = Badge.BadgeVariant.Rose }
+                """,
                 WrapRow(
                     new Badge { Text = "Red", Variant = Badge.BadgeVariant.Red },
                     new Badge { Text = "Orange", Variant = Badge.BadgeVariant.Orange },
@@ -81,6 +106,11 @@ internal static class StatusDemos
         stack.Add(
             Section(
                 "Sizes",
+                """
+                new Badge { Text = "Small", Size = Badge.BadgeSize.Sm }
+                new Badge { Text = "Medium", Size = Badge.BadgeSize.Md }
+                new Badge { Text = "Large", Size = Badge.BadgeSize.Lg }
+                """,
                 WrapRow(
                     new Badge { Text = "Small", Size = Badge.BadgeSize.Sm },
                     new Badge { Text = "Medium", Size = Badge.BadgeSize.Md },
@@ -92,8 +122,23 @@ internal static class StatusDemos
         stack.Add(
             Section(
                 "With count",
+                """
+                new Badge
+                {
+                    Text = "3",
+                    Variant = Badge.BadgeVariant.Destructive,
+                    Size = Badge.BadgeSize.Sm,
+                }
+                new Badge { Text = "12", Variant = Badge.BadgeVariant.Secondary }
+                new Badge { Text = "99+", Variant = Badge.BadgeVariant.Default }
+                """,
                 WrapRow(
-                    new Badge { Text = "3", Variant = Badge.BadgeVariant.Destructive, Size = Badge.BadgeSize.Sm },
+                    new Badge
+                    {
+                        Text = "3",
+                        Variant = Badge.BadgeVariant.Destructive,
+                        Size = Badge.BadgeSize.Sm,
+                    },
                     new Badge { Text = "12", Variant = Badge.BadgeVariant.Secondary },
                     new Badge { Text = "99+", Variant = Badge.BadgeVariant.Default }
                 )
@@ -103,9 +148,32 @@ internal static class StatusDemos
         stack.Add(
             Section(
                 "In context",
-                Row(new Label { Text = "Build status", FontWeight = 600 }, new Badge { Text = "Passing", Variant = Badge.BadgeVariant.Green }),
-                Row(new Label { Text = "Deployment", FontWeight = 600 }, new Badge { Text = "Failed", Variant = Badge.BadgeVariant.Destructive }),
-                Row(new Label { Text = "Plan", FontWeight = 600 }, new Badge { Text = "Beta", Variant = Badge.BadgeVariant.Outline })
+                """
+                Row(
+                    new Label { Text = "Build status", FontWeight = 600 },
+                    new Badge { Text = "Passing", Variant = Badge.BadgeVariant.Green }
+                )
+                Row(
+                    new Label { Text = "Deployment", FontWeight = 600 },
+                    new Badge { Text = "Failed", Variant = Badge.BadgeVariant.Destructive }
+                )
+                Row(
+                    new Label { Text = "Plan", FontWeight = 600 },
+                    new Badge { Text = "Beta", Variant = Badge.BadgeVariant.Outline }
+                )
+                """,
+                Row(
+                    new Label { Text = "Build status", FontWeight = 600 },
+                    new Badge { Text = "Passing", Variant = Badge.BadgeVariant.Green }
+                ),
+                Row(
+                    new Label { Text = "Deployment", FontWeight = 600 },
+                    new Badge { Text = "Failed", Variant = Badge.BadgeVariant.Destructive }
+                ),
+                Row(
+                    new Label { Text = "Plan", FontWeight = 600 },
+                    new Badge { Text = "Beta", Variant = Badge.BadgeVariant.Outline }
+                )
             )
         );
 
@@ -119,6 +187,11 @@ internal static class StatusDemos
         stack.Add(
             Section(
                 "Sizes",
+                """
+                new Kbd { Text = "Esc", Size = Kbd.KbdSize.Sm }
+                new Kbd { Text = "Esc", Size = Kbd.KbdSize.Md }
+                new Kbd { Text = "Esc", Size = Kbd.KbdSize.Lg }
+                """,
                 WrapRow(
                     new Kbd { Text = "Esc", Size = Kbd.KbdSize.Sm },
                     new Kbd { Text = "Esc", Size = Kbd.KbdSize.Md },
@@ -130,6 +203,14 @@ internal static class StatusDemos
         stack.Add(
             Section(
                 "Single keys",
+                """
+                new Kbd { Text = "Ctrl" }
+                new Kbd { Text = "Shift" }
+                new Kbd { Text = "Alt" }
+                new Kbd { Text = "Tab" }
+                new Kbd { Text = "Enter" }
+                new Kbd { Text = "Esc" }
+                """,
                 WrapRow(
                     new Kbd { Text = "Ctrl" },
                     new Kbd { Text = "Shift" },
@@ -146,8 +227,24 @@ internal static class StatusDemos
         stack.Add(
             Section(
                 "Combinations",
+                """
+                Row(new Kbd { Text = "Ctrl" }, new Label { Text = "+" }, new Kbd { Text = "S" })
+                Row(
+                    new Kbd { Text = "Ctrl" },
+                    new Label { Text = "+" },
+                    new Kbd { Text = "Shift" },
+                    new Label { Text = "+" },
+                    new Kbd { Text = "P" })
+                Row(new Kbd { Text = "Cmd" }, new Label { Text = "+" }, new Kbd { Text = "K" })
+                """,
                 Row(new Kbd { Text = "Ctrl" }, new Label { Text = "+" }, new Kbd { Text = "S" }),
-                Row(new Kbd { Text = "Ctrl" }, new Label { Text = "+" }, new Kbd { Text = "Shift" }, new Label { Text = "+" }, new Kbd { Text = "P" }),
+                Row(
+                    new Kbd { Text = "Ctrl" },
+                    new Label { Text = "+" },
+                    new Kbd { Text = "Shift" },
+                    new Label { Text = "+" },
+                    new Kbd { Text = "P" }
+                ),
                 Row(new Kbd { Text = "Cmd" }, new Label { Text = "+" }, new Kbd { Text = "K" })
             )
         );
@@ -155,8 +252,26 @@ internal static class StatusDemos
         stack.Add(
             Section(
                 "In context",
-                Row(new Label { Text = "Save the document" }, new Kbd { Text = "Ctrl", Size = Kbd.KbdSize.Sm }, new Kbd { Text = "S", Size = Kbd.KbdSize.Sm }),
-                Row(new Label { Text = "Open command palette" }, new Kbd { Text = "Ctrl", Size = Kbd.KbdSize.Sm }, new Kbd { Text = "Shift", Size = Kbd.KbdSize.Sm }, new Kbd { Text = "P", Size = Kbd.KbdSize.Sm })
+                """
+                Row(new Label { Text = "Save the document" },
+                    new Kbd { Text = "Ctrl", Size = Kbd.KbdSize.Sm },
+                    new Kbd { Text = "S", Size = Kbd.KbdSize.Sm })
+                Row(new Label { Text = "Open command palette" },
+                    new Kbd { Text = "Ctrl", Size = Kbd.KbdSize.Sm },
+                    new Kbd { Text = "Shift", Size = Kbd.KbdSize.Sm },
+                    new Kbd { Text = "P", Size = Kbd.KbdSize.Sm })
+                """,
+                Row(
+                    new Label { Text = "Save the document" },
+                    new Kbd { Text = "Ctrl", Size = Kbd.KbdSize.Sm },
+                    new Kbd { Text = "S", Size = Kbd.KbdSize.Sm }
+                ),
+                Row(
+                    new Label { Text = "Open command palette" },
+                    new Kbd { Text = "Ctrl", Size = Kbd.KbdSize.Sm },
+                    new Kbd { Text = "Shift", Size = Kbd.KbdSize.Sm },
+                    new Kbd { Text = "P", Size = Kbd.KbdSize.Sm }
+                )
             )
         );
 
@@ -170,6 +285,11 @@ internal static class StatusDemos
         stack.Add(
             Section(
                 "Sizes",
+                """
+                new Spinner { Size = Spinner.SpinnerSize.Sm }
+                new Spinner { Size = Spinner.SpinnerSize.Md }
+                new Spinner { Size = Spinner.SpinnerSize.Lg }
+                """,
                 WrapRow(
                     new Spinner { Size = Spinner.SpinnerSize.Sm },
                     new Spinner { Size = Spinner.SpinnerSize.Md },
@@ -181,6 +301,23 @@ internal static class StatusDemos
         stack.Add(
             Section(
                 "Variants",
+                """
+                new Spinner
+                {
+                    Variant = Spinner.SpinnerVariant.Default,
+                    Size = Spinner.SpinnerSize.Lg,
+                }
+                new Spinner
+                {
+                    Variant = Spinner.SpinnerVariant.Primary,
+                    Size = Spinner.SpinnerSize.Lg,
+                }
+                new Spinner
+                {
+                    Variant = Spinner.SpinnerVariant.Muted,
+                    Size = Spinner.SpinnerSize.Lg,
+                }
+                """,
                 WrapRow(
                     new Spinner { Variant = Spinner.SpinnerVariant.Default, Size = Spinner.SpinnerSize.Lg },
                     new Spinner { Variant = Spinner.SpinnerVariant.Primary, Size = Spinner.SpinnerSize.Lg },
@@ -192,6 +329,28 @@ internal static class StatusDemos
         stack.Add(
             Section(
                 "In context",
+                """
+                Row(
+                    new Spinner { Variant = Spinner.SpinnerVariant.Primary },
+                    new Label { Text = "Loading data..." })
+
+                var card = new Card { Width = 320 };
+                var row = new LPC.Inline { Gap = LPC.StackGap.Md, Align = StackAlign.Center };
+                row.Add(new Spinner
+                {
+                    Variant = Spinner.SpinnerVariant.Primary,
+                    Size = Spinner.SpinnerSize.Lg,
+                });
+                var text = new LPC.Stack { Gap = LPC.StackGap.Xs };
+                text.Add(new Label { Text = "Syncing workspace", FontWeight = 600 });
+                text.Add(new Label
+                {
+                    Text = "This may take a few moments.",
+                    TextColor = ThemeColor.Muted,
+                });
+                row.Add(text);
+                card.Add(row);
+                """,
                 Row(new Spinner { Variant = Spinner.SpinnerVariant.Primary }, new Label { Text = "Loading data..." }),
                 BuildSpinnerCard()
             )
@@ -220,6 +379,11 @@ internal static class StatusDemos
         stack.Add(
             Section(
                 "Lines",
+                """
+                new Skeleton { Width = 320, Height = 14 }
+                new Skeleton { Width = 280, Height = 14 }
+                new Skeleton { Width = 200, Height = 14 }
+                """,
                 new Skeleton { Width = 320, Height = 14 },
                 new Skeleton { Width = 280, Height = 14 },
                 new Skeleton { Width = 200, Height = 14 }
@@ -229,22 +393,71 @@ internal static class StatusDemos
         stack.Add(
             Section(
                 "Block",
+                """
                 new Skeleton { Width = 320, Height = 96, CornerRadius = 8 }
+                """,
+                new Skeleton
+                {
+                    Width = 320,
+                    Height = 96,
+                    CornerRadius = 8,
+                }
             )
         );
 
         stack.Add(
             Section(
                 "Avatar circle",
+                """
+                new Skeleton { Width = 24, Height = 24, CornerRadius = 9999 }
+                new Skeleton { Width = 32, Height = 32, CornerRadius = 9999 }
+                new Skeleton { Width = 48, Height = 48, CornerRadius = 9999 }
+                """,
                 WrapRow(
-                    new Skeleton { Width = 24, Height = 24, CornerRadius = 9999 },
-                    new Skeleton { Width = 32, Height = 32, CornerRadius = 9999 },
-                    new Skeleton { Width = 48, Height = 48, CornerRadius = 9999 }
+                    new Skeleton
+                    {
+                        Width = 24,
+                        Height = 24,
+                        CornerRadius = 9999,
+                    },
+                    new Skeleton
+                    {
+                        Width = 32,
+                        Height = 32,
+                        CornerRadius = 9999,
+                    },
+                    new Skeleton
+                    {
+                        Width = 48,
+                        Height = 48,
+                        CornerRadius = 9999,
+                    }
                 )
             )
         );
 
-        stack.Add(Section("Composed card", BuildSkeletonCard()));
+        stack.Add(
+            Section(
+                "Composed card",
+                """
+                var card = new Card { Width = 340 };
+                var header = new LPC.Inline
+                {
+                    Gap = LPC.StackGap.Md,
+                    Align = StackAlign.Center,
+                };
+                header.Add(new Skeleton { Width = 48, Height = 48, CornerRadius = 9999 });
+                var headerText = new LPC.Stack { Gap = LPC.StackGap.Sm };
+                headerText.Add(new Skeleton { Width = 160, Height = 14 });
+                headerText.Add(new Skeleton { Width = 100, Height = 12 });
+                header.Add(headerText);
+                card.Add(header);
+                card.Add(new Skeleton { Width = 300, Height = 14 });
+                card.Add(new Skeleton { Width = 96, Height = 32, CornerRadius = 6 });
+                """,
+                BuildSkeletonCard()
+            )
+        );
 
         return stack;
     }
@@ -254,7 +467,14 @@ internal static class StatusDemos
         var card = new Card { Width = 340 };
 
         var header = new LPC.Inline { Gap = LPC.StackGap.Md, Align = StackAlign.Center };
-        header.Add(new Skeleton { Width = 48, Height = 48, CornerRadius = 9999 });
+        header.Add(
+            new Skeleton
+            {
+                Width = 48,
+                Height = 48,
+                CornerRadius = 9999,
+            }
+        );
         var headerText = new LPC.Stack { Gap = LPC.StackGap.Sm };
         headerText.Add(new Skeleton { Width = 160, Height = 14 });
         headerText.Add(new Skeleton { Width = 100, Height = 12 });
@@ -264,7 +484,14 @@ internal static class StatusDemos
         card.Add(new Skeleton { Width = 300, Height = 14 });
         card.Add(new Skeleton { Width = 280, Height = 14 });
         card.Add(new Skeleton { Width = 220, Height = 14 });
-        card.Add(new Skeleton { Width = 96, Height = 32, CornerRadius = 6 });
+        card.Add(
+            new Skeleton
+            {
+                Width = 96,
+                Height = 32,
+                CornerRadius = 6,
+            }
+        );
 
         return card;
     }
@@ -276,6 +503,15 @@ internal static class StatusDemos
         stack.Add(
             Section(
                 "Positive trend",
+                """
+                new Stat
+                {
+                    Label = "Revenue",
+                    Value = "$48,290",
+                    Trend = "+12.5%",
+                    TrendIsPositive = true,
+                }
+                """,
                 new Stat
                 {
                     Label = "Revenue",
@@ -289,6 +525,15 @@ internal static class StatusDemos
         stack.Add(
             Section(
                 "Negative trend",
+                """
+                new Stat
+                {
+                    Label = "Sessions",
+                    Value = "12,431",
+                    Trend = "-3.1%",
+                    TrendIsPositive = false,
+                }
+                """,
                 new Stat
                 {
                     Label = "Sessions",
@@ -302,6 +547,9 @@ internal static class StatusDemos
         stack.Add(
             Section(
                 "No trend",
+                """
+                new Stat { Label = "Active users", Value = "8,204" }
+                """,
                 new Stat { Label = "Active users", Value = "8,204" }
             )
         );
@@ -309,6 +557,35 @@ internal static class StatusDemos
         stack.Add(
             Section(
                 "KPI row",
+                """
+                WrapRow(
+                    new Stat
+                    {
+                        Label = "Revenue",
+                        Value = "$48,290",
+                        Trend = "+12.5%",
+                        TrendIsPositive = true,
+                        Width = 150,
+                    },
+                    new Stat
+                    {
+                        Label = "Orders",
+                        Value = "1,284",
+                        Trend = "+4.0%",
+                        TrendIsPositive = true,
+                        Width = 150,
+                    },
+                    new Stat
+                    {
+                        Label = "Refunds",
+                        Value = "37",
+                        Trend = "-8.2%",
+                        TrendIsPositive = false,
+                        Width = 150,
+                    },
+                    new Stat { Label = "Uptime", Value = "99.9%", Width = 150 }
+                )
+                """,
                 WrapRow(
                     new Stat
                     {
@@ -354,6 +631,11 @@ internal static class StatusDemos
         stack.Add(
             Section(
                 "Sizes",
+                """
+                new Avatar { Initials = "AB", Size = Avatar.AvatarSize.Sm }
+                new Avatar { Initials = "CD", Size = Avatar.AvatarSize.Md }
+                new Avatar { Initials = "EF", Size = Avatar.AvatarSize.Lg }
+                """,
                 WrapRow(
                     new Avatar { Initials = "AB", Size = Avatar.AvatarSize.Sm },
                     new Avatar { Initials = "CD", Size = Avatar.AvatarSize.Md },
@@ -365,10 +647,45 @@ internal static class StatusDemos
         stack.Add(
             Section(
                 "Custom background",
+                """
+                new Avatar
+                {
+                    Initials = "JS",
+                    Size = Avatar.AvatarSize.Lg,
+                    CustomBackground = new Color(220, 60, 70),
+                }
+                new Avatar
+                {
+                    Initials = "ML",
+                    Size = Avatar.AvatarSize.Lg,
+                    CustomBackground = new Color(50, 150, 90),
+                }
+                new Avatar
+                {
+                    Initials = "RK",
+                    Size = Avatar.AvatarSize.Lg,
+                    CustomBackground = new Color(70, 110, 220),
+                }
+                """,
                 WrapRow(
-                    new Avatar { Initials = "JS", Size = Avatar.AvatarSize.Lg, CustomBackground = new Color(220, 60, 70) },
-                    new Avatar { Initials = "ML", Size = Avatar.AvatarSize.Lg, CustomBackground = new Color(50, 150, 90) },
-                    new Avatar { Initials = "RK", Size = Avatar.AvatarSize.Lg, CustomBackground = new Color(70, 110, 220) }
+                    new Avatar
+                    {
+                        Initials = "JS",
+                        Size = Avatar.AvatarSize.Lg,
+                        CustomBackground = new Color(220, 60, 70),
+                    },
+                    new Avatar
+                    {
+                        Initials = "ML",
+                        Size = Avatar.AvatarSize.Lg,
+                        CustomBackground = new Color(50, 150, 90),
+                    },
+                    new Avatar
+                    {
+                        Initials = "RK",
+                        Size = Avatar.AvatarSize.Lg,
+                        CustomBackground = new Color(70, 110, 220),
+                    }
                 )
             )
         );
@@ -376,6 +693,29 @@ internal static class StatusDemos
         stack.Add(
             Section(
                 "Stacked group",
+                """
+                var row = new LPC.Inline { Gap = LPC.StackGap.Xs, Align = StackAlign.Center };
+                row.Add(new Avatar
+                {
+                    Initials = "AB",
+                    CustomBackground = new Color(70, 110, 220),
+                });
+                row.Add(new Avatar
+                {
+                    Initials = "CD",
+                    CustomBackground = new Color(50, 150, 90),
+                });
+                row.Add(new Avatar
+                {
+                    Initials = "EF",
+                    CustomBackground = new Color(220, 60, 70),
+                });
+                row.Add(new Avatar
+                {
+                    Initials = "+5",
+                    CustomBackground = new Color(120, 120, 130),
+                });
+                """,
                 BuildAvatarGroup()
             )
         );
@@ -383,10 +723,14 @@ internal static class StatusDemos
         stack.Add(
             Section(
                 "In context",
-                Row(
-                    new Avatar { Initials = "AB", Size = Avatar.AvatarSize.Md },
-                    BuildAvatarMeta()
-                )
+                """
+                var col = new LPC.Stack { Gap = LPC.StackGap.Xs };
+                col.Add(new Label { Text = "Ada Byron", FontWeight = 600 });
+                col.Add(new Label { Text = "ada@example.com", TextColor = ThemeColor.Muted });
+
+                Row(new Avatar { Initials = "AB", Size = Avatar.AvatarSize.Md }, col)
+                """,
+                Row(new Avatar { Initials = "AB", Size = Avatar.AvatarSize.Md }, BuildAvatarMeta())
             )
         );
 
@@ -418,6 +762,12 @@ internal static class StatusDemos
         stack.Add(
             Section(
                 "Values",
+                """
+                ProgressRow("0%", new ProgressBar { Value = 0, Width = 320 })
+                ProgressRow("35%", new ProgressBar { Value = 35, Width = 320 })
+                ProgressRow("60%", new ProgressBar { Value = 60, Width = 320 })
+                ProgressRow("100%", new ProgressBar { Value = 100, Width = 320 })
+                """,
                 ProgressRow("0%", new ProgressBar { Value = 0, Width = 320 }),
                 ProgressRow("35%", new ProgressBar { Value = 35, Width = 320 }),
                 ProgressRow("60%", new ProgressBar { Value = 60, Width = 320 }),
@@ -428,6 +778,11 @@ internal static class StatusDemos
         stack.Add(
             Section(
                 "Widths",
+                """
+                new ProgressBar { Value = 50, Width = 160 }
+                new ProgressBar { Value = 50, Width = 240 }
+                new ProgressBar { Value = 50, Width = 360 }
+                """,
                 new ProgressBar { Value = 50, Width = 160 },
                 new ProgressBar { Value = 50, Width = 240 },
                 new ProgressBar { Value = 50, Width = 360 }
@@ -437,20 +792,58 @@ internal static class StatusDemos
         stack.Add(
             Section(
                 "Heights",
-                new ProgressBar { Value = 70, Width = 320, Height = 4 },
-                new ProgressBar { Value = 70, Width = 320, Height = 8 },
+                """
+                new ProgressBar { Value = 70, Width = 320, Height = 4 }
+                new ProgressBar { Value = 70, Width = 320, Height = 8 }
                 new ProgressBar { Value = 70, Width = 320, Height = 14 }
+                """,
+                new ProgressBar
+                {
+                    Value = 70,
+                    Width = 320,
+                    Height = 4,
+                },
+                new ProgressBar
+                {
+                    Value = 70,
+                    Width = 320,
+                    Height = 8,
+                },
+                new ProgressBar
+                {
+                    Value = 70,
+                    Width = 320,
+                    Height = 14,
+                }
             )
         );
 
         stack.Add(
             Section(
                 "Indeterminate",
+                """
+                new ProgressBar { IsIndeterminate = true, Width = 320 }
+                """,
                 new ProgressBar { IsIndeterminate = true, Width = 320 }
             )
         );
 
-        stack.Add(Section("In context", BuildProgressCard()));
+        stack.Add(
+            Section(
+                "In context",
+                """
+                var card = new Card { Width = 360 };
+                card.Add(new Label { Text = "Uploading files", FontWeight = 600 });
+                card.Add(new Label
+                {
+                    Text = "3 of 5 files complete",
+                    TextColor = ThemeColor.Muted,
+                });
+                card.Add(new ProgressBar { Value = 60, Width = 320 });
+                """,
+                BuildProgressCard()
+            )
+        );
 
         return stack;
     }
@@ -458,7 +851,14 @@ internal static class StatusDemos
     private static Control ProgressRow(string label, Control bar)
     {
         var row = new LPC.Inline { Gap = LPC.StackGap.Md, Align = StackAlign.Center };
-        row.Add(new Label { Text = label, Width = 48, TextColor = ThemeColor.Muted });
+        row.Add(
+            new Label
+            {
+                Text = label,
+                Width = 48,
+                TextColor = ThemeColor.Muted,
+            }
+        );
         row.Add(bar);
         return row;
     }
@@ -479,6 +879,12 @@ internal static class StatusDemos
         stack.Add(
             Section(
                 "Counts",
+                """
+                BellCell("None", new NotificationBell { UnreadCount = 0 })
+                BellCell("Small", new NotificationBell { UnreadCount = 3 })
+                BellCell("Double", new NotificationBell { UnreadCount = 42 })
+                BellCell("Overflow", new NotificationBell { UnreadCount = 128 })
+                """,
                 WrapRow(
                     BellCell("None", new NotificationBell { UnreadCount = 0 }),
                     BellCell("Small", new NotificationBell { UnreadCount = 3 }),
@@ -491,6 +897,24 @@ internal static class StatusDemos
         stack.Add(
             Section(
                 "In context",
+                """
+                var panel = new Panel
+                {
+                    Surface = SurfaceLevel.Header,
+                    ShowBorder = true,
+                    Padding = new Padding(12),
+                    Width = 320,
+                };
+                var row = new LPC.Inline
+                {
+                    Gap = LPC.StackGap.Md,
+                    Align = StackAlign.Center,
+                    Justify = StackJustify.Between,
+                };
+                row.Add(new Label { Text = "Dashboard", FontWeight = 700 });
+                row.Add(new NotificationBell { UnreadCount = 5 });
+                panel.Add(row);
+                """,
                 BuildBellHeader()
             )
         );
@@ -515,7 +939,12 @@ internal static class StatusDemos
             Padding = new Padding(12),
             Width = 320,
         };
-        var row = new LPC.Inline { Gap = LPC.StackGap.Md, Align = StackAlign.Center, Justify = StackJustify.Between };
+        var row = new LPC.Inline
+        {
+            Gap = LPC.StackGap.Md,
+            Align = StackAlign.Center,
+            Justify = StackJustify.Between,
+        };
         row.Add(new Label { Text = "Dashboard", FontWeight = 700 });
         row.Add(new NotificationBell { UnreadCount = 5 });
         panel.Add(row);
