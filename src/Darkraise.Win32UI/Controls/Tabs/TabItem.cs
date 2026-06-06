@@ -4,7 +4,7 @@ using Darkraise.Win32UI.Controls;
 
 public sealed class TabItem
 {
-    public string Header { get; init; } = "";
+    public string Header { get; set; } = "";
     public IconKind? Icon { get; init; }
     public string? Badge { get; init; }
     public string? Tooltip { get; init; }
