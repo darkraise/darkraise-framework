@@ -36,6 +36,6 @@ public class Divider : Control
 
     public override Size MeasureOverride(Size available) =>
         Orientation == Orientation.Horizontal
-            ? new Size(available.Width, Height > 0 ? Height : 1)
-            : new Size(Width > 0 ? Width : 1, available.Height);
+            ? new Size(HasExplicitWidth ? Width : available.Width, Height > 0 ? Height : 1)
+            : new Size(Width > 0 ? Width : 1, HasExplicitHeight ? Height : available.Height);
 }

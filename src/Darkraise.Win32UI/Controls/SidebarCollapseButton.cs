@@ -49,7 +49,7 @@ internal sealed class SidebarCollapseButton : Panel
             ClipChildren = false,
         };
 
-    public override Size MeasureOverride(Size available) => new(32, 32);
+    public override Size MeasureOverride(Size available) => new(HasExplicitWidth ? Width : 32, HasExplicitHeight ? Height : 32);
 
     public override void ArrangeOverride(Rectangle bounds)
     {

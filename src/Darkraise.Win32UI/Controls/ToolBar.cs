@@ -26,5 +26,6 @@ public class ToolBar : ContainerControl
         InvalidateBoxStyle();
     }
 
-    public override Size MeasureOverride(Size available) => new(available.Width, Height > 0 ? Height : Tokens.ControlHeight + 8);
+    public override Size MeasureOverride(Size available) =>
+        new(HasExplicitWidth ? Width : available.Width, Height > 0 ? Height : Tokens.ControlHeight + 8);
 }

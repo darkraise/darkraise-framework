@@ -55,7 +55,17 @@ public class NotificationBell : Control
         }
     }
 
-    public override Layout.Size MeasureOverride(Layout.Size available) => new(36, 36);
+    public override Layout.Size MeasureOverride(Layout.Size available) =>
+        new(HasExplicitWidth ? Width : 36, HasExplicitHeight ? Height : 36);
+
+    public override void ArrangeOverride(Layout.Rectangle bounds)
+    {
+        // Fixed bell glyph centred in its box; cap to the natural 36x36 (or explicit size)
+        // so a stretching parent can't spread it into a wide hover pill.
+        int w = HasExplicitWidth ? Width : 36;
+        int h = HasExplicitHeight ? Height : 36;
+        base.ArrangeOverride(new Layout.Rectangle(bounds.X, bounds.Y, Math.Min(bounds.Width, w), Math.Min(bounds.Height, h)));
+    }
 
     protected internal override void OnMouseEnter()
     {

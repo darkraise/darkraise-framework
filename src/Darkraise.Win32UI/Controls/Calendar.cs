@@ -153,7 +153,16 @@ public class Calendar : Control
 
     public override void ArrangeOverride(Layout.Rectangle bounds)
     {
-        var capped = new Layout.Rectangle(bounds.X, bounds.Y, bounds.Width, Math.Min(bounds.Height, NaturalHeight));
+        // The grid has fixed-size cells, so a wider box only adds empty margin. Cap the
+        // arranged size to the natural (or explicit) extent so a stretching parent can't
+        // spread the calendar full-width — it fits its content and pins to the slot start.
+        int naturalW = Width > 0 ? Width : DefaultWidth;
+        var capped = new Layout.Rectangle(
+            bounds.X,
+            bounds.Y,
+            Math.Min(bounds.Width, naturalW),
+            Math.Min(bounds.Height, NaturalHeight)
+        );
         base.ArrangeOverride(capped);
     }
 

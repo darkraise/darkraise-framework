@@ -70,4 +70,15 @@ public class QrCode : Control
         int side = GridSize * ModuleSize;
         return new Layout.Size(HasExplicitWidth ? Width : side, HasExplicitHeight ? Height : side);
     }
+
+    public override void ArrangeOverride(Layout.Rectangle bounds)
+    {
+        // The module grid is a fixed side length on a solid white background, so a wider
+        // box just paints blank quiet-zone. Cap to the natural (or explicit) size so a
+        // stretching parent can't spread the code full-width.
+        int side = GridSize * ModuleSize;
+        int w = HasExplicitWidth ? Width : side;
+        int h = HasExplicitHeight ? Height : side;
+        base.ArrangeOverride(new Layout.Rectangle(bounds.X, bounds.Y, Math.Min(bounds.Width, w), Math.Min(bounds.Height, h)));
+    }
 }

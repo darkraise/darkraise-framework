@@ -92,4 +92,19 @@ public class Toggle : Control
         var (tw, _) = Renderer.MeasureText(Text, Tokens.FontSizeSm, fontWeight: 700);
         return new Layout.Size(HasExplicitWidth ? Width : (int)tw + 24, HasExplicitHeight ? Height : Tokens.ControlHeightSm);
     }
+
+    public override void ArrangeOverride(Layout.Rectangle bounds)
+    {
+        // Pill button sized to its label on a solid/bordered background; cap so a stretching
+        // parent can't spread it into a full-width bar with the label centred in empty space.
+        var natural = MeasureOverride(new Layout.Size(bounds.Width, bounds.Height));
+        base.ArrangeOverride(
+            new Layout.Rectangle(
+                bounds.X,
+                bounds.Y,
+                Math.Min(bounds.Width, natural.Width),
+                Math.Min(bounds.Height, natural.Height)
+            )
+        );
+    }
 }

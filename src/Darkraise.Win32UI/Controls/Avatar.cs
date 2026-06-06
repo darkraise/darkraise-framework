@@ -72,6 +72,16 @@ public class Avatar : Control
         return new Layout.Size(HasExplicitWidth ? Width : px, HasExplicitHeight ? Height : px);
     }
 
+    public override void ArrangeOverride(Layout.Rectangle bounds)
+    {
+        // The avatar paints a full-radius circle, so a stretched box turns it into a wide
+        // pill. Cap to the natural (or explicit) square so it stays round.
+        int px = PixelSize(Size);
+        int w = HasExplicitWidth ? Width : px;
+        int h = HasExplicitHeight ? Height : px;
+        base.ArrangeOverride(new Layout.Rectangle(bounds.X, bounds.Y, Math.Min(bounds.Width, w), Math.Min(bounds.Height, h)));
+    }
+
     private static int PixelSize(AvatarSize s) =>
         s switch
         {

@@ -202,7 +202,9 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
         {
             Content.IsVisualNode = true;
             var sheet = SheetRect(new Rectangle(0, 0, bounds.Width, bounds.Height));
-            Content.ArrangeOverride(new Rectangle(sheet.X + 16, sheet.Y + 16, sheet.Width - 32, sheet.Height - 32));
+            int cw = Content.HasExplicitWidth ? Content.Width : sheet.Width - 32;
+            int ch = Content.HasExplicitHeight ? Content.Height : sheet.Height - 32;
+            Content.ArrangeOverride(new Rectangle(sheet.X + 16, sheet.Y + 16, cw, ch));
         }
     }
 

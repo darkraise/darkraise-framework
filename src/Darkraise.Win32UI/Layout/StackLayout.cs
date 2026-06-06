@@ -153,10 +153,12 @@ public class StackLayout(Orientation orientation, int spacing = 0) : ILayoutMana
                 Orientation == Orientation.Vertical
                     ? System.Math.Max(crossSize - m.Horizontal, 0)
                     : System.Math.Max(crossSize - m.Vertical, 0);
-            int childCrossSize =
-                Align == StackAlign.Stretch
-                    ? crossExtent
-                    : (Orientation == Orientation.Vertical ? desired.Width : desired.Height);
+            int desiredCross = Orientation == Orientation.Vertical ? desired.Width : desired.Height;
+            // CSS align-items:stretch only stretches children whose cross-size is auto.
+            // A child given an explicit cross-size (Width in a column, Height in a row)
+            // keeps it and is pinned to the alignment start instead of being stretched.
+            bool hasExplicitCross = Orientation == Orientation.Vertical ? child.HasExplicitWidth : child.HasExplicitHeight;
+            int childCrossSize = Align == StackAlign.Stretch && !hasExplicitCross ? crossExtent : desiredCross;
             int childCrossOffset = Align switch
             {
                 StackAlign.Center => crossStart

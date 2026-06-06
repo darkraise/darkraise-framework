@@ -54,6 +54,10 @@ public class ContainerControl : Control
     {
         _children.Remove(child);
 
+        // Let the layout drop any per-child state (e.g. DockLayout's position map) so it
+        // doesn't pin the removed control after disposal.
+        Layout?.OnChildRemoved(child);
+
         // Dispose the child tree — releases cached COM resources (Icon paths, bindings,
         // native child HWNDs), unregisters from FrameScheduler, cleans up event handlers.
         DisposeTree(child);
@@ -144,8 +148,21 @@ public class ContainerControl : Control
         {
             // No layout — fill all children to the container bounds
             foreach (var child in _children)
-                child.ArrangeOverride(bounds);
+                ArrangeFill(child, bounds);
         }
+    }
+
+    /// <summary>
+    /// Arrange <paramref name="child"/> to fill <paramref name="slot"/>, but never stretch an
+    /// axis the child sized explicitly: a child with an explicit <see cref="Control.Width"/> or
+    /// <see cref="Control.Height"/> keeps that size and is pinned to the slot's top-left. Mirrors
+    /// CSS — a definite size wins over a stretching parent.
+    /// </summary>
+    private protected static void ArrangeFill(Control child, Rectangle slot)
+    {
+        int w = child.HasExplicitWidth ? child.Width : slot.Width;
+        int h = child.HasExplicitHeight ? child.Height : slot.Height;
+        child.ArrangeOverride(new Rectangle(slot.X, slot.Y, w, h));
     }
 
     protected internal override void OnResize()

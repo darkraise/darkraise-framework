@@ -123,8 +123,12 @@ public class Panel : ContainerControl
 
         var ep = GetEffectivePadding();
 
-        // Clamp available to non-negative
-        var clampedAvailable = new Size(Math.Max(available.Width, 0), Math.Max(available.Height, 0));
+        // When a dimension is fixed, measure children against THAT size, not the
+        // larger size the parent offered — otherwise a wrapping child measures its
+        // height at the wrong width and the panel reports a too-short height.
+        int widthBudget = HasExplicitWidth ? Width : Math.Max(available.Width, 0);
+        int heightBudget = HasExplicitHeight ? Height : Math.Max(available.Height, 0);
+        var clampedAvailable = new Size(widthBudget, heightBudget);
 
         if (Layout is not null)
         {
@@ -139,7 +143,7 @@ public class Panel : ContainerControl
         {
             if (!child.Visible)
                 continue;
-            var childSize = child.MeasureOverride(new Size(Math.Max(clampedAvailable.Width - ep.Horizontal, 0), int.MaxValue));
+            var childSize = child.MeasureOverride(new Size(Math.Max(widthBudget - ep.Horizontal, 0), int.MaxValue));
             var m = child.Margin;
             maxW = Math.Max(maxW, childSize.Width + m.Horizontal);
             totalH += childSize.Height + m.Vertical;
@@ -173,10 +177,11 @@ public class Panel : ContainerControl
         }
         else
         {
-            // Auto-fill: children fill the panel's inner bounds
+            // Auto-fill: children fill the panel's inner bounds (an explicitly-sized
+            // child keeps its size and pins to the top-left instead of stretching).
             var inner = new Rectangle(ep.Left, ep.Top, bounds.Width - ep.Horizontal, bounds.Height - ep.Vertical);
             foreach (var child in Children)
-                child.ArrangeOverride(inner);
+                ArrangeFill(child, inner);
         }
     }
 

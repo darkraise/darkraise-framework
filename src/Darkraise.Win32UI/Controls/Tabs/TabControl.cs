@@ -483,7 +483,9 @@ public class TabControl : ContainerControl, IScrollable
         var contentBounds = ComputeContentBounds();
         if (contentBounds.Width <= 0 || contentBounds.Height <= 0)
             return;
-        _activeContent.ArrangeOverride(contentBounds);
+        int w = _activeContent.HasExplicitWidth ? _activeContent.Width : contentBounds.Width;
+        int h = _activeContent.HasExplicitHeight ? _activeContent.Height : contentBounds.Height;
+        _activeContent.ArrangeOverride(new Rectangle(contentBounds.X, contentBounds.Y, w, h));
     }
 
     private void LayoutOutgoingContent()
@@ -493,7 +495,9 @@ public class TabControl : ContainerControl, IScrollable
         var contentBounds = ComputeContentBounds();
         if (contentBounds.Width <= 0 || contentBounds.Height <= 0)
             return;
-        _outgoingContent.ArrangeOverride(contentBounds);
+        int w = _outgoingContent.HasExplicitWidth ? _outgoingContent.Width : contentBounds.Width;
+        int h = _outgoingContent.HasExplicitHeight ? _outgoingContent.Height : contentBounds.Height;
+        _outgoingContent.ArrangeOverride(new Rectangle(contentBounds.X, contentBounds.Y, w, h));
     }
 
     protected override string GetWindowClassName() => "DarkraiseTabControl";

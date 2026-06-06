@@ -69,7 +69,7 @@ public class Card : Panel
         // This lets ScrollViewer fill the Card and scroll internally
         if (HasExplicitHeight && Children.Count == 1)
         {
-            Children[0].ArrangeOverride(inner);
+            ArrangeFill(Children[0], inner);
             return;
         }
 
@@ -78,6 +78,6 @@ public class Card : Panel
             Layout.Arrange(Children, bounds, ep);
         else
             foreach (var child in Children)
-                child.ArrangeOverride(inner);
+                ArrangeFill(child, inner);
     }
 }

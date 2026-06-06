@@ -59,4 +59,24 @@ public class RetainedLayoutTests
 
         Assert.Equal(new Rectangle(16, 16, 288, 148), child.ArrangedBounds);
     }
+
+    [Fact]
+    public void Card_PerformLayout_HonorsExplicitChildSize_InsteadOfFilling()
+    {
+        var card = new Card
+        {
+            Width = 320,
+            Height = 180,
+            IsVisualNode = true,
+        };
+
+        var child = new TestControl(50, 50) { Width = 50, Height = 50 };
+        card.Add(child);
+
+        card.PerformLayout();
+
+        // Explicitly-sized child keeps its size and pins to the content-box top-left
+        // rather than being stretched to fill (16,16,288,148).
+        Assert.Equal(new Rectangle(16, 16, 50, 50), child.ArrangedBounds);
+    }
 }

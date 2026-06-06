@@ -140,6 +140,47 @@ public class StackLayoutTests
     }
 
     [Fact]
+    public void Vertical_Stretch_DoesNotOverrideExplicitChildWidth()
+    {
+        var layout = new StackLayout(Orientation.Vertical) { Align = StackAlign.Stretch };
+        var a = new TestControl(120, 30) { Width = 120 };
+        Control[] children = [a];
+
+        layout.Arrange(children, new Rectangle(0, 0, 400, 500), Padding.Zero);
+
+        // Explicit width is honored, not stretched to the 400-wide container.
+        Assert.Equal(120, a.ArrangedBounds.Width);
+        // ...and the child is pinned to the cross-axis start.
+        Assert.Equal(0, a.ArrangedBounds.X);
+    }
+
+    [Fact]
+    public void Horizontal_Stretch_DoesNotOverrideExplicitChildHeight()
+    {
+        var layout = new StackLayout(Orientation.Horizontal) { Align = StackAlign.Stretch };
+        var a = new TestControl(60, 40) { Height = 40 };
+        Control[] children = [a];
+
+        layout.Arrange(children, new Rectangle(0, 0, 500, 300), Padding.Zero);
+
+        Assert.Equal(40, a.ArrangedBounds.Height);
+        Assert.Equal(0, a.ArrangedBounds.Y);
+    }
+
+    [Fact]
+    public void Vertical_NonStretchChild_KeepsStretchingWhenWidthIsImplicit()
+    {
+        // A child that never set its Width explicitly still stretches under Stretch.
+        var layout = new StackLayout(Orientation.Vertical) { Align = StackAlign.Stretch };
+        var a = new TestControl(60, 30);
+        Control[] children = [a];
+
+        layout.Arrange(children, new Rectangle(0, 0, 400, 500), Padding.Zero);
+
+        Assert.Equal(400, a.ArrangedBounds.Width);
+    }
+
+    [Fact]
     public void Padding_OffsetsBoundsFromEdge()
     {
         var layout = new StackLayout(Orientation.Vertical);

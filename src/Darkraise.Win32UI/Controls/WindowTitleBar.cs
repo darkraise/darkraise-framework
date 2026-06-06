@@ -296,12 +296,13 @@ public class WindowTitleBar : ContainerControl
             leftEdge += Tokens.SpacingSm + titleW + Tokens.SpacingMd;
         }
 
-        // Free-form content fills the gap.
+        // Free-form content fills the gap, but an explicitly-sized child keeps its size.
         if (_content is not null)
         {
             int contentX = leftEdge;
-            int contentW = Math.Max(0, rightEdge - contentX);
-            _content.ArrangeOverride(new Layout.Rectangle(contentX, 0, contentW, h));
+            int contentW = _content.HasExplicitWidth ? _content.Width : Math.Max(0, rightEdge - contentX);
+            int contentH = _content.HasExplicitHeight ? _content.Height : h;
+            _content.ArrangeOverride(new Layout.Rectangle(contentX, 0, contentW, contentH));
         }
     }
 

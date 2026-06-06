@@ -512,7 +512,9 @@ public class MultiSelect : Control, IFrameTickable
         {
             var itemHeight = _owner.Tokens.ControlHeight;
             var maxVisible = Math.Min(_owner._items.Count, 8);
-            return new Size(_owner.Width, maxVisible * itemHeight);
+            // _owner.Width is 0 until arranged; the dropdown is measured during Popover.Open
+            // (before arrange), so fall back to the offered width to avoid collapsing to 0.
+            return new Size(_owner.Width > 0 ? _owner.Width : available.Width, maxVisible * itemHeight);
         }
     }
 }

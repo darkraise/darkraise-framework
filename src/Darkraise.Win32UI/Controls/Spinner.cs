@@ -110,7 +110,12 @@ public class Spinner : Control, IFrameTickable
     // time OwnerWindow becomes available — same pattern Animate uses.
     public override void ArrangeOverride(Rectangle bounds)
     {
-        base.ArrangeOverride(bounds);
+        // The arc is a fixed pixel size centred in its box; cap so a stretching parent
+        // can't spread the spinner full-width with the arc floating in the middle.
+        int px = PixelSizeFor(Size);
+        int w = HasExplicitWidth ? Width : px;
+        int h = HasExplicitHeight ? Height : px;
+        base.ArrangeOverride(new Rectangle(bounds.X, bounds.Y, Math.Min(bounds.Width, w), Math.Min(bounds.Height, h)));
         if (_scheduler is null && IsVisualNode && OwnerWindow?.FrameScheduler is { } fs)
         {
             _scheduler = fs;

@@ -156,9 +156,9 @@ public class Grid : Panel
             var m = child.Margin;
             int cellX = ep.Left + col * (cellW + gap);
             var desired = child.MeasureOverride(new Size(System.Math.Max(cellW - m.Horizontal, 0), int.MaxValue));
-            child.ArrangeOverride(
-                new Rectangle(cellX + m.Left, rowTop + m.Top, System.Math.Max(cellW - m.Horizontal, 0), desired.Height)
-            );
+            // A child given an explicit width keeps it (pinned to the cell start); otherwise it fills the cell.
+            int childW = child.HasExplicitWidth ? child.Width : System.Math.Max(cellW - m.Horizontal, 0);
+            child.ArrangeOverride(new Rectangle(cellX + m.Left, rowTop + m.Top, childW, desired.Height));
             rowH = System.Math.Max(rowH, desired.Height + m.Vertical);
 
             col++;

@@ -376,5 +376,6 @@ public class Toast : Control
         }
     }
 
-    public override Size MeasureOverride(Size available) => new(ToastWidth, ToastHeight);
+    public override Size MeasureOverride(Size available) =>
+        new(HasExplicitWidth ? Width : ToastWidth, HasExplicitHeight ? Height : ToastHeight);
 }

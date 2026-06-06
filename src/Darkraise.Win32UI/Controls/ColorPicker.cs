@@ -79,5 +79,6 @@ internal class ColorSwatch : Control
             BorderWidth = 1f,
         };
 
-    public override Layout.Size MeasureOverride(Layout.Size available) => new(20, 20);
+    public override Layout.Size MeasureOverride(Layout.Size available) =>
+        new(HasExplicitWidth ? Width : 20, HasExplicitHeight ? Height : 20);
 }

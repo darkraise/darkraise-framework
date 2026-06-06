@@ -31,6 +31,10 @@ public class DockLayout : ILayoutManager
 
     public DockPosition GetDockPosition(Controls.Control control) => _dockPositions.GetValueOrDefault(control, DefaultPosition);
 
+    public void RemoveDockPosition(Controls.Control control) => _dockPositions.Remove(control);
+
+    public void OnChildRemoved(Controls.Control child) => _dockPositions.Remove(child);
+
     private int LastVisibleIndex(IReadOnlyList<Controls.Control> children)
     {
         for (int i = children.Count - 1; i >= 0; i--)

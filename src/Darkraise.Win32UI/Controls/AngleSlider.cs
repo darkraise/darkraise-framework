@@ -68,6 +68,15 @@ public class AngleSlider : Control
     public override Layout.Size MeasureOverride(Layout.Size available) =>
         new(HasExplicitWidth ? Width : 80, HasExplicitHeight ? Height : 80);
 
+    public override void ArrangeOverride(Layout.Rectangle bounds)
+    {
+        // The dial is a fixed-size circle centred in its box, so a wider box only adds
+        // empty margin. Cap to the natural (or explicit) extent.
+        int w = HasExplicitWidth ? Width : 80;
+        int h = HasExplicitHeight ? Height : 80;
+        base.ArrangeOverride(new Layout.Rectangle(bounds.X, bounds.Y, Math.Min(bounds.Width, w), Math.Min(bounds.Height, h)));
+    }
+
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
     {
         base.OnMouseDown(button, x, y);
