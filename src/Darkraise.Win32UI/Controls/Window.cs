@@ -101,6 +101,13 @@ public class Window : ContainerControl
     }
 
     /// <summary>
+    /// Fires for every WM_KEYDOWN before the key is routed to the focused control.
+    /// Return true to mark the key handled (it won't reach the control). Use for
+    /// app-global shortcuts like Ctrl+Shift+P.
+    /// </summary>
+    public event Func<KeyChord, bool>? PreviewKeyDown;
+
+    /// <summary>
     /// Optional custom title bar. When non-null the OS caption is suppressed
     /// and the window paints its own title strip, drag area, and system
     /// buttons. Setting back to null returns to the native OS caption.
@@ -522,6 +529,21 @@ public class Window : ContainerControl
                     return IntPtr.Zero;
                 case NativeConstants.WM_KEYDOWN:
                 {
+                    // App-level shortcut preview (e.g. Ctrl+Shift+P) — fires before the
+                    // key is routed to the focused control, so it works even while a
+                    // TextBox has focus. A handler returning true swallows the key.
+                    if (PreviewKeyDown is not null)
+                    {
+                        var chord = new KeyChord(
+                            (int)wParam,
+                            (NativeMethods.GetKeyState(0x11) & 0x8000) != 0,
+                            (NativeMethods.GetKeyState(0x10) & 0x8000) != 0,
+                            (NativeMethods.GetKeyState(0x12) & 0x8000) != 0
+                        );
+                        if (PreviewKeyDown(chord))
+                            return IntPtr.Zero;
+                    }
+
                     if (_inputRouter.FocusedControl is TextBox tb && tb.NativeEditHandle != IntPtr.Zero)
                     {
                         if ((int)wParam == 0x41 && (NativeMethods.GetKeyState(0x11) & 0x8000) != 0)
