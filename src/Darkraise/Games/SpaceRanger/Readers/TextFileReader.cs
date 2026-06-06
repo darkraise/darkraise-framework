@@ -22,12 +22,19 @@ public class TextFileReader
 
     private DatItem FromBuffer(LinesBuffer buffer, int level = -1, DatItem? parent = null, bool isRobots = false)
     {
-        var line = buffer.Get();
-        line = line?.LeftOf("//", false)?.Trim() ?? "";
+        var raw = buffer.Get();
+        var trimmed = raw?.Trim() ?? "";
 
-        if (line.Contains('='))
+        // A whole-line comment.
+        if (trimmed.StartsWith("//", StringComparison.Ordinal))
+            return new DatItem { Type = DatItemType.Empty };
+
+        if (trimmed.Contains('='))
         {
-            var (name, _, value) = line.Partition("=");
+            // The value is everything after the first '=' verbatim. Do NOT strip a
+            // '//' comment from a pair line — values legitimately contain '//'
+            // (URLs, paths) and cutting at '//' truncates them (e.g. https://…).
+            var (name, _, value) = trimmed.Partition("=");
             return new DatItem
             {
                 Type = DatItemType.Pair,
@@ -38,6 +45,10 @@ public class TextFileReader
                 Path = string.IsNullOrEmpty(parent?.Path) ? name : $"{parent.Path}.{name}",
             };
         }
+
+        // Non-pair lines (block headers, closing braces): a trailing '//' comment
+        // is safe to drop.
+        var line = trimmed.LeftOf("//", false)?.Trim() ?? "";
 
         if (line.Contains('{'))
         {

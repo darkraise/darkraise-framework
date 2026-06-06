@@ -165,14 +165,16 @@ public sealed class TextFileReaderTests
     // =========== 7. Comments ===========
 
     [Fact]
-    public void FromText_Comments_AreStripped()
+    public void FromText_InlineSlashes_ArePreservedInValues()
     {
+        // A '//' inside a value is kept verbatim so URLs/paths aren't truncated
+        // (e.g. https://…); only whole-line comments are dropped.
         var text = "Key=Value //this is a comment";
         var datFile = _reader.FromText(text, SupportedFormats.HDMain);
 
         var pair = datFile.Root.Children[0];
         Assert.Equal("Key", pair.Name);
-        Assert.Equal("Value", pair.Value);
+        Assert.Equal("Value //this is a comment", pair.Value);
     }
 
     // =========== 8. Format ===========
