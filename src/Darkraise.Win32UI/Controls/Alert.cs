@@ -103,7 +103,13 @@ public class Alert : Panel
             // content width rather than a fixed single line — otherwise a
             // multi-line description is clipped at the bottom.
             float wrapWidth = System.Math.Max(effectiveWidth - Padding.Horizontal, 1);
-            var (_, dh) = Renderer.MeasureText(Description, Tokens.FontSizeSm, fontWeight: 0, maxWidth: wrapWidth, wordWrap: true);
+            var (_, dh) = Renderer.MeasureText(
+                Description,
+                Tokens.FontSizeSm,
+                fontWeight: 0,
+                maxWidth: wrapWidth,
+                wordWrap: true
+            );
             descH = (int)System.Math.Ceiling(dh);
         }
         int h = titleH + descH + Padding.Vertical;

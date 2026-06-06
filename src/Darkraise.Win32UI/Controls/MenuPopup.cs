@@ -70,16 +70,16 @@ internal class MenuPopup : Control
             if (item.IsSeparator)
                 continue;
 
-            var (textW, _) =
-                measureContext is not null ? Renderer.MeasureText(measureContext, item.Text) : Renderer.MeasureText(item.Text);
+            var (textW, _) = measureContext is not null
+                ? Renderer.MeasureText(measureContext, item.Text)
+                : Renderer.MeasureText(item.Text);
             int itemWidth = IconAreaWidth + ItemPaddingH + (int)textW + ItemPaddingH;
 
             if (!string.IsNullOrEmpty(item.ShortcutText))
             {
-                var (shortW, _) =
-                    measureContext is not null
-                        ? Renderer.MeasureText(measureContext, item.ShortcutText, Tokens.FontSizeSm)
-                        : Renderer.MeasureText(item.ShortcutText, Tokens.FontSizeSm);
+                var (shortW, _) = measureContext is not null
+                    ? Renderer.MeasureText(measureContext, item.ShortcutText, Tokens.FontSizeSm)
+                    : Renderer.MeasureText(item.ShortcutText, Tokens.FontSizeSm);
                 itemWidth += ShortcutPadding + (int)shortW;
             }
 

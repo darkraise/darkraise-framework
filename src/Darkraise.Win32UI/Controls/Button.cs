@@ -244,7 +244,9 @@ public class Button : Control
         if (Width > 0 && Height > 0)
             return new Size(Width, Height);
         var h = Height > 0 ? Height : Tokens.ControlHeight;
-        var textW = string.IsNullOrEmpty(Text) ? 0 : (int)Renderer.MeasureText(Text, Tokens.FontSizeMd, Tokens.FontWeightMedium).Width;
+        var textW = string.IsNullOrEmpty(Text)
+            ? 0
+            : (int)Renderer.MeasureText(Text, Tokens.FontSizeMd, Tokens.FontWeightMedium).Width;
         int iconW = Icon.HasValue ? (int)MathF.Ceiling(IconSize) : 0;
         int gap = Icon.HasValue && !string.IsNullOrEmpty(Text) ? IconTextGap : 0;
         var w = Width > 0 ? Width : textW + iconW + gap + Tokens.ButtonPaddingX * 2;
