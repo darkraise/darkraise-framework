@@ -1142,6 +1142,75 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
         }
     }
 
+    // ── Images ──
+    //
+    // Upload the caller's premultiplied BGRA8 pixels into a transient ID2D1Bitmap
+    // and blit it into the destination rect (current transform applies). The bitmap
+    // is created+released per call so there is no cross-render-target lifetime to
+    // manage — fine for asset viewers where repaints are infrequent.
+    public unsafe void DrawImageData(
+        ReadOnlySpan<byte> bgraPremultiplied,
+        int width,
+        int height,
+        float dx,
+        float dy,
+        float dw,
+        float dh,
+        float opacity = 1f
+    )
+    {
+        if (width <= 0 || height <= 0)
+            return;
+        if (bgraPremultiplied.Length < (long)width * height * 4)
+            return;
+
+        IntPtr bmpPtr = IntPtr.Zero;
+        try
+        {
+            var props = new D2D1_BITMAP_PROPERTIES
+            {
+                PixelFormat = new D2D1_PIXEL_FORMAT
+                {
+                    Format = 87, // DXGI_FORMAT_B8G8R8A8_UNORM
+                    AlphaMode = D2D1_ALPHA_MODE.Premultiplied,
+                },
+                DpiX = 96f,
+                DpiY = 96f,
+            };
+            fixed (byte* src = bgraPremultiplied)
+            {
+                int hr = _rt.CreateBitmap(
+                    new D2D1_SIZE_U((uint)width, (uint)height),
+                    (IntPtr)src,
+                    (uint)(width * 4),
+                    (IntPtr)(&props),
+                    out bmpPtr
+                );
+                if (hr < 0 || bmpPtr == IntPtr.Zero)
+                    return;
+            }
+
+            var dst = new D2D1_RECT_F(dx, dy, dx + dw, dy + dh);
+            _rt.DrawBitmap(
+                bmpPtr,
+                (IntPtr)(&dst),
+                Math.Clamp(opacity, 0f, 1f),
+                1 /* linear */
+                ,
+                IntPtr.Zero
+            );
+        }
+        catch
+        {
+            // A paint must never throw.
+        }
+        finally
+        {
+            if (bmpPtr != IntPtr.Zero)
+                Marshal.Release(bmpPtr);
+        }
+    }
+
     // ── Box shadow ──
     //
     // True Gaussian path via ID2D1DeviceContext + CLSID_D2D1GaussianBlur is the

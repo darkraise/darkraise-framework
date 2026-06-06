@@ -168,6 +168,30 @@ public interface IDrawingContext : IDisposable
         bool wordWrap = false
     );
 
+    // ── Images ──
+
+    /// <summary>
+    /// Draw raw 32-bit pixel data, scaled into the destination rectangle (in the
+    /// current transform's coordinate space). Pixels are premultiplied BGRA8, row-
+    /// major, top-down, with stride <c>width * 4</c>. The default implementation is
+    /// a no-op so non-bitmap backends compile; the Direct2D backend uploads a
+    /// transient bitmap and blits it. Intended for asset viewers (decoded textures,
+    /// sprites). For static images this is cheap enough to call each paint.
+    /// </summary>
+    void DrawImageData(
+        ReadOnlySpan<byte> bgraPremultiplied,
+        int width,
+        int height,
+        float dx,
+        float dy,
+        float dw,
+        float dh,
+        float opacity = 1f
+    )
+    {
+        // No-op default.
+    }
+
     // ── Paths ──
 
     /// <summary>Create a new, empty path builder. The caller is responsible for disposal.</summary>
