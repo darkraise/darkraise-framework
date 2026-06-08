@@ -316,6 +316,8 @@ public static class View
 
     public static Controls.ThemeSwitcher ThemeSwitcher() => new();
 
+    public static ThemeSettingsBuilder ThemeSettings() => new();
+
     // ── Decorators ──
 
     public static Control Spacer(int size = 0) => new SpacerControl(size);

@@ -1,6 +1,7 @@
 namespace Darkraise.Tests.Win32UI;
 
 using System.Collections.Generic;
+using Darkraise.Win32UI.Builder;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Theming;
 using Xunit;
@@ -78,5 +79,16 @@ public class ThemeSettingsVisibilityTests
         Assert.DoesNotContain("Accent title bar", LabelTexts(settings));
         settings.ShowAxis(ThemeAxis.AccentTitleBar);
         Assert.Contains("Accent title bar", LabelTexts(settings));
+    }
+
+    [Fact]
+    public void Builder_ConfiguresSameVisibilityAsControl()
+    {
+        var built = View.ThemeSettings().HideAxis(ThemeAxis.Preset, ThemeAxis.AccentTitleBar).Build();
+        var texts = LabelTexts(built);
+        Assert.DoesNotContain("Preset", texts);
+        Assert.DoesNotContain("Accent title bar", texts);
+        Assert.Contains("Mode", texts);
+        Assert.Equal(ThemeAxis.All & ~ThemeAxis.Preset & ~ThemeAxis.AccentTitleBar, built.VisibleAxes);
     }
 }
