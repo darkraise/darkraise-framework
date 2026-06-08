@@ -42,9 +42,11 @@ public sealed class WindowChrome
 
     /// <summary>
     /// Thickness of the painted border drawn just inside the client area.
-    /// Set to 0 (default) for no border.
+    /// <c>null</c> (default) inherits <see cref="ThemeTokens.WindowBorderSize"/>;
+    /// <c>0</c> explicitly opts out (no painted border); a positive value sets a
+    /// fixed per-window thickness.
     /// </summary>
-    public float BorderThickness { get; set; }
+    public float? BorderThickness { get; set; }
 
     // ── Colors (null = inherit from theme tokens) ──
 
@@ -111,22 +113,46 @@ public sealed class WindowChrome
 
     internal Color ResolveBackground(ThemeTokens t) => Background ?? t.SurfaceBase;
 
-    internal Color ResolveBorderColor(ThemeTokens t) => BorderColor ?? t.Border;
+    internal float ResolveBorderThickness(ThemeTokens t) => BorderThickness ?? t.WindowBorderSize;
 
-    internal Color ResolveCaptionBackground(ThemeTokens t, bool active) =>
-        active ? CaptionBackground ?? t.SurfaceHeader : CaptionInactiveBackground ?? CaptionBackground ?? t.SurfaceSidebar;
+    internal Color ResolveBorderColor(ThemeTokens t) => BorderColor ?? t.WindowBorderColor;
 
-    internal Color ResolveCaptionForeground(ThemeTokens t, bool active) =>
-        active ? CaptionForeground ?? t.Foreground : CaptionInactiveForeground ?? CaptionForeground ?? t.ForegroundMuted;
+    // The caption uses the elevation ramp (Surface2 active, Surface1 inactive) rather than the
+    // header/sidebar surfaces, which collapse to SurfaceBase in some theme/state combinations
+    // (e.g. inactive in dark, active in light) and make the title bar blend into the window body.
+    // Surface1/2 stay distinct from SurfaceBase in both themes, so the title bar reads as chrome.
+    internal Color ResolveCaptionBackground(ThemeTokens t, bool active)
+    {
+        if (active)
+            return CaptionBackground ?? (t.AccentTitleBar ? t.Primary.Base : t.Surface2);
+        return CaptionInactiveBackground
+            ?? CaptionBackground
+            ?? (t.AccentTitleBar ? Color.Lerp(t.Primary.Base, t.Surface1, 0.5f) : t.Surface1);
+    }
 
-    internal Color ResolveSystemButtonForeground(ThemeTokens t, bool active) =>
-        active
-            ? SystemButtonForeground ?? t.Foreground
-            : SystemButtonInactiveForeground ?? SystemButtonForeground ?? t.ForegroundMuted;
+    internal Color ResolveCaptionForeground(ThemeTokens t, bool active)
+    {
+        if (active)
+            return CaptionForeground ?? (t.AccentTitleBar ? t.Primary.Foreground : t.Foreground);
+        return CaptionInactiveForeground
+            ?? CaptionForeground
+            ?? (t.AccentTitleBar ? ColorHelper.ShiftLightness(t.Primary.Foreground, -0.25f) : t.ForegroundMuted);
+    }
 
-    internal Color ResolveSystemButtonHoverBackground(ThemeTokens t) => SystemButtonHoverBackground ?? t.Surface2;
+    internal Color ResolveSystemButtonForeground(ThemeTokens t, bool active)
+    {
+        if (active)
+            return SystemButtonForeground ?? (t.AccentTitleBar ? t.Primary.Foreground : t.Foreground);
+        return SystemButtonInactiveForeground
+            ?? SystemButtonForeground
+            ?? (t.AccentTitleBar ? ColorHelper.ShiftLightness(t.Primary.Foreground, -0.25f) : t.ForegroundMuted);
+    }
 
-    internal Color ResolveSystemButtonPressedBackground(ThemeTokens t) => SystemButtonPressedBackground ?? t.Surface3;
+    internal Color ResolveSystemButtonHoverBackground(ThemeTokens t) =>
+        SystemButtonHoverBackground ?? (t.AccentTitleBar ? ColorHelper.ShiftLightness(t.Primary.Base, 0.12f) : t.Surface2);
+
+    internal Color ResolveSystemButtonPressedBackground(ThemeTokens t) =>
+        SystemButtonPressedBackground ?? (t.AccentTitleBar ? ColorHelper.ShiftLightness(t.Primary.Base, 0.20f) : t.Surface3);
 
     internal Color ResolveCloseHoverBackground(ThemeTokens t) => CloseButtonHoverBackground ?? t.Destructive.Base;
 
