@@ -8,6 +8,19 @@ public record ThemeTokens
     public Radius RadiusAxis { get; init; } = Radius.Rounded;
     public BackgroundStyle BackgroundStyle { get; init; } = BackgroundStyle.Solid;
 
+    // ── Window chrome axis values ──
+    /// <summary>Resolved window-edge border thickness in DIPs (WindowBorderSize axis, 1–4).</summary>
+    public int WindowBorderSize { get; init; } = 1;
+
+    /// <summary>Raw window-border intensity level (1–4), for introspection.</summary>
+    public int WindowBorderIntensity { get; init; } = 2;
+
+    /// <summary>Window-edge border color, blended toward the accent at the active intensity level.</summary>
+    public Color WindowBorderColor { get; init; }
+
+    /// <summary>Whether the window caption strip is painted in the accent color.</summary>
+    public bool AccentTitleBar { get; init; }
+
     // Surface colors — numeric elevation scale.
     // Use the role-named tokens (SurfaceBase, SurfaceRaised, etc.) for surface
     // backgrounds. Reserve Surface1/2/3 for component-internal state (hover,

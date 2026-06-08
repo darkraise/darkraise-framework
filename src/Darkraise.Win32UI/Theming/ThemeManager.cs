@@ -27,6 +27,9 @@ public static class ThemeManager
     // ── Axes ──
     public static Radius RadiusAxis { get; private set; } = Radius.Rounded;
     public static BackgroundStyle BackgroundStyle { get; private set; } = BackgroundStyle.Solid;
+    public static int WindowBorderSize { get; private set; } = 1;
+    public static int WindowBorderIntensity { get; private set; } = 2;
+    public static bool AccentTitleBar { get; private set; }
 
     private static Color? _customAccentBase;
     private static Color? _customAccentForeground;
@@ -40,7 +43,10 @@ public static class ThemeManager
         SurfacePalette surface = SurfacePalette.Neutral,
         Radius radius = Radius.Rounded,
         BackgroundStyle backgroundStyle = BackgroundStyle.Solid,
-        ThemePreset preset = ThemePreset.Default
+        ThemePreset preset = ThemePreset.Default,
+        int windowBorderSize = 1,
+        int windowBorderIntensity = 2,
+        bool accentTitleBar = false
     )
     {
         Theme = theme;
@@ -50,6 +56,9 @@ public static class ThemeManager
         BackgroundStyle = backgroundStyle;
         Preset = preset;
         Style = Presets.For(preset).Surface;
+        WindowBorderSize = Math.Clamp(windowBorderSize, 1, 4);
+        WindowBorderIntensity = Math.Clamp(windowBorderIntensity, 1, 4);
+        AccentTitleBar = accentTitleBar;
         _customAccentBase = null;
         _customAccentForeground = null;
         _customSurface = null;
@@ -171,6 +180,30 @@ public static class ThemeManager
         TokensChanged?.Invoke();
     }
 
+    public static void SetWindowBorderSize(int size)
+    {
+        WindowBorderSize = Math.Clamp(size, 1, 4);
+        RebuildTokens();
+        TokensChanged?.Invoke();
+    }
+
+    public static void SetWindowBorderIntensity(int intensity)
+    {
+        WindowBorderIntensity = Math.Clamp(intensity, 1, 4);
+        RebuildTokens();
+        TokensChanged?.Invoke();
+    }
+
+    public static void SetAccentTitleBar(bool enabled)
+    {
+        AccentTitleBar = enabled;
+        RebuildTokens();
+        TokensChanged?.Invoke();
+    }
+
+    /// <summary>Maps the 1–4 intensity level to an accent-blend ratio (0/0.25/0.5/0.75).</summary>
+    private static float IntensityRatio(int level) => (level - 1) * 0.25f;
+
     private static void RebuildTokens()
     {
         var def = Presets.For(Preset);
@@ -194,6 +227,7 @@ public static class ThemeManager
         var info = AccentColor.BuildColorSet(AccentPalette.Shade(AccentPreset.Blue, Theme == AppTheme.Dark ? 400 : 500));
 
         var borderDefault = style.BorderDefault(surface, Theme);
+        var windowBorderColor = Color.Lerp(borderDefault, primary.Base, IntensityRatio(WindowBorderIntensity));
 
         var radii = RadiusTokens.Get(def.RadiusOverride ?? RadiusAxis);
         var ramps = ElevationRamps.Get(Theme);
@@ -203,6 +237,10 @@ public static class ThemeManager
         {
             RadiusAxis = RadiusAxis,
             BackgroundStyle = effectiveBackground,
+            WindowBorderSize = WindowBorderSize,
+            WindowBorderIntensity = WindowBorderIntensity,
+            WindowBorderColor = windowBorderColor,
+            AccentTitleBar = AccentTitleBar,
 
             Background = surface.Background,
             Surface1 = surface.Surface1,
