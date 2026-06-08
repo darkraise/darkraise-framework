@@ -310,17 +310,29 @@ public class Window : ContainerControl
         if (_titleBar is null)
         {
             var accent = Tokens.Primary.Base;
-            float ratio = MathF.Max(0, MathF.Min(1, _chrome.DwmCaptionAccentRatio));
-            var captionColor = isDark
-                ? ColorToColorRef(BlendColors(accent, Tokens.Surface1, ratio + 0.05f))
-                : ColorToColorRef(BlendColors(accent, new Color(255, 255, 255), ratio));
+            uint captionColor;
+            if (Tokens.AccentTitleBar)
+            {
+                // Full accent caption — set the color directly. Do NOT push the
+                // ratio to 1f: the dark branch blends with ratio + 0.05f toward
+                // Surface1, so 1f overshoots to 1.05f instead of pure accent.
+                captionColor = ColorToColorRef(accent);
+            }
+            else
+            {
+                float ratio = MathF.Max(0, MathF.Min(1, _chrome.DwmCaptionAccentRatio));
+                captionColor = isDark
+                    ? ColorToColorRef(BlendColors(accent, Tokens.Surface1, ratio + 0.05f))
+                    : ColorToColorRef(BlendColors(accent, new Color(255, 255, 255), ratio));
+            }
             NativeMethods.DwmSetWindowAttribute(Handle, NativeConstants.DWMWA_CAPTION_COLOR, ref captionColor, sizeof(uint));
         }
 
-        // Subtle accent tint on the border in BOTH modes (the resolved border is
-        // already mode-appropriate, so the same 25% accent blend adapts to each).
-        // Light mode previously dropped the accent and showed a plain neutral edge.
-        var borderColor = ColorToColorRef(BlendColors(Tokens.Primary.Base, _chrome.ResolveBorderColor(Tokens), 0.25f));
+        // Border line color comes from the resolved chrome color (theme
+        // WindowBorderColor with intensity-driven accent tint, or a per-window
+        // BorderColor override). DWMWA_BORDER_COLOR sets only the frame line's
+        // color; the painted client-area border carries the thickness.
+        var borderColor = ColorToColorRef(_chrome.ResolveBorderColor(Tokens));
         NativeMethods.DwmSetWindowAttribute(Handle, NativeConstants.DWMWA_BORDER_COLOR, ref borderColor, sizeof(uint));
 
         var textColor = ColorToColorRef(_chrome.ResolveCaptionForeground(Tokens, _isActive));
@@ -441,23 +453,18 @@ public class Window : ContainerControl
     protected internal override void OnPaintForeground(IDrawingContext ctx, Layout.Rectangle area)
     {
         // Painted border drawn on top of all children so it stays crisp even
-        // when content paints into the edge area. Only drawn when the user
-        // opts in via WindowChrome.BorderThickness > 0.
-        if (_chrome.BorderThickness <= 0)
+        // when content paints into the edge area. Thickness/color come from the
+        // theme axes (WindowBorderSize/Intensity) unless the chrome overrides
+        // them; an explicit BorderThickness of 0 opts out. Suppressed when
+        // maximized, matching the OS convention of dropping the frame line.
+        float thickness = _chrome.ResolveBorderThickness(Tokens);
+        if (thickness <= 0 || IsMaximized)
             return;
         var color = _chrome.ResolveBorderColor(Tokens);
         if (_chrome.CornerRadius.HasRounding)
-            ctx.DrawRoundedRect(
-                0.5f,
-                0.5f,
-                area.Width - 1f,
-                area.Height - 1f,
-                _chrome.CornerRadius,
-                color,
-                _chrome.BorderThickness
-            );
+            ctx.DrawRoundedRect(0.5f, 0.5f, area.Width - 1f, area.Height - 1f, _chrome.CornerRadius, color, thickness);
         else
-            ctx.DrawRectangle(0.5f, 0.5f, area.Width - 1f, area.Height - 1f, color, _chrome.BorderThickness);
+            ctx.DrawRectangle(0.5f, 0.5f, area.Width - 1f, area.Height - 1f, color, thickness);
     }
 
     internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
