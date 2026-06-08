@@ -40,7 +40,16 @@ public abstract class DarkraiseApplication
         D2DFactoryManager.Initialize();
 
         // Initialize theming
-        ThemeManager.Initialize(config.Theme, config.Accent, config.Surface, config.Radius, config.BackgroundStyle);
+        ThemeManager.Initialize(
+            config.Theme,
+            config.Accent,
+            config.Surface,
+            config.Radius,
+            config.BackgroundStyle,
+            windowBorderSize: config.WindowBorderSize,
+            windowBorderIntensity: config.WindowBorderIntensity,
+            accentTitleBar: config.AccentTitleBar
+        );
 
         // Set dark/light mode for common controls based on initial theme
         Core.NativeMethods.SetPreferredAppMode(config.Theme == AppTheme.Dark ? 2 : 3); // 2=ForceDark, 3=ForceLight
