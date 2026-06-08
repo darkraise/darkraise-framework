@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Controls;
 
 using System;
+using System.Linq;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -17,6 +18,8 @@ public class ThemeSettings : Panel
 {
     private const int LabelWidth = 110;
 
+    private ThemeAxis _visibleAxes = ThemeAxis.All;
+
     public ThemeSettings()
     {
         Surface = SurfaceLevel.Raised;
@@ -24,12 +27,72 @@ public class ThemeSettings : Panel
         CornerRadius = 8;
         Padding = new Padding(16);
         Layout = new StackLayout(Orientation.Vertical, 12);
+        RebuildRows();
+    }
 
-        Add(BuildModeRow());
-        Add(BuildPresetRow());
-        Add(BuildBackgroundRow());
-        Add(BuildAccentRow());
-        Add(BuildDiscreteSliderRow<Radius>("Radius", () => ThemeManager.RadiusAxis, ThemeManager.SetRadius));
+    /// <summary>The set of axes shown in the form. Defaults to <see cref="ThemeAxis.All"/>.</summary>
+    public ThemeAxis VisibleAxes
+    {
+        get => _visibleAxes;
+        set
+        {
+            if (_visibleAxes == value)
+                return;
+            _visibleAxes = value;
+            RebuildRows();
+            Invalidate();
+        }
+    }
+
+    public bool IsAxisVisible(ThemeAxis axis) => (_visibleAxes & axis) == axis;
+
+    public void HideAxis(params ThemeAxis[] axes)
+    {
+        var next = _visibleAxes;
+        foreach (var a in axes)
+            next &= ~a;
+        VisibleAxes = next;
+    }
+
+    public void ShowAxis(params ThemeAxis[] axes)
+    {
+        var next = _visibleAxes;
+        foreach (var a in axes)
+            next |= a;
+        VisibleAxes = next;
+    }
+
+    private void RebuildRows()
+    {
+        foreach (var c in Children.ToArray())
+            Remove(c);
+
+        if (IsAxisVisible(ThemeAxis.Mode))
+            Add(BuildModeRow());
+        if (IsAxisVisible(ThemeAxis.Preset))
+            Add(BuildPresetRow());
+        if (IsAxisVisible(ThemeAxis.Background))
+            Add(BuildBackgroundRow());
+        if (IsAxisVisible(ThemeAxis.Accent))
+            Add(BuildAccentRow());
+        if (IsAxisVisible(ThemeAxis.Radius))
+            Add(BuildDiscreteSliderRow<Radius>("Radius", () => ThemeManager.RadiusAxis, ThemeManager.SetRadius));
+
+        bool anyWindow =
+            IsAxisVisible(ThemeAxis.WindowBorderSize)
+            || IsAxisVisible(ThemeAxis.WindowBorderIntensity)
+            || IsAxisVisible(ThemeAxis.AccentTitleBar);
+        if (anyWindow)
+        {
+            Add(new Divider());
+            Add(NewHeading("Window"));
+        }
+        if (IsAxisVisible(ThemeAxis.WindowBorderSize))
+            Add(BuildIntSliderRow("Border size", 1, 4, ThemeManager.WindowBorderSize, v => v.ToString(), ThemeManager.SetWindowBorderSize));
+        if (IsAxisVisible(ThemeAxis.WindowBorderIntensity))
+            Add(BuildIntSliderRow("Border intensity", 1, 4, ThemeManager.WindowBorderIntensity, v => v.ToString(), ThemeManager.SetWindowBorderIntensity));
+        if (IsAxisVisible(ThemeAxis.AccentTitleBar))
+            Add(BuildToggleRow("Accent title bar", () => ThemeManager.AccentTitleBar, ThemeManager.SetAccentTitleBar));
     }
 
     // ── Row layout helpers ──
@@ -54,6 +117,76 @@ public class ThemeSettings : Panel
             FontWeight = 500,
             Width = LabelWidth,
         };
+    }
+
+    private static Label NewHeading(string text)
+    {
+        return new Label
+        {
+            Text = text,
+            TextColor = ThemeColor.Muted,
+            FontSizeKind = FontSize.Sm,
+            FontWeight = 600,
+        };
+    }
+
+    private Panel BuildToggleRow(string label, Func<bool> getCurrent, Action<bool> setCurrent)
+    {
+        var row = NewRow();
+        row.Add(NewSectionLabel(label));
+        var toggle = new ToggleSwitch { IsOn = getCurrent() };
+        toggle.Toggled += on => setCurrent(on);
+        row.Add(toggle);
+        return row;
+    }
+
+    private Panel BuildIntSliderRow(string label, int min, int max, int current, Func<int, string> format, Action<int> setCurrent)
+    {
+        var valueLabel = new Label
+        {
+            Text = format(current),
+            TextColor = ThemeColor.Default,
+            FontSizeKind = FontSize.Sm,
+            FontWeight = 500,
+            HAlign = 2,
+            Width = 92,
+            Height = 24,
+        };
+
+        var slider = new Slider
+        {
+            Min = min,
+            Max = max,
+            Step = 1,
+            Value = current,
+            Height = 24,
+        };
+        slider.ValueChanged += v =>
+        {
+            int val = Math.Clamp((int)Math.Round(v), min, max);
+            valueLabel.Text = format(val);
+            valueLabel.Invalidate();
+            setCurrent(val);
+        };
+
+        var sectionLabel = NewSectionLabel(label);
+        sectionLabel.Height = 24;
+        var dock = new DockLayout();
+        dock.SetDockPosition(sectionLabel, DockPosition.Left);
+        dock.SetDockPosition(valueLabel, DockPosition.Right);
+        dock.SetDockPosition(slider, DockPosition.Fill);
+
+        var row = new Panel
+        {
+            Layout = dock,
+            Padding = new Padding(0),
+            Surface = SurfaceLevel.None,
+            Height = 24,
+        };
+        row.Add(sectionLabel);
+        row.Add(valueLabel);
+        row.Add(slider);
+        return row;
     }
 
     // ── Mode (Light/Dark/System) ──
@@ -162,53 +295,7 @@ public class ThemeSettings : Panel
         int currentIndex = Array.IndexOf(values, getCurrent());
         if (currentIndex < 0)
             currentIndex = 0;
-
-        var valueLabel = new Label
-        {
-            Text = names[currentIndex],
-            TextColor = ThemeColor.Default,
-            FontSizeKind = FontSize.Sm,
-            FontWeight = 500,
-            HAlign = 2,
-            Width = 92,
-            Height = 24,
-        };
-
-        var slider = new Slider
-        {
-            Min = 0,
-            Max = values.Length - 1,
-            Step = 1,
-            Value = currentIndex,
-            Height = 24,
-        };
-        slider.ValueChanged += v =>
-        {
-            int idx = Math.Clamp((int)Math.Round(v), 0, values.Length - 1);
-            valueLabel.Text = names[idx];
-            valueLabel.Invalidate();
-            setCurrent(values[idx]);
-        };
-
-        // DockLayout: label fixed-left, value-label fixed-right, slider fills.
-        var sectionLabel = NewSectionLabel(label);
-        sectionLabel.Height = 24;
-        var dock = new DockLayout();
-        dock.SetDockPosition(sectionLabel, DockPosition.Left);
-        dock.SetDockPosition(valueLabel, DockPosition.Right);
-        dock.SetDockPosition(slider, DockPosition.Fill);
-
-        var row = new Panel
-        {
-            Layout = dock,
-            Padding = new Padding(0),
-            Surface = SurfaceLevel.None,
-            Height = 24,
-        };
-        row.Add(sectionLabel);
-        row.Add(valueLabel);
-        row.Add(slider);
-        return row;
+        return BuildIntSliderRow(label, 0, values.Length - 1, currentIndex, idx => names[idx], idx => setCurrent(values[idx]));
     }
 }
 
