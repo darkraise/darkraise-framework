@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UIDemo.Demos;
 
+using Darkraise.Win32UI.Builder;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -56,7 +57,10 @@ internal static class ThemeDemos
                 AxisLine("Preset", "Default / Glass / Sci-fi — swaps the surface recipe, radii, and shadow ramps."),
                 AxisLine("Background", "Solid / Gradient — paints the page canvas."),
                 AxisLine("Accent Color", "Nine-swatch grid driving the Primary color set plus derived chart colors."),
-                AxisLine("Radius", "Sharp / Subtle / Rounded / Pill — global corner-radius scale on a discrete slider.")
+                AxisLine("Radius", "Sharp / Subtle / Rounded / Pill — global corner-radius scale on a discrete slider."),
+                AxisLine("Border size", "Window edge border thickness (1–4 px) on a discrete slider."),
+                AxisLine("Border intensity", "Accent tint on the window border (0/25/50/75%)."),
+                AxisLine("Accent title bar", "Toggles painting the caption strip in the accent color.")
             )
         );
 
@@ -69,7 +73,10 @@ internal static class ThemeDemos
                 StateRow("Background", ThemeManager.BackgroundStyle.ToString()),
                 StateRow("Accent", ThemeManager.Accent.ToString()),
                 StateRow("Surface", ThemeManager.Surface.ToString()),
-                StateRow("Radius", ThemeManager.RadiusAxis.ToString())
+                StateRow("Radius", ThemeManager.RadiusAxis.ToString()),
+                StateRow("Border size", ThemeManager.WindowBorderSize.ToString()),
+                StateRow("Border intensity", ThemeManager.WindowBorderIntensity.ToString()),
+                StateRow("Accent title bar", ThemeManager.AccentTitleBar.ToString())
             )
         );
 
@@ -105,6 +112,14 @@ internal static class ThemeDemos
                 AxisLine("Background", "Segmented control, two options (Solid / Gradient)."),
                 AxisLine("Accent Color", "Two-row circular-swatch grid; active swatch carries a foreground ring."),
                 AxisLine("Radius", "Discrete slider with a right-aligned value label.")
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Builder — hide axes",
+                View.ThemeSettings().HideAxis(ThemeAxis.Preset, ThemeAxis.Background).Width(360).Build(),
+                Muted("View.ThemeSettings().HideAxis(ThemeAxis.Preset, ThemeAxis.Background) — those two rows are omitted.")
             )
         );
 

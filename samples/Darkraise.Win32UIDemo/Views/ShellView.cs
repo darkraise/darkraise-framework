@@ -43,7 +43,6 @@ public class ShellView : ViewBase<ShellViewModel>, ITitleBarProvider
     public void ConfigureChrome(WindowChrome chrome)
     {
         chrome.TitleBarHeight = 40;
-        chrome.BorderThickness = 0;
         chrome.ResizeBorderThickness = 6;
     }
 
