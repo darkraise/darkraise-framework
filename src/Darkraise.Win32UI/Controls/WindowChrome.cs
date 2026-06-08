@@ -53,7 +53,7 @@ public sealed class WindowChrome
     /// <summary>Window body background. Defaults to <see cref="ThemeTokens.SurfaceBase"/>.</summary>
     public Color? Background { get; set; }
 
-    /// <summary>Painted border color. Defaults to <see cref="ThemeTokens.Border"/>.</summary>
+    /// <summary>Painted border color. Defaults to <see cref="ThemeTokens.WindowBorderColor"/>.</summary>
     public Color? BorderColor { get; set; }
 
     /// <summary>Title-bar background when the window is active.</summary>

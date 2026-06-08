@@ -71,4 +71,24 @@ public class WindowChromeResolverTests
         var chrome = new WindowChrome();
         Assert.Equal(t.Surface2, chrome.ResolveCaptionBackground(t, active: true));
     }
+
+    [Fact]
+    public void AccentTitleBar_SystemButtonBackgrounds_UseAccentShades()
+    {
+        ThemeManager.SetAccentTitleBar(true);
+        var t = ThemeManager.Current;
+        var chrome = new WindowChrome();
+        Assert.Equal(ColorHelper.ShiftLightness(t.Primary.Base, 0.12f), chrome.ResolveSystemButtonHoverBackground(t));
+        Assert.Equal(ColorHelper.ShiftLightness(t.Primary.Base, 0.20f), chrome.ResolveSystemButtonPressedBackground(t));
+        ThemeManager.Initialize();
+    }
+
+    [Fact]
+    public void NoAccentTitleBar_SystemButtonBackgrounds_UseSurface()
+    {
+        var t = ThemeManager.Current;
+        var chrome = new WindowChrome();
+        Assert.Equal(t.Surface2, chrome.ResolveSystemButtonHoverBackground(t));
+        Assert.Equal(t.Surface3, chrome.ResolveSystemButtonPressedBackground(t));
+    }
 }
