@@ -1,0 +1,43 @@
+namespace Darkraise.Tests.Win32UI;
+
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+using Xunit;
+
+[Collection("ThemeManager")]
+public class TitleBarContentTests
+{
+    public TitleBarContentTests() => ThemeManager.Initialize();
+
+    [Fact]
+    public void AccentContentForeground_NullOnSurfaceCaption_CaptionFgWhenAccent()
+    {
+        var titleBar = new WindowTitleBar();
+        Assert.Null(titleBar.AccentContentForeground());
+
+        ThemeManager.SetAccentTitleBar(true);
+        Assert.Equal(ThemeManager.Current.Primary.Foreground, titleBar.AccentContentForeground());
+
+        ThemeManager.Initialize();
+    }
+
+    [Fact]
+    public void ThemeSwitcher_DefaultSizeIs32()
+    {
+        var sw = new ThemeSwitcher();
+        var size = sw.MeasureOverride(new Size(200, 200));
+        Assert.Equal(32, size.Width);
+        Assert.Equal(32, size.Height);
+    }
+
+    [Fact]
+    public void ThemeSwitcher_CentersVerticallyInTallerHost()
+    {
+        var sw = new ThemeSwitcher();
+        sw.ArrangeOverride(new Rectangle(0, 0, 80, 40));
+        Assert.Equal(32, sw.Width);
+        Assert.Equal(32, sw.Height);
+        Assert.Equal((40 - 32) / 2, sw.Y);
+    }
+}

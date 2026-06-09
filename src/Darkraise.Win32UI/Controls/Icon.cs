@@ -75,7 +75,7 @@ public class Icon : Control
         if (pathData is null)
             return;
 
-        var color = ResolveColor(Color);
+        var color = CaptionForegroundOverride() ?? ResolveColor(Color);
         float x = contentArea.X + (contentArea.Width - _iconSize) / 2f;
         float y = contentArea.Y + (contentArea.Height - _iconSize) / 2f;
         float scale = _iconSize / 24f;
@@ -103,6 +103,21 @@ public class Icon : Control
         );
 
         ctx.RestoreState(state);
+    }
+
+    // When this icon sits inside a WindowTitleBar whose caption is painted in the
+    // accent color, its own ThemeColor (e.g. Primary, or a dark Default) would
+    // clash with or vanish into the accent background, so it adopts the caption
+    // foreground instead. Gated on the global accent flag to skip the ancestor
+    // walk in the common case.
+    private Color? CaptionForegroundOverride()
+    {
+        if (!Tokens.AccentTitleBar)
+            return null;
+        for (var p = Parent; p is not null; p = p.Parent)
+            if (p is WindowTitleBar titleBar)
+                return titleBar.AccentContentForeground();
+        return null;
     }
 
     private void InvalidateCachedPath()

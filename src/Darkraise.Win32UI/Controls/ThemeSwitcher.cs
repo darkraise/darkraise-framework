@@ -55,18 +55,22 @@ public class ThemeSwitcher : ContainerControl
     /// customise visibility (e.g. hide axes) before the popover opens.</summary>
     public ThemeSettings Settings => _settings;
 
-    public override Size MeasureOverride(Size available) => new(HasExplicitWidth ? Width : 36, HasExplicitHeight ? Height : 36);
+    public override Size MeasureOverride(Size available) => new(HasExplicitWidth ? Width : 32, HasExplicitHeight ? Height : 32);
 
     public override void ArrangeOverride(Rectangle bounds)
     {
-        // Cap to the natural 36x36 (or explicit size) so a stretching parent can't spread
-        // the icon button into a wide hover surface with the glyph floating in the centre.
-        int w = HasExplicitWidth ? Width : 36;
-        int h = HasExplicitHeight ? Height : 36;
-        var capped = new Rectangle(bounds.X, bounds.Y, Math.Min(bounds.Width, w), Math.Min(bounds.Height, h));
+        // Cap to the natural 32x32 (or explicit size) so a stretching parent can't spread
+        // the icon button into a wide hover surface, and centre it within the allocated
+        // bounds so it sits vertically centred in a taller host (e.g. a title-bar strip).
+        int w = HasExplicitWidth ? Width : 32;
+        int h = HasExplicitHeight ? Height : 32;
+        int cw = Math.Min(bounds.Width, w);
+        int ch = Math.Min(bounds.Height, h);
+        int by = bounds.Y + Math.Max(0, (bounds.Height - ch) / 2);
+        var capped = new Rectangle(bounds.X, by, cw, ch);
         base.ArrangeOverride(capped);
         _icon.IsVisualNode = true;
-        // Centre the 18-px icon glyph inside our 36x36 footprint.
+        // Centre the 18-px icon glyph inside our footprint.
         int iconSize = (int)_icon.IconSize;
         int x = (capped.Width - iconSize) / 2;
         int y = (capped.Height - iconSize) / 2;

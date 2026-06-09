@@ -181,6 +181,15 @@ public class WindowTitleBar : ContainerControl
 
     private WindowChrome ResolveChrome() => (OwnerWindow ?? FindOwnerWindow())?.Chrome ?? new WindowChrome();
 
+    /// <summary>
+    /// When the caption is painted in the accent color, the foreground that
+    /// title-bar content (icons, etc.) should use to stay legible against the
+    /// accent background; <c>null</c> on a normal surface caption, where content
+    /// keeps its own colors. Consulted by <see cref="Icon"/> descendants.
+    /// </summary>
+    internal Color? AccentContentForeground() =>
+        Tokens.AccentTitleBar ? ResolveChrome().ResolveCaptionForeground(Tokens, _windowActive) : null;
+
     protected override BoxStyle ComputeBoxStyle()
     {
         var chrome = ResolveChrome();
