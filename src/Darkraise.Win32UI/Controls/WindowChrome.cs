@@ -147,11 +147,20 @@ public sealed class WindowChrome
             ?? (t.AccentTitleBar ? ColorHelper.ShiftLightness(t.Primary.Foreground, -0.25f) : t.ForegroundMuted);
     }
 
-    internal Color ResolveSystemButtonHoverBackground(ThemeTokens t) =>
-        SystemButtonHoverBackground ?? (t.AccentTitleBar ? ColorHelper.ShiftLightness(t.Primary.Base, 0.12f) : t.Surface2);
+    internal Color ResolveSystemButtonHoverBackground(ThemeTokens t) => SystemButtonHoverBackground ?? CaptionButtonOverlay(t, 0.10f);
 
     internal Color ResolveSystemButtonPressedBackground(ThemeTokens t) =>
-        SystemButtonPressedBackground ?? (t.AccentTitleBar ? ColorHelper.ShiftLightness(t.Primary.Base, 0.20f) : t.Surface3);
+        SystemButtonPressedBackground ?? CaptionButtonOverlay(t, 0.18f);
+
+    // Translucent overlay of the caption foreground (near-white on a dark/accent
+    // caption, near-black on a light caption) used for min/max hover & press.
+    // A solid Surface2 hover was invisible because the active caption is itself
+    // Surface2; an alpha overlay always reads against the caption background.
+    private static Color CaptionButtonOverlay(ThemeTokens t, float alpha)
+    {
+        var fg = t.AccentTitleBar ? t.Primary.Foreground : t.Foreground;
+        return fg.WithAlpha((byte)(alpha * 255f));
+    }
 
     internal Color ResolveCloseHoverBackground(ThemeTokens t) => CloseButtonHoverBackground ?? t.Destructive.Base;
 

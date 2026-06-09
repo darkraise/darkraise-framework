@@ -52,22 +52,31 @@ public class WindowChromeResolverTests
     }
 
     [Fact]
-    public void AccentTitleBar_SystemButtonBackgrounds_UseAccentShades()
+    public void AccentTitleBar_SystemButtonBackgrounds_OverlayAccentForeground()
     {
         ThemeManager.SetAccentTitleBar(true);
         var t = ThemeManager.Current;
         var chrome = new WindowChrome();
-        Assert.Equal(ColorHelper.ShiftLightness(t.Primary.Base, 0.12f), chrome.ResolveSystemButtonHoverBackground(t));
-        Assert.Equal(ColorHelper.ShiftLightness(t.Primary.Base, 0.20f), chrome.ResolveSystemButtonPressedBackground(t));
+        var hover = chrome.ResolveSystemButtonHoverBackground(t);
+        var pressed = chrome.ResolveSystemButtonPressedBackground(t);
+        // Overlay carries the accent foreground RGB at a translucent alpha.
+        Assert.Equal((t.Primary.Foreground.R, t.Primary.Foreground.G, t.Primary.Foreground.B), (hover.R, hover.G, hover.B));
+        Assert.True(hover.A is > 0 and < 255);
+        Assert.True(pressed.A > hover.A);
         ThemeManager.Initialize();
     }
 
     [Fact]
-    public void NoAccentTitleBar_SystemButtonBackgrounds_UseSurface()
+    public void NoAccentTitleBar_SystemButtonHover_IsForegroundOverlayDistinctFromCaption()
     {
         var t = ThemeManager.Current;
         var chrome = new WindowChrome();
-        Assert.Equal(t.Surface2, chrome.ResolveSystemButtonHoverBackground(t));
-        Assert.Equal(t.Surface3, chrome.ResolveSystemButtonPressedBackground(t));
+        var hover = chrome.ResolveSystemButtonHoverBackground(t);
+        // The min/max hover must NOT equal the caption background (the prior
+        // Surface2-on-Surface2 bug that made the hover invisible).
+        Assert.NotEqual(chrome.ResolveCaptionBackground(t, active: true), hover);
+        Assert.Equal((t.Foreground.R, t.Foreground.G, t.Foreground.B), (hover.R, hover.G, hover.B));
+        Assert.True(hover.A is > 0 and < 255);
+        Assert.True(chrome.ResolveSystemButtonPressedBackground(t).A > hover.A);
     }
 }
