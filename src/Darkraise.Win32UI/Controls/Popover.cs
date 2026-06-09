@@ -289,6 +289,14 @@ public class Popover : ContainerControl
     protected virtual bool CapturesMouseOnOpen => true;
 
     /// <summary>
+    /// Whether opening this popover dismisses other non-nested open popovers.
+    /// True for real popovers so unrelated triggers replace each other; a passive
+    /// overlay like <see cref="Tooltip"/> overrides this to false so a deferred
+    /// hover-open never tears down a real popover the user just opened.
+    /// </summary>
+    protected virtual bool DismissesOtherPopoversOnOpen => true;
+
+    /// <summary>
     /// Open the popup window. Protected/virtual so subclasses can chain
     /// pre/post behaviour around the standard open sequence.
     /// </summary>
@@ -330,7 +338,7 @@ public class Popover : ContainerControl
                 }
             }
         }
-        if (!nested)
+        if (!nested && DismissesOtherPopoversOnOpen)
         {
             while (_openPopovers.Count > 0)
                 _openPopovers[^1].Close();

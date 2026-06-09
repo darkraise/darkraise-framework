@@ -32,6 +32,9 @@ public class Tooltip : Popover
     /// <inheritdoc/>
     protected override bool CapturesMouseOnOpen => false;
 
+    /// <inheritdoc/>
+    protected override bool DismissesOtherPopoversOnOpen => false;
+
     private long _enterTimestamp;
     private bool _hoverPending;
 
@@ -40,12 +43,18 @@ public class Tooltip : Popover
         // Override the click-toggle behaviour from Popover with hover wiring.
         target.MouseEntered += OnTargetEntered;
         target.MouseExited += OnTargetExited;
+        // A click is a real action (e.g. opening a popover on the same trigger),
+        // so cancel any pending dwell and hide an open tip — otherwise the
+        // deferred hover-open fires later and would sit on top of whatever the
+        // click opened. Mirrors the documented "clicking dismisses it".
+        target.Click += OnTargetClicked;
     }
 
     protected override void DetachTrigger(Control target)
     {
         target.MouseEntered -= OnTargetEntered;
         target.MouseExited -= OnTargetExited;
+        target.Click -= OnTargetClicked;
     }
 
     private void OnTargetEntered()
@@ -70,7 +79,11 @@ public class Tooltip : Popover
         }
     }
 
-    private void OnTargetExited()
+    private void OnTargetExited() => CancelHover();
+
+    private void OnTargetClicked() => CancelHover();
+
+    private void CancelHover()
     {
         _hoverPending = false;
         var win = TargetOwnerWindow();
