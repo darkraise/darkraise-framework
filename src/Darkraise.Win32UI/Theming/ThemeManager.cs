@@ -27,7 +27,6 @@ public static class ThemeManager
     // ── Axes ──
     public static Radius RadiusAxis { get; private set; } = Radius.Rounded;
     public static BackgroundStyle BackgroundStyle { get; private set; } = BackgroundStyle.Solid;
-    public static int WindowBorderSize { get; private set; } = 1;
     public static int WindowBorderIntensity { get; private set; } = 2;
     public static bool AccentTitleBar { get; private set; }
 
@@ -44,7 +43,6 @@ public static class ThemeManager
         Radius radius = Radius.Rounded,
         BackgroundStyle backgroundStyle = BackgroundStyle.Solid,
         ThemePreset preset = ThemePreset.Default,
-        int windowBorderSize = 1,
         int windowBorderIntensity = 2,
         bool accentTitleBar = false
     )
@@ -56,7 +54,6 @@ public static class ThemeManager
         BackgroundStyle = backgroundStyle;
         Preset = preset;
         Style = Presets.For(preset).Surface;
-        WindowBorderSize = Math.Clamp(windowBorderSize, 1, 4);
         WindowBorderIntensity = Math.Clamp(windowBorderIntensity, 1, 4);
         AccentTitleBar = accentTitleBar;
         _customAccentBase = null;
@@ -180,13 +177,6 @@ public static class ThemeManager
         TokensChanged?.Invoke();
     }
 
-    public static void SetWindowBorderSize(int size)
-    {
-        WindowBorderSize = Math.Clamp(size, 1, 4);
-        RebuildTokens();
-        TokensChanged?.Invoke();
-    }
-
     public static void SetWindowBorderIntensity(int intensity)
     {
         WindowBorderIntensity = Math.Clamp(intensity, 1, 4);
@@ -237,7 +227,6 @@ public static class ThemeManager
         {
             RadiusAxis = RadiusAxis,
             BackgroundStyle = effectiveBackground,
-            WindowBorderSize = WindowBorderSize,
             WindowBorderIntensity = WindowBorderIntensity,
             WindowBorderColor = windowBorderColor,
             AccentTitleBar = AccentTitleBar,

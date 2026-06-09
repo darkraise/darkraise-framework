@@ -46,7 +46,6 @@ public abstract class DarkraiseApplication
             config.Surface,
             config.Radius,
             config.BackgroundStyle,
-            windowBorderSize: config.WindowBorderSize,
             windowBorderIntensity: config.WindowBorderIntensity,
             accentTitleBar: config.AccentTitleBar
         );

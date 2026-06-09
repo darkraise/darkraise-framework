@@ -11,27 +11,6 @@ public class WindowChromeResolverTests
     public WindowChromeResolverTests() => ThemeManager.Initialize();
 
     [Fact]
-    public void ResolveBorderThickness_InheritsTokenWhenUnset()
-    {
-        var chrome = new WindowChrome();
-        Assert.Equal(ThemeManager.Current.WindowBorderSize, chrome.ResolveBorderThickness(ThemeManager.Current));
-    }
-
-    [Fact]
-    public void ResolveBorderThickness_UsesOverrideWhenSet()
-    {
-        var chrome = new WindowChrome { BorderThickness = 3f };
-        Assert.Equal(3f, chrome.ResolveBorderThickness(ThemeManager.Current));
-    }
-
-    [Fact]
-    public void ResolveBorderThickness_ZeroOptsOut()
-    {
-        var chrome = new WindowChrome { BorderThickness = 0f };
-        Assert.Equal(0f, chrome.ResolveBorderThickness(ThemeManager.Current));
-    }
-
-    [Fact]
     public void ResolveBorderColor_FallsBackToWindowBorderColor()
     {
         var chrome = new WindowChrome();

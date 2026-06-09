@@ -12,37 +12,16 @@ public class WindowThemeAxisTests
     [Fact]
     public void Initialize_SeedsWindowAxisDefaults()
     {
-        Assert.Equal(1, ThemeManager.WindowBorderSize);
         Assert.Equal(2, ThemeManager.WindowBorderIntensity);
         Assert.False(ThemeManager.AccentTitleBar);
-        Assert.Equal(1, ThemeManager.Current.WindowBorderSize);
         Assert.Equal(2, ThemeManager.Current.WindowBorderIntensity);
         Assert.False(ThemeManager.Current.AccentTitleBar);
-    }
-
-    [Fact]
-    public void SetWindowBorderSize_UpdatesPropertyAndToken()
-    {
-        ThemeManager.SetWindowBorderSize(3);
-        Assert.Equal(3, ThemeManager.WindowBorderSize);
-        Assert.Equal(3, ThemeManager.Current.WindowBorderSize);
-        ThemeManager.Initialize();
     }
 
     [Theory]
     [InlineData(0, 1)]
     [InlineData(5, 4)]
     [InlineData(-2, 1)]
-    public void SetWindowBorderSize_Clamps(int input, int expected)
-    {
-        ThemeManager.SetWindowBorderSize(input);
-        Assert.Equal(expected, ThemeManager.WindowBorderSize);
-        ThemeManager.Initialize();
-    }
-
-    [Theory]
-    [InlineData(0, 1)]
-    [InlineData(5, 4)]
     public void SetWindowBorderIntensity_Clamps(int input, int expected)
     {
         ThemeManager.SetWindowBorderIntensity(input);
@@ -83,10 +62,9 @@ public class WindowThemeAxisTests
         ThemeManager.TokensChanged += Handler;
         try
         {
-            ThemeManager.SetWindowBorderSize(4);
             ThemeManager.SetWindowBorderIntensity(3);
             ThemeManager.SetAccentTitleBar(true);
-            Assert.Equal(3, count);
+            Assert.Equal(2, count);
         }
         finally
         {

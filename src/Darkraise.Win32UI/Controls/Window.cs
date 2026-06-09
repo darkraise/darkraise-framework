@@ -452,19 +452,18 @@ public class Window : ContainerControl
 
     protected internal override void OnPaintForeground(IDrawingContext ctx, Layout.Rectangle area)
     {
-        // Painted border drawn on top of all children so it stays crisp even
-        // when content paints into the edge area. Thickness/color come from the
-        // theme axes (WindowBorderSize/Intensity) unless the chrome overrides
-        // them; an explicit BorderThickness of 0 opts out. Suppressed when
-        // maximized, matching the OS convention of dropping the frame line.
-        float thickness = _chrome.ResolveBorderThickness(Tokens);
-        if (thickness <= 0 || IsMaximized)
+        // Optional painted client-area border, opt-in via WindowChrome.BorderThickness
+        // (default 0 = off). The window's edge border is the DWM frame line set in
+        // ApplyWindowTheme; this paints at the client edge, which the non-client frame
+        // insets from the true window edge, so it reads as an inner accent. Never
+        // painted when maximized.
+        if (_chrome.BorderThickness <= 0 || IsMaximized)
             return;
         var color = _chrome.ResolveBorderColor(Tokens);
         if (_chrome.CornerRadius.HasRounding)
-            ctx.DrawRoundedRect(0.5f, 0.5f, area.Width - 1f, area.Height - 1f, _chrome.CornerRadius, color, thickness);
+            ctx.DrawRoundedRect(0.5f, 0.5f, area.Width - 1f, area.Height - 1f, _chrome.CornerRadius, color, _chrome.BorderThickness);
         else
-            ctx.DrawRectangle(0.5f, 0.5f, area.Width - 1f, area.Height - 1f, color, thickness);
+            ctx.DrawRectangle(0.5f, 0.5f, area.Width - 1f, area.Height - 1f, color, _chrome.BorderThickness);
     }
 
     internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)

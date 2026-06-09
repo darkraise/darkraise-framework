@@ -78,17 +78,12 @@ public class ThemeSettings : Panel
         if (IsAxisVisible(ThemeAxis.Radius))
             Add(BuildDiscreteSliderRow<Radius>("Radius", () => ThemeManager.RadiusAxis, ThemeManager.SetRadius));
 
-        bool anyWindow =
-            IsAxisVisible(ThemeAxis.WindowBorderSize)
-            || IsAxisVisible(ThemeAxis.WindowBorderIntensity)
-            || IsAxisVisible(ThemeAxis.AccentTitleBar);
+        bool anyWindow = IsAxisVisible(ThemeAxis.WindowBorderIntensity) || IsAxisVisible(ThemeAxis.AccentTitleBar);
         if (anyWindow)
         {
             Add(new Divider());
             Add(NewHeading("Window"));
         }
-        if (IsAxisVisible(ThemeAxis.WindowBorderSize))
-            Add(BuildIntSliderRow("Border size", 1, 4, ThemeManager.WindowBorderSize, v => v.ToString(), ThemeManager.SetWindowBorderSize));
         if (IsAxisVisible(ThemeAxis.WindowBorderIntensity))
             Add(BuildIntSliderRow("Border intensity", 1, 4, ThemeManager.WindowBorderIntensity, v => v.ToString(), ThemeManager.SetWindowBorderIntensity));
         if (IsAxisVisible(ThemeAxis.AccentTitleBar))

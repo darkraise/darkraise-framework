@@ -58,8 +58,7 @@ internal static class ThemeDemos
                 AxisLine("Background", "Solid / Gradient — paints the page canvas."),
                 AxisLine("Accent Color", "Nine-swatch grid driving the Primary color set plus derived chart colors."),
                 AxisLine("Radius", "Sharp / Subtle / Rounded / Pill — global corner-radius scale on a discrete slider."),
-                AxisLine("Border size", "Window edge border thickness (1–4 px) on a discrete slider."),
-                AxisLine("Border intensity", "Accent tint on the window border (0/25/50/75%)."),
+                AxisLine("Border intensity", "Accent tint on the window's DWM edge border (0/25/50/75%)."),
                 AxisLine("Accent title bar", "Toggles painting the caption strip in the accent color.")
             )
         );
@@ -74,7 +73,6 @@ internal static class ThemeDemos
                 StateRow("Accent", ThemeManager.Accent.ToString()),
                 StateRow("Surface", ThemeManager.Surface.ToString()),
                 StateRow("Radius", ThemeManager.RadiusAxis.ToString()),
-                StateRow("Border size", ThemeManager.WindowBorderSize.ToString()),
                 StateRow("Border intensity", ThemeManager.WindowBorderIntensity.ToString()),
                 StateRow("Accent title bar", ThemeManager.AccentTitleBar.ToString())
             )

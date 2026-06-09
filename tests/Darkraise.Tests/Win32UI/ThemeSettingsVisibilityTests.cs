@@ -32,7 +32,6 @@ public class ThemeSettingsVisibilityTests
     [InlineData(ThemeAxis.Background, "Background")]
     [InlineData(ThemeAxis.Accent, "Accent Color")]
     [InlineData(ThemeAxis.Radius, "Radius")]
-    [InlineData(ThemeAxis.WindowBorderSize, "Border size")]
     [InlineData(ThemeAxis.WindowBorderIntensity, "Border intensity")]
     [InlineData(ThemeAxis.AccentTitleBar, "Accent title bar")]
     public void HideAxis_RemovesOnlyThatRow(ThemeAxis axis, string label)
@@ -59,13 +58,13 @@ public class ThemeSettingsVisibilityTests
         var texts = LabelTexts(settings);
         Assert.DoesNotContain("Mode", texts);
         Assert.DoesNotContain("Window", texts);
-        Assert.DoesNotContain("Border size", texts);
+        Assert.DoesNotContain("Border intensity", texts);
     }
 
     [Fact]
     public void WindowHeading_AppearsOnlyWithAWindowAxis()
     {
-        var settings = new ThemeSettings { VisibleAxes = ThemeAxis.WindowBorderSize };
+        var settings = new ThemeSettings { VisibleAxes = ThemeAxis.WindowBorderIntensity };
         Assert.Contains("Window", LabelTexts(settings));
         settings.VisibleAxes = ThemeAxis.Mode;
         Assert.DoesNotContain("Window", LabelTexts(settings));

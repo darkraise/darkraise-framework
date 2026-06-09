@@ -14,8 +14,7 @@ public enum ThemeAxis
     Background = 4,
     Accent = 8,
     Radius = 16,
-    WindowBorderSize = 32,
-    WindowBorderIntensity = 64,
-    AccentTitleBar = 128,
-    All = Mode | Preset | Background | Accent | Radius | WindowBorderSize | WindowBorderIntensity | AccentTitleBar,
+    WindowBorderIntensity = 32,
+    AccentTitleBar = 64,
+    All = Mode | Preset | Background | Accent | Radius | WindowBorderIntensity | AccentTitleBar,
 }

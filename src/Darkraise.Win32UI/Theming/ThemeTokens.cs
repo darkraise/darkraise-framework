@@ -9,13 +9,10 @@ public record ThemeTokens
     public BackgroundStyle BackgroundStyle { get; init; } = BackgroundStyle.Solid;
 
     // ── Window chrome axis values ──
-    /// <summary>Resolved window-edge border thickness in DIPs (WindowBorderSize axis, 1–4).</summary>
-    public int WindowBorderSize { get; init; } = 1;
-
     /// <summary>Raw window-border intensity level (1–4), for introspection.</summary>
     public int WindowBorderIntensity { get; init; } = 2;
 
-    /// <summary>Window-edge border color, blended toward the accent at the active intensity level.</summary>
+    /// <summary>DWM window-edge border color, blended toward the accent at the active intensity level.</summary>
     public Color WindowBorderColor { get; init; }
 
     /// <summary>Whether the window caption strip is painted in the accent color.</summary>

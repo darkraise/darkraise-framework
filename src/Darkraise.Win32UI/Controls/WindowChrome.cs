@@ -41,12 +41,13 @@ public sealed class WindowChrome
     public CornerRadius CornerRadius { get; set; } = CornerRadius.Zero;
 
     /// <summary>
-    /// Thickness of the painted border drawn just inside the client area.
-    /// <c>null</c> (default) inherits <see cref="ThemeTokens.WindowBorderSize"/>;
-    /// <c>0</c> explicitly opts out (no painted border); a positive value sets a
-    /// fixed per-window thickness.
+    /// Thickness of an optional painted border drawn just inside the client area.
+    /// Set to 0 (default) for no painted border — the window's edge border is the
+    /// DWM frame line (see <see cref="Window"/>). Note: this paints at the client
+    /// edge, which the non-client frame insets from the true window edge, so it
+    /// reads as an inner border; it exists only for windows that want that.
     /// </summary>
-    public float? BorderThickness { get; set; }
+    public float BorderThickness { get; set; }
 
     // ── Colors (null = inherit from theme tokens) ──
 
@@ -112,8 +113,6 @@ public sealed class WindowChrome
     // ── Resolved getters ──
 
     internal Color ResolveBackground(ThemeTokens t) => Background ?? t.SurfaceBase;
-
-    internal float ResolveBorderThickness(ThemeTokens t) => BorderThickness ?? t.WindowBorderSize;
 
     internal Color ResolveBorderColor(ThemeTokens t) => BorderColor ?? t.WindowBorderColor;
 
