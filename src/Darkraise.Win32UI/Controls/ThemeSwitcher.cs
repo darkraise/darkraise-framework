@@ -80,7 +80,11 @@ public class ThemeSwitcher : ContainerControl
     protected override BoxStyle ComputeBoxStyle() =>
         new()
         {
-            Background = IsHovered ? Tokens.Surface2 : Color.Transparent,
+            // Surface3 (not Surface2) so the hover reads against a Surface2 caption
+            // when hosted in a title bar. The rest state is the SAME color at alpha 0
+            // so the fade animates alpha only — fading from Color.Transparent (RGB 0,0,0)
+            // tinted the button dark mid-transition.
+            Background = IsHovered ? Tokens.Surface3 : Tokens.Surface3.WithAlpha(0),
             Radius = new CornerRadius(Tokens.RadiusMd),
             ClipChildren = false,
         };
