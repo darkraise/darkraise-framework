@@ -58,7 +58,7 @@ internal static class ThemeDemos
                 AxisLine("Background", "Solid / Gradient — paints the page canvas."),
                 AxisLine("Accent Color", "Nine-swatch grid driving the Primary color set plus derived chart colors."),
                 AxisLine("Radius", "Sharp / Subtle / Rounded / Pill — global corner-radius scale on a discrete slider."),
-                AxisLine("Border intensity", "Accent tint on the window's DWM edge border (0/25/50/75%)."),
+                AxisLine("Border intensity", "Accent tint on the window's DWM edge border (0/33/66/100%)."),
                 AxisLine("Accent title bar", "Toggles painting the caption strip in the accent color.")
             )
         );

@@ -191,8 +191,8 @@ public static class ThemeManager
         TokensChanged?.Invoke();
     }
 
-    /// <summary>Maps the 1–4 intensity level to an accent-blend ratio (0/0.25/0.5/0.75).</summary>
-    private static float IntensityRatio(int level) => (level - 1) * 0.25f;
+    /// <summary>Maps the 1–4 intensity level to an accent-blend ratio: 0, 1/3, 2/3, 1 (0/33/66/100%).</summary>
+    private static float IntensityRatio(int level) => (level - 1) / 3f;
 
     private static void RebuildTokens()
     {

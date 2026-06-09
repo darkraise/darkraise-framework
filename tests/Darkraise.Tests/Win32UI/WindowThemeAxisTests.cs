@@ -30,17 +30,31 @@ public class WindowThemeAxisTests
     }
 
     [Theory]
-    [InlineData(1, 0.00f)]
-    [InlineData(2, 0.25f)]
-    [InlineData(3, 0.50f)]
-    [InlineData(4, 0.75f)]
-    public void WindowBorderColor_BlendsAccentByIntensity(int level, float ratio)
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public void WindowBorderColor_BlendsAccentByIntensity(int level)
     {
         ThemeManager.Initialize();
         var border = ThemeManager.Current.BorderDefault;
         var accent = ThemeManager.Current.Primary.Base;
         ThemeManager.SetWindowBorderIntensity(level);
+        float ratio = (level - 1) / 3f; // 0 / 1⁄3 / 2⁄3 / 1 → 0/33/66/100%
         Assert.Equal(Color.Lerp(border, accent, ratio), ThemeManager.Current.WindowBorderColor);
+        ThemeManager.Initialize();
+    }
+
+    [Fact]
+    public void WindowBorderColor_Level1Neutral_Level4FullAccent()
+    {
+        ThemeManager.Initialize();
+        var border = ThemeManager.Current.BorderDefault;
+        var accent = ThemeManager.Current.Primary.Base;
+        ThemeManager.SetWindowBorderIntensity(1);
+        Assert.Equal(border, ThemeManager.Current.WindowBorderColor);
+        ThemeManager.SetWindowBorderIntensity(4);
+        Assert.Equal(accent, ThemeManager.Current.WindowBorderColor);
         ThemeManager.Initialize();
     }
 

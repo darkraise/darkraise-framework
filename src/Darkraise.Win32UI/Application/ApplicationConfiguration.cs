@@ -16,7 +16,7 @@ public class ApplicationConfiguration
     /// <summary>Initial background-style axis — Solid surface or Gradient wash.</summary>
     public BackgroundStyle BackgroundStyle { get; set; } = BackgroundStyle.Solid;
 
-    /// <summary>Initial window border intensity axis (1–4 → 0/25/50/75% accent tint on the DWM edge border).</summary>
+    /// <summary>Initial window border intensity axis (1–4 → 0/33/66/100% accent tint on the DWM edge border).</summary>
     public int WindowBorderIntensity { get; set; } = 2;
 
     /// <summary>Initial accent-title-bar axis — paints the caption strip in the accent color.</summary>
