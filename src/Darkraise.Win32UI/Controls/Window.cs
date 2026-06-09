@@ -595,20 +595,14 @@ public class Window : ContainerControl
 
         if (msg == NativeConstants.WM_SETCURSOR && _inputRouter is not null)
         {
-            var hoveredControl = _inputRouter.HoveredControl;
-            if (hoveredControl is not null && hoveredControl.Cursor != CursorType.Arrow)
+            // Drive the cursor from the hit-test code in lParam's low word, NOT from
+            // the (possibly stale) client hover: over the NC caption/buttons no
+            // WM_MOUSEMOVE fires, so HoveredControl can still point at the last
+            // client control and would otherwise leak its cursor onto the caption.
+            var cursorId = ResolveSetCursorId(LowWord(lParam), _titleBar is not null, _inputRouter.HoveredControl?.Cursor ?? CursorType.Arrow);
+            if (cursorId is { } id)
             {
-                var cursorId = hoveredControl.Cursor switch
-                {
-                    CursorType.Hand => NativeConstants.IDC_HAND,
-                    CursorType.IBeam => NativeConstants.IDC_IBEAM,
-                    CursorType.SizeWE => NativeConstants.IDC_SIZEWE,
-                    CursorType.SizeNS => NativeConstants.IDC_SIZENS,
-                    CursorType.SizeAll => NativeConstants.IDC_SIZEALL,
-                    CursorType.Wait => NativeConstants.IDC_WAIT,
-                    _ => NativeConstants.IDC_ARROW,
-                };
-                NativeMethods.SetCursor(NativeMethods.LoadCursorW(IntPtr.Zero, (IntPtr)cursorId));
+                NativeMethods.SetCursor(NativeMethods.LoadCursorW(IntPtr.Zero, (IntPtr)id));
                 return (IntPtr)1;
             }
         }
@@ -823,6 +817,11 @@ public class Window : ContainerControl
     {
         if (_titleBar is null)
             return;
+        // The pointer is over the non-client area (caption or a system button), so
+        // release any retained client hover (e.g. a title-bar button) — otherwise
+        // it stays visually hovered while the pointer is elsewhere. This fires only
+        // for genuine NC points; the HTCLIENT switcher gets WM_MOUSEMOVE instead.
+        _inputRouter?.HandleMouseLeave();
         if (!_trackingNcMouse)
         {
             var tme = new TRACKMOUSEEVENT
@@ -847,6 +846,34 @@ public class Window : ContainerControl
         _titleBar?.ClearNcPress();
         _pressedNcButton = NativeConstants.HTNOWHERE;
     }
+
+    /// <summary>
+    /// Cursor id for a <c>WM_SETCURSOR</c> hit-test code, or <c>null</c> to defer
+    /// to the OS default (arrow on the caption, resize arrows on the borders).
+    /// Caption buttons use the hand cursor for consistency with other clickable
+    /// title-bar elements; the client area honors the hovered control's cursor.
+    /// Pure, so it is unit-testable without an HWND.
+    /// </summary>
+    internal static int? ResolveSetCursorId(int hitTestCode, bool hasTitleBar, CursorType hoveredCursor)
+    {
+        if (hasTitleBar && hitTestCode is NativeConstants.HTMINBUTTON or NativeConstants.HTMAXBUTTON or NativeConstants.HTCLOSE)
+            return NativeConstants.IDC_HAND;
+        if (hitTestCode == NativeConstants.HTCLIENT && hoveredCursor != CursorType.Arrow)
+            return MapCursorId(hoveredCursor);
+        return null;
+    }
+
+    private static int MapCursorId(CursorType cursor) =>
+        cursor switch
+        {
+            CursorType.Hand => NativeConstants.IDC_HAND,
+            CursorType.IBeam => NativeConstants.IDC_IBEAM,
+            CursorType.SizeWE => NativeConstants.IDC_SIZEWE,
+            CursorType.SizeNS => NativeConstants.IDC_SIZENS,
+            CursorType.SizeAll => NativeConstants.IDC_SIZEALL,
+            CursorType.Wait => NativeConstants.IDC_WAIT,
+            _ => NativeConstants.IDC_ARROW,
+        };
 
     private IntPtr HandleNcLButtonDown(IntPtr wParam, IntPtr lParam)
     {
