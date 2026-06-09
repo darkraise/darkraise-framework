@@ -73,7 +73,12 @@ public class Label : Control
         if (string.IsNullOrEmpty(Text))
             return new Size(0, (int)(fontSize + 4));
 
-        float maxWidth = Wrap ? Math.Max(available.Width, 1) : 10000f;
+        // Wrap at the explicit width when one is set — that is the width the label
+        // will actually be arranged/rendered at, so the measured line count (and
+        // height) matches what's drawn. Measuring at the parent's offered width
+        // instead under-counts lines whenever the offered width exceeds the
+        // explicit width, leaving the rendered text taller than its reserved box.
+        float maxWidth = Wrap ? Math.Max(HasExplicitWidth ? Width : available.Width, 1) : 10000f;
         // Pass the real FontWeight — Renderer.MeasureText derives bold from a
         // weight (>=600), so handing it the 0/1 style flag would always measure
         // as regular and clip the wider bold glyphs on the trailing edge.
