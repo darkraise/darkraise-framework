@@ -11,7 +11,7 @@ public class OverlayCloseInputTests
     public OverlayCloseInputTests() => ThemeManager.Initialize();
 
     [Fact]
-    public void HitTestEngine_SkipsHitTestTransparentSubtree()
+    public void HitTestEngine_SkipsIsHitTestTransparentSubtree()
     {
         var host = new Panel();
         host.IsVisualNode = true;
@@ -29,7 +29,7 @@ public class OverlayCloseInputTests
         }
 
         Assert.NotSame(underneath, HitTestEngine.HitTest(host, 200, 200));
-        overlay.HitTestTransparent = true;
+        overlay.IsHitTestTransparent = true;
         Assert.Same(underneath, HitTestEngine.HitTest(host, 200, 200));
     }
 
@@ -40,9 +40,9 @@ public class OverlayCloseInputTests
         dialog.IsVisualNode = true;
         dialog.ArrangeOverride(new Rectangle(0, 0, 800, 600));
         dialog.IsOpen = true;
-        Assert.False(dialog.HitTestTransparent);
+        Assert.False(dialog.IsHitTestTransparent);
         dialog.IsOpen = false; // snap-close here, but the flag flips in the setter
-        Assert.True(dialog.HitTestTransparent);
+        Assert.True(dialog.IsHitTestTransparent);
     }
 
     [Fact]
@@ -52,8 +52,8 @@ public class OverlayCloseInputTests
         drawer.IsVisualNode = true;
         drawer.ArrangeOverride(new Rectangle(0, 0, 800, 600));
         drawer.IsOpen = true;
-        Assert.False(drawer.HitTestTransparent);
+        Assert.False(drawer.IsHitTestTransparent);
         drawer.IsOpen = false;
-        Assert.True(drawer.HitTestTransparent);
+        Assert.True(drawer.IsHitTestTransparent);
     }
 }

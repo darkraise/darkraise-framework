@@ -45,9 +45,21 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
         var owner = OwnerWindow;
         var target = _restoreFocus;
         _restoreFocus = null;
-        if (owner is null || owner.InputRouter?.FocusedControl != this)
-            return; // user already moved focus elsewhere — don't steal it back
+        var focused = owner?.InputRouter?.FocusedControl;
+        // Restore only when focus is still somewhere inside this overlay (the node
+        // itself or a child like a footer button) — if the user moved focus to an
+        // outside control, don't steal it back.
+        if (owner is null || focused is null || !ContainsInTree(focused))
+            return;
         owner.SetFocus(target is { Visible: true } && target.OwnerWindow == owner ? target : null);
+    }
+
+    private bool ContainsInTree(Control control)
+    {
+        for (Control? c = control; c is not null; c = c.Parent)
+            if (c == this)
+                return true;
+        return false;
     }
 
     public bool IsOpen
@@ -71,7 +83,7 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
                     cc.Detach(this);
                     cc.Add(this);
                 }
-                HitTestTransparent = false;
+                IsHitTestTransparent = false;
                 var prev = OwnerWindow?.InputRouter?.FocusedControl;
                 if (prev != this)
                     _restoreFocus = prev; // keep the original target when reopening mid-close
@@ -85,7 +97,7 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
             }
             else
             {
-                HitTestTransparent = true;
+                IsHitTestTransparent = true;
                 _animTarget = 0f;
                 if (Visible && OwnerWindow?.FrameScheduler is not null)
                     StartAnim(); // slide + scrim-fade out, then hide on completion

@@ -38,7 +38,9 @@ internal static class HitTestEngine
             for (int i = container.Children.Count - 1; i >= 0; i--)
             {
                 var child = container.Children[i];
-                if (!child.Visible || !child.IsVisualNode || child.HitTestTransparent)
+                // IsHitTestTransparent = skip the whole subtree (closing overlays).
+                // IsHitTestVisible=false = skip the node but still descend — handled below.
+                if (!child.Visible || !child.IsVisualNode || child.IsHitTestTransparent)
                     continue;
 
                 // Check if point is within child's bounds

@@ -200,7 +200,7 @@ public abstract class Control : IDisposable
     /// Closing overlays (Dialog, Drawer) set this so their leave animation does not
     /// swallow clicks meant for the UI underneath.
     /// </summary>
-    internal bool HitTestTransparent { get; set; }
+    internal bool IsHitTestTransparent { get; set; }
 
     /// <summary>
     /// When true, this control captures clicks instead of letting them drag
