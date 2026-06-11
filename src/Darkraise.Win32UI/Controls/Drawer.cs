@@ -30,7 +30,7 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
     public int Extent { get; set; } = 360;
     public bool Dismissible { get; set; } = true;
 
-    // ── Enter/leave animation (backdrop fade + sheet slide from the edge) ──
+    // ── Enter/leave animation (scrim fade + sheet slide from the edge) ──
     private float _animProgress; // 0 = hidden, 1 = fully shown
     private float _animTarget = 1f;
     private bool _animRegistered;
@@ -50,25 +50,18 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
                 Visible = true;
                 _animTarget = 1f;
                 if (OwnerWindow?.FrameScheduler is not null)
-                {
-                    Opacity = Eased;
                     StartAnim();
-                }
                 else
-                {
                     _animProgress = 1f;
-                    Opacity = 1f;
-                }
             }
             else
             {
                 _animTarget = 0f;
                 if (Visible && OwnerWindow?.FrameScheduler is not null)
-                    StartAnim(); // scale + fade out, then hide on completion
+                    StartAnim(); // slide + scrim-fade out, then hide on completion
                 else
                 {
                     _animProgress = 0f;
-                    Opacity = 1f;
                     Visible = false;
                 }
             }
@@ -106,9 +99,6 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
         else if (_animProgress > _animTarget)
             _animProgress = System.Math.Max(_animTarget, _animProgress - step);
 
-        // Fade the whole drawer (backdrop + sheet) as one node-level layer.
-        Opacity = Eased;
-
         if (_animProgress == _animTarget)
         {
             StopAnim();
@@ -119,7 +109,7 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
 
     // ── IVisualEffect — slides the Content child in from the anchored edge (web
     // sheet/drawer motion), in step with the sheet chrome in OnPaintContent. The
-    // backdrop + sheet fade together via the node-level Opacity. ──
+    // sheet stays fully opaque; only the scrim fades (in OnPaintContent). ──
     float IVisualEffect.EffectOpacity => 1f;
 
     void IVisualEffect.ApplyEffectTransform(IDrawingContext ctx, float w, float h)
@@ -178,9 +168,9 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
-        // Backdrop scrim at full strength; the node-level Opacity fades it in step
-        // with the sheet so the whole drawer animates as one.
-        ctx.FillRectangle(0, 0, Width, Height, new Color(0, 0, 0, 96));
+        // Scrim alpha ramps with the open progress; the sheet itself slides at full
+        // opacity (web drawer parity — only the overlay fades).
+        ctx.FillRectangle(0, 0, Width, Height, new Color(0, 0, 0, (byte)(96 * Eased)));
 
         var sheet = SheetRect(contentArea);
 
