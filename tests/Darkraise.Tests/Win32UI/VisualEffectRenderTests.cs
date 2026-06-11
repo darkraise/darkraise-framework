@@ -11,15 +11,17 @@ public class VisualEffectRenderTests
     public VisualEffectRenderTests() => ThemeManager.Initialize();
 
     private static readonly Color MarkerColor = new(1, 2, 3, 255);
+    private static readonly Color FooterColor = new(4, 5, 6, 255);
 
     private sealed class Marker : Control
     {
+        public Color Fill { get; init; } = MarkerColor;
         public Size? FixedMeasure { get; init; }
 
         public override Size MeasureOverride(Size available) => FixedMeasure ?? base.MeasureOverride(available);
 
         protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea) =>
-            ctx.FillRectangle(0, 0, Width, Height, MarkerColor);
+            ctx.FillRectangle(0, 0, Width, Height, Fill);
     }
 
     /// <summary>Bare effect host: zooms children 0.5x about the node centre (world pivot).</summary>
@@ -78,7 +80,7 @@ public class VisualEffectRenderTests
             BackdropBlur = 0,
         };
         var content = new Marker { Width = 100, Height = 40 };
-        var footer = new Marker { Width = 80, Height = 30 };
+        var footer = new Marker { Width = 80, Height = 30, Fill = FooterColor };
         dialog.Content = content;
         dialog.Footer = footer;
         dialog.IsVisualNode = true;
@@ -150,14 +152,9 @@ public class VisualEffectRenderTests
     {
         var ctx = new RecordingDrawingContext();
         Darkraise.Win32UI.Graphics.VisualTreeRenderer.Render(dialog, ctx, 800, 600);
-        // BackdropBlur=0 paints the scrim as FillRectangle; the card surface is the
-        // first FillRoundedRect. Both markers record FillRectangle with MarkerColor.
         var card = ctx.Rects.First(r => r.Op == "FillRoundedRect");
-        var markers = ctx
-            .Rects.Where(r => r.Op == "FillRectangle" && r.Color.R == 1 && r.Color.G == 2 && r.Color.B == 3)
-            .ToList();
-        Assert.Equal(2, markers.Count);
-        var ordered = markers.OrderBy(m => m.Y).ToList();
-        return (card, ordered[0], ordered[1]);
+        var content = FindRect(ctx, MarkerColor);
+        var footer = FindRect(ctx, FooterColor);
+        return (card, content, footer);
     }
 }
