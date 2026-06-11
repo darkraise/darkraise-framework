@@ -67,6 +67,12 @@ public class Dialog : ContainerControl, IFrameTickable, IVisualEffect
     /// <summary>Backdrop blur radius in DIPs applied behind the card. Set 0 to disable (flat scrim only).</summary>
     public float BackdropBlur { get; set; } = 8f;
 
+    /// <summary>Enter (fade-in + zoom-in) duration in milliseconds.</summary>
+    public float OpenDurationMs { get; set; } = 150f;
+
+    /// <summary>Exit (fade-out + zoom-out) duration in milliseconds — web overlays exit faster than they enter.</summary>
+    public float CloseDurationMs { get; set; } = 120f;
+
     private bool _closeHover;
 
     // ── Enter/leave animation (backdrop fade + card scale + fade) ──
@@ -185,9 +191,12 @@ public class Dialog : ContainerControl, IFrameTickable, IVisualEffect
 
     internal void SetAnimProgressForTests(float progress) => _animProgress = progress;
 
+    internal void SetAnimTargetForTests(float target) => _animTarget = target;
+
     void IFrameTickable.OnFrameTick(float deltaMs)
     {
-        float step = deltaMs / OverlayMotion.DefaultDurationMs;
+        float duration = _animTarget > 0f ? OpenDurationMs : CloseDurationMs;
+        float step = deltaMs / System.MathF.Max(duration, 1f);
         if (_animProgress < _animTarget)
             _animProgress = System.Math.Min(_animTarget, _animProgress + step);
         else if (_animProgress > _animTarget)

@@ -139,4 +139,37 @@ public class DrawerAnimationTests
         drawer.SetAnimProgressForTests(0.5f);
         Assert.True(fx.ClipToBounds); // mid-slide: window-body clip hides off-edge part
     }
+
+    [Fact]
+    public void OpenDuration_GovernsTheEnterTick()
+    {
+        var drawer = new Drawer { OpenDurationMs = 200f, CloseDurationMs = 100f };
+        drawer.IsVisualNode = true;
+        drawer.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        drawer.IsOpen = true; // snaps to 1 (no scheduler); _animTarget = 1
+        drawer.SetAnimProgressForTests(0f);
+
+        var fx = (Darkraise.Win32UI.Graphics.IFrameTickable)drawer;
+        fx.OnFrameTick(100f); // 100/200 = halfway
+        Assert.True(((Darkraise.Win32UI.Graphics.IVisualEffect)drawer).ClipToBounds); // still mid-animation
+        fx.OnFrameTick(100f); // 200/200 = settled open
+        Assert.False(((Darkraise.Win32UI.Graphics.IVisualEffect)drawer).ClipToBounds);
+        Assert.True(drawer.Visible);
+    }
+
+    [Fact]
+    public void CloseDuration_GovernsTheExitTick()
+    {
+        var drawer = new Drawer { OpenDurationMs = 200f, CloseDurationMs = 100f };
+        drawer.IsVisualNode = true;
+        drawer.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        drawer.IsOpen = true; // progress snapped to 1
+        drawer.SetAnimTargetForTests(0f); // simulate an animated close without a scheduler
+
+        var fx = (Darkraise.Win32UI.Graphics.IFrameTickable)drawer;
+        fx.OnFrameTick(50f); // 50/100 = halfway out
+        Assert.True(drawer.Visible);
+        fx.OnFrameTick(50f); // 100/100 = close completes
+        Assert.False(drawer.Visible); // completion hides the drawer
+    }
 }
