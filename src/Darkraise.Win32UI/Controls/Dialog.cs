@@ -277,7 +277,9 @@ public class Dialog : ContainerControl, IFrameTickable, IVisualEffect
     {
         PaintBackdrop(ctx);
 
-        var card = CardRect(contentArea);
+        // Same rect source as ArrangeOverride/hit-testing/ApplyEffectTransform — the
+        // four must agree or chrome, children, and hit targets drift apart.
+        var card = CardRect(new Rectangle(0, 0, Width, Height));
 
         // Scale the card chrome in step with the children (IVisualEffect) about the
         // same card-centre pivot, so the card moves as one rigid unit. The fade is

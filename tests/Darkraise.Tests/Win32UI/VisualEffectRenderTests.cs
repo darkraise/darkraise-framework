@@ -109,6 +109,30 @@ public class VisualEffectRenderTests
     private static void AssertClose(float expected, float actual) =>
         Assert.True(MathF.Abs(expected - actual) <= 0.25f, $"expected {expected}, got {actual}");
 
+    [Fact]
+    public void Dialog_CardChrome_PaintsAtTheArrangedCardRect()
+    {
+        var dialog = new Dialog { Title = "", ShowCloseButton = false, BackdropBlur = 0 };
+        dialog.Content = new Marker { Width = 100, Height = 40 };
+        dialog.IsVisualNode = true;
+        dialog.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        dialog.IsOpen = true;
+
+        var ctx = new RecordingDrawingContext();
+        Darkraise.Win32UI.Graphics.VisualTreeRenderer.Render(dialog, ctx, 800, 600);
+        var card = ctx.Rects.First(r => r.Op == "FillRoundedRect");
+
+        // CardRect is called both at arrange-time (with Marker.Width=100) and at paint-time
+        // (with Marker.Width already overwritten to the arranged body width by ArrangeOverride).
+        // At paint-time: innerMaxW = 560-20-6 = 534, Marker.Width = 280-20-6 = 254, so
+        // desiredW = 254+40 = 294, w = clamp(294, 280, 560) = 294, x = (800-294)/2 = 253.
+        // h = clamp(56+32+40, 56, 520) = 128, y = (600-128)/2 = 236.
+        Assert.Equal(253f, card.X, 1);
+        Assert.Equal(236f, card.Y, 1);
+        Assert.Equal(294f, card.W, 1);
+        Assert.Equal(128f, card.H, 1);
+    }
+
     private (
         RecordingDrawingContext.RecordedRect Card,
         RecordingDrawingContext.RecordedRect Content,
