@@ -1,0 +1,148 @@
+using Darkraise.Win32UI.Graphics;
+
+namespace Darkraise.Tests.Win32UI;
+
+/// <summary>
+/// IDrawingContext fake with a real transform stack — mirrors Direct2DDrawingContext's
+/// row-vector post-multiply convention so renderer transform composition is testable
+/// headless. Records each primitive's world-space rectangle.
+/// </summary>
+internal sealed class RecordingDrawingContext : IDrawingContext
+{
+    internal readonly record struct RecordedRect(string Op, float X, float Y, float W, float H, Color Color);
+
+    public List<RecordedRect> Rects { get; } = [];
+    public List<float> OpacityPushes { get; } = [];
+
+    private (float M11, float M12, float M21, float M22, float M31, float M32) _m = (1, 0, 0, 1, 0, 0);
+    private readonly List<(float, float, float, float, float, float)> _saved = [];
+
+    private void Append(float b11, float b12, float b21, float b22, float b31, float b32)
+    {
+        _m = (
+            _m.M11 * b11 + _m.M12 * b21,
+            _m.M11 * b12 + _m.M12 * b22,
+            _m.M21 * b11 + _m.M22 * b21,
+            _m.M21 * b12 + _m.M22 * b22,
+            _m.M31 * b11 + _m.M32 * b21 + b31,
+            _m.M31 * b12 + _m.M32 * b22 + b32
+        );
+    }
+
+    public void Translate(float dx, float dy) => Append(1, 0, 0, 1, dx, dy);
+
+    public void Scale(float sx, float sy) => Append(sx, 0, 0, sy, 0, 0);
+
+    public void Rotate(float angle)
+    {
+        float rad = angle * MathF.PI / 180f;
+        Append(MathF.Cos(rad), MathF.Sin(rad), -MathF.Sin(rad), MathF.Cos(rad), 0, 0);
+    }
+
+    public void ResetTransform() => _m = (1, 0, 0, 1, 0, 0);
+
+    public (float X, float Y) TransformPoint(float x, float y) =>
+        (x * _m.M11 + y * _m.M21 + _m.M31, x * _m.M12 + y * _m.M22 + _m.M32);
+
+    public uint SaveState()
+    {
+        _saved.Add(_m);
+        return (uint)(_saved.Count - 1);
+    }
+
+    public void RestoreState(uint state)
+    {
+        _m = _saved[(int)state];
+        _saved.RemoveRange((int)state, _saved.Count - (int)state);
+    }
+
+    private void Record(string op, float x, float y, float w, float h, Color color)
+    {
+        var (x0, y0) = TransformPoint(x, y);
+        var (x1, y1) = TransformPoint(x + w, y + h);
+        Rects.Add(new RecordedRect(op, MathF.Min(x0, x1), MathF.Min(y0, y1), MathF.Abs(x1 - x0), MathF.Abs(y1 - y0), color));
+    }
+
+    public void FillRectangle(float x, float y, float w, float h, Color color) => Record("FillRectangle", x, y, w, h, color);
+
+    public void FillRoundedRect(float x, float y, float w, float h, float radius, Color color) =>
+        Record("FillRoundedRect", x, y, w, h, color);
+
+    public void FillRoundedRectWithBorder(
+        float x, float y, float w, float h, float radius, Color background, Color border, float borderWidth = 1f
+    ) => Record("FillRoundedRectWithBorder", x, y, w, h, background);
+
+    public void FillEllipse(float x, float y, float w, float h, Color color) => Record("FillEllipse", x, y, w, h, color);
+
+    public void DrawRectangle(float x, float y, float w, float h, Color color, float thickness = 1f) =>
+        Record("DrawRectangle", x, y, w, h, color);
+
+    public void DrawRoundedRect(float x, float y, float w, float h, float radius, Color color, float thickness = 1f) =>
+        Record("DrawRoundedRect", x, y, w, h, color);
+
+    public void DrawLine(float x1, float y1, float x2, float y2, Color color, float thickness = 1f) { }
+
+    public void DrawEllipse(float x, float y, float w, float h, Color color, float thickness = 1f) { }
+
+    public void DrawText(
+        string text, string fontFamily, float fontSize, int fontStyle, Color color,
+        float x, float y, float w, float h, int hAlign = 0, int vAlign = 0, bool wordWrap = false
+    ) { }
+
+    public (float Width, float Height) MeasureText(
+        string text, string fontFamily, float fontSize, int fontStyle, float maxWidth = 10000f, bool wordWrap = false
+    ) => (text.Length * fontSize * 0.6f, fontSize);
+
+    public IPathBuilder CreatePath() => new NoOpPath();
+
+    public void FillPath(IPathBuilder path, Color color) { }
+
+    public void StrokePath(IPathBuilder path, Color color, float thickness = 1f, int lineCap = 0, int lineJoin = 0) { }
+
+    public void SetClip(int x, int y, int w, int h) { }
+
+    public void ResetClip() { }
+
+    public void SetClipPath(IPathBuilder path) { }
+
+    public void FillRoundedRectSides(float x, float y, float w, float h, float radius, Color color, bool roundLeft, bool roundRight) =>
+        Record("FillRoundedRectSides", x, y, w, h, color);
+
+    public void FillRoundedRectTopBottom(float x, float y, float w, float h, float radius, Color color, bool roundTop, bool roundBottom) =>
+        Record("FillRoundedRectTopBottom", x, y, w, h, color);
+
+    public void PushOpacity(float opacity) => OpacityPushes.Add(opacity);
+
+    public void PopOpacity() { }
+
+    public void DrawBoxShadow(float x, float y, float w, float h, float radius, BoxShadow shadow) { }
+
+    public void Dispose() { }
+
+    private sealed class NoOpPath : IPathBuilder
+    {
+        public void MoveTo(float x, float y) { }
+
+        public void LineTo(float x, float y) { }
+
+        public void ArcTo(float x, float y, float w, float h, float startAngle, float sweepAngle) { }
+
+        public void BezierTo(float cx1, float cy1, float cx2, float cy2, float x, float y) { }
+
+        public void AddLine(float x1, float y1, float x2, float y2) { }
+
+        public void AddArc(float x, float y, float w, float h, float startAngle, float sweepAngle) { }
+
+        public void AddEllipse(float x, float y, float w, float h) { }
+
+        public void AddBezier(float x1, float y1, float cx1, float cy1, float cx2, float cy2, float x2, float y2) { }
+
+        public void CloseFigure() { }
+
+        public void StartFigure() { }
+
+        public void AddRoundedRect(float x, float y, float w, float h, float radius) { }
+
+        public void Dispose() { }
+    }
+}
