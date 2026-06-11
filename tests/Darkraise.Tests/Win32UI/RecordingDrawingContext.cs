@@ -3,9 +3,9 @@ using Darkraise.Win32UI.Graphics;
 namespace Darkraise.Tests.Win32UI;
 
 /// <summary>
-/// IDrawingContext fake with a real transform stack — mirrors Direct2DDrawingContext's
-/// row-vector post-multiply convention so renderer transform composition is testable
-/// headless. Records each primitive's world-space rectangle.
+/// Mirrors Direct2DDrawingContext's row-vector post-multiply transform convention exactly —
+/// renderer transform-composition bugs only reproduce under the real composition order, so a
+/// simpler fake would silently pass broken code.
 /// </summary>
 internal sealed class RecordingDrawingContext : IDrawingContext
 {
@@ -44,6 +44,8 @@ internal sealed class RecordingDrawingContext : IDrawingContext
     public (float X, float Y) TransformPoint(float x, float y) =>
         (x * _m.M11 + y * _m.M21 + _m.M31, x * _m.M12 + y * _m.M22 + _m.M32);
 
+    /// <summary>Token = list index of the snapshot (engine returns count-after-push); both schemes are
+    /// equivalent when tokens are used as opaque paired values, which is the only supported usage.</summary>
     public uint SaveState()
     {
         _saved.Add(_m);

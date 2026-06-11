@@ -20,8 +20,7 @@ public class RecordingDrawingContextTests
     [Fact]
     public void WorldPivotZoom_ScalesAboutPivot_AndLaterTranslateIsWorldSpace()
     {
-        // Mirrors the engine: ops post-multiply, so a translate issued AFTER a zoom
-        // is NOT scaled — this is the exact convention the renderer fix relies on.
+        // The renderer fix relies on this convention: a translate issued after a zoom is world-space.
         var ctx = new RecordingDrawingContext();
         ctx.Translate(100, 0);
         var (px, py) = ctx.TransformPoint(50, 50); // world pivot (150, 50)
