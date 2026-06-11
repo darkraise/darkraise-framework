@@ -14,6 +14,10 @@ public class VisualEffectRenderTests
 
     private sealed class Marker : Control
     {
+        public Size? FixedMeasure { get; init; }
+
+        public override Size MeasureOverride(Size available) => FixedMeasure ?? base.MeasureOverride(available);
+
         protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea) =>
             ctx.FillRectangle(0, 0, Width, Height, MarkerColor);
     }
@@ -113,7 +117,12 @@ public class VisualEffectRenderTests
     public void Dialog_CardChrome_PaintsAtTheArrangedCardRect()
     {
         var dialog = new Dialog { Title = "", ShowCloseButton = false, BackdropBlur = 0 };
-        dialog.Content = new Marker { Width = 100, Height = 40 };
+        dialog.Content = new Marker
+        {
+            Width = 100,
+            Height = 40,
+            FixedMeasure = new Size(100, 40),
+        };
         dialog.IsVisualNode = true;
         dialog.ArrangeOverride(new Rectangle(0, 0, 800, 600));
         dialog.IsOpen = true;
@@ -122,14 +131,14 @@ public class VisualEffectRenderTests
         Darkraise.Win32UI.Graphics.VisualTreeRenderer.Render(dialog, ctx, 800, 600);
         var card = ctx.Rects.First(r => r.Op == "FillRoundedRect");
 
-        // CardRect is called both at arrange-time (with Marker.Width=100) and at paint-time
-        // (with Marker.Width already overwritten to the arranged body width by ArrangeOverride).
-        // At paint-time: innerMaxW = 560-20-6 = 534, Marker.Width = 280-20-6 = 254, so
-        // desiredW = 254+40 = 294, w = clamp(294, 280, 560) = 294, x = (800-294)/2 = 253.
-        // h = clamp(56+32+40, 56, 520) = 128, y = (600-128)/2 = 236.
-        Assert.Equal(253f, card.X, 1);
+        // Measure-stable content: Dialog re-measures at paint time, and ArrangeOverride
+        // overwrites a leaf's Width, so a plain explicit-size marker would re-measure at the
+        // arranged width and shift the card. With a stable measure, arrange-time and
+        // paint-time CardRect agree: w = clamp(100+40, 280, 560) = 280,
+        // h = clamp(56+32+40, 56, 520) = 128, centered in 800x600 -> (260, 236).
+        Assert.Equal(260f, card.X, 1);
         Assert.Equal(236f, card.Y, 1);
-        Assert.Equal(294f, card.W, 1);
+        Assert.Equal(280f, card.W, 1);
         Assert.Equal(128f, card.H, 1);
     }
 
