@@ -51,7 +51,9 @@ public class DrawerAnimationTests
         var drawer = OpenDrawer();
         drawer.SetAnimProgressForTests(0.5f);
         var ctx = Render(drawer);
-        var scrim = ctx.Rects.First(r => r.Op == "FillRectangle" && r.Color.R == 0 && r.Color.G == 0 && r.Color.B == 0 && r.W == 800f);
+        var scrim = ctx.Rects.First(r =>
+            r.Op == "FillRectangle" && r.Color.R == 0 && r.Color.G == 0 && r.Color.B == 0 && r.W == 800f
+        );
         Assert.Equal((byte)(96 * OverlayMotion.EaseOut(0.5f)), scrim.Color.A); // 84
     }
 
@@ -88,5 +90,53 @@ public class DrawerAnimationTests
             r.Op == "FillRectangle" && r.W == 100 && r.Color.R == Marker.DefaultFill.R && r.Color.G == Marker.DefaultFill.G
         );
         Assert.Equal(contentSettled.X + chromeDx, contentMid.X, 1);
+    }
+
+    [Fact]
+    public void Open_ReattachesToTopOfParent()
+    {
+        var host = new Panel();
+        host.IsVisualNode = true;
+        var drawer = new Drawer();
+        host.Add(drawer);
+        host.Add(new Panel()); // later sibling would normally paint on top
+        host.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+
+        drawer.IsOpen = true;
+
+        Assert.Same(drawer, host.Children[^1]);
+    }
+
+    [Fact]
+    public void Escape_DismissesWhenDismissible()
+    {
+        var drawer = OpenDrawer();
+        drawer.OnKeyDown(0x1B);
+        Assert.False(drawer.IsOpen);
+    }
+
+    [Fact]
+    public void Dismiss_UsesTheVisuallySlidSheetRect()
+    {
+        var drawer = OpenDrawer(); // Side=Right, sheet final rect x in [440, 800)
+        drawer.SetAnimProgressForTests(0.5f); // eased 0.875 -> sheet displaced +45px -> visual sheet x in [485, 845)
+
+        drawer.OnMouseDown(MouseButton.Left, 460, 300); // visually scrim, logically sheet
+        Assert.False(drawer.IsOpen); // dismisses — click landed on visible scrim
+
+        var drawer2 = OpenDrawer();
+        drawer2.SetAnimProgressForTests(0.5f);
+        drawer2.OnMouseDown(MouseButton.Left, 500, 300); // visually sheet
+        Assert.True(drawer2.IsOpen); // no dismiss — click landed on the visible sheet
+    }
+
+    [Fact]
+    public void ClipToBounds_OnlyWhileAnimating()
+    {
+        var drawer = OpenDrawer();
+        Darkraise.Win32UI.Graphics.IVisualEffect fx = drawer;
+        Assert.False(fx.ClipToBounds); // settled
+        drawer.SetAnimProgressForTests(0.5f);
+        Assert.True(fx.ClipToBounds); // mid-slide: window-body clip hides off-edge part
     }
 }

@@ -24,6 +24,7 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
     {
         UsesBoxModel = true;
         Visible = false;
+        Focusable = true;
     }
 
     public DrawerSide Side { get; set; } = DrawerSide.Right;
@@ -48,6 +49,16 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
             if (value)
             {
                 Visible = true;
+                // Re-attach to the end of parent's children so we paint on
+                // top and HitTestEngine (which walks reverse z-order) routes
+                // input to us before anything underneath. Use Detach, NOT Remove:
+                // Remove disposes the whole subtree (nulling every descendant's Parent,
+                // which breaks wheel-routing walk-up); Detach just unlinks for re-parenting.
+                if (Parent is ContainerControl cc)
+                {
+                    cc.Detach(this);
+                    cc.Add(this);
+                }
                 _animTarget = 1f;
                 if (OwnerWindow?.FrameScheduler is not null)
                     StartAnim();
@@ -122,10 +133,12 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
         ctx.Translate(dx, dy);
     }
 
-    bool IVisualEffect.ClipToBounds => false;
+    bool IVisualEffect.ClipToBounds => _animProgress < 0.999f;
 
     // Offset the sheet by its full extent toward the anchored edge at progress 0,
-    // easing to zero — the window edge clips the off-screen portion.
+    // easing to zero — the node clip (ClipToBounds while animating, plus the matching
+    // SetClip in OnPaintContent) hides the off-screen portion so a sliding sheet
+    // never paints over the title bar or outside the drawer's bounds.
     private (float dx, float dy) SheetSlide()
     {
         float off = (1f - Eased) * Extent;
@@ -182,6 +195,7 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
         if (animating)
         {
             st = ctx.SaveState();
+            ctx.SetClip(0, 0, Width, Height);
             var (dx, dy) = SheetSlide();
             ctx.Translate(dx, dy);
         }
@@ -233,8 +247,20 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
         if (!Dismissible || button != MouseButton.Left)
             return;
         var sheet = SheetRect(new Rectangle(0, 0, Width, Height));
-        if (x < sheet.X || x >= sheet.X + sheet.Width || y < sheet.Y || y >= sheet.Y + sheet.Height)
+        // Mid-animation the sheet is drawn displaced by SheetSlide; dismiss on what
+        // the user SEES as backdrop, not the logical (final) sheet rect.
+        var (dx, dy) = SheetSlide();
+        int sx = sheet.X + (int)dx,
+            sy = sheet.Y + (int)dy;
+        if (x < sx || x >= sx + sheet.Width || y < sy || y >= sy + sheet.Height)
             IsOpen = false;
+    }
+
+    protected internal override void OnKeyDown(int keyCode)
+    {
+        base.OnKeyDown(keyCode);
+        if (keyCode == 0x1B && Dismissible)
+            IsOpen = false; // VK_ESCAPE
     }
 }
 
