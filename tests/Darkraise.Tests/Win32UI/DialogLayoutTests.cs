@@ -1,0 +1,60 @@
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+
+namespace Darkraise.Tests.Win32UI;
+
+[Collection("ThemeManager")]
+public class DialogLayoutTests
+{
+    public DialogLayoutTests() => ThemeManager.Initialize();
+
+    [Fact]
+    public void Dialog_ContentAssignedAfterArrange_LandsInsideTheCard()
+    {
+        var dialog = new Dialog { Title = "", ShowCloseButton = false };
+        dialog.IsVisualNode = true;
+        dialog.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+
+        var late = new Panel { Width = 100, Height = 40 };
+        dialog.Content = late; // Add() -> PerformLayout() with bounds already set
+
+        // Card: w=280, h=128, centered -> (260, 236); content at (card.X+20, card.Y+56+16).
+        Assert.Equal(280, late.X);
+        Assert.Equal(308, late.Y);
+    }
+
+    [Fact]
+    public void Dialog_RemovingContent_KeepsFooterInsideTheCard()
+    {
+        var dialog = new Dialog { Title = "", ShowCloseButton = false };
+        var content = new Panel { Width = 100, Height = 40 };
+        var footer = new Panel { Width = 80, Height = 30 };
+        dialog.Content = content;
+        dialog.Footer = footer;
+        dialog.IsVisualNode = true;
+        dialog.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+
+        dialog.Content = null; // Remove() -> PerformLayout()
+
+        // Card width still clamps to MinCardW 280 -> card.X = 260; footer at card.X + Pad.
+        Assert.Equal(280, footer.X);
+    }
+
+    [Fact]
+    public void Drawer_ContentAssignedAfterArrange_LandsInsideTheSheet()
+    {
+        var drawer = new Drawer(); // Side=Right, Extent=360
+        drawer.IsVisualNode = true;
+        drawer.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+
+        var late = new Panel { Width = 100, Height = 40 };
+        drawer.Content = late;
+
+        // Sheet = (440, 0, 360, 600); content inset 16; explicit size kept.
+        Assert.Equal(456, late.X);
+        Assert.Equal(16, late.Y);
+        Assert.Equal(100, late.Width);
+        Assert.Equal(40, late.Height);
+    }
+}

@@ -159,8 +159,13 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
         get => _content;
         set
         {
-            if (_content is not null)
-                Remove(_content);
+            // Clear the field before Remove: Remove triggers PerformLayout, which must
+            // not measure/arrange the outgoing (disposed) control as the current sheet body.
+            if (_content is { } oldContent)
+            {
+                _content = null;
+                Remove(oldContent);
+            }
             _content = value;
             if (value is not null)
                 Add(value);
@@ -197,17 +202,15 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
             ctx.RestoreState(st);
     }
 
-    public override void ArrangeOverride(Rectangle bounds)
+    public override void PerformLayout()
     {
-        base.ArrangeOverride(bounds);
-        if (Content is not null)
-        {
-            Content.IsVisualNode = true;
-            var sheet = SheetRect(new Rectangle(0, 0, bounds.Width, bounds.Height));
-            int cw = Content.HasExplicitWidth ? Content.Width : sheet.Width - 32;
-            int ch = Content.HasExplicitHeight ? Content.Height : sheet.Height - 32;
-            Content.ArrangeOverride(new Rectangle(sheet.X + 16, sheet.Y + 16, cw, ch));
-        }
+        if (Width <= 0 || Height <= 0 || Content is null)
+            return;
+        Content.IsVisualNode = true;
+        var sheet = SheetRect(new Rectangle(0, 0, Width, Height));
+        int cw = Content.HasExplicitWidth ? Content.Width : sheet.Width - 32;
+        int ch = Content.HasExplicitHeight ? Content.Height : sheet.Height - 32;
+        Content.ArrangeOverride(new Rectangle(sheet.X + 16, sheet.Y + 16, cw, ch));
     }
 
     private Rectangle SheetRect(Rectangle bounds) =>

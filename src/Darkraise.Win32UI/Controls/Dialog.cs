@@ -219,8 +219,13 @@ public class Dialog : ContainerControl, IFrameTickable, IVisualEffect
         get => _content;
         set
         {
-            if (_content is not null)
-                Remove(_content);
+            // Clear the field before Remove: Remove triggers PerformLayout, which must
+            // not measure/arrange the outgoing (disposed) control as the current body.
+            if (_content is { } oldContent)
+            {
+                _content = null;
+                Remove(oldContent);
+            }
             _content = value;
             if (value is not null)
                 Add(value);
@@ -233,8 +238,11 @@ public class Dialog : ContainerControl, IFrameTickable, IVisualEffect
         get => _footer;
         set
         {
-            if (_footer is not null)
-                Remove(_footer);
+            if (_footer is { } oldFooter)
+            {
+                _footer = null;
+                Remove(oldFooter);
+            }
             _footer = value;
             if (value is not null)
                 Add(value);
@@ -353,10 +361,11 @@ public class Dialog : ContainerControl, IFrameTickable, IVisualEffect
         ctx.DrawLine(cx - g, cy + g, cx + g, cy - g, glyph, 1.5f);
     }
 
-    public override void ArrangeOverride(Rectangle bounds)
+    public override void PerformLayout()
     {
-        base.ArrangeOverride(bounds);
-        var card = CardRect(new Rectangle(0, 0, bounds.Width, bounds.Height));
+        if (Width <= 0 || Height <= 0)
+            return;
+        var card = CardRect(new Rectangle(0, 0, Width, Height));
 
         if (Content is not null)
         {
