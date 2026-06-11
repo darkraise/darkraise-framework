@@ -38,7 +38,7 @@ internal static class HitTestEngine
             for (int i = container.Children.Count - 1; i >= 0; i--)
             {
                 var child = container.Children[i];
-                if (!child.Visible || !child.IsVisualNode)
+                if (!child.Visible || !child.IsVisualNode || child.HitTestTransparent)
                     continue;
 
                 // Check if point is within child's bounds

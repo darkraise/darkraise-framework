@@ -76,6 +76,18 @@ public class Dialog : ContainerControl, IFrameTickable, IVisualEffect
     private float Eased => OverlayMotion.EaseOut(_animProgress);
 
     private bool _isOpen;
+    private Control? _restoreFocus;
+
+    private void RestoreFocus()
+    {
+        var owner = OwnerWindow;
+        var target = _restoreFocus;
+        _restoreFocus = null;
+        if (owner is null || owner.InputRouter?.FocusedControl != this)
+            return; // user already moved focus elsewhere — don't steal it back
+        owner.SetFocus(target is { Visible: true } && target.OwnerWindow == owner ? target : null);
+    }
+
     public bool IsOpen
     {
         get => _isOpen;
@@ -95,6 +107,10 @@ public class Dialog : ContainerControl, IFrameTickable, IVisualEffect
                     cc.Remove(this);
                     cc.Add(this);
                 }
+                HitTestTransparent = false;
+                var prev = OwnerWindow?.InputRouter?.FocusedControl;
+                if (prev != this)
+                    _restoreFocus = prev; // keep the original target when reopening mid-close
                 // Take keyboard focus so Escape, arrow keys, Enter route to
                 // OnKeyDown on the modal subtree, not whatever control was
                 // previously focused.
@@ -115,6 +131,7 @@ public class Dialog : ContainerControl, IFrameTickable, IVisualEffect
             else
             {
                 _closeHover = false;
+                HitTestTransparent = true;
                 _animTarget = 0f;
                 if (Visible && OwnerWindow?.FrameScheduler is not null)
                 {
@@ -126,6 +143,7 @@ public class Dialog : ContainerControl, IFrameTickable, IVisualEffect
                     _animProgress = 0f;
                     Opacity = 1f;
                     Visible = false;
+                    RestoreFocus();
                     Closed?.Invoke();
                 }
             }
@@ -173,6 +191,7 @@ public class Dialog : ContainerControl, IFrameTickable, IVisualEffect
             if (_animTarget <= 0f)
             {
                 Visible = false;
+                RestoreFocus();
                 Closed?.Invoke();
             }
         }

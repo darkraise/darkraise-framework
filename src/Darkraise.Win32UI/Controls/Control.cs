@@ -195,6 +195,14 @@ public abstract class Control : IDisposable
     public bool IsHitTestVisible { get; set; } = true;
 
     /// <summary>
+    /// When true this control AND its entire subtree are skipped by hit-testing —
+    /// unlike <see cref="IsHitTestVisible"/>, which still lets children capture.
+    /// Closing overlays (Dialog, Drawer) set this so their leave animation does not
+    /// swallow clicks meant for the UI underneath.
+    /// </summary>
+    internal bool HitTestTransparent { get; set; }
+
+    /// <summary>
     /// When true, this control captures clicks instead of letting them drag
     /// the window when it lives inside a <see cref="WindowTitleBar"/>'s
     /// <c>Content</c> slot. Defaults to false — decorative children let the

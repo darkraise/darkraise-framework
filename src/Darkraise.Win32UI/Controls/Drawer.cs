@@ -38,6 +38,18 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
     private float Eased => OverlayMotion.EaseOut(_animProgress);
 
     private bool _isOpen;
+    private Control? _restoreFocus;
+
+    private void RestoreFocus()
+    {
+        var owner = OwnerWindow;
+        var target = _restoreFocus;
+        _restoreFocus = null;
+        if (owner is null || owner.InputRouter?.FocusedControl != this)
+            return; // user already moved focus elsewhere — don't steal it back
+        owner.SetFocus(target is { Visible: true } && target.OwnerWindow == owner ? target : null);
+    }
+
     public bool IsOpen
     {
         get => _isOpen;
@@ -59,6 +71,12 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
                     cc.Detach(this);
                     cc.Add(this);
                 }
+                HitTestTransparent = false;
+                var prev = OwnerWindow?.InputRouter?.FocusedControl;
+                if (prev != this)
+                    _restoreFocus = prev; // keep the original target when reopening mid-close
+                // Take keyboard focus so Escape-to-dismiss routes to OnKeyDown.
+                OwnerWindow?.SetFocus(this);
                 _animTarget = 1f;
                 if (OwnerWindow?.FrameScheduler is not null)
                     StartAnim();
@@ -67,6 +85,7 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
             }
             else
             {
+                HitTestTransparent = true;
                 _animTarget = 0f;
                 if (Visible && OwnerWindow?.FrameScheduler is not null)
                     StartAnim(); // slide + scrim-fade out, then hide on completion
@@ -74,6 +93,7 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
                 {
                     _animProgress = 0f;
                     Visible = false;
+                    RestoreFocus();
                 }
             }
             Invalidate();
@@ -114,7 +134,10 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
         {
             StopAnim();
             if (_animTarget <= 0f)
+            {
                 Visible = false;
+                RestoreFocus();
+            }
         }
     }
 
