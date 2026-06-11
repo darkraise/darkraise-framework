@@ -31,11 +31,11 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
     public int Extent { get; set; } = 360;
     public bool Dismissible { get; set; } = true;
 
-    /// <summary>Enter (slide-in) duration in milliseconds.</summary>
-    public float OpenDurationMs { get; set; } = 250f;
+    /// <summary>Enter (slide-in) animation duration.</summary>
+    public System.TimeSpan OpenDuration { get; set; } = System.TimeSpan.FromMilliseconds(250);
 
-    /// <summary>Exit (slide-out) duration in milliseconds — web overlays exit faster than they enter.</summary>
-    public float CloseDurationMs { get; set; } = 200f;
+    /// <summary>Exit (slide-out) animation duration — web overlays exit faster than they enter.</summary>
+    public System.TimeSpan CloseDuration { get; set; } = System.TimeSpan.FromMilliseconds(200);
 
     // ── Enter/leave animation (scrim fade + sheet slide from the edge) ──
     private float _animProgress; // 0 = hidden, 1 = fully shown
@@ -144,8 +144,8 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
 
     void IFrameTickable.OnFrameTick(float deltaMs)
     {
-        float duration = _animTarget > 0f ? OpenDurationMs : CloseDurationMs;
-        float step = deltaMs / System.MathF.Max(duration, 1f);
+        var duration = _animTarget > 0f ? OpenDuration : CloseDuration;
+        float step = deltaMs / System.MathF.Max((float)duration.TotalMilliseconds, 1f);
         if (_animProgress < _animTarget)
             _animProgress = System.Math.Min(_animTarget, _animProgress + step);
         else if (_animProgress > _animTarget)

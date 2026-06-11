@@ -143,7 +143,7 @@ public class DrawerAnimationTests
     [Fact]
     public void OpenDuration_GovernsTheEnterTick()
     {
-        var drawer = new Drawer { OpenDurationMs = 200f, CloseDurationMs = 100f };
+        var drawer = new Drawer { OpenDuration = TimeSpan.FromMilliseconds(200), CloseDuration = TimeSpan.FromMilliseconds(100) };
         drawer.IsVisualNode = true;
         drawer.ArrangeOverride(new Rectangle(0, 0, 800, 600));
         drawer.IsOpen = true; // snaps to 1 (no scheduler); _animTarget = 1
@@ -160,7 +160,7 @@ public class DrawerAnimationTests
     [Fact]
     public void CloseDuration_GovernsTheExitTick()
     {
-        var drawer = new Drawer { OpenDurationMs = 200f, CloseDurationMs = 100f };
+        var drawer = new Drawer { OpenDuration = TimeSpan.FromMilliseconds(200), CloseDuration = TimeSpan.FromMilliseconds(100) };
         drawer.IsVisualNode = true;
         drawer.ArrangeOverride(new Rectangle(0, 0, 800, 600));
         drawer.IsOpen = true; // progress snapped to 1
