@@ -14,7 +14,7 @@ public class OverlayMotionTests
     [Fact]
     public void EaseOut_IsCubic()
     {
-        Assert.Equal(0.875f, OverlayMotion.EaseOut(0.5f), 4); // 1 - 0.5^3
+        Assert.Equal(0.875f, OverlayMotion.EaseOut(0.5f), 4);
     }
 
     [Fact]
@@ -32,9 +32,9 @@ public class OverlayMotionTests
     }
 
     [Fact]
-    public void Opacity_EqualsEaseOut()
+    public void Opacity_PinsTheEasedValue()
     {
-        Assert.Equal(OverlayMotion.EaseOut(0.3f), OverlayMotion.Opacity(0.3f));
+        Assert.Equal(0.657f, OverlayMotion.Opacity(0.3f), 3);
     }
 
     [Fact]
