@@ -231,7 +231,9 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
         // opacity (web drawer parity — only the overlay fades).
         ctx.FillRectangle(0, 0, Width, Height, new Color(0, 0, 0, (byte)(96 * Eased)));
 
-        var sheet = SheetRect(contentArea);
+        // Same rect source as PerformLayout/OnMouseDown — chrome, content, and hit
+        // targets must agree on the sheet rect.
+        var sheet = SheetRect(new Rectangle(0, 0, Width, Height));
 
         // Slide the sheet chrome in step with the Content child (IVisualEffect).
         bool animating = _animProgress < 0.999f;

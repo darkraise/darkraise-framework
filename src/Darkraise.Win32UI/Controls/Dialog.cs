@@ -159,7 +159,7 @@ public class Dialog : ContainerControl, IFrameTickable, IVisualEffect
                 else
                 {
                     _animProgress = 0f;
-                    Opacity = 1f;
+                    Opacity = 0f;
                     Visible = false;
                     RestoreFocus();
                     Closed?.Invoke();
