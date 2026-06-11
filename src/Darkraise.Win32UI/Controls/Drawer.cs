@@ -204,13 +204,25 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
 
     public override void PerformLayout()
     {
-        if (Width <= 0 || Height <= 0 || Content is null)
+        if (Width <= 0 || Height <= 0)
             return;
-        Content.IsVisualNode = true;
-        var sheet = SheetRect(new Rectangle(0, 0, Width, Height));
-        int cw = Content.HasExplicitWidth ? Content.Width : sheet.Width - 32;
-        int ch = Content.HasExplicitHeight ? Content.Height : sheet.Height - 32;
-        Content.ArrangeOverride(new Rectangle(sheet.X + 16, sheet.Y + 16, cw, ch));
+        if (Content is not null)
+        {
+            Content.IsVisualNode = true;
+            var sheet = SheetRect(new Rectangle(0, 0, Width, Height));
+            int cw = Content.HasExplicitWidth ? Content.Width : sheet.Width - 32;
+            int ch = Content.HasExplicitHeight ? Content.Height : sheet.Height - 32;
+            Content.ArrangeOverride(new Rectangle(sheet.X + 16, sheet.Y + 16, cw, ch));
+        }
+
+        // A child added outside Content keeps the base fill behaviour so it is not
+        // silently abandoned.
+        foreach (var child in Children)
+        {
+            if (child == Content)
+                continue;
+            ArrangeFill(child, new Rectangle(0, 0, Width, Height));
+        }
     }
 
     private Rectangle SheetRect(Rectangle bounds) =>

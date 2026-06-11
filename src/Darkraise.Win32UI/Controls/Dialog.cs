@@ -383,6 +383,15 @@ public class Dialog : ContainerControl, IFrameTickable, IVisualEffect
             Footer.IsVisualNode = true;
             Footer.ArrangeOverride(new Rectangle(card.X + Pad, card.Bottom - FooterH + 12, card.Width - Pad * 2, FooterH - 24));
         }
+
+        // A child added outside Content/Footer keeps the base fill behaviour so it
+        // is not silently abandoned.
+        foreach (var child in Children)
+        {
+            if (child == _content || child == _footer)
+                continue;
+            ArrangeFill(child, new Rectangle(0, 0, Width, Height));
+        }
     }
 
     // Size the card to its content (header + body + footer), centered, and clamped

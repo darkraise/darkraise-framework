@@ -57,4 +57,18 @@ public class DialogLayoutTests
         Assert.Equal(100, late.Width);
         Assert.Equal(40, late.Height);
     }
+
+    [Fact]
+    public void Dialog_RawAddedChild_StillArrangeFills()
+    {
+        var dialog = new Dialog { Title = "", ShowCloseButton = false };
+        dialog.IsVisualNode = true;
+        dialog.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+
+        var raw = new Panel();
+        dialog.Add(raw); // not Content/Footer — base fill contract applies
+
+        Assert.Equal(800, raw.Width);
+        Assert.Equal(600, raw.Height);
+    }
 }
