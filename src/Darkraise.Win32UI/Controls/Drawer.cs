@@ -96,6 +96,8 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
         }
     }
 
+    internal void SetAnimProgressForTests(float progress) => _animProgress = progress;
+
     void IFrameTickable.OnFrameTick(float deltaMs)
     {
         float step = deltaMs / OverlayMotion.DefaultDurationMs;

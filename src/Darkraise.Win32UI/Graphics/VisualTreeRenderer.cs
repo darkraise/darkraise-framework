@@ -25,21 +25,35 @@ internal static class VisualTreeRenderer
         ctx.RestoreState(state);
     }
 
-    private static void RenderNode(Control node, IDrawingContext ctx)
+    private static void RenderNode(Control node, IDrawingContext ctx, bool inEffectSpace = false)
     {
         if (!node.Visible || node.Width <= 0 || node.Height <= 0)
             return;
 
         var state = ctx.SaveState();
-        ctx.Translate(node.X, node.Y);
+        if (inEffectSpace)
+        {
+            // An ancestor effect/scale transform is in the matrix. Translate ops
+            // post-multiply (world space), so a raw (X, Y) offset would escape the
+            // scale/rotation and the subtree would detach from its chrome. Map the
+            // offset through the transform's linear part instead, keeping the whole
+            // subtree rigid under the effect.
+            var (ox, oy) = ctx.TransformPoint(0f, 0f);
+            var (tx, ty) = ctx.TransformPoint(node.X, node.Y);
+            ctx.Translate(tx - ox, ty - oy);
+        }
+        else
+        {
+            ctx.Translate(node.X, node.Y);
+        }
 
-        RenderBoxModel(node, ctx, node.Width, node.Height);
+        RenderBoxModel(node, ctx, node.Width, node.Height, inEffectSpace);
 
         ctx.RestoreState(state);
     }
 
     /// <summary>CSS Appendix E 7-step paint pipeline for box-model controls.</summary>
-    private static void RenderBoxModel(Control node, IDrawingContext ctx, float w, float h)
+    private static void RenderBoxModel(Control node, IDrawingContext ctx, float w, float h, bool inEffectSpace = false)
     {
         var style = node.CurrentBoxStyle;
 
@@ -67,6 +81,7 @@ internal static class VisualTreeRenderer
             // animated coordinate space (matches browser behavior).
             var animate = node as Animate;
             var effect = node as IVisualEffect;
+            bool childEffectSpace = inEffectSpace;
             bool hasAnimOpacity = false;
 
             // Ping dual render: render children at identity FIRST (persistent base element),
@@ -77,7 +92,7 @@ internal static class VisualTreeRenderer
                 foreach (var child in container.Children)
                 {
                     if (child.IsVisualNode)
-                        RenderNode(child, ctx);
+                        RenderNode(child, ctx, inEffectSpace);
                 }
             }
 
@@ -102,6 +117,7 @@ internal static class VisualTreeRenderer
                     hasAnimOpacity = true;
                 }
                 effect.ApplyEffectTransform(ctx, w, h);
+                childEffectSpace = true;
             }
 
             if (style.ClipChildren)
@@ -141,13 +157,14 @@ internal static class VisualTreeRenderer
                 ctx.Translate(-ox, -oy);
                 ctx.Scale(childXf.ScaleX, childXf.ScaleY);
                 ctx.Translate(ox + childXf.OffsetX, oy + childXf.OffsetY);
+                childEffectSpace = true;
             }
 
             // Pass 2 (or only pass for non-Ping): render children with animation transform
             foreach (var child in container.Children)
             {
                 if (child.IsVisualNode)
-                    RenderNode(child, ctx);
+                    RenderNode(child, ctx, childEffectSpace);
             }
 
             if (clipped)
