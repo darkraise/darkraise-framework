@@ -10,19 +10,7 @@ public class VisualEffectRenderTests
 {
     public VisualEffectRenderTests() => ThemeManager.Initialize();
 
-    private static readonly Color MarkerColor = new(1, 2, 3, 255);
     private static readonly Color FooterColor = new(4, 5, 6, 255);
-
-    private sealed class Marker : Control
-    {
-        public Color Fill { get; init; } = MarkerColor;
-        public Size? FixedMeasure { get; init; }
-
-        public override Size MeasureOverride(Size available) => FixedMeasure ?? base.MeasureOverride(available);
-
-        protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea) =>
-            ctx.FillRectangle(0, 0, Width, Height, Fill);
-    }
 
     /// <summary>Bare effect host: zooms children 0.5x about the node centre (world pivot).</summary>
     private sealed class ZoomEffectHost : ContainerControl, IVisualEffect
@@ -60,7 +48,7 @@ public class VisualEffectRenderTests
         var ctx = new RecordingDrawingContext();
         Darkraise.Win32UI.Graphics.VisualTreeRenderer.Render(host, ctx, 200, 200);
 
-        var r = FindRect(ctx, MarkerColor);
+        var r = FindRect(ctx, Marker.DefaultFill);
         // Rigid 0.5x zoom about (100,100): origin (60,30) -> (80,65), size (50,20) -> (25,10)
         Assert.Equal(80f, r.X, 1);
         Assert.Equal(65f, r.Y, 1);
@@ -153,7 +141,7 @@ public class VisualEffectRenderTests
         var ctx = new RecordingDrawingContext();
         Darkraise.Win32UI.Graphics.VisualTreeRenderer.Render(dialog, ctx, 800, 600);
         var card = ctx.Rects.First(r => r.Op == "FillRoundedRect");
-        var content = FindRect(ctx, MarkerColor);
+        var content = FindRect(ctx, Marker.DefaultFill);
         var footer = FindRect(ctx, FooterColor);
         return (card, content, footer);
     }

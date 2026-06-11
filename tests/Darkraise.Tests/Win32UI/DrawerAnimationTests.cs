@@ -10,14 +10,6 @@ public class DrawerAnimationTests
 {
     public DrawerAnimationTests() => ThemeManager.Initialize();
 
-    private static readonly Color MarkerColor = new(1, 2, 3, 255);
-
-    private sealed class Marker : Control
-    {
-        protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea) =>
-            ctx.FillRectangle(0, 0, Width, Height, MarkerColor);
-    }
-
     private static Drawer OpenDrawer()
     {
         var drawer = new Drawer(); // Side=Right, Extent=360
@@ -59,7 +51,7 @@ public class DrawerAnimationTests
         var drawer = OpenDrawer();
         drawer.SetAnimProgressForTests(0.5f);
         var ctx = Render(drawer);
-        var scrim = ctx.Rects.First(r => r.Op == "FillRectangle" && r.W == 800 && r.H == 600);
+        var scrim = ctx.Rects.First(r => r.Op == "FillRectangle" && r.Color.R == 0 && r.Color.G == 0 && r.Color.B == 0 && r.W == 800f);
         Assert.Equal((byte)(96 * OverlayMotion.EaseOut(0.5f)), scrim.Color.A); // 84
     }
 
@@ -90,10 +82,10 @@ public class DrawerAnimationTests
 
         // content must shift by the same dx
         var contentSettled = settled.Rects.First(r =>
-            r.Op == "FillRectangle" && r.W == 100 && r.Color.R == MarkerColor.R && r.Color.G == MarkerColor.G
+            r.Op == "FillRectangle" && r.W == 100 && r.Color.R == Marker.DefaultFill.R && r.Color.G == Marker.DefaultFill.G
         );
         var contentMid = mid.Rects.First(r =>
-            r.Op == "FillRectangle" && r.W == 100 && r.Color.R == MarkerColor.R && r.Color.G == MarkerColor.G
+            r.Op == "FillRectangle" && r.W == 100 && r.Color.R == Marker.DefaultFill.R && r.Color.G == Marker.DefaultFill.G
         );
         Assert.Equal(contentSettled.X + chromeDx, contentMid.X, 1);
     }

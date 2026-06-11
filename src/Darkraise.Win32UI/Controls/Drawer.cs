@@ -109,7 +109,9 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
 
     // ── IVisualEffect — slides the Content child in from the anchored edge (web
     // sheet/drawer motion), in step with the sheet chrome in OnPaintContent. The
-    // sheet stays fully opaque; only the scrim fades (in OnPaintContent). ──
+    // sheet stays fully opaque; only the scrim fades (in OnPaintContent).
+    // Dialog deliberately fades its whole node (single-unit feel for a zooming card);
+    // Drawer must not — a translucent moving sheet reads as the page ghosting through it. ──
     float IVisualEffect.EffectOpacity => 1f;
 
     void IVisualEffect.ApplyEffectTransform(IDrawingContext ctx, float w, float h)
