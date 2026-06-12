@@ -244,6 +244,11 @@ public class Button : Control
         if (Width > 0 && Height > 0)
             return new Size(Width, Height);
         var h = Height > 0 ? Height : Tokens.ControlHeight;
+        // Icon-only buttons are square at the control height (the web
+        // template's size="icon"); the text padding would otherwise widen a
+        // 16px glyph into a 40x32 pill.
+        if (Icon.HasValue && string.IsNullOrEmpty(Text))
+            return new Size(Width > 0 ? Width : h, h);
         var textW = string.IsNullOrEmpty(Text)
             ? 0
             : (int)Renderer.MeasureText(Text, Tokens.FontSizeMd, Tokens.FontWeightMedium).Width;

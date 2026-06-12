@@ -111,6 +111,30 @@ public class BasicControlsTests
         Assert.Equal(ThemeManager.Current.ControlHeight, size.Height);
     }
 
+    [Fact]
+    public void Button_IconOnly_MeasuresSquare()
+    {
+        var btn = new Button { Icon = IconKind.Plus };
+        var size = btn.MeasureOverride(new Size(400, 400));
+        Assert.Equal(ThemeManager.Current.ControlHeight, size.Height);
+        Assert.Equal(size.Height, size.Width);
+    }
+
+    [Fact]
+    public void Button_IconOnly_SquareFollowsExplicitHeight()
+    {
+        var btn = new Button { Icon = IconKind.Plus, Height = 48 };
+        Assert.Equal(new Size(48, 48), btn.MeasureOverride(new Size(400, 400)));
+    }
+
+    [Fact]
+    public void Button_IconWithText_KeepsTextPadding()
+    {
+        var withText = new Button { Icon = IconKind.Plus, Text = "Add" };
+        var size = withText.MeasureOverride(new Size(400, 400));
+        Assert.True(size.Width > size.Height); // icon + gap + text + padding, not square
+    }
+
     // ── TextBox ──
 
     [Fact]
