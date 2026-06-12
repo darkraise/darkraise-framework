@@ -1,5 +1,6 @@
 namespace Darkraise.Tests.Win32UI;
 
+using Darkraise.Win32UI.Builder;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
@@ -351,5 +352,19 @@ public class BadgeTests
         // Under the in-bounds half of the TopRight pill, and in the child body.
         Assert.Same(child, Darkraise.Win32UI.Core.HitTestEngine.HitTest(host, 38, 2));
         Assert.Same(child, Darkraise.Win32UI.Core.HitTestEngine.HitTest(host, 20, 20));
+    }
+
+    // ── Builder ──
+
+    [Fact]
+    public void ViewBadge_ChildOverload_ConfiguresOverlay()
+    {
+        var child = new Panel { Width = 20, Height = 20 };
+        var badge = View.Badge(child, "3", Badge.BadgePosition.BottomLeft, Badge.BadgeVariant.Destructive, dot: false);
+        Assert.Same(child, badge.Child);
+        Assert.Equal("3", badge.Text);
+        Assert.Equal(Badge.BadgePosition.BottomLeft, badge.Position);
+        Assert.Equal(Badge.BadgeVariant.Destructive, badge.Variant);
+        Assert.False(badge.Dot);
     }
 }

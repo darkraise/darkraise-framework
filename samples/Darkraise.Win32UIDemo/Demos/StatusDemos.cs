@@ -177,6 +177,108 @@ internal static class StatusDemos
             )
         );
 
+        stack.Add(
+            Section(
+                "Overlay positions",
+                """
+                static Control OverlayCell(Badge.BadgePosition position) =>
+                    new Badge
+                    {
+                        Child = new Avatar { Initials = "AB" },
+                        Text = "5",
+                        Variant = Badge.BadgeVariant.Destructive,
+                        Position = position,
+                    };
+
+                WrapRow(
+                    OverlayCell(Badge.BadgePosition.TopLeft),
+                    OverlayCell(Badge.BadgePosition.Top),
+                    OverlayCell(Badge.BadgePosition.TopRight),
+                    OverlayCell(Badge.BadgePosition.Right),
+                    OverlayCell(Badge.BadgePosition.BottomRight),
+                    OverlayCell(Badge.BadgePosition.Bottom),
+                    OverlayCell(Badge.BadgePosition.BottomLeft),
+                    OverlayCell(Badge.BadgePosition.Left)
+                )
+                """,
+                WrapRow(
+                    OverlayCell(Badge.BadgePosition.TopLeft),
+                    OverlayCell(Badge.BadgePosition.Top),
+                    OverlayCell(Badge.BadgePosition.TopRight),
+                    OverlayCell(Badge.BadgePosition.Right),
+                    OverlayCell(Badge.BadgePosition.BottomRight),
+                    OverlayCell(Badge.BadgePosition.Bottom),
+                    OverlayCell(Badge.BadgePosition.BottomLeft),
+                    OverlayCell(Badge.BadgePosition.Left)
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Status dot",
+                """
+                new Badge
+                {
+                    Child = new Avatar { Initials = "QT" },
+                    Dot = true,
+                    Variant = Badge.BadgeVariant.Green,
+                    Position = Badge.BadgePosition.BottomRight,
+                }
+                // OffsetX/OffsetY tuck the dot inward on a circular child
+                new Badge { /* ... */ OffsetX = -4, OffsetY = -4 }
+                """,
+                WrapRow(
+                    new Badge
+                    {
+                        Child = new Avatar { Initials = "QT" },
+                        Dot = true,
+                        Variant = Badge.BadgeVariant.Green,
+                        Position = Badge.BadgePosition.BottomRight,
+                    },
+                    new Badge
+                    {
+                        Child = new Avatar { Initials = "QT" },
+                        Dot = true,
+                        Variant = Badge.BadgeVariant.Red,
+                        Position = Badge.BadgePosition.BottomRight,
+                        OffsetX = -4,
+                        OffsetY = -4,
+                    }
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Counts over a control",
+                """
+                new Badge { Child = new Button { Text = "Inbox" }, Text = "12", Variant = Badge.BadgeVariant.Destructive }
+                new Badge { Child = new Button { Text = "Archive" }, Text = "" }              // empty text — overlay hidden
+                new Badge { Child = new Button { Text = "Spam" }, Text = "99+", BadgeVisible = false } // force-hidden
+                """,
+                WrapRow(
+                    new Badge
+                    {
+                        Child = new Button { Text = "Inbox" },
+                        Text = "12",
+                        Variant = Badge.BadgeVariant.Destructive,
+                    },
+                    new Badge
+                    {
+                        Child = new Button { Text = "Archive" },
+                        Text = "",
+                    },
+                    new Badge
+                    {
+                        Child = new Button { Text = "Spam" },
+                        Text = "99+",
+                        BadgeVisible = false,
+                    }
+                )
+            )
+        );
+
         return stack;
     }
 
@@ -920,6 +1022,22 @@ internal static class StatusDemos
         );
 
         return stack;
+    }
+
+    private static Control OverlayCell(Badge.BadgePosition position)
+    {
+        var col = new LPC.Stack { Gap = LPC.StackGap.Xs, Align = StackAlign.Center };
+        col.Add(
+            new Badge
+            {
+                Child = new Avatar { Initials = "AB" },
+                Text = "5",
+                Variant = Badge.BadgeVariant.Destructive,
+                Position = position,
+            }
+        );
+        col.Add(new Label { Text = position.ToString(), TextColor = ThemeColor.Muted });
+        return col;
     }
 
     private static Control BellCell(string label, Control bell)

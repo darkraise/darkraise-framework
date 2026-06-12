@@ -122,6 +122,24 @@ public static class View
             Size = size,
         };
 
+    public static Controls.Badge Badge(
+        Control child,
+        string text = "",
+        Controls.Badge.BadgePosition position = Controls.Badge.BadgePosition.TopRight,
+        Controls.Badge.BadgeVariant variant = Controls.Badge.BadgeVariant.Default,
+        Controls.Badge.BadgeSize size = Controls.Badge.BadgeSize.Md,
+        bool dot = false
+    ) =>
+        new()
+        {
+            Child = child,
+            Text = text,
+            Position = position,
+            Variant = variant,
+            Size = size,
+            Dot = dot,
+        };
+
     public static Controls.Kbd Kbd(string text, Controls.Kbd.KbdSize size = Controls.Kbd.KbdSize.Md) =>
         new() { Text = text, Size = size };
 
