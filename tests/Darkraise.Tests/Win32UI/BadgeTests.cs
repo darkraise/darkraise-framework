@@ -334,4 +334,22 @@ public class BadgeTests
         Assert.Equal(10, ring.W); // Md dot diameter
         Assert.Equal(ThemeManager.Current.Border, ring.Color);
     }
+
+    // ── Hit-testing ──
+
+    [Fact]
+    public void HitTest_InsideBadge_ReturnsWrappedChild()
+    {
+        var child = new Panel { Width = 40, Height = 40 };
+        var badge = new Badge { Child = child, Text = "5" };
+        var host = new Panel();
+        host.Add(badge);
+        host.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(host);
+        host.ArrangeOverride(new Rectangle(0, 0, 200, 150));
+
+        // Under the in-bounds half of the TopRight pill, and in the child body.
+        Assert.Same(child, Darkraise.Win32UI.Core.HitTestEngine.HitTest(host, 38, 2));
+        Assert.Same(child, Darkraise.Win32UI.Core.HitTestEngine.HitTest(host, 20, 20));
+    }
 }
