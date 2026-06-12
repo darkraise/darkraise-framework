@@ -17,7 +17,9 @@ public static class GaiMutations
         var frames = src.Frames.ToList();
         frames.Insert(index, new GaiFrame(Seek: 0, Size: giBytes.Length, IsZl01Compressed: false) { NewBytes = giBytes });
 
-        var waits = src.WaitTable.ToList();
+        // Shift wait-table entries at or after the insertion point so delays keep tracking
+        // their frames (mirrors RemoveFrame's renumbering).
+        var waits = src.WaitTable.Select(w => w.Num >= index ? w with { Num = w.Num + 1 } : w).ToList();
         return src with { Header = src.Header with { FrameCount = frames.Count }, Frames = frames, WaitTable = waits };
     }
 
@@ -51,7 +53,19 @@ public static class GaiMutations
         var entry = frames[from];
         frames.RemoveAt(from);
         frames.Insert(to, entry);
-        return src with { Frames = frames };
+
+        // Remap wait-table frame indices through the same move permutation so delays keep
+        // tracking their frames after a reorder.
+        int Remap(int i)
+        {
+            if (i == from)
+                return to;
+            if (from < to)
+                return (i > from && i <= to) ? i - 1 : i;
+            return (i >= to && i < from) ? i + 1 : i;
+        }
+        var waits = src.WaitTable.Select(w => w with { Num = Remap(w.Num) }).ToList();
+        return src with { Frames = frames, WaitTable = waits };
     }
 
     public static GaiAnimation ReplaceFrame(GaiAnimation src, int index, byte[] giBytes)
