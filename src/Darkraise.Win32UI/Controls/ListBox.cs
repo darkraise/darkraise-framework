@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UI.Controls;
 
+using Darkraise.Win32UI.Controls.Scrolling;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
@@ -65,6 +66,8 @@ public class ListBox : Control, IScrollable
     private int _scrollY;
     private int _itemHeight;
     private bool _suppressClick;
+    private readonly ScrollbarPainter _scrollbar = new();
+    private Layout.Rectangle _scrollbarTrack;
 
     public List<string> Items => _items;
     public HashSet<int> SelectedIndices => _selectedIndices;
@@ -115,7 +118,26 @@ public class ListBox : Control, IScrollable
 
     public string? SelectedItem => _selectedIndex >= 0 && _selectedIndex < _items.Count ? _items[_selectedIndex] : null;
 
+    /// <summary>Give this list keyboard focus.</summary>
+    public void Focus() => (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.SetFocus(this, focusVisible: true);
+
+    /// <summary>Reset the vertical scroll to the top (e.g. after replacing the item set).</summary>
+    public void ScrollToTop()
+    {
+        if (_scrollY != 0)
+        {
+            _scrollY = 0;
+            Invalidate();
+        }
+    }
+
     public event Action<int>? SelectionChanged;
+
+    /// <summary>Fires when an item is activated (double-clicked, or Enter on the selected item).</summary>
+    public event Action<int>? ItemActivated;
+
+    private long _lastActivateTick;
+    private int _lastActivateIndex = -1;
 
     protected override string GetWindowClassName() => "DarkraiseListBox";
 
@@ -130,7 +152,7 @@ public class ListBox : Control, IScrollable
 
     bool IScrollable.HandleScroll(int delta, bool horizontal)
     {
-        if (horizontal || MaxScroll <= 0)
+        if (horizontal || MaxScroll <= 0 || _scrollbar.IsDragging)
             return false;
 
         int scrollAmount = delta / NativeConstants.WHEEL_DELTA * 3 * 20;
@@ -172,6 +194,8 @@ public class ListBox : Control, IScrollable
         float topPad = 2f;
         float fillInset = 2f;
         float fillRadius = Tokens.RadiusSm;
+        bool overflowing = ContentHeight > h;
+        int reserve = overflowing ? ScrollbarPainter.StripWidth : 0;
         int firstVisible = (int)(_scrollY / itemStride);
         int lastVisible = (int)((_scrollY + h) / itemStride);
 
@@ -185,13 +209,20 @@ public class ListBox : Control, IScrollable
                 ctx.FillRoundedRect(
                     contentArea.X + fillInset,
                     itemY,
-                    w - fillInset * 2,
+                    w - fillInset * 2 - reserve,
                     itemHeight,
                     fillRadius,
                     Tokens.Primary.Base
                 );
             else if (isHovered)
-                ctx.FillRoundedRect(contentArea.X + fillInset, itemY, w - fillInset * 2, itemHeight, fillRadius, Tokens.Surface2);
+                ctx.FillRoundedRect(
+                    contentArea.X + fillInset,
+                    itemY,
+                    w - fillInset * 2 - reserve,
+                    itemHeight,
+                    fillRadius,
+                    Tokens.Surface2
+                );
 
             if (ItemTemplate is not null)
             {
@@ -202,7 +233,7 @@ public class ListBox : Control, IScrollable
                     Bounds = new Layout.Rectangle(
                         (int)(contentArea.X + fillInset),
                         (int)itemY,
-                        (int)(w - fillInset * 2),
+                        (int)(w - fillInset * 2 - reserve),
                         itemHeight
                     ),
                     IsSelected = isSelected,
@@ -221,7 +252,7 @@ public class ListBox : Control, IScrollable
                     textColor,
                     contentArea.X + padding,
                     itemY,
-                    w - padding * 2,
+                    w - padding * 2 - reserve,
                     itemHeight,
                     Tokens.FontSizeMd,
                     Tokens.FontWeightNormal,
@@ -231,14 +262,17 @@ public class ListBox : Control, IScrollable
             }
         }
 
-        // Scrollbar thumb
-        if (ContentHeight > h)
+        if (overflowing)
         {
-            float trackH = h - 4;
-            float thumbH = Math.Max(20, trackH * h / ContentHeight);
-            float thumbY = contentArea.Y + 2 + (trackH - thumbH) * _scrollY / MaxScroll;
-            float thumbX = contentArea.X + w - 8;
-            ctx.FillRoundedRect(thumbX, thumbY, 6, thumbH, 3, Tokens.ForegroundSubtle);
+            _scrollbarTrack = new Layout.Rectangle(
+                contentArea.X + w - ScrollbarPainter.StripWidth,
+                contentArea.Y,
+                ScrollbarPainter.StripWidth,
+                h
+            );
+            _scrollbar.Paint(ctx, _scrollbarTrack, _scrollY, ContentHeight, h, Tokens);
+            if (_scrollbar.IsAnimating)
+                Invalidate();
         }
 
         ctx.RestoreState(state);
@@ -246,12 +280,44 @@ public class ListBox : Control, IScrollable
 
     // ── Mouse interaction ──
 
+    protected internal override void OnMouseDown(MouseButton button, int x, int y)
+    {
+        _suppressClick = false;
+        base.OnMouseDown(button, x, y);
+        if (button != MouseButton.Left)
+            return;
+
+        if (_scrollbar.BeginDrag(_scrollbarTrack, x, y, _scrollY, ContentHeight, ViewHeight) is int offset)
+        {
+            _scrollY = Math.Clamp(offset, 0, MaxScroll);
+            _suppressClick = true;
+            if (_scrollbar.IsDragging) // stepper clicks don't drag — capturing would leak
+                (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.Capture(this);
+            Invalidate();
+        }
+    }
+
     protected internal override void OnMouseMove(int x, int y)
     {
         base.OnMouseMove(x, y);
 
-        var index = (y - 2 + _scrollY) / ItemStride;
-        var newHovered = index >= 0 && index < _items.Count ? index : -1;
+        if (_scrollbar.IsDragging)
+        {
+            _scrollY = Math.Clamp(_scrollbar.DragTo(_scrollbarTrack, x, y, ContentHeight, ViewHeight), 0, MaxScroll);
+            Invalidate();
+            return;
+        }
+
+        bool hoverChanged = MaxScroll > 0 ? _scrollbar.UpdateHover(_scrollbarTrack, x, y) : _scrollbar.ClearHover();
+        if (hoverChanged)
+            Invalidate();
+
+        int newHovered = -1;
+        if (!_scrollbar.IsHovered)
+        {
+            var index = (y - 2 + _scrollY) / ItemStride;
+            newHovered = index >= 0 && index < _items.Count ? index : -1;
+        }
 
         if (newHovered != _hoveredIndex)
         {
@@ -263,6 +329,8 @@ public class ListBox : Control, IScrollable
     protected internal override void OnMouseLeave()
     {
         base.OnMouseLeave();
+        if (_scrollbar.ClearHover())
+            Invalidate();
         if (_hoveredIndex != -1)
         {
             _hoveredIndex = -1;
@@ -275,6 +343,14 @@ public class ListBox : Control, IScrollable
         base.OnMouseUp(button, x, y);
         if (button != MouseButton.Left)
             return;
+
+        if (_scrollbar.IsDragging)
+        {
+            _scrollbar.EndDrag();
+            (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.ReleaseCapture();
+            Invalidate();
+            return;
+        }
 
         foreach (var (ax, ay, aw, ah, index, actionId) in _actionAreas)
         {
@@ -300,6 +376,11 @@ public class ListBox : Control, IScrollable
         if (_hoveredIndex < 0 || _hoveredIndex >= _items.Count)
             return;
 
+        long now = Environment.TickCount64;
+        bool isDoubleClick = _hoveredIndex == _lastActivateIndex && now - _lastActivateTick <= NativeMethods.GetDoubleClickTime();
+        _lastActivateTick = now;
+        _lastActivateIndex = _hoveredIndex;
+
         if (SelectionMode == ListSelectionMode.Multiple)
         {
             if (_selectedIndices.Contains(_hoveredIndex))
@@ -314,6 +395,13 @@ public class ListBox : Control, IScrollable
         else
         {
             SelectedIndex = _hoveredIndex;
+        }
+
+        if (isDoubleClick)
+        {
+            _lastActivateTick = 0;
+            _lastActivateIndex = -1;
+            ItemActivated?.Invoke(_hoveredIndex);
         }
     }
 
@@ -331,6 +419,11 @@ public class ListBox : Control, IScrollable
 
         switch (keyCode)
         {
+            case 0x0D: // VK_RETURN — activate the selected item
+                if (_selectedIndex >= 0 && _selectedIndex < _items.Count)
+                    ItemActivated?.Invoke(_selectedIndex);
+                break;
+
             case 0x28: // VK_DOWN
                 if (_selectedIndex < _items.Count - 1)
                 {

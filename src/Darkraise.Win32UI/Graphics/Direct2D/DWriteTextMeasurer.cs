@@ -109,7 +109,12 @@ internal sealed class DWriteTextMeasurer
         if (_formatCache.TryGetValue(key, out var cached))
             return cached;
 
-        var weight = (fontStyle & 1) != 0 ? DWRITE_FONT_WEIGHT.Bold : DWRITE_FONT_WEIGHT.Normal;
+        // fontStyle: bit 0 = bold, bit 1 = italic, bits 16+ = an explicit DWRITE weight (100-900).
+        int wbits = (fontStyle >> 16) & 0x3FF;
+        var weight =
+            wbits >= 100 ? (DWRITE_FONT_WEIGHT)wbits
+            : (fontStyle & 1) != 0 ? DWRITE_FONT_WEIGHT.Bold
+            : DWRITE_FONT_WEIGHT.Normal;
         var style = (fontStyle & 2) != 0 ? DWRITE_FONT_STYLE.Italic : DWRITE_FONT_STYLE.Normal;
 
         int hr = D2DFactoryManager.DWriteFactory.CreateTextFormat(

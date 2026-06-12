@@ -11,6 +11,7 @@ using Darkraise.Win32UI.Controls.Diff;
 using Darkraise.Win32UI.Controls.Editing;
 using Darkraise.Win32UI.Controls.InlayHints;
 using Darkraise.Win32UI.Controls.Refactoring;
+using Darkraise.Win32UI.Controls.Scrolling;
 using Darkraise.Win32UI.Controls.Snippets;
 using Darkraise.Win32UI.Controls.Symbols;
 using Darkraise.Win32UI.Core;
@@ -161,8 +162,8 @@ public partial class CodeDisplay
                 }
                 if (IsFoldable(line))
                 {
-                    const int chev = 9;
-                    float fx = contentArea.X + _gutterW - GutterRightPad + 2;
+                    const int chev = 14;
+                    float fx = contentArea.X + _gutterW - GutterRightPad + (GutterRightPad - chev) / 2f;
                     float fy = y + (_lineHeight - chev) / 2f;
                     IconPainter.Stroke(
                         ctx,
@@ -171,7 +172,7 @@ public partial class CodeDisplay
                         fy,
                         chev,
                         palette.Gutter,
-                        1.5f
+                        2.0f
                     );
                 }
                 ctx.DrawText(
@@ -319,8 +320,9 @@ public partial class CodeDisplay
             if (x + runW >= _textX && x <= right && t.Start >= 0 && t.End <= line.Length && t.Length > 0)
             {
                 string text = line.Substring(t.Start, t.Length);
-                int style = t.Kind is TokenKind.Comment or TokenKind.DocComment ? 2 : 0; // italic comments
-                ctx.DrawText(text, _fontFamily, _fontSize, style, palette.Resolve(t.Kind), x, y, right - x, _lineHeight, 0, 1);
+                int style = FontStyleBits(t.Kind is TokenKind.Comment or TokenKind.DocComment ? 2 : 0); // italic comments + weight
+                var color = t.Color ?? palette.Resolve(t.Kind); // per-token override (e.g. SR colour tags)
+                ctx.DrawText(text, _fontFamily, _fontSize, style, color, x, y, right - x, _lineHeight, 0, 1);
             }
 
             rawPos = t.End;
@@ -797,6 +799,8 @@ public partial class CodeDisplay
             PaintVScrollbar(ctx);
         if (_hbar)
             PaintHScrollbar(ctx);
+        if (_vScrollbarPainter.IsAnimating || _hScrollbarPainter.IsAnimating)
+            Invalidate();
         if (ShowCopyButton)
             PaintCopyButton(ctx);
         _lightbulbVisibleNow = false;
@@ -876,35 +880,27 @@ public partial class CodeDisplay
         return Math.Clamp((int)((y - r.Y) / Math.Max(0.001f, MinimapScale())), 0, Math.Max(0, _document.LineCount - 1));
     }
 
-    private Color ThumbColor(bool dragging) =>
-        dragging
-            ? Tokens.ForegroundMuted
-            : new Color(Tokens.ForegroundMuted.R, Tokens.ForegroundMuted.G, Tokens.ForegroundMuted.B, 150);
+    private readonly ScrollbarPainter _vScrollbarPainter = new();
+    private readonly ScrollbarPainter _hScrollbarPainter = new(horizontal: true);
 
+    private Rectangle VScrollbarTrack() =>
+        new(_contentRect.X + _contentRect.Width - _minimapW - ScrollbarSize, _textTop, ScrollbarSize, _viewTextH);
+
+    private Rectangle HScrollbarTrack() =>
+        new(_textX, _contentRect.Y + _contentRect.Height - ScrollbarSize, _viewTextW, ScrollbarSize);
+
+    // Content size is viewport + max scroll (not raw line/column extent) so the painter's
+    // scroll range matches the layout's, which accounts for folding and word wrap.
     private void PaintVScrollbar(IDrawingContext ctx)
     {
-        int contentH = _document.LineCount * _lineHeight;
-        if (contentH <= _viewTextH)
-            return;
-        int trackX = _contentRect.X + _contentRect.Width - _minimapW - ScrollbarSize;
-        int trackY = _textTop;
-        int thumbH = Math.Max(ScrollbarMinThumb, (int)((double)_viewTextH * _viewTextH / contentH));
-        int space = _viewTextH - thumbH;
-        int thumbY = _maxScrollY > 0 ? trackY + (int)((double)_scrollY / _maxScrollY * space) : trackY;
-        ctx.FillRoundedRect(trackX + 1, thumbY, ScrollbarSize - 2, thumbH, (ScrollbarSize - 2) / 2f, ThumbColor(_draggingV));
+        _vScrollbarPainter.SyncState(_hoverV, _draggingV);
+        _vScrollbarPainter.Paint(ctx, VScrollbarTrack(), _scrollY, _viewTextH + _maxScrollY, _viewTextH, Tokens);
     }
 
     private void PaintHScrollbar(IDrawingContext ctx)
     {
-        int contentW = (int)Math.Ceiling(_maxLineCols * _charWidth);
-        if (contentW <= _viewTextW)
-            return;
-        int trackY = _contentRect.Y + _contentRect.Height - ScrollbarSize;
-        int trackX = _textX;
-        int thumbW = Math.Max(ScrollbarMinThumb, (int)((double)_viewTextW * _viewTextW / contentW));
-        int space = _viewTextW - thumbW;
-        int thumbX = _maxScrollX > 0 ? trackX + (int)((double)_scrollX / _maxScrollX * space) : trackX;
-        ctx.FillRoundedRect(thumbX, trackY + 1, thumbW, ScrollbarSize - 2, (ScrollbarSize - 2) / 2f, ThumbColor(_draggingH));
+        _hScrollbarPainter.SyncState(_hoverH, _draggingH);
+        _hScrollbarPainter.Paint(ctx, HScrollbarTrack(), _scrollX, _viewTextW + _maxScrollX, _viewTextW, Tokens);
     }
 
     private Rectangle CopyButtonRect()

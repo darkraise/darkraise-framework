@@ -308,30 +308,4 @@ public partial class CodeDisplay
         Invalidate();
         RaiseStateChanged();
     }
-
-    private void DragVTo(int y)
-    {
-        int contentH = _document.LineCount * _lineHeight;
-        int thumbH = Math.Max(ScrollbarMinThumb, (int)((double)_viewTextH * _viewTextH / Math.Max(1, contentH)));
-        int space = _viewTextH - thumbH;
-        if (space > 0 && _maxScrollY > 0)
-        {
-            double ratio = (double)_maxScrollY / space;
-            _scrollY = Math.Clamp(_dragStartScroll + (int)((y - _dragStart) * ratio), 0, _maxScrollY);
-            Invalidate();
-        }
-    }
-
-    private void DragHTo(int x)
-    {
-        int contentW = (int)Math.Ceiling(_maxLineCols * _charWidth);
-        int thumbW = Math.Max(ScrollbarMinThumb, (int)((double)_viewTextW * _viewTextW / Math.Max(1, contentW)));
-        int space = _viewTextW - thumbW;
-        if (space > 0 && _maxScrollX > 0)
-        {
-            double ratio = (double)_maxScrollX / space;
-            _scrollX = Math.Clamp(_dragStartScroll + (int)((x - _dragStart) * ratio), 0, _maxScrollX);
-            Invalidate();
-        }
-    }
 }

@@ -21,17 +21,4 @@ public class ScrollViewerBuilder : ViewBuilder<ScrollViewer, ScrollViewerBuilder
         Control.VerticalScrollEnabled = v;
         return this;
     }
-
-    public ScrollViewerBuilder ScrollbarSize(int width, int margin = 3)
-    {
-        Control.ScrollbarWidth = width;
-        Control.ScrollbarMargin = margin;
-        return this;
-    }
-
-    public ScrollViewerBuilder MinThumbHeight(int h)
-    {
-        Control.ScrollbarMinThumbHeight = h;
-        return this;
-    }
 }

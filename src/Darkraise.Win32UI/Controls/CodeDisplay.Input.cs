@@ -50,14 +50,28 @@ public partial class CodeDisplay
         }
         if (_draggingV)
         {
-            DragVTo(y);
+            _scrollY = Math.Clamp(
+                _vScrollbarPainter.DragTo(VScrollbarTrack(), x, y, _viewTextH + _maxScrollY, _viewTextH),
+                0,
+                _maxScrollY
+            );
+            Invalidate();
             return;
         }
         if (_draggingH)
         {
-            DragHTo(x);
+            _scrollX = Math.Clamp(
+                _hScrollbarPainter.DragTo(HScrollbarTrack(), x, y, _viewTextW + _maxScrollX, _viewTextW),
+                0,
+                _maxScrollX
+            );
+            Invalidate();
             return;
         }
+
+        var desiredCursor = CursorForPoint(x, y);
+        if (Cursor != desiredCursor)
+            Cursor = desiredCursor;
 
         bool overCopy = ShowCopyButton && Contains(CopyButtonRect(), x, y);
         if (overCopy != _copyHover)
@@ -75,6 +89,18 @@ public partial class CodeDisplay
             Invalidate();
         }
 
+        bool overV = OverVScrollbar(x, y);
+        bool overH = OverHScrollbar(x, y);
+        // Route the point through the painters so they track which stepper button is hovered.
+        bool barHoverChanged = overV ? _vScrollbarPainter.UpdateHover(VScrollbarTrack(), x, y) : _vScrollbarPainter.ClearHover();
+        barHoverChanged |= overH ? _hScrollbarPainter.UpdateHover(HScrollbarTrack(), x, y) : _hScrollbarPainter.ClearHover();
+        if (overV != _hoverV || overH != _hoverH || barHoverChanged)
+        {
+            _hoverV = overV;
+            _hoverH = overH;
+            Invalidate();
+        }
+
         // Hover tooltips: arm a dwell timer over the word under the pointer (only in the text area).
         if (
             (_hoverProviders.Count > 0 || _diagnostics.Count > 0)
@@ -88,6 +114,60 @@ public partial class CodeDisplay
         else if (_hoverActive || _hoverWordLine >= 0)
             DismissHover();
     }
+
+    // The cursor to show for a point, by region: a hand over the clickable widgets (fold chevrons, copy
+    // button, lightbulb, minimap, code-lens links), a plain arrow over the gutter and scrollbars, and an
+    // I-beam over the editable text. Mirrors the hit-test precedence in OnMouseDown so the cursor always
+    // matches what a click would do. Read at WM_SETCURSOR via the control's Cursor property.
+    private CursorType CursorForPoint(int x, int y)
+    {
+        if (_lightbulbVisibleNow && Contains(LightbulbRect(), x, y))
+            return CursorType.Hand;
+        if (ShowCopyButton && Contains(CopyButtonRect(), x, y))
+            return CursorType.Hand;
+        if (_showMinimap && Contains(MinimapRect(), x, y))
+            return CursorType.Hand;
+
+        if (_showLineNumbers && _gutterW > 0 && x >= _contentRect.X && x < _contentRect.X + _gutterW && y >= _textTop)
+        {
+            int row = Math.Clamp((y - _textTop + _scrollY) / Math.Max(1, _lineHeight), 0, Math.Max(0, VisibleRowCount() - 1));
+            int line = RowToLine(row);
+            if (IsFoldable(line))
+                return CursorType.Hand;
+            if (
+                _baseline is not null
+                && x < _contentRect.X + 8
+                && (ChangeKindAt(line) != ChangeKind.None || HasDeletionAbove(line))
+            )
+                return CursorType.Hand;
+            return CursorType.Arrow;
+        }
+
+        if (OverVScrollbar(x, y) || OverHScrollbar(x, y))
+            return CursorType.Arrow;
+
+        if (_codeLensByLine.Count > 0 && y >= _textTop && x >= _textX)
+        {
+            int row = Math.Clamp((y - _textTop + _scrollY) / Math.Max(1, _lineHeight), 0, Math.Max(0, VisibleRowCount() - 1));
+            if (IsLensRow(row))
+                return CursorType.Hand;
+        }
+
+        if (x >= _textX && x < _textX + _viewTextW && y >= _textTop && y < _textTop + _viewTextH)
+            return CursorType.IBeam;
+
+        return CursorType.Arrow;
+    }
+
+    private bool OverVScrollbar(int x, int y) =>
+        _vbar
+        && x >= _contentRect.X + _contentRect.Width - _minimapW - ScrollbarSize
+        && x < _contentRect.X + _contentRect.Width - _minimapW
+        && y >= _textTop
+        && y < _textTop + _viewTextH;
+
+    private bool OverHScrollbar(int x, int y) =>
+        _hbar && y >= _contentRect.Y + _contentRect.Height - ScrollbarSize && x >= _textX && x < _textX + _viewTextW;
 
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
     {
@@ -147,26 +227,28 @@ public partial class CodeDisplay
             }
         }
 
-        if (
-            _vbar
-            && x >= _contentRect.X + _contentRect.Width - _minimapW - ScrollbarSize
-            && x < _contentRect.X + _contentRect.Width - _minimapW
-            && y >= _textTop
-            && y <= _textTop + _viewTextH
-        )
+        if (OverVScrollbar(x, y))
         {
-            _draggingV = true;
-            _dragStart = y;
-            _dragStartScroll = _scrollY;
-            CaptureMouse();
+            if (_vScrollbarPainter.BeginDrag(VScrollbarTrack(), x, y, _scrollY, _viewTextH + _maxScrollY, _viewTextH) is int newY)
+            {
+                _scrollY = Math.Clamp(newY, 0, _maxScrollY);
+                _draggingV = _vScrollbarPainter.IsDragging;
+                if (_draggingV)
+                    CaptureMouse(); // stepper clicks step without dragging — capturing here would leak
+                Invalidate();
+            }
             return;
         }
-        if (_hbar && y >= _contentRect.Y + _contentRect.Height - ScrollbarSize && x >= _textX && x <= _textX + _viewTextW)
+        if (OverHScrollbar(x, y))
         {
-            _draggingH = true;
-            _dragStart = x;
-            _dragStartScroll = _scrollX;
-            CaptureMouse();
+            if (_hScrollbarPainter.BeginDrag(HScrollbarTrack(), x, y, _scrollX, _viewTextW + _maxScrollX, _viewTextW) is int newX)
+            {
+                _scrollX = Math.Clamp(newX, 0, _maxScrollX);
+                _draggingH = _hScrollbarPainter.IsDragging;
+                if (_draggingH)
+                    CaptureMouse();
+                Invalidate();
+            }
             return;
         }
 
@@ -257,6 +339,10 @@ public partial class CodeDisplay
             return;
         if (_selecting || _draggingV || _draggingH || _boxSelecting)
             ReleaseMouseCapture();
+        if (_draggingV || _draggingH)
+            Invalidate(); // repaint the thumb out of its pressed state
+        _vScrollbarPainter.EndDrag();
+        _hScrollbarPainter.EndDrag();
         _selecting = false;
         _draggingV = false;
         _draggingH = false;
@@ -271,6 +357,12 @@ public partial class CodeDisplay
         {
             _copyHover = false;
             _copied = false;
+            Invalidate();
+        }
+        if (_hoverV || _hoverH)
+        {
+            _hoverV = false;
+            _hoverH = false;
             Invalidate();
         }
     }

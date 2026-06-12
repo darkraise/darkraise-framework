@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Controls;
 
 using System.Runtime.InteropServices;
+using Darkraise.Win32UI.Controls.Scrolling;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
@@ -21,7 +22,8 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
     /// </summary>
     public override Color GetPaintedBackground() => GetInheritedBackground();
 
-    internal event Action? ScrollChanged;
+    /// <summary>Raised whenever the vertical scroll offset changes.</summary>
+    public event Action? ScrollChanged;
 
     private int _scrollY;
     private int _scrollX;
@@ -41,17 +43,40 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
     private const double ScrollLerp = 0.35;
     private const double ScrollLerpRefMs = 16.0;
 
-    // Overlay scrollbar — configurable
-    public int ScrollbarWidth { get; set; } = 8;
-    public int ScrollbarMargin { get; set; } = 3;
-    public int ScrollbarMinThumbHeight { get; set; } = 24;
-    private bool _scrollbarHovered;
-    private bool _scrollbarDragging;
-    private int _dragStartY;
-    private int _dragStartScrollY;
+    /// <summary>
+    /// When false, overflowing content keeps the full viewport width and the
+    /// vertical scrollbar paints on top of it instead of beside it. Centered
+    /// content (e.g. a collapsed sidebar's icon column) would otherwise shift
+    /// by half the reserved gutter whenever the list starts to overflow.
+    /// </summary>
+    public bool ReserveScrollbarSpace { get; set; } = true;
 
-    // Scrollbar visibility
-    private bool _scrollbarVisible = true; // always visible when content overflows
+    /// <summary>
+    /// Reserve the scrollbar lane even while content fits, so the viewport never
+    /// reflows when overflow starts. Used by hosts whose content alignment must
+    /// stay constant (Sidebar's icon column). Only meaningful with
+    /// <see cref="ReserveScrollbarSpace"/> left true.
+    /// </summary>
+    public bool AlwaysReserveScrollbarSpace { get; set; }
+
+    private readonly ScrollbarPainter _vScrollbar = new();
+    private readonly ScrollbarPainter _hScrollbar = new(horizontal: true);
+
+    /// <summary>
+    /// In overlay mode the bar paints on top of full-width content, so the strip
+    /// must win hit-testing over the children beneath it — otherwise the bar could
+    /// never be hovered or dragged. Gutter mode keeps the strip child-free, so
+    /// hits reach the viewer naturally and no claim is needed.
+    /// </summary>
+    internal override bool ClaimsHitTestPoint(int x, int y)
+    {
+        if (ReserveScrollbarSpace)
+            return false;
+        if (VerticalScrollEnabled && _contentHeight > Height && x >= Width - ScrollbarPainter.StripWidth)
+            return true;
+        return HorizontalScrollEnabled && _contentWidth > Width && y >= Height - ScrollbarPainter.StripWidth;
+    }
+
     private const int ScrollbarInitTimerId = 203;
 
     // Scrollbar overlays — child HWNDs that sit on top of content
@@ -88,9 +113,6 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
             NativeConstants.WM_MOUSEWHEEL => HandleMouseWheel(wParam),
             NativeConstants.WM_MOUSEHWHEEL => HandleMouseHWheel(wParam),
             NativeConstants.WM_TIMER when (int)wParam == ScrollbarInitTimerId => HandleScrollbarInit(),
-            NativeConstants.WM_LBUTTONDOWN => base.HandleMessage(msg, wParam, lParam),
-            NativeConstants.WM_LBUTTONUP => base.HandleMessage(msg, wParam, lParam),
-            NativeConstants.WM_MOUSEMOVE => base.HandleMessage(msg, wParam, lParam),
             _ => base.HandleMessage(msg, wParam, lParam),
         };
     }
@@ -99,14 +121,20 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
 
     private IntPtr HandleMouseWheel(IntPtr wParam)
     {
-        if (Handle == IntPtr.Zero)
-            return IntPtr.Zero;
-
         // Shift+wheel → horizontal scroll
         int keys = LowWord(wParam);
-        if ((keys & NativeConstants.MK_SHIFT) != 0 && HorizontalScrollEnabled)
-            return ScrollHorizontal(HighWord(wParam));
+        bool horizontal = (keys & NativeConstants.MK_SHIFT) != 0 && HorizontalScrollEnabled;
 
+        // Visual-node mode has no HWND, so the HWND scroll helpers (which read the client
+        // rect) don't apply — route through the same path the input router uses.
+        if (Handle == IntPtr.Zero)
+        {
+            HandleScroll(HighWord(wParam), horizontal);
+            return IntPtr.Zero;
+        }
+
+        if (horizontal)
+            return ScrollHorizontal(HighWord(wParam));
         if (!VerticalScrollEnabled)
             return IntPtr.Zero;
         return ScrollVertical(HighWord(wParam));
@@ -178,7 +206,7 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
             return false;
         }
 
-        OwnerWindow?.FrameScheduler?.RegisterContinuous(this);
+        (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler?.RegisterContinuous(this);
         return true;
     }
 
@@ -202,8 +230,8 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
             _animatingV = true;
         }
 
-        OwnerWindow?.FrameScheduler?.RegisterContinuous(this);
-        ShowScrollbar();
+        (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler?.RegisterContinuous(this);
+        PaintScrollbarOverlay();
         return IntPtr.Zero;
     }
 
@@ -227,7 +255,7 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
             _animatingH = true;
         }
 
-        OwnerWindow?.FrameScheduler?.RegisterContinuous(this);
+        (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler?.RegisterContinuous(this);
         return IntPtr.Zero;
     }
 
@@ -278,82 +306,10 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
         }
 
         if (!_animatingV && !_animatingH)
-            OwnerWindow?.FrameScheduler?.UnregisterContinuous(this);
+            (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler?.UnregisterContinuous(this);
     }
 
-    // ── Scrollbar drag ──
-
-    private IntPtr HandleScrollbarMouseDown(IntPtr lParam)
-    {
-        int x = (short)(lParam.ToInt64() & 0xFFFF);
-        int y = (short)((lParam.ToInt64() >> 16) & 0xFFFF);
-
-        NativeMethods.GetClientRect(Handle, out var clientRect);
-        int scrollbarX = clientRect.Width - ScrollbarWidth - ScrollbarMargin;
-
-        if (x >= scrollbarX && _contentHeight > clientRect.Height)
-        {
-            _scrollbarDragging = true;
-            _dragStartY = y;
-            _dragStartScrollY = _scrollY;
-            NativeMethods.SetCapture(Handle);
-            return IntPtr.Zero;
-        }
-
-        return base.HandleMessage(NativeConstants.WM_LBUTTONDOWN, IntPtr.Zero, lParam);
-    }
-
-    private IntPtr HandleScrollbarMouseUp(IntPtr lParam)
-    {
-        if (_scrollbarDragging)
-        {
-            _scrollbarDragging = false;
-            NativeMethods.ReleaseCapture();
-            return IntPtr.Zero;
-        }
-        return base.HandleMessage(NativeConstants.WM_LBUTTONUP, IntPtr.Zero, lParam);
-    }
-
-    private IntPtr HandleScrollbarMouseMove(IntPtr lParam)
-    {
-        if (_scrollbarDragging)
-        {
-            int y = (short)((lParam.ToInt64() >> 16) & 0xFFFF);
-            NativeMethods.GetClientRect(Handle, out var clientRect);
-            int trackHeight = clientRect.Height;
-            int maxScroll = Math.Max(0, _contentHeight - clientRect.Height);
-
-            if (trackHeight > 0 && maxScroll > 0)
-            {
-                int deltaY = y - _dragStartY;
-                double scrollRatio = (double)maxScroll / (trackHeight - GetThumbHeight(trackHeight));
-                int newScroll = (int)(_dragStartScrollY + deltaY * scrollRatio);
-                _scrollY = Math.Clamp(newScroll, 0, maxScroll);
-                _currentScrollY = _scrollY;
-                _targetScrollY = _scrollY;
-                RepositionChildren();
-                PaintScrollbarOverlay();
-            }
-            return IntPtr.Zero;
-        }
-
-        // Check hover on scrollbar area
-        int mx = (short)(lParam.ToInt64() & 0xFFFF);
-        NativeMethods.GetClientRect(Handle, out var cr);
-        bool wasHovered = _scrollbarHovered;
-        _scrollbarHovered = mx >= cr.Width - ScrollbarWidth - ScrollbarMargin * 2;
-        if (wasHovered != _scrollbarHovered)
-            ShowScrollbar();
-
-        return base.HandleMessage(NativeConstants.WM_MOUSEMOVE, IntPtr.Zero, lParam);
-    }
-
-    // ── Scrollbar visibility (fade in/out) ──
-
-    private void ShowScrollbar()
-    {
-        PaintScrollbarOverlay();
-    }
+    // ── Scrollbar overlay (HWND mode) ──
 
     private IntPtr HandleScrollbarInit()
     {
@@ -396,35 +352,169 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
 
     // ── Overlay scrollbar rendering ──
 
-    private int GetThumbHeight(int trackHeight)
-    {
-        if (_contentHeight <= 0)
-            return 0;
-        int thumbH = (int)((double)trackHeight * trackHeight / _contentHeight);
-        return Math.Max(thumbH, ScrollbarMinThumbHeight);
-    }
+    private static Rectangle VScrollbarTrack(int viewW, int viewH) =>
+        new(viewW - ScrollbarPainter.StripWidth, 0, ScrollbarPainter.StripWidth, viewH);
+
+    private static Rectangle HScrollbarTrack(int viewW, int viewH) =>
+        new(0, viewH - ScrollbarPainter.StripWidth, viewW, ScrollbarPainter.StripWidth);
 
     private void PaintScrollbar(IDrawingContext ctx, int viewW, int viewH)
     {
-        if (!VerticalScrollEnabled || _contentHeight <= viewH)
+        if (VerticalScrollEnabled)
+            _vScrollbar.Paint(ctx, VScrollbarTrack(viewW, viewH), _scrollY, _contentHeight, viewH, Tokens);
+        if (HorizontalScrollEnabled)
+            _hScrollbar.Paint(ctx, HScrollbarTrack(viewW, viewH), _scrollX, _contentWidth, viewW, Tokens);
+        // The D2D render target presents with vsync, so this paint→invalidate loop
+        // throttles to the display refresh rate while the hover fade settles.
+        if (_vScrollbar.IsAnimating || _hScrollbar.IsAnimating)
+            Invalidate();
+    }
+
+    // ── Visual-node scrollbar interaction ──
+    // HWND mode drags via the ScrollbarOverlay child window; visual-node mode has no
+    // overlay, so the ScrollViewer itself handles drags in the reserved scrollbar gutter
+    // (content is laid out beside the gutter, so hit-testing routes gutter clicks here).
+
+    /// <summary>Test/diagnostic: scroll as if the wheel turned <paramref name="notches"/> detents (negative = down).</summary>
+    public void SimulateWheel(int notches) => HandleScroll(notches * NativeConstants.WHEEL_DELTA, horizontal: false);
+
+    /// <summary>Current vertical scroll offset in pixels.</summary>
+    public int ScrollY => _scrollY;
+
+    /// <summary>Total height of the scrolled content in pixels.</summary>
+    public int ContentHeight => _contentHeight;
+
+    /// <summary>Largest valid vertical scroll offset.</summary>
+    public int MaxScrollY => Math.Max(0, _contentHeight - Height);
+
+    /// <summary>Scroll vertically by <paramref name="dy"/> pixels (positive = down), clamped to range.</summary>
+    public void ScrollBy(int dy) => ScrollTo(_scrollY + dy);
+
+    /// <summary>Scroll to an absolute vertical offset (clamped to range).</summary>
+    public void ScrollTo(int y)
+    {
+        int n = Math.Clamp(y, 0, MaxScrollY);
+        if (n == _scrollY)
             return;
-        if (!_scrollbarVisible && !_scrollbarHovered && !_scrollbarDragging)
+        _scrollY = n;
+        _currentScrollY = n;
+        _targetScrollY = n;
+        _animatingV = false;
+        RepositionChildren();
+        Invalidate();
+        ScrollChanged?.Invoke();
+    }
+
+    /// <summary>Apply a painter-produced vertical drag offset, keeping the smooth-scroll
+    /// lerp state (_currentScrollY/_targetScrollY) in sync so the next wheel doesn't jump.</summary>
+    private bool ApplyVerticalDragScroll(int offset)
+    {
+        _currentScrollY = offset;
+        _targetScrollY = offset;
+        _animatingV = false;
+        if (offset == _scrollY)
+            return false;
+        _scrollY = offset;
+        RepositionChildren();
+        return true;
+    }
+
+    private bool ApplyHorizontalDragScroll(int offset)
+    {
+        _currentScrollX = offset;
+        _targetScrollX = offset;
+        _animatingH = false;
+        if (offset == _scrollX)
+            return false;
+        _scrollX = offset;
+        RepositionChildren();
+        return true;
+    }
+
+    protected internal override void OnMouseDown(MouseButton button, int x, int y)
+    {
+        base.OnMouseDown(button, x, y);
+        if (!IsVisualNode || button != MouseButton.Left)
             return;
 
-        int maxScroll = _contentHeight - viewH;
-        int thumbH = GetThumbHeight(viewH);
-        int trackSpace = viewH - thumbH;
-        int thumbY = maxScroll > 0 ? (int)((double)_scrollY / maxScroll * trackSpace) : 0;
+        if (
+            VerticalScrollEnabled
+            && _vScrollbar.BeginDrag(VScrollbarTrack(Width, Height), x, y, _scrollY, _contentHeight, Height) is int newY
+        )
+        {
+            ApplyVerticalDragScroll(newY);
+            // Stepper clicks return an offset WITHOUT starting a drag — capturing
+            // for them would leak (release only runs while IsDragging) and freeze
+            // all other input until the next thumb drag.
+            if (_vScrollbar.IsDragging)
+                (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.Capture(this);
+            Invalidate();
+            return;
+        }
 
-        int scrollbarX = viewW - ScrollbarWidth - ScrollbarMargin;
+        if (
+            HorizontalScrollEnabled
+            && _hScrollbar.BeginDrag(HScrollbarTrack(Width, Height), x, y, _scrollX, _contentWidth, Width) is int newX
+        )
+        {
+            ApplyHorizontalDragScroll(newX);
+            if (_hScrollbar.IsDragging)
+                (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.Capture(this);
+            Invalidate();
+        }
+    }
 
-        // Thumb color: subtle when idle, brighter when hovered/dragging
-        var thumbColor =
-            _scrollbarDragging ? Tokens.ForegroundMuted
-            : _scrollbarHovered ? Tokens.ForegroundSubtle
-            : new Color(Tokens.ForegroundMuted.R, Tokens.ForegroundMuted.G, Tokens.ForegroundMuted.B, 160);
+    protected internal override void OnMouseMove(int x, int y)
+    {
+        base.OnMouseMove(x, y);
+        if (!IsVisualNode)
+            return;
 
-        ctx.FillRoundedRect(scrollbarX, thumbY, ScrollbarWidth, thumbH, ScrollbarWidth / 2, thumbColor);
+        if (_vScrollbar.IsDragging)
+        {
+            if (ApplyVerticalDragScroll(_vScrollbar.DragTo(VScrollbarTrack(Width, Height), x, y, _contentHeight, Height)))
+                Invalidate();
+            return;
+        }
+
+        if (_hScrollbar.IsDragging)
+        {
+            if (ApplyHorizontalDragScroll(_hScrollbar.DragTo(HScrollbarTrack(Width, Height), x, y, _contentWidth, Width)))
+                Invalidate();
+            return;
+        }
+
+        bool changed =
+            VerticalScrollEnabled && _contentHeight > Height
+                ? _vScrollbar.UpdateHover(VScrollbarTrack(Width, Height), x, y)
+                : _vScrollbar.ClearHover();
+        changed |=
+            HorizontalScrollEnabled && _contentWidth > Width
+                ? _hScrollbar.UpdateHover(HScrollbarTrack(Width, Height), x, y)
+                : _hScrollbar.ClearHover();
+        if (changed)
+            Invalidate();
+    }
+
+    protected internal override void OnMouseUp(MouseButton button, int x, int y)
+    {
+        base.OnMouseUp(button, x, y);
+        if (!_vScrollbar.IsDragging && !_hScrollbar.IsDragging)
+            return;
+        _vScrollbar.EndDrag();
+        _hScrollbar.EndDrag();
+        if (IsVisualNode)
+            (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.ReleaseCapture();
+        Invalidate();
+    }
+
+    protected internal override void OnMouseLeave()
+    {
+        base.OnMouseLeave();
+        if (_vScrollbar.IsDragging || _hScrollbar.IsDragging)
+            return;
+        if (_vScrollbar.ClearHover() | _hScrollbar.ClearHover())
+            Invalidate();
     }
 
     // ── Layout ──
@@ -497,13 +587,18 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
             _contentHeight += desired.Height;
         }
 
-        // Re-measure at narrower width when a vertical scrollbar will eat
-        // viewport real estate. HWND-mode overlay only — visual-node mode
-        // paints the scrollbar inline without reserving extra width.
-        bool hasScrollbarOverlay = !IsVisualNode && _scrollbarOverlay is not null;
-        if (_contentHeight > viewH && hasScrollbarOverlay && !HorizontalScrollEnabled)
+        // Re-measure at narrower width when a vertical scrollbar will eat viewport
+        // real estate, so content reserves space for the scrollbar instead of
+        // rendering underneath it (WPF/Win32 non-overlay behaviour) — both the
+        // HWND overlay and the visual-node inline scrollbar.
+        if (
+            VerticalScrollEnabled
+            && ReserveScrollbarSpace
+            && (AlwaysReserveScrollbarSpace || _contentHeight > viewH)
+            && !HorizontalScrollEnabled
+        )
         {
-            int scrollbarReserve = ScrollbarWidth + ScrollbarMargin * 2;
+            int scrollbarReserve = ScrollbarPainter.StripWidth;
             _contentWidth = 0;
             _contentHeight = 0;
             for (int i = 0; i < Children.Count; i++)
@@ -583,10 +678,12 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
 
     private void ArrangeChildren(int viewW, int viewH)
     {
-        // Reserve space for vertical scrollbar when content overflows
-        // In visual-node mode, no HWND overlay — paint scrollbar inline instead
-        bool hasScrollbarOverlay = !IsVisualNode && _scrollbarOverlay is not null;
-        int scrollbarReserve = (_contentHeight > viewH && hasScrollbarOverlay) ? ScrollbarWidth + ScrollbarMargin * 2 : 0;
+        // Reserve space for the vertical scrollbar when content overflows so content
+        // is laid out beside it, not underneath (both HWND overlay and visual-node inline).
+        int scrollbarReserve =
+            (VerticalScrollEnabled && ReserveScrollbarSpace && (AlwaysReserveScrollbarSpace || _contentHeight > viewH))
+                ? ScrollbarPainter.StripWidth
+                : 0;
         int contentW = HorizontalScrollEnabled ? Math.Max(viewW - scrollbarReserve, _contentWidth) : viewW - scrollbarReserve;
 
         int yPos = -_scrollY;
@@ -636,7 +733,7 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
     private void PositionScrollbarOverlay()
     {
         NativeMethods.GetClientRect(Handle, out var rect);
-        var overlaySize = ScrollbarWidth + ScrollbarMargin * 2;
+        var overlaySize = ScrollbarPainter.StripWidth;
 
         // Vertical scrollbar — right edge
         if (_scrollbarOverlay is not null && _scrollbarOverlay.Handle != IntPtr.Zero)
@@ -698,9 +795,6 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
     {
         private readonly ScrollViewer _owner;
         private readonly bool _horizontal;
-        private bool _dragging;
-        private int _dragStart;
-        private int _dragStartScroll;
 
         public ScrollbarOverlay(ScrollViewer owner, bool isHorizontal)
         {
@@ -712,57 +806,50 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
 
         protected override string GetWindowClassName() => _horizontal ? "DarkraiseHScrollOverlay" : "DarkraiseVScrollOverlay";
 
+        /// <summary>The strip is transparent — pre-filling the global Background would
+        /// paint a visible band over content laid out beside/beneath the overlay.</summary>
+        public override Color GetPaintedBackground() => GetInheritedBackground();
+
+        private ScrollbarPainter Painter => _horizontal ? _owner._hScrollbar : _owner._vScrollbar;
+        private Rectangle Track => new(0, 0, Width, Height);
         private int ContentSize => _horizontal ? _owner._contentWidth : _owner._contentHeight;
         private int ViewSize => _horizontal ? Width : Height;
         private int ScrollPos => _horizontal ? _owner._scrollX : _owner._scrollY;
 
-        private int GetThumbSize(int trackSize)
+        private void ApplyDragScroll(int offset)
         {
-            if (ContentSize <= 0)
-                return 0;
-            int thumb = (int)((double)trackSize * trackSize / ContentSize);
-            return Math.Max(thumb, _owner.ScrollbarMinThumbHeight);
+            if (_horizontal)
+            {
+                if (!_owner.ApplyHorizontalDragScroll(offset))
+                    return;
+            }
+            else
+            {
+                if (!_owner.ApplyVerticalDragScroll(offset))
+                    return;
+            }
+            Invalidate();
         }
 
         protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
         {
-            var track = ViewSize;
-            var content = ContentSize;
-            if (content <= track)
-                return;
-
-            int maxScroll = content - track;
-            int thumbSize = GetThumbSize(track);
-            int trackSpace = track - thumbSize;
-            int thumbPos = maxScroll > 0 ? (int)((double)ScrollPos / maxScroll * trackSpace) : 0;
-
-            var thumbColor =
-                _dragging ? Tokens.ForegroundMuted
-                : IsHovered ? Tokens.ForegroundSubtle
-                : new Color(Tokens.ForegroundMuted.R, Tokens.ForegroundMuted.G, Tokens.ForegroundMuted.B, 160);
-
-            var sbw = _owner.ScrollbarWidth;
-            var sbm = _owner.ScrollbarMargin;
-            var radius = sbw / 2;
-
-            if (_horizontal)
-                ctx.FillRoundedRect(thumbPos, sbm, thumbSize, sbw, radius, thumbColor);
-            else
-                ctx.FillRoundedRect(sbm, thumbPos, sbw, thumbSize, radius, thumbColor);
+            Painter.Paint(ctx, Track, ScrollPos, ContentSize, ViewSize, Tokens);
+            if (Painter.IsAnimating)
+                Invalidate();
         }
 
         protected internal override void OnMouseEnter()
         {
             base.OnMouseEnter();
-            _owner._scrollbarHovered = true;
-            Invalidate();
+            if (Painter.SyncState(hovered: true, Painter.IsDragging))
+                Invalidate();
         }
 
         protected internal override void OnMouseLeave()
         {
             base.OnMouseLeave();
-            _owner._scrollbarHovered = false;
-            Invalidate();
+            if (Painter.SyncState(hovered: false, Painter.IsDragging))
+                Invalidate();
         }
 
         protected internal override void OnMouseDown(MouseButton button, int x, int y)
@@ -770,62 +857,33 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
             base.OnMouseDown(button, x, y);
             if (button != MouseButton.Left)
                 return;
+            if (Painter.BeginDrag(Track, x, y, ScrollPos, ContentSize, ViewSize) is not int newOffset)
+                return;
 
-            _dragging = true;
-            _owner._scrollbarDragging = true;
-            _dragStart = _horizontal ? x : y;
-            _dragStartScroll = _horizontal ? _owner._scrollX : _owner._scrollY;
-            NativeMethods.SetCapture(Handle);
-            Invalidate();
+            ApplyDragScroll(newOffset);
+            // Stepper clicks don't start a drag — capturing for them would leak
+            // (mouse-up releases only while Painter.IsDragging).
+            if (Painter.IsDragging)
+                NativeMethods.SetCapture(Handle);
         }
 
         protected internal override void OnMouseUp(MouseButton button, int x, int y)
         {
             base.OnMouseUp(button, x, y);
-            if (_dragging)
-            {
-                _dragging = false;
-                _owner._scrollbarDragging = false;
-                NativeMethods.ReleaseCapture();
-                Invalidate();
-            }
+            if (!Painter.IsDragging)
+                return;
+            Painter.EndDrag();
+            NativeMethods.ReleaseCapture();
+            Invalidate();
         }
 
         internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
         {
-            if (msg == NativeConstants.WM_MOUSEMOVE && _dragging)
+            if (msg == NativeConstants.WM_MOUSEMOVE && Painter.IsDragging)
             {
-                int pos = _horizontal ? (short)(lParam.ToInt64() & 0xFFFF) : (short)((lParam.ToInt64() >> 16) & 0xFFFF);
-
-                var track = ViewSize;
-                int maxScroll = Math.Max(0, ContentSize - track);
-
-                if (track > 0 && maxScroll > 0)
-                {
-                    int thumbSize = GetThumbSize(track);
-                    int trackSpace = track - thumbSize;
-                    if (trackSpace > 0)
-                    {
-                        int delta = pos - _dragStart;
-                        double scrollRatio = (double)maxScroll / trackSpace;
-                        int newScroll = Math.Clamp((int)(_dragStartScroll + delta * scrollRatio), 0, maxScroll);
-
-                        if (_horizontal)
-                        {
-                            _owner._scrollX = newScroll;
-                            _owner._currentScrollX = newScroll;
-                            _owner._targetScrollX = newScroll;
-                        }
-                        else
-                        {
-                            _owner._scrollY = newScroll;
-                            _owner._currentScrollY = newScroll;
-                            _owner._targetScrollY = newScroll;
-                        }
-                        _owner.RepositionChildren();
-                        Invalidate();
-                    }
-                }
+                int mx = (short)(lParam.ToInt64() & 0xFFFF);
+                int my = (short)((lParam.ToInt64() >> 16) & 0xFFFF);
+                ApplyDragScroll(Painter.DragTo(Track, mx, my, ContentSize, ViewSize));
                 return IntPtr.Zero;
             }
 

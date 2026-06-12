@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UI.Controls;
 
+using Darkraise.Win32UI.Controls.Scrolling;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
@@ -402,10 +403,16 @@ public class MultiSelect : Control, IFrameTickable
 
     // ── Dropdown list content ──
 
-    internal class MultiSelectList : Control
+    internal class MultiSelectList : Control, IScrollable
     {
+        private const int MaxVisibleRows = 8;
         private readonly MultiSelect _owner;
         private int _highlightedIndex;
+        private int _scrollOffset;
+        private bool _scrolledToSelection;
+        private bool _suppressClick;
+        private readonly ScrollbarPainter _scrollbar = new();
+        private Layout.Rectangle _scrollbarTrack;
 
         public MultiSelectList(MultiSelect owner)
         {
@@ -413,13 +420,44 @@ public class MultiSelect : Control, IFrameTickable
             Cursor = CursorType.Hand;
         }
 
+        private int ItemHeight => Math.Max(1, _owner.Tokens.ControlHeight);
+        private int VisibleHeight => Math.Min(_owner._items.Count, MaxVisibleRows) * ItemHeight;
+        private int MaxScroll => Math.Max(0, _owner._items.Count * ItemHeight - VisibleHeight);
+
         public void MoveHighlight(int delta)
         {
             var count = _owner._items.Count;
             if (count == 0)
                 return;
             _highlightedIndex = Math.Clamp(_highlightedIndex + delta, 0, count - 1);
+            EnsureVisible(_highlightedIndex);
             Invalidate();
+        }
+
+        /// <summary>Scroll so the row at <paramref name="index"/> is fully within the visible window.</summary>
+        private void EnsureVisible(int index)
+        {
+            int ih = ItemHeight;
+            int top = index * ih;
+            int bottom = top + ih;
+            if (top < _scrollOffset)
+                _scrollOffset = top;
+            else if (bottom > _scrollOffset + VisibleHeight)
+                _scrollOffset = bottom - VisibleHeight;
+            _scrollOffset = Math.Clamp(_scrollOffset, 0, MaxScroll);
+        }
+
+        // Mouse-wheel scrolling for lists taller than MaxVisibleRows (routed by the Popover).
+        bool IScrollable.HandleScroll(int delta, bool horizontal)
+        {
+            if (horizontal || MaxScroll <= 0 || _scrollbar.IsDragging)
+                return false;
+            int next = Math.Clamp(_scrollOffset - delta / 120 * ItemHeight * 3, 0, MaxScroll);
+            if (next == _scrollOffset)
+                return false;
+            _scrollOffset = next;
+            Invalidate();
+            return true;
         }
 
         public void ToggleHighlighted()
@@ -435,20 +473,33 @@ public class MultiSelect : Control, IFrameTickable
         {
             var tokens = _owner.Tokens;
             var w = contentArea.Width;
-            var itemHeight = tokens.ControlHeight;
+            var itemHeight = ItemHeight;
             var padding = tokens.SpacingSm + 2;
             var items = _owner._items;
             float checkSize = tokens.SpacingLg + 2;
             float checkRadius = tokens.RadiusSm;
 
-            for (int i = 0; i < items.Count && i < 8; i++)
+            // On first paint, scroll so the first checked item is in view.
+            if (!_scrolledToSelection)
             {
-                var itemY = contentArea.Y + i * itemHeight;
+                if (_owner._selectedIndices.Count > 0)
+                    EnsureVisible(_owner._selectedIndices.Min());
+                _scrolledToSelection = true;
+            }
+
+            int reserve = MaxScroll > 0 ? ScrollbarPainter.StripWidth : 0;
+
+            // Render only the visible window (the list scrolls when it exceeds MaxVisibleRows).
+            int first = Math.Max(0, _scrollOffset / itemHeight);
+            int last = Math.Min(items.Count, first + MaxVisibleRows + 1);
+            for (int i = first; i < last; i++)
+            {
+                var itemY = contentArea.Y + i * itemHeight - _scrollOffset;
                 bool isSelected = _owner._selectedIndices.Contains(i);
                 bool isHighlighted = i == _highlightedIndex;
 
                 if (isHighlighted)
-                    ctx.FillRectangle(contentArea.X, itemY, w, itemHeight, tokens.Surface2);
+                    ctx.FillRectangle(contentArea.X, itemY, w - reserve, itemHeight, tokens.Surface2);
 
                 // Check indicator
                 float checkX = contentArea.X + padding;
@@ -464,8 +515,16 @@ public class MultiSelect : Control, IFrameTickable
                 }
                 else
                 {
-                    ctx.FillRoundedRect(checkX, checkY, checkSize, checkSize, checkRadius, tokens.Surface1);
-                    ctx.DrawRoundedRect(checkX, checkY, checkSize, checkSize, checkRadius, tokens.Border);
+                    ctx.FillRoundedRectWithBorder(
+                        checkX,
+                        checkY,
+                        checkSize,
+                        checkSize,
+                        checkRadius,
+                        tokens.Surface1,
+                        tokens.Border,
+                        1f
+                    );
                 }
 
                 // Text
@@ -476,7 +535,7 @@ public class MultiSelect : Control, IFrameTickable
                     tokens.Foreground,
                     textX,
                     itemY,
-                    w - textX + contentArea.X,
+                    w - (textX - contentArea.X) - reserve,
                     itemHeight,
                     tokens.FontSizeMd,
                     tokens.FontWeightNormal,
@@ -484,16 +543,64 @@ public class MultiSelect : Control, IFrameTickable
                     vAlign: 1
                 );
             }
+
+            if (MaxScroll > 0)
+            {
+                _scrollbarTrack = new Layout.Rectangle(
+                    contentArea.X + w - ScrollbarPainter.StripWidth,
+                    contentArea.Y,
+                    ScrollbarPainter.StripWidth,
+                    contentArea.Height
+                );
+                _scrollbar.Paint(ctx, _scrollbarTrack, _scrollOffset, items.Count * itemHeight, VisibleHeight, tokens);
+                if (_scrollbar.IsAnimating)
+                    Invalidate();
+            }
+        }
+
+        protected internal override void OnMouseDown(MouseButton button, int x, int y)
+        {
+            _suppressClick = false;
+            base.OnMouseDown(button, x, y);
+            if (button != MouseButton.Left)
+                return;
+
+            if (
+                _scrollbar.BeginDrag(_scrollbarTrack, x, y, _scrollOffset, _owner._items.Count * ItemHeight, VisibleHeight)
+                is int offset
+            )
+            {
+                _scrollOffset = Math.Clamp(offset, 0, MaxScroll);
+                _suppressClick = true;
+                if (_scrollbar.IsDragging) // stepper clicks don't drag — capturing would leak
+                    (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.Capture(this);
+                Invalidate();
+            }
         }
 
         protected internal override void OnMouseMove(int x, int y)
         {
             base.OnMouseMove(x, y);
 
-            var itemHeight = _owner.Tokens.ControlHeight;
-            if (itemHeight <= 0)
+            if (_scrollbar.IsDragging)
+            {
+                _scrollOffset = Math.Clamp(
+                    _scrollbar.DragTo(_scrollbarTrack, x, y, _owner._items.Count * ItemHeight, VisibleHeight),
+                    0,
+                    MaxScroll
+                );
+                Invalidate();
                 return;
-            var index = Math.Clamp(y / itemHeight, 0, _owner._items.Count - 1);
+            }
+
+            bool hoverChanged = MaxScroll > 0 ? _scrollbar.UpdateHover(_scrollbarTrack, x, y) : _scrollbar.ClearHover();
+            if (hoverChanged)
+                Invalidate();
+            if (_scrollbar.IsHovered)
+                return;
+
+            var itemHeight = ItemHeight;
+            var index = Math.Clamp((y + _scrollOffset) / itemHeight, 0, _owner._items.Count - 1);
 
             if (index != _highlightedIndex)
             {
@@ -502,19 +609,45 @@ public class MultiSelect : Control, IFrameTickable
             }
         }
 
+        protected internal override void OnMouseUp(MouseButton button, int x, int y)
+        {
+            base.OnMouseUp(button, x, y);
+            if (button != MouseButton.Left)
+                return;
+
+            if (_scrollbar.IsDragging)
+            {
+                _scrollbar.EndDrag();
+                (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.ReleaseCapture();
+                Invalidate();
+            }
+        }
+
+        protected internal override void OnMouseLeave()
+        {
+            base.OnMouseLeave();
+            if (_scrollbar.ClearHover())
+                Invalidate();
+        }
+
         protected internal override void OnClick()
         {
+            if (_suppressClick)
+            {
+                _suppressClick = false;
+                return;
+            }
+
             base.OnClick();
             ToggleHighlighted();
         }
 
         public override Size MeasureOverride(Size available)
         {
-            var itemHeight = _owner.Tokens.ControlHeight;
-            var maxVisible = Math.Min(_owner._items.Count, 8);
             // _owner.Width is 0 until arranged; the dropdown is measured during Popover.Open
             // (before arrange), so fall back to the offered width to avoid collapsing to 0.
-            return new Size(_owner.Width > 0 ? _owner.Width : available.Width, maxVisible * itemHeight);
+            // The window is capped at MaxVisibleRows; longer lists scroll.
+            return new Size(_owner.Width > 0 ? _owner.Width : available.Width, VisibleHeight);
         }
     }
 }

@@ -42,10 +42,9 @@ public partial class CodeDisplay : Control, IScrollable
     private const int TopPad = 6;
     private const int BottomPad = 6;
     private const int GutterLeftPad = 10;
-    private const int GutterRightPad = 12;
+    private const int GutterRightPad = 18;
     private const int TextLeftPad = 10;
-    private const int ScrollbarSize = 10;
-    private const int ScrollbarMinThumb = 24;
+    private const int ScrollbarSize = Scrolling.ScrollbarPainter.StripWidth;
     private const int CopyBtnSize = 28;
     private const int CopyBtnMargin = 8;
     private const int CopyIconSize = 16;
@@ -59,6 +58,7 @@ public partial class CodeDisplay : Control, IScrollable
     private SyntaxTheme? _customTheme;
     private string _fontFamily = "Consolas";
     private float _fontSize = 13f;
+    private int _fontWeight = 400;
     private int _tabSize = 4;
     private bool _showLineNumbers = true;
     private bool _showCopyButton = true;
@@ -182,11 +182,11 @@ public partial class CodeDisplay : Control, IScrollable
     // Drag-select auto-scroll throttle.
     private long _lastAutoScrollTick;
 
-    // Scrollbar drag.
+    // Scrollbar drag + hover (the painters own the drag math and render the hover/drag thumb state).
     private bool _draggingV,
         _draggingH;
-    private int _dragStart,
-        _dragStartScroll;
+    private bool _hoverV,
+        _hoverH;
 
     // Copy button.
     private bool _copyHover;
@@ -591,6 +591,24 @@ public partial class CodeDisplay : Control, IScrollable
         }
     }
 
+    /// <summary>Font weight as a DWRITE numeric value (100–900; default 400 = Normal, 700 = Bold).</summary>
+    public int FontWeight
+    {
+        get => _fontWeight;
+        set
+        {
+            value = Math.Clamp(value, 100, 900);
+            if (_fontWeight == value)
+                return;
+            _fontWeight = value;
+            _metricsDirty = true;
+            Invalidate();
+        }
+    }
+
+    /// <summary>DrawText/MeasureText fontStyle flags: base bold/italic bits plus the explicit weight.</summary>
+    private int FontStyleBits(int baseStyle) => baseStyle | (_fontWeight << 16);
+
     /// <summary>Whether an undo step is available.</summary>
     public bool CanUndo => _undo.Count > 0;
 
@@ -729,7 +747,7 @@ public partial class CodeDisplay : Control, IScrollable
     {
         if (!_metricsDirty && _charWidth > 0)
             return;
-        var (w, h) = DWriteTextMeasurer.Instance.MeasureText("0", _fontFamily, _fontSize, 0);
+        var (w, h) = DWriteTextMeasurer.Instance.MeasureText("0", _fontFamily, _fontSize, FontStyleBits(0));
         _charWidth = w > 0 ? w : _fontSize * 0.6f;
         _lineHeight = Math.Max((int)Math.Ceiling(h), (int)Math.Ceiling(_fontSize * 1.3f));
         _metricsDirty = false;

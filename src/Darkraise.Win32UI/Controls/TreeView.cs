@@ -1,6 +1,6 @@
 namespace Darkraise.Win32UI.Controls;
 
-using System.Runtime.InteropServices;
+using Darkraise.Win32UI.Controls.Scrolling;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
@@ -38,7 +38,7 @@ public record struct TreeViewItemContext
     }
 }
 
-public class TreeView : Control, IFrameTickable
+public class TreeView : Control, IFrameTickable, IScrollable
 {
     public TreeView()
     {
@@ -51,6 +51,8 @@ public class TreeView : Control, IFrameTickable
     private int _hoveredIndex = -1;
     private int _scrollY;
     private int _contentHeight;
+    private readonly ScrollbarPainter _scrollbar = new();
+    private Layout.Rectangle _scrollbarTrack;
 
     // Disclosure-chevron rotation for the node currently expanding/collapsing
     // (0° = collapsed/right, 90° = expanded/down). One node animates at a time.
@@ -90,20 +92,68 @@ public class TreeView : Control, IFrameTickable
     public event Action<TreeNode>? NodeExpanded;
     public event Action<TreeNode>? NodeCollapsed;
 
+    /// <summary>
+    /// Raised on a right-click. The node under the cursor (or <c>null</c> when the click misses every
+    /// row) is selected first, then passed to the handler so a host can show a context menu.
+    /// </summary>
+    public event Action<TreeNode?>? NodeRightClicked;
+
+    /// <summary>
+    /// Raised for a key press after the built-in navigation handling, carrying the Win32 virtual-key
+    /// code. Lets a host add shortcuts (e.g. F2 to rename, Delete to remove) without subclassing.
+    /// </summary>
+    public event Action<int>? KeyPressed;
+
+    /// <summary>Raised when a leaf node is activated (double-clicked or Enter). Folders toggle instead.</summary>
+    public event Action<TreeNode>? NodeActivated;
+
+    private const long DoubleClickMs = 500;
+    private long _lastClickTicks;
+    private TreeNode? _lastClickNode;
+
     protected override string GetWindowClassName() => "DarkraiseTreeView";
 
-    protected override uint GetWindowStyle() => base.GetWindowStyle() | NativeConstants.WS_VSCROLL;
+    // ── Scroll metrics & wheel routing (themed, app-rendered scrollbar) ──
+    // The tree paints its own scrollbar thumb in OnPaintContent and consumes the wheel through
+    // IScrollable (routed by the Window in visual-node mode), matching DataGrid/ListBox. It does
+    // NOT use the native WS_VSCROLL bar, which Windows paints outside the Direct2D theme.
+
+    private int ViewHeight => Math.Max(0, Height - (ShowBorder ? 2 : 0));
+
+    private int MaxScroll => Math.Max(0, _contentHeight - ViewHeight);
+
+    bool IScrollable.HandleScroll(int delta, bool horizontal)
+    {
+        if (horizontal || MaxScroll <= 0 || _scrollbar.IsDragging)
+            return false;
+
+        int scrollAmount = delta / NativeConstants.WHEEL_DELTA * WheelLinesPerDetent * LineScrollAmount;
+        int previous = _scrollY;
+        _scrollY = Math.Clamp(_scrollY - scrollAmount, 0, MaxScroll);
+        if (_scrollY == previous)
+            return false;
+        Invalidate();
+        return true;
+    }
 
     // ── Box Model ──
 
+    /// <summary>
+    /// When false, the tree draws no border or surface fill and blends into its parent
+    /// panel (a flush, VS Code "Explorer" look). Defaults to true (bordered card).
+    /// </summary>
+    public bool ShowBorder { get; set; } = true;
+
     protected override BoxStyle ComputeBoxStyle() =>
-        new BoxStyle
-        {
-            Background = Tokens.SurfaceBase,
-            BorderColor = IsFocused ? Tokens.BorderFocus : Tokens.Border,
-            BorderWidth = 1f,
-            FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null,
-        };
+        ShowBorder
+            ? new BoxStyle
+            {
+                Background = Tokens.SurfaceBase,
+                BorderColor = IsFocused ? Tokens.BorderFocus : Tokens.Border,
+                BorderWidth = 1f,
+                FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null,
+            }
+            : new BoxStyle { Background = Color.Transparent, FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null };
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
@@ -121,6 +171,8 @@ public class TreeView : Control, IFrameTickable
         var state = ctx.SaveState();
         ctx.SetClip(contentArea.X, contentArea.Y, w, h);
 
+        bool overflowing = _contentHeight > h;
+        int reserve = overflowing ? ScrollbarPainter.StripWidth : 0;
         int firstVisible = _scrollY / itemHeight;
         int lastVisible = (_scrollY + h) / itemHeight;
 
@@ -134,9 +186,9 @@ public class TreeView : Control, IFrameTickable
 
             // Row background
             if (isSelected)
-                ctx.FillRectangle(contentArea.X, nodeY, w, itemHeight, Enabled ? Tokens.Primary.Base : Tokens.Surface3);
+                ctx.FillRectangle(contentArea.X, nodeY, w - reserve, itemHeight, Enabled ? Tokens.Primary.Base : Tokens.Surface3);
             else if (isHovered && Enabled)
-                ctx.FillRectangle(contentArea.X, nodeY, w, itemHeight, Tokens.Surface2);
+                ctx.FillRectangle(contentArea.X, nodeY, w - reserve, itemHeight, Tokens.Surface2);
 
             // Expand/collapse arrow
             if (node.HasChildren)
@@ -144,7 +196,7 @@ public class TreeView : Control, IFrameTickable
 
             // Node content
             int contentX = contentArea.X + indent + ArrowAreaSize + 4;
-            int contentW = contentArea.X + w - contentX - 4;
+            int contentW = contentArea.X + w - contentX - 4 - reserve;
 
             if (ItemTemplate is not null)
             {
@@ -180,6 +232,21 @@ public class TreeView : Control, IFrameTickable
             }
         }
 
+        // Themed scrollbar thumb — drawn by the app so it follows the active theme tokens (the
+        // native WS_VSCROLL bar is not used). Mirrors DataGrid/ListBox.
+        if (overflowing)
+        {
+            _scrollbarTrack = new Layout.Rectangle(
+                contentArea.X + w - ScrollbarPainter.StripWidth,
+                contentArea.Y,
+                ScrollbarPainter.StripWidth,
+                h
+            );
+            _scrollbar.Paint(ctx, _scrollbarTrack, _scrollY, _contentHeight, h, Tokens);
+            if (_scrollbar.IsAnimating)
+                Invalidate();
+        }
+
         ctx.RestoreState(state);
     }
 
@@ -212,7 +279,18 @@ public class TreeView : Control, IFrameTickable
 
         var effectiveHeight = NodeHeight > 0 ? NodeHeight : Tokens.ControlHeight;
         _contentHeight = _flatNodes.Count * effectiveHeight;
-        UpdateScrollInfo();
+        ClampScroll();
+
+        // When hosted in a scrolling container (e.g. a ScrollViewer in visual-node mode), the
+        // content height just changed — ask the container to re-measure so its scroll range and
+        // scrollbar track the new size. Without this, expanding a node grows the list but the
+        // viewport can't scroll.
+        if (Parent is ContainerControl parent)
+        {
+            parent.PerformLayout();
+            parent.Invalidate();
+        }
+
         Invalidate();
     }
 
@@ -239,7 +317,6 @@ public class TreeView : Control, IFrameTickable
     {
         return msg switch
         {
-            NativeConstants.WM_VSCROLL => HandleVScroll(wParam),
             NativeConstants.WM_MOUSEWHEEL => HandleMouseWheel(wParam),
             NativeConstants.WM_LBUTTONDBLCLK => HandleDoubleClick(lParam),
             _ => base.HandleMessage(msg, wParam, lParam),
@@ -252,9 +329,24 @@ public class TreeView : Control, IFrameTickable
     {
         base.OnMouseMove(x, y);
 
-        var itemHeight = NodeHeight > 0 ? NodeHeight : Tokens.ControlHeight;
-        int index = (y + _scrollY) / itemHeight;
-        int newHovered = index >= 0 && index < _flatNodes.Count ? index : -1;
+        if (_scrollbar.IsDragging)
+        {
+            _scrollY = Math.Clamp(_scrollbar.DragTo(_scrollbarTrack, x, y, _contentHeight, ViewHeight), 0, MaxScroll);
+            Invalidate();
+            return;
+        }
+
+        bool hoverChanged = MaxScroll > 0 ? _scrollbar.UpdateHover(_scrollbarTrack, x, y) : _scrollbar.ClearHover();
+        if (hoverChanged)
+            Invalidate();
+
+        int newHovered = -1;
+        if (!_scrollbar.IsHovered)
+        {
+            var itemHeight = NodeHeight > 0 ? NodeHeight : Tokens.ControlHeight;
+            int index = (y + _scrollY) / itemHeight;
+            newHovered = index >= 0 && index < _flatNodes.Count ? index : -1;
+        }
 
         if (newHovered != _hoveredIndex)
         {
@@ -269,6 +361,9 @@ public class TreeView : Control, IFrameTickable
     {
         base.OnMouseLeave();
 
+        if (_scrollbar.ClearHover())
+            Invalidate();
+
         if (_hoveredIndex != -1)
         {
             _hoveredIndex = -1;
@@ -281,16 +376,39 @@ public class TreeView : Control, IFrameTickable
         base.OnMouseDown(button, x, y);
         NativeMethods.SetFocus(Handle);
 
+        if (button == MouseButton.Right)
+        {
+            if (InScrollbarStrip(x, y))
+                return;
+            var hit = NodeAt(y);
+            if (hit is not null)
+                SelectedNode = hit;
+            NodeRightClicked?.Invoke(hit);
+            return;
+        }
+
         if (button != MouseButton.Left)
             return;
 
-        var itemHeight = NodeHeight > 0 ? NodeHeight : Tokens.ControlHeight;
-        int index = (y + _scrollY) / itemHeight;
-        if (index < 0 || index >= _flatNodes.Count)
+        if (_scrollbar.BeginDrag(_scrollbarTrack, x, y, _scrollY, _contentHeight, ViewHeight) is int offset)
+        {
+            _scrollY = Math.Clamp(offset, 0, MaxScroll);
+            if (_scrollbar.IsDragging) // stepper clicks don't drag — capturing would leak
+                (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.Capture(this);
+            Invalidate();
+            return;
+        }
+
+        var node = NodeAt(y);
+        if (node is null)
             return;
 
-        var node = _flatNodes[index];
         int indent = node.Level * IndentSize;
+
+        long now = Environment.TickCount64;
+        bool isDoubleClick = ReferenceEquals(node, _lastClickNode) && (now - _lastClickTicks) <= DoubleClickMs;
+        _lastClickNode = node;
+        _lastClickTicks = now;
 
         // Click in arrow area
         if (x >= indent && x < indent + ArrowAreaSize && node.HasChildren)
@@ -300,25 +418,52 @@ public class TreeView : Control, IFrameTickable
         else
         {
             SelectedNode = node;
+            if (isDoubleClick)
+            {
+                // Double-click a folder/section name toggles it; a leaf is activated.
+                if (node.HasChildren)
+                    ToggleExpand(node);
+                else
+                    NodeActivated?.Invoke(node);
+            }
+        }
+    }
+
+    protected internal override void OnMouseUp(MouseButton button, int x, int y)
+    {
+        base.OnMouseUp(button, x, y);
+        if (button != MouseButton.Left)
+            return;
+
+        if (_scrollbar.IsDragging)
+        {
+            _scrollbar.EndDrag();
+            (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.ReleaseCapture();
+            Invalidate();
         }
     }
 
     private IntPtr HandleDoubleClick(IntPtr lParam)
     {
-        int x = LowWord(lParam);
         int y = HighWord(lParam);
 
-        var itemHeight = NodeHeight > 0 ? NodeHeight : Tokens.ControlHeight;
-        int index = (y + _scrollY) / itemHeight;
-        if (index < 0 || index >= _flatNodes.Count)
-            return IntPtr.Zero;
-
-        var node = _flatNodes[index];
-        if (node.HasChildren)
+        var node = NodeAt(y);
+        if (node is not null && node.HasChildren)
             ToggleExpand(node);
 
         return IntPtr.Zero;
     }
+
+    /// <summary>Maps a content-area Y coordinate to the visible flat-list node, or null when out of range.</summary>
+    private TreeNode? NodeAt(int y)
+    {
+        var itemHeight = NodeHeight > 0 ? NodeHeight : Tokens.ControlHeight;
+        int index = (y + _scrollY) / itemHeight;
+        return index >= 0 && index < _flatNodes.Count ? _flatNodes[index] : null;
+    }
+
+    private bool InScrollbarStrip(int x, int y) =>
+        _contentHeight > ViewHeight && x >= _scrollbarTrack.X && x < _scrollbarTrack.X + _scrollbarTrack.Width;
 
     private void ToggleExpand(TreeNode node)
     {
@@ -407,8 +552,13 @@ public class TreeView : Control, IFrameTickable
                 break;
 
             case 0x0D: // VK_RETURN
-                if (_selectedNode is not null && _selectedNode.HasChildren)
-                    ToggleExpand(_selectedNode);
+                if (_selectedNode is not null)
+                {
+                    if (_selectedNode.HasChildren)
+                        ToggleExpand(_selectedNode);
+                    else
+                        NodeActivated?.Invoke(_selectedNode);
+                }
                 break;
 
             case 0x24: // VK_HOME
@@ -423,6 +573,9 @@ public class TreeView : Control, IFrameTickable
                 EnsureVisible(SelectedNode);
                 break;
         }
+
+        // Surface any other key (F2, Delete, …) so a host can add shortcuts.
+        KeyPressed?.Invoke(keyCode);
     }
 
     private TreeNode? FindParent(TreeNode target)
@@ -451,7 +604,7 @@ public class TreeView : Control, IFrameTickable
 
     private void EnsureVisible(TreeNode? node)
     {
-        if (node is null || Handle == IntPtr.Zero)
+        if (node is null)
             return;
 
         int index = _flatNodes.IndexOf(node);
@@ -459,117 +612,48 @@ public class TreeView : Control, IFrameTickable
             return;
 
         var itemHeight = NodeHeight > 0 ? NodeHeight : Tokens.ControlHeight;
-        NativeMethods.GetClientRect(Handle, out var clientRect);
-        int viewHeight = clientRect.Height;
+        int viewHeight = ViewHeight;
 
         int itemTop = index * itemHeight;
         int itemBottom = itemTop + itemHeight;
-        int maxScroll = Math.Max(0, _contentHeight - viewHeight);
 
+        // ScrollToY clamps to [0, MaxScroll].
         if (itemTop < _scrollY)
-            ScrollToY(Math.Clamp(itemTop, 0, maxScroll));
+            ScrollToY(itemTop);
         else if (itemBottom > _scrollY + viewHeight)
-            ScrollToY(Math.Clamp(itemBottom - viewHeight, 0, maxScroll));
+            ScrollToY(itemBottom - viewHeight);
     }
 
     // ── Scroll handling ──
 
-    private IntPtr HandleVScroll(IntPtr wParam)
-    {
-        if (Handle == IntPtr.Zero)
-            return IntPtr.Zero;
-
-        NativeMethods.GetClientRect(Handle, out var clientRect);
-        int pageHeight = clientRect.Height;
-        int maxScroll = Math.Max(0, _contentHeight - pageHeight);
-
-        int request = LowWord(wParam);
-        int newY = request switch
-        {
-            NativeConstants.SB_LINEUP => _scrollY - LineScrollAmount,
-            NativeConstants.SB_LINEDOWN => _scrollY + LineScrollAmount,
-            NativeConstants.SB_PAGEUP => _scrollY - pageHeight,
-            NativeConstants.SB_PAGEDOWN => _scrollY + pageHeight,
-            NativeConstants.SB_TOP => 0,
-            NativeConstants.SB_BOTTOM => maxScroll,
-            NativeConstants.SB_THUMBTRACK => GetThumbTrackPos(),
-            NativeConstants.SB_THUMBPOSITION => GetThumbTrackPos(),
-            _ => _scrollY,
-        };
-
-        ScrollToY(Math.Clamp(newY, 0, maxScroll));
-        return IntPtr.Zero;
-    }
-
+    // HWND-mode wheel fallback. In visual-node mode the wheel is routed through
+    // IScrollable.HandleScroll by the Window instead, so this is only hit when the tree owns a HWND.
     private IntPtr HandleMouseWheel(IntPtr wParam)
     {
-        if (Handle == IntPtr.Zero)
-            return IntPtr.Zero;
-
         int delta = HighWord(wParam);
         int lines = (delta / NativeConstants.WHEEL_DELTA) * WheelLinesPerDetent;
-        int scrollAmount = lines * LineScrollAmount;
-
-        NativeMethods.GetClientRect(Handle, out var clientRect);
-        int maxScroll = Math.Max(0, _contentHeight - clientRect.Height);
-        ScrollToY(Math.Clamp(_scrollY - scrollAmount, 0, maxScroll));
+        ScrollToY(_scrollY - lines * LineScrollAmount);
         return IntPtr.Zero;
-    }
-
-    private int GetThumbTrackPos()
-    {
-        var si = new SCROLLINFO { cbSize = (uint)Marshal.SizeOf<SCROLLINFO>(), fMask = NativeConstants.SIF_TRACKPOS };
-        NativeMethods.GetScrollInfo(Handle, NativeConstants.SB_VERT, ref si);
-        return si.nTrackPos;
     }
 
     private void ScrollToY(int newY)
     {
+        newY = Math.Clamp(newY, 0, MaxScroll);
         if (newY == _scrollY)
             return;
         _scrollY = newY;
-        UpdateScrollBarPosition();
         Invalidate();
     }
 
-    private void UpdateScrollInfo()
+    // Re-clamp the scroll offset after the content height or viewport changes so the thumb and
+    // first/last visible rows stay in range (replaces the native SetScrollInfo bookkeeping).
+    private void ClampScroll()
     {
-        if (Handle == IntPtr.Zero)
-            return;
-
-        NativeMethods.GetClientRect(Handle, out var clientRect);
-
-        var si = new SCROLLINFO
-        {
-            cbSize = (uint)Marshal.SizeOf<SCROLLINFO>(),
-            fMask = NativeConstants.SIF_RANGE | NativeConstants.SIF_PAGE | NativeConstants.SIF_POS,
-            nMin = 0,
-            nMax = Math.Max(_contentHeight - 1, 0),
-            nPage = (uint)Math.Max(clientRect.Height, 0),
-            nPos = _scrollY,
-        };
-        NativeMethods.SetScrollInfo(Handle, NativeConstants.SB_VERT, ref si, true);
-
-        int maxScroll = Math.Max(0, _contentHeight - clientRect.Height);
-        if (_scrollY > maxScroll)
-        {
-            _scrollY = maxScroll;
-            UpdateScrollBarPosition();
-        }
-    }
-
-    private void UpdateScrollBarPosition()
-    {
-        if (Handle == IntPtr.Zero)
-            return;
-
-        var si = new SCROLLINFO
-        {
-            cbSize = (uint)Marshal.SizeOf<SCROLLINFO>(),
-            fMask = NativeConstants.SIF_POS,
-            nPos = _scrollY,
-        };
-        NativeMethods.SetScrollInfo(Handle, NativeConstants.SB_VERT, ref si, true);
+        int max = MaxScroll;
+        if (_scrollY > max)
+            _scrollY = max;
+        else if (_scrollY < 0)
+            _scrollY = 0;
     }
 
     // ── Focus ──
@@ -597,14 +681,34 @@ public class TreeView : Control, IFrameTickable
     protected internal override void OnResize()
     {
         base.OnResize();
-        UpdateScrollInfo();
+        ClampScroll();
+        Invalidate();
     }
+
+    /// <summary>
+    /// When true, <see cref="MeasureOverride"/> reports the full height of all visible rows
+    /// instead of capping at a default visible-row count. Use when hosting the tree in a
+    /// <see cref="ScrollViewer"/> so its scroll range covers the entire list. With this set the
+    /// tree reports full height and never scrolls internally, deferring scrolling to the host.
+    /// </summary>
+    public bool MeasureToContent { get; set; }
 
     public override Size MeasureOverride(Size available)
     {
         var itemHeight = NodeHeight > 0 ? NodeHeight : Tokens.ControlHeight;
-        var defaultVisibleItems = Math.Min(Math.Max(_flatNodes.Count, 1), 8);
-        var h = Height > 0 ? Height : Math.Max(defaultVisibleItems * itemHeight, itemHeight * 3);
+        int h;
+        if (MeasureToContent)
+            // Always report full content height — checked before the arranged-Height branch
+            // below, otherwise a prior arrange (which sets Height) would freeze the measured
+            // size and defeat scrolling when the content grows (e.g. a node is expanded).
+            h = Math.Max(_flatNodes.Count * itemHeight, itemHeight);
+        else if (Height > 0)
+            h = Height;
+        else
+        {
+            var defaultVisibleItems = Math.Min(Math.Max(_flatNodes.Count, 1), 8);
+            h = Math.Max(defaultVisibleItems * itemHeight, itemHeight * 3);
+        }
         var w = Width > 0 ? Width : Math.Min(250, available.Width);
         return new Size(w, h);
     }
@@ -615,7 +719,7 @@ public class TreeView : Control, IFrameTickable
         InvalidateBoxStyle();
         var itemHeight = NodeHeight > 0 ? NodeHeight : Tokens.ControlHeight;
         _contentHeight = _flatNodes.Count * itemHeight;
-        UpdateScrollInfo();
+        ClampScroll();
     }
 
     // ── Win32 helpers ──

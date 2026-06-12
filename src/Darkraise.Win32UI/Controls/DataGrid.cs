@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Controls;
 
 using System.Collections;
+using Darkraise.Win32UI.Controls.Scrolling;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
@@ -20,6 +21,8 @@ public class DataGrid : Control, IScrollable, IFrameTickable
     private int _scrollY;
     private bool _cursorIsHand;
     private int[]? _sortedIndices;
+    private readonly ScrollbarPainter _scrollbar = new();
+    private Layout.Rectangle _scrollbarTrack;
 
     // Sort icon rotation animation (same-column direction toggle only)
     private int _sortAnimColumn = -1;
@@ -72,6 +75,12 @@ public class DataGrid : Control, IScrollable, IFrameTickable
     public event Action<int>? SelectionChanged;
     public event Action<DataGridColumn, SortDirection?>? SortChanged;
 
+    /// <summary>
+    /// Raised on a right-click over a data row. The row under the cursor is selected first, then its
+    /// index is passed so a host can show a context menu (-1 when the click misses every row).
+    /// </summary>
+    public event Action<int>? RowRightClicked;
+
     protected override string GetWindowClassName() => "DarkraiseDataGrid";
 
     // ── Scroll metrics ──
@@ -86,7 +95,7 @@ public class DataGrid : Control, IScrollable, IFrameTickable
 
     bool IScrollable.HandleScroll(int delta, bool horizontal)
     {
-        if (horizontal || MaxScroll <= 0)
+        if (horizontal || MaxScroll <= 0 || _scrollbar.IsDragging)
             return false;
 
         int scrollAmount = delta / NativeConstants.WHEEL_DELTA * 3 * 20;
@@ -117,10 +126,11 @@ public class DataGrid : Control, IScrollable, IFrameTickable
     {
         var w = contentArea.Width;
         var h = contentArea.Height;
-        var colWidths = CalculateColumnWidths(w);
+        int reserve = ContentHeight > DataAreaHeight ? ScrollbarPainter.StripWidth : 0;
+        var colWidths = CalculateColumnWidths(w - reserve);
 
         DrawHeader(ctx, colWidths, w, contentArea.X, contentArea.Y);
-        DrawRows(ctx, colWidths, w, h, contentArea.X, contentArea.Y);
+        DrawRows(ctx, colWidths, w - reserve, h, contentArea.X, contentArea.Y);
     }
 
     private void DrawHeader(IDrawingContext ctx, int[] colWidths, int totalWidth, int originX, int originY)
@@ -191,13 +201,15 @@ public class DataGrid : Control, IScrollable, IFrameTickable
             return;
 
         int dataAreaTop = originY + HeaderHeight;
-        int dataAreaHeight = totalHeight - HeaderHeight;
+        int dataAreaHeight = DataAreaHeight;
         if (dataAreaHeight <= 0)
             return;
 
+        int reserve = ContentHeight > DataAreaHeight ? ScrollbarPainter.StripWidth : 0;
         var state = ctx.SaveState();
-        ctx.SetClip(originX, dataAreaTop + 1, totalWidth, dataAreaHeight - 1);
+        ctx.SetClip(originX, dataAreaTop + 1, totalWidth + reserve, dataAreaHeight - 1);
 
+        bool overflowing = reserve > 0;
         int firstVisible = _scrollY / RowHeight;
         int lastVisible = (_scrollY + dataAreaHeight) / RowHeight;
 
@@ -253,13 +265,17 @@ public class DataGrid : Control, IScrollable, IFrameTickable
         }
 
         // Scrollbar thumb
-        if (ContentHeight > dataAreaHeight)
+        if (overflowing)
         {
-            float trackH = dataAreaHeight - 4;
-            float thumbH = Math.Max(20, trackH * dataAreaHeight / ContentHeight);
-            float thumbY = dataAreaTop + 2 + (trackH - thumbH) * _scrollY / MaxScroll;
-            float thumbX = originX + totalWidth - 8;
-            ctx.FillRoundedRect(thumbX, thumbY, 6, thumbH, 3, Tokens.ForegroundSubtle);
+            _scrollbarTrack = new Layout.Rectangle(
+                originX + totalWidth,
+                dataAreaTop,
+                ScrollbarPainter.StripWidth,
+                dataAreaHeight
+            );
+            _scrollbar.Paint(ctx, _scrollbarTrack, _scrollY, ContentHeight, dataAreaHeight, Tokens);
+            if (_scrollbar.IsAnimating)
+                Invalidate();
         }
 
         ctx.RestoreState(state);
@@ -412,11 +428,25 @@ public class DataGrid : Control, IScrollable, IFrameTickable
         return -1;
     }
 
+    private bool InScrollbarStrip(int x) =>
+        ContentHeight > DataAreaHeight && x >= _scrollbarTrack.X && x < _scrollbarTrack.X + _scrollbarTrack.Width;
+
     // ── Mouse interaction ──
 
     protected internal override void OnMouseMove(int x, int y)
     {
         base.OnMouseMove(x, y);
+
+        if (_scrollbar.IsDragging)
+        {
+            _scrollY = Math.Clamp(_scrollbar.DragTo(_scrollbarTrack, x, y, ContentHeight, DataAreaHeight), 0, MaxScroll);
+            Invalidate();
+            return;
+        }
+
+        bool hoverChanged = MaxScroll > 0 ? _scrollbar.UpdateHover(_scrollbarTrack, x, y) : _scrollbar.ClearHover();
+        if (hoverChanged)
+            Invalidate();
 
         int bw = BorderWidth;
         bool inHeader = y >= bw && y <= bw + HeaderHeight;
@@ -427,7 +457,8 @@ public class DataGrid : Control, IScrollable, IFrameTickable
             bool wantHand = false;
             if (IsSortable)
             {
-                var colWidths = CalculateColumnWidths(ContentWidth);
+                int mouseReserve = ContentHeight > DataAreaHeight ? ScrollbarPainter.StripWidth : 0;
+                var colWidths = CalculateColumnWidths(ContentWidth - mouseReserve);
                 int col = ColumnFromX(x, bw, colWidths);
                 if (col >= 0 && col < Columns.Count && Columns[col].Sortable)
                     wantHand = true;
@@ -455,7 +486,7 @@ public class DataGrid : Control, IScrollable, IFrameTickable
 
         int row = RowFromY(y, bw);
         int count = _itemsSource?.Count ?? 0;
-        int newHovered = row >= 0 && row < count ? row : -1;
+        int newHovered = !_scrollbar.IsHovered && row >= 0 && row < count ? row : -1;
 
         if (newHovered != _hoveredRow)
         {
@@ -467,6 +498,9 @@ public class DataGrid : Control, IScrollable, IFrameTickable
     protected internal override void OnMouseLeave()
     {
         base.OnMouseLeave();
+
+        if (_scrollbar.ClearHover())
+            Invalidate();
 
         if (_cursorIsHand)
         {
@@ -485,11 +519,34 @@ public class DataGrid : Control, IScrollable, IFrameTickable
     {
         base.OnMouseDown(button, x, y);
 
+        if (button == MouseButton.Right)
+        {
+            if (InScrollbarStrip(x))
+                return;
+            int rbw = BorderWidth;
+            int row = RowFromY(y, rbw);
+            int rcount = _itemsSource?.Count ?? 0;
+            if (row >= 0 && row < rcount)
+                SelectedIndex = SourceIndex(row);
+            RowRightClicked?.Invoke(SelectedIndex);
+            return;
+        }
+
         if (button != MouseButton.Left)
             return;
 
+        if (_scrollbar.BeginDrag(_scrollbarTrack, x, y, _scrollY, ContentHeight, DataAreaHeight) is int offset)
+        {
+            _scrollY = Math.Clamp(offset, 0, MaxScroll);
+            if (_scrollbar.IsDragging) // stepper clicks don't drag — capturing would leak
+                (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.Capture(this);
+            Invalidate();
+            return;
+        }
+
         int bw = BorderWidth;
-        var colWidths = CalculateColumnWidths(ContentWidth);
+        int clickReserve = ContentHeight > DataAreaHeight ? ScrollbarPainter.StripWidth : 0;
+        var colWidths = CalculateColumnWidths(ContentWidth - clickReserve);
 
         if (y >= bw && y <= bw + HeaderHeight)
         {
@@ -530,6 +587,20 @@ public class DataGrid : Control, IScrollable, IFrameTickable
             int count = _itemsSource?.Count ?? 0;
             if (row >= 0 && row < count)
                 SelectedIndex = SourceIndex(row);
+        }
+    }
+
+    protected internal override void OnMouseUp(MouseButton button, int x, int y)
+    {
+        base.OnMouseUp(button, x, y);
+        if (button != MouseButton.Left)
+            return;
+
+        if (_scrollbar.IsDragging)
+        {
+            _scrollbar.EndDrag();
+            (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.ReleaseCapture();
+            Invalidate();
         }
     }
 
