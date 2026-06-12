@@ -922,6 +922,7 @@ internal static class ContainerDemos
             Section(
                 "Single-slide show — page with the buttons or dot indicators",
                 """
+                // Edge chevron buttons are built in (ShowArrows, default true).
                 var c = new Carousel { Width = 520, Height = 180 };
                 c.Add(CarouselSlide("Slide 1", SurfaceLevel.Surface2));
                 c.Add(CarouselSlide("Slide 2", SurfaceLevel.Surface1));
