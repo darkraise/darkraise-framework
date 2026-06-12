@@ -10,8 +10,18 @@ using Darkraise.Win32UI.Theming;
 /// <c>Destructive</c>, <c>Outline</c>) plus 17 fixed-accent variants
 /// (<c>Red</c>..<c>Rose</c>) that are independent of the active primary —
 /// e.g. a green badge stays green even when the app's accent is Blue.
+/// <para>
+/// Overlay mode: assigning <see cref="Child"/> wraps a control and paints the
+/// pill (or a status dot, see <see cref="Dot"/>) straddling the child's edge at
+/// <see cref="Position"/>, like MUI's <c>badgeContent</c>. The overlay is
+/// paint-only (never hit-testable; the child stays fully interactive) and adds
+/// no layout footprint — an ancestor that clips its children will trim the
+/// straddling half, and clicks on that half pass through to whatever is
+/// underneath. Replacing or clearing <see cref="Child"/> disposes the removed
+/// control.
+/// </para>
 /// </summary>
-public class Badge : Control
+public class Badge : ContainerControl
 {
     public enum BadgeVariant
     {
@@ -48,17 +58,167 @@ public class Badge : Control
         Lg,
     }
 
+    public enum BadgePosition
+    {
+        TopLeft,
+        Top,
+        TopRight,
+        Right,
+        BottomRight,
+        Bottom,
+        BottomLeft,
+        Left,
+    }
+
+    private string _text = "";
+    private BadgeVariant _variant = BadgeVariant.Default;
+    private BadgeSize _size = BadgeSize.Md;
+    private BadgePosition _position = BadgePosition.TopRight;
+    private int _offsetX;
+    private int _offsetY;
+    private bool _dot;
+    private bool _badgeVisible = true;
+
     public Badge()
     {
         UsesBoxModel = true;
     }
 
-    public string Text { get; set; } = "";
-    public BadgeVariant Variant { get; set; } = BadgeVariant.Default;
-    public BadgeSize Size { get; set; } = BadgeSize.Md;
+    public string Text
+    {
+        get => _text;
+        set
+        {
+            if (_text == value)
+                return;
+            _text = value;
+            Invalidate();
+            // Inline measure tracks the text width (height is font-driven); the
+            // overlay measure tracks the child, so no relayout is needed there.
+            if (Child is null && !HasExplicitWidth)
+                RequestHostLayout();
+        }
+    }
+
+    public BadgeVariant Variant
+    {
+        get => _variant;
+        set
+        {
+            if (_variant == value)
+                return;
+            _variant = value;
+            // Background/border live in the cached box style — a bare repaint
+            // would leave the stale pill behind the fresh text color.
+            InvalidateBoxStyle(animate: false);
+        }
+    }
+
+    public BadgeSize Size
+    {
+        get => _size;
+        set
+        {
+            if (_size == value)
+                return;
+            _size = value;
+            Invalidate();
+            if (Child is null && !(HasExplicitWidth && HasExplicitHeight))
+                RequestHostLayout();
+        }
+    }
+
+    /// <summary>Wrapped control for overlay mode. Setting replaces (and disposes) any previous child.</summary>
+    public Control? Child
+    {
+        get => Children.Count > 0 ? Children[0] : null;
+        set
+        {
+            if (ReferenceEquals(Child, value))
+                return;
+            while (Children.Count > 0)
+                Remove(Children[0]);
+            if (value is not null)
+                Add(value);
+            // Mode flip: the box style branches on Child (pill vs plain) and the
+            // measured size flips between text metrics and the child's size.
+            InvalidateBoxStyle(animate: false);
+            RequestHostLayout();
+        }
+    }
+
+    /// <summary>Anchor for the overlay pill/dot. Corners sit on the child's corner; Top/Right/Bottom/Left on the edge midpoint.</summary>
+    public BadgePosition Position
+    {
+        get => _position;
+        set
+        {
+            if (_position == value)
+                return;
+            _position = value;
+            Invalidate();
+        }
+    }
+
+    public int OffsetX
+    {
+        get => _offsetX;
+        set
+        {
+            if (_offsetX == value)
+                return;
+            _offsetX = value;
+            Invalidate();
+        }
+    }
+
+    public int OffsetY
+    {
+        get => _offsetY;
+        set
+        {
+            if (_offsetY == value)
+                return;
+            _offsetY = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>Overlay mode: render a filled status dot instead of the pill, regardless of <see cref="Text"/>. Ignored inline.</summary>
+    public bool Dot
+    {
+        get => _dot;
+        set
+        {
+            if (_dot == value)
+                return;
+            _dot = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>Overlay mode: force-hide the overlay while the child still renders. Ignored inline (use <see cref="Visible"/>).</summary>
+    public bool BadgeVisible
+    {
+        get => _badgeVisible;
+        set
+        {
+            if (_badgeVisible == value)
+                return;
+            _badgeVisible = value;
+            Invalidate();
+        }
+    }
 
     protected override BoxStyle ComputeBoxStyle()
     {
+        // Overlay mode: chrome-free wrapper. No background/radius (nothing may
+        // paint behind the child, and rounding + child clip would capsule-clip
+        // it); ClipChildren=false because the struct defaults it to true, which
+        // would clip the child's own drop shadow at the Badge box.
+        if (Child is not null)
+            return new BoxStyle { ClipChildren = false };
+
         var (bg, _, border) = GetColors();
         // Pill shape — radius = half the badge height, capped at 9999 for full
         // capsule on any reasonable height.
@@ -73,7 +233,7 @@ public class Badge : Control
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
-        if (string.IsNullOrEmpty(Text))
+        if (Child is not null || string.IsNullOrEmpty(Text))
             return;
         var (_, fg, _) = GetColors();
         var fontSize = FontSizeFor(Size);
