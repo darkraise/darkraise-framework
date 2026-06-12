@@ -257,9 +257,166 @@ public class Chart : Control
     protected override BoxStyle ComputeBoxStyle() =>
         new() { Background = Tokens.Surface1, Radius = new CornerRadius(Tokens.RadiusLg) };
 
+    // Resolved per paint: visible series with live palette colors and effective
+    // kinds. Pie/donut legend toggles hide SLICES, not series, so the _hidden
+    // filter only applies to cartesian kinds (the pie dispatch filters slices).
+    private List<(ChartSeries Series, Color Color, ChartKind Kind)> ResolveVisible()
+    {
+        var palette = ChartColors.Get(ThemeManager.Accent, ThemeManager.Theme);
+        bool filterHidden = !IsPieKind(Kind);
+        var result = new List<(ChartSeries, Color, ChartKind)>();
+        for (int i = 0; i < _series.Count; i++)
+        {
+            if (filterHidden && _hidden.Contains(i))
+                continue;
+            var s = _series[i];
+            result.Add((s, s.Color ?? palette[i % palette.Length], s.Kind ?? Kind));
+        }
+        return result;
+    }
+
+    // Legend entries carry the ORIGINAL index (series index for cartesian,
+    // slice index for pie) so toggles, colors, and the keep-one-visible rule
+    // all share one index space even when unnamed series leave gaps.
+    internal (string Name, int Index)[] LegendEntries
+    {
+        get
+        {
+            if (IsPieKind(Kind))
+                return [.. Labels.Select((l, i) => (l, i))];
+            var entries = new List<(string, int)>();
+            for (int i = 0; i < _series.Count; i++)
+                if (_series[i].Name.Length > 0)
+                    entries.Add((_series[i].Name, i));
+            return [.. entries];
+        }
+    }
+
+    private bool LegendVisible => ShowLegend && LegendEntries.Length >= (IsPieKind(Kind) ? 1 : 2);
+
+    private string FormatValue(double v, double step) => ChartScale.FormatTick(v, step, _valueFormatter);
+
+    internal ChartLayoutEngine.Result ComputeLayout(Rectangle content, ChartScale.Ticks ticks)
+    {
+        bool cartesianAxes = ShowAxes && !IsPieKind(Kind);
+        float yLabelMax = 0f;
+        if (cartesianAxes)
+        {
+            if (Horizontal)
+            {
+                // Horizontal bars draw CATEGORY labels in the left band.
+                foreach (var label in Labels)
+                    yLabelMax = MathF.Max(yLabelMax, Renderer.MeasureText(label, Tokens.FontSizeSm).Width);
+            }
+            else
+            {
+                for (int i = 0; i < ticks.Count; i++)
+                {
+                    var (w, _) = Renderer.MeasureText(FormatValue(ticks.At(i), ticks.Step), Tokens.FontSizeSm);
+                    yLabelMax = MathF.Max(yLabelMax, w);
+                }
+            }
+        }
+        bool legendVisible = LegendVisible;
+        return ChartLayoutEngine.Compute(
+            content,
+            legendVisible ? LegendEntries : [],
+            legendVisible,
+            cartesianAxes,
+            yLabelMax,
+            Tokens.FontSizeSm + 4,
+            name => Renderer.MeasureText(name, Tokens.FontSizeSm).Width
+        );
+    }
+
+    internal ChartScale.Ticks ComputeTicks()
+    {
+        var visible = ResolveVisible();
+        bool anyBar = visible.Any(v => v.Kind == ChartKind.Bar);
+        var (min, max) = ChartScale.Domain(
+            visible.Select(v => v.Series).ToList(),
+            includeZero: anyBar || Stacked, // spec: bars AND stacked clamp to zero
+            stacked: Stacked,
+            _yMin,
+            _yMax
+        );
+        return ChartScale.NiceTicks(min, max);
+    }
+
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
-        PaintLegacySingleSeries(ctx, contentArea);
+        var visible = ResolveVisible();
+        if (visible.Count == 0)
+            return;
+
+        var ticks = ComputeTicks();
+        var layout = ComputeLayout(contentArea, ticks);
+        PaintLegend(ctx, layout);
+
+        if (IsPieKind(Kind))
+            return; // Task 7
+
+        var frame = new CartesianChartRenderer.Frame
+        {
+            Plot = layout.PlotRect,
+            Ticks = ticks,
+            Labels = Labels,
+            Visible = visible,
+            Stacked = Stacked,
+            Horizontal = Horizontal,
+            Smooth = Smooth,
+            ShowPoints = ShowPoints,
+            ShowGrid = ShowGrid,
+            ShowAxes = ShowAxes,
+            Progress = 1f, // Task 9 animates
+            HoveredCategory = -1, // Task 8 hovers
+            Format = v => FormatValue(v, ticks.Step),
+            Tokens = Tokens,
+        };
+        CartesianChartRenderer.Render(ctx, frame);
+
+        // Temporary until Task 6: legacy line/area painting inside the plot rect.
+        if (visible.Any(v => v.Kind is ChartKind.Line or ChartKind.Area))
+            PaintLegacySingleSeries(ctx, layout.PlotRect);
+    }
+
+    private void PaintLegend(IDrawingContext ctx, ChartLayoutEngine.Result layout)
+    {
+        if (layout.LegendItems.Length == 0)
+            return;
+        var palette = ChartColors.Get(ThemeManager.Accent, ThemeManager.Theme);
+        bool pie = IsPieKind(Kind);
+        foreach (var item in layout.LegendItems)
+        {
+            bool hidden = _hidden.Contains(item.Index);
+            var color = palette[item.Index % palette.Length];
+            if (!pie && item.Index < _series.Count)
+                color = _series[item.Index].Color ?? color; // resolved series color by ORIGINAL index
+            if (hidden)
+                color = Tokens.ForegroundSubtle;
+            var r = item.Rect;
+            ctx.FillRoundedRect(
+                r.X,
+                r.Y + (r.Height - ChartLayoutEngine.SwatchSize) / 2f,
+                ChartLayoutEngine.SwatchSize,
+                ChartLayoutEngine.SwatchSize,
+                3f,
+                color
+            );
+            ctx.DrawText(
+                item.Name,
+                Tokens.FontFamily,
+                Tokens.FontSizeSm,
+                0,
+                hidden ? Tokens.ForegroundSubtle : Tokens.ForegroundMuted,
+                r.X + ChartLayoutEngine.SwatchSize + ChartLayoutEngine.SwatchGap,
+                r.Y,
+                r.Width,
+                r.Height,
+                hAlign: 0,
+                vAlign: 1
+            );
+        }
     }
 
     // Pre-upgrade rendering, fed from the model; replaced in Tasks 5-7.
