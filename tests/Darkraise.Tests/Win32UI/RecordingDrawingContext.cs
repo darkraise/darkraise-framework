@@ -9,10 +9,19 @@ namespace Darkraise.Tests.Win32UI;
 /// </summary>
 internal sealed class RecordingDrawingContext : IDrawingContext
 {
-    internal readonly record struct RecordedRect(string Op, float X, float Y, float W, float H, Color Color, float Thickness = 0f);
+    internal readonly record struct RecordedRect(
+        string Op,
+        float X,
+        float Y,
+        float W,
+        float H,
+        Color Color,
+        float Thickness = 0f
+    );
 
     public List<RecordedRect> Rects { get; } = [];
     public List<float> OpacityPushes { get; } = [];
+    public List<int> PathPointCounts { get; } = [];
 
     private (float M11, float M12, float M21, float M22, float M31, float M32) _m = (1, 0, 0, 1, 0, 0);
     private readonly List<(float, float, float, float, float, float)> _saved = [];
@@ -121,11 +130,32 @@ internal sealed class RecordingDrawingContext : IDrawingContext
         bool wordWrap = false
     ) => (text.Length * fontSize * 0.6f, fontSize);
 
-    public IPathBuilder CreatePath() => new NoOpPath();
+    public IPathBuilder CreatePath() => new RecordingPath();
 
-    public void FillPath(IPathBuilder path, Color color) { }
+    public void FillPath(IPathBuilder path, Color color) => RecordPath("FillPath", path, color, 0f);
 
-    public void StrokePath(IPathBuilder path, Color color, float thickness = 1f, int lineCap = 0, int lineJoin = 0) { }
+    public void StrokePath(IPathBuilder path, Color color, float thickness = 1f, int lineCap = 0, int lineJoin = 0) =>
+        RecordPath("StrokePath", path, color, thickness);
+
+    private void RecordPath(string op, IPathBuilder path, Color color, float thickness)
+    {
+        if (path is not RecordingPath rp || rp.Points.Count == 0)
+            return;
+        float minX = float.MaxValue,
+            minY = float.MaxValue,
+            maxX = float.MinValue,
+            maxY = float.MinValue;
+        foreach (var (px, py) in rp.Points)
+        {
+            var (tx, ty) = TransformPoint(px, py);
+            minX = MathF.Min(minX, tx);
+            minY = MathF.Min(minY, ty);
+            maxX = MathF.Max(maxX, tx);
+            maxY = MathF.Max(maxY, ty);
+        }
+        Rects.Add(new RecordedRect(op, minX, minY, maxX - minX, maxY - minY, color, thickness));
+        PathPointCounts.Add(rp.Points.Count);
+    }
 
     public void SetClip(int x, int y, int w, int h) { }
 
@@ -163,29 +193,53 @@ internal sealed class RecordingDrawingContext : IDrawingContext
 
     public void Dispose() { }
 
-    private sealed class NoOpPath : IPathBuilder
+    internal sealed class RecordingPath : IPathBuilder
     {
-        public void MoveTo(float x, float y) { }
+        public List<(float X, float Y)> Points { get; } = [];
 
-        public void LineTo(float x, float y) { }
+        public void MoveTo(float x, float y) => Points.Add((x, y));
 
-        public void ArcTo(float x, float y, float w, float h, float startAngle, float sweepAngle) { }
+        public void LineTo(float x, float y) => Points.Add((x, y));
 
-        public void BezierTo(float cx1, float cy1, float cx2, float cy2, float x, float y) { }
+        public void ArcTo(float x, float y, float w, float h, float startAngle, float sweepAngle)
+        {
+            // Record arc extremes coarsely: bounding box corners of the ellipse.
+            Points.Add((x, y));
+            Points.Add((x + w, y + h));
+        }
 
-        public void AddLine(float x1, float y1, float x2, float y2) { }
+        public void BezierTo(float cx1, float cy1, float cx2, float cy2, float x, float y) => Points.Add((x, y));
 
-        public void AddArc(float x, float y, float w, float h, float startAngle, float sweepAngle) { }
+        public void AddLine(float x1, float y1, float x2, float y2)
+        {
+            Points.Add((x1, y1));
+            Points.Add((x2, y2));
+        }
 
-        public void AddEllipse(float x, float y, float w, float h) { }
+        public void AddArc(float x, float y, float w, float h, float startAngle, float sweepAngle) =>
+            ArcTo(x, y, w, h, startAngle, sweepAngle);
 
-        public void AddBezier(float x1, float y1, float cx1, float cy1, float cx2, float cy2, float x2, float y2) { }
+        public void AddEllipse(float x, float y, float w, float h)
+        {
+            Points.Add((x, y));
+            Points.Add((x + w, y + h));
+        }
+
+        public void AddBezier(float x1, float y1, float cx1, float cy1, float cx2, float cy2, float x2, float y2)
+        {
+            Points.Add((x1, y1));
+            Points.Add((x2, y2));
+        }
+
+        public void AddRoundedRect(float x, float y, float w, float h, float radius)
+        {
+            Points.Add((x, y));
+            Points.Add((x + w, y + h));
+        }
 
         public void CloseFigure() { }
 
         public void StartFigure() { }
-
-        public void AddRoundedRect(float x, float y, float w, float h, float radius) { }
 
         public void Dispose() { }
     }

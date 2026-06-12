@@ -45,4 +45,23 @@ public class RecordingDrawingContextTests
         Assert.Equal(6f, x, 3);
         Assert.Equal(6f, y, 3);
     }
+
+    [Fact]
+    public void Paths_RecordBoundsAndPointCounts()
+    {
+        var ctx = new RecordingDrawingContext();
+        using var path = ctx.CreatePath();
+        path.MoveTo(10, 10);
+        path.LineTo(30, 40);
+        path.BezierTo(32, 42, 34, 44, 36, 46);
+        ctx.StrokePath(path, new Color(255, 0, 0), 2f);
+
+        var stroke = Assert.Single(ctx.Rects, r => r.Op == "StrokePath");
+        Assert.Equal(10, stroke.X);
+        Assert.Equal(10, stroke.Y);
+        Assert.Equal(26, stroke.W); // 36 - 10
+        Assert.Equal(36, stroke.H); // 46 - 10
+        Assert.Equal(2f, stroke.Thickness);
+        Assert.Equal(3, ctx.PathPointCounts[^1]); // MoveTo + LineTo + BezierTo endpoints
+    }
 }
