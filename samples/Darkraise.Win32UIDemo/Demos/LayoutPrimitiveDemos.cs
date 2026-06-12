@@ -144,14 +144,7 @@ internal static class LayoutPrimitiveDemos
 
     private static Control BuildLabelContext()
     {
-        var card = new LPC.Box
-        {
-            Spacing = LPC.Box.BoxPadding.Lg,
-            Variant = LPC.Box.BoxSurfaceVariant.Card,
-            Rounded = LPC.Box.BoxRounded.Lg,
-            Bordered = true,
-            Width = 320,
-        };
+        var card = new Card { Width = 320 };
         var col = new LPC.Stack { Gap = LPC.StackGap.Xs };
         col.Add(
             new Label
@@ -483,14 +476,7 @@ internal static class LayoutPrimitiveDemos
 
     private static Control BuildStackContext()
     {
-        var card = new LPC.Box
-        {
-            Spacing = LPC.Box.BoxPadding.Lg,
-            Variant = LPC.Box.BoxSurfaceVariant.Card,
-            Rounded = LPC.Box.BoxRounded.Lg,
-            Bordered = true,
-            Width = 320,
-        };
+        var card = new Card { Width = 320 };
         var form = new LPC.Stack { Gap = LPC.StackGap.Sm };
         form.Add(
             new Label
@@ -615,14 +601,7 @@ internal static class LayoutPrimitiveDemos
 
     private static Control BuildInlineContext()
     {
-        var card = new LPC.Box
-        {
-            Spacing = LPC.Box.BoxPadding.Md,
-            Variant = LPC.Box.BoxSurfaceVariant.Card,
-            Rounded = LPC.Box.BoxRounded.Lg,
-            Bordered = true,
-            Width = 440,
-        };
+        var card = new Card { Width = 440 };
         var bar = new LPC.Inline
         {
             Gap = LPC.StackGap.Sm,
@@ -816,13 +795,7 @@ internal static class LayoutPrimitiveDemos
 
     private static Control StatCard(string title, string value)
     {
-        var box = new LPC.Box
-        {
-            Spacing = LPC.Box.BoxPadding.Md,
-            Variant = LPC.Box.BoxSurfaceVariant.Card,
-            Rounded = LPC.Box.BoxRounded.Md,
-            Bordered = true,
-        };
+        var card = new Card();
         var col = new LPC.Stack { Gap = LPC.StackGap.Xs };
         col.Add(new Label { Text = title, TextColor = ThemeColor.Muted });
         col.Add(
@@ -833,8 +806,8 @@ internal static class LayoutPrimitiveDemos
                 FontWeight = 700,
             }
         );
-        box.Add(col);
-        return box;
+        card.Add(col);
+        return card;
     }
 
     private static Control BuildSpacer()
@@ -881,14 +854,7 @@ internal static class LayoutPrimitiveDemos
 
     private static Control BuildSpacerContext()
     {
-        var card = new LPC.Box
-        {
-            Spacing = LPC.Box.BoxPadding.Md,
-            Variant = LPC.Box.BoxSurfaceVariant.Card,
-            Rounded = LPC.Box.BoxRounded.Lg,
-            Bordered = true,
-            Width = 440,
-        };
+        var card = new Card { Width = 440 };
         var bar = new LPC.Inline { Gap = LPC.StackGap.Sm, Width = 408 };
         bar.Add(new Icon { Kind = IconKind.FileText, IconSize = 18 });
         bar.Add(new Label { Text = "report.pdf", FontWeight = 600 });
