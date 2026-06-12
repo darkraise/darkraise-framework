@@ -36,6 +36,10 @@ public class Dialog : ContainerControl, IFrameTickable, IVisualEffect
     // below so the content sits centered between the header and footer dividers.
     private const int BodyPad = 16;
 
+    // Right inset for the body, smaller than Pad so a scrollable body's scrollbar sits
+    // near the card edge instead of being pushed in by the full content padding.
+    private const int BodyPadR = 6;
+
     // Card sizes to its content, clamped to these bounds (and to the window minus
     // a margin). Long content should host a ScrollViewer, which fills the capped
     // body height and scrolls.
@@ -119,10 +123,12 @@ public class Dialog : ContainerControl, IFrameTickable, IVisualEffect
                 Visible = true;
                 // Re-attach to the end of parent's children so we paint on
                 // top and HitTestEngine (which walks reverse z-order) routes
-                // input to us before anything underneath.
+                // input to us before anything underneath. Use Detach, NOT Remove:
+                // Remove disposes the whole subtree (nulling every descendant's Parent,
+                // which breaks wheel-routing walk-up); Detach just unlinks for re-parenting.
                 if (Parent is ContainerControl cc)
                 {
-                    cc.Remove(this);
+                    cc.Detach(this);
                     cc.Add(this);
                 }
                 IsHitTestTransparent = false;
@@ -292,8 +298,13 @@ public class Dialog : ContainerControl, IFrameTickable, IVisualEffect
     public event System.Action? Opened;
     public event System.Action? Closed;
 
-    /// <summary>Border / title colour for the active variant (neutral border for Default).</summary>
+    /// <summary>Variant accent colour — used for the title text/icon (neutral border for Default).</summary>
     protected Color AccentColor => Variant.Colors(Tokens)?.Base ?? Tokens.Border;
+
+    /// <summary>Card outline colour — the variant accent at 50% intensity (blended halfway toward the
+    /// neutral border) so the frame reads softer than the title; neutral border for Default.</summary>
+    private Color CardBorderColor =>
+        Variant.Colors(Tokens)?.Base is { } accent ? Color.Lerp(Tokens.Border, accent, 0.5f) : Tokens.Border;
 
     private Color TitleColor => Variant == SemanticVariant.Default ? Tokens.Foreground : AccentColor;
 
@@ -341,8 +352,16 @@ public class Dialog : ContainerControl, IFrameTickable, IVisualEffect
         }
 
         // Card surface + 1px variant border.
-        ctx.FillRoundedRect(card.X, card.Y, card.Width, card.Height, Tokens.RadiusLg, Tokens.SurfaceRaised);
-        ctx.DrawRoundedRect(card.X, card.Y, card.Width, card.Height, Tokens.RadiusLg, AccentColor, 1f);
+        ctx.FillRoundedRectWithBorder(
+            card.X,
+            card.Y,
+            card.Width,
+            card.Height,
+            Tokens.RadiusLg,
+            Tokens.SurfaceRaised,
+            CardBorderColor,
+            1f
+        );
 
         // ── Header: optional icon + title (left), close button (right). ──
         var close = CloseRect(card);
@@ -374,10 +393,19 @@ public class Dialog : ContainerControl, IFrameTickable, IVisualEffect
             PaintCloseButton(ctx, close);
 
         // Header / footer hairlines — inset 1px so they sit inside the card border
-        // instead of being painted over it.
-        ctx.DrawLine(card.X + 1, card.Y + HeaderH, card.Right - 1, card.Y + HeaderH, Tokens.Border, 1f);
+        // instead of being painted over it. The +0.5 centers the 1px stroke on a
+        // single pixel row; on an integer Y it straddles two rows and antialiases
+        // into a soft ~2px line.
+        ctx.DrawLine(card.X + 1, card.Y + HeaderH + 0.5f, card.Right - 1, card.Y + HeaderH + 0.5f, Tokens.Border, 1f);
         if (Footer is not null)
-            ctx.DrawLine(card.X + 1, card.Bottom - FooterH, card.Right - 1, card.Bottom - FooterH, Tokens.Border, 1f);
+            ctx.DrawLine(
+                card.X + 1,
+                card.Bottom - FooterH + 0.5f,
+                card.Right - 1,
+                card.Bottom - FooterH + 0.5f,
+                Tokens.Border,
+                1f
+            );
 
         if (animating)
             ctx.RestoreState(cardState);
@@ -415,7 +443,7 @@ public class Dialog : ContainerControl, IFrameTickable, IVisualEffect
             int bodyTop = card.Y + HeaderH + BodyPad;
             int bodyBottom = card.Bottom - (Footer is not null ? FooterH : 0) - BodyPad;
             Content.ArrangeOverride(
-                new Rectangle(card.X + Pad, bodyTop, card.Width - Pad * 2, System.Math.Max(bodyBottom - bodyTop, 0))
+                new Rectangle(card.X + Pad, bodyTop, card.Width - Pad - BodyPadR, System.Math.Max(bodyBottom - bodyTop, 0))
             );
         }
         if (Footer is not null)
@@ -442,7 +470,7 @@ public class Dialog : ContainerControl, IFrameTickable, IVisualEffect
         int maxH = System.Math.Min(MaxCardH, System.Math.Max(bounds.Height - Margin * 2, HeaderH + Pad));
 
         int footerReserve = Footer is not null ? FooterH : 0;
-        int innerMaxW = System.Math.Max(maxW - Pad * 2, 0);
+        int innerMaxW = System.Math.Max(maxW - Pad - BodyPadR, 0);
         int maxBodyH = System.Math.Max(maxH - HeaderH - BodyPad * 2 - footerReserve, 0);
 
         // Measure the body. A ScrollViewer fills the finite height we offer (and

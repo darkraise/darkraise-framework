@@ -194,6 +194,13 @@ internal static partial class NativeMethods
     [LibraryImport("user32.dll", EntryPoint = "GetWindowLongPtrW")]
     internal static partial IntPtr GetWindowLongPtrW(IntPtr hWnd, int nIndex);
 
+    // Subclassing: call the original window procedure of a subclassed window.
+    [LibraryImport("user32.dll", EntryPoint = "CallWindowProcW")]
+    internal static partial IntPtr CallWindowProcW(IntPtr lpPrevWndFunc, IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
+
+    [LibraryImport("user32.dll")]
+    internal static partial IntPtr GetParent(IntPtr hWnd);
+
     // FillRect is in user32, not gdi32
     [LibraryImport("user32.dll")]
     internal static partial int FillRect(IntPtr hDC, in RECT lprc, IntPtr hbr);
@@ -209,6 +216,9 @@ internal static partial class NativeMethods
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool IsWindow(IntPtr hWnd);
+
+    [LibraryImport("user32.dll")]
+    internal static partial uint GetDoubleClickTime();
 
     // System metrics
     [LibraryImport("user32.dll")]

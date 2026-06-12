@@ -70,6 +70,7 @@ internal static class NativeConstants
     internal const uint WM_MOUSEWHEEL = 0x020A;
     internal const uint WM_MOUSEHWHEEL = 0x020E;
     internal const int MK_SHIFT = 0x0004;
+    internal const int GWLP_WNDPROC = -4;
     internal const uint WM_CAPTURECHANGED = 0x0215;
     internal const uint WM_MOUSELEAVE = 0x02A3;
     internal const uint WM_DPICHANGED = 0x02E0;

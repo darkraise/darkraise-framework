@@ -461,7 +461,15 @@ public class Window : ContainerControl
             return;
         var color = _chrome.ResolveBorderColor(Tokens);
         if (_chrome.CornerRadius.HasRounding)
-            ctx.DrawRoundedRect(0.5f, 0.5f, area.Width - 1f, area.Height - 1f, _chrome.CornerRadius, color, _chrome.BorderThickness);
+            ctx.DrawRoundedRect(
+                0.5f,
+                0.5f,
+                area.Width - 1f,
+                area.Height - 1f,
+                _chrome.CornerRadius,
+                color,
+                _chrome.BorderThickness
+            );
         else
             ctx.DrawRectangle(0.5f, 0.5f, area.Width - 1f, area.Height - 1f, color, _chrome.BorderThickness);
     }
@@ -599,7 +607,11 @@ public class Window : ContainerControl
             // the (possibly stale) client hover: over the NC caption/buttons no
             // WM_MOUSEMOVE fires, so HoveredControl can still point at the last
             // client control and would otherwise leak its cursor onto the caption.
-            var cursorId = ResolveSetCursorId(LowWord(lParam), _titleBar is not null, _inputRouter.HoveredControl?.Cursor ?? CursorType.Arrow);
+            var cursorId = ResolveSetCursorId(
+                LowWord(lParam),
+                _titleBar is not null,
+                _inputRouter.HoveredControl?.Cursor ?? CursorType.Arrow
+            );
             if (cursorId is { } id)
             {
                 NativeMethods.SetCursor(NativeMethods.LoadCursorW(IntPtr.Zero, (IntPtr)id));
@@ -632,6 +644,10 @@ public class Window : ContainerControl
 
         if (msg == NativeConstants.WM_CLOSE)
         {
+            // Release the frame timer (and its multimedia-timer period) while the HWND is still
+            // valid — KillTimer/timeEndPeriod would no-op after DestroyHandle, leaking the period.
+            FrameScheduler?.ForceStop();
+            FrameScheduler = null;
             _d2dContext?.Dispose();
             _d2dContext = null;
             _d2dManager?.Dispose();

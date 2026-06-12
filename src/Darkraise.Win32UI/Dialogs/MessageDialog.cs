@@ -34,7 +34,15 @@ internal sealed class MessageDialog
         dialog.Layout = new StackLayout(Orientation.Vertical);
         dialog.Add(content);
 
-        ShowModal(dialog, ownerHandle);
+        // Enter accepts the affirmative button; Esc / caption-close leave Result at None (cancel).
+        DialogResult primary = buttons is DialogButtons.YesNo or DialogButtons.YesNoCancel ? DialogResult.Yes : DialogResult.OK;
+        dialog.DefaultAction = () =>
+        {
+            Result = primary;
+            dialog.Close();
+        };
+
+        DialogModalHost.Run(dialog, ownerHandle);
         return Result;
     }
 
@@ -143,127 +151,43 @@ internal sealed class MessageDialog
         });
         return button;
     }
-
-    private static void ShowModal(DialogWindow dialog, IntPtr ownerHandle)
-    {
-        bool ownerDisabled = false;
-        if (ownerHandle != IntPtr.Zero && NativeMethods.IsWindow(ownerHandle))
-        {
-            NativeMethods.EnableWindow(ownerHandle, false);
-            ownerDisabled = true;
-        }
-
-        dialog.Show();
-        CenterOnOwnerOrScreen(dialog, ownerHandle);
-
-        // Nested message loop runs until the dialog is destroyed
-        while (NativeMethods.IsWindow(dialog.Handle) && NativeMethods.GetMessage(out var msg, IntPtr.Zero, 0, 0) > 0)
-        {
-            NativeMethods.TranslateMessage(in msg);
-            NativeMethods.DispatchMessageW(in msg);
-        }
-
-        if (ownerDisabled && NativeMethods.IsWindow(ownerHandle))
-        {
-            NativeMethods.EnableWindow(ownerHandle, true);
-            NativeMethods.SetForegroundWindow(ownerHandle);
-        }
-    }
-
-    private static void CenterOnOwnerOrScreen(DialogWindow dialog, IntPtr ownerHandle)
-    {
-        int cx,
-            cy;
-
-        if (
-            ownerHandle != IntPtr.Zero
-            && NativeMethods.IsWindow(ownerHandle)
-            && NativeMethods.GetWindowRect(ownerHandle, out var ownerRect)
-        )
-        {
-            cx = ownerRect.Left + (ownerRect.Width - dialog.Width) / 2;
-            cy = ownerRect.Top + (ownerRect.Height - dialog.Height) / 2;
-        }
-        else
-        {
-            int screenW = NativeMethods.GetSystemMetrics(NativeConstants.SM_CXSCREEN);
-            int screenH = NativeMethods.GetSystemMetrics(NativeConstants.SM_CYSCREEN);
-            cx = (screenW - dialog.Width) / 2;
-            cy = (screenH - dialog.Height) / 2;
-        }
-
-        NativeMethods.SetWindowPos(
-            dialog.Handle,
-            IntPtr.Zero,
-            cx,
-            cy,
-            0,
-            0,
-            NativeConstants.SWP_NOSIZE | NativeConstants.SWP_NOZORDER
-        );
-    }
 }
 
 /// <summary>
-/// A window subclass for dialogs that does not post WM_QUIT on close.
+/// A themed modal dialog window. Derives from <see cref="Window"/> for the full Direct2D
+/// render + input pipeline, but presents a fixed-size native caption (no custom title bar,
+/// no resize/min/max). Critically it does NOT post WM_QUIT on close, so dismissing a modal
+/// dialog never tears down the app's main message loop. Child HWNDs are freed by the OS
+/// destroy cascade. Closing via the caption button leaves the owner's chosen <c>Result</c>
+/// at its default (cancel), since affirmative actions set it explicitly before closing.
 /// </summary>
-internal sealed class DialogWindow : ContainerControl
+internal sealed class DialogWindow : Window
 {
-    private const int CW_USEDEFAULT = unchecked((int)0x80000000);
+    /// <summary>Invoked when Enter is pressed while the dialog is modal (e.g. confirm / OK).</summary>
+    public Action? DefaultAction { get; set; }
 
-    public string Title { get; set; } = "";
+    /// <summary>Invoked once after the window handle exists and is shown (e.g. to focus a field).</summary>
+    public Action? OnShown { get; set; }
+
+    public DialogWindow()
+    {
+        CanResize = false;
+        CanMinimize = false;
+        CanMaximize = false;
+    }
 
     protected override string GetWindowClassName() => "DarkraiseDialogWindow";
 
-    protected override string? GetWindowText() => Title;
-
-    protected override uint GetWindowStyle() =>
-        NativeConstants.WS_OVERLAPPED
-        | NativeConstants.WS_CAPTION
-        | NativeConstants.WS_SYSMENU
-        | NativeConstants.WS_CLIPCHILDREN
-        | NativeConstants.WS_CLIPSIBLINGS;
-
-    protected override uint GetWindowExStyle() => 0;
-
-    public void Show()
+    public new void Show()
     {
-        if (Handle == IntPtr.Zero)
-        {
-            int x = X != 0 ? X : CW_USEDEFAULT;
-            int y = Y != 0 ? Y : CW_USEDEFAULT;
-            int w = Width != 0 ? Width : CW_USEDEFAULT;
-            int h = Height != 0 ? Height : CW_USEDEFAULT;
-
-            CreateHandleCore(IntPtr.Zero, x, y, w, h);
-        }
-
-        NativeMethods.ShowWindow(Handle, NativeConstants.SW_SHOWNORMAL);
-        NativeMethods.UpdateWindow(Handle);
-    }
-
-    public void Close()
-    {
-        if (Handle != IntPtr.Zero)
-            NativeMethods.PostMessage(Handle, NativeConstants.WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
-    }
-
-    protected internal override void OnPaint(PaintEventArgs e)
-    {
-        e.Context.FillRectangle(0, 0, e.ClipBounds.Width, e.ClipBounds.Height, Tokens.SurfaceRaised);
+        base.Show();
+        OnShown?.Invoke();
     }
 
     internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
     {
-        if (msg == NativeConstants.WM_CLOSE)
-        {
-            DestroyHandle();
-            return IntPtr.Zero;
-        }
-
-        // Unlike Window, dialog does NOT post WM_QUIT on WM_DESTROY.
-        // This allows the nested message loop to exit by failing the IsWindow check.
-
+        if (msg == NativeConstants.WM_DESTROY)
+            return IntPtr.Zero; // suppress Window's PostQuitMessage so the app loop survives
         return base.HandleMessage(msg, wParam, lParam);
     }
 }

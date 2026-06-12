@@ -147,7 +147,8 @@ public sealed class WindowChrome
             ?? (t.AccentTitleBar ? ColorHelper.ShiftLightness(t.Primary.Foreground, -0.25f) : t.ForegroundMuted);
     }
 
-    internal Color ResolveSystemButtonHoverBackground(ThemeTokens t) => SystemButtonHoverBackground ?? CaptionButtonOverlay(t, 0.10f);
+    internal Color ResolveSystemButtonHoverBackground(ThemeTokens t) =>
+        SystemButtonHoverBackground ?? CaptionButtonOverlay(t, 0.10f);
 
     internal Color ResolveSystemButtonPressedBackground(ThemeTokens t) =>
         SystemButtonPressedBackground ?? CaptionButtonOverlay(t, 0.18f);

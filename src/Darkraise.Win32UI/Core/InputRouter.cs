@@ -70,6 +70,11 @@ internal sealed class InputRouter
         if (target is null)
             return;
 
+        // A disabled control absorbs the click (no fall-through to what's behind it) but
+        // doesn't press, focus, or fire — matching WPF's IsEnabled=false input semantics.
+        if (!target.Enabled)
+            return;
+
         _pressedControl = target;
         target.IsPressed = true;
         var (localX, localY) = ToLocal(target, windowX, windowY);
@@ -156,6 +161,14 @@ internal sealed class InputRouter
         }
 
         FocusedControl = control;
+
+        // Pull OS keyboard focus to the main window so visual-node controls (which have no
+        // HWND of their own) receive WM_CHAR/WM_KEYDOWN. A native-input control (TextBox)
+        // re-grabs OS focus for its EDIT in OnGotFocus below. Without this, focus moving from
+        // a TextBox's EDIT to a visual-node editor would leave the EDIT with OS keyboard focus,
+        // making the visual-node editor appear read-only.
+        if (_window.Handle != IntPtr.Zero)
+            NativeMethods.SetFocus(_window.Handle);
 
         if (control is not null)
         {

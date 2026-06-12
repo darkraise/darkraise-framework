@@ -49,6 +49,13 @@ internal static class HitTestEngine
 
                 if (localX >= 0 && localX < child.Width && localY >= 0 && localY < child.Height)
                 {
+                    // A container can claim a sub-region of itself ahead of its
+                    // children — an overlay scrollbar strip floats ABOVE content,
+                    // so input there must reach the scrolling host, not the
+                    // child painted underneath it.
+                    if (child.IsHitTestVisible && child.ClaimsHitTestPoint(localX, localY))
+                        return child;
+
                     // If the child opts out of hit-testing, descend looking
                     // for deeper hits (its own children can still capture),
                     // but never return the child itself — so the click /
