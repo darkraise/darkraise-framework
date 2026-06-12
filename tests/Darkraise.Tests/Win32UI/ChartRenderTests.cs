@@ -142,4 +142,74 @@ public class ChartRenderTests
         Assert.Equal(6, ctx.Rects.Count(r => r.Op == "FillRoundedRectTopBottom")); // bars still paint
         Assert.DoesNotContain(ctx.Rects, r => r.Op == "DrawLine");
     }
+
+    [Fact]
+    public void LineChart_StrokesOnePathPerSeries()
+    {
+        var chart = GroupedBars();
+        chart.Kind = Chart.ChartKind.Line;
+        var ctx = Render(chart);
+        Assert.Equal(2, ctx.Rects.Count(r => r.Op == "StrokePath" && r.Thickness == 2f));
+    }
+
+    [Fact]
+    public void AreaChart_FillsAndStrokes()
+    {
+        var chart = GroupedBars();
+        chart.Kind = Chart.ChartKind.Area;
+        var ctx = Render(chart);
+        Assert.Equal(2, ctx.Rects.Count(r => r.Op == "FillPath"));
+        Assert.Equal(2, ctx.Rects.Count(r => r.Op == "StrokePath"));
+    }
+
+    [Fact]
+    public void ShowPoints_PaintsMarkerPerValue()
+    {
+        var chart = GroupedBars();
+        chart.Kind = Chart.ChartKind.Line;
+        chart.ShowPoints = true;
+        var ctx = Render(chart);
+        // 2 series x 3 values = 6 markers (ring + fill each → at least 6 fills)
+        Assert.True(ctx.Rects.Count(r => r.Op == "FillEllipse") >= 6);
+    }
+
+    [Fact]
+    public void Scatter_PlotsRingedPointsOnNumericXAxis()
+    {
+        var chart = new Chart
+        {
+            Kind = Chart.ChartKind.Scatter,
+            Width = 400,
+            Height = 220,
+            Animate = false,
+            ShowLegend = false,
+        };
+        chart.AddSeries(new ChartSeries("pts", [(0.0, 0.0), (10.0, 100.0)]));
+        var ctx = Render(chart);
+        var dots = ctx.Rects.Where(r => r.Op == "FillEllipse").ToList();
+        Assert.Equal(4, dots.Count); // 2 points x (Surface1 ring + series fill)
+        var left = dots.OrderBy(d => d.X).First();
+        var right = dots.OrderBy(d => d.X).Last();
+        Assert.True(right.Y < left.Y); // larger Y value sits higher on screen
+        // the numeric X scale draws vertical gridlines at X ticks (+ the left baseline)
+        Assert.True(ctx.Rects.Count(r => r.Op == "DrawLine" && r.W == 0 && r.Thickness == 1f) >= 3);
+    }
+
+    [Fact]
+    public void MixedChart_BarSeriesPlusLineOverride()
+    {
+        var chart = new Chart
+        {
+            Kind = Chart.ChartKind.Bar,
+            Labels = ["A", "B", "C"],
+            Width = 400,
+            Height = 220,
+            Animate = false,
+        };
+        chart.AddSeries(new ChartSeries("bars", [10, 20, 30]));
+        chart.AddSeries(new ChartSeries("line", [5, 15, 25]) { Kind = Chart.ChartKind.Line });
+        var ctx = Render(chart);
+        Assert.Equal(3, ctx.Rects.Count(r => r.Op == "FillRoundedRectTopBottom"));
+        Assert.Equal(1, ctx.Rects.Count(r => r.Op == "StrokePath" && r.Thickness == 2f));
+    }
 }

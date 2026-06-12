@@ -360,6 +360,13 @@ public class Chart : Control
         if (IsPieKind(Kind))
             return; // Task 7
 
+        ChartScale.Ticks? xTicks = null;
+        if (visible.Any(v => v.Kind == ChartKind.Scatter))
+        {
+            var (xMin, xMax) = ChartScale.XDomain(visible.Select(v => v.Series).ToList());
+            xTicks = ChartScale.NiceTicks(xMin, xMax);
+        }
+
         var frame = new CartesianChartRenderer.Frame
         {
             Plot = layout.PlotRect,
@@ -374,14 +381,11 @@ public class Chart : Control
             ShowAxes = ShowAxes,
             Progress = 1f, // Task 9 animates
             HoveredCategory = -1, // Task 8 hovers
+            XTicks = xTicks,
             Format = v => FormatValue(v, ticks.Step),
             Tokens = Tokens,
         };
         CartesianChartRenderer.Render(ctx, frame);
-
-        // Temporary until Task 6: legacy line/area painting inside the plot rect.
-        if (visible.Any(v => v.Kind is ChartKind.Line or ChartKind.Area))
-            PaintLegacySingleSeries(ctx, layout.PlotRect);
     }
 
     private void PaintLegend(IDrawingContext ctx, ChartLayoutEngine.Result layout)
@@ -420,64 +424,6 @@ public class Chart : Control
                 hAlign: 0,
                 vAlign: 1
             );
-        }
-    }
-
-    // Pre-upgrade rendering, fed from the model; replaced in Tasks 5-7.
-    private void PaintLegacySingleSeries(IDrawingContext ctx, Rectangle contentArea)
-    {
-        double[] series = Series;
-        if (series.Length < 2)
-            return;
-        double min = double.MaxValue,
-            max = double.MinValue;
-        foreach (var v in series)
-        {
-            if (v < min)
-                min = v;
-            if (v > max)
-                max = v;
-        }
-        if (max == min)
-            max = min + 1;
-
-        int n = series.Length;
-        float dx = contentArea.Width / (float)(n - 1);
-        float Map(double v) => contentArea.Y + contentArea.Height - (float)((v - min) / (max - min) * contentArea.Height);
-
-        var color = Tokens.Primary.Base;
-
-        switch (Kind)
-        {
-            case ChartKind.Line:
-            case ChartKind.Area:
-                using (var path = ctx.CreatePath())
-                {
-                    path.MoveTo(contentArea.X, Map(series[0]));
-                    for (int i = 1; i < n; i++)
-                        path.LineTo(contentArea.X + i * dx, Map(series[i]));
-                    if (Kind == ChartKind.Area)
-                    {
-                        path.LineTo(contentArea.X + (n - 1) * dx, contentArea.Y + contentArea.Height);
-                        path.LineTo(contentArea.X, contentArea.Y + contentArea.Height);
-                        path.CloseFigure();
-                        ctx.FillPath(path, new Color(color.R, color.G, color.B, 40));
-                    }
-                    else
-                    {
-                        ctx.StrokePath(path, color, 2f, lineCap: 2);
-                    }
-                }
-                break;
-            case ChartKind.Bar:
-                float barW = dx * 0.7f;
-                for (int i = 0; i < n; i++)
-                {
-                    float bx = contentArea.X + i * dx - barW / 2f;
-                    float by = Map(series[i]);
-                    ctx.FillRectangle(bx, by, barW, contentArea.Y + contentArea.Height - by, color);
-                }
-                break;
         }
     }
 }

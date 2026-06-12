@@ -115,4 +115,18 @@ public class ChartScaleTests
         Assert.Equal(0, d.Min);
         Assert.True(d.Max >= 1);
     }
+
+    [Fact]
+    public void XDomain_UnionsAcrossSeries_AndWidensDegenerates()
+    {
+        var (min, max) = ChartScale.XDomain([
+            new ChartSeries("a", [(1.0, 5.0), (4.0, 2.0)]),
+            new ChartSeries("b", [(-2.0, 1.0), (3.0, 9.0)]),
+        ]);
+        Assert.Equal(-2, min);
+        Assert.Equal(4, max);
+
+        Assert.Equal((4d, 6d), ChartScale.XDomain([new ChartSeries("a", [(5.0, 1.0)])])); // single point → ±1
+        Assert.Equal((0d, 1d), ChartScale.XDomain([])); // empty → 0..1
+    }
 }

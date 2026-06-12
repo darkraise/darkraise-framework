@@ -156,6 +156,32 @@ internal static class ChartScale
         return (start + slot / 2f, start + pad, slot - pad * 2f);
     }
 
+    /// <summary>Scatter X domain across visible series' points; empty → 0..1, equal → ±1.</summary>
+    public static (double Min, double Max) XDomain(IReadOnlyList<ChartSeries> visible)
+    {
+        double min = double.MaxValue,
+            max = double.MinValue;
+        foreach (var s in visible)
+        {
+            foreach (var (x, _) in s.Points)
+            {
+                min = Math.Min(min, x);
+                max = Math.Max(max, x);
+            }
+        }
+        if (min == double.MaxValue)
+        {
+            min = 0;
+            max = 1;
+        }
+        if (min == max)
+        {
+            min -= 1;
+            max += 1;
+        }
+        return (min, max);
+    }
+
     // Invariant culture: axis labels must not flip to comma decimals per locale
     // (the NumberInput/SvgPathParser precedent); locale-aware formatting goes
     // through the ValueFormatter callback.

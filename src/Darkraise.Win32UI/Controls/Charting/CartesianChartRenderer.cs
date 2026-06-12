@@ -24,6 +24,8 @@ internal static class CartesianChartRenderer
         public required bool ShowAxes { get; init; }
         public required float Progress { get; init; }
         public required int HoveredCategory { get; init; }
+        public ChartScale.Ticks? XTicks { get; init; } // scatter numeric X scale
+        public (int Series, int Point) HoveredScatter { get; init; } = (-1, -1); // index into Visible + point index
         public required Func<double, string> Format { get; init; }
         public required ThemeTokens Tokens { get; init; }
     }
@@ -35,7 +37,19 @@ internal static class CartesianChartRenderer
         if (f.ShowAxes)
             PaintAxes(ctx, f);
         PaintBars(ctx, f);
-        // Lines/areas/scatter land in Task 6.
+
+        // Enter sweep: lines/areas/scatter reveal left-to-right by clipping the
+        // plot to progress × width (bars instead scale from the baseline via
+        // Progress inside PaintBars). SetClip nests inside the control clip.
+        bool sweep = f.Progress < 1f;
+        if (sweep)
+            ctx.SetClip(f.Plot.X, f.Plot.Y, (int)MathF.Ceiling(f.Plot.Width * f.Progress), f.Plot.Height);
+        PaintLinesAndAreas(ctx, f);
+        PaintScatter(ctx, f);
+        if (f.ShowPoints)
+            PaintPointMarkers(ctx, f);
+        if (sweep)
+            ctx.ResetClip();
     }
 
     private static float MapY(Frame f, double v) =>
@@ -43,6 +57,9 @@ internal static class CartesianChartRenderer
 
     private static float MapX(Frame f, double v) =>
         ChartScale.MapValue(v, f.Ticks.Min, f.Ticks.Max, f.Plot.X, f.Plot.Width, inverted: false);
+
+    private static float MapXTick(Frame f, double v) =>
+        ChartScale.MapValue(v, f.XTicks!.Value.Min, f.XTicks.Value.Max, f.Plot.X, f.Plot.Width, inverted: false);
 
     private static void PaintGrid(IDrawingContext ctx, Frame f)
     {
@@ -60,6 +77,16 @@ internal static class CartesianChartRenderer
                 // Half-pixel alignment — integer-y 1px lines antialias into 2px.
                 float y = MathF.Floor(MapY(f, v)) + 0.5f;
                 ctx.DrawLine(f.Plot.X, y, f.Plot.X + f.Plot.Width, y, color, 1f);
+            }
+        }
+
+        // Scatter: vertical gridlines at the numeric X ticks.
+        if (f.XTicks is { } xt)
+        {
+            for (int i = 0; i < xt.Count; i++)
+            {
+                float x = MathF.Floor(MapXTick(f, xt.At(i))) + 0.5f;
+                ctx.DrawLine(x, f.Plot.Y, x, f.Plot.Y + f.Plot.Height, color, 1f);
             }
         }
     }
@@ -115,6 +142,38 @@ internal static class CartesianChartRenderer
                     16,
                     hAlign: 2,
                     vAlign: 1
+                );
+            }
+        }
+
+        // Scatter: numeric X tick labels along the bottom band.
+        if (f.XTicks is { } xTicks)
+        {
+            float xSlot = f.Plot.Width / Math.Max(xTicks.Count - 1, 1);
+            float maxW = 0f;
+            for (int i = 0; i < xTicks.Count; i++)
+                maxW = MathF.Max(
+                    maxW,
+                    ctx.MeasureText(ChartScale.FormatTick(xTicks.At(i), xTicks.Step, null), t.FontFamily, t.FontSizeSm, 0).Width
+                );
+            bool skipX = maxW > xSlot;
+            for (int i = 0; i < xTicks.Count; i++)
+            {
+                if (skipX && i % 2 == 1)
+                    continue;
+                float x = MapXTick(f, xTicks.At(i));
+                ctx.DrawText(
+                    ChartScale.FormatTick(xTicks.At(i), xTicks.Step, null),
+                    t.FontFamily,
+                    t.FontSizeSm,
+                    0,
+                    muted,
+                    x - 30,
+                    f.Plot.Y + f.Plot.Height + 3,
+                    60,
+                    t.FontSizeSm + 4,
+                    hAlign: 1,
+                    vAlign: 0
                 );
             }
         }
@@ -300,5 +359,131 @@ internal static class CartesianChartRenderer
                 );
             }
         }
+    }
+
+    private static void PaintLinesAndAreas(IDrawingContext ctx, Frame f)
+    {
+        int n = CategoryCount(f);
+        if (n < 2)
+            return;
+        float baseline = MapY(f, Math.Max(f.Ticks.Min, 0));
+
+        // Stacked areas accumulate; plain lines/areas draw independently.
+        var running = new double[n];
+        foreach (var (s, color, kind) in f.Visible)
+        {
+            if (kind is not (Chart.ChartKind.Line or Chart.ChartKind.Area))
+                continue;
+            int count = Math.Min(n, s.Values.Length);
+            if (count < 2)
+                continue;
+
+            var xs = new float[count];
+            var ys = new double[count];
+            for (int i = 0; i < count; i++)
+            {
+                var (center, _, _) = ChartScale.CategoryBand(i, n, f.Plot.X, f.Plot.Width);
+                xs[i] = center;
+                double v = s.Values[i];
+                ys[i] = kind == Chart.ChartKind.Area && f.Stacked ? running[i] + v : v;
+            }
+
+            using var path = ctx.CreatePath();
+            EmitCurve(path, f, xs, ys, count);
+
+            if (kind == Chart.ChartKind.Area)
+            {
+                if (f.Stacked)
+                {
+                    // close along the previous cumulative curve, right-to-left
+                    for (int i = count - 1; i >= 0; i--)
+                        path.LineTo(xs[i], MapY(f, running[i]));
+                }
+                else
+                {
+                    path.LineTo(xs[count - 1], baseline);
+                    path.LineTo(xs[0], baseline);
+                }
+                path.CloseFigure();
+                ctx.FillPath(path, color.WithAlpha(40));
+
+                using var line = ctx.CreatePath();
+                EmitCurve(line, f, xs, ys, count);
+                ctx.StrokePath(line, color, 2f, lineCap: 2, lineJoin: 2);
+
+                if (f.Stacked)
+                    for (int i = 0; i < count; i++)
+                        running[i] = ys[i];
+            }
+            else
+            {
+                ctx.StrokePath(path, color, 2f, lineCap: 2, lineJoin: 2);
+            }
+        }
+    }
+
+    private static void EmitCurve(IPathBuilder path, Frame f, float[] xs, double[] ys, int count)
+    {
+        path.MoveTo(xs[0], MapY(f, ys[0]));
+        if (!f.Smooth)
+        {
+            for (int i = 1; i < count; i++)
+                path.LineTo(xs[i], MapY(f, ys[i]));
+            return;
+        }
+        var m = ChartSmoothing.MonotoneTangents(ys[..count]);
+        for (int i = 1; i < count; i++)
+        {
+            float dx = xs[i] - xs[i - 1];
+            float c1x = xs[i - 1] + dx / 3f;
+            float c1y = MapY(f, ys[i - 1] + m[i - 1] / 3f);
+            float c2x = xs[i] - dx / 3f;
+            float c2y = MapY(f, ys[i] - m[i] / 3f);
+            path.BezierTo(c1x, c1y, c2x, c2y, xs[i], MapY(f, ys[i]));
+        }
+    }
+
+    private static void PaintScatter(IDrawingContext ctx, Frame f)
+    {
+        if (f.XTicks is not { } xt)
+            return;
+        int si = -1;
+        foreach (var (s, color, kind) in f.Visible)
+        {
+            si++; // index into Visible — must match Chart's scatter hit-test space
+            if (kind != Chart.ChartKind.Scatter)
+                continue;
+            for (int pi = 0; pi < s.Points.Length; pi++)
+            {
+                var (x, y) = s.Points[pi];
+                float px = ChartScale.MapValue(x, xt.Min, xt.Max, f.Plot.X, f.Plot.Width, inverted: false);
+                float py = MapY(f, y);
+                DrawMarker(ctx, f, px, py, color, f.HoveredScatter == (si, pi));
+            }
+        }
+    }
+
+    private static void PaintPointMarkers(IDrawingContext ctx, Frame f)
+    {
+        int n = CategoryCount(f);
+        foreach (var (s, color, kind) in f.Visible)
+        {
+            if (kind is not (Chart.ChartKind.Line or Chart.ChartKind.Area))
+                continue;
+            for (int i = 0; i < Math.Min(n, s.Values.Length); i++)
+            {
+                var (center, _, _) = ChartScale.CategoryBand(i, n, f.Plot.X, f.Plot.Width);
+                float y = MapY(f, s.Values[i]);
+                DrawMarker(ctx, f, center, y, color, i == f.HoveredCategory);
+            }
+        }
+    }
+
+    // Shared marker: 2px Surface1 ring behind a 6px fill (8px when hovered).
+    private static void DrawMarker(IDrawingContext ctx, Frame f, float x, float y, Color color, bool hovered)
+    {
+        float size = hovered ? 8f : 6f;
+        ctx.FillEllipse(x - size / 2 - 2, y - size / 2 - 2, size + 4, size + 4, f.Tokens.Surface1);
+        ctx.FillEllipse(x - size / 2, y - size / 2, size, size, color);
     }
 }
