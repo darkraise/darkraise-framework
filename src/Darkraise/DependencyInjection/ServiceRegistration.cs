@@ -15,6 +15,7 @@ public sealed class ServiceRegistration
     /// <summary>
     /// Gets the implementation type, if registered by type.
     /// </summary>
+    [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)]
     public Type? ImplementationType { get; }
 
     /// <summary>
