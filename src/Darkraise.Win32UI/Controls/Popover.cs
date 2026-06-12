@@ -375,6 +375,14 @@ public class Popover : ContainerControl
         {
             var pad = GetContentPadding();
             Content.IsVisualNode = true;
+            // The popover is never parented into a window tree, so without
+            // borrowing the trigger's owner window the content subtree has no
+            // FrameScheduler and every IFrameTickable in it (ToggleSwitch
+            // thumb, Animate, Collapsible slide, ...) registers against null
+            // and never ticks — the Tooltip HoverTickShim bug, again. Add()
+            // propagates this to the whole subtree.
+            if (_target?.OwnerWindow is { } owner)
+                OwnerWindow = owner;
             Add(Content);
             Content.ArrangeOverride(new Layout.Rectangle(pad, pad, pw - pad * 2, ph - pad * 2));
         }
