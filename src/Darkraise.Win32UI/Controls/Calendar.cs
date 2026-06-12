@@ -49,6 +49,7 @@ public class Calendar : Control
     // Hover for header navigation arrows
     private bool _hoveredPrev;
     private bool _hoveredNext;
+    private bool _hoveredTitle;
     private bool _hoveredToday;
 
     // ── Public properties ──
@@ -202,7 +203,7 @@ public class Calendar : Control
 
         // ── Header ──
         float headerY = contentArea.Y;
-        PaintHeader(ctx, tokens, gridLeft, headerY, new DateTime(_displayDate.Year, _displayDate.Month, 1).ToString("MMMM yyyy"));
+        PaintHeader(ctx, tokens, contentArea);
 
         // ── Day-of-week labels ──
         float dayHeaderY = headerY + HeaderHeight;
@@ -213,56 +214,67 @@ public class Calendar : Control
         PaintDayGrid(ctx, tokens, gridLeft, gridTop);
     }
 
-    private void PaintHeader(IDrawingContext ctx, ThemeTokens tokens, float gridLeft, float headerY, string title)
+    private void PaintHeader(IDrawingContext ctx, ThemeTokens tokens, Layout.Rectangle area)
     {
-        float arrowY = headerY + HeaderHeight / 2f;
-        float arrowSize = 4f;
-        float leftArrowX = gridLeft + 8f;
-        float rightArrowX = gridLeft + Cols * CellSize - 8f;
+        var prevRect = GetPrevArrowRect(area);
+        var nextRect = GetNextArrowRect(area);
 
-        // Hover tints for arrow hit areas
+        // Hover plates — the exact rects the hit-tests use, so the affordance
+        // never lights up without the click landing (and vice versa).
         if (_hoveredPrev)
-        {
-            ctx.FillRoundedRect(leftArrowX - arrowSize - 6f, arrowY - 10f, 20f, 20f, tokens.RadiusSm, tokens.Surface2);
-        }
+            ctx.FillRoundedRect(prevRect.X, prevRect.Y, prevRect.Width, prevRect.Height, tokens.RadiusSm, tokens.Surface2);
         if (_hoveredNext)
-        {
-            ctx.FillRoundedRect(rightArrowX - 6f, arrowY - 10f, 20f, 20f, tokens.RadiusSm, tokens.Surface2);
-        }
+            ctx.FillRoundedRect(nextRect.X, nextRect.Y, nextRect.Width, nextRect.Height, tokens.RadiusSm, tokens.Surface2);
 
-        // Prev / next month chevrons, centred on their hover hit areas.
         const float navIconSize = 16f;
         IconPainter.Stroke(
             ctx,
             IconKind.ChevronLeft,
-            leftArrowX - navIconSize / 2f,
-            arrowY - navIconSize / 2f,
+            prevRect.X + (prevRect.Width - navIconSize) / 2f,
+            prevRect.Y + (prevRect.Height - navIconSize) / 2f,
             navIconSize,
             tokens.Foreground
         );
         IconPainter.Stroke(
             ctx,
             IconKind.ChevronRight,
-            rightArrowX + 4f - navIconSize / 2f,
-            arrowY - navIconSize / 2f,
+            nextRect.X + (nextRect.Width - navIconSize) / 2f,
+            nextRect.Y + (nextRect.Height - navIconSize) / 2f,
             navIconSize,
             tokens.Foreground
         );
 
-        // Title text (clickable to switch view mode)
+        // Title (clickable to switch view mode) with its own hover plate.
+        var titleRect = GetTitleRect(area);
+        if (_hoveredTitle)
+            ctx.FillRoundedRect(titleRect.X, titleRect.Y, titleRect.Width, titleRect.Height, tokens.RadiusSm, tokens.Surface2);
         Renderer.DrawText(
             ctx,
-            title,
+            CurrentTitle(),
             tokens.Foreground,
-            gridLeft + 24f,
-            headerY,
-            Cols * CellSize - 48f,
+            area.X,
+            area.Y,
+            area.Width,
             HeaderHeight,
             tokens.FontSizeMd,
             tokens.FontWeightMedium,
             hAlign: 1,
             vAlign: 1
         );
+    }
+
+    private string CurrentTitle() =>
+        _displayMode switch
+        {
+            CalendarDisplayMode.Year => _displayDate.Year.ToString(),
+            CalendarDisplayMode.Decade => DecadeTitle(),
+            _ => new DateTime(_displayDate.Year, _displayDate.Month, 1).ToString("MMMM yyyy"),
+        };
+
+    private string DecadeTitle()
+    {
+        int decadeStart = (_displayDate.Year / 10) * 10;
+        return $"{decadeStart}–{decadeStart + 9}";
     }
 
     private void PaintDayOfWeekHeaders(IDrawingContext ctx, ThemeTokens tokens, float gridLeft, float dayHeaderY)
@@ -356,14 +368,14 @@ public class Calendar : Control
                         tokens.RadiusSm,
                         tokens.Surface2,
                         tokens.Primary.Base,
-                        1.5f
+                        1f
                     );
                 else
                     ctx.FillRoundedRect(circleX, circleY, circleSize, circleSize, tokens.RadiusSm, tokens.Surface2);
             }
             else if (isToday && inRange)
             {
-                ctx.DrawRoundedRect(circleX, circleY, circleSize, circleSize, tokens.RadiusSm, tokens.Primary.Base, 1.5f);
+                ctx.DrawRoundedRect(circleX, circleY, circleSize, circleSize, tokens.RadiusSm, tokens.Primary.Base, 1f);
             }
 
             Color textColor;
@@ -430,7 +442,7 @@ public class Calendar : Control
         float headerY = contentArea.Y;
         float gridLeft = contentArea.X + (contentArea.Width - Cols * CellSize) / 2f;
 
-        PaintHeader(ctx, tokens, gridLeft, headerY, _displayDate.Year.ToString());
+        PaintHeader(ctx, tokens, contentArea);
 
         float cellW = contentArea.Width / (float)YearCols;
         float gridTop = headerY + HeaderHeight + 8f;
@@ -457,7 +469,7 @@ public class Calendar : Control
             else if (isHovered)
                 ctx.FillRoundedRect(sqX, sqY, sq, sq, tokens.RadiusSm, tokens.Surface2);
             else if (isCurrentMonth)
-                ctx.DrawRoundedRect(sqX, sqY, sq, sq, tokens.RadiusSm, tokens.Primary.Base, 1.5f);
+                ctx.DrawRoundedRect(sqX, sqY, sq, sq, tokens.RadiusSm, tokens.Primary.Base, 1f);
 
             var textColor = isSelectedMonth ? tokens.Primary.Foreground : tokens.Foreground;
             Renderer.DrawText(
@@ -483,7 +495,7 @@ public class Calendar : Control
         float gridLeft = contentArea.X + (contentArea.Width - Cols * CellSize) / 2f;
 
         int decadeStart = (_displayDate.Year / 10) * 10;
-        PaintHeader(ctx, tokens, gridLeft, headerY, $"{decadeStart}–{decadeStart + 9}");
+        PaintHeader(ctx, tokens, contentArea);
 
         float cellW = contentArea.Width / (float)YearCols;
         float gridTop = headerY + HeaderHeight + 8f;
@@ -511,7 +523,7 @@ public class Calendar : Control
             else if (isHovered)
                 ctx.FillRoundedRect(sqX, sqY, sq, sq, tokens.RadiusSm, tokens.Surface2);
             else if (isCurrentYear)
-                ctx.DrawRoundedRect(sqX, sqY, sq, sq, tokens.RadiusSm, tokens.Primary.Base, 1.5f);
+                ctx.DrawRoundedRect(sqX, sqY, sq, sq, tokens.RadiusSm, tokens.Primary.Base, 1f);
 
             Color textColor =
                 isSelectedYear ? tokens.Primary.Foreground
@@ -539,22 +551,21 @@ public class Calendar : Control
         float footerTop = contentArea.Y + contentArea.Height - FooterHeight;
         bool todayInRange = DateTime.Today >= MinDate && DateTime.Today <= MaxDate;
 
+        // Half-pixel alignment: a 1px line drawn AT an integer y straddles the
+        // pixel boundary and antialiases into two half-alpha rows (reads as 2px).
         ctx.DrawLine(
             contentArea.X + HorizPadding,
-            footerTop,
+            footerTop + 0.5f,
             contentArea.X + contentArea.Width - HorizPadding,
-            footerTop,
+            footerTop + 0.5f,
             tokens.Border,
             1f
         );
 
         if (_hoveredToday && todayInRange)
         {
-            float btnW = 58f;
-            float btnH = 26f;
-            float btnX = contentArea.X + (contentArea.Width - btnW) / 2f;
-            float btnY = footerTop + (FooterHeight - btnH) / 2f;
-            ctx.FillRoundedRect(btnX, btnY, btnW, btnH, tokens.RadiusSm, tokens.Surface2);
+            var btn = GetTodayButtonRect(contentArea);
+            ctx.FillRoundedRect(btn.X, btn.Y, btn.Width, btn.Height, tokens.RadiusSm, tokens.Surface2);
         }
 
         var textColor = todayInRange ? tokens.Primary.Base : tokens.ForegroundSubtle;
@@ -613,35 +624,58 @@ public class Calendar : Control
         return row * YearCols + col;
     }
 
-    private bool HitTestPrevArrow(int x, int y, Layout.Rectangle contentArea)
+    // ── Interactive-element rects (shared by painting and hit-testing, so the
+    // hover affordance and the click target are always the same pixels) ──
+
+    private const int NavButtonSize = 24;
+    private const int TodayButtonWidth = 58;
+    private const int TodayButtonHeight = 26;
+
+    private Layout.Rectangle GetPrevArrowRect(Layout.Rectangle area)
     {
-        float gridLeft = contentArea.X + (contentArea.Width - Cols * CellSize) / 2f;
-        float arrowCentreX = gridLeft + 8f;
-        float arrowCentreY = contentArea.Y + HeaderHeight / 2f;
-        return y >= contentArea.Y && y < contentArea.Y + HeaderHeight && x >= arrowCentreX - 16f && x <= arrowCentreX + 12f;
+        float gridLeft = area.X + (area.Width - Cols * CellSize) / 2f;
+        int cx = (int)(gridLeft + 12f);
+        int cy = area.Y + HeaderHeight / 2;
+        return new Layout.Rectangle(cx - NavButtonSize / 2, cy - NavButtonSize / 2, NavButtonSize, NavButtonSize);
     }
 
-    private bool HitTestNextArrow(int x, int y, Layout.Rectangle contentArea)
+    private Layout.Rectangle GetNextArrowRect(Layout.Rectangle area)
     {
-        float gridLeft = contentArea.X + (contentArea.Width - Cols * CellSize) / 2f;
-        float arrowCentreX = gridLeft + Cols * CellSize - 8f;
-        float arrowCentreY = contentArea.Y + HeaderHeight / 2f;
-        return y >= contentArea.Y && y < contentArea.Y + HeaderHeight && x >= arrowCentreX - 12f && x <= arrowCentreX + 16f;
+        float gridLeft = area.X + (area.Width - Cols * CellSize) / 2f;
+        int cx = (int)(gridLeft + Cols * CellSize - 12f);
+        int cy = area.Y + HeaderHeight / 2;
+        return new Layout.Rectangle(cx - NavButtonSize / 2, cy - NavButtonSize / 2, NavButtonSize, NavButtonSize);
     }
 
-    private bool HitTestHeaderTitle(int x, int y, Layout.Rectangle contentArea)
+    private Layout.Rectangle GetTitleRect(Layout.Rectangle area)
     {
-        float gridLeft = contentArea.X + (contentArea.Width - Cols * CellSize) / 2f;
-        float titleLeft = gridLeft + 24f;
-        float titleRight = gridLeft + Cols * CellSize - 24f;
-        return y >= contentArea.Y && y < contentArea.Y + HeaderHeight && x >= titleLeft && x <= titleRight;
+        var (tw, _) = Renderer.MeasureText(CurrentTitle(), Tokens.FontSizeMd, Tokens.FontWeightMedium);
+        int w = (int)MathF.Ceiling(tw) + 16;
+        int h = 24;
+        int x = area.X + (area.Width - w) / 2;
+        int y = area.Y + (HeaderHeight - h) / 2;
+        return new Layout.Rectangle(x, y, w, h);
     }
 
-    private bool HitTestTodayButton(int x, int y, Layout.Rectangle contentArea)
+    private Layout.Rectangle GetTodayButtonRect(Layout.Rectangle contentArea)
     {
-        float footerTop = contentArea.Y + contentArea.Height - FooterHeight;
-        return y >= footerTop && y < contentArea.Y + contentArea.Height;
+        int footerTop = contentArea.Y + contentArea.Height - FooterHeight;
+        int x = contentArea.X + (contentArea.Width - TodayButtonWidth) / 2;
+        int y = footerTop + (FooterHeight - TodayButtonHeight) / 2;
+        return new Layout.Rectangle(x, y, TodayButtonWidth, TodayButtonHeight);
     }
+
+    private static bool Contains(Layout.Rectangle r, int x, int y) =>
+        x >= r.X && x < r.X + r.Width && y >= r.Y && y < r.Y + r.Height;
+
+    private bool HitTestPrevArrow(int x, int y, Layout.Rectangle contentArea) => Contains(GetPrevArrowRect(contentArea), x, y);
+
+    private bool HitTestNextArrow(int x, int y, Layout.Rectangle contentArea) => Contains(GetNextArrowRect(contentArea), x, y);
+
+    private bool HitTestHeaderTitle(int x, int y, Layout.Rectangle contentArea) => Contains(GetTitleRect(contentArea), x, y);
+
+    private bool HitTestTodayButton(int x, int y, Layout.Rectangle contentArea) =>
+        Contains(GetTodayButtonRect(contentArea), x, y);
 
     // ── Content area computation ──
 
@@ -665,16 +699,25 @@ public class Calendar : Control
 
         bool prevArrow = HitTestPrevArrow(x, y, mainArea);
         bool nextArrow = HitTestNextArrow(x, y, mainArea);
+        bool title = HitTestHeaderTitle(x, y, mainArea);
         bool today = ShowTodayButton && HitTestTodayButton(x, y, ca);
 
+        bool interactive;
         if (_displayMode == CalendarDisplayMode.Month)
         {
             int day = HitTestDay(x, y, mainArea);
-            bool changed = day != _hoveredDay || prevArrow != _hoveredPrev || nextArrow != _hoveredNext || today != _hoveredToday;
+            bool changed =
+                day != _hoveredDay
+                || prevArrow != _hoveredPrev
+                || nextArrow != _hoveredNext
+                || title != _hoveredTitle
+                || today != _hoveredToday;
             _hoveredDay = day;
             _hoveredPrev = prevArrow;
             _hoveredNext = nextArrow;
+            _hoveredTitle = title;
             _hoveredToday = today;
+            interactive = day >= 1 || prevArrow || nextArrow || title || today;
             if (changed)
                 Invalidate();
         }
@@ -682,24 +725,35 @@ public class Calendar : Control
         {
             int cell = HitTestCell(x, y, mainArea);
             bool changed =
-                cell != _hoveredCell || prevArrow != _hoveredPrev || nextArrow != _hoveredNext || today != _hoveredToday;
+                cell != _hoveredCell
+                || prevArrow != _hoveredPrev
+                || nextArrow != _hoveredNext
+                || title != _hoveredTitle
+                || today != _hoveredToday;
             _hoveredCell = cell;
             _hoveredPrev = prevArrow;
             _hoveredNext = nextArrow;
+            _hoveredTitle = title;
             _hoveredToday = today;
+            interactive = cell >= 0 || prevArrow || nextArrow || title || today;
             if (changed)
                 Invalidate();
         }
+
+        // Hand cursor only over the actual interactive targets, not the whole
+        // control surface (header/footer dead zones read as non-clickable).
+        Cursor = interactive ? CursorType.Hand : CursorType.Arrow;
     }
 
     protected internal override void OnMouseLeave()
     {
         base.OnMouseLeave();
-        bool changed = _hoveredDay != -1 || _hoveredCell != -1 || _hoveredPrev || _hoveredNext || _hoveredToday;
+        bool changed = _hoveredDay != -1 || _hoveredCell != -1 || _hoveredPrev || _hoveredNext || _hoveredTitle || _hoveredToday;
         _hoveredDay = -1;
         _hoveredCell = -1;
         _hoveredPrev = false;
         _hoveredNext = false;
+        _hoveredTitle = false;
         _hoveredToday = false;
         if (changed)
             Invalidate();

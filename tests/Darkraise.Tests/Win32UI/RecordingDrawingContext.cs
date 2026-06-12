@@ -9,7 +9,7 @@ namespace Darkraise.Tests.Win32UI;
 /// </summary>
 internal sealed class RecordingDrawingContext : IDrawingContext
 {
-    internal readonly record struct RecordedRect(string Op, float X, float Y, float W, float H, Color Color);
+    internal readonly record struct RecordedRect(string Op, float X, float Y, float W, float H, Color Color, float Thickness = 0f);
 
     public List<RecordedRect> Rects { get; } = [];
     public List<float> OpacityPushes { get; } = [];
@@ -58,11 +58,13 @@ internal sealed class RecordingDrawingContext : IDrawingContext
         _saved.RemoveRange((int)state, _saved.Count - (int)state);
     }
 
-    private void Record(string op, float x, float y, float w, float h, Color color)
+    private void Record(string op, float x, float y, float w, float h, Color color, float thickness = 0f)
     {
         var (x0, y0) = TransformPoint(x, y);
         var (x1, y1) = TransformPoint(x + w, y + h);
-        Rects.Add(new RecordedRect(op, MathF.Min(x0, x1), MathF.Min(y0, y1), MathF.Abs(x1 - x0), MathF.Abs(y1 - y0), color));
+        Rects.Add(
+            new RecordedRect(op, MathF.Min(x0, x1), MathF.Min(y0, y1), MathF.Abs(x1 - x0), MathF.Abs(y1 - y0), color, thickness)
+        );
     }
 
     public void FillRectangle(float x, float y, float w, float h, Color color) => Record("FillRectangle", x, y, w, h, color);
@@ -84,16 +86,16 @@ internal sealed class RecordingDrawingContext : IDrawingContext
     public void FillEllipse(float x, float y, float w, float h, Color color) => Record("FillEllipse", x, y, w, h, color);
 
     public void DrawRectangle(float x, float y, float w, float h, Color color, float thickness = 1f) =>
-        Record("DrawRectangle", x, y, w, h, color);
+        Record("DrawRectangle", x, y, w, h, color, thickness);
 
     public void DrawRoundedRect(float x, float y, float w, float h, float radius, Color color, float thickness = 1f) =>
-        Record("DrawRoundedRect", x, y, w, h, color);
+        Record("DrawRoundedRect", x, y, w, h, color, thickness);
 
     public void DrawLine(float x1, float y1, float x2, float y2, Color color, float thickness = 1f) =>
-        Record("DrawLine", MathF.Min(x1, x2), MathF.Min(y1, y2), MathF.Abs(x2 - x1), MathF.Abs(y2 - y1), color);
+        Record("DrawLine", MathF.Min(x1, x2), MathF.Min(y1, y2), MathF.Abs(x2 - x1), MathF.Abs(y2 - y1), color, thickness);
 
     public void DrawEllipse(float x, float y, float w, float h, Color color, float thickness = 1f) =>
-        Record("DrawEllipse", x, y, w, h, color);
+        Record("DrawEllipse", x, y, w, h, color, thickness);
 
     public void DrawText(
         string text,

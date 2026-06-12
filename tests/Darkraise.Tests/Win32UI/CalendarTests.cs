@@ -1,0 +1,123 @@
+namespace Darkraise.Tests.Win32UI;
+
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+
+[Collection("ThemeManager")]
+public class CalendarTests
+{
+    public CalendarTests() => ThemeManager.Initialize();
+
+    // Natural size 276x328, border 1 → content area (1,1,274,326).
+    private const int W = 276;
+    private const int H = 328;
+    private const int FooterTop = 1 + 326 - 36; // 291
+    private const int HeaderMidY = 1 + 18; // 19
+    private const int FooterMidY = FooterTop + 18; // 309
+    private const int CenterX = W / 2; // 138
+
+    private static Calendar Arrange(Action<Calendar>? configure = null)
+    {
+        var cal = new Calendar();
+        configure?.Invoke(cal);
+        cal.IsVisualNode = true;
+        cal.ArrangeOverride(new Rectangle(0, 0, W, H));
+        return cal;
+    }
+
+    private static RecordingDrawingContext Render(Calendar cal)
+    {
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(cal, ctx, W, H);
+        return ctx;
+    }
+
+    [Fact]
+    public void FooterDivider_DrawsOnPixelCenter_OnePixelThick()
+    {
+        var ctx = Render(Arrange());
+        var divider = Assert.Single(ctx.Rects, r => r.Op == "DrawLine" && r.H == 0 && r.Y > FooterTop - 2 && r.Y < FooterTop + 2);
+        Assert.Equal(FooterTop + 0.5f, divider.Y);
+        Assert.Equal(1f, divider.Thickness);
+    }
+
+    [Fact]
+    public void TodayRing_IsOnePixelThick()
+    {
+        var ctx = Render(Arrange());
+        var ring = Assert.Single(ctx.Rects, r => r.Op == "DrawRoundedRect" && r.Color == ThemeManager.Current.Primary.Base);
+        Assert.Equal(1f, ring.Thickness);
+    }
+
+    [Fact]
+    public void TodayButton_ClickOutsideButtonRect_DoesNothing()
+    {
+        var cal = Arrange(c => c.DisplayDate = new DateTime(2024, 3, 1));
+        cal.OnMouseDown(MouseButton.Left, 20, FooterMidY); // far-left footer dead zone
+        Assert.Null(cal.SelectedDate);
+        Assert.Equal(new DateTime(2024, 3, 1), cal.DisplayDate);
+    }
+
+    [Fact]
+    public void TodayButton_ClickOnButtonRect_SelectsToday()
+    {
+        var cal = Arrange(c => c.DisplayDate = new DateTime(2024, 3, 1));
+        cal.OnMouseDown(MouseButton.Left, CenterX, FooterMidY);
+        Assert.Equal(DateTime.Today, cal.SelectedDate);
+        Assert.Equal(CalendarDisplayMode.Month, cal.DisplayMode);
+    }
+
+    [Fact]
+    public void HeaderDeadZone_ClickDoesNotSwitchModeOrNavigate()
+    {
+        var cal = Arrange(c => c.DisplayDate = new DateTime(2026, 6, 1)); // "June 2026"
+        // Between the prev-arrow plate (ends x=36) and the title text rect.
+        cal.OnMouseDown(MouseButton.Left, 48, HeaderMidY);
+        Assert.Equal(CalendarDisplayMode.Month, cal.DisplayMode);
+        Assert.Equal(new DateTime(2026, 6, 1), cal.DisplayDate);
+    }
+
+    [Fact]
+    public void HeaderTitle_ClickSwitchesDisplayMode()
+    {
+        var cal = Arrange(c => c.DisplayDate = new DateTime(2026, 6, 1));
+        cal.OnMouseDown(MouseButton.Left, CenterX, HeaderMidY);
+        Assert.Equal(CalendarDisplayMode.Year, cal.DisplayMode);
+    }
+
+    [Fact]
+    public void PrevArrow_ClickOnPlate_Navigates()
+    {
+        var cal = Arrange(c => c.DisplayDate = new DateTime(2026, 6, 1));
+        cal.OnMouseDown(MouseButton.Left, 24, HeaderMidY); // plate centre (grid left 12 + 12)
+        Assert.Equal(new DateTime(2026, 5, 1), cal.DisplayDate);
+    }
+
+    [Fact]
+    public void NavArrow_HoverPlate_Is24Square()
+    {
+        var cal = Arrange();
+        cal.OnMouseMove(24, HeaderMidY);
+        var ctx = Render(cal);
+        var plate = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRect" && r.W == 24 && r.H == 24);
+        Assert.Equal(ThemeManager.Current.Surface2, plate.Color);
+    }
+
+    [Fact]
+    public void Title_HoverShowsPlateSizedToTitleText()
+    {
+        var cal = Arrange(c => c.DisplayDate = new DateTime(2026, 6, 1));
+        cal.OnMouseMove(CenterX, HeaderMidY);
+        var ctx = Render(cal);
+        var plate = Assert.Single(
+            ctx.Rects,
+            r => r.Op == "FillRoundedRect" && r.H == 24 && r.Color == ThemeManager.Current.Surface2
+        );
+        // Sized to the title text plus breathing room — far narrower than the
+        // old arrow-to-arrow strip (204px), and centred in the header.
+        Assert.InRange(plate.W, 40, 160);
+        Assert.Equal(1 + (36 - 24) / 2, plate.Y); // header band, vertically centred
+    }
+}
