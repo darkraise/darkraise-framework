@@ -93,4 +93,26 @@ public class ChartScaleTests
         Assert.Equal("2.5", ChartScale.FormatTick(2.5, 0.5, null));
         Assert.Equal("$25", ChartScale.FormatTick(25, 25, v => $"${v:0}"));
     }
+
+    [Fact]
+    public void Domain_SkipsNonFiniteValues()
+    {
+        var d = ChartScale.Domain(
+            [new ChartSeries("a", [10, double.NaN, 30, double.PositiveInfinity])],
+            includeZero: false,
+            stacked: false,
+            null,
+            null
+        );
+        Assert.True(double.IsFinite(d.Min) && double.IsFinite(d.Max));
+        Assert.True(d.Min <= 10 && d.Max >= 30);
+    }
+
+    [Fact]
+    public void Domain_AllNonFinite_FallsBackToUnitRange()
+    {
+        var d = ChartScale.Domain([new ChartSeries("a", [double.NaN, double.NaN])], false, false, null, null);
+        Assert.Equal(0, d.Min);
+        Assert.True(d.Max >= 1);
+    }
 }

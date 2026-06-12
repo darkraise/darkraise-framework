@@ -65,6 +65,9 @@ internal static class ChartScale
                     if (c >= s.Values.Length)
                         continue;
                     double v = s.Values[c];
+                    // Non-finite values are data gaps; skip them (Chart.js behaviour).
+                    if (!double.IsFinite(v))
+                        continue;
                     if (v >= 0)
                         pos += v;
                     else
@@ -80,11 +83,17 @@ internal static class ChartScale
             {
                 foreach (var v in s.Values)
                 {
+                    // Non-finite values are data gaps; skip them (Chart.js behaviour).
+                    if (!double.IsFinite(v))
+                        continue;
                     min = Math.Min(min, v);
                     max = Math.Max(max, v);
                 }
                 foreach (var (_, y) in s.Points)
                 {
+                    // Non-finite values are data gaps; skip them (Chart.js behaviour).
+                    if (!double.IsFinite(y))
+                        continue;
                     min = Math.Min(min, y);
                     max = Math.Max(max, y);
                 }
