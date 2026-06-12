@@ -173,16 +173,25 @@ public class ToggleSwitch : Control, IFrameTickable
     {
         if (_animating)
             return;
-        _animating = true;
 
-        if (IsVisualNode)
+        if (IsVisualNode && OwnerWindow?.FrameScheduler is { } scheduler)
         {
-            _registeredScheduler = OwnerWindow?.FrameScheduler;
-            _registeredScheduler?.RegisterContinuous(this);
+            _animating = true;
+            _registeredScheduler = scheduler;
+            scheduler.RegisterContinuous(this);
         }
-        else if (Handle != IntPtr.Zero)
+        else if (!IsVisualNode && Handle != IntPtr.Zero)
         {
+            _animating = true;
             NativeMethods.SetTimer(Handle, AnimTimerId, 8, IntPtr.Zero);
+        }
+        else
+        {
+            // No frame source — e.g. popover-hosted content whose subtree has
+            // no OwnerWindow. Snap to the target instead of latching
+            // _animating with nothing to tick it, which froze the thumb at
+            // its old position for every toggle after the first.
+            _thumbPosition = _isOn ? 1.0 : 0.0;
         }
     }
 
