@@ -75,4 +75,20 @@ public class ChartLayoutTests
         Assert.Equal(0, l.LegendItems[0].Index);
         Assert.Equal(2, l.LegendItems[1].Index);
     }
+
+    [Fact]
+    public void Legend_OversizedItem_ClampsToContentWidth()
+    {
+        var l = ChartLayoutEngine.Compute(
+            new Rectangle(0, 0, 80, 200),
+            Entries("averyveryverylongseriesname"), // measures 27*7=189 > 80
+            true,
+            false,
+            0f,
+            14f,
+            Measure
+        );
+        var r = l.LegendItems[0].Rect;
+        Assert.True(r.X + r.Width <= 80);
+    }
 }

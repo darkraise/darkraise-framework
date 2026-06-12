@@ -46,6 +46,8 @@ internal static class ChartLayoutEngine
             for (int i = 0; i < legendEntries.Length; i++)
             {
                 int w = SwatchSize + SwatchGap + (int)MathF.Ceiling(measure(legendEntries[i].Name));
+                // oversized names get a clipped hit rect rather than overflowing the chart
+                w = Math.Min(w, content.Width);
                 if (x > content.X && x + w > content.X + content.Width)
                 {
                     x = content.X;
