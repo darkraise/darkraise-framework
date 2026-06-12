@@ -132,7 +132,13 @@ public class Box : Panel
 
     protected internal override void OnThemeChanged()
     {
-        // Corner radius tracks the Radius axis, so re-resolve it on theme change.
+        // Corner radius tracks the Radius axis and Density spacing tracks the
+        // container-padding token, so re-resolve both on theme change. The
+        // fixed pixel spacings (Sm..Xl) are theme-independent, and a Padding
+        // set directly by the caller must not be clobbered, so only the
+        // token-coupled spacing value re-resolves.
+        if (_padding == BoxPadding.Density)
+            Padding = new LayoutPadding(ResolveSpacing(_padding));
         CornerRadius = ResolveRadius(_rounded);
         base.OnThemeChanged();
     }
