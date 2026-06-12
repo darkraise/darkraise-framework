@@ -57,7 +57,7 @@ User direction: "implement all components and resolve all remaining first" befor
 
 - **29 commits** on `feat/win32ui-framework`.
 - **~119 controls** (counting aliases) — a comprehensive port of the web template's component set, with the same exact prop names where reasonable and Win32UI-idiomatic names where the web spelling would shadow existing types.
-- **Layout primitives**: `Box`, `Stack`, `Inline`, `Center`, `Container`, `Section`, `Grid`.
+- **Layout primitives**: `Box`, `Stack`, `Inline`, `Center`, `Container`, `Section`, `Grid`. *(Update 2026-06-12: `Container` and `Section` were later removed as deprecated in 9781a39 — five web primitives remain, plus the WPF panel ports `GridPanel`/`DockPanel`/`WrapPanel`/`UniformGrid`.)*
 - **Composite layouts**: `SidebarLayout`, `TopNavLayout`, `StackedLayout`, `SplitPanelLayout`, plus the supporting `PageHeader`, `BrandLogo`, `LayoutHeader`, `LayoutSwitcher`, `MobileDrawer`, `NotificationBell`, `UserMenu`, `SearchCommand`.
 - **Theme system**: 9 axes (mode, accent, surface, preset, backgroundStyle, density, elevation, buttonElevation, radius), 17 accent palettes with full 11-step HSL ramps, Info semantic color, ChartColors, glass preset + GlassTokens.
 - **Renderer additions**: rounded-corner clipping via vtable `PushLayer`, native linear gradient brushes via vtable `FillRoundedRectangle`, backdrop-blur API hook, 8-layer Gaussian-profile box shadow, `MeasureText` LRU cache, DWrite `HitTestPoint` for O(1) text hit-test.
@@ -177,7 +177,7 @@ Four controls landed in this slice: **Badge**, **Kbd**, **Spinner**, **Skeleton*
 
 ## 2026-05-21 — Phase 3 complete: layout primitives (uncommitted)
 
-Seven primitives (`Box`, `Stack`, `Inline`, `Center`, `Container`, `Section`, `Grid`) plus fluent builders and `View` factory entries. 1,777/1,777 tests pass across three consecutive runs; demo app builds clean.
+Seven primitives (`Box`, `Stack`, `Inline`, `Center`, `Container`, `Section`, `Grid`) plus fluent builders and `View` factory entries. 1,777/1,777 tests pass across three consecutive runs; demo app builds clean. *(Update 2026-06-12: `Container`/`Section` later removed in 9781a39; five primitives remain.)*
 
 ### Design decisions
 

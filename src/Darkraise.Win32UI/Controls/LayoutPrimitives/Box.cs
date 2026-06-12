@@ -25,6 +25,12 @@ public class Box : Panel
     {
         None,
         Muted,
+
+        /// <summary>
+        /// The card surface color only (<see cref="SurfaceLevel.Raised"/>). For a
+        /// real card — drop shadow, container padding, vertical stack, scroll-fill —
+        /// use the <see cref="Controls.Card"/> control instead of dialing a Box up.
+        /// </summary>
         Card,
         Accent,
     }
