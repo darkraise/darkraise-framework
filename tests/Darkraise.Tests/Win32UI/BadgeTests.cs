@@ -116,4 +116,53 @@ public class BadgeTests
         badge.Text = "22"; // changed value re-measures via the host
         Assert.Equal(baseline + 1, host.Layouts);
     }
+
+    // ── Overlay measure & layout ──
+
+    [Fact]
+    public void OverlayMeasure_TracksChildDesiredSize()
+    {
+        var badge = new Badge
+        {
+            Child = new Panel { Width = 40, Height = 30 },
+        };
+        Assert.Equal(new Size(40, 30), badge.MeasureOverride(new Size(500, 500)));
+    }
+
+    [Fact]
+    public void OverlayMeasure_ExplicitSizeWinsPerAxis()
+    {
+        var wide = new Badge
+        {
+            Child = new Panel { Width = 40, Height = 30 },
+            Width = 100,
+        };
+        Assert.Equal(new Size(100, 30), wide.MeasureOverride(new Size(500, 500)));
+
+        var tall = new Badge
+        {
+            Child = new Panel { Width = 40, Height = 30 },
+            Height = 50,
+        };
+        Assert.Equal(new Size(40, 50), tall.MeasureOverride(new Size(500, 500)));
+    }
+
+    [Fact]
+    public void StretchingParent_CannotInflateBadge_ChildArrangedAtOriginAtDesiredSize()
+    {
+        var child = new Panel { Width = 40, Height = 30 };
+        var badge = new Badge { Child = child };
+        var host = new Panel();
+        host.Add(badge);
+        host.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(host);
+        host.ArrangeOverride(new Rectangle(0, 0, 200, 150)); // default fill layout offers the full slot
+
+        Assert.Equal(40, badge.Width); // ArrangeOverride caps to measured size
+        Assert.Equal(30, badge.Height);
+        Assert.Equal(0, child.X); // PerformLayout pins the child at the origin
+        Assert.Equal(0, child.Y);
+        Assert.Equal(40, child.Width);
+        Assert.Equal(30, child.Height);
+    }
 }

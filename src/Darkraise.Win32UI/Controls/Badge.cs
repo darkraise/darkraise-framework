@@ -255,6 +255,14 @@ public class Badge : ContainerControl
 
     public override Layout.Size MeasureOverride(Layout.Size available)
     {
+        if (Child is { } child)
+        {
+            // Per-axis resolution (the Animate pattern) — a partial explicit size
+            // keeps the other axis tracking the child.
+            var desired = child.MeasureOverride(available);
+            return new Layout.Size(HasExplicitWidth ? Width : desired.Width, HasExplicitHeight ? Height : desired.Height);
+        }
+
         if (HasExplicitWidth && HasExplicitHeight)
             return new Layout.Size(Width, Height);
 
@@ -268,6 +276,49 @@ public class Badge : ContainerControl
         return new Layout.Size(
             HasExplicitWidth ? Width : (int)System.Math.Ceiling(tw) + padX * 2,
             HasExplicitHeight ? Height : (int)System.Math.Ceiling(th) + padY * 2
+        );
+    }
+
+    // Arrange the wrapped child at its own desired size at the local origin.
+    // ContainerControl's default layout fills children to the wrapper bounds,
+    // which detaches the anchor from the visible child when a stretching parent
+    // inflates the Badge (the Animate.PerformLayout precedent).
+    public override void PerformLayout()
+    {
+        if (Child is not { } child)
+            return;
+        if (IsVisualNode)
+        {
+            if (Width <= 0 || Height <= 0)
+                return;
+        }
+        else if (Handle == IntPtr.Zero)
+        {
+            return;
+        }
+
+        var desired = child.MeasureOverride(new Layout.Size(Width, Height));
+        child.ArrangeOverride(new Layout.Rectangle(0, 0, desired.Width, desired.Height));
+    }
+
+    // Cap to the measured (or explicit) size so a stretching parent can't spread
+    // the wrapper into empty hit-test area — the NotificationBell/Avatar self-cap.
+    public override void ArrangeOverride(Layout.Rectangle bounds)
+    {
+        if (Child is null)
+        {
+            base.ArrangeOverride(bounds);
+            return;
+        }
+
+        var desired = MeasureOverride(new Layout.Size(bounds.Width, bounds.Height));
+        base.ArrangeOverride(
+            new Layout.Rectangle(
+                bounds.X,
+                bounds.Y,
+                Math.Min(bounds.Width, desired.Width),
+                Math.Min(bounds.Height, desired.Height)
+            )
         );
     }
 
