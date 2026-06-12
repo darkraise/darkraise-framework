@@ -19,4 +19,7 @@ public enum CodeLanguage
     Css,
     Yaml,
     Bash,
+
+    /// <summary>Space Rangers config/data: the DAT/CFG tree (`Section ^{ Key=Value }`) and key=value text.</summary>
+    SrConfig,
 }

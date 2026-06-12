@@ -18,6 +18,7 @@ public static class SyntaxTokenizers
     private static readonly CssTokenizer _css = new();
     private static readonly YamlTokenizer _yaml = new();
     private static readonly BashTokenizer _bash = new();
+    private static readonly SrConfigTokenizer _srConfig = new();
 
     /// <summary>The tokenizer for <paramref name="language"/> (plain text for unknown values).</summary>
     public static ISyntaxTokenizer For(CodeLanguage language) =>
@@ -34,6 +35,7 @@ public static class SyntaxTokenizers
             CodeLanguage.Css => _css,
             CodeLanguage.Yaml => _yaml,
             CodeLanguage.Bash => _bash,
+            CodeLanguage.SrConfig => _srConfig,
             _ => _plain,
         };
 }

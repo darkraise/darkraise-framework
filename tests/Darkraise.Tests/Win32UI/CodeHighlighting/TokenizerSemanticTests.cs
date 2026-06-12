@@ -1,6 +1,8 @@
 namespace Darkraise.Tests.Win32UI.CodeHighlighting;
 
+using System.Linq;
 using Darkraise.Win32UI.Controls.CodeHighlighting;
+using Darkraise.Win32UI.Graphics;
 
 /// <summary>
 /// Per-language semantic checks. These assert only UNAMBIGUOUS colouring (keywords, strings,
@@ -143,5 +145,44 @@ public class TokenizerSemanticTests
     {
         var toks = Tok.Line(CodeLanguage.PlainText, "anything goes here 123 { } // not a comment");
         Assert.All(toks, t => Assert.Equal(TokenKind.Default, t.Kind));
+    }
+
+    // ── Space Rangers config / DAT ──
+    [Fact]
+    public void SrConfig_KeyValue_And_ColorTags()
+    {
+        Assert.Equal(TokenKind.Property, Tok.KindOf(CodeLanguage.SrConfig, "Desc=hello", "Desc"));
+        Assert.Equal(TokenKind.Operator, Tok.KindOf(CodeLanguage.SrConfig, "Desc=hello", "="));
+        Assert.Equal(TokenKind.Number, Tok.KindOf(CodeLanguage.SrConfig, "Priority=5", "5"));
+        Assert.Equal(TokenKind.Type, Tok.KindOf(CodeLanguage.SrConfig, "ABMap ^{", "ABMap"));
+
+        static CodeToken Cover(string line, string frag)
+        {
+            int idx = line.IndexOf(frag, System.StringComparison.Ordinal);
+            return Tok.Line(CodeLanguage.SrConfig, line).First(t => t.Start <= idx && idx < t.End);
+        }
+
+        // <clr>text<clrEnd> → wrapped text rendered orange.
+        const string clrLine = "Desc=<clr>Hot<clrEnd> tail";
+        Assert.Equal(new Color(255, 165, 0), Cover(clrLine, "Hot").Color);
+        Assert.Null(Cover(clrLine, "tail").Color); // text outside the tag keeps the default colour
+
+        // <color=r,g,b>text</color> → wrapped text rendered in that RGB.
+        const string colLine = "Name=<color=10,20,30>Red</color>";
+        Assert.Equal(new Color(10, 20, 30), Cover(colLine, "Red").Color);
+
+        // Colour tags also render in freeform description text (no Key=), e.g. the info dialog editor.
+        const string freeLine = "Adds <clr>fire<clrEnd> and <color=0,0,255>ice</color> damage";
+        Assert.Equal(new Color(255, 165, 0), Cover(freeLine, "fire").Color);
+        Assert.Equal(new Color(0, 0, 255), Cover(freeLine, "ice").Color);
+        Assert.Null(Cover(freeLine, "Adds").Color); // plain words keep the default colour
+
+        // Bonus stat markers <bonXxx> are highlighted (Annotation), in freeform and in values.
+        Assert.Equal(TokenKind.Annotation, Cover("Hull <bonHull> and <bonRadar> markers", "<bonHull>").Kind);
+        Assert.Equal(TokenKind.Annotation, Cover("Hull <bonHull> and <bonRadar> markers", "<bonRadar>").Kind);
+        Assert.Equal(TokenKind.Annotation, Cover("Desc=Gives <bonSkill1> bonus", "<bonSkill1>").Kind);
+        // Not bonus tags: capital-B and lowercase-suffix variants.
+        Assert.NotEqual(TokenKind.Annotation, Cover("text <Bonus> x", "Bonus").Kind);
+        Assert.NotEqual(TokenKind.Annotation, Cover("text <bonuses> x", "bonuses").Kind);
     }
 }
