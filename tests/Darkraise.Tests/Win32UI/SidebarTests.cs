@@ -13,6 +13,88 @@ public class SidebarTests
         ThemeManager.Initialize(AppTheme.Dark, AccentPreset.Blue, SurfacePalette.Neutral);
     }
 
+    // ── Active-state label width (bold must not clip) ──
+
+    private static Label FindLabel(Control root)
+    {
+        if (root is Label l)
+            return l;
+        if (root is ContainerControl cc)
+        {
+            foreach (var child in cc.Children)
+            {
+                try
+                {
+                    return FindLabel(child);
+                }
+                catch (InvalidOperationException) { }
+            }
+        }
+        throw new InvalidOperationException("no Label found");
+    }
+
+    [Fact]
+    public void Item_Activation_WidensLabelForBoldText()
+    {
+        var item = new SidebarItem(IconKind.House, "Documentation Center");
+        var host = new Panel();
+        host.Add(item);
+        host.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(host);
+        host.ArrangeOverride(new Rectangle(0, 0, 240, 40));
+
+        var label = FindLabel(item);
+        int regularWidth = label.Width;
+        Assert.True(regularWidth > 0);
+
+        item.IsActive = true; // bolds the label — its arranged box must grow
+
+        // In the app the label's relayout request walks to the HWND-backed
+        // scroll host; this window-less visual tree has none, so drive the
+        // same layout pass explicitly and assert the bold re-measure.
+        host.PerformLayout();
+
+        Assert.True(
+            label.Width > regularWidth,
+            $"bold label should re-measure wider (regular {regularWidth}, bold {label.Width})"
+        );
+    }
+
+    private sealed class CountingPanel : Panel
+    {
+        public int Layouts;
+
+        public override void PerformLayout()
+        {
+            Layouts++;
+            base.PerformLayout();
+        }
+    }
+
+    [Fact]
+    public void Item_Activation_RequestsHostRelayout()
+    {
+        // Non-visual HWND-less host: PerformLayout no-ops, but the call itself
+        // is the observable RequestHostLayout contract (the label's FontWeight
+        // change must trigger a host re-measure, or bold text paints into the
+        // regular-weight box and clips).
+        var host = new CountingPanel();
+        var item = new SidebarItem(IconKind.House, "Documentation Center");
+        host.Add(item);
+        // Visual item subtree inside a non-visual host — the app's shape, so
+        // the label's relayout walk passes through the item to the host.
+        item.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(item);
+
+        int baseline = host.Layouts;
+        item.IsActive = true;
+        Assert.True(host.Layouts > baseline, "activation must request a host relayout for the bolded label");
+
+        int afterActivation = host.Layouts;
+        item.IsActive = true; // same value — guarded, no extra relayout
+        Assert.Equal(afterActivation, host.Layouts);
+    }
+
     // ── SidebarItem sizing ──
 
     [Fact]

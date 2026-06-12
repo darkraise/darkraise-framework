@@ -12,6 +12,11 @@ public class Label : Control
     }
 
     private string _text = "";
+    private ThemeColor _textColor = ThemeColor.Default;
+    private FontSize _fontSizeKind = FontSize.Md;
+    private int _fontWeight = 400;
+    private bool _wrap;
+    private int _hAlign;
 
     public string Text
     {
@@ -21,24 +26,84 @@ public class Label : Control
             if (_text == value)
                 return;
             _text = value;
-            Invalidate();
-            // Text drives the measured size of an auto-sized label, so a bare
-            // Invalidate (repaint only) would clip a label whose bound value
-            // grows. Re-run host layout when the text can affect the measured
-            // size. A non-wrapping label's height is font-driven (constant), so
-            // a pinned width already fixes its footprint — repaint only, no
-            // full-tree relayout on every bound update (e.g. a live drag value).
-            bool sizePinned = HasExplicitWidth && (HasExplicitHeight || !Wrap);
-            if (!sizePinned)
-                RequestHostLayout();
+            InvalidateAndRelayout();
         }
     }
 
-    public ThemeColor TextColor { get; set; } = ThemeColor.Default;
-    public FontSize FontSizeKind { get; set; } = FontSize.Md;
-    public int FontWeight { get; set; } = 400;
-    public bool Wrap { get; set; }
-    public int HAlign { get; set; }
+    public ThemeColor TextColor
+    {
+        get => _textColor;
+        set
+        {
+            if (_textColor == value)
+                return;
+            _textColor = value;
+            Invalidate();
+        }
+    }
+
+    public FontSize FontSizeKind
+    {
+        get => _fontSizeKind;
+        set
+        {
+            if (_fontSizeKind == value)
+                return;
+            _fontSizeKind = value;
+            InvalidateAndRelayout();
+        }
+    }
+
+    public int FontWeight
+    {
+        get => _fontWeight;
+        set
+        {
+            if (_fontWeight == value)
+                return;
+            _fontWeight = value;
+            InvalidateAndRelayout();
+        }
+    }
+
+    public bool Wrap
+    {
+        get => _wrap;
+        set
+        {
+            if (_wrap == value)
+                return;
+            _wrap = value;
+            InvalidateAndRelayout();
+        }
+    }
+
+    public int HAlign
+    {
+        get => _hAlign;
+        set
+        {
+            if (_hAlign == value)
+                return;
+            _hAlign = value;
+            Invalidate();
+        }
+    }
+
+    // Text, font size, weight, and wrapping all drive the measured size of an
+    // auto-sized label, so a bare Invalidate (repaint only) would draw into a
+    // stale arranged box — e.g. a sidebar label clips when selection bolds it,
+    // because bold glyphs need more width than the regular-weight measure
+    // reserved. A non-wrapping label's height is font-driven (constant), so a
+    // pinned width already fixes its footprint — repaint only, no full-tree
+    // relayout on every bound update (e.g. a live drag value).
+    private void InvalidateAndRelayout()
+    {
+        Invalidate();
+        bool sizePinned = HasExplicitWidth && (HasExplicitHeight || !Wrap);
+        if (!sizePinned)
+            RequestHostLayout();
+    }
 
     protected override BoxStyle ComputeBoxStyle() => BoxStyle.Default;
 
