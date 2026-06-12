@@ -92,7 +92,8 @@ internal sealed class RecordingDrawingContext : IDrawingContext
     public void DrawLine(float x1, float y1, float x2, float y2, Color color, float thickness = 1f) =>
         Record("DrawLine", MathF.Min(x1, x2), MathF.Min(y1, y2), MathF.Abs(x2 - x1), MathF.Abs(y2 - y1), color);
 
-    public void DrawEllipse(float x, float y, float w, float h, Color color, float thickness = 1f) { }
+    public void DrawEllipse(float x, float y, float w, float h, Color color, float thickness = 1f) =>
+        Record("DrawEllipse", x, y, w, h, color);
 
     public void DrawText(
         string text,

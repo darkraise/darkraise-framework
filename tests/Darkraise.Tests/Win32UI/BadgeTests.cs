@@ -319,4 +319,19 @@ public class BadgeTests
         Assert.Equal(40, dot.X + dot.W / 2);
         Assert.Equal(0, dot.Y + dot.H / 2);
     }
+
+    [Fact]
+    public void OutlineDot_PaintsBorderRingOnly()
+    {
+        var ctx = RenderOverlay(b =>
+        {
+            b.Dot = true;
+            b.Variant = Badge.BadgeVariant.Outline;
+        });
+
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillEllipse");
+        var ring = Assert.Single(ctx.Rects, r => r.Op == "DrawEllipse");
+        Assert.Equal(10, ring.W); // Md dot diameter
+        Assert.Equal(ThemeManager.Current.Border, ring.Color);
+    }
 }
