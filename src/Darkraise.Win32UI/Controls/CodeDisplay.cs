@@ -819,22 +819,6 @@ public partial class CodeDisplay : Control, IScrollable
         Invalidate();
     }
 
-    private void RequestHostLayout()
-    {
-        Control? current = Parent;
-        while (current is not null)
-        {
-            if (!current.IsVisualNode)
-            {
-                if (current is ContainerControl host)
-                    host.PerformLayout();
-                return;
-            }
-            current = current.Parent;
-        }
-        OwnerWindow?.PerformLayout();
-    }
-
     protected override void OnDisposing()
     {
         _document.Changed -= OnDocumentChanged;

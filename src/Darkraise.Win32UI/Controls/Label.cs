@@ -89,23 +89,4 @@ public class Label : Control
             HasExplicitHeight ? Height : Math.Max((int)Math.Ceiling(th) + 2, (int)(fontSize + 4))
         );
     }
-
-    // Walk up to the nearest render host (closest non-visual-node ancestor) and
-    // re-run its layout. A visual node's own Invalidate() only repaints; it never
-    // re-measures, so a changed text width would otherwise never reach the parent.
-    private void RequestHostLayout()
-    {
-        Control? current = Parent;
-        while (current is not null)
-        {
-            if (!current.IsVisualNode)
-            {
-                if (current is ContainerControl host)
-                    host.PerformLayout();
-                return;
-            }
-            current = current.Parent;
-        }
-        OwnerWindow?.PerformLayout();
-    }
 }

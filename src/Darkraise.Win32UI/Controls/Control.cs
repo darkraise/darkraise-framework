@@ -713,6 +713,28 @@ public abstract class Control : IDisposable
         }
     }
 
+    /// <summary>
+    /// Walk up to the nearest render host (the closest non-visual-node ancestor)
+    /// and re-run its layout. A visual node's own Invalidate() only repaints; it
+    /// never re-measures, so a changed desired size would otherwise never reach
+    /// the parent layout or the scroll range.
+    /// </summary>
+    protected void RequestHostLayout()
+    {
+        Control? current = Parent;
+        while (current is not null)
+        {
+            if (!current.IsVisualNode)
+            {
+                if (current is ContainerControl host)
+                    host.PerformLayout();
+                return;
+            }
+            current = current.Parent;
+        }
+        OwnerWindow?.PerformLayout();
+    }
+
     protected ThemeTokens Tokens => ThemeManager.Current;
     protected ThemeRenderer Renderer => ThemeRenderer.Instance;
 

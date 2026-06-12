@@ -264,25 +264,4 @@ public class Collapsible : Panel, IFrameTickable
         _registeredScheduler = null;
         base.OnDisposing();
     }
-
-    // Walk up to the nearest render host (the closest non-visual-node ancestor,
-    // i.e. an HWND-backed ScrollViewer / Panel / Window) and re-run its layout.
-    // A visual node's own Invalidate() only repaints; it never re-measures, so
-    // a changed desired height would otherwise never reach the parent stack or
-    // the scroll range.
-    private void RequestHostLayout()
-    {
-        Control? current = Parent;
-        while (current is not null)
-        {
-            if (!current.IsVisualNode)
-            {
-                if (current is ContainerControl host)
-                    host.PerformLayout();
-                return;
-            }
-            current = current.Parent;
-        }
-        OwnerWindow?.PerformLayout();
-    }
 }
