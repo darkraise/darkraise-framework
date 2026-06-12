@@ -68,6 +68,17 @@ public class Carousel : ContainerControl, IFrameTickable
     public System.TimeSpan TransitionDuration { get; set; } = System.TimeSpan.FromMilliseconds(350);
 
     /// <summary>
+    /// Wrap from the last slide back to the first (and vice versa). Defaults to
+    /// true; when false, <see cref="Next"/> and <see cref="Prev"/> stop at the
+    /// ends. Direct navigation (<see cref="ActiveIndex"/>, indicator clicks) is
+    /// unaffected.
+    /// </summary>
+    public bool Loop { get; set; } = true;
+
+    /// <summary>Raised after the active slide actually changes — navigation, indicator click, or assignment.</summary>
+    public event System.Action<int>? ActiveIndexChanged;
+
+    /// <summary>
     /// Viewport corner-radius scale. Resolves through theme tokens so the global
     /// radius axis reshapes the carousel live. Defaults to <see cref="CarouselRounded.Lg"/>.
     /// </summary>
@@ -83,10 +94,21 @@ public class Carousel : ContainerControl, IFrameTickable
         }
     }
 
-    public void Next() => GoTo((_activeIndex + 1) % System.Math.Max(Children.Count, 1), directionHint: 1);
+    public void Next()
+    {
+        int count = System.Math.Max(Children.Count, 1);
+        if (!Loop && _activeIndex >= count - 1)
+            return;
+        GoTo((_activeIndex + 1) % count, directionHint: 1);
+    }
 
-    public void Prev() =>
-        GoTo((_activeIndex - 1 + System.Math.Max(Children.Count, 1)) % System.Math.Max(Children.Count, 1), directionHint: -1);
+    public void Prev()
+    {
+        int count = System.Math.Max(Children.Count, 1);
+        if (!Loop && _activeIndex <= 0)
+            return;
+        GoTo((_activeIndex - 1 + count) % count, directionHint: -1);
+    }
 
     /// <summary>
     /// Switch to <paramref name="target"/>, animating with the current transition.
@@ -127,6 +149,7 @@ public class Carousel : ContainerControl, IFrameTickable
         _previousIndex = _activeIndex;
         _activeIndex = target;
         _direction = dir;
+        ActiveIndexChanged?.Invoke(_activeIndex);
 
         if (!canAnimate)
         {

@@ -260,4 +260,57 @@ public class CarouselTests
         c.OnMouseMove(50, 10); // slide body
         Assert.Equal(CursorType.Arrow, c.Cursor);
     }
+
+    // ── Loop option ──
+
+    [Fact]
+    public void Loop_DefaultsTrue()
+    {
+        Assert.True(new Carousel().Loop);
+    }
+
+    [Fact]
+    public void LoopDisabled_NextStopsAtLastSlide()
+    {
+        var c = ThreeSlideCarousel();
+        c.Loop = false;
+        c.Next();
+        c.Next();
+        Assert.Equal(2, c.ActiveIndex);
+        c.Next(); // clamped — no wrap to 0
+        Assert.Equal(2, c.ActiveIndex);
+    }
+
+    [Fact]
+    public void LoopDisabled_PrevStopsAtFirstSlide()
+    {
+        var c = ThreeSlideCarousel();
+        c.Loop = false;
+        c.Prev(); // clamped — no wrap to the last slide
+        Assert.Equal(0, c.ActiveIndex);
+    }
+
+    [Fact]
+    public void LoopEnabled_StillWraps()
+    {
+        var c = ThreeSlideCarousel();
+        c.Prev();
+        Assert.Equal(2, c.ActiveIndex);
+    }
+
+    [Fact]
+    public void ActiveIndexChanged_FiresOnNavigation_NotOnClampedNoOp()
+    {
+        var c = ThreeSlideCarousel();
+        c.Loop = false;
+        var seen = new List<int>();
+        c.ActiveIndexChanged += seen.Add;
+
+        c.Next();
+        c.Next();
+        c.Next(); // clamped, must not fire
+        c.ActiveIndex = 2; // same value, must not fire
+
+        Assert.Equal(new[] { 1, 2 }, seen);
+    }
 }

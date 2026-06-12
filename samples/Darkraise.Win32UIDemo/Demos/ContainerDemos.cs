@@ -898,6 +898,8 @@ internal static class ContainerDemos
 
     private static Control BuildCarousel()
     {
+        var page = new LPC.Stack { Gap = LPC.StackGap.Lg };
+
         var c = new Carousel { Width = 520, Height = 180 };
         c.Add(CarouselSlide("Slide 1", SurfaceLevel.Surface2));
         c.Add(CarouselSlide("Slide 2", SurfaceLevel.Surface1));
@@ -916,22 +918,84 @@ internal static class ContainerDemos
         var stack = new LPC.Stack { Gap = LPC.StackGap.Md, Align = StackAlign.Start };
         stack.Add(c);
         stack.Add(controls);
-        return Section(
-            "Single-slide show — page with the buttons or dot indicators",
-            """
-            var c = new Carousel { Width = 520, Height = 180 };
-            c.Add(CarouselSlide("Slide 1", SurfaceLevel.Surface2));
-            c.Add(CarouselSlide("Slide 2", SurfaceLevel.Surface1));
-            c.Add(CarouselSlide("Slide 3", SurfaceLevel.Surface3));
-            c.ActiveIndex = 0;
+        page.Add(
+            Section(
+                "Single-slide show — page with the buttons or dot indicators",
+                """
+                var c = new Carousel { Width = 520, Height = 180 };
+                c.Add(CarouselSlide("Slide 1", SurfaceLevel.Surface2));
+                c.Add(CarouselSlide("Slide 2", SurfaceLevel.Surface1));
+                c.Add(CarouselSlide("Slide 3", SurfaceLevel.Surface3));
+                c.ActiveIndex = 0;
 
-            var prev = new Button { Text = "Prev", Variant = ButtonVariant.Outline };
-            var next = new Button { Text = "Next", Variant = ButtonVariant.Outline };
-            prev.Click += () => c.Prev();
-            next.Click += () => c.Next();
-            """,
-            stack
+                var prev = new Button { Text = "Prev", Variant = ButtonVariant.Outline };
+                var next = new Button { Text = "Next", Variant = ButtonVariant.Outline };
+                prev.Click += () => c.Prev();
+                next.Click += () => c.Next();
+                """,
+                stack
+            )
         );
+
+        page.Add(Section("Loop disabled — Next/Prev clamp at the ends", NoLoopSnippet, BuildNoLoopCarousel()));
+
+        return page;
+    }
+
+    private const string NoLoopSnippet = """
+        var c = new Carousel { Width = 520, Height = 180, Loop = false };
+        // ... add slides ...
+
+        var prev = new Button { Text = "Prev", Variant = ButtonVariant.Outline, Enabled = false };
+        var next = new Button { Text = "Next", Variant = ButtonVariant.Outline };
+        prev.Click += () => c.Prev();
+        next.Click += () => c.Next();
+
+        // Reflect the clamped range on the buttons.
+        c.ActiveIndexChanged += i =>
+        {
+            prev.Enabled = i > 0;
+            next.Enabled = i < c.Children.Count - 1;
+        };
+        """;
+
+    private static Control BuildNoLoopCarousel()
+    {
+        var c = new Carousel
+        {
+            Width = 520,
+            Height = 180,
+            Loop = false,
+        };
+        c.Add(CarouselSlide("First", SurfaceLevel.Surface2));
+        c.Add(CarouselSlide("Middle", SurfaceLevel.Surface1));
+        c.Add(CarouselSlide("Last", SurfaceLevel.Surface3));
+        c.ActiveIndex = 0;
+
+        var prev = new Button
+        {
+            Text = "Prev",
+            Variant = ButtonVariant.Outline,
+            Enabled = false,
+        };
+        var next = new Button { Text = "Next", Variant = ButtonVariant.Outline };
+        prev.Click += () => c.Prev();
+        next.Click += () => c.Next();
+
+        c.ActiveIndexChanged += i =>
+        {
+            prev.Enabled = i > 0;
+            next.Enabled = i < c.Children.Count - 1;
+        };
+
+        var controls = new LPC.Inline { Gap = LPC.StackGap.Sm };
+        controls.Add(prev);
+        controls.Add(next);
+
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Md, Align = StackAlign.Start };
+        stack.Add(c);
+        stack.Add(controls);
+        return stack;
     }
 
     private static Panel CarouselSlide(string text, SurfaceLevel surface)
