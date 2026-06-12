@@ -208,6 +208,12 @@ internal static class CartesianChartRenderer
 
             if (f.Stacked)
             {
+                // Round the outermost PAINTED segment: the last series may have
+                // no value for this category and gets skipped below.
+                int lastWithValue = -1;
+                for (int si = 0; si < barSeries.Count; si++)
+                    if (c < barSeries[si].Series.Values.Length)
+                        lastWithValue = si;
                 double posAcc = 0,
                     negAcc = 0;
                 for (int si = 0; si < barSeries.Count; si++)
@@ -222,7 +228,7 @@ internal static class CartesianChartRenderer
                         posAcc = to;
                     else
                         negAcc = to;
-                    bool outermost = si == barSeries.Count - 1;
+                    bool outermost = si == lastWithValue;
                     PaintBarSegment(ctx, f, bandStart, bandWidth, from, to, color, outermost ? radius : 0f);
                 }
             }

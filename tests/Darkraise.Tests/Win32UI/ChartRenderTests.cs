@@ -121,6 +121,17 @@ public class ChartRenderTests
     }
 
     [Fact]
+    public void DegeneratePlotRect_PaintsLegendOnly_NoNegativeGeometry()
+    {
+        var chart = GroupedBars();
+        chart.Width = 20; // narrower than the y-axis band
+        chart.Height = 220;
+        var ctx = Render(chart, 20, 220);
+        Assert.All(ctx.Rects, r => Assert.True(r.W >= 0 && r.H >= 0));
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRoundedRectTopBottom");
+    }
+
+    [Fact]
     public void HiddenAxesAndGrid_PaintNoLinesOrLabels()
     {
         var chart = GroupedBars();

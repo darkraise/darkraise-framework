@@ -329,9 +329,8 @@ public class Chart : Control
         );
     }
 
-    internal ChartScale.Ticks ComputeTicks()
+    internal ChartScale.Ticks ComputeTicks(List<(ChartSeries Series, Color Color, ChartKind Kind)> visible)
     {
-        var visible = ResolveVisible();
         bool anyBar = visible.Any(v => v.Kind == ChartKind.Bar);
         var (min, max) = ChartScale.Domain(
             visible.Select(v => v.Series).ToList(),
@@ -349,9 +348,14 @@ public class Chart : Control
         if (visible.Count == 0)
             return;
 
-        var ticks = ComputeTicks();
+        var ticks = ComputeTicks(visible);
         var layout = ComputeLayout(contentArea, ticks);
         PaintLegend(ctx, layout);
+
+        // Axis/legend bands can exceed a very small content area; never hand
+        // negative geometry to Direct2D.
+        if (layout.PlotRect.Width <= 0 || layout.PlotRect.Height <= 0)
+            return;
 
         if (IsPieKind(Kind))
             return; // Task 7
