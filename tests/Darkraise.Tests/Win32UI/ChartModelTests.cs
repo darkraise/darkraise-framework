@@ -59,4 +59,13 @@ public class ChartModelTests
         Assert.False(chart.Smooth);
         Assert.Equal(0.6f, chart.DonutRatio);
     }
+
+    [Fact]
+    public void DonutRatio_ClampsBeforeGuarding()
+    {
+        var chart = new Chart { DonutRatio = 1.5f };
+        Assert.Equal(0.9f, chart.DonutRatio);
+        chart.DonutRatio = 2f; // same effective value — must stay clamped
+        Assert.Equal(0.9f, chart.DonutRatio);
+    }
 }

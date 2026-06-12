@@ -242,9 +242,10 @@ public class Chart : Control
         get => _donutRatio;
         set
         {
+            value = Math.Clamp(value, 0f, 0.9f);
             if (_donutRatio == value)
                 return;
-            _donutRatio = Math.Clamp(value, 0f, 0.9f);
+            _donutRatio = value;
             Invalidate();
         }
     }
