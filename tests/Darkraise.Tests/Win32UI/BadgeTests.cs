@@ -1,6 +1,7 @@
 namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
@@ -164,5 +165,158 @@ public class BadgeTests
         Assert.Equal(0, child.Y);
         Assert.Equal(40, child.Width);
         Assert.Equal(30, child.Height);
+    }
+
+    // ── Overlay painting ──
+
+    private static RecordingDrawingContext RenderOverlay(Action<Badge> configure)
+    {
+        var badge = new Badge
+        {
+            Child = new Panel { Width = 40, Height = 40 },
+        };
+        configure(badge);
+        badge.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(badge);
+        badge.ArrangeOverride(new Rectangle(0, 0, 40, 40));
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(badge, ctx, 40, 40);
+        return ctx;
+    }
+
+    [Theory]
+    [InlineData(Badge.BadgePosition.TopLeft, 0, 0)]
+    [InlineData(Badge.BadgePosition.Top, 20, 0)]
+    [InlineData(Badge.BadgePosition.TopRight, 40, 0)]
+    [InlineData(Badge.BadgePosition.Right, 40, 20)]
+    [InlineData(Badge.BadgePosition.BottomRight, 40, 40)]
+    [InlineData(Badge.BadgePosition.Bottom, 20, 40)]
+    [InlineData(Badge.BadgePosition.BottomLeft, 0, 40)]
+    [InlineData(Badge.BadgePosition.Left, 0, 20)]
+    public void DotOverlay_CentersOnAnchor(Badge.BadgePosition position, float anchorX, float anchorY)
+    {
+        var ctx = RenderOverlay(b =>
+        {
+            b.Dot = true;
+            b.Position = position;
+        });
+
+        var dot = Assert.Single(ctx.Rects, r => r.Op == "FillEllipse");
+        Assert.Equal(10, dot.W); // Md dot diameter
+        Assert.Equal(anchorX, dot.X + dot.W / 2);
+        Assert.Equal(anchorY, dot.Y + dot.H / 2);
+    }
+
+    [Theory]
+    [InlineData(Badge.BadgeSize.Sm, 8)]
+    [InlineData(Badge.BadgeSize.Md, 10)]
+    [InlineData(Badge.BadgeSize.Lg, 12)]
+    public void DotDiameter_ScalesWithSize(Badge.BadgeSize size, float diameter)
+    {
+        var ctx = RenderOverlay(b =>
+        {
+            b.Dot = true;
+            b.Size = size;
+        });
+        var dot = Assert.Single(ctx.Rects, r => r.Op == "FillEllipse");
+        Assert.Equal(diameter, dot.W);
+        Assert.Equal(diameter, dot.H);
+    }
+
+    [Fact]
+    public void Dot_UsesVariantColor()
+    {
+        var ctx = RenderOverlay(b =>
+        {
+            b.Dot = true;
+            b.Variant = Badge.BadgeVariant.Green;
+        });
+        var dot = Assert.Single(ctx.Rects, r => r.Op == "FillEllipse");
+        Assert.Equal(AccentPalette.Shade(AccentPreset.Green, 500), dot.Color);
+    }
+
+    [Fact]
+    public void Offsets_ShiftTheOverlay()
+    {
+        var ctx = RenderOverlay(b =>
+        {
+            b.Dot = true; // default Position = TopRight → anchor (40, 0)
+            b.OffsetX = -4;
+            b.OffsetY = 3;
+        });
+        var dot = Assert.Single(ctx.Rects, r => r.Op == "FillEllipse");
+        Assert.Equal(36, dot.X + dot.W / 2);
+        Assert.Equal(3, dot.Y + dot.H / 2);
+    }
+
+    [Fact]
+    public void CountPill_PaintsCapsule_CenteredOnAnchor()
+    {
+        var ctx = RenderOverlay(b => b.Text = "5"); // default TopRight → anchor (40, 0)
+        var pill = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRect");
+        Assert.Equal(ThemeManager.Current.Primary.Base, pill.Color);
+        Assert.Equal(40, pill.X + pill.W / 2);
+        Assert.Equal(0, pill.Y + pill.H / 2);
+    }
+
+    [Fact]
+    public void SingleCharLgPill_IsCircular_MultiCharGrowsWider()
+    {
+        // Fake metrics (len * fontSize * 0.6, fontSize): Lg "5" → text 9x14,
+        // h = 14 + 2*4 = 22, w = 9 + 12 = 21 → clamped to 22 (circle).
+        var ctx = RenderOverlay(b =>
+        {
+            b.Text = "5";
+            b.Size = Badge.BadgeSize.Lg;
+        });
+        var pill = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRect");
+        Assert.Equal(pill.H, pill.W);
+
+        // Md "42" → w = 15 + 10 = 25 > h = 16.
+        var ctx2 = RenderOverlay(b => b.Text = "42");
+        var pill2 = Assert.Single(ctx2.Rects, r => r.Op == "FillRoundedRect");
+        Assert.True(pill2.W > pill2.H);
+    }
+
+    [Fact]
+    public void EmptyTextWithoutDot_PaintsNoOverlay()
+    {
+        var ctx = RenderOverlay(b => b.Text = "");
+        Assert.DoesNotContain(ctx.Rects, r => r.Op is "FillRoundedRect" or "FillEllipse");
+    }
+
+    [Fact]
+    public void BadgeVisible_False_PaintsNoOverlay()
+    {
+        var ctx = RenderOverlay(b =>
+        {
+            b.Text = "5";
+            b.Dot = true;
+            b.BadgeVisible = false;
+        });
+        Assert.DoesNotContain(ctx.Rects, r => r.Op is "FillRoundedRect" or "FillEllipse");
+    }
+
+    [Fact]
+    public void AnchorTracksChildRect_WhenBadgeIsArrangedLargerThanChild()
+    {
+        // Explicit Badge size 100x40 over a 40x40 child: TopRight must anchor at
+        // the child's corner (40, 0), not the Badge's own corner (100, 0).
+        var badge = new Badge
+        {
+            Child = new Panel { Width = 40, Height = 40 },
+            Dot = true,
+            Width = 100,
+            Height = 40,
+        };
+        badge.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(badge);
+        badge.ArrangeOverride(new Rectangle(0, 0, 100, 40));
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(badge, ctx, 100, 40);
+
+        var dot = Assert.Single(ctx.Rects, r => r.Op == "FillEllipse");
+        Assert.Equal(40, dot.X + dot.W / 2);
+        Assert.Equal(0, dot.Y + dot.H / 2);
     }
 }

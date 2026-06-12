@@ -253,6 +253,88 @@ public class Badge : ContainerControl
         );
     }
 
+    protected internal override void OnPaintForeground(IDrawingContext ctx, Rectangle contentArea)
+    {
+        if (Child is not { } child || !BadgeVisible)
+            return;
+        if (!Dot && string.IsNullOrEmpty(Text))
+            return;
+
+        var (w, h) = OverlaySize(ctx);
+        // Anchors derive from the child's arranged rect — never this control's
+        // bounds (a parent may arrange the Badge larger than the child) and never
+        // contentArea (inset by Padding/border).
+        var (ax, ay) = AnchorPoint(child);
+        float x = ax - w / 2f + OffsetX;
+        float y = ay - h / 2f + OffsetY;
+
+        var (bg, fg, border) = GetColors();
+        if (Dot)
+        {
+            if (bg.A > 0)
+                ctx.FillEllipse(x, y, w, h, bg);
+            if (border is { } dotBorder)
+                ctx.DrawEllipse(x, y, w, h, dotBorder, 1f);
+            return;
+        }
+
+        float radius = h / 2f; // capsule
+        if (bg.A > 0)
+            ctx.FillRoundedRect(x, y, w, h, radius, bg);
+        if (border is { } pillBorder)
+            ctx.DrawRoundedRect(x, y, w, h, radius, pillBorder, 1f);
+        ctx.DrawText(Text, Tokens.FontFamily, FontSizeFor(Size), fontStyle: 1, fg, x, y, w, h, hAlign: 1, vAlign: 1);
+    }
+
+    private (float W, float H) OverlaySize(IDrawingContext ctx)
+    {
+        if (Dot)
+        {
+            float d = Size switch
+            {
+                BadgeSize.Sm => 8f,
+                BadgeSize.Lg => 12f,
+                _ => 10f,
+            };
+            return (d, d);
+        }
+
+        var fontSize = FontSizeFor(Size);
+        var (padX, padY) = PaddingFor(Size);
+        // Context-based measure: deterministic under the test fake, and the bold
+        // convention split applies (measure weight>=600, draw fontStyle bit).
+        var (tw, th) = Renderer.MeasureText(ctx, Text, fontSize, fontWeight: 600);
+        float h = MathF.Ceiling(th) + padY * 2;
+        // Half the inline horizontal padding (padX total = padX/2 per side): the
+        // inline values suit standalone pills and would defeat the circle rule.
+        // Min-width = height keeps single digits circular (the NotificationBell /
+        // MUI count-badge shape).
+        float w = MathF.Ceiling(tw) + padX;
+        return (Math.Max(w, h), h);
+    }
+
+    private (float X, float Y) AnchorPoint(Control child)
+    {
+        float l = child.X;
+        float t = child.Y;
+        float r = child.X + child.Width;
+        float b = child.Y + child.Height;
+        float cx = l + child.Width / 2f;
+        float cy = t + child.Height / 2f;
+        return Position switch
+        {
+            BadgePosition.TopLeft => (l, t),
+            BadgePosition.Top => (cx, t),
+            BadgePosition.TopRight => (r, t),
+            BadgePosition.Right => (r, cy),
+            BadgePosition.BottomRight => (r, b),
+            BadgePosition.Bottom => (cx, b),
+            BadgePosition.BottomLeft => (l, b),
+            BadgePosition.Left => (l, cy),
+            _ => (r, t),
+        };
+    }
+
     public override Layout.Size MeasureOverride(Layout.Size available)
     {
         if (Child is { } child)
