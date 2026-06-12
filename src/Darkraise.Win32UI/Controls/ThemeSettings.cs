@@ -19,6 +19,8 @@ public class ThemeSettings : Panel
     private const int LabelWidth = 110;
 
     private ThemeAxis _visibleAxes = ThemeAxis.All;
+    private readonly List<Action> _syncs = [];
+    private bool _syncing;
 
     public ThemeSettings()
     {
@@ -28,6 +30,35 @@ public class ThemeSettings : Panel
         Padding = new Padding(16);
         Layout = new StackLayout(Orientation.Vertical, 12);
         RebuildRows();
+        // Rows snapshot ThemeManager state when built; resync them whenever an
+        // axis changes elsewhere (another ThemeSettings instance, code) so a
+        // long-lived panel — e.g. the ThemeSwitcher popover, which is built
+        // once and reopened — doesn't show stale values.
+        ThemeManager.TokensChanged += SyncFromTheme;
+    }
+
+    private void SyncFromTheme()
+    {
+        // _syncing suppresses the rows' changed-handlers: the control setters
+        // raise their events on programmatic sets too, which would echo the
+        // same value back into ThemeManager and re-fire TokensChanged.
+        _syncing = true;
+        try
+        {
+            foreach (var sync in _syncs)
+                sync();
+        }
+        finally
+        {
+            _syncing = false;
+        }
+        Invalidate();
+    }
+
+    protected override void OnDisposing()
+    {
+        ThemeManager.TokensChanged -= SyncFromTheme;
+        base.OnDisposing();
     }
 
     /// <summary>The set of axes shown in the form. Defaults to <see cref="ThemeAxis.All"/>.</summary>
@@ -64,6 +95,7 @@ public class ThemeSettings : Panel
 
     private void RebuildRows()
     {
+        _syncs.Clear();
         foreach (var c in Children.ToArray())
             Remove(c);
 
@@ -90,7 +122,7 @@ public class ThemeSettings : Panel
                     "Border intensity",
                     1,
                     4,
-                    ThemeManager.WindowBorderIntensity,
+                    () => ThemeManager.WindowBorderIntensity,
                     v => v.ToString(),
                     ThemeManager.SetWindowBorderIntensity
                 )
@@ -139,13 +171,19 @@ public class ThemeSettings : Panel
         var row = NewRow();
         row.Add(NewSectionLabel(label));
         var toggle = new ToggleSwitch { IsOn = getCurrent() };
-        toggle.Toggled += on => setCurrent(on);
+        toggle.Toggled += on =>
+        {
+            if (!_syncing)
+                setCurrent(on);
+        };
+        _syncs.Add(() => toggle.IsOn = getCurrent());
         row.Add(toggle);
         return row;
     }
 
-    private Panel BuildIntSliderRow(string label, int min, int max, int current, Func<int, string> format, Action<int> setCurrent)
+    private Panel BuildIntSliderRow(string label, int min, int max, Func<int> getCurrent, Func<int, string> format, Action<int> setCurrent)
     {
+        int current = getCurrent();
         var valueLabel = new Label
         {
             Text = format(current),
@@ -170,8 +208,15 @@ public class ThemeSettings : Panel
             int val = Math.Clamp((int)Math.Round(v), min, max);
             valueLabel.Text = format(val);
             valueLabel.Invalidate();
-            setCurrent(val);
+            if (!_syncing)
+                setCurrent(val);
         };
+        _syncs.Add(() =>
+        {
+            int val = Math.Clamp(getCurrent(), min, max);
+            slider.Value = val;
+            valueLabel.Text = format(val);
+        });
 
         var sectionLabel = NewSectionLabel(label);
         sectionLabel.Height = 24;
@@ -206,9 +251,10 @@ public class ThemeSettings : Panel
         seg.SelectedIndex = (int)ThemeManager.Mode;
         seg.SelectionChanged += idx =>
         {
-            if (idx >= 0)
+            if (idx >= 0 && !_syncing)
                 ThemeManager.SetMode((ThemeMode)idx);
         };
+        _syncs.Add(() => seg.SelectedIndex = (int)ThemeManager.Mode);
         row.Add(seg);
         return row;
     }
@@ -226,9 +272,10 @@ public class ThemeSettings : Panel
         seg.SelectedIndex = (int)ThemeManager.Preset;
         seg.SelectionChanged += idx =>
         {
-            if (idx >= 0)
+            if (idx >= 0 && !_syncing)
                 ThemeManager.SetPreset((ThemePreset)idx);
         };
+        _syncs.Add(() => seg.SelectedIndex = (int)ThemeManager.Preset);
         row.Add(seg);
         return row;
     }
@@ -245,9 +292,10 @@ public class ThemeSettings : Panel
         seg.SelectedIndex = (int)ThemeManager.BackgroundStyle;
         seg.SelectionChanged += idx =>
         {
-            if (idx >= 0)
+            if (idx >= 0 && !_syncing)
                 ThemeManager.SetBackgroundStyle((BackgroundStyle)idx);
         };
+        _syncs.Add(() => seg.SelectedIndex = (int)ThemeManager.BackgroundStyle);
         row.Add(seg);
         return row;
     }
@@ -285,6 +333,14 @@ public class ThemeSettings : Panel
                 continue;
             grid.Add(new ThemeAccentSwatch(preset) { IsActive = ThemeManager.Accent == preset });
         }
+        _syncs.Add(() =>
+        {
+            foreach (var c in grid.Children)
+            {
+                if (c is ThemeAccentSwatch s)
+                    s.IsActive = s.Preset == ThemeManager.Accent;
+            }
+        });
         row.Add(grid);
         return row;
     }
@@ -296,10 +352,14 @@ public class ThemeSettings : Panel
     {
         var names = Enum.GetNames<TEnum>();
         var values = Enum.GetValues<TEnum>();
-        int currentIndex = Array.IndexOf(values, getCurrent());
-        if (currentIndex < 0)
-            currentIndex = 0;
-        return BuildIntSliderRow(label, 0, values.Length - 1, currentIndex, idx => names[idx], idx => setCurrent(values[idx]));
+        return BuildIntSliderRow(
+            label,
+            0,
+            values.Length - 1,
+            () => Math.Max(0, Array.IndexOf(values, getCurrent())),
+            idx => names[idx],
+            idx => setCurrent(values[idx])
+        );
     }
 }
 
@@ -325,6 +385,8 @@ internal sealed class ThemeAccentSwatch : Control
     }
 
     public bool IsActive { get; set; }
+
+    internal AccentPreset Preset => _preset;
 
     protected override BoxStyle ComputeBoxStyle() => BoxStyle.Default;
 

@@ -1,0 +1,126 @@
+namespace Darkraise.Tests.Win32UI;
+
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Theming;
+
+[Collection("ThemeManager")]
+public class ThemeSettingsTests
+{
+    public ThemeSettingsTests() => ThemeManager.Initialize();
+
+    private static T? FindDescendant<T>(Control root)
+        where T : Control
+    {
+        if (root is T match)
+            return match;
+        if (root is ContainerControl cc)
+        {
+            foreach (var child in cc.Children)
+            {
+                if (FindDescendant<T>(child) is { } found)
+                    return found;
+            }
+        }
+        return null;
+    }
+
+    [Fact]
+    public void ToggleRow_ReflectsExternalThemeChange()
+    {
+        bool initial = ThemeManager.AccentTitleBar;
+        var settings = new ThemeSettings();
+        try
+        {
+            var toggle = Assert.IsType<ToggleSwitch>(FindDescendant<ToggleSwitch>(settings));
+            Assert.Equal(initial, toggle.IsOn);
+
+            // External change (another panel, code) — the row must resync.
+            ThemeManager.SetAccentTitleBar(!initial);
+            Assert.Equal(!initial, toggle.IsOn);
+        }
+        finally
+        {
+            ThemeManager.SetAccentTitleBar(initial);
+        }
+    }
+
+    [Fact]
+    public void ModeRow_ReflectsExternalThemeChange()
+    {
+        var initial = ThemeManager.Mode;
+        var settings = new ThemeSettings();
+        try
+        {
+            var seg = Assert.IsType<SegmentedControl>(FindDescendant<SegmentedControl>(settings)); // first row = Mode
+            Assert.Equal((int)initial, seg.SelectedIndex);
+
+            var other = initial == ThemeMode.Dark ? ThemeMode.Light : ThemeMode.Dark;
+            ThemeManager.SetMode(other);
+            Assert.Equal((int)other, seg.SelectedIndex);
+        }
+        finally
+        {
+            ThemeManager.SetMode(initial);
+        }
+    }
+
+    [Fact]
+    public void ExternalChange_DoesNotEchoTokensChanged()
+    {
+        bool initial = ThemeManager.AccentTitleBar;
+        var settings = new ThemeSettings();
+        int fired = 0;
+        Action count = () => fired++;
+        ThemeManager.TokensChanged += count;
+        try
+        {
+            ThemeManager.SetAccentTitleBar(!initial);
+            // The sync must not feed the same value back into ThemeManager
+            // (control setters raise their changed events on programmatic sets).
+            Assert.Equal(1, fired);
+        }
+        finally
+        {
+            ThemeManager.TokensChanged -= count;
+            ThemeManager.SetAccentTitleBar(initial);
+            _ = settings;
+        }
+    }
+
+    [Fact]
+    public void UserToggle_StillAppliesTheSetting()
+    {
+        bool initial = ThemeManager.AccentTitleBar;
+        var settings = new ThemeSettings();
+        try
+        {
+            var toggle = Assert.IsType<ToggleSwitch>(FindDescendant<ToggleSwitch>(settings));
+            toggle.OnClick();
+            Assert.Equal(!initial, ThemeManager.AccentTitleBar);
+        }
+        finally
+        {
+            ThemeManager.SetAccentTitleBar(initial);
+        }
+    }
+
+    [Fact]
+    public void DisposedPanel_StopsSyncing()
+    {
+        bool initial = ThemeManager.AccentTitleBar;
+        var settings = new ThemeSettings();
+        var host = new Panel();
+        host.Add(settings);
+        var toggle = Assert.IsType<ToggleSwitch>(FindDescendant<ToggleSwitch>(settings));
+        try
+        {
+            host.Remove(settings); // disposes the subtree — must unsubscribe
+            ThemeManager.SetAccentTitleBar(!initial);
+            Assert.Equal(initial, toggle.IsOn); // no further sync after disposal
+        }
+        finally
+        {
+            ThemeManager.SetAccentTitleBar(initial);
+        }
+    }
+}
