@@ -662,6 +662,14 @@ public abstract class Control : IDisposable
     /// </summary>
     internal virtual ChildRenderTransform? GetChildRenderTransform() => null;
 
+    /// <summary>
+    /// Lets a container claim a sub-region of itself ahead of its children during
+    /// hit-testing. An overlay scrollbar strip paints above full-width content, so
+    /// input in the strip must reach the scrolling host rather than the child
+    /// underneath it.
+    /// </summary>
+    internal virtual bool ClaimsHitTestPoint(int x, int y) => false;
+
     public virtual Size MeasureOverride(Size available) => new(_explicitWidth ? Width : 0, _explicitHeight ? Height : 0);
 
     /// <summary>Update position only (no size change, no layout). Used by ScrollViewer for fast repositioning.</summary>

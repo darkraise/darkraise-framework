@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UI.Controls;
 
+using System.Runtime.InteropServices;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
@@ -7,6 +8,54 @@ using Darkraise.Win32UI.Theming;
 
 public class TextBox : Control
 {
+    // Subclass the native EDIT so its mouse-wheel reaches the window's retained-mode router
+    // (which scrolls an enclosing ScrollViewer), and so Enter/Esc can raise Submitted/Cancelled.
+    // A focused or hovered EDIT would otherwise swallow WM_MOUSEWHEEL in the default EDIT proc, so
+    // the wheel does nothing over a field; a single-line EDIT also beeps on an unhandled Enter.
+    private static readonly WndProcDelegate _editSubclassProc = EditSubclassProc;
+    private static readonly IntPtr _editSubclassProcPtr = Marshal.GetFunctionPointerForDelegate(_editSubclassProc);
+    private static readonly System.Collections.Generic.Dictionary<IntPtr, IntPtr> _editOrigProcs = new();
+    private static readonly System.Collections.Generic.Dictionary<IntPtr, TextBox> _editInstances = new();
+
+    private const int VkReturn = 0x0D;
+    private const int VkEscape = 0x1B;
+
+    private static IntPtr EditSubclassProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam)
+    {
+        if (msg is NativeConstants.WM_MOUSEWHEEL or NativeConstants.WM_MOUSEHWHEEL)
+        {
+            var parent = NativeMethods.GetParent(hWnd);
+            if (parent != IntPtr.Zero)
+                return NativeMethods.SendMessage(parent, msg, wParam, lParam);
+        }
+        else if (msg == NativeConstants.WM_KEYDOWN && _editInstances.TryGetValue(hWnd, out var owner))
+        {
+            int vk = (int)wParam;
+            if (vk == VkReturn && owner.Submitted is { } submit)
+            {
+                owner.SyncAndInvalidate();
+                submit();
+                return IntPtr.Zero;
+            }
+            if (vk == VkEscape && owner.Cancelled is { } cancel)
+            {
+                cancel();
+                return IntPtr.Zero;
+            }
+        }
+        else if (msg == NativeConstants.WM_CHAR && _editInstances.TryGetValue(hWnd, out var charOwner))
+        {
+            // Swallow the Enter/Esc character so the single-line EDIT does not beep when handled.
+            int ch = (int)wParam;
+            if ((ch == VkReturn && charOwner.Submitted is not null) || (ch == VkEscape && charOwner.Cancelled is not null))
+                return IntPtr.Zero;
+        }
+
+        return _editOrigProcs.TryGetValue(hWnd, out var orig) && orig != IntPtr.Zero
+            ? NativeMethods.CallWindowProcW(orig, hWnd, msg, wParam, lParam)
+            : NativeMethods.DefWindowProcW(hWnd, msg, wParam, lParam);
+    }
+
     public TextBox()
     {
         Cursor = CursorType.IBeam;
@@ -53,6 +102,12 @@ public class TextBox : Control
     public bool HasError { get; set; }
 
     public event Action<string>? TextChanged;
+
+    /// <summary>Raised when the user presses Enter in the field (e.g. submit a URL or run a search).</summary>
+    public event Action? Submitted;
+
+    /// <summary>Raised when the user presses Esc in the field (e.g. reset a search).</summary>
+    public event Action? Cancelled;
 
     /// <summary>Give this text box keyboard focus.</summary>
     public void Focus() => (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.SetFocus(this, focusVisible: true);
@@ -128,6 +183,13 @@ public class TextBox : Control
         // Register for message routing in retained mode
         if (IsVisualNode)
             OwnerWindow?.RegisterNativeChild(_editHandle, this);
+
+        // Forward the EDIT's mouse-wheel to the window so an enclosing ScrollViewer scrolls, and
+        // route Enter/Esc to Submitted/Cancelled.
+        var prevProc = NativeMethods.SetWindowLongPtrW(_editHandle, NativeConstants.GWLP_WNDPROC, _editSubclassProcPtr);
+        if (prevProc != IntPtr.Zero)
+            _editOrigProcs[_editHandle] = prevProc;
+        _editInstances[_editHandle] = this;
 
         // Apply dark/light theme to the EDIT for themed selection highlight colors
         ApplyEditTheme();
@@ -625,6 +687,13 @@ public class TextBox : Control
         {
             if (IsVisualNode)
                 OwnerWindow?.UnregisterNativeChild(_editHandle);
+            // Restore the original EDIT proc before destroying (undo the subclass).
+            if (_editOrigProcs.TryGetValue(_editHandle, out var origProc))
+            {
+                NativeMethods.SetWindowLongPtrW(_editHandle, NativeConstants.GWLP_WNDPROC, origProc);
+                _editOrigProcs.Remove(_editHandle);
+            }
+            _editInstances.Remove(_editHandle);
             NativeMethods.DestroyWindow(_editHandle);
         }
 

@@ -85,7 +85,16 @@ public class ThemeSettings : Panel
             Add(NewHeading("Window"));
         }
         if (IsAxisVisible(ThemeAxis.WindowBorderIntensity))
-            Add(BuildIntSliderRow("Border intensity", 1, 4, ThemeManager.WindowBorderIntensity, v => v.ToString(), ThemeManager.SetWindowBorderIntensity));
+            Add(
+                BuildIntSliderRow(
+                    "Border intensity",
+                    1,
+                    4,
+                    ThemeManager.WindowBorderIntensity,
+                    v => v.ToString(),
+                    ThemeManager.SetWindowBorderIntensity
+                )
+            );
         if (IsAxisVisible(ThemeAxis.AccentTitleBar))
             Add(BuildToggleRow("Accent title bar", () => ThemeManager.AccentTitleBar, ThemeManager.SetAccentTitleBar));
     }

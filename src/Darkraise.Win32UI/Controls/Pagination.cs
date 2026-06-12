@@ -201,26 +201,25 @@ public class Pagination : Control
                 _ => false,
             };
 
-            // Cell background
+            // Cell background + border — outlined cells where a fill and border
+            // coincide use the combined call so the border has a single AA edge.
             if (isCurrentPage)
             {
                 if (isOutlined)
-                    ctx.FillRoundedRect(x, y, size, size, radius, Tokens.Surface2);
+                    ctx.FillRoundedRectWithBorder(x, y, size, size, radius, Tokens.Surface2, Tokens.Primary.Base);
                 else
                     ctx.FillRoundedRect(x, y, size, size, radius, Tokens.Primary.Base);
             }
             else if (isHovered && cell.Kind != CellKind.Ellipsis && !isDisabled)
             {
-                ctx.FillRoundedRect(x, y, size, size, radius, isFilled ? Tokens.Surface3 : Tokens.Surface2);
+                if (isOutlined)
+                    ctx.FillRoundedRectWithBorder(x, y, size, size, radius, Tokens.Surface2, Tokens.Border);
+                else
+                    ctx.FillRoundedRect(x, y, size, size, radius, isFilled ? Tokens.Surface3 : Tokens.Surface2);
             }
-
-            // Cell border
-            if (isOutlined)
+            else if (isOutlined && cell.Kind != CellKind.Ellipsis)
             {
-                if (isCurrentPage)
-                    ctx.DrawRoundedRect(x, y, size, size, radius, Tokens.Primary.Base);
-                else if (cell.Kind != CellKind.Ellipsis)
-                    ctx.DrawRoundedRect(x, y, size, size, radius, Tokens.Border);
+                ctx.DrawRoundedRect(x, y, size, size, radius, Tokens.Border);
             }
             else if (Variant == PaginationVariant.Default && isNav && !isDisabled && !isHovered)
             {

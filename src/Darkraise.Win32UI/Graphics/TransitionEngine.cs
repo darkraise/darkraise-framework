@@ -72,6 +72,13 @@ internal sealed class TransitionEngine
             return null;
         var f = from ?? Color.Transparent;
         var tt = to ?? Color.Transparent;
+        // A fully transparent endpoint adopts the other side's RGB so the fade is
+        // a pure alpha ramp — interpolating from transparent BLACK would blend a
+        // dark tint over the surface midway (visible as a dark hover flick).
+        if (f.A == 0)
+            f = new Color(tt.R, tt.G, tt.B, 0);
+        else if (tt.A == 0)
+            tt = new Color(f.R, f.G, f.B, 0);
         return Color.Lerp(f, tt, t);
     }
 }

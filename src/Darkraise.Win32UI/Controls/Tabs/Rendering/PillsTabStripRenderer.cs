@@ -80,8 +80,17 @@ public sealed class PillsTabStripRenderer : ITabStripRenderer
 
             if (isFocused)
             {
-                var ring = FocusRing.Default(rc.Tokens);
-                ctx.DrawRoundedRect(ix, iy, iw, ih, radius, ring.Color, thickness: 2f);
+                var ring = FocusRing.Inset(rc.Tokens);
+                float ringInset = -ring.Offset;
+                ctx.DrawRoundedRect(
+                    ix + ringInset,
+                    iy + ringInset,
+                    iw - ringInset * 2,
+                    ih - ringInset * 2,
+                    MathF.Max(radius - ringInset, 0),
+                    ring.Color,
+                    ring.Width
+                );
             }
         }
     }

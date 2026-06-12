@@ -27,7 +27,10 @@ public static class SurfaceStyles
         SurfaceRaised = (s, m) => m == AppTheme.Dark ? s.Surface1 : s.Background,
         SurfaceOverlay = (s, m) => m == AppTheme.Dark ? s.Surface2 : s.Background,
         SurfaceSunken = (s, _) => s.Surface1,
-        SurfaceSidebar = (s, m) => m == AppTheme.Dark ? s.Background : s.Surface1,
+        // One step off the page in BOTH modes — a sidebar that shares the
+        // content background is indistinguishable from it (web template keeps
+        // a distinct --sidebar-background for the same reason).
+        SurfaceSidebar = (s, _) => s.Surface1,
         SurfaceHeader = (s, m) => m == AppTheme.Dark ? s.Surface1 : s.Background,
 
         // Subtle: less prominent than the structural Border. Asymmetric per
@@ -62,7 +65,8 @@ public static class SurfaceStyles
         SurfaceRaised = (s, m) => m == AppTheme.Dark ? s.Surface1 : s.Background,
         SurfaceOverlay = (s, m) => m == AppTheme.Dark ? s.Surface2 : s.Background,
         SurfaceSunken = (s, _) => s.Surface1,
-        SurfaceSidebar = (s, m) => m == AppTheme.Dark ? s.Background : s.Surface1,
+        // Same rationale as Default: the rail must read one step off the page.
+        SurfaceSidebar = (s, _) => s.Surface1,
         SurfaceHeader = (s, m) => m == AppTheme.Dark ? s.Surface1 : s.Background,
 
         // Glass borders are lower-contrast — let the fog tint do the

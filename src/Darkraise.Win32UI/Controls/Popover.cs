@@ -47,8 +47,11 @@ public class Popover : ContainerControl
     /// <summary>Initial zoom scale on enter — web "zoom-in-95"; 1 keeps a pure fade.</summary>
     protected virtual float EnterScale => 0.95f;
 
-    /// <summary>Slide (px) the content travels in from the trigger side on enter — web "slide-in-from-side-2".</summary>
-    protected virtual float EnterSlide => 8f;
+    /// <summary>Enter animation duration — matches Dialog so every overlay reads as one family.</summary>
+    protected virtual float OpenDurationMs => 150f;
+
+    /// <summary>Exit animation duration — overlays exit faster than they enter (matches Dialog).</summary>
+    protected virtual float CloseDurationMs => 120f;
 
     // ── Properties ──
 
@@ -179,7 +182,7 @@ public class Popover : ContainerControl
             _d2dContext.BeginFrame();
 
             // Wrap the content (and any text) in the enter/leave motion: fade +
-            // zoom + slide from the trigger side. RestoreState unwinds both the
+            // centre zoom, matching Dialog. RestoreState unwinds both the
             // opacity layer and the transform.
             float p = AnimateTransitions ? _animProgress : 1f;
             bool faded = p < 0.999f;
@@ -398,8 +401,8 @@ public class Popover : ContainerControl
             NativeMethods.SetCapture(Handle);
         }
 
-        // Start the enter transition (content fades + zooms + slides in from the
-        // trigger side). The window chrome is already shown; the content animates.
+        // Start the enter transition (content fades + zooms in about its centre,
+        // like Dialog). The window chrome is already shown; the content animates.
         if (AnimateTransitions)
         {
             _animProgress = 0f;
@@ -443,6 +446,15 @@ public class Popover : ContainerControl
     {
         _isOpen = false;
         _suppressNextToggle = false;
+
+        // Closing mid-press: the !_isOpen guard swallows the following
+        // WM_LBUTTONUP, so release the pressed child here or it would stay
+        // stale (and keep receiving moves) across a reopen.
+        if (_pressedChild is not null)
+        {
+            _pressedChild.IsPressed = false;
+            _pressedChild = null;
+        }
 
         UnsubscribeFromAncestorScroll();
         if (CapturesMouseOnOpen)
@@ -508,7 +520,7 @@ public class Popover : ContainerControl
         _lastAnimTick = now;
 
         float target = _leaving ? 0f : 1f;
-        float step = dt / OverlayMotion.DefaultDurationMs;
+        float step = dt / MathF.Max(_leaving ? CloseDurationMs : OpenDurationMs, 1f);
         if (_animProgress < target)
             _animProgress = MathF.Min(target, _animProgress + step);
         else if (_animProgress > target)
@@ -525,40 +537,11 @@ public class Popover : ContainerControl
         }
     }
 
-    // Zoom about the trigger-side edge + slide in from that side, matching the
-    // popup's placement (a bottom popup grows down from its top edge, etc.).
+    // Fade + zoom about the centre — the same motion Dialog uses, so dialogs,
+    // popovers, tooltips, and dropdowns all read as one overlay family.
     private void ApplyEnterMotion(IDrawingContext ctx, float w, float h)
     {
-        float pivotX = w / 2f,
-            pivotY = h / 2f,
-            dx = 0f,
-            dy = 0f;
-        switch (Placement)
-        {
-            case PopoverPlacement.Top:
-            case PopoverPlacement.TopStart:
-            case PopoverPlacement.TopEnd:
-                pivotY = h;
-                dy = EnterSlide; // above trigger → starts lower, rises into place
-                break;
-            case PopoverPlacement.Left:
-            case PopoverPlacement.LeftStart:
-            case PopoverPlacement.LeftEnd:
-                pivotX = w;
-                dx = EnterSlide; // left of trigger → starts right, slides left
-                break;
-            case PopoverPlacement.Right:
-            case PopoverPlacement.RightStart:
-            case PopoverPlacement.RightEnd:
-                pivotX = 0;
-                dx = -EnterSlide; // right of trigger → starts left, slides right
-                break;
-            default: // Bottom*
-                pivotY = 0;
-                dy = -EnterSlide; // below trigger → starts higher, drops into place
-                break;
-        }
-        OverlayMotion.Apply(ctx, _animProgress, pivotX, pivotY, dx, dy, EnterScale);
+        OverlayMotion.Apply(ctx, _animProgress, w / 2f, h / 2f, 0f, 0f, EnterScale);
     }
 
     // ── Positioning ──
@@ -723,7 +706,17 @@ public class Popover : ContainerControl
             {
                 int mx = LowWord(lParam),
                     my = HighWord(lParam);
-                if (IsInsidePopup(mx, my))
+                // Mirror InputRouter's captured-control semantics: while a child is
+                // pressed the popup HWND holds Win32 capture, so keep routing moves
+                // to that child even when the pointer leaves the popup bounds —
+                // otherwise drags started inside (e.g. a dropdown scrollbar thumb)
+                // freeze at the edge — and never send it OnMouseLeave mid-press.
+                if (_pressedChild is not null)
+                {
+                    var (lx, ly) = ToLocal(_pressedChild, mx, my);
+                    _pressedChild.OnMouseMove(lx, ly);
+                }
+                else if (IsInsidePopup(mx, my))
                 {
                     var hit = HitTestEngine.HitTest(this, mx, my);
                     if (hit != _hoveredChild)

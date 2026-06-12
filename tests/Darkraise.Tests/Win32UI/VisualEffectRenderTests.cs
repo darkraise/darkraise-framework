@@ -68,7 +68,12 @@ public class VisualEffectRenderTests
             BackdropBlur = 0,
         };
         var content = new Marker { Width = 100, Height = 40 };
-        var footer = new Marker { Width = 80, Height = 30, Fill = FooterColor };
+        var footer = new Marker
+        {
+            Width = 80,
+            Height = 30,
+            Fill = FooterColor,
+        };
         dialog.Content = content;
         dialog.Footer = footer;
         dialog.IsVisualNode = true;
@@ -106,7 +111,12 @@ public class VisualEffectRenderTests
     [Fact]
     public void Dialog_CardChrome_PaintsAtTheArrangedCardRect()
     {
-        var dialog = new Dialog { Title = "", ShowCloseButton = false, BackdropBlur = 0 };
+        var dialog = new Dialog
+        {
+            Title = "",
+            ShowCloseButton = false,
+            BackdropBlur = 0,
+        };
         dialog.Content = new Marker
         {
             Width = 100,
@@ -119,7 +129,7 @@ public class VisualEffectRenderTests
 
         var ctx = new RecordingDrawingContext();
         Darkraise.Win32UI.Graphics.VisualTreeRenderer.Render(dialog, ctx, 800, 600);
-        var card = ctx.Rects.First(r => r.Op == "FillRoundedRect");
+        var card = ctx.Rects.First(r => r.Op == "FillRoundedRectWithBorder");
 
         // Measure-stable content: Dialog re-measures at paint time, and ArrangeOverride
         // overwrites a leaf's Width, so a plain explicit-size marker would re-measure at the
@@ -140,7 +150,7 @@ public class VisualEffectRenderTests
     {
         var ctx = new RecordingDrawingContext();
         Darkraise.Win32UI.Graphics.VisualTreeRenderer.Render(dialog, ctx, 800, 600);
-        var card = ctx.Rects.First(r => r.Op == "FillRoundedRect");
+        var card = ctx.Rects.First(r => r.Op == "FillRoundedRectWithBorder");
         var content = FindRect(ctx, Marker.DefaultFill);
         var footer = FindRect(ctx, FooterColor);
         return (card, content, footer);

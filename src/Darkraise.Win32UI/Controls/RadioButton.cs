@@ -104,8 +104,8 @@ public class RadioButton : Control
 
         if (!Enabled)
         {
-            ctx.FillEllipse(x, y, s, s, Tokens.Surface2);
-            ctx.DrawEllipse(x, y, s, s, Tokens.Border);
+            ctx.FillEllipse(x, y, s, s, Tokens.Border);
+            ctx.FillEllipse(x + 1f, y + 1f, s - 2f, s - 2f, Tokens.Surface2);
             return;
         }
 
@@ -127,8 +127,9 @@ public class RadioButton : Control
                 IsPressed ? Tokens.Surface3
                 : IsHovered ? Tokens.Surface2
                 : Tokens.Surface1;
-            ctx.FillEllipse(x, y, s, s, fill);
-            ctx.DrawEllipse(x, y, s, s, IsPressed ? Tokens.BorderFocus : Tokens.Border);
+            var border = IsPressed ? Tokens.BorderFocus : Tokens.Border;
+            ctx.FillEllipse(x, y, s, s, border);
+            ctx.FillEllipse(x + 1f, y + 1f, s - 2f, s - 2f, fill);
         }
     }
 

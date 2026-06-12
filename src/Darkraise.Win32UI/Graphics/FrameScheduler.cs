@@ -120,6 +120,24 @@ internal sealed class FrameScheduler
         }
     }
 
+    /// <summary>
+    /// Unconditionally stop the timer and release the multimedia timer period, clearing all
+    /// registrations. Call this while the owner HWND is still valid (e.g. on WM_CLOSE before the
+    /// handle is destroyed) so KillTimer and timeEndPeriod actually take effect — otherwise the
+    /// timeBeginPeriod(1) elevation would leak process-wide for any window torn down while animating.
+    /// </summary>
+    public void ForceStop()
+    {
+        if (_running)
+        {
+            NativeMethods.KillTimer(_owner.Handle, (IntPtr)TimerId);
+            NativeMethods.timeEndPeriod(1);
+            _running = false;
+        }
+        _transitionControls.Clear();
+        _continuousControls.Clear();
+    }
+
     public static int GetTimerId() => TimerId;
 }
 

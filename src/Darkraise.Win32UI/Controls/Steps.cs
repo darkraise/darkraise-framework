@@ -41,8 +41,7 @@ public class Steps : Control
             bool isActive = i == CurrentStep;
             var bg = isCompleted || isActive ? Tokens.Primary.Base : Tokens.SurfaceRaised;
             var border = isActive ? Tokens.Primary.Base : (isCompleted ? Tokens.Primary.Base : Tokens.Border);
-            ctx.FillRoundedRect(cx, cy, circleSize, circleSize, 9999, bg);
-            ctx.DrawRoundedRect(cx, cy, circleSize, circleSize, 9999, border, isActive ? 2f : 1f);
+            ctx.FillRoundedRectWithBorder(cx, cy, circleSize, circleSize, 9999, bg, border, isActive ? 2f : 1f);
 
             // Step number
             var numColor = (isCompleted || isActive) ? Tokens.Primary.Foreground : Tokens.ForegroundMuted;

@@ -71,7 +71,14 @@ internal sealed class RecordingDrawingContext : IDrawingContext
         Record("FillRoundedRect", x, y, w, h, color);
 
     public void FillRoundedRectWithBorder(
-        float x, float y, float w, float h, float radius, Color background, Color border, float borderWidth = 1f
+        float x,
+        float y,
+        float w,
+        float h,
+        float radius,
+        Color background,
+        Color border,
+        float borderWidth = 1f
     ) => Record("FillRoundedRectWithBorder", x, y, w, h, background);
 
     public void FillEllipse(float x, float y, float w, float h, Color color) => Record("FillEllipse", x, y, w, h, color);
@@ -82,17 +89,33 @@ internal sealed class RecordingDrawingContext : IDrawingContext
     public void DrawRoundedRect(float x, float y, float w, float h, float radius, Color color, float thickness = 1f) =>
         Record("DrawRoundedRect", x, y, w, h, color);
 
-    public void DrawLine(float x1, float y1, float x2, float y2, Color color, float thickness = 1f) { }
+    public void DrawLine(float x1, float y1, float x2, float y2, Color color, float thickness = 1f) =>
+        Record("DrawLine", MathF.Min(x1, x2), MathF.Min(y1, y2), MathF.Abs(x2 - x1), MathF.Abs(y2 - y1), color);
 
     public void DrawEllipse(float x, float y, float w, float h, Color color, float thickness = 1f) { }
 
     public void DrawText(
-        string text, string fontFamily, float fontSize, int fontStyle, Color color,
-        float x, float y, float w, float h, int hAlign = 0, int vAlign = 0, bool wordWrap = false
+        string text,
+        string fontFamily,
+        float fontSize,
+        int fontStyle,
+        Color color,
+        float x,
+        float y,
+        float w,
+        float h,
+        int hAlign = 0,
+        int vAlign = 0,
+        bool wordWrap = false
     ) { }
 
     public (float Width, float Height) MeasureText(
-        string text, string fontFamily, float fontSize, int fontStyle, float maxWidth = 10000f, bool wordWrap = false
+        string text,
+        string fontFamily,
+        float fontSize,
+        int fontStyle,
+        float maxWidth = 10000f,
+        bool wordWrap = false
     ) => (text.Length * fontSize * 0.6f, fontSize);
 
     public IPathBuilder CreatePath() => new NoOpPath();
@@ -107,11 +130,27 @@ internal sealed class RecordingDrawingContext : IDrawingContext
 
     public void SetClipPath(IPathBuilder path) { }
 
-    public void FillRoundedRectSides(float x, float y, float w, float h, float radius, Color color, bool roundLeft, bool roundRight) =>
-        Record("FillRoundedRectSides", x, y, w, h, color);
+    public void FillRoundedRectSides(
+        float x,
+        float y,
+        float w,
+        float h,
+        float radius,
+        Color color,
+        bool roundLeft,
+        bool roundRight
+    ) => Record("FillRoundedRectSides", x, y, w, h, color);
 
-    public void FillRoundedRectTopBottom(float x, float y, float w, float h, float radius, Color color, bool roundTop, bool roundBottom) =>
-        Record("FillRoundedRectTopBottom", x, y, w, h, color);
+    public void FillRoundedRectTopBottom(
+        float x,
+        float y,
+        float w,
+        float h,
+        float radius,
+        Color color,
+        bool roundTop,
+        bool roundBottom
+    ) => Record("FillRoundedRectTopBottom", x, y, w, h, color);
 
     public void PushOpacity(float opacity) => OpacityPushes.Add(opacity);
 

@@ -111,8 +111,7 @@ public class CheckBox : Control
 
         if (!Enabled)
         {
-            ctx.FillRoundedRect(x, y, s, s, radius, Tokens.Surface2);
-            ctx.DrawRoundedRect(x, y, s, s, radius, Tokens.Border);
+            ctx.FillRoundedRectWithBorder(x, y, s, s, radius, Tokens.Surface2, Tokens.Border);
             return;
         }
 
@@ -130,8 +129,7 @@ public class CheckBox : Control
                 IsPressed ? Tokens.Surface3
                 : IsHovered ? Tokens.Surface2
                 : Tokens.Surface1;
-            ctx.FillRoundedRect(x, y, s, s, radius, fill);
-            ctx.DrawRoundedRect(x, y, s, s, radius, IsPressed ? Tokens.BorderFocus : Tokens.Border);
+            ctx.FillRoundedRectWithBorder(x, y, s, s, radius, fill, IsPressed ? Tokens.BorderFocus : Tokens.Border);
         }
 
         var white = Color.FromArgb(255, 255, 255, 255);

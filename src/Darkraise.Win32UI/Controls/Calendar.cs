@@ -342,12 +342,29 @@ public class Calendar : Control
             float circleY = cellY + (CellSize - circleSize) / 2f;
 
             if (isSelected)
+            {
                 ctx.FillRoundedRect(circleX, circleY, circleSize, circleSize, tokens.RadiusSm, tokens.Primary.Base);
+            }
             else if (isHovered && inRange)
-                ctx.FillRoundedRect(circleX, circleY, circleSize, circleSize, tokens.RadiusSm, tokens.Surface2);
-
-            if (isToday && !isSelected && inRange)
+            {
+                if (isToday)
+                    ctx.FillRoundedRectWithBorder(
+                        circleX,
+                        circleY,
+                        circleSize,
+                        circleSize,
+                        tokens.RadiusSm,
+                        tokens.Surface2,
+                        tokens.Primary.Base,
+                        1.5f
+                    );
+                else
+                    ctx.FillRoundedRect(circleX, circleY, circleSize, circleSize, tokens.RadiusSm, tokens.Surface2);
+            }
+            else if (isToday && inRange)
+            {
                 ctx.DrawRoundedRect(circleX, circleY, circleSize, circleSize, tokens.RadiusSm, tokens.Primary.Base, 1.5f);
+            }
 
             Color textColor;
             if (!inRange)

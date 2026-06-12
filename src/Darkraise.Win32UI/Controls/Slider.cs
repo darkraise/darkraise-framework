@@ -119,8 +119,14 @@ public class Slider : Control
             {
                 float x = cx - ThumbRadius;
                 float y = cy - ThumbRadius;
-                ctx.FillEllipse(x, y, ThumbDiameter, ThumbDiameter, fill);
-                ctx.DrawEllipse(x, y, ThumbDiameter, ThumbDiameter, border, ThumbStroke);
+                ctx.FillEllipse(x, y, ThumbDiameter, ThumbDiameter, border);
+                ctx.FillEllipse(
+                    x + ThumbStroke,
+                    y + ThumbStroke,
+                    ThumbDiameter - 2 * ThumbStroke,
+                    ThumbDiameter - 2 * ThumbStroke,
+                    fill
+                );
                 break;
             }
 
@@ -131,8 +137,7 @@ public class Slider : Control
                     r = 4f;
                 float x = cx - tw / 2f;
                 float y = cy - th / 2f;
-                ctx.FillRoundedRect(x, y, tw, th, r, fill);
-                ctx.DrawRoundedRect(x, y, tw, th, r, border, ThumbStroke);
+                ctx.FillRoundedRectWithBorder(x, y, tw, th, r, fill, border, ThumbStroke);
                 break;
             }
 
@@ -142,8 +147,7 @@ public class Slider : Control
                     r = 2f;
                 float x = cx - s / 2f;
                 float y = cy - s / 2f;
-                ctx.FillRoundedRect(x, y, s, s, r, fill);
-                ctx.DrawRoundedRect(x, y, s, s, r, border, ThumbStroke);
+                ctx.FillRoundedRectWithBorder(x, y, s, s, r, fill, border, ThumbStroke);
                 break;
             }
 
@@ -168,8 +172,7 @@ public class Slider : Control
                 ctx.Rotate(45f);
                 ctx.Translate(absCx, absCy);
 
-                ctx.FillRoundedRect(-s / 2f, -s / 2f, s, s, 2f, fill);
-                ctx.DrawRoundedRect(-s / 2f, -s / 2f, s, s, 2f, border, ThumbStroke);
+                ctx.FillRoundedRectWithBorder(-s / 2f, -s / 2f, s, s, 2f, fill, border, ThumbStroke);
                 ctx.RestoreState(state);
                 break;
             }
@@ -181,8 +184,7 @@ public class Slider : Control
                     r = 3f;
                 float x = cx - tw / 2f;
                 float y = cy - th / 2f;
-                ctx.FillRoundedRect(x, y, tw, th, r, fill);
-                ctx.DrawRoundedRect(x, y, tw, th, r, border, ThumbStroke);
+                ctx.FillRoundedRectWithBorder(x, y, tw, th, r, fill, border, ThumbStroke);
                 break;
             }
         }

@@ -105,6 +105,53 @@ public class TransitionEngineTests
     }
 
     [Fact]
+    public void Transition_FromTransparent_FadesAlphaOnly_NoDarkFlash()
+    {
+        var engine = new TransitionEngine();
+        var to = new BoxStyle { Background = new Color(200, 200, 200, 255) };
+        engine.Start(new BoxStyle { Background = Color.Transparent }, to, 100f);
+
+        var mid = engine.Tick(50f);
+
+        // The fade must be a pure alpha ramp of the TARGET color — lerping from
+        // transparent BLACK blends a dark tint over the surface midway (the
+        // sidebar hover "dark flick").
+        Assert.Equal(200, mid.Background!.Value.R);
+        Assert.Equal(200, mid.Background.Value.G);
+        Assert.Equal(200, mid.Background.Value.B);
+        Assert.InRange(mid.Background.Value.A, 1, 254);
+    }
+
+    [Fact]
+    public void Transition_ToTransparent_FadesAlphaOnly()
+    {
+        var engine = new TransitionEngine();
+        var from = new BoxStyle { Background = new Color(200, 200, 200, 255) };
+        engine.Start(from, new BoxStyle { Background = Color.Transparent }, 100f);
+
+        var mid = engine.Tick(50f);
+
+        Assert.Equal(200, mid.Background!.Value.R);
+        Assert.Equal(200, mid.Background.Value.G);
+        Assert.Equal(200, mid.Background.Value.B);
+        Assert.InRange(mid.Background.Value.A, 1, 254);
+    }
+
+    [Fact]
+    public void Transition_NullBackground_AdoptsTargetRgbWhileFading()
+    {
+        var engine = new TransitionEngine();
+        var to = new BoxStyle { Background = new Color(50, 120, 70, 255) };
+        engine.Start(new BoxStyle { Background = null }, to, 100f);
+
+        var mid = engine.Tick(50f);
+
+        Assert.Equal(50, mid.Background!.Value.R);
+        Assert.Equal(120, mid.Background.Value.G);
+        Assert.Equal(70, mid.Background.Value.B);
+    }
+
+    [Fact]
     public void ZeroDuration_SnapsToTarget()
     {
         var engine = new TransitionEngine();

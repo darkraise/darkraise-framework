@@ -97,8 +97,9 @@ public class SegmentedControl : Control
         float segW = isVertical ? fw : fw / _items.Count;
         float segH = isVertical ? fh / _items.Count : fh;
 
-        // 1) Fill background
-        ctx.FillRoundedRect(0, 0, fw, fh, radius, trackBg);
+        // 1) Fill background, inset by the 1px border so the outer stroke at
+        // step 3 owns the only outer AA edge (no stacked fill+stroke fringe).
+        ctx.FillRoundedRect(1, 1, fw - 2, fh - 2, Math.Max(radius - 1, 0), trackBg);
 
         // 2) Fill selected/hovered segments
         for (int i = 0; i < _items.Count; i++)
