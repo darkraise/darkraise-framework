@@ -199,7 +199,7 @@ public class CarouselTests
     public void ClickingOutsideDots_DoesNotNavigate()
     {
         var c = ArrangedCarousel();
-        c.OnMouseDown(MouseButton.Left, 10, 33); // inside viewport, left of the strip
+        c.OnMouseDown(MouseButton.Left, 50, 12); // between the arrows, above the strip
         Assert.Equal(0, c.ActiveIndex);
     }
 
@@ -214,7 +214,7 @@ public class CarouselTests
         host.ArrangeOverride(new Darkraise.Win32UI.Layout.Rectangle(0, 0, 200, 100));
 
         Assert.Same(c, Darkraise.Win32UI.Core.HitTestEngine.HitTest(host, 50, 33)); // over the strip
-        Assert.IsType<Panel>(Darkraise.Win32UI.Core.HitTestEngine.HitTest(host, 50, 10)); // slide body wins elsewhere
+        Assert.IsType<Panel>(Darkraise.Win32UI.Core.HitTestEngine.HitTest(host, 50, 5)); // slide body, clear of all overlays wins elsewhere
     }
 
     [Fact]
@@ -312,5 +312,74 @@ public class CarouselTests
         c.ActiveIndex = 2; // same value, must not fire
 
         Assert.Equal(new[] { 1, 2 }, seen);
+    }
+
+    // ── Edge arrow buttons ──
+
+    // Content area (1,1,98,48); arrows are 28px circles inset 8px from the
+    // edges, vertically centred: left (9,11)-(37,39), right (63,11)-(91,39).
+    // Arrow test points use y=15 — above the dot strip (y 23..43), which wins
+    // overlapping hit-tests because the dots paint on top.
+
+    [Fact]
+    public void RightArrow_Click_NavigatesForward()
+    {
+        var c = ArrangedCarousel();
+        c.OnMouseDown(MouseButton.Left, 77, 15); // right arrow, clear of the dot strip
+        Assert.Equal(1, c.ActiveIndex);
+    }
+
+    [Fact]
+    public void LeftArrow_Click_NavigatesBackward_RespectsLoop()
+    {
+        var c = ArrangedCarousel();
+        c.Loop = false;
+        c.OnMouseDown(MouseButton.Left, 23, 15); // left arrow at first slide — clamped
+        Assert.Equal(0, c.ActiveIndex);
+
+        c.Loop = true;
+        c.OnMouseDown(MouseButton.Left, 23, 15); // wraps backward
+        Assert.Equal(2, c.ActiveIndex);
+    }
+
+    [Fact]
+    public void ArrowRects_ClaimHitTest()
+    {
+        var c = ArrangedCarousel();
+        var host = new Panel();
+        host.IsVisualNode = true;
+        host.Add(c);
+        ContainerControl.PropagateVisualMode(host);
+        host.ArrangeOverride(new Darkraise.Win32UI.Layout.Rectangle(0, 0, 200, 100));
+
+        Assert.Same(c, Darkraise.Win32UI.Core.HitTestEngine.HitTest(host, 23, 15)); // left arrow
+        Assert.Same(c, Darkraise.Win32UI.Core.HitTestEngine.HitTest(host, 77, 15)); // right arrow
+        Assert.IsType<Panel>(Darkraise.Win32UI.Core.HitTestEngine.HitTest(host, 50, 5)); // slide body, clear of all overlays
+    }
+
+    [Fact]
+    public void Arrows_RenderAsCircles_HiddenWhenDisabledByProperty()
+    {
+        var c = ArrangedCarousel();
+        var ctx = new RecordingDrawingContext();
+        Darkraise.Win32UI.Graphics.VisualTreeRenderer.Render(c, ctx, 100, 50);
+        Assert.Equal(2, ctx.Rects.Count(r => r.Op == "FillEllipse" && r.W == 28 && r.H == 28));
+
+        c.ShowArrows = false;
+        var ctx2 = new RecordingDrawingContext();
+        Darkraise.Win32UI.Graphics.VisualTreeRenderer.Render(c, ctx2, 100, 50);
+        Assert.DoesNotContain(ctx2.Rects, r => r.Op == "FillEllipse");
+    }
+
+    [Fact]
+    public void HoveredArrow_ShowsHandCursor_DisabledEndDoesNot()
+    {
+        var c = ArrangedCarousel();
+        c.OnMouseMove(77, 15);
+        Assert.Equal(CursorType.Hand, c.Cursor);
+
+        c.Loop = false;
+        c.OnMouseMove(23, 15); // left arrow disabled at the first slide
+        Assert.Equal(CursorType.Arrow, c.Cursor);
     }
 }

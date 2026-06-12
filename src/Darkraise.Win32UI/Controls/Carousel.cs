@@ -78,6 +78,25 @@ public class Carousel : ContainerControl, IFrameTickable
     /// <summary>Raised after the active slide actually changes — navigation, indicator click, or assignment.</summary>
     public event System.Action<int>? ActiveIndexChanged;
 
+    private bool _showArrows = true;
+
+    /// <summary>
+    /// Edge chevron buttons overlaid on the slides (the web template's
+    /// CarouselPrevious/CarouselNext). On by default; they grey out at the ends
+    /// when <see cref="Loop"/> is false.
+    /// </summary>
+    public bool ShowArrows
+    {
+        get => _showArrows;
+        set
+        {
+            if (_showArrows == value)
+                return;
+            _showArrows = value;
+            Invalidate();
+        }
+    }
+
     /// <summary>
     /// Viewport corner-radius scale. Resolves through theme tokens so the global
     /// radius axis reshapes the carousel live. Defaults to <see cref="CarouselRounded.Lg"/>.
@@ -350,7 +369,36 @@ public class Carousel : ContainerControl, IFrameTickable
     private const int DotPadX = 10;
     private const int DotPadY = 6;
 
+    private const int ArrowSize = 28;
+    private const int ArrowInset = 8;
+
     private int _hoveredDot = -1;
+    private int _hoveredArrow = -1; // 0 = left, 1 = right
+
+    private bool ArrowsVisible => _showArrows && Children.Count > 1;
+
+    private bool CanGoPrev => Loop || _activeIndex > 0;
+
+    private bool CanGoNext => Loop || _activeIndex < Children.Count - 1;
+
+    private Rectangle GetArrowRect(bool right, Rectangle contentArea)
+    {
+        int y = contentArea.Y + (contentArea.Height - ArrowSize) / 2;
+        int x = right ? contentArea.X + contentArea.Width - ArrowInset - ArrowSize : contentArea.X + ArrowInset;
+        return new Rectangle(x, y, ArrowSize, ArrowSize);
+    }
+
+    private int HitTestArrow(int x, int y)
+    {
+        if (!ArrowsVisible || Width <= 0 || Height <= 0)
+            return -1;
+        var ca = GetContentAreaLocal();
+        if (Contains(GetArrowRect(right: false, ca), x, y))
+            return 0;
+        if (Contains(GetArrowRect(right: true, ca), x, y))
+            return 1;
+        return -1;
+    }
 
     /// <summary>
     /// Per-dot "active" fraction. The active dot's pill width and primary tint
@@ -425,28 +473,40 @@ public class Carousel : ContainerControl, IFrameTickable
     }
 
     // The slides fill the viewport, so without a claim the deepest slide child
-    // would swallow every indicator click (the overlay-scrollbar-strip pattern).
-    internal override bool ClaimsHitTestPoint(int x, int y) =>
-        Children.Count > 1 && Width > 0 && Height > 0 && Contains(GetIndicatorStripRect(GetContentAreaLocal()), x, y);
+    // would swallow every indicator/arrow click (the overlay-scrollbar-strip pattern).
+    internal override bool ClaimsHitTestPoint(int x, int y)
+    {
+        if (Children.Count <= 1 || Width <= 0 || Height <= 0)
+            return false;
+        if (Contains(GetIndicatorStripRect(GetContentAreaLocal()), x, y))
+            return true;
+        return HitTestArrow(x, y) >= 0;
+    }
 
     protected internal override void OnMouseMove(int x, int y)
     {
         base.OnMouseMove(x, y);
         int dot = HitTestDot(x, y);
-        if (dot != _hoveredDot)
+        // Dots paint on top of the arrows, so they win overlapping hit-tests
+        // (only relevant for very small carousels where the regions meet).
+        int arrow = dot >= 0 ? -1 : HitTestArrow(x, y);
+        if (dot != _hoveredDot || arrow != _hoveredArrow)
         {
             _hoveredDot = dot;
+            _hoveredArrow = arrow;
             Invalidate();
         }
-        Cursor = dot >= 0 ? CursorType.Hand : CursorType.Arrow;
+        bool arrowEnabled = arrow == 0 ? CanGoPrev : arrow == 1 && CanGoNext;
+        Cursor = dot >= 0 || (arrow >= 0 && arrowEnabled) ? CursorType.Hand : CursorType.Arrow;
     }
 
     protected internal override void OnMouseLeave()
     {
         base.OnMouseLeave();
-        if (_hoveredDot != -1)
+        if (_hoveredDot != -1 || _hoveredArrow != -1)
         {
             _hoveredDot = -1;
+            _hoveredArrow = -1;
             Invalidate();
         }
     }
@@ -458,7 +518,15 @@ public class Carousel : ContainerControl, IFrameTickable
             return;
         int dot = HitTestDot(x, y);
         if (dot >= 0)
+        {
             GoTo(dot, directionHint: 0);
+            return;
+        }
+        int arrow = HitTestArrow(x, y);
+        if (arrow == 0)
+            Prev();
+        else if (arrow == 1)
+            Next();
     }
 
     protected internal override void OnPaintForeground(IDrawingContext ctx, Rectangle contentArea)
@@ -466,6 +534,12 @@ public class Carousel : ContainerControl, IFrameTickable
         int count = Children.Count;
         if (count <= 1)
             return;
+
+        if (ArrowsVisible)
+        {
+            PaintArrow(ctx, GetArrowRect(right: false, contentArea), IconKind.ChevronLeft, CanGoPrev, _hoveredArrow == 0);
+            PaintArrow(ctx, GetArrowRect(right: true, contentArea), IconKind.ChevronRight, CanGoNext, _hoveredArrow == 1);
+        }
 
         // Subtle scrim pill so the dots stay legible over any slide background.
         var strip = GetIndicatorStripRect(contentArea);
@@ -482,5 +556,17 @@ public class Carousel : ContainerControl, IFrameTickable
             var r = rects[i];
             ctx.FillRoundedRect(r.X, r.Y, r.Width, r.Height, DotSize / 2f, color);
         }
+    }
+
+    private static void PaintArrow(IDrawingContext ctx, Rectangle r, IconKind chevron, bool enabled, bool hovered)
+    {
+        // Same scrim language as the dot strip so the buttons read over any
+        // slide; a disabled end (Loop = false) keeps the plate but mutes the glyph.
+        var bg = enabled && hovered ? new Color(0, 0, 0, 120) : new Color(0, 0, 0, 70);
+        ctx.FillEllipse(r.X, r.Y, r.Width, r.Height, bg);
+
+        const float iconSize = 16f;
+        var fg = enabled ? new Color(255, 255, 255, 230) : new Color(255, 255, 255, 90);
+        IconPainter.Stroke(ctx, chevron, r.X + (r.Width - iconSize) / 2f, r.Y + (r.Height - iconSize) / 2f, iconSize, fg);
     }
 }
