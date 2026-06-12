@@ -318,7 +318,125 @@ public class Carousel : ContainerControl, IFrameTickable
 
     internal void TickForTests(float deltaMs) => ((IFrameTickable)this).OnFrameTick(deltaMs);
 
-    // ── Dot indicators (painted on top of the slides) ──
+    // ── Dot indicators (painted on top of the slides, clickable) ──
+
+    private const int DotSize = 8;
+    private const int ActiveDotWidth = 20;
+    private const int DotGap = 6;
+    private const int DotBottomMargin = 12;
+    private const int DotPadX = 10;
+    private const int DotPadY = 6;
+
+    private int _hoveredDot = -1;
+
+    /// <summary>
+    /// Per-dot "active" fraction. The active dot's pill width and primary tint
+    /// ride the slide transition's eased progress, so during a transition the
+    /// outgoing dot shrinks exactly as the incoming one grows — activities sum
+    /// to 1, keeping the indicator row's total width constant (no jitter).
+    /// </summary>
+    private float DotActivity(int i)
+    {
+        if (!_animating)
+            return i == _activeIndex ? 1f : 0f;
+        float e = Eased(_progress);
+        if (i == _activeIndex)
+            return e;
+        if (i == _previousIndex)
+            return 1f - e;
+        return 0f;
+    }
+
+    private Rectangle GetIndicatorStripRect(Rectangle contentArea)
+    {
+        int count = Children.Count;
+        if (count <= 1)
+            return default;
+        int totalW = (count - 1) * DotSize + ActiveDotWidth + (count - 1) * DotGap;
+        int x = contentArea.X + (contentArea.Width - totalW) / 2 - DotPadX;
+        int y = contentArea.Y + contentArea.Height - DotSize - DotBottomMargin - DotPadY;
+        return new Rectangle(x, y, totalW + DotPadX * 2, DotSize + DotPadY * 2);
+    }
+
+    private Rectangle[] ComputeDotRects(Rectangle contentArea)
+    {
+        int count = Children.Count;
+        var rects = new Rectangle[count];
+        if (count <= 1)
+            return rects;
+
+        float totalW = (count - 1) * DotSize + ActiveDotWidth + (count - 1) * DotGap;
+        float x = contentArea.X + (contentArea.Width - totalW) / 2f;
+        int y = contentArea.Y + contentArea.Height - DotSize - DotBottomMargin;
+        for (int i = 0; i < count; i++)
+        {
+            float w = DotSize + (ActiveDotWidth - DotSize) * DotActivity(i);
+            rects[i] = new Rectangle((int)System.MathF.Round(x), y, (int)System.MathF.Round(w), DotSize);
+            x += w + DotGap;
+        }
+        return rects;
+    }
+
+    /// <summary>Mirror of the renderer's content area (border 1, padding 0) for local mouse coords.</summary>
+    private Rectangle GetContentAreaLocal() => new(1, 1, Width - 2, Height - 2);
+
+    private static bool Contains(Rectangle r, int x, int y) =>
+        x >= r.X && x < r.X + r.Width && y >= r.Y && y < r.Y + r.Height;
+
+    private int HitTestDot(int x, int y)
+    {
+        if (Children.Count <= 1 || Width <= 0 || Height <= 0)
+            return -1;
+        var ca = GetContentAreaLocal();
+        if (!Contains(GetIndicatorStripRect(ca), x, y))
+            return -1;
+        var rects = ComputeDotRects(ca);
+        for (int i = 0; i < rects.Length; i++)
+        {
+            // Forgiving target: half the gap sideways, the scrim pad vertically.
+            var r = new Rectangle(rects[i].X - DotGap / 2, rects[i].Y - DotPadY, rects[i].Width + DotGap, DotSize + DotPadY * 2);
+            if (Contains(r, x, y))
+                return i;
+        }
+        return -1;
+    }
+
+    // The slides fill the viewport, so without a claim the deepest slide child
+    // would swallow every indicator click (the overlay-scrollbar-strip pattern).
+    internal override bool ClaimsHitTestPoint(int x, int y) =>
+        Children.Count > 1 && Width > 0 && Height > 0 && Contains(GetIndicatorStripRect(GetContentAreaLocal()), x, y);
+
+    protected internal override void OnMouseMove(int x, int y)
+    {
+        base.OnMouseMove(x, y);
+        int dot = HitTestDot(x, y);
+        if (dot != _hoveredDot)
+        {
+            _hoveredDot = dot;
+            Invalidate();
+        }
+        Cursor = dot >= 0 ? CursorType.Hand : CursorType.Arrow;
+    }
+
+    protected internal override void OnMouseLeave()
+    {
+        base.OnMouseLeave();
+        if (_hoveredDot != -1)
+        {
+            _hoveredDot = -1;
+            Invalidate();
+        }
+    }
+
+    protected internal override void OnMouseDown(MouseButton button, int x, int y)
+    {
+        base.OnMouseDown(button, x, y);
+        if (button != MouseButton.Left)
+            return;
+        int dot = HitTestDot(x, y);
+        if (dot >= 0)
+            GoTo(dot, directionHint: 0);
+    }
 
     protected internal override void OnPaintForeground(IDrawingContext ctx, Rectangle contentArea)
     {
@@ -326,23 +444,20 @@ public class Carousel : ContainerControl, IFrameTickable
         if (count <= 1)
             return;
 
-        const int dotSize = 8;
-        const int gap = 6;
-        int totalW = count * dotSize + (count - 1) * gap;
-        int startX = contentArea.X + (contentArea.Width - totalW) / 2;
-        int dotY = contentArea.Y + contentArea.Height - dotSize - 12;
-
         // Subtle scrim pill so the dots stay legible over any slide background.
-        const int padX = 10;
-        const int padY = 6;
-        ctx.FillRoundedRect(startX - padX, dotY - padY, totalW + padX * 2, dotSize + padY * 2, 9999, new Color(0, 0, 0, 70));
+        var strip = GetIndicatorStripRect(contentArea);
+        ctx.FillRoundedRect(strip.X, strip.Y, strip.Width, strip.Height, 9999, new Color(0, 0, 0, 70));
 
+        var rects = ComputeDotRects(contentArea);
         var inactive = new Color(255, 255, 255, 150);
+        var hovered = new Color(255, 255, 255, 220);
         for (int i = 0; i < count; i++)
         {
-            int dx = startX + i * (dotSize + gap);
-            var color = i == _activeIndex ? Tokens.Primary.Base : inactive;
-            ctx.FillEllipse(dx, dotY, dotSize, dotSize, color);
+            float a = DotActivity(i);
+            var restColor = i == _hoveredDot && a < 1f ? hovered : inactive;
+            var color = a <= 0f ? restColor : Color.Lerp(restColor, Tokens.Primary.Base, a);
+            var r = rects[i];
+            ctx.FillRoundedRect(r.X, r.Y, r.Width, r.Height, DotSize / 2f, color);
         }
     }
 }

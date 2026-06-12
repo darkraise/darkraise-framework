@@ -170,4 +170,94 @@ public class CarouselTests
         Assert.Equal(1f, c.Children[1].Opacity, 2);
         Assert.False(c.Children[0].Visible);
     }
+
+    // ── Indicator interaction & animation ──
+
+    private static Carousel ArrangedCarousel()
+    {
+        var c = ThreeSlideCarousel();
+        c.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(c);
+        c.ArrangeOverride(new Darkraise.Win32UI.Layout.Rectangle(0, 0, 100, 50));
+        return c;
+    }
+
+    // Content area (1,1,98,48); total indicator width = 2*8 + 20 + 2*6 = 48 →
+    // dots start at x=26, baseline y=29 (active pill 26..46, dots at 52, 66).
+
+    [Fact]
+    public void ClickingDot_NavigatesToThatSlide()
+    {
+        var c = ArrangedCarousel();
+        c.OnMouseDown(MouseButton.Left, 70, 33); // third dot centre
+        Assert.Equal(2, c.ActiveIndex);
+        Assert.True(c.Children[2].Visible);
+        Assert.False(c.Children[0].Visible);
+    }
+
+    [Fact]
+    public void ClickingOutsideDots_DoesNotNavigate()
+    {
+        var c = ArrangedCarousel();
+        c.OnMouseDown(MouseButton.Left, 10, 33); // inside viewport, left of the strip
+        Assert.Equal(0, c.ActiveIndex);
+    }
+
+    [Fact]
+    public void IndicatorStrip_ClaimsHitTest_SlideBodyDoesNot()
+    {
+        var c = ArrangedCarousel();
+        var host = new Panel();
+        host.IsVisualNode = true;
+        host.Add(c);
+        ContainerControl.PropagateVisualMode(host);
+        host.ArrangeOverride(new Darkraise.Win32UI.Layout.Rectangle(0, 0, 200, 100));
+
+        Assert.Same(c, Darkraise.Win32UI.Core.HitTestEngine.HitTest(host, 50, 33)); // over the strip
+        Assert.IsType<Panel>(Darkraise.Win32UI.Core.HitTestEngine.HitTest(host, 50, 10)); // slide body wins elsewhere
+    }
+
+    [Fact]
+    public void ActiveIndicator_RendersAsWidePill()
+    {
+        var c = ArrangedCarousel();
+        var ctx = new RecordingDrawingContext();
+        Darkraise.Win32UI.Graphics.VisualTreeRenderer.Render(c, ctx, 100, 50);
+
+        var dots = ctx.Rects.Where(r => r.Op == "FillRoundedRect" && r.H == 8).ToList();
+        Assert.Equal(3, dots.Count);
+        Assert.Single(dots, d => d.W == 20 && d.Color == ThemeManager.Current.Primary.Base);
+        Assert.Equal(2, dots.Count(d => d.W == 8));
+    }
+
+    [Fact]
+    public void MidTransition_PillWidthMigratesBetweenDots()
+    {
+        var c = ArrangedCarousel();
+        c.BeginTransitionForTests(1, 1);
+        c.TickForTests(175); // half of the 350ms default → eased progress 0.5
+
+        var ctx = new RecordingDrawingContext();
+        Darkraise.Win32UI.Graphics.VisualTreeRenderer.Render(c, ctx, 100, 50);
+
+        var dots = ctx.Rects.Where(r => r.Op == "FillRoundedRect" && r.H == 8).ToList();
+        Assert.Equal(3, dots.Count);
+        Assert.Equal(2, dots.Count(d => d.W == 14)); // outgoing shrinks while incoming grows
+        Assert.Single(dots, d => d.W == 8);
+    }
+
+    [Fact]
+    public void HoveredDot_BrightensAndShowsHandCursor()
+    {
+        var c = ArrangedCarousel();
+        c.OnMouseMove(70, 33); // third (inactive) dot
+        Assert.Equal(CursorType.Hand, c.Cursor);
+
+        var ctx = new RecordingDrawingContext();
+        Darkraise.Win32UI.Graphics.VisualTreeRenderer.Render(c, ctx, 100, 50);
+        Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRect" && r.H == 8 && r.Color.A == 220);
+
+        c.OnMouseMove(50, 10); // slide body
+        Assert.Equal(CursorType.Arrow, c.Cursor);
+    }
 }
