@@ -15,7 +15,7 @@ dotnet csharpier .                                # Format code (printWidth: 130
 
 1. **Zero Dependencies in Core** - `Darkraise` uses only .NET BCL. Third-party dependencies go in separate projects.
 2. **Core DI First** - Use `ServiceContainer` (`IServiceRegistry`, `IServiceResolver`). MS DI only for external frameworks (ASP.NET Core).
-3. **Target Framework** - .NET 10 (`net10.0`), WPF projects use `net10.0-windows`
+3. **Target Framework** - .NET 10 (`net10.0`), WPF projects use `net10.0-windows`; source generators target `netstandard2.0` (Roslyn requirement)
 4. **Modern C#** - Primary constructors, file-scoped namespaces, collection expressions
 5. **Repository Pattern** - `IRepository<TEntity>` extends `IQueryable<TEntity>`
 6. **Business<TContext> Pattern** - Business services inherit from `Business<TContext>` for bounded context access
@@ -66,9 +66,9 @@ dotnet csharpier .                                # Format code (printWidth: 130
 - **Pure triggers for control states** — No Storyboards, no VisualStateManager in control templates
 
 ### Project Configuration
-- **`ImplicitUsings enable`, `Nullable enable`, `LangVersion latest`** in all `.csproj` files
+- **`Nullable enable`** in all `.csproj` files; **`ImplicitUsings enable`** and **`LangVersion latest`** in all except a few outliers (the source generator omits `ImplicitUsings`; `Darkraise.Tests` omits `LangVersion`)
 - **File-scoped namespaces** throughout (no block-scoped namespaces)
-- **`AllowUnsafeBlocks`** only in `Darkraise.csproj` (native interop), nowhere else
+- **`AllowUnsafeBlocks`** only in projects doing native/Direct2D/COM interop: `Darkraise`, `Darkraise.Win32UI`, `Darkraise.Win32UI.Legacy`, and the `Win32UIDemo` / `AutomationHelper` samples
 
 ## Project Architecture
 
@@ -92,7 +92,7 @@ Modular .NET 10 framework. Zero third-party dependencies in core library.
 - **Telegram/** - Bot API client (zero deps, uses `IRestClient`): `ITelegramBotClient`, `TelegramBotClient`. Models, Keyboards (`InlineKeyboardBuilder`), Polling (`UpdatePoller`), Commands (`CommandDispatcher`, `ICommandHandler`). DI: `AddTelegramBot()`.
 - **Git/** - `GitRepository`, `GitCommand`/`GitCommandExtensions`, `GitWorkingDirectory` (scan/clone).
 - **Settings/** - `IApplicationSettings<T>`, `ApplicationSettings<T>` (JSON persistence). DI: `AddApplicationSettings<T>()`.
-- **Jobs/** - Background job system: `IJob`, `IJobClient` (Enqueue/Schedule/AddRecurring/ContinueWith), `IJobServer`, `IJobMonitor`. Cron: `CronExpression`. Storage: `IJobStorage`, `FileJobStorage`. Builder: `AddJobs()`.
+- **Jobs/** - Background job system: `IJob`, `IJobClient` (`EnqueueAsync`/`ScheduleAsync`/`AddRecurringAsync`/`ContinueWithAsync`), `IJobServer`, `IJobMonitor`. Cron: `CronExpression`. Storage: `IJobStorage`, `FileJobStorage`. Builder: `AddJobs()`.
 - **Games/SpaceRanger/** - Mod management (scan, compare, export), DAT file encryption/decryption. DI: `AddSpaceRanger()`.
 - **Automation/** - Low-level Windows automation primitives (zero deps):
   - `Elements/` - `UIElement`, `UIElementFinder`, `ElementRole`, `ElementState`
@@ -109,14 +109,17 @@ Modular .NET 10 framework. Zero third-party dependencies in core library.
   - `Types/` - `AutoPoint`, `AutoRect`, `Coord`
   - `AutomationSettings`, `AutomationWait`, `Timer`, `PerfTimer`
 - **AutomationApp/** - Higher-level automation framework: `AutomationApplicationBase`, `ScriptBase`, `ScriptScanner`, `AutomationSetup`. OCR engines, notifications, resolution-based collections.
-- Common utilities: `ActionResult<T>`, `OperationResult`, `PaginationData`, `PaginationParams`, `PaginationResult<T>`, `DebounceDispatcher`, `PauseToken`, `InterruptionToken`, `DarkraisePropertyChangedBase`, `IBuilder<T>`, `Reporter`, `ProgressStatus`
+- **Mvvm/** - Shared, UI-framework-agnostic MVVM layer consumed by both WpfEx and Win32UI: `DarkraiseScreen` (lifecycle + `Resolve<T>`/`Logger`/`Dialog`/`IsBusy`), `IScreen`, `IConductor`, `OneActiveConductor`, `IApplicationContext`, `IUIDispatcher`, `RelayCommand`. Attributes: `[RootViewModel]`, `[ViewModel]`.
+- **Modules/** - `IRegistrationModule` for self-contained, composable DI registration units.
+- **Dialogs/** - UI-agnostic dialog abstraction (`IDialogService`, `DialogSettings`, dialog enums) shared by the WpfEx/Win32UI implementations.
+- Common utilities: `ActionResult<T>`, `OperationResult`, `PaginationData`, `PaginationParams`, `PaginationResult<T>`, `DebounceDispatcher`, `PauseToken`/`PauseTokenSource`, `InterruptionToken`/`InterruptionTokenSource`, `DarkraisePropertyChangedBase`, `IBuilder<T>`, `Reporter`, `ProgressStatus`, `Constants` (shared `JsonSerializerOptions`)
 
 ### Win32UI Framework (`Darkraise.Win32UI`)
 
 Pure Win32/Direct2D desktop UI framework — zero WPF/WinForms dependencies, NativeAOT compatible (`IsAotCompatible`), `AllowUnsafeBlocks`.
 
 - **Application/** - `DarkraiseApplication` (DI, ViewModel scanning, message loop), `ApplicationConfiguration`, `ApplicationBootstrapper`
-- **Controls/** - 30+ controls: `Window`, `Button`, `Label`, `TextBox`, `CheckBox`, `RadioButton`, `ComboBox`, `ListBox`, `DataGrid`, `TreeView`, `TabControl`, `Slider`, `ToggleSwitch`, `SegmentedControl`, `DatePicker`, `Calendar`, `Card`, `ProgressBar`, `Menu`, `ToolBar`, `StatusBar`, `ScrollViewer`, `Icon`, `Animate`, `Toast`, `Divider`, `ContextMenu`
+- **Controls/** - 90+ controls (representative, not exhaustive): `Window`, `Button`, `Label`, `TextBox`, `CheckBox`, `RadioButton`, `ComboBox`, `ListBox`, `DataGrid`, `TreeView`, `Slider`, `ToggleSwitch`, `SegmentedControl`, `DatePicker`, `Calendar`, `Card`, `ProgressBar`, `Menu`, `ToolBar`, `ScrollViewer`, `Icon`, `Animate`, `Toast`, `Divider`, `ContextMenu`, plus `Sidebar`, `Popover`, `Tooltip`, `Drawer`/`Sheet`, `Dialog`/`AlertDialog`, `Accordion`, `Collapsible`, `Carousel`, `Panel`, `Alert`, `Banner`, `Avatar`, `Badge`, `ColorPicker`, `MultiSelect`, `TagsInput`, `RatingGroup`, `Steps`, `Resizable`, `Skeleton`, `Spinner`, `Chart`, `QrCode`, `WindowChrome`/`WindowTitleBar`, and **`CodeDisplay`** (a full syntax-highlighting code editor: completion, diagnostics, refactoring, multi-caret, folding, find/replace). Some controls live in subfolders, e.g. `TabControl` under `Controls/Tabs/` and `CodeDisplay`'s feature modules under `Controls/{CodeHighlighting,Completion,Diagnostics,Refactoring,Snippets,...}/`.
 - **Builder/** - Fluent builder API via static `View` factory: `View.Button("OK")`, `View.Stack(Orientation.Vertical, ...)`, `View.Panel(...)`. Each control has a `*Builder` class
 - **Layout/** - Layout managers: `StackLayout`, `DockLayout`, `GridLayout`, `FlowLayout`. Types: `Margin`, `Padding`, `Size`, `Rectangle`
 - **Graphics/** - `IDrawingContext`, `ThemeRenderer`, `BoxStyle` (CSS-like box model), `BoxShadow`, `CornerRadius`, `Color`, `SvgPathParser`, `VisualTreeRenderer`, `TransitionEngine`, `FrameScheduler`. **Direct2D/**: COM interop for hardware-accelerated rendering (`D2DFactoryManager`, `Direct2DDrawingContext`, `D2DPathBuilder`, `DWriteTextMeasurer`)
@@ -125,8 +128,9 @@ Pure Win32/Direct2D desktop UI framework — zero WPF/WinForms dependencies, Nat
 - **Binding/** - `BindingEngine`, `Binding`, `CollectionBinding`, `BindingExtensions`
 - **Dialogs/** - `DialogService`, `MessageDialog`
 - **Core/** - `MessageLoop`, `NativeWindow`, `WindowClass`, `InputRouter`, `HitTestEngine`, `FocusManager`, P/Invoke: `NativeMethods.{User32,Gdi32,Dwm,Kernel32}`, `NativeConstants`, `NativeStructs`
+- **Forms/** - Form-model infrastructure (`FormModel`) for structured form data
 - **Registration/** - `Win32UIRegistration.AddWin32UI()`
-- **Generators** (`Darkraise.Win32UI.Generators`) - Source generator project for Win32UI
+- **Generators** (`Darkraise.Win32UI.Generators`) - Source generator project: `DruiGenerator` (`IIncrementalGenerator`) compiles `.drui` XML markup into Win32UI control trees (schema in `DruiSchema.xsd`)
 
 ### External Dependency Projects
 
@@ -135,22 +139,24 @@ Pure Win32/Direct2D desktop UI framework — zero WPF/WinForms dependencies, Nat
 - **Darkraise.Jobs.EFCore** - `EfCoreJobStorage` (`UseEfCoreStorage()` on `JobsBuilder`), `EfCoreJobStorageOptions` (TablePrefix, Schema, AutoCreateTables)
 - **Darkraise.Logging.Serilog** - Serilog sink adapter
 - **Darkraise.Logging.OpenTelemetry** - OpenTelemetry enricher
+- **Darkraise.Win32UI.Legacy** - Earlier Win32UI implementation (`Core/`, `Graphics/`) retained for reference/backward compatibility; superseded by `Darkraise.Win32UI`
 - **Darkraise.WpfEx** - WPF framework (zero third-party deps, custom MVVM):
   - `DarkraiseApplication`, `ApplicationBootstrapper`, `ApplicationConfiguration`, `ApplicationExitCodes`, `DarkraiseTheme` (static: `SetPrimaryColor`/`ResetPrimaryColor`, font customization), `RelayCommand`/`RelayCommand<T>`
-  - **Mvvm/** - `IScreen`, `IConductor`, `OneActiveConductor<T>`, `IWindowManager`, `WindowManager`, `ViewLocator` (convention: `FooViewModel` → `FooView`), `ViewModelPresenter`, `DataTemplateBinder`
-  - **Theming/** - `ThemeManager` (Light/Dark runtime switching), `AppTheme`, `AppAccent` (15 preset accents: Red→Rose), `AccentColor`, `DarkraiseThemeDictionary` (XAML Theme/Accent properties), `ColorHelper` (RGB↔HSL, WCAG luminance, contrast), `WindowChromeHelper`. 29 themed control styles in `Themes/Controls/`.
+  - **Mvvm/** - WPF-specific MVVM: `IWindowManager`, `WindowManager`, `ViewLocator` (convention: `FooViewModel` → `FooView`), `ViewModelPresenter`, `DataTemplateBinder` (the `IScreen`/`IConductor`/`OneActiveConductor` abstractions come from core `Darkraise.Mvvm`)
+  - **Theming/** - `ThemeManager` (Light/Dark runtime switching), `AppTheme`, `AppAccent` (15 preset accents: Red→Rose), `AccentColor`, `DarkraiseThemeDictionary` (XAML Theme/Accent properties), `ColorHelper` (RGB↔HSL, WCAG luminance, contrast), `WindowChromeHelper`. 30 themed control styles in `Themes/Controls/`.
   - **Dialogs/** - `IDialogService`, `WindowDialogService` (default impl using `IWindowManager`), `DialogResult`, `MessageIcon`, `DialogButtons`, `DialogSettings`, `MessageDialogViewModel`/`MessageDialogView`
-  - `DarkraiseScreen` (lifecycle: `OnInitializedAsync`/`OnActivatedAsync`/`OnDeactivatedAsync`, `Resolve<T>()`, `Logger`, `Dialog`, `IsBusy`/`RunBlockUITask`)
-  - **Controls/** - `DarkraiseIcon` (`IconKind` 150+ icons, `IconData`, `GeometryKey` for custom geometry resources, `IsFilled`, `StrokeThickness`, static Geometry caching), `Animate` (`AnimationType`: Spin/Bounce/Pulse/Ping, `IsActive`, `Duration`), `HotKey` (record struct), `HotKeyTextBox`, `NumericTextBox`, `Pagination`
+  - Uses core `DarkraiseScreen` (lifecycle: `OnInitializedAsync`/`OnActivatedAsync`/`OnDeactivatedAsync`, `Resolve<T>()`, `Logger`, `Dialog`, `IsBusy`/`RunBlockUITask`) — defined in `Darkraise.Mvvm`, not WpfEx
+  - **Controls/** - `DarkraiseIcon` (`IconKind` ~1900 icons from the Lucide set, `IconData`, `GeometryKey` for custom geometry resources, `IsFilled`, `StrokeThickness`, static Geometry caching), `Animate` (`AnimationType`: Spin/Bounce/Pulse/Ping, `IsActive`, `Duration`), `HotKey` (record struct), `HotKeyTextBox`, `NumericTextBox`, `Pagination`
   - Converters (`BooleanConverterBase<T>`, `CasingConverter`, `EqualityToBooleanConverter`, `InverseBooleanToVisibilityConverter`, `NullableToVisibilityConverter`, `TotalPageToVisibilityConverter`), Extensions (`DataGridAssist`, `TextBoxAssist`)
   - ViewModel bases: `CollectionViewModelBase`, `ListViewModelBase` (with default `IDialogService`-based `ShowEditor`/`DeleteConfirmation`), `EditorViewModelBase`, `PaginationViewModel`
   - Utils: `ResourceMutex` (single-instance), `ViewModelDetector`, `ViewModelRegistration`
-  - Attributes: `[RootViewModel]`, `[ViewModel]`, `[Editor]`
+  - Attributes: `[Editor]` (WpfEx-specific, extends core `TransientViewModel`); `[RootViewModel]` and `[ViewModel]` come from core `Darkraise.Mvvm`
+- **Darkraise.WpfEx.MaterialDesign** - Material Design extension for WpfEx: `DarkraiseWindowManager`, `DialogManager`, `Setup`, plus Behaviors, Markup, Styles, Converters, Helpers, and ViewModels/Views
 - **Darkraise.Api** - ASP.NET Core: `DarkraiseApi`/`DarkraiseApiBuilder`, extension methods for auth, logging, validation, business, CQRS, data provider
 
 ### Tests & Samples
 
-- **Darkraise.Tests** - xUnit tests for HTML/XPath, Jobs, Mailing, Automation, Net/Http, Telegram, SpaceRanger
+- **Darkraise.Tests** - xUnit tests for HTML/XPath, Jobs, Mailing, Automation, Net/Http, Telegram, SpaceRanger, plus an extensive Win32UI suite under `Win32UI/` (~89 files: controls, layout, theming, and the `CodeDisplay` editor)
 - **Darkraise.ThemeDemo** - WPF theming and UI component showcase (fonts, colors, typography, buttons, text input, selection, lists, containers, range, menus, icons, animation, dialogs, misc)
 - **Darkraise.Win32UIDemo** - Win32UI framework demo app (inputs, theming, shell navigation)
 - **Darkraise.AutomationHelper** - Automation companion tool (Window Finder, Element Inspector, Screen Capture, Color Picker, Input Recorder)
@@ -237,8 +243,8 @@ registry.AddBoundedContext<MyContext>()
 ```csharp
 container.AddCqrs(typeof(MyHandler).Assembly);
 var dispatcher = container.GetRequiredService<IDispatcher>();
-var result = await dispatcher.QueryAsync(new GetUserQuery(userId));
-await dispatcher.ExecuteAsync(new CreateUserCommand(userData));
+var result = await dispatcher.Query(new GetUserQuery(userId));
+await dispatcher.Execute(new CreateUserCommand(userData));
 ```
 
 ### REST HTTP Client
@@ -274,9 +280,9 @@ container.AddJobs(o => { o.WorkerCount = 4; }).ConfigureFileStorage(f => f.Direc
 var server = container.GetRequiredService<IJobServer>();
 await server.StartAsync();
 var client = container.GetRequiredService<IJobClient>();
-client.Enqueue<MyJob>();
-client.Schedule<MyJob>(TimeSpan.FromMinutes(30));
-client.AddRecurring<MyJob>("daily", CronExpression.Predefined.Daily);
+await client.EnqueueAsync<MyJob>();
+await client.ScheduleAsync<MyJob>(TimeSpan.FromMinutes(30));
+await client.AddRecurringAsync<MyJob>("daily", CronExpression.Predefined.Daily);
 ```
 
 ### HTML Parsing + XPath
@@ -407,7 +413,7 @@ DarkraiseTheme.ResetPrimaryColor();
 ## Namespace Conventions
 
 Namespaces follow folder structure. Root: `Darkraise`. Key sub-namespaces:
-`DependencyInjection`, `DataProvider` (`.Repository`, `.Interceptor`), `Entities` (`.Tracking`), `Extensions`, `Helpers`, `Logging`, `Business` (`.Cqrs`, `.Actions`, `.Audit`), `Configurations`, `Settings`, `Modules`, `Mailing`, `Translation`, `Text` (`.Ini`, `.Structured`, `.Epub`, `.Html`+sub), `Git`, `Net` (`.Http`+sub, `.Routing`, `.Watching`, `.ProxyProviders`), `Telegram` (+sub), `Jobs` (`.Cron`, `.Storage`, `.Server`, `.Client`), `RateLimitation`, `Games.SpaceRanger` (+sub), `Automation` (+sub), `AutomationApp` (+sub).
+`DependencyInjection`, `DataProvider` (`.Repository`, `.Interceptor`), `Entities` (`.Tracking`), `Extensions`, `Helpers`, `Logging`, `Business` (`.Cqrs`, `.Actions`, `.Audit`), `Configurations`, `Settings`, `Modules`, `Mvvm` (`.Attributes`), `Dialogs`, `Mailing`, `Translation`, `Text` (`.Ini`, `.Structured`, `.Epub`, `.Html`+sub), `Git`, `Net` (`.Http`+sub, `.Routing`, `.Watching`, `.ProxyProviders`), `Telegram` (+sub), `Jobs` (`.Cron`, `.Storage`, `.Server`, `.Client`), `RateLimitation`, `Games.SpaceRanger` (+sub), `Automation` (+sub), `AutomationApp` (+sub).
 
 WpfEx root namespace: `Darkraise.WpfEx`. Key sub-namespaces: `Theming`, `Mvvm`, `Dialogs` (`.ViewModels`, `.Views`) (types exported to root namespace via file-scoped `namespace Darkraise.WpfEx`).
 
