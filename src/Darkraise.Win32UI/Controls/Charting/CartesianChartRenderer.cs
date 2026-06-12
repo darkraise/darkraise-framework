@@ -431,7 +431,7 @@ internal static class CartesianChartRenderer
                 path.LineTo(xs[i], MapY(f, ys[i]));
             return;
         }
-        var m = ChartSmoothing.MonotoneTangents(ys[..count]);
+        var m = ChartSmoothing.MonotoneTangents(ys);
         for (int i = 1; i < count; i++)
         {
             float dx = xs[i] - xs[i - 1];
