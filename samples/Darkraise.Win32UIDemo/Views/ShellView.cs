@@ -64,6 +64,12 @@ public class ShellView : ViewBase<ShellViewModel>, ITitleBarProvider
         if (_items.Count > 0)
             _items[0].IsActive = true;
 
+        // Footer slot: a Settings item that collapses to a centered icon like
+        // the section items above it.
+        var settings = new SidebarItem(IconKind.Settings, "Settings");
+        settings.Click += () => Toast.Show("Settings is just a demo item.", SemanticVariant.Info);
+        sidebar.Footer = settings;
+
         // ── Content host (active page goes here) ──
         _contentHost = new Panel { Name = "ContentHost" };
 

@@ -38,7 +38,10 @@ public class SidebarSection : Panel
         {
             Padding = new Padding(0),
             Surface = SurfaceLevel.None,
-            Layout = new StackLayout(Orientation.Vertical, 2),
+            // Center, not Stretch: expanded items measure full-width so both
+            // alignments fill the rail, but collapsed items measure as small
+            // squares that must center in the rail (web's `mx-auto` rule).
+            Layout = new StackLayout(Orientation.Vertical, 2) { Align = StackAlign.Center },
         };
         Add(_itemsHost);
     }
@@ -77,6 +80,27 @@ public class SidebarSection : Panel
                 if (child is SidebarItem si)
                     yield return si;
         }
+    }
+
+    /// <summary>Drives the label fade during the sidebar's collapse/expand
+    /// transition — the section title and every item label share one opacity.</summary>
+    internal void SetLabelFade(float opacity)
+    {
+        if (_labelControl is not null)
+        {
+            _labelControl.Opacity = opacity;
+            // Tween the title's occupied space to zero with the fade (web's
+            // `-mt-8 opacity-0` icon-mode rule) so the Visible flip at the swap
+            // boundary removes exactly 0px and the rows below slide smoothly
+            // instead of hopping. The +8 compensates the bottom margin (6) +
+            // stack spacing (2) that the flip also removes.
+            int labelHeight = _labelControl.MeasureOverride(new Size(int.MaxValue, int.MaxValue)).Height;
+            int hiddenTop = -(labelHeight + 8);
+            _labelControl.Margin = new Margin(8, hiddenTop + (int)MathF.Round((4 - hiddenTop) * opacity), 0, 6);
+        }
+        foreach (var child in _itemsHost.Children)
+            if (child is SidebarItem si)
+                si.SetLabelFade(opacity);
     }
 
     internal bool IsCollapsed

@@ -7,14 +7,16 @@ using Darkraise.Win32UI.Theming;
 /// <summary>
 /// A single nav row inside a <see cref="Sidebar"/> — icon on the left, label
 /// on the right, with hover and active highlighting. Active state paints a
-/// 3-pixel primary inset-left rail and switches the icon and label to the
-/// primary accent, mirroring the web template's
-/// <c>box-shadow: inset 3px 0 0 hsl(var(--primary))</c> sidebar item rule.
+/// uniform 1-pixel primary border around the row and switches the icon and
+/// label to the primary accent.
 /// </summary>
 public class SidebarItem : Panel
 {
     private readonly Icon _icon;
     private readonly Label _label;
+    private readonly StackLayout _stack;
+    private Tooltip? _tooltip;
+    private Padding _expandedPadding;
     private bool _isActive;
     private bool _isCollapsed;
 
@@ -24,7 +26,8 @@ public class SidebarItem : Panel
         Focusable = true;
         Padding = new Padding(12, 6);
         CornerRadius = 6;
-        Layout = new StackLayout(Orientation.Horizontal, 10) { Align = StackAlign.Center };
+        _stack = new StackLayout(Orientation.Horizontal, 10) { Align = StackAlign.Center };
+        Layout = _stack;
 
         // Children are hit-test transparent so hover/click target the row, not
         // the inner icon/label — matches the web template's sidebar nav rule
@@ -57,7 +60,11 @@ public class SidebarItem : Panel
     public string Label
     {
         get => _label.Text;
-        set => _label.Text = value;
+        set
+        {
+            _label.Text = value;
+            UpdateTooltip();
+        }
     }
 
     /// <summary>Whether the row represents the currently-selected page.</summary>
@@ -78,7 +85,11 @@ public class SidebarItem : Panel
 
     /// <summary>
     /// Set by the owning <see cref="Sidebar"/> when the sidebar's collapsed
-    /// state changes. Hides the label so only the icon remains visible.
+    /// state changes. Hides the label so only the icon remains visible, shrinks
+    /// the row to a <see cref="ThemeTokens.ControlHeight"/> square with the icon
+    /// centered (the host centers the square in the rail — mirrors the web
+    /// template's <c>mx-auto w-[var(--density-cell)] justify-center</c> rule),
+    /// and shows the label as a right-side hover tooltip instead.
     /// </summary>
     internal bool IsCollapsed
     {
@@ -89,7 +100,46 @@ public class SidebarItem : Panel
                 return;
             _isCollapsed = value;
             _label.Visible = !value;
+            if (value)
+            {
+                _expandedPadding = Padding;
+                Padding = new Padding(0);
+            }
+            else
+            {
+                Padding = _expandedPadding;
+            }
+            _stack.Justify = value ? StackJustify.Center : StackJustify.Start;
+            UpdateTooltip();
             PerformLayout();
+        }
+    }
+
+    /// <summary>The hover tooltip shown in collapsed mode; null until first collapsed.</summary>
+    internal Tooltip? LabelTooltip => _tooltip;
+
+    /// <summary>Label opacity during the sidebar's collapse/expand transition.</summary>
+    internal void SetLabelFade(float opacity) => _label.Opacity = opacity;
+
+    internal float LabelFadeForTests => _label.Opacity;
+
+    private void UpdateTooltip()
+    {
+        if (_isCollapsed && !string.IsNullOrEmpty(Label))
+        {
+            // Zero delay mirrors the web template's sidebar TooltipProvider
+            // (delayDuration={0}) — icon-only nav needs the label immediately.
+            _tooltip ??= new Tooltip { Placement = PopoverPlacement.Right, OpenDelay = TimeSpan.Zero };
+            _tooltip.Text = Label;
+            // Re-assigning the same Target runs a full detach/attach cycle,
+            // which cancels the hover and closes an open tip — so a Label
+            // update while the user is hovering must only touch the text.
+            if (!ReferenceEquals(_tooltip.Target, this))
+                _tooltip.Target = this;
+        }
+        else if (_tooltip is not null)
+        {
+            _tooltip.Target = null;
         }
     }
 
@@ -99,42 +149,25 @@ public class SidebarItem : Panel
         return new BoxStyle
         {
             Background = bg,
+            // The accent border rides the box pipeline (inner background fill +
+            // separate border ring, like Card) — a hand-stroked outline OVER the
+            // full-rect background stacks two AA edges and reads as ~2px.
+            BorderColor = IsActive ? Tokens.Primary.Base : (Color?)null,
+            BorderWidth = IsActive ? 1f : 0f,
             Radius = new CornerRadius(Tokens.RadiusMd),
             ClipChildren = true,
         };
     }
 
-    /// <summary>
-    /// Active-state accent border: a 1-pixel primary stroke around the entire
-    /// row plus a 3-pixel primary rail bulging out of the left edge. The
-    /// thick left rail keeps the inset-shadow "currently selected" affordance
-    /// the web template renders via
-    /// <c>box-shadow: inset 3px 0 0 hsl(var(--primary))</c>, while the
-    /// perimeter stroke makes the active state read clearly on busy
-    /// backgrounds. Everything is clipped to the row's rounded shape so the
-    /// corners follow the row's <see cref="ThemeTokens.RadiusMd"/> curve.
-    /// </summary>
-    protected internal override void OnPaintForeground(IDrawingContext ctx, Layout.Rectangle area)
+    public override Size MeasureOverride(Size available)
     {
-        if (!IsActive)
-            return;
-        var primary = Tokens.Primary.Base;
-        var radius = new CornerRadius(Tokens.RadiusMd);
-
-        // 1-pixel primary perimeter — drawn first so the 3-px left rail
-        // overpaints the left segment for a clean inset look.
-        ctx.DrawRoundedRect(0.5f, 0.5f, Width - 1f, Height - 1f, radius, primary, 1f);
-
-        // 3-pixel primary rail along the left edge. Clipped to the rounded
-        // shape so the rail's top and bottom follow the corner curve rather
-        // than poking out as a sharp rectangle.
-        ctx.SetClipRoundedRect(0, 0, Width, Height, radius);
-        ctx.FillRectangle(0, 0, 3, Height, primary);
-        ctx.ResetClip();
+        int height = HasExplicitHeight ? Height : Tokens.ControlHeight;
+        int width =
+            HasExplicitWidth ? Width
+            : _isCollapsed ? height
+            : available.Width;
+        return new(width, height);
     }
-
-    public override Size MeasureOverride(Size available) =>
-        new(HasExplicitWidth ? Width : available.Width, HasExplicitHeight ? Height : Tokens.ControlHeight);
 
     protected internal override void OnMouseEnter()
     {

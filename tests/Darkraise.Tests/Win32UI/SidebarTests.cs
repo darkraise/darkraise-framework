@@ -1,0 +1,531 @@
+namespace Darkraise.Tests.Win32UI;
+
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Controls.Scrolling;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+
+[Collection("ThemeManager")]
+public class SidebarTests
+{
+    public SidebarTests()
+    {
+        ThemeManager.Initialize(AppTheme.Dark, AccentPreset.Blue, SurfacePalette.Neutral);
+    }
+
+    // ── SidebarItem sizing ──
+
+    [Fact]
+    public void Item_Expanded_FillsAvailableWidthAtControlHeight()
+    {
+        var item = new SidebarItem(IconKind.House, "Home");
+        var size = item.MeasureOverride(new Size(200, int.MaxValue));
+        Assert.Equal(200, size.Width);
+        Assert.Equal(ThemeManager.Current.ControlHeight, size.Height);
+    }
+
+    [Fact]
+    public void Item_Collapsed_MeasuresSquare()
+    {
+        var item = new SidebarItem(IconKind.House, "Home") { IsCollapsed = true };
+        var size = item.MeasureOverride(new Size(200, int.MaxValue));
+        Assert.Equal(ThemeManager.Current.ControlHeight, size.Height);
+        Assert.Equal(size.Height, size.Width);
+    }
+
+    [Fact]
+    public void Item_Collapsed_ExplicitHeightKeepsSquare()
+    {
+        var item = new SidebarItem(IconKind.House, "Home") { Height = 40, IsCollapsed = true };
+        var size = item.MeasureOverride(new Size(200, int.MaxValue));
+        Assert.Equal(40, size.Height);
+        Assert.Equal(40, size.Width);
+    }
+
+    [Fact]
+    public void Item_CollapseRoundTrip_RestoresFullWidth()
+    {
+        var item = new SidebarItem(IconKind.House, "Home");
+        item.IsCollapsed = true;
+        item.IsCollapsed = false;
+        var size = item.MeasureOverride(new Size(200, int.MaxValue));
+        Assert.Equal(200, size.Width);
+    }
+
+    // ── SidebarItem tooltip ──
+
+    [Fact]
+    public void Item_Collapsed_AttachesRightTooltipWithLabel()
+    {
+        var item = new SidebarItem(IconKind.House, "Home");
+        Assert.Null(item.LabelTooltip);
+
+        item.IsCollapsed = true;
+
+        Assert.NotNull(item.LabelTooltip);
+        Assert.Equal("Home", item.LabelTooltip!.Text);
+        Assert.Equal(PopoverPlacement.Right, item.LabelTooltip.Placement);
+        Assert.Same(item, item.LabelTooltip.Target);
+        Assert.Equal(TimeSpan.Zero, item.LabelTooltip.OpenDelay);
+    }
+
+    [Fact]
+    public void Item_Expanded_DetachesTooltip()
+    {
+        var item = new SidebarItem(IconKind.House, "Home");
+        item.IsCollapsed = true;
+        item.IsCollapsed = false;
+        Assert.Null(item.LabelTooltip!.Target);
+    }
+
+    [Fact]
+    public void Item_LabelChange_UpdatesTooltipTextWhileCollapsed()
+    {
+        var item = new SidebarItem(IconKind.House, "Home");
+        item.IsCollapsed = true;
+        item.Label = "Dashboard";
+        Assert.Equal("Dashboard", item.LabelTooltip!.Text);
+    }
+
+    [Fact]
+    public void Item_EmptyLabel_GetsNoTooltip()
+    {
+        var item = new SidebarItem(IconKind.House, "");
+        item.IsCollapsed = true;
+        Assert.Null(item.LabelTooltip);
+    }
+
+    // ── Sidebar propagation ──
+
+    [Fact]
+    public void Sidebar_Collapse_PropagatesToSectionItems()
+    {
+        var sidebar = new Sidebar();
+        var section = sidebar.AddSection("Main");
+        var item = section.AddItem(IconKind.House, "Home");
+
+        sidebar.IsCollapsed = true;
+
+        Assert.True(item.IsCollapsed);
+        Assert.NotNull(item.LabelTooltip);
+        Assert.Same(item, item.LabelTooltip!.Target);
+    }
+
+    [Fact]
+    public void Sidebar_Collapse_PropagatesToFooterItem()
+    {
+        var sidebar = new Sidebar();
+        var footer = new SidebarItem(IconKind.Settings, "Settings");
+        sidebar.Footer = footer;
+
+        sidebar.IsCollapsed = true;
+
+        Assert.True(footer.IsCollapsed);
+        Assert.Equal("Settings", footer.LabelTooltip!.Text);
+    }
+
+    [Fact]
+    public void Sidebar_FooterAssignedWhileCollapsed_InheritsCollapsedState()
+    {
+        var sidebar = new Sidebar { IsCollapsed = true };
+        var footer = new SidebarItem(IconKind.Settings, "Settings");
+        sidebar.Footer = footer;
+
+        Assert.True(footer.IsCollapsed);
+        Assert.NotNull(footer.LabelTooltip);
+    }
+
+    [Fact]
+    public void Item_CustomPadding_SurvivesCollapseRoundTrip()
+    {
+        var item = new SidebarItem(IconKind.House, "Home") { Padding = new Padding(20, 10) };
+        item.IsCollapsed = true;
+        Assert.Equal(new Padding(0), item.Padding);
+        item.IsCollapsed = false;
+        Assert.Equal(new Padding(20, 10), item.Padding);
+    }
+
+    [Fact]
+    public void Sidebar_ButtonFooter_KeepsStretchWhenCollapsed()
+    {
+        var sidebar = new Sidebar();
+        sidebar.Footer = new Button { Text = "Sign out" };
+
+        sidebar.IsCollapsed = true;
+
+        Assert.Equal(StackAlign.Stretch, sidebar.FooterAlignment);
+    }
+
+    [Fact]
+    public void Sidebar_SidebarItemFooter_CentersOnlyWhileCollapsed()
+    {
+        var sidebar = new Sidebar();
+        sidebar.Footer = new SidebarItem(IconKind.Settings, "Settings");
+
+        sidebar.IsCollapsed = true;
+        Assert.Equal(StackAlign.Center, sidebar.FooterAlignment);
+
+        sidebar.IsCollapsed = false;
+        Assert.Equal(StackAlign.Stretch, sidebar.FooterAlignment);
+    }
+
+    [Fact]
+    public void Sidebar_FooterReplacedWhileCollapsed_UpdatesAlignment()
+    {
+        var sidebar = new Sidebar { IsCollapsed = true };
+        sidebar.Footer = new Button { Text = "Sign out" };
+        Assert.Equal(StackAlign.Stretch, sidebar.FooterAlignment);
+
+        sidebar.Footer = new SidebarItem(IconKind.Settings, "Settings");
+        Assert.Equal(StackAlign.Center, sidebar.FooterAlignment);
+    }
+
+    [Fact]
+    public void Sidebar_Collapsed_CentersCollapseToggleInTheRail()
+    {
+        var sidebar = new Sidebar();
+        sidebar.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(sidebar); // ctor-time Add ran before visual mode was set
+        sidebar.ArrangeOverride(new Rectangle(0, 0, sidebar.Width, 600));
+
+        sidebar.IsCollapsed = true;
+
+        // The strip's right padding reserves the scrollbar lane, so the toggle
+        // centers within the lane-reduced width: content spans x = 8 .. Width - 22
+        // → toggle X = 8 + (Width - 30 - toggle.Width) / 2
+        //            = (Width - StripWidth - toggle.Width) / 2.
+        var (strip, toggle) = FindCollapseToggle(sidebar);
+        Assert.Equal((sidebar.Width - ScrollbarPainter.StripWidth - toggle.Width) / 2, strip.X + toggle.X);
+    }
+
+    [Fact]
+    public void Sidebar_Expanded_DocksCollapseToggleRight()
+    {
+        var sidebar = new Sidebar();
+        sidebar.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(sidebar); // ctor-time Add ran before visual mode was set
+        sidebar.ArrangeOverride(new Rectangle(0, 0, sidebar.Width, 600));
+
+        sidebar.IsCollapsed = true;
+        sidebar.IsCollapsed = false;
+
+        var (strip, toggle) = FindCollapseToggle(sidebar);
+        Assert.Equal(sidebar.Width - strip.Padding.Right - toggle.Width, strip.X + toggle.X);
+    }
+
+    [Fact]
+    public void Sidebar_CollapsedWithOverflow_AlignsToggleBodyAndFooterCenters()
+    {
+        var sidebar = new Sidebar();
+        sidebar.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(sidebar);
+        var section = sidebar.AddSection("Main");
+        for (int i = 0; i < 12; i++)
+            section.AddItem(IconKind.House, $"Item {i}");
+        var footer = new SidebarItem(IconKind.Settings, "Settings");
+        sidebar.Footer = footer;
+        ContainerControl.PropagateVisualMode(sidebar); // late-added children need visual mode too
+
+        // Short rail so the 12-item list overflows and the scrollbar engages.
+        sidebar.ArrangeOverride(new Rectangle(0, 0, sidebar.Width, 240));
+        sidebar.IsCollapsed = true;
+
+        var (strip, toggle) = FindCollapseToggle(sidebar);
+        var item = section.Items.First();
+        int toggleCenter = strip.X + toggle.X + toggle.Width / 2;
+        int itemCenter = AbsoluteX(item, sidebar) + item.Width / 2;
+        int footerCenter = AbsoluteX(footer, sidebar) + footer.Width / 2;
+
+        // All three columns center within the lane-reduced width, so every center
+        // sits at (CollapsedWidth - StripWidth) / 2 = (62 - 14) / 2 = 24:
+        // body item centers in the 48px scroll viewport; the toggle in the strip's
+        // 62 - 8 - 22 content; the footer square in the host's 62 - 4 - 18 content.
+        Assert.Equal((sidebar.CollapsedWidth - ScrollbarPainter.StripWidth) / 2, itemCenter);
+        Assert.True(Math.Abs(toggleCenter - itemCenter) <= 1, $"toggle {toggleCenter} vs item {itemCenter}");
+        Assert.True(Math.Abs(footerCenter - itemCenter) <= 1, $"footer {footerCenter} vs item {itemCenter}");
+    }
+
+    // ── Visual separation from the content area ──
+
+    [Fact]
+    public void SidebarSurface_DiffersFromContentBackground_InBothModes()
+    {
+        try
+        {
+            ThemeManager.SetTheme(AppTheme.Dark);
+            Assert.NotEqual(ThemeManager.Current.SurfaceBase, ThemeManager.Current.SurfaceSidebar);
+            ThemeManager.SetTheme(AppTheme.Light);
+            Assert.NotEqual(ThemeManager.Current.SurfaceBase, ThemeManager.Current.SurfaceSidebar);
+        }
+        finally
+        {
+            ThemeManager.SetTheme(AppTheme.Dark); // restore this class's ctor default
+        }
+    }
+
+    [Fact]
+    public void Sidebar_PaintsRightEdgeDividerAtItsCurrentWidth()
+    {
+        var sidebar = new Sidebar();
+        sidebar.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(sidebar);
+        sidebar.ArrangeOverride(new Rectangle(0, 0, sidebar.Width, 600));
+
+        var ctx = new RecordingDrawingContext();
+        Darkraise.Win32UI.Graphics.VisualTreeRenderer.Render(sidebar, ctx, sidebar.Width, 600);
+
+        var border = ThemeManager.Current.Border;
+        var divider = ctx.Rects.First(r =>
+            r.Op == "DrawLine"
+            && r.W == 0
+            && r.H == 600
+            && r.Color.R == border.R
+            && r.Color.G == border.G
+            && r.Color.B == border.B
+        );
+        Assert.Equal(sidebar.Width - 0.5f, divider.X, 1);
+    }
+
+    // ── Collapse/expand width transition ──
+
+    [Fact]
+    public void Sidebar_CollapseTransition_KeepsRowsAndFadesLabelsOut()
+    {
+        var (sidebar, item) = AnimatedSidebar();
+
+        sidebar.IsCollapsed = true;
+
+        // Rows stay expanded-form while the edge slides; labels fade, not hide.
+        Assert.False(item.IsCollapsed);
+        Assert.Equal(256, sidebar.Width);
+
+        var fx = (Darkraise.Win32UI.Graphics.IFrameTickable)sidebar;
+        fx.OnFrameTick(125f); // half of 250ms -> eased 0.875
+        Assert.Equal(256 + (int)MathF.Round((62 - 256) * 0.875f), sidebar.Width); // 86
+        Assert.False(item.IsCollapsed);
+        Assert.Equal(1f - 0.875f, item.LabelFadeForTests, 3);
+
+        fx.OnFrameTick(125f); // completion: square swap happens here
+        Assert.Equal(62, sidebar.Width);
+        Assert.True(item.IsCollapsed);
+        Assert.Equal(1f, item.LabelFadeForTests); // reset for the next expand (label hidden anyway)
+    }
+
+    [Fact]
+    public void Sidebar_ExpandTransition_RestoresRowsUpFrontAndFadesLabelsIn()
+    {
+        var (sidebar, item) = AnimatedSidebar();
+        var fx = (Darkraise.Win32UI.Graphics.IFrameTickable)sidebar;
+        sidebar.IsCollapsed = true;
+        fx.OnFrameTick(250f); // settle collapsed
+        Assert.Equal(62, sidebar.Width);
+
+        sidebar.IsCollapsed = false;
+
+        // Rows return immediately so the icon column stays put; labels start transparent.
+        Assert.False(item.IsCollapsed);
+        Assert.Equal(0f, item.LabelFadeForTests);
+
+        fx.OnFrameTick(125f);
+        Assert.InRange(sidebar.Width, 63, 255);
+        Assert.Equal(0.875f, item.LabelFadeForTests, 3);
+
+        fx.OnFrameTick(125f);
+        Assert.Equal(256, sidebar.Width);
+        Assert.Equal(1f, item.LabelFadeForTests);
+    }
+
+    [Fact]
+    public void Sidebar_ReversedMidTransition_RetargetsFromCurrentWidth()
+    {
+        var (sidebar, item) = AnimatedSidebar();
+        var fx = (Darkraise.Win32UI.Graphics.IFrameTickable)sidebar;
+        sidebar.IsCollapsed = true;
+        fx.OnFrameTick(125f); // mid-collapse at width 86
+        int midWidth = sidebar.Width;
+
+        sidebar.IsCollapsed = false; // reverse mid-flight
+
+        Assert.Equal(midWidth, sidebar.Width); // retarget starts where the rail is now
+        fx.OnFrameTick(250f);
+        Assert.Equal(256, sidebar.Width);
+        Assert.False(item.IsCollapsed);
+        Assert.Equal(1f, item.LabelFadeForTests);
+    }
+
+    [Fact]
+    public void Sidebar_ReversedBeforeFirstTick_CancelsTheStaleAnimation()
+    {
+        var (sidebar, item) = AnimatedSidebar();
+        var fx = (Darkraise.Win32UI.Graphics.IFrameTickable)sidebar;
+
+        sidebar.IsCollapsed = true; // arms the tween toward 48; width still 256
+        sidebar.IsCollapsed = false; // snap path (width already at target) must cancel it
+
+        fx.OnFrameTick(125f); // a straggler tick must be a no-op
+        Assert.Equal(256, sidebar.Width);
+        Assert.False(item.IsCollapsed);
+        Assert.Equal(1f, item.LabelFadeForTests);
+    }
+
+    [Fact]
+    public void Sidebar_ReversedMidFade_ContinuesFromCurrentOpacity()
+    {
+        var (sidebar, item) = AnimatedSidebar();
+        var fx = (Darkraise.Win32UI.Graphics.IFrameTickable)sidebar;
+        sidebar.IsCollapsed = true;
+        fx.OnFrameTick(125f);
+        Assert.Equal(0.125f, item.LabelFadeForTests, 3);
+
+        sidebar.IsCollapsed = false; // reverse: fade resumes from 0.125, no snap to 0
+
+        Assert.Equal(0.125f, item.LabelFadeForTests, 3);
+        fx.OnFrameTick(125f); // eased 0.875 -> 0.125 + 0.875*0.875
+        Assert.Equal(0.890625f, item.LabelFadeForTests, 3);
+        fx.OnFrameTick(125f);
+        Assert.Equal(1f, item.LabelFadeForTests);
+    }
+
+    [Fact]
+    public void Sidebar_TitledSection_RowsSlideWithoutBoundaryJump()
+    {
+        var (sidebar, item) = AnimatedSidebar(); // section titled "Main"
+        var fx = (Darkraise.Win32UI.Graphics.IFrameTickable)sidebar;
+        int startY = AbsoluteY(item, sidebar);
+
+        sidebar.IsCollapsed = true;
+        int prevY = AbsoluteY(item, sidebar);
+        Assert.Equal(startY, prevY); // nothing moves before the first tick
+
+        int maxDelta = 0;
+        for (int i = 0; i < 10; i++)
+        {
+            fx.OnFrameTick(25f);
+            int y = AbsoluteY(item, sidebar);
+            maxDelta = Math.Max(maxDelta, Math.Abs(y - prevY));
+            prevY = y;
+        }
+
+        // The title's space is reclaimed gradually with the fade — including the
+        // Visible flip at completion, no frame may jump by more than a few px.
+        Assert.True(maxDelta <= 12, $"max per-frame vertical step was {maxDelta}px");
+        Assert.True(startY - prevY > 10, "title space should have been reclaimed");
+    }
+
+    private static int AbsoluteY(Control control, Control root)
+    {
+        int y = 0;
+        for (Control? c = control; c is not null && c != root; c = c.Parent)
+            y += c.Y;
+        return y;
+    }
+
+    [Fact]
+    public void Sidebar_WithoutScheduler_SnapsInstantly()
+    {
+        var sidebar = new Sidebar();
+        var section = sidebar.AddSection("Main");
+        var item = section.AddItem(IconKind.House, "Home");
+
+        sidebar.IsCollapsed = true;
+
+        Assert.Equal(62, sidebar.Width);
+        Assert.True(item.IsCollapsed);
+
+        sidebar.IsCollapsed = false;
+        Assert.Equal(256, sidebar.Width);
+        Assert.False(item.IsCollapsed);
+        Assert.Equal(1f, item.LabelFadeForTests);
+    }
+
+    [Fact]
+    public void Sidebar_IconColumn_StaysStaticThroughTheTransition()
+    {
+        var (sidebar, item) = AnimatedSidebar();
+        // Expanded row: section inset + item left padding + half the 16px icon.
+        int expandedIconCenter = AbsoluteX(item, sidebar) + item.Padding.Left + 8;
+
+        sidebar.IsCollapsed = true;
+        var fx = (Darkraise.Win32UI.Graphics.IFrameTickable)sidebar;
+        fx.OnFrameTick(125f);
+        int midIconCenter = AbsoluteX(item, sidebar) + item.Padding.Left + 8; // still row-form
+
+        fx.OnFrameTick(125f);
+        int collapsedIconCenter = AbsoluteX(item, sidebar) + item.Width / 2; // centered square
+
+        Assert.Equal(expandedIconCenter, midIconCenter);
+        Assert.Equal(expandedIconCenter, collapsedIconCenter);
+        // The icon centers in the lane-reduced viewport: (62 - 14) / 2 = 24.
+        Assert.Equal((sidebar.CollapsedWidth - ScrollbarPainter.StripWidth) / 2, collapsedIconCenter);
+    }
+
+    [Fact]
+    public void Sidebar_PaintsDividerAboveTheFooter()
+    {
+        var sidebar = new Sidebar();
+        sidebar.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(sidebar);
+        var footer = new SidebarItem(IconKind.Settings, "Settings");
+        sidebar.Footer = footer;
+        ContainerControl.PropagateVisualMode(sidebar);
+        sidebar.ArrangeOverride(new Rectangle(0, 0, sidebar.Width, 600));
+
+        var ctx = new RecordingDrawingContext();
+        Darkraise.Win32UI.Graphics.VisualTreeRenderer.Render(sidebar, ctx, sidebar.Width, 600);
+
+        var footerHost = (Panel)footer.Parent!;
+        var border = ThemeManager.Current.Border;
+        var divider = ctx.Rects.First(r =>
+            r.Op == "DrawLine"
+            && r.H == 0
+            && r.W == sidebar.Width
+            && r.Color.R == border.R
+            && r.Color.G == border.G
+            && r.Color.B == border.B
+        );
+        Assert.Equal(footerHost.Y - 0.5f, divider.Y, 1);
+    }
+
+    private static (Sidebar Sidebar, SidebarItem Item) AnimatedSidebar()
+    {
+        var sidebar = new Sidebar { ForceAnimateForTests = true };
+        sidebar.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(sidebar);
+        var section = sidebar.AddSection("Main");
+        var item = section.AddItem(IconKind.House, "Home");
+        sidebar.ArrangeOverride(new Rectangle(0, 0, sidebar.Width, 600));
+        return (sidebar, item);
+    }
+
+    private static int AbsoluteX(Control control, Control root)
+    {
+        int x = 0;
+        for (Control? c = control; c is not null && c != root; c = c.Parent)
+            x += c.X;
+        return x;
+    }
+
+    private static (Panel Strip, SidebarCollapseButton Toggle) FindCollapseToggle(Sidebar sidebar)
+    {
+        foreach (var child in sidebar.Children)
+            if (child is Panel strip)
+                foreach (var grand in strip.Children)
+                    if (grand is SidebarCollapseButton toggle)
+                        return (strip, toggle);
+        throw new Xunit.Sdk.XunitException("Collapse toggle not found in the sidebar tree.");
+    }
+
+    [Fact]
+    public void Sidebar_Expand_DetachesItemTooltips()
+    {
+        var sidebar = new Sidebar();
+        var section = sidebar.AddSection("Main");
+        var item = section.AddItem(IconKind.House, "Home");
+
+        sidebar.IsCollapsed = true;
+        sidebar.IsCollapsed = false;
+
+        Assert.False(item.IsCollapsed);
+        Assert.Null(item.LabelTooltip!.Target);
+    }
+}

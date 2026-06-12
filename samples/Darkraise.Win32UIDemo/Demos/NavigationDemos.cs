@@ -36,7 +36,6 @@ internal static class NavigationDemos
                 var sidebar = new Sidebar
                 {
                     ExpandedWidth = 240,
-                    CollapsedWidth = 64,
                     Height = 360,
                 };
 
@@ -64,7 +63,6 @@ internal static class NavigationDemos
                 var sidebar = new Sidebar
                 {
                     ExpandedWidth = 240,
-                    CollapsedWidth = 64,
                     Height = 360,
                 };
                 var main = sidebar.AddSection("Main");
@@ -82,7 +80,6 @@ internal static class NavigationDemos
                 var sidebar = new Sidebar
                 {
                     ExpandedWidth = 240,
-                    CollapsedWidth = 64,
                     Height = 360,
                     ShowCollapseToggle = false,
                 };
@@ -101,7 +98,6 @@ internal static class NavigationDemos
         var sidebar = new Sidebar
         {
             ExpandedWidth = 240,
-            CollapsedWidth = 64,
             Height = 360,
             ShowCollapseToggle = showToggle,
         };

@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UI.Controls;
 
+using Darkraise.Win32UI.Controls.Scrolling;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -11,21 +12,38 @@ using Darkraise.Win32UI.Theming;
 /// <see cref="SidebarSection"/>s in a scrollable middle region, an optional
 /// <see cref="Footer"/> slot, and a built-in collapse-toggle button that
 /// flips between <see cref="ExpandedWidth"/> (default 256) and
-/// <see cref="CollapsedWidth"/> (default 64). In collapsed mode every
+/// <see cref="CollapsedWidth"/> (default 62). In collapsed mode every
 /// section label and item label is hidden, so the rail shows icons only.
 /// </summary>
-public class Sidebar : Panel
+public class Sidebar : Panel, IFrameTickable
 {
     private readonly Panel _topStrip;
+    private readonly DockLayout _stripDock;
+    private readonly StackLayout _stripCenterLayout;
     private readonly Panel _headerSlot;
     private readonly SidebarCollapseButton _collapseToggle;
     private readonly ScrollViewer _scroll;
     private readonly Panel _sectionsHost;
     private readonly Panel _footerHost;
+    private readonly StackLayout _footerLayout;
     private bool _isCollapsed;
     private int _expandedWidth = 256;
-    private int _collapsedWidth = 64;
+
+    // The icon-static invariant: (CollapsedWidth − ScrollbarPainter.StripWidth) / 2
+    // must equal the expanded icon column centre of 24 (section inset 4 + item
+    // padding 12 + half the 16px icon) — so icons stay perfectly static while the
+    // rail width animates. 62 satisfies it with the 14px permanently reserved lane.
+    private int _collapsedWidth = 62;
     private bool _showCollapseToggle = true;
+
+    // ── Collapse/expand width transition ──
+    private float _animProgress = 1f; // 1 = settled at the target width
+    private int _animFromWidth;
+    private int _animToWidth;
+    private bool _animRegistered;
+
+    /// <summary>Animation branch without a live FrameScheduler; tests drive OnFrameTick manually.</summary>
+    internal bool ForceAnimateForTests;
 
     public Sidebar()
     {
@@ -53,18 +71,27 @@ public class Sidebar : Panel
 
         _topStrip = new Panel
         {
-            Padding = new Padding(8, 8),
+            // Right side adds the scrollbar lane so the strip centers/docks within
+            // the same lane-reduced width as the scroll viewport below it.
+            Padding = new Padding(8, 8, 8 + ScrollbarPainter.StripWidth, 8),
             Surface = SurfaceLevel.None,
             Height = 48,
         };
-        var stripDock = new DockLayout();
-        stripDock.SetDockPosition(_collapseToggle, DockPosition.Right);
-        stripDock.SetDockPosition(_headerSlot, DockPosition.Fill);
-        _topStrip.Layout = stripDock;
+        _stripDock = new DockLayout();
+        _stripDock.SetDockPosition(_collapseToggle, DockPosition.Right);
+        _stripDock.SetDockPosition(_headerSlot, DockPosition.Fill);
+        // Center, not Stretch, for the collapsed strip: the toggle is the only
+        // visible child and must center in the narrow rail like the collapsed
+        // section items below it.
+        _stripCenterLayout = new StackLayout(Orientation.Vertical) { Align = StackAlign.Center };
+        _topStrip.Layout = _stripDock;
         _topStrip.Add(_collapseToggle);
         _topStrip.Add(_headerSlot);
 
-        _scroll = new ScrollViewer();
+        // The lane is reserved permanently so the icon column never shifts when
+        // the nav list starts to overflow, and the hover track panel never
+        // covers items.
+        _scroll = new ScrollViewer { AlwaysReserveScrollbarSpace = true };
         _sectionsHost = new Panel
         {
             Padding = new Padding(0, 6),
@@ -73,11 +100,20 @@ public class Sidebar : Panel
         };
         _scroll.Add(_sectionsHost);
 
+        // Stretch expanded so a footer control fills the rail like the default
+        // auto-fill did; flipped to Center while collapsed so a square footer
+        // SidebarItem centers in the rail like the section items above it.
+        _footerLayout = new StackLayout(Orientation.Vertical);
         _footerHost = new Panel
         {
-            Padding = new Padding(8, 8),
+            // Match SidebarSection's horizontal inset (4) so a footer SidebarItem's icon lines up
+            // with the section items above it — both collapsed (icon-only) and expanded. The right
+            // side adds the scrollbar lane so the footer centers within the same lane-reduced
+            // width as the scroll viewport above it.
+            Padding = new Padding(4, 8, 4 + ScrollbarPainter.StripWidth, 8),
             Surface = SurfaceLevel.None,
             Visible = false,
+            Layout = _footerLayout,
         };
 
         dock.SetDockPosition(_topStrip, DockPosition.Top);
@@ -123,6 +159,10 @@ public class Sidebar : Panel
                 _footerHost.Remove(_footerHost.Children[0]);
             if (value is not null)
                 _footerHost.Add(value);
+            // A footer SidebarItem should hide/show its label with the rail, like section items.
+            if (value is SidebarItem footerItem)
+                footerItem.IsCollapsed = _isCollapsed;
+            UpdateFooterAlignment();
             _footerHost.Visible = value is not null;
             PerformLayout();
         }
@@ -158,7 +198,10 @@ public class Sidebar : Panel
         }
     }
 
-    /// <summary>Width of the sidebar in collapsed mode. Default 64 px.</summary>
+    /// <summary>Width of the sidebar in collapsed mode. Default 62 px — half of the
+    /// width left of the reserved scrollbar lane ((62 − 14) / 2 = 24) matches the
+    /// expanded icon column centre so icons stay static during the collapse/expand
+    /// transition.</summary>
     public int CollapsedWidth
     {
         get => _collapsedWidth;
@@ -169,6 +212,9 @@ public class Sidebar : Panel
                 Width = value;
         }
     }
+
+    /// <summary>Collapse/expand width animation duration. Zero snaps instantly.</summary>
+    public TimeSpan TransitionDuration { get; set; } = TimeSpan.FromMilliseconds(250);
 
     /// <summary>
     /// Collapsed mode hides every label, narrows the rail to
@@ -184,28 +230,181 @@ public class Sidebar : Panel
             if (_isCollapsed == value)
                 return;
             _isCollapsed = value;
-            Width = value ? _collapsedWidth : _expandedWidth;
-
-            // Hide the user's header content when collapsed so only the toggle
-            // remains visible in the narrow rail.
-            _headerSlot.Visible = !value && _headerSlot.Children.Count > 0;
 
             // Toggle glyph flips to point the way the click would expand.
             _collapseToggle.IconKind = value ? IconKind.ChevronsRight : IconKind.ChevronsLeft;
 
-            foreach (var child in _sectionsHost.Children)
-                if (child is SidebarSection s)
-                    s.IsCollapsed = value;
+            if (value)
+            {
+                // Items stay full rows whose labels fade out while the right
+                // edge slides toward the static icon column; the square swap
+                // happens at completion, where the geometry coincides. Only the
+                // header hides up front — the toggle rides the moving edge.
+                _headerSlot.Visible = false;
+            }
+            else
+            {
+                // Rows return immediately (labels transparent, fading in) so
+                // the right edge slides away from the static icons; the strip
+                // dock puts the toggle back on that moving edge.
+                _topStrip.Layout = _stripDock;
+                ApplyExpandedContent();
+            }
 
-            // Setting Width via the property only invalidates the render host
-            // — the parent layout doesn't re-measure unless we ask it to. Walk
-            // up to the nearest ContainerControl and re-arrange so the
-            // content area expands to fill the space the sidebar just gave
-            // back (or shrink to the rail's wider footprint on expand).
-            if (Parent is ContainerControl parent)
-                parent.PerformLayout();
-            PerformLayout();
-            OwnerWindow?.InvalidateVisual();
+            int target = value ? _collapsedWidth : _expandedWidth;
+            if (CanAnimateWidth && Width != target && TransitionDuration > TimeSpan.Zero)
+            {
+                // Mid-flight reversals resume the fade from its current value;
+                // fresh transitions seed fully-visible (collapse) / transparent (expand).
+                _fadeFrom = _animRegistered ? _labelFade : (value ? 1f : 0f);
+                SetLabelFade(_fadeFrom);
+                _animFromWidth = Width;
+                _animToWidth = target;
+                _animProgress = 0f;
+                StartAnim();
+                Invalidate();
+                return; // per-frame ticks relayout from here until settled
+            }
+
+            // Cancel any armed animation: reversing before the first tick (or a
+            // zero-duration toggle) would otherwise leave a stale tween running
+            // toward the OLD target after this snap.
+            _animProgress = 1f;
+            StopAnim();
+            Width = target;
+            OnTransitionCompleted();
+        }
+    }
+
+    private bool CanAnimateWidth => ForceAnimateForTests || OwnerWindow?.FrameScheduler is not null;
+
+    private void ApplyCollapsedContent()
+    {
+        // Hide the user's header content when collapsed so only the toggle
+        // remains visible in the narrow rail.
+        _headerSlot.Visible = false;
+        foreach (var child in _sectionsHost.Children)
+            if (child is SidebarSection s)
+                s.IsCollapsed = true;
+        // Keep a footer item (e.g. a Settings button) in sync so its label hides too.
+        if (_footerHost.Children.Count > 0 && _footerHost.Children[0] is SidebarItem footerItem)
+            footerItem.IsCollapsed = true;
+        UpdateFooterAlignment();
+    }
+
+    private void ApplyExpandedContent()
+    {
+        foreach (var child in _sectionsHost.Children)
+            if (child is SidebarSection s)
+                s.IsCollapsed = false;
+        if (_footerHost.Children.Count > 0 && _footerHost.Children[0] is SidebarItem footerItem)
+            footerItem.IsCollapsed = false;
+        UpdateFooterAlignment();
+    }
+
+    private float _labelFade = 1f;
+    private float _fadeFrom = 1f;
+
+    private void SetLabelFade(float opacity)
+    {
+        _labelFade = opacity;
+        foreach (var child in _sectionsHost.Children)
+            if (child is SidebarSection s)
+                s.SetLabelFade(opacity);
+        if (_footerHost.Children.Count > 0 && _footerHost.Children[0] is SidebarItem footerItem)
+            footerItem.SetLabelFade(opacity);
+    }
+
+    private void OnTransitionCompleted()
+    {
+        if (_isCollapsed)
+        {
+            ApplyCollapsedContent();
+            // At the default collapsed width the centered strip coincides with
+            // the right-docked one, so the toggle settles without a jump.
+            _topStrip.Layout = _stripCenterLayout;
+        }
+        else
+        {
+            _headerSlot.Visible = _headerSlot.Children.Count > 0;
+        }
+        SetLabelFade(1f); // collapsed labels are hidden; expanded ones are fully in
+        RelayoutRail();
+    }
+
+    // Setting Width via the property only invalidates the render host — the
+    // parent layout doesn't re-measure unless we ask it to. Walk up to the
+    // nearest ContainerControl and re-arrange so the content area tracks the
+    // rail's footprint (every animation frame, and once on snap).
+    private void RelayoutRail()
+    {
+        if (Parent is ContainerControl parent)
+            parent.PerformLayout();
+        PerformLayout();
+        OwnerWindow?.InvalidateVisual();
+    }
+
+    void IFrameTickable.OnFrameTick(float deltaMs)
+    {
+        if (_animProgress >= 1f)
+        {
+            StopAnim();
+            return;
+        }
+        float duration = (float)TransitionDuration.TotalMilliseconds;
+        _animProgress = duration <= 0 ? 1f : System.Math.Min(1f, _animProgress + deltaMs / duration);
+        float eased = OverlayMotion.EaseOut(_animProgress);
+        Width = _animFromWidth + (int)System.MathF.Round((_animToWidth - _animFromWidth) * eased);
+
+        if (_animProgress >= 1f)
+        {
+            Width = _animToWidth;
+            StopAnim();
+            OnTransitionCompleted();
+            return;
+        }
+        float fadeTarget = _isCollapsed ? 0f : 1f;
+        SetLabelFade(_fadeFrom + (fadeTarget - _fadeFrom) * eased);
+        RelayoutRail();
+    }
+
+    private void StartAnim()
+    {
+        if (_animRegistered)
+            return;
+        OwnerWindow?.FrameScheduler?.RegisterContinuous(this);
+        _animRegistered = true;
+    }
+
+    private void StopAnim()
+    {
+        if (!_animRegistered)
+            return;
+        OwnerWindow?.FrameScheduler?.UnregisterContinuous(this);
+        _animRegistered = false;
+    }
+
+    protected override void OnDisposing()
+    {
+        StopAnim();
+        base.OnDisposing();
+    }
+
+    protected internal override void OnPaintForeground(IDrawingContext ctx, Rectangle contentArea)
+    {
+        base.OnPaintForeground(ctx, contentArea);
+        // Right-edge divider (web SidebarLayout border-r) — the rail surface can
+        // sit close to the content background, so the hairline keeps the two
+        // regions separable in every theme. The -0.5 centers the 1px stroke on
+        // the last pixel column instead of antialiasing across two.
+        ctx.DrawLine(Width - 0.5f, 0, Width - 0.5f, Height, Tokens.Border, 1f);
+
+        // Divider above the footer slot so it reads as its own region (the
+        // header needs none — the scroll area's top edge separates it already).
+        if (_footerHost.Visible)
+        {
+            float y = _footerHost.Y - 0.5f;
+            ctx.DrawLine(0, y, Width, y, Tokens.Border, 1f);
         }
     }
 
@@ -237,6 +436,22 @@ public class Sidebar : Panel
                     foreach (var item in section.Items)
                         yield return item;
         }
+    }
+
+    internal StackAlign FooterAlignment => _footerLayout.Align;
+
+    private void UpdateFooterAlignment()
+    {
+        // Center only a collapsed SidebarItem footer — it measures as a small
+        // square that must center in the rail. Any other footer keeps Stretch:
+        // StackLayout clamps a stretched child to the rail width, whereas Center
+        // would arrange a wider-than-rail control (e.g. a text Button) at a
+        // negative offset and let it bleed past the unclipped rail edges.
+        // Keyed off the ITEM's flag, not _isCollapsed: items keep their row form
+        // while the collapse tween runs and only become squares at completion,
+        // so the footer must stay stretched until the swap actually happens.
+        bool squareFooter = _footerHost.Children.Count > 0 && _footerHost.Children[0] is SidebarItem { IsCollapsed: true };
+        _footerLayout.Align = squareFooter ? StackAlign.Center : StackAlign.Stretch;
     }
 
     private void UpdateTopStripVisibility()
