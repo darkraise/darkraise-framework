@@ -1,0 +1,60 @@
+namespace Darkraise.Tests.Win32UI;
+
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Controls.Charting;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+
+[Collection("ThemeManager")]
+public class ChartPieTests
+{
+    public ChartPieTests() => ThemeManager.Initialize();
+
+    private static Chart Pie(Chart.ChartKind kind = Chart.ChartKind.Pie)
+    {
+        var chart = new Chart
+        {
+            Kind = kind,
+            Labels = ["A", "B", "C"],
+            Width = 300,
+            Height = 220,
+            Animate = false,
+            ShowLegend = false,
+        };
+        chart.AddSeries(new ChartSeries("", [50, 30, 20]));
+        return chart;
+    }
+
+    [Fact]
+    public void Pie_FillsAndSeparatesSlices()
+    {
+        var ctx = ChartRenderTests.Render(Pie(), 300, 220);
+        Assert.Equal(3, ctx.Rects.Count(r => r.Op == "FillPath"));
+        // 2px Surface1 separator stroke along every slice outline
+        Assert.Equal(3, ctx.Rects.Count(r => r.Op == "StrokePath" && r.Thickness == 2f));
+    }
+
+    [Fact]
+    public void SingleSlicePie_StillPaintsTheFullCircle()
+    {
+        var chart = Pie();
+        chart.ClearSeries();
+        chart.Labels = ["only"];
+        chart.AddSeries(new ChartSeries("", [42]));
+        var ctx = ChartRenderTests.Render(chart, 300, 220);
+        Assert.Equal(1, ctx.Rects.Count(r => r.Op == "FillPath"));
+    }
+
+    [Fact]
+    public void SliceHitTest_FindsSliceByAngle_AndRespectsDonutHole()
+    {
+        var plot = new Rectangle(0, 0, 200, 200); // center (100,100), r=96
+        (int Index, double Value)[] slices = [(0, 50), (1, 25), (2, 25)];
+        // 12 o'clock start, clockwise: slice 0 covers rel 0°-180° (the right half)
+        Assert.Equal(0, PieChartRenderer.HitTestSlice(plot, 0f, slices, 150, 100)); // 3 o'clock, rel 90°
+        Assert.Equal(2, PieChartRenderer.HitTestSlice(plot, 0f, slices, 60, 80)); // upper-left, rel ≈297° → slice 2
+        Assert.Equal(-1, PieChartRenderer.HitTestSlice(plot, 0f, slices, 100, 2)); // distance 98 > radius 96
+        Assert.Equal(-1, PieChartRenderer.HitTestSlice(plot, 0f, slices, 2, 2)); // corner outside the circle
+        Assert.Equal(-1, PieChartRenderer.HitTestSlice(plot, 0.6f, slices, 100, 100)); // donut hole
+    }
+}

@@ -1,0 +1,142 @@
+namespace Darkraise.Win32UI.Controls.Charting;
+
+using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+
+/// <summary>
+/// Stateless pie/donut painter + slice hit geometry. Slices arrive pre-filtered
+/// (hidden slices removed) carrying their ORIGINAL index, so painting,
+/// hit-testing, hover pop-out, and tooltips all agree on one index space.
+/// </summary>
+internal static class PieChartRenderer
+{
+    private const float StartAngle = -90f; // 12 o'clock, sweeping clockwise
+
+    public static void Render(
+        IDrawingContext ctx,
+        Rectangle plot,
+        IReadOnlyList<(int Index, string Name, double Value, Color Color)> slices,
+        float donutRatio,
+        float progress,
+        int hoveredSlice,
+        ThemeTokens tokens
+    )
+    {
+        double total = 0;
+        foreach (var s in slices)
+            total += Math.Max(s.Value, 0);
+        if (total <= 0)
+            return;
+
+        float cx = plot.X + plot.Width / 2f;
+        float cy = plot.Y + plot.Height / 2f;
+        float radius = Math.Min(plot.Width, plot.Height) / 2f - 4f;
+        float inner = radius * Math.Clamp(donutRatio, 0f, 0.9f);
+
+        float angle = StartAngle;
+        for (int i = 0; i < slices.Count; i++)
+        {
+            double v = Math.Max(slices[i].Value, 0);
+            float sweep = (float)(v / total * 360.0) * progress;
+            if (sweep <= 0f)
+                continue;
+
+            // Hovered slice pops 4px outward along its bisector.
+            float ox = 0f,
+                oy = 0f;
+            if (slices[i].Index == hoveredSlice)
+            {
+                float mid = (angle + sweep / 2f) * MathF.PI / 180f;
+                ox = MathF.Cos(mid) * 4f;
+                oy = MathF.Sin(mid) * 4f;
+            }
+
+            using var path = ctx.CreatePath();
+            float scx = cx + ox,
+                scy = cy + oy;
+            if (inner <= 0.5f)
+            {
+                path.MoveTo(scx, scy);
+                AddArc(path, scx, scy, radius, angle, sweep);
+                path.CloseFigure();
+            }
+            else
+            {
+                // Donut segment: outer arc forward, inner arc back.
+                float a0 = angle * MathF.PI / 180f;
+                path.MoveTo(scx + inner * MathF.Cos(a0), scy + inner * MathF.Sin(a0));
+                path.LineTo(scx + radius * MathF.Cos(a0), scy + radius * MathF.Sin(a0));
+                AddArc(path, scx, scy, radius, angle, sweep);
+                float a1 = (angle + sweep) * MathF.PI / 180f;
+                path.LineTo(scx + inner * MathF.Cos(a1), scy + inner * MathF.Sin(a1));
+                AddArc(path, scx, scy, inner, angle + sweep, -sweep);
+                path.CloseFigure();
+            }
+            ctx.FillPath(path, slices[i].Color);
+            // 2px Surface1 separator along the slice outline.
+            ctx.StrokePath(path, tokens.Surface1, 2f);
+
+            angle += sweep;
+        }
+    }
+
+    // A single D2D arc with coincident endpoints (|sweep| ≈ 360°) renders
+    // nothing — split into two half arcs (the D2DPathBuilder.AddEllipse rule).
+    private static void AddArc(IPathBuilder path, float cx, float cy, float r, float angle, float sweep)
+    {
+        if (MathF.Abs(sweep) >= 359.9f)
+        {
+            float half = sweep / 2f;
+            path.ArcTo(cx - r, cy - r, r * 2, r * 2, angle, half);
+            path.ArcTo(cx - r, cy - r, r * 2, r * 2, angle + half, sweep - half);
+        }
+        else
+        {
+            path.ArcTo(cx - r, cy - r, r * 2, r * 2, angle, sweep);
+        }
+    }
+
+    /// <summary>
+    /// Original slice index at (x, y), or -1. Mirrors Render's start/sweep
+    /// convention over the same filtered slice list the renderer received.
+    /// </summary>
+    public static int HitTestSlice(
+        Rectangle plot,
+        float donutRatio,
+        IReadOnlyList<(int Index, double Value)> slices,
+        int x,
+        int y
+    )
+    {
+        double total = 0;
+        foreach (var (_, v) in slices)
+            total += Math.Max(v, 0);
+        if (total <= 0)
+            return -1;
+
+        float cx = plot.X + plot.Width / 2f;
+        float cy = plot.Y + plot.Height / 2f;
+        float radius = Math.Min(plot.Width, plot.Height) / 2f - 4f;
+        float inner = radius * Math.Clamp(donutRatio, 0f, 0.9f);
+
+        float dx = x - cx,
+            dy = y - cy;
+        float dist = MathF.Sqrt(dx * dx + dy * dy);
+        if (dist > radius || dist < inner)
+            return -1;
+
+        float deg = MathF.Atan2(dy, dx) * 180f / MathF.PI; // -180..180, 0 = 3 o'clock
+        float rel = (deg - StartAngle + 360f) % 360f; // 0 at 12 o'clock, clockwise
+
+        float angle = 0f;
+        foreach (var (index, value) in slices)
+        {
+            float sweep = (float)(Math.Max(value, 0) / total * 360.0);
+            if (rel < angle + sweep)
+                return index;
+            angle += sweep;
+        }
+        return slices.Count > 0 ? slices[^1].Index : -1;
+    }
+}

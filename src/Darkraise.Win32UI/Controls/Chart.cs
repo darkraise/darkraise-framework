@@ -275,6 +275,25 @@ public class Chart : Control
         return result;
     }
 
+    // Canonical pie slice view: _hidden holds SLICE indices for pie/donut.
+    // Entries keep their original index for hover/tooltip/legend agreement.
+    internal List<(int Index, string Name, double Value, Color Color)> VisibleSlices()
+    {
+        var slices = new List<(int, string, double, Color)>();
+        if (_series.Count == 0)
+            return slices;
+        var palette = ChartColors.Get(ThemeManager.Accent, ThemeManager.Theme);
+        var values = _series[0].Values;
+        for (int i = 0; i < values.Length; i++)
+        {
+            if (_hidden.Contains(i))
+                continue;
+            string name = i < Labels.Length ? Labels[i] : $"#{i + 1}";
+            slices.Add((i, name, values[i], palette[i % palette.Length]));
+        }
+        return slices;
+    }
+
     // Legend entries carry the ORIGINAL index (series index for cartesian,
     // slice index for pie) so toggles, colors, and the keep-one-visible rule
     // all share one index space even when unnamed series leave gaps.
@@ -358,7 +377,18 @@ public class Chart : Control
             return;
 
         if (IsPieKind(Kind))
-            return; // Task 7
+        {
+            PieChartRenderer.Render(
+                ctx,
+                layout.PlotRect,
+                VisibleSlices(),
+                Kind == ChartKind.Donut ? DonutRatio : 0f,
+                1f, // Task 9 animates
+                -1, // Task 8 hovers
+                Tokens
+            );
+            return;
+        }
 
         ChartScale.Ticks? xTicks = null;
         if (visible.Any(v => v.Kind == ChartKind.Scatter))
