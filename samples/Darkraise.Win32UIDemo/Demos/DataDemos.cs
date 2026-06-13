@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UIDemo.Demos;
 
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Controls.Charting;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 using static Darkraise.Win32UIDemo.ComponentDemos;
@@ -578,147 +579,210 @@ internal static class DataDemos
         return stack;
     }
 
-    private static Chart MakeChart(Chart.ChartKind kind, double[] series, int width = 360, int height = 160)
+    private static Chart MakeChart(Action<Chart> configure, int width = 360, int height = 200)
     {
-        return new Chart
-        {
-            Kind = kind,
-            Series = series,
-            Width = width,
-            Height = height,
-        };
+        var c = new Chart { Width = width, Height = height };
+        configure(c);
+        return c;
     }
 
     private static Control BuildChart()
     {
         var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
-
-        double[] trend = [12, 18, 14, 22, 28, 24, 32, 38, 30, 42, 48, 44];
-        double[] revenue = [40, 35, 50, 48, 60, 72, 68, 80, 95, 88, 102, 120];
-        double[] usage = [5, 9, 7, 12, 10, 15, 18, 14, 20, 25, 22, 28];
+        string[] months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun"];
+        double[] revenue = [42, 38, 55, 48, 62, 75];
+        double[] costs = [28, 25, 31, 30, 36, 41];
+        double[] profit = [14, 13, 24, 18, 26, 34];
 
         stack.Add(
             Section(
-                "Kinds (Line / Area / Bar)",
+                "Line — multi-series, smooth, points",
                 """
-                double[] trend = [12, 18, 14, 22, 28, 24, 32, 38, 30, 42, 48, 44];
-                new Chart
-                {
-                    Kind = Chart.ChartKind.Line,
-                    Series = trend,
-                    Width = 360,
-                    Height = 160,
-                }
-                new Chart
-                {
-                    Kind = Chart.ChartKind.Area,
-                    Series = trend,
-                    Width = 360,
-                    Height = 160,
-                }
-                new Chart
-                {
-                    Kind = Chart.ChartKind.Bar,
-                    Series = trend,
-                    Width = 360,
-                    Height = 160,
-                }
+                var c = new Chart { Kind = Chart.ChartKind.Line, Labels = months, Smooth = true, ShowPoints = true };
+                c.AddSeries(new ChartSeries("Revenue", revenue));
+                c.AddSeries(new ChartSeries("Costs", costs));
                 """,
                 WrapRow(
-                    MakeChart(Chart.ChartKind.Line, trend),
-                    MakeChart(Chart.ChartKind.Area, trend),
-                    MakeChart(Chart.ChartKind.Bar, trend)
+                    MakeChart(c =>
+                    {
+                        c.Kind = Chart.ChartKind.Line;
+                        c.Labels = months;
+                        c.AddSeries(new ChartSeries("Revenue", revenue));
+                        c.AddSeries(new ChartSeries("Costs", costs));
+                    }),
+                    MakeChart(c =>
+                    {
+                        c.Kind = Chart.ChartKind.Line;
+                        c.Labels = months;
+                        c.Smooth = true;
+                        c.ShowPoints = true;
+                        c.AddSeries(new ChartSeries("Revenue", revenue));
+                        c.AddSeries(new ChartSeries("Costs", costs));
+                    })
                 )
             )
         );
 
         stack.Add(
             Section(
-                "Different series",
+                "Area — plain and stacked",
                 """
-                double[] revenue = [40, 35, 50, 48, 60, 72, 68, 80, 95, 88, 102, 120];
-                double[] usage = [5, 9, 7, 12, 10, 15, 18, 14, 20, 25, 22, 28];
-                new Chart
-                {
-                    Kind = Chart.ChartKind.Line,
-                    Series = revenue,
-                    Width = 360,
-                    Height = 160,
-                }
-                new Chart
-                {
-                    Kind = Chart.ChartKind.Bar,
-                    Series = usage,
-                    Width = 360,
-                    Height = 160,
-                }
-                """,
-                WrapRow(MakeChart(Chart.ChartKind.Line, revenue), MakeChart(Chart.ChartKind.Bar, usage))
-            )
-        );
-
-        stack.Add(
-            Section(
-                "Sizes (small / wide)",
-                """
-                new Chart
-                {
-                    Kind = Chart.ChartKind.Area,
-                    Series = usage,
-                    Width = 220,
-                    Height = 120,
-                }
-                new Chart
-                {
-                    Kind = Chart.ChartKind.Line,
-                    Series = trend,
-                    Width = 560,
-                    Height = 200,
-                }
+                var c = new Chart { Kind = Chart.ChartKind.Area, Labels = months, Stacked = true, Smooth = true };
+                c.AddSeries(new ChartSeries("Costs", costs));
+                c.AddSeries(new ChartSeries("Profit", profit));
                 """,
                 WrapRow(
-                    MakeChart(Chart.ChartKind.Area, usage, width: 220, height: 120),
-                    MakeChart(Chart.ChartKind.Line, trend, width: 560, height: 200)
+                    MakeChart(c =>
+                    {
+                        c.Kind = Chart.ChartKind.Area;
+                        c.Labels = months;
+                        c.AddSeries(new ChartSeries("Revenue", revenue));
+                    }),
+                    MakeChart(c =>
+                    {
+                        c.Kind = Chart.ChartKind.Area;
+                        c.Labels = months;
+                        c.Stacked = true;
+                        c.Smooth = true;
+                        c.AddSeries(new ChartSeries("Costs", costs));
+                        c.AddSeries(new ChartSeries("Profit", profit));
+                    })
                 )
             )
         );
 
-        var card = new Card { Width = 580 };
-        card.Add(
-            new Label
-            {
-                Text = "Monthly revenue",
-                FontSizeKind = FontSize.Lg,
-                FontWeight = 600,
-            }
-        );
-        card.Add(new Label { Text = "USD thousands, trailing 12 months.", TextColor = ThemeColor.Muted });
-        card.Add(MakeChart(Chart.ChartKind.Area, revenue, width: 540, height: 200));
         stack.Add(
             Section(
-                "In context (KPI card)",
+                "Bars — grouped, stacked, horizontal",
                 """
-                var card = new Card { Width = 580 };
-                card.Add(new Label
-                {
-                    Text = "Monthly revenue",
-                    FontSizeKind = FontSize.Lg,
-                    FontWeight = 600,
-                });
-                card.Add(new Label
-                {
-                    Text = "USD thousands, trailing 12 months.",
-                    TextColor = ThemeColor.Muted,
-                });
-                card.Add(new Chart
-                {
-                    Kind = Chart.ChartKind.Area,
-                    Series = revenue,
-                    Width = 540,
-                    Height = 200,
-                });
+                var c = new Chart { Kind = Chart.ChartKind.Bar, Labels = months, Stacked = true };
+                c.AddSeries(new ChartSeries("Costs", costs));
+                c.AddSeries(new ChartSeries("Profit", profit));
+                // Horizontal = true flips the category axis vertical
                 """,
-                card
+                WrapRow(
+                    MakeChart(c =>
+                    {
+                        c.Kind = Chart.ChartKind.Bar;
+                        c.Labels = months;
+                        c.AddSeries(new ChartSeries("Costs", costs));
+                        c.AddSeries(new ChartSeries("Profit", profit));
+                    }),
+                    MakeChart(c =>
+                    {
+                        c.Kind = Chart.ChartKind.Bar;
+                        c.Labels = months;
+                        c.Stacked = true;
+                        c.AddSeries(new ChartSeries("Costs", costs));
+                        c.AddSeries(new ChartSeries("Profit", profit));
+                    }),
+                    MakeChart(c =>
+                    {
+                        c.Kind = Chart.ChartKind.Bar;
+                        c.Labels = months;
+                        c.Horizontal = true;
+                        c.AddSeries(new ChartSeries("Revenue", revenue));
+                        c.AddSeries(new ChartSeries("Costs", costs));
+                    })
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Pie and Donut",
+                """
+                var c = new Chart { Kind = Chart.ChartKind.Donut, Labels = ["Desktop", "Mobile", "Tablet", "Other"] };
+                c.AddSeries(new ChartSeries("", [44, 32, 15, 9]));
+                """,
+                WrapRow(
+                    MakeChart(
+                        c =>
+                        {
+                            c.Kind = Chart.ChartKind.Pie;
+                            c.Labels = ["Desktop", "Mobile", "Tablet", "Other"];
+                            c.AddSeries(new ChartSeries("", [44, 32, 15, 9]));
+                        },
+                        300,
+                        220
+                    ),
+                    MakeChart(
+                        c =>
+                        {
+                            c.Kind = Chart.ChartKind.Donut;
+                            c.Labels = ["Desktop", "Mobile", "Tablet", "Other"];
+                            c.AddSeries(new ChartSeries("", [44, 32, 15, 9]));
+                        },
+                        300,
+                        220
+                    )
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Scatter",
+                """
+                var c = new Chart { Kind = Chart.ChartKind.Scatter };
+                c.AddSeries(new ChartSeries("Sample A", [(1.0, 4.2), (2.5, 5.8), (3.1, 3.9), (4.8, 7.4), (6.0, 6.1)]));
+                c.AddSeries(new ChartSeries("Sample B", [(1.4, 2.1), (2.2, 3.2), (3.9, 2.8), (5.1, 4.4), (6.4, 3.6)]));
+                """,
+                MakeChart(c =>
+                {
+                    c.Kind = Chart.ChartKind.Scatter;
+                    c.AddSeries(new ChartSeries("Sample A", [(1.0, 4.2), (2.5, 5.8), (3.1, 3.9), (4.8, 7.4), (6.0, 6.1)]));
+                    c.AddSeries(new ChartSeries("Sample B", [(1.4, 2.1), (2.2, 3.2), (3.9, 2.8), (5.1, 4.4), (6.4, 3.6)]));
+                })
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Mixed — bars with a line overlay",
+                """
+                var c = new Chart { Kind = Chart.ChartKind.Bar, Labels = months };
+                c.AddSeries(new ChartSeries("Revenue", revenue));
+                c.AddSeries(new ChartSeries("Profit", profit) { Kind = Chart.ChartKind.Line });
+                """,
+                MakeChart(
+                    c =>
+                    {
+                        c.Kind = Chart.ChartKind.Bar;
+                        c.Labels = months;
+                        c.AddSeries(new ChartSeries("Revenue", revenue));
+                        c.AddSeries(new ChartSeries("Profit", profit) { Kind = Chart.ChartKind.Line });
+                    },
+                    520,
+                    220
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Interactive — hover for tooltips, click legend entries to toggle",
+                """
+                // Hovering a category shows a crosshair + tooltip; clicking a
+                // legend entry hides/shows that series (at least one stays on).
+                var c = new Chart { Kind = Chart.ChartKind.Line, Labels = months, ShowPoints = true };
+                c.AddSeries(new ChartSeries("Revenue", revenue));
+                c.AddSeries(new ChartSeries("Costs", costs));
+                c.AddSeries(new ChartSeries("Profit", profit));
+                """,
+                MakeChart(
+                    c =>
+                    {
+                        c.Kind = Chart.ChartKind.Line;
+                        c.Labels = months;
+                        c.ShowPoints = true;
+                        c.AddSeries(new ChartSeries("Revenue", revenue));
+                        c.AddSeries(new ChartSeries("Costs", costs));
+                        c.AddSeries(new ChartSeries("Profit", profit));
+                    },
+                    520,
+                    240
+                )
             )
         );
 
