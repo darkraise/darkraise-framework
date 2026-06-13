@@ -2,6 +2,7 @@ namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Graphics.Direct2D;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
@@ -15,6 +16,8 @@ internal class MenuPopup : Control
     private readonly Action? _onDismiss;
     private int _highlightedIndex = -1;
     private MenuPopup? _subPopup;
+    private D2DRenderTargetManager? _d2dManager;
+    private Direct2DDrawingContext? _d2dContext;
 
     private const int IconAreaWidth = 28;
     private const int ShortcutPadding = 24;
@@ -33,8 +36,11 @@ internal class MenuPopup : Control
 
     protected override uint GetWindowStyle() => NativeConstants.WS_POPUP | NativeConstants.WS_CLIPCHILDREN;
 
-    protected override uint GetWindowExStyle() =>
-        NativeConstants.WS_EX_TOPMOST | NativeConstants.WS_EX_TOOLWINDOW | NativeConstants.WS_EX_NOACTIVATE;
+    // NOT WS_EX_NOACTIVATE: the popup must be able to hold activation so its WM_ACTIVATE
+    // (WA_INACTIVE) dismiss fires only when the user clicks away — with NOACTIVATE, SW_SHOWNORMAL
+    // activates then Windows bounces activation back to the owner, firing WA_INACTIVE immediately
+    // and dismissing the menu the instant it opens (the "right-click shows nothing" bug).
+    protected override uint GetWindowExStyle() => NativeConstants.WS_EX_TOPMOST | NativeConstants.WS_EX_TOOLWINDOW;
 
     protected override uint GetExtraClassStyle() => NativeConstants.CS_DROPSHADOW;
 
@@ -42,6 +48,20 @@ internal class MenuPopup : Control
     {
         var (w, h) = CalculateSize(measureContext);
         CreateHandleCore(IntPtr.Zero, screenX, screenY, w, h);
+
+        // DWM anti-aliased rounded corners + themed border (Windows 11+), like Popover.
+        int cornerPref = NativeConstants.DWMWCP_ROUND;
+        NativeMethods.DwmSetWindowAttribute(Handle, NativeConstants.DWMWA_WINDOW_CORNER_PREFERENCE, ref cornerPref, sizeof(int));
+        uint borderColor = (uint)(Tokens.Border.R | (Tokens.Border.G << 8) | (Tokens.Border.B << 16));
+        NativeMethods.DwmSetWindowAttribute(Handle, NativeConstants.DWMWA_BORDER_COLOR, ref borderColor, sizeof(uint));
+
+        // A popup HWND needs its OWN D2D render target. Without it WM_PAINT falls through to
+        // DefWindowProc and the menu never draws — the "right-click shows nothing" bug. Created
+        // before ShowWindow so the first paint has a target.
+        _d2dManager = new D2DRenderTargetManager(Handle);
+        _d2dManager.Create();
+        _d2dContext = new Direct2DDrawingContext(_d2dManager.RenderTarget, _d2dManager.DeviceContext);
+
         NativeMethods.ShowWindow(Handle, NativeConstants.SW_SHOWNORMAL);
     }
 
@@ -49,7 +69,46 @@ internal class MenuPopup : Control
     {
         _subPopup?.CloseAll();
         _subPopup = null;
+        _d2dContext?.Dispose();
+        _d2dContext = null;
+        _d2dManager?.Dispose();
+        _d2dManager = null;
         DestroyHandle();
+    }
+
+    private void HandlePaint()
+    {
+        NativeMethods.BeginPaint(Handle, out var ps);
+        NativeMethods.GetClientRect(Handle, out var clientRect);
+        int w = clientRect.Width,
+            h = clientRect.Height;
+
+        if (w > 0 && h > 0 && _d2dManager is not null && _d2dManager.IsCreated && _d2dContext is not null)
+        {
+            var rt = _d2dManager.RenderTarget;
+            rt.BeginDraw();
+
+            var bgColor = D2D1_COLOR_F.FromColor(Tokens.SurfaceOverlay);
+            unsafe
+            {
+                rt.Clear((IntPtr)(&bgColor));
+            }
+
+            _d2dContext.BeginFrame();
+            var paintArgs = new PaintEventArgs(_d2dContext, new Layout.Rectangle(0, 0, w, h));
+            OnPaint(paintArgs);
+
+            int hr = rt.EndDraw(out _, out _);
+            if (_d2dManager.CheckDeviceLost(hr))
+            {
+                _d2dContext.Dispose();
+                _d2dManager.Recreate();
+                _d2dContext = new Direct2DDrawingContext(_d2dManager.RenderTarget, _d2dManager.DeviceContext);
+                NativeMethods.InvalidateRect(Handle, IntPtr.Zero, false);
+            }
+        }
+
+        NativeMethods.EndPaint(Handle, in ps);
     }
 
     private (int Width, int Height) CalculateSize(IDrawingContext? measureContext)
@@ -111,6 +170,13 @@ internal class MenuPopup : Control
     {
         switch (msg)
         {
+            case NativeConstants.WM_PAINT:
+                HandlePaint();
+                return IntPtr.Zero;
+
+            case NativeConstants.WM_ERASEBKGND:
+                return (IntPtr)1; // HandlePaint clears the whole client area
+
             case NativeConstants.WM_ACTIVATE:
             {
                 var activateState = unchecked((short)(long)wParam);
