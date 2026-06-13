@@ -13,6 +13,9 @@ internal static class PieChartRenderer
 {
     private const float StartAngle = -90f; // 12 o'clock, sweeping clockwise
 
+    // Non-finite values are data gaps; treat as zero-sweep (matches ChartScale.Domain gap rule).
+    private static double Sanitize(double v) => double.IsFinite(v) ? Math.Max(v, 0) : 0;
+
     public static void Render(
         IDrawingContext ctx,
         Rectangle plot,
@@ -25,7 +28,7 @@ internal static class PieChartRenderer
     {
         double total = 0;
         foreach (var s in slices)
-            total += Math.Max(s.Value, 0);
+            total += Sanitize(s.Value);
         if (total <= 0)
             return;
 
@@ -37,7 +40,7 @@ internal static class PieChartRenderer
         float angle = StartAngle;
         for (int i = 0; i < slices.Count; i++)
         {
-            double v = Math.Max(slices[i].Value, 0);
+            double v = Sanitize(slices[i].Value);
             float sweep = (float)(v / total * 360.0) * progress;
             if (sweep <= 0f)
                 continue;
@@ -111,7 +114,7 @@ internal static class PieChartRenderer
     {
         double total = 0;
         foreach (var (_, v) in slices)
-            total += Math.Max(v, 0);
+            total += Sanitize(v);
         if (total <= 0)
             return -1;
 
@@ -132,7 +135,7 @@ internal static class PieChartRenderer
         float angle = 0f;
         foreach (var (index, value) in slices)
         {
-            float sweep = (float)(Math.Max(value, 0) / total * 360.0);
+            float sweep = (float)(Sanitize(value) / total * 360.0);
             if (rel < angle + sweep)
                 return index;
             angle += sweep;

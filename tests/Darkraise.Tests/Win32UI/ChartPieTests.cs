@@ -57,4 +57,16 @@ public class ChartPieTests
         Assert.Equal(-1, PieChartRenderer.HitTestSlice(plot, 0f, slices, 2, 2)); // corner outside the circle
         Assert.Equal(-1, PieChartRenderer.HitTestSlice(plot, 0.6f, slices, 100, 100)); // donut hole
     }
+
+    [Fact]
+    public void Pie_SkipsNonFiniteSlices()
+    {
+        var chart = Pie();
+        chart.ClearSeries();
+        chart.AddSeries(new ChartSeries("", [50, double.NaN, 30]));
+        var ctx = ChartRenderTests.Render(chart, 300, 220);
+        var fills = ctx.Rects.Where(r => r.Op == "FillPath").ToList();
+        Assert.Equal(2, fills.Count); // NaN slice renders nothing
+        Assert.All(fills, f => Assert.True(float.IsFinite(f.X) && float.IsFinite(f.W)));
+    }
 }
