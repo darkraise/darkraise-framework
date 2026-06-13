@@ -1,84 +1,432 @@
 namespace Darkraise.Win32UI.Controls;
 
+using System;
+using System.Collections.Generic;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
 /// <summary>
-/// Stub color picker — mirrors the web template's <c>&lt;ColorPicker&gt;</c>.
-/// First-cut: a 17-swatch grid sampling the accent palette + 4 default
-/// neutrals. Selecting a swatch raises <see cref="ColorPicked"/>.
+/// A hex colour picker mirroring the web template's <c>&lt;ColorPicker&gt;</c>: a current-colour
+/// swatch and an uppercase hex input on a control row, with a popover (or, when
+/// <see cref="Embedded"/>, an inline panel) holding a saturation/value square, a hue strip, and a
+/// preset grid. Hue/saturation/value are the authoritative state so dragging through black or grey
+/// never loses the hue. <see cref="Value"/> changes raise <see cref="ValueChanged"/>.
 /// </summary>
-/// <remarks>
-/// A full HSV wheel + RGB sliders + hex input is a substantial control
-/// in its own right. This palette-grid stub is sufficient for "pick a
-/// theme accent" UIs (which is the most common usage in dashboard apps);
-/// the full color picker lands in a dedicated commit.
-/// </remarks>
 public class ColorPicker : Panel
 {
+    /// <summary>Default preset row — matches the web template's demo presets.</summary>
+    public static readonly IReadOnlyList<Color> DefaultPresets =
+    [
+        new(0xEF, 0x44, 0x44), // red
+        new(0xF5, 0x9E, 0x0B), // amber
+        new(0x10, 0xB9, 0x81), // emerald
+        new(0x3B, 0x82, 0xF6), // blue
+        new(0x8B, 0x5C, 0xF6), // violet
+        new(0xEC, 0x48, 0x99), // pink
+        new(0x14, 0xB8, 0xA6), // teal
+        new(0x00, 0x00, 0x00), // black
+        new(0xFF, 0xFF, 0xFF), // white
+    ];
+
+    // Authoritative state: HSV (H 0-360, S/V 0-100). Value is derived.
+    private double _h;
+    private double _s;
+    private double _v;
+    private Color _value = new(0, 0, 0);
+
+    private bool _built;
+    private bool _pushing; // precautionary: suppress re-entry if a child setter ever raises back into us
+    private bool _disabled;
+
+    // Structural options — read once when the tree is built (set them at construction).
+    private bool _embedded;
+    private bool _showHexInput = true;
+    private bool _showTrigger = true;
+    private bool _showPresets = true;
+    private bool _showArea = true;
+    private string? _label;
+    private IReadOnlyList<Color> _presets = DefaultPresets;
+
+    // Children.
+    private ColorSwatchButton? _swatch;
+    private TextBox? _hexInput;
+    private Button? _trigger;
+    private ColorSpectrum? _spectrum;
+    private HueSlider? _hueSlider;
+    private Panel? _presetGroup;
+    private Label? _labelControl;
+    private Popover? _popover;
+    private readonly List<ColorSwatchButton> _presetItems = [];
+
     public ColorPicker()
     {
-        Padding = new Padding(8);
-        // Use the existing Grid primitive for a 4-column swatch grid.
-        Layout = new StackLayout(Orientation.Horizontal, 6) { Align = StackAlign.Center };
-        BuildSwatches();
+        Layout = new StackLayout(Orientation.Vertical, 6) { Align = StackAlign.Stretch };
     }
 
-    private void BuildSwatches()
+    /// <summary>The selected colour (opaque). Setting it re-syncs the picker surfaces.</summary>
+    public Color Value
     {
-        var accents = new[]
+        get => _value;
+        set => SetValue(value, raise: true);
+    }
+
+    /// <summary>The current colour as lowercase <c>#rrggbb</c>.</summary>
+    public string Hex => ColorMath.ToHex(_value);
+
+    /// <summary>Render the area + presets inline instead of inside a popover. Set before first layout.</summary>
+    public bool Embedded
+    {
+        get => _embedded;
+        set => _embedded = value;
+    }
+
+    /// <summary>Show the hex text input on the control row. Set before first layout.</summary>
+    public bool ShowHexInput
+    {
+        get => _showHexInput;
+        set => _showHexInput = value;
+    }
+
+    /// <summary>Show the chevron trigger button (popover mode only). Set before first layout.</summary>
+    public bool ShowTrigger
+    {
+        get => _showTrigger;
+        set => _showTrigger = value;
+    }
+
+    /// <summary>Show the preset swatch grid. Set before first layout.</summary>
+    public bool ShowPresets
+    {
+        get => _showPresets;
+        set => _showPresets = value;
+    }
+
+    /// <summary>Show the saturation/value square and hue strip. Set before first layout.</summary>
+    public bool ShowArea
+    {
+        get => _showArea;
+        set => _showArea = value;
+    }
+
+    /// <summary>Optional label rendered above the control row. Set before first layout.</summary>
+    public string? Label
+    {
+        get => _label;
+        set => _label = value;
+    }
+
+    /// <summary>Preset colours for the grid. Set before first layout.</summary>
+    public IReadOnlyList<Color> Presets
+    {
+        get => _presets;
+        set => _presets = value ?? DefaultPresets;
+    }
+
+    /// <summary>Raised whenever <see cref="Value"/> changes (drag, hex commit, preset, or set).</summary>
+    public event Action<Color>? ValueChanged;
+
+    /// <summary>
+    /// Disable the whole picker: every interactive surface stops responding and the control dims to
+    /// 60% opacity, mirroring the web template's <c>disabled</c> prop. Cascades to the built children.
+    /// </summary>
+    public bool Disabled
+    {
+        get => _disabled;
+        set
         {
-            AccentPreset.Red,
-            AccentPreset.Orange,
-            AccentPreset.Amber,
-            AccentPreset.Yellow,
-            AccentPreset.Lime,
-            AccentPreset.Green,
-            AccentPreset.Emerald,
-            AccentPreset.Teal,
-            AccentPreset.Cyan,
-            AccentPreset.Sky,
-            AccentPreset.Blue,
-            AccentPreset.Indigo,
-            AccentPreset.Violet,
-            AccentPreset.Purple,
-            AccentPreset.Fuchsia,
-            AccentPreset.Pink,
-            AccentPreset.Rose,
-        };
-        foreach (var a in accents)
-        {
-            var color = AccentPalette.Shade(a, 500);
-            var swatch = new ColorSwatch { Color = color };
-            swatch.Click += () => ColorPicked?.Invoke(color);
-            Add(swatch);
+            if (_disabled == value)
+                return;
+            _disabled = value;
+            ApplyDisabled();
         }
     }
 
-    public event System.Action<Color>? ColorPicked;
-}
-
-/// <summary>A single 20x20 round colour swatch — used by <see cref="ColorPicker"/>.</summary>
-internal class ColorSwatch : Control
-{
-    public Color Color { get; set; }
-
-    public ColorSwatch()
+    private void ApplyDisabled()
     {
-        UsesBoxModel = true;
-        Cursor = CursorType.Hand;
+        Opacity = _disabled ? 0.6f : 1f;
+        bool enabled = !_disabled;
+        if (_swatch is not null)
+            _swatch.Enabled = enabled;
+        if (_hexInput is not null)
+            _hexInput.Enabled = enabled;
+        if (_trigger is not null)
+            _trigger.Enabled = enabled;
+        if (_spectrum is not null)
+            _spectrum.Enabled = enabled;
+        if (_hueSlider is not null)
+            _hueSlider.Enabled = enabled;
+        foreach (var item in _presetItems)
+            item.Enabled = enabled;
     }
 
-    protected override BoxStyle ComputeBoxStyle() =>
-        new()
-        {
-            Background = Color,
-            Radius = new CornerRadius(9999),
-            BorderColor = ThemeManager.Current.Border,
-            BorderWidth = 1f,
-        };
+    // ── Build (once, lazily, after object-initializer options are set) ──
 
-    public override Layout.Size MeasureOverride(Layout.Size available) =>
-        new(HasExplicitWidth ? Width : 20, HasExplicitHeight ? Height : 20);
+    protected override void OnHandleCreated()
+    {
+        base.OnHandleCreated();
+        EnsureBuilt();
+    }
+
+    protected override void OnDisposing()
+    {
+        // The popover and its content live outside Children, so DisposeTree never reaches them.
+        _popover?.Dispose();
+        base.OnDisposing();
+    }
+
+    private void EnsureBuilt()
+    {
+        if (_built)
+            return;
+        _built = true;
+
+        if (!string.IsNullOrEmpty(_label))
+        {
+            _labelControl = new Label
+            {
+                Text = _label!,
+                FontWeight = Tokens.FontWeightMedium,
+                TextColor = ThemeColor.Default,
+            };
+            Add(_labelControl);
+        }
+
+        bool hasBody = _showArea || _showPresets;
+        Add(BuildControlRow(hasBody));
+
+        if (hasBody)
+        {
+            var body = BuildBody(popover: !_embedded);
+            if (_embedded)
+            {
+                Add(body);
+            }
+            else if (_swatch is not null)
+            {
+                _popover = new Popover
+                {
+                    Target = _swatch,
+                    Content = body,
+                    Placement = PopoverPlacement.BottomStart,
+                    Offset = 4,
+                };
+                if (_trigger is not null)
+                    _trigger.Click += () => _popover.Toggle();
+            }
+        }
+
+        PushToChildren();
+        ApplyDisabled();
+    }
+
+    private Control BuildControlRow(bool hasBody)
+    {
+        _swatch = new ColorSwatchButton { Diameter = 32, Radius = Tokens.RadiusMd };
+
+        var dock = new DockLayout();
+        var row = new Panel { Layout = dock, Height = 32 };
+
+        dock.SetDockPosition(_swatch, DockPosition.Left);
+        row.Add(_swatch);
+
+        if (_showTrigger && !_embedded && hasBody)
+        {
+            _trigger = new Button
+            {
+                Icon = IconKind.ChevronDown,
+                IconSize = 16f,
+                Variant = ButtonVariant.Outline,
+                Width = 32,
+                Height = 32,
+            };
+            dock.SetDockPosition(_trigger, DockPosition.Right);
+            row.Add(_trigger);
+        }
+
+        if (_showHexInput)
+        {
+            _hexInput = new TextBox { Placeholder = "#000000" };
+            _hexInput.Submitted += CommitHexInput;
+            _hexInput.Cancelled += RevertHexInput;
+            dock.SetDockPosition(_hexInput, DockPosition.Fill);
+            row.Add(_hexInput);
+        }
+
+        return row;
+    }
+
+    private Control BuildBody(bool popover)
+    {
+        // w-72 popover (288) minus p-3 padding (12*2) ≈ 264 inner width; inline stretches to host.
+        var body = new Panel { Layout = new StackLayout(Orientation.Vertical, 12) { Align = StackAlign.Stretch } };
+        if (popover)
+            body.Width = 264;
+
+        if (_showArea)
+        {
+            _spectrum = new ColorSpectrum();
+            _spectrum.Changed += OnSpectrumChanged;
+            _hueSlider = new HueSlider();
+            _hueSlider.Changed += OnHueChanged;
+
+            var area = new Panel { Layout = new StackLayout(Orientation.Vertical, 8) { Align = StackAlign.Stretch } };
+            area.Add(_spectrum);
+            area.Add(_hueSlider);
+            body.Add(area);
+        }
+
+        if (_showPresets)
+        {
+            _presetGroup = new Panel { Layout = new FlowLayout(8, 8) };
+            foreach (var preset in _presets)
+            {
+                var item = new ColorSwatchButton
+                {
+                    Diameter = 24,
+                    Radius = Tokens.RadiusSm,
+                    SwatchColor = preset,
+                    BorderlessWhenInactive = true,
+                };
+                var captured = preset;
+                item.Click += () => Value = captured;
+                _presetItems.Add(item);
+                _presetGroup.Add(item);
+            }
+            body.Add(_presetGroup);
+        }
+
+        return body;
+    }
+
+    // ── State plumbing ──
+
+    private void SetValue(Color value, bool raise)
+    {
+        if (_value == value)
+            return;
+        _value = value;
+        SyncHsvFromValue();
+        PushToChildren();
+        if (raise)
+            ValueChanged?.Invoke(_value);
+    }
+
+    private void SyncHsvFromValue()
+    {
+        var hsv = ColorMath.RgbToHsv(_value);
+        _s = hsv.S;
+        _v = hsv.V;
+        // Preserve hue through greys/black so the surfaces don't jump to red.
+        if (hsv.S > 0 && hsv.V > 0)
+            _h = hsv.H;
+    }
+
+    private void CommitHsv()
+    {
+        var next = ColorMath.HsvToRgb(new Hsv(_h, _s, _v));
+        if (_value == next)
+            return;
+        _value = next;
+        PushToChildren();
+        ValueChanged?.Invoke(_value);
+    }
+
+    private void OnSpectrumChanged()
+    {
+        if (_spectrum is null)
+            return;
+        _s = _spectrum.Saturation;
+        _v = _spectrum.Value;
+        CommitHsv();
+    }
+
+    private void OnHueChanged()
+    {
+        if (_hueSlider is null)
+            return;
+        _h = _hueSlider.Hue;
+        CommitHsv();
+    }
+
+    private void PushToChildren()
+    {
+        if (_pushing)
+            return;
+        _pushing = true;
+        try
+        {
+            if (_swatch is not null)
+                _swatch.SwatchColor = _value;
+            if (_spectrum is not null)
+            {
+                _spectrum.Hue = _h;
+                _spectrum.Saturation = _s;
+                _spectrum.Value = _v;
+            }
+            if (_hueSlider is not null)
+                _hueSlider.Hue = _h;
+            if (_hexInput is not null)
+                _hexInput.Text = ColorMath.ToHex(_value).ToUpperInvariant();
+            foreach (var item in _presetItems)
+                item.Active = item.SwatchColor == _value;
+        }
+        finally
+        {
+            _pushing = false;
+        }
+    }
+
+    private void CommitHexInput()
+    {
+        if (_hexInput is null)
+            return;
+        var parsed = ColorMath.HexToColor(_hexInput.Text);
+        if (parsed is { } color)
+            SetValue(color, raise: true);
+        else
+            RevertHexInput(); // restore the last valid value
+    }
+
+    private void RevertHexInput()
+    {
+        if (_hexInput is not null)
+            _hexInput.Text = ColorMath.ToHex(_value).ToUpperInvariant();
+    }
+
+    public override Size MeasureOverride(Size available)
+    {
+        EnsureBuilt();
+        return base.MeasureOverride(available);
+    }
+
+    // ── Test seams ──
+
+    internal double HueForTests => _h;
+    internal double SaturationForTests => _s;
+    internal double ValueChannelForTests => _v;
+
+    internal void EnsureBuiltForTests() => EnsureBuilt();
+
+    internal void DragSpectrumForTests(double saturation, double value)
+    {
+        EnsureBuilt();
+        _spectrum!.Saturation = saturation;
+        _spectrum!.Value = value;
+        OnSpectrumChanged();
+    }
+
+    internal void DragHueForTests(double hue)
+    {
+        EnsureBuilt();
+        _hueSlider!.Hue = hue;
+        OnHueChanged();
+    }
+
+    internal void CommitHexForTests(string hex)
+    {
+        EnsureBuilt();
+        _hexInput!.Text = hex;
+        CommitHexInput();
+    }
 }

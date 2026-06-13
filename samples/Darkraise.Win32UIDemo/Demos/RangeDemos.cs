@@ -2,6 +2,7 @@ namespace Darkraise.Win32UIDemo.Demos;
 
 using Darkraise.Win32UI.Binding;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 using static Darkraise.Win32UIDemo.ComponentDemos;
@@ -34,7 +35,13 @@ internal static class RangeDemos
         yield return new Entry(
             "ColorPicker",
             IconKind.Palette,
-            () => Page("ColorPicker", "Accent swatch grid; selecting a swatch raises a pick event.", BuildColorPicker())
+            () =>
+                Page(
+                    "ColorPicker",
+                    "Hex color picker: a current-color swatch and hex input with a popover (or embedded) "
+                        + "saturation/value square, hue strip, and preset grid.",
+                    BuildColorPicker()
+                )
         );
     }
 
@@ -485,51 +492,85 @@ internal static class RangeDemos
 
         stack.Add(
             Section(
-                "Default",
+                "Brand color (popover)",
                 """
-                new ColorPicker { Width = 480 }
-                """,
-                new ColorPicker { Width = 480 }
-            )
-        );
-
-        stack.Add(
-            Section(
-                "Widths",
-                """
-                new ColorPicker { Width = 260 }
-                new ColorPicker { Width = 380 }
-                new ColorPicker { Width = 520 }
-                """,
-                LabeledPicker("Narrow (260)", new ColorPicker { Width = 260 }),
-                LabeledPicker("Medium (380)", new ColorPicker { Width = 380 }),
-                LabeledPicker("Wide (520)", new ColorPicker { Width = 520 })
-            )
-        );
-
-        stack.Add(
-            Section(
-                "In context",
-                """
-                var selected = new Label
+                new ColorPicker
                 {
-                    Text = "Pick an accent color",
-                    FontWeight = 600,
-                    TextColor = ThemeColor.Muted,
+                    Label = "Brand color",
+                    Value = new Color(0x3B, 0x82, 0xF6),
+                    Width = 288,
+                }
+                // Swatch + hex input + chevron; the popover holds a
+                // saturation/value square, a hue strip, and preset swatches.
+                """,
+                new ColorPicker
+                {
+                    Label = "Brand color",
+                    Value = new Color(0x3B, 0x82, 0xF6),
+                    Width = 288,
+                }
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Embedded (no popover)",
+                """
+                new ColorPicker
+                {
+                    Label = "Highlight",
+                    Value = new Color(0x10, 0xB9, 0x81),
+                    Embedded = true,
+                    Width = 288,
+                }
+                """,
+                new ColorPicker
+                {
+                    Label = "Highlight",
+                    Value = new Color(0x10, 0xB9, 0x81),
+                    Embedded = true,
+                    Width = 288,
+                }
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Hex input only",
+                """
+                new ColorPicker
+                {
+                    Label = "Hex",
+                    Value = new Color(0xF5, 0x9E, 0x0B),
+                    ShowArea = false,
+                    ShowPresets = false,
+                    ShowTrigger = false,
+                    Width = 288,
+                }
+                """,
+                new ColorPicker
+                {
+                    Label = "Hex",
+                    Value = new Color(0xF5, 0x9E, 0x0B),
+                    ShowArea = false,
+                    ShowPresets = false,
+                    ShowTrigger = false,
+                    Width = 288,
+                }
+            )
+        );
+
+        stack.Add(
+            Section(
+                "In context (live value)",
+                """
+                var picker = new ColorPicker
+                {
+                    Label = "Theme accent",
+                    Value = new Color(0x8B, 0x5C, 0xF6),
+                    Width = 288,
                 };
-
-                var picker = new ColorPicker { Width = 420 };
-                picker.ColorPicked += _ => selected.Text = "Accent selected";
-
-                var card = new Card { Width = 460 };
-                card.Add(new Label
-                {
-                    Text = "Theme accent",
-                    FontWeight = 600,
-                    FontSizeKind = FontSize.Lg,
-                });
-                card.Add(selected);
-                card.Add(picker);
+                picker.ValueChanged += _ => selected.Text = picker.Hex.ToUpperInvariant();
                 """,
                 BuildColorPickerInCard()
             )
@@ -538,37 +579,26 @@ internal static class RangeDemos
         return stack;
     }
 
-    private static Control LabeledPicker(string caption, ColorPicker picker)
-    {
-        var col = new LPC.Stack { Gap = LPC.StackGap.Xs, Align = StackAlign.Start };
-        col.Add(new Label { Text = caption, TextColor = ThemeColor.Muted });
-        col.Add(picker);
-        return col;
-    }
-
     private static Control BuildColorPickerInCard()
     {
         var selected = new Label
         {
-            Text = "Pick an accent color",
+            Text = "#8B5CF6",
             FontWeight = 600,
             TextColor = ThemeColor.Muted,
         };
 
-        var picker = new ColorPicker { Width = 420 };
-        picker.ColorPicked += _ => selected.Text = "Accent selected";
+        var picker = new ColorPicker
+        {
+            Label = "Theme accent",
+            Value = new Color(0x8B, 0x5C, 0xF6),
+            Width = 288,
+        };
+        picker.ValueChanged += _ => selected.Text = picker.Hex.ToUpperInvariant();
 
-        var card = new Card { Width = 460 };
-        card.Add(
-            new Label
-            {
-                Text = "Theme accent",
-                FontWeight = 600,
-                FontSizeKind = FontSize.Lg,
-            }
-        );
-        card.Add(selected);
+        var card = new Card { Width = 340 };
         card.Add(picker);
+        card.Add(selected);
         return card;
     }
 
