@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UIDemo.Demos;
 
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 using static Darkraise.Win32UIDemo.ComponentDemos;
@@ -180,7 +181,59 @@ internal static class ContainerDemos
                 StatCard()
             )
         );
+
+        var variantsRow1 = new LPC.Inline { Gap = LPC.StackGap.Md, Align = StackAlign.Start };
+        variantsRow1.Add(VariantCard(SemanticVariant.Default, "Default"));
+        variantsRow1.Add(VariantCard(SemanticVariant.Accent, "Accent"));
+        variantsRow1.Add(VariantCard(SemanticVariant.Success, "Success"));
+        variantsRow1.Add(VariantCard(SemanticVariant.Info, "Info"));
+        var variantsRow2 = new LPC.Inline { Gap = LPC.StackGap.Md, Align = StackAlign.Start };
+        variantsRow2.Add(VariantCard(SemanticVariant.Warning, "Warning"));
+        variantsRow2.Add(VariantCard(SemanticVariant.Destructive, "Destructive"));
+        variantsRow2.Add(CustomCard("Custom · Teal", AccentColor.GetBaseColor(AccentPreset.Teal)));
+        variantsRow2.Add(CustomCard("Custom · #E11D9B", new Color(0xE1, 0x1D, 0x9B)));
+        var variants = new LPC.Stack { Gap = LPC.StackGap.Md };
+        variants.Add(variantsRow1);
+        variants.Add(variantsRow2);
+        stack.Add(
+            Section(
+                "Border variants",
+                """
+                // Semantic variants recolour the border to the matching token set.
+                new Card { BorderVariant = SemanticVariant.Success };
+
+                // Custom: any colour — one of the 18 theme accent swatches…
+                new Card
+                {
+                    CustomBorderColor = AccentColor.GetBaseColor(AccentPreset.Teal),
+                    BorderVariant = SemanticVariant.Custom,
+                };
+                // …or an arbitrary colour.
+                new Card { CustomBorderColor = new Color(0xE1, 0x1D, 0x9B), BorderVariant = SemanticVariant.Custom };
+                """,
+                variants
+            )
+        );
         return stack;
+    }
+
+    private static Card VariantCard(SemanticVariant variant, string label)
+    {
+        var card = new Card { Width = 168, BorderVariant = variant };
+        card.Add(new Label { Text = label, FontWeight = 600 });
+        return card;
+    }
+
+    private static Card CustomCard(string label, Color color)
+    {
+        var card = new Card
+        {
+            Width = 168,
+            CustomBorderColor = color,
+            BorderVariant = SemanticVariant.Custom,
+        };
+        card.Add(new Label { Text = label, FontWeight = 600 });
+        return card;
     }
 
     private static Card BasicCard()

@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UI.Controls.LayoutPrimitives;
 
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Theming;
 using LayoutPadding = Darkraise.Win32UI.Layout.Padding;
 
@@ -51,6 +52,49 @@ public class Box : Panel
     public Box()
     {
         // Panel defaults — children paint themselves, Box just wraps them.
+    }
+
+    private SemanticVariant _borderVariant = SemanticVariant.Default;
+    private Color _customBorderColor; // alpha 0 = unset → falls back to the active accent
+
+    /// <summary>
+    /// Border colour variant. <see cref="SemanticVariant.Default"/> keeps the existing border
+    /// (only shown when <see cref="Bordered"/>); the semantic variants paint a coloured border
+    /// (even without <see cref="Bordered"/>); <see cref="SemanticVariant.Custom"/> uses
+    /// <see cref="CustomBorderColor"/>. Distinct from <see cref="Variant"/>, which sets the surface.
+    /// </summary>
+    public SemanticVariant BorderVariant
+    {
+        get => _borderVariant;
+        set
+        {
+            _borderVariant = value;
+            ApplyBorderVariant();
+        }
+    }
+
+    /// <summary>
+    /// Border colour used when <see cref="BorderVariant"/> is <see cref="SemanticVariant.Custom"/>.
+    /// Any colour is accepted — one of the 18 theme accent swatches via
+    /// <see cref="Theming.AccentColor.GetBaseColor"/>, or an arbitrary <see cref="Color"/>.
+    /// </summary>
+    public Color CustomBorderColor
+    {
+        get => _customBorderColor;
+        set
+        {
+            _customBorderColor = value;
+            if (_borderVariant == SemanticVariant.Custom)
+                ApplyBorderVariant();
+        }
+    }
+
+    private void ApplyBorderVariant()
+    {
+        // Panel.BorderColor overrides the default border and shows even when Bordered is off.
+        // Null (Default) restores the Bordered-driven neutral border.
+        BorderColor = _borderVariant.ResolveBorder(Tokens, _customBorderColor);
+        InvalidateBoxStyle();
     }
 
     /// <summary>
@@ -146,6 +190,8 @@ public class Box : Panel
         if (_padding == BoxPadding.Density)
             Padding = new LayoutPadding(ResolveSpacing(_padding));
         CornerRadius = ResolveRadius(_rounded);
+        // The variant border colour comes from theme tokens, so re-resolve it on theme change.
+        ApplyBorderVariant();
         base.OnThemeChanged();
     }
 }

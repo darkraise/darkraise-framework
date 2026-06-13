@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UIDemo.Demos;
 
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 using static Darkraise.Win32UIDemo.ComponentDemos;
@@ -393,7 +394,47 @@ internal static class LayoutPrimitiveDemos
             )
         );
 
+        stack.Add(
+            Section(
+                "Border variant (BorderVariant)",
+                """
+                // Recolours the border (distinct from Variant, which sets the surface).
+                // A coloured border shows even without Bordered.
+                new LPC.Box { BorderVariant = SemanticVariant.Success, ... };
+
+                // Custom: one of the 18 theme accent swatches, or any colour.
+                new LPC.Box { BorderVariant = SemanticVariant.Custom, CustomBorderColor = AccentColor.GetBaseColor(AccentPreset.Teal), ... };
+                new LPC.Box { BorderVariant = SemanticVariant.Custom, CustomBorderColor = new Color(0xE1, 0x1D, 0x9B), ... };
+                """,
+                WrapRow(
+                    BorderVariantBox("Default", SemanticVariant.Default, null),
+                    BorderVariantBox("Accent", SemanticVariant.Accent, null),
+                    BorderVariantBox("Success", SemanticVariant.Success, null),
+                    BorderVariantBox("Info", SemanticVariant.Info, null),
+                    BorderVariantBox("Warning", SemanticVariant.Warning, null),
+                    BorderVariantBox("Destructive", SemanticVariant.Destructive, null),
+                    BorderVariantBox("Custom · Teal", SemanticVariant.Custom, AccentColor.GetBaseColor(AccentPreset.Teal)),
+                    BorderVariantBox("Custom · #E11D9B", SemanticVariant.Custom, new Color(0xE1, 0x1D, 0x9B))
+                )
+            )
+        );
+
         return stack;
+    }
+
+    private static Control BorderVariantBox(string label, SemanticVariant variant, Color? custom)
+    {
+        var box = new LPC.Box
+        {
+            Spacing = LPC.Box.BoxPadding.Md,
+            Rounded = LPC.Box.BoxRounded.Md,
+            Width = 150,
+            BorderVariant = variant,
+        };
+        if (custom is { } c)
+            box.CustomBorderColor = c;
+        box.Add(new Label { Text = label });
+        return box;
     }
 
     private static Control LabelledBox(string label, LPC.Box.BoxPadding padding)

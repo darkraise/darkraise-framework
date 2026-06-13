@@ -239,8 +239,9 @@ public class Plan6Tests
     public void SemanticVariant_AllValues()
     {
         // Default, Accent, Destructive, Warning, Success, Info — the shared
-        // status/feedback variant set (Banner, Alert, Dialog, Toast, Sonner).
-        Assert.Equal(6, Enum.GetValues<SemanticVariant>().Length);
+        // status/feedback variant set (Banner, Alert, Dialog, Toast, Sonner) —
+        // plus Custom (Card/Box border colour).
+        Assert.Equal(7, Enum.GetValues<SemanticVariant>().Length);
     }
 
     [Fact]

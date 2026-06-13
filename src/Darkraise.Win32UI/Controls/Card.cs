@@ -22,6 +22,48 @@ public class Card : Panel
         Layout = new StackLayout(Orientation.Vertical, Tokens.StackGap);
     }
 
+    private SemanticVariant _borderVariant = SemanticVariant.Default;
+    private Color _customBorderColor; // alpha 0 = unset → falls back to the active accent
+
+    /// <summary>
+    /// Border colour variant. <see cref="SemanticVariant.Default"/> is the neutral theme border;
+    /// the semantic variants recolour the border to their token set; <see cref="SemanticVariant.Custom"/>
+    /// uses <see cref="CustomBorderColor"/>.
+    /// </summary>
+    public SemanticVariant BorderVariant
+    {
+        get => _borderVariant;
+        set
+        {
+            _borderVariant = value;
+            ApplyBorderVariant();
+        }
+    }
+
+    /// <summary>
+    /// Border colour used when <see cref="BorderVariant"/> is <see cref="SemanticVariant.Custom"/>.
+    /// Any colour is accepted — one of the 18 theme accent swatches via
+    /// <see cref="Theming.AccentColor.GetBaseColor"/>, or an arbitrary <see cref="Color"/>.
+    /// </summary>
+    public Color CustomBorderColor
+    {
+        get => _customBorderColor;
+        set
+        {
+            _customBorderColor = value;
+            if (_borderVariant == SemanticVariant.Custom)
+                ApplyBorderVariant();
+        }
+    }
+
+    private void ApplyBorderVariant()
+    {
+        // Drives Panel.BorderColor, which overrides the default border. Null (Default) keeps the
+        // existing neutral border that Card always shows.
+        BorderColor = _borderVariant.ResolveBorder(Tokens, _customBorderColor);
+        InvalidateBoxStyle();
+    }
+
     protected override BoxStyle ComputeBoxStyle()
     {
         // Cards carry a fixed, gentle drop shadow so they read as lifted off the
@@ -36,6 +78,8 @@ public class Card : Panel
     {
         // CornerRadius tracks the Radius axis, so re-pull it on theme change.
         CornerRadius = Tokens.RadiusLg;
+        // The variant border colour comes from theme tokens, so re-resolve it too.
+        ApplyBorderVariant();
         base.OnThemeChanged();
     }
 

@@ -2,6 +2,7 @@ namespace Darkraise.Win32UI.Builder;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.LayoutPrimitives;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 
 // Fluent builders for the seven layout primitives shipped in Phase 3.
@@ -39,6 +40,21 @@ public class BoxBuilder : ViewBuilder<Box, BoxBuilder>
     public BoxBuilder Rounded(Box.BoxRounded r)
     {
         Control.Rounded = r;
+        return this;
+    }
+
+    /// <summary>Set the border colour variant (distinct from <see cref="Variant"/>, which sets the surface).</summary>
+    public BoxBuilder BorderVariant(SemanticVariant variant)
+    {
+        Control.BorderVariant = variant;
+        return this;
+    }
+
+    /// <summary>Set a custom border colour (selects <see cref="SemanticVariant.Custom"/>).</summary>
+    public BoxBuilder CustomBorder(Color color)
+    {
+        Control.CustomBorderColor = color;
+        Control.BorderVariant = SemanticVariant.Custom;
         return this;
     }
 }

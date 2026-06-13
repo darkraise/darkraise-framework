@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Builder;
 
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 
 public class CardBuilder : ViewBuilder<Card, CardBuilder>
@@ -33,6 +34,21 @@ public class CardBuilder : ViewBuilder<Card, CardBuilder>
     public CardBuilder Layout(ILayoutManager layout)
     {
         Control.Layout = layout;
+        return this;
+    }
+
+    /// <summary>Set the border colour variant (Default / Accent / Success / Info / Warning / Destructive).</summary>
+    public CardBuilder BorderVariant(SemanticVariant variant)
+    {
+        Control.BorderVariant = variant;
+        return this;
+    }
+
+    /// <summary>Set a custom border colour (selects <see cref="SemanticVariant.Custom"/>).</summary>
+    public CardBuilder CustomBorder(Color color)
+    {
+        Control.CustomBorderColor = color;
+        Control.BorderVariant = SemanticVariant.Custom;
         return this;
     }
 }

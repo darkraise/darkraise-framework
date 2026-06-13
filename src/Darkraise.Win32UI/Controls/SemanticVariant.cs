@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UI.Controls;
 
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Theming;
 
 /// <summary>
@@ -16,6 +17,13 @@ public enum SemanticVariant
     Warning,
     Success,
     Info,
+
+    /// <summary>
+    /// Caller-supplied colour. Only meaningful for components that expose a custom-colour
+    /// slot (Card / Box border); status components (Banner, Alert, Toast, …) treat it as
+    /// <see cref="Default"/>.
+    /// </summary>
+    Custom,
 }
 
 internal static class SemanticVariantExtensions
@@ -50,5 +58,19 @@ internal static class SemanticVariantExtensions
             SemanticVariant.Success => AccentPreset.Emerald,
             SemanticVariant.Info => AccentPreset.Blue,
             _ => null,
+        };
+
+    /// <summary>
+    /// The border colour for a Card/Box variant, or <c>null</c> to keep the control's existing
+    /// border (neutral <see cref="SemanticVariant.Default"/>). <see cref="SemanticVariant.Custom"/>
+    /// uses <paramref name="custom"/>, falling back to the active accent when it is unset
+    /// (alpha 0); the semantic variants use their token set's base colour.
+    /// </summary>
+    public static Color? ResolveBorder(this SemanticVariant variant, ThemeTokens tokens, Color custom) =>
+        variant switch
+        {
+            SemanticVariant.Default => null,
+            SemanticVariant.Custom => custom.A == 0 ? tokens.Primary.Base : custom,
+            _ => variant.Colors(tokens)?.Base ?? tokens.Border,
         };
 }
