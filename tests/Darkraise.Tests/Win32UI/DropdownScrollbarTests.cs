@@ -96,8 +96,9 @@ public class DropdownScrollbarTests
         list.MoveHighlight(11);
         var ctx = Render(list);
 
-        var surface2 = ThemeManager.Current.Surface2;
-        var fill = Assert.Single(ctx.Rects, r => r.Op == "FillRectangle" && SameRgb(r.Color, surface2));
+        // Surface3 is the dropdown hover/highlight fill (Surface2 would be invisible on SurfaceOverlay).
+        var surface3 = ThemeManager.Current.Surface3;
+        var fill = Assert.Single(ctx.Rects, r => r.Op == "FillRectangle" && SameRgb(r.Color, surface3));
         Assert.Equal(ListH - ItemH, fill.Y);
         Assert.Equal(ItemH, fill.H);
     }

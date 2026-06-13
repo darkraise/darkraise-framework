@@ -499,7 +499,9 @@ public class MultiSelect : Control, IFrameTickable
                 bool isHighlighted = i == _highlightedIndex;
 
                 if (isHighlighted)
-                    ctx.FillRectangle(contentArea.X, itemY, w - reserve, itemHeight, tokens.Surface2);
+                    // Surface3, not Surface2: the dropdown sits on SurfaceOverlay (== Surface2 in dark
+                    // mode), so a Surface2 hover fill would be invisible against it.
+                    ctx.FillRectangle(contentArea.X, itemY, w - reserve, itemHeight, tokens.Surface3);
 
                 // Check indicator
                 float checkX = contentArea.X + padding;

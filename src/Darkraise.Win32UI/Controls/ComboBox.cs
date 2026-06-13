@@ -372,7 +372,9 @@ public class ComboBox : Control, IFrameTickable
                 if (isSelected)
                     ctx.FillRectangle(contentArea.X, itemY, w - reserve, itemHeight, tokens.Primary.Base);
                 else if (isHighlighted)
-                    ctx.FillRectangle(contentArea.X, itemY, w - reserve, itemHeight, tokens.Surface2);
+                    // Surface3, not Surface2: the dropdown sits on SurfaceOverlay (== Surface2 in dark
+                    // mode), so a Surface2 hover fill would be invisible against it.
+                    ctx.FillRectangle(contentArea.X, itemY, w - reserve, itemHeight, tokens.Surface3);
 
                 var textColor = isSelected ? tokens.Primary.Foreground : tokens.Foreground;
 
