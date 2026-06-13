@@ -35,27 +35,10 @@ internal static class CartesianChartRenderer
         if (f.ShowGrid)
             PaintGrid(ctx, f);
 
-        // Crosshair under the data marks: vertical at the hovered column's
-        // center, horizontal at the hovered row's when the chart is Horizontal.
-        // ForegroundMuted (the axis-label color), not Border — a Border-colored
-        // crosshair was indistinguishable from the gridlines it crosses.
+        // Column highlight for the hovered category's full slot (Chart.js /
+        // recharts cursor band). Behind the data so bars/lines sit on top.
         if (f.HoveredCategory >= 0)
-        {
-            int n = CategoryCount(f);
-            var crosshair = f.Tokens.ForegroundMuted;
-            if (f.Horizontal)
-            {
-                var (center, _, _) = ChartScale.CategoryBand(f.HoveredCategory, n, f.Plot.Y, f.Plot.Height);
-                float cyp = MathF.Floor(center) + 0.5f;
-                ctx.DrawLine(f.Plot.X, cyp, f.Plot.X + f.Plot.Width, cyp, crosshair, 1f);
-            }
-            else
-            {
-                var (center, _, _) = ChartScale.CategoryBand(f.HoveredCategory, n, f.Plot.X, f.Plot.Width);
-                float cxp = MathF.Floor(center) + 0.5f;
-                ctx.DrawLine(cxp, f.Plot.Y, cxp, f.Plot.Y + f.Plot.Height, crosshair, 1f);
-            }
-        }
+            PaintHoverBand(ctx, f);
 
         if (f.ShowAxes)
             PaintAxes(ctx, f);
@@ -73,6 +56,51 @@ internal static class CartesianChartRenderer
             PaintPointMarkers(ctx, f);
         if (sweep)
             ctx.ResetClip();
+
+        // Crosshair ON TOP of the data — a bar at the hovered column would
+        // otherwise hide a behind-the-bars line.
+        if (f.HoveredCategory >= 0)
+            PaintCrosshair(ctx, f);
+    }
+
+    // Faint full-slot wash behind the hovered column (vertical) or row
+    // (horizontal). ForegroundMuted at low alpha reads on any surface.
+    private static void PaintHoverBand(IDrawingContext ctx, Frame f)
+    {
+        int n = CategoryCount(f);
+        if (n <= 0)
+            return;
+        var band = f.Tokens.ForegroundMuted.WithAlpha(28);
+        if (f.Horizontal)
+        {
+            float slot = f.Plot.Height / (float)n;
+            ctx.FillRectangle(f.Plot.X, f.Plot.Y + f.HoveredCategory * slot, f.Plot.Width, slot, band);
+        }
+        else
+        {
+            float slot = f.Plot.Width / (float)n;
+            ctx.FillRectangle(f.Plot.X + f.HoveredCategory * slot, f.Plot.Y, slot, f.Plot.Height, band);
+        }
+    }
+
+    // 1px ForegroundMuted line at the hovered column/row center, half-pixel
+    // aligned so it stays crisp. Not Border — that blended into the gridlines.
+    private static void PaintCrosshair(IDrawingContext ctx, Frame f)
+    {
+        int n = CategoryCount(f);
+        var crosshair = f.Tokens.ForegroundMuted;
+        if (f.Horizontal)
+        {
+            var (center, _, _) = ChartScale.CategoryBand(f.HoveredCategory, n, f.Plot.Y, f.Plot.Height);
+            float cyp = MathF.Floor(center) + 0.5f;
+            ctx.DrawLine(f.Plot.X, cyp, f.Plot.X + f.Plot.Width, cyp, crosshair, 1f);
+        }
+        else
+        {
+            var (center, _, _) = ChartScale.CategoryBand(f.HoveredCategory, n, f.Plot.X, f.Plot.Width);
+            float cxp = MathF.Floor(center) + 0.5f;
+            ctx.DrawLine(cxp, f.Plot.Y, cxp, f.Plot.Y + f.Plot.Height, crosshair, 1f);
+        }
     }
 
     private static float MapY(Frame f, double v) =>

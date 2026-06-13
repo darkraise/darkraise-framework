@@ -344,4 +344,37 @@ public class ChartRenderTests
         var swatch = ctx.Rects.First(r => r.Op == "FillRoundedRect" && r.W == 12 && r.H == 12);
         Assert.Equal(12, swatch.X);
     }
+
+    [Fact]
+    public void Crosshair_PaintsInFrontOfBars()
+    {
+        var chart = GroupedBars();
+        chart.IsVisualNode = true;
+        chart.ArrangeOverride(new Rectangle(0, 0, 400, 220));
+        chart.OnMouseMove(200, 120); // hover a column
+
+        var ctx = Render(chart);
+        var indexed = ctx.Rects.Select((r, idx) => (r, idx)).ToList();
+        int lastBar = indexed.Where(t => t.r.Op == "FillRoundedRectTopBottom").Max(t => t.idx);
+        var cross = indexed.Single(t => t.r.Op == "DrawLine" && t.r.W == 0 && t.r.Color == ThemeManager.Current.ForegroundMuted);
+        Assert.True(cross.idx > lastBar, "crosshair must paint after (in front of) the bars");
+    }
+
+    [Fact]
+    public void HoverBand_PaintsFullColumnBehindBars()
+    {
+        var chart = GroupedBars();
+        chart.IsVisualNode = true;
+        chart.ArrangeOverride(new Rectangle(0, 0, 400, 220));
+        chart.OnMouseMove(200, 120);
+
+        var ctx = Render(chart);
+        var indexed = ctx.Rects.Select((r, idx) => (r, idx)).ToList();
+        var band = indexed.Single(t =>
+            t.r.Op == "FillRectangle" && t.r.Color == ThemeManager.Current.ForegroundMuted.WithAlpha(28)
+        );
+        int firstBar = indexed.Where(t => t.r.Op == "FillRoundedRectTopBottom").Min(t => t.idx);
+        Assert.True(band.idx < firstBar, "hover band must paint before (behind) the bars");
+        Assert.True(band.r.H > 100, "band spans the full plot height");
+    }
 }
