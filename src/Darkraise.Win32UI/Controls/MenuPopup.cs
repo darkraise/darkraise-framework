@@ -16,8 +16,12 @@ internal class MenuPopup : Control
     private readonly Action? _onDismiss;
     private int _highlightedIndex = -1;
     private MenuPopup? _subPopup;
+    private MenuPopup? _parent; // null for the root popup (which owns mouse capture)
+    private bool _dismissing; // re-entrancy guard on the root, set while tearing the chain down
     private D2DRenderTargetManager? _d2dManager;
     private Direct2DDrawingContext? _d2dContext;
+
+    private MenuPopup Root => _parent is null ? this : _parent.Root;
 
     private const int IconAreaWidth = 28;
     private const int ShortcutPadding = 24;
@@ -36,11 +40,11 @@ internal class MenuPopup : Control
 
     protected override uint GetWindowStyle() => NativeConstants.WS_POPUP | NativeConstants.WS_CLIPCHILDREN;
 
-    // NOT WS_EX_NOACTIVATE: the popup must be able to hold activation so its WM_ACTIVATE
-    // (WA_INACTIVE) dismiss fires only when the user clicks away — with NOACTIVATE, SW_SHOWNORMAL
-    // activates then Windows bounces activation back to the owner, firing WA_INACTIVE immediately
-    // and dismissing the menu the instant it opens (the "right-click shows nothing" bug).
-    protected override uint GetWindowExStyle() => NativeConstants.WS_EX_TOPMOST | NativeConstants.WS_EX_TOOLWINDOW;
+    // WS_EX_NOACTIVATE: the menu never takes activation — the owner window keeps focus. Dismiss is
+    // driven by mouse capture (an outside click), NOT by WM_ACTIVATE: an activation-based dismiss
+    // fired instantly because opening the menu re-focuses the owner inside its own input handling.
+    protected override uint GetWindowExStyle() =>
+        NativeConstants.WS_EX_TOPMOST | NativeConstants.WS_EX_TOOLWINDOW | NativeConstants.WS_EX_NOACTIVATE;
 
     protected override uint GetExtraClassStyle() => NativeConstants.CS_DROPSHADOW;
 
@@ -62,11 +66,32 @@ internal class MenuPopup : Control
         _d2dManager.Create();
         _d2dContext = new Direct2DDrawingContext(_d2dManager.RenderTarget, _d2dManager.DeviceContext);
 
-        NativeMethods.ShowWindow(Handle, NativeConstants.SW_SHOWNORMAL);
+        // Show WITHOUT activating (like Popover): the owner keeps focus so there is no activation
+        // thrash. The ROOT popup takes mouse capture so every click is routed here — inside clicks
+        // select an item, outside clicks dismiss — and moves/clicks are dispatched across the
+        // sub-menu chain by screen coordinate (see RouteMove/RouteClick).
+        NativeMethods.SetWindowPos(
+            Handle,
+            IntPtr.Zero,
+            0,
+            0,
+            0,
+            0,
+            NativeConstants.SWP_SHOWWINDOW
+                | NativeConstants.SWP_NOACTIVATE
+                | NativeConstants.SWP_NOMOVE
+                | NativeConstants.SWP_NOSIZE
+                | NativeConstants.SWP_NOZORDER
+        );
+
+        if (_parent is null)
+            NativeMethods.SetCapture(Handle);
     }
 
     public void CloseAll()
     {
+        if (_parent is null)
+            NativeMethods.ReleaseCapture();
         _subPopup?.CloseAll();
         _subPopup = null;
         _d2dContext?.Dispose();
@@ -168,6 +193,8 @@ internal class MenuPopup : Control
 
     internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
     {
+        // Only the ROOT popup holds capture, so only it receives mouse messages; it routes them
+        // across the whole chain by screen coordinate. Sub popups still get their own WM_PAINT.
         switch (msg)
         {
             case NativeConstants.WM_PAINT:
@@ -177,13 +204,37 @@ internal class MenuPopup : Control
             case NativeConstants.WM_ERASEBKGND:
                 return (IntPtr)1; // HandlePaint clears the whole client area
 
-            case NativeConstants.WM_ACTIVATE:
-            {
-                var activateState = unchecked((short)(long)wParam);
-                if (activateState == NativeConstants.WA_INACTIVE && _subPopup is null)
-                    _onDismiss?.Invoke();
+            case NativeConstants.WM_MOUSEMOVE:
+                if (_parent is null)
+                {
+                    RouteMove();
+                    return IntPtr.Zero;
+                }
+                break;
+
+            case NativeConstants.WM_LBUTTONDOWN:
+            case NativeConstants.WM_RBUTTONDOWN:
+                if (_parent is null)
+                {
+                    if (HitPopupAtCursor() is null)
+                        Dismiss(); // clicked outside every popup in the chain
+                    return IntPtr.Zero;
+                }
+                break;
+
+            case NativeConstants.WM_LBUTTONUP:
+                if (_parent is null)
+                {
+                    RouteClick();
+                    return IntPtr.Zero;
+                }
+                break;
+
+            case NativeConstants.WM_CAPTURECHANGED:
+                // Capture lost (outside our teardown) — e.g. alt-tab — so close the menu.
+                if (_parent is null && !_dismissing)
+                    Dismiss();
                 return IntPtr.Zero;
-            }
         }
 
         return base.HandleMessage(msg, wParam, lParam);
@@ -340,74 +391,91 @@ internal class MenuPopup : Control
         ctx.RestoreState(state);
     }
 
-    // ── Mouse interaction ──
+    // ── Mouse interaction (root owns capture; routes across the chain by screen coordinate) ──
 
-    protected internal override void OnMouseMove(int x, int y)
+    /// <summary>The deepest popup in the chain whose window contains the cursor, with the
+    /// cursor's Y relative to that popup, or <c>null</c> when the cursor is outside every popup.</summary>
+    private (MenuPopup Popup, int LocalY)? HitPopupAtCursor()
     {
-        base.OnMouseMove(x, y);
+        NativeMethods.GetCursorPos(out var pt);
+        (MenuPopup, int)? result = null;
+        for (MenuPopup? p = this; p is not null; p = p._subPopup)
+        {
+            if (p.Handle == IntPtr.Zero)
+                continue;
+            NativeMethods.GetWindowRect(p.Handle, out var r);
+            if (pt.X >= r.Left && pt.X < r.Right && pt.Y >= r.Top && pt.Y < r.Bottom)
+                result = (p, pt.Y - r.Top);
+        }
+        return result;
+    }
 
-        int newHighlight = IndexFromY(y);
-        Cursor =
-            newHighlight >= 0
-            && newHighlight < _items.Count
-            && _items[newHighlight].IsEnabled
-            && !_items[newHighlight].IsSeparator
-                ? CursorType.Hand
-                : CursorType.Arrow;
+    private void RouteMove()
+    {
+        var hit = HitPopupAtCursor();
+        int cursorId = NativeConstants.IDC_ARROW;
+        if (hit is { } h)
+        {
+            int idx = h.Popup.IndexFromY(h.LocalY);
+            if (idx >= 0 && idx < h.Popup._items.Count && h.Popup._items[idx].IsEnabled && !h.Popup._items[idx].IsSeparator)
+                cursorId = NativeConstants.IDC_HAND;
+            h.Popup.UpdateHighlight(idx);
+        }
+        NativeMethods.SetCursor(NativeMethods.LoadCursorW(IntPtr.Zero, (IntPtr)cursorId));
+    }
 
-        if (newHighlight == _highlightedIndex)
+    private void RouteClick()
+    {
+        var hit = HitPopupAtCursor();
+        if (hit is not { } h)
+        {
+            Dismiss(); // released outside every popup
+            return;
+        }
+
+        int index = h.Popup.IndexFromY(h.LocalY);
+        if (index < 0 || index >= h.Popup._items.Count)
             return;
 
-        // Close existing sub-popup when moving to a different item
+        var item = h.Popup._items[index];
+        if (item.IsSeparator || !item.IsEnabled || item.HasChildren)
+            return;
+
+        if (item.Command is { } cmd && cmd.CanExecute(item.CommandParameter))
+            cmd.Execute(item.CommandParameter);
+        Dismiss();
+    }
+
+    /// <summary>Move this popup's highlight to <paramref name="idx"/>, opening/closing its sub-menu.</summary>
+    private void UpdateHighlight(int idx)
+    {
+        if (idx == _highlightedIndex)
+            return;
+
+        // Moving to a different item closes the sub-menu the previous item may have opened.
         if (_subPopup is not null)
         {
             _subPopup.CloseAll();
             _subPopup = null;
         }
 
-        _highlightedIndex = newHighlight;
+        _highlightedIndex = idx;
         Invalidate();
 
-        // Open sub-popup for items with children
-        if (newHighlight >= 0 && newHighlight < _items.Count)
-        {
-            var item = _items[newHighlight];
-            if (item.HasChildren && item.IsEnabled)
-                OpenSubPopup(newHighlight);
-        }
+        if (idx >= 0 && idx < _items.Count && _items[idx].HasChildren && _items[idx].IsEnabled)
+            OpenSubPopup(idx);
     }
 
-    protected internal override void OnMouseLeave()
+    private void Dismiss()
     {
-        base.OnMouseLeave();
-
-        // Only clear highlight if no sub-popup is open
-        if (_subPopup is null && _highlightedIndex != -1)
-        {
-            _highlightedIndex = -1;
-            Invalidate();
-        }
-    }
-
-    protected internal override void OnMouseUp(MouseButton button, int x, int y)
-    {
-        base.OnMouseUp(button, x, y);
-        if (button != MouseButton.Left)
+        var root = Root;
+        if (root._dismissing)
             return;
-
-        int index = IndexFromY(y);
-        if (index < 0 || index >= _items.Count)
-            return;
-
-        var item = _items[index];
-        if (item.IsSeparator || !item.IsEnabled || item.HasChildren)
-            return;
-
-        // Execute command and dismiss
-        if (item.Command is { } cmd && cmd.CanExecute(item.CommandParameter))
-            cmd.Execute(item.CommandParameter);
-
-        _onDismiss?.Invoke();
+        root._dismissing = true;
+        if (root._onDismiss is not null)
+            root._onDismiss.Invoke();
+        else
+            root.CloseAll();
     }
 
     private void OpenSubPopup(int parentIndex)
@@ -422,7 +490,7 @@ internal class MenuPopup : Control
         NativeMethods.GetWindowRect(Handle, out var popupRect);
         int itemY = ItemYFromIndex(parentIndex);
 
-        _subPopup = new MenuPopup(item.Children, _onDismiss);
+        _subPopup = new MenuPopup(item.Children, _onDismiss) { _parent = this };
         _subPopup.Show(popupRect.Right, popupRect.Top + itemY);
     }
 

@@ -821,6 +821,9 @@ internal static class OverlayDemos
                 TextColor = ThemeColor.Muted,
                 Wrap = true,
                 Width = 300,
+                // The label fills the region; without this it absorbs the right-click (hit-testing
+                // returns the deepest control and does not bubble), so the menu never opened.
+                IsHitTestVisible = false,
             }
         );
         return region;
