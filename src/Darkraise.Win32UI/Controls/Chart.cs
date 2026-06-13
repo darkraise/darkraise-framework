@@ -5,7 +5,7 @@ using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
-public class Chart : Control
+public class Chart : Control, IFrameTickable
 {
     public Chart()
     {
@@ -257,27 +257,174 @@ public class Chart : Control
 
     public bool Animate { get; set; } = true;
 
-    private void OnDataChanged() => Invalidate();
+    private float _progress = 1f;
+    private bool _animating;
+    private bool _hasAnimatedEnter;
+    private Graphics.FrameScheduler? _scheduler;
+    private const float EnterDurationMs = 600f;
+    private const float UpdateDurationMs = 300f;
+    private float _durationMs = 600f;
+    private List<double[]>? _previousValues; // last settled data — shape-match baseline
+    private List<double[]>? _lerpFrom; // active update-tween source (old values)
+
+    private void OnDataChanged()
+    {
+        if (!Animate || _series.Count == 0)
+        {
+            _lerpFrom = null;
+            CaptureSnapshot();
+            Invalidate();
+            return;
+        }
+        if (!_hasAnimatedEnter)
+        {
+            // The enter sweep arms at first paint; just track the data until then.
+            CaptureSnapshot();
+            Invalidate();
+            return;
+        }
+        if (SnapshotShapesMatch())
+        {
+            // Update tween: _previousValues still holds the OLD values — point the
+            // lerp at it and defer the snapshot to settle time (Tick) or the
+            // snap path; capturing here would make the tween lerp new -> new.
+            _lerpFrom = _previousValues;
+            _durationMs = UpdateDurationMs;
+            StartAnimation();
+        }
+        else
+        {
+            // Shape changed after the enter sweep ran — rerun it on the next paint.
+            _lerpFrom = null;
+            _hasAnimatedEnter = false;
+            CaptureSnapshot();
+        }
+        Invalidate();
+    }
+
+    private bool SnapshotShapesMatch()
+    {
+        if (_previousValues is null || _previousValues.Count != _series.Count)
+            return false;
+        for (int i = 0; i < _series.Count; i++)
+            if (_previousValues[i].Length != _series[i].Values.Length)
+                return false;
+        return true;
+    }
+
+    // Deep-copy: callers may mutate their arrays in place; the baseline must not follow.
+    private void CaptureSnapshot() => _previousValues = _series.Select(s => s.Values.ToArray()).ToList();
+
+    private void StartAnimation()
+    {
+        if (IsVisualNode && OwnerWindow?.FrameScheduler is { } scheduler)
+        {
+            _progress = 0f;
+            _animating = true;
+            _scheduler = scheduler;
+            scheduler.RegisterContinuous(this);
+        }
+        else
+        {
+            // No frame source — snap; never latch _animating with nothing to
+            // tick it (the ToggleSwitch lesson). Snapping settles immediately.
+            _progress = 1f;
+            _lerpFrom = null;
+            CaptureSnapshot();
+        }
+    }
+
+    void IFrameTickable.OnFrameTick(float deltaMs) => Tick(deltaMs);
+
+    private void Tick(float deltaMs)
+    {
+        _progress = MathF.Min(1f, _progress + deltaMs / MathF.Max(_durationMs, 1f));
+        if (_progress >= 1f)
+        {
+            _animating = false;
+            _lerpFrom = null;
+            CaptureSnapshot(); // the settled values become the next lerp baseline
+            _scheduler?.UnregisterContinuous(this);
+            _scheduler = null;
+        }
+        Invalidate();
+    }
+
+    protected override void OnDisposing()
+    {
+        _scheduler?.UnregisterContinuous(this);
+        _scheduler = null;
+        base.OnDisposing();
+    }
+
+    private static float Eased(float p)
+    {
+        p = Math.Clamp(p, 0f, 1f);
+        return p * p * (3f - 2f * p);
+    }
+
+    // ── Test seams ──
+    internal bool IsAnimatingForTests => _animating;
+    internal bool HasAnimatedEnterForTests => _hasAnimatedEnter;
+
+    internal void BeginEnterForTests()
+    {
+        _progress = 0f;
+        _animating = true;
+        _durationMs = EnterDurationMs;
+    }
+
+    internal void BeginUpdateForTests(List<double[]> from, float progress)
+    {
+        _lerpFrom = from;
+        _animating = true;
+        _progress = progress;
+        _durationMs = UpdateDurationMs;
+    }
+
+    internal void TickForTests(float deltaMs) => Tick(deltaMs);
 
     protected override BoxStyle ComputeBoxStyle() =>
         new() { Background = Tokens.Surface1, Radius = new CornerRadius(Tokens.RadiusLg) };
 
     // Resolved per paint: visible series with live palette colors and effective
-    // kinds. Pie/donut legend toggles hide SLICES, not series, so the _hidden
-    // filter only applies to cartesian kinds (the pie dispatch filters slices).
+    // kinds; during an update tween the values are lerped old -> new. Pie/donut
+    // legend toggles hide SLICES, not series, so the _hidden filter only
+    // applies to cartesian kinds (the pie dispatch filters slices).
     private List<(ChartSeries Series, Color Color, ChartKind Kind)> ResolveVisible()
     {
         var palette = ChartColors.Get(ThemeManager.Accent, ThemeManager.Theme);
         bool filterHidden = !IsPieKind(Kind);
+        bool lerping = _animating && _lerpFrom is { } from && LerpSourceMatches(from);
         var result = new List<(ChartSeries, Color, ChartKind)>();
         for (int i = 0; i < _series.Count; i++)
         {
             if (filterHidden && _hidden.Contains(i))
                 continue;
             var s = _series[i];
+            if (lerping)
+                s = LerpSeries(s, _lerpFrom![i], Eased(_progress));
             result.Add((s, s.Color ?? palette[i % palette.Length], s.Kind ?? Kind));
         }
         return result;
+    }
+
+    private bool LerpSourceMatches(List<double[]> from)
+    {
+        if (from.Count != _series.Count)
+            return false;
+        for (int i = 0; i < _series.Count; i++)
+            if (from[i].Length != _series[i].Values.Length)
+                return false;
+        return true;
+    }
+
+    private static ChartSeries LerpSeries(ChartSeries current, double[] from, float t)
+    {
+        var values = new double[current.Values.Length];
+        for (int i = 0; i < values.Length; i++)
+            values[i] = from[i] + (current.Values[i] - from[i]) * t;
+        return new ChartSeries(current.Name, values) { Color = current.Color, Kind = current.Kind };
     }
 
     // Canonical pie slice view: _hidden holds SLICE indices for pie/donut.
@@ -536,6 +683,16 @@ public class Chart : Control
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
+        // Enter animation arms at FIRST PAINT with data (spec: "first paint with
+        // data"); a real window has a scheduler here, headless renders snap.
+        if (Animate && !_hasAnimatedEnter && _series.Count > 0)
+        {
+            _hasAnimatedEnter = true;
+            _durationMs = EnterDurationMs;
+            _lerpFrom = null;
+            StartAnimation();
+        }
+
         var visible = ResolveVisible();
         if (visible.Count == 0)
             return;
@@ -556,7 +713,7 @@ public class Chart : Control
                 layout.PlotRect,
                 VisibleSlices(),
                 Kind == ChartKind.Donut ? DonutRatio : 0f,
-                1f, // Task 9 animates
+                _animating && _lerpFrom is null ? Eased(_progress) : 1f,
                 _hoveredSlice,
                 Tokens
             );
@@ -582,7 +739,7 @@ public class Chart : Control
             ShowPoints = ShowPoints,
             ShowGrid = ShowGrid,
             ShowAxes = ShowAxes,
-            Progress = 1f, // Task 9 animates
+            Progress = _animating && _lerpFrom is null ? Eased(_progress) : 1f,
             HoveredCategory = _hoveredCategory,
             HoveredScatter = _hoveredScatter,
             XTicks = xTicks,

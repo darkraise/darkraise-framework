@@ -212,4 +212,96 @@ public class ChartRenderTests
         Assert.Equal(3, ctx.Rects.Count(r => r.Op == "FillRoundedRectTopBottom"));
         Assert.Equal(1, ctx.Rects.Count(r => r.Op == "StrokePath" && r.Thickness == 2f));
     }
+
+    [Fact]
+    public void NoScheduler_EnterSnapsToFullGeometry()
+    {
+        var chart = new Chart
+        {
+            Kind = Chart.ChartKind.Bar,
+            Labels = ["A", "B", "C"],
+            Width = 400,
+            Height = 220,
+            // Animate stays default true: the first paint must hit the snap branch
+        };
+        chart.AddSeries(new ChartSeries("one", [10, 20, 30]));
+        chart.AddSeries(new ChartSeries("two", [5, 15, 25]));
+        var ctx = Render(chart);
+        // no OwnerWindow/FrameScheduler → snapped; never latch _animating without a ticker
+        Assert.False(chart.IsAnimatingForTests);
+        var bars = ctx.Rects.Where(r => r.Op == "FillRoundedRectTopBottom").ToList();
+        Assert.Equal(6, bars.Count);
+        // tallest bar reaches its full height (value 30 of domain 0..30)
+        Assert.Contains(bars, b => b.H > 100);
+    }
+
+    [Fact]
+    public void EnterAnimation_ArmsAtFirstPaint_NotAtDataChange()
+    {
+        var chart = GroupedBars();
+        chart.Animate = true;
+        Assert.False(chart.HasAnimatedEnterForTests); // AddSeries alone must not consume the sweep
+        Render(chart);
+        Assert.True(chart.HasAnimatedEnterForTests); // first paint with data arms (and here, snaps)
+    }
+
+    [Fact]
+    public void ShapeMismatchAfterEnter_RerunsEnterSweep()
+    {
+        var chart = GroupedBars();
+        chart.Animate = true;
+        Render(chart);
+        Assert.True(chart.HasAnimatedEnterForTests);
+
+        chart.AddSeries(new ChartSeries("three", [1, 2])); // different shape → no lerp possible
+        Assert.False(chart.HasAnimatedEnterForTests); // enter sweep re-arms…
+        Render(chart);
+        Assert.True(chart.HasAnimatedEnterForTests); // …on the next paint
+    }
+
+    [Fact]
+    public void UpdateLerp_MidTweenRendersBetweenOldAndNew()
+    {
+        static Chart Make(double[] values)
+        {
+            var c = new Chart
+            {
+                Kind = Chart.ChartKind.Bar,
+                Labels = ["A", "B", "C"],
+                Width = 400,
+                Height = 220,
+                Animate = false,
+                ShowLegend = false,
+                YMin = 0,
+                YMax = 100, // pin the domain so only the values move
+            };
+            c.AddSeries(new ChartSeries("one", values));
+            return c;
+        }
+        static float Tallest(RecordingDrawingContext ctx) =>
+            ctx.Rects.Where(r => r.Op == "FillRoundedRectTopBottom").Max(r => r.H);
+
+        float oldH = Tallest(Render(Make([10, 20, 30])));
+        float newH = Tallest(Render(Make([20, 40, 60])));
+
+        var mid = Make([20, 40, 60]);
+        mid.BeginUpdateForTests(
+            [
+                [10.0, 20, 30],
+            ],
+            0.5f
+        ); // eased(0.5) == 0.5 → lerped values [15, 30, 45]
+        float midH = Tallest(Render(mid));
+        Assert.True(midH > oldH && midH < newH); // strictly between — fails if the lerp source was overwritten
+    }
+
+    [Fact]
+    public void TickSeam_AdvancesProgress_AndSettles()
+    {
+        var chart = GroupedBars();
+        chart.BeginEnterForTests();
+        Assert.True(chart.IsAnimatingForTests);
+        chart.TickForTests(10_000f); // way past the duration
+        Assert.False(chart.IsAnimatingForTests);
+    }
 }
