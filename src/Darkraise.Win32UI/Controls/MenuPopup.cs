@@ -28,6 +28,8 @@ internal class MenuPopup : Control
     private const int ItemPaddingH = 8;
     private const int SeparatorHeight = 9;
     private const int MinItemWidth = 160;
+    private const int HighlightMarginX = 4; // the rounded hover floats this far from each menu edge
+    private const int HighlightInsetY = 2; // and this far from the row top/bottom
 
     public MenuPopup(List<MenuItem> items, Action? onDismiss)
     {
@@ -270,14 +272,19 @@ internal class MenuPopup : Control
             }
 
             bool isHighlighted = i == _highlightedIndex;
-            var fgColor =
-                !item.IsEnabled ? Tokens.ForegroundSubtle
-                : isHighlighted ? Tokens.Primary.Foreground
-                : Tokens.Foreground;
+            var fgColor = item.IsEnabled ? Tokens.Foreground : Tokens.ForegroundSubtle;
 
-            // Highlight background
+            // Hover/highlight: an inset, rounded, non-accent fill (Surface3 reads against the
+            // SurfaceOverlay menu background in both light and dark) — not a full-width accent bar.
             if (isHighlighted && item.IsEnabled)
-                ctx.FillRectangle(1, y, w - 2, itemHeight, Tokens.Primary.Base);
+                ctx.FillRoundedRect(
+                    HighlightMarginX,
+                    y + HighlightInsetY,
+                    w - HighlightMarginX * 2,
+                    itemHeight - HighlightInsetY * 2,
+                    Tokens.RadiusSm,
+                    Tokens.Surface3
+                );
 
             // Icon
             if (item.Icon.HasValue)
@@ -305,10 +312,7 @@ internal class MenuPopup : Control
             // Shortcut text
             if (!string.IsNullOrEmpty(item.ShortcutText))
             {
-                var shortcutColor =
-                    !item.IsEnabled ? Tokens.ForegroundSubtle
-                    : isHighlighted ? Tokens.Primary.Foreground
-                    : Tokens.ForegroundMuted;
+                var shortcutColor = item.IsEnabled ? Tokens.ForegroundMuted : Tokens.ForegroundSubtle;
 
                 Renderer.DrawText(
                     ctx,
