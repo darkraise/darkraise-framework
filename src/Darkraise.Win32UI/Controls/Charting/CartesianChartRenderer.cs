@@ -34,6 +34,26 @@ internal static class CartesianChartRenderer
     {
         if (f.ShowGrid)
             PaintGrid(ctx, f);
+
+        // Crosshair under the data marks: vertical at the hovered column's
+        // center, horizontal at the hovered row's when the chart is Horizontal.
+        if (f.HoveredCategory >= 0)
+        {
+            int n = CategoryCount(f);
+            if (f.Horizontal)
+            {
+                var (center, _, _) = ChartScale.CategoryBand(f.HoveredCategory, n, f.Plot.Y, f.Plot.Height);
+                float cyp = MathF.Floor(center) + 0.5f;
+                ctx.DrawLine(f.Plot.X, cyp, f.Plot.X + f.Plot.Width, cyp, f.Tokens.Border, 1f);
+            }
+            else
+            {
+                var (center, _, _) = ChartScale.CategoryBand(f.HoveredCategory, n, f.Plot.X, f.Plot.Width);
+                float cxp = MathF.Floor(center) + 0.5f;
+                ctx.DrawLine(cxp, f.Plot.Y, cxp, f.Plot.Y + f.Plot.Height, f.Tokens.Border, 1f);
+            }
+        }
+
         if (f.ShowAxes)
             PaintAxes(ctx, f);
         PaintBars(ctx, f);

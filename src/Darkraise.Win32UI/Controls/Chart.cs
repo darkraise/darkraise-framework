@@ -41,6 +41,11 @@ public class Chart : Control
     private Func<double, string>? _valueFormatter;
     private float _donutRatio = 0.6f;
 
+    private int _hoveredCategory = -1;
+    private int _hoveredSlice = -1; // ORIGINAL slice index (pie/donut)
+    private int _hoveredLegend = -1;
+    private (int Series, int Point) _hoveredScatter = (-1, -1); // index into ResolveVisible + point index
+
     private static bool IsPieKind(ChartKind kind) => kind is ChartKind.Pie or ChartKind.Donut;
 
     public ChartKind Kind
@@ -361,6 +366,174 @@ public class Chart : Control
         return ChartScale.NiceTicks(min, max);
     }
 
+    private Rectangle ContentAreaLocal() => new(0, 0, Width, Height);
+
+    internal Rectangle[] LegendItemRectsForTests()
+    {
+        var layout = ComputeLayout(ContentAreaLocal(), ComputeTicks(ResolveVisible()));
+        return layout.LegendItems.Select(i => i.Rect).ToArray();
+    }
+
+    internal Rectangle PlotRectForTests() => ComputeLayout(ContentAreaLocal(), ComputeTicks(ResolveVisible())).PlotRect;
+
+    internal int HoveredSliceForTests => _hoveredSlice;
+
+    private int HitTestLegend(int x, int y)
+    {
+        if (!LegendVisible)
+            return -1;
+        var layout = ComputeLayout(ContentAreaLocal(), ComputeTicks(ResolveVisible()));
+        foreach (var item in layout.LegendItems)
+        {
+            var r = item.Rect;
+            if (x >= r.X && x < r.X + r.Width && y >= r.Y && y < r.Y + r.Height)
+                return item.Index;
+        }
+        return -1;
+    }
+
+    private int HitTestCategory(int x, int y, out Rectangle plot)
+    {
+        var ticks = ComputeTicks(ResolveVisible());
+        var layout = ComputeLayout(ContentAreaLocal(), ticks);
+        plot = layout.PlotRect;
+        if (x < plot.X || x >= plot.X + plot.Width || y < plot.Y || y >= plot.Y + plot.Height)
+            return -1;
+        int n = Math.Max(Labels.Length, _series.Count > 0 ? _series.Max(s => s.Values.Length) : 0);
+        if (n == 0)
+            return -1;
+        float pos = Horizontal ? y - plot.Y : x - plot.X;
+        float size = Horizontal ? plot.Height : plot.Width;
+        return Math.Clamp((int)(pos / (size / n)), 0, n - 1);
+    }
+
+    // Nearest mapped scatter point within 12px; indices match the renderer's
+    // (Visible-list index, point index) space.
+    private (int Series, int Point) HitTestScatterPoint(int x, int y)
+    {
+        var visible = ResolveVisible();
+        var ticks = ComputeTicks(visible);
+        var layout = ComputeLayout(ContentAreaLocal(), ticks);
+        var (xMin, xMax) = ChartScale.XDomain(visible.Select(v => v.Series).ToList());
+        var xTicks = ChartScale.NiceTicks(xMin, xMax);
+
+        var best = (Series: -1, Point: -1);
+        float bestDist = 12f * 12f;
+        for (int si = 0; si < visible.Count; si++)
+        {
+            if (visible[si].Kind != ChartKind.Scatter)
+                continue;
+            var points = visible[si].Series.Points;
+            for (int pi = 0; pi < points.Length; pi++)
+            {
+                float px = ChartScale.MapValue(
+                    points[pi].X,
+                    xTicks.Min,
+                    xTicks.Max,
+                    layout.PlotRect.X,
+                    layout.PlotRect.Width,
+                    inverted: false
+                );
+                float py = ChartScale.MapValue(
+                    points[pi].Y,
+                    ticks.Min,
+                    ticks.Max,
+                    layout.PlotRect.Y,
+                    layout.PlotRect.Height,
+                    inverted: true
+                );
+                float dx = px - x,
+                    dy = py - y;
+                float d = dx * dx + dy * dy;
+                if (d < bestDist)
+                {
+                    bestDist = d;
+                    best = (si, pi);
+                }
+            }
+        }
+        return best;
+    }
+
+    protected internal override void OnMouseMove(int x, int y)
+    {
+        base.OnMouseMove(x, y);
+        int legend = HitTestLegend(x, y);
+        int category = -1,
+            slice = -1;
+        var scatter = (Series: -1, Point: -1);
+        if (legend < 0 && _series.Count > 0)
+        {
+            if (IsPieKind(Kind))
+            {
+                // Hit-test the same filtered slice list the renderer paints, so
+                // hidden slices occupy no angular space; result is the ORIGINAL index.
+                var layout = ComputeLayout(ContentAreaLocal(), ComputeTicks(ResolveVisible()));
+                slice = PieChartRenderer.HitTestSlice(
+                    layout.PlotRect,
+                    Kind == ChartKind.Donut ? DonutRatio : 0f,
+                    VisibleSlices().Select(s => (s.Index, s.Value)).ToList(),
+                    x,
+                    y
+                );
+            }
+            else if (Kind == ChartKind.Scatter)
+            {
+                scatter = HitTestScatterPoint(x, y);
+            }
+            else
+            {
+                category = HitTestCategory(x, y, out _);
+            }
+        }
+
+        if (legend != _hoveredLegend || category != _hoveredCategory || slice != _hoveredSlice || scatter != _hoveredScatter)
+        {
+            _hoveredLegend = legend;
+            _hoveredCategory = category;
+            _hoveredSlice = slice;
+            _hoveredScatter = scatter;
+            Invalidate();
+        }
+        Cursor = legend >= 0 ? CursorType.Hand : CursorType.Arrow;
+    }
+
+    protected internal override void OnMouseLeave()
+    {
+        base.OnMouseLeave();
+        if (_hoveredLegend != -1 || _hoveredCategory != -1 || _hoveredSlice != -1 || _hoveredScatter != (-1, -1))
+        {
+            _hoveredLegend = -1;
+            _hoveredCategory = -1;
+            _hoveredSlice = -1;
+            _hoveredScatter = (-1, -1);
+            Invalidate();
+        }
+    }
+
+    protected internal override void OnMouseDown(MouseButton button, int x, int y)
+    {
+        base.OnMouseDown(button, x, y);
+        if (button != MouseButton.Left)
+            return;
+        int legend = HitTestLegend(x, y);
+        if (legend < 0)
+            return;
+        if (_hidden.Contains(legend))
+        {
+            _hidden.Remove(legend);
+        }
+        else
+        {
+            // Keep at least one entry visible — count visible entries by their
+            // ORIGINAL indices (unnamed series leave gaps in the index space).
+            if (LegendEntries.Count(e => !_hidden.Contains(e.Index)) <= 1)
+                return;
+            _hidden.Add(legend);
+        }
+        Invalidate();
+    }
+
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
         var visible = ResolveVisible();
@@ -384,7 +557,7 @@ public class Chart : Control
                 VisibleSlices(),
                 Kind == ChartKind.Donut ? DonutRatio : 0f,
                 1f, // Task 9 animates
-                -1, // Task 8 hovers
+                _hoveredSlice,
                 Tokens
             );
             return;
@@ -410,7 +583,8 @@ public class Chart : Control
             ShowGrid = ShowGrid,
             ShowAxes = ShowAxes,
             Progress = 1f, // Task 9 animates
-            HoveredCategory = -1, // Task 8 hovers
+            HoveredCategory = _hoveredCategory,
+            HoveredScatter = _hoveredScatter,
             XTicks = xTicks,
             Format = v => FormatValue(v, ticks.Step),
             Tokens = Tokens,
@@ -454,6 +628,171 @@ public class Chart : Control
                 hAlign: 0,
                 vAlign: 1
             );
+        }
+    }
+
+    protected internal override void OnPaintForeground(IDrawingContext ctx, Rectangle contentArea)
+    {
+        if (_hoveredCategory < 0 && _hoveredSlice < 0)
+            return;
+        var visible = ResolveVisible();
+        if (visible.Count == 0)
+            return;
+
+        var ticks = ComputeTicks(visible);
+        var layout = ComputeLayout(contentArea, ticks);
+        var rows = new List<(string Name, string Value, Color Color)>();
+        string title;
+
+        if (IsPieKind(Kind))
+        {
+            // Same filtered slice view as rendering/hit-testing; _hoveredSlice
+            // is an original index, so look it up rather than re-indexing.
+            var slices = VisibleSlices();
+            int hitIdx = slices.FindIndex(s => s.Index == _hoveredSlice);
+            if (hitIdx < 0)
+                return;
+            var hit = slices[hitIdx];
+            double total = slices.Sum(s => Math.Max(s.Value, 0));
+            rows.Add(
+                (hit.Name, $"{FormatValue(hit.Value, ticks.Step)} ({(total > 0 ? hit.Value / total * 100 : 0):0.#}%)", hit.Color)
+            );
+            title = "";
+        }
+        else
+        {
+            if (_hoveredCategory < 0)
+                return;
+            title = _hoveredCategory < Labels.Length ? Labels[_hoveredCategory] : $"#{_hoveredCategory + 1}";
+            foreach (var (s, color, _) in visible)
+            {
+                if (_hoveredCategory >= s.Values.Length)
+                    continue;
+                rows.Add((s.Name.Length > 0 ? s.Name : "value", FormatValue(s.Values[_hoveredCategory], ticks.Step), color));
+            }
+        }
+        if (rows.Count == 0)
+            return;
+
+        // Measure the box.
+        float rowH = Tokens.FontSizeSm + 6;
+        float w = 60f;
+        foreach (var (name, value, _) in rows)
+            w = MathF.Max(
+                w,
+                8
+                    + 6
+                    + Renderer.MeasureText(ctx, name, Tokens.FontSizeSm).Width
+                    + 16
+                    + Renderer.MeasureText(ctx, value, Tokens.FontSizeSm).Width
+            );
+        if (title.Length > 0)
+            w = MathF.Max(w, Renderer.MeasureText(ctx, title, Tokens.FontSizeSm, fontWeight: 600).Width);
+        w += 20;
+        float h = (title.Length > 0 ? rowH : 0) + rows.Count * rowH + 12;
+
+        // Anchor: beside the crosshair — right of the hovered column, or below-right
+        // of the hovered row when Horizontal — or the plot center for pie.
+        float anchorX,
+            anchorY;
+        if (IsPieKind(Kind))
+        {
+            anchorX = layout.PlotRect.X + layout.PlotRect.Width / 2f;
+            anchorY = layout.PlotRect.Y + layout.PlotRect.Height / 2f;
+        }
+        else
+        {
+            int n = Math.Max(Labels.Length, visible.Max(v => v.Series.Values.Length));
+            if (Horizontal)
+            {
+                var (center, _, _) = ChartScale.CategoryBand(
+                    _hoveredCategory,
+                    Math.Max(n, 1),
+                    layout.PlotRect.Y,
+                    layout.PlotRect.Height
+                );
+                anchorX = layout.PlotRect.X + 12;
+                anchorY = center;
+            }
+            else
+            {
+                var (center, _, _) = ChartScale.CategoryBand(
+                    _hoveredCategory,
+                    Math.Max(n, 1),
+                    layout.PlotRect.X,
+                    layout.PlotRect.Width
+                );
+                anchorX = center;
+                anchorY = layout.PlotRect.Y + 12;
+            }
+        }
+
+        float bx = anchorX + 12;
+        if (bx + w > contentArea.X + contentArea.Width)
+            bx = anchorX - 12 - w; // flip left near the right edge
+        // Max-of-min, not Math.Clamp: a tooltip taller than the content area must
+        // degrade to the top edge, not throw (Clamp requires min <= max).
+        float by = MathF.Max(contentArea.Y + 4, MathF.Min(anchorY, contentArea.Y + contentArea.Height - h - 4));
+
+        ctx.DrawBoxShadow(
+            bx,
+            by,
+            w,
+            h,
+            Tokens.RadiusMd,
+            Tokens.CardElevationMedium.Span.Length > 0 ? Tokens.CardElevationMedium.Span[0] : default
+        );
+        ctx.FillRoundedRect(bx, by, w, h, Tokens.RadiusMd, Tokens.SurfaceRaised);
+        ctx.DrawRoundedRect(bx, by, w, h, Tokens.RadiusMd, Tokens.Border, 1f);
+
+        float ty = by + 6;
+        if (title.Length > 0)
+        {
+            ctx.DrawText(
+                title,
+                Tokens.FontFamily,
+                Tokens.FontSizeSm,
+                1,
+                Tokens.Foreground,
+                bx + 10,
+                ty,
+                w - 20,
+                rowH,
+                hAlign: 0,
+                vAlign: 1
+            );
+            ty += rowH;
+        }
+        foreach (var (name, value, color) in rows)
+        {
+            ctx.FillRoundedRect(bx + 10, ty + (rowH - 8) / 2, 8, 8, 2f, color);
+            ctx.DrawText(
+                name,
+                Tokens.FontFamily,
+                Tokens.FontSizeSm,
+                0,
+                Tokens.ForegroundMuted,
+                bx + 24,
+                ty,
+                w - 34,
+                rowH,
+                hAlign: 0,
+                vAlign: 1
+            );
+            ctx.DrawText(
+                value,
+                Tokens.FontFamily,
+                Tokens.FontSizeSm,
+                0,
+                Tokens.Foreground,
+                bx + 10,
+                ty,
+                w - 20,
+                rowH,
+                hAlign: 2,
+                vAlign: 1
+            );
+            ty += rowH;
         }
     }
 }
