@@ -423,7 +423,14 @@ public class Chart : Control, IFrameTickable
     {
         var values = new double[current.Values.Length];
         for (int i = 0; i < values.Length; i++)
-            values[i] = from[i] + (current.Values[i] - from[i]) * t;
+        {
+            // Non-finite endpoints are data gaps — snap to the target so NaN
+            // never reaches pixel mapping (Domain already skips gaps).
+            values[i] =
+                double.IsFinite(from[i]) && double.IsFinite(current.Values[i])
+                    ? from[i] + (current.Values[i] - from[i]) * t
+                    : current.Values[i];
+        }
         return new ChartSeries(current.Name, values) { Color = current.Color, Kind = current.Kind };
     }
 

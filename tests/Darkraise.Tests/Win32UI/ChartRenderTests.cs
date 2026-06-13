@@ -304,4 +304,27 @@ public class ChartRenderTests
         chart.TickForTests(10_000f); // way past the duration
         Assert.False(chart.IsAnimatingForTests);
     }
+
+    [Fact]
+    public void UpdateLerp_NonFiniteEndpoints_RenderFiniteGeometry()
+    {
+        var chart = GroupedBars();
+        chart.IsVisualNode = true;
+        chart.ArrangeOverride(new Rectangle(0, 0, 400, 220));
+        _ = Render(chart); // first paint arms + snaps (no scheduler)
+
+        // Same-shape replacement where the OLD snapshot carries a NaN gap.
+        chart.ClearSeries();
+        chart.AddSeries(new ChartSeries("one", [10, double.NaN, 30]));
+        chart.AddSeries(new ChartSeries("two", [5, 15, 25]));
+        _ = Render(chart);
+        chart.ClearSeries();
+        chart.AddSeries(new ChartSeries("one", [12, 22, 32]));
+        chart.AddSeries(new ChartSeries("two", [6, 16, 26]));
+        chart.BeginEnterForTests(); // force an active tween
+        chart.TickForTests(150f); // mid-tween
+
+        var ctx = Render(chart);
+        Assert.All(ctx.Rects, r => Assert.True(float.IsFinite(r.X) && float.IsFinite(r.Y) && float.IsFinite(r.W)));
+    }
 }
