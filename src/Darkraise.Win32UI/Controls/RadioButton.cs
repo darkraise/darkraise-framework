@@ -1,9 +1,10 @@
 namespace Darkraise.Win32UI.Controls;
 
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 
-public class RadioButton : Control
+public class RadioButton : Control, IFrameTickable
 {
     public RadioButton()
     {
@@ -11,6 +12,17 @@ public class RadioButton : Control
         Focusable = true;
         UsesBoxModel = true;
     }
+
+    // State-change transition: 0 = empty ring, 1 = selected (Primary fill in,
+    // inner dot grown to full). Eases on select/deselect.
+    private double _selectT;
+    private bool _animating;
+    private bool _initialized;
+    private FrameScheduler? _registeredScheduler;
+    private const double SelectAnimSpeed = 0.25;
+    private const int SelectAnimTimerId = 62;
+
+    private double SelectTarget => _isSelected ? 1.0 : 0.0;
 
     private int _indicatorSize;
     private int _indicatorGap;
@@ -56,7 +68,7 @@ public class RadioButton : Control
         set
         {
             _isSelected = value;
-            Invalidate();
+            OnSelectStateChanged();
         }
     }
 
@@ -109,28 +121,30 @@ public class RadioButton : Control
             return;
         }
 
-        if (_isSelected)
-        {
-            var fill =
-                IsPressed ? Tokens.Primary.Pressed
-                : IsHovered ? Tokens.Primary.Hover
-                : Tokens.Primary.Base;
-            ctx.FillEllipse(x, y, s, s, fill);
+        // Unselected ring base — always painted; the selected look fades in over it.
+        var unselFill =
+            IsPressed ? Tokens.Surface3
+            : IsHovered ? Tokens.Surface2
+            : Tokens.Surface1;
+        var border = IsPressed ? Tokens.BorderFocus : Tokens.Border;
+        ctx.FillEllipse(x, y, s, s, border);
+        ctx.FillEllipse(x + 1f, y + 1f, s - 2f, s - 2f, unselFill);
 
-            // Inner white dot — 6px diameter, centered
-            float dotOffset = (s - InnerDotDiameter) / 2f;
-            ctx.FillEllipse(x + dotOffset, y + dotOffset, InnerDotDiameter, InnerDotDiameter, Color.FromArgb(255, 255, 255, 255));
-        }
-        else
-        {
-            var fill =
-                IsPressed ? Tokens.Surface3
-                : IsHovered ? Tokens.Surface2
-                : Tokens.Surface1;
-            var border = IsPressed ? Tokens.BorderFocus : Tokens.Border;
-            ctx.FillEllipse(x, y, s, s, border);
-            ctx.FillEllipse(x + 1f, y + 1f, s - 2f, s - 2f, fill);
-        }
+        float t = (float)_selectT;
+        if (t <= 0.001f)
+            return;
+
+        // Selected: Primary fill fades in (covering the ring at t == 1) and the
+        // inner white dot scales up from the centre.
+        var selFill =
+            IsPressed ? Tokens.Primary.Pressed
+            : IsHovered ? Tokens.Primary.Hover
+            : Tokens.Primary.Base;
+        ctx.FillEllipse(x, y, s, s, selFill.WithAlpha((byte)(t * 255f)));
+
+        float dot = InnerDotDiameter * t;
+        float dotOffset = (s - dot) / 2f;
+        ctx.FillEllipse(x + dotOffset, y + dotOffset, dot, dot, Color.FromArgb(255, 255, 255, 255));
     }
 
     protected internal override void OnClick()
@@ -140,7 +154,8 @@ public class RadioButton : Control
 
         _isSelected = true;
 
-        // Deselect siblings with the same GroupName
+        // Deselect siblings with the same GroupName — their IsSelected setter
+        // eases their dot back out.
         if (Parent is ContainerControl container && !string.IsNullOrEmpty(GroupName))
         {
             foreach (var child in container.Children)
@@ -154,7 +169,7 @@ public class RadioButton : Control
         }
 
         SelectedChanged?.Invoke(true);
-        Invalidate();
+        OnSelectStateChanged();
     }
 
     protected internal override void OnMouseEnter()
@@ -202,5 +217,108 @@ public class RadioButton : Control
         int textHeight = (int)(fontSize + 4);
         int h = Height > 0 ? Height : Math.Max(IndicatorSize, textHeight) + Margin.Top + Margin.Bottom;
         return new Size(w, h);
+    }
+
+    // ── State-change transition (mirrors ToggleSwitch) ──
+
+    protected override void OnHandleCreated()
+    {
+        base.OnHandleCreated();
+        _selectT = SelectTarget;
+        _initialized = true;
+    }
+
+    public override void ArrangeOverride(Layout.Rectangle bounds)
+    {
+        base.ArrangeOverride(bounds);
+        if (!_initialized)
+        {
+            _selectT = SelectTarget; // snap the initial state; only later changes animate
+            _initialized = true;
+        }
+    }
+
+    private void OnSelectStateChanged()
+    {
+        if (!_initialized)
+            _selectT = SelectTarget; // pre-attach / initial value snaps
+        else if (Math.Abs(_selectT - SelectTarget) > 0.001)
+            StartAnimation();
+        Invalidate();
+    }
+
+    private void StartAnimation()
+    {
+        if (_animating)
+            return;
+        if (IsVisualNode && OwnerWindow?.FrameScheduler is { } scheduler)
+        {
+            _animating = true;
+            _registeredScheduler = scheduler;
+            scheduler.RegisterContinuous(this);
+        }
+        else if (!IsVisualNode && Handle != IntPtr.Zero)
+        {
+            _animating = true;
+            NativeMethods.SetTimer(Handle, SelectAnimTimerId, 8, IntPtr.Zero);
+        }
+        else
+        {
+            // No frame source — snap, never latch _animating with nothing to tick it.
+            _selectT = SelectTarget;
+        }
+    }
+
+    private void StopAnimation()
+    {
+        _registeredScheduler?.UnregisterContinuous(this);
+        _registeredScheduler = null;
+        if (_animating && Handle != IntPtr.Zero)
+            NativeMethods.KillTimer(Handle, SelectAnimTimerId);
+        _animating = false;
+    }
+
+    private void TickAnimation()
+    {
+        double target = SelectTarget;
+        _selectT += (target - _selectT) * SelectAnimSpeed;
+        if (Math.Abs(target - _selectT) < 0.01)
+        {
+            _selectT = target;
+            StopAnimation();
+        }
+        Invalidate();
+    }
+
+    void IFrameTickable.OnFrameTick(float deltaMs) => TickAnimation();
+
+    internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
+    {
+        if (msg == NativeConstants.WM_TIMER && (int)wParam == SelectAnimTimerId)
+        {
+            TickAnimation();
+            return IntPtr.Zero;
+        }
+        return base.HandleMessage(msg, wParam, lParam);
+    }
+
+    protected override void OnDisposing()
+    {
+        StopAnimation();
+        base.OnDisposing();
+    }
+
+    internal double SelectProgressForTests => _selectT;
+
+    internal void TickForTests() => TickAnimation();
+
+    // Set the target state and start _selectT at the opposite end (without the
+    // headless snap), so TickForTests can ease it across.
+    internal void BeginSelectAnimForTests(bool target)
+    {
+        _isSelected = target;
+        _initialized = true;
+        _selectT = target ? 0.0 : 1.0;
+        _animating = true;
     }
 }

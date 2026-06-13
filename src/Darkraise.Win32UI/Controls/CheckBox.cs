@@ -4,7 +4,7 @@ using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 
-public class CheckBox : Control
+public class CheckBox : Control, IFrameTickable
 {
     public CheckBox()
     {
@@ -12,6 +12,20 @@ public class CheckBox : Control
         Focusable = true;
         UsesBoxModel = true;
     }
+
+    // State-change transition: 0 = empty box, 1 = mark fully drawn. The mark
+    // draws in (and the box cross-fades to Primary) on check, and reverses on
+    // uncheck. _markIsCheck remembers which mark is retracting after the state
+    // already flipped to unchecked.
+    private double _checkT;
+    private bool _markIsCheck = true;
+    private bool _animating;
+    private bool _initialized;
+    private FrameScheduler? _registeredScheduler;
+    private const double CheckAnimSpeed = 0.25;
+    private const int CheckAnimTimerId = 61;
+
+    private double CheckTarget => _isChecked || _isIndeterminate ? 1.0 : 0.0;
 
     private int _indicatorSize;
     private int _indicatorGap;
@@ -51,7 +65,9 @@ public class CheckBox : Control
         {
             _isChecked = value;
             _isIndeterminate = false;
-            Invalidate();
+            if (value)
+                _markIsCheck = true;
+            OnCheckStateChanged();
             CheckedChanged?.Invoke(value);
         }
     }
@@ -63,8 +79,11 @@ public class CheckBox : Control
         {
             _isIndeterminate = value;
             if (value)
+            {
                 _isChecked = false;
-            Invalidate();
+                _markIsCheck = false;
+            }
+            OnCheckStateChanged();
         }
     }
 
@@ -115,38 +134,74 @@ public class CheckBox : Control
             return;
         }
 
-        if (_isChecked || _isIndeterminate)
+        var uncheckedFill =
+            IsPressed ? Tokens.Surface3
+            : IsHovered ? Tokens.Surface2
+            : Tokens.Surface1;
+        var border = IsPressed ? Tokens.BorderFocus : Tokens.Border;
+        float t = (float)_checkT;
+
+        if (t <= 0.001f)
         {
-            var fill =
-                IsPressed ? Tokens.Primary.Pressed
-                : IsHovered ? Tokens.Primary.Hover
-                : Tokens.Primary.Base;
-            ctx.FillRoundedRect(x, y, s, s, radius, fill);
+            // Empty box — exact unchecked appearance, no mark.
+            ctx.FillRoundedRectWithBorder(x, y, s, s, radius, uncheckedFill, border);
+            return;
+        }
+
+        // Cross-fade the box from the surface fill to Primary and fade the
+        // border out as the mark draws in; at t == 1 this is the solid checked box.
+        var checkedFill =
+            IsPressed ? Tokens.Primary.Pressed
+            : IsHovered ? Tokens.Primary.Hover
+            : Tokens.Primary.Base;
+        ctx.FillRoundedRect(x, y, s, s, radius, Color.Lerp(uncheckedFill, checkedFill, t));
+        if (t < 1f)
+            ctx.DrawRoundedRect(x, y, s, s, radius, border.WithAlpha((byte)((1f - t) * 255f)), 1f);
+
+        var white = Color.FromArgb(255, 255, 255, 255);
+        float scale = s / 18f;
+        if (_markIsCheck)
+            DrawCheckmark(ctx, x, y, scale, white, t);
+        else
+            DrawDash(ctx, x, y, scale, white, t);
+    }
+
+    // Checkmark V (p0 -> p1 -> p2) revealed up to fraction t of its total length.
+    private static void DrawCheckmark(IDrawingContext ctx, float x, float y, float scale, Color color, float t)
+    {
+        (float X, float Y) p0 = (x + 4 * scale, y + 9 * scale);
+        (float X, float Y) p1 = (x + 7 * scale, y + 12 * scale);
+        (float X, float Y) p2 = (x + 13 * scale, y + 6 * scale);
+        float l1 = Dist(p0, p1),
+            l2 = Dist(p1, p2);
+        float drawn = t * (l1 + l2);
+        if (drawn <= l1)
+        {
+            var e = Lerp(p0, p1, l1 > 0 ? drawn / l1 : 0);
+            ctx.DrawLine(p0.X, p0.Y, e.X, e.Y, color, 2f);
         }
         else
         {
-            var fill =
-                IsPressed ? Tokens.Surface3
-                : IsHovered ? Tokens.Surface2
-                : Tokens.Surface1;
-            ctx.FillRoundedRectWithBorder(x, y, s, s, radius, fill, IsPressed ? Tokens.BorderFocus : Tokens.Border);
-        }
-
-        var white = Color.FromArgb(255, 255, 255, 255);
-
-        float scale = s / 18f;
-        if (_isChecked)
-        {
-            // Checkmark: V-shape scaled to indicator box
-            ctx.DrawLine(x + 4 * scale, y + 9 * scale, x + 7 * scale, y + 12 * scale, white, 2f);
-            ctx.DrawLine(x + 7 * scale, y + 12 * scale, x + 13 * scale, y + 6 * scale, white, 2f);
-        }
-        else if (_isIndeterminate)
-        {
-            // Horizontal dash
-            ctx.DrawLine(x + 5 * scale, y + 9 * scale, x + 13 * scale, y + 9 * scale, white, 2f);
+            ctx.DrawLine(p0.X, p0.Y, p1.X, p1.Y, color, 2f);
+            var e = Lerp(p1, p2, l2 > 0 ? (drawn - l1) / l2 : 0);
+            ctx.DrawLine(p1.X, p1.Y, e.X, e.Y, color, 2f);
         }
     }
+
+    // Indeterminate dash revealed left-to-right by t.
+    private static void DrawDash(IDrawingContext ctx, float x, float y, float scale, Color color, float t)
+    {
+        (float X, float Y) a = (x + 5 * scale, y + 9 * scale);
+        (float X, float Y) b = (x + 13 * scale, y + 9 * scale);
+        var e = Lerp(a, b, t);
+        ctx.DrawLine(a.X, a.Y, e.X, e.Y, color, 2f);
+    }
+
+    private static float Dist((float X, float Y) a, (float X, float Y) b) =>
+        MathF.Sqrt((b.X - a.X) * (b.X - a.X) + (b.Y - a.Y) * (b.Y - a.Y));
+
+    private static (float X, float Y) Lerp((float X, float Y) a, (float X, float Y) b, float f) =>
+        (a.X + (b.X - a.X) * f, a.Y + (b.Y - a.Y) * f);
 
     protected internal override void OnClick()
     {
@@ -163,7 +218,9 @@ public class CheckBox : Control
             _isChecked = !_isChecked;
         }
 
-        Invalidate();
+        if (_isChecked)
+            _markIsCheck = true;
+        OnCheckStateChanged();
         CheckedChanged?.Invoke(_isChecked);
     }
 
@@ -212,5 +269,111 @@ public class CheckBox : Control
         int textHeight = (int)(fontSize + 4);
         int h = Height > 0 ? Height : Math.Max(IndicatorSize, textHeight) + Margin.Top + Margin.Bottom;
         return new Size(w, h);
+    }
+
+    // ── State-change transition (mirrors ToggleSwitch) ──
+
+    protected override void OnHandleCreated()
+    {
+        base.OnHandleCreated();
+        _checkT = CheckTarget;
+        _initialized = true;
+    }
+
+    public override void ArrangeOverride(Layout.Rectangle bounds)
+    {
+        base.ArrangeOverride(bounds);
+        if (!_initialized)
+        {
+            _checkT = CheckTarget; // snap the initial state; only later changes animate
+            _initialized = true;
+        }
+    }
+
+    private void OnCheckStateChanged()
+    {
+        if (!_initialized)
+            _checkT = CheckTarget; // pre-attach / initial value snaps
+        else if (Math.Abs(_checkT - CheckTarget) > 0.001)
+            StartAnimation();
+        Invalidate();
+    }
+
+    private void StartAnimation()
+    {
+        if (_animating)
+            return;
+        if (IsVisualNode && OwnerWindow?.FrameScheduler is { } scheduler)
+        {
+            _animating = true;
+            _registeredScheduler = scheduler;
+            scheduler.RegisterContinuous(this);
+        }
+        else if (!IsVisualNode && Handle != IntPtr.Zero)
+        {
+            _animating = true;
+            NativeMethods.SetTimer(Handle, CheckAnimTimerId, 8, IntPtr.Zero);
+        }
+        else
+        {
+            // No frame source — snap, never latch _animating with nothing to tick it.
+            _checkT = CheckTarget;
+        }
+    }
+
+    private void StopAnimation()
+    {
+        _registeredScheduler?.UnregisterContinuous(this);
+        _registeredScheduler = null;
+        if (_animating && Handle != IntPtr.Zero)
+            NativeMethods.KillTimer(Handle, CheckAnimTimerId);
+        _animating = false;
+    }
+
+    private void TickAnimation()
+    {
+        double target = CheckTarget;
+        _checkT += (target - _checkT) * CheckAnimSpeed;
+        if (Math.Abs(target - _checkT) < 0.01)
+        {
+            _checkT = target;
+            StopAnimation();
+        }
+        Invalidate();
+    }
+
+    void IFrameTickable.OnFrameTick(float deltaMs) => TickAnimation();
+
+    internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
+    {
+        if (msg == NativeConstants.WM_TIMER && (int)wParam == CheckAnimTimerId)
+        {
+            TickAnimation();
+            return IntPtr.Zero;
+        }
+        return base.HandleMessage(msg, wParam, lParam);
+    }
+
+    protected override void OnDisposing()
+    {
+        StopAnimation();
+        base.OnDisposing();
+    }
+
+    internal double CheckProgressForTests => _checkT;
+
+    internal void TickForTests() => TickAnimation();
+
+    // Set the target state and start _checkT at the opposite end (without the
+    // headless snap), so TickForTests can ease it across.
+    internal void BeginCheckAnimForTests(bool target)
+    {
+        _isChecked = target;
+        _isIndeterminate = false;
+        if (target)
+            _markIsCheck = true;
+        _initialized = true;
+        _checkT = target ? 0.0 : 1.0;
+        _animating = true;
     }
 }
