@@ -95,8 +95,12 @@ public class ChartInteractionTests
         var ctx = new RecordingDrawingContext();
         VisualTreeRenderer.Render(chart, ctx, 400, 220);
         // crosshair = vertical 1px line at the hovered band center; X > 100
-        // separates it from the y-axis baseline at the plot's left edge
-        Assert.Contains(ctx.Rects, r => r.Op == "DrawLine" && r.W == 0 && r.H > 100 && r.X > 100);
+        // separates it from the y-axis baseline at the plot's left edge. The
+        // ForegroundMuted color (not Border) keeps it visible against the grid.
+        Assert.Contains(
+            ctx.Rects,
+            r => r.Op == "DrawLine" && r.W == 0 && r.H > 100 && r.X > 100 && r.Color == ThemeManager.Current.ForegroundMuted
+        );
         // tooltip = the chart's only DrawRoundedRect (its 1px Border outline) —
         // the SurfaceRaised fill is NOT assertable: SurfaceRaised == Surface1
         // (the chart's own background) in the default dark theme
@@ -123,10 +127,15 @@ public class ChartInteractionTests
 
         var ctx = new RecordingDrawingContext();
         VisualTreeRenderer.Render(chart, ctx, 400, 220);
-        // crosshair = horizontal 1px line at the hovered ROW's center
+        // crosshair = horizontal 1px ForegroundMuted line at the hovered ROW's center
         Assert.Contains(
             ctx.Rects,
-            r => r.Op == "DrawLine" && r.H == 0 && r.W > 100 && MathF.Abs(r.Y - (MathF.Floor(center) + 0.5f)) <= 1f
+            r =>
+                r.Op == "DrawLine"
+                && r.H == 0
+                && r.W > 100
+                && MathF.Abs(r.Y - (MathF.Floor(center) + 0.5f)) <= 1f
+                && r.Color == ThemeManager.Current.ForegroundMuted
         );
         // tooltip sits beside the row: its vertical span contains the band center
         var tip = Assert.Single(ctx.Rects, r => r.Op == "DrawRoundedRect" && r.Thickness == 1f);
