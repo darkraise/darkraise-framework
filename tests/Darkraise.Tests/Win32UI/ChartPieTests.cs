@@ -86,4 +86,41 @@ public class ChartPieTests
         // non-finite geometry).
         Assert.All(ctx.Rects, r => Assert.True(float.IsFinite(r.X) && float.IsFinite(r.Y)));
     }
+
+    [Fact]
+    public void SliceHover_EasesTowardTargetAndRetracts()
+    {
+        var chart = Pie();
+        chart.IsVisualNode = true;
+        chart.ArrangeOverride(new Rectangle(0, 0, 300, 220));
+
+        chart.BeginSliceHoverForTests(1);
+        Assert.Equal(0f, chart.SliceHoverForTests(1));
+        chart.TickForTests(70f); // 70 / 140 = 0.5
+        Assert.Equal(0.5f, chart.SliceHoverForTests(1), 0.001f);
+        chart.TickForTests(140f); // settles
+        Assert.Equal(1f, chart.SliceHoverForTests(1));
+
+        chart.BeginSliceHoverForTests(-1); // hover leaves
+        chart.TickForTests(140f);
+        Assert.Equal(0f, chart.SliceHoverForTests(1));
+    }
+
+    [Fact]
+    public void HoveredSlice_GetsFadingHighlightBorder()
+    {
+        var chart = Pie();
+        chart.IsVisualNode = true;
+        chart.ArrangeOverride(new Rectangle(0, 0, 300, 220));
+
+        var idle = ChartRenderTests.Render(chart, 300, 220);
+        Assert.DoesNotContain(idle.Rects, r => r.Op == "StrokePath" && r.Color == ThemeManager.Current.Foreground);
+
+        var plot = chart.PlotRectForTests();
+        // Slice 0 (value 50) spans the right half; probe right of center, headless
+        // OnMouseMove snaps the hover amount to 1.
+        chart.OnMouseMove(plot.X + plot.Width * 3 / 4, plot.Y + plot.Height / 2);
+        var hov = ChartRenderTests.Render(chart, 300, 220);
+        Assert.Contains(hov.Rects, r => r.Op == "StrokePath" && r.Color == ThemeManager.Current.Foreground);
+    }
 }

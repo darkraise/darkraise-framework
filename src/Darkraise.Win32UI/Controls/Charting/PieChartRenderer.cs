@@ -22,7 +22,7 @@ internal static class PieChartRenderer
         IReadOnlyList<(int Index, string Name, double Value, Color Color)> slices,
         float donutRatio,
         float progress,
-        int hoveredSlice,
+        Func<int, float> hoverAmount,
         ThemeTokens tokens
     )
     {
@@ -45,14 +45,17 @@ internal static class PieChartRenderer
             if (sweep <= 0f)
                 continue;
 
-            // Hovered slice pops 4px outward along its bisector.
+            // Hover amount (0..1, eased by the control) pops the slice out along
+            // its bisector and fades in a highlight border — smooth on hover in
+            // and out, and on a slice-to-slice handoff.
+            float amt = Math.Clamp(hoverAmount(slices[i].Index), 0f, 1f);
             float ox = 0f,
                 oy = 0f;
-            if (slices[i].Index == hoveredSlice)
+            if (amt > 0f)
             {
                 float mid = (angle + sweep / 2f) * MathF.PI / 180f;
-                ox = MathF.Cos(mid) * 4f;
-                oy = MathF.Sin(mid) * 4f;
+                ox = MathF.Cos(mid) * 6f * amt;
+                oy = MathF.Sin(mid) * 6f * amt;
             }
 
             using var path = ctx.CreatePath();
@@ -79,6 +82,10 @@ internal static class PieChartRenderer
             ctx.FillPath(path, slices[i].Color);
             // 2px Surface1 separator along the slice outline.
             ctx.StrokePath(path, tokens.Surface1, 2f);
+            // Hovered slice: a 2px Foreground highlight border fading in over the
+            // separator as the hover amount ramps up.
+            if (amt > 0f)
+                ctx.StrokePath(path, tokens.Foreground.WithAlpha((byte)(amt * 255f)), 2f);
 
             angle += sweep;
         }

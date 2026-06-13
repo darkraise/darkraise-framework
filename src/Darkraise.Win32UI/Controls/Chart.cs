@@ -271,6 +271,11 @@ public class Chart : Control, IFrameTickable
     private List<double[]>? _previousValues; // last settled data — shape-match baseline
     private List<double[]>? _lerpFrom; // active update-tween source (old values)
 
+    // Per-slice hover amount (0..1) for pie/donut, eased toward 1 for the hovered
+    // slice and 0 for the rest; drives the pop-out offset and highlight border.
+    private float[] _sliceHover = [];
+    private const float HoverDurationMs = 140f;
+
     private void OnDataChanged()
     {
         if (!Animate || _series.Count == 0)
@@ -319,14 +324,27 @@ public class Chart : Control, IFrameTickable
     // Deep-copy: callers may mutate their arrays in place; the baseline must not follow.
     private void CaptureSnapshot() => _previousValues = _series.Select(s => s.Values.ToArray()).ToList();
 
+    // Register with the window's frame scheduler if reachable and not already
+    // registered. Shared by the enter/update tween and the pie hover easing —
+    // both ride the same per-frame tick. RegisterContinuous dedupes.
+    private void EnsureScheduler()
+    {
+        if (_scheduler is not null)
+            return;
+        if (IsVisualNode && OwnerWindow?.FrameScheduler is { } scheduler)
+        {
+            _scheduler = scheduler;
+            scheduler.RegisterContinuous(this);
+        }
+    }
+
     private void StartAnimation()
     {
-        if (IsVisualNode && OwnerWindow?.FrameScheduler is { } scheduler)
+        if (IsVisualNode && OwnerWindow?.FrameScheduler is not null)
         {
             _progress = 0f;
             _animating = true;
-            _scheduler = scheduler;
-            scheduler.RegisterContinuous(this);
+            EnsureScheduler();
         }
         else
         {
@@ -338,20 +356,72 @@ public class Chart : Control, IFrameTickable
         }
     }
 
+    private void EnsureSliceHoverSize()
+    {
+        int n = _series.Count > 0 ? _series[0].Values.Length : 0;
+        if (_sliceHover.Length != n)
+            _sliceHover = new float[n];
+    }
+
+    private float SliceHoverTarget(int i) => i == _hoveredSlice ? 1f : 0f;
+
+    private bool SliceHoverSettled()
+    {
+        for (int i = 0; i < _sliceHover.Length; i++)
+            if (MathF.Abs(_sliceHover[i] - SliceHoverTarget(i)) > 0.0005f)
+                return false;
+        return true;
+    }
+
+    // Begin (or redirect) the pie hover transition: ease each slice toward its
+    // target. With no frame source, snap — same fallback as StartAnimation.
+    private void StartSliceHoverAnimation()
+    {
+        EnsureSliceHoverSize();
+        if (IsVisualNode && OwnerWindow?.FrameScheduler is not null)
+            EnsureScheduler();
+        else
+            for (int i = 0; i < _sliceHover.Length; i++)
+                _sliceHover[i] = SliceHoverTarget(i);
+    }
+
     void IFrameTickable.OnFrameTick(float deltaMs) => Tick(deltaMs);
 
     private void Tick(float deltaMs)
     {
-        _progress = MathF.Min(1f, _progress + deltaMs / MathF.Max(_durationMs, 1f));
-        if (_progress >= 1f)
+        if (_animating)
         {
-            _animating = false;
-            _lerpFrom = null;
-            CaptureSnapshot(); // the settled values become the next lerp baseline
+            _progress = MathF.Min(1f, _progress + deltaMs / MathF.Max(_durationMs, 1f));
+            if (_progress >= 1f)
+            {
+                _animating = false;
+                _lerpFrom = null;
+                CaptureSnapshot(); // the settled values become the next lerp baseline
+            }
+        }
+
+        AdvanceSliceHover(deltaMs);
+
+        // Stay registered while either the tween or a hover transition is live.
+        if (!_animating && SliceHoverSettled())
+        {
             _scheduler?.UnregisterContinuous(this);
             _scheduler = null;
         }
         Invalidate();
+    }
+
+    private void AdvanceSliceHover(float deltaMs)
+    {
+        float step = deltaMs / HoverDurationMs;
+        for (int i = 0; i < _sliceHover.Length; i++)
+        {
+            float target = SliceHoverTarget(i);
+            if (_sliceHover[i] < target)
+                _sliceHover[i] = MathF.Min(target, _sliceHover[i] + step);
+            else if (_sliceHover[i] > target)
+                _sliceHover[i] = MathF.Max(target, _sliceHover[i] - step);
+        }
     }
 
     protected override void OnDisposing()
@@ -387,6 +457,17 @@ public class Chart : Control, IFrameTickable
     }
 
     internal void TickForTests(float deltaMs) => Tick(deltaMs);
+
+    internal float SliceHoverForTests(int originalIndex) =>
+        originalIndex >= 0 && originalIndex < _sliceHover.Length ? _sliceHover[originalIndex] : 0f;
+
+    // Set the hovered slice without snapping, so TickForTests can ease the
+    // per-slice amounts (the headless OnMouseMove path snaps instead).
+    internal void BeginSliceHoverForTests(int slice)
+    {
+        _hoveredSlice = slice;
+        EnsureSliceHoverSize();
+    }
 
     protected override BoxStyle ComputeBoxStyle() =>
         new() { Background = Tokens.Surface1, Radius = new CornerRadius(Tokens.RadiusLg) };
@@ -650,10 +731,13 @@ public class Chart : Control, IFrameTickable
 
         if (legend != _hoveredLegend || category != _hoveredCategory || slice != _hoveredSlice || scatter != _hoveredScatter)
         {
+            bool sliceChanged = slice != _hoveredSlice;
             _hoveredLegend = legend;
             _hoveredCategory = category;
             _hoveredSlice = slice;
             _hoveredScatter = scatter;
+            if (sliceChanged && IsPieKind(Kind))
+                StartSliceHoverAnimation();
             Invalidate();
         }
         Cursor = legend >= 0 ? CursorType.Hand : CursorType.Arrow;
@@ -664,10 +748,13 @@ public class Chart : Control, IFrameTickable
         base.OnMouseLeave();
         if (_hoveredLegend != -1 || _hoveredCategory != -1 || _hoveredSlice != -1 || _hoveredScatter != (-1, -1))
         {
+            bool wasSliceHovered = _hoveredSlice != -1;
             _hoveredLegend = -1;
             _hoveredCategory = -1;
             _hoveredSlice = -1;
             _hoveredScatter = (-1, -1);
+            if (wasSliceHovered && IsPieKind(Kind))
+                StartSliceHoverAnimation(); // retract the popped slice smoothly
             Invalidate();
         }
     }
@@ -722,13 +809,14 @@ public class Chart : Control, IFrameTickable
 
         if (IsPieKind(Kind))
         {
+            EnsureSliceHoverSize();
             PieChartRenderer.Render(
                 ctx,
                 layout.PlotRect,
                 VisibleSlices(),
                 Kind == ChartKind.Donut ? DonutRatio : 0f,
                 _animating && _lerpFrom is null ? Eased(_progress) : 1f,
-                _hoveredSlice,
+                i => i >= 0 && i < _sliceHover.Length ? _sliceHover[i] : 0f,
                 Tokens
             );
             return;
