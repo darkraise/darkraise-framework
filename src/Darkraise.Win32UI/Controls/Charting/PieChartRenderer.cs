@@ -14,7 +14,7 @@ internal static class PieChartRenderer
     private const float StartAngle = -90f; // 12 o'clock, sweeping clockwise
 
     // Non-finite values are data gaps; treat as zero-sweep (matches ChartScale.Domain gap rule).
-    private static double Sanitize(double v) => double.IsFinite(v) ? Math.Max(v, 0) : 0;
+    internal static double Sanitize(double v) => double.IsFinite(v) ? Math.Max(v, 0) : 0;
 
     public static void Render(
         IDrawingContext ctx,

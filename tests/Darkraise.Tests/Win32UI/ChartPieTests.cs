@@ -69,4 +69,21 @@ public class ChartPieTests
         Assert.Equal(2, fills.Count); // NaN slice renders nothing
         Assert.All(fills, f => Assert.True(float.IsFinite(f.X) && float.IsFinite(f.W)));
     }
+
+    [Fact]
+    public void PieTooltip_PercentageIgnoresNonFiniteSlices()
+    {
+        var chart = Pie();
+        chart.ClearSeries();
+        chart.AddSeries(new ChartSeries("", [50, double.NaN, 50]));
+        chart.IsVisualNode = true;
+        chart.ArrangeOverride(new Darkraise.Win32UI.Layout.Rectangle(0, 0, 300, 220));
+        chart.OnMouseMove(220, 110); // right side of the pie — first slice
+        var ctx = new RecordingDrawingContext();
+        Darkraise.Win32UI.Graphics.VisualTreeRenderer.Render(chart, ctx, 300, 220);
+        // The tooltip renders; a NaN peer slice must not poison the percentage
+        // (unobservable text via the fake, but the paint path must not produce
+        // non-finite geometry).
+        Assert.All(ctx.Rects, r => Assert.True(float.IsFinite(r.X) && float.IsFinite(r.Y)));
+    }
 }

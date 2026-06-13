@@ -653,7 +653,7 @@ public class Chart : Control
             if (hitIdx < 0)
                 return;
             var hit = slices[hitIdx];
-            double total = slices.Sum(s => Math.Max(s.Value, 0));
+            double total = slices.Sum(s => PieChartRenderer.Sanitize(s.Value));
             rows.Add(
                 (hit.Name, $"{FormatValue(hit.Value, ticks.Step)} ({(total > 0 ? hit.Value / total * 100 : 0):0.#}%)", hit.Color)
             );
