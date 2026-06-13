@@ -276,6 +276,12 @@ public class Chart : Control, IFrameTickable
     private float[] _sliceHover = [];
     private const float HoverDurationMs = 140f;
 
+    // Scatter hover: a single eased amount for the point being emphasised
+    // (_scatterHoverPoint = the hovered point, or the one retracting after the
+    // pointer left); drives the dot's grow + highlight border.
+    private float _scatterHoverT;
+    private (int Series, int Point) _scatterHoverPoint = (-1, -1);
+
     private void OnDataChanged()
     {
         if (!Animate || _series.Count == 0)
@@ -385,6 +391,20 @@ public class Chart : Control, IFrameTickable
                 _sliceHover[i] = SliceHoverTarget(i);
     }
 
+    private float ScatterHoverTarget() => _hoveredScatter != (-1, -1) ? 1f : 0f;
+
+    private bool ScatterHoverSettled() => MathF.Abs(_scatterHoverT - ScatterHoverTarget()) <= 0.0005f;
+
+    // Begin (or reverse) the scatter point hover transition: ease the active
+    // point's amount toward its target. Snap with no frame source.
+    private void StartScatterHoverAnimation()
+    {
+        if (IsVisualNode && OwnerWindow?.FrameScheduler is not null)
+            EnsureScheduler();
+        else
+            _scatterHoverT = ScatterHoverTarget();
+    }
+
     void IFrameTickable.OnFrameTick(float deltaMs) => Tick(deltaMs);
 
     private void Tick(float deltaMs)
@@ -401,9 +421,10 @@ public class Chart : Control, IFrameTickable
         }
 
         AdvanceSliceHover(deltaMs);
+        AdvanceScatterHover(deltaMs);
 
-        // Stay registered while either the tween or a hover transition is live.
-        if (!_animating && SliceHoverSettled())
+        // Stay registered while the tween or any hover transition is live.
+        if (!_animating && SliceHoverSettled() && ScatterHoverSettled())
         {
             _scheduler?.UnregisterContinuous(this);
             _scheduler = null;
@@ -422,6 +443,16 @@ public class Chart : Control, IFrameTickable
             else if (_sliceHover[i] > target)
                 _sliceHover[i] = MathF.Max(target, _sliceHover[i] - step);
         }
+    }
+
+    private void AdvanceScatterHover(float deltaMs)
+    {
+        float step = deltaMs / HoverDurationMs;
+        float target = ScatterHoverTarget();
+        if (_scatterHoverT < target)
+            _scatterHoverT = MathF.Min(target, _scatterHoverT + step);
+        else if (_scatterHoverT > target)
+            _scatterHoverT = MathF.Max(target, _scatterHoverT - step);
     }
 
     protected override void OnDisposing()
@@ -467,6 +498,16 @@ public class Chart : Control, IFrameTickable
     {
         _hoveredSlice = slice;
         EnsureSliceHoverSize();
+    }
+
+    internal float ScatterHoverForTests => _scatterHoverT;
+
+    // Set the hovered scatter point without snapping, so TickForTests can ease it.
+    internal void BeginScatterHoverForTests((int Series, int Point) point)
+    {
+        _hoveredScatter = point;
+        if (point != (-1, -1))
+            _scatterHoverPoint = point;
     }
 
     protected override BoxStyle ComputeBoxStyle() =>
@@ -732,12 +773,24 @@ public class Chart : Control, IFrameTickable
         if (legend != _hoveredLegend || category != _hoveredCategory || slice != _hoveredSlice || scatter != _hoveredScatter)
         {
             bool sliceChanged = slice != _hoveredSlice;
+            bool scatterChanged = scatter != _hoveredScatter;
             _hoveredLegend = legend;
             _hoveredCategory = category;
             _hoveredSlice = slice;
             _hoveredScatter = scatter;
             if (sliceChanged && IsPieKind(Kind))
                 StartSliceHoverAnimation();
+            if (scatterChanged && Kind == ChartKind.Scatter)
+            {
+                // A new point grows from base; a leaving point keeps its
+                // animating identity so it can retract.
+                if (scatter != (-1, -1) && scatter != _scatterHoverPoint)
+                {
+                    _scatterHoverPoint = scatter;
+                    _scatterHoverT = 0f;
+                }
+                StartScatterHoverAnimation();
+            }
             Invalidate();
         }
         Cursor = legend >= 0 ? CursorType.Hand : CursorType.Arrow;
@@ -749,12 +802,15 @@ public class Chart : Control, IFrameTickable
         if (_hoveredLegend != -1 || _hoveredCategory != -1 || _hoveredSlice != -1 || _hoveredScatter != (-1, -1))
         {
             bool wasSliceHovered = _hoveredSlice != -1;
+            bool wasScatterHovered = _hoveredScatter != (-1, -1);
             _hoveredLegend = -1;
             _hoveredCategory = -1;
             _hoveredSlice = -1;
             _hoveredScatter = (-1, -1);
             if (wasSliceHovered && IsPieKind(Kind))
                 StartSliceHoverAnimation(); // retract the popped slice smoothly
+            if (wasScatterHovered && Kind == ChartKind.Scatter)
+                StartScatterHoverAnimation(); // shrink the dot back down smoothly
             Invalidate();
         }
     }
@@ -843,7 +899,8 @@ public class Chart : Control, IFrameTickable
             ShowAxes = ShowAxes,
             Progress = _animating && _lerpFrom is null ? Eased(_progress) : 1f,
             HoveredCategory = _hoveredCategory,
-            HoveredScatter = _hoveredScatter,
+            ScatterHoverPoint = _scatterHoverPoint,
+            ScatterHoverAmount = _scatterHoverT,
             XTicks = xTicks,
             Format = v => FormatValue(v, ticks.Step),
             Tokens = Tokens,

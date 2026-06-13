@@ -377,4 +377,54 @@ public class ChartRenderTests
         Assert.True(band.idx < firstBar, "hover band must paint before (behind) the bars");
         Assert.True(band.r.H > 100, "band spans the full plot height");
     }
+
+    private static Chart ScatterChart()
+    {
+        var chart = new Chart
+        {
+            Kind = Chart.ChartKind.Scatter,
+            Width = 400,
+            Height = 220,
+            Animate = false,
+            ShowLegend = false,
+        };
+        chart.AddSeries(new ChartSeries("pts", [(0.0, 0.0), (10.0, 100.0)]));
+        chart.IsVisualNode = true;
+        chart.ArrangeOverride(new Rectangle(0, 0, 400, 220));
+        return chart;
+    }
+
+    [Fact]
+    public void ScatterHover_EasesTowardTargetAndRetracts()
+    {
+        var chart = ScatterChart();
+
+        chart.BeginScatterHoverForTests((0, 1));
+        Assert.Equal(0f, chart.ScatterHoverForTests);
+        chart.TickForTests(70f); // 70 / 140 = 0.5
+        Assert.Equal(0.5f, chart.ScatterHoverForTests, 0.001f);
+        chart.TickForTests(140f); // settles
+        Assert.Equal(1f, chart.ScatterHoverForTests);
+
+        chart.BeginScatterHoverForTests((-1, -1)); // pointer leaves
+        chart.TickForTests(140f);
+        Assert.Equal(0f, chart.ScatterHoverForTests);
+    }
+
+    [Fact]
+    public void HoveredScatterDot_GrowsAndGetsHighlightBorder()
+    {
+        var chart = ScatterChart();
+
+        var idle = Render(chart);
+        Assert.DoesNotContain(idle.Rects, r => r.Op == "DrawEllipse"); // no border at rest
+        Assert.DoesNotContain(idle.Rects, r => r.Op == "FillEllipse" && r.W == 12f); // no grown dot
+
+        chart.BeginScatterHoverForTests((0, 1));
+        chart.TickForTests(140f); // amount settles to 1
+
+        var hov = Render(chart);
+        Assert.Contains(hov.Rects, r => r.Op == "FillEllipse" && r.W == 12f); // hovered fill grew 6 -> 12
+        Assert.Contains(hov.Rects, r => r.Op == "DrawEllipse" && r.Color == ThemeManager.Current.Foreground); // highlight border
+    }
 }

@@ -25,7 +25,11 @@ internal static class CartesianChartRenderer
         public required float Progress { get; init; }
         public required int HoveredCategory { get; init; }
         public ChartScale.Ticks? XTicks { get; init; } // scatter numeric X scale
-        public (int Series, int Point) HoveredScatter { get; init; } = (-1, -1); // index into Visible + point index
+
+        // The scatter point currently animating its hover (the hovered one, or
+        // the one retracting after the pointer left) and its eased 0..1 amount.
+        public (int Series, int Point) ScatterHoverPoint { get; init; } = (-1, -1);
+        public float ScatterHoverAmount { get; init; }
         public required Func<double, string> Format { get; init; }
         public required ThemeTokens Tokens { get; init; }
     }
@@ -509,9 +513,22 @@ internal static class CartesianChartRenderer
                 var (x, y) = s.Points[pi];
                 float px = ChartScale.MapValue(x, xt.Min, xt.Max, f.Plot.X, f.Plot.Width, inverted: false);
                 float py = MapY(f, y);
-                DrawMarker(ctx, f, px, py, color, f.HoveredScatter == (si, pi));
+                float amt = (si, pi) == f.ScatterHoverPoint ? f.ScatterHoverAmount : 0f;
+                DrawScatterMarker(ctx, f, px, py, color, amt);
             }
         }
+    }
+
+    // Scatter dot: 2px Surface1 ring behind a fill that grows 6 -> 12px with the
+    // eased hover amount, plus a 2px Foreground highlight border fading in on top.
+    private static void DrawScatterMarker(IDrawingContext ctx, Frame f, float x, float y, Color color, float amt)
+    {
+        amt = Math.Clamp(amt, 0f, 1f);
+        float size = 6f + 6f * amt;
+        ctx.FillEllipse(x - size / 2 - 2, y - size / 2 - 2, size + 4, size + 4, f.Tokens.Surface1);
+        ctx.FillEllipse(x - size / 2, y - size / 2, size, size, color);
+        if (amt > 0f)
+            ctx.DrawEllipse(x - size / 2, y - size / 2, size, size, f.Tokens.Foreground.WithAlpha((byte)(amt * 255f)), 2f);
     }
 
     private static void PaintPointMarkers(IDrawingContext ctx, Frame f)
