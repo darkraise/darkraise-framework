@@ -20,6 +20,26 @@ public static class SyntaxTokenizers
     private static readonly BashTokenizer _bash = new();
     private static readonly SrConfigTokenizer _srConfig = new();
 
+    private static readonly JavaTokenizer _java = new();
+    private static readonly CTokenizer _c = new();
+    private static readonly CppTokenizer _cpp = new();
+    private static readonly GoTokenizer _go = new();
+    private static readonly RustTokenizer _rust = new();
+    private static readonly KotlinTokenizer _kotlin = new();
+    private static readonly SwiftTokenizer _swift = new();
+    private static readonly PhpTokenizer _php = new();
+    private static readonly RubyTokenizer _ruby = new();
+    private static readonly DartTokenizer _dart = new();
+    private static readonly MarkdownTokenizer _markdown = new();
+    private static readonly TomlTokenizer _toml = new();
+    private static readonly DockerfileTokenizer _dockerfile = new();
+    private static readonly IniTokenizer _ini = new();
+    private static readonly GraphQlTokenizer _graphql = new();
+    private static readonly FSharpTokenizer _fsharp = new();
+    private static readonly VisualBasicTokenizer _vb = new();
+    private static readonly PowerShellTokenizer _powershell = new();
+    private static readonly LuaTokenizer _lua = new();
+
     /// <summary>The tokenizer for <paramref name="language"/> (plain text for unknown values).</summary>
     public static ISyntaxTokenizer For(CodeLanguage language) =>
         language switch
@@ -36,6 +56,25 @@ public static class SyntaxTokenizers
             CodeLanguage.Yaml => _yaml,
             CodeLanguage.Bash => _bash,
             CodeLanguage.SrConfig => _srConfig,
+            CodeLanguage.Java => _java,
+            CodeLanguage.C => _c,
+            CodeLanguage.Cpp => _cpp,
+            CodeLanguage.Go => _go,
+            CodeLanguage.Rust => _rust,
+            CodeLanguage.Kotlin => _kotlin,
+            CodeLanguage.Swift => _swift,
+            CodeLanguage.Php => _php,
+            CodeLanguage.Ruby => _ruby,
+            CodeLanguage.Dart => _dart,
+            CodeLanguage.Markdown => _markdown,
+            CodeLanguage.Toml => _toml,
+            CodeLanguage.Dockerfile => _dockerfile,
+            CodeLanguage.Ini => _ini,
+            CodeLanguage.GraphQl => _graphql,
+            CodeLanguage.FSharp => _fsharp,
+            CodeLanguage.VisualBasic => _vb,
+            CodeLanguage.PowerShell => _powershell,
+            CodeLanguage.Lua => _lua,
             _ => _plain,
         };
 }

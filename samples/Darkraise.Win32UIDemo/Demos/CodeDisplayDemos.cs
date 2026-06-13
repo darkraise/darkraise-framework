@@ -55,6 +55,25 @@ internal static class CodeDisplayDemos
         stack.Add(Sample(CodeLanguage.Css, "CSS", CssSample));
         stack.Add(Sample(CodeLanguage.Yaml, "YAML", YamlSample));
         stack.Add(Sample(CodeLanguage.Bash, "Bash", BashSample));
+        stack.Add(Sample(CodeLanguage.Java, "Java", JavaSample));
+        stack.Add(Sample(CodeLanguage.C, "C", CSample));
+        stack.Add(Sample(CodeLanguage.Cpp, "C++", CppSample));
+        stack.Add(Sample(CodeLanguage.Go, "Go", GoSample));
+        stack.Add(Sample(CodeLanguage.Rust, "Rust", RustSample));
+        stack.Add(Sample(CodeLanguage.Kotlin, "Kotlin", KotlinSample));
+        stack.Add(Sample(CodeLanguage.Swift, "Swift", SwiftSample));
+        stack.Add(Sample(CodeLanguage.Php, "PHP", PhpSample));
+        stack.Add(Sample(CodeLanguage.Ruby, "Ruby", RubySample));
+        stack.Add(Sample(CodeLanguage.Dart, "Dart", DartSample));
+        stack.Add(Sample(CodeLanguage.Markdown, "Markdown", MarkdownSample));
+        stack.Add(Sample(CodeLanguage.Toml, "TOML", TomlSample));
+        stack.Add(Sample(CodeLanguage.Dockerfile, "Dockerfile", DockerfileSample));
+        stack.Add(Sample(CodeLanguage.Ini, "INI", IniSample));
+        stack.Add(Sample(CodeLanguage.GraphQl, "GraphQL", GraphQlSample));
+        stack.Add(Sample(CodeLanguage.FSharp, "F#", FSharpSample));
+        stack.Add(Sample(CodeLanguage.VisualBasic, "VB.NET", VisualBasicSample));
+        stack.Add(Sample(CodeLanguage.PowerShell, "PowerShell", PowerShellSample));
+        stack.Add(Sample(CodeLanguage.Lua, "Lua", LuaSample));
         return stack;
     }
 
@@ -335,6 +354,405 @@ internal static class CodeDisplayDemos
 
         exit 0
         """;
+
+    private const string JavaSample = """
+package com.example.demo;
+
+import java.util.List;
+
+/**
+ * A greeter that says hello.
+ * Multi-line Javadoc carries here.
+ */
+@Service
+public final class Greeter {
+    private static final int MAX = 3;
+
+    public String greet(String name) {
+        // build the greeting
+        int count = 0xFF;
+        double ratio = 3.14f;
+        boolean ok = true;
+        return "Hello, " + name;
+    }
+}
+""";
+
+    private const string CSample = """
+#include <stdio.h>
+#include "config.h"
+
+#define MAX_USERS 100
+
+/* Tracks a single connected user.
+   Carries across multiple lines. */
+typedef struct User {
+    int id;
+    char *name;
+    unsigned long flags;
+} User;
+
+/** Greets the user by name. */
+int greet(const User *u) {
+    if (u == NULL || u->name == NULL)
+        return -1;             // nothing to do
+    printf("Hello, %s! id=%d\n", u->name, u->id);
+    return 0;
+}
+""";
+
+    private const string CppSample = """
+// Greeter: prints a friendly message.
+#include <iostream>
+#include <string>
+
+namespace demo {
+
+/** Holds a name and greets. */
+class Greeter {
+public:
+    explicit constexpr Greeter(std::string name) : name_(name) {}
+
+    void greet() const {
+        std::string text = R"(Hello, world!)";
+        int count = 0x2A;
+        double ratio = 3.14f;
+        if (name_.empty() || count == 42) {
+            std::cout << text << name_ << '\n';
+        }
+    }
+private:
+    std::string name_ = "anonymous";
+};
+
+}  // namespace demo
+""";
+
+    private const string GoSample = """
+// Package mathx provides small math helpers.
+package mathx
+
+import (
+	"errors"
+	"fmt"
+)
+
+/* Pi is an approximation
+   used by Circle. */
+const Pi float64 = 3.14159
+
+func Area(r float64) float64 {
+	if r < 0 {
+		return 0
+	}
+	return Pi * r * r
+}
+
+func main() {
+	items := make([]int, 0)
+	n := len(items)
+	fmt.Println(n, nil, true)
+}
+""";
+
+    private const string RustSample = """
+//! Crate-level docs for the geometry module.
+use std::collections::HashMap;
+
+/// Computes the area of shapes.
+#[derive(Debug, Clone)]
+pub struct Circle {
+    radius: f64,
+}
+
+impl Circle {
+    pub fn area(&self) -> f64 {
+        let pi = 3.14159_f64;
+        /* nested /* block */ comment */
+        pi * self.radius * self.radius
+    }
+}
+
+fn main() {
+    let count: u32 = 0xFF;
+    let life: &'static str = "hello\n";
+    let label = r#"radius = "big""#;
+    println!("{} area={}", label, Circle { radius: 2.0 }.area());
+    match count {
+        0 => println!("none"),
+        _ => println!("some {}", count),
+    }
+}
+""";
+
+    private const string KotlinSample = """
+package com.example.demo
+
+import kotlin.math.PI
+
+/**
+ * Computes the area of a circle.
+ * KDoc spans multiple lines.
+ */
+@JvmStatic
+data class Circle(val radius: Double) {
+    // A single-line comment
+    val name: String = "unit circle"
+    val count: Int = 0xFF
+
+    fun area(): Double {
+        val factor = 2.0
+        return PI * radius * radius / factor
+    }
+
+    companion object {
+        fun unit(): Circle = Circle(1.0)
+    }
+}
+""";
+
+    private const string SwiftSample = """
+// A simple banking model in Swift.
+import Foundation
+
+/// Represents a single account holder.
+struct Account {
+    let owner: String
+    var balance: Double = 0.0
+    let id: Int = 0x1F
+
+    /* Deposits a positive
+       amount /* nested note */ into the account. */
+    @discardableResult
+    mutating func deposit(_ amount: Double) -> Bool {
+        guard amount > 0 else { return false }
+        balance += amount
+        return true
+    }
+
+    func validRange() -> ClosedRange<Int> {
+        return 1...5
+    }
+}
+""";
+
+    private const string PhpSample = """
+&lt;placeholder&gt;
+""";
+
+    private const string RubySample = """
+# Greeter builds friendly messages.
+=begin
+A multi-line block comment
+spanning several lines.
+=end
+require "json"
+
+class Greeter
+  attr_accessor :name
+
+  def initialize(name)
+    @name = name
+    @count = 0
+  end
+
+  def greet(loud = false)
+    @count += 1
+    message = "Hello, #{@name}!"
+    return message.upcase if loud
+    message
+  end
+end
+
+person = Greeter.new(:ada)
+puts person.greet(true) unless person.nil?
+""";
+
+    private const string DartSample = """
+/// A 2D point with an optional [label].
+library geometry;
+
+import 'dart:math' as math;
+
+/* a multi-line
+   block comment */
+@immutable
+class Point {
+  final double x, y;
+  final String label;
+  const Point(this.x, this.y, {this.label = 'origin'});
+
+  double get magnitude => math.sqrt(x * x + y * y);
+
+  static Future<Point> load(int id) async {
+    await Future.delayed(Duration(milliseconds: 100));
+    const raw = r'no\escape\here';
+    final hex = 0xFF, big = 1_000_000, pi = 3.14e0;
+    return Point(hex.toDouble(), pi);
+  }
+}
+""";
+
+    private const string MarkdownSample = """
+
+<!-- Project README -->
+# Darkraise 1.0
+
+A **fast** and _zero-dependency_ framework.
+
+## Install
+
+Run `dotnet add package Darkraise` to begin.
+
+> Note: requires .NET 10 or newer.
+
+- First item
+- Second item
+1. Step one
+2. Step two
+
+See the [guide](https://example.com/docs) for details.
+
+```csharp
+var x = 42;
+Console.WriteLine(x);
+```
+
+""";
+
+    private const string TomlSample = """
+# Darkraise service configuration
+title = "Edge Gateway"
+enabled = true
+retries = 0
+
+[server]
+host = "127.0.0.1"
+port = 8080
+load_factor = 3.14
+mask = 0xDEAD_BEEF
+ports = [80, 443, 8080]
+limits = { soft = 1_000, hard = 5_000 }
+data_dir = '/srv/data'
+
+[[routes]]
+path = "/api/v1"
+secure = false
+""";
+
+    private const string DockerfileSample = """
+FROM
+""";
+
+    private const string IniSample = """
+; Application configuration
+# Edit values below the section headers
+
+[database]
+host = localhost
+port = 5432
+name = "Ada Lovelace"
+password = 's3cr3t'
+timeout = 30.5
+enabled = true ; on by default
+ssl = off
+
+[logging]
+level: debug
+path = C:\logs\app.log
+max_size = 10
+verbose = no
+""";
+
+    private const string GraphQlSample = """
+N/A
+""";
+
+    private const string FSharpSample = """
+/// Computes statistics over a sequence of samples.
+module Analytics.Stats
+
+open System
+
+[<Struct>]
+type Summary = { Count: int; Mean: float }
+
+// Build a summary, ignoring non-finite values.
+let summarize (values: float list) : Summary option =
+    match values |> List.filter Double.IsFinite with
+    | [] -> None
+    | xs ->
+        let total = List.sum xs
+        let n = List.length xs
+        (* nested (* depth *) check, then divide *)
+        Some { Count = n; Mean = total / float n }
+""";
+
+    private const string VisualBasicSample = """
+' Greeter module demonstrates VB.NET highlighting.
+Imports System
+
+''' <summary>Builds greetings for people.</summary>
+Public Module Greeter
+    Private ReadOnly DefaultName As String = "World"
+    Public Const MaxRetries As Integer = 3
+    Dim mask As Integer = &HFF
+
+    Public Function Greet(ByVal name As String) As String
+        If String.IsNullOrEmpty(name) Then
+            name = DefaultName
+        End If
+        Dim ok As Boolean = True
+        REM legacy trailing note below
+        Return "Hello, " & name & "!"  ' done
+    End Function
+End Module
+""";
+
+    private const string PowerShellSample = """
+&lt;#
+  Backup helper. This block comment carries across lines.
+#&gt;
+using namespace System.IO
+
+function Backup-Folder {
+    param([string]$Source, [int]$Keep = 5)
+
+    $items = Get-ChildItem -Path $Source -Recurse
+    $stamp = "backup_$($items.Count)"
+    foreach ($file in $items) {
+        if ($file.Length -gt 1024 -and $null -ne $file) {
+            Write-Output "Copying $($file.Name)"  # log it
+        }
+    }
+    return $true
+}
+""";
+
+    private const string LuaSample = """
+-- Vector utility module.
+local Vector = {}
+Vector.__index = Vector
+
+--[[ Long comment block
+     spanning multiple lines. ]]
+
+function Vector.new(x, y)
+  local self = setmetatable({}, Vector)
+  self.x = tonumber(x) or 0.0
+  self.y = y or 0x1F
+  return self
+end
+
+function Vector:length()
+  return math.sqrt(self.x ^ 2 + self.y ^ 2)
+end
+
+local label = [[name: ]] .. "v" .. '!'
+if Vector ~= nil and #label > 0 then
+  print("ready", true)
+end
+""";
 
     private const string LongSample = """
         using System;
