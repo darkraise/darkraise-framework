@@ -10,6 +10,10 @@ public class Chart : Control, IFrameTickable
     public Chart()
     {
         UsesBoxModel = true;
+        // Breathing room between the rounded surface and the painted content
+        // (legend, axis labels, plot) — Chart.js / recharts reserve a similar
+        // inset. Overridable via Padding (set to zero for a flush layout).
+        Padding = new Padding(12);
     }
 
     public enum ChartKind
@@ -520,7 +524,10 @@ public class Chart : Control, IFrameTickable
         return ChartScale.NiceTicks(min, max);
     }
 
-    private Rectangle ContentAreaLocal() => new(0, 0, Width, Height);
+    // Mirror the renderer's content-area inset (VisualTreeRenderer.ComputeContentArea)
+    // so hit-testing and tooltip anchoring line up with the painted plot. The box
+    // style carries no border, so only Padding insets.
+    private Rectangle ContentAreaLocal() => new(Padding.Left, Padding.Top, Width - Padding.Horizontal, Height - Padding.Vertical);
 
     internal Rectangle[] LegendItemRectsForTests()
     {

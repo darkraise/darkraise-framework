@@ -327,4 +327,21 @@ public class ChartRenderTests
         var ctx = Render(chart);
         Assert.All(ctx.Rects, r => Assert.True(float.IsFinite(r.X) && float.IsFinite(r.Y) && float.IsFinite(r.W)));
     }
+
+    [Fact]
+    public void DefaultPadding_InsetsContentFromBoxEdges()
+    {
+        var chart = GroupedBars(); // 400x220, default padding
+        Assert.Equal(new Darkraise.Win32UI.Layout.Padding(12), chart.Padding);
+
+        var ctx = Render(chart);
+        // Bars, gridlines, and the first legend swatch all sit inside the 12px
+        // inset; only the surface background fills the full box. Guards against
+        // the flush-to-edge regression and against the hit-test/paint content
+        // areas drifting apart.
+        Assert.All(ctx.Rects.Where(r => r.Op == "FillRoundedRectTopBottom"), b => Assert.True(b.X >= 12, $"bar X={b.X}"));
+        Assert.All(ctx.Rects.Where(r => r.Op == "DrawLine"), l => Assert.True(l.X >= 12, $"line X={l.X}"));
+        var swatch = ctx.Rects.First(r => r.Op == "FillRoundedRect" && r.W == 12 && r.H == 12);
+        Assert.Equal(12, swatch.X);
+    }
 }
