@@ -76,4 +76,74 @@ public class DataGridCellEditingTests
         args.Cancel = true;
         Assert.True(args.Cancel);
     }
+
+    private static DataGrid MakeEditableGrid(out List<Person> people)
+    {
+        people = new List<Person>
+        {
+            new() { Name = "Ada", Age = 36 },
+            new() { Name = "Grace", Age = 45 },
+            new() { Name = "Linus", Age = 54 },
+        };
+        var grid = new DataGrid { Width = 300, Height = 200 };
+        grid.Columns.Add(DataGridColumn.Text<Person>("Name", p => p.Name, (p, v) => p.Name = v));
+        grid.Columns.Add(
+            new DataGridColumn
+            {
+                Header = "Age",
+                Flex = 1,
+                ValueGetter = o => ((Person)o!).Age.ToString("0"),
+            }
+        ); // a non-editable column, to test skip-on-Tab
+        grid.ItemsSource = people;
+        return grid;
+    }
+
+    [Fact]
+    public void Navigation_StartsAtFirstCell_AndClamps()
+    {
+        var grid = MakeEditableGrid(out _);
+        Assert.Null(grid.FocusedCellForTest);
+
+        grid.MoveFocusForTest(0, 0); // first nav lands on (0,0)
+        Assert.Equal((0, 0), grid.FocusedCellForTest);
+
+        grid.MoveFocusForTest(-1, -1); // cannot go above/left of the grid
+        Assert.Equal((0, 0), grid.FocusedCellForTest);
+
+        grid.MoveFocusForTest(0, 1); // right one column
+        Assert.Equal((0, 1), grid.FocusedCellForTest);
+
+        grid.MoveFocusForTest(0, 1); // cannot pass the last column
+        Assert.Equal((0, 1), grid.FocusedCellForTest);
+
+        grid.MoveFocusForTest(99, 0); // clamps to the last row
+        Assert.Equal((2, 1), grid.FocusedCellForTest);
+    }
+
+    [Fact]
+    public void FocusingCell_SelectsItsSourceRow()
+    {
+        var grid = MakeEditableGrid(out _);
+        grid.SortColumnForTest(0, SortDirection.Descending); // display order now Linus, Grace, Ada
+        grid.SetFocusedCellForTest(0, 0); // top display row
+        Assert.Equal("Linus", grid.SelectedItem is Person p ? p.Name : null);
+    }
+
+    [Fact]
+    public void FocusOutline_PaintsInForeground()
+    {
+        var grid = MakeEditableGrid(out _);
+        grid.SetFocusedCellForTest(1, 0);
+
+        var ctx = new RecordingDrawingContext();
+        grid.PaintForegroundForTest(ctx, new Rectangle(1, 1, 298, 198));
+
+        // The focus outline is a stroked rounded rect inside the data area. The recorder
+        // emits "DrawRoundedRect" for ctx.DrawRoundedRect and stores its 1.5f thickness.
+        Assert.Contains(
+            ctx.Rects,
+            r => r.Op == "DrawRoundedRect" && r.Thickness == 1.5f && r.Y > 1 + grid.HeaderHeight && r.Y < 1 + 198
+        );
+    }
 }

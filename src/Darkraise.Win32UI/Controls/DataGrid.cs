@@ -7,7 +7,7 @@ using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
-public class DataGrid : Control, IScrollable, IFrameTickable
+public partial class DataGrid : Control, IScrollable, IFrameTickable
 {
     public DataGrid()
     {
