@@ -279,7 +279,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                 var col = Columns[c];
                 int cw = colWidths[c];
 
-                if (item is not null && col.ValueGetter is not null)
+                if (item is not null && col.ValueGetter is not null && DrawsCellText(i, c))
                 {
                     var text = col.ValueGetter(item);
                     var textColor =

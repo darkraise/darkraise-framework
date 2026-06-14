@@ -2,6 +2,7 @@ namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Controls.Editing;
 using Darkraise.Win32UI.Controls.Scrolling;
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -22,6 +23,12 @@ public partial class DataGrid
     // ── Active editing cell ──
     private int _editRow = -1;
     private int _editCol = -1;
+
+    // ── Text edit session ──
+    private InlineTextEditor? _editor;
+    private object? _editSeed;
+    private bool _committing;
+    private object? _lastEditedNewValue;
 
     private int RowCount => _itemsSource?.Count ?? 0;
 
@@ -100,7 +107,43 @@ public partial class DataGrid
         ctx.RestoreState(state);
     }
 
-    private void PaintEditor(IDrawingContext ctx, Rectangle contentArea) { }
+    private void PaintEditor(IDrawingContext ctx, Rectangle contentArea)
+    {
+        if (_editor is null)
+            return;
+        var cell = CellRect(_editRow, _editCol, contentArea);
+        if (cell is not { } rect)
+            return;
+        if (rect.Y + rect.Height <= contentArea.Y + HeaderHeight || rect.Y >= contentArea.Y + contentArea.Height)
+            return;
+
+        float bx = rect.X + 1,
+            by = rect.Y + 1,
+            bw = rect.Width - 2,
+            bh = rect.Height - 2;
+        ctx.FillRoundedRect(bx, by, bw, bh, 4f, Tokens.SurfaceBase);
+        ctx.DrawRoundedRect(bx, by, bw, bh, 4f, Tokens.Primary.Base, 1.5f);
+
+        float tx = bx + CellPaddingH;
+        float tw = bw - CellPaddingH * 2;
+        Renderer.DrawText(
+            ctx,
+            _editor.Text,
+            Tokens.Foreground,
+            tx,
+            by,
+            tw,
+            bh,
+            Tokens.FontSizeMd,
+            Tokens.FontWeightNormal,
+            hAlign: 0,
+            vAlign: 1
+        );
+
+        // Caret: a thin bar at the measured pixel width of the text up to the caret.
+        float caretW = Renderer.MeasureText(ctx, _editor.Text[.._editor.Caret], Tokens.FontSizeMd, Tokens.FontWeightNormal).Width;
+        ctx.FillRectangle(tx + caretW, by + 6, 1.5f, bh - 12, Tokens.Primary.Base);
+    }
 
     // ── Begin-edit entry points ──
 
@@ -116,10 +159,15 @@ public partial class DataGrid
         if (!column.Editable)
             return;
 
-        SetFocusedCell(displayRow, col);
         if (_editing)
-            return;
+        {
+            // Commit the current editor first; a veto blocks the move and leaves the
+            // old cell (focus, selection, open editor) untouched.
+            if (!CommitEdit())
+                return;
+        }
 
+        SetFocusedCell(displayRow, col);
         _editRow = displayRow;
         _editCol = col;
         BeginEditForKind(column);
@@ -149,21 +197,194 @@ public partial class DataGrid
         _lastClickCol = col;
 
         if (isDouble)
+        {
             BeginEdit(displayRow, col);
-        else
-            SetFocusedCell(displayRow, col);
+            return;
+        }
+
+        if (_editing && !CommitEdit())
+            return; // current edit vetoed → keep editor open, do not move focus
+        SetFocusedCell(displayRow, col);
     }
 
     private void BeginTextEdit(DataGridColumn column)
     {
+        object? item = EditItem(_editRow);
+        if (item is null)
+            return;
+
+        _lastEditedNewValue = null; // start this session clean (so a cancel leaves no stale value)
+        _editSeed = column.GetEditValue?.Invoke(item) ?? "";
+        _editor = new InlineTextEditor(_editSeed as string ?? _editSeed?.ToString() ?? "");
         _editing = true;
+        (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.SetFocus(this, focusVisible: true); // route OS focus so OnChar arrives
+        Invalidate();
     }
+
+    /// <summary>The source item under a display row (honors the active sort).</summary>
+    private object? EditItem(int displayRow) =>
+        _itemsSource is not null && displayRow >= 0 && displayRow < _itemsSource.Count
+            ? _itemsSource[SourceIndex(displayRow)]
+            : null;
 
     protected internal override bool WantsTabKey => _editing || _focusRow >= 0;
 
-    private void HandleEditingKey(int keyCode) { }
+    private void HandleEditingKey(int keyCode)
+    {
+        if (_editor is null)
+            return;
 
-    private void TabToNextEditable(bool forward) { }
+        switch (keyCode)
+        {
+            case 0x0D: // VK_RETURN
+                CommitEdit();
+                return;
+            case 0x1B: // VK_ESCAPE
+                CancelEdit();
+                return;
+            case 0x09: // VK_TAB
+                if (CommitEdit())
+                    TabToNextEditable(forward: (NativeMethods.GetKeyState(0x10) & 0x8000) == 0); // Shift = 0x10 → backward
+                return;
+        }
+
+        if (_editor.HandleKey(keyCode))
+            Invalidate();
+    }
+
+    private void TabToNextEditable(bool forward)
+    {
+        if (!HasAnyEditableColumn())
+            return; // nothing editable → no movement, no loop
+
+        var next = NextEditableCell(_focusRow, _focusCol, forward);
+        if (next is { } cell)
+        {
+            // BeginEdit re-validates Editable, moves focus, and opens the editor for editable kinds.
+            BeginEdit(cell.Row, cell.Col);
+        }
+        else
+        {
+            // past the last (or before the first) editable cell — release focus.
+            _focusRow = _focusCol = -1;
+            Invalidate();
+        }
+    }
+
+    private (int Row, int Col)? NextEditableCell(int row, int col, bool forward)
+    {
+        int rows = RowCount,
+            cols = Columns.Count;
+        if (rows == 0 || cols == 0)
+            return null;
+
+        int r = row < 0 ? 0 : row;
+        int c = col < 0 ? -1 : col;
+        int step = forward ? 1 : -1;
+
+        for (int guard = 0; guard < rows * cols; guard++)
+        {
+            c += step;
+            if (c >= cols)
+            {
+                c = 0;
+                r++;
+            }
+            else if (c < 0)
+            {
+                c = cols - 1;
+                r--;
+            }
+            if (r < 0 || r >= rows)
+                return null; // ran off the grid → release
+            if (Columns[c].Editable)
+                return (r, c);
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Commits the open editor: fires <c>CellEditCommitting</c> (vetoable), writes via
+    /// <c>SetValue</c>, closes, then fires <c>CellEdited</c>. Returns true if the editor
+    /// closed (committed or no-change), false if a veto kept it open. A no-change edit
+    /// closes silently. Re-entrant calls are ignored.
+    /// </summary>
+    private bool CommitEdit()
+    {
+        if (!_editing || _editor is null)
+            return !_editing; // nothing to commit; "closed" only when there was no open editor
+        if (_committing)
+            return false; // re-entrant commit mid-flight → treat as blocked
+
+        var column = Columns[_editCol];
+        object? item = EditItem(_editRow);
+        if (item is null)
+        {
+            CloseEditor();
+            return true;
+        }
+
+        object? oldValue = _editSeed;
+        object? newValue = _editor.Text;
+
+        string oldText = oldValue as string ?? oldValue?.ToString() ?? "";
+        string newText = (string)newValue!;
+        if (string.Equals(oldText, newText, StringComparison.Ordinal))
+        {
+            CloseEditor(); // no change → close without writing or events
+            return true;
+        }
+
+        _committing = true;
+        try
+        {
+            int sourceRow = SourceIndex(_editRow);
+            var committing = new DataGridCellEditEventArgs(sourceRow, _editCol, column, item, oldValue, newValue);
+            CellEditCommitting?.Invoke(this, committing);
+            if (committing.Cancel)
+                return false; // veto → editor stays open
+
+            column.SetValue?.Invoke(item, newValue);
+            _lastEditedNewValue = newValue;
+            CloseEditor();
+            CellEdited?.Invoke(this, new DataGridCellEditEventArgs(sourceRow, _editCol, column, item, oldValue, newValue));
+            return true;
+        }
+        finally
+        {
+            _committing = false;
+        }
+    }
+
+    private void CancelEdit()
+    {
+        if (_editing)
+            CloseEditor();
+    }
+
+    private void CloseEditor()
+    {
+        _editing = false;
+        _editor = null;
+        _editSeed = null;
+        _editRow = _editCol = -1;
+        Invalidate();
+    }
+
+    protected internal override void OnChar(char c)
+    {
+        if (!_editing || _editor is null)
+        {
+            base.OnChar(c);
+            return;
+        }
+        if (c < 0x20 || c == 0x7F)
+            return; // ignore control chars (Enter/Tab/Esc come through OnKeyDown)
+        _editor.TypeChar(c);
+        Invalidate();
+    }
+
+    private bool DrawsCellText(int displayRow, int col) => !(_editing && displayRow == _editRow && col == _editCol);
 
     // ── Test seams ──
     internal (int Row, int Col)? FocusedCellForTest => _focusRow >= 0 ? (_focusRow, _focusCol) : null;
@@ -188,4 +409,22 @@ public partial class DataGrid
         HandleCellMouseDown(displayRow, col);
         HandleCellMouseDown(displayRow, col);
     }
+
+    internal void BeginEditForTest(int row, int col) => BeginEdit(row, col);
+
+    internal string EditorTextForTest => _editor?.Text ?? "";
+
+    internal int EditorCaretForTest => _editor?.Caret ?? -1;
+
+    internal bool EditorCaretVisibleForTest => _editing && _editor is not null;
+
+    internal void TypeCharForTest(char c) => OnChar(c);
+
+    internal void CommitEditForTest() => CommitEdit();
+
+    internal void CancelEditForTest() => CancelEdit();
+
+    internal object? EditedNewValueForTest => _lastEditedNewValue;
+
+    internal bool DrawsCellTextForTest(int displayRow, int col) => DrawsCellText(displayRow, col);
 }
