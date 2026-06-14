@@ -642,8 +642,12 @@ public class TreeView : Control, IFrameTickable, IScrollable
     private IntPtr HandleMouseWheel(IntPtr wParam)
     {
         int delta = HighWord(wParam);
-        int lines = (delta / NativeConstants.WHEEL_DELTA) * WheelLinesPerDetent;
-        ScrollToY(_scroller.Offset - lines * LineScrollAmount);
+        int scrollAmount = delta / NativeConstants.WHEEL_DELTA * WheelLinesPerDetent * LineScrollAmount;
+        if (_scroller.ScrollByPixels(scrollAmount, MaxScroll))
+        {
+            (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler?.RegisterContinuous(this);
+            Invalidate();
+        }
         return IntPtr.Zero;
     }
 

@@ -348,8 +348,9 @@ public class DataGrid : Control, IScrollable, IFrameTickable
     {
         if (direction is null)
         {
-            if (_sortColumn == columnIndex)
-                _sortOpacityTarget = 0f; // fade out, keep drawing until settled
+            if (_sortColumn != columnIndex)
+                return; // clearing a column that doesn't own the icon — nothing to animate
+            _sortOpacityTarget = 0f; // fade out, keep drawing until settled
         }
         else
         {
