@@ -286,7 +286,11 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                 var col = Columns[c];
                 int cw = colWidths[c];
 
-                if (item is not null && col.ValueGetter is not null && DrawsCellText(i, c))
+                if (item is not null && col.Editor == EditorKind.Checkbox)
+                {
+                    DrawCheckboxGlyph(ctx, x, rowY, col.GetEditValue?.Invoke(item) is true);
+                }
+                else if (item is not null && col.ValueGetter is not null && DrawsCellText(i, c))
                 {
                     var text = col.ValueGetter(item);
                     var textColor =
@@ -660,6 +664,22 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                 int col = ColumnFromX(x, bw, colWidths);
                 if (col < 0 || col >= Columns.Count)
                     col = Math.Clamp(_focusCol, 0, Columns.Count - 1);
+
+                if (
+                    col >= 0
+                    && col < Columns.Count
+                    && Columns[col].Editable
+                    && Columns[col].Editor == EditorKind.Checkbox
+                    && IsWithinCheckboxGlyph(x, y, row, col, colWidths, bw)
+                )
+                {
+                    if (_editing && !CommitEdit())
+                        return;
+                    SetFocusedCell(row, col);
+                    ToggleCheckbox(Columns[col], row, col);
+                    return;
+                }
+
                 HandleCellMouseDown(row, col);
             }
         }

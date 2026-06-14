@@ -97,4 +97,56 @@ public class DataGridCheckboxEditTests
         Assert.False(grid.IsEditingForTest); // Space is not a Text begin-edit trigger
         Assert.Equal("A", rows[0].Title); // unchanged
     }
+
+    [Fact]
+    public void CheckboxGlyph_Paints_CheckedAndUnchecked()
+    {
+        var grid = MakeCheckboxGrid(out _); // row 0 Done=false, row 1 Done=true
+
+        var ctx = new RecordingDrawingContext();
+        grid.PaintContentForTest(ctx, new Rectangle(1, 1, 298, 198));
+
+        // Checked row (Done=true) fills the box with the primary accent.
+        var accent = ThemeManager.Current.Primary.Base;
+        Assert.Contains(
+            ctx.Rects,
+            r => r.Op == "FillRoundedRect" && r.Color.R == accent.R && r.Color.G == accent.G && r.Color.B == accent.B
+        );
+        // The checkmark is a WHITE stroke. Column/header separators are also DrawLine but use
+        // Tokens.Border (gray), so filtering on white is what proves the checkmark actually drew
+        // (a bare r.Op == "DrawLine" check is a false positive — the separators satisfy it).
+        var white = Color.FromArgb(255, 255, 255, 255);
+        Assert.Contains(
+            ctx.Rects,
+            r => r.Op == "DrawLine" && r.Color.R == white.R && r.Color.G == white.G && r.Color.B == white.B
+        );
+        // Unchecked row draws the bordered empty box.
+        Assert.Contains(ctx.Rects, r => r.Op == "FillRoundedRectWithBorder");
+    }
+
+    [Fact]
+    public void SingleClick_OnGlyph_Toggles()
+    {
+        var grid = MakeCheckboxGrid(out var rows);
+        // Title is flex, Done is fixed Width=80; grid Width=300, BorderWidth=1 → ContentWidth=298,
+        // colWidths=[218,80], so Done's left edge = 1 + 218 = 219; glyph at 219 + CellPaddingH(8), ~16px wide.
+        int doneLeft = 1 + (300 - 2 - 80); // = 219
+        int glyphX = doneLeft + 8 + 8; // CellPaddingH + half the 16px glyph = inside the glyph
+        int rowY = 1 + grid.HeaderHeight + grid.RowHeight / 2; // mid of display row 0
+        grid.OnMouseDown(MouseButton.Left, glyphX, rowY);
+
+        Assert.True(rows[0].Done); // false → true
+        Assert.False(grid.IsEditingForTest);
+    }
+
+    [Fact]
+    public void SingleClick_OffGlyph_OnlyFocuses_NoToggle()
+    {
+        var grid = MakeCheckboxGrid(out var rows);
+        int rowY = 1 + grid.HeaderHeight + grid.RowHeight / 2;
+        grid.OnMouseDown(MouseButton.Left, 40, rowY); // click the Title cell (column 0), far from the Done glyph
+
+        Assert.False(rows[0].Done); // unchanged — Title click does not toggle Done
+        Assert.Equal((0, 0), grid.FocusedCellForTest);
+    }
 }

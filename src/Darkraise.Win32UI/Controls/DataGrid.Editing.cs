@@ -66,6 +66,42 @@ public partial class DataGrid
             SetFocusedCell(_focusRow + dRow, _focusCol + dCol);
     }
 
+    private const int CheckboxGlyphSize = 16;
+
+    private void DrawCheckboxGlyph(IDrawingContext ctx, int cellLeft, int rowTop, bool isChecked)
+    {
+        const int s = CheckboxGlyphSize;
+        float radius = Tokens.RadiusSm;
+        float x = cellLeft + CellPaddingH;
+        float y = rowTop + (RowHeight - s) / 2f;
+
+        if (!isChecked)
+        {
+            ctx.FillRoundedRectWithBorder(x, y, s, s, radius, Tokens.Surface1, Tokens.Border);
+            return;
+        }
+
+        ctx.FillRoundedRect(x, y, s, s, radius, Tokens.Primary.Base);
+        var white = Color.FromArgb(255, 255, 255, 255);
+        float scale = s / 18f;
+        ctx.DrawLine(x + 4 * scale, y + 9 * scale, x + 7 * scale, y + 12 * scale, white, 2f);
+        ctx.DrawLine(x + 7 * scale, y + 12 * scale, x + 13 * scale, y + 6 * scale, white, 2f);
+    }
+
+    /// <summary>True if a click at (clickX, clickY) lands on the checkbox glyph of a display cell.</summary>
+    private bool IsWithinCheckboxGlyph(int clickX, int clickY, int displayRow, int col, int[] colWidths, int bw)
+    {
+        const int s = CheckboxGlyphSize;
+        int cellLeft = bw;
+        for (int c = 0; c < col; c++)
+            cellLeft += colWidths[c];
+
+        int gx = cellLeft + CellPaddingH;
+        int rowTop = bw + HeaderHeight + displayRow * RowHeight - _scroller.Offset;
+        int gy = rowTop + (RowHeight - s) / 2;
+        return clickX >= gx && clickX <= gx + s && clickY >= gy && clickY <= gy + s;
+    }
+
     /// <summary>
     /// The grid-local rectangle of a display cell, or null if out of range. <paramref name="content"/>
     /// is the painter's content area (origin already inset past the border).
