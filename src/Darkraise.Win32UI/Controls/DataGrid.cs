@@ -647,7 +647,12 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             int row = RowFromY(y, bw);
             int count = _itemsSource?.Count ?? 0;
             if (row >= 0 && row < count)
-                SelectedIndex = SourceIndex(row);
+            {
+                int col = ColumnFromX(x, bw, colWidths);
+                if (col < 0 || col >= Columns.Count)
+                    col = Math.Clamp(_focusCol, 0, Columns.Count - 1);
+                HandleCellMouseDown(row, col);
+            }
         }
     }
 
@@ -670,34 +675,61 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
     protected internal override void OnKeyDown(int keyCode)
     {
         base.OnKeyDown(keyCode);
+
+        if (_editing)
+        {
+            HandleEditingKey(keyCode);
+            return;
+        }
+
         int count = _itemsSource?.Count ?? 0;
         if (count == 0)
             return;
 
         switch (keyCode)
         {
+            case 0x71: // VK_F2
+            case 0x0D: // VK_RETURN — begin editing the focused editable cell
+                if (_focusRow >= 0 && _focusCol >= 0 && Columns[_focusCol].Editable)
+                    BeginEdit(_focusRow, _focusCol);
+                break;
+
+            case 0x25: // VK_LEFT
+                MoveFocus(0, -1);
+                break;
+
+            case 0x27: // VK_RIGHT
+                MoveFocus(0, 1);
+                break;
+
             case 0x28: // VK_DOWN
-                if (_selectedIndex < count - 1)
-                    SelectedIndex = _selectedIndex + 1;
-                else if (_selectedIndex < 0)
-                    SelectedIndex = 0;
-                EnsureVisible(_selectedIndex);
+                MoveFocus(1, 0);
                 break;
 
             case 0x26: // VK_UP
-                if (_selectedIndex > 0)
-                    SelectedIndex = _selectedIndex - 1;
-                EnsureVisible(_selectedIndex);
+                MoveFocus(-1, 0);
                 break;
 
-            case 0x24: // VK_HOME
-                SelectedIndex = 0;
-                EnsureVisible(0);
+            case 0x24: // VK_HOME — first column of the row (Ctrl+Home → first row)
+            {
+                bool ctrl = (NativeMethods.GetKeyState(0x11) & 0x8000) != 0; // VK_CONTROL
+                int r = _focusRow >= 0 ? _focusRow : 0;
+                int c = _focusCol >= 0 ? _focusCol : 0;
+                SetFocusedCell(ctrl ? 0 : r, ctrl ? c : 0);
                 break;
+            }
 
-            case 0x23: // VK_END
-                SelectedIndex = count - 1;
-                EnsureVisible(count - 1);
+            case 0x23: // VK_END — last column of the row (Ctrl+End → last row)
+            {
+                bool ctrl = (NativeMethods.GetKeyState(0x11) & 0x8000) != 0; // VK_CONTROL
+                int r = _focusRow >= 0 ? _focusRow : 0;
+                int c = _focusCol >= 0 ? _focusCol : 0;
+                SetFocusedCell(ctrl ? count - 1 : r, ctrl ? c : Columns.Count - 1);
+                break;
+            }
+
+            case 0x09: // VK_TAB — advance to next/prev editable cell (Shift reverses)
+                TabToNextEditable(forward: (NativeMethods.GetKeyState(0x10) & 0x8000) == 0); // Shift = 0x10
                 break;
         }
     }

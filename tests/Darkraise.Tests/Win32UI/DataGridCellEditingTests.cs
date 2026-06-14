@@ -146,4 +146,49 @@ public class DataGridCellEditingTests
             r => r.Op == "DrawRoundedRect" && r.Thickness == 1.5f && r.Y > 1 + grid.HeaderHeight && r.Y < 1 + 198
         );
     }
+
+    [Fact]
+    public void DoubleClick_OnEditableCell_BeginsEdit()
+    {
+        var grid = MakeEditableGrid(out _);
+        grid.DoubleClickForTest(0, 0); // Name column is editable
+        Assert.True(grid.IsEditingForTest);
+        Assert.Equal((0, 0), grid.EditingCellForTest);
+    }
+
+    [Fact]
+    public void DoubleClick_OnReadOnlyCell_DoesNotEdit()
+    {
+        var grid = MakeEditableGrid(out _);
+        grid.DoubleClickForTest(0, 1); // Age column has no SetValue
+        Assert.False(grid.IsEditingForTest);
+    }
+
+    [Fact]
+    public void F2_OnFocusedEditableCell_BeginsEdit()
+    {
+        var grid = MakeEditableGrid(out _);
+        grid.SetFocusedCellForTest(1, 0);
+        grid.PressKeyForTest(0x71); // VK_F2
+        Assert.True(grid.IsEditingForTest);
+        Assert.Equal((1, 0), grid.EditingCellForTest);
+    }
+
+    [Fact]
+    public void Enter_OnReadOnlyCell_DoesNotEdit()
+    {
+        var grid = MakeEditableGrid(out _);
+        grid.SetFocusedCellForTest(0, 1); // Age, read-only
+        grid.PressKeyForTest(0x0D); // VK_RETURN
+        Assert.False(grid.IsEditingForTest);
+    }
+
+    [Fact]
+    public void WantsTabKey_OnlyWhenFocusedOrEditing()
+    {
+        var grid = MakeEditableGrid(out _);
+        Assert.False(grid.WantsTabKeyForTest);
+        grid.SetFocusedCellForTest(0, 0);
+        Assert.True(grid.WantsTabKeyForTest);
+    }
 }

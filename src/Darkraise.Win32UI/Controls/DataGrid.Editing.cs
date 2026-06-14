@@ -11,7 +11,17 @@ public partial class DataGrid
     // ── Focus state (display row + column index; -1 = no focused cell) ──
     private int _focusRow = -1;
     private int _focusCol = -1;
-    private bool _editing; // real session lands in a later task; declared here so this partial compiles
+    private bool _editing;
+
+    // ── Double-click detection ──
+    private long _lastClickTick;
+    private int _lastClickRow = -1;
+    private int _lastClickCol = -1;
+    private const long DoubleClickMs = 400;
+
+    // ── Active editing cell ──
+    private int _editRow = -1;
+    private int _editCol = -1;
 
     private int RowCount => _itemsSource?.Count ?? 0;
 
@@ -90,8 +100,70 @@ public partial class DataGrid
         ctx.RestoreState(state);
     }
 
-    // PaintEditor is implemented in a later task; this stub keeps the partial compiling.
     private void PaintEditor(IDrawingContext ctx, Rectangle contentArea) { }
+
+    // ── Begin-edit entry points ──
+
+    /// <summary>
+    /// Requests editing of a display cell. Read-only cells are ignored. The actual editor
+    /// surface is created per <see cref="DataGridColumn.Editor"/>.
+    /// </summary>
+    private void BeginEdit(int displayRow, int col)
+    {
+        if (displayRow < 0 || displayRow >= RowCount || col < 0 || col >= Columns.Count)
+            return;
+        var column = Columns[col];
+        if (!column.Editable)
+            return;
+
+        SetFocusedCell(displayRow, col);
+        if (_editing)
+            return;
+
+        _editRow = displayRow;
+        _editCol = col;
+        BeginEditForKind(column);
+    }
+
+    private void BeginEditForKind(DataGridColumn column)
+    {
+        switch (column.Editor)
+        {
+            case EditorKind.Text:
+                BeginTextEdit(column);
+                break;
+            default:
+                // No inline editor wired yet for this kind; leave the cell focused.
+                break;
+        }
+    }
+
+    /// <summary>Managed double-click detection (WM_LBUTTONDBLCLK is not routed to this control).</summary>
+    private void HandleCellMouseDown(int displayRow, int col)
+    {
+        long now = Environment.TickCount64;
+        bool isDouble = displayRow == _lastClickRow && col == _lastClickCol && now - _lastClickTick <= DoubleClickMs;
+
+        _lastClickTick = now;
+        _lastClickRow = displayRow;
+        _lastClickCol = col;
+
+        if (isDouble)
+            BeginEdit(displayRow, col);
+        else
+            SetFocusedCell(displayRow, col);
+    }
+
+    private void BeginTextEdit(DataGridColumn column)
+    {
+        _editing = true;
+    }
+
+    protected internal override bool WantsTabKey => _editing || _focusRow >= 0;
+
+    private void HandleEditingKey(int keyCode) { }
+
+    private void TabToNextEditable(bool forward) { }
 
     // ── Test seams ──
     internal (int Row, int Col)? FocusedCellForTest => _focusRow >= 0 ? (_focusRow, _focusCol) : null;
@@ -101,4 +173,19 @@ public partial class DataGrid
     internal void MoveFocusForTest(int dRow, int dCol) => MoveFocus(dRow, dCol);
 
     internal void PaintForegroundForTest(IDrawingContext ctx, Rectangle area) => OnPaintForeground(ctx, area);
+
+    internal bool IsEditingForTest => _editing;
+
+    internal (int Row, int Col)? EditingCellForTest => _editing ? (_editRow, _editCol) : null;
+
+    internal void PressKeyForTest(int vk) => OnKeyDown(vk);
+
+    internal bool WantsTabKeyForTest => WantsTabKey;
+
+    internal void DoubleClickForTest(int displayRow, int col)
+    {
+        // Two clicks on the same cell within the threshold.
+        HandleCellMouseDown(displayRow, col);
+        HandleCellMouseDown(displayRow, col);
+    }
 }
