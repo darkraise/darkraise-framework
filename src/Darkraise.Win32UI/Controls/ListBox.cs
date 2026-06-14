@@ -49,7 +49,7 @@ public record struct ListBoxItemContext
     }
 }
 
-public class ListBox : Control, IScrollable
+public class ListBox : Control, IScrollable, IFrameTickable
 {
     public ListBox()
     {
@@ -63,7 +63,7 @@ public class ListBox : Control, IScrollable
     private readonly List<(float X, float Y, float W, float H, int Index, string ActionId)> _actionAreas = [];
     private int _selectedIndex = -1;
     private int _hoveredIndex = -1;
-    private int _scrollY;
+    private readonly SmoothScroller _scroller = new();
     private int _itemHeight;
     private bool _suppressClick;
     private readonly ScrollbarPainter _scrollbar = new();
@@ -71,6 +71,9 @@ public class ListBox : Control, IScrollable
 
     public List<string> Items => _items;
     public HashSet<int> SelectedIndices => _selectedIndices;
+
+    internal int ScrollOffsetForTest => _scroller.Offset;
+    internal bool IsScrollAnimatingForTest => _scroller.IsAnimating;
 
     public ListSelectionMode SelectionMode { get; set; } = ListSelectionMode.Single;
     public bool ShowBorder { get; set; } = true;
@@ -124,9 +127,9 @@ public class ListBox : Control, IScrollable
     /// <summary>Reset the vertical scroll to the top (e.g. after replacing the item set).</summary>
     public void ScrollToTop()
     {
-        if (_scrollY != 0)
+        if (_scroller.Offset != 0)
         {
-            _scrollY = 0;
+            _scroller.SnapTo(0);
             Invalidate();
         }
     }
@@ -156,12 +159,19 @@ public class ListBox : Control, IScrollable
             return false;
 
         int scrollAmount = delta / NativeConstants.WHEEL_DELTA * 3 * 20;
-        int previous = _scrollY;
-        _scrollY = Math.Clamp(_scrollY - scrollAmount, 0, MaxScroll);
-        if (_scrollY == previous)
+        if (!_scroller.ScrollByPixels(scrollAmount, MaxScroll))
             return false;
+        (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler?.RegisterContinuous(this);
         Invalidate();
         return true;
+    }
+
+    void IFrameTickable.OnFrameTick(float deltaMs)
+    {
+        bool animating = _scroller.Tick(deltaMs, MaxScroll);
+        Invalidate();
+        if (!animating)
+            OwnerWindow?.FrameScheduler?.UnregisterContinuous(this);
     }
 
     // ── Box Model ──
@@ -181,6 +191,7 @@ public class ListBox : Control, IScrollable
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
+        _scroller.ClampTo(MaxScroll);
         var w = contentArea.Width;
         var h = contentArea.Height;
         var itemHeight = ItemHeight;
@@ -196,12 +207,12 @@ public class ListBox : Control, IScrollable
         float fillRadius = Tokens.RadiusSm;
         bool overflowing = ContentHeight > h;
         int reserve = overflowing ? ScrollbarPainter.StripWidth : 0;
-        int firstVisible = (int)(_scrollY / itemStride);
-        int lastVisible = (int)((_scrollY + h) / itemStride);
+        int firstVisible = (int)(_scroller.Offset / itemStride);
+        int lastVisible = (int)((_scroller.Offset + h) / itemStride);
 
         for (int i = firstVisible; i <= lastVisible && i < _items.Count; i++)
         {
-            var itemY = contentArea.Y + topPad + i * itemStride - _scrollY;
+            var itemY = contentArea.Y + topPad + i * itemStride - _scroller.Offset;
             var isSelected = _selectedIndices.Contains(i);
             var isHovered = i == _hoveredIndex && !isSelected;
 
@@ -270,7 +281,7 @@ public class ListBox : Control, IScrollable
                 ScrollbarPainter.StripWidth,
                 h
             );
-            _scrollbar.Paint(ctx, _scrollbarTrack, _scrollY, ContentHeight, h, Tokens);
+            _scrollbar.Paint(ctx, _scrollbarTrack, _scroller.Offset, ContentHeight, h, Tokens);
             if (_scrollbar.IsAnimating)
                 Invalidate();
         }
@@ -287,9 +298,9 @@ public class ListBox : Control, IScrollable
         if (button != MouseButton.Left)
             return;
 
-        if (_scrollbar.BeginDrag(_scrollbarTrack, x, y, _scrollY, ContentHeight, ViewHeight) is int offset)
+        if (_scrollbar.BeginDrag(_scrollbarTrack, x, y, _scroller.Offset, ContentHeight, ViewHeight) is int offset)
         {
-            _scrollY = Math.Clamp(offset, 0, MaxScroll);
+            _scroller.SnapTo(Math.Clamp(offset, 0, MaxScroll));
             _suppressClick = true;
             if (_scrollbar.IsDragging) // stepper clicks don't drag — capturing would leak
                 (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.Capture(this);
@@ -303,7 +314,7 @@ public class ListBox : Control, IScrollable
 
         if (_scrollbar.IsDragging)
         {
-            _scrollY = Math.Clamp(_scrollbar.DragTo(_scrollbarTrack, x, y, ContentHeight, ViewHeight), 0, MaxScroll);
+            _scroller.SnapTo(Math.Clamp(_scrollbar.DragTo(_scrollbarTrack, x, y, ContentHeight, ViewHeight), 0, MaxScroll));
             Invalidate();
             return;
         }
@@ -315,7 +326,7 @@ public class ListBox : Control, IScrollable
         int newHovered = -1;
         if (!_scrollbar.IsHovered)
         {
-            var index = (y - 2 + _scrollY) / ItemStride;
+            var index = (y - 2 + _scroller.Offset) / ItemStride;
             newHovered = index >= 0 && index < _items.Count ? index : -1;
         }
 
@@ -475,12 +486,14 @@ public class ListBox : Control, IScrollable
         int itemTop = index * ItemStride;
         int itemBottom = itemTop + ItemHeight;
 
-        if (itemTop < _scrollY)
-            _scrollY = itemTop;
-        else if (itemBottom > _scrollY + ViewHeight)
-            _scrollY = itemBottom - ViewHeight;
-
-        _scrollY = Math.Clamp(_scrollY, 0, MaxScroll);
+        int cur = _scroller.Offset;
+        int target = cur;
+        if (itemTop < cur)
+            target = itemTop;
+        else if (itemBottom > cur + ViewHeight)
+            target = itemBottom - ViewHeight;
+        _scroller.SnapTo(Math.Clamp(target, 0, MaxScroll));
+        Invalidate();
     }
 
     // ── Focus ──
