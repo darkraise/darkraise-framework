@@ -115,4 +115,20 @@ public class SmoothScrollHostTests
             ((IFrameTickable)list).OnFrameTick(16);
         Assert.False(list.IsScrollAnimatingForTest);
     }
+
+    [Fact]
+    public void CodeDisplay_Wheel_EasesVerticalScroll()
+    {
+        var code = new CodeDisplay { Width = 300, Height = 120 };
+        code.Code = string.Join("\n", Enumerable.Range(0, 200).Select(i => $"line {i}")); // the property is Code, not Text
+        code.LayoutForTest(); // forces EnsureInputLayout → populates _maxScrollY
+
+        IScrollable s = code;
+        Assert.True(s.HandleScroll(-NativeConstants.WHEEL_DELTA, horizontal: false));
+        ((IFrameTickable)code).OnFrameTick(16);
+        Assert.True(code.ScrollYForTest > 0);
+        for (int i = 0; i < 300 && code.IsScrollAnimatingForTest; i++)
+            ((IFrameTickable)code).OnFrameTick(16);
+        Assert.False(code.IsScrollAnimatingForTest);
+    }
 }

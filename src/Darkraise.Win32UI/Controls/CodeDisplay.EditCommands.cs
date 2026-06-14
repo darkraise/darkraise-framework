@@ -291,7 +291,7 @@ public partial class CodeDisplay
         if (_viewTextH > 0 && _lineHeight > 0)
         {
             int maxY = Math.Max(0, _document.LineCount * _lineHeight - _viewTextH);
-            _scrollY = Math.Clamp(line * _lineHeight - (_viewTextH - _lineHeight) / 2, 0, maxY);
+            _vScroller.SnapTo(Math.Clamp(line * _lineHeight - (_viewTextH - _lineHeight) / 2, 0, maxY));
             Invalidate();
         }
     }

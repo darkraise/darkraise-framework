@@ -11,6 +11,7 @@ using Darkraise.Win32UI.Controls.Diff;
 using Darkraise.Win32UI.Controls.Editing;
 using Darkraise.Win32UI.Controls.InlayHints;
 using Darkraise.Win32UI.Controls.Refactoring;
+using Darkraise.Win32UI.Controls.Scrolling;
 using Darkraise.Win32UI.Controls.Snippets;
 using Darkraise.Win32UI.Controls.Symbols;
 using Darkraise.Win32UI.Core;
@@ -35,7 +36,7 @@ using Darkraise.Win32UI.Theming;
 /// cached, so an edit re-tokenizes only from the changed line forward, stopping as soon as a line's
 /// carry-state matches what it was before (incremental highlighting).
 /// </remarks>
-public partial class CodeDisplay : Control, IScrollable
+public partial class CodeDisplay : Control, IScrollable, IFrameTickable
 {
     // ── Layout constants ──
     private const int BorderW = 1;
@@ -97,9 +98,12 @@ public partial class CodeDisplay : Control, IScrollable
     private int _lineHeight;
     private bool _metricsDirty = true;
 
-    // Scroll offsets (pixels).
-    private int _scrollX;
-    private int _scrollY;
+    // Scroll offsets (pixels) — eased. The int names stay as read-only properties so the
+    // many read sites across the partials need no edit; only writes (below) change.
+    private readonly SmoothScroller _vScroller = new();
+    private readonly SmoothScroller _hScroller = new();
+    private int _scrollX => _hScroller.Offset;
+    private int _scrollY => _vScroller.Offset;
 
     // Resolved layout from the last paint (shared with input handlers so coordinates match).
     private Rectangle _contentRect;
@@ -482,7 +486,7 @@ public partial class CodeDisplay : Control, IScrollable
             if (_wordWrap == value)
                 return;
             _wordWrap = value;
-            _scrollX = 0;
+            _hScroller.SnapTo(0);
             _visibleDirty = true;
             InvalidateAndRelayout();
         }
@@ -739,8 +743,8 @@ public partial class CodeDisplay : Control, IScrollable
 
         _maxScrollX = Math.Max(0, contentPixelW - _viewTextW);
         _maxScrollY = Math.Max(0, contentPixelH - _viewTextH);
-        _scrollX = Math.Clamp(_scrollX, 0, _maxScrollX);
-        _scrollY = Math.Clamp(_scrollY, 0, _maxScrollY);
+        _hScroller.ClampTo(_maxScrollX);
+        _vScroller.ClampTo(_maxScrollY);
     }
 
     private void EnsureMetrics()
@@ -775,8 +779,8 @@ public partial class CodeDisplay : Control, IScrollable
         {
             // External full-text replacement (Code/SetText): reset the view, caret, history, and search.
             _tokensDirty = true;
-            _scrollX = 0;
-            _scrollY = 0;
+            _hScroller.SnapTo(0);
+            _vScroller.SnapTo(0);
             _hasSelection = false;
             _anchorLine = _anchorCol = _caretLine = _caretCol = 0;
             _desiredCol = 0;
@@ -833,4 +837,18 @@ public partial class CodeDisplay : Control, IScrollable
         _hoverTimer = null;
         base.OnDisposing();
     }
+
+    void IFrameTickable.OnFrameTick(float deltaMs)
+    {
+        bool v = _vScroller.Tick(deltaMs, _maxScrollY);
+        bool h = _hScroller.Tick(deltaMs, _maxScrollX);
+        Invalidate();
+        if (!v && !h)
+            OwnerWindow?.FrameScheduler?.UnregisterContinuous(this);
+    }
+
+    internal int ScrollYForTest => _vScroller.Offset;
+    internal bool IsScrollAnimatingForTest => _vScroller.IsAnimating || _hScroller.IsAnimating;
+
+    internal void LayoutForTest() => EnsureInputLayout();
 }

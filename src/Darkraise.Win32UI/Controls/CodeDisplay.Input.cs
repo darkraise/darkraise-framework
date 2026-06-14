@@ -50,20 +50,24 @@ public partial class CodeDisplay
         }
         if (_draggingV)
         {
-            _scrollY = Math.Clamp(
-                _vScrollbarPainter.DragTo(VScrollbarTrack(), x, y, _viewTextH + _maxScrollY, _viewTextH),
-                0,
-                _maxScrollY
+            _vScroller.SnapTo(
+                Math.Clamp(
+                    _vScrollbarPainter.DragTo(VScrollbarTrack(), x, y, _viewTextH + _maxScrollY, _viewTextH),
+                    0,
+                    _maxScrollY
+                )
             );
             Invalidate();
             return;
         }
         if (_draggingH)
         {
-            _scrollX = Math.Clamp(
-                _hScrollbarPainter.DragTo(HScrollbarTrack(), x, y, _viewTextW + _maxScrollX, _viewTextW),
-                0,
-                _maxScrollX
+            _hScroller.SnapTo(
+                Math.Clamp(
+                    _hScrollbarPainter.DragTo(HScrollbarTrack(), x, y, _viewTextW + _maxScrollX, _viewTextW),
+                    0,
+                    _maxScrollX
+                )
             );
             Invalidate();
             return;
@@ -231,7 +235,7 @@ public partial class CodeDisplay
         {
             if (_vScrollbarPainter.BeginDrag(VScrollbarTrack(), x, y, _scrollY, _viewTextH + _maxScrollY, _viewTextH) is int newY)
             {
-                _scrollY = Math.Clamp(newY, 0, _maxScrollY);
+                _vScroller.SnapTo(Math.Clamp(newY, 0, _maxScrollY));
                 _draggingV = _vScrollbarPainter.IsDragging;
                 if (_draggingV)
                     CaptureMouse(); // stepper clicks step without dragging — capturing here would leak
@@ -243,7 +247,7 @@ public partial class CodeDisplay
         {
             if (_hScrollbarPainter.BeginDrag(HScrollbarTrack(), x, y, _scrollX, _viewTextW + _maxScrollX, _viewTextW) is int newX)
             {
-                _scrollX = Math.Clamp(newX, 0, _maxScrollX);
+                _hScroller.SnapTo(Math.Clamp(newX, 0, _maxScrollX));
                 _draggingH = _hScrollbarPainter.IsDragging;
                 if (_draggingH)
                     CaptureMouse();
@@ -853,20 +857,18 @@ public partial class CodeDisplay
             if (_maxScrollX <= 0)
                 return false;
             int amt = (int)Math.Round((double)delta / 120 * 3 * _charWidth);
-            int next = Math.Clamp(_scrollX - amt, 0, _maxScrollX);
-            if (next == _scrollX)
+            if (!_hScroller.ScrollByPixels(amt, _maxScrollX))
                 return false;
-            _scrollX = next;
-            Invalidate();
-            return true;
         }
-        if (_maxScrollY <= 0)
-            return false;
-        int amtY = (int)Math.Round((double)delta / 120 * 3 * _lineHeight);
-        int nextY = Math.Clamp(_scrollY - amtY, 0, _maxScrollY);
-        if (nextY == _scrollY)
-            return false;
-        _scrollY = nextY;
+        else
+        {
+            if (_maxScrollY <= 0)
+                return false;
+            int amtY = (int)Math.Round((double)delta / 120 * 3 * _lineHeight);
+            if (!_vScroller.ScrollByPixels(amtY, _maxScrollY))
+                return false;
+        }
+        (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler?.RegisterContinuous(this);
         Invalidate();
         return true;
     }
@@ -885,13 +887,13 @@ public partial class CodeDisplay
 
         int step = Math.Max(1, _lineHeight);
         if (y < _textTop)
-            _scrollY = Math.Max(0, _scrollY - step);
+            _vScroller.SnapTo(Math.Max(0, _scrollY - step));
         else if (y > _textTop + _viewTextH)
-            _scrollY = Math.Min(_maxScrollY, _scrollY + step);
+            _vScroller.SnapTo(Math.Min(_maxScrollY, _scrollY + step));
         if (x < _textX)
-            _scrollX = Math.Max(0, _scrollX - (int)(_charWidth * 4));
+            _hScroller.SnapTo(Math.Max(0, _scrollX - (int)(_charWidth * 4)));
         else if (x > _textX + _viewTextW)
-            _scrollX = Math.Min(_maxScrollX, _scrollX + (int)(_charWidth * 4));
+            _hScroller.SnapTo(Math.Min(_maxScrollX, _scrollX + (int)(_charWidth * 4)));
     }
 
     // ── Caret navigation ──
@@ -1042,21 +1044,21 @@ public partial class CodeDisplay
 
         int top = LineColToRow(_caretLine, _caretCol) * _lineHeight;
         if (top < _scrollY)
-            _scrollY = top;
+            _vScroller.SnapTo(top);
         else if (top + _lineHeight > _scrollY + _viewTextH)
-            _scrollY = top + _lineHeight - _viewTextH;
+            _vScroller.SnapTo(top + _lineHeight - _viewTextH);
 
         int cx = (int)(VisualColumn(_document.GetLine(_caretLine), _caretCol) * _charWidth);
         int margin = (int)(_charWidth * 2);
         if (cx - margin < _scrollX)
-            _scrollX = cx - margin;
+            _hScroller.SnapTo(cx - margin);
         else if (cx + margin > _scrollX + _viewTextW)
-            _scrollX = cx + margin - _viewTextW;
+            _hScroller.SnapTo(cx + margin - _viewTextW);
 
         // Clamp against freshly-computed content extents (an edit may have changed line count / width).
         int maxY = Math.Max(0, VisibleRowCount() * _lineHeight - _viewTextH);
         int maxX = Math.Max(0, (int)Math.Ceiling(_maxLineCols * _charWidth) - _viewTextW);
-        _scrollX = Math.Clamp(_scrollX, 0, maxX);
-        _scrollY = Math.Clamp(_scrollY, 0, maxY);
+        _hScroller.SnapTo(Math.Clamp(_scrollX, 0, maxX));
+        _vScroller.SnapTo(Math.Clamp(_scrollY, 0, maxY));
     }
 }

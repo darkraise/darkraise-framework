@@ -868,7 +868,7 @@ public partial class CodeDisplay
         int total = Math.Max(1, _document.LineCount);
         float scale = MinimapScale();
         int targetLine = Math.Clamp((int)((y - r.Y) / Math.Max(0.001f, scale)), 0, total - 1);
-        _scrollY = Math.Clamp(LineToRow(targetLine) * _lineHeight - _viewTextH / 2, 0, _maxScrollY);
+        _vScroller.SnapTo(Math.Clamp(LineToRow(targetLine) * _lineHeight - _viewTextH / 2, 0, _maxScrollY));
         Invalidate();
     }
 
