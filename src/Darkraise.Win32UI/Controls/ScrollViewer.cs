@@ -25,23 +25,11 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
     /// <summary>Raised whenever the vertical scroll offset changes.</summary>
     public event Action? ScrollChanged;
 
-    private int _scrollY;
-    private int _scrollX;
     private int _contentHeight;
     private int _contentWidth;
 
-    // Smooth scroll animation — vertical
-    private double _targetScrollY;
-    private double _currentScrollY;
-    private bool _animatingV;
-
-    // Smooth scroll animation — horizontal
-    private double _targetScrollX;
-    private double _currentScrollX;
-    private bool _animatingH;
-
-    private const double ScrollLerp = 0.35;
-    private const double ScrollLerpRefMs = 16.0;
+    private readonly SmoothScroller _vScroller = new();
+    private readonly SmoothScroller _hScroller = new();
 
     /// <summary>
     /// When false, overflowing content keeps the full viewport width and the
@@ -157,55 +145,16 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
     {
         double scrollAmount = (double)delta / NativeConstants.WHEEL_DELTA * WheelLinesPerDetent * LineScrollAmount;
 
+        bool moved;
         if (horizontal && HorizontalScrollEnabled)
-        {
-            int maxScroll = Math.Max(0, _contentWidth - Width);
-            if (maxScroll <= 0)
-                return false;
-
-            bool scrollingLeft = scrollAmount > 0;
-            bool animatingRight = _targetScrollX > _currentScrollX + 1;
-            if (_animatingH && scrollingLeft == animatingRight)
-                _targetScrollX = _currentScrollX;
-
-            double newTarget = Math.Clamp(_targetScrollX - scrollAmount, 0, maxScroll);
-            if (Math.Abs(newTarget - _targetScrollX) < 0.5)
-                return false;
-            _targetScrollX = newTarget;
-
-            if (!_animatingH)
-            {
-                _currentScrollX = _scrollX;
-                _animatingH = true;
-            }
-        }
+            moved = _hScroller.ScrollByPixels((int)scrollAmount, Math.Max(0, _contentWidth - Width));
         else if (!horizontal && VerticalScrollEnabled)
-        {
-            int maxScroll = Math.Max(0, _contentHeight - Height);
-            if (maxScroll <= 0)
-                return false;
-
-            bool scrollingUp = scrollAmount > 0;
-            bool animatingDown = _targetScrollY > _currentScrollY + 1;
-            if (_animatingV && scrollingUp == animatingDown)
-                _targetScrollY = _currentScrollY;
-
-            double newTarget = Math.Clamp(_targetScrollY - scrollAmount, 0, maxScroll);
-            if (Math.Abs(newTarget - _targetScrollY) < 0.5)
-                return false;
-            _targetScrollY = newTarget;
-
-            if (!_animatingV)
-            {
-                _currentScrollY = _scrollY;
-                _animatingV = true;
-            }
-        }
+            moved = _vScroller.ScrollByPixels((int)scrollAmount, Math.Max(0, _contentHeight - Height));
         else
-        {
             return false;
-        }
 
+        if (!moved)
+            return false;
         (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler?.RegisterContinuous(this);
         return true;
     }
@@ -213,49 +162,21 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
     private IntPtr ScrollVertical(int delta)
     {
         double scrollAmount = (double)delta / NativeConstants.WHEEL_DELTA * WheelLinesPerDetent * LineScrollAmount;
-
         NativeMethods.GetClientRect(Handle, out var clientRect);
-        int maxScroll = Math.Max(0, _contentHeight - clientRect.Height);
-
-        bool scrollingUp = scrollAmount > 0;
-        bool animatingDown = _targetScrollY > _currentScrollY + 1;
-        if (_animatingV && scrollingUp == animatingDown)
-            _targetScrollY = _currentScrollY;
-
-        _targetScrollY = Math.Clamp(_targetScrollY - scrollAmount, 0, maxScroll);
-
-        if (!_animatingV)
+        if (_vScroller.ScrollByPixels((int)scrollAmount, Math.Max(0, _contentHeight - clientRect.Height)))
         {
-            _currentScrollY = _scrollY;
-            _animatingV = true;
+            (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler?.RegisterContinuous(this);
+            PaintScrollbarOverlay();
         }
-
-        (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler?.RegisterContinuous(this);
-        PaintScrollbarOverlay();
         return IntPtr.Zero;
     }
 
     private IntPtr ScrollHorizontal(int delta)
     {
         double scrollAmount = (double)delta / NativeConstants.WHEEL_DELTA * WheelLinesPerDetent * LineScrollAmount;
-
         NativeMethods.GetClientRect(Handle, out var clientRect);
-        int maxScroll = Math.Max(0, _contentWidth - clientRect.Width);
-
-        bool scrollingLeft = scrollAmount > 0;
-        bool animatingRight = _targetScrollX > _currentScrollX + 1;
-        if (_animatingH && scrollingLeft == animatingRight)
-            _targetScrollX = _currentScrollX;
-
-        _targetScrollX = Math.Clamp(_targetScrollX - scrollAmount, 0, maxScroll);
-
-        if (!_animatingH)
-        {
-            _currentScrollX = _scrollX;
-            _animatingH = true;
-        }
-
-        (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler?.RegisterContinuous(this);
+        if (_hScroller.ScrollByPixels((int)scrollAmount, Math.Max(0, _contentWidth - clientRect.Width)))
+            (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler?.RegisterContinuous(this);
         return IntPtr.Zero;
     }
 
@@ -263,49 +184,19 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
 
     public void OnFrameTick(float deltaMs)
     {
-        double factor = 1.0 - Math.Pow(1.0 - ScrollLerp, deltaMs / ScrollLerpRefMs);
-        bool changed = false;
+        int oldY = _vScroller.Offset;
+        int oldX = _hScroller.Offset;
+        bool v = _vScroller.Tick(deltaMs, Math.Max(0, _contentHeight - Height));
+        bool h = _hScroller.Tick(deltaMs, Math.Max(0, _contentWidth - Width));
 
-        if (_animatingV)
-        {
-            _currentScrollY += (_targetScrollY - _currentScrollY) * factor;
-            if (Math.Abs(_targetScrollY - _currentScrollY) < 1.5)
-            {
-                _currentScrollY = _targetScrollY;
-                _animatingV = false;
-            }
-            int newY = (int)Math.Round(_currentScrollY);
-            if (newY != _scrollY)
-            {
-                _scrollY = newY;
-                changed = true;
-            }
-        }
-
-        if (_animatingH)
-        {
-            _currentScrollX += (_targetScrollX - _currentScrollX) * factor;
-            if (Math.Abs(_targetScrollX - _currentScrollX) < 1.5)
-            {
-                _currentScrollX = _targetScrollX;
-                _animatingH = false;
-            }
-            int newX = (int)Math.Round(_currentScrollX);
-            if (newX != _scrollX)
-            {
-                _scrollX = newX;
-                changed = true;
-            }
-        }
-
-        if (changed)
+        if (_vScroller.Offset != oldY || _hScroller.Offset != oldX)
         {
             RepositionChildren();
             if (!IsVisualNode)
                 PaintScrollbarOverlay();
         }
 
-        if (!_animatingV && !_animatingH)
+        if (!v && !h)
             (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler?.UnregisterContinuous(this);
     }
 
@@ -361,9 +252,9 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
     private void PaintScrollbar(IDrawingContext ctx, int viewW, int viewH)
     {
         if (VerticalScrollEnabled)
-            _vScrollbar.Paint(ctx, VScrollbarTrack(viewW, viewH), _scrollY, _contentHeight, viewH, Tokens);
+            _vScrollbar.Paint(ctx, VScrollbarTrack(viewW, viewH), _vScroller.Offset, _contentHeight, viewH, Tokens);
         if (HorizontalScrollEnabled)
-            _hScrollbar.Paint(ctx, HScrollbarTrack(viewW, viewH), _scrollX, _contentWidth, viewW, Tokens);
+            _hScrollbar.Paint(ctx, HScrollbarTrack(viewW, viewH), _hScroller.Offset, _contentWidth, viewW, Tokens);
         // The D2D render target presents with vsync, so this paint→invalidate loop
         // throttles to the display refresh rate while the hover fade settles.
         if (_vScrollbar.IsAnimating || _hScrollbar.IsAnimating)
@@ -379,7 +270,7 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
     public void SimulateWheel(int notches) => HandleScroll(notches * NativeConstants.WHEEL_DELTA, horizontal: false);
 
     /// <summary>Current vertical scroll offset in pixels.</summary>
-    public int ScrollY => _scrollY;
+    public int ScrollY => _vScroller.Offset;
 
     /// <summary>Total height of the scrolled content in pixels.</summary>
     public int ContentHeight => _contentHeight;
@@ -388,47 +279,38 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
     public int MaxScrollY => Math.Max(0, _contentHeight - Height);
 
     /// <summary>Scroll vertically by <paramref name="dy"/> pixels (positive = down), clamped to range.</summary>
-    public void ScrollBy(int dy) => ScrollTo(_scrollY + dy);
+    public void ScrollBy(int dy) => ScrollTo(_vScroller.Offset + dy);
 
     /// <summary>Scroll to an absolute vertical offset (clamped to range).</summary>
     public void ScrollTo(int y)
     {
         int n = Math.Clamp(y, 0, MaxScrollY);
-        if (n == _scrollY)
+        if (n == _vScroller.Offset)
             return;
-        _scrollY = n;
-        _currentScrollY = n;
-        _targetScrollY = n;
-        _animatingV = false;
+        _vScroller.SnapTo(n);
         RepositionChildren();
         Invalidate();
         ScrollChanged?.Invoke();
     }
 
     /// <summary>Apply a painter-produced vertical drag offset, keeping the smooth-scroll
-    /// lerp state (_currentScrollY/_targetScrollY) in sync so the next wheel doesn't jump.</summary>
+    /// lerp state in sync so the next wheel doesn't jump.</summary>
     private bool ApplyVerticalDragScroll(int offset)
     {
-        _currentScrollY = offset;
-        _targetScrollY = offset;
-        _animatingV = false;
-        if (offset == _scrollY)
-            return false;
-        _scrollY = offset;
-        RepositionChildren();
-        return true;
+        bool changed = offset != _vScroller.Offset;
+        _vScroller.SnapTo(offset); // also cancels any in-flight wheel ease
+        if (changed)
+            RepositionChildren();
+        return changed;
     }
 
     private bool ApplyHorizontalDragScroll(int offset)
     {
-        _currentScrollX = offset;
-        _targetScrollX = offset;
-        _animatingH = false;
-        if (offset == _scrollX)
-            return false;
-        _scrollX = offset;
-        RepositionChildren();
-        return true;
+        bool changed = offset != _hScroller.Offset;
+        _hScroller.SnapTo(offset); // also cancels any in-flight wheel ease
+        if (changed)
+            RepositionChildren();
+        return changed;
     }
 
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
@@ -439,7 +321,7 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
 
         if (
             VerticalScrollEnabled
-            && _vScrollbar.BeginDrag(VScrollbarTrack(Width, Height), x, y, _scrollY, _contentHeight, Height) is int newY
+            && _vScrollbar.BeginDrag(VScrollbarTrack(Width, Height), x, y, _vScroller.Offset, _contentHeight, Height) is int newY
         )
         {
             ApplyVerticalDragScroll(newY);
@@ -454,7 +336,7 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
 
         if (
             HorizontalScrollEnabled
-            && _hScrollbar.BeginDrag(HScrollbarTrack(Width, Height), x, y, _scrollX, _contentWidth, Width) is int newX
+            && _hScrollbar.BeginDrag(HScrollbarTrack(Width, Height), x, y, _hScroller.Offset, _contentWidth, Width) is int newX
         )
         {
             ApplyHorizontalDragScroll(newX);
@@ -620,19 +502,8 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
         // that shrinks the content shorter than the current scrollY would
         // otherwise leave the viewport scrolled past the end.
         int maxScroll = Math.Max(0, _contentHeight - viewH);
-        if (_scrollY > maxScroll)
-        {
-            _scrollY = maxScroll;
-            _currentScrollY = maxScroll;
-            _targetScrollY = maxScroll;
-        }
-        int maxScrollX = Math.Max(0, _contentWidth - viewW);
-        if (_scrollX > maxScrollX)
-        {
-            _scrollX = maxScrollX;
-            _currentScrollX = maxScrollX;
-            _targetScrollX = maxScrollX;
-        }
+        _vScroller.ClampTo(maxScroll);
+        _hScroller.ClampTo(Math.Max(0, _contentWidth - viewW));
 
         ArrangeChildren(viewW, viewH);
 
@@ -655,8 +526,8 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
 
             // Fast path: only update Y positions without triggering full layout/measure.
             // Scroll changes offset, not sizes — no re-measurement needed.
-            int yPos = -_scrollY;
-            int xPos = -_scrollX;
+            int yPos = -_vScroller.Offset;
+            int xPos = -_hScroller.Offset;
             foreach (var child in Children)
             {
                 if (!child.Visible)
@@ -686,8 +557,8 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
                 : 0;
         int contentW = HorizontalScrollEnabled ? Math.Max(viewW - scrollbarReserve, _contentWidth) : viewW - scrollbarReserve;
 
-        int yPos = -_scrollY;
-        int xPos = -_scrollX;
+        int yPos = -_vScroller.Offset;
+        int xPos = -_hScroller.Offset;
         for (int i = 0; i < Children.Count; i++)
         {
             var child = Children[i];
@@ -814,7 +685,7 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
         private Rectangle Track => new(0, 0, Width, Height);
         private int ContentSize => _horizontal ? _owner._contentWidth : _owner._contentHeight;
         private int ViewSize => _horizontal ? Width : Height;
-        private int ScrollPos => _horizontal ? _owner._scrollX : _owner._scrollY;
+        private int ScrollPos => _horizontal ? _owner._hScroller.Offset : _owner._vScroller.Offset;
 
         private void ApplyDragScroll(int offset)
         {

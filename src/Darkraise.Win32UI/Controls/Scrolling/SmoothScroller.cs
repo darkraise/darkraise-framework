@@ -6,8 +6,9 @@ using System;
 /// Frame-rate-independent smooth wheel scrolling for one axis. The host owns its
 /// content/viewport sizes and per-detent step; this owns the eased offset. A wheel
 /// nudge moves a target; <see cref="Tick"/> eases the offset toward it each frame.
-/// Drag, keyboard, and resets bypass the ease via <see cref="SnapTo"/>. Extracted
-/// verbatim from <see cref="ScrollViewer"/>'s model so the feel matches everywhere.
+/// Drag, keyboard, and resets bypass the ease via <see cref="SnapTo"/>. Shared by
+/// every scroller (ScrollViewer, CodeDisplay, and the list controls) so the eased
+/// feel is identical across the framework.
 /// ScrollViewer / CodeDisplay hold two instances (vertical + horizontal).
 /// </summary>
 internal sealed class SmoothScroller
