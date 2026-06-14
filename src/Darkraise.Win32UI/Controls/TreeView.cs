@@ -252,7 +252,7 @@ public class TreeView : Control, IFrameTickable, IScrollable
                 h
             );
             _scrollbar.Paint(ctx, _scrollbarTrack, _scroller.Offset, _contentHeight, h, Tokens);
-            if (_scrollbar.IsAnimating)
+            if (_scrollbar.IsAnimating || _scroller.IsAnimating)
                 Invalidate();
         }
 

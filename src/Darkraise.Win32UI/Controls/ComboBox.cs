@@ -416,7 +416,7 @@ public class ComboBox : Control, IFrameTickable
                     contentArea.Height
                 );
                 _scrollbar.Paint(ctx, _scrollbarTrack, _scroller.Offset, items.Count * itemHeight, VisibleHeight, tokens);
-                if (_scrollbar.IsAnimating)
+                if (_scrollbar.IsAnimating || _scroller.IsAnimating)
                     Invalidate();
             }
         }

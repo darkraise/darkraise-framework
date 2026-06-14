@@ -799,7 +799,7 @@ public partial class CodeDisplay
             PaintVScrollbar(ctx);
         if (_hbar)
             PaintHScrollbar(ctx);
-        if (_vScrollbarPainter.IsAnimating || _hScrollbarPainter.IsAnimating)
+        if (_vScrollbarPainter.IsAnimating || _hScrollbarPainter.IsAnimating || _vScroller.IsAnimating || _hScroller.IsAnimating)
             Invalidate();
         if (ShowCopyButton)
             PaintCopyButton(ctx);

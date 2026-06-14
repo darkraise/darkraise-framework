@@ -309,7 +309,7 @@ public class DataGrid : Control, IScrollable, IFrameTickable
                 dataAreaHeight
             );
             _scrollbar.Paint(ctx, _scrollbarTrack, _scroller.Offset, ContentHeight, dataAreaHeight, Tokens);
-            if (_scrollbar.IsAnimating)
+            if (_scrollbar.IsAnimating || _scroller.IsAnimating)
                 Invalidate();
         }
 

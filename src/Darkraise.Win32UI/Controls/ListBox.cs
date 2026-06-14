@@ -282,7 +282,7 @@ public class ListBox : Control, IScrollable, IFrameTickable
                 h
             );
             _scrollbar.Paint(ctx, _scrollbarTrack, _scroller.Offset, ContentHeight, h, Tokens);
-            if (_scrollbar.IsAnimating)
+            if (_scrollbar.IsAnimating || _scroller.IsAnimating)
                 Invalidate();
         }
 

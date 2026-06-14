@@ -97,6 +97,18 @@ public class SmoothScrollerTests
     }
 
     [Fact]
+    public void IsAnimating_SettlesFromClock_WithoutTick()
+    {
+        using var clock = new SmoothScrollerClock();
+        var s = new SmoothScroller();
+        Assert.True(s.ScrollByPixels(-100, 1000));
+        Assert.True(s.IsAnimating);
+        clock.Advance(500); // well past settle, with NO Tick() call
+        Assert.False(s.IsAnimating); // settles purely from the clock
+        Assert.Equal(100, s.Offset); // snapped to target
+    }
+
+    [Fact]
     public void Offset_FollowsClosedFormEaseCurve()
     {
         using var clock = new SmoothScrollerClock();

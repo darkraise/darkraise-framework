@@ -30,27 +30,33 @@ internal sealed class SmoothScroller
 
     private static long Now => ClockForTests?.Invoke() ?? Environment.TickCount64;
 
-    // The eased value: start + (target-start)*(1 - (1-lerp)^(elapsed/ref)) — the
-    // closed-form (frame-rate-independent) integral of the old per-frame decay.
-    private double Current
+    // Raw eased value sampled from the clock (un-snapped).
+    private double Eased()
+    {
+        if (!_animating)
+            return _target;
+        double elapsed = Now - _startTick;
+        if (elapsed <= 0)
+            return _start;
+        double progress = 1.0 - Math.Pow(1.0 - ScrollLerp, elapsed / ScrollLerpRefMs);
+        return _start + (_target - _start) * progress;
+    }
+
+    /// <summary>Rounded current offset — the value the host paints with. Snaps to the
+    /// target once the time-based curve is within a pixel of it.</summary>
+    public int Offset
     {
         get
         {
-            if (!_animating)
-                return _target;
-            double elapsed = Now - _startTick;
-            if (elapsed <= 0)
-                return _start;
-            double progress = 1.0 - Math.Pow(1.0 - ScrollLerp, elapsed / ScrollLerpRefMs);
-            return _start + (_target - _start) * progress;
+            double e = Eased();
+            return (int)Math.Round(Math.Abs(_target - e) < SettleThreshold ? _target : e);
         }
     }
 
-    /// <summary>Rounded current offset — sampled from the clock; the value the host paints with.</summary>
-    public int Offset => (int)Math.Round(Current);
-
-    /// <summary>True while the eased offset has not yet reached the target.</summary>
-    public bool IsAnimating => _animating;
+    /// <summary>True while the eased curve has not yet reached the target — computed from
+    /// the clock so a paint-driven self-invalidate loop stops cleanly even if the frame
+    /// timer never ticks.</summary>
+    public bool IsAnimating => _animating && Math.Abs(_target - Eased()) >= SettleThreshold;
 
     /// <summary>
     /// Nudge the target by the host-computed <paramref name="wheelPixels"/> (positive
@@ -64,7 +70,7 @@ internal sealed class SmoothScroller
         if (maxScroll <= 0)
             return false;
 
-        double cur = Current;
+        double cur = Eased();
 
         // Reversal snap: drop stale momentum when the new nudge opposes the in-flight
         // direction so the reversal isn't sluggish.
@@ -99,7 +105,7 @@ internal sealed class SmoothScroller
 
         ClampTo(maxScroll);
 
-        if (Math.Abs(_target - Current) < SettleThreshold)
+        if (Math.Abs(_target - Eased()) < SettleThreshold)
         {
             _start = _target;
             _animating = false;
@@ -123,7 +129,7 @@ internal sealed class SmoothScroller
             return;
 
         // Content shrank past the in-flight offset: re-anchor from the clamped current.
-        double clampedCur = Math.Clamp(Current, 0, max);
+        double clampedCur = Math.Clamp(Eased(), 0, max);
         _start = clampedCur;
         _startTick = Now;
         _target = Math.Clamp(_target, 0, max);
