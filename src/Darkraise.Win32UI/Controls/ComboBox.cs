@@ -266,14 +266,16 @@ public class ComboBox : Control, IFrameTickable
         SelectedIndex = index;
     }
 
+    internal ComboBoxList CreateDropdownListForTest() => new(this);
+
     // ── Dropdown list content ──
 
-    internal class ComboBoxList : Control, IScrollable
+    internal class ComboBoxList : Control, IScrollable, IFrameTickable
     {
         private const int MaxVisibleRows = 8;
         private readonly ComboBox _owner;
         private int _highlightedIndex;
-        private int _scrollOffset;
+        private readonly SmoothScroller _scroller = new();
         private bool _scrolledToSelection;
         private bool _suppressClick;
         private readonly ScrollbarPainter _scrollbar = new();
@@ -289,6 +291,9 @@ public class ComboBox : Control, IFrameTickable
         private int ItemHeight => Math.Max(1, _owner.Tokens.ControlHeight);
         private int VisibleHeight => Math.Min(_owner._items.Count, MaxVisibleRows) * ItemHeight;
         private int MaxScroll => Math.Max(0, _owner._items.Count * ItemHeight - VisibleHeight);
+
+        internal int ScrollOffsetForTest => _scroller.Offset;
+        internal bool IsScrollAnimatingForTest => _scroller.IsAnimating;
 
         public int HighlightedIndex
         {
@@ -317,11 +322,12 @@ public class ComboBox : Control, IFrameTickable
             int ih = ItemHeight;
             int top = index * ih;
             int bottom = top + ih;
-            if (top < _scrollOffset)
-                _scrollOffset = top;
-            else if (bottom > _scrollOffset + VisibleHeight)
-                _scrollOffset = bottom - VisibleHeight;
-            _scrollOffset = Math.Clamp(_scrollOffset, 0, MaxScroll);
+            int offset = _scroller.Offset;
+            if (top < offset)
+                offset = top;
+            else if (bottom > offset + VisibleHeight)
+                offset = bottom - VisibleHeight;
+            _scroller.SnapTo(Math.Clamp(offset, 0, MaxScroll));
         }
 
         // Mouse-wheel scrolling for lists taller than MaxVisibleRows (routed by the Popover).
@@ -329,12 +335,20 @@ public class ComboBox : Control, IFrameTickable
         {
             if (horizontal || MaxScroll <= 0 || _scrollbar.IsDragging)
                 return false;
-            int next = Math.Clamp(_scrollOffset - delta / 120 * ItemHeight * 3, 0, MaxScroll);
-            if (next == _scrollOffset)
+            int scrollAmount = delta / 120 * ItemHeight * 3;
+            if (!_scroller.ScrollByPixels(scrollAmount, MaxScroll))
                 return false;
-            _scrollOffset = next;
+            (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler?.RegisterContinuous(this);
             Invalidate();
             return true;
+        }
+
+        void IFrameTickable.OnFrameTick(float deltaMs)
+        {
+            bool animating = _scroller.Tick(deltaMs, MaxScroll);
+            Invalidate();
+            if (!animating)
+                OwnerWindow?.FrameScheduler?.UnregisterContinuous(this);
         }
 
         public void CommitHighlight()
@@ -361,11 +375,11 @@ public class ComboBox : Control, IFrameTickable
             int reserve = MaxScroll > 0 ? ScrollbarPainter.StripWidth : 0;
 
             // Render only the visible window (the list scrolls when it exceeds MaxVisibleRows).
-            int first = Math.Max(0, _scrollOffset / itemHeight);
+            int first = Math.Max(0, _scroller.Offset / itemHeight);
             int last = Math.Min(items.Count, first + MaxVisibleRows + 1);
             for (int i = first; i < last; i++)
             {
-                var itemY = contentArea.Y + i * itemHeight - _scrollOffset;
+                var itemY = contentArea.Y + i * itemHeight - _scroller.Offset;
                 var isSelected = i == _owner._selectedIndex;
                 var isHighlighted = i == _highlightedIndex;
 
@@ -401,7 +415,7 @@ public class ComboBox : Control, IFrameTickable
                     ScrollbarPainter.StripWidth,
                     contentArea.Height
                 );
-                _scrollbar.Paint(ctx, _scrollbarTrack, _scrollOffset, items.Count * itemHeight, VisibleHeight, tokens);
+                _scrollbar.Paint(ctx, _scrollbarTrack, _scroller.Offset, items.Count * itemHeight, VisibleHeight, tokens);
                 if (_scrollbar.IsAnimating)
                     Invalidate();
             }
@@ -415,11 +429,11 @@ public class ComboBox : Control, IFrameTickable
                 return;
 
             if (
-                _scrollbar.BeginDrag(_scrollbarTrack, x, y, _scrollOffset, _owner._items.Count * ItemHeight, VisibleHeight)
+                _scrollbar.BeginDrag(_scrollbarTrack, x, y, _scroller.Offset, _owner._items.Count * ItemHeight, VisibleHeight)
                 is int offset
             )
             {
-                _scrollOffset = Math.Clamp(offset, 0, MaxScroll);
+                _scroller.SnapTo(Math.Clamp(offset, 0, MaxScroll));
                 _suppressClick = true;
                 if (_scrollbar.IsDragging) // stepper clicks don't drag — capturing would leak
                     (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.Capture(this);
@@ -433,10 +447,12 @@ public class ComboBox : Control, IFrameTickable
 
             if (_scrollbar.IsDragging)
             {
-                _scrollOffset = Math.Clamp(
-                    _scrollbar.DragTo(_scrollbarTrack, x, y, _owner._items.Count * ItemHeight, VisibleHeight),
-                    0,
-                    MaxScroll
+                _scroller.SnapTo(
+                    Math.Clamp(
+                        _scrollbar.DragTo(_scrollbarTrack, x, y, _owner._items.Count * ItemHeight, VisibleHeight),
+                        0,
+                        MaxScroll
+                    )
                 );
                 Invalidate();
                 return;
@@ -449,7 +465,7 @@ public class ComboBox : Control, IFrameTickable
                 return;
 
             var itemHeight = ItemHeight;
-            var index = Math.Clamp((y + _scrollOffset) / itemHeight, 0, _owner._items.Count - 1);
+            var index = Math.Clamp((y + _scroller.Offset) / itemHeight, 0, _owner._items.Count - 1);
 
             if (index != _highlightedIndex)
             {

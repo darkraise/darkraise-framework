@@ -81,4 +81,21 @@ public class SmoothScrollHostTests
         Assert.False(grid.IsScrollAnimatingForTest);
         Assert.False(grid.IsSortAnimatingForTest);
     }
+
+    [Fact]
+    public void ComboBoxList_Wheel_EasesScroll()
+    {
+        var combo = new ComboBox();
+        for (int i = 0; i < 40; i++)
+            combo.Items.Add($"opt {i}");
+        var list = combo.CreateDropdownListForTest(); // internal seam
+
+        IScrollable s = list;
+        Assert.True(s.HandleScroll(-NativeConstants.WHEEL_DELTA, horizontal: false));
+        ((IFrameTickable)list).OnFrameTick(16);
+        Assert.True(list.ScrollOffsetForTest > 0);
+        for (int i = 0; i < 200 && list.IsScrollAnimatingForTest; i++)
+            ((IFrameTickable)list).OnFrameTick(16);
+        Assert.False(list.IsScrollAnimatingForTest);
+    }
 }
