@@ -49,7 +49,7 @@ public class TreeView : Control, IFrameTickable, IScrollable
     private readonly List<TreeNode> _flatNodes = [];
     private TreeNode? _selectedNode;
     private int _hoveredIndex = -1;
-    private int _scrollY;
+    private readonly SmoothScroller _scroller = new();
     private int _contentHeight;
     private readonly ScrollbarPainter _scrollbar = new();
     private Layout.Rectangle _scrollbarTrack;
@@ -62,6 +62,14 @@ public class TreeView : Control, IFrameTickable, IScrollable
     private const int WheelLinesPerDetent = 3;
     private const int LineScrollAmount = 20;
     private const int ArrowAreaSize = 16;
+
+    internal int ScrollOffsetForTest => _scroller.Offset;
+    internal bool IsScrollAnimatingForTest => _scroller.IsAnimating;
+    internal bool IsArrowAnimatingForTest => _arrow.IsAnimating;
+
+    internal void RebuildForTest() => RebuildFlatList();
+
+    internal void ToggleNodeForTest(TreeNode node) => ToggleExpand(node);
 
     public List<TreeNode> Nodes { get; } = [];
 
@@ -128,10 +136,9 @@ public class TreeView : Control, IFrameTickable, IScrollable
             return false;
 
         int scrollAmount = delta / NativeConstants.WHEEL_DELTA * WheelLinesPerDetent * LineScrollAmount;
-        int previous = _scrollY;
-        _scrollY = Math.Clamp(_scrollY - scrollAmount, 0, MaxScroll);
-        if (_scrollY == previous)
+        if (!_scroller.ScrollByPixels(scrollAmount, MaxScroll))
             return false;
+        (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler?.RegisterContinuous(this);
         Invalidate();
         return true;
     }
@@ -163,6 +170,8 @@ public class TreeView : Control, IFrameTickable, IScrollable
         if (_flatNodes.Count == 0)
             return;
 
+        _scroller.ClampTo(MaxScroll);
+
         var w = contentArea.Width;
         var h = contentArea.Height;
         var itemHeight = NodeHeight > 0 ? NodeHeight : Tokens.ControlHeight;
@@ -173,13 +182,13 @@ public class TreeView : Control, IFrameTickable, IScrollable
 
         bool overflowing = _contentHeight > h;
         int reserve = overflowing ? ScrollbarPainter.StripWidth : 0;
-        int firstVisible = _scrollY / itemHeight;
-        int lastVisible = (_scrollY + h) / itemHeight;
+        int firstVisible = _scroller.Offset / itemHeight;
+        int lastVisible = (_scroller.Offset + h) / itemHeight;
 
         for (int i = firstVisible; i <= lastVisible && i < _flatNodes.Count; i++)
         {
             var node = _flatNodes[i];
-            int nodeY = contentArea.Y + i * itemHeight - _scrollY;
+            int nodeY = contentArea.Y + i * itemHeight - _scroller.Offset;
             int indent = node.Level * IndentSize;
             bool isSelected = node == _selectedNode;
             bool isHovered = i == _hoveredIndex && !isSelected;
@@ -242,7 +251,7 @@ public class TreeView : Control, IFrameTickable, IScrollable
                 ScrollbarPainter.StripWidth,
                 h
             );
-            _scrollbar.Paint(ctx, _scrollbarTrack, _scrollY, _contentHeight, h, Tokens);
+            _scrollbar.Paint(ctx, _scrollbarTrack, _scroller.Offset, _contentHeight, h, Tokens);
             if (_scrollbar.IsAnimating)
                 Invalidate();
         }
@@ -331,7 +340,7 @@ public class TreeView : Control, IFrameTickable, IScrollable
 
         if (_scrollbar.IsDragging)
         {
-            _scrollY = Math.Clamp(_scrollbar.DragTo(_scrollbarTrack, x, y, _contentHeight, ViewHeight), 0, MaxScroll);
+            _scroller.SnapTo(Math.Clamp(_scrollbar.DragTo(_scrollbarTrack, x, y, _contentHeight, ViewHeight), 0, MaxScroll));
             Invalidate();
             return;
         }
@@ -344,7 +353,7 @@ public class TreeView : Control, IFrameTickable, IScrollable
         if (!_scrollbar.IsHovered)
         {
             var itemHeight = NodeHeight > 0 ? NodeHeight : Tokens.ControlHeight;
-            int index = (y + _scrollY) / itemHeight;
+            int index = (y + _scroller.Offset) / itemHeight;
             newHovered = index >= 0 && index < _flatNodes.Count ? index : -1;
         }
 
@@ -390,9 +399,9 @@ public class TreeView : Control, IFrameTickable, IScrollable
         if (button != MouseButton.Left)
             return;
 
-        if (_scrollbar.BeginDrag(_scrollbarTrack, x, y, _scrollY, _contentHeight, ViewHeight) is int offset)
+        if (_scrollbar.BeginDrag(_scrollbarTrack, x, y, _scroller.Offset, _contentHeight, ViewHeight) is int offset)
         {
-            _scrollY = Math.Clamp(offset, 0, MaxScroll);
+            _scroller.SnapTo(Math.Clamp(offset, 0, MaxScroll));
             if (_scrollbar.IsDragging) // stepper clicks don't drag — capturing would leak
                 (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.Capture(this);
             Invalidate();
@@ -458,7 +467,7 @@ public class TreeView : Control, IFrameTickable, IScrollable
     private TreeNode? NodeAt(int y)
     {
         var itemHeight = NodeHeight > 0 ? NodeHeight : Tokens.ControlHeight;
-        int index = (y + _scrollY) / itemHeight;
+        int index = (y + _scroller.Offset) / itemHeight;
         return index >= 0 && index < _flatNodes.Count ? _flatNodes[index] : null;
     }
 
@@ -486,11 +495,13 @@ public class TreeView : Control, IFrameTickable, IScrollable
 
     void IFrameTickable.OnFrameTick(float deltaMs)
     {
-        if (!_arrow.Tick(deltaMs))
-        {
+        bool scrolling = _scroller.Tick(deltaMs, MaxScroll);
+        bool arrow = _arrow.Tick(deltaMs);
+        if (!arrow)
             _animNode = null;
+        Invalidate();
+        if (!scrolling && !arrow)
             OwnerWindow?.FrameScheduler?.UnregisterContinuous(this);
-        }
     }
 
     // ── Keyboard interaction ──
@@ -618,9 +629,9 @@ public class TreeView : Control, IFrameTickable, IScrollable
         int itemBottom = itemTop + itemHeight;
 
         // ScrollToY clamps to [0, MaxScroll].
-        if (itemTop < _scrollY)
+        if (itemTop < _scroller.Offset)
             ScrollToY(itemTop);
-        else if (itemBottom > _scrollY + viewHeight)
+        else if (itemBottom > _scroller.Offset + viewHeight)
             ScrollToY(itemBottom - viewHeight);
     }
 
@@ -632,16 +643,16 @@ public class TreeView : Control, IFrameTickable, IScrollable
     {
         int delta = HighWord(wParam);
         int lines = (delta / NativeConstants.WHEEL_DELTA) * WheelLinesPerDetent;
-        ScrollToY(_scrollY - lines * LineScrollAmount);
+        ScrollToY(_scroller.Offset - lines * LineScrollAmount);
         return IntPtr.Zero;
     }
 
     private void ScrollToY(int newY)
     {
-        newY = Math.Clamp(newY, 0, MaxScroll);
-        if (newY == _scrollY)
+        int n = Math.Clamp(newY, 0, MaxScroll);
+        if (n == _scroller.Offset)
             return;
-        _scrollY = newY;
+        _scroller.SnapTo(n);
         Invalidate();
     }
 
@@ -649,11 +660,7 @@ public class TreeView : Control, IFrameTickable, IScrollable
     // first/last visible rows stay in range (replaces the native SetScrollInfo bookkeeping).
     private void ClampScroll()
     {
-        int max = MaxScroll;
-        if (_scrollY > max)
-            _scrollY = max;
-        else if (_scrollY < 0)
-            _scrollY = 0;
+        _scroller.ClampTo(MaxScroll);
     }
 
     // ── Focus ──
