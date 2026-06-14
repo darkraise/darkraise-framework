@@ -3,89 +3,131 @@ namespace Darkraise.Win32UI.Controls.Scrolling;
 using System;
 
 /// <summary>
-/// Frame-rate-independent smooth wheel scrolling for one axis. The host owns its
-/// content/viewport sizes and per-detent step; this owns the eased offset. A wheel
-/// nudge moves a target; <see cref="Tick"/> eases the offset toward it each frame.
-/// Drag, keyboard, and resets bypass the ease via <see cref="SnapTo"/>. Shared by
-/// every scroller (ScrollViewer, CodeDisplay, and the list controls) so the eased
-/// feel is identical across the framework.
+/// Frame-rate-independent smooth wheel scrolling for one axis. The eased offset is a
+/// pure function of elapsed wall-clock time since the last nudge, SAMPLED when the host
+/// reads <see cref="Offset"/> during its paint. Because the value is time-based, every
+/// vsync-paced present shows the correct offset for that instant regardless of how the
+/// frame-tick timer happens to fire — which is what keeps the motion even (the same
+/// property that makes the scrollbar hover fade smooth). The host owns its
+/// content/viewport sizes and per-detent step; a wheel nudge moves a target, the
+/// FrameScheduler keeps the host invalidating until <see cref="IsAnimating"/> settles,
+/// and drag/keyboard/resets bypass the ease via <see cref="SnapTo"/>.
 /// ScrollViewer / CodeDisplay hold two instances (vertical + horizontal).
 /// </summary>
 internal sealed class SmoothScroller
 {
-    private double _current;
-    private double _target;
+    private double _start; // offset anchor at the start of the current ease segment
+    private double _target; // destination offset
+    private long _startTick; // clock (ms) when the current segment began
     private bool _animating;
 
     private const double ScrollLerp = 0.35;
     private const double ScrollLerpRefMs = 16.0;
+    private const double SettleThreshold = 1.5;
 
-    /// <summary>Rounded current offset — the value the host paints with.</summary>
-    public int Offset => (int)Math.Round(_current);
+    /// <summary>Test seam — overrides the monotonic clock driving the ease.</summary>
+    internal static Func<long>? ClockForTests;
+
+    private static long Now => ClockForTests?.Invoke() ?? Environment.TickCount64;
+
+    // The eased value: start + (target-start)*(1 - (1-lerp)^(elapsed/ref)) — the
+    // closed-form (frame-rate-independent) integral of the old per-frame decay.
+    private double Current
+    {
+        get
+        {
+            if (!_animating)
+                return _target;
+            double elapsed = Now - _startTick;
+            if (elapsed <= 0)
+                return _start;
+            double progress = 1.0 - Math.Pow(1.0 - ScrollLerp, elapsed / ScrollLerpRefMs);
+            return _start + (_target - _start) * progress;
+        }
+    }
+
+    /// <summary>Rounded current offset — sampled from the clock; the value the host paints with.</summary>
+    public int Offset => (int)Math.Round(Current);
 
     /// <summary>True while the eased offset has not yet reached the target.</summary>
     public bool IsAnimating => _animating;
 
     /// <summary>
     /// Nudge the target by the host-computed <paramref name="wheelPixels"/> (positive
-    /// scrolls toward 0 — the sign every host already uses, subtracting the amount)
-    /// and arm the ease. Returns true when the target moved, so the host registers
-    /// for frame ticks and consumes the wheel; false when nothing changed, so the
-    /// event bubbles to an outer scroller.
+    /// scrolls toward 0 — the sign every host already uses, subtracting the amount) and
+    /// re-anchor the ease at the current sampled offset. Returns true when the target
+    /// moved (host registers for frame ticks and consumes the wheel); false when nothing
+    /// changed (the event bubbles to an outer scroller).
     /// </summary>
     public bool ScrollByPixels(int wheelPixels, int maxScroll)
     {
         if (maxScroll <= 0)
             return false;
 
-        // Reversal snap: drop stale momentum when the new nudge opposes the
-        // in-flight direction, so the reversal isn't sluggish.
+        double cur = Current;
+
+        // Reversal snap: drop stale momentum when the new nudge opposes the in-flight
+        // direction so the reversal isn't sluggish.
         bool scrollingUp = wheelPixels > 0;
-        bool animatingDown = _target > _current + 1;
+        bool animatingDown = _target > cur + 1;
         if (_animating && scrollingUp == animatingDown)
-            _target = _current;
+            _target = cur;
 
         double newTarget = Math.Clamp(_target - wheelPixels, 0, maxScroll);
         if (Math.Abs(newTarget - _target) < 0.5)
             return false;
+
+        // Re-baseline the curve at the current position and restart the clock so the ease
+        // continues smoothly toward the new (possibly accumulated) target.
+        _start = cur;
+        _startTick = Now;
         _target = newTarget;
         _animating = true;
         return true;
     }
 
     /// <summary>
-    /// Ease the offset one frame toward the target and re-clamp to range (in case
-    /// content shrank mid-animation). Returns true while still animating.
+    /// Per-frame housekeeping from the host's frame tick: re-clamp to range (content may
+    /// have shrunk) and settle once within a pixel of the target. The eased VALUE comes
+    /// from the clock via <see cref="Offset"/>, so <paramref name="deltaMs"/> is unused —
+    /// kept for call-site compatibility. Returns true while still animating.
     /// </summary>
     public bool Tick(float deltaMs, int maxScroll)
     {
         if (!_animating)
             return false;
 
-        double factor = 1.0 - Math.Pow(1.0 - ScrollLerp, deltaMs / ScrollLerpRefMs);
-        _current += (_target - _current) * factor;
-        if (Math.Abs(_target - _current) < 1.5)
+        ClampTo(maxScroll);
+
+        if (Math.Abs(_target - Current) < SettleThreshold)
         {
-            _current = _target;
+            _start = _target;
             _animating = false;
         }
-        ClampTo(maxScroll);
         return _animating;
     }
 
     /// <summary>Jump to an offset with no easing (drag, keyboard, content reset).</summary>
     public void SnapTo(int offset)
     {
-        _current = offset;
+        _start = offset;
         _target = offset;
         _animating = false;
     }
 
-    /// <summary>Re-clamp current and target into range; call when content shrinks.</summary>
+    /// <summary>Re-clamp into range; call when content shrinks. No-op while in range.</summary>
     public void ClampTo(int maxScroll)
     {
         int max = Math.Max(0, maxScroll);
-        _current = Math.Clamp(_current, 0, max);
+        if (_start >= 0 && _start <= max && _target >= 0 && _target <= max)
+            return;
+
+        // Content shrank past the in-flight offset: re-anchor from the clamped current.
+        double clampedCur = Math.Clamp(Current, 0, max);
+        _start = clampedCur;
+        _startTick = Now;
         _target = Math.Clamp(_target, 0, max);
+        if (Math.Abs(_target - clampedCur) < SettleThreshold)
+            _animating = false;
     }
 }

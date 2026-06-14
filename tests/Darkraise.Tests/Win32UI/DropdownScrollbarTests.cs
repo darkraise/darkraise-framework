@@ -111,6 +111,7 @@ public class DropdownScrollbarTests
         // leaves the viewport, and the thumb moves down. Steppers reserve 14px at
         // each end: thumbLen = (256-28)*256/384 = 152, travel = 228-152 = 76,
         // pos = 96/128 * 76 = 57 (int).
+        using var clock = new SmoothScrollerClock();
         var (ms, list) = CreateMultiList(12);
         ms.Select(0);
         float checkSize = ThemeManager.Current.SpacingLg + 2;
@@ -123,7 +124,10 @@ public class DropdownScrollbarTests
         // Smooth scroll: the wheel sets a target and the offset eases to 96 over frames,
         // so drive the frame tick to settlement before asserting the shifted rows + thumb.
         for (int i = 0; i < 200 && list.IsScrollAnimatingForTest; i++)
+        {
+            clock.Advance(16);
             ((IFrameTickable)list).OnFrameTick(16);
+        }
 
         var after = Render(list);
         Assert.DoesNotContain(after.Rects, r => r.Op == "FillRoundedRect" && r.W == checkSize && SameRgb(r.Color, accent));
