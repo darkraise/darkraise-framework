@@ -120,6 +120,10 @@ public class DropdownScrollbarTests
         Assert.Contains(before.Rects, r => r.Op == "FillRoundedRect" && r.W == checkSize && SameRgb(r.Color, accent));
 
         Assert.True(((IScrollable)list).HandleScroll(-120, false));
+        // Smooth scroll: the wheel sets a target and the offset eases to 96 over frames,
+        // so drive the frame tick to settlement before asserting the shifted rows + thumb.
+        for (int i = 0; i < 200 && list.IsScrollAnimatingForTest; i++)
+            ((IFrameTickable)list).OnFrameTick(16);
 
         var after = Render(list);
         Assert.DoesNotContain(after.Rects, r => r.Op == "FillRoundedRect" && r.W == checkSize && SameRgb(r.Color, accent));
