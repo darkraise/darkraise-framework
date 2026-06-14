@@ -82,6 +82,14 @@ public class Popover : ContainerControl
     public int Offset { get; set; } = 8;
     public int ContentPadding { get; set; } = -1;
     public bool DismissOnTriggerClick { get; set; } = true;
+
+    /// <summary>
+    /// Optional sub-rectangle, in the <see cref="Target"/>'s local coordinates, to
+    /// anchor against instead of the whole target. Lets a host anchor the popup to a
+    /// single cell/region of a larger control (e.g. a DataGrid cell). Null anchors to
+    /// the whole target.
+    /// </summary>
+    public Layout.Rectangle? AnchorRect { get; set; }
     public string? Text { get; set; }
     public Control? Content { get; set; }
 
@@ -612,33 +620,48 @@ public class Popover : ContainerControl
                 Bottom = 30,
             };
 
+        int localX = AnchorRect?.X ?? 0;
+        int localY = AnchorRect?.Y ?? 0;
+        int w = AnchorRect?.Width ?? _target.Width;
+        int h = AnchorRect?.Height ?? _target.Height;
+
         if (!_target.IsVisualNode && _target.Handle != IntPtr.Zero)
         {
             NativeMethods.GetWindowRect(_target.Handle, out var rect);
-            return rect;
+            if (AnchorRect is null)
+                return rect; // whole HWND target: preserve the exact native window rect
+            return new RECT
+            {
+                Left = rect.Left + localX,
+                Top = rect.Top + localY,
+                Right = rect.Left + localX + w,
+                Bottom = rect.Top + localY + h,
+            };
         }
 
         var (hostHandle, ax, ay) = FindHwndAncestor(_target);
         if (hostHandle == IntPtr.Zero)
             return new RECT
             {
-                Left = _target.X,
-                Top = _target.Y,
-                Right = _target.X + _target.Width,
-                Bottom = _target.Y + _target.Height,
+                Left = _target.X + localX,
+                Top = _target.Y + localY,
+                Right = _target.X + localX + w,
+                Bottom = _target.Y + localY + h,
             };
 
-        var pt = new POINT { X = ax, Y = ay };
+        var pt = new POINT { X = ax + localX, Y = ay + localY };
         NativeMethods.ClientToScreen(hostHandle, ref pt);
 
         return new RECT
         {
             Left = pt.X,
             Top = pt.Y,
-            Right = pt.X + _target.Width,
-            Bottom = pt.Y + _target.Height,
+            Right = pt.X + w,
+            Bottom = pt.Y + h,
         };
     }
+
+    internal RECT GetTriggerScreenRectForTest() => GetTriggerScreenRect();
 
     /// <summary>
     /// Walk <paramref name="control"/>'s parent chain accumulating local
