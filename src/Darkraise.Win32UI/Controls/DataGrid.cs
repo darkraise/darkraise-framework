@@ -18,7 +18,7 @@ public class DataGrid : Control, IScrollable, IFrameTickable
     private IList? _itemsSource;
     private int _selectedIndex = -1;
     private int _hoveredRow = -1;
-    private int _scrollY;
+    private readonly SmoothScroller _scroller = new();
     private bool _cursorIsHand;
     private int[]? _sortedIndices;
     private readonly ScrollbarPainter _scrollbar = new();
@@ -48,7 +48,7 @@ public class DataGrid : Control, IScrollable, IFrameTickable
             _itemsSource = value;
             _selectedIndex = -1;
             _hoveredRow = -1;
-            _scrollY = 0;
+            _scroller.SnapTo(0);
             _sortedIndices = null;
             Invalidate();
         }
@@ -105,10 +105,9 @@ public class DataGrid : Control, IScrollable, IFrameTickable
             return false;
 
         int scrollAmount = delta / NativeConstants.WHEEL_DELTA * 3 * 20;
-        int previous = _scrollY;
-        _scrollY = Math.Clamp(_scrollY - scrollAmount, 0, MaxScroll);
-        if (_scrollY == previous)
+        if (!_scroller.ScrollByPixels(scrollAmount, MaxScroll))
             return false;
+        (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler?.RegisterContinuous(this);
         Invalidate();
         return true;
     }
@@ -131,6 +130,7 @@ public class DataGrid : Control, IScrollable, IFrameTickable
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
         EnsureSortStateInitialized();
+        _scroller.ClampTo(MaxScroll);
         var w = contentArea.Width;
         var h = contentArea.Height;
         int reserve = ContentHeight > DataAreaHeight ? ScrollbarPainter.StripWidth : 0;
@@ -165,6 +165,8 @@ public class DataGrid : Control, IScrollable, IFrameTickable
     internal float SortIconOpacityForTest => _sortOpacity;
     internal int SortColumnIndexForTest => _sortColumn;
     internal bool IsSortAnimatingForTest => _sortAngle.IsAnimating || MathF.Abs(_sortOpacity - _sortOpacityTarget) > 0.01f;
+    internal int ScrollOffsetForTest => _scroller.Offset;
+    internal bool IsScrollAnimatingForTest => _scroller.IsAnimating;
 
     private void DrawHeader(IDrawingContext ctx, int[] colWidths, int totalWidth, int originX, int originY, float innerRadius)
     {
@@ -243,12 +245,12 @@ public class DataGrid : Control, IScrollable, IFrameTickable
         ctx.SetClip(originX, dataAreaTop + 1, totalWidth + reserve, dataAreaHeight - 1);
 
         bool overflowing = reserve > 0;
-        int firstVisible = _scrollY / RowHeight;
-        int lastVisible = (_scrollY + dataAreaHeight) / RowHeight;
+        int firstVisible = _scroller.Offset / RowHeight;
+        int lastVisible = (_scroller.Offset + dataAreaHeight) / RowHeight;
 
         for (int i = firstVisible; i <= lastVisible && i < _itemsSource.Count; i++)
         {
-            int rowY = dataAreaTop + i * RowHeight - _scrollY;
+            int rowY = dataAreaTop + i * RowHeight - _scroller.Offset;
             int srcIdx = SourceIndex(i);
             var item = _itemsSource[srcIdx];
             bool isSelected = srcIdx == _selectedIndex;
@@ -306,7 +308,7 @@ public class DataGrid : Control, IScrollable, IFrameTickable
                 ScrollbarPainter.StripWidth,
                 dataAreaHeight
             );
-            _scrollbar.Paint(ctx, _scrollbarTrack, _scrollY, ContentHeight, dataAreaHeight, Tokens);
+            _scrollbar.Paint(ctx, _scrollbarTrack, _scroller.Offset, ContentHeight, dataAreaHeight, Tokens);
             if (_scrollbar.IsAnimating)
                 Invalidate();
         }
@@ -318,6 +320,7 @@ public class DataGrid : Control, IScrollable, IFrameTickable
 
     public void OnFrameTick(float deltaMs)
     {
+        bool scrolling = _scroller.Tick(deltaMs, MaxScroll);
         bool angleAnimating = _sortAngle.Tick(deltaMs);
         bool fading = TickSortOpacity(deltaMs);
         if (_sortOpacityTarget <= 0f && _sortOpacity <= 0.01f)
@@ -325,7 +328,7 @@ public class DataGrid : Control, IScrollable, IFrameTickable
 
         Invalidate();
 
-        if (!angleAnimating && !fading)
+        if (!scrolling && !angleAnimating && !fading)
             OwnerWindow?.FrameScheduler?.UnregisterContinuous(this);
     }
 
@@ -462,7 +465,7 @@ public class DataGrid : Control, IScrollable, IFrameTickable
 
     // ── Hit testing ──
 
-    private int RowFromY(int y, int contentOriginY) => (y - contentOriginY - HeaderHeight + _scrollY) / RowHeight;
+    private int RowFromY(int y, int contentOriginY) => (y - contentOriginY - HeaderHeight + _scroller.Offset) / RowHeight;
 
     private int ColumnFromX(int x, int contentOriginX, int[] colWidths)
     {
@@ -487,7 +490,7 @@ public class DataGrid : Control, IScrollable, IFrameTickable
 
         if (_scrollbar.IsDragging)
         {
-            _scrollY = Math.Clamp(_scrollbar.DragTo(_scrollbarTrack, x, y, ContentHeight, DataAreaHeight), 0, MaxScroll);
+            _scroller.SnapTo(Math.Clamp(_scrollbar.DragTo(_scrollbarTrack, x, y, ContentHeight, DataAreaHeight), 0, MaxScroll));
             Invalidate();
             return;
         }
@@ -583,9 +586,9 @@ public class DataGrid : Control, IScrollable, IFrameTickable
         if (button != MouseButton.Left)
             return;
 
-        if (_scrollbar.BeginDrag(_scrollbarTrack, x, y, _scrollY, ContentHeight, DataAreaHeight) is int offset)
+        if (_scrollbar.BeginDrag(_scrollbarTrack, x, y, _scroller.Offset, ContentHeight, DataAreaHeight) is int offset)
         {
-            _scrollY = Math.Clamp(offset, 0, MaxScroll);
+            _scroller.SnapTo(Math.Clamp(offset, 0, MaxScroll));
             if (_scrollbar.IsDragging) // stepper clicks don't drag — capturing would leak
                 (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.Capture(this);
             Invalidate();
@@ -702,10 +705,10 @@ public class DataGrid : Control, IScrollable, IFrameTickable
         int itemBottom = itemTop + RowHeight;
         int maxScroll = MaxScroll;
 
-        if (itemTop < _scrollY)
-            _scrollY = Math.Clamp(itemTop, 0, maxScroll);
-        else if (itemBottom > _scrollY + dataAreaH)
-            _scrollY = Math.Clamp(itemBottom - dataAreaH, 0, maxScroll);
+        if (itemTop < _scroller.Offset)
+            _scroller.SnapTo(Math.Clamp(itemTop, 0, maxScroll));
+        else if (itemBottom > _scroller.Offset + dataAreaH)
+            _scroller.SnapTo(Math.Clamp(itemBottom - dataAreaH, 0, maxScroll));
     }
 
     protected internal override void OnMouseEnter()

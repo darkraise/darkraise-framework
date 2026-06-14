@@ -55,4 +55,30 @@ public class SmoothScrollHostTests
         Assert.False(tree.IsScrollAnimatingForTest); // scroll settled (not killed by the chevron path)
         Assert.False(tree.IsArrowAnimatingForTest); // chevron settled (not killed by the scroll path)
     }
+
+    [Fact]
+    public void DataGrid_Wheel_EasesScroll_AndCoexistsWithSortAnimation()
+    {
+        var grid = new DataGrid { Width = 300, Height = 100 };
+        grid.Columns.Add(
+            new DataGridColumn
+            {
+                Header = "Name",
+                Flex = 1,
+                ValueGetter = o => o?.ToString() ?? "",
+            }
+        );
+        grid.ItemsSource = Enumerable.Range(0, 100).Select(i => (object)$"r{i}").ToList();
+
+        grid.SortColumnForTest(0, SortDirection.Ascending); // arms a sort fade
+        IScrollable s = grid;
+        Assert.True(s.HandleScroll(-NativeConstants.WHEEL_DELTA, horizontal: false));
+        grid.TickSortForTest(16); // one shared frame
+        Assert.True(grid.ScrollOffsetForTest > 0);
+
+        for (int i = 0; i < 300 && (grid.IsScrollAnimatingForTest || grid.IsSortAnimatingForTest); i++)
+            grid.TickSortForTest(16);
+        Assert.False(grid.IsScrollAnimatingForTest);
+        Assert.False(grid.IsSortAnimatingForTest);
+    }
 }
