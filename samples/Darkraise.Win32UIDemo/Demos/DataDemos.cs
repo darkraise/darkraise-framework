@@ -43,6 +43,47 @@ internal static class DataDemos
             new("Edsger Dijkstra", "edsger@darkraise.dev", "Viewer", "Active", "2016-05-27"),
         ];
 
+    // Inline cell editing writes back to the bound item, so the editable demo needs a mutable model
+    // (the read-only GridUser record above cannot be edited in place).
+    private sealed class EditableRow
+    {
+        public string Name { get; set; } = "";
+        public double Age { get; set; }
+        public bool Active { get; set; }
+        public string Role { get; set; } = "Viewer";
+        public DateTime Due { get; set; }
+    }
+
+    private static readonly string[] RoleOptions = ["Admin", "Editor", "Viewer"];
+
+    private static List<EditableRow> EditableRows() =>
+        [
+            new()
+            {
+                Name = "Ada Lovelace",
+                Age = 36,
+                Active = true,
+                Role = "Admin",
+                Due = new DateTime(2026, 7, 1),
+            },
+            new()
+            {
+                Name = "Alan Turing",
+                Age = 41,
+                Active = true,
+                Role = "Editor",
+                Due = new DateTime(2026, 8, 15),
+            },
+            new()
+            {
+                Name = "Grace Hopper",
+                Age = 45,
+                Active = false,
+                Role = "Viewer",
+                Due = new DateTime(2026, 6, 30),
+            },
+        ];
+
     private static DataGrid NamesRolesGrid(int width, int height, bool sortable = true, bool enabled = true)
     {
         var dg = new DataGrid
@@ -293,6 +334,45 @@ internal static class DataDemos
                 card.Add(grid);
                 """,
                 card
+            )
+        );
+
+        var editable = new DataGrid { Width = 580, Height = 200 };
+        editable.Columns.Add(DataGridColumn.Text<EditableRow>("Name", r => r.Name, (r, v) => r.Name = v, flex: 2));
+        editable.Columns.Add(DataGridColumn.Number<EditableRow>("Age", r => r.Age, (r, v) => r.Age = v, decimals: 0));
+        editable.Columns.Add(DataGridColumn.Checkbox<EditableRow>("Active", r => r.Active, (r, v) => r.Active = v));
+        editable.Columns.Add(DataGridColumn.Combo<EditableRow, string>("Role", r => r.Role, (r, v) => r.Role = v, RoleOptions));
+        editable.Columns.Add(DataGridColumn.Date<EditableRow>("Due", r => r.Due, (r, v) => r.Due = v));
+        editable.ItemsSource = EditableRows();
+
+        var editArea = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        editArea.Add(
+            new Label
+            {
+                Text =
+                    "Double-click, F2, or Enter to edit a cell. Space toggles a checkbox. Arrows navigate the combo / calendar dropdowns; Esc cancels.",
+                TextColor = ThemeColor.Muted,
+            }
+        );
+        editArea.Add(editable);
+
+        stack.Add(
+            Section(
+                "Inline cell editing (Text / Number / Checkbox / Combo / Date)",
+                """
+                var grid = new DataGrid { Width = 580, Height = 200 };
+                grid.Columns.Add(DataGridColumn.Text<EditableRow>("Name", r => r.Name, (r, v) => r.Name = v, flex: 2));
+                grid.Columns.Add(DataGridColumn.Number<EditableRow>("Age", r => r.Age, (r, v) => r.Age = v, decimals: 0));
+                grid.Columns.Add(DataGridColumn.Checkbox<EditableRow>("Active", r => r.Active, (r, v) => r.Active = v));
+                grid.Columns.Add(DataGridColumn.Combo<EditableRow, string>("Role", r => r.Role, (r, v) => r.Role = v, RoleOptions));
+                grid.Columns.Add(DataGridColumn.Date<EditableRow>("Due", r => r.Due, (r, v) => r.Due = v));
+                grid.ItemsSource = rows;
+
+                // Veto or react to edits:
+                grid.CellEditCommitting += (_, e) => { if (e.NewValue is "") e.Cancel = true; };
+                grid.CellEdited += (_, e) => Console.WriteLine($"row {e.RowIndex} col {e.ColumnIndex} = {e.NewValue}");
+                """,
+                editArea
             )
         );
 
