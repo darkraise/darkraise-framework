@@ -1,6 +1,7 @@
 namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -361,5 +362,69 @@ public class DataGridCellEditingTests
         grid.BeginEditForTest(0, 0);
         Assert.False(grid.DrawsCellTextForTest(0, 0)); // AC-TEXT-06: editing cell's text is suppressed
         Assert.True(grid.DrawsCellTextForTest(1, 0)); // other cells still paint
+    }
+
+    [Fact]
+    public void Sort_CancelsActiveEdit()
+    {
+        var grid = MakeEditableGrid(out var people);
+        grid.BeginEditForTest(0, 0);
+        grid.TypeCharForTest('X');
+        grid.SortColumnForTest(0, SortDirection.Ascending);
+        Assert.False(grid.IsEditingForTest);
+        Assert.Equal("Ada", people[0].Name); // the in-flight change was discarded
+    }
+
+    [Fact]
+    public void Scroll_CancelsActiveEdit()
+    {
+        var people = new List<Person>();
+        for (int i = 0; i < 40; i++)
+            people.Add(new Person { Name = $"P{i}", Age = i });
+        var grid = new DataGrid { Width = 300, Height = 200 };
+        grid.Columns.Add(DataGridColumn.Text<Person>("Name", p => p.Name, (p, v) => p.Name = v));
+        grid.ItemsSource = people;
+
+        grid.BeginEditForTest(0, 0);
+        Assert.True(grid.IsEditingForTest);
+        ((IScrollable)grid).HandleScroll(-NativeConstants.WHEEL_DELTA, horizontal: false);
+        Assert.False(grid.IsEditingForTest);
+    }
+
+    [Fact]
+    public void ReplacingItemsSource_CancelsActiveEdit()
+    {
+        var grid = MakeEditableGrid(out _);
+        grid.BeginEditForTest(0, 0);
+        Assert.True(grid.IsEditingForTest);
+        grid.ItemsSource = new List<Person> { new() { Name = "New" } };
+        Assert.False(grid.IsEditingForTest);
+        Assert.Null(grid.FocusedCellForTest);
+    }
+
+    [Fact]
+    public void LostFocus_CommitsActiveEdit()
+    {
+        var grid = MakeEditableGrid(out var people);
+        grid.BeginEditForTest(0, 0);
+        grid.PressKeyForTest(0x08);
+        grid.PressKeyForTest(0x08);
+        grid.PressKeyForTest(0x08);
+        grid.TypeCharForTest('E');
+        grid.TypeCharForTest('d');
+        grid.LostFocusForTest();
+
+        Assert.False(grid.IsEditingForTest);
+        Assert.Equal("Ed", people[0].Name); // committed, not cancelled
+    }
+
+    [Fact]
+    public void RightClick_DuringEdit_DoesNotCorruptSession()
+    {
+        var grid = MakeEditableGrid(out _);
+        grid.BeginEditForTest(0, 0);
+        grid.OnMouseDown(MouseButton.Right, 150, 1 + grid.HeaderHeight + 5); // a data row
+        // Either policy (commit or keep) is acceptable; what must hold is a consistent state.
+        Assert.True(grid.IsEditingForTest == (grid.EditingCellForTest is not null));
     }
 }

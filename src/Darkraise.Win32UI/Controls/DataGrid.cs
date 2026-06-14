@@ -45,6 +45,8 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         get => _itemsSource;
         set
         {
+            CancelEditForLifecycle();
+            _focusRow = _focusCol = -1;
             _itemsSource = value;
             _selectedIndex = -1;
             _hoveredRow = -1;
@@ -113,6 +115,10 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         if (horizontal || MaxScroll <= 0 || _scrollbar.IsDragging)
             return false;
 
+        // A wheel gesture while editing moves the cell out from under the editor, so discard
+        // the edit on any wheel input once the grid is scrollable (even an at-edge no-op).
+        CancelEditForLifecycle();
+
         int scrollAmount = delta / NativeConstants.WHEEL_DELTA * 3 * 20;
         if (!_scroller.ScrollByPixels(scrollAmount, MaxScroll))
             return false;
@@ -163,6 +169,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
 
     internal void SortColumnForTest(int columnIndex, SortDirection? direction)
     {
+        CancelEditForLifecycle();
         Columns[columnIndex].SortDirection = direction;
         BeginSortAnimation(columnIndex, direction);
         ApplySort(Columns[columnIndex], direction);
@@ -582,6 +589,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
 
         if (button == MouseButton.Right)
         {
+            CommitEditOnFocusLoss();
             if (InScrollbarStrip(x))
                 return;
             int rbw = BorderWidth;
@@ -637,6 +645,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                 _ => null,
             };
 
+            CancelEditForLifecycle();
             BeginSortAnimation(col, column.SortDirection);
             ApplySort(column, column.SortDirection);
             Invalidate();
@@ -769,6 +778,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
 
     protected internal override void OnLostFocus()
     {
+        CommitEditOnFocusLoss();
         base.OnLostFocus();
         InvalidateBoxStyle();
     }

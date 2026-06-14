@@ -362,6 +362,16 @@ public partial class DataGrid
             CloseEditor();
     }
 
+    /// <summary>Cancels any in-flight edit because the row layout is about to change (sort/scroll/source).</summary>
+    private void CancelEditForLifecycle() => CancelEdit();
+
+    /// <summary>Excel-style: focus leaving the grid commits the open editor (best-effort).</summary>
+    private void CommitEditOnFocusLoss()
+    {
+        if (_editing)
+            CommitEdit();
+    }
+
     private void CloseEditor()
     {
         _editing = false;
@@ -423,6 +433,8 @@ public partial class DataGrid
     internal void CommitEditForTest() => CommitEdit();
 
     internal void CancelEditForTest() => CancelEdit();
+
+    internal void LostFocusForTest() => OnLostFocus();
 
     internal object? EditedNewValueForTest => _lastEditedNewValue;
 
