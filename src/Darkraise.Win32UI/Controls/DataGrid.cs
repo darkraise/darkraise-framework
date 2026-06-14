@@ -129,13 +129,24 @@ public class DataGrid : Control, IScrollable, IFrameTickable
         int reserve = ContentHeight > DataAreaHeight ? ScrollbarPainter.StripWidth : 0;
         var colWidths = CalculateColumnWidths(w - reserve);
 
-        DrawHeader(ctx, colWidths, w, contentArea.X, contentArea.Y);
+        // Clip painted content (rows, hover/selected fills, scrollbar) to the inner
+        // rounded rect so it can't square off the control's rounded bottom corners.
+        // Uniform radius only — the Direct2D backend falls back to a plain rect for
+        // asymmetric corners, so a bottom-only clip would not round at all.
+        float innerRadius = Math.Max(Tokens.RadiusMd - BorderWidth, 0);
+        var clipState = ctx.SaveState();
+        ctx.SetClipRoundedRect(contentArea.X, contentArea.Y, w, h, new CornerRadius(innerRadius));
+
+        DrawHeader(ctx, colWidths, w, contentArea.X, contentArea.Y, innerRadius);
         DrawRows(ctx, colWidths, w - reserve, h, contentArea.X, contentArea.Y);
+
+        ctx.RestoreState(clipState);
     }
 
-    private void DrawHeader(IDrawingContext ctx, int[] colWidths, int totalWidth, int originX, int originY)
+    internal void PaintContentForTest(IDrawingContext ctx, Layout.Rectangle contentArea) => OnPaintContent(ctx, contentArea);
+
+    private void DrawHeader(IDrawingContext ctx, int[] colWidths, int totalWidth, int originX, int originY, float innerRadius)
     {
-        float innerRadius = Math.Max(Tokens.RadiusMd - BorderWidth, 0);
         ctx.FillRoundedRectTopBottom(
             originX,
             originY,

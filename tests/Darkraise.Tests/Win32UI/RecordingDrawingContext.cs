@@ -16,10 +16,12 @@ internal sealed class RecordingDrawingContext : IDrawingContext
         float W,
         float H,
         Color Color,
-        float Thickness = 0f
+        float Thickness = 0f,
+        float Radius = 0f
     );
 
     public List<RecordedRect> Rects { get; } = [];
+    public List<RecordedRect> RoundedClips { get; } = [];
     public List<float> OpacityPushes { get; } = [];
     public List<int> PathPointCounts { get; } = [];
 
@@ -158,6 +160,24 @@ internal sealed class RecordingDrawingContext : IDrawingContext
     }
 
     public void SetClip(int x, int y, int w, int h) { }
+
+    public void SetClipRoundedRect(float x, float y, float w, float h, CornerRadius radius)
+    {
+        var (x0, y0) = TransformPoint(x, y);
+        var (x1, y1) = TransformPoint(x + w, y + h);
+        RoundedClips.Add(
+            new RecordedRect(
+                "SetClipRoundedRect",
+                MathF.Min(x0, x1),
+                MathF.Min(y0, y1),
+                MathF.Abs(x1 - x0),
+                MathF.Abs(y1 - y0),
+                default,
+                Thickness: 0f,
+                Radius: radius.TopLeft
+            )
+        );
+    }
 
     public void ResetClip() { }
 
