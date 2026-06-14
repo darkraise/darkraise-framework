@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UI.Controls;
 
+using System.Globalization;
 using Darkraise.Win32UI.Controls.Editing;
 using Darkraise.Win32UI.Controls.Scrolling;
 using Darkraise.Win32UI.Core;
@@ -29,6 +30,7 @@ public partial class DataGrid
     private object? _editSeed;
     private bool _committing;
     private object? _lastEditedNewValue;
+    private bool _editInvalid;
 
     private int RowCount => _itemsSource?.Count ?? 0;
 
@@ -178,6 +180,7 @@ public partial class DataGrid
         switch (column.Editor)
         {
             case EditorKind.Text:
+            case EditorKind.Number:
                 BeginTextEdit(column);
                 break;
             default:
@@ -249,7 +252,10 @@ public partial class DataGrid
         }
 
         if (_editor.HandleKey(keyCode))
+        {
+            _editInvalid = false;
             Invalidate();
+        }
     }
 
     private void TabToNextEditable(bool forward)
@@ -303,6 +309,40 @@ public partial class DataGrid
         return null;
     }
 
+    private enum ResolvedEdit
+    {
+        Ok,
+        Empty,
+        Invalid,
+    }
+
+    /// <summary>
+    /// Converts the editor's text into the column's committed value type. Text columns
+    /// pass the string through; Number columns parse to a <see cref="double"/> (empty →
+    /// no-op, unparseable → invalid).
+    /// </summary>
+    private static ResolvedEdit ResolveEditValue(DataGridColumn column, string text, out object? value)
+    {
+        if (column.Editor == EditorKind.Number)
+        {
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                value = null;
+                return ResolvedEdit.Empty;
+            }
+            if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double d))
+            {
+                value = d;
+                return ResolvedEdit.Ok;
+            }
+            value = null;
+            return ResolvedEdit.Invalid;
+        }
+
+        value = text;
+        return ResolvedEdit.Ok;
+    }
+
     /// <summary>
     /// Commits the open editor: fires <c>CellEditCommitting</c> (vetoable), writes via
     /// <c>SetValue</c>, closes, then fires <c>CellEdited</c>. Returns true if the editor
@@ -324,12 +364,19 @@ public partial class DataGrid
             return true;
         }
 
-        object? oldValue = _editSeed;
-        object? newValue = _editor.Text;
+        switch (ResolveEditValue(column, _editor.Text, out object? newValue))
+        {
+            case ResolvedEdit.Empty:
+                CloseEditor(); // empty input → close without writing or events
+                return true;
+            case ResolvedEdit.Invalid:
+                _editInvalid = true; // keep the editor open (red border) so the user can fix it
+                Invalidate();
+                return false;
+        }
 
-        string oldText = oldValue as string ?? oldValue?.ToString() ?? "";
-        string newText = (string)newValue!;
-        if (string.Equals(oldText, newText, StringComparison.Ordinal))
+        ResolveEditValue(column, _editSeed as string ?? _editSeed?.ToString() ?? "", out object? oldValue);
+        if (Equals(oldValue, newValue))
         {
             CloseEditor(); // no change → close without writing or events
             return true;
@@ -377,6 +424,7 @@ public partial class DataGrid
         _editing = false;
         _editor = null;
         _editSeed = null;
+        _editInvalid = false;
         _editRow = _editCol = -1;
         Invalidate();
     }
@@ -390,6 +438,7 @@ public partial class DataGrid
         }
         if (c < 0x20 || c == 0x7F)
             return; // ignore control chars (Enter/Tab/Esc come through OnKeyDown)
+        _editInvalid = false;
         _editor.TypeChar(c);
         Invalidate();
     }
@@ -437,6 +486,8 @@ public partial class DataGrid
     internal void LostFocusForTest() => OnLostFocus();
 
     internal object? EditedNewValueForTest => _lastEditedNewValue;
+
+    internal bool EditorInvalidForTest => _editInvalid;
 
     internal bool DrawsCellTextForTest(int displayRow, int col) => DrawsCellText(displayRow, col);
 }
