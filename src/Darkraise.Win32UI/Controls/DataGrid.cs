@@ -720,9 +720,9 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             return;
         }
 
-        if (_dateOpen && keyCode == 0x1B) // VK_ESCAPE closes an open calendar
+        if (_dateOpen)
         {
-            CancelDateEditor();
+            HandleDateKey(keyCode);
             return;
         }
 

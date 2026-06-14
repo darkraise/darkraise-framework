@@ -780,6 +780,42 @@ public partial class DataGrid
         }
     }
 
+    private void HandleDateKey(int keyCode)
+    {
+        switch (keyCode)
+        {
+            case 0x1B: // VK_ESCAPE
+                CancelDateEditor();
+                return;
+            case 0x0D: // VK_RETURN — commit the highlighted day
+            case 0x09: // VK_TAB
+                if (_dateCalendar?.SelectedDate is { } d)
+                    CommitDate(d);
+                else
+                    CancelDateEditor();
+                return;
+            case 0x25: // Left
+            case 0x27: // Right
+            case 0x26: // Up
+            case 0x28: // Down
+            case 0x21: // PageUp
+            case 0x22: // PageDown
+                if (_dateCalendar is not null)
+                {
+                    _dateNavigating = true; // suppress the commit while the Calendar moves its selection
+                    try
+                    {
+                        _dateCalendar.OnKeyDown(keyCode);
+                    }
+                    finally
+                    {
+                        _dateNavigating = false;
+                    }
+                }
+                return;
+        }
+    }
+
     private void CancelEdit()
     {
         if (_editing)

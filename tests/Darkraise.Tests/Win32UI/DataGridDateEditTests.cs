@@ -124,4 +124,38 @@ public class DataGridDateEditTests
         grid.OnMouseDown(MouseButton.Left, 40, 1 + grid.HeaderHeight + grid.RowHeight + 5);
         Assert.False(grid.IsDateOpenForTest);
     }
+
+    [Fact]
+    public void Date_ArrowKeys_MoveSelection_WithoutCommitting()
+    {
+        var grid = MakeDateGrid(out var rows);
+        grid.BeginEditForTest(0, 1); // 2026-06-14
+        grid.PressKeyForTest(0x27); // Right → 2026-06-15, but NOT committed
+
+        Assert.True(grid.IsDateOpenForTest); // still open
+        Assert.Equal(new DateTime(2026, 6, 15), grid.DateCalendarForTest!.SelectedDate); // highlight moved
+        Assert.Equal(new DateTime(2026, 6, 14), rows[0].When); // not committed yet
+    }
+
+    [Fact]
+    public void Date_Enter_CommitsHighlightedDay()
+    {
+        var grid = MakeDateGrid(out var rows);
+        grid.BeginEditForTest(0, 1);
+        grid.PressKeyForTest(0x28); // Down → +7 days = 2026-06-21
+        grid.PressKeyForTest(0x0D); // Enter commits the highlighted day
+
+        Assert.Equal(new DateTime(2026, 6, 21), rows[0].When);
+        Assert.False(grid.IsDateOpenForTest);
+    }
+
+    [Fact]
+    public void Date_ArrowKeys_DoNotNavigateGridBehindCalendar()
+    {
+        var grid = MakeDateGrid(out _);
+        grid.BeginEditForTest(0, 1);
+        grid.PressKeyForTest(0x28); // Down — drives the calendar, not grid focus
+        Assert.True(grid.IsDateOpenForTest);
+        Assert.Equal((0, 1), grid.FocusedCellForTest);
+    }
 }
