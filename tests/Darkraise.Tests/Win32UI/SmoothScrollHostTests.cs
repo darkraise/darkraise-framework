@@ -98,4 +98,21 @@ public class SmoothScrollHostTests
             ((IFrameTickable)list).OnFrameTick(16);
         Assert.False(list.IsScrollAnimatingForTest);
     }
+
+    [Fact]
+    public void MultiSelectList_Wheel_EasesScroll()
+    {
+        var ms = new MultiSelect();
+        for (int i = 0; i < 40; i++)
+            ms.Items.Add($"tag {i}");
+        var list = ms.CreateDropdownListForTest();
+
+        IScrollable s = list;
+        Assert.True(s.HandleScroll(-NativeConstants.WHEEL_DELTA, horizontal: false));
+        ((IFrameTickable)list).OnFrameTick(16);
+        Assert.True(list.ScrollOffsetForTest > 0);
+        for (int i = 0; i < 200 && list.IsScrollAnimatingForTest; i++)
+            ((IFrameTickable)list).OnFrameTick(16);
+        Assert.False(list.IsScrollAnimatingForTest);
+    }
 }
