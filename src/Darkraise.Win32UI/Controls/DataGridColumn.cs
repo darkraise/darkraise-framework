@@ -43,6 +43,27 @@ public class DataGridColumn
     /// value back, and is not a custom-template column.
     /// </summary>
     public bool Editable => Editor != EditorKind.None && SetValue is not null && TemplateFactory is null;
+
+    /// <summary>
+    /// Declares a text-editing column bound to <typeparamref name="T"/>. The display
+    /// value and the edit seed are the same string; <paramref name="set"/> writes the
+    /// committed text back.
+    /// </summary>
+    public static DataGridColumn Text<T>(string header, Func<T, string> get, Action<T, string> set, int flex = 1)
+        where T : class =>
+        new()
+        {
+            Header = header,
+            Flex = flex,
+            Editor = EditorKind.Text,
+            ValueGetter = o => o is T t ? get(t) : "",
+            GetEditValue = o => o is T t ? get(t) : "",
+            SetValue = (o, v) =>
+            {
+                if (o is T t)
+                    set(t, v as string ?? "");
+            },
+        };
 }
 
 public enum SortDirection

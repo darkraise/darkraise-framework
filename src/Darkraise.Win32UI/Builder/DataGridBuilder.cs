@@ -55,4 +55,16 @@ public class DataGridBuilder : ViewBuilder<DataGrid, DataGridBuilder>
         Control.SortChanged += handler;
         return this;
     }
+
+    public DataGridBuilder OnCellEditCommitting(EventHandler<DataGridCellEditEventArgs> handler)
+    {
+        Control.CellEditCommitting += handler;
+        return this;
+    }
+
+    public DataGridBuilder OnCellEdited(EventHandler<DataGridCellEditEventArgs> handler)
+    {
+        Control.CellEdited += handler;
+        return this;
+    }
 }

@@ -87,6 +87,15 @@ public class DataGrid : Control, IScrollable, IFrameTickable
     /// </summary>
     public event Action<int>? RowRightClicked;
 
+    /// <summary>
+    /// Raised before a cell edit is written. Set <see cref="DataGridCellEditEventArgs.Cancel"/>
+    /// to veto the commit and keep the editor open.
+    /// </summary>
+    public event EventHandler<DataGridCellEditEventArgs>? CellEditCommitting;
+
+    /// <summary>Raised after a cell edit has been written to the source item.</summary>
+    public event EventHandler<DataGridCellEditEventArgs>? CellEdited;
+
     protected override string GetWindowClassName() => "DarkraiseDataGrid";
 
     // ── Scroll metrics ──
