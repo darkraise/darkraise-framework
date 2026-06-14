@@ -24,10 +24,16 @@ public class DataGrid : Control, IScrollable, IFrameTickable
     private readonly ScrollbarPainter _scrollbar = new();
     private Layout.Rectangle _scrollbarTrack;
 
-    // Sort icon rotation animation (same-column direction toggle only)
-    private int _sortAnimColumn = -1;
-    private float _sortIconAngle;
-    private float _sortIconTargetAngle;
+    // Sort indicator animation: rotation 0=asc / 180=desc plus an opacity fade.
+    // Single active icon — switching the sorted column pops the old indicator and
+    // fades the new one in (no cross-fade, by design). _sortColumn owns the slot
+    // for the whole opacity animation (fade-in through fade-out); the header text
+    // slot stays reserved that entire span so the text does not reflow as it fades.
+    private int _sortColumn = -1;
+    private readonly AngleTween _sortAngle = new();
+    private float _sortOpacity;
+    private float _sortOpacityTarget;
+    private bool _sortStateInitialized;
 
     private const int CellPaddingH = 8;
     private const float SortIconSize = 14f;
@@ -124,6 +130,7 @@ public class DataGrid : Control, IScrollable, IFrameTickable
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
+        EnsureSortStateInitialized();
         var w = contentArea.Width;
         var h = contentArea.Height;
         int reserve = ContentHeight > DataAreaHeight ? ScrollbarPainter.StripWidth : 0;
@@ -145,6 +152,20 @@ public class DataGrid : Control, IScrollable, IFrameTickable
 
     internal void PaintContentForTest(IDrawingContext ctx, Layout.Rectangle contentArea) => OnPaintContent(ctx, contentArea);
 
+    internal void SortColumnForTest(int columnIndex, SortDirection? direction)
+    {
+        Columns[columnIndex].SortDirection = direction;
+        BeginSortAnimation(columnIndex, direction);
+        ApplySort(Columns[columnIndex], direction);
+    }
+
+    internal void TickSortForTest(float deltaMs) => OnFrameTick(deltaMs);
+
+    internal float SortIconAngleForTest => _sortAngle.Current;
+    internal float SortIconOpacityForTest => _sortOpacity;
+    internal int SortColumnIndexForTest => _sortColumn;
+    internal bool IsSortAnimatingForTest => _sortAngle.IsAnimating || MathF.Abs(_sortOpacity - _sortOpacityTarget) > 0.01f;
+
     private void DrawHeader(IDrawingContext ctx, int[] colWidths, int totalWidth, int originX, int originY, float innerRadius)
     {
         ctx.FillRoundedRectTopBottom(
@@ -163,8 +184,9 @@ public class DataGrid : Control, IScrollable, IFrameTickable
         {
             var col = Columns[c];
             int cw = colWidths[c];
-            bool hasSortIcon = col.SortDirection.HasValue;
-            int sortReserve = hasSortIcon ? (int)SortIconSize + 4 : 0;
+            bool ownsIcon = c == _sortColumn && _sortOpacity > 0.01f;
+            // Reserve on ownership, not opacity, so header text keeps a stable width across the fade.
+            int sortReserve = c == _sortColumn ? (int)SortIconSize + 4 : 0;
 
             Renderer.DrawText(
                 ctx,
@@ -180,21 +202,21 @@ public class DataGrid : Control, IScrollable, IFrameTickable
                 vAlign: 1
             );
 
-            if (hasSortIcon)
+            if (ownsIcon)
             {
                 float iconX = x + cw - CellPaddingH - SortIconSize;
                 float iconY = originY + (HeaderHeight - SortIconSize) / 2f;
-                float centerX = iconX + SortIconSize / 2f;
-                float centerY = iconY + SortIconSize / 2f;
-
-                float angle = c == _sortAnimColumn ? _sortIconAngle : (col.SortDirection == SortDirection.Ascending ? 0f : 180f);
-
-                var iconState = ctx.SaveState();
-                ctx.Translate(-centerX, -centerY);
-                ctx.Rotate(angle);
-                ctx.Translate(centerX, centerY);
-                DrawIconAt(ctx, IconKind.ArrowUp, iconX, iconY, SortIconSize, Tokens.ForegroundMuted, 2f);
-                ctx.RestoreState(iconState);
+                var glyph = Tokens.ForegroundMuted;
+                IconPainter.Stroke(
+                    ctx,
+                    IconKind.ArrowUp,
+                    iconX,
+                    iconY,
+                    SortIconSize,
+                    glyph.WithAlpha((byte)(glyph.A * _sortOpacity)),
+                    2f,
+                    rotationDeg: _sortAngle.Current
+                );
             }
 
             if (c < Columns.Count - 1)
@@ -292,59 +314,74 @@ public class DataGrid : Control, IScrollable, IFrameTickable
         ctx.RestoreState(state);
     }
 
-    private static void DrawIconAt(
-        IDrawingContext ctx,
-        IconKind kind,
-        float x,
-        float y,
-        float size,
-        Color color,
-        float strokeWidth
-    )
-    {
-        var pathData = IconData.GetPathData(kind);
-        if (pathData is null)
-            return;
-
-        var scale = size / 24f;
-        var iconState = ctx.SaveState();
-        ctx.Translate(x, y);
-
-        using var path = ctx.CreatePath();
-        SvgPathParser.ParseToPath(path, pathData, scale);
-        ctx.StrokePath(path, color, strokeWidth, lineCap: NativeConstants.LineCapRound, lineJoin: NativeConstants.LineJoinRound);
-
-        ctx.RestoreState(iconState);
-    }
-
     // ── Sort icon animation ──
-
-    private bool IsSortAnimating => Math.Abs(_sortIconAngle - _sortIconTargetAngle) > 0.5f;
 
     public void OnFrameTick(float deltaMs)
     {
-        float factor = 1f - MathF.Pow(0.6f, deltaMs / 16f);
-        _sortIconAngle += (_sortIconTargetAngle - _sortIconAngle) * factor;
+        bool angleAnimating = _sortAngle.Tick(deltaMs);
+        bool fading = TickSortOpacity(deltaMs);
+        if (_sortOpacityTarget <= 0f && _sortOpacity <= 0.01f)
+            _sortColumn = -1; // released once the fade-out has settled
 
-        if (!IsSortAnimating)
-        {
-            _sortIconAngle = _sortIconTargetAngle;
+        Invalidate();
+
+        if (!angleAnimating && !fading)
             OwnerWindow?.FrameScheduler?.UnregisterContinuous(this);
-        }
     }
 
-    private void AnimateSortIcon(int columnIndex, SortDirection? direction, SortDirection? previous)
+    private bool TickSortOpacity(float deltaMs)
     {
-        if (direction is not null && previous is not null && columnIndex == _sortAnimColumn)
+        if (MathF.Abs(_sortOpacity - _sortOpacityTarget) <= 0.01f)
         {
-            _sortIconTargetAngle = direction == SortDirection.Ascending ? 0f : 180f;
-            OwnerWindow?.FrameScheduler?.RegisterContinuous(this);
+            _sortOpacity = _sortOpacityTarget;
+            return false;
+        }
+        float factor = 1f - MathF.Pow(0.6f, deltaMs / 16f);
+        _sortOpacity += (_sortOpacityTarget - _sortOpacity) * factor;
+        return true;
+    }
+
+    private void BeginSortAnimation(int columnIndex, SortDirection? direction)
+    {
+        if (direction is null)
+        {
+            if (_sortColumn == columnIndex)
+                _sortOpacityTarget = 0f; // fade out, keep drawing until settled
         }
         else
         {
-            _sortAnimColumn = columnIndex;
-            _sortIconAngle = direction == SortDirection.Ascending ? 0f : 180f;
-            _sortIconTargetAngle = _sortIconAngle;
+            float angle = direction == SortDirection.Ascending ? 0f : 180f;
+            if (_sortColumn == columnIndex)
+            {
+                _sortAngle.To(angle); // same column toggled — spin
+                _sortOpacityTarget = 1f;
+            }
+            else
+            {
+                _sortColumn = columnIndex; // new owner — snap angle, fade in
+                _sortAngle.Snap(angle);
+                _sortOpacity = 0f;
+                _sortOpacityTarget = 1f;
+            }
+        }
+        (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler?.RegisterContinuous(this);
+    }
+
+    private void EnsureSortStateInitialized()
+    {
+        if (_sortStateInitialized)
+            return;
+        _sortStateInitialized = true;
+        for (int i = 0; i < Columns.Count; i++)
+        {
+            if (Columns[i].SortDirection is { } dir)
+            {
+                _sortColumn = i;
+                _sortAngle.Snap(dir == SortDirection.Ascending ? 0f : 180f);
+                _sortOpacity = 1f;
+                _sortOpacityTarget = 1f;
+                break;
+            }
         }
     }
 
@@ -587,7 +624,7 @@ public class DataGrid : Control, IScrollable, IFrameTickable
                 _ => null,
             };
 
-            AnimateSortIcon(col, column.SortDirection, previous);
+            BeginSortAnimation(col, column.SortDirection);
             ApplySort(column, column.SortDirection);
             Invalidate();
             SortChanged?.Invoke(column, column.SortDirection);
