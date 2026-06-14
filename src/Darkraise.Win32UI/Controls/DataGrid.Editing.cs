@@ -38,6 +38,8 @@ public partial class DataGrid
     private int _comboRow = -1;
     private int _comboCol = -1;
     private DataGridColumn? _comboColumn;
+    private Popover? _comboPopover;
+    private ListBox? _comboList;
 
     private int RowCount => _itemsSource?.Count ?? 0;
 
@@ -205,6 +207,9 @@ public partial class DataGrid
         if (!column.Editable)
             return;
 
+        if (_comboOpen)
+            CancelComboEditor(); // starting a new edit dismisses any open dropdown
+
         if (_editing)
         {
             // Commit the current editor first; a veto blocks the move and leaves the
@@ -283,7 +288,7 @@ public partial class DataGrid
             ? _itemsSource[SourceIndex(displayRow)]
             : null;
 
-    protected internal override bool WantsTabKey => _editing || _focusRow >= 0;
+    protected internal override bool WantsTabKey => _editing || _comboOpen || _focusRow >= 0;
 
     private void HandleEditingKey(int keyCode)
     {
@@ -562,6 +567,12 @@ public partial class DataGrid
         _comboOpen = false;
         _comboRow = _comboCol = -1;
         _comboColumn = null;
+        if (_comboPopover is not null)
+        {
+            _comboPopover.Closed -= OnComboPopoverClosed;
+            _comboPopover.IsOpen = false;
+        }
+        _comboList = null;
         Invalidate();
     }
 
@@ -571,8 +582,63 @@ public partial class DataGrid
         _comboRow = displayRow;
         _comboCol = col;
         _comboOpen = true;
+
+        _comboList = new ListBox();
+        foreach (var o in ComboOptions)
+            _comboList.Items.Add(column.ComboLabel?.Invoke(o) ?? o?.ToString() ?? "");
+        _comboList.SelectedIndex = ComboCurrentIndex();
+        _comboList.ItemActivated += CommitComboSelection;
+
+        var window = OwnerWindow ?? FindOwnerWindow();
+        if (window is not null)
+        {
+            _comboPopover ??= new Popover
+            {
+                Target = this,
+                Placement = PopoverPlacement.BottomStart,
+                ContentPadding = 0,
+                DismissOnTriggerClick = false,
+            };
+            _comboPopover.Closed -= OnComboPopoverClosed;
+            _comboPopover.Closed += OnComboPopoverClosed;
+            _comboPopover.Content = _comboList;
+            _comboPopover.AnchorRect = CellRect(
+                displayRow,
+                col,
+                new Rectangle(BorderWidth, BorderWidth, ContentWidth, Height - BorderWidth * 2)
+            );
+            _comboPopover.IsOpen = true;
+        }
+
         Invalidate();
-        // Task 2 builds + opens the ListBox-in-Popover here (guarded by OwnerWindow).
+    }
+
+    private void OnComboPopoverClosed()
+    {
+        if (_comboOpen)
+            CloseComboPopover();
+    }
+
+    private void HandleComboKey(int keyCode)
+    {
+        switch (keyCode)
+        {
+            case 0x1B: // VK_ESCAPE
+                CancelComboEditor();
+                return;
+            case 0x0D: // VK_RETURN
+            case 0x09: // VK_TAB — commit the highlighted option
+                CommitComboSelection(_comboList?.SelectedIndex ?? -1);
+                return;
+            case 0x26: // VK_UP
+                if (_comboList is not null && _comboList.Items.Count > 0)
+                    _comboList.SelectedIndex = Math.Max(0, _comboList.SelectedIndex - 1);
+                return;
+            case 0x28: // VK_DOWN
+                if (_comboList is not null && _comboList.Items.Count > 0)
+                    _comboList.SelectedIndex = Math.Min(_comboList.Items.Count - 1, _comboList.SelectedIndex + 1);
+                return;
+        }
     }
 
     private void CancelEdit()
@@ -593,6 +659,8 @@ public partial class DataGrid
     {
         if (_editing)
             CommitEdit();
+        if (_comboOpen)
+            CancelComboEditor();
     }
 
     private void CloseEditor()
@@ -675,6 +743,7 @@ public partial class DataGrid
     internal string[] ComboOptionLabelsForTest =>
         _comboColumn is null ? [] : ComboOptions.Select(o => _comboColumn.ComboLabel?.Invoke(o) ?? o?.ToString() ?? "").ToArray();
     internal int ComboSelectedIndexForTest => ComboCurrentIndex();
+    internal ListBox? ComboListForTest => _comboList;
 
     internal void ActivateComboOptionForTest(int index) => CommitComboSelection(index);
 }

@@ -608,6 +608,9 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         if (button != MouseButton.Left)
             return;
 
+        if (_comboOpen)
+            CancelComboEditor(); // any click on the grid dismisses an open dropdown
+
         if (_scrollbar.BeginDrag(_scrollbarTrack, x, y, _scroller.Offset, ContentHeight, DataAreaHeight) is int offset)
         {
             _scroller.SnapTo(Math.Clamp(offset, 0, MaxScroll));
@@ -711,9 +714,9 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             return;
         }
 
-        if (_comboOpen && keyCode == 0x1B) // VK_ESCAPE closes an open dropdown
+        if (_comboOpen)
         {
-            CancelComboEditor();
+            HandleComboKey(keyCode);
             return;
         }
 

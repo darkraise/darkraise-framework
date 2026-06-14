@@ -119,4 +119,93 @@ public class DataGridComboEditTests
         grid.SortColumnForTest(0, SortDirection.Ascending);
         Assert.False(grid.IsComboOpenForTest);
     }
+
+    [Fact]
+    public void Combo_BuildsListBox_WithOptionLabels_AndCurrentSelection()
+    {
+        var grid = MakeComboGrid(out _);
+        grid.BeginEditForTest(1, 1); // row 1 Status="Done"
+
+        var list = grid.ComboListForTest;
+        Assert.NotNull(list);
+        Assert.Equal(new[] { "Open", "Active", "Done" }, list!.Items.ToArray());
+        Assert.Equal(2, list.SelectedIndex); // "Done"
+    }
+
+    [Fact]
+    public void Combo_ListItemActivated_CommitsThatOption()
+    {
+        var grid = MakeComboGrid(out var rows);
+        grid.BeginEditForTest(0, 1); // "Open"
+
+        var list = grid.ComboListForTest!;
+        list.ItemActivatedForTest(1); // simulate activating "Active"
+
+        Assert.Equal("Active", rows[0].Status);
+        Assert.False(grid.IsComboOpenForTest);
+    }
+
+    [Fact]
+    public void Combo_ArrowKeys_MoveHighlight_EnterCommits()
+    {
+        var grid = MakeComboGrid(out var rows);
+        grid.BeginEditForTest(0, 1); // "Open" (index 0)
+
+        grid.PressKeyForTest(0x28); // Down → "Active"
+        Assert.Equal(1, grid.ComboListForTest!.SelectedIndex);
+        grid.PressKeyForTest(0x28); // Down → "Done"
+        Assert.Equal(2, grid.ComboListForTest!.SelectedIndex);
+        grid.PressKeyForTest(0x26); // Up → "Active"
+        Assert.Equal(1, grid.ComboListForTest!.SelectedIndex);
+
+        grid.PressKeyForTest(0x0D); // Enter commits the highlighted option
+        Assert.Equal("Active", rows[0].Status);
+        Assert.False(grid.IsComboOpenForTest);
+    }
+
+    [Fact]
+    public void Combo_ArrowKeys_DoNotNavigateGridBehindDropdown()
+    {
+        var grid = MakeComboGrid(out _);
+        grid.BeginEditForTest(0, 1); // combo open on row 0
+        grid.PressKeyForTest(0x28); // Down — moves the dropdown highlight, NOT the grid focus
+        Assert.True(grid.IsComboOpenForTest);
+        Assert.Equal((0, 1), grid.FocusedCellForTest); // grid focus did not move to row 1
+    }
+
+    [Fact]
+    public void Combo_SingleClickAnotherCell_DismissesDropdown()
+    {
+        var grid = MakeComboGrid(out _);
+        grid.BeginEditForTest(0, 1); // open the Status dropdown on row 0
+        Assert.True(grid.IsComboOpenForTest);
+
+        // Click the Title cell (column 0) of row 1: bw=1, header=36, row1 midpoint = 1+36+36+18 = 91
+        grid.OnMouseDown(MouseButton.Left, 40, 91);
+
+        Assert.False(grid.IsComboOpenForTest); // the dropdown was dismissed
+    }
+
+    [Fact]
+    public void Combo_LostFocus_DismissesDropdown()
+    {
+        var grid = MakeComboGrid(out var rows);
+        grid.BeginEditForTest(0, 1);
+        Assert.True(grid.IsComboOpenForTest);
+
+        grid.LostFocusForTest();
+
+        Assert.False(grid.IsComboOpenForTest);
+        Assert.Equal("Open", rows[0].Status); // dismiss is a cancel — no write
+    }
+
+    [Fact]
+    public void Combo_BeginEditAnotherCell_DismissesPriorDropdown()
+    {
+        var grid = MakeComboGrid(out _);
+        grid.BeginEditForTest(0, 1); // dropdown open on row 0
+        grid.BeginEditForTest(1, 1); // begin editing the Status cell on row 1
+        // The prior dropdown was dismissed; a fresh one opened for the new cell.
+        Assert.True(grid.IsComboOpenForTest);
+    }
 }

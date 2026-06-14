@@ -75,6 +75,8 @@ public class ListBox : Control, IScrollable, IFrameTickable
     internal int ScrollOffsetForTest => _scroller.Offset;
     internal bool IsScrollAnimatingForTest => _scroller.IsAnimating;
 
+    internal void ItemActivatedForTest(int index) => ItemActivated?.Invoke(index);
+
     public ListSelectionMode SelectionMode { get; set; } = ListSelectionMode.Single;
     public bool ShowBorder { get; set; } = true;
 
