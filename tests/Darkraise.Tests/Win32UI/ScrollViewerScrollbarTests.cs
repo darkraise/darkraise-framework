@@ -162,4 +162,27 @@ public class ScrollViewerScrollbarTests
         var thumb = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRect" && r.W == 4);
         Assert.True(thumb.Y > 0, $"thumb should move down, was at Y={thumb.Y}");
     }
+
+    [Fact]
+    public void WheelEase_RepositionsChildrenAcrossTicks()
+    {
+        // Regression: the smooth-scroll offset is time-based (it advances BETWEEN frame
+        // ticks, not within one). OnFrameTick compared a same-tick before/after snapshot,
+        // which never differed, so RepositionChildren never ran — the scrollbar moved but
+        // the child content stayed frozen at the top.
+        using var clock = new SmoothScrollerClock();
+        var viewer = CreateVerticalOverflowViewer(out var child);
+        Assert.Equal(0, child.Y);
+
+        viewer.SimulateWheel(-1); // arm a wheel-down ease at the controlled clock
+
+        for (int i = 0; i < 8; i++)
+        {
+            clock.Advance(16);
+            viewer.OnFrameTick(16);
+        }
+
+        Assert.True(viewer.ScrollY > 0, $"offset should advance, was {viewer.ScrollY}");
+        Assert.Equal(-viewer.ScrollY, child.Y); // child follows the offset, not frozen at 0
+    }
 }

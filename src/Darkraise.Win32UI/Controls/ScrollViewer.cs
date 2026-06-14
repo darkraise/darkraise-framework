@@ -31,6 +31,13 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
     private readonly SmoothScroller _vScroller = new();
     private readonly SmoothScroller _hScroller = new();
 
+    // Offset the children were last repositioned to. The smooth-scroll offset is now
+    // time-based — it advances BETWEEN frame ticks, not within one — so OnFrameTick must
+    // compare against this persisted value, not a same-tick before/after snapshot (which
+    // would never differ, leaving the children frozen while only the scrollbar moved).
+    private int _repositionedY = int.MinValue;
+    private int _repositionedX = int.MinValue;
+
     /// <summary>
     /// When false, overflowing content keeps the full viewport width and the
     /// vertical scrollbar paints on top of it instead of beside it. Centered
@@ -184,12 +191,13 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
 
     public void OnFrameTick(float deltaMs)
     {
-        int oldY = _vScroller.Offset;
-        int oldX = _hScroller.Offset;
         bool v = _vScroller.Tick(deltaMs, Math.Max(0, _contentHeight - Height));
         bool h = _hScroller.Tick(deltaMs, Math.Max(0, _contentWidth - Width));
 
-        if (_vScroller.Offset != oldY || _hScroller.Offset != oldX)
+        // Compare to the offset last repositioned to (persisted across ticks), since the
+        // time-based offset moves between ticks — a same-tick before/after compare never
+        // fires, so the children would never follow the (still-moving) scrollbar.
+        if (_vScroller.Offset != _repositionedY || _hScroller.Offset != _repositionedX)
         {
             RepositionChildren();
             if (!IsVisualNode)
@@ -516,6 +524,11 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
 
     private void RepositionChildren()
     {
+        // Record what we're repositioning to so OnFrameTick's cross-tick gate stays accurate
+        // (every reposition path — wheel, drag, ScrollTo, layout — flows through here).
+        _repositionedY = _vScroller.Offset;
+        _repositionedX = _hScroller.Offset;
+
         if (Children.Count == 0)
             return;
 
