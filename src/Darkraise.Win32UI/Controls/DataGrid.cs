@@ -703,6 +703,16 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                     BeginEdit(_focusRow, _focusCol);
                 break;
 
+            case 0x20: // VK_SPACE — toggle a focused checkbox cell (no-op for other kinds)
+                if (
+                    _focusRow >= 0
+                    && _focusCol >= 0
+                    && Columns[_focusCol].Editor == EditorKind.Checkbox
+                    && Columns[_focusCol].Editable
+                )
+                    BeginEdit(_focusRow, _focusCol);
+                break;
+
             case 0x25: // VK_LEFT
                 MoveFocus(0, -1);
                 break;

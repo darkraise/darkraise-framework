@@ -171,6 +171,13 @@ public partial class DataGrid
         }
 
         SetFocusedCell(displayRow, col);
+
+        if (column.Editor == EditorKind.Checkbox)
+        {
+            ToggleCheckbox(column, displayRow, col);
+            return;
+        }
+
         _editRow = displayRow;
         _editCol = col;
         BeginEditForKind(column);
@@ -387,16 +394,53 @@ public partial class DataGrid
         try
         {
             int sourceRow = SourceIndex(_editRow);
-            var committing = new DataGridCellEditEventArgs(sourceRow, _editCol, column, item, oldValue, newValue);
-            CellEditCommitting?.Invoke(this, committing);
-            if (committing.Cancel)
+            int editCol = _editCol; // capture before CloseEditor clears it
+            if (!TryWriteCell(sourceRow, editCol, column, item, oldValue, newValue))
                 return false; // veto → editor stays open
 
-            column.SetValue?.Invoke(item, newValue);
-            _lastEditedNewValue = newValue;
             CloseEditor();
-            CellEdited?.Invoke(this, new DataGridCellEditEventArgs(sourceRow, _editCol, column, item, oldValue, newValue));
+            CellEdited?.Invoke(this, new DataGridCellEditEventArgs(sourceRow, editCol, column, item, oldValue, newValue));
             return true;
+        }
+        finally
+        {
+            _committing = false;
+        }
+    }
+
+    /// <summary>
+    /// Fires <c>CellEditCommitting</c> for a resolved value and, unless vetoed, writes it via
+    /// <c>SetValue</c> and records it. Returns true if written (the caller fires <c>CellEdited</c>
+    /// after its own cleanup), false if vetoed. Caller owns the <see cref="_committing"/> guard.
+    /// </summary>
+    private bool TryWriteCell(int sourceRow, int col, DataGridColumn column, object item, object? oldValue, object? newValue)
+    {
+        var committing = new DataGridCellEditEventArgs(sourceRow, col, column, item, oldValue, newValue);
+        CellEditCommitting?.Invoke(this, committing);
+        if (committing.Cancel)
+            return false;
+
+        column.SetValue?.Invoke(item, newValue);
+        _lastEditedNewValue = newValue;
+        return true;
+    }
+
+    private void ToggleCheckbox(DataGridColumn column, int displayRow, int col)
+    {
+        if (_committing)
+            return;
+        object? item = EditItem(displayRow);
+        if (item is null)
+            return;
+
+        bool current = column.GetEditValue?.Invoke(item) is true;
+        int sourceRow = SourceIndex(displayRow);
+        _committing = true;
+        try
+        {
+            if (!TryWriteCell(sourceRow, col, column, item, current, !current))
+                return; // vetoed
+            CellEdited?.Invoke(this, new DataGridCellEditEventArgs(sourceRow, col, column, item, current, !current));
         }
         finally
         {

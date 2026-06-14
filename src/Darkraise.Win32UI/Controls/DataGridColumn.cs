@@ -68,6 +68,27 @@ public class DataGridColumn
         };
 
     /// <summary>
+    /// Declares a boolean checkbox column bound to <typeparamref name="T"/>. The cell shows a
+    /// checkbox glyph and toggles immediately; the column is fixed-width (no flex).
+    /// </summary>
+    public static DataGridColumn Checkbox<T>(string header, Func<T, bool> get, Action<T, bool> set, int width = 80)
+        where T : class =>
+        new()
+        {
+            Header = header,
+            Flex = 0,
+            Width = width,
+            Editor = EditorKind.Checkbox,
+            ValueGetter = o => o is T t ? (get(t) ? "1" : "0") : "0", // sortable key; the glyph is drawn, not this text
+            GetEditValue = o => o is T t && get(t),
+            SetValue = (o, v) =>
+            {
+                if (o is T t && v is bool b)
+                    set(t, b);
+            },
+        };
+
+    /// <summary>
     /// Declares a numeric (<see cref="double"/>) editing column bound to <typeparamref name="T"/>.
     /// The cell displays the value formatted via <paramref name="format"/> (or <paramref name="decimals"/>
     /// fixed places); the editor seeds with the round-trip value and commits the parsed <see cref="double"/>.
