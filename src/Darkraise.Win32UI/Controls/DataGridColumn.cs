@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Controls;
 
 using System.Globalization;
+using System.Linq;
 
 public class DataGridColumn
 {
@@ -117,6 +118,39 @@ public class DataGridColumn
                     set(t, d);
             },
         };
+
+    /// <summary>
+    /// Declares a dropdown column bound to <typeparamref name="T"/> whose value is chosen from a
+    /// fixed list of <typeparamref name="TOpt"/> options. The cell displays the current option's
+    /// label; editing opens a dropdown and commits the picked option.
+    /// </summary>
+    public static DataGridColumn Combo<T, TOpt>(
+        string header,
+        Func<T, TOpt> get,
+        Action<T, TOpt> set,
+        IReadOnlyList<TOpt> options,
+        Func<TOpt, string>? label = null,
+        int flex = 1
+    )
+        where T : class
+    {
+        string LabelOf(TOpt o) => label is not null ? label(o) : o?.ToString() ?? "";
+        return new DataGridColumn
+        {
+            Header = header,
+            Flex = flex,
+            Editor = EditorKind.Combo,
+            ComboOptions = options.Cast<object>().ToList(),
+            ComboLabel = o => o is TOpt t ? LabelOf(t) : o?.ToString() ?? "",
+            ValueGetter = o => o is T row ? LabelOf(get(row)) : "",
+            GetEditValue = o => o is T row ? (object?)get(row) : null,
+            SetValue = (o, v) =>
+            {
+                if (o is T row && v is TOpt sel)
+                    set(row, sel);
+            },
+        };
+    }
 }
 
 public enum SortDirection

@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Controls;
 
 using System.Globalization;
+using System.Linq;
 using Darkraise.Win32UI.Controls.Editing;
 using Darkraise.Win32UI.Controls.Scrolling;
 using Darkraise.Win32UI.Core;
@@ -31,6 +32,12 @@ public partial class DataGrid
     private bool _committing;
     private object? _lastEditedNewValue;
     private bool _editInvalid;
+
+    // ── Combo (dropdown) editor state (separate from the text-editor _editing flag) ──
+    private bool _comboOpen;
+    private int _comboRow = -1;
+    private int _comboCol = -1;
+    private DataGridColumn? _comboColumn;
 
     private int RowCount => _itemsSource?.Count ?? 0;
 
@@ -227,8 +234,10 @@ public partial class DataGrid
             case EditorKind.Number:
                 BeginTextEdit(column);
                 break;
+            case EditorKind.Combo:
+                OpenComboEditor(column, _editRow, _editCol);
+                break;
             default:
-                // No inline editor wired yet for this kind; leave the cell focused.
                 break;
         }
     }
@@ -484,6 +493,88 @@ public partial class DataGrid
         }
     }
 
+    private IReadOnlyList<object> ComboOptions => _comboColumn?.ComboOptions ?? [];
+
+    private int ComboCurrentIndex()
+    {
+        if (_comboColumn?.GetEditValue is null)
+            return -1;
+        object? item = EditItem(_comboRow);
+        if (item is null)
+            return -1;
+        object? current = _comboColumn.GetEditValue(item);
+        var opts = ComboOptions;
+        for (int i = 0; i < opts.Count; i++)
+            if (Equals(opts[i], current))
+                return i;
+        return -1;
+    }
+
+    /// <summary>Commits the option at <paramref name="index"/> and closes the dropdown (unless vetoed).</summary>
+    private void CommitComboSelection(int index)
+    {
+        if (_committing || _comboColumn is null)
+            return;
+        var opts = ComboOptions;
+        if (index < 0 || index >= opts.Count)
+            return;
+        object? item = EditItem(_comboRow);
+        if (item is null)
+        {
+            CancelComboEditor();
+            return;
+        }
+
+        object? oldValue = _comboColumn.GetEditValue?.Invoke(item);
+        object? newValue = opts[index];
+        int col = _comboCol;
+        if (Equals(oldValue, newValue))
+        {
+            CancelComboEditor();
+            return;
+        }
+
+        _committing = true;
+        try
+        {
+            var column = _comboColumn;
+            int sourceRow = SourceIndex(_comboRow);
+            if (!TryWriteCell(sourceRow, col, column, item, oldValue, newValue))
+                return; // vetoed → keep the dropdown open
+            CloseComboPopover();
+            CellEdited?.Invoke(this, new DataGridCellEditEventArgs(sourceRow, col, column, item, oldValue, newValue));
+        }
+        finally
+        {
+            _committing = false;
+        }
+    }
+
+    /// <summary>Closes the dropdown without committing.</summary>
+    private void CancelComboEditor()
+    {
+        if (_comboOpen)
+            CloseComboPopover();
+    }
+
+    private void CloseComboPopover()
+    {
+        _comboOpen = false;
+        _comboRow = _comboCol = -1;
+        _comboColumn = null;
+        Invalidate();
+    }
+
+    private void OpenComboEditor(DataGridColumn column, int displayRow, int col)
+    {
+        _comboColumn = column;
+        _comboRow = displayRow;
+        _comboCol = col;
+        _comboOpen = true;
+        Invalidate();
+        // Task 2 builds + opens the ListBox-in-Popover here (guarded by OwnerWindow).
+    }
+
     private void CancelEdit()
     {
         if (_editing)
@@ -491,7 +582,11 @@ public partial class DataGrid
     }
 
     /// <summary>Cancels any in-flight edit because the row layout is about to change (sort/scroll/source).</summary>
-    private void CancelEditForLifecycle() => CancelEdit();
+    private void CancelEditForLifecycle()
+    {
+        CancelEdit();
+        CancelComboEditor();
+    }
 
     /// <summary>Excel-style: focus leaving the grid commits the open editor (best-effort).</summary>
     private void CommitEditOnFocusLoss()
@@ -575,4 +670,11 @@ public partial class DataGrid
     internal bool EditorInvalidForTest => _editInvalid;
 
     internal bool DrawsCellTextForTest(int displayRow, int col) => DrawsCellText(displayRow, col);
+
+    internal bool IsComboOpenForTest => _comboOpen;
+    internal string[] ComboOptionLabelsForTest =>
+        _comboColumn is null ? [] : ComboOptions.Select(o => _comboColumn.ComboLabel?.Invoke(o) ?? o?.ToString() ?? "").ToArray();
+    internal int ComboSelectedIndexForTest => ComboCurrentIndex();
+
+    internal void ActivateComboOptionForTest(int index) => CommitComboSelection(index);
 }

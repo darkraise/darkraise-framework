@@ -711,6 +711,12 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             return;
         }
 
+        if (_comboOpen && keyCode == 0x1B) // VK_ESCAPE closes an open dropdown
+        {
+            CancelComboEditor();
+            return;
+        }
+
         int count = _itemsSource?.Count ?? 0;
         if (count == 0)
             return;
