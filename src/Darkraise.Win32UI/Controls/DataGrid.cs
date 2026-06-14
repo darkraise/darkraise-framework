@@ -608,8 +608,8 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         if (button != MouseButton.Left)
             return;
 
-        if (_comboOpen)
-            CancelComboEditor(); // any click on the grid dismisses an open dropdown
+        if (_comboOpen || _dateOpen)
+            CancelOverlayEditors(); // any click on the grid dismisses an open dropdown
 
         if (_scrollbar.BeginDrag(_scrollbarTrack, x, y, _scroller.Offset, ContentHeight, DataAreaHeight) is int offset)
         {
@@ -717,6 +717,12 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         if (_comboOpen)
         {
             HandleComboKey(keyCode);
+            return;
+        }
+
+        if (_dateOpen && keyCode == 0x1B) // VK_ESCAPE closes an open calendar
+        {
+            CancelDateEditor();
             return;
         }
 

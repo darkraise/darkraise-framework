@@ -120,6 +120,37 @@ public class DataGridColumn
         };
 
     /// <summary>
+    /// Declares a date-editing column bound to <typeparamref name="T"/>. The cell shows the
+    /// formatted date; editing opens a calendar (bounded by <paramref name="min"/>/<paramref name="max"/>)
+    /// and commits the picked <see cref="DateTime"/>.
+    /// </summary>
+    public static DataGridColumn Date<T>(
+        string header,
+        Func<T, DateTime> get,
+        Action<T, DateTime> set,
+        DateTime? min = null,
+        DateTime? max = null,
+        string? format = null,
+        int flex = 1
+    )
+        where T : class =>
+        new()
+        {
+            Header = header,
+            Flex = flex,
+            Editor = EditorKind.Date,
+            MinDate = min,
+            MaxDate = max,
+            ValueGetter = o => o is T row ? get(row).ToString(format ?? "d", CultureInfo.InvariantCulture) : "",
+            GetEditValue = o => o is T row ? (object?)get(row) : null,
+            SetValue = (o, v) =>
+            {
+                if (o is T row && v is DateTime d)
+                    set(row, d);
+            },
+        };
+
+    /// <summary>
     /// Declares a dropdown column bound to <typeparamref name="T"/> whose value is chosen from a
     /// fixed list of <typeparamref name="TOpt"/> options. The cell displays the current option's
     /// label; editing opens a dropdown and commits the picked option.

@@ -41,6 +41,15 @@ public partial class DataGrid
     private Popover? _comboPopover;
     private ListBox? _comboList;
 
+    // ── Date (calendar) editor state ──
+    private bool _dateOpen;
+    private bool _dateNavigating; // true while forwarding arrow keys to the Calendar (suppresses the commit)
+    private int _dateRow = -1;
+    private int _dateCol = -1;
+    private DataGridColumn? _dateColumn;
+    private Popover? _datePopover;
+    private Calendar? _dateCalendar;
+
     private int RowCount => _itemsSource?.Count ?? 0;
 
     private bool HasAnyEditableColumn()
@@ -207,8 +216,8 @@ public partial class DataGrid
         if (!column.Editable)
             return;
 
-        if (_comboOpen)
-            CancelComboEditor(); // starting a new edit dismisses any open dropdown
+        if (_comboOpen || _dateOpen)
+            CancelOverlayEditors(); // starting a new edit dismisses any open dropdown
 
         if (_editing)
         {
@@ -241,6 +250,9 @@ public partial class DataGrid
                 break;
             case EditorKind.Combo:
                 OpenComboEditor(column, _editRow, _editCol);
+                break;
+            case EditorKind.Date:
+                OpenDateEditor(column, _editRow, _editCol);
                 break;
             default:
                 break;
@@ -288,7 +300,7 @@ public partial class DataGrid
             ? _itemsSource[SourceIndex(displayRow)]
             : null;
 
-    protected internal override bool WantsTabKey => _editing || _comboOpen || _focusRow >= 0;
+    protected internal override bool WantsTabKey => _editing || _comboOpen || _dateOpen || _focusRow >= 0;
 
     private void HandleEditingKey(int keyCode)
     {
@@ -619,6 +631,133 @@ public partial class DataGrid
             CloseComboPopover();
     }
 
+    private DateTime? CurrentDate(DataGridColumn column, int displayRow)
+    {
+        object? item = EditItem(displayRow);
+        return item is not null && column.GetEditValue?.Invoke(item) is DateTime d ? d : null;
+    }
+
+    private void OpenDateEditor(DataGridColumn column, int displayRow, int col)
+    {
+        _dateColumn = column;
+        _dateRow = displayRow;
+        _dateCol = col;
+        _dateOpen = true;
+
+        var current = CurrentDate(column, displayRow);
+        _dateCalendar = new Calendar
+        {
+            MinDate = column.MinDate ?? DateTime.MinValue,
+            MaxDate = column.MaxDate ?? DateTime.MaxValue,
+            DisplayMode = CalendarDisplayMode.Month,
+            DisplayDate = current ?? DateTime.Today,
+        };
+        _dateCalendar.SelectedDate = current; // seed BEFORE subscribing so the seed never commits
+        _dateCalendar.SelectedDateChanged += OnCalendarDatePicked;
+
+        var window = OwnerWindow ?? FindOwnerWindow();
+        if (window is not null)
+        {
+            _datePopover ??= new Popover
+            {
+                Target = this,
+                Placement = PopoverPlacement.BottomStart,
+                ContentPadding = 0,
+                DismissOnTriggerClick = false,
+            };
+            _datePopover.Closed -= OnDatePopoverClosed;
+            _datePopover.Closed += OnDatePopoverClosed;
+            _datePopover.Content = _dateCalendar;
+            _datePopover.AnchorRect = CellRect(
+                displayRow,
+                col,
+                new Rectangle(BorderWidth, BorderWidth, ContentWidth, Height - BorderWidth * 2)
+            );
+            _datePopover.IsOpen = true;
+        }
+
+        Invalidate();
+    }
+
+    private void OnCalendarDatePicked(DateTime? date)
+    {
+        if (_dateNavigating)
+            return; // arrow-key move, not a commit
+        if (date is { } d)
+            CommitDate(d);
+    }
+
+    private void CommitDate(DateTime newDate)
+    {
+        if (_committing || _dateColumn is null)
+            return;
+        object? item = EditItem(_dateRow);
+        if (item is null)
+        {
+            CancelDateEditor();
+            return;
+        }
+
+        object? oldValue = _dateColumn.GetEditValue?.Invoke(item);
+        object? newValue = newDate;
+        if (Equals(oldValue, newValue))
+        {
+            CancelDateEditor();
+            return;
+        }
+
+        _committing = true;
+        try
+        {
+            var column = _dateColumn;
+            int sourceRow = SourceIndex(_dateRow);
+            int col = _dateCol;
+            if (!TryWriteCell(sourceRow, col, column, item, oldValue, newValue))
+                return; // vetoed → keep the calendar open
+            CloseDatePopover();
+            CellEdited?.Invoke(this, new DataGridCellEditEventArgs(sourceRow, col, column, item, oldValue, newValue));
+        }
+        finally
+        {
+            _committing = false;
+        }
+    }
+
+    private void CancelDateEditor()
+    {
+        if (_dateOpen)
+            CloseDatePopover();
+    }
+
+    private void CloseDatePopover()
+    {
+        _dateOpen = false;
+        _dateRow = _dateCol = -1;
+        _dateColumn = null;
+        if (_dateCalendar is not null)
+            _dateCalendar.SelectedDateChanged -= OnCalendarDatePicked;
+        if (_datePopover is not null)
+        {
+            _datePopover.Closed -= OnDatePopoverClosed;
+            _datePopover.IsOpen = false;
+        }
+        _dateCalendar = null;
+        Invalidate();
+    }
+
+    private void OnDatePopoverClosed()
+    {
+        if (_dateOpen)
+            CloseDatePopover();
+    }
+
+    /// <summary>Cancels whichever overlay dropdown (combo / date) is open.</summary>
+    private void CancelOverlayEditors()
+    {
+        CancelComboEditor();
+        CancelDateEditor();
+    }
+
     private void HandleComboKey(int keyCode)
     {
         switch (keyCode)
@@ -651,7 +790,7 @@ public partial class DataGrid
     private void CancelEditForLifecycle()
     {
         CancelEdit();
-        CancelComboEditor();
+        CancelOverlayEditors();
     }
 
     /// <summary>Excel-style: focus leaving the grid commits the open editor (best-effort).</summary>
@@ -659,8 +798,7 @@ public partial class DataGrid
     {
         if (_editing)
             CommitEdit();
-        if (_comboOpen)
-            CancelComboEditor();
+        CancelOverlayEditors();
     }
 
     private void CloseEditor()
@@ -746,4 +884,13 @@ public partial class DataGrid
     internal ListBox? ComboListForTest => _comboList;
 
     internal void ActivateComboOptionForTest(int index) => CommitComboSelection(index);
+
+    internal bool IsDateOpenForTest => _dateOpen;
+    internal Calendar? DateCalendarForTest => _dateCalendar;
+
+    internal void PickDateForTest(DateTime date)
+    {
+        if (_dateCalendar is not null)
+            _dateCalendar.SelectedDate = date; // fires SelectedDateChanged → OnCalendarDatePicked
+    }
 }
