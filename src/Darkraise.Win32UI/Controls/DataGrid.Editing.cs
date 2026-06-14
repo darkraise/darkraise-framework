@@ -123,8 +123,9 @@ public partial class DataGrid
             by = rect.Y + 1,
             bw = rect.Width - 2,
             bh = rect.Height - 2;
+        var border = _editInvalid ? Tokens.Destructive.Base : Tokens.Primary.Base;
         ctx.FillRoundedRect(bx, by, bw, bh, 4f, Tokens.SurfaceBase);
-        ctx.DrawRoundedRect(bx, by, bw, bh, 4f, Tokens.Primary.Base, 1.5f);
+        ctx.DrawRoundedRect(bx, by, bw, bh, 4f, border, 1.5f);
 
         float tx = bx + CellPaddingH;
         float tw = bw - CellPaddingH * 2;

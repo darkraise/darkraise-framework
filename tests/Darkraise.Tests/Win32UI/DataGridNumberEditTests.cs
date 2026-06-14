@@ -2,6 +2,8 @@ namespace Darkraise.Tests.Win32UI;
 
 using System.Globalization;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
 [Collection("ThemeManager")]
@@ -203,5 +205,36 @@ public class DataGridNumberEditTests
         grid.PressKeyForTest(0x0D);
 
         Assert.Equal(7.25d, rows[1].Amount);
+    }
+
+    [Fact]
+    public void InvalidNumber_PaintsDestructiveBorder_ThenClearsOnEdit()
+    {
+        var grid = MakeFactoryNumberGrid(out _);
+        grid.BeginEditForTest(0, 0);
+        grid.PressKeyForTest(0x08);
+        grid.PressKeyForTest(0x08); // ""
+        grid.TypeCharForTest('-'); // "-" passes the filter but fails to parse
+        grid.PressKeyForTest(0x0D); // commit → invalid, editor stays open
+        Assert.True(grid.EditorInvalidForTest);
+
+        var ctx = new RecordingDrawingContext();
+        grid.PaintForegroundForTest(ctx, new Rectangle(1, 1, 298, 198));
+        var error = ThemeManager.Current.Destructive.Base;
+        Assert.Contains(
+            ctx.Rects,
+            r => r.Op == "DrawRoundedRect" && r.Color.R == error.R && r.Color.G == error.G && r.Color.B == error.B
+        );
+
+        // Typing a digit clears the invalid flag, so the border returns to the accent.
+        grid.TypeCharForTest('5'); // "-5"
+        Assert.False(grid.EditorInvalidForTest);
+        var ctx2 = new RecordingDrawingContext();
+        grid.PaintForegroundForTest(ctx2, new Rectangle(1, 1, 298, 198));
+        var accent = ThemeManager.Current.Primary.Base;
+        Assert.Contains(
+            ctx2.Rects,
+            r => r.Op == "DrawRoundedRect" && r.Color.R == accent.R && r.Color.G == accent.G && r.Color.B == accent.B
+        );
     }
 }
