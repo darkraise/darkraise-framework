@@ -1,5 +1,7 @@
 namespace Darkraise.Win32UI.Controls;
 
+using System.Globalization;
+
 public class DataGridColumn
 {
     public string Header { get; set; } = "";
@@ -62,6 +64,36 @@ public class DataGridColumn
             {
                 if (o is T t)
                     set(t, v as string ?? "");
+            },
+        };
+
+    /// <summary>
+    /// Declares a numeric (<see cref="double"/>) editing column bound to <typeparamref name="T"/>.
+    /// The cell displays the value formatted via <paramref name="format"/> (or <paramref name="decimals"/>
+    /// fixed places); the editor seeds with the round-trip value and commits the parsed <see cref="double"/>.
+    /// </summary>
+    public static DataGridColumn Number<T>(
+        string header,
+        Func<T, double> get,
+        Action<T, double> set,
+        int decimals = 2,
+        string? format = null,
+        int flex = 1
+    )
+        where T : class =>
+        new()
+        {
+            Header = header,
+            Flex = flex,
+            Editor = EditorKind.Number,
+            Decimals = decimals,
+            NumberFormat = format,
+            ValueGetter = o => o is T t ? get(t).ToString(format ?? "F" + decimals, CultureInfo.InvariantCulture) : "",
+            GetEditValue = o => o is T t ? get(t).ToString("R", CultureInfo.InvariantCulture) : "",
+            SetValue = (o, v) =>
+            {
+                if (o is T t && v is double d)
+                    set(t, d);
             },
         };
 }

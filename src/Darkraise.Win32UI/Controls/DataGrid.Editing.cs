@@ -438,10 +438,14 @@ public partial class DataGrid
         }
         if (c < 0x20 || c == 0x7F)
             return; // ignore control chars (Enter/Tab/Esc come through OnKeyDown)
+        if (Columns[_editCol].Editor == EditorKind.Number && !IsNumericInputChar(c))
+            return; // a Number cell accepts only digits, a decimal point, and a leading sign
         _editInvalid = false;
         _editor.TypeChar(c);
         Invalidate();
     }
+
+    private static bool IsNumericInputChar(char c) => char.IsAsciiDigit(c) || c == '.' || c == '-';
 
     private bool DrawsCellText(int displayRow, int col) => !(_editing && displayRow == _editRow && col == _editCol);
 

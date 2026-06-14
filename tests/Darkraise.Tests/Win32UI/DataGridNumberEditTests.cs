@@ -82,7 +82,8 @@ public class DataGridNumberEditTests
     {
         var grid = MakeNumberGrid(out var rows);
         grid.BeginEditForTest(0, 0);
-        grid.TypeCharForTest('x'); // "10x" — parses to nothing (no input filter yet in Task 1)
+        grid.TypeCharForTest('.'); // "10." — valid so far
+        grid.TypeCharForTest('.'); // "10.." — passes the lenient filter but TryParse rejects it
         grid.PressKeyForTest(0x0D);
 
         Assert.True(grid.IsEditingForTest); // parse failure keeps the editor open
@@ -95,11 +96,12 @@ public class DataGridNumberEditTests
     {
         var grid = MakeNumberGrid(out _);
         grid.BeginEditForTest(0, 0);
-        grid.TypeCharForTest('x');
+        grid.TypeCharForTest('.');
+        grid.TypeCharForTest('.'); // "10.." — passes filter but TryParse rejects on commit
         grid.PressKeyForTest(0x0D);
         Assert.True(grid.EditorInvalidForTest);
 
-        grid.PressKeyForTest(0x08); // delete the 'x' → "10"
+        grid.PressKeyForTest(0x08); // delete one '.' → "10."
         Assert.False(grid.EditorInvalidForTest); // editing clears the invalid flag
     }
 
@@ -133,5 +135,73 @@ public class DataGridNumberEditTests
         grid.PressKeyForTest(0x0D);
 
         Assert.False(editedFired); // 10.0 == 10 → no write, no event
+    }
+
+    [Fact]
+    public void NumberFactory_WiresDisplaySeedAndSetter()
+    {
+        var m = new Money { Amount = 10 };
+        var col = DataGridColumn.Number<Money>("Amount", x => x.Amount, (x, v) => x.Amount = v, decimals: 2);
+
+        Assert.Equal("Amount", col.Header);
+        Assert.Equal(EditorKind.Number, col.Editor);
+        Assert.True(col.Editable);
+        Assert.Equal("10.00", col.ValueGetter!(m)); // display uses Decimals
+        Assert.Equal("10", col.GetEditValue!(m)); // editable seed is the round-trip value
+
+        col.SetValue!(m, 7.5d);
+        Assert.Equal(7.5d, m.Amount);
+    }
+
+    [Fact]
+    public void NumberFactory_HonorsExplicitFormat()
+    {
+        var m = new Money { Amount = 1234.5 };
+        var col = DataGridColumn.Number<Money>("Amt", x => x.Amount, (x, v) => x.Amount = v, format: "N1");
+        Assert.Equal("1,234.5", col.ValueGetter!(m)); // "N1" → thousands + 1 decimal
+    }
+
+    private static DataGrid MakeFactoryNumberGrid(out List<Money> rows)
+    {
+        rows = new List<Money>
+        {
+            new() { Amount = 10 },
+            new() { Amount = 20 },
+        };
+        var grid = new DataGrid { Width = 300, Height = 200 };
+        grid.Columns.Add(DataGridColumn.Number<Money>("Amount", x => x.Amount, (x, v) => x.Amount = v));
+        grid.ItemsSource = rows;
+        return grid;
+    }
+
+    [Fact]
+    public void NumberInput_RejectsNonNumericChars()
+    {
+        var grid = MakeFactoryNumberGrid(out _);
+        grid.BeginEditForTest(0, 0); // seed "10"
+
+        grid.TypeCharForTest('a'); // letter: ignored
+        grid.TypeCharForTest('!'); // symbol: ignored
+        Assert.Equal("10", grid.EditorTextForTest);
+
+        grid.TypeCharForTest('5'); // digit: accepted
+        grid.TypeCharForTest('.'); // decimal point: accepted
+        Assert.Equal("105.", grid.EditorTextForTest);
+    }
+
+    [Fact]
+    public void NumberFactory_EndToEndEdit_WritesDouble()
+    {
+        var grid = MakeFactoryNumberGrid(out var rows);
+        grid.BeginEditForTest(1, 0); // Amount = 20, seed "20"
+        grid.PressKeyForTest(0x08);
+        grid.PressKeyForTest(0x08);
+        grid.TypeCharForTest('7');
+        grid.TypeCharForTest('.');
+        grid.TypeCharForTest('2');
+        grid.TypeCharForTest('5');
+        grid.PressKeyForTest(0x0D);
+
+        Assert.Equal(7.25d, rows[1].Amount);
     }
 }
