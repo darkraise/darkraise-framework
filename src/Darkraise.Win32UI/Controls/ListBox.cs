@@ -80,6 +80,13 @@ public class ListBox : Control, IScrollable, IFrameTickable
     public ListSelectionMode SelectionMode { get; set; } = ListSelectionMode.Single;
     public bool ShowBorder { get; set; } = true;
 
+    /// <summary>
+    /// When true, a single click on an item raises <see cref="ItemActivated"/> (in addition to
+    /// the usual double-click / Enter). Suits dropdown-style lists where one click should commit
+    /// and dismiss. Single-selection only. Defaults to false.
+    /// </summary>
+    public bool ActivateOnClick { get; set; }
+
     /// <summary>Custom item height. 0 = use theme default (ControlHeight).</summary>
     public int ItemHeight
     {
@@ -414,6 +421,10 @@ public class ListBox : Control, IScrollable, IFrameTickable
         {
             _lastActivateTick = 0;
             _lastActivateIndex = -1;
+            ItemActivated?.Invoke(_hoveredIndex);
+        }
+        else if (ActivateOnClick && SelectionMode == ListSelectionMode.Single)
+        {
             ItemActivated?.Invoke(_hoveredIndex);
         }
     }
