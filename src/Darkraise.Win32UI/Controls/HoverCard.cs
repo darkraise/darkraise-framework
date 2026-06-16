@@ -18,4 +18,13 @@ public class HoverCard : Tooltip
         ContentPadding = 12;
         OpenDelay = System.TimeSpan.FromMilliseconds(700);
     }
+
+    // Richer motion than a plain tooltip: on top of the shared fade + zoom the card
+    // slides in from the resolved trigger side (web HoverCard parity), over a slightly
+    // longer, smoother curve befitting its larger content. Reversed on leave.
+    protected override float EnterSlideDistance => 10f;
+
+    protected override float OpenDurationMs => 200f;
+
+    protected override float CloseDurationMs => 150f;
 }

@@ -338,7 +338,11 @@ internal static class OverlayDemos
             MaxWidth = 280,
         };
         _ = card;
-        return label;
+        // Wrap the trigger in a content-sized inline so the label hugs its text. A bare
+        // Label dropped into the section's vertical Stack stretches to the full row width
+        // (StackAlign.Stretch), and the hover card — anchored to that full-width box —
+        // opens centred on the window instead of under the text.
+        return Row(label);
     }
 
     private static Control BuildHoverProfile()

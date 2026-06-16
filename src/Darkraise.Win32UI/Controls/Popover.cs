@@ -36,6 +36,7 @@ public class Popover : ContainerControl
     private bool _animRunning;
     private bool _leaving; // window kept alive (non-interactive) until the leave finishes
     private long _lastAnimTick;
+    private PopoverPlacement _resolvedPlacement = PopoverPlacement.Bottom; // side the positioner actually used; drives the directional enter slide
 
     public Popover()
     {
@@ -53,6 +54,16 @@ public class Popover : ContainerControl
 
     /// <summary>Exit animation duration — overlays exit faster than they enter (matches Dialog).</summary>
     protected virtual float CloseDurationMs => 120f;
+
+    /// <summary>
+    /// Distance (DIPs) the content slides in from the resolved trigger side on enter
+    /// (and back out on leave), on top of the fade + zoom. 0 (default) keeps the plain
+    /// centred zoom that popovers/menus/tooltips use; <see cref="HoverCard"/> opts into a
+    /// directional slide for a web-parity "emerge from the trigger" motion.
+    /// </summary>
+    protected virtual float EnterSlideDistance => 0f;
+
+    internal float EnterSlideDistanceForTest => EnterSlideDistance;
 
     // ── Properties ──
 
@@ -365,6 +376,7 @@ public class Popover : ContainerControl
         _popupHeight = ph;
         var triggerRect = GetTriggerScreenRect();
         var pos = PopoverPositioner.Calculate(triggerRect, pw, ph, Placement, Offset, false);
+        _resolvedPlacement = pos.ResolvedPlacement; // may differ from Placement after an auto-flip
 
         CreateHandleCore(IntPtr.Zero, pos.X, pos.Y, pw, ph);
 
@@ -558,10 +570,42 @@ public class Popover : ContainerControl
     }
 
     // Fade + zoom about the centre — the same motion Dialog uses, so dialogs,
-    // popovers, tooltips, and dropdowns all read as one overlay family.
+    // popovers, tooltips, and dropdowns all read as one overlay family. When a
+    // subclass sets EnterSlideDistance the content additionally slides in from the
+    // resolved trigger side (HoverCard), reversed symmetrically on leave.
     private void ApplyEnterMotion(IDrawingContext ctx, float w, float h)
     {
-        OverlayMotion.Apply(ctx, _animProgress, w / 2f, h / 2f, 0f, 0f, EnterScale);
+        var (px, py, sx, sy) = EnterMotionParams(_resolvedPlacement, EnterSlideDistance, w, h);
+        OverlayMotion.Apply(ctx, _animProgress, px, py, sx, sy, EnterScale);
+    }
+
+    /// <summary>
+    /// Pivot (always the centre, for web "zoom-in-95") plus the enter slide offset. With
+    /// <paramref name="slideDistance"/> &gt; 0 the content starts shifted toward the trigger
+    /// on the placement's primary axis and eases to zero, so it appears to emerge from the
+    /// trigger; 0 yields a pure centred zoom. Pure + static so the motion is unit-testable.
+    /// </summary>
+    internal static (float PivotX, float PivotY, float SlideX, float SlideY) EnterMotionParams(
+        PopoverPlacement placement,
+        float slideDistance,
+        float w,
+        float h
+    )
+    {
+        float px = w / 2f,
+            py = h / 2f;
+        if (slideDistance <= 0f)
+            return (px, py, 0f, 0f);
+
+        // Start offset eases to 0 (OverlayMotion), so a negative Y starts the card above
+        // its final spot (nearer a below-trigger) and slides down into place, etc.
+        return placement switch
+        {
+            PopoverPlacement.Top or PopoverPlacement.TopStart or PopoverPlacement.TopEnd => (px, py, 0f, slideDistance),
+            PopoverPlacement.Left or PopoverPlacement.LeftStart or PopoverPlacement.LeftEnd => (px, py, slideDistance, 0f),
+            PopoverPlacement.Right or PopoverPlacement.RightStart or PopoverPlacement.RightEnd => (px, py, -slideDistance, 0f),
+            _ => (px, py, 0f, -slideDistance), // Bottom* (and fallback): slide down from the trigger
+        };
     }
 
     // ── Positioning ──
