@@ -23,14 +23,6 @@ internal class MenuPopup : Control
 
     private MenuPopup Root => _parent is null ? this : _parent.Root;
 
-    private const int IconAreaWidth = 28;
-    private const int ShortcutPadding = 24;
-    private const int ItemPaddingH = 8;
-    private const int SeparatorHeight = 9;
-    private const int MinItemWidth = 160;
-    private const int HighlightMarginX = 4; // the rounded hover floats this far from each menu edge
-    private const int HighlightInsetY = 2; // and this far from the row top/bottom
-
     public MenuPopup(List<MenuItem> items, Action? onDismiss)
     {
         _items = items;
@@ -140,41 +132,11 @@ internal class MenuPopup : Control
 
     private (int Width, int Height) CalculateSize(IDrawingContext? measureContext)
     {
-        int itemHeight = Tokens.ControlHeight;
-        int height = 2; // border top + bottom
-
-        foreach (var item in _items)
-            height += item.IsSeparator ? SeparatorHeight : itemHeight;
-
-        // Size to the widest item. The popup is measured before its HWND exists,
-        // so callers cannot pass a render context; without a windowless fallback
-        // the width pinned to MinItemWidth and longer item labels were clipped.
-        // Item text draws at FontWeightNormal / FontSizeMd (shortcut at FontSizeSm).
-        int width = MinItemWidth;
-        foreach (var item in _items)
-        {
-            if (item.IsSeparator)
-                continue;
-
-            var (textW, _) = measureContext is not null
-                ? Renderer.MeasureText(measureContext, item.Text)
-                : Renderer.MeasureText(item.Text);
-            int itemWidth = IconAreaWidth + ItemPaddingH + (int)textW + ItemPaddingH;
-
-            if (!string.IsNullOrEmpty(item.ShortcutText))
-            {
-                var (shortW, _) = measureContext is not null
-                    ? Renderer.MeasureText(measureContext, item.ShortcutText, Tokens.FontSizeSm)
-                    : Renderer.MeasureText(item.ShortcutText, Tokens.FontSizeSm);
-                itemWidth += ShortcutPadding + (int)shortW;
-            }
-
-            if (item.HasChildren)
-                itemWidth += 16; // sub-arrow
-
-            width = Math.Max(width, itemWidth + ItemPaddingH);
-        }
-
+        // Border top + bottom around the shared item rows. The popup is measured
+        // before its HWND exists, so callers may pass no render context — the
+        // shared renderer falls back to windowless DirectWrite measurement.
+        int height = 2 + MenuRendering.ItemsHeight(_items);
+        int width = MenuRendering.ContentWidth(_items, measureContext);
         return (width, height);
     }
 
@@ -248,7 +210,6 @@ internal class MenuPopup : Control
     {
         var w = contentArea.Width;
         var h = contentArea.Height;
-        var itemHeight = Tokens.ControlHeight;
         var radius = Tokens.RadiusMd;
 
         // Clip to rounded interior to prevent item highlights from bleeding outside border
@@ -257,95 +218,9 @@ internal class MenuPopup : Control
         clipPath.AddRoundedRect(1, 1, w - 2, h - 2, Math.Max(radius - 1, 0));
         ctx.SetClipPath(clipPath);
 
-        // Items
-        int y = 1;
-        for (int i = 0; i < _items.Count; i++)
-        {
-            var item = _items[i];
-
-            if (item.IsSeparator)
-            {
-                int sepY = y + SeparatorHeight / 2;
-                ctx.DrawLine(ItemPaddingH, sepY, w - ItemPaddingH, sepY, Tokens.BorderSubtle);
-                y += SeparatorHeight;
-                continue;
-            }
-
-            bool isHighlighted = i == _highlightedIndex;
-            var fgColor = item.IsEnabled ? Tokens.Foreground : Tokens.ForegroundSubtle;
-
-            // Hover/highlight: an inset, rounded, non-accent fill (Surface3 reads against the
-            // SurfaceOverlay menu background in both light and dark) — not a full-width accent bar.
-            if (isHighlighted && item.IsEnabled)
-                ctx.FillRoundedRect(
-                    HighlightMarginX,
-                    y + HighlightInsetY,
-                    w - HighlightMarginX * 2,
-                    itemHeight - HighlightInsetY * 2,
-                    Tokens.RadiusSm,
-                    Tokens.Surface3
-                );
-
-            // Icon
-            if (item.Icon.HasValue)
-            {
-                var pathData = IconData.GetPathData(item.Icon.Value);
-                if (pathData is not null)
-                    DrawIcon(ctx, pathData, 4, y, itemHeight, fgColor);
-            }
-
-            // Text
-            Renderer.DrawText(
-                ctx,
-                item.Text,
-                fgColor,
-                IconAreaWidth + ItemPaddingH,
-                y,
-                w - IconAreaWidth - ItemPaddingH * 2 - (item.HasChildren ? 16 : 0),
-                itemHeight,
-                Tokens.FontSizeMd,
-                Tokens.FontWeightNormal,
-                hAlign: 0,
-                vAlign: 1
-            );
-
-            // Shortcut text
-            if (!string.IsNullOrEmpty(item.ShortcutText))
-            {
-                var shortcutColor = item.IsEnabled ? Tokens.ForegroundMuted : Tokens.ForegroundSubtle;
-
-                Renderer.DrawText(
-                    ctx,
-                    item.ShortcutText,
-                    shortcutColor,
-                    IconAreaWidth + ItemPaddingH,
-                    y,
-                    w - IconAreaWidth - ItemPaddingH * 2 - (item.HasChildren ? 16 : 0),
-                    itemHeight,
-                    Tokens.FontSizeSm,
-                    Tokens.FontWeightNormal,
-                    hAlign: 2,
-                    vAlign: 1
-                ); // right-aligned
-            }
-
-            // Sub-menu arrow
-            if (item.HasChildren)
-            {
-                const float arrowSize = 14f;
-                float arrowCy = y + itemHeight / 2f;
-                IconPainter.Stroke(
-                    ctx,
-                    IconKind.ChevronRight,
-                    w - 12 - arrowSize / 2f,
-                    arrowCy - arrowSize / 2f,
-                    arrowSize,
-                    fgColor
-                );
-            }
-
-            y += itemHeight;
-        }
+        // Rows start at y=1, just inside the 1px border. DropdownMenu uses the same
+        // shared renderer so the two menus look identical.
+        MenuRendering.Paint(ctx, _items, w, startY: 1, _highlightedIndex);
 
         ctx.RestoreState(clipState);
     }
@@ -376,23 +251,6 @@ internal class MenuPopup : Control
             e.Context.DrawRoundedRect(0, 0, w, h, radius, style.BorderColor.Value);
 
         OnPaintContent(e.Context, new Layout.Rectangle(0, 0, w, h));
-    }
-
-    private void DrawIcon(IDrawingContext ctx, string pathData, int x, int y, int itemHeight, Color color)
-    {
-        float iconSize = 16f;
-        float ix = x + (IconAreaWidth - iconSize) / 2f;
-        float iy = y + (itemHeight - iconSize) / 2f;
-        float scale = iconSize / 24f;
-
-        var state = ctx.SaveState();
-        ctx.Translate(ix, iy);
-
-        using var path = ctx.CreatePath();
-        SvgPathParser.ParseToPath(path, pathData, scale);
-        ctx.StrokePath(path, color, 2f, lineCap: NativeConstants.LineCapRound, lineJoin: NativeConstants.LineJoinRound);
-
-        ctx.RestoreState(state);
     }
 
     // ── Mouse interaction (root owns capture; routes across the chain by screen coordinate) ──
@@ -498,30 +356,7 @@ internal class MenuPopup : Control
         _subPopup.Show(popupRect.Right, popupRect.Top + itemY);
     }
 
-    private int IndexFromY(int y)
-    {
-        var itemHeight = Tokens.ControlHeight;
-        int currentY = 1;
+    private int IndexFromY(int y) => MenuRendering.IndexFromY(_items, y, startY: 1);
 
-        for (int i = 0; i < _items.Count; i++)
-        {
-            int h = _items[i].IsSeparator ? SeparatorHeight : itemHeight;
-            if (y >= currentY && y < currentY + h)
-                return _items[i].IsSeparator ? -1 : i;
-            currentY += h;
-        }
-
-        return -1;
-    }
-
-    private int ItemYFromIndex(int index)
-    {
-        var itemHeight = Tokens.ControlHeight;
-        int y = 1;
-
-        for (int i = 0; i < index && i < _items.Count; i++)
-            y += _items[i].IsSeparator ? SeparatorHeight : itemHeight;
-
-        return y;
-    }
+    private int ItemYFromIndex(int index) => MenuRendering.ItemTop(_items, index, startY: 1);
 }

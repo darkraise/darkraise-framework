@@ -627,6 +627,21 @@ internal static class OverlayDemos
             )
         );
 
+        stack.Add(
+            Section(
+                "With icons & shortcuts",
+                """
+                var dm = new DropdownMenu { Target = button };
+                dm.AddItem("Profile", IconKind.User, () => { });
+                dm.AddItem("Billing", IconKind.CreditCard, () => { });
+                dm.AddItem("Settings", IconKind.Settings, () => { });
+                dm.AddSeparator();
+                dm.AddItem(new MenuItem { Text = "Sign out", Icon = IconKind.LogOut, ShortcutText = "Ctrl+Q" });
+                """,
+                BuildRichDropdown(new Button { Text = "Account ▾", Variant = ButtonVariant.Secondary })
+            )
+        );
+
         return stack;
     }
 
@@ -638,6 +653,17 @@ internal static class OverlayDemos
         dm.AddItem("Settings", () => { });
         dm.AddSeparator();
         dm.AddItem("Sign out", () => { });
+        return target;
+    }
+
+    private static Control BuildRichDropdown(Control target)
+    {
+        var dm = new DropdownMenu { Target = target };
+        dm.AddItem("Profile", IconKind.User, () => { });
+        dm.AddItem("Billing", IconKind.CreditCard, () => { });
+        dm.AddItem("Settings", IconKind.Settings, () => { });
+        dm.AddSeparator();
+        dm.AddItem(new MenuItem { Text = "Sign out", Icon = IconKind.LogOut, ShortcutText = "Ctrl+Q" });
         return target;
     }
 

@@ -1,0 +1,194 @@
+namespace Darkraise.Win32UI.Controls;
+
+using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Theming;
+
+/// <summary>
+/// Shared layout + drawing for vertical menu-item lists. Used by both the native
+/// popup menus (<see cref="MenuPopup"/>, which drives <see cref="Menu"/> and
+/// <see cref="ContextMenu"/>) and the in-tree <see cref="MenuItemsView"/> (which
+/// drives <see cref="DropdownMenu"/>), so dropdowns and context menus render
+/// identically — same icon area, hover, shortcut column, separators, and sub-arrow.
+/// </summary>
+internal static class MenuRendering
+{
+    public const int IconAreaWidth = 28;
+    public const int ShortcutPadding = 24;
+    public const int ItemPaddingH = 8;
+    public const int SeparatorHeight = 9;
+    public const int MinItemWidth = 160;
+    public const int HighlightMarginX = 4; // the rounded hover floats this far from each menu edge
+    public const int HighlightInsetY = 2; // and this far from the row top/bottom
+
+    private static ThemeTokens Tokens => ThemeManager.Current;
+    private static ThemeRenderer Renderer => ThemeRenderer.Instance;
+
+    /// <summary>Total pixel height of the item rows (the caller adds its own chrome, e.g. a border).</summary>
+    public static int ItemsHeight(IReadOnlyList<MenuItem> items)
+    {
+        int itemHeight = Tokens.ControlHeight;
+        int h = 0;
+        foreach (var item in items)
+            h += item.IsSeparator ? SeparatorHeight : itemHeight;
+        return h;
+    }
+
+    /// <summary>Width sized to the widest item, clamped up to <see cref="MinItemWidth"/>. Pass a
+    /// drawing context when one is available for exact glyph measurement; null falls back to the
+    /// windowless DirectWrite path (popups are measured before their HWND exists).</summary>
+    public static int ContentWidth(IReadOnlyList<MenuItem> items, IDrawingContext? measureContext)
+    {
+        int width = MinItemWidth;
+        foreach (var item in items)
+        {
+            if (item.IsSeparator)
+                continue;
+
+            var (textW, _) = measureContext is not null
+                ? Renderer.MeasureText(measureContext, item.Text)
+                : Renderer.MeasureText(item.Text);
+            int itemWidth = IconAreaWidth + ItemPaddingH + (int)textW + ItemPaddingH;
+
+            if (!string.IsNullOrEmpty(item.ShortcutText))
+            {
+                var (shortW, _) = measureContext is not null
+                    ? Renderer.MeasureText(measureContext, item.ShortcutText, Tokens.FontSizeSm)
+                    : Renderer.MeasureText(item.ShortcutText, Tokens.FontSizeSm);
+                itemWidth += ShortcutPadding + (int)shortW;
+            }
+
+            if (item.HasChildren)
+                itemWidth += 16; // sub-arrow
+
+            width = Math.Max(width, itemWidth + ItemPaddingH);
+        }
+        return width;
+    }
+
+    /// <summary>Item index at local Y <paramref name="y"/> with rows starting at
+    /// <paramref name="startY"/>, or -1 over a separator / outside every row.</summary>
+    public static int IndexFromY(IReadOnlyList<MenuItem> items, int y, int startY)
+    {
+        int itemHeight = Tokens.ControlHeight;
+        int currentY = startY;
+        for (int i = 0; i < items.Count; i++)
+        {
+            int h = items[i].IsSeparator ? SeparatorHeight : itemHeight;
+            if (y >= currentY && y < currentY + h)
+                return items[i].IsSeparator ? -1 : i;
+            currentY += h;
+        }
+        return -1;
+    }
+
+    /// <summary>Top Y of the row at <paramref name="index"/> with rows starting at <paramref name="startY"/>.</summary>
+    public static int ItemTop(IReadOnlyList<MenuItem> items, int index, int startY)
+    {
+        int itemHeight = Tokens.ControlHeight;
+        int y = startY;
+        for (int i = 0; i < index && i < items.Count; i++)
+            y += items[i].IsSeparator ? SeparatorHeight : itemHeight;
+        return y;
+    }
+
+    /// <summary>Paint the item rows starting at <paramref name="startY"/> within a list
+    /// <paramref name="width"/> wide. <paramref name="highlightedIndex"/> draws the hover fill.</summary>
+    public static void Paint(IDrawingContext ctx, IReadOnlyList<MenuItem> items, int width, int startY, int highlightedIndex)
+    {
+        int itemHeight = Tokens.ControlHeight;
+        int y = startY;
+        for (int i = 0; i < items.Count; i++)
+        {
+            var item = items[i];
+
+            if (item.IsSeparator)
+            {
+                int sepY = y + SeparatorHeight / 2;
+                ctx.DrawLine(ItemPaddingH, sepY, width - ItemPaddingH, sepY, Tokens.BorderSubtle);
+                y += SeparatorHeight;
+                continue;
+            }
+
+            bool isHighlighted = i == highlightedIndex;
+            var fgColor = item.IsEnabled ? Tokens.Foreground : Tokens.ForegroundSubtle;
+
+            // Hover/highlight: an inset, rounded, non-accent fill (Surface3 reads against the
+            // SurfaceOverlay menu background in both light and dark) — not a full-width accent bar.
+            if (isHighlighted && item.IsEnabled)
+                ctx.FillRoundedRect(
+                    HighlightMarginX,
+                    y + HighlightInsetY,
+                    width - HighlightMarginX * 2,
+                    itemHeight - HighlightInsetY * 2,
+                    Tokens.RadiusSm,
+                    Tokens.Surface3
+                );
+
+            if (item.Icon.HasValue)
+            {
+                var pathData = IconData.GetPathData(item.Icon.Value);
+                if (pathData is not null)
+                    DrawIcon(ctx, pathData, 4, y, itemHeight, fgColor);
+            }
+
+            Renderer.DrawText(
+                ctx,
+                item.Text,
+                fgColor,
+                IconAreaWidth + ItemPaddingH,
+                y,
+                width - IconAreaWidth - ItemPaddingH * 2 - (item.HasChildren ? 16 : 0),
+                itemHeight,
+                Tokens.FontSizeMd,
+                Tokens.FontWeightNormal,
+                hAlign: 0,
+                vAlign: 1
+            );
+
+            if (!string.IsNullOrEmpty(item.ShortcutText))
+            {
+                var shortcutColor = item.IsEnabled ? Tokens.ForegroundMuted : Tokens.ForegroundSubtle;
+                Renderer.DrawText(
+                    ctx,
+                    item.ShortcutText,
+                    shortcutColor,
+                    IconAreaWidth + ItemPaddingH,
+                    y,
+                    width - IconAreaWidth - ItemPaddingH * 2 - (item.HasChildren ? 16 : 0),
+                    itemHeight,
+                    Tokens.FontSizeSm,
+                    Tokens.FontWeightNormal,
+                    hAlign: 2,
+                    vAlign: 1
+                ); // right-aligned
+            }
+
+            if (item.HasChildren)
+            {
+                const float arrowSize = 14f;
+                float arrowCy = y + itemHeight / 2f;
+                IconPainter.Stroke(ctx, IconKind.ChevronRight, width - 12 - arrowSize / 2f, arrowCy - arrowSize / 2f, arrowSize, fgColor);
+            }
+
+            y += itemHeight;
+        }
+    }
+
+    private static void DrawIcon(IDrawingContext ctx, string pathData, int x, int y, int itemHeight, Color color)
+    {
+        float iconSize = 16f;
+        float ix = x + (IconAreaWidth - iconSize) / 2f;
+        float iy = y + (itemHeight - iconSize) / 2f;
+        float scale = iconSize / 24f;
+
+        var state = ctx.SaveState();
+        ctx.Translate(ix, iy);
+
+        using var path = ctx.CreatePath();
+        SvgPathParser.ParseToPath(path, pathData, scale);
+        ctx.StrokePath(path, color, 2f, lineCap: NativeConstants.LineCapRound, lineJoin: NativeConstants.LineJoinRound);
+
+        ctx.RestoreState(state);
+    }
+}

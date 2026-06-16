@@ -1,81 +1,61 @@
 namespace Darkraise.Win32UI.Controls;
 
-using Darkraise.Win32UI.Graphics;
-using Darkraise.Win32UI.Layout;
-using Darkraise.Win32UI.Theming;
-
 /// <summary>
 /// Click-anchored dropdown menu. Mirrors the web template's
-/// <c>&lt;DropdownMenu&gt;</c>. Composed as a <see cref="Popover"/>
-/// whose <see cref="Popover.Content"/> is a vertical list of menu items;
-/// each item is a row-styled button that closes the popover on click.
+/// <c>&lt;DropdownMenu&gt;</c>. Composed as a <see cref="Popover"/> whose
+/// content is a <see cref="MenuItemsView"/> — the same row renderer used by
+/// <see cref="ContextMenu"/>, so a dropdown and a context menu look identical
+/// (icon area, hover, shortcut column, separators, sub-arrows).
 /// </summary>
 /// <remarks>
-/// Differs from the existing <see cref="Menu"/> control which renders a
-/// horizontal menubar. Differs from <see cref="ContextMenu"/> which opens
-/// on right-click anywhere inside its host control. DropdownMenu opens
-/// when its <see cref="Popover.Target"/> trigger control is clicked.
+/// Differs from <see cref="Menu"/> which renders a horizontal menubar, and from
+/// <see cref="ContextMenu"/> which opens on right-click anywhere inside its host.
+/// DropdownMenu opens when its <see cref="Popover.Target"/> trigger is clicked.
 /// </remarks>
 public class DropdownMenu : Popover
 {
-    private readonly System.Collections.Generic.List<DropdownMenuItem> _items = [];
+    private readonly System.Collections.Generic.List<MenuItem> _items = [];
 
     public DropdownMenu()
     {
-        ContentPadding = 4;
+        // No extra padding: the menu rows span the popup edge-to-edge and carry
+        // their own inset hover, exactly like the context menu.
+        ContentPadding = 0;
+        Content = new MenuItemsView(_items) { Dismiss = () => IsOpen = false };
     }
 
     /// <summary>
-    /// Add a menu item with a click handler. The handler is invoked when
-    /// the user clicks the item; the dropdown auto-dismisses afterwards.
+    /// Add a menu item with a click handler. The handler runs when the user
+    /// clicks the item; the dropdown auto-dismisses afterwards.
     /// </summary>
-    public DropdownMenu AddItem(string text, System.Action onClick)
+    public DropdownMenu AddItem(string text, System.Action onClick) => AddItem(text, null, onClick);
+
+    /// <summary>Add a menu item with a leading icon and a click handler.</summary>
+    public DropdownMenu AddItem(string text, IconKind? icon, System.Action onClick, bool enabled = true)
     {
-        _items.Add(new DropdownMenuItem { Text = text, OnClick = onClick });
-        RebuildContent();
+        _items.Add(
+            new MenuItem
+            {
+                Text = text,
+                Icon = icon,
+                IsEnabled = enabled,
+                Command = new Darkraise.Mvvm.RelayCommand(onClick),
+            }
+        );
+        return this;
+    }
+
+    /// <summary>Add a pre-built <see cref="MenuItem"/> (e.g. with a shortcut or command).</summary>
+    public DropdownMenu AddItem(MenuItem item)
+    {
+        _items.Add(item);
         return this;
     }
 
     /// <summary>Add a thin theme-border separator between groups of items.</summary>
     public DropdownMenu AddSeparator()
     {
-        _items.Add(new DropdownMenuItem { IsSeparator = true });
-        RebuildContent();
+        _items.Add(MenuItem.Separator());
         return this;
-    }
-
-    private void RebuildContent()
-    {
-        var stack = new Panel { Layout = new StackLayout(Orientation.Vertical, 2) };
-        foreach (var item in _items)
-        {
-            if (item.IsSeparator)
-            {
-                stack.Add(new Divider { Margin = new Margin(0, 4, 0, 4) });
-                continue;
-            }
-            var row = new Button
-            {
-                Text = item.Text,
-                Variant = ButtonVariant.Ghost,
-                Width = 200,
-                Margin = new Margin(0),
-            };
-            var capture = item;
-            row.Click += () =>
-            {
-                capture.OnClick?.Invoke();
-                IsOpen = false;
-            };
-            stack.Add(row);
-        }
-        Content = stack;
-    }
-
-    private sealed class DropdownMenuItem
-    {
-        public string Text { get; init; } = "";
-        public System.Action? OnClick { get; init; }
-        public bool IsSeparator { get; init; }
     }
 }
