@@ -7,8 +7,9 @@ using Darkraise.Win32UI.Theming;
 /// <summary>
 /// Side-anchored sliding panel — mirrors the web template's
 /// <c>&lt;Drawer&gt;</c>. Renders a panel anchored to an edge of the
-/// parent (left / right / top / bottom) with a translucent backdrop
-/// overlay behind. Often used for narrow form sheets or filter panels.
+/// parent (left / right / top / bottom) over a blurred, dimmed backdrop
+/// (matching <see cref="Dialog"/>), with an optional close button in the
+/// sheet's top-right. Often used for narrow form sheets or filter panels.
 /// </summary>
 public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
 {
@@ -20,6 +21,16 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
         Bottom,
     }
 
+    // Inset of the sheet content (and the close button) from the sheet edges.
+    private const int Pad = 16;
+    private const int CloseHit = 28;
+    private const int CloseGlyph = 13;
+
+    // Gap between the close button and the content below it. The content is pushed
+    // down by CloseHit + this gap when the close button is shown so the two never
+    // overlap (a content child covering the button would also swallow its clicks).
+    private const int CloseGap = 8;
+
     public Drawer()
     {
         UsesBoxModel = true;
@@ -30,6 +41,15 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
     public DrawerSide Side { get; set; } = DrawerSide.Right;
     public int Extent { get; set; } = 360;
     public bool Dismissible { get; set; } = true;
+
+    /// <summary>Show the close (×) button in the top-right of the sheet.</summary>
+    public bool ShowCloseButton { get; set; } = true;
+
+    /// <summary>Backdrop blur radius in DIPs applied behind the sheet, matching <see cref="Dialog"/>.
+    /// Set 0 to disable (flat scrim only). Ramps with the open progress.</summary>
+    public float BackdropBlur { get; set; } = 8f;
+
+    private int HeaderReserve => ShowCloseButton ? CloseHit + CloseGap : 0;
 
     /// <summary>Enter (slide-in) animation duration.</summary>
     public System.TimeSpan OpenDuration { get; set; } = System.TimeSpan.FromMilliseconds(250);
@@ -44,6 +64,7 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
     private float Eased => OverlayMotion.EaseOut(_animProgress);
 
     private bool _isOpen;
+    private bool _closeHover;
     private Control? _restoreFocus;
 
     private void RestoreFocus()
@@ -103,6 +124,7 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
             }
             else
             {
+                _closeHover = false;
                 IsHitTestTransparent = true;
                 _animTarget = 0f;
                 if (Visible && OwnerWindow?.FrameScheduler is not null)
@@ -227,9 +249,15 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
-        // Scrim alpha ramps with the open progress; the sheet itself slides at full
-        // opacity (web drawer parity — only the overlay fades).
-        ctx.FillRectangle(0, 0, Width, Height, new Color(0, 0, 0, (byte)(96 * Eased)));
+        // Backdrop matches Dialog: a blur of the UI behind the sheet plus a dimming
+        // scrim. Both the blur strength and the scrim alpha ramp with the open
+        // progress — the drawer never fades its node (only the overlay), so unlike
+        // Dialog the ramp lives here rather than in a node-level Opacity.
+        var scrim = new Color(0, 0, 0, (byte)(110 * Eased));
+        if (BackdropBlur > 0)
+            ctx.FillRoundedRectBackdropBlur(0, 0, Width, Height, new CornerRadius(0), BackdropBlur * Eased, scrim);
+        else
+            ctx.FillRectangle(0, 0, Width, Height, scrim);
 
         // Same rect source as PerformLayout/OnMouseDown — chrome, content, and hit
         // targets must agree on the sheet rect.
@@ -250,9 +278,35 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
         // Edge stroke
         ctx.DrawRectangle(sheet.X, sheet.Y, sheet.Width, sheet.Height, Tokens.Border, 1f);
 
+        // Close button slides with the sheet (painted inside the animating transform).
+        if (ShowCloseButton)
+            PaintCloseButton(ctx, CloseRect(sheet));
+
         if (animating)
             ctx.RestoreState(st);
     }
+
+    private void PaintCloseButton(IDrawingContext ctx, Rectangle close)
+    {
+        if (_closeHover)
+        {
+            // Faint foreground tint as the hover highlight — tracks the theme
+            // foreground so it flips correctly between light and dark.
+            var fg = Tokens.Foreground;
+            ctx.FillRoundedRect(close.X, close.Y, close.Width, close.Height, 6f, new Color(fg.R, fg.G, fg.B, 26));
+        }
+
+        var glyph = _closeHover ? Tokens.Foreground : Tokens.ForegroundMuted;
+        float cx = close.X + close.Width / 2f;
+        float cy = close.Y + close.Height / 2f;
+        float g = CloseGlyph / 2f;
+        ctx.DrawLine(cx - g, cy - g, cx + g, cy + g, glyph, 1.5f);
+        ctx.DrawLine(cx - g, cy + g, cx + g, cy - g, glyph, 1.5f);
+    }
+
+    private Rectangle CloseRect(Rectangle sheet) => new(sheet.Right - Pad - CloseHit, sheet.Y + Pad, CloseHit, CloseHit);
+
+    private static bool Contains(Rectangle r, int x, int y) => x >= r.X && x < r.X + r.Width && y >= r.Y && y < r.Y + r.Height;
 
     public override void PerformLayout()
     {
@@ -262,9 +316,9 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
         {
             Content.IsVisualNode = true;
             var sheet = SheetRect(new Rectangle(0, 0, Width, Height));
-            int cw = Content.HasExplicitWidth ? Content.Width : sheet.Width - 32;
-            int ch = Content.HasExplicitHeight ? Content.Height : sheet.Height - 32;
-            Content.ArrangeOverride(new Rectangle(sheet.X + 16, sheet.Y + 16, cw, ch));
+            int cw = Content.HasExplicitWidth ? Content.Width : sheet.Width - Pad * 2;
+            int ch = Content.HasExplicitHeight ? Content.Height : sheet.Height - Pad * 2 - HeaderReserve;
+            Content.ArrangeOverride(new Rectangle(sheet.X + Pad, sheet.Y + Pad + HeaderReserve, cw, ch));
         }
 
         // A child added outside Content keeps the base fill behaviour so it is not
@@ -290,16 +344,50 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
     {
         base.OnMouseDown(button, x, y);
-        if (!Dismissible || button != MouseButton.Left)
+        if (button != MouseButton.Left)
             return;
         var sheet = SheetRect(new Rectangle(0, 0, Width, Height));
-        // Mid-animation the sheet is drawn displaced by SheetSlide; dismiss on what
-        // the user SEES as backdrop, not the logical (final) sheet rect.
+        // Mid-animation the sheet (and its close button) is drawn displaced by
+        // SheetSlide; hit-test against what the user SEES, not the logical rect.
         var (dx, dy) = SheetSlide();
+
+        // Close button dismisses regardless of Dismissible — it's an explicit affordance.
+        if (ShowCloseButton && Contains(CloseRect(sheet), x - (int)dx, y - (int)dy))
+        {
+            IsOpen = false;
+            return;
+        }
+
+        if (!Dismissible)
+            return;
         int sx = sheet.X + (int)dx,
             sy = sheet.Y + (int)dy;
         if (x < sx || x >= sx + sheet.Width || y < sy || y >= sy + sheet.Height)
             IsOpen = false;
+    }
+
+    protected internal override void OnMouseMove(int x, int y)
+    {
+        base.OnMouseMove(x, y);
+        var sheet = SheetRect(new Rectangle(0, 0, Width, Height));
+        var (dx, dy) = SheetSlide();
+        bool over = ShowCloseButton && Contains(CloseRect(sheet), x - (int)dx, y - (int)dy);
+        Cursor = over ? CursorType.Hand : CursorType.Arrow;
+        if (over != _closeHover)
+        {
+            _closeHover = over;
+            Invalidate();
+        }
+    }
+
+    protected internal override void OnMouseLeave()
+    {
+        base.OnMouseLeave();
+        if (_closeHover)
+        {
+            _closeHover = false;
+            Invalidate();
+        }
     }
 
     protected internal override void OnKeyDown(int keyCode)

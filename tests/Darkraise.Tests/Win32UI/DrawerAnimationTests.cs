@@ -46,15 +46,92 @@ public class DrawerAnimationTests
     }
 
     [Fact]
-    public void MidAnimation_ScrimAlphaTracksEasedProgress()
+    public void MidAnimation_BackdropAlphaTracksEasedProgress()
     {
-        var drawer = OpenDrawer();
+        var drawer = OpenDrawer(); // BackdropBlur defaults to 8 -> blurred backdrop
         drawer.SetAnimProgressForTests(0.5f);
         var ctx = Render(drawer);
-        var scrim = ctx.Rects.First(r =>
-            r.Op == "FillRectangle" && r.Color.R == 0 && r.Color.G == 0 && r.Color.B == 0 && r.W == 800f
+        // The default FillRoundedRectBackdropBlur impl records a full-window FillRoundedRect tint.
+        var backdrop = ctx.Rects.First(r =>
+            r.Op == "FillRoundedRect" && r.Color.R == 0 && r.Color.G == 0 && r.Color.B == 0 && r.W == 800f
         );
-        Assert.Equal((byte)(96 * OverlayMotion.EaseOut(0.5f)), scrim.Color.A); // 84
+        Assert.Equal((byte)(110 * OverlayMotion.EaseOut(0.5f)), backdrop.Color.A);
+    }
+
+    [Fact]
+    public void Backdrop_UsesBlur_WhenBackdropBlurEnabled()
+    {
+        var drawer = OpenDrawer(); // BackdropBlur defaults to 8
+        var ctx = Render(drawer);
+        Assert.Contains(ctx.Rects, r => r.Op == "FillRoundedRect" && r.W == 800f && r.Color.R == 0 && r.Color.B == 0);
+    }
+
+    [Fact]
+    public void Backdrop_FallsBackToFlatScrim_WhenBlurDisabled()
+    {
+        var drawer = OpenDrawer();
+        drawer.BackdropBlur = 0f;
+        var ctx = Render(drawer);
+        Assert.Contains(ctx.Rects, r => r.Op == "FillRectangle" && r.W == 800f && r.Color.R == 0 && r.Color.B == 0);
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRoundedRect" && r.W == 800f);
+    }
+
+    [Fact]
+    public void CloseButton_PaintsGlyphInTopRightOfSheet()
+    {
+        var drawer = OpenDrawer(); // Side=Right, Extent=360 -> sheet x in [440, 800)
+        var ctx = Render(drawer);
+        var glyph = ctx.Rects.Where(r => r.Op == "DrawLine").ToList();
+        Assert.Equal(2, glyph.Count); // the two diagonals of the X
+        Assert.All(glyph, l => Assert.True(l.X >= 740 && l.Y < 60, $"glyph at ({l.X},{l.Y}) not in the sheet's top-right"));
+    }
+
+    [Fact]
+    public void CloseButton_NotPainted_WhenDisabled()
+    {
+        var drawer = OpenDrawer();
+        drawer.ShowCloseButton = false;
+        var ctx = Render(drawer);
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "DrawLine");
+    }
+
+    [Fact]
+    public void ClickingCloseButton_ClosesDrawer()
+    {
+        var drawer = OpenDrawer(); // sheet (440,0,360,600) -> close glyph centred near (770, 30)
+        drawer.OnMouseDown(MouseButton.Left, 770, 30);
+        Assert.False(drawer.IsOpen);
+    }
+
+    [Fact]
+    public void CloseButton_ClosesEvenWhenNotDismissible()
+    {
+        var drawer = OpenDrawer();
+        drawer.Dismissible = false;
+        drawer.OnMouseDown(MouseButton.Left, 770, 30);
+        Assert.False(drawer.IsOpen);
+    }
+
+    [Fact]
+    public void CursorIsHand_OverCloseButton()
+    {
+        var drawer = OpenDrawer();
+        drawer.OnMouseMove(770, 30);
+        Assert.Equal(CursorType.Hand, drawer.Cursor);
+    }
+
+    [Fact]
+    public void Content_IsPushedBelowHeader_WhenCloseButtonShown()
+    {
+        var marker = new Marker { Width = 100, Height = 40 };
+        var drawer = new Drawer { Content = marker };
+        drawer.IsVisualNode = true;
+        drawer.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        drawer.IsOpen = true; // settled (no FrameScheduler)
+
+        var ctx = Render(drawer);
+        var content = ctx.Rects.First(r => r.Op == "FillRectangle" && r.W == 100 && r.Color.R == Marker.DefaultFill.R);
+        Assert.Equal(52, content.Y, 1); // 16 top inset + 36 header reserve (CloseHit 28 + 8 gap)
     }
 
     [Fact]

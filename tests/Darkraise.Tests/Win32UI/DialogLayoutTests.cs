@@ -44,7 +44,7 @@ public class DialogLayoutTests
     [Fact]
     public void Drawer_ContentAssignedAfterArrange_LandsInsideTheSheet()
     {
-        var drawer = new Drawer(); // Side=Right, Extent=360
+        var drawer = new Drawer { ShowCloseButton = false }; // Side=Right, Extent=360; no header reserve
         drawer.IsVisualNode = true;
         drawer.ArrangeOverride(new Rectangle(0, 0, 800, 600));
 
