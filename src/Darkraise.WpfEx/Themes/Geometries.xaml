@@ -37,9 +37,9 @@
   <StreamGeometry x:Key="Darkraise.Geometry.Maximize" po:Freeze="True">M 2,2 L 10,2 L 10,10 L 2,10 Z</StreamGeometry>
 
   <!-- Restore (for Window title bar) -->
-  <StreamGeometry x:Key="Darkraise.Geometry.Restore" po:Freeze="True"
-    >M 4,2 L 10,2 L 10,8 L 8,8 M 2,4 L 8,4 L 8,10 L 2,10 Z</StreamGeometry
-  >
+  <StreamGeometry x:Key="Darkraise.Geometry.Restore" po:Freeze="True">
+    M 4,2 L 10,2 L 10,8 L 8,8 M 2,4 L 8,4 L 8,10 L 2,10 Z
+  </StreamGeometry>
 
   <!-- Radio dot (for RadioButton) -->
   <EllipseGeometry x:Key="Darkraise.Geometry.RadioDot" po:Freeze="True" Center="6,6" RadiusX="3" RadiusY="3" />

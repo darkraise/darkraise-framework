@@ -181,7 +181,14 @@ public class ThemeSettings : Panel
         return row;
     }
 
-    private Panel BuildIntSliderRow(string label, int min, int max, Func<int> getCurrent, Func<int, string> format, Action<int> setCurrent)
+    private Panel BuildIntSliderRow(
+        string label,
+        int min,
+        int max,
+        Func<int> getCurrent,
+        Func<int, string> format,
+        Action<int> setCurrent
+    )
     {
         int current = getCurrent();
         var valueLabel = new Label

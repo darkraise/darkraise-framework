@@ -451,8 +451,7 @@ public class Carousel : ContainerControl, IFrameTickable
     /// <summary>Mirror of the renderer's content area (border 1, padding 0) for local mouse coords.</summary>
     private Rectangle GetContentAreaLocal() => new(1, 1, Width - 2, Height - 2);
 
-    private static bool Contains(Rectangle r, int x, int y) =>
-        x >= r.X && x < r.X + r.Width && y >= r.Y && y < r.Y + r.Height;
+    private static bool Contains(Rectangle r, int x, int y) => x >= r.X && x < r.X + r.Width && y >= r.Y && y < r.Y + r.Height;
 
     private int HitTestDot(int x, int y)
     {
