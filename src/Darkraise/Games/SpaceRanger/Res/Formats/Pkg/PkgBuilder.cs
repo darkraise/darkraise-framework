@@ -47,7 +47,9 @@ public static class PkgBuilder
         byte[] bytes = PkgWriter.WriteTree(root, flatPayloads.ToArray());
         // Re-parse the written bytes so that PkgEntry.Offset fields are correct
         // (PkgBuilder leaves them as 0; only PkgWriter knows the real positions).
-        return PkgReader.Read(bytes);
+        // ReadArray wraps the array we already own, so the built archive keeps RawBytes
+        // available for the caller to write to disk without an extra full copy.
+        return PkgReader.ReadArray(bytes);
     }
 
     private sealed class Counter

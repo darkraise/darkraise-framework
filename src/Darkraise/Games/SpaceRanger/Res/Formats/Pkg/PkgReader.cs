@@ -1,7 +1,8 @@
 using System;
+using System.Buffers;
+using System.Buffers.Binary;
 using System.Collections.Generic;
 using System.Text;
-using Darkraise.Games.SpaceRanger.Res.Io;
 
 namespace Darkraise.Games.SpaceRanger.Res.Formats.Pkg;
 
@@ -14,6 +15,45 @@ public static class PkgReader
     internal const int EntryDataTypeOffset = 134;
     internal const int EntryOffsetFieldOffset = 150;
 
+    /// <summary>
+    /// Open a PKG archive from a file without loading it into memory. The returned archive streams
+    /// entry payloads on demand and holds only an open file handle — dispose it to release the handle.
+    /// </summary>
+    public static PkgArchive Open(string path)
+    {
+        if (!TryOpen(path, out PkgArchive? archive) || archive is null)
+        {
+            throw new Darkraise.Games.SpaceRanger.Res.ResFormatException("pkg", 0, "Input is not a recognizable PKG archive.");
+        }
+        return archive;
+    }
+
+    /// <summary>
+    /// Try to open a PKG archive from a file (low memory). On failure the file handle is released and
+    /// <paramref name="archive"/> is null. On success the caller owns the archive and must dispose it.
+    /// </summary>
+    public static bool TryOpen(string path, out PkgArchive? archive)
+    {
+        archive = null;
+        FileHandlePkgByteSource? source = null;
+        try
+        {
+            source = new FileHandlePkgByteSource(path);
+            if (TryReadCore(source, out archive) && archive is not null)
+            {
+                return true;
+            }
+            source.Dispose();
+            return false;
+        }
+        catch
+        {
+            source?.Dispose();
+            archive = null;
+            return false;
+        }
+    }
+
     public static PkgArchive Read(ReadOnlySpan<byte> data)
     {
         if (!TryRead(data, out PkgArchive? archive))
@@ -25,23 +65,43 @@ public static class PkgReader
 
     public static bool TryRead(ReadOnlySpan<byte> data, out PkgArchive? archive)
     {
+        // Copy into an owned array so the in-memory source can outlive this call (spans cannot).
+        return TryReadCore(new ArrayPkgByteSource(data.ToArray()), out archive);
+    }
+
+    /// <summary>
+    /// Wrap an already-owned array as an archive without copying it. Used by <see cref="PkgBuilder"/>,
+    /// which assembles the bytes itself and re-parses them to fill in entry offsets.
+    /// </summary>
+    internal static PkgArchive ReadArray(byte[] data)
+    {
+        if (!TryReadCore(new ArrayPkgByteSource(data), out PkgArchive? archive) || archive is null)
+        {
+            throw new Darkraise.Games.SpaceRanger.Res.ResFormatException("pkg", 0, "Input is not a recognizable PKG archive.");
+        }
+        return archive;
+    }
+
+    private static bool TryReadCore(IPkgByteSource source, out PkgArchive? archive)
+    {
         archive = null;
-        if (data.Length < 4 + FileRecArrayHeaderSize)
+        if (source.Length < 4 + FileRecArrayHeaderSize)
         {
             return false;
         }
 
-        var reader = new SpanReader(data);
-        uint rootOffset = reader.ReadUInt32LE();
-        if (rootOffset < 4 || rootOffset > data.Length - FileRecArrayHeaderSize)
+        Span<byte> rootField = stackalloc byte[4];
+        source.Read(0, rootField);
+        uint rootOffset = BinaryPrimitives.ReadUInt32LittleEndian(rootField);
+        if (rootOffset < 4 || rootOffset > source.Length - FileRecArrayHeaderSize)
         {
             return false;
         }
 
         try
         {
-            PkgDirectory root = ReadDirectory(data, (int)rootOffset);
-            archive = new PkgArchive(data.ToArray(), root);
+            PkgDirectory root = ReadDirectory(source, (int)rootOffset);
+            archive = new PkgArchive(source, root);
             return true;
         }
         catch (Darkraise.Games.SpaceRanger.Res.ResFormatException)
@@ -50,9 +110,9 @@ public static class PkgReader
         }
     }
 
-    private static PkgDirectory ReadDirectory(ReadOnlySpan<byte> data, int offset)
+    private static PkgDirectory ReadDirectory(IPkgByteSource source, int offset)
     {
-        if (offset < 0 || offset + FileRecArrayHeaderSize > data.Length)
+        if (offset < 0 || offset + FileRecArrayHeaderSize > source.Length)
         {
             throw new Darkraise.Games.SpaceRanger.Res.ResFormatException(
                 "pkg",
@@ -61,11 +121,10 @@ public static class PkgReader
             );
         }
 
-        var reader = new SpanReader(data);
-        reader.Seek(offset);
-        reader.Skip(4); // magic1 (writer: 0xAA)
-        int count = (int)reader.ReadUInt32LE();
-        reader.Skip(4); // magic2 (writer: 0x9E)
+        Span<byte> header = stackalloc byte[FileRecArrayHeaderSize];
+        source.Read(offset, header);
+        // header layout: magic1 (writer 0xAA) | count | magic2 (writer 0x9E)
+        int count = (int)BinaryPrimitives.ReadUInt32LittleEndian(header.Slice(4, 4));
 
         if (count < 0 || count > 0xFFFF)
         {
@@ -77,7 +136,8 @@ public static class PkgReader
         }
 
         int entriesStart = offset + FileRecArrayHeaderSize;
-        if ((long)entriesStart + (long)count * EntrySize > data.Length)
+        long blockLen = (long)count * EntrySize;
+        if (entriesStart + blockLen > source.Length)
         {
             throw new Darkraise.Games.SpaceRanger.Res.ResFormatException(
                 "pkg",
@@ -86,33 +146,50 @@ public static class PkgReader
             );
         }
 
+        // Read the whole record block once, parse the flat entries, then release the buffer before
+        // recursing into sub-directories so at most one block per tree depth is held at a time.
         var entries = new List<PkgEntry>(count);
-        for (int i = 0; i < count; i++)
+        if (count > 0)
         {
-            int entryOffset = entriesStart + i * EntrySize;
-            PkgEntry? entry = ReadEntry(data, entryOffset);
-            if (entry is not null)
+            byte[] rented = ArrayPool<byte>.Shared.Rent((int)blockLen);
+            try
             {
-                entries.Add(entry);
+                Span<byte> block = rented.AsSpan(0, (int)blockLen);
+                source.Read(entriesStart, block);
+                for (int i = 0; i < count; i++)
+                {
+                    PkgEntry? entry = ParseEntry(block.Slice(i * EntrySize, EntrySize), entriesStart + i * EntrySize);
+                    if (entry is not null)
+                    {
+                        entries.Add(entry);
+                    }
+                }
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(rented);
+            }
+        }
+
+        for (int i = 0; i < entries.Count; i++)
+        {
+            if (entries[i].Type == PkgEntryType.Folder)
+            {
+                entries[i] = entries[i] with { Subdirectory = ReadDirectory(source, entries[i].Offset) };
             }
         }
 
         return new PkgDirectory(offset, entries);
     }
 
-    private static PkgEntry? ReadEntry(ReadOnlySpan<byte> data, int entryOffset)
+    private static PkgEntry? ParseEntry(ReadOnlySpan<byte> rec, int entryOffset)
     {
-        var reader = new SpanReader(data);
-        reader.Seek(entryOffset);
-
-        int sizeInArc = (int)reader.ReadUInt32LE();
-        int size = (int)reader.ReadUInt32LE();
-        string fullName = ReadFixedString(data.Slice(entryOffset + EntryNameOffset, NameFieldSize));
-        string name = ReadFixedString(data.Slice(entryOffset + EntryNameOffset + NameFieldSize, NameFieldSize));
-        reader.Seek(entryOffset + EntryDataTypeOffset);
-        int dataType = (int)reader.ReadUInt32LE();
-        reader.Seek(entryOffset + EntryOffsetFieldOffset);
-        int offset = (int)reader.ReadUInt32LE();
+        int sizeInArc = (int)BinaryPrimitives.ReadUInt32LittleEndian(rec.Slice(0, 4));
+        int size = (int)BinaryPrimitives.ReadUInt32LittleEndian(rec.Slice(4, 4));
+        string fullName = ReadFixedString(rec.Slice(EntryNameOffset, NameFieldSize));
+        string name = ReadFixedString(rec.Slice(EntryNameOffset + NameFieldSize, NameFieldSize));
+        int dataType = (int)BinaryPrimitives.ReadUInt32LittleEndian(rec.Slice(EntryDataTypeOffset, 4));
+        int offset = (int)BinaryPrimitives.ReadUInt32LittleEndian(rec.Slice(EntryOffsetFieldOffset, 4));
 
         if (dataType < 1 || dataType > 3)
         {
@@ -120,7 +197,7 @@ public static class PkgReader
             return null;
         }
 
-        var entry = new PkgEntry(
+        return new PkgEntry(
             Name: name,
             FullName: fullName,
             SizeInArc: sizeInArc,
@@ -128,13 +205,6 @@ public static class PkgReader
             Type: (PkgEntryType)dataType,
             Offset: offset
         );
-
-        if (entry.Type == PkgEntryType.Folder)
-        {
-            entry = entry with { Subdirectory = ReadDirectory(data, offset) };
-        }
-
-        return entry;
     }
 
     private static string ReadFixedString(ReadOnlySpan<byte> data)

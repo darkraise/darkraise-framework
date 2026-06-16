@@ -199,7 +199,9 @@ public static class PkgWriter
             {
                 int bodyStart = entry.Offset + 4;
                 int bodyLen = entry.SizeInArc - 4;
-                payloads.Add(archive.RawBytes.AsSpan(bodyStart, bodyLen).ToArray());
+                byte[] body = new byte[bodyLen];
+                archive.Source.Read(bodyStart, body);
+                payloads.Add(body);
             }
             else if (entry.Type == PkgEntryType.Folder && entry.Subdirectory is not null)
             {
