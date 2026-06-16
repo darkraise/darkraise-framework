@@ -730,6 +730,16 @@ internal static class TextInputDemos
 
         stack.Add(
             Section(
+                "Numeric only",
+                """
+                new InputOTP { Length = 6, NumericOnly = true }
+                """,
+                FieldRow(new InputOTP { Length = 6, NumericOnly = true })
+            )
+        );
+
+        stack.Add(
+            Section(
                 "Disabled",
                 """
                 new InputOTP { Length = 6, Enabled = false }
