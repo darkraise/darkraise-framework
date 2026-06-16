@@ -23,6 +23,7 @@ public class Popover : ContainerControl
     private bool _suppressNextToggle;
     private Control? _hoveredChild;
     private Control? _pressedChild;
+    private Control? _focusedChild;
     private D2DRenderTargetManager? _d2dManager;
     private Direct2DDrawingContext? _d2dContext;
     private List<ScrollViewer>? _scrollViewers;
@@ -472,6 +473,9 @@ public class Popover : ContainerControl
             _pressedChild = null;
         }
 
+        // Drop keyboard focus so a focused TextBox releases its native EDIT / caret blinker.
+        FocusChild(null);
+
         UnsubscribeFromAncestorScroll();
         if (CapturesMouseOnOpen)
             NativeMethods.ReleaseCapture();
@@ -834,6 +838,10 @@ public class Popover : ContainerControl
                     hit.IsPressed = true;
                     var (lx, ly) = ToLocal(hit, mx, my);
                     hit.OnMouseDown(MouseButton.Left, lx, ly);
+                    // The popover has no InputRouter, so it must move keyboard focus to a clicked
+                    // focusable child itself — otherwise a hosted TextBox's native EDIT is never
+                    // SetFocus'd and the field can't be typed into.
+                    FocusChild(hit);
                     Invalidate();
                 }
                 return IntPtr.Zero;
@@ -901,6 +909,42 @@ public class Popover : ContainerControl
 
         return base.HandleMessage(msg, wParam, lParam);
     }
+
+    /// <summary>
+    /// Move keyboard focus to <paramref name="control"/> within the popup. Mirrors
+    /// <c>InputRouter.SetFocus</c> for mouse-driven focus: only a <see cref="Control.Focusable"/>
+    /// hit takes focus (a non-focusable click leaves the current focus intact), focus is
+    /// non-visible (no focus ring), and the previous focus target is notified. This is what makes
+    /// a hosted <see cref="TextBox"/> usable — its <c>OnGotFocus</c> grabs OS focus for its native
+    /// EDIT, so keystrokes reach the field. Pass <c>null</c> to clear focus (on close).
+    /// </summary>
+    private void FocusChild(Control? control)
+    {
+        if (control is { Focusable: false })
+            return;
+        if (ReferenceEquals(_focusedChild, control))
+            return;
+
+        if (_focusedChild is not null)
+        {
+            _focusedChild.IsFocused = false;
+            _focusedChild.IsFocusVisible = false;
+            _focusedChild.OnLostFocus();
+        }
+
+        _focusedChild = control;
+
+        if (control is not null)
+        {
+            control.IsFocused = true;
+            control.IsFocusVisible = false; // mouse focus — no focus ring, matching InputRouter
+            control.OnGotFocus();
+        }
+    }
+
+    internal void FocusChildForTest(Control? control) => FocusChild(control);
+
+    internal Control? FocusedChildForTest => _focusedChild;
 
     // Route the mouse wheel to a scrollable control under the cursor inside the popup (e.g. a
     // CodeDisplay or ListBox). Without this, a popup HWND only scrolls via its scrollbar.
