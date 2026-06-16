@@ -10,7 +10,7 @@ public class ShellViewModel : OneActiveConductor<DarkraiseScreen>
 {
     public string Title => "Darkraise Win32UI Demo";
 
-    public List<(string Name, IconKind Icon, Func<DarkraiseScreen> Factory)> Pages { get; } = [];
+    public List<(string Name, IconKind Icon, string Category, Func<DarkraiseScreen> Factory)> Pages { get; } = [];
 
     public ShellViewModel()
     {
@@ -32,6 +32,7 @@ public class ShellViewModel : OneActiveConductor<DarkraiseScreen>
                 (
                     captured.Name,
                     captured.Icon,
+                    captured.Category,
                     () =>
                     {
                         var vm = Resolve<ComponentPageViewModel>();

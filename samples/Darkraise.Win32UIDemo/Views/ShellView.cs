@@ -48,14 +48,21 @@ public class ShellView : ViewBase<ShellViewModel>, ITitleBarProvider
 
     protected override Control BuildView(ShellViewModel vm)
     {
-        // ── Sidebar: dedicated framework control with a labelled "Components"
-        // section. The Sidebar handles its own scrolling and collapsed-state
-        // propagation, so all ShellView needs to do is wire click handlers.
+        // ── Sidebar: dedicated framework control whose items are grouped into
+        // labelled sections by category. Sections are created lazily in first-seen
+        // order — "Components" first (the pinned Theme page leads the list), then
+        // "Layout" for the primitives + panels. _items stays indexed by page index
+        // so SelectIndex / active tracking are unaffected by the grouping.
         var sidebar = new Sidebar { ExpandedWidth = 240 };
-        var section = sidebar.AddSection("Components");
+        var sections = new Dictionary<string, SidebarSection>();
         for (int i = 0; i < vm.Pages.Count; i++)
         {
             var page = vm.Pages[i];
+            if (!sections.TryGetValue(page.Category, out var section))
+            {
+                section = sidebar.AddSection(page.Category);
+                sections[page.Category] = section;
+            }
             var item = section.AddItem(page.Icon, page.Name);
             int captured = i;
             item.Click += () => SelectIndex(vm, captured);

@@ -17,7 +17,13 @@ using LPC = Darkraise.Win32UI.Controls.LayoutPrimitives;
 /// </summary>
 internal static class ComponentDemos
 {
-    public sealed record Entry(string Name, IconKind Icon, System.Func<Control> Build);
+    public sealed record Entry(string Name, IconKind Icon, System.Func<Control> Build, string Category = "Components");
+
+    // Stamp a category onto a category class's entries so the sidebar can group them.
+    private static System.Collections.Generic.IEnumerable<Entry> InCategory(
+        string category,
+        System.Collections.Generic.IEnumerable<Entry> entries
+    ) => entries.Select(e => e with { Category = category });
 
     public static readonly List<Entry> All =
     [
@@ -37,8 +43,9 @@ internal static class ComponentDemos
         .. CodeDisplayDemos.Entries(),
         .. CodeEditorDemos.Entries(),
         .. MediaDemos.Entries(),
-        .. LayoutPrimitiveDemos.Entries(),
-        .. PanelLayoutDemos.Entries(),
+        // Layout primitives + WPF-style panels share one "Layout" sidebar group.
+        .. InCategory("Layout", LayoutPrimitiveDemos.Entries()),
+        .. InCategory("Layout", PanelLayoutDemos.Entries()),
     ];
 
     // ─── Shared page helpers (used by every Demos/*.cs category class) ───────
