@@ -97,6 +97,12 @@ public class TextBox : Control
     public string Placeholder { get; set; } = "";
     public int MaxLength { get; set; }
     public bool IsReadOnly { get; set; }
+
+    /// <summary>
+    /// When true, the field draws no border/background/focus-ring of its own — a wrapper control
+    /// (e.g. <see cref="NumberInput"/>) owns the bordered surface and the field renders inside it.
+    /// </summary>
+    public bool Flat { get; set; }
     public bool IsPassword { get; set; }
     public char PasswordChar { get; set; } = '●';
     public bool HasError { get; set; }
@@ -108,6 +114,12 @@ public class TextBox : Control
 
     /// <summary>Raised when the user presses Esc in the field (e.g. reset a search).</summary>
     public event Action? Cancelled;
+
+    /// <summary>Raised when the field gains focus (lets a wrapper show a focus-within ring).</summary>
+    public event Action? FocusGained;
+
+    /// <summary>Raised when the field loses focus (lets an inline host commit on blur).</summary>
+    public event Action? FocusLost;
 
     /// <summary>Give this text box keyboard focus.</summary>
     public void Focus() => (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.SetFocus(this, focusVisible: true);
@@ -292,6 +304,10 @@ public class TextBox : Control
 
     protected override BoxStyle ComputeBoxStyle()
     {
+        // Flat: a wrapper owns the chrome — the field paints only its text.
+        if (Flat)
+            return new BoxStyle { Background = null, BorderWidth = 0f };
+
         var borderColor =
             HasError ? Tokens.Destructive.Base
             : IsFocused ? Tokens.Primary.Base
@@ -529,6 +545,7 @@ public class TextBox : Control
             NativeMethods.SetFocus(_editHandle);
         OwnerWindow?.RegisterCaretBlinker(this);
         InvalidateBoxStyle(animate: false);
+        FocusGained?.Invoke();
     }
 
     protected internal override void OnLostFocus()
@@ -537,6 +554,7 @@ public class TextBox : Control
         _editHasFocus = false;
         OwnerWindow?.UnregisterCaretBlinker(this);
         InvalidateBoxStyle(animate: false);
+        FocusLost?.Invoke();
     }
 
     protected internal override void OnMouseEnter()
