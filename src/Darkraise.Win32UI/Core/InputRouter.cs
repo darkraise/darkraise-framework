@@ -77,11 +77,14 @@ internal sealed class InputRouter
 
         _pressedControl = target;
         target.IsPressed = true;
+        var focusBefore = FocusedControl;
         var (localX, localY) = ToLocal(target, windowX, windowY);
         target.OnMouseDown(button, localX, localY);
 
-        // Set focus on click — not focus-visible (no ring)
-        if (target.Focusable && target != FocusedControl)
+        // Set focus on click — not focus-visible (no ring). Skip it if OnMouseDown already
+        // redirected focus itself (e.g. a DataGrid opening an inline cell editor and focusing
+        // that editor); otherwise we'd immediately steal focus back and close the editor.
+        if (target.Focusable && target != FocusedControl && FocusedControl == focusBefore)
             SetFocus(target, focusVisible: false);
     }
 

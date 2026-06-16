@@ -17,6 +17,14 @@ public class DataGridColumn
     /// <summary>Which inline editor this column opens. <see cref="EditorKind.None"/> = read-only.</summary>
     public EditorKind Editor { get; set; } = EditorKind.None;
 
+    /// <summary>
+    /// When true (the default), the column never enters edit mode even if it declares an
+    /// editor. The typed editor factories (<see cref="Text{T}"/>, <see cref="Number{T}"/>,
+    /// <see cref="Checkbox{T}"/>, <see cref="Combo{T,TOpt}"/>, <see cref="Date{T}"/>) flip
+    /// this to <c>false</c>; set it back to <c>true</c> to lock an otherwise-editable column.
+    /// </summary>
+    public bool IsReadOnly { get; set; } = true;
+
     /// <summary>Reads the typed value to seed the editor from the bound source item.</summary>
     public Func<object, object?>? GetEditValue { get; set; }
 
@@ -35,6 +43,15 @@ public class DataGridColumn
     /// <summary>Optional explicit numeric display format; overrides <see cref="Decimals"/> when set.</summary>
     public string? NumberFormat { get; set; }
 
+    /// <summary>Increment applied by the <see cref="EditorKind.Number"/> editor's +/- steppers (and Up/Down keys).</summary>
+    public double NumberStep { get; set; } = 1.0;
+
+    /// <summary>Optional inclusive lower bound enforced by the Number editor's steppers.</summary>
+    public double? NumberMin { get; set; }
+
+    /// <summary>Optional inclusive upper bound enforced by the Number editor's steppers.</summary>
+    public double? NumberMax { get; set; }
+
     /// <summary>Lower bound for a <see cref="EditorKind.Date"/> column (used by the Date editor plan).</summary>
     public DateTime? MinDate { get; set; }
 
@@ -42,10 +59,11 @@ public class DataGridColumn
     public DateTime? MaxDate { get; set; }
 
     /// <summary>
-    /// A column accepts inline edits only when it declares an editor kind, can write the
-    /// value back, and is not a custom-template column.
+    /// A column accepts inline edits only when it opts in (<see cref="IsReadOnly"/> is
+    /// <c>false</c>), declares an editor kind, can write the value back, and is not a
+    /// custom-template column.
     /// </summary>
-    public bool Editable => Editor != EditorKind.None && SetValue is not null && TemplateFactory is null;
+    public bool Editable => !IsReadOnly && Editor != EditorKind.None && SetValue is not null && TemplateFactory is null;
 
     /// <summary>
     /// Declares a text-editing column bound to <typeparamref name="T"/>. The display
@@ -59,6 +77,7 @@ public class DataGridColumn
             Header = header,
             Flex = flex,
             Editor = EditorKind.Text,
+            IsReadOnly = false,
             ValueGetter = o => o is T t ? get(t) : "",
             GetEditValue = o => o is T t ? get(t) : "",
             SetValue = (o, v) =>
@@ -80,6 +99,7 @@ public class DataGridColumn
             Flex = 0,
             Width = width,
             Editor = EditorKind.Checkbox,
+            IsReadOnly = false,
             ValueGetter = o => o is T t ? (get(t) ? "1" : "0") : "0", // sortable key; the glyph is drawn, not this text
             GetEditValue = o => o is T t && get(t),
             SetValue = (o, v) =>
@@ -100,6 +120,9 @@ public class DataGridColumn
         Action<T, double> set,
         int decimals = 2,
         string? format = null,
+        double step = 1.0,
+        double? min = null,
+        double? max = null,
         int flex = 1
     )
         where T : class =>
@@ -108,10 +131,14 @@ public class DataGridColumn
             Header = header,
             Flex = flex,
             Editor = EditorKind.Number,
+            IsReadOnly = false,
             Decimals = decimals,
             NumberFormat = format,
+            NumberStep = step,
+            NumberMin = min,
+            NumberMax = max,
             ValueGetter = o => o is T t ? get(t).ToString(format ?? "F" + decimals, CultureInfo.InvariantCulture) : "",
-            GetEditValue = o => o is T t ? get(t).ToString("R", CultureInfo.InvariantCulture) : "",
+            GetEditValue = o => o is T t ? (object?)get(t) : null,
             SetValue = (o, v) =>
             {
                 if (o is T t && v is double d)
@@ -139,6 +166,7 @@ public class DataGridColumn
             Header = header,
             Flex = flex,
             Editor = EditorKind.Date,
+            IsReadOnly = false,
             MinDate = min,
             MaxDate = max,
             ValueGetter = o => o is T row ? get(row).ToString(format ?? "d", CultureInfo.InvariantCulture) : "",
@@ -171,6 +199,7 @@ public class DataGridColumn
             Header = header,
             Flex = flex,
             Editor = EditorKind.Combo,
+            IsReadOnly = false,
             ComboOptions = options.Cast<object>().ToList(),
             ComboLabel = o => o is TOpt t ? LabelOf(t) : o?.ToString() ?? "",
             ValueGetter = o => o is T row ? LabelOf(get(row)) : "",

@@ -103,6 +103,15 @@ public class TextBox : Control
     /// (e.g. <see cref="NumberInput"/>) owns the bordered surface and the field renders inside it.
     /// </summary>
     public bool Flat { get; set; }
+
+    /// <summary>
+    /// When true, the native EDIT is shown VISIBLE at the control's absolute window position
+    /// (with a border) instead of offscreen — so it is a fully interactive native field (native
+    /// double/triple-click, drag-select, clipboard, and right-click context menu). Used to host
+    /// the TextBox as an in-place editor (e.g. a DataGrid cell) without the framework's D2D
+    /// rendering. Colours still theme via WM_CTLCOLOREDIT.
+    /// </summary>
+    public bool InlineHost { get; set; }
     public bool IsPassword { get; set; }
     public char PasswordChar { get; set; } = '●';
     public bool HasError { get; set; }
@@ -168,6 +177,8 @@ public class TextBox : Control
             editStyle |= NativeConstants.ES_PASSWORD;
         if (IsReadOnly)
             editStyle |= NativeConstants.ES_READONLY;
+        if (InlineHost)
+            editStyle |= NativeConstants.WS_BORDER; // visible field needs its own border
 
         var innerX = borderWidth + hPadding;
         var innerY = borderWidth + vPadding;
@@ -512,6 +523,15 @@ public class TextBox : Control
         if (_editHandle == IntPtr.Zero || Width <= 0 || Height <= 0)
             return;
 
+        // Inline-host mode: show the native EDIT in place at the control's absolute window
+        // position so the user interacts with the real native field.
+        if (InlineHost)
+        {
+            var (ax, ay) = GetAbsolutePosition();
+            NativeMethods.MoveWindow(_editHandle, ax, ay, Width, Height, true);
+            return;
+        }
+
         var padding = Tokens.SpacingSm;
         var border = 1;
         var innerW = Width - 2 * (border + padding);
@@ -580,6 +600,13 @@ public class TextBox : Control
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
     {
         base.OnMouseDown(button, x, y);
+
+        if (button == MouseButton.Right)
+        {
+            ShowEditContextMenu();
+            return;
+        }
+
         if (button != MouseButton.Left)
             return;
 
@@ -640,6 +667,79 @@ public class TextBox : Control
         int charIndex = GetCharIndexFromX(x - (Tokens.SpacingSm + 1));
         NativeMethods.SendMessage(_editHandle, NativeConstants.EM_SETSEL, (IntPtr)_dragAnchor, (IntPtr)charIndex);
         Invalidate();
+    }
+
+    /// <summary>Right-click clipboard menu (Cut/Copy/Paste/Select All) wired to the native EDIT.</summary>
+    private void ShowEditContextMenu()
+    {
+        if (_editHandle == IntPtr.Zero)
+            return;
+
+        NativeMethods.SetFocus(_editHandle); // target this field for the clipboard/selection commands
+
+        int selStart = 0,
+            selEnd = 0;
+        unsafe
+        {
+            int s = 0,
+                e = 0;
+            NativeMethods.SendMessage(_editHandle, NativeConstants.EM_GETSEL, (IntPtr)(&s), (IntPtr)(&e));
+            selStart = s;
+            selEnd = e;
+        }
+        bool hasSelection = selStart != selEnd;
+        bool hasText = !string.IsNullOrEmpty(_text);
+
+        var menu = new ContextMenu();
+        menu.Items.Add(
+            new MenuItem
+            {
+                Text = "Cut",
+                IsEnabled = hasSelection && !IsReadOnly,
+                Command = new Darkraise.Mvvm.RelayCommand(() => SendEditCommand(NativeConstants.WM_CUT)),
+            }
+        );
+        menu.Items.Add(
+            new MenuItem
+            {
+                Text = "Copy",
+                IsEnabled = hasSelection,
+                Command = new Darkraise.Mvvm.RelayCommand(() => SendEditCommand(NativeConstants.WM_COPY)),
+            }
+        );
+        menu.Items.Add(
+            new MenuItem
+            {
+                Text = "Paste",
+                IsEnabled = !IsReadOnly,
+                Command = new Darkraise.Mvvm.RelayCommand(() => SendEditCommand(NativeConstants.WM_PASTE)),
+            }
+        );
+        menu.Items.Add(MenuItem.Separator());
+        menu.Items.Add(
+            new MenuItem
+            {
+                Text = "Select All",
+                IsEnabled = hasText,
+                Command = new Darkraise.Mvvm.RelayCommand(() =>
+                {
+                    NativeMethods.SendMessage(_editHandle, NativeConstants.EM_SETSEL, IntPtr.Zero, (IntPtr)(-1));
+                    Invalidate();
+                }),
+            }
+        );
+
+        var parent = (OwnerWindow ?? FindOwnerWindow())?.Handle ?? IntPtr.Zero;
+        NativeMethods.GetCursorPos(out var pt);
+        menu.Show(parent, pt.X, pt.Y);
+    }
+
+    private void SendEditCommand(uint msg)
+    {
+        if (_editHandle == IntPtr.Zero)
+            return;
+        NativeMethods.SendMessage(_editHandle, msg, IntPtr.Zero, IntPtr.Zero);
+        SyncAndInvalidate();
     }
 
     private int GetCharIndexFromX(float clickX)

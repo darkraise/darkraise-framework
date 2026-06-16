@@ -84,6 +84,21 @@ internal static class DataDemos
             },
         ];
 
+    // Builds a grid wired with all five typed editor columns over a fresh, mutable row set.
+    private static DataGrid EditableGrid(int width = 580, int height = 200)
+    {
+        var grid = new DataGrid { Width = width, Height = height };
+        grid.Columns.Add(DataGridColumn.Text<EditableRow>("Name", r => r.Name, (r, v) => r.Name = v, flex: 2));
+        grid.Columns.Add(
+            DataGridColumn.Number<EditableRow>("Age", r => r.Age, (r, v) => r.Age = v, decimals: 0, min: 0, max: 120)
+        );
+        grid.Columns.Add(DataGridColumn.Checkbox<EditableRow>("Active", r => r.Active, (r, v) => r.Active = v));
+        grid.Columns.Add(DataGridColumn.Combo<EditableRow, string>("Role", r => r.Role, (r, v) => r.Role = v, RoleOptions));
+        grid.Columns.Add(DataGridColumn.Date<EditableRow>("Due", r => r.Due, (r, v) => r.Due = v));
+        grid.ItemsSource = EditableRows();
+        return grid;
+    }
+
     private static DataGrid NamesRolesGrid(int width, int height, bool sortable = true, bool enabled = true)
     {
         var dg = new DataGrid
@@ -111,6 +126,14 @@ internal static class DataDemos
         );
         dg.ItemsSource = SampleUsers();
         return dg;
+    }
+
+    private static Control Labeled(string label, Control content)
+    {
+        var s = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        s.Add(new Label { Text = label, TextColor = ThemeColor.Muted });
+        s.Add(content);
+        return s;
     }
 
     private static Control BuildDataGrid()
@@ -209,6 +232,83 @@ internal static class DataDemos
                 grid.SelectedIndex = 1;
                 """,
                 preselected
+            )
+        );
+
+        var multiRows = NamesRolesGrid(280, 220);
+        multiRows.SelectionMode = DataGridSelectionMode.Multiple;
+        multiRows.SelectRows(1, 2, 4);
+
+        var cellSel = NamesRolesGrid(280, 220);
+        cellSel.SelectionUnit = DataGridSelectionUnit.Cell;
+        cellSel.FocusCell(2, 0); // selects + focuses, showing the cell-shaped highlight outline
+
+        var colSel = NamesRolesGrid(280, 220);
+        colSel.SelectionUnit = DataGridSelectionUnit.Column;
+        colSel.FocusCell(0, 1); // column-shaped highlight outline
+
+        stack.Add(
+            Section(
+                "Selection mode & unit",
+                """
+                // Multiple = Ctrl/Shift+click; SelectionUnit changes what a click selects:
+                grid.SelectionMode = DataGridSelectionMode.Multiple;
+                grid.SelectionUnit = DataGridSelectionUnit.Cell; // or .Column / .Row
+                grid.SelectRows(1, 2, 4);                        // programmatic selection
+                """,
+                WrapRow(Labeled("Multiple rows", multiRows), Labeled("Cell", cellSel), Labeled("Column", colSel))
+            )
+        );
+
+        var striped = NamesRolesGrid(280, 200); // AlternativeMode defaults to true
+        var flat = NamesRolesGrid(280, 200);
+        flat.AlternativeMode = false;
+        stack.Add(
+            Section(
+                "Alternating rows (AlternativeMode)",
+                """
+                new DataGrid { AlternativeMode = true }   // striped (default)
+                new DataGrid { AlternativeMode = false }  // flat, no zebra stripe
+                """,
+                WrapRow(Labeled("On (default)", striped), Labeled("Off", flat))
+            )
+        );
+
+        var ctxGrid = NamesRolesGrid(560, 220);
+        ctxGrid.CellContextMenu = ctx =>
+        {
+            var menu = new ContextMenu();
+            menu.Items.Add(
+                new MenuItem { Text = $"Copy \"{ctx.CellValue}\"", Command = new Darkraise.Mvvm.RelayCommand(() => { }) }
+            );
+            menu.Items.Add(
+                new MenuItem
+                {
+                    Text = $"Edit {(ctx.RowItem as GridUser)?.Name}",
+                    Command = new Darkraise.Mvvm.RelayCommand(() => { }),
+                }
+            );
+            menu.Items.Add(MenuItem.Separator());
+            menu.Items.Add(new MenuItem { Text = $"Column: {ctx.Column?.Header}", IsEnabled = false });
+            menu.Items.Add(new MenuItem { Text = $"Row {ctx.RowIndex + 1} of {ctx.Items.Count}", IsEnabled = false });
+            return menu;
+        };
+        stack.Add(
+            Section(
+                "Cell context menu (right-click a cell)",
+                """
+                grid.CellContextMenu = ctx =>
+                {
+                    // ctx carries the cell, row, column AND the entire grid data:
+                    var menu = new ContextMenu();
+                    menu.Items.Add(new MenuItem { Text = $"Copy \"{ctx.CellValue}\"", Command = ... });
+                    menu.Items.Add(new MenuItem { Text = $"Edit {(ctx.RowItem as GridUser)?.Name}", Command = ... });
+                    menu.Items.Add(new MenuItem { Text = $"Column: {ctx.Column?.Header}", IsEnabled = false });
+                    menu.Items.Add(new MenuItem { Text = $"Row {ctx.RowIndex + 1} of {ctx.Items.Count}", IsEnabled = false });
+                    return menu; // shown at the cursor
+                };
+                """,
+                ctxGrid
             )
         );
 
@@ -337,20 +437,14 @@ internal static class DataDemos
             )
         );
 
-        var editable = new DataGrid { Width = 580, Height = 200 };
-        editable.Columns.Add(DataGridColumn.Text<EditableRow>("Name", r => r.Name, (r, v) => r.Name = v, flex: 2));
-        editable.Columns.Add(DataGridColumn.Number<EditableRow>("Age", r => r.Age, (r, v) => r.Age = v, decimals: 0));
-        editable.Columns.Add(DataGridColumn.Checkbox<EditableRow>("Active", r => r.Active, (r, v) => r.Active = v));
-        editable.Columns.Add(DataGridColumn.Combo<EditableRow, string>("Role", r => r.Role, (r, v) => r.Role = v, RoleOptions));
-        editable.Columns.Add(DataGridColumn.Date<EditableRow>("Due", r => r.Due, (r, v) => r.Due = v));
-        editable.ItemsSource = EditableRows();
+        var editable = EditableGrid();
 
         var editArea = new LPC.Stack { Gap = LPC.StackGap.Sm };
         editArea.Add(
             new Label
             {
                 Text =
-                    "Double-click, F2, or Enter to edit a cell. Space toggles a checkbox. Arrows navigate the combo / calendar dropdowns; Esc cancels.",
+                    "Double-click, F2, or Enter to edit. Text/number cells open a real text field — double-click selects a word, right-click for cut/copy/paste. Space toggles a checkbox. Click a dropdown option to commit; Esc cancels.",
                 TextColor = ThemeColor.Muted,
             }
         );
@@ -362,7 +456,7 @@ internal static class DataDemos
                 """
                 var grid = new DataGrid { Width = 580, Height = 200 };
                 grid.Columns.Add(DataGridColumn.Text<EditableRow>("Name", r => r.Name, (r, v) => r.Name = v, flex: 2));
-                grid.Columns.Add(DataGridColumn.Number<EditableRow>("Age", r => r.Age, (r, v) => r.Age = v, decimals: 0));
+                grid.Columns.Add(DataGridColumn.Number<EditableRow>("Age", r => r.Age, (r, v) => r.Age = v, decimals: 0, min: 0, max: 120));
                 grid.Columns.Add(DataGridColumn.Checkbox<EditableRow>("Active", r => r.Active, (r, v) => r.Active = v));
                 grid.Columns.Add(DataGridColumn.Combo<EditableRow, string>("Role", r => r.Role, (r, v) => r.Role = v, RoleOptions));
                 grid.Columns.Add(DataGridColumn.Date<EditableRow>("Due", r => r.Due, (r, v) => r.Due = v));
@@ -373,6 +467,71 @@ internal static class DataDemos
                 grid.CellEdited += (_, e) => Console.WriteLine($"row {e.RowIndex} col {e.ColumnIndex} = {e.NewValue}");
                 """,
                 editArea
+            )
+        );
+
+        var locked = EditableGrid();
+        locked.IsReadOnly = true;
+        var lockedArea = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        lockedArea.Add(
+            new Label
+            {
+                Text = "The grid-level IsReadOnly locks every cell. Rows still select and headers still sort.",
+                TextColor = ThemeColor.Muted,
+            }
+        );
+        lockedArea.Add(locked);
+        stack.Add(
+            Section(
+                "Read-only grid (IsReadOnly = true)",
+                """
+                var grid = EditableGrid();   // same five typed editor columns
+                grid.IsReadOnly = true;      // no cell can enter edit mode
+                """,
+                lockedArea
+            )
+        );
+
+        var perColumn = EditableGrid();
+        perColumn.Columns[1].IsReadOnly = true; // Age
+        perColumn.Columns[3].IsReadOnly = true; // Role
+        var perColumnArea = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        perColumnArea.Add(
+            new Label
+            {
+                Text = "Name, Active and Due stay editable; Age and Role are locked per-column.",
+                TextColor = ThemeColor.Muted,
+            }
+        );
+        perColumnArea.Add(perColumn);
+        stack.Add(
+            Section(
+                "Per-column read-only (column.IsReadOnly)",
+                """
+                var grid = EditableGrid();
+                grid.Columns[1].IsReadOnly = true; // lock the Age column
+                grid.Columns[3].IsReadOnly = true; // lock the Role column
+                // Tab navigation and double-click skip the locked columns.
+                """,
+                perColumnArea
+            )
+        );
+
+        var toggleable = EditableGrid();
+        var readOnlyToggle = new ToggleSwitch { Label = "Read-only", IsOn = false };
+        readOnlyToggle.Toggled += on => toggleable.IsReadOnly = on;
+        var toggleArea = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        toggleArea.Add(readOnlyToggle);
+        toggleArea.Add(toggleable);
+        stack.Add(
+            Section(
+                "Toggle read-only at runtime",
+                """
+                var grid = EditableGrid();
+                var toggle = new ToggleSwitch { Label = "Read-only" };
+                toggle.Toggled += on => grid.IsReadOnly = on;
+                """,
+                toggleArea
             )
         );
 

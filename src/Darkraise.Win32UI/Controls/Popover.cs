@@ -83,12 +83,42 @@ public class Popover : ContainerControl
     /// <summary>
     /// Subscribe to trigger events on the target control. The default
     /// implementation toggles open on click — <see cref="Tooltip"/> overrides
-    /// this to hook hover events instead.
+    /// this to hook hover events instead. Honors <see cref="AttachTriggerEvents"/>.
     /// </summary>
-    protected virtual void AttachTrigger(Control target) => target.Click += OnTargetClick;
+    protected virtual void AttachTrigger(Control target)
+    {
+        if (_attachTriggerEvents)
+            target.Click += OnTargetClick;
+    }
 
     /// <summary>Counterpart to <see cref="AttachTrigger"/>.</summary>
     protected virtual void DetachTrigger(Control target) => target.Click -= OnTargetClick;
+
+    private bool _attachTriggerEvents = true;
+
+    /// <summary>
+    /// When true (default), clicking <see cref="Target"/> toggles the popover open/closed.
+    /// Set false to use <see cref="Target"/> purely for positioning/anchoring while the host
+    /// drives open/close itself (e.g. a DataGrid anchoring a cell editor to itself, where the
+    /// grid's own clicks must not toggle the dropdown). Order-independent: toggling this after
+    /// <see cref="Target"/> is set re-syncs the click subscription.
+    /// </summary>
+    public bool AttachTriggerEvents
+    {
+        get => _attachTriggerEvents;
+        set
+        {
+            if (_attachTriggerEvents == value)
+                return;
+            _attachTriggerEvents = value;
+            if (_target is not null)
+            {
+                _target.Click -= OnTargetClick;
+                if (value)
+                    _target.Click += OnTargetClick;
+            }
+        }
+    }
 
     public PopoverPlacement Placement { get; set; } = PopoverPlacement.Bottom;
     public int Offset { get; set; } = 8;
@@ -755,6 +785,7 @@ public class Popover : ContainerControl
             && msg
                 is NativeConstants.WM_MOUSEMOVE
                     or NativeConstants.WM_LBUTTONDOWN
+                    or NativeConstants.WM_LBUTTONDBLCLK
                     or NativeConstants.WM_LBUTTONUP
                     or NativeConstants.WM_RBUTTONDOWN
                     or NativeConstants.WM_CAPTURECHANGED
@@ -845,6 +876,7 @@ public class Popover : ContainerControl
                 return IntPtr.Zero;
 
             case NativeConstants.WM_LBUTTONDOWN:
+            case NativeConstants.WM_LBUTTONDBLCLK: // route the 2nd press so hosted controls can detect double/triple-click
             {
                 int mx = LowWord(lParam),
                     my = HighWord(lParam);
@@ -919,7 +951,14 @@ public class Popover : ContainerControl
                     Close();
                     return IntPtr.Zero;
                 }
-                break;
+                // Inside: route to the child so a hosted control can show its own context menu.
+                var rhit = HitTestEngine.HitTest(this, mx, my);
+                if (rhit is not null)
+                {
+                    var (lx, ly) = ToLocal(rhit, mx, my);
+                    rhit.OnMouseDown(MouseButton.Right, lx, ly);
+                }
+                return IntPtr.Zero;
             }
 
             case NativeConstants.WM_CAPTURECHANGED:

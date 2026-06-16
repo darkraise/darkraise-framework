@@ -26,6 +26,12 @@ public class DataGridBuilder : ViewBuilder<DataGrid, DataGridBuilder>
         return this;
     }
 
+    public DataGridBuilder ReadOnly(bool readOnly = true)
+    {
+        Control.IsReadOnly = readOnly;
+        return this;
+    }
+
     public DataGridBuilder RowHeight(int h)
     {
         Control.RowHeight = h;

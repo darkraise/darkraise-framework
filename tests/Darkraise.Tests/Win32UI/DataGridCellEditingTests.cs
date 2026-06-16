@@ -27,11 +27,12 @@ public class DataGridCellEditingTests
         {
             Header = "Name",
             Editor = EditorKind.Text,
+            IsReadOnly = false,
             ValueGetter = o => ((Person)o!).Name,
         };
         Assert.False(noSetter.Editable);
 
-        var editable = new DataGridColumn
+        var fullyWired = new DataGridColumn
         {
             Header = "Name",
             Editor = EditorKind.Text,
@@ -39,10 +40,22 @@ public class DataGridCellEditingTests
             GetEditValue = o => ((Person)o!).Name,
             SetValue = (o, v) => ((Person)o!).Name = (string)v!,
         };
-        Assert.True(editable.Editable);
+        Assert.False(fullyWired.Editable); // IsReadOnly defaults to true, so it must opt in
 
-        editable.TemplateFactory = _ => new Label();
-        Assert.False(editable.Editable); // template columns are never editable
+        fullyWired.IsReadOnly = false;
+        Assert.True(fullyWired.Editable);
+
+        fullyWired.TemplateFactory = _ => new Label();
+        Assert.False(fullyWired.Editable); // template columns are never editable
+    }
+
+    [Fact]
+    public void Column_IsReadOnly_DefaultsTrue_FactoriesOptOut()
+    {
+        Assert.True(new DataGridColumn().IsReadOnly); // plain columns are read-only by default
+
+        Assert.False(DataGridColumn.Text<Person>("Name", p => p.Name, (p, v) => p.Name = v).IsReadOnly);
+        Assert.False(DataGridColumn.Number<Person>("Age", p => p.Age, (p, v) => p.Age = v).IsReadOnly);
     }
 
     [Fact]
@@ -123,11 +136,11 @@ public class DataGridCellEditingTests
     }
 
     [Fact]
-    public void FocusingCell_SelectsItsSourceRow()
+    public void SelectingCell_SelectsItsSourceRow()
     {
         var grid = MakeEditableGrid(out _);
         grid.SortColumnForTest(0, SortDirection.Descending); // display order now Linus, Grace, Ada
-        grid.SetFocusedCellForTest(0, 0); // top display row
+        grid.ApplySelectionForTest(0, 0); // select the top display row
         Assert.Equal("Linus", grid.SelectedItem is Person p ? p.Name : null);
     }
 
@@ -140,11 +153,9 @@ public class DataGridCellEditingTests
         var ctx = new RecordingDrawingContext();
         grid.PaintForegroundForTest(ctx, new Rectangle(1, 1, 298, 198));
 
-        // The focus outline is a stroked rounded rect inside the data area. The recorder
-        // emits "DrawRoundedRect" for ctx.DrawRoundedRect and stores its 1.5f thickness.
         Assert.Contains(
             ctx.Rects,
-            r => r.Op == "DrawRoundedRect" && r.Thickness == 1.5f && r.Y > 1 + grid.HeaderHeight && r.Y < 1 + 198
+            r => r.Op == "DrawRoundedRect" && r.Thickness == 1f && r.Y > 1 + grid.HeaderHeight && r.Y < 1 + 198
         );
     }
 
@@ -194,24 +205,18 @@ public class DataGridCellEditingTests
     }
 
     [Fact]
-    public void TextEdit_TypeAndCommit_WritesValueAndFiresEdited()
+    public void TextEdit_SetAndCommit_WritesValueAndFiresEdited()
     {
         var grid = MakeEditableGrid(out var people);
         DataGridCellEditEventArgs? edited = null;
         grid.CellEdited += (_, e) => edited = e;
 
         grid.BeginEditForTest(0, 0);
-        Assert.Equal("Ada", grid.EditorTextForTest);
+        Assert.Equal("Ada", grid.EditorTextForTest); // editor seeds from the bound value
 
-        // Replace "Ada" with "Ed": backspace x3, then type.
-        grid.PressKeyForTest(0x08);
-        grid.PressKeyForTest(0x08);
-        grid.PressKeyForTest(0x08);
-        grid.TypeCharForTest('E');
-        grid.TypeCharForTest('d');
-        Assert.Equal("Ed", grid.EditorTextForTest);
+        grid.SetEditorTextForTest("Ed");
+        grid.CommitEditForTest();
 
-        grid.PressKeyForTest(0x0D); // VK_RETURN commits
         Assert.False(grid.IsEditingForTest);
         Assert.Equal("Ed", people[0].Name);
         Assert.NotNull(edited);
@@ -220,15 +225,15 @@ public class DataGridCellEditingTests
     }
 
     [Fact]
-    public void TextEdit_Escape_CancelsWithoutWriting()
+    public void TextEdit_Cancel_DoesNotWrite()
     {
         var grid = MakeEditableGrid(out var people);
         bool editedFired = false;
         grid.CellEdited += (_, _) => editedFired = true;
 
         grid.BeginEditForTest(0, 0);
-        grid.TypeCharForTest('X');
-        grid.PressKeyForTest(0x1B); // VK_ESCAPE
+        grid.SetEditorTextForTest("Nope");
+        grid.CancelEditForTest();
 
         Assert.False(grid.IsEditingForTest);
         Assert.Equal("Ada", people[0].Name); // unchanged
@@ -246,13 +251,8 @@ public class DataGridCellEditingTests
         };
 
         grid.BeginEditForTest(0, 0);
-        grid.PressKeyForTest(0x08);
-        grid.PressKeyForTest(0x08);
-        grid.PressKeyForTest(0x08);
-        grid.TypeCharForTest('b');
-        grid.TypeCharForTest('a');
-        grid.TypeCharForTest('d');
-        grid.PressKeyForTest(0x0D);
+        grid.SetEditorTextForTest("bad");
+        grid.CommitEditForTest();
 
         Assert.True(grid.IsEditingForTest); // veto kept it open
         Assert.Equal("Ada", people[0].Name); // not written
@@ -268,7 +268,7 @@ public class DataGridCellEditingTests
         grid.CellEdited += (_, _) => editedFired = true;
 
         grid.BeginEditForTest(0, 0); // seeded "Ada", unchanged
-        grid.PressKeyForTest(0x0D);
+        grid.CommitEditForTest();
 
         Assert.False(grid.IsEditingForTest);
         Assert.False(committingFired);
@@ -283,25 +283,10 @@ public class DataGridCellEditingTests
         grid.BeginEditForTest(0, 0); // top display row == source "Linus"
         Assert.Equal("Linus", grid.EditorTextForTest);
 
-        grid.PressKeyForTest(0x08);
-        grid.TypeCharForTest('x');
-        grid.PressKeyForTest(0x0D);
+        grid.SetEditorTextForTest("Linux");
+        grid.CommitEditForTest();
 
         Assert.Equal("Linux", people[2].Name); // Linus was source index 2
-    }
-
-    [Fact]
-    public void EditorBox_PaintsWhileEditing()
-    {
-        var grid = MakeEditableGrid(out _);
-        grid.BeginEditForTest(1, 0);
-
-        var ctx = new RecordingDrawingContext();
-        grid.PaintForegroundForTest(ctx, new Rectangle(1, 1, 298, 198));
-
-        // The editor draws a filled background box plus a caret bar (a thin filled rect).
-        Assert.Contains(ctx.Rects, r => r.Op == "FillRoundedRect" && r.Y > 1 + grid.HeaderHeight);
-        Assert.True(grid.EditorCaretVisibleForTest);
     }
 
     [Fact]
@@ -309,14 +294,9 @@ public class DataGridCellEditingTests
     {
         var grid = MakeEditableGrid(out var people);
         grid.BeginEditForTest(0, 0);
-        grid.PressKeyForTest(0x08);
-        grid.PressKeyForTest(0x08);
-        grid.PressKeyForTest(0x08);
-        grid.TypeCharForTest('E');
-        grid.TypeCharForTest('d');
+        grid.SetEditorTextForTest("Ed");
 
         // A single left-click on a different cell commits the open editor (Excel-like).
-        // Row 1's vertical mid-point: border(1) + header + one row + a few px.
         grid.OnMouseDown(MouseButton.Left, 50, 1 + grid.HeaderHeight + grid.RowHeight + 5);
 
         Assert.False(grid.IsEditingForTest);
@@ -330,7 +310,7 @@ public class DataGridCellEditingTests
         var grid = MakeEditableGrid(out _);
         grid.CellEditCommitting += (_, e) => e.Cancel = true;
         grid.BeginEditForTest(0, 0);
-        grid.TypeCharForTest('Z'); // a change, so the commit actually runs (not a no-op close)
+        grid.SetEditorTextForTest("Z"); // a change, so the commit actually runs
 
         grid.OnMouseDown(MouseButton.Left, 50, 1 + grid.HeaderHeight + grid.RowHeight + 5);
 
@@ -346,22 +326,12 @@ public class DataGridCellEditingTests
         grid.BeginEditForTest(1, 0);
         int before = grid.SelectedIndex;
 
-        // While editing, OnKeyDown routes to the editor; navigation is frozen.
+        // While editing, the hosted edit has OS focus; the grid swallows any keys it receives.
         foreach (int vk in new[] { 0x28, 0x26, 0x25, 0x27, 0x24, 0x23 }) // Down/Up/Left/Right/Home/End
             grid.PressKeyForTest(vk);
 
         Assert.True(grid.IsEditingForTest);
-        Assert.Equal(before, grid.SelectedIndex); // AC-ICELL-02: selection frozen during edit
-    }
-
-    [Fact]
-    public void EditingCell_TextIsNotDoubleDrawn()
-    {
-        var grid = MakeEditableGrid(out _);
-        Assert.True(grid.DrawsCellTextForTest(0, 0)); // normally the cell paints its own text
-        grid.BeginEditForTest(0, 0);
-        Assert.False(grid.DrawsCellTextForTest(0, 0)); // AC-TEXT-06: editing cell's text is suppressed
-        Assert.True(grid.DrawsCellTextForTest(1, 0)); // other cells still paint
+        Assert.Equal(before, grid.SelectedIndex); // selection frozen during edit
     }
 
     [Fact]
@@ -369,7 +339,7 @@ public class DataGridCellEditingTests
     {
         var grid = MakeEditableGrid(out var people);
         grid.BeginEditForTest(0, 0);
-        grid.TypeCharForTest('X');
+        grid.SetEditorTextForTest("X");
         grid.SortColumnForTest(0, SortDirection.Ascending);
         Assert.False(grid.IsEditingForTest);
         Assert.Equal("Ada", people[0].Name); // the in-flight change was discarded
@@ -403,28 +373,11 @@ public class DataGridCellEditingTests
     }
 
     [Fact]
-    public void LostFocus_CommitsActiveEdit()
-    {
-        var grid = MakeEditableGrid(out var people);
-        grid.BeginEditForTest(0, 0);
-        grid.PressKeyForTest(0x08);
-        grid.PressKeyForTest(0x08);
-        grid.PressKeyForTest(0x08);
-        grid.TypeCharForTest('E');
-        grid.TypeCharForTest('d');
-        grid.LostFocusForTest();
-
-        Assert.False(grid.IsEditingForTest);
-        Assert.Equal("Ed", people[0].Name); // committed, not cancelled
-    }
-
-    [Fact]
-    public void RightClick_DuringEdit_DoesNotCorruptSession()
+    public void RightClick_DuringEdit_KeepsConsistentState()
     {
         var grid = MakeEditableGrid(out _);
         grid.BeginEditForTest(0, 0);
         grid.OnMouseDown(MouseButton.Right, 150, 1 + grid.HeaderHeight + 5); // a data row
-        // Either policy (commit or keep) is acceptable; what must hold is a consistent state.
         Assert.True(grid.IsEditingForTest == (grid.EditingCellForTest is not null));
     }
 }

@@ -230,6 +230,12 @@ internal static class NativeConstants
     internal const uint ES_AUTOHSCROLL = 0x0080;
     internal const uint ES_READONLY = 0x0800;
 
+    // Clipboard messages (sent to a focused EDIT)
+    internal const uint WM_CUT = 0x0300;
+    internal const uint WM_COPY = 0x0301;
+    internal const uint WM_PASTE = 0x0302;
+    internal const uint WM_CLEAR = 0x0303;
+
     // EDIT control messages
     internal const uint EM_GETSEL = 0x00B0;
     internal const uint EM_SETSEL = 0x00B1;

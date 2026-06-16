@@ -2,7 +2,6 @@ namespace Darkraise.Win32UI.Controls;
 
 using System.Globalization;
 using System.Linq;
-using Darkraise.Win32UI.Controls.Editing;
 using Darkraise.Win32UI.Controls.Scrolling;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
@@ -26,12 +25,13 @@ public partial class DataGrid
     private int _editRow = -1;
     private int _editCol = -1;
 
-    // ── Text edit session ──
-    private InlineTextEditor? _editor;
+    // ── Inline edit session (Text / Number host a real visible native EDIT over the cell) ──
+    private DataGridColumn? _editColumn;
+    private TextBox? _editTextBox; // hosted in InlineHost mode: a real native EDIT positioned on the cell
     private object? _editSeed;
     private bool _committing;
+    private bool _openingEditor; // true while moving focus into a freshly-opened editor (suppresses auto-commit)
     private object? _lastEditedNewValue;
-    private bool _editInvalid;
 
     // ── Combo (dropdown) editor state (separate from the text-editor _editing flag) ──
     private bool _comboOpen;
@@ -52,8 +52,16 @@ public partial class DataGrid
 
     private int RowCount => _itemsSource?.Count ?? 0;
 
+    /// <summary>
+    /// A cell is editable only when the grid permits editing (<see cref="IsReadOnly"/> is
+    /// <c>false</c>) and the column itself opts in (<see cref="DataGridColumn.Editable"/>).
+    /// </summary>
+    private bool CanEditColumn(DataGridColumn column) => !IsReadOnly && column.Editable;
+
     private bool HasAnyEditableColumn()
     {
+        if (IsReadOnly)
+            return false;
         foreach (var c in Columns)
             if (c.Editable)
                 return true;
@@ -71,8 +79,7 @@ public partial class DataGrid
 
         _focusRow = Math.Clamp(row, 0, rows - 1);
         _focusCol = Math.Clamp(col, 0, Columns.Count - 1);
-        SelectedIndex = SourceIndex(_focusRow);
-        EnsureVisible(_focusRow);
+        EnsureVisible(_focusRow); // focus only — selection is applied separately by the caller
         Invalidate();
     }
 
@@ -82,6 +89,10 @@ public partial class DataGrid
             SetFocusedCell(0, 0);
         else
             SetFocusedCell(_focusRow + dRow, _focusCol + dCol);
+        // Selection follows the focus; Shift extends a range (Multiple mode).
+        bool shift = (NativeMethods.GetKeyState(0x10) & 0x8000) != 0; // VK_SHIFT
+        if (_focusRow >= 0)
+            ApplySelection(_focusRow, _focusCol, ctrl: false, shift: shift);
     }
 
     private const int CheckboxGlyphSize = 16;
@@ -121,6 +132,12 @@ public partial class DataGrid
     }
 
     /// <summary>
+    /// The control-client content area (inside the border) — the same rectangle the painter
+    /// receives. Used to map a cell to client coordinates for hit-testing and popover anchoring.
+    /// </summary>
+    private Rectangle EditorContentArea => new(BorderWidth, BorderWidth, ContentWidth, Height - BorderWidth * 2);
+
+    /// <summary>
     /// The grid-local rectangle of a display cell, or null if out of range. <paramref name="content"/>
     /// is the painter's content area (origin already inset past the border).
     /// </summary>
@@ -143,63 +160,47 @@ public partial class DataGrid
     {
         base.OnPaintForeground(ctx, contentArea);
 
-        if (!_editing && _focusRow < 0)
+        // Highlight outline around the focused unit — its whole row, the cell, or its whole
+        // column — to match SelectionUnit. (Text/Number editors are a popover that covers the cell.)
+        if (_focusRow < 0)
             return;
 
-        // Clip the focus outline / inline editor to the data area so it never bleeds under
-        // the header band or past the bottom edge when a focused cell is partly scrolled.
         var state = ctx.SaveState();
         ctx.SetClip(contentArea.X, contentArea.Y + HeaderHeight, contentArea.Width, contentArea.Height - HeaderHeight);
 
-        if (_editing)
-        {
-            PaintEditor(ctx, contentArea); // the editor box subsumes the focus outline for the active cell
-        }
-        else if (CellRect(_focusRow, _focusCol, contentArea) is { } rect)
-        {
-            ctx.DrawRoundedRect(rect.X + 1, rect.Y + 1, rect.Width - 2, rect.Height - 2, 4f, Tokens.Primary.Base, 1.5f);
-        }
+        if (FocusOutlineRect(contentArea) is { } rect)
+            // Stroke the full unit rect (matching the rounded selection fill, same radius) so the
+            // border nests on the fill's edge. DrawRoundedRect insets by thickness/2, so INTEGER
+            // coords + a 1px stroke land on exactly one device pixel ([x, x+1]) — crisp, not fuzzy.
+            ctx.DrawRoundedRect(rect.X, rect.Y, rect.Width, rect.Height, SelectionRadius, Tokens.Primary.Base, 1f);
 
         ctx.RestoreState(state);
     }
 
-    private void PaintEditor(IDrawingContext ctx, Rectangle contentArea)
+    /// <summary>The focus highlight rectangle, shaped to <see cref="SelectionUnit"/>: the whole row,
+    /// the focused cell, or the whole column (clamped to the visible data area).</summary>
+    private Rectangle? FocusOutlineRect(Rectangle contentArea)
     {
-        if (_editor is null)
-            return;
-        var cell = CellRect(_editRow, _editCol, contentArea);
-        if (cell is not { } rect)
-            return;
-        if (rect.Y + rect.Height <= contentArea.Y + HeaderHeight || rect.Y >= contentArea.Y + contentArea.Height)
-            return;
+        if (CellRect(_focusRow, _focusCol, contentArea) is not { } cell)
+            return null;
 
-        float bx = rect.X + 1,
-            by = rect.Y + 1,
-            bw = rect.Width - 2,
-            bh = rect.Height - 2;
-        var border = _editInvalid ? Tokens.Destructive.Base : Tokens.Primary.Base;
-        ctx.FillRoundedRect(bx, by, bw, bh, 4f, Tokens.SurfaceBase);
-        ctx.DrawRoundedRect(bx, by, bw, bh, 4f, border, 1.5f);
+        int reserve = ContentHeight > DataAreaHeight ? ScrollbarPainter.StripWidth : 0;
+        switch (SelectionUnit)
+        {
+            case DataGridSelectionUnit.Row:
+                return new Rectangle(contentArea.X, cell.Y, contentArea.Width - reserve, RowHeight);
 
-        float tx = bx + CellPaddingH;
-        float tw = bw - CellPaddingH * 2;
-        Renderer.DrawText(
-            ctx,
-            _editor.Text,
-            Tokens.Foreground,
-            tx,
-            by,
-            tw,
-            bh,
-            Tokens.FontSizeMd,
-            Tokens.FontWeightNormal,
-            hAlign: 0,
-            vAlign: 1
-        );
+            case DataGridSelectionUnit.Column:
+            {
+                int dataTop = contentArea.Y + HeaderHeight;
+                int rowsBottom = dataTop + RowCount * RowHeight - _scroller.Offset;
+                int height = Math.Max(0, Math.Min(dataTop + DataAreaHeight, rowsBottom) - dataTop);
+                return new Rectangle(cell.X, dataTop, cell.Width, height);
+            }
 
-        // Caret: a thin bar at the measured pixel width of the text up to the caret.
-        float caretW = Renderer.MeasureText(ctx, _editor.Text[.._editor.Caret], Tokens.FontSizeMd, Tokens.FontWeightNormal).Width;
-        ctx.FillRectangle(tx + caretW, by + 6, 1.5f, bh - 12, Tokens.Primary.Base);
+            default: // Cell
+                return cell;
+        }
     }
 
     // ── Begin-edit entry points ──
@@ -213,7 +214,7 @@ public partial class DataGrid
         if (displayRow < 0 || displayRow >= RowCount || col < 0 || col >= Columns.Count)
             return;
         var column = Columns[col];
-        if (!column.Editable)
+        if (!CanEditColumn(column))
             return;
 
         if (_comboOpen || _dateOpen)
@@ -228,6 +229,7 @@ public partial class DataGrid
         }
 
         SetFocusedCell(displayRow, col);
+        ApplySelection(displayRow, col, ctrl: false, shift: false); // editing a cell selects it (Tab/F2 land)
 
         if (column.Editor == EditorKind.Checkbox)
         {
@@ -246,7 +248,7 @@ public partial class DataGrid
         {
             case EditorKind.Text:
             case EditorKind.Number:
-                BeginTextEdit(column);
+                BeginInlineEdit(column);
                 break;
             case EditorKind.Combo:
                 OpenComboEditor(column, _editRow, _editCol);
@@ -260,7 +262,7 @@ public partial class DataGrid
     }
 
     /// <summary>Managed double-click detection (WM_LBUTTONDBLCLK is not routed to this control).</summary>
-    private void HandleCellMouseDown(int displayRow, int col)
+    private void HandleCellMouseDown(int displayRow, int col, bool ctrl = false, bool shift = false)
     {
         long now = Environment.TickCount64;
         bool isDouble = displayRow == _lastClickRow && col == _lastClickCol && now - _lastClickTick <= DoubleClickMs;
@@ -276,22 +278,90 @@ public partial class DataGrid
         }
 
         if (_editing && !CommitEdit())
-            return; // current edit vetoed → keep editor open, do not move focus
+            return; // current edit vetoed → keep editor open, do not move focus or selection
+        ApplySelection(displayRow, col, ctrl, shift);
         SetFocusedCell(displayRow, col);
     }
 
-    private void BeginTextEdit(DataGridColumn column)
+    /// <summary>
+    /// Opens the Text or Number editor: hosts a real <see cref="TextBox"/> as a VISIBLE native EDIT
+    /// positioned directly over the cell, so it behaves like a normal text field — native double-click
+    /// word-select, triple-click, drag-select, clipboard, and right-click context menu.
+    /// </summary>
+    private void BeginInlineEdit(DataGridColumn column)
     {
         object? item = EditItem(_editRow);
         if (item is null)
             return;
 
-        _lastEditedNewValue = null; // start this session clean (so a cancel leaves no stale value)
-        _editSeed = column.GetEditValue?.Invoke(item) ?? "";
-        _editor = new InlineTextEditor(_editSeed as string ?? _editSeed?.ToString() ?? "");
+        _editColumn = column;
+        _lastEditedNewValue = null;
+        _editSeed = column.GetEditValue?.Invoke(item);
+
+        string seed =
+            column.Editor == EditorKind.Number
+                ? (_editSeed is double d ? d.ToString(CultureInfo.InvariantCulture) : "")
+                : (_editSeed as string ?? _editSeed?.ToString() ?? "");
+
+        _editTextBox = new TextBox { Text = seed, InlineHost = true };
+        _editTextBox.Submitted += OnInlineEditorSubmitted; // Enter
+        _editTextBox.Cancelled += OnInlineEditorCancelled; // Esc
+        _editTextBox.FocusLost += OnInlineEditorBlur; // click-away / focus change commits
+
         _editing = true;
-        (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.SetFocus(this, focusVisible: true); // route OS focus so OnChar arrives
+        ShowInlineEditor(_editRow, _editCol);
+    }
+
+    private void ShowInlineEditor(int displayRow, int col)
+    {
+        var window = OwnerWindow ?? FindOwnerWindow();
+        var cellRect = CellRect(displayRow, col, EditorContentArea);
+        if (window is null || _editTextBox is null || cellRect is not { } rect)
+        {
+            Invalidate(); // headless / no host: the TextBox exists for the commit pipeline, no native edit
+            return;
+        }
+
+        // The native EDIT is a child of the owner window, so position it in window-client coordinates.
+        var (ox, oy) = OriginInWindow();
+        _editTextBox.OwnerWindow = window;
+        _editTextBox.IsVisualNode = true;
+        _editTextBox.ArrangeOverride(new Rectangle(ox + rect.X, oy + rect.Y, rect.Width, rect.Height));
+
+        _openingEditor = true;
+        try
+        {
+            _editTextBox.Focus(); // OS keyboard focus to the visible native edit
+        }
+        finally
+        {
+            _openingEditor = false;
+        }
         Invalidate();
+    }
+
+    /// <summary>This grid's top-left offset within its owner window's client coordinates.</summary>
+    private (int X, int Y) OriginInWindow()
+    {
+        int ax = 0,
+            ay = 0;
+        for (Control? c = this; c is not null && c is not Window; c = c.Parent)
+        {
+            ax += c.X;
+            ay += c.Y;
+        }
+        return (ax, ay);
+    }
+
+    private void OnInlineEditorSubmitted() => CommitEdit();
+
+    private void OnInlineEditorCancelled() => CancelEdit();
+
+    /// <summary>Editor lost focus (clicked away / focus moved elsewhere): commit Excel-style.</summary>
+    private void OnInlineEditorBlur()
+    {
+        if (_editing && !_openingEditor && !_committing)
+            CommitEdit();
     }
 
     /// <summary>The source item under a display row (honors the active sort).</summary>
@@ -301,32 +371,6 @@ public partial class DataGrid
             : null;
 
     protected internal override bool WantsTabKey => _editing || _comboOpen || _dateOpen || _focusRow >= 0;
-
-    private void HandleEditingKey(int keyCode)
-    {
-        if (_editor is null)
-            return;
-
-        switch (keyCode)
-        {
-            case 0x0D: // VK_RETURN
-                CommitEdit();
-                return;
-            case 0x1B: // VK_ESCAPE
-                CancelEdit();
-                return;
-            case 0x09: // VK_TAB
-                if (CommitEdit())
-                    TabToNextEditable(forward: (NativeMethods.GetKeyState(0x10) & 0x8000) == 0); // Shift = 0x10 → backward
-                return;
-        }
-
-        if (_editor.HandleKey(keyCode))
-        {
-            _editInvalid = false;
-            Invalidate();
-        }
-    }
 
     private void TabToNextEditable(bool forward)
     {
@@ -373,60 +417,31 @@ public partial class DataGrid
             }
             if (r < 0 || r >= rows)
                 return null; // ran off the grid → release
-            if (Columns[c].Editable)
+            if (CanEditColumn(Columns[c]))
                 return (r, c);
         }
         return null;
     }
 
-    private enum ResolvedEdit
-    {
-        Ok,
-        Empty,
-        Invalid,
-    }
-
     /// <summary>
-    /// Converts the editor's text into the column's committed value type. Text columns
-    /// pass the string through; Number columns parse to a <see cref="double"/> (empty →
-    /// no-op, unparseable → invalid).
-    /// </summary>
-    private static ResolvedEdit ResolveEditValue(DataGridColumn column, string text, out object? value)
-    {
-        if (column.Editor == EditorKind.Number)
-        {
-            if (string.IsNullOrWhiteSpace(text))
-            {
-                value = null;
-                return ResolvedEdit.Empty;
-            }
-            if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double d))
-            {
-                value = d;
-                return ResolvedEdit.Ok;
-            }
-            value = null;
-            return ResolvedEdit.Invalid;
-        }
-
-        value = text;
-        return ResolvedEdit.Ok;
-    }
-
-    /// <summary>
-    /// Commits the open editor: fires <c>CellEditCommitting</c> (vetoable), writes via
-    /// <c>SetValue</c>, closes, then fires <c>CellEdited</c>. Returns true if the editor
-    /// closed (committed or no-change), false if a veto kept it open. A no-change edit
-    /// closes silently. Re-entrant calls are ignored.
+    /// Commits the open Text/Number editor: reads the value from the hosted control, fires
+    /// <c>CellEditCommitting</c> (vetoable), writes via <c>SetValue</c>, closes, then fires
+    /// <c>CellEdited</c>. Returns true if the editor closed (committed or no-change), false if a
+    /// veto kept it open. A no-change edit closes silently. Re-entrant calls are ignored.
     /// </summary>
     private bool CommitEdit()
     {
-        if (!_editing || _editor is null)
-            return !_editing; // nothing to commit; "closed" only when there was no open editor
+        if (!_editing)
+            return true; // nothing open
         if (_committing)
             return false; // re-entrant commit mid-flight → treat as blocked
+        if (_editColumn is null || _editTextBox is null)
+        {
+            CloseEditor();
+            return true;
+        }
 
-        var column = Columns[_editCol];
+        var column = _editColumn;
         object? item = EditItem(_editRow);
         if (item is null)
         {
@@ -434,18 +449,28 @@ public partial class DataGrid
             return true;
         }
 
-        switch (ResolveEditValue(column, _editor.Text, out object? newValue))
+        object? newValue;
+        if (column.Editor == EditorKind.Number)
         {
-            case ResolvedEdit.Empty:
-                CloseEditor(); // empty input → close without writing or events
+            string text = _editTextBox.Text;
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                CloseEditor(); // empty number → close without writing
                 return true;
-            case ResolvedEdit.Invalid:
-                _editInvalid = true; // keep the editor open (red border) so the user can fix it
-                Invalidate();
-                return false;
+            }
+            if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed))
+            {
+                CloseEditor(); // unparseable → discard, don't write garbage
+                return true;
+            }
+            newValue = parsed;
+        }
+        else
+        {
+            newValue = _editTextBox.Text;
         }
 
-        ResolveEditValue(column, _editSeed as string ?? _editSeed?.ToString() ?? "", out object? oldValue);
+        object? oldValue = _editSeed;
         if (Equals(oldValue, newValue))
         {
             CloseEditor(); // no change → close without writing or events
@@ -595,7 +620,7 @@ public partial class DataGrid
         _comboCol = col;
         _comboOpen = true;
 
-        _comboList = new ListBox();
+        _comboList = new ListBox { ActivateOnClick = true }; // a single click on an option commits + closes
         foreach (var o in ComboOptions)
             _comboList.Items.Add(column.ComboLabel?.Invoke(o) ?? o?.ToString() ?? "");
         _comboList.SelectedIndex = ComboCurrentIndex();
@@ -604,21 +629,26 @@ public partial class DataGrid
         var window = OwnerWindow ?? FindOwnerWindow();
         if (window is not null)
         {
-            _comboPopover ??= new Popover
+            // Recreate per open. Reusing a cached popover that is still playing its close
+            // animation rides Popover's _leaving fast-path, which keeps the previous cell's
+            // content (stale hit-test list) and position. AttachTriggerEvents = false anchors
+            // to this grid for positioning only — the grid's own clicks must not toggle it.
+            if (_comboPopover is not null)
             {
+                _comboPopover.Closed -= OnComboPopoverClosed;
+                _comboPopover.Dispose();
+            }
+            _comboPopover = new Popover
+            {
+                AttachTriggerEvents = false,
                 Target = this,
                 Placement = PopoverPlacement.BottomStart,
                 ContentPadding = 0,
                 DismissOnTriggerClick = false,
             };
-            _comboPopover.Closed -= OnComboPopoverClosed;
             _comboPopover.Closed += OnComboPopoverClosed;
             _comboPopover.Content = _comboList;
-            _comboPopover.AnchorRect = CellRect(
-                displayRow,
-                col,
-                new Rectangle(BorderWidth, BorderWidth, ContentWidth, Height - BorderWidth * 2)
-            );
+            _comboPopover.AnchorRect = CellRect(displayRow, col, EditorContentArea);
             _comboPopover.IsOpen = true;
         }
 
@@ -658,21 +688,25 @@ public partial class DataGrid
         var window = OwnerWindow ?? FindOwnerWindow();
         if (window is not null)
         {
-            _datePopover ??= new Popover
+            // Recreate per open (see OpenComboEditor) so a reopen mid close-animation can't keep
+            // the previous cell's calendar/position. AttachTriggerEvents = false: positioning-only
+            // anchor so grid clicks don't toggle the calendar back open after it closes.
+            if (_datePopover is not null)
             {
+                _datePopover.Closed -= OnDatePopoverClosed;
+                _datePopover.Dispose();
+            }
+            _datePopover = new Popover
+            {
+                AttachTriggerEvents = false,
                 Target = this,
                 Placement = PopoverPlacement.BottomStart,
                 ContentPadding = 0,
                 DismissOnTriggerClick = false,
             };
-            _datePopover.Closed -= OnDatePopoverClosed;
             _datePopover.Closed += OnDatePopoverClosed;
             _datePopover.Content = _dateCalendar;
-            _datePopover.AnchorRect = CellRect(
-                displayRow,
-                col,
-                new Rectangle(BorderWidth, BorderWidth, ContentWidth, Height - BorderWidth * 2)
-            );
+            _datePopover.AnchorRect = CellRect(displayRow, col, EditorContentArea);
             _datePopover.IsOpen = true;
         }
 
@@ -829,43 +863,30 @@ public partial class DataGrid
         CancelOverlayEditors();
     }
 
-    /// <summary>Excel-style: focus leaving the grid commits the open editor (best-effort).</summary>
+    /// <summary>Right-click / external focus change dismisses any open dropdown overlay.</summary>
     private void CommitEditOnFocusLoss()
     {
-        if (_editing)
-            CommitEdit();
+        // The Text/Number editor lives in a captured popover that commits itself on click-away,
+        // so the grid does not commit on its own focus loss (that would auto-close on begin-edit).
         CancelOverlayEditors();
     }
 
     private void CloseEditor()
     {
         _editing = false;
-        _editor = null;
+        if (_editTextBox is not null)
+        {
+            _editTextBox.FocusLost -= OnInlineEditorBlur;
+            _editTextBox.Submitted -= OnInlineEditorSubmitted;
+            _editTextBox.Cancelled -= OnInlineEditorCancelled;
+            _editTextBox.Dispose(); // destroys the native EDIT child window
+        }
+        _editTextBox = null;
+        _editColumn = null;
         _editSeed = null;
-        _editInvalid = false;
         _editRow = _editCol = -1;
         Invalidate();
     }
-
-    protected internal override void OnChar(char c)
-    {
-        if (!_editing || _editor is null)
-        {
-            base.OnChar(c);
-            return;
-        }
-        if (c < 0x20 || c == 0x7F)
-            return; // ignore control chars (Enter/Tab/Esc come through OnKeyDown)
-        if (Columns[_editCol].Editor == EditorKind.Number && !IsNumericInputChar(c))
-            return; // a Number cell accepts only digits, a decimal point, and a leading sign
-        _editInvalid = false;
-        _editor.TypeChar(c);
-        Invalidate();
-    }
-
-    private static bool IsNumericInputChar(char c) => char.IsAsciiDigit(c) || c == '.' || c == '-';
-
-    private bool DrawsCellText(int displayRow, int col) => !(_editing && displayRow == _editRow && col == _editCol);
 
     // ── Test seams ──
     internal (int Row, int Col)? FocusedCellForTest => _focusRow >= 0 ? (_focusRow, _focusCol) : null;
@@ -893,13 +914,19 @@ public partial class DataGrid
 
     internal void BeginEditForTest(int row, int col) => BeginEdit(row, col);
 
-    internal string EditorTextForTest => _editor?.Text ?? "";
+    internal string EditorTextForTest => _editTextBox?.Text ?? "";
 
-    internal int EditorCaretForTest => _editor?.Caret ?? -1;
+    internal void SetEditorTextForTest(string text)
+    {
+        if (_editTextBox is not null)
+            _editTextBox.Text = text;
+    }
 
-    internal bool EditorCaretVisibleForTest => _editing && _editor is not null;
-
-    internal void TypeCharForTest(char c) => OnChar(c);
+    internal void SetEditorNumberForTest(double value)
+    {
+        if (_editTextBox is not null)
+            _editTextBox.Text = value.ToString(CultureInfo.InvariantCulture);
+    }
 
     internal void CommitEditForTest() => CommitEdit();
 
@@ -908,10 +935,6 @@ public partial class DataGrid
     internal void LostFocusForTest() => OnLostFocus();
 
     internal object? EditedNewValueForTest => _lastEditedNewValue;
-
-    internal bool EditorInvalidForTest => _editInvalid;
-
-    internal bool DrawsCellTextForTest(int displayRow, int col) => DrawsCellText(displayRow, col);
 
     internal bool IsComboOpenForTest => _comboOpen;
     internal string[] ComboOptionLabelsForTest =>

@@ -195,8 +195,8 @@ public class TreeDataGridScrollbarTests
         var grid = CreateGrid(12);
         var ctx = Render(grid, GridW, GridH);
 
-        var accent = ThemeManager.Current.Primary.Base;
-        var fill = Assert.Single(ctx.Rects, r => r.Op == "FillRectangle" && SameRgb(r.Color, accent));
+        var selected = Color.Lerp(ThemeManager.Current.Surface3, ThemeManager.Current.Primary.Base, 0.28f);
+        var fill = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRectTopBottom" && SameRgb(r.Color, selected));
         Assert.Equal(GridContentX, fill.X);
         Assert.Equal(GridDataTop, fill.Y);
         Assert.Equal(GridContentW - ScrollbarPainter.StripWidth, fill.W);
@@ -209,8 +209,8 @@ public class TreeDataGridScrollbarTests
         var grid = CreateGrid(4);
         var ctx = Render(grid, GridW, GridH);
 
-        var accent = ThemeManager.Current.Primary.Base;
-        var fill = Assert.Single(ctx.Rects, r => r.Op == "FillRectangle" && SameRgb(r.Color, accent));
+        var selected = Color.Lerp(ThemeManager.Current.Surface3, ThemeManager.Current.Primary.Base, 0.28f);
+        var fill = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRectTopBottom" && SameRgb(r.Color, selected));
         Assert.Equal(GridContentW, fill.W);
         Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRoundedRect" && (r.W == 4 || r.W == 6 || r.W == 8 || r.W == 12));
     }
@@ -239,8 +239,8 @@ public class TreeDataGridScrollbarTests
         var thumbAfter = Assert.Single(after.Rects, r => r.Op == "FillRoundedRect" && r.W == 4);
         Assert.True(thumbAfter.Y > thumbBefore.Y, $"thumb should move down, was at Y={thumbAfter.Y}");
 
-        var accent = ThemeManager.Current.Primary.Base;
-        Assert.DoesNotContain(after.Rects, r => r.Op == "FillRectangle" && SameRgb(r.Color, accent));
+        var selected = Color.Lerp(ThemeManager.Current.Surface3, ThemeManager.Current.Primary.Base, 0.28f);
+        Assert.DoesNotContain(after.Rects, r => r.Op == "FillRoundedRectTopBottom" && SameRgb(r.Color, selected));
     }
 
     [Fact]

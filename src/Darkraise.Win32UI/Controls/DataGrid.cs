@@ -49,6 +49,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             _focusRow = _focusCol = -1;
             _itemsSource = value;
             _selectedIndex = -1;
+            ClearSelectionSets();
             _hoveredRow = -1;
             _scroller.SnapTo(0);
             _sortedIndices = null;
@@ -63,9 +64,13 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         {
             int count = _itemsSource?.Count ?? 0;
             var clamped = value < 0 || value >= count ? -1 : value;
-            if (_selectedIndex == clamped)
+            // Setting SelectedIndex collapses any multi-selection to a single selected row.
+            if (_selectedIndex == clamped && _selectedRows.Count <= 1 && (clamped < 0 || _selectedRows.Contains(clamped)))
                 return;
             _selectedIndex = clamped;
+            ClearSelectionSets();
+            if (clamped >= 0)
+                _selectedRows.Add(clamped);
             Invalidate();
             SelectionChanged?.Invoke(_selectedIndex);
         }
@@ -79,6 +84,27 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
     public int RowHeight { get; set; } = 36;
     public int HeaderHeight { get; set; } = 36;
     public bool IsSortable { get; set; } = true;
+
+    private bool _isReadOnly;
+
+    /// <summary>
+    /// When true, the entire grid is read-only: no cell enters edit mode regardless of any
+    /// column's <see cref="DataGridColumn.IsReadOnly"/>. Selection, sorting, and scrolling are
+    /// unaffected. Defaults to false. Setting it true closes any open editor or dropdown.
+    /// </summary>
+    public bool IsReadOnly
+    {
+        get => _isReadOnly;
+        set
+        {
+            if (_isReadOnly == value)
+                return;
+            _isReadOnly = value;
+            if (value)
+                CancelEditForLifecycle();
+            Invalidate();
+        }
+    }
 
     public event Action<int>? SelectionChanged;
     public event Action<DataGridColumn, SortDirection?>? SortChanged;
@@ -269,12 +295,22 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             int rowY = dataAreaTop + i * RowHeight - _scroller.Offset;
             int srcIdx = SourceIndex(i);
             var item = _itemsSource[srcIdx];
-            bool isSelected = srcIdx == _selectedIndex;
-            bool isHovered = i == _hoveredRow && !isSelected;
-            bool isAlternate = i % 2 == 1;
+            bool rowSelected = IsRowSelected(srcIdx);
+            bool isHovered = i == _hoveredRow && !rowSelected;
+            bool isAlternate = AlternativeMode && i % 2 == 1;
 
-            if (isSelected)
-                ctx.FillRectangle(originX, rowY, totalWidth, RowHeight, Enabled ? Tokens.Primary.Base : Tokens.Surface3);
+            // Row-level background: whole-row selection (Row unit), hover, then the striped row.
+            // The selection fill is rounded (only on edges bordering unselected rows) so it matches
+            // the rounded focus outline; a subtle primary tint keeps a checked checkbox visible.
+            if (rowSelected)
+                PaintSelectionFill(
+                    ctx,
+                    originX,
+                    rowY,
+                    totalWidth,
+                    roundTop: !(i > 0 && IsRowSelected(SourceIndex(i - 1))),
+                    roundBottom: !(i + 1 < RowCount && IsRowSelected(SourceIndex(i + 1)))
+                );
             else if (isHovered && Enabled)
                 ctx.FillRectangle(originX, rowY, totalWidth, RowHeight, Tokens.Surface2);
             else if (isAlternate)
@@ -286,17 +322,29 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                 var col = Columns[c];
                 int cw = colWidths[c];
 
+                // Cell / column selection paints just the affected cell (rounded on the run's ends).
+                if (IsCellSelected(srcIdx, c))
+                    PaintSelectionFill(
+                        ctx,
+                        x,
+                        rowY,
+                        cw,
+                        roundTop: !(i > 0 && IsCellSelected(SourceIndex(i - 1), c)),
+                        roundBottom: !(i + 1 < RowCount && IsCellSelected(SourceIndex(i + 1), c))
+                    );
+                else if (IsColumnSelected(c))
+                    PaintSelectionFill(ctx, x, rowY, cw, roundTop: i == 0, roundBottom: i == RowCount - 1);
+
                 if (item is not null && col.Editor == EditorKind.Checkbox)
                 {
                     DrawCheckboxGlyph(ctx, x, rowY, col.GetEditValue?.Invoke(item) is true);
                 }
-                else if (item is not null && col.ValueGetter is not null && DrawsCellText(i, c))
+                else if (item is not null && col.ValueGetter is not null)
                 {
                     var text = col.ValueGetter(item);
-                    var textColor =
-                        !Enabled ? Tokens.ForegroundSubtle
-                        : isSelected ? Tokens.Primary.Foreground
-                        : Tokens.Foreground;
+                    // Normal foreground on the muted selection tint (Primary.Foreground was for the
+                    // old solid-accent fill and would be unreadable on the lighter tint).
+                    var textColor = !Enabled ? Tokens.ForegroundSubtle : Tokens.Foreground;
                     Renderer.DrawText(
                         ctx,
                         text,
@@ -600,8 +648,25 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             int row = RowFromY(y, rbw);
             int rcount = _itemsSource?.Count ?? 0;
             if (row >= 0 && row < rcount)
-                SelectedIndex = SourceIndex(row);
-            RowRightClicked?.Invoke(SelectedIndex);
+            {
+                int rReserve = ContentHeight > DataAreaHeight ? ScrollbarPainter.StripWidth : 0;
+                var rWidths = CalculateColumnWidths(ContentWidth - rReserve);
+                int rcol = ColumnFromX(x, rbw, rWidths);
+                if (rcol < 0 || rcol >= Columns.Count)
+                    rcol = Math.Clamp(_focusCol, 0, Columns.Count - 1);
+
+                // Right-click selects the unit under the cursor — unless it's already part of the
+                // selection, so right-clicking inside a multi-selection keeps it (e.g. "delete selected").
+                if (!IsUnitSelected(SourceIndex(row), rcol))
+                    ApplySelection(row, rcol, ctrl: false, shift: false);
+
+                RowRightClicked?.Invoke(SelectedIndex); // backward compat
+                ShowCellContextMenu(row, rcol);
+            }
+            else
+            {
+                RowRightClicked?.Invoke(-1);
+            }
             return;
         }
 
@@ -668,22 +733,26 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                 if (col < 0 || col >= Columns.Count)
                     col = Math.Clamp(_focusCol, 0, Columns.Count - 1);
 
+                bool ctrl = (NativeMethods.GetKeyState(0x11) & 0x8000) != 0; // VK_CONTROL → toggle
+                bool shift = (NativeMethods.GetKeyState(0x10) & 0x8000) != 0; // VK_SHIFT → range
+
                 if (
                     col >= 0
                     && col < Columns.Count
-                    && Columns[col].Editable
+                    && CanEditColumn(Columns[col])
                     && Columns[col].Editor == EditorKind.Checkbox
                     && IsWithinCheckboxGlyph(x, y, row, col, colWidths, bw)
                 )
                 {
                     if (_editing && !CommitEdit())
                         return;
+                    ApplySelection(row, col, ctrl, shift);
                     SetFocusedCell(row, col);
                     ToggleCheckbox(Columns[col], row, col);
                     return;
                 }
 
-                HandleCellMouseDown(row, col);
+                HandleCellMouseDown(row, col, ctrl, shift);
             }
         }
     }
@@ -709,10 +778,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         base.OnKeyDown(keyCode);
 
         if (_editing)
-        {
-            HandleEditingKey(keyCode);
-            return;
-        }
+            return; // the hosted editor (native EDIT) has OS focus and handles its own keys
 
         if (_comboOpen)
         {
@@ -734,7 +800,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         {
             case 0x71: // VK_F2
             case 0x0D: // VK_RETURN — begin editing the focused editable cell
-                if (_focusRow >= 0 && _focusCol >= 0 && Columns[_focusCol].Editable)
+                if (_focusRow >= 0 && _focusCol >= 0 && CanEditColumn(Columns[_focusCol]))
                     BeginEdit(_focusRow, _focusCol);
                 break;
 
@@ -743,7 +809,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                     _focusRow >= 0
                     && _focusCol >= 0
                     && Columns[_focusCol].Editor == EditorKind.Checkbox
-                    && Columns[_focusCol].Editable
+                    && CanEditColumn(Columns[_focusCol])
                 )
                     BeginEdit(_focusRow, _focusCol);
                 break;
@@ -767,18 +833,22 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             case 0x24: // VK_HOME — first column of the row (Ctrl+Home → first row)
             {
                 bool ctrl = (NativeMethods.GetKeyState(0x11) & 0x8000) != 0; // VK_CONTROL
+                bool shift = (NativeMethods.GetKeyState(0x10) & 0x8000) != 0; // VK_SHIFT
                 int r = _focusRow >= 0 ? _focusRow : 0;
                 int c = _focusCol >= 0 ? _focusCol : 0;
                 SetFocusedCell(ctrl ? 0 : r, ctrl ? c : 0);
+                ApplySelection(_focusRow, _focusCol, ctrl: false, shift: shift);
                 break;
             }
 
             case 0x23: // VK_END — last column of the row (Ctrl+End → last row)
             {
                 bool ctrl = (NativeMethods.GetKeyState(0x11) & 0x8000) != 0; // VK_CONTROL
+                bool shift = (NativeMethods.GetKeyState(0x10) & 0x8000) != 0; // VK_SHIFT
                 int r = _focusRow >= 0 ? _focusRow : 0;
                 int c = _focusCol >= 0 ? _focusCol : 0;
                 SetFocusedCell(ctrl ? count - 1 : r, ctrl ? c : Columns.Count - 1);
+                ApplySelection(_focusRow, _focusCol, ctrl: false, shift: shift);
                 break;
             }
 
