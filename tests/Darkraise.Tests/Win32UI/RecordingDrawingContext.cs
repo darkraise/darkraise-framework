@@ -20,10 +20,25 @@ internal sealed class RecordingDrawingContext : IDrawingContext
         float Radius = 0f
     );
 
+    internal readonly record struct RecordedText(
+        string Text,
+        string FontFamily,
+        float FontSize,
+        int FontStyle,
+        Color Color,
+        float X,
+        float Y,
+        float W,
+        float H,
+        int HAlign = 0,
+        int VAlign = 0
+    );
+
     public List<RecordedRect> Rects { get; } = [];
     public List<RecordedRect> RoundedClips { get; } = [];
     public List<float> OpacityPushes { get; } = [];
     public List<int> PathPointCounts { get; } = [];
+    public List<RecordedText> Texts { get; } = [];
 
     private (float M11, float M12, float M21, float M22, float M31, float M32) _m = (1, 0, 0, 1, 0, 0);
     private readonly List<(float, float, float, float, float, float)> _saved = [];
@@ -121,7 +136,11 @@ internal sealed class RecordingDrawingContext : IDrawingContext
         int hAlign = 0,
         int vAlign = 0,
         bool wordWrap = false
-    ) { }
+    )
+    {
+        var (tx, ty) = TransformPoint(x, y);
+        Texts.Add(new RecordedText(text, fontFamily, fontSize, fontStyle, color, tx, ty, w, h, hAlign, vAlign));
+    }
 
     public (float Width, float Height) MeasureText(
         string text,

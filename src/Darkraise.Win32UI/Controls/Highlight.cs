@@ -26,56 +26,65 @@ public class Highlight : Control
     {
         if (string.IsNullOrEmpty(Text))
             return;
-        // Single full-text paint. If Query is set and present in Text, paint
-        // a subtle background pill behind the first occurrence and overlay
-        // the matching substring in the primary accent. Multiple-match
-        // highlighting is deferred — typical search UIs only highlight the
-        // best match per row.
-        ctx.DrawText(
-            Text,
-            Tokens.FontFamily,
-            Tokens.FontSizeMd,
-            fontStyle: 0,
-            Tokens.Foreground,
-            contentArea.X,
-            contentArea.Y,
-            contentArea.Width,
-            contentArea.Height,
-            hAlign: 0,
-            vAlign: 1
-        );
 
-        if (string.IsNullOrEmpty(Query))
-            return;
-        int idx = Text.IndexOf(Query, System.StringComparison.OrdinalIgnoreCase);
+        int idx = string.IsNullOrEmpty(Query) ? -1 : Text.IndexOf(Query, System.StringComparison.OrdinalIgnoreCase);
         if (idx < 0)
+        {
+            // No match — paint the whole string in a single run.
+            DrawRun(ctx, Text, Tokens.Foreground, contentArea.X, contentArea);
             return;
+        }
+
+        // Split into three runs (before / match / after) painted left-to-right, each
+        // ONCE, so the match shares the exact font of the surrounding text and is set
+        // apart only by the accent colour + pill. Drawing the full text and overlaying
+        // the match on top instead misaligns the two (an isolated substring measurement
+        // never matches its advance inside the full-string layout), so the offset glyphs
+        // ghost and read as a different font. Measure with the same context that draws so
+        // the runs abut cleanly. Multiple-match highlighting is deferred — typical search
+        // UIs only highlight the best match per row.
         var before = Text[..idx];
         var match = Text.Substring(idx, Query.Length);
-        // Measure (and below, draw) the match at the SAME weight as the full text
-        // painted above — the match is emphasised by the accent colour + pill, not
-        // by weight. A bold overlay would be wider than the regular glyphs beneath
-        // it and bleed over the trailing text.
-        var (beforeW, _) = Renderer.MeasureText(before, Tokens.FontSizeMd);
-        var (matchW, matchH) = Renderer.MeasureText(match, Tokens.FontSizeMd);
+        var after = Text[(idx + Query.Length)..];
+
+        float x = contentArea.X;
+        if (before.Length > 0)
+        {
+            DrawRun(ctx, before, Tokens.Foreground, x, contentArea);
+            x += Renderer.MeasureText(ctx, before, Tokens.FontSizeMd).Width;
+        }
+
+        var (matchW, matchH) = Renderer.MeasureText(ctx, match, Tokens.FontSizeMd);
         float midY = contentArea.Y + (contentArea.Height - matchH) / 2f;
         ctx.FillRoundedRect(
-            contentArea.X + beforeW - 2,
+            x - 2,
             midY,
             matchW + 4,
             matchH,
             Tokens.RadiusSm,
             new Color(Tokens.Primary.Base.R, Tokens.Primary.Base.G, Tokens.Primary.Base.B, 60)
         );
+        DrawRun(ctx, match, Tokens.Primary.Base, x, contentArea);
+        x += matchW;
+
+        if (after.Length > 0)
+            DrawRun(ctx, after, Tokens.Foreground, x, contentArea);
+    }
+
+    private void DrawRun(IDrawingContext ctx, string text, Color color, float x, Rectangle contentArea)
+    {
+        float w = contentArea.X + contentArea.Width - x;
+        if (w <= 0)
+            return;
         ctx.DrawText(
-            match,
+            text,
             Tokens.FontFamily,
             Tokens.FontSizeMd,
             fontStyle: 0,
-            Tokens.Primary.Base,
-            contentArea.X + beforeW,
+            color,
+            x,
             contentArea.Y,
-            (int)matchW + 4,
+            w,
             contentArea.Height,
             hAlign: 0,
             vAlign: 1
