@@ -493,104 +493,9 @@ internal static class MediaDemos
     {
         var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
 
-        IconKind[] glyphs =
-        [
-            IconKind.Home,
-            IconKind.Settings,
-            IconKind.Search,
-            IconKind.Bell,
-            IconKind.Heart,
-            IconKind.Star,
-            IconKind.User,
-            IconKind.Mail,
-            IconKind.Calendar,
-            IconKind.Clock,
-            IconKind.Download,
-            IconKind.Upload,
-            IconKind.Trash2,
-            IconKind.Edit,
-            IconKind.Save,
-            IconKind.Copy,
-            IconKind.Check,
-            IconKind.X,
-            IconKind.Plus,
-            IconKind.Minus,
-            IconKind.ChevronRight,
-            IconKind.ArrowRight,
-            IconKind.Lock,
-            IconKind.Unlock,
-            IconKind.Eye,
-            IconKind.EyeOff,
-            IconKind.Cloud,
-            IconKind.Sun,
-            IconKind.Moon,
-            IconKind.Wifi,
-            IconKind.Battery,
-            IconKind.Camera,
-            IconKind.Image,
-            IconKind.File,
-            IconKind.Folder,
-            IconKind.Link,
-            IconKind.Share2,
-            IconKind.Bookmark,
-            IconKind.Flag,
-            IconKind.Tag,
-            IconKind.Filter,
-            IconKind.Zap,
-            IconKind.Globe,
-            IconKind.MapPin,
-            IconKind.Phone,
-            IconKind.MessageSquare,
-            IconKind.ThumbsUp,
-            IconKind.Play,
-            IconKind.Pause,
-            IconKind.Volume2,
-            IconKind.Music,
-            IconKind.Video,
-            IconKind.Mic,
-            IconKind.Printer,
-            IconKind.Wrench,
-            IconKind.Shield,
-            IconKind.Key,
-            IconKind.Gift,
-            IconKind.ShoppingCart,
-            IconKind.CreditCard,
-            IconKind.DollarSign,
-            IconKind.TrendingUp,
-            IconKind.Activity,
-            IconKind.Database,
-            IconKind.Server,
-            IconKind.Code,
-            IconKind.Terminal,
-            IconKind.Cpu,
-            IconKind.HardDrive,
-            IconKind.Bluetooth,
-            IconKind.Power,
-            IconKind.RefreshCw,
-            IconKind.RotateCcw,
-            IconKind.Send,
-            IconKind.Smile,
-        ];
-
-        var grid = glyphs.Select(k => (Control)new Icon { Kind = k, IconSize = 24 }).ToArray();
-        stack.Add(
-            Section(
-                "Glyph grid",
-                """
-                IconKind[] glyphs =
-                [
-                    IconKind.Home,
-                    IconKind.Settings,
-                    IconKind.Search,
-                    /* ... */
-                ];
-                var grid = glyphs
-                    .Select(k => new Icon { Kind = k, IconSize = 24 })
-                    .ToArray();
-                """,
-                WrapRow(grid)
-            )
-        );
+        // Searchable, wrapping grid over the whole Lucide catalogue (~1,900 glyphs),
+        // each cell labelled with the IconKind name. See the IconBrowser control below.
+        stack.Add(Section("Browse & search", new IconBrowser()));
 
         stack.Add(
             Section(
@@ -826,6 +731,128 @@ internal static class MediaDemos
             )
         );
         return card;
+    }
+
+    /// <summary>
+    /// Searchable, wrapping grid over the whole <see cref="IconKind"/> catalogue. Each cell shows
+    /// the glyph above its kind name; typing in the search box filters by name and rebuilds the grid.
+    /// </summary>
+    private sealed class IconBrowser : ContainerControl
+    {
+        private const int PageSize = 120;
+        private const int CellW = 112;
+        private const int CellH = 78;
+
+        private static readonly IconKind[] Catalog = System
+            .Enum.GetValues<IconKind>()
+            .Where(k => k != IconKind.None)
+            .OrderBy(k => k.ToString(), System.StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        private readonly Label _count = new() { TextColor = ThemeColor.Muted };
+        private readonly Pagination _pagination = new() { SizeVariant = FontSize.Sm, ShowFirstLast = true };
+
+        // Stable host so the grid sits between the controls row and stays at the same z-order
+        // when its single child (the page's WrapPanel) is swapped out on each page/search change.
+        private readonly Panel _gridHost = new();
+
+        private IconKind[] _matches = Catalog;
+        private Control? _grid;
+        private bool _suppressPageEvent;
+
+        public IconBrowser()
+        {
+            Layout = new StackLayout(Orientation.Vertical, 12);
+
+            var search = new TextBox { Placeholder = "Search icons by name…", Width = 320 };
+            search.TextChanged += OnQueryChanged;
+
+            var row = new LPC.Inline { Gap = LPC.StackGap.Md, Align = StackAlign.Center };
+            row.Add(search);
+            row.Add(_count);
+            Add(row);
+
+            // Pager above the grid so it stays reachable without scrolling a tall page of cells.
+            _pagination.PageChanged += page =>
+            {
+                if (!_suppressPageEvent)
+                    RenderPage(page);
+            };
+            Add(_pagination);
+            Add(_gridHost);
+
+            _pagination.TotalPages = TotalPagesFor(_matches.Length);
+            RenderPage(1);
+        }
+
+        private void OnQueryChanged(string query)
+        {
+            query = query.Trim();
+            _matches =
+                query.Length == 0
+                    ? Catalog
+                    : Catalog.Where(k => k.ToString().Contains(query, System.StringComparison.OrdinalIgnoreCase)).ToArray();
+
+            // Resync the pager to the new result set and jump back to page 1, without the
+            // CurrentPage write re-entering RenderPage — we render exactly once, below.
+            _suppressPageEvent = true;
+            _pagination.TotalPages = TotalPagesFor(_matches.Length);
+            _pagination.CurrentPage = 1;
+            _suppressPageEvent = false;
+
+            RenderPage(1);
+        }
+
+        private static int TotalPagesFor(int count) => System.Math.Max(1, (count + PageSize - 1) / PageSize);
+
+        private void RenderPage(int page) // 1-based
+        {
+            int start = System.Math.Max(page - 1, 0) * PageSize;
+            var slice = _matches.Skip(start).Take(PageSize).ToArray();
+
+            // Build the page's grid while detached (each Add is O(1) until it is attached and
+            // visual), then swap it into the host — avoids an O(n^2) per-Add measure storm.
+            var grid = new LPC.WrapPanel { HSpacing = 8, VSpacing = 12 };
+            foreach (var kind in slice)
+                grid.Add(Cell(kind));
+
+            if (_grid is not null)
+                _gridHost.Remove(_grid); // disposes the old page's cells (releases cached icon paths)
+            _grid = grid;
+            _gridHost.Add(_grid);
+
+            _count.Text =
+                _matches.Length == 0
+                    ? "No icons match"
+                    : $"Showing {start + 1}–{start + slice.Length} of {_matches.Length}";
+
+            RequestHostLayout(); // grid height changed → re-measure up to the host so the scroll range updates
+            Invalidate();
+        }
+
+        private static Control Cell(IconKind kind)
+        {
+            var cell = new LPC.Stack
+            {
+                Width = CellW,
+                Height = CellH,
+                Gap = LPC.StackGap.Xs,
+                Align = StackAlign.Center,
+                Justify = StackJustify.Center,
+            };
+            cell.Add(new Icon { Kind = kind, IconSize = 26 });
+            cell.Add(
+                new Label
+                {
+                    Text = kind.ToString(),
+                    FontSizeKind = FontSize.Sm,
+                    TextColor = ThemeColor.Muted,
+                    HAlign = 1, // centered under the glyph — icon and label share the cell's centre line
+                    Width = CellW - 6,
+                }
+            );
+            return cell;
+        }
     }
 
     private static Control BuildAnimate()
