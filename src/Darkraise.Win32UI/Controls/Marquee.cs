@@ -28,6 +28,13 @@ public class Marquee : Control, IFrameTickable
     {
         if (string.IsNullOrEmpty(Text))
             return;
+
+        // The scrolling copies run past both edges, so clip to the content box here:
+        // the renderer's ClipChildren only bounds child controls, not a host's own
+        // OnPaintContent drawing, which would otherwise spill outside the ticker.
+        var state = ctx.SaveState();
+        ctx.SetClip(contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height);
+
         // Measure once per paint — cheap with the cache, and lets us know
         // how often to repeat the text to fill the visible width.
         var (textW, _) = Renderer.MeasureText(Text, Tokens.FontSizeMd);
@@ -51,7 +58,11 @@ public class Marquee : Control, IFrameTickable
                 vAlign: 1
             );
         }
+
+        ctx.RestoreState(state);
     }
+
+    internal void PaintContentForTest(IDrawingContext ctx, Rectangle contentArea) => OnPaintContent(ctx, contentArea);
 
     void IFrameTickable.OnFrameTick(float deltaMs)
     {

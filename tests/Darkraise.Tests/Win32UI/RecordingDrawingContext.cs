@@ -35,6 +35,7 @@ internal sealed class RecordingDrawingContext : IDrawingContext
     );
 
     public List<RecordedRect> Rects { get; } = [];
+    public List<RecordedRect> Clips { get; } = [];
     public List<RecordedRect> RoundedClips { get; } = [];
     public List<float> OpacityPushes { get; } = [];
     public List<int> PathPointCounts { get; } = [];
@@ -178,7 +179,12 @@ internal sealed class RecordingDrawingContext : IDrawingContext
         PathPointCounts.Add(rp.Points.Count);
     }
 
-    public void SetClip(int x, int y, int w, int h) { }
+    public void SetClip(int x, int y, int w, int h)
+    {
+        var (x0, y0) = TransformPoint(x, y);
+        var (x1, y1) = TransformPoint(x + w, y + h);
+        Clips.Add(new RecordedRect("SetClip", MathF.Min(x0, x1), MathF.Min(y0, y1), MathF.Abs(x1 - x0), MathF.Abs(y1 - y0), default));
+    }
 
     public void SetClipRoundedRect(float x, float y, float w, float h, CornerRadius radius)
     {
