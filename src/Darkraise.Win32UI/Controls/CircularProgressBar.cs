@@ -161,11 +161,7 @@ public class CircularProgressBar : Control, IFrameTickable
                 track.AddEllipse(x, y, dia, dia);
                 ctx.StrokePath(track, color.WithAlpha(48), t, lineCap: 2);
             }
-            using (var arc = ctx.CreatePath())
-            {
-                arc.AddArc(x, y, dia, dia, _spin * 360f + RingStartDeg, 270f);
-                ctx.StrokePath(arc, color, t, lineCap: 2);
-            }
+            DrawArc(ctx, x, y, dia, t, _spin * 360f + RingStartDeg, 270f, color);
             DrawLabel(ctx, cx, cy, dia, color, indeterminate: true);
             return;
         }
@@ -248,9 +244,20 @@ public class CircularProgressBar : Control, IFrameTickable
     {
         using var path = ctx.CreatePath();
         if (sweepDeg >= 359.99f)
+        {
             path.AddEllipse(x, y, dia, dia);
+        }
         else
+        {
+            // Open the figure at the arc's start point. Without this MoveTo the geometry
+            // sink begins the figure at (0,0) and bridges to the arc start with a straight
+            // line — a stray spoke from the content's top-left corner (the gotcha Spinner
+            // sidesteps with its own MoveTo).
+            float r = dia / 2f;
+            float startRad = startDeg * MathF.PI / 180f;
+            path.MoveTo(x + r + r * MathF.Cos(startRad), y + r + r * MathF.Sin(startRad));
             path.AddArc(x, y, dia, dia, startDeg, sweepDeg);
+        }
         ctx.StrokePath(path, color, t, lineCap: 2);
     }
 
