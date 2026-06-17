@@ -119,4 +119,45 @@ public class CircularProgressBar : Control
         int d = DiameterDefault;
         return new Layout.Size(HasExplicitWidth ? Width : d, HasExplicitHeight ? Height : d);
     }
+
+    private float TotalSweep => Shape == CircularProgressShape.Gauge ? GaugeSweepDeg : RingSweepDeg;
+    private float StartAngle => Shape == CircularProgressShape.Gauge ? GaugeStartDeg : RingStartDeg;
+
+    protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
+    {
+        float d = MathF.Min(contentArea.Width, contentArea.Height);
+        float t = StrokeWidth;
+        float dia = d - t;
+        if (dia <= 0f)
+            return;
+        float cx = contentArea.X + contentArea.Width / 2f;
+        float cy = contentArea.Y + contentArea.Height / 2f;
+        float x = cx - dia / 2f;
+        float y = cy - dia / 2f;
+
+        var color = VariantColor;
+
+        // Determinate: full-sweep track + a progress arc clipped to the current fraction.
+        DrawArc(ctx, x, y, dia, t, StartAngle, TotalSweep, Tokens.Surface2);
+        float progressSweep = CurrentFraction() * TotalSweep;
+        if (progressSweep > 0.01f)
+            DrawArc(ctx, x, y, dia, t, StartAngle, progressSweep, color);
+    }
+
+    // A 360° arc is degenerate in Direct2D (start point == end point), so a full sweep
+    // is drawn as a complete ellipse; partial sweeps use an actual arc segment.
+    private static void DrawArc(IDrawingContext ctx, float x, float y, float dia, float t, float startDeg, float sweepDeg, Color color)
+    {
+        using var path = ctx.CreatePath();
+        if (sweepDeg >= 359.99f)
+            path.AddEllipse(x, y, dia, dia);
+        else
+            path.AddArc(x, y, dia, dia, startDeg, sweepDeg);
+        ctx.StrokePath(path, color, t, lineCap: 2);
+    }
+
+    internal float TotalSweepDegreesForTest => TotalSweep;
+    internal float ProgressSweepDegreesForTest => CurrentFraction() * TotalSweep;
+
+    internal void PaintContentForTest(IDrawingContext ctx, Layout.Rectangle contentArea) => OnPaintContent(ctx, contentArea);
 }

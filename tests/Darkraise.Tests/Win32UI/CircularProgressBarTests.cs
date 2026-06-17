@@ -39,4 +39,55 @@ public class CircularProgressBarTests
         Assert.Equal(120, s.Width);
         Assert.Equal(120, s.Height);
     }
+
+    private static List<RecordingDrawingContext.RecordedRect> Strokes(CircularProgressBar c, int box = 64)
+    {
+        var ctx = new RecordingDrawingContext();
+        c.PaintContentForTest(ctx, new Rectangle(0, 0, box, box));
+        return ctx.Rects.Where(r => r.Op == "StrokePath").ToList();
+    }
+
+    [Fact]
+    public void Determinate_PaintsTrackAndProgressArcs_DistinguishedByColor()
+    {
+        var c = new CircularProgressBar
+        {
+            Width = 64,
+            Height = 64,
+            Value = 50,
+            Variant = SemanticVariant.Success,
+        };
+
+        var strokes = Strokes(c);
+
+        Assert.Contains(strokes, s => s.Color.Equals(ThemeManager.Current.Surface2)); // track
+        Assert.Contains(strokes, s => s.Color.Equals(ThemeManager.Current.Success.Base)); // progress
+    }
+
+    [Fact]
+    public void Determinate_DefaultVariant_UsesPrimaryForProgress()
+    {
+        var c = new CircularProgressBar { Width = 64, Height = 64, Value = 50 };
+        Assert.Contains(Strokes(c), s => s.Color.Equals(ThemeManager.Current.Primary.Base));
+    }
+
+    [Fact]
+    public void ProgressSweep_GrowsWithValue_FromZeroToTotal()
+    {
+        var c = new CircularProgressBar { Min = 0, Max = 100 };
+
+        c.Value = 0;
+        Assert.Equal(0f, c.ProgressSweepDegreesForTest, 2);
+        c.Value = 50;
+        Assert.Equal(180f, c.ProgressSweepDegreesForTest, 1);
+        c.Value = 100;
+        Assert.Equal(c.TotalSweepDegreesForTest, c.ProgressSweepDegreesForTest, 2);
+    }
+
+    [Fact]
+    public void TotalSweep_Is360ForRing_270ForGauge()
+    {
+        Assert.Equal(360f, new CircularProgressBar { Shape = CircularProgressBar.CircularProgressShape.Ring }.TotalSweepDegreesForTest, 2);
+        Assert.Equal(270f, new CircularProgressBar { Shape = CircularProgressBar.CircularProgressShape.Gauge }.TotalSweepDegreesForTest, 2);
+    }
 }
