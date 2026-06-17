@@ -137,16 +137,66 @@ public class Menu : Control
             return;
         }
 
-        // Calculate screen position of the item
+        // Open the dropdown directly under the bar item. In retained (visual-node) mode the
+        // Menu has no HWND, so map through the host window's client area rather than the
+        // (zero) Menu handle — otherwise the popup lands at the screen origin.
         int itemX = GetItemX(index);
-        var pt = new POINT { X = itemX, Y = Height };
-        NativeMethods.ClientToScreen(Handle, ref pt);
+        var (px, py) = ToScreen(itemX, Height);
 
         _openIndex = index;
-        _openPopup = new MenuPopup(item.Children, CloseDropdown);
-        _openPopup.Show(pt.X, pt.Y);
+        _openPopup = new MenuPopup(item.Children, CloseDropdown) { TriggerScreenRect = ItemScreenRect(index) };
+        _openPopup.Show(px, py);
 
         Invalidate();
+    }
+
+    /// <summary>
+    /// Map a point in the Menu's content space to screen coordinates. Walks up to the nearest
+    /// ancestor that owns a native HWND (the Window, or the Menu itself in HWND mode), accumulating
+    /// each control's offset — which also picks up any enclosing scroll offset.
+    /// </summary>
+    private (int X, int Y) ToScreen(int localX, int localY)
+    {
+        // HWND-backed menu: map directly through its own client area.
+        if (!IsVisualNode && Handle != IntPtr.Zero)
+        {
+            var p0 = new POINT { X = localX, Y = localY };
+            NativeMethods.ClientToScreen(Handle, ref p0);
+            return (p0.X, p0.Y);
+        }
+
+        // Visual-node menu: accumulate offsets up to the host Window/Popover (skipping any
+        // intermediate control that happens to own an HWND), then map through its client area.
+        int ax = localX,
+            ay = localY;
+        for (Control? c = this; c is not null; c = c.Parent)
+        {
+            if ((c is Window || c is Popover) && c.Handle != IntPtr.Zero)
+            {
+                var pt = new POINT { X = ax, Y = ay };
+                NativeMethods.ClientToScreen(c.Handle, ref pt);
+                return (pt.X, pt.Y);
+            }
+            ax += c.X;
+            ay += c.Y;
+        }
+        return (ax, ay);
+    }
+
+    internal (int X, int Y) DropdownPointForTest(int index) => ToScreen(GetItemX(index), Height);
+
+    private RECT ItemScreenRect(int index)
+    {
+        int itemX = GetItemX(index);
+        int itemW = GetItemWidth(Items[index].Text);
+        var (sx, sy) = ToScreen(itemX, 0);
+        return new RECT
+        {
+            Left = sx,
+            Top = sy,
+            Right = sx + itemW,
+            Bottom = sy + Height,
+        };
     }
 
     internal void CloseDropdown()

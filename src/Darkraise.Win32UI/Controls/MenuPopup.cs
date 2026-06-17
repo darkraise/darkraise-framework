@@ -17,6 +17,13 @@ internal class MenuPopup : Control
     private int _highlightedIndex = -1;
     private MenuPopup? _subPopup;
     private MenuPopup? _parent; // null for the root popup (which owns mouse capture)
+
+    /// <summary>
+    /// Screen rect of the bar item that opened this menu (root popup only). A mouse-up there is the
+    /// tail of the opening click, so it must NOT dismiss — otherwise a click-to-open menubar would
+    /// close the instant the button is released.
+    /// </summary>
+    internal RECT? TriggerScreenRect { get; init; }
     private bool _dismissing; // re-entrancy guard on the root, set while tearing the chain down
     private D2DRenderTargetManager? _d2dManager;
     private Direct2DDrawingContext? _d2dContext;
@@ -291,6 +298,13 @@ internal class MenuPopup : Control
         var hit = HitPopupAtCursor();
         if (hit is not { } h)
         {
+            // Releasing over the trigger is the tail of the opening click — keep the menu open.
+            if (TriggerScreenRect is { } tr)
+            {
+                NativeMethods.GetCursorPos(out var cp);
+                if (cp.X >= tr.Left && cp.X < tr.Right && cp.Y >= tr.Top && cp.Y < tr.Bottom)
+                    return;
+            }
             Dismiss(); // released outside every popup
             return;
         }
