@@ -403,8 +403,8 @@ public abstract class Control : IDisposable
                 NativeConstants.WM_CHAR => HandleCharMsg(wParam),
                 NativeConstants.WM_DPICHANGED => HandleDpiChanged(wParam, lParam),
                 NativeConstants.WM_SETCURSOR => HandleSetCursor(lParam),
-                NativeConstants.WM_MOUSEWHEEL => BubbleToParent(msg, wParam, lParam),
-                NativeConstants.WM_MOUSEHWHEEL => BubbleToParent(msg, wParam, lParam),
+                NativeConstants.WM_MOUSEWHEEL => HandleWheelMessage(msg, wParam, lParam),
+                NativeConstants.WM_MOUSEHWHEEL => HandleWheelMessage(msg, wParam, lParam),
                 _ => NativeMethods.DefWindowProcW(Handle, msg, wParam, lParam),
             };
         }
@@ -532,6 +532,26 @@ public abstract class Control : IDisposable
         int newDpi = HighWord(wParam);
         OnDpiChanged(newDpi);
         return IntPtr.Zero;
+    }
+
+    /// <summary>
+    /// HWND-mode wheel dispatch. An <see cref="IScrollable"/> control (ListBox, etc.) scrolls
+    /// itself first; only when it doesn't consume the wheel — wrong axis, or already at its
+    /// travel limit — does the event bubble to an enclosing ScrollViewer. In visual-node mode
+    /// the Window routes the wheel through <see cref="IScrollable.HandleScroll"/> directly, so
+    /// this path runs only when the control owns its own HWND. Controls that need bespoke wheel
+    /// behaviour (TreeView, DataGrid) override <see cref="HandleMessage"/> instead.
+    /// </summary>
+    private IntPtr HandleWheelMessage(uint msg, IntPtr wParam, IntPtr lParam)
+    {
+        if (this is IScrollable scrollable)
+        {
+            int delta = HighWord(wParam);
+            bool horizontal = msg == NativeConstants.WM_MOUSEHWHEEL || (LowWord(wParam) & NativeConstants.MK_SHIFT) != 0;
+            if (scrollable.HandleScroll(delta, horizontal))
+                return IntPtr.Zero;
+        }
+        return BubbleToParent(msg, wParam, lParam);
     }
 
     /// <summary>

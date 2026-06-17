@@ -540,16 +540,42 @@ internal static class SelectionDemos
             Height = 200,
             ItemHeight = 40,
         };
-        tall.Items.AddRange(["Profile", "Account", "Appearance", "Notifications", "Privacy", "Security", "Advanced"]);
+        tall.Items.AddRange(
+            [
+                "Profile",
+                "Account",
+                "Appearance",
+                "Notifications",
+                "Privacy",
+                "Security",
+                "Advanced",
+                "Billing",
+                "Integrations",
+                "API Keys",
+                "Team Members",
+                "Audit Log",
+                "Webhooks",
+                "Localization",
+                "Accessibility",
+                "Keyboard Shortcuts",
+                "Backups",
+                "Danger Zone",
+                "About",
+            ]
+        );
         stack.Add(
             Section(
                 "Custom item height + scroll",
                 """
                 var list = new ListBox { Width = 280, Height = 200, ItemHeight = 40 };
                 list.Items.AddRange([
-                    "Profile", "Account", "Appearance", "Notifications",
-                    "Privacy", "Security", "Advanced",
+                    "Profile", "Account", "Appearance", "Notifications", "Privacy",
+                    "Security", "Advanced", "Billing", "Integrations", "API Keys",
+                    "Team Members", "Audit Log", "Webhooks", "Localization",
+                    "Accessibility", "Keyboard Shortcuts", "Backups", "Danger Zone",
+                    "About",
                 ]);
+                // 19 items in a 200px box → wheel-scrolls ~600px.
                 """,
                 tall
             )
