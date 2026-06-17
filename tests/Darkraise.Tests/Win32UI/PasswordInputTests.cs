@@ -1,0 +1,94 @@
+namespace Darkraise.Tests.Win32UI;
+
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Theming;
+
+[Collection("ThemeManager")]
+public class PasswordInputTests
+{
+    public PasswordInputTests() => ThemeManager.Initialize();
+
+    private static void ClickToggle(PasswordInput pi) => pi.ToggleForTest.OnMouseDown(MouseButton.Left, 5, 5);
+
+    [Fact]
+    public void Field_IsMasked_ByDefault()
+    {
+        var pi = new PasswordInput();
+        Assert.True(pi.InputBox.IsPassword);
+        Assert.False(pi.Revealed);
+    }
+
+    [Fact]
+    public void Toggle_RevealsThenHidesPassword()
+    {
+        var pi = new PasswordInput();
+
+        ClickToggle(pi);
+        Assert.True(pi.Revealed);
+        Assert.False(pi.InputBox.IsPassword);
+
+        ClickToggle(pi);
+        Assert.False(pi.Revealed);
+        Assert.True(pi.InputBox.IsPassword);
+    }
+
+    [Fact]
+    public void Toggle_SwapsIcon_EyeWhenMasked_EyeOffWhenRevealed()
+    {
+        var pi = new PasswordInput();
+        Assert.Equal(IconKind.Eye, pi.ToggleForTest.CurrentIconForTest);
+
+        ClickToggle(pi);
+        Assert.Equal(IconKind.EyeOff, pi.ToggleForTest.CurrentIconForTest);
+
+        ClickToggle(pi);
+        Assert.Equal(IconKind.Eye, pi.ToggleForTest.CurrentIconForTest);
+    }
+
+    [Fact]
+    public void Toggle_WhenDisabled_DoesNotReveal()
+    {
+        var pi = new PasswordInput { Enabled = false };
+
+        ClickToggle(pi);
+
+        Assert.False(pi.Revealed);
+        Assert.True(pi.InputBox.IsPassword);
+    }
+
+    [Fact]
+    public void VisibilityChanged_FiresWithNewState()
+    {
+        var pi = new PasswordInput();
+        var states = new List<bool>();
+        pi.VisibilityChanged += revealed => states.Add(revealed);
+
+        ClickToggle(pi);
+        ClickToggle(pi);
+
+        Assert.Equal(new[] { true, false }, states);
+    }
+
+    [Fact]
+    public void Proxies_Text_Placeholder_HasError_ToField()
+    {
+        var pi = new PasswordInput
+        {
+            Text = "hunter2",
+            Placeholder = "enter password",
+            HasError = true,
+        };
+
+        Assert.Equal("hunter2", pi.InputBox.Text);
+        Assert.Equal("enter password", pi.InputBox.Placeholder);
+        Assert.True(pi.InputBox.HasError);
+    }
+
+    [Fact]
+    public void Proxies_PasswordChar_ToField()
+    {
+        var pi = new PasswordInput { PasswordChar = '*' };
+        Assert.Equal('*', pi.InputBox.PasswordChar);
+    }
+}

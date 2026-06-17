@@ -112,7 +112,25 @@ public class TextBox : Control
     /// rendering. Colours still theme via WM_CTLCOLOREDIT.
     /// </summary>
     public bool InlineHost { get; set; }
-    public bool IsPassword { get; set; }
+    private bool _isPassword;
+
+    /// <summary>
+    /// Masks the value with <see cref="PasswordChar"/> when true. Settable at runtime (a
+    /// reveal/hide toggle) — the field repaints because the visible text is D2D-painted from
+    /// this flag, not the offscreen native EDIT.
+    /// </summary>
+    public bool IsPassword
+    {
+        get => _isPassword;
+        set
+        {
+            if (_isPassword == value)
+                return;
+            _isPassword = value;
+            Invalidate();
+        }
+    }
+
     public char PasswordChar { get; set; } = '●';
     public bool HasError { get; set; }
 
