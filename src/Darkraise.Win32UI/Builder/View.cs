@@ -22,6 +22,8 @@ public static class View
 
     public static ProgressBarBuilder ProgressBar() => new();
 
+    public static CircularProgressBarBuilder CircularProgressBar() => new();
+
     public static SliderBuilder Slider() => new();
 
     public static ToggleSwitchBuilder ToggleSwitch() => new();

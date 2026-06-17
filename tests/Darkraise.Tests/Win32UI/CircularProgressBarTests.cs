@@ -155,4 +155,23 @@ public class CircularProgressBarTests
             ((IFrameTickable)c).OnFrameTick(16f);
         Assert.Equal(1f, c.DrawnFractionForTest, 3);
     }
+
+    [Fact]
+    public void Builder_SetsProperties()
+    {
+        var c = Darkraise.Win32UI.Builder.View
+            .CircularProgressBar()
+            .Range(0, 200)
+            .Value(120)
+            .Variant(SemanticVariant.Warning)
+            .Shape(CircularProgressBar.CircularProgressShape.Gauge)
+            .Size(CircularProgressBar.CircularProgressSize.Lg)
+            .Build();
+
+        Assert.Equal(120, c.Value);
+        Assert.Equal(200, c.Max);
+        Assert.Equal(SemanticVariant.Warning, c.Variant);
+        Assert.Equal(CircularProgressBar.CircularProgressShape.Gauge, c.Shape);
+        Assert.Equal(CircularProgressBar.CircularProgressSize.Lg, c.Size);
+    }
 }
