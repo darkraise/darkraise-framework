@@ -3,7 +3,7 @@ namespace Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 
-public class CircularProgressBar : Control
+public class CircularProgressBar : Control, IFrameTickable
 {
     public enum CircularProgressShape
     {
@@ -25,12 +25,19 @@ public class CircularProgressBar : Control
 
     private double _value;
     private bool _isIndeterminate;
+    private float _drawnFraction;
+    private bool _animatingValue;
+    private bool _initialized;
+    private FrameScheduler? _scheduler;
+    private float _spin;
 
     // Geometry / animation constants.
     private const float RingStartDeg = -90f; // 0° = east; −90° = top
     private const float RingSweepDeg = 360f;
     private const float GaugeStartDeg = 135f; // 270° arc, 90° gap centered at the bottom
     private const float GaugeSweepDeg = 270f;
+    private const float SpinPeriodMs = 1000f;
+    private const float TweenMs = 350f;
 
     public double Value
     {
@@ -41,6 +48,16 @@ public class CircularProgressBar : Control
             if (clamped == _value)
                 return;
             _value = clamped;
+            if (_initialized && IsVisualNode && OwnerWindow?.FrameScheduler is not null)
+            {
+                _animatingValue = true; // _drawnFraction already holds the displayed start
+                EnsureRegistered();
+            }
+            else
+            {
+                _animatingValue = false;
+                _drawnFraction = TargetFraction;
+            }
             Invalidate();
         }
     }
@@ -55,6 +72,7 @@ public class CircularProgressBar : Control
             if (_isIndeterminate == value)
                 return;
             _isIndeterminate = value;
+            UpdateAnimationState();
             Invalidate();
         }
     }
@@ -80,8 +98,7 @@ public class CircularProgressBar : Control
         }
     }
 
-    // The displayed fraction. Without the value tween (added later) this is just the target.
-    private float CurrentFraction() => TargetFraction;
+    private float CurrentFraction() => _animatingValue ? _drawnFraction : TargetFraction;
 
     // ── Style helpers ──
     private Color VariantColor => Variant.Colors(Tokens)?.Base ?? Tokens.Primary.Base;
@@ -137,12 +154,27 @@ public class CircularProgressBar : Control
 
         var color = VariantColor;
 
+        if (_isIndeterminate)
+        {
+            using (var track = ctx.CreatePath())
+            {
+                track.AddEllipse(x, y, dia, dia);
+                ctx.StrokePath(track, color.WithAlpha(48), t, lineCap: 2);
+            }
+            using (var arc = ctx.CreatePath())
+            {
+                arc.AddArc(x, y, dia, dia, _spin * 360f + RingStartDeg, 270f);
+                ctx.StrokePath(arc, color, t, lineCap: 2);
+            }
+            DrawLabel(ctx, cx, cy, dia, color, indeterminate: true);
+            return;
+        }
+
         // Determinate: full-sweep track + a progress arc clipped to the current fraction.
         DrawArc(ctx, x, y, dia, t, StartAngle, TotalSweep, Tokens.Surface2);
         float progressSweep = CurrentFraction() * TotalSweep;
         if (progressSweep > 0.01f)
             DrawArc(ctx, x, y, dia, t, StartAngle, progressSweep, color);
-
         DrawLabel(ctx, cx, cy, dia, color, indeterminate: false);
     }
 
@@ -226,4 +258,86 @@ public class CircularProgressBar : Control
     internal float ProgressSweepDegreesForTest => CurrentFraction() * TotalSweep;
 
     internal void PaintContentForTest(IDrawingContext ctx, Layout.Rectangle contentArea) => OnPaintContent(ctx, contentArea);
+
+    public override void ArrangeOverride(Layout.Rectangle bounds)
+    {
+        base.ArrangeOverride(bounds);
+        if (!_initialized)
+        {
+            _drawnFraction = TargetFraction; // the first frame is not animated
+            _initialized = true;
+        }
+        UpdateAnimationState();
+    }
+
+    void IFrameTickable.OnFrameTick(float deltaMs)
+    {
+        if (_isIndeterminate)
+        {
+            _spin += deltaMs / SpinPeriodMs;
+            if (_spin > 1f)
+                _spin -= 1f;
+            return; // stay registered while spinning
+        }
+
+        if (_animatingValue)
+        {
+            float target = TargetFraction;
+            float step = deltaMs / TweenMs;
+            if (MathF.Abs(target - _drawnFraction) <= step)
+            {
+                _drawnFraction = target;
+                _animatingValue = false;
+            }
+            else
+            {
+                _drawnFraction += MathF.Sign(target - _drawnFraction) * step;
+            }
+        }
+
+        if (!_isIndeterminate && !_animatingValue)
+        {
+            _scheduler?.UnregisterContinuous(this);
+            _scheduler = null;
+        }
+    }
+
+    private void UpdateAnimationState()
+    {
+        if (_isIndeterminate || _animatingValue)
+            EnsureRegistered();
+        else if (_scheduler is not null)
+        {
+            _scheduler.UnregisterContinuous(this);
+            _scheduler = null;
+        }
+    }
+
+    private void EnsureRegistered()
+    {
+        if (_scheduler is null && IsVisualNode && OwnerWindow?.FrameScheduler is { } fs)
+        {
+            _scheduler = fs;
+            _scheduler.RegisterContinuous(this);
+        }
+    }
+
+    protected override void OnDisposing()
+    {
+        _scheduler?.UnregisterContinuous(this);
+        _scheduler = null;
+        base.OnDisposing();
+    }
+
+    internal float SpinDegreesForTest => _spin * 360f;
+    internal float DrawnFractionForTest => CurrentFraction();
+
+    // Test-only: start a value tween without the live-scheduler gate so OnFrameTick easing
+    // can be exercised headlessly. Freezes the current displayed fraction as the start.
+    internal void AnimateToForTest(double value)
+    {
+        _drawnFraction = CurrentFraction();
+        _value = Math.Clamp(value, Min, Max);
+        _animatingValue = true;
+    }
 }

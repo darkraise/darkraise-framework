@@ -129,4 +129,30 @@ public class CircularProgressBarTests
         Assert.DoesNotContain(ctx.Texts, t => t.Text.Contains("100"));
         Assert.True(ctx.Rects.Count(r => r.Op == "DrawLine") >= 2, "check glyph should draw two line segments");
     }
+
+    [Fact]
+    public void Indeterminate_IsFrameTickable_AndSpinAdvances()
+    {
+        var c = new CircularProgressBar { IsIndeterminate = true };
+        Assert.IsAssignableFrom<IFrameTickable>(c);
+
+        Assert.Equal(0f, c.SpinDegreesForTest, 2);
+        for (int i = 0; i < 10; i++)
+            ((IFrameTickable)c).OnFrameTick(16f);
+        Assert.True(c.SpinDegreesForTest > 0f, "spin should advance after ticks");
+    }
+
+    [Fact]
+    public void ValueTween_EasesTowardTarget_ThenSettles()
+    {
+        var c = new CircularProgressBar { Min = 0, Max = 100, Value = 0 };
+        c.AnimateToForTest(100);
+
+        ((IFrameTickable)c).OnFrameTick(16f);
+        Assert.True(c.DrawnFractionForTest > 0f && c.DrawnFractionForTest < 1f, "should ease, not snap");
+
+        for (int i = 0; i < 60; i++)
+            ((IFrameTickable)c).OnFrameTick(16f);
+        Assert.Equal(1f, c.DrawnFractionForTest, 3);
+    }
 }
