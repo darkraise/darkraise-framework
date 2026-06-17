@@ -142,6 +142,72 @@ public class CircularProgressBar : Control
         float progressSweep = CurrentFraction() * TotalSweep;
         if (progressSweep > 0.01f)
             DrawArc(ctx, x, y, dia, t, StartAngle, progressSweep, color);
+
+        DrawLabel(ctx, cx, cy, dia, color, indeterminate: false);
+    }
+
+    private int PercentValue
+    {
+        get
+        {
+            var range = Max - Min;
+            if (range <= 0)
+                return 0;
+            return (int)Math.Round((_value - Min) / range * 100.0);
+        }
+    }
+
+    private void DrawLabel(IDrawingContext ctx, float cx, float cy, float dia, Color color, bool indeterminate)
+    {
+        if (indeterminate)
+        {
+            if (!string.IsNullOrEmpty(Label))
+                DrawCenterText(ctx, Label!, cx, cy, dia);
+            return;
+        }
+
+        if (CheckmarkOnComplete && Max > Min && _value >= Max)
+        {
+            DrawCheck(ctx, cx, cy, dia, color);
+            return;
+        }
+
+        if (!ShowLabel)
+            return;
+
+        DrawCenterText(ctx, Label ?? $"{PercentValue}%", cx, cy, dia);
+    }
+
+    private void DrawCenterText(IDrawingContext ctx, string text, float cx, float cy, float dia)
+    {
+        float boxW = dia;
+        float boxH = LabelFontSize * 1.6f;
+        Renderer.DrawText(
+            ctx,
+            text,
+            Tokens.Foreground,
+            cx - boxW / 2f,
+            cy - boxH / 2f,
+            boxW,
+            boxH,
+            LabelFontSize,
+            Tokens.FontWeightMedium,
+            hAlign: 1,
+            vAlign: 1
+        );
+    }
+
+    // Checkmark built from two line segments in an 18×18 reference box (the MultiSelect
+    // check geometry), scaled to ~55% of the ring and centered.
+    private void DrawCheck(IDrawingContext ctx, float cx, float cy, float dia, Color color)
+    {
+        float cs = dia * 0.55f;
+        float bx = cx - cs / 2f;
+        float by = cy - cs / 2f;
+        float sc = cs / 18f;
+        float lw = MathF.Max(2f, StrokeWidth * 0.6f);
+        ctx.DrawLine(bx + 4 * sc, by + 9 * sc, bx + 7 * sc, by + 12 * sc, color, lw);
+        ctx.DrawLine(bx + 7 * sc, by + 12 * sc, bx + 13 * sc, by + 6 * sc, color, lw);
     }
 
     // A 360° arc is degenerate in Direct2D (start point == end point), so a full sweep
