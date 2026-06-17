@@ -311,8 +311,6 @@ public static class View
 
     public static Controls.QrCode QrCode(string text) => new() { Text = text };
 
-    public static Controls.JsonTreeView JsonTreeView(string json) => new() { Json = json };
-
     public static CodeDisplayBuilder Code(
         string code = "",
         Controls.CodeHighlighting.CodeLanguage language = Controls.CodeHighlighting.CodeLanguage.PlainText

@@ -23,11 +23,6 @@ internal static class DataDemos
             IconKind.ListTree,
             () => Page("TreeView", "Hierarchical, expandable node tree.", BuildTreeView())
         );
-        yield return new Entry(
-            "JsonTreeView",
-            IconKind.Braces,
-            () => Page("JsonTreeView", "Monospace JSON document viewer.", BuildJsonTreeView())
-        );
         yield return new Entry("Chart", IconKind.BarChart3, () => Page("Chart", "Line, Area, and Bar plots.", BuildChart()));
     }
 
@@ -729,89 +724,6 @@ internal static class DataDemos
                 card.Add(tree);
                 """,
                 card
-            )
-        );
-
-        return stack;
-    }
-
-    private static Control BuildJsonTreeView()
-    {
-        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
-
-        var simple = new JsonTreeView
-        {
-            Width = 480,
-            Height = 110,
-            Json = "{\n  \"name\": \"Darkraise\",\n  \"version\": \"1.0.0\"\n}",
-        };
-        stack.Add(
-            Section(
-                "Flat object",
-                """
-                var view = new JsonTreeView
-                {
-                    Width = 480,
-                    Height = 110,
-                    Json = "{\n  \"name\": \"Darkraise\",\n  \"version\": \"1.0.0\"\n}",
-                };
-                """,
-                simple
-            )
-        );
-
-        var nested = new JsonTreeView
-        {
-            Width = 520,
-            Height = 360,
-            Json = """
-                {
-                  "id": 42,
-                  "active": true,
-                  "theme": {
-                    "mode": "dark",
-                    "accent": "blue",
-                    "radius": 8
-                  },
-                  "tags": ["ui", "win32", "direct2d"],
-                  "members": [
-                    { "name": "Ada", "role": "Admin", "online": true },
-                    { "name": "Alan", "role": "Owner", "online": false }
-                  ],
-                  "metadata": null
-                }
-                """,
-        };
-        stack.Add(
-            Section(
-                "Nested object with arrays",
-                """
-                var view = new JsonTreeView
-                {
-                    Width = 520,
-                    Height = 360,
-                    // object with a nested "theme", a "tags" array,
-                    // and a "members" array of objects
-                    Json = nestedJsonDocument,
-                };
-                """,
-                nested
-            )
-        );
-
-        var empty = new JsonTreeView
-        {
-            Width = 320,
-            Height = 90,
-            Json = "{}",
-        };
-        stack.Add(
-            Section(
-                "Empty document",
-                """
-                var view = new JsonTreeView { Width = 320, Height = 90, Json = "{}" };
-                """,
-                empty
             )
         );
 
