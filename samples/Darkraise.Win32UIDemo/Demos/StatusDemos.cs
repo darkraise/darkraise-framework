@@ -38,6 +38,11 @@ internal static class StatusDemos
         );
         yield return new Entry("Avatar", IconKind.User, () => Page("Avatar", "Circular initials avatar.", BuildAvatar()));
         yield return new Entry(
+            "CircularProgressBar",
+            IconKind.LoaderCircle,
+            () => Page("CircularProgressBar", "Circular, gauge, and indeterminate progress.", BuildCircularProgressBar())
+        );
+        yield return new Entry(
             "ProgressBar",
             IconKind.Loader,
             () => Page("ProgressBar", "Determinate and indeterminate progress.", BuildProgressBar())
@@ -855,6 +860,71 @@ internal static class StatusDemos
         col.Add(new Label { Text = "Ada Byron", FontWeight = 600 });
         col.Add(new Label { Text = "ada@example.com", TextColor = ThemeColor.Muted });
         return col;
+    }
+
+    private static Control BuildCircularProgressBar()
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+
+        var percents = new LPC.Inline { Gap = LPC.StackGap.Lg, Align = StackAlign.Center };
+        percents.Add(new CircularProgressBar { Value = 25 });
+        percents.Add(new CircularProgressBar { Value = 50 });
+        percents.Add(new CircularProgressBar { Value = 75 });
+        percents.Add(new CircularProgressBar { Value = 100 });
+        stack.Add(Section("Determinate", "new CircularProgressBar { Value = 75 }", percents));
+
+        var sizes = new LPC.Inline { Gap = LPC.StackGap.Lg, Align = StackAlign.Center };
+        sizes.Add(new CircularProgressBar { Value = 66, Size = CircularProgressBar.CircularProgressSize.Sm });
+        sizes.Add(new CircularProgressBar { Value = 66, Size = CircularProgressBar.CircularProgressSize.Md });
+        sizes.Add(new CircularProgressBar { Value = 66, Size = CircularProgressBar.CircularProgressSize.Lg });
+        stack.Add(Section("Sizes", "new CircularProgressBar { Value = 66, Size = CircularProgressSize.Lg }", sizes));
+
+        var gauge = new LPC.Inline { Gap = LPC.StackGap.Lg, Align = StackAlign.Center };
+        gauge.Add(
+            new CircularProgressBar
+            {
+                Value = 40,
+                Shape = CircularProgressBar.CircularProgressShape.Gauge,
+                Size = CircularProgressBar.CircularProgressSize.Lg,
+            }
+        );
+        gauge.Add(
+            new CircularProgressBar
+            {
+                Value = 80,
+                Shape = CircularProgressBar.CircularProgressShape.Gauge,
+                Size = CircularProgressBar.CircularProgressSize.Lg,
+            }
+        );
+        stack.Add(Section("Gauge", "new CircularProgressBar { Shape = CircularProgressShape.Gauge }", gauge));
+
+        var colors = new LPC.Inline { Gap = LPC.StackGap.Lg, Align = StackAlign.Center };
+        colors.Add(new CircularProgressBar { Value = 70, Variant = SemanticVariant.Success });
+        colors.Add(new CircularProgressBar { Value = 55, Variant = SemanticVariant.Warning });
+        colors.Add(new CircularProgressBar { Value = 90, Variant = SemanticVariant.Destructive });
+        colors.Add(new CircularProgressBar { Value = 40, Variant = SemanticVariant.Info });
+        stack.Add(Section("Semantic colors", "new CircularProgressBar { Variant = SemanticVariant.Success }", colors));
+
+        var labels = new LPC.Inline { Gap = LPC.StackGap.Lg, Align = StackAlign.Center };
+        labels.Add(new CircularProgressBar { Value = 62 });
+        labels.Add(new CircularProgressBar { Min = 0, Max = 5, Value = 3, Label = "3/5" });
+        labels.Add(new CircularProgressBar { Value = 62, ShowLabel = false });
+        labels.Add(new CircularProgressBar { Value = 100 });
+        stack.Add(Section("Labels", "auto percent / custom Label / ShowLabel=false / checkmark at 100%", labels));
+
+        var indeterminate = new LPC.Inline { Gap = LPC.StackGap.Lg, Align = StackAlign.Center };
+        indeterminate.Add(new CircularProgressBar { IsIndeterminate = true });
+        indeterminate.Add(
+            new CircularProgressBar
+            {
+                IsIndeterminate = true,
+                Variant = SemanticVariant.Success,
+                Size = CircularProgressBar.CircularProgressSize.Lg,
+            }
+        );
+        stack.Add(Section("Indeterminate", "new CircularProgressBar { IsIndeterminate = true }", indeterminate));
+
+        return stack;
     }
 
     private static Control BuildProgressBar()
