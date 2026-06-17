@@ -207,8 +207,12 @@ public class ListBox : Control, IScrollable, IFrameTickable
         var padding = Tokens.SpacingSm + 2;
         var itemStride = ItemStride;
 
+        // Clip item fills, custom templates, and the scrollbar to the inner
+        // rounded rect so they can't square off the control's rounded corners.
+        // Inner radius = RadiusMd - 1px border; 0 (plain rect) when borderless.
+        float innerRadius = ShowBorder ? Math.Max(Tokens.RadiusMd - 1f, 0f) : 0f;
         var state = ctx.SaveState();
-        ctx.SetClip(contentArea.X, contentArea.Y, w, h);
+        ctx.SetClipRoundedRect(contentArea.X, contentArea.Y, w, h, new CornerRadius(innerRadius));
         _actionAreas.Clear();
 
         float topPad = 2f;
@@ -297,6 +301,8 @@ public class ListBox : Control, IScrollable, IFrameTickable
 
         ctx.RestoreState(state);
     }
+
+    internal void PaintContentForTest(IDrawingContext ctx, Layout.Rectangle contentArea) => OnPaintContent(ctx, contentArea);
 
     // ── Mouse interaction ──
 
