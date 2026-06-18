@@ -57,4 +57,42 @@ public class QrCodeTests
         var rects = Paint(qr); // must not throw
         Assert.DoesNotContain(rects, r => r.Color.Equals(new Color(0, 0, 0)));
     }
+
+    private static bool HasOp(QrCode qr, string op)
+    {
+        var ctx = new RecordingDrawingContext();
+        qr.PaintContentForTest(ctx, new Rectangle(0, 0, 200, 200));
+        return ctx.Rects.Any(r => r.Op == op);
+    }
+
+    [Fact]
+    public void ModuleShape_Square_UsesFillRectangle()
+    {
+        var qr = new QrCode { Text = "HELLO", Size = 200, ModuleShape = QrModuleShape.Square };
+        Assert.True(HasOp(qr, "FillRectangle"));
+    }
+
+    [Fact]
+    public void ModuleShape_Dots_UsesFillEllipse()
+    {
+        var qr = new QrCode { Text = "HELLO", Size = 200, ModuleShape = QrModuleShape.Dots };
+        Assert.True(HasOp(qr, "FillEllipse"));
+    }
+
+    [Fact]
+    public void ModuleShape_Rounded_UsesRoundedRect()
+    {
+        var qr = new QrCode { Text = "HELLO", Size = 200, ModuleShape = QrModuleShape.Rounded };
+        Assert.True(HasOp(qr, "FillRoundedRect"));
+    }
+
+    [Fact]
+    public void EyeStyle_Rounded_DrawsRoundedFinders()
+    {
+        var qr = new QrCode { Text = "HELLO", Size = 200, EyeStyle = QrEyeStyle.Rounded };
+        // Rounded eyes emit FillRoundedRect even when data modules are squares.
+        var ctx = new RecordingDrawingContext();
+        qr.PaintContentForTest(ctx, new Rectangle(0, 0, 200, 200));
+        Assert.Contains(ctx.Rects, r => r.Op == "FillRoundedRect");
+    }
 }

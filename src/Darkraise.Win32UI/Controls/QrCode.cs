@@ -146,12 +146,52 @@ public class QrCode : Control
         float baseY = contentArea.Y + oy + QuietZone * ms;
         var fg = FgColor;
 
-        for (int y = 0; y < matrix.Size; y++)
-        for (int x = 0; x < matrix.Size; x++)
+        int s = matrix.Size;
+        bool InFinder(int x, int y) =>
+            (x < 7 && y < 7) || (x >= s - 7 && y < 7) || (x < 7 && y >= s - 7);
+
+        // Crisp finder rings (drawn separately so data shapes never degrade the scan anchors).
+        DrawFinder(ctx, baseX, baseY, ms, fg);
+        DrawFinder(ctx, baseX + (s - 7) * ms, baseY, ms, fg);
+        DrawFinder(ctx, baseX, baseY + (s - 7) * ms, ms, fg);
+
+        for (int y = 0; y < s; y++)
+        for (int x = 0; x < s; x++)
         {
-            if (!matrix[x, y])
+            if (!matrix[x, y] || InFinder(x, y))
                 continue;
-            ctx.FillRectangle(baseX + x * ms, baseY + y * ms, ms, ms, fg);
+            float mx = baseX + x * ms,
+                my = baseY + y * ms;
+            switch (ModuleShape)
+            {
+                case QrModuleShape.Dots:
+                    ctx.FillEllipse(mx, my, ms, ms, fg);
+                    break;
+                case QrModuleShape.Rounded:
+                    ctx.FillRoundedRect(mx, my, ms, ms, ms * 0.3f, fg);
+                    break;
+                default:
+                    ctx.FillRectangle(mx, my, ms, ms, fg);
+                    break;
+            }
+        }
+    }
+
+    // A 7x7 finder ring: outer foreground square, inner 5x5 background hole, center 3x3 foreground.
+    private void DrawFinder(IDrawingContext ctx, float x, float y, int ms, Color fg)
+    {
+        var bg = BgColor;
+        if (EyeStyle == QrEyeStyle.Rounded)
+        {
+            ctx.FillRoundedRect(x, y, ms * 7, ms * 7, ms * 1.5f, fg);
+            ctx.FillRoundedRect(x + ms, y + ms, ms * 5, ms * 5, ms * 1.1f, bg);
+            ctx.FillRoundedRect(x + ms * 2, y + ms * 2, ms * 3, ms * 3, ms * 0.8f, fg);
+        }
+        else
+        {
+            ctx.FillRectangle(x, y, ms * 7, ms * 7, fg);
+            ctx.FillRectangle(x + ms, y + ms, ms * 5, ms * 5, bg);
+            ctx.FillRectangle(x + ms * 2, y + ms * 2, ms * 3, ms * 3, fg);
         }
     }
 
