@@ -10,7 +10,7 @@ internal static class MediaDemos
 {
     public static IEnumerable<Entry> Entries()
     {
-        yield return new Entry("QrCode", IconKind.QrCode, () => Page("QrCode", "Hash-pattern QR placeholder.", BuildQrCode()));
+        yield return new Entry("QrCode", IconKind.QrCode, () => Page("QrCode", "Scannable QR with style variants.", BuildQrCode()));
         yield return new Entry(
             "SignaturePad",
             IconKind.PenLine,
@@ -43,197 +43,34 @@ internal static class MediaDemos
     {
         var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
 
-        stack.Add(
-            Section(
-                "Different content",
-                """
-                new QrCode
-                {
-                    Text = "https://darkraise.dev",
-                    Width = 160,
-                    Height = 160,
-                }
-                new QrCode
-                {
-                    Text = "mailto:hello@darkraise.dev",
-                    Width = 160,
-                    Height = 160,
-                }
-                new QrCode
-                {
-                    Text = "WIFI:S:Darkraise;T:WPA;P:secret;;",
-                    Width = 160,
-                    Height = 160,
-                }
-                """,
-                WrapRow(
-                    QrLabelled(
-                        "URL",
-                        new QrCode
-                        {
-                            Text = "https://darkraise.dev",
-                            Width = 160,
-                            Height = 160,
-                        }
-                    ),
-                    QrLabelled(
-                        "Email",
-                        new QrCode
-                        {
-                            Text = "mailto:hello@darkraise.dev",
-                            Width = 160,
-                            Height = 160,
-                        }
-                    ),
-                    QrLabelled(
-                        "Wi-Fi",
-                        new QrCode
-                        {
-                            Text = "WIFI:S:Darkraise;T:WPA;P:secret;;",
-                            Width = 160,
-                            Height = 160,
-                        }
-                    )
-                )
-            )
-        );
+        var shapes = new LPC.Inline { Gap = LPC.StackGap.Lg, Align = StackAlign.Center };
+        shapes.Add(new QrCode { Text = "https://darkraise.dev", Size = 160, ModuleShape = QrModuleShape.Square });
+        shapes.Add(new QrCode { Text = "https://darkraise.dev", Size = 160, ModuleShape = QrModuleShape.Rounded });
+        shapes.Add(new QrCode { Text = "https://darkraise.dev", Size = 160, ModuleShape = QrModuleShape.Dots });
+        stack.Add(Section("Module shapes", "new QrCode { ModuleShape = QrModuleShape.Dots }", shapes));
 
-        stack.Add(
-            Section(
-                "Sizes",
-                """
-                new QrCode
-                {
-                    Text = "https://darkraise.dev",
-                    Width = 96,
-                    Height = 96,
-                }
-                new QrCode
-                {
-                    Text = "https://darkraise.dev",
-                    Width = 160,
-                    Height = 160,
-                }
-                new QrCode
-                {
-                    Text = "https://darkraise.dev",
-                    Width = 240,
-                    Height = 240,
-                }
-                """,
-                WrapRow(
-                    QrLabelled(
-                        "Small (96)",
-                        new QrCode
-                        {
-                            Text = "https://darkraise.dev",
-                            Width = 96,
-                            Height = 96,
-                        }
-                    ),
-                    QrLabelled(
-                        "Medium (160)",
-                        new QrCode
-                        {
-                            Text = "https://darkraise.dev",
-                            Width = 160,
-                            Height = 160,
-                        }
-                    ),
-                    QrLabelled(
-                        "Large (240)",
-                        new QrCode
-                        {
-                            Text = "https://darkraise.dev",
-                            Width = 240,
-                            Height = 240,
-                        }
-                    )
-                )
-            )
-        );
+        var eyes = new LPC.Inline { Gap = LPC.StackGap.Lg, Align = StackAlign.Center };
+        eyes.Add(new QrCode { Text = "https://darkraise.dev", Size = 160, EyeStyle = QrEyeStyle.Square });
+        eyes.Add(new QrCode { Text = "https://darkraise.dev", Size = 160, EyeStyle = QrEyeStyle.Rounded, ModuleShape = QrModuleShape.Dots });
+        stack.Add(Section("Eye styles", "new QrCode { EyeStyle = QrEyeStyle.Rounded }", eyes));
 
-        stack.Add(
-            Section(
-                "Module size",
-                """
-                new QrCode { Text = "https://darkraise.dev", ModuleSize = 10 }
-                new QrCode { Text = "https://darkraise.dev", ModuleSize = 4 }
-                """,
-                WrapRow(
-                    QrLabelled("Coarse (ModuleSize 10)", new QrCode { Text = "https://darkraise.dev", ModuleSize = 10 }),
-                    QrLabelled("Fine (ModuleSize 4)", new QrCode { Text = "https://darkraise.dev", ModuleSize = 4 })
-                )
-            )
-        );
+        var palettes = new LPC.Inline { Gap = LPC.StackGap.Lg, Align = StackAlign.Center };
+        palettes.Add(new QrCode { Text = "https://darkraise.dev", Size = 160, Palette = QrPalette.Classic });
+        palettes.Add(new QrCode { Text = "https://darkraise.dev", Size = 160, Palette = QrPalette.Inverted });
+        palettes.Add(new QrCode { Text = "https://darkraise.dev", Size = 160, Palette = QrPalette.Accent });
+        stack.Add(Section("Palettes", "new QrCode { Palette = QrPalette.Accent }", palettes));
 
-        stack.Add(
-            Section(
-                "In context",
-                """
-                var card = new Card { Width = 320 };
-                card.Add(new Label
-                {
-                    Text = "Scan to pay",
-                    FontWeight = 700,
-                    FontSizeKind = FontSize.Lg,
-                });
-                card.Add(new Label
-                {
-                    Text = "Point your camera at the code to open the link.",
-                    TextColor = ThemeColor.Muted,
-                    Wrap = true,
-                });
-                card.Add(new QrCode
-                {
-                    Text = "https://darkraise.dev/pay",
-                    Width = 140,
-                    Height = 140,
-                });
-                """,
-                QrCard()
-            )
-        );
+        var levels = new LPC.Inline { Gap = LPC.StackGap.Lg, Align = StackAlign.Center };
+        levels.Add(new QrCode { Text = "https://darkraise.dev", Size = 140, ErrorCorrection = QrEcc.L });
+        levels.Add(new QrCode { Text = "https://darkraise.dev", Size = 140, ErrorCorrection = QrEcc.H });
+        stack.Add(Section("Error correction", "new QrCode { ErrorCorrection = QrEcc.H }", levels));
+
+        var sizes = new LPC.Inline { Gap = LPC.StackGap.Lg, Align = StackAlign.Center };
+        sizes.Add(new QrCode { Text = "https://darkraise.dev", Size = 120 });
+        sizes.Add(new QrCode { Text = "https://darkraise.dev", Size = 180 });
+        stack.Add(Section("Sizes", "new QrCode { Size = 180 }", sizes));
 
         return stack;
-    }
-
-    private static Control QrLabelled(string label, Control qr)
-    {
-        var col = new LPC.Stack { Gap = LPC.StackGap.Sm, Align = StackAlign.Center };
-        col.Add(qr);
-        col.Add(new Label { Text = label, TextColor = ThemeColor.Muted });
-        return col;
-    }
-
-    private static Control QrCard()
-    {
-        var card = new Card { Width = 320 };
-        card.Add(
-            new Label
-            {
-                Text = "Scan to pay",
-                FontWeight = 700,
-                FontSizeKind = FontSize.Lg,
-            }
-        );
-        card.Add(
-            new Label
-            {
-                Text = "Point your camera at the code to open the link.",
-                TextColor = ThemeColor.Muted,
-                Wrap = true,
-            }
-        );
-        card.Add(
-            new QrCode
-            {
-                Text = "https://darkraise.dev/pay",
-                Width = 140,
-                Height = 140,
-            }
-        );
-        return card;
     }
 
     private static Control BuildSignaturePad()
