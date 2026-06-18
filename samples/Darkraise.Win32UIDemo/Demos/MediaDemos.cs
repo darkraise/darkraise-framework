@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UIDemo.Demos;
 
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 using static Darkraise.Win32UIDemo.ComponentDemos;
@@ -42,33 +43,73 @@ internal static class MediaDemos
     private static Control BuildQrCode()
     {
         var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        const string url = "https://darkraise.dev";
 
         var shapes = new LPC.Inline { Gap = LPC.StackGap.Lg, Align = StackAlign.Center };
-        shapes.Add(new QrCode { Text = "https://darkraise.dev", Size = 160, ModuleShape = QrModuleShape.Square });
-        shapes.Add(new QrCode { Text = "https://darkraise.dev", Size = 160, ModuleShape = QrModuleShape.Rounded });
-        shapes.Add(new QrCode { Text = "https://darkraise.dev", Size = 160, ModuleShape = QrModuleShape.Dots });
+        shapes.Add(new QrCode { Text = url, Size = 160, ModuleShape = QrModuleShape.Square });
+        shapes.Add(new QrCode { Text = url, Size = 160, ModuleShape = QrModuleShape.Rounded });
+        shapes.Add(new QrCode { Text = url, Size = 160, ModuleShape = QrModuleShape.Dots });
         stack.Add(Section("Module shapes", "new QrCode { ModuleShape = QrModuleShape.Dots }", shapes));
 
         var eyes = new LPC.Inline { Gap = LPC.StackGap.Lg, Align = StackAlign.Center };
-        eyes.Add(new QrCode { Text = "https://darkraise.dev", Size = 160, EyeStyle = QrEyeStyle.Square });
-        eyes.Add(new QrCode { Text = "https://darkraise.dev", Size = 160, EyeStyle = QrEyeStyle.Rounded, ModuleShape = QrModuleShape.Dots });
+        eyes.Add(new QrCode { Text = url, Size = 160, EyeStyle = QrEyeStyle.Square });
+        eyes.Add(new QrCode { Text = url, Size = 160, EyeStyle = QrEyeStyle.Rounded });
+        eyes.Add(new QrCode { Text = url, Size = 160, EyeStyle = QrEyeStyle.Rounded, ModuleShape = QrModuleShape.Dots });
         stack.Add(Section("Eye styles", "new QrCode { EyeStyle = QrEyeStyle.Rounded }", eyes));
 
         var palettes = new LPC.Inline { Gap = LPC.StackGap.Lg, Align = StackAlign.Center };
-        palettes.Add(new QrCode { Text = "https://darkraise.dev", Size = 160, Palette = QrPalette.Classic });
-        palettes.Add(new QrCode { Text = "https://darkraise.dev", Size = 160, Palette = QrPalette.Inverted });
-        palettes.Add(new QrCode { Text = "https://darkraise.dev", Size = 160, Palette = QrPalette.Accent });
+        palettes.Add(new QrCode { Text = url, Size = 160, Palette = QrPalette.Classic });
+        palettes.Add(new QrCode { Text = url, Size = 160, Palette = QrPalette.Inverted });
+        palettes.Add(new QrCode { Text = url, Size = 160, Palette = QrPalette.Accent });
         stack.Add(Section("Palettes", "new QrCode { Palette = QrPalette.Accent }", palettes));
 
+        var colors = new LPC.Inline { Gap = LPC.StackGap.Lg, Align = StackAlign.Center };
+        colors.Add(new QrCode { Text = url, Size = 160, Foreground = new Color(37, 99, 235) });
+        colors.Add(new QrCode { Text = url, Size = 160, Foreground = new Color(255, 255, 255), Background = new Color(37, 99, 235) });
+        colors.Add(new QrCode { Text = url, Size = 160, Foreground = new Color(22, 101, 52), Background = new Color(240, 253, 244) });
+        stack.Add(Section("Custom colors", "new QrCode { Foreground = new Color(37, 99, 235) }", colors));
+
         var levels = new LPC.Inline { Gap = LPC.StackGap.Lg, Align = StackAlign.Center };
-        levels.Add(new QrCode { Text = "https://darkraise.dev", Size = 140, ErrorCorrection = QrEcc.L });
-        levels.Add(new QrCode { Text = "https://darkraise.dev", Size = 140, ErrorCorrection = QrEcc.H });
-        stack.Add(Section("Error correction", "new QrCode { ErrorCorrection = QrEcc.H }", levels));
+        levels.Add(new QrCode { Text = url, Size = 130, ErrorCorrection = QrEcc.L });
+        levels.Add(new QrCode { Text = url, Size = 130, ErrorCorrection = QrEcc.M });
+        levels.Add(new QrCode { Text = url, Size = 130, ErrorCorrection = QrEcc.Q });
+        levels.Add(new QrCode { Text = url, Size = 130, ErrorCorrection = QrEcc.H });
+        stack.Add(Section("Error correction (L / M / Q / H)", "new QrCode { ErrorCorrection = QrEcc.H }", levels));
+
+        var quiet = new LPC.Inline { Gap = LPC.StackGap.Lg, Align = StackAlign.Center };
+        quiet.Add(new QrCode { Text = url, Size = 160, QuietZone = 1 });
+        quiet.Add(new QrCode { Text = url, Size = 160, QuietZone = 4 });
+        quiet.Add(new QrCode { Text = url, Size = 160, QuietZone = 10 });
+        stack.Add(Section("Quiet zone (tight / default / generous)", "new QrCode { QuietZone = 10 }", quiet));
+
+        var density = new LPC.Inline { Gap = LPC.StackGap.Lg, Align = StackAlign.Center };
+        density.Add(new QrCode { Text = "hi", Size = 160 });
+        density.Add(new QrCode { Text = url, Size = 160 });
+        density.Add(new QrCode { Text = "https://darkraise.dev/docs/win32ui/controls/qr-code?utm=demo&ref=showcase", Size = 160 });
+        stack.Add(Section("Content density (longer text auto-scales the QR version)", "new QrCode { Text = longUrl }", density));
 
         var sizes = new LPC.Inline { Gap = LPC.StackGap.Lg, Align = StackAlign.Center };
-        sizes.Add(new QrCode { Text = "https://darkraise.dev", Size = 120 });
-        sizes.Add(new QrCode { Text = "https://darkraise.dev", Size = 180 });
-        stack.Add(Section("Sizes", "new QrCode { Size = 180 }", sizes));
+        sizes.Add(new QrCode { Text = url, Size = 96 });
+        sizes.Add(new QrCode { Text = url, Size = 140 });
+        sizes.Add(new QrCode { Text = url, Size = 200 });
+        stack.Add(Section("Sizes", "new QrCode { Size = 200 }", sizes));
+
+        var card = new Card { Width = 280 };
+        card.Add(new Label { Text = "Scan to connect", FontWeight = 600 });
+        var cardQr = new LPC.Inline { Align = StackAlign.Center };
+        cardQr.Add(
+            new QrCode
+            {
+                Text = url,
+                Size = 200,
+                ModuleShape = QrModuleShape.Dots,
+                EyeStyle = QrEyeStyle.Rounded,
+                Palette = QrPalette.Accent,
+            }
+        );
+        card.Add(cardQr);
+        card.Add(new Label { Text = "Point your camera at the code.", TextColor = ThemeColor.Muted });
+        stack.Add(Section("In context", "card.Add(new QrCode { ModuleShape = Dots, EyeStyle = Rounded, Palette = Accent })", card));
 
         return stack;
     }
