@@ -30,7 +30,8 @@ internal static class RangeDemos
         yield return new Entry(
             "RatingGroup",
             IconKind.Star,
-            () => Page("RatingGroup", "Star-rating selector with configurable maximum and read-only state.", BuildRatingGroup())
+            () =>
+                Page("RatingGroup", "Animated icon-rating selector — configurable icon, fill, and hover pop.", BuildRatingGroup())
         );
         yield return new Entry(
             "ColorPicker",
@@ -456,6 +457,46 @@ internal static class RangeDemos
                 card.Add(new RatingGroup { Max = 5, Value = 4 });
                 """,
                 BuildRatingInCard()
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Custom icons",
+                """
+                new RatingGroup { Max = 5, Value = 3 }                       // default star
+                new RatingGroup { Icon = IconKind.Heart, Max = 5, Value = 3 }
+                new RatingGroup { Icon = IconKind.Sparkles, Max = 5, Value = 4 }
+                new RatingGroup { Icon = IconKind.Shield, Max = 5, Value = 2 }
+                """,
+                LabeledRating("Star (default)", new RatingGroup { Max = 5, Value = 3 }),
+                LabeledRating(
+                    "Heart",
+                    new RatingGroup
+                    {
+                        Icon = IconKind.Heart,
+                        Max = 5,
+                        Value = 3,
+                    }
+                ),
+                LabeledRating(
+                    "Sparkles",
+                    new RatingGroup
+                    {
+                        Icon = IconKind.Sparkles,
+                        Max = 5,
+                        Value = 4,
+                    }
+                ),
+                LabeledRating(
+                    "Shield",
+                    new RatingGroup
+                    {
+                        Icon = IconKind.Shield,
+                        Max = 5,
+                        Value = 2,
+                    }
+                )
             )
         );
 

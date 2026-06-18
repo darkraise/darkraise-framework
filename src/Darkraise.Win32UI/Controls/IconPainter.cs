@@ -59,4 +59,26 @@ internal static class IconPainter
 
         ctx.RestoreState(state);
     }
+
+    /// <summary>
+    /// Fill <paramref name="kind"/>'s path solid (rather than stroking its outline) — for glyphs
+    /// meant to read as solid shapes, e.g. an active rating star.
+    /// </summary>
+    public static void Fill(IDrawingContext ctx, IconKind kind, float x, float y, float size, Color color)
+    {
+        var pathData = IconData.GetPathData(kind);
+        if (pathData is null)
+            return;
+
+        float scale = size / 24f;
+        if (scale <= 0f)
+            return;
+
+        var state = ctx.SaveState();
+        ctx.Translate(x, y);
+        using var path = ctx.CreatePath();
+        SvgPathParser.ParseToPath(path, pathData, scale);
+        ctx.FillPath(path, color);
+        ctx.RestoreState(state);
+    }
 }

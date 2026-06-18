@@ -5,67 +5,189 @@ using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
 /// <summary>
-/// Star-rating selector — mirrors the web template's <c>&lt;RatingGroup&gt;</c>.
-/// Renders <see cref="Max"/> star glyphs in a horizontal row. Clicking
-/// the <i>n</i>-th star sets <see cref="Value"/> to <i>n</i>; hovering
-/// previews the value. Read-only when <see cref="IsReadOnly"/> is true.
+/// Icon-rating selector — mirrors the web template's <c>&lt;RatingGroup&gt;</c>. Renders
+/// <see cref="Max"/> glyphs of <see cref="Icon"/> (default <see cref="IconKind.Star"/>) in a row:
+/// active glyphs are filled with the accent, empty ones are a muted outline. Clicking the
+/// <i>n</i>-th glyph sets <see cref="Value"/> to <i>n</i>; hovering previews it. Active glyphs
+/// fade in and the hovered glyph pops, animated through the window frame scheduler.
 /// </summary>
-public class RatingGroup : Control
+public class RatingGroup : Control, IFrameTickable
 {
+    private const float FillTweenMs = 180f;
+    private const float ScaleTweenMs = 130f;
+    private const float HoverScale = 1.22f;
+
     public RatingGroup()
     {
         UsesBoxModel = true;
         Cursor = CursorType.Hand;
     }
 
-    public int Max { get; set; } = 5;
-    public int Value { get; set; }
+    private int _max = 5;
+    private int _value;
+    private int _hoverValue = -1;
+    private float[] _fill = new float[5];
+    private float[] _scale = new float[5];
+    private bool _initialized;
+    private FrameScheduler? _scheduler;
+
+    public int Max
+    {
+        get => _max;
+        set
+        {
+            var v = System.Math.Max(0, value);
+            if (_max == v)
+                return;
+            _max = v;
+            _fill = new float[_max];
+            _scale = new float[_max];
+            for (int i = 0; i < _max; i++)
+                _scale[i] = 1f;
+            _initialized = false;
+            RequestHostLayout();
+        }
+    }
+
+    public int Value
+    {
+        get => _value;
+        set
+        {
+            var v = System.Math.Clamp(value, 0, _max);
+            if (_value == v)
+                return;
+            _value = v;
+            SyncTargets();
+        }
+    }
+
     public bool IsReadOnly { get; set; }
+
+    /// <summary>The glyph drawn for each rating item (default <see cref="IconKind.Star"/>).</summary>
+    public IconKind Icon { get; set; } = IconKind.Star;
+
+    public int IconSize { get; set; } = 20;
+    public int Gap { get; set; } = 4;
+
     public event System.Action<int>? ValueChanged;
 
-    private int _hoverValue = -1;
+    private int Stride => IconSize + Gap;
+    private int ActiveUpTo => _hoverValue > 0 ? _hoverValue : _value;
+
+    private float FillTarget(int i) => i < ActiveUpTo ? 1f : 0f;
+
+    private float ScaleTarget(int i) => i == _hoverValue - 1 ? HoverScale : 1f;
+
+    private void SyncTargets()
+    {
+        if (_initialized && IsVisualNode && OwnerWindow?.FrameScheduler is { } fs)
+        {
+            _scheduler = fs;
+            _scheduler.RegisterContinuous(this);
+        }
+        else
+        {
+            Snap();
+        }
+        Invalidate();
+    }
+
+    private void Snap()
+    {
+        for (int i = 0; i < _max; i++)
+        {
+            _fill[i] = FillTarget(i);
+            _scale[i] = ScaleTarget(i);
+        }
+    }
+
+    void IFrameTickable.OnFrameTick(float deltaMs)
+    {
+        bool busy = false;
+        float fStep = deltaMs / FillTweenMs;
+        float sStep = deltaMs / ScaleTweenMs;
+        for (int i = 0; i < _max; i++)
+        {
+            busy |= Approach(ref _fill[i], FillTarget(i), fStep);
+            busy |= Approach(ref _scale[i], ScaleTarget(i), sStep);
+        }
+        if (!busy)
+        {
+            _scheduler?.UnregisterContinuous(this);
+            _scheduler = null;
+        }
+    }
+
+    private static bool Approach(ref float v, float target, float step)
+    {
+        if (System.MathF.Abs(v - target) <= step)
+        {
+            v = target;
+            return false;
+        }
+        v += System.MathF.Sign(target - v) * step;
+        return true;
+    }
+
+    public override void ArrangeOverride(Layout.Rectangle bounds)
+    {
+        base.ArrangeOverride(bounds);
+        if (!_initialized)
+        {
+            Snap();
+            _initialized = true;
+        }
+    }
 
     protected override BoxStyle ComputeBoxStyle() => BoxStyle.Default;
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
-        const int starSize = 20;
-        const int gap = 4;
-        int activeUpTo = _hoverValue > 0 ? _hoverValue : Value;
-        for (int i = 0; i < Max; i++)
+        var active = Tokens.Warning.Base;
+        var empty = Tokens.ForegroundMuted;
+        for (int i = 0; i < _max; i++)
         {
-            int sx = contentArea.X + i * (starSize + gap);
-            int sy = contentArea.Y + (contentArea.Height - starSize) / 2;
-            // Approximate a star with a centred circle — fine for a first cut;
-            // replace with a path-built 5-point star later. Active stars are a
-            // solid accent fill; empty stars are a muted outline ring so they
-            // stay visible on any surface (a near-background fill would vanish).
-            if (i < activeUpTo)
-                ctx.FillEllipse(sx, sy, starSize, starSize, Tokens.Warning.Base);
-            else
-                ctx.DrawEllipse(sx, sy, starSize, starSize, Tokens.ForegroundMuted, 1.5f);
+            float sx = contentArea.X + i * Stride;
+            float sy = contentArea.Y + (contentArea.Height - IconSize) / 2f;
+            float sc = i < _scale.Length ? _scale[i] : 1f;
+
+            var st = ctx.SaveState();
+            if (sc != 1f)
+            {
+                var (wx, wy) = ctx.TransformPoint(sx + IconSize / 2f, sy + IconSize / 2f);
+                ctx.Translate(wx, wy);
+                ctx.Scale(sc, sc);
+                ctx.Translate(-wx, -wy);
+            }
+
+            IconPainter.Stroke(ctx, Icon, sx, sy, IconSize, empty, 1.8f);
+            float fill = i < _fill.Length ? _fill[i] : 0f;
+            if (fill > 0.01f)
+                IconPainter.Fill(ctx, Icon, sx, sy, IconSize, active.WithAlpha((byte)(fill * 255f)));
+
+            ctx.RestoreState(st);
         }
     }
 
     public override Layout.Size MeasureOverride(Layout.Size available)
     {
-        int w = Max * 20 + (Max - 1) * 4;
-        return new Layout.Size(HasExplicitWidth ? Width : w, HasExplicitHeight ? Height : 24);
+        int w = _max > 0 ? _max * IconSize + (_max - 1) * Gap : 0;
+        return new Layout.Size(HasExplicitWidth ? Width : w, HasExplicitHeight ? Height : IconSize + 4);
     }
+
+    private int ItemAt(int x) => Stride > 0 ? System.Math.Clamp(x / Stride + 1, 0, _max) : 0;
 
     protected internal override void OnMouseMove(int x, int y)
     {
         base.OnMouseMove(x, y);
         if (IsReadOnly)
             return;
-        const int starSize = 20;
-        const int gap = 4;
-        int idx = x / (starSize + gap);
-        var newHover = System.Math.Clamp(idx + 1, 0, Max);
+        int newHover = ItemAt(x);
         if (newHover != _hoverValue)
         {
             _hoverValue = newHover;
-            Invalidate();
+            SyncTargets();
         }
     }
 
@@ -75,7 +197,7 @@ public class RatingGroup : Control
         if (_hoverValue != -1)
         {
             _hoverValue = -1;
-            Invalidate();
+            SyncTargets();
         }
     }
 
@@ -84,15 +206,26 @@ public class RatingGroup : Control
         base.OnMouseDown(button, x, y);
         if (IsReadOnly || button != MouseButton.Left)
             return;
-        const int starSize = 20;
-        const int gap = 4;
-        int idx = x / (starSize + gap);
-        var newValue = System.Math.Clamp(idx + 1, 0, Max);
-        if (newValue != Value)
+        int newValue = ItemAt(x);
+        if (newValue != _value)
         {
-            Value = newValue;
+            _value = newValue;
             ValueChanged?.Invoke(newValue);
-            Invalidate();
+            SyncTargets();
         }
     }
+
+    protected override void OnDisposing()
+    {
+        _scheduler?.UnregisterContinuous(this);
+        _scheduler = null;
+        base.OnDisposing();
+    }
+
+    internal void PaintContentForTest(IDrawingContext ctx, Rectangle contentArea) => OnPaintContent(ctx, contentArea);
+
+    internal float FillForTest(int i) => _fill[i];
+
+    // Test-only: retarget the value without the live-scheduler snap so OnFrameTick eases the fill.
+    internal void AnimateValueForTest(int v) => _value = System.Math.Clamp(v, 0, _max);
 }
