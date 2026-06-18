@@ -1,3 +1,12 @@
+// Scannability proof for the QR encoder.
+//
+// This script decodes the REFERENCE (web) encoder's output — the TypeScript `encodeQr` function
+// from darkraise-web-template — NOT the C# QrEncoder output directly. Scannability transfers to
+// the C# implementation because the bit-exact known-answer test
+// (QrEncoderTests.Encode_MatchesReferenceVectors_BitExact) proves that the C# encoder produces
+// matrices that are identical, bit-for-bit, to the web encoder's output for the same inputs.
+// Therefore: web output scans correctly (shown here) + C# output == web output (shown by tests)
+// ⟹ C# output scans correctly.
 import jsQR from "jsqr"
 import { encodeQr, type QrEcc } from "../../darkraise-web-template/packages/ui/src/components/qr-code/qrEncoder"
 

@@ -71,13 +71,97 @@ public class QrCode : Control
         }
     }
 
-    public int Size { get; set; }
-    public int QuietZone { get; set; } = 4;
-    public QrModuleShape ModuleShape { get; set; } = QrModuleShape.Square;
-    public QrEyeStyle EyeStyle { get; set; } = QrEyeStyle.Square;
-    public QrPalette Palette { get; set; } = QrPalette.Classic;
-    public Color? Foreground { get; set; }
-    public Color? Background { get; set; }
+    private int _size;
+    private int _quietZone = 4;
+    private QrModuleShape _moduleShape = QrModuleShape.Square;
+    private QrEyeStyle _eyeStyle = QrEyeStyle.Square;
+    private QrPalette _palette = QrPalette.Classic;
+    private Color? _foreground;
+    private Color? _background;
+
+    public int Size
+    {
+        get => _size;
+        set
+        {
+            if (_size == value)
+                return;
+            _size = value;
+            RequestHostLayout();
+        }
+    }
+
+    public int QuietZone
+    {
+        get => _quietZone;
+        set
+        {
+            if (_quietZone == value)
+                return;
+            _quietZone = value;
+            RequestHostLayout();
+        }
+    }
+
+    public QrModuleShape ModuleShape
+    {
+        get => _moduleShape;
+        set
+        {
+            if (_moduleShape == value)
+                return;
+            _moduleShape = value;
+            Invalidate();
+        }
+    }
+
+    public QrEyeStyle EyeStyle
+    {
+        get => _eyeStyle;
+        set
+        {
+            if (_eyeStyle == value)
+                return;
+            _eyeStyle = value;
+            Invalidate();
+        }
+    }
+
+    public QrPalette Palette
+    {
+        get => _palette;
+        set
+        {
+            if (_palette == value)
+                return;
+            _palette = value;
+            Invalidate();
+        }
+    }
+
+    public Color? Foreground
+    {
+        get => _foreground;
+        set
+        {
+            if (_foreground == value)
+                return;
+            _foreground = value;
+            Invalidate();
+        }
+    }
+
+    public Color? Background
+    {
+        get => _background;
+        set
+        {
+            if (_background == value)
+                return;
+            _background = value;
+            Invalidate();
+        }
+    }
 
     private int SideOrDefault => Size > 0 ? Size : DefaultSize;
 
