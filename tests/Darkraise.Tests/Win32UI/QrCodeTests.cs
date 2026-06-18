@@ -1,0 +1,60 @@
+namespace Darkraise.Tests.Win32UI;
+
+using System.Linq;
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+
+[Collection("ThemeManager")]
+public class QrCodeTests
+{
+    public QrCodeTests() => ThemeManager.Initialize();
+
+    private static List<RecordingDrawingContext.RecordedRect> Paint(QrCode qr, int box = 200)
+    {
+        var ctx = new RecordingDrawingContext();
+        qr.PaintContentForTest(ctx, new Rectangle(0, 0, box, box));
+        return ctx.Rects;
+    }
+
+    [Fact]
+    public void Layout_CentersTheCode_WithQuietZone()
+    {
+        var qr = new QrCode { Text = "HELLO", Size = 200, QuietZone = 4 };
+        var (ox, oy, ms) = qr.LayoutForTest(200, 200);
+        int total = 21 + 2 * 4; // v1 matrix + quiet zone
+        int rendered = total * ms;
+        Assert.Equal((200 - rendered) / 2, ox);
+        Assert.Equal((200 - rendered) / 2, oy);
+        Assert.True(ms >= 1);
+    }
+
+    [Fact]
+    public void Paint_FillsBackgroundAndDrawsDarkModules()
+    {
+        var qr = new QrCode { Text = "HELLO", Size = 200 };
+        var rects = Paint(qr);
+        // First op fills the whole box with the (Classic) white background.
+        var bg = rects[0];
+        Assert.Equal(new Color(255, 255, 255), bg.Color);
+        // Dark modules are black squares.
+        Assert.Contains(rects, r => r.Op == "FillRectangle" && r.Color.Equals(new Color(0, 0, 0)));
+    }
+
+    [Fact]
+    public void Paint_EmptyText_DrawsBackgroundOnly()
+    {
+        var qr = new QrCode { Text = "", Size = 200 };
+        var rects = Paint(qr);
+        Assert.DoesNotContain(rects, r => r.Color.Equals(new Color(0, 0, 0)));
+    }
+
+    [Fact]
+    public void Paint_OverCapacityText_DoesNotThrow_DrawsBackgroundOnly()
+    {
+        var qr = new QrCode { Text = new string('A', 5000), ErrorCorrection = QrEcc.H, Size = 200 };
+        var rects = Paint(qr); // must not throw
+        Assert.DoesNotContain(rects, r => r.Color.Equals(new Color(0, 0, 0)));
+    }
+}
