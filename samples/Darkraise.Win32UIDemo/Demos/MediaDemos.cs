@@ -11,7 +11,11 @@ internal static class MediaDemos
 {
     public static IEnumerable<Entry> Entries()
     {
-        yield return new Entry("QrCode", IconKind.QrCode, () => Page("QrCode", "Scannable QR with style variants.", BuildQrCode()));
+        yield return new Entry(
+            "QrCode",
+            IconKind.QrCode,
+            () => Page("QrCode", "Scannable QR with style variants.", BuildQrCode())
+        );
         yield return new Entry(
             "SignaturePad",
             IconKind.PenLine,
@@ -46,46 +50,184 @@ internal static class MediaDemos
         const string url = "https://darkraise.dev";
 
         var shapes = new LPC.Inline { Gap = LPC.StackGap.Lg, Align = StackAlign.Center };
-        shapes.Add(new QrCode { Text = url, Size = 160, ModuleShape = QrModuleShape.Square });
-        shapes.Add(new QrCode { Text = url, Size = 160, ModuleShape = QrModuleShape.Rounded });
-        shapes.Add(new QrCode { Text = url, Size = 160, ModuleShape = QrModuleShape.Dots });
+        shapes.Add(
+            new QrCode
+            {
+                Text = url,
+                Size = 160,
+                ModuleShape = QrModuleShape.Square,
+            }
+        );
+        shapes.Add(
+            new QrCode
+            {
+                Text = url,
+                Size = 160,
+                ModuleShape = QrModuleShape.Rounded,
+            }
+        );
+        shapes.Add(
+            new QrCode
+            {
+                Text = url,
+                Size = 160,
+                ModuleShape = QrModuleShape.Dots,
+            }
+        );
         stack.Add(Section("Module shapes", "new QrCode { ModuleShape = QrModuleShape.Dots }", shapes));
 
         var eyes = new LPC.Inline { Gap = LPC.StackGap.Lg, Align = StackAlign.Center };
-        eyes.Add(new QrCode { Text = url, Size = 160, EyeStyle = QrEyeStyle.Square });
-        eyes.Add(new QrCode { Text = url, Size = 160, EyeStyle = QrEyeStyle.Rounded });
-        eyes.Add(new QrCode { Text = url, Size = 160, EyeStyle = QrEyeStyle.Rounded, ModuleShape = QrModuleShape.Dots });
+        eyes.Add(
+            new QrCode
+            {
+                Text = url,
+                Size = 160,
+                EyeStyle = QrEyeStyle.Square,
+            }
+        );
+        eyes.Add(
+            new QrCode
+            {
+                Text = url,
+                Size = 160,
+                EyeStyle = QrEyeStyle.Rounded,
+            }
+        );
+        eyes.Add(
+            new QrCode
+            {
+                Text = url,
+                Size = 160,
+                EyeStyle = QrEyeStyle.Rounded,
+                ModuleShape = QrModuleShape.Dots,
+            }
+        );
         stack.Add(Section("Eye styles", "new QrCode { EyeStyle = QrEyeStyle.Rounded }", eyes));
 
         var palettes = new LPC.Inline { Gap = LPC.StackGap.Lg, Align = StackAlign.Center };
-        palettes.Add(new QrCode { Text = url, Size = 160, Palette = QrPalette.Classic });
-        palettes.Add(new QrCode { Text = url, Size = 160, Palette = QrPalette.Inverted });
-        palettes.Add(new QrCode { Text = url, Size = 160, Palette = QrPalette.Accent });
+        palettes.Add(
+            new QrCode
+            {
+                Text = url,
+                Size = 160,
+                Palette = QrPalette.Classic,
+            }
+        );
+        palettes.Add(
+            new QrCode
+            {
+                Text = url,
+                Size = 160,
+                Palette = QrPalette.Inverted,
+            }
+        );
+        palettes.Add(
+            new QrCode
+            {
+                Text = url,
+                Size = 160,
+                Palette = QrPalette.Accent,
+            }
+        );
         stack.Add(Section("Palettes", "new QrCode { Palette = QrPalette.Accent }", palettes));
 
         var colors = new LPC.Inline { Gap = LPC.StackGap.Lg, Align = StackAlign.Center };
-        colors.Add(new QrCode { Text = url, Size = 160, Foreground = new Color(37, 99, 235) });
-        colors.Add(new QrCode { Text = url, Size = 160, Foreground = new Color(255, 255, 255), Background = new Color(37, 99, 235) });
-        colors.Add(new QrCode { Text = url, Size = 160, Foreground = new Color(22, 101, 52), Background = new Color(240, 253, 244) });
+        colors.Add(
+            new QrCode
+            {
+                Text = url,
+                Size = 160,
+                Foreground = new Color(37, 99, 235),
+            }
+        );
+        colors.Add(
+            new QrCode
+            {
+                Text = url,
+                Size = 160,
+                Foreground = new Color(255, 255, 255),
+                Background = new Color(37, 99, 235),
+            }
+        );
+        colors.Add(
+            new QrCode
+            {
+                Text = url,
+                Size = 160,
+                Foreground = new Color(22, 101, 52),
+                Background = new Color(240, 253, 244),
+            }
+        );
         stack.Add(Section("Custom colors", "new QrCode { Foreground = new Color(37, 99, 235) }", colors));
 
         var levels = new LPC.Inline { Gap = LPC.StackGap.Lg, Align = StackAlign.Center };
-        levels.Add(new QrCode { Text = url, Size = 130, ErrorCorrection = QrEcc.L });
-        levels.Add(new QrCode { Text = url, Size = 130, ErrorCorrection = QrEcc.M });
-        levels.Add(new QrCode { Text = url, Size = 130, ErrorCorrection = QrEcc.Q });
-        levels.Add(new QrCode { Text = url, Size = 130, ErrorCorrection = QrEcc.H });
+        levels.Add(
+            new QrCode
+            {
+                Text = url,
+                Size = 130,
+                ErrorCorrection = QrEcc.L,
+            }
+        );
+        levels.Add(
+            new QrCode
+            {
+                Text = url,
+                Size = 130,
+                ErrorCorrection = QrEcc.M,
+            }
+        );
+        levels.Add(
+            new QrCode
+            {
+                Text = url,
+                Size = 130,
+                ErrorCorrection = QrEcc.Q,
+            }
+        );
+        levels.Add(
+            new QrCode
+            {
+                Text = url,
+                Size = 130,
+                ErrorCorrection = QrEcc.H,
+            }
+        );
         stack.Add(Section("Error correction (L / M / Q / H)", "new QrCode { ErrorCorrection = QrEcc.H }", levels));
 
         var quiet = new LPC.Inline { Gap = LPC.StackGap.Lg, Align = StackAlign.Center };
-        quiet.Add(new QrCode { Text = url, Size = 160, QuietZone = 1 });
-        quiet.Add(new QrCode { Text = url, Size = 160, QuietZone = 4 });
-        quiet.Add(new QrCode { Text = url, Size = 160, QuietZone = 10 });
+        quiet.Add(
+            new QrCode
+            {
+                Text = url,
+                Size = 160,
+                QuietZone = 1,
+            }
+        );
+        quiet.Add(
+            new QrCode
+            {
+                Text = url,
+                Size = 160,
+                QuietZone = 4,
+            }
+        );
+        quiet.Add(
+            new QrCode
+            {
+                Text = url,
+                Size = 160,
+                QuietZone = 10,
+            }
+        );
         stack.Add(Section("Quiet zone (tight / default / generous)", "new QrCode { QuietZone = 10 }", quiet));
 
         var density = new LPC.Inline { Gap = LPC.StackGap.Lg, Align = StackAlign.Center };
         density.Add(new QrCode { Text = "hi", Size = 160 });
         density.Add(new QrCode { Text = url, Size = 160 });
-        density.Add(new QrCode { Text = "https://darkraise.dev/docs/win32ui/controls/qr-code?utm=demo&ref=showcase", Size = 160 });
+        density.Add(
+            new QrCode { Text = "https://darkraise.dev/docs/win32ui/controls/qr-code?utm=demo&ref=showcase", Size = 160 }
+        );
         stack.Add(Section("Content density (longer text auto-scales the QR version)", "new QrCode { Text = longUrl }", density));
 
         var sizes = new LPC.Inline { Gap = LPC.StackGap.Lg, Align = StackAlign.Center };
@@ -93,6 +235,55 @@ internal static class MediaDemos
         sizes.Add(new QrCode { Text = url, Size = 140 });
         sizes.Add(new QrCode { Text = url, Size = 200 });
         stack.Add(Section("Sizes", "new QrCode { Size = 200 }", sizes));
+
+        var center = new LPC.Inline { Gap = LPC.StackGap.Lg, Align = StackAlign.Center };
+        center.Add(
+            new QrCode
+            {
+                Text = url,
+                Size = 200,
+                ErrorCorrection = QrEcc.H,
+                Center = new Icon
+                {
+                    Kind = IconKind.Heart,
+                    IconSize = 26,
+                    Color = ThemeColor.Primary,
+                },
+            }
+        );
+        center.Add(
+            new QrCode
+            {
+                Text = url,
+                Size = 200,
+                ErrorCorrection = QrEcc.H,
+                Center = new Label { Text = "DR", FontWeight = 700 },
+            }
+        );
+        center.Add(
+            new QrCode
+            {
+                Text = url,
+                Size = 200,
+                ErrorCorrection = QrEcc.H,
+                ModuleShape = QrModuleShape.Dots,
+                EyeStyle = QrEyeStyle.Rounded,
+                Palette = QrPalette.Accent,
+                Center = new Icon
+                {
+                    Kind = IconKind.Shield,
+                    IconSize = 26,
+                    Color = ThemeColor.Primary,
+                },
+            }
+        );
+        stack.Add(
+            Section(
+                "Center content (logo; ECC recovers the covered modules)",
+                "new QrCode { ErrorCorrection = QrEcc.H, Center = new Icon { Kind = IconKind.Heart } }",
+                center
+            )
+        );
 
         var card = new Card { Width = 280 };
         card.Add(new Label { Text = "Scan to connect", FontWeight = 600 });
@@ -105,11 +296,20 @@ internal static class MediaDemos
                 ModuleShape = QrModuleShape.Dots,
                 EyeStyle = QrEyeStyle.Rounded,
                 Palette = QrPalette.Accent,
+                ErrorCorrection = QrEcc.H,
+                Center = new Icon
+                {
+                    Kind = IconKind.Link,
+                    IconSize = 30,
+                    Color = ThemeColor.Primary,
+                },
             }
         );
         card.Add(cardQr);
         card.Add(new Label { Text = "Point your camera at the code.", TextColor = ThemeColor.Muted });
-        stack.Add(Section("In context", "card.Add(new QrCode { ModuleShape = Dots, EyeStyle = Rounded, Palette = Accent })", card));
+        stack.Add(
+            Section("In context", "card.Add(new QrCode { ModuleShape = Dots, EyeStyle = Rounded, Palette = Accent })", card)
+        );
 
         return stack;
     }
@@ -700,9 +900,7 @@ internal static class MediaDemos
             _gridHost.Add(_grid);
 
             _count.Text =
-                _matches.Length == 0
-                    ? "No icons match"
-                    : $"Showing {start + 1}–{start + slice.Length} of {_matches.Length}";
+                _matches.Length == 0 ? "No icons match" : $"Showing {start + 1}–{start + slice.Length} of {_matches.Length}";
 
             RequestHostLayout(); // grid height changed → re-measure up to the host so the scroll range updates
             Invalidate();

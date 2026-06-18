@@ -163,6 +163,62 @@ public class QrCode : Control
         }
     }
 
+    private Control? _center;
+    private float _centerRatio = 0.2f;
+    private bool _centerBacking = true;
+
+    /// <summary>
+    /// Optional content drawn over the center of the code (a logo, icon, label, image, …). The
+    /// covered modules are recovered by error correction — use <see cref="QrEcc.Q"/>/<see cref="QrEcc.H"/>
+    /// with a center. Rendered on top of the QR; non-interactive.
+    /// </summary>
+    public Control? Center
+    {
+        get => _center;
+        set
+        {
+            if (ReferenceEquals(_center, value))
+                return;
+            _center = value;
+            if (_center is not null)
+            {
+                _center.IsHitTestVisible = false;
+                _center.IsVisualNode = true;
+                _center.OwnerWindow = OwnerWindow ?? FindOwnerWindow();
+                if (_center is ContainerControl cc)
+                    ContainerControl.PropagateVisualMode(cc);
+            }
+            RequestHostLayout();
+        }
+    }
+
+    /// <summary>Center content side as a fraction of the rendered code (clamped to 0.05–0.3).</summary>
+    public float CenterRatio
+    {
+        get => _centerRatio;
+        set
+        {
+            var v = System.Math.Clamp(value, 0.05f, 0.3f);
+            if (_centerRatio == v)
+                return;
+            _centerRatio = v;
+            RequestHostLayout();
+        }
+    }
+
+    /// <summary>When true, a rounded <see cref="Background"/> patch clears the modules behind the center content.</summary>
+    public bool CenterBacking
+    {
+        get => _centerBacking;
+        set
+        {
+            if (_centerBacking == value)
+                return;
+            _centerBacking = value;
+            Invalidate();
+        }
+    }
+
     private int SideOrDefault => Size > 0 ? Size : DefaultSize;
 
     private Color FgColor =>
@@ -215,6 +271,20 @@ public class QrCode : Control
         return ((boxW - rendered) / 2, (boxH - rendered) / 2, ms);
     }
 
+    // Center-content square (content-relative): centered on the rendered code, side = ratio × rendered.
+    private (float X, float Y, float Side) CenterRect(int boxW, int boxH)
+    {
+        var (ox, oy, ms) = LayoutForTest(boxW, boxH);
+        int matrixSize = Encoded()?.Size ?? 21;
+        int rendered = (matrixSize + 2 * QuietZone) * ms;
+        float side = CenterRatio * rendered;
+        float cx = ox + rendered / 2f - side / 2f;
+        float cy = oy + rendered / 2f - side / 2f;
+        return (cx, cy, side);
+    }
+
+    internal (float X, float Y, float Side) CenterRectForTest(int boxW, int boxH) => CenterRect(boxW, boxH);
+
     protected override BoxStyle ComputeBoxStyle() => BoxStyle.Default;
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
@@ -231,8 +301,7 @@ public class QrCode : Control
         var fg = FgColor;
 
         int s = matrix.Size;
-        bool InFinder(int x, int y) =>
-            (x < 7 && y < 7) || (x >= s - 7 && y < 7) || (x < 7 && y >= s - 7);
+        bool InFinder(int x, int y) => (x < 7 && y < 7) || (x >= s - 7 && y < 7) || (x < 7 && y >= s - 7);
 
         // Crisp finder rings (drawn separately so data shapes never degrade the scan anchors).
         DrawFinder(ctx, baseX, baseY, ms, fg);
@@ -259,6 +328,33 @@ public class QrCode : Control
                     break;
             }
         }
+    }
+
+    // Center content draws on top of the code (foreground runs after OnPaintContent + children).
+    protected internal override void OnPaintForeground(IDrawingContext ctx, Rectangle contentArea)
+    {
+        if (_center is null)
+            return;
+        var (cx, cy, side) = CenterRect(contentArea.Width, contentArea.Height);
+        int s = (int)System.MathF.Round(side);
+        if (s < 1)
+            return;
+        float x = contentArea.X + cx;
+        float y = contentArea.Y + cy;
+
+        if (CenterBacking)
+        {
+            float pad = side * 0.12f;
+            float pw = side + 2 * pad;
+            ctx.FillRoundedRect(x - pad, y - pad, pw, pw, pw * 0.15f, BgColor);
+        }
+
+        _center.IsVisualNode = true;
+        _center.ArrangeOverride(new Rectangle(0, 0, s, s));
+        var st = ctx.SaveState();
+        ctx.Translate(x, y);
+        VisualTreeRenderer.Render(_center, ctx, s, s);
+        ctx.RestoreState(st);
     }
 
     protected internal override void OnThemeChanged()
@@ -296,8 +392,12 @@ public class QrCode : Control
         int side = SideOrDefault;
         int w = HasExplicitWidth ? Width : side;
         int h = HasExplicitHeight ? Height : side;
-        base.ArrangeOverride(new Layout.Rectangle(bounds.X, bounds.Y, System.Math.Min(bounds.Width, w), System.Math.Min(bounds.Height, h)));
+        base.ArrangeOverride(
+            new Layout.Rectangle(bounds.X, bounds.Y, System.Math.Min(bounds.Width, w), System.Math.Min(bounds.Height, h))
+        );
     }
 
     internal void PaintContentForTest(IDrawingContext ctx, Rectangle contentArea) => OnPaintContent(ctx, contentArea);
+
+    internal void PaintForegroundForTest(IDrawingContext ctx, Rectangle contentArea) => OnPaintForeground(ctx, contentArea);
 }
