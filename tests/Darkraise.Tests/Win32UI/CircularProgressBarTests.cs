@@ -67,7 +67,12 @@ public class CircularProgressBarTests
     [Fact]
     public void Determinate_DefaultVariant_UsesPrimaryForProgress()
     {
-        var c = new CircularProgressBar { Width = 64, Height = 64, Value = 50 };
+        var c = new CircularProgressBar
+        {
+            Width = 64,
+            Height = 64,
+            Value = 50,
+        };
         Assert.Contains(Strokes(c), s => s.Color.Equals(ThemeManager.Current.Primary.Base));
     }
 
@@ -87,8 +92,16 @@ public class CircularProgressBarTests
     [Fact]
     public void TotalSweep_Is360ForRing_270ForGauge()
     {
-        Assert.Equal(360f, new CircularProgressBar { Shape = CircularProgressBar.CircularProgressShape.Ring }.TotalSweepDegreesForTest, 2);
-        Assert.Equal(270f, new CircularProgressBar { Shape = CircularProgressBar.CircularProgressShape.Gauge }.TotalSweepDegreesForTest, 2);
+        Assert.Equal(
+            360f,
+            new CircularProgressBar { Shape = CircularProgressBar.CircularProgressShape.Ring }.TotalSweepDegreesForTest,
+            2
+        );
+        Assert.Equal(
+            270f,
+            new CircularProgressBar { Shape = CircularProgressBar.CircularProgressShape.Gauge }.TotalSweepDegreesForTest,
+            2
+        );
     }
 
     private static RecordingDrawingContext PaintToCtx(CircularProgressBar c, int box = 64)
@@ -101,14 +114,27 @@ public class CircularProgressBarTests
     [Fact]
     public void Label_ShowsAutoPercent_ByDefault()
     {
-        var c = new CircularProgressBar { Width = 64, Height = 64, Value = 75 };
+        var c = new CircularProgressBar
+        {
+            Width = 64,
+            Height = 64,
+            Value = 75,
+        };
         Assert.Contains(PaintToCtx(c).Texts, t => t.Text == "75%");
     }
 
     [Fact]
     public void Label_ShowsCustomText_WhenLabelSet()
     {
-        var c = new CircularProgressBar { Width = 64, Height = 64, Min = 0, Max = 5, Value = 3, Label = "3/5" };
+        var c = new CircularProgressBar
+        {
+            Width = 64,
+            Height = 64,
+            Min = 0,
+            Max = 5,
+            Value = 3,
+            Label = "3/5",
+        };
         var texts = PaintToCtx(c).Texts;
         Assert.Contains(texts, t => t.Text == "3/5");
         Assert.DoesNotContain(texts, t => t.Text.Contains('%'));
@@ -117,14 +143,26 @@ public class CircularProgressBarTests
     [Fact]
     public void Label_Hidden_WhenShowLabelFalse()
     {
-        var c = new CircularProgressBar { Width = 64, Height = 64, Value = 62, ShowLabel = false };
+        var c = new CircularProgressBar
+        {
+            Width = 64,
+            Height = 64,
+            Value = 62,
+            ShowLabel = false,
+        };
         Assert.Empty(PaintToCtx(c).Texts);
     }
 
     [Fact]
     public void Label_ShowsCheckmark_AtMax_InsteadOfPercent()
     {
-        var c = new CircularProgressBar { Width = 64, Height = 64, Value = 100, CheckmarkOnComplete = true };
+        var c = new CircularProgressBar
+        {
+            Width = 64,
+            Height = 64,
+            Value = 100,
+            CheckmarkOnComplete = true,
+        };
         var ctx = PaintToCtx(c);
         Assert.DoesNotContain(ctx.Texts, t => t.Text.Contains("100"));
         Assert.True(ctx.Rects.Count(r => r.Op == "DrawLine") >= 2, "check glyph should draw two line segments");
@@ -145,7 +183,12 @@ public class CircularProgressBarTests
     [Fact]
     public void ValueTween_EasesTowardTarget_ThenSettles()
     {
-        var c = new CircularProgressBar { Min = 0, Max = 100, Value = 0 };
+        var c = new CircularProgressBar
+        {
+            Min = 0,
+            Max = 100,
+            Value = 0,
+        };
         c.AnimateToForTest(100);
 
         ((IFrameTickable)c).OnFrameTick(16f);
@@ -159,8 +202,8 @@ public class CircularProgressBarTests
     [Fact]
     public void Builder_SetsProperties()
     {
-        var c = Darkraise.Win32UI.Builder.View
-            .CircularProgressBar()
+        var c = Darkraise
+            .Win32UI.Builder.View.CircularProgressBar()
             .Range(0, 200)
             .Value(120)
             .Variant(SemanticVariant.Warning)

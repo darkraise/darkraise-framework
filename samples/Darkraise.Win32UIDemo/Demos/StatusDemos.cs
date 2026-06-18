@@ -907,7 +907,15 @@ internal static class StatusDemos
 
         var labels = new LPC.Inline { Gap = LPC.StackGap.Lg, Align = StackAlign.Center };
         labels.Add(new CircularProgressBar { Value = 62 });
-        labels.Add(new CircularProgressBar { Min = 0, Max = 5, Value = 3, Label = "3/5" });
+        labels.Add(
+            new CircularProgressBar
+            {
+                Min = 0,
+                Max = 5,
+                Value = 3,
+                Label = "3/5",
+            }
+        );
         labels.Add(new CircularProgressBar { Value = 62, ShowLabel = false });
         labels.Add(new CircularProgressBar { Value = 100 });
         stack.Add(Section("Labels", "auto percent / custom Label / ShowLabel=false / checkmark at 100%", labels));

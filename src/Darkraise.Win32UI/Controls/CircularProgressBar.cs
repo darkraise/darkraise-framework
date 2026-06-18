@@ -240,7 +240,16 @@ public class CircularProgressBar : Control, IFrameTickable
 
     // A 360° arc is degenerate in Direct2D (start point == end point), so a full sweep
     // is drawn as a complete ellipse; partial sweeps use an actual arc segment.
-    private static void DrawArc(IDrawingContext ctx, float x, float y, float dia, float t, float startDeg, float sweepDeg, Color color)
+    private static void DrawArc(
+        IDrawingContext ctx,
+        float x,
+        float y,
+        float dia,
+        float t,
+        float startDeg,
+        float sweepDeg,
+        Color color
+    )
     {
         using var path = ctx.CreatePath();
         if (sweepDeg >= 359.99f)
