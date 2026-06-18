@@ -148,25 +148,20 @@ public class RatingGroup : Control, IFrameTickable
         var empty = Tokens.ForegroundMuted;
         for (int i = 0; i < _max; i++)
         {
-            float sx = contentArea.X + i * Stride;
-            float sy = contentArea.Y + (contentArea.Height - IconSize) / 2f;
+            // The hover "pop" grows the glyph about its own centre by drawing it larger and
+            // re-centring — not via a ctx scale transform, which needs a world-space pivot and
+            // drifts the icon once the control sits at a non-zero position.
+            float cx = contentArea.X + i * Stride + IconSize / 2f;
+            float cy = contentArea.Y + contentArea.Height / 2f;
             float sc = i < _scale.Length ? _scale[i] : 1f;
+            float size = IconSize * sc;
+            float x = cx - size / 2f;
+            float y = cy - size / 2f;
 
-            var st = ctx.SaveState();
-            if (sc != 1f)
-            {
-                var (wx, wy) = ctx.TransformPoint(sx + IconSize / 2f, sy + IconSize / 2f);
-                ctx.Translate(wx, wy);
-                ctx.Scale(sc, sc);
-                ctx.Translate(-wx, -wy);
-            }
-
-            IconPainter.Stroke(ctx, Icon, sx, sy, IconSize, empty, 1.8f);
+            IconPainter.Stroke(ctx, Icon, x, y, size, empty, 1.8f);
             float fill = i < _fill.Length ? _fill[i] : 0f;
             if (fill > 0.01f)
-                IconPainter.Fill(ctx, Icon, sx, sy, IconSize, active.WithAlpha((byte)(fill * 255f)));
-
-            ctx.RestoreState(st);
+                IconPainter.Fill(ctx, Icon, x, y, size, active.WithAlpha((byte)(fill * 255f)));
         }
     }
 

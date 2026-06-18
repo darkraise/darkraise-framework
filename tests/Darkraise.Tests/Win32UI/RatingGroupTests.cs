@@ -72,6 +72,27 @@ public class RatingGroupTests
     }
 
     [Fact]
+    public void HoveredItem_StaysInSlot_WhenControlIsOffset()
+    {
+        var r = new RatingGroup { Max = 5, Value = 0 };
+        r.OnMouseMove(12, 12); // hover the first item → it scales up (pop)
+
+        var ctx = new RecordingDrawingContext();
+        ctx.Translate(300, 400); // simulate the control sitting at (300, 400)
+        r.PaintContentForTest(ctx, new Rectangle(0, 0, 140, 24));
+
+        // The popped first icon must render in its slot (~world (300..330, 402..434)),
+        // not flung far away by a broken scale pivot.
+        var icons = ctx.Rects.Where(x => x.Op == "StrokePath" || x.Op == "FillPath").ToList();
+        Assert.NotEmpty(icons);
+        foreach (var ic in icons)
+        {
+            Assert.InRange(ic.X, 290, 450);
+            Assert.InRange(ic.Y, 395, 440);
+        }
+    }
+
+    [Fact]
     public void IsFrameTickable_AndTickAdvancesFillTowardTarget()
     {
         var r = new RatingGroup { Max = 5, Value = 0 };
