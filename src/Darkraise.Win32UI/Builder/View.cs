@@ -261,7 +261,13 @@ public static class View
 
     public static Controls.Marquee Marquee(string text) => new() { Text = text };
 
-    public static Controls.RatingGroup RatingGroup(int max = 5, int value = 0) => new() { Max = max, Value = value };
+    public static Controls.RatingGroup RatingGroup(int max = 5, double value = 0, bool allowHalf = false) =>
+        new()
+        {
+            Max = max,
+            Value = value,
+            AllowHalf = allowHalf,
+        };
 
     public static Controls.Highlight Highlight(string text, string query = "") => new() { Text = text, Query = query };
 

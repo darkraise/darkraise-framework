@@ -31,7 +31,11 @@ internal static class RangeDemos
             "RatingGroup",
             IconKind.Star,
             () =>
-                Page("RatingGroup", "Animated icon-rating selector — configurable icon, fill, and hover pop.", BuildRatingGroup())
+                Page(
+                    "RatingGroup",
+                    "Animated icon-rating selector — configurable icon, fractional fill, half-step clicks, and hover pop.",
+                    BuildRatingGroup()
+                )
         );
         yield return new Entry(
             "ColorPicker",
@@ -495,6 +499,29 @@ internal static class RangeDemos
                         Icon = IconKind.Shield,
                         Max = 5,
                         Value = 2,
+                    }
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Fractional values",
+                """
+                new RatingGroup { Max = 5, Value = 3.5 }         // any fraction fills partially
+                new RatingGroup { Max = 5, Value = 2.7 }
+                new RatingGroup { Max = 5, AllowHalf = true }    // click left half for a .5 step
+                """,
+                LabeledRating("Half (3.5)", new RatingGroup { Max = 5, Value = 3.5 }),
+                LabeledRating("Partial (2.7)", new RatingGroup { Max = 5, Value = 2.7 }),
+                LabeledRating("Partial (4.2)", new RatingGroup { Max = 5, Value = 4.2 }),
+                LabeledRating(
+                    "Click in half steps",
+                    new RatingGroup
+                    {
+                        Max = 5,
+                        Value = 3.5,
+                        AllowHalf = true,
                     }
                 )
             )

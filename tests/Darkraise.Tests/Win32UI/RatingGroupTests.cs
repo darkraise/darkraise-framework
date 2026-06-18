@@ -29,14 +29,15 @@ public class RatingGroupTests
     public void Click_SetsValue_AndFiresChanged()
     {
         var r = new RatingGroup { Max = 5 };
-        int? fired = null;
+        double? fired = null;
         r.ValueChanged += v => fired = v;
 
         // Default item stride is IconSize(20) + Gap(4) = 24; x=60 lands in the 3rd item.
+        // AllowHalf is off by default, so a click always commits a whole value.
         r.OnMouseDown(MouseButton.Left, 60, 12);
 
-        Assert.Equal(3, r.Value);
-        Assert.Equal(3, fired);
+        Assert.Equal(3.0, r.Value);
+        Assert.Equal(3.0, fired);
     }
 
     [Fact]
@@ -67,8 +68,64 @@ public class RatingGroupTests
             Icon = IconKind.Heart,
         };
         Assert.Equal(IconKind.Heart, r.Icon);
-        // Still renders via icon paths (not ellipses) for a non-star icon.
         Assert.Contains(Paint(r).Rects, x => x.Op == "StrokePath");
+    }
+
+    [Fact]
+    public void FillFraction_FractionalValue_IsExactPerItem()
+    {
+        var r = new RatingGroup { Max = 5, Value = 3.5 };
+        Assert.Equal(1f, r.FillForTest(2), 3); // 3rd star full
+        Assert.Equal(0.5f, r.FillForTest(3), 3); // 4th star half
+        Assert.Equal(0f, r.FillForTest(4), 3); // 5th star empty
+    }
+
+    [Fact]
+    public void Paint_FractionalValue_ClipsActiveStarToFraction()
+    {
+        var r = new RatingGroup { Max = 5, Value = 3.5 }; // IconSize 20 → half = 10px clip
+        var ctx = Paint(r);
+
+        // The half-filled 4th star is drawn under a clip of ~0.5 * IconSize anchored at the star's
+        // LEFT edge (x=72: index 3 × stride 24 + centre 10 − size 10), revealing the left portion.
+        Assert.Contains(ctx.Clips, c => c.W >= 9 && c.W <= 11 && c.X >= 71 && c.X <= 73);
+        // 3 full fills + 1 clipped fill = 4 FillPath ops; the 5th star is outline-only.
+        Assert.Equal(4, ctx.Rects.Count(x => x.Op == "FillPath"));
+    }
+
+    [Fact]
+    public void Paint_WholeValue_DrawsNoPartialClip()
+    {
+        var r = new RatingGroup { Max = 5, Value = 4 };
+        var ctx = Paint(r);
+        // Full stars draw unclipped; no partial-fill clip is emitted.
+        Assert.DoesNotContain(ctx.Clips, c => c.W >= 1 && c.W < 20);
+    }
+
+    [Fact]
+    public void AllowHalf_ClickLeftHalf_SetsHalfStep()
+    {
+        var r = new RatingGroup { Max = 5, AllowHalf = true };
+        // 3rd item cell is [48, 72); its left half (< 48+10) yields 2.5.
+        r.OnMouseDown(MouseButton.Left, 50, 12);
+        Assert.Equal(2.5, r.Value);
+    }
+
+    [Fact]
+    public void AllowHalf_ClickRightHalf_SetsWhole()
+    {
+        var r = new RatingGroup { Max = 5, AllowHalf = true };
+        // 3rd item cell right half (>= 48+10) yields 3.0.
+        r.OnMouseDown(MouseButton.Left, 66, 12);
+        Assert.Equal(3.0, r.Value);
+    }
+
+    [Fact]
+    public void NoAllowHalf_ClickLeftHalf_StillWhole()
+    {
+        var r = new RatingGroup { Max = 5, AllowHalf = false };
+        r.OnMouseDown(MouseButton.Left, 50, 12);
+        Assert.Equal(3.0, r.Value);
     }
 
     [Fact]
@@ -81,8 +138,6 @@ public class RatingGroupTests
         ctx.Translate(300, 400); // simulate the control sitting at (300, 400)
         r.PaintContentForTest(ctx, new Rectangle(0, 0, 140, 24));
 
-        // The popped first icon must render in its slot (~world (300..330, 402..434)),
-        // not flung far away by a broken scale pivot.
         var icons = ctx.Rects.Where(x => x.Op == "StrokePath" || x.Op == "FillPath").ToList();
         Assert.NotEmpty(icons);
         foreach (var ic in icons)
@@ -102,5 +157,88 @@ public class RatingGroupTests
         ((IFrameTickable)r).OnFrameTick(16f);
 
         Assert.True(r.FillForTest(0) > 0f && r.FillForTest(0) < 1f);
+    }
+
+    [Fact]
+    public void Value_ClampedToRange()
+    {
+        var r = new RatingGroup { Max = 5, Value = 9.0 };
+        Assert.Equal(5.0, r.Value);
+        r.Value = -2.0;
+        Assert.Equal(0.0, r.Value);
+    }
+
+    [Fact]
+    public void Value_RejectsNonFinite()
+    {
+        var r = new RatingGroup { Max = 5, Value = 3 };
+        r.Value = double.NaN; // a NaN target would crash the tween on MathF.Sign
+        Assert.Equal(3.0, r.Value);
+        r.Value = double.PositiveInfinity;
+        Assert.Equal(3.0, r.Value);
+    }
+
+    [Fact]
+    public void Value_Setter_RaisesValueChanged()
+    {
+        var r = new RatingGroup { Max = 5 };
+        double? fired = null;
+        r.ValueChanged += v => fired = v;
+        r.Value = 4;
+        Assert.Equal(4.0, fired);
+    }
+
+    [Fact]
+    public void ReadOnly_BlocksClickAndHover()
+    {
+        var r = new RatingGroup
+        {
+            Max = 5,
+            Value = 2,
+            IsReadOnly = true,
+        };
+        double? fired = null;
+        r.ValueChanged += v => fired = v;
+
+        r.OnMouseDown(MouseButton.Left, 110, 12); // would target the 5th star
+        Assert.Equal(2.0, r.Value);
+        Assert.Null(fired);
+
+        r.OnMouseMove(110, 12); // hover preview is suppressed
+        Assert.Equal(0f, r.FillForTest(4), 3);
+    }
+
+    [Fact]
+    public void AllowHalf_Hover_PreviewsHalfStep()
+    {
+        var r = new RatingGroup { Max = 5, AllowHalf = true };
+        r.OnMouseMove(50, 12); // left half of the 3rd star → preview 2.5
+        Assert.Equal(1f, r.FillForTest(1), 3);
+        Assert.Equal(0.5f, r.FillForTest(2), 3);
+        Assert.Equal(0f, r.FillForTest(3), 3);
+    }
+
+    [Fact]
+    public void MouseLeave_RevertsHoverPreview()
+    {
+        var r = new RatingGroup { Max = 5, Value = 1 };
+        r.OnMouseMove(70, 12); // hover the 3rd star → preview 3
+        Assert.Equal(1f, r.FillForTest(2), 3);
+
+        r.OnMouseLeave();
+        Assert.Equal(0f, r.FillForTest(2), 3);
+        Assert.Equal(1f, r.FillForTest(0), 3);
+    }
+
+    [Fact]
+    public void Max_Decrease_ReclampsValue()
+    {
+        var r = new RatingGroup { Max = 5, Value = 5 };
+        r.Max = 3;
+        Assert.Equal(3.0, r.Value);
+
+        var r2 = new RatingGroup { Max = 5, Value = 3.5 };
+        r2.Max = 2;
+        Assert.Equal(2.0, r2.Value);
     }
 }

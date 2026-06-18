@@ -6,10 +6,11 @@ using Darkraise.Win32UI.Theming;
 
 /// <summary>
 /// Icon-rating selector — mirrors the web template's <c>&lt;RatingGroup&gt;</c>. Renders
-/// <see cref="Max"/> glyphs of <see cref="Icon"/> (default <see cref="IconKind.Star"/>) in a row:
-/// active glyphs are filled with the accent, empty ones are a muted outline. Clicking the
-/// <i>n</i>-th glyph sets <see cref="Value"/> to <i>n</i>; hovering previews it. Active glyphs
-/// fade in and the hovered glyph pops, animated through the window frame scheduler.
+/// <see cref="Max"/> glyphs of <see cref="Icon"/> (default <see cref="IconKind.Star"/>) in a row.
+/// <see cref="Value"/> is a <see cref="double"/>: whole values fill whole glyphs, fractional values
+/// fill a glyph partially (left-to-right), so <c>3.5</c> shows three full glyphs and a half. Clicking
+/// commits a value (snapped to halves when <see cref="AllowHalf"/> is set, otherwise whole); hovering
+/// previews it. Active glyphs wipe in and the hovered glyph pops, animated through the frame scheduler.
 /// </summary>
 public class RatingGroup : Control, IFrameTickable
 {
@@ -24,8 +25,9 @@ public class RatingGroup : Control, IFrameTickable
     }
 
     private int _max = 5;
-    private int _value;
-    private int _hoverValue = -1;
+    private double _value;
+    private double? _hoverValue;
+    private int _hoverIndex = -1;
     private float[] _fill = new float[5];
     private float[] _scale = new float[5];
     private bool _initialized;
@@ -44,25 +46,45 @@ public class RatingGroup : Control, IFrameTickable
             _scale = new float[_max];
             for (int i = 0; i < _max; i++)
                 _scale[i] = 1f;
+            _value = System.Math.Clamp(_value, 0, _max);
+            _hoverValue = null;
+            _hoverIndex = -1;
             _initialized = false;
             RequestHostLayout();
         }
     }
 
-    public int Value
+    /// <summary>The rating, in <c>[0, Max]</c>. Fractional values render a partial final glyph.</summary>
+    public double Value
     {
         get => _value;
         set
         {
+            if (!double.IsFinite(value))
+                return;
             var v = System.Math.Clamp(value, 0, _max);
             if (_value == v)
                 return;
             _value = v;
+            ValueChanged?.Invoke(_value);
             SyncTargets();
         }
     }
 
-    public bool IsReadOnly { get; set; }
+    private bool _isReadOnly;
+
+    public bool IsReadOnly
+    {
+        get => _isReadOnly;
+        set
+        {
+            _isReadOnly = value;
+            Cursor = value ? CursorType.Arrow : CursorType.Hand;
+        }
+    }
+
+    /// <summary>When set, clicking the left half of a glyph commits a <c>.5</c> step.</summary>
+    public bool AllowHalf { get; set; }
 
     /// <summary>The glyph drawn for each rating item (default <see cref="IconKind.Star"/>).</summary>
     public IconKind Icon { get; set; } = IconKind.Star;
@@ -70,14 +92,15 @@ public class RatingGroup : Control, IFrameTickable
     public int IconSize { get; set; } = 20;
     public int Gap { get; set; } = 4;
 
-    public event System.Action<int>? ValueChanged;
+    public event System.Action<double>? ValueChanged;
 
     private int Stride => IconSize + Gap;
-    private int ActiveUpTo => _hoverValue > 0 ? _hoverValue : _value;
+    private double Effective => _hoverValue ?? _value;
 
-    private float FillTarget(int i) => i < ActiveUpTo ? 1f : 0f;
+    // Per-item fill fraction in [0,1]: item i is filled by however much of the value falls past it.
+    private float FillFraction(int i) => (float)System.Math.Clamp(Effective - i, 0.0, 1.0);
 
-    private float ScaleTarget(int i) => i == _hoverValue - 1 ? HoverScale : 1f;
+    private float ScaleTarget(int i) => i == _hoverIndex ? HoverScale : 1f;
 
     private void SyncTargets()
     {
@@ -97,7 +120,7 @@ public class RatingGroup : Control, IFrameTickable
     {
         for (int i = 0; i < _max; i++)
         {
-            _fill[i] = FillTarget(i);
+            _fill[i] = FillFraction(i);
             _scale[i] = ScaleTarget(i);
         }
     }
@@ -109,7 +132,7 @@ public class RatingGroup : Control, IFrameTickable
         float sStep = deltaMs / ScaleTweenMs;
         for (int i = 0; i < _max; i++)
         {
-            busy |= Approach(ref _fill[i], FillTarget(i), fStep);
+            busy |= Approach(ref _fill[i], FillFraction(i), fStep);
             busy |= Approach(ref _scale[i], ScaleTarget(i), sStep);
         }
         if (!busy)
@@ -121,6 +144,11 @@ public class RatingGroup : Control, IFrameTickable
 
     private static bool Approach(ref float v, float target, float step)
     {
+        if (!float.IsFinite(target))
+        {
+            v = 0f;
+            return false;
+        }
         if (System.MathF.Abs(v - target) <= step)
         {
             v = target;
@@ -159,9 +187,26 @@ public class RatingGroup : Control, IFrameTickable
             float y = cy - size / 2f;
 
             IconPainter.Stroke(ctx, Icon, x, y, size, empty, 1.8f);
-            float fill = i < _fill.Length ? _fill[i] : 0f;
-            if (fill > 0.01f)
-                IconPainter.Fill(ctx, Icon, x, y, size, active.WithAlpha((byte)(fill * 255f)));
+
+            float frac = i < _fill.Length ? _fill[i] : 0f;
+            if (frac >= 0.999f)
+            {
+                IconPainter.Fill(ctx, Icon, x, y, size, active);
+            }
+            else if (frac > 0.01f)
+            {
+                // Reveal the left `frac` of the filled glyph (a partial/half star). An axis-aligned
+                // clip keeps the glyph undistorted; SaveState/RestoreState restores any outer clip.
+                var st = ctx.SaveState();
+                ctx.SetClip(
+                    (int)System.MathF.Round(x),
+                    (int)System.MathF.Round(y),
+                    (int)System.MathF.Round(size * frac),
+                    (int)System.MathF.Ceiling(size)
+                );
+                IconPainter.Fill(ctx, Icon, x, y, size, active);
+                ctx.RestoreState(st);
+            }
         }
     }
 
@@ -171,17 +216,31 @@ public class RatingGroup : Control, IFrameTickable
         return new Layout.Size(HasExplicitWidth ? Width : w, HasExplicitHeight ? Height : IconSize + 4);
     }
 
-    private int ItemAt(int x) => Stride > 0 ? System.Math.Clamp(x / Stride + 1, 0, _max) : 0;
+    // Map a pointer x to a rating value: the cell index plus a whole step, or a half step on the
+    // glyph's left side when AllowHalf is set.
+    private double ValueFromPointer(int x)
+    {
+        if (Stride <= 0 || _max <= 0)
+            return 0;
+        int idx = System.Math.Clamp(x / Stride, 0, _max - 1);
+        if (AllowHalf && x - idx * Stride < IconSize / 2)
+            return System.Math.Clamp(idx + 0.5, 0, _max);
+        return System.Math.Clamp(idx + 1, 0, _max);
+    }
+
+    private int IndexFromPointer(int x) => Stride > 0 && _max > 0 ? System.Math.Clamp(x / Stride, 0, _max - 1) : -1;
 
     protected internal override void OnMouseMove(int x, int y)
     {
         base.OnMouseMove(x, y);
         if (IsReadOnly)
             return;
-        int newHover = ItemAt(x);
-        if (newHover != _hoverValue)
+        double newHover = ValueFromPointer(x);
+        int newIndex = IndexFromPointer(x);
+        if (newHover != _hoverValue || newIndex != _hoverIndex)
         {
             _hoverValue = newHover;
+            _hoverIndex = newIndex;
             SyncTargets();
         }
     }
@@ -189,9 +248,10 @@ public class RatingGroup : Control, IFrameTickable
     protected internal override void OnMouseLeave()
     {
         base.OnMouseLeave();
-        if (_hoverValue != -1)
+        if (_hoverValue is not null || _hoverIndex != -1)
         {
-            _hoverValue = -1;
+            _hoverValue = null;
+            _hoverIndex = -1;
             SyncTargets();
         }
     }
@@ -201,13 +261,7 @@ public class RatingGroup : Control, IFrameTickable
         base.OnMouseDown(button, x, y);
         if (IsReadOnly || button != MouseButton.Left)
             return;
-        int newValue = ItemAt(x);
-        if (newValue != _value)
-        {
-            _value = newValue;
-            ValueChanged?.Invoke(newValue);
-            SyncTargets();
-        }
+        Value = ValueFromPointer(x); // setter raises ValueChanged and syncs the animation targets
     }
 
     protected override void OnDisposing()
@@ -222,5 +276,5 @@ public class RatingGroup : Control, IFrameTickable
     internal float FillForTest(int i) => _fill[i];
 
     // Test-only: retarget the value without the live-scheduler snap so OnFrameTick eases the fill.
-    internal void AnimateValueForTest(int v) => _value = System.Math.Clamp(v, 0, _max);
+    internal void AnimateValueForTest(double v) => _value = System.Math.Clamp(v, 0, _max);
 }
