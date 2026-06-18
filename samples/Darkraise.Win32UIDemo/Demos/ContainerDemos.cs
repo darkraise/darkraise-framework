@@ -35,7 +35,12 @@ internal static class ContainerDemos
         yield return new Entry(
             "Resizable",
             IconKind.MoveHorizontal,
-            () => Page("Resizable", "Two-pane split with a draggable divider handle.", BuildResizable())
+            () =>
+                Page(
+                    "Resizable",
+                    "Drag a divider to resize the panes. Grip handle, multi-pane splits, and per-pane min sizes.",
+                    BuildResizable()
+                )
         );
         yield return new Entry(
             "Carousel",
@@ -932,7 +937,49 @@ internal static class ContainerDemos
             )
         );
 
+        stack.Add(
+            Section(
+                "Three panes",
+                """
+                var r = new Resizable { Width = 520, Height = 120 };
+                r.AddPanel(SplitPane("A", SurfaceLevel.Surface1), size: 30);
+                r.AddPanel(SplitPane("B", SurfaceLevel.Surface2), size: 40);
+                r.AddPanel(SplitPane("C", SurfaceLevel.Surface1), size: 30);
+                """,
+                BuildThreePane()
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Min-size constraint (left ≥ 25%)",
+                """
+                var r = new Resizable { Width = 520, Height = 120 };
+                r.AddPanel(SplitPane("Min 25%", SurfaceLevel.Surface2), size: 50, minSize: 25);
+                r.AddPanel(SplitPane("Content", SurfaceLevel.Surface1), size: 50);
+                """,
+                BuildMinSizePane()
+            )
+        );
+
         return stack;
+    }
+
+    private static Resizable BuildThreePane()
+    {
+        var r = new Resizable { Width = 520, Height = 120 };
+        r.AddPanel(SplitPane("A", SurfaceLevel.Surface1), size: 30);
+        r.AddPanel(SplitPane("B", SurfaceLevel.Surface2), size: 40);
+        r.AddPanel(SplitPane("C", SurfaceLevel.Surface1), size: 30);
+        return r;
+    }
+
+    private static Resizable BuildMinSizePane()
+    {
+        var r = new Resizable { Width = 520, Height = 120 };
+        r.AddPanel(SplitPane("Min 25%", SurfaceLevel.Surface2), size: 50, minSize: 25);
+        r.AddPanel(SplitPane("Content", SurfaceLevel.Surface1), size: 50);
+        return r;
     }
 
     private static Panel SplitPane(string text, SurfaceLevel surface)

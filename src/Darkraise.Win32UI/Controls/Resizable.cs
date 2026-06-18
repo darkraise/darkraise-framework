@@ -1,155 +1,375 @@
 namespace Darkraise.Win32UI.Controls;
 
+using System.Collections.Generic;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
 /// <summary>
-/// Two-pane split with a draggable divider — mirrors the web template's
-/// <c>&lt;Resizable&gt;</c>. The pane sizes are stored as a 0..1 fraction
-/// <see cref="LeftFraction"/>; dragging the centre handle adjusts it.
+/// A resizable split of two or more panels separated by draggable handles — mirrors the web
+/// template's <c>&lt;ResizablePanelGroup&gt;</c>. Panel sizes are percentages of the available space
+/// that always sum to 100; dragging a handle redistributes size between its two adjacent panels only,
+/// honouring each panel's <see cref="AddPanel"/> min/max. Use <see cref="Left"/>/<see cref="Right"/>
+/// (and <see cref="LeftFraction"/>) for the common two-pane case, or <see cref="AddPanel"/> for more.
 /// </summary>
 public class Resizable : ContainerControl
 {
+    private sealed class PanelInfo
+    {
+        public Control? Content;
+        public float Size; // percent (computed each Normalize); what PerformLayout uses
+        public float Requested; // user/drag-requested percent for a fixed panel (the ratio source)
+        public bool Auto = true; // size is auto-distributed rather than user-fixed
+        public float Min;
+        public float Max = 100f;
+    }
+
+    private readonly List<PanelInfo> _panels = [];
+    private readonly List<ResizableHandle> _handles = [];
+
+    private Orientation _orientation = Orientation.Horizontal;
+    private float _leftFraction = 0.5f;
+    private bool _leftFractionSet;
+    private bool _suspendLayout;
+
     public Resizable()
     {
         UsesBoxModel = true;
     }
 
-    private const int HandleWidth = 6;
-    public Orientation Orientation { get; set; } = Orientation.Horizontal;
-    public float LeftFraction { get; set; } = 0.5f;
-
-    private Control? _left;
-    public Control? Left
+    public Orientation Orientation
     {
-        get => _left;
+        get => _orientation;
         set
         {
-            if (_left is not null)
-                Remove(_left);
-            _left = value;
-            if (value is not null)
-                Add(value);
+            if (_orientation == value)
+                return;
+            _orientation = value;
+            foreach (var h in _handles)
+                h.UpdateCursor(value);
+            RequestHostLayout();
+            Invalidate();
         }
     }
 
-    private Control? _right;
-    public Control? Right
+    /// <summary>Thickness of each divider band, in pixels (the grab area).</summary>
+    public int HandleSize { get; set; } = 8;
+
+    /// <summary>Whether each divider shows its centre grip dots.</summary>
+    public bool ShowGrip
     {
-        get => _right;
+        get => _showGrip;
         set
         {
-            if (_right is not null)
-                Remove(_right);
-            _right = value;
+            _showGrip = value;
+            foreach (var h in _handles)
+                h.ShowGrip = value;
+            Invalidate();
+        }
+    }
+    private bool _showGrip = true;
+
+    public Control? Left
+    {
+        get => _panels.Count > 0 ? _panels[0].Content : null;
+        set => SetPanelContent(0, value);
+    }
+
+    public Control? Right
+    {
+        get => _panels.Count > 1 ? _panels[1].Content : null;
+        set => SetPanelContent(1, value);
+    }
+
+    /// <summary>Two-pane convenience: the first panel's share of the split, 0..1.</summary>
+    public float LeftFraction
+    {
+        get => _panels.Count > 0 ? _panels[0].Size / 100f : _leftFraction;
+        set
+        {
+            _leftFraction = System.Math.Clamp(value, 0f, 1f);
+            _leftFractionSet = true;
+            Normalize();
+            RequestHostLayout();
+            Invalidate();
+        }
+    }
+
+    /// <summary>Append a panel. <paramref name="size"/> is a percentage (0 = auto/even); min/max clamp it.</summary>
+    public void AddPanel(Control content, float size = 0f, float minSize = 0f, float maxSize = 100f)
+    {
+        System.ArgumentNullException.ThrowIfNull(content);
+        Restructure(() =>
+        {
+            _panels.Add(
+                new PanelInfo
+                {
+                    Content = content,
+                    Size = size,
+                    Requested = size,
+                    Auto = size <= 0f,
+                    Min = System.Math.Clamp(minSize, 0f, 100f),
+                    Max = System.Math.Clamp(maxSize, 0f, 100f),
+                }
+            );
+            Add(content);
+        });
+    }
+
+    private void SetPanelContent(int index, Control? value)
+    {
+        while (_panels.Count <= index)
+            _panels.Add(new PanelInfo());
+
+        var slot = _panels[index];
+        if (ReferenceEquals(slot.Content, value))
+            return;
+        Restructure(() =>
+        {
+            if (slot.Content is not null)
+                Remove(slot.Content); // disposes the replaced content (matches replace semantics)
+            slot.Content = value;
             if (value is not null)
                 Add(value);
+        });
+    }
+
+    // Apply a structural change with layout suspended so the children's Add()/Remove() (each of which
+    // relayouts) don't arrange against an incomplete handle set, then run one complete layout.
+    private void Restructure(System.Action mutate)
+    {
+        _suspendLayout = true;
+        mutate();
+        EnsureHandles();
+        Normalize();
+        _suspendLayout = false;
+        PerformLayout();
+        RequestHostLayout();
+        Invalidate();
+    }
+
+    private void EnsureHandles()
+    {
+        int needed = System.Math.Max(0, _panels.Count - 1);
+        while (_handles.Count < needed)
+        {
+            var h = new ResizableHandle(this) { Index = _handles.Count, ShowGrip = _showGrip };
+            _handles.Add(h);
+            Add(h);
+        }
+        while (_handles.Count > needed)
+        {
+            var h = _handles[^1];
+            _handles.RemoveAt(_handles.Count - 1);
+            Remove(h);
+        }
+    }
+
+    // Distribute "auto" panels and the two-pane LeftFraction seed, then renormalize to sum 100.
+    private void Normalize()
+    {
+        if (_panels.Count == 0)
+            return;
+
+        if (_leftFractionSet && _panels.Count == 2)
+        {
+            _panels[0].Requested = _leftFraction * 100f;
+            _panels[0].Auto = false;
+            _panels[1].Requested = (1f - _leftFraction) * 100f;
+            _panels[1].Auto = false;
+            _leftFractionSet = false; // one-shot: a later drag/normalize keeps the live split
+        }
+
+        // Fixed panels restart from their requested ratio so a prior single-panel renormalize
+        // (which inflates a lone panel to 100%) does not compound on later structural changes.
+        foreach (var p in _panels)
+            if (!p.Auto)
+                p.Size = p.Requested;
+
+        float fixedSum = 0f;
+        int autos = 0;
+        foreach (var p in _panels)
+        {
+            if (p.Auto)
+                autos++;
+            else
+                fixedSum += p.Size;
+        }
+        if (autos > 0)
+        {
+            // When the fixed panels already fill (or over-fill) the group, give each auto an even
+            // share rather than 0 so a late-added pane is visible; the renormalize below scales back.
+            float remaining = 100f - fixedSum;
+            float each = remaining > 0f ? remaining / autos : 100f / _panels.Count;
+            foreach (var p in _panels)
+                if (p.Auto)
+                    p.Size = each;
+        }
+
+        float sum = 0f;
+        foreach (var p in _panels)
+            sum += p.Size;
+        if (sum > 0.01f && System.Math.Abs(sum - 100f) > 0.01f)
+        {
+            float factor = 100f / sum;
+            foreach (var p in _panels)
+                p.Size *= factor;
+        }
+
+        ClampToConstraints();
+    }
+
+    // Pull every panel into its [Min, Max] then redistribute the residual across panels that still
+    // have headroom, so per-panel min/max hold at rest — not only after a drag.
+    private void ClampToConstraints()
+    {
+        for (int iteration = 0; iteration < 4; iteration++)
+        {
+            float sum = 0f;
+            foreach (var p in _panels)
+            {
+                p.Size = System.Math.Clamp(p.Size, p.Min, p.Max);
+                sum += p.Size;
+            }
+            float residual = 100f - sum;
+            if (System.Math.Abs(residual) < 0.01f)
+                return;
+
+            float headroom = 0f;
+            foreach (var p in _panels)
+                headroom += residual > 0f ? p.Max - p.Size : p.Size - p.Min;
+            if (headroom < 0.01f)
+                return; // constraints cannot sum to 100; leave the closest feasible layout
+
+            foreach (var p in _panels)
+            {
+                float room = residual > 0f ? p.Max - p.Size : p.Size - p.Min;
+                p.Size += residual * (room / headroom);
+            }
         }
     }
 
     protected override BoxStyle ComputeBoxStyle() => BoxStyle.Default;
 
-    public override void ArrangeOverride(Rectangle bounds)
+    public override Layout.Size MeasureOverride(Layout.Size available)
     {
-        base.ArrangeOverride(bounds);
-        if (Orientation == Orientation.Horizontal)
-        {
-            int splitX = (int)(bounds.Width * LeftFraction);
-            if (Left is not null)
-            {
-                Left.IsVisualNode = true;
-                Left.ArrangeOverride(new Rectangle(0, 0, splitX - HandleWidth / 2, bounds.Height));
-            }
-            if (Right is not null)
-            {
-                Right.IsVisualNode = true;
-                Right.ArrangeOverride(
-                    new Rectangle(splitX + HandleWidth / 2, 0, bounds.Width - splitX - HandleWidth / 2, bounds.Height)
-                );
-            }
-        }
-        else
-        {
-            int splitY = (int)(bounds.Height * LeftFraction);
-            if (Left is not null)
-            {
-                Left.IsVisualNode = true;
-                Left.ArrangeOverride(new Rectangle(0, 0, bounds.Width, splitY - HandleWidth / 2));
-            }
-            if (Right is not null)
-            {
-                Right.IsVisualNode = true;
-                Right.ArrangeOverride(
-                    new Rectangle(0, splitY + HandleWidth / 2, bounds.Width, bounds.Height - splitY - HandleWidth / 2)
-                );
-            }
-        }
+        // A split container fills its slot; honour an explicit size, otherwise take what's offered.
+        int w = HasExplicitWidth ? Width : available.Width;
+        int h = HasExplicitHeight ? Height : available.Height;
+        return new Layout.Size(w, h);
     }
 
-    protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
+    public override void PerformLayout()
     {
-        // Paint the divider handle.
-        if (Orientation == Orientation.Horizontal)
-        {
-            int splitX = (int)(contentArea.Width * LeftFraction);
-            ctx.FillRectangle(splitX - HandleWidth / 2, 0, HandleWidth, contentArea.Height, Tokens.Border);
-        }
-        else
-        {
-            int splitY = (int)(contentArea.Height * LeftFraction);
-            ctx.FillRectangle(0, splitY - HandleWidth / 2, contentArea.Width, HandleWidth, Tokens.Border);
-        }
-    }
-
-    private bool _dragging;
-
-    protected internal override void OnMouseDown(MouseButton button, int x, int y)
-    {
-        base.OnMouseDown(button, x, y);
-        if (button != MouseButton.Left)
+        if (_suspendLayout)
             return;
-        if (Orientation == Orientation.Horizontal)
-        {
-            int splitX = (int)(Width * LeftFraction);
-            if (System.Math.Abs(x - splitX) <= HandleWidth)
-                _dragging = true;
-        }
-        else
-        {
-            int splitY = (int)(Height * LeftFraction);
-            if (System.Math.Abs(y - splitY) <= HandleWidth)
-                _dragging = true;
-        }
-    }
-
-    protected internal override void OnMouseUp(MouseButton button, int x, int y)
-    {
-        base.OnMouseUp(button, x, y);
-        _dragging = false;
-    }
-
-    protected internal override void OnMouseMove(int x, int y)
-    {
-        base.OnMouseMove(x, y);
-        bool overHandle =
-            Orientation == Orientation.Horizontal
-                ? System.Math.Abs(x - (int)(Width * LeftFraction)) <= HandleWidth
-                : System.Math.Abs(y - (int)(Height * LeftFraction)) <= HandleWidth;
-        Cursor =
-            overHandle || _dragging
-                ? Orientation == Orientation.Horizontal
-                    ? CursorType.SizeWE
-                    : CursorType.SizeNS
-                : CursorType.Arrow;
-        if (!_dragging)
+        base.PerformLayout();
+        if (_panels.Count == 0)
             return;
-        if (Orientation == Orientation.Horizontal)
-            LeftFraction = System.Math.Clamp((float)x / Width, 0.1f, 0.9f);
-        else
-            LeftFraction = System.Math.Clamp((float)y / Height, 0.1f, 0.9f);
-        if (IsVisualNode)
-            PerformLayout();
+
+        bool horizontal = Orientation == Orientation.Horizontal;
+        int total = horizontal ? Width : Height;
+        int cross = horizontal ? Height : Width;
+        if (total <= 0 || cross <= 0)
+            return;
+
+        int handleCount = _panels.Count - 1;
+        float available = total - handleCount * HandleSize;
+        if (available <= 0f)
+            return;
+
+        float accPercent = 0f;
+        for (int i = 0; i < _panels.Count; i++)
+        {
+            int start = (int)System.MathF.Round(accPercent / 100f * available) + i * HandleSize;
+            accPercent += _panels[i].Size;
+            int end = (int)System.MathF.Round(accPercent / 100f * available) + i * HandleSize;
+
+            ArrangeAt(_panels[i].Content, start, end - start, cross, horizontal);
+            // A panel's Add() relayouts before its handle is created; tolerate the transient gap
+            // (EnsureHandles triggers a complete relayout right after).
+            if (i < handleCount && i < _handles.Count)
+                ArrangeAt(_handles[i], end, HandleSize, cross, horizontal);
+        }
+    }
+
+    private static void ArrangeAt(Control? c, int start, int size, int cross, bool horizontal)
+    {
+        if (c is null)
+            return;
+        if (size < 0)
+            size = 0;
+        c.IsVisualNode = true;
+        c.ArrangeOverride(horizontal ? new Rectangle(start, 0, size, cross) : new Rectangle(0, start, cross, size));
+    }
+
+    // Drive a handle drag: pointer is in the owner's content space along the main axis.
+    internal void ResizeFromHandle(int handleIndex, float pointer)
+    {
+        if (handleIndex < 0 || handleIndex >= _panels.Count - 1)
+            return;
+        bool horizontal = Orientation == Orientation.Horizontal;
+        int total = horizontal ? Width : Height;
+        float available = total - (_panels.Count - 1) * HandleSize;
+        if (available <= 0f)
+            return;
+
+        float beforePercent = 0f;
+        for (int k = 0; k < handleIndex; k++)
+            beforePercent += _panels[k].Size;
+        float beforePx = beforePercent / 100f * available;
+
+        // pointer = (left panels) + (handles before) + half the dragged handle + (this panel's px).
+        float desiredLeftPx = pointer - handleIndex * HandleSize - HandleSize / 2f - beforePx;
+        float desiredLeftPercent = desiredLeftPx / available * 100f;
+        ApplyResize(handleIndex, desiredLeftPercent);
+        PerformLayout();
         Invalidate();
     }
+
+    internal void NudgeHandle(int handleIndex, float deltaPercent)
+    {
+        if (handleIndex < 0 || handleIndex >= _panels.Count - 1)
+            return;
+        ApplyResize(handleIndex, _panels[handleIndex].Size + deltaPercent);
+        PerformLayout();
+        Invalidate();
+    }
+
+    // Set panel[i] toward desiredLeft while keeping the pair (i, i+1) summing constant and both within
+    // their min/max — the more-constrained side wins, so the total never drifts (web applyDelta).
+    private void ApplyResize(int i, float desiredLeft)
+    {
+        var a = _panels[i];
+        var b = _panels[i + 1];
+        float pairTotal = a.Size + b.Size;
+        float lo = System.Math.Max(a.Min, pairTotal - b.Max);
+        float hi = System.Math.Min(a.Max, pairTotal - b.Min);
+        if (lo > hi)
+            return;
+        float newLeft = System.Math.Clamp(desiredLeft, lo, hi);
+        a.Size = newLeft;
+        a.Requested = newLeft;
+        a.Auto = false;
+        b.Size = pairTotal - newLeft;
+        b.Requested = b.Size;
+        b.Auto = false;
+    }
+
+    internal int PanelCountForTest => _panels.Count;
+    internal int HandleCountForTest => _handles.Count;
+
+    internal float SizeForTest(int i) => _panels[i].Size;
+
+    internal Rectangle PanelRectForTest(int i)
+    {
+        var c = _panels[i].Content;
+        return c is null ? default : new Rectangle(c.X, c.Y, c.Width, c.Height);
+    }
+
+    internal ResizableHandle HandleForTest(int i) => _handles[i];
+
+    internal void ResizeFromHandleForTest(int handleIndex, float pointer) => ResizeFromHandle(handleIndex, pointer);
+
+    internal void NudgeHandleForTest(int handleIndex, float deltaPercent) => NudgeHandle(handleIndex, deltaPercent);
 }
