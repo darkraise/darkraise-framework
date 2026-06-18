@@ -95,4 +95,23 @@ public class QrCodeTests
         qr.PaintContentForTest(ctx, new Rectangle(0, 0, 200, 200));
         Assert.Contains(ctx.Rects, r => r.Op == "FillRoundedRect");
     }
+
+    [Fact]
+    public void Palette_Accent_UsesPrimaryForeground()
+    {
+        var qr = new QrCode { Text = "HELLO", Size = 200, Palette = QrPalette.Accent };
+        var ctx = new RecordingDrawingContext();
+        qr.PaintContentForTest(ctx, new Rectangle(0, 0, 200, 200));
+        Assert.Contains(ctx.Rects, r => r.Op == "FillRectangle" && r.Color.Equals(ThemeManager.Current.Primary.Base));
+    }
+
+    [Fact]
+    public void Foreground_Override_BeatsPalette()
+    {
+        var orange = new Color(255, 140, 0);
+        var qr = new QrCode { Text = "HELLO", Size = 200, Palette = QrPalette.Classic, Foreground = orange };
+        var ctx = new RecordingDrawingContext();
+        qr.PaintContentForTest(ctx, new Rectangle(0, 0, 200, 200));
+        Assert.Contains(ctx.Rects, r => r.Color.Equals(orange));
+    }
 }

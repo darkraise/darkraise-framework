@@ -177,6 +177,12 @@ public class QrCode : Control
         }
     }
 
+    protected internal override void OnThemeChanged()
+    {
+        base.OnThemeChanged();
+        Invalidate(); // Inverted/Accent palettes resolve from Tokens; repaint on theme switch
+    }
+
     // A 7x7 finder ring: outer foreground square, inner 5x5 background hole, center 3x3 foreground.
     private void DrawFinder(IDrawingContext ctx, float x, float y, int ms, Color fg)
     {
