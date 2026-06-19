@@ -1,16 +1,21 @@
 namespace Darkraise.Win32UI.Controls;
 
+using System.Collections.Generic;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
 /// <summary>
-/// Mouse-drawn signature capture — mirrors the web template's
-/// <c>&lt;SignaturePad&gt;</c>. Captures mouse drags as poly-lines;
-/// Clear() resets the canvas.
+/// Mouse-drawn signature capture — mirrors the web template's <c>&lt;SignaturePad&gt;</c>. Captures
+/// mouse drags as poly-lines on an always-light pad, drawn with a configurable <see cref="StrokeColor"/>
+/// ink (a dark default so it stays visible on the white pad in any theme). <see cref="ExportPng"/>
+/// rasterizes the result to a PNG; <see cref="Clear"/>/<see cref="Undo"/> manage the strokes.
 /// </summary>
 public class SignaturePad : Control
 {
+    private readonly List<List<(int X, int Y)>> _strokes = [];
+    private List<(int X, int Y)>? _current;
+
     public SignaturePad()
     {
         UsesBoxModel = true;
@@ -18,19 +23,80 @@ public class SignaturePad : Control
         Cursor = CursorType.IBeam;
     }
 
-    private readonly System.Collections.Generic.List<System.Collections.Generic.List<(int X, int Y)>> _strokes = [];
-    private System.Collections.Generic.List<(int X, int Y)>? _current;
+    // A dark ink, fixed independent of the theme: the pad is always light, so a theme-following
+    // foreground (near-white in dark mode) would be invisible. Callers can override per-signature.
+    private Color _strokeColor = new(23, 23, 23);
+    public Color StrokeColor
+    {
+        get => _strokeColor;
+        set
+        {
+            if (_strokeColor == value)
+                return;
+            _strokeColor = value;
+            Invalidate();
+        }
+    }
+
+    private Color _padColor = new(255, 255, 255);
+
+    /// <summary>The pad's fill, always a light surface regardless of theme. Default white.</summary>
+    public Color PadColor
+    {
+        get => _padColor;
+        set
+        {
+            if (_padColor == value)
+                return;
+            _padColor = value;
+            InvalidateBoxStyle();
+        }
+    }
+
+    private float _strokeWidth = 2.5f;
+    public float StrokeWidth
+    {
+        get => _strokeWidth;
+        set
+        {
+            value = System.Math.Max(0.5f, value);
+            if (_strokeWidth == value)
+                return;
+            _strokeWidth = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>True when nothing has been drawn yet.</summary>
+    public bool IsEmpty => _strokes.Count == 0 && _current is null;
+
+    /// <summary>Raised whenever the strokes change (a stroke finishes, undo, or clear).</summary>
+    public event System.Action? Changed;
 
     public void Clear()
     {
+        if (IsEmpty)
+            return;
         _strokes.Clear();
+        _current = null;
         Invalidate();
+        Changed?.Invoke();
+    }
+
+    /// <summary>Remove the most recent completed stroke.</summary>
+    public void Undo()
+    {
+        if (_strokes.Count == 0)
+            return;
+        _strokes.RemoveAt(_strokes.Count - 1);
+        Invalidate();
+        Changed?.Invoke();
     }
 
     protected override BoxStyle ComputeBoxStyle() =>
         new()
         {
-            Background = new Color(255, 255, 255),
+            Background = _padColor,
             BorderColor = Tokens.Border,
             BorderWidth = 1f,
             Radius = new CornerRadius(Tokens.RadiusMd),
@@ -38,21 +104,22 @@ public class SignaturePad : Control
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
-        var color = Tokens.Foreground;
         foreach (var stroke in _strokes)
+            DrawStroke(ctx, stroke);
+        if (_current is not null)
+            DrawStroke(ctx, _current);
+    }
+
+    private void DrawStroke(IDrawingContext ctx, List<(int X, int Y)> stroke)
+    {
+        if (stroke.Count == 1)
         {
-            if (stroke.Count < 2)
-                continue;
-            for (int i = 1; i < stroke.Count; i++)
-            {
-                ctx.DrawLine(stroke[i - 1].X, stroke[i - 1].Y, stroke[i].X, stroke[i].Y, color, 2f);
-            }
+            var p = stroke[0];
+            ctx.FillEllipse(p.X - _strokeWidth / 2f, p.Y - _strokeWidth / 2f, _strokeWidth, _strokeWidth, _strokeColor);
+            return;
         }
-        if (_current is { Count: > 1 } cur)
-        {
-            for (int i = 1; i < cur.Count; i++)
-                ctx.DrawLine(cur[i - 1].X, cur[i - 1].Y, cur[i].X, cur[i].Y, color, 2f);
-        }
+        for (int i = 1; i < stroke.Count; i++)
+            ctx.DrawLine(stroke[i - 1].X, stroke[i - 1].Y, stroke[i].X, stroke[i].Y, _strokeColor, _strokeWidth);
     }
 
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
@@ -61,6 +128,11 @@ public class SignaturePad : Control
         if (button != MouseButton.Left)
             return;
         _current = [(x, y)];
+        // Capture so a stroke that runs past the pad edge keeps recording, instead of being chorded
+        // across the gap when the pointer leaves and re-enters the control.
+        if (IsVisualNode)
+            (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.Capture(this);
+        Invalidate();
     }
 
     protected internal override void OnMouseMove(int x, int y)
@@ -75,8 +147,139 @@ public class SignaturePad : Control
     protected internal override void OnMouseUp(MouseButton button, int x, int y)
     {
         base.OnMouseUp(button, x, y);
-        if (_current is { Count: > 1 })
+        if (button != MouseButton.Left)
+            return;
+        if (IsVisualNode)
+            (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.ReleaseCapture();
+        if (_current is null)
+            return;
+        bool committed = _current.Count > 1; // a bare click without a drag leaves no mark
+        if (committed)
             _strokes.Add(_current);
         _current = null;
+        Invalidate();
+        if (committed)
+            Changed?.Invoke();
+    }
+
+    private const int MaxExportDimension = 8192;
+
+    /// <summary>Rasterize the signature (pad fill + strokes) to PNG bytes at the control's pixel size.</summary>
+    public byte[] ExportPng()
+    {
+        int w = System.Math.Clamp(Width, 1, MaxExportDimension);
+        int h = System.Math.Clamp(Height, 1, MaxExportDimension);
+        return PngEncoder.EncodeRgb(Rasterize(w, h), w, h);
+    }
+
+    /// <summary>Export the signature and write it to <paramref name="path"/> as a PNG file.</summary>
+    public void SavePng(string path) => System.IO.File.WriteAllBytes(path, ExportPng());
+
+    // Software-rasterize the strokes onto an RGB buffer (pad fill + anti-aliased capsule strokes), so
+    // export works headlessly without a window or GPU surface.
+    internal byte[] Rasterize(int w, int h)
+    {
+        var buf = new byte[w * h * 3];
+        for (int i = 0; i < w * h; i++)
+        {
+            buf[i * 3] = _padColor.R;
+            buf[i * 3 + 1] = _padColor.G;
+            buf[i * 3 + 2] = _padColor.B;
+        }
+        foreach (var stroke in _strokes)
+            RasterizeStroke(buf, w, h, stroke);
+        if (_current is not null)
+            RasterizeStroke(buf, w, h, _current);
+        return buf;
+    }
+
+    // Build one max-coverage mask for the whole stroke, then composite once. Accumulating per-segment
+    // and blending each would double-darken the anti-aliased edges at every vertex/join.
+    private void RasterizeStroke(byte[] buf, int w, int h, List<(int X, int Y)> stroke)
+    {
+        float r = _strokeWidth / 2f;
+        float pad = r + 1f;
+
+        int minX = w,
+            minY = h,
+            maxX = -1,
+            maxY = -1;
+        foreach (var p in stroke)
+        {
+            minX = System.Math.Min(minX, (int)System.MathF.Floor(p.X - pad));
+            minY = System.Math.Min(minY, (int)System.MathF.Floor(p.Y - pad));
+            maxX = System.Math.Max(maxX, (int)System.MathF.Ceiling(p.X + pad));
+            maxY = System.Math.Max(maxY, (int)System.MathF.Ceiling(p.Y + pad));
+        }
+        minX = System.Math.Max(0, minX);
+        minY = System.Math.Max(0, minY);
+        maxX = System.Math.Min(w - 1, maxX);
+        maxY = System.Math.Min(h - 1, maxY);
+        if (maxX < minX || maxY < minY)
+            return;
+
+        int bw = maxX - minX + 1,
+            bh = maxY - minY + 1;
+        var cov = new float[bw * bh];
+
+        if (stroke.Count == 1)
+            Accumulate(cov, bw, bh, minX, minY, stroke[0].X, stroke[0].Y, stroke[0].X, stroke[0].Y, r);
+        else
+            for (int i = 1; i < stroke.Count; i++)
+                Accumulate(cov, bw, bh, minX, minY, stroke[i - 1].X, stroke[i - 1].Y, stroke[i].X, stroke[i].Y, r);
+
+        float alpha = _strokeColor.A / 255f;
+        for (int by = 0; by < bh; by++)
+        for (int bx = 0; bx < bw; bx++)
+        {
+            float c = cov[by * bw + bx] * alpha;
+            if (c <= 0f)
+                continue;
+            int idx = ((minY + by) * w + (minX + bx)) * 3;
+            buf[idx] = (byte)(_strokeColor.R * c + buf[idx] * (1 - c) + 0.5f);
+            buf[idx + 1] = (byte)(_strokeColor.G * c + buf[idx + 1] * (1 - c) + 0.5f);
+            buf[idx + 2] = (byte)(_strokeColor.B * c + buf[idx + 2] * (1 - c) + 0.5f);
+        }
+    }
+
+    // Anti-aliased capsule: coverage = clamp(r + 0.5 - distToSegment); take the max into the mask.
+    private static void Accumulate(float[] cov, int bw, int bh, int ox, int oy, float x0, float y0, float x1, float y1, float r)
+    {
+        int sMinX = System.Math.Max(0, (int)System.MathF.Floor(System.Math.Min(x0, x1) - r - 1) - ox);
+        int sMaxX = System.Math.Min(bw - 1, (int)System.MathF.Ceiling(System.Math.Max(x0, x1) + r + 1) - ox);
+        int sMinY = System.Math.Max(0, (int)System.MathF.Floor(System.Math.Min(y0, y1) - r - 1) - oy);
+        int sMaxY = System.Math.Min(bh - 1, (int)System.MathF.Ceiling(System.Math.Max(y0, y1) + r + 1) - oy);
+
+        float dx = x1 - x0,
+            dy = y1 - y0;
+        float lenSq = dx * dx + dy * dy;
+
+        for (int by = sMinY; by <= sMaxY; by++)
+        for (int bx = sMinX; bx <= sMaxX; bx++)
+        {
+            float px = ox + bx,
+                py = oy + by;
+            float t = lenSq <= 0f ? 0f : System.Math.Clamp(((px - x0) * dx + (py - y0) * dy) / lenSq, 0f, 1f);
+            float ndx = px - (x0 + t * dx);
+            float ndy = py - (y0 + t * dy);
+            float dist = System.MathF.Sqrt(ndx * ndx + ndy * ndy);
+            float c = System.Math.Clamp(r + 0.5f - dist, 0f, 1f);
+            int idx = by * bw + bx;
+            if (c > cov[idx])
+                cov[idx] = c;
+        }
+    }
+
+    internal void PaintContentForTest(IDrawingContext ctx, Rectangle contentArea) => OnPaintContent(ctx, contentArea);
+
+    internal byte[] RasterizeForTest(int w, int h) => Rasterize(w, h);
+
+    internal void AddStrokeForTest(params (int X, int Y)[] points)
+    {
+        if (points.Length == 0)
+            return;
+        _strokes.Add([.. points]);
+        Invalidate();
+        Changed?.Invoke();
     }
 }

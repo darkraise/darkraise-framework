@@ -19,7 +19,12 @@ internal static class MediaDemos
         yield return new Entry(
             "SignaturePad",
             IconKind.PenLine,
-            () => Page("SignaturePad", "Click and drag to draw; clear to reset.", BuildSignaturePad())
+            () =>
+                Page(
+                    "SignaturePad",
+                    "Click and drag to draw. Configurable ink color and width, PNG export, undo, and clear.",
+                    BuildSignaturePad()
+                )
         );
         yield return new Entry(
             "Timer",
@@ -343,6 +348,46 @@ internal static class MediaDemos
 
         stack.Add(
             Section(
+                "Stroke color (visible on the light pad in any theme)",
+                """
+                var pad = new SignaturePad { Width = 480, Height = 140 };
+                // The pad stays light regardless of theme; pick any ink color.
+                pad.StrokeColor = new Color(37, 99, 235); // blue
+                """,
+                SignatureWithColors()
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Stroke width",
+                """
+                var pad = new SignaturePad { Width = 480, Height = 140 };
+                pad.StrokeWidth = 6f; // thicker ink
+                """,
+                SignatureWithWidths()
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Export to PNG (with undo)",
+                """
+                var pad = new SignaturePad { Width = 480, Height = 160 };
+                var export = new Button { Text = "Export PNG", Variant = ButtonVariant.Primary };
+                export.Click += () =>
+                {
+                    var path = Path.Combine(Path.GetTempPath(), "signature.png");
+                    pad.SavePng(path); // or pad.ExportPng() for the bytes
+                };
+                pad.Changed += () => export.Enabled = !pad.IsEmpty;
+                """,
+                SignatureWithExport()
+            )
+        );
+
+        stack.Add(
+            Section(
                 "Sizes",
                 """
                 new SignaturePad { Width = 320, Height = 96 }
@@ -414,6 +459,85 @@ internal static class MediaDemos
         var col = new LPC.Stack { Gap = LPC.StackGap.Sm, Align = StackAlign.Start };
         col.Add(new Label { Text = label, TextColor = ThemeColor.Muted });
         col.Add(pad);
+        return col;
+    }
+
+    private static Control SignatureWithColors()
+    {
+        var pad = new SignaturePad { Width = 480, Height = 140 };
+        var row = new LPC.Inline { Gap = LPC.StackGap.Sm };
+        void AddSwatch(string name, Color c)
+        {
+            var b = new Button { Text = name, Variant = ButtonVariant.Outline };
+            b.Click += () => pad.StrokeColor = c;
+            row.Add(b);
+        }
+        AddSwatch("Black", new Color(23, 23, 23));
+        AddSwatch("Blue", new Color(37, 99, 235));
+        AddSwatch("Red", new Color(220, 38, 38));
+        AddSwatch("Green", new Color(22, 163, 74));
+
+        var col = new LPC.Stack { Gap = LPC.StackGap.Sm, Align = StackAlign.Start };
+        col.Add(pad);
+        col.Add(row);
+        return col;
+    }
+
+    private static Control SignatureWithWidths()
+    {
+        var pad = new SignaturePad { Width = 480, Height = 140 };
+        var row = new LPC.Inline { Gap = LPC.StackGap.Sm };
+        void AddWidth(string name, float w)
+        {
+            var b = new Button { Text = name, Variant = ButtonVariant.Outline };
+            b.Click += () => pad.StrokeWidth = w;
+            row.Add(b);
+        }
+        AddWidth("Thin", 1.5f);
+        AddWidth("Medium", 3f);
+        AddWidth("Thick", 6f);
+
+        var col = new LPC.Stack { Gap = LPC.StackGap.Sm, Align = StackAlign.Start };
+        col.Add(pad);
+        col.Add(row);
+        return col;
+    }
+
+    private static Control SignatureWithExport()
+    {
+        var pad = new SignaturePad { Width = 480, Height = 160 };
+        var result = new Label { Text = "Draw a signature, then export.", TextColor = ThemeColor.Muted };
+
+        var export = new Button
+        {
+            Text = "Export PNG",
+            Variant = ButtonVariant.Primary,
+            Enabled = false,
+        };
+        export.Click += () =>
+        {
+            var path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "darkraise-signature.png");
+            pad.SavePng(path);
+            result.Text = $"Saved {new System.IO.FileInfo(path).Length:N0} bytes to {path}";
+        };
+
+        var undo = new Button { Text = "Undo", Variant = ButtonVariant.Outline };
+        undo.Click += pad.Undo;
+        var clear = new Button { Text = "Clear", Variant = ButtonVariant.Ghost };
+        clear.Click += pad.Clear;
+
+        // Enable export only while there's something to save.
+        pad.Changed += () => export.Enabled = !pad.IsEmpty;
+
+        var row = new LPC.Inline { Gap = LPC.StackGap.Sm };
+        row.Add(export);
+        row.Add(undo);
+        row.Add(clear);
+
+        var col = new LPC.Stack { Gap = LPC.StackGap.Sm, Align = StackAlign.Start };
+        col.Add(pad);
+        col.Add(row);
+        col.Add(result);
         return col;
     }
 
