@@ -210,6 +210,44 @@ public class SignaturePadTests
         Assert.Equal(cream.B, rgb[2]);
     }
 
+    [Fact]
+    public void Cursor_IsCrosshair_NotIBeam()
+    {
+        Assert.Equal(CursorType.Cross, new SignaturePad().Cursor);
+    }
+
+    [Fact]
+    public void Cross_ResolvesToTheOsCrosshairCursor()
+    {
+        var id = Window.ResolveSetCursorId(NativeConstants.HTCLIENT, false, CursorType.Cross);
+        Assert.Equal(NativeConstants.IDC_CROSS, id);
+    }
+
+    [Fact]
+    public void Drag_BeyondBounds_ClampsStrokeToThePad()
+    {
+        var pad = new SignaturePad { Width = 100, Height = 50 };
+        pad.OnMouseDown(MouseButton.Left, 50, 25);
+        pad.IsPressed = true;
+        pad.OnMouseMove(500, 500); // far past the bottom-right (capture keeps moves flowing)
+        pad.OnMouseMove(-200, -200); // far past the top-left
+        pad.OnMouseUp(MouseButton.Left, -200, -200);
+
+        var pts = pad.LastStrokeForTest!;
+        Assert.All(pts, p => Assert.InRange(p.X, 0, 100));
+        Assert.All(pts, p => Assert.InRange(p.Y, 0, 50));
+    }
+
+    [Fact]
+    public void Paint_ClipsStrokesToTheRoundedPad()
+    {
+        var pad = new SignaturePad { Width = 100, Height = 50 };
+        pad.AddStrokeForTest((10, 10), (90, 40));
+        var ctx = new RecordingDrawingContext();
+        pad.PaintContentForTest(ctx, new Rectangle(0, 0, 100, 50));
+        Assert.NotEmpty(ctx.RoundedClips); // strokes are drawn under a rounded clip
+    }
+
     // Independent strict PNG validator: verifies every chunk's CRC32, the IHDR header, and the IDAT
     // Adler32 (after inflating the stored deflate blocks) — proves the encoder is byte-correct, not
     // merely that one image happened to display.

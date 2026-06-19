@@ -133,6 +133,7 @@ internal static class NativeConstants
     internal const int IDC_ARROW = 32512;
     internal const int IDC_IBEAM = 32513;
     internal const int IDC_WAIT = 32514;
+    internal const int IDC_CROSS = 32515;
     internal const int IDC_SIZEALL = 32646;
     internal const int IDC_SIZEWE = 32644;
     internal const int IDC_SIZENS = 32645;

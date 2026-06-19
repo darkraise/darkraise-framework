@@ -884,6 +884,7 @@ public class Window : ContainerControl
         {
             CursorType.Hand => NativeConstants.IDC_HAND,
             CursorType.IBeam => NativeConstants.IDC_IBEAM,
+            CursorType.Cross => NativeConstants.IDC_CROSS,
             CursorType.SizeWE => NativeConstants.IDC_SIZEWE,
             CursorType.SizeNS => NativeConstants.IDC_SIZENS,
             CursorType.SizeAll => NativeConstants.IDC_SIZEALL,

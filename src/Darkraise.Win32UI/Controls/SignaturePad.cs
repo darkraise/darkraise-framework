@@ -20,7 +20,7 @@ public class SignaturePad : Control
     {
         UsesBoxModel = true;
         Focusable = true;
-        Cursor = CursorType.IBeam;
+        Cursor = CursorType.Cross; // a crosshair reads as "draw here", unlike the text I-beam
     }
 
     // A dark ink, fixed independent of the theme: the pad is always light, so a theme-following
@@ -104,11 +104,27 @@ public class SignaturePad : Control
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
+        // The renderer does NOT auto-clip a host's own OnPaintContent drawing (ClipChildren only clips
+        // child controls), so clip to the rounded pad — ink that runs to the edge stays inside it.
+        var st = ctx.SaveState();
+        ctx.SetClipRoundedRect(
+            contentArea.X,
+            contentArea.Y,
+            contentArea.Width,
+            contentArea.Height,
+            new CornerRadius(Tokens.RadiusMd)
+        );
         foreach (var stroke in _strokes)
             DrawStroke(ctx, stroke);
         if (_current is not null)
             DrawStroke(ctx, _current);
+        ctx.RestoreState(st);
     }
+
+    // Keep recorded points inside the pad: with mouse capture, moves keep firing past the edge, so an
+    // unclamped point would draw (and export) beyond the control.
+    private (int X, int Y) ClampToPad(int x, int y) =>
+        (System.Math.Clamp(x, 0, System.Math.Max(0, Width)), System.Math.Clamp(y, 0, System.Math.Max(0, Height)));
 
     private void DrawStroke(IDrawingContext ctx, List<(int X, int Y)> stroke)
     {
@@ -127,7 +143,7 @@ public class SignaturePad : Control
         base.OnMouseDown(button, x, y);
         if (button != MouseButton.Left)
             return;
-        _current = [(x, y)];
+        _current = [ClampToPad(x, y)];
         // Capture so a stroke that runs past the pad edge keeps recording, instead of being chorded
         // across the gap when the pointer leaves and re-enters the control.
         if (IsVisualNode)
@@ -140,7 +156,7 @@ public class SignaturePad : Control
         base.OnMouseMove(x, y);
         if (_current is null || !IsPressed)
             return;
-        _current.Add((x, y));
+        _current.Add(ClampToPad(x, y));
         Invalidate();
     }
 
@@ -271,6 +287,8 @@ public class SignaturePad : Control
     }
 
     internal void PaintContentForTest(IDrawingContext ctx, Rectangle contentArea) => OnPaintContent(ctx, contentArea);
+
+    internal IReadOnlyList<(int X, int Y)>? LastStrokeForTest => _strokes.Count > 0 ? _strokes[^1] : null;
 
     internal byte[] RasterizeForTest(int w, int h) => Rasterize(w, h);
 
