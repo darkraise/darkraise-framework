@@ -33,7 +33,7 @@ internal static class ButtonsDemos
         yield return new Entry(
             "Swap",
             IconKind.ArrowLeftRight,
-            () => Page("Swap", "Click to swap between two states, with a fade, scale, or rotate transition.", BuildSwap())
+            () => Page("Swap", "Click to swap between two states, with a fade, scale, rotate, or flip transition.", BuildSwap())
         );
     }
 
@@ -707,7 +707,7 @@ internal static class ButtonsDemos
 
         stack.Add(
             Section(
-                "Transition animations (fade / scale / rotate)",
+                "Transition animations (fade / scale / rotate / flip)",
                 """
                 new Swap { Animation = SwapAnimation.Fade, ... }
                 new Swap { Animation = SwapAnimation.Scale, ... }
@@ -725,7 +725,13 @@ internal static class ButtonsDemos
     {
         var row = new LPC.Inline { Gap = LPC.StackGap.Lg, Align = StackAlign.Center };
         foreach (
-            var (anim, on) in new[] { (SwapAnimation.Fade, false), (SwapAnimation.Scale, true), (SwapAnimation.Rotate, false) }
+            var (anim, on) in new[]
+            {
+                (SwapAnimation.Fade, false),
+                (SwapAnimation.Scale, true),
+                (SwapAnimation.Rotate, false),
+                (SwapAnimation.Flip, true),
+            }
         )
         {
             var col = new LPC.Stack { Gap = LPC.StackGap.Xs, Align = StackAlign.Center };

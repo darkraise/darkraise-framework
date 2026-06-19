@@ -8,13 +8,15 @@ public enum SwapAnimation
     Fade,
     Scale,
     Rotate,
+    Flip,
 }
 
 /// <summary>
 /// Two-state visual swap — mirrors the web template's <c>&lt;Swap&gt;</c>. Overlays
 /// <see cref="OnContent"/> and <see cref="OffContent"/> and transitions between them on
-/// <see cref="IsOn"/> (crossfade by default, plus <see cref="SwapAnimation.Scale"/> and
-/// <see cref="SwapAnimation.Rotate"/>). Clicking toggles the state and raises <see cref="IsOnChanged"/>.
+/// <see cref="IsOn"/> (crossfade by default, plus <see cref="SwapAnimation.Scale"/>,
+/// <see cref="SwapAnimation.Rotate"/>, and <see cref="SwapAnimation.Flip"/>) about the control centre.
+/// Clicking toggles the state and raises <see cref="IsOnChanged"/>.
 /// Handy for theme-mode toggles (sun/moon) and play/pause buttons.
 /// </summary>
 /// <remarks>
@@ -159,16 +161,44 @@ public class Swap : Control, IFrameTickable
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
         float eased = Ease(_t);
-        RenderContent(ctx, contentArea, _off, 1f - eased, isOn: false);
-        RenderContent(ctx, contentArea, _on, eased, isOn: true);
+        RenderContent(ctx, contentArea, _off, ComputeVisual(isOn: false, eased));
+        RenderContent(ctx, contentArea, _on, ComputeVisual(isOn: true, eased));
     }
 
-    // Render one content centred in the box at its own opacity, with the per-animation transform
-    // (the inactive side is scaled down or rotated away). Drawn via VisualTreeRenderer because the
-    // contents aren't children.
-    private void RenderContent(IDrawingContext ctx, Rectangle area, Control? content, float activeness, bool isOn)
+    // The per-side visual for the current animation: opacity, X/Y scale, and rotation.
+    private (float Opacity, float ScaleX, float ScaleY, float Rotate) ComputeVisual(bool isOn, float eased)
     {
-        if (content is null || activeness <= 0.001f)
+        float a = isOn ? eased : 1f - eased; // how "shown" this side is (1 = fully this side)
+        switch (Animation)
+        {
+            case SwapAnimation.Scale:
+            {
+                float s = MinScale + (1f - MinScale) * a;
+                return (a, s, s, 0f);
+            }
+            case SwapAnimation.Rotate:
+                return (a, 1f, 1f, (isOn ? -RotateDeg : RotateDeg) * (1f - a));
+            case SwapAnimation.Flip:
+                // 2D card flip: the leaving side squishes to a vertical line (scaleX 1→0) over the first
+                // half, then the entering side un-squishes (0→1) — only one side is ever visible.
+                if (isOn)
+                    return _t > 0.5f ? (1f, 2f * (_t - 0.5f), 1f, 0f) : (0f, 1f, 1f, 0f);
+                return _t < 0.5f ? (1f, 1f - 2f * _t, 1f, 0f) : (0f, 1f, 1f, 0f);
+            default: // Fade
+                return (a, 1f, 1f, 0f);
+        }
+    }
+
+    // Render one content centred in the box at its own opacity + transform. Drawn via VisualTreeRenderer
+    // because the contents aren't children.
+    private void RenderContent(
+        IDrawingContext ctx,
+        Rectangle area,
+        Control? content,
+        (float Opacity, float ScaleX, float ScaleY, float Rotate) v
+    )
+    {
+        if (content is null || v.Opacity <= 0.001f)
             return;
         content.IsVisualNode = true;
         content.OwnerWindow ??= OwnerWindow ?? FindOwnerWindow();
@@ -181,22 +211,25 @@ public class Swap : Control, IFrameTickable
         float cx = area.X + area.Width / 2f;
         float cy = area.Y + area.Height / 2f;
 
-        bool layer = activeness < 0.999f;
+        bool layer = v.Opacity < 0.999f;
         if (layer)
-            ctx.PushOpacity(System.Math.Clamp(activeness, 0f, 1f));
+            ctx.PushOpacity(System.Math.Clamp(v.Opacity, 0f, 1f));
         var st = ctx.SaveState();
-        ctx.SetClip(area.X, area.Y, area.Width, area.Height); // contain a rotated/oversized content to the box
-        ctx.Translate(cx, cy);
-        if (Animation == SwapAnimation.Scale)
+        ctx.SetClip(area.X, area.Y, area.Width, area.Height); // contain a transformed/oversized content
+        // Position the content so its centre lands at the control centre, then scale/rotate ABOUT that
+        // centre — pivoting on the WORLD point (TransformPoint), since a local-coordinate pivot drifts
+        // once the control sits at a non-zero position (the post-multiply transform gotcha).
+        ctx.Translate(cx - cw / 2f, cy - ch / 2f);
+        if (v.ScaleX != 1f || v.ScaleY != 1f || v.Rotate != 0f)
         {
-            float s = MinScale + (1f - MinScale) * activeness;
-            ctx.Scale(s, s);
+            var (px, py) = ctx.TransformPoint(cw / 2f, ch / 2f);
+            ctx.Translate(-px, -py);
+            if (v.Rotate != 0f)
+                ctx.Rotate(v.Rotate);
+            if (v.ScaleX != 1f || v.ScaleY != 1f)
+                ctx.Scale(v.ScaleX, v.ScaleY);
+            ctx.Translate(px, py);
         }
-        else if (Animation == SwapAnimation.Rotate)
-        {
-            ctx.Rotate((isOn ? -RotateDeg : RotateDeg) * (1f - activeness));
-        }
-        ctx.Translate(-cw / 2f, -ch / 2f);
         VisualTreeRenderer.Render(content, ctx, cw, ch);
         ctx.RestoreState(st);
         if (layer)

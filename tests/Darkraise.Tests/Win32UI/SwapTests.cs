@@ -127,6 +127,49 @@ public class SwapTests
         Assert.True(StrokeRect(SwapAnimation.Rotate).H > StrokeRect(SwapAnimation.Fade).H + 1f);
     }
 
+    [Theory]
+    [InlineData(SwapAnimation.Scale)]
+    [InlineData(SwapAnimation.Rotate)]
+    public void Paint_Transition_PivotsAboutTheControlCenter(SwapAnimation anim)
+    {
+        // Render under a non-zero control offset (where a local-coordinate pivot would drift). The
+        // transformed content's bounds must stay centred on the box centre (world ~ (320, 420)).
+        var s = new Swap
+        {
+            Width = 40,
+            Height = 40,
+            Animation = anim,
+            OffContent = new Icon { Kind = IconKind.Minus, IconSize = 22 },
+        };
+        s.SetProgressForTest(0.5f);
+        var ctx = new RecordingDrawingContext();
+        ctx.Translate(300, 400); // simulate the Swap sitting at (300, 400)
+        s.PaintContentForTest(ctx, new Rectangle(0, 0, 40, 40));
+
+        var r = ctx.Rects.Where(x => x.Op == "StrokePath").OrderByDescending(x => x.W * x.H).First();
+        Assert.InRange(r.X + r.W / 2f, 318f, 322f); // horizontal centre ~ 300 + 20
+        Assert.InRange(r.Y + r.H / 2f, 418f, 422f); // vertical centre ~ 400 + 20
+    }
+
+    [Fact]
+    public void Paint_FlipAnimation_SquishesHorizontally_AndStaysCentered()
+    {
+        var s = new Swap
+        {
+            Width = 40,
+            Height = 40,
+            Animation = SwapAnimation.Flip,
+            OffContent = new Icon { Kind = IconKind.Minus, IconSize = 22 },
+        };
+        s.SetProgressForTest(0.25f); // front half-flipped: scaleX 0.5
+        var ctx = new RecordingDrawingContext();
+        s.PaintContentForTest(ctx, new Rectangle(0, 0, 40, 40));
+        var flip = ctx.Rects.Where(r => r.Op == "StrokePath").OrderByDescending(r => r.W * r.H).First();
+
+        Assert.True(flip.W < StrokeRect(SwapAnimation.Fade).W); // squished narrower than the un-flipped dash
+        Assert.InRange(flip.X + flip.W / 2f, 18f, 22f); // still centred on the box
+    }
+
     [Fact]
     public void Paint_RendersTheActiveContent()
     {
