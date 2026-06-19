@@ -98,6 +98,11 @@ internal sealed class TabDragController
         var baseBounds = _originalBounds ?? bounds;
         int mouseAlong = _isVertical ? _currentY : _currentX;
         int drop = FindDropTarget(baseBounds, mouseAlong, _isVertical);
+        // FindDropTarget indexes the pre-removal bounds (the dragged tab is still present). Collection
+        // Move is remove-then-insert at an absolute index, so a rightward drag (from < to) must shift
+        // the insert index left by one to land in the intended slot.
+        if (drop > _pressedIndex)
+            drop--;
         var result = new TabDragResult { FromIndex = _pressedIndex, ToIndex = drop };
         Phase = TabDragPhase.Idle;
         _pressedIndex = -1;
@@ -129,6 +134,6 @@ internal sealed class TabDragController
             if (mouseAlong < pos + size / 2)
                 return i;
         }
-        return bounds.Count - 1;
+        return bounds.Count; // past every tab centre → insert after the last tab
     }
 }

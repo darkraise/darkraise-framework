@@ -106,6 +106,99 @@ public class TabControlMutationTests
     }
 
     [Fact]
+    public void RemoveTabAt_ActiveMiddleTab_SelectsLeftNeighbour()
+    {
+        var tc = new TabControl();
+        var a = new TabItem("A");
+        tc.AddTab(a);
+        tc.AddTab(new TabItem("B"));
+        tc.AddTab(new TabItem("C"));
+        tc.ActiveTabIndex = 1;
+        int changes = 0;
+        tc.ActiveTabChanged += _ => changes++;
+
+        tc.RemoveTabAt(1); // remove active B -> [A, C], active -> A
+
+        Assert.Same(a, tc.ActiveTab);
+        Assert.Equal(0, tc.ActiveTabIndex);
+        Assert.Equal(1, changes);
+    }
+
+    [Fact]
+    public void RemoveTabAt_ActiveLastTab_ClampsToNewLast()
+    {
+        var tc = new TabControl();
+        tc.AddTab(new TabItem("A"));
+        tc.AddTab(new TabItem("B"));
+        tc.AddTab(new TabItem("C"));
+        tc.ActiveTabIndex = 2;
+
+        tc.RemoveTabAt(2); // remove active last -> [A, B], active -> B (new last)
+
+        Assert.Equal(1, tc.ActiveTabIndex);
+    }
+
+    [Fact]
+    public void RemoveTabAt_BeforeActive_KeepsSameActiveTab()
+    {
+        var tc = new TabControl();
+        tc.AddTab(new TabItem("A"));
+        tc.AddTab(new TabItem("B"));
+        var c = new TabItem("C");
+        tc.AddTab(c);
+        tc.ActiveTabIndex = 2;
+
+        tc.RemoveTabAt(0); // remove a non-active tab before the active one -> C stays active at index 1
+
+        Assert.Same(c, tc.ActiveTab);
+        Assert.Equal(1, tc.ActiveTabIndex);
+    }
+
+    [Fact]
+    public void RemoveTabAt_LastRemainingTab_EmptiesAndDeselects()
+    {
+        var tc = new TabControl();
+        tc.AddTab(new TabItem("A"));
+
+        tc.RemoveTabAt(0);
+
+        Assert.Empty(tc.Tabs);
+        Assert.Null(tc.ActiveTab);
+        Assert.Equal(-1, tc.ActiveTabIndex);
+    }
+
+    [Fact]
+    public void RemoveActiveTab_SkipsDisabledNeighbour()
+    {
+        var tc = new TabControl();
+        tc.AddTab(new TabItem("A") { IsEnabled = false });
+        tc.AddTab(new TabItem("B"));
+        var c = new TabItem("C");
+        tc.AddTab(c);
+        tc.ActiveTabIndex = 1; // B (enabled)
+
+        tc.RemoveTabAt(1); // remove B -> [A(disabled), C]; left neighbour A is disabled -> select C
+
+        Assert.Same(c, tc.ActiveTab);
+    }
+
+    [Fact]
+    public void MoveTab_PreservesActiveTabIdentity()
+    {
+        var tc = new TabControl();
+        tc.AddTab(new TabItem("A"));
+        var b = new TabItem("B");
+        tc.AddTab(b);
+        tc.AddTab(new TabItem("C"));
+        tc.ActiveTabIndex = 1; // B
+
+        tc.MoveTab(0, 2); // [B, C, A] — B is now at index 0
+
+        Assert.Same(b, tc.ActiveTab);
+        Assert.Equal(0, tc.ActiveTabIndex);
+    }
+
+    [Fact]
     public void HeaderTemplate_ControlRemoved_WhenTabRemoved()
     {
         var tc = new TabControl();

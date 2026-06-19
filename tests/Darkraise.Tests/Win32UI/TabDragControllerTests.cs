@@ -64,4 +64,40 @@ public class TabDragControllerTests
         d.HandleMouseDown(1, 150, 20, ThreeEqualTabs());
         Assert.Equal(TabDragPhase.Idle, d.Phase);
     }
+
+    [Fact]
+    public void RightwardDrag_LandsInTheIntendedSlot_NotOnePastIt()
+    {
+        // Drag tab 0 (A) and release over B's right half (x=160). It should land between B and C,
+        // i.e. Move(0, 1) -> [B, A, C]; the off-by-one bug returned ToIndex 2 -> [B, C, A].
+        var d = new TabDragController(enabled: true);
+        d.HandleMouseDown(0, 50, 20, ThreeEqualTabs());
+        d.HandleMouseMove(160, 20, ThreeEqualTabs());
+        var result = d.HandleMouseUp(ThreeEqualTabs());
+        Assert.NotNull(result);
+        Assert.Equal(0, result.Value.FromIndex);
+        Assert.Equal(1, result.Value.ToIndex);
+    }
+
+    [Fact]
+    public void DragFirstTabFullyRight_LandsLast()
+    {
+        var d = new TabDragController(enabled: true);
+        d.HandleMouseDown(0, 50, 20, ThreeEqualTabs());
+        d.HandleMouseMove(300, 20, ThreeEqualTabs()); // past every tab
+        var result = d.HandleMouseUp(ThreeEqualTabs());
+        Assert.NotNull(result);
+        Assert.Equal(2, result.Value.ToIndex); // Move(0,2) -> [B, C, A]
+    }
+
+    [Fact]
+    public void DragLastTabFullyLeft_LandsFirst()
+    {
+        var d = new TabDragController(enabled: true);
+        d.HandleMouseDown(2, 250, 20, ThreeEqualTabs());
+        d.HandleMouseMove(0, 20, ThreeEqualTabs());
+        var result = d.HandleMouseUp(ThreeEqualTabs());
+        Assert.NotNull(result);
+        Assert.Equal(0, result.Value.ToIndex); // Move(2,0) -> [C, A, B]
+    }
 }

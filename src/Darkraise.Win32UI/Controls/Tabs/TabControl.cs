@@ -230,6 +230,7 @@ public class TabControl : ContainerControl, IScrollable
         _pressedCloseIndex = -1;
         _layoutDirty = true;
 
+        int previousActive = _activeTabIndex; // for the content slide direction
         bool activeChanged = false;
 
         if (_tabs.Count == 0)
@@ -244,16 +245,20 @@ public class TabControl : ContainerControl, IScrollable
         }
         else if (index == _activeTabIndex)
         {
-            // Prefer the left neighbour so closing the middle of [A,B,C] lands on A,
-            // not C. Clamp to the new last index when removing the final tab.
-            _activeTabIndex = Math.Min(Math.Max(0, index - 1), _tabs.Count - 1);
+            // Prefer the left neighbour so closing the middle of [A,B,C] lands on A, not C; skip
+            // disabled tabs (every other selection path does), and clamp to the new last index.
+            int candidate = Math.Min(Math.Max(0, index - 1), _tabs.Count - 1);
+            _activeTabIndex = NearestEnabledIndex(candidate);
             activeChanged = true;
         }
 
+        // Re-anchor keyboard focus after any index shift, not only when the active tab changed,
+        // so _focusIndex never points one slot off after a non-active tab is removed.
+        _keyboard.SyncFocusToActive();
+
         if (activeChanged)
         {
-            _keyboard.SyncFocusToActive();
-            SwapActiveContent();
+            SwapActiveContent(previousActive); // real previous index → correct slide direction
             ActiveTabChanged?.Invoke(_activeTabIndex);
         }
 
@@ -274,9 +279,31 @@ public class TabControl : ContainerControl, IScrollable
         else if (from > _activeTabIndex && to <= _activeTabIndex)
             _activeTabIndex++;
 
+        _keyboard.SyncFocusToActive(); // keep keyboard focus aligned after the reorder
         TabReordered?.Invoke(tab, from, to);
         RefreshHeaderControls();
         Invalidate();
+    }
+
+    // Nearest enabled tab to a candidate index, preferring the left neighbour, then the right. Falls
+    // back to the clamped candidate when no tab is enabled, mirroring the keyboard controller's intent.
+    private int NearestEnabledIndex(int start)
+    {
+        if (_tabs.Count == 0)
+            return -1;
+        start = Math.Clamp(start, 0, _tabs.Count - 1);
+        if (_tabs[start].IsEnabled)
+            return start;
+        for (int d = 1; d < _tabs.Count; d++)
+        {
+            int left = start - d;
+            if (left >= 0 && _tabs[left].IsEnabled)
+                return left;
+            int right = start + d;
+            if (right < _tabs.Count && _tabs[right].IsEnabled)
+                return right;
+        }
+        return start;
     }
 
     private void RefreshHeaderControls()
@@ -655,7 +682,13 @@ public class TabControl : ContainerControl, IScrollable
         }
 
         if (button == MouseButton.Left && hit >= 0 && CanReorderTabs)
+        {
             _drag.HandleMouseDown(hit, x, y, _lastLayout.TabBounds, Position == TabPosition.Left);
+            // Capture so the reorder drag keeps receiving moves once the pointer leaves the strip
+            // (or moves over the content child); otherwise OnMouseLeave aborts the drag.
+            if (IsVisualNode)
+                (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.Capture(this);
+        }
     }
 
     private Rectangle GetCurrentStripBounds()
@@ -739,6 +772,9 @@ public class TabControl : ContainerControl, IScrollable
 
         if (button != MouseButton.Left)
             return;
+
+        if (IsVisualNode)
+            (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.ReleaseCapture();
 
         if (_overflow.PressedZone != ChevronZone.None)
         {
@@ -897,6 +933,8 @@ public class TabControl : ContainerControl, IScrollable
             if (_drag.Phase != TabDragPhase.Idle)
             {
                 _drag.HandleEscape();
+                if (IsVisualNode)
+                    (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.ReleaseCapture();
                 Invalidate();
             }
             return;
