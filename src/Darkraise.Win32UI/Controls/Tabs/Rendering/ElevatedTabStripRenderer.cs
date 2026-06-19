@@ -42,32 +42,11 @@ public sealed class ElevatedTabStripRenderer : ITabStripRenderer
         var accent = rc.Tokens.Primary.Base;
         float radius = rc.Tokens.RadiusMd;
         var corners = new CornerRadius(radius, radius, 0, 0); // rounded top, square bottom
-        float sepY = rc.StripBounds.Y + rc.StripBounds.Height;
         int horizontalPad = GetHeaderPadding(TabPosition.Top).Left;
 
-        int activeX = 0,
-            activeW = 0;
-        if (rc.ActiveIndex >= 0 && rc.ActiveIndex < rc.TabBounds.Count)
-        {
-            var ab = rc.TabBounds[rc.ActiveIndex];
-            activeX = ab.X;
-            activeW = ab.Width;
-        }
-
-        // Content's top edge (the strip bottom), accented, with a gap under the active tab so the selected
-        // tab opens into the content — the continuous Visual-Studio outline.
-        if (activeW > 0)
-        {
-            if (activeX > rc.StripBounds.X)
-                ctx.DrawLine(rc.StripBounds.X, sepY, activeX, sepY, accent);
-            if (activeX + activeW < rc.StripBounds.X + rc.StripBounds.Width)
-                ctx.DrawLine(activeX + activeW, sepY, rc.StripBounds.X + rc.StripBounds.Width, sepY, accent);
-        }
-        else
-        {
-            ctx.DrawLine(rc.StripBounds.X, sepY, rc.StripBounds.X + rc.StripBounds.Width, sepY, accent);
-        }
-
+        // The content's top edge — which runs along the bottom of the non-selected tabs and connects to the
+        // active tab — is drawn by the control in OnPaintForeground so it stays crisp on top of the content
+        // and is never clipped at the strip's bottom edge. Here we only paint the tabs themselves.
         for (int i = 0; i < rc.Tabs.Count; i++)
         {
             var tab = rc.Tabs[i];
@@ -93,7 +72,6 @@ public sealed class ElevatedTabStripRenderer : ITabStripRenderer
                     inner,
                     rc.Tokens.SurfaceBase
                 );
-                ctx.FillRectangle(vb.X + Frame, sepY, vb.Width - 2 * Frame, 1, rc.Tokens.SurfaceBase);
             }
             else
             {
@@ -130,30 +108,10 @@ public sealed class ElevatedTabStripRenderer : ITabStripRenderer
         var accent = rc.Tokens.Primary.Base;
         float radius = rc.Tokens.RadiusMd;
         var corners = new CornerRadius(radius, 0, 0, radius); // rounded left, square right
-        float sepX = rc.StripBounds.X + rc.StripBounds.Width;
         int horizontalPad = GetHeaderPadding(TabPosition.Left).Left;
 
-        int activeY = 0,
-            activeH = 0;
-        if (rc.ActiveIndex >= 0 && rc.ActiveIndex < rc.TabBounds.Count)
-        {
-            var ab = rc.TabBounds[rc.ActiveIndex];
-            activeY = ab.Y;
-            activeH = ab.Height;
-        }
-
-        if (activeH > 0)
-        {
-            if (activeY > rc.StripBounds.Y)
-                ctx.DrawLine(sepX, rc.StripBounds.Y, sepX, activeY, accent);
-            if (activeY + activeH < rc.StripBounds.Y + rc.StripBounds.Height)
-                ctx.DrawLine(sepX, activeY + activeH, sepX, rc.StripBounds.Y + rc.StripBounds.Height, accent);
-        }
-        else
-        {
-            ctx.DrawLine(sepX, rc.StripBounds.Y, sepX, rc.StripBounds.Y + rc.StripBounds.Height, accent);
-        }
-
+        // The content's left edge (running along the non-selected tabs' right edge) is drawn by the control
+        // in OnPaintForeground; here we only paint the tabs.
         for (int i = 0; i < rc.Tabs.Count; i++)
         {
             var tab = rc.Tabs[i];
@@ -177,7 +135,6 @@ public sealed class ElevatedTabStripRenderer : ITabStripRenderer
                     inner,
                     rc.Tokens.SurfaceBase
                 );
-                ctx.FillRectangle(sepX, vb.Y + Frame, 1, vb.Height - 2 * Frame, rc.Tokens.SurfaceBase);
             }
             else
             {

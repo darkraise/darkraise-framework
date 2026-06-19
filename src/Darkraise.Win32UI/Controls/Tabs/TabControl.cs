@@ -1095,28 +1095,58 @@ public class TabControl : ContainerControl, IScrollable
     {
         base.OnPaintForeground(ctx, contentArea);
 
-        // Elevated frames the content area with the same accent as the active tab. The strip-side edge
-        // (gapped under the active tab) is drawn by the renderer; close the other three edges here, on
-        // top of the content child so they are never hidden behind it.
+        // Elevated frames the content area with the same accent as the active tab — a single continuous
+        // outline. The strip-side edge runs along the bottom (Top) / inner (Left) edge of the non-selected
+        // tabs and is gapped under the active tab so the selected tab opens into the content. Drawn here,
+        // on top of the content child and outside the strip clip, so the whole frame stays crisp.
         if (Variant != TabVariant.Elevated || _tabs.Count == 0)
             return;
 
         var accent = Tokens.Primary.Base;
         var cb = GetContentBounds(contentArea, _currentStripHeight);
-        float right = cb.X + cb.Width - 1;
-        float bottom = cb.Y + cb.Height - 1;
+        float left = cb.X,
+            top = cb.Y;
+        float right = cb.X + cb.Width - 1,
+            bottom = cb.Y + cb.Height - 1;
+
+        // The active tab's span along the strip axis (the gap in the strip-side edge).
+        int gapStart = -1,
+            gapEnd = -1;
+        if (_activeTabIndex >= 0 && _activeTabIndex < _lastLayout.TabBounds.Count)
+        {
+            var ab = _lastLayout.TabBounds[_activeTabIndex];
+            (gapStart, gapEnd) = Position == TabPosition.Left ? (ab.Y, ab.Y + ab.Height) : (ab.X, ab.X + ab.Width);
+        }
 
         if (Position == TabPosition.Left)
         {
-            ctx.DrawLine(cb.X, cb.Y, right, cb.Y, accent); // top
-            ctx.DrawLine(right, cb.Y, right, bottom, accent); // right
-            ctx.DrawLine(cb.X, bottom, right, bottom, accent); // bottom
+            ctx.DrawLine(left, top, right, top, accent); // top
+            ctx.DrawLine(right, top, right, bottom, accent); // right
+            ctx.DrawLine(left, bottom, right, bottom, accent); // bottom
+            if (gapStart >= 0) // left edge, gapped under the active tab
+            {
+                if (gapStart > top)
+                    ctx.DrawLine(left, top, left, gapStart, accent);
+                if (gapEnd < bottom)
+                    ctx.DrawLine(left, gapEnd, left, bottom, accent);
+            }
+            else
+                ctx.DrawLine(left, top, left, bottom, accent);
         }
         else
         {
-            ctx.DrawLine(cb.X, cb.Y, cb.X, bottom, accent); // left
-            ctx.DrawLine(right, cb.Y, right, bottom, accent); // right
-            ctx.DrawLine(cb.X, bottom, right, bottom, accent); // bottom
+            ctx.DrawLine(left, top, left, bottom, accent); // left
+            ctx.DrawLine(right, top, right, bottom, accent); // right
+            ctx.DrawLine(left, bottom, right, bottom, accent); // bottom
+            if (gapStart >= 0) // top edge, gapped under the active tab
+            {
+                if (gapStart > left)
+                    ctx.DrawLine(left, top, gapStart, top, accent);
+                if (gapEnd < right)
+                    ctx.DrawLine(gapEnd, top, right, top, accent);
+            }
+            else
+                ctx.DrawLine(left, top, right, top, accent);
         }
     }
 
