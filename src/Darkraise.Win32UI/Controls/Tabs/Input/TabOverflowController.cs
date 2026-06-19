@@ -66,20 +66,35 @@ internal sealed class TabOverflowController
     public void ScrollIntoView(Rectangle tabBounds, int stripLeft, int stripWidth) =>
         ScrollIntoView(tabBounds.X, tabBounds.Width, stripLeft, stripWidth);
 
-    public IReadOnlyList<int> GetHiddenTabIndices(IReadOnlyList<Rectangle> tabBounds, int stripLeft, int stripWidth)
+    /// <summary>
+    /// Indices of tabs scrolled out of the visible along-axis range. Caller passes the strip's
+    /// along-axis start/size — X/Width for a Top strip, Y/Height for a Left strip (isVertical).
+    /// </summary>
+    public IReadOnlyList<int> GetHiddenTabIndices(
+        IReadOnlyList<Rectangle> tabBounds,
+        int stripAlongStart,
+        int stripAlongSize,
+        bool isVertical
+    )
     {
         var hidden = new List<int>();
-        int visibleLeft = stripLeft;
-        int visibleRight = stripLeft + stripWidth;
+        int visibleStart = stripAlongStart;
+        int visibleEnd = stripAlongStart + stripAlongSize;
 
         for (int i = 0; i < tabBounds.Count; i++)
         {
             var b = tabBounds[i];
-            if (b.X + b.Width <= visibleLeft || b.X >= visibleRight)
+            int start = isVertical ? b.Y : b.X;
+            int size = isVertical ? b.Height : b.Width;
+            if (start + size <= visibleStart || start >= visibleEnd)
                 hidden.Add(i);
         }
         return hidden;
     }
+
+    // Retained X-axis overload for existing callers/tests that predate the along-axis API.
+    public IReadOnlyList<int> GetHiddenTabIndices(IReadOnlyList<Rectangle> tabBounds, int stripLeft, int stripWidth) =>
+        GetHiddenTabIndices(tabBounds, stripLeft, stripWidth, isVertical: false);
 
     public bool CanScrollBack => _scrollOffset > 0;
     public bool CanScrollForward => _scrollOffset < _overflowAmount;

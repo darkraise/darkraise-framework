@@ -63,4 +63,37 @@ public class TabOverflowControllerTests
         Assert.Contains(4, hidden);
         Assert.DoesNotContain(0, hidden);
     }
+
+    [Fact]
+    public void GetHiddenTabIndices_VerticalStrip_DetectsTabsBelowTheVisibleRange()
+    {
+        var c = new TabOverflowController();
+        // Left strip: tabs stack along Y; the visible window is Y in [0, 100).
+        var bounds = new[]
+        {
+            new Rectangle(0, 0, 120, 40),
+            new Rectangle(0, 40, 120, 40),
+            new Rectangle(0, 100, 120, 40), // starts at the bottom edge -> scrolled out
+        };
+
+        var hidden = c.GetHiddenTabIndices(bounds, stripAlongStart: 0, stripAlongSize: 100, isVertical: true);
+
+        Assert.Contains(2, hidden);
+        Assert.DoesNotContain(0, hidden);
+        Assert.DoesNotContain(1, hidden);
+    }
+
+    [Fact]
+    public void ScrollIntoView_TabOffLeftEdge_ScrollsBack()
+    {
+        var c = new TabOverflowController();
+        c.Configure(overflowAmount: 200, stripWidth: 300);
+        c.HandleWheel(delta: -1); // scroll forward one step (60)
+        Assert.Equal(60, c.ScrollOffset);
+
+        // A tab whose raw start is 10 (left of the visible window at 60); layout pos = raw - offset = -50.
+        c.ScrollIntoView(tabAlongPos: -50, tabAlongSize: 80, stripAlongStart: 0, stripAlongSize: 300);
+
+        Assert.Equal(10, c.ScrollOffset); // scrolled back so the tab start is visible, never negative
+    }
 }

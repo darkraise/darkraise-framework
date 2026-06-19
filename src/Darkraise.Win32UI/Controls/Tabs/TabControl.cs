@@ -644,7 +644,7 @@ public class TabControl : ContainerControl, IScrollable
             if (chevronZone == ChevronZone.Menu)
             {
                 _overflow.PressedZone = ChevronZone.Menu;
-                var hidden = _overflow.GetHiddenTabIndices(_lastLayout.TabBounds, stripBounds.X, stripBounds.Width);
+                var hidden = GetHiddenTabIndices(stripBounds);
                 if (hidden.Count > 0)
                     ShowOverflowMenu(stripBounds, hidden);
                 _overflow.PressedZone = ChevronZone.None;
@@ -704,12 +704,24 @@ public class TabControl : ContainerControl, IScrollable
         return GetStripBounds(new Rectangle(0, 0, w, h), _currentStripHeight);
     }
 
+    // Hidden (scrolled-out) tabs along the strip's flow axis — Y/Height for a Left strip, X/Width otherwise.
+    private IReadOnlyList<int> GetHiddenTabIndices(Rectangle stripBounds)
+    {
+        bool isVertical = Position == TabPosition.Left;
+        return _overflow.GetHiddenTabIndices(
+            _lastLayout.TabBounds,
+            isVertical ? stripBounds.Y : stripBounds.X,
+            isVertical ? stripBounds.Height : stripBounds.Width,
+            isVertical
+        );
+    }
+
     // Hook for unit tests to observe the menu-open path without spinning up a real popup.
     internal Action<IReadOnlyList<int>>? OverflowMenuInvokedForTests { get; set; }
 
     internal void SimulateMenuChevronClickForTests(Rectangle stripBounds)
     {
-        var hidden = _overflow.GetHiddenTabIndices(_lastLayout.TabBounds, stripBounds.X, stripBounds.Width);
+        var hidden = GetHiddenTabIndices(stripBounds);
         if (hidden.Count == 0)
             return;
         ShowOverflowMenu(stripBounds, hidden);
@@ -1060,7 +1072,7 @@ public class TabControl : ContainerControl, IScrollable
         }
         else if (OverflowMode == TabOverflowMode.Menu)
         {
-            var hidden = _overflow.GetHiddenTabIndices(_lastLayout.TabBounds, stripBounds.X, stripBounds.Width);
+            var hidden = GetHiddenTabIndices(stripBounds);
             if (hidden.Count > 0)
                 _overflow.PaintMenuChevron(ctx, stripBounds, Position, Tokens);
         }
