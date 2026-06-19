@@ -5,12 +5,13 @@ using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
 /// <summary>
-/// Continuously rotating loading indicator — mirrors the web template's
-/// <c>&lt;Spinner&gt;</c>. Draws a 270° stroke arc that spins around the
-/// control centre at one revolution per second. Implemented as its own
-/// <see cref="IFrameTickable"/> rather than wrapping a child in
-/// <see cref="Animate"/> so callers can drop a Spinner inline without
-/// having to compose two controls.
+/// A small, continuously rotating loading indicator — mirrors the web template's <c>&lt;Spinner&gt;</c>.
+/// Use it for INDETERMINATE inline loading: a compact "working…" cue next to text, inside a button, or
+/// in a toolbar (default sizes 12 / 16 / 24&#160;px). It is its own <see cref="IFrameTickable"/> so a
+/// Spinner can be dropped inline without composing it with <see cref="Animate"/>.
+/// <para>For a DETERMINATE progress meter (a 0–100 value, percentage label, gauge, or completion
+/// checkmark) — or a larger indeterminate ring — use <see cref="CircularProgressBar"/>; its
+/// indeterminate mode draws the same arc via the shared <c>SpinnerArc</c> renderer.</para>
 /// </summary>
 public class Spinner : Control, IFrameTickable
 {
@@ -46,48 +47,14 @@ public class Spinner : Control, IFrameTickable
     {
         var px = PixelSizeFor(Size);
         float stroke = StrokeFor(Size);
-        // Center the arc inside the content area; the actual circle is `px`
-        // wide and tall, leaving room for the stroke to spill outside.
+        // Center the circle inside the content area; it is `px` wide/tall, leaving room for the stroke.
         float halfStroke = stroke / 2f;
         float x = contentArea.X + (contentArea.Width - px) / 2f + halfStroke;
         float y = contentArea.Y + (contentArea.Height - px) / 2f + halfStroke;
         float diameter = px - stroke;
-        if (diameter <= 0f)
-            return;
-        float cx = x + diameter / 2f;
-        float cy = y + diameter / 2f;
-        float angle = _progress * 360f;
 
-        var color = ColorFor(Variant);
-
-        // Faint full-circle track underneath so the indicator reads as a ring
-        // even in a static frame (progress == 0) — mirrors the web template's
-        // <Spinner> base track. Drawn untransformed so it never spins.
-        using (var track = ctx.CreatePath())
-        {
-            track.AddEllipse(x, y, diameter, diameter);
-            ctx.StrokePath(track, color.WithAlpha(48), stroke);
-        }
-
-        // Foreground 270° arc. Rotate around the arc's centre so the gap orbits
-        // the circle. Build the path with an explicit MoveTo to the arc start so
-        // the geometry is self-contained and never inherits a stale sink point.
-        var state = ctx.SaveState();
-        ctx.Translate(cx, cy);
-        ctx.Rotate(angle);
-        ctx.Translate(-cx, -cy);
-
-        float startRad = -90f * System.MathF.PI / 180f;
-        float r = diameter / 2f;
-        float sx = cx + r * System.MathF.Cos(startRad);
-        float sy = cy + r * System.MathF.Sin(startRad);
-
-        using var path = ctx.CreatePath();
-        path.MoveTo(sx, sy);
-        path.AddArc(x, y, diameter, diameter, startAngle: -90, sweepAngle: 270);
-        ctx.StrokePath(path, color, stroke, lineCap: 2);
-
-        ctx.RestoreState(state);
+        // The 90° gap orbits the circle by offsetting the arc's start angle (1 rev/sec) — see SpinnerArc.
+        SpinnerArc.Draw(ctx, x, y, diameter, stroke, -90f + _progress * 360f, ColorFor(Variant));
     }
 
     public override Layout.Size MeasureOverride(Layout.Size available)
@@ -156,4 +123,8 @@ public class Spinner : Control, IFrameTickable
             SpinnerVariant.Muted => Tokens.ForegroundMuted,
             _ => Tokens.Foreground,
         };
+
+    internal void PaintContentForTest(IDrawingContext ctx, Rectangle contentArea) => OnPaintContent(ctx, contentArea);
+
+    internal float SpinDegreesForTest => _progress * 360f;
 }

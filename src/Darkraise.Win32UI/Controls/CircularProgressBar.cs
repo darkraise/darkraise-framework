@@ -3,6 +3,14 @@ namespace Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 
+/// <summary>
+/// A circular progress meter. Use it for DETERMINATE progress: a 0–100 <see cref="Value"/> with an
+/// optional percentage <see cref="Label"/>, a ring or 270° <see cref="CircularProgressShape.Gauge"/>,
+/// and a completion checkmark (<see cref="CheckmarkOnComplete"/>). It also has an indeterminate spinning
+/// mode (<see cref="IsIndeterminate"/>) for larger contexts, drawn with the shared <c>SpinnerArc</c>.
+/// <para>For a small inline loading cue (next to text, inside a button), prefer the lighter
+/// <see cref="Spinner"/> — both share the same indeterminate arc renderer.</para>
+/// </summary>
 public class CircularProgressBar : Control, IFrameTickable
 {
     public enum CircularProgressShape
@@ -156,12 +164,7 @@ public class CircularProgressBar : Control, IFrameTickable
 
         if (_isIndeterminate)
         {
-            using (var track = ctx.CreatePath())
-            {
-                track.AddEllipse(x, y, dia, dia);
-                ctx.StrokePath(track, color.WithAlpha(48), t, lineCap: 2);
-            }
-            DrawArc(ctx, x, y, dia, t, _spin * 360f + RingStartDeg, 270f, color);
+            SpinnerArc.Draw(ctx, x, y, dia, t, RingStartDeg + _spin * 360f, color);
             DrawLabel(ctx, cx, cy, dia, color, indeterminate: true);
             return;
         }
