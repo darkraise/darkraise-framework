@@ -390,7 +390,7 @@ public class SidebarTests
         fx.OnFrameTick(125f); // completion: square swap happens here
         Assert.Equal(62, sidebar.Width);
         Assert.True(item.IsCollapsed);
-        Assert.Equal(1f, item.LabelFadeForTests); // reset for the next expand (label hidden anyway)
+        Assert.Equal(0f, item.LabelFadeForTests); // collapsed labels settle hidden (the title keeps its space)
     }
 
     [Fact]
@@ -469,7 +469,22 @@ public class SidebarTests
     }
 
     [Fact]
-    public void Sidebar_TitledSection_RowsSlideWithoutBoundaryJump()
+    public void Sidebar_TitledSection_PreservesTitleSpace_ItemDoesNotMove()
+    {
+        var (sidebar, item) = AnimatedSidebar(); // section titled "Main"
+        int expandedY = AbsoluteY(item, sidebar);
+
+        sidebar.IsCollapsed = true;
+        ((Darkraise.Win32UI.Graphics.IFrameTickable)sidebar).OnFrameTick(250f); // settle collapsed
+        Assert.True(item.IsCollapsed);
+
+        // The section title keeps its vertical footprint when collapsed (only its text fades),
+        // so the first item stays at exactly the same Y — no hop on toggle.
+        Assert.Equal(expandedY, AbsoluteY(item, sidebar));
+    }
+
+    [Fact]
+    public void Sidebar_TitledSection_RowDoesNotMoveVerticallyDuringCollapse()
     {
         var (sidebar, item) = AnimatedSidebar(); // section titled "Main"
         var fx = (Darkraise.Win32UI.Graphics.IFrameTickable)sidebar;
@@ -488,10 +503,9 @@ public class SidebarTests
             prevY = y;
         }
 
-        // The title's space is reclaimed gradually with the fade — including the
-        // Visible flip at completion, no frame may jump by more than a few px.
-        Assert.True(maxDelta <= 12, $"max per-frame vertical step was {maxDelta}px");
-        Assert.True(startY - prevY > 10, "title space should have been reclaimed");
+        // The title's space is reserved (not reclaimed), so the row never moves vertically.
+        Assert.True(maxDelta <= 1, $"row moved {maxDelta}px vertically during collapse");
+        Assert.Equal(startY, prevY);
     }
 
     private static int AbsoluteY(Control control, Control root)

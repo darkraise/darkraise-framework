@@ -6,8 +6,9 @@ using Darkraise.Win32UI.Theming;
 /// <summary>
 /// A labelled group of <see cref="SidebarItem"/>s inside a
 /// <see cref="Sidebar"/>. The label renders in muted uppercase tracking-wider
-/// text (matching the web template's <c>SidebarNav</c> group-label rule) and
-/// is hidden when the sidebar collapses.
+/// text (matching the web template's <c>SidebarNav</c> group-label rule). When the
+/// sidebar collapses the label text fades out but its row keeps its vertical space,
+/// so the items below stay at the same position on toggle.
 /// </summary>
 public class SidebarSection : Panel
 {
@@ -86,18 +87,11 @@ public class SidebarSection : Panel
     /// transition — the section title and every item label share one opacity.</summary>
     internal void SetLabelFade(float opacity)
     {
+        // Only the text fades; the title keeps its full vertical footprint (no margin collapse) so
+        // the rows below never move when the sidebar toggles — a deliberate departure from the web
+        // template's `-mt-8 opacity-0` icon-mode rule, which reclaims the space.
         if (_labelControl is not null)
-        {
             _labelControl.Opacity = opacity;
-            // Tween the title's occupied space to zero with the fade (web's
-            // `-mt-8 opacity-0` icon-mode rule) so the Visible flip at the swap
-            // boundary removes exactly 0px and the rows below slide smoothly
-            // instead of hopping. The +8 compensates the bottom margin (6) +
-            // stack spacing (2) that the flip also removes.
-            int labelHeight = _labelControl.MeasureOverride(new Size(int.MaxValue, int.MaxValue)).Height;
-            int hiddenTop = -(labelHeight + 8);
-            _labelControl.Margin = new Margin(8, hiddenTop + (int)MathF.Round((4 - hiddenTop) * opacity), 0, 6);
-        }
         foreach (var child in _itemsHost.Children)
             if (child is SidebarItem si)
                 si.SetLabelFade(opacity);
@@ -112,7 +106,8 @@ public class SidebarSection : Panel
                 return;
             _isCollapsed = value;
             if (_labelControl is not null)
-                _labelControl.Visible = !value;
+                // Keep the label laid out (it reserves the row's height); just hide its text.
+                _labelControl.Opacity = value ? 0f : 1f;
             foreach (var child in _itemsHost.Children)
                 if (child is SidebarItem si)
                     si.IsCollapsed = value;

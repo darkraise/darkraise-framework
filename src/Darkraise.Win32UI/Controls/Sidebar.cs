@@ -328,7 +328,10 @@ public class Sidebar : Panel, IFrameTickable
         {
             _headerSlot.Visible = _headerSlot.Children.Count > 0;
         }
-        SetLabelFade(1f); // collapsed labels are hidden; expanded ones are fully in
+        // Settle the fade at the resting opacity: collapsed = text hidden (the title still holds its
+        // space), expanded = fully in. Item labels are structurally hidden when collapsed, so a 0 here
+        // is harmless for them.
+        SetLabelFade(_isCollapsed ? 0f : 1f);
         RelayoutRail();
     }
 
