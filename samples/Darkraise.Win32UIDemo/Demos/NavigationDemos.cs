@@ -218,24 +218,6 @@ internal static class NavigationDemos
         );
         stack.Add(
             Section(
-                "Variant: Pills",
-                """
-                var tabs = new TabControl
-                {
-                    Width = 520,
-                    Height = 200,
-                    Variant = TabVariant.Pills,
-                };
-                tabs.AddTab(new TabItem("Overview", new Label { Text = "Overview content" }));
-                tabs.AddTab(new TabItem("Details", new Label { Text = "Details content" }));
-                tabs.AddTab(new TabItem("Activity", new Label { Text = "Activity content" }));
-                """,
-                MakeVariantTabs(TabVariant.Pills)
-            )
-        );
-
-        stack.Add(
-            Section(
                 "Position: Left (vertical strip)",
                 """
                 var tabs = new TabControl
@@ -243,7 +225,7 @@ internal static class NavigationDemos
                     Width = 520,
                     Height = 220,
                     Position = TabPosition.Left,
-                    Variant = TabVariant.Pills,
+                    Variant = TabVariant.Underline,
                 };
                 tabs.AddTab(new TabItem("General", new Label { Text = "General settings" }));
                 tabs.AddTab(new TabItem("Security", new Label { Text = "Security settings" }));
@@ -422,7 +404,7 @@ internal static class NavigationDemos
             Width = 520,
             Height = 220,
             Position = TabPosition.Left,
-            Variant = TabVariant.Pills,
+            Variant = TabVariant.Underline,
         };
         tabs.AddTab(new TabItem("General", new Label { Text = "General settings" }));
         tabs.AddTab(new TabItem("Security", new Label { Text = "Security settings" }));

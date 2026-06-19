@@ -5,5 +5,4 @@ public enum TabVariant
     Elevated,
     Underline,
     Segmented,
-    Pills,
 }

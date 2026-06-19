@@ -1,8 +1,10 @@
 namespace Darkraise.Tests.Win32UI;
 
+using System.Linq;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.Tabs;
 using Darkraise.Win32UI.Controls.Tabs.Rendering;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
@@ -45,14 +47,6 @@ public class TabRendererTests
         var r = new SegmentedTabStripRenderer();
         Assert.True(r.SupportsPosition(TabPosition.Top));
         Assert.False(r.SupportsPosition(TabPosition.Left));
-    }
-
-    [Fact]
-    public void Pills_SupportsTopAndLeft()
-    {
-        var r = new PillsTabStripRenderer();
-        Assert.True(r.SupportsPosition(TabPosition.Top));
-        Assert.True(r.SupportsPosition(TabPosition.Left));
     }
 
     [Fact]
@@ -228,5 +222,68 @@ public class TabRendererTests
             parts.TextRect.Width >= textWidth,
             $"TextRect.Width={parts.TextRect.Width} must fit text of width {textWidth}"
         );
+    }
+
+    private static TabStripRenderContext MakeRc(TabItem[] tabs, Rectangle[] bounds, int activeIndex, int hoverIndex) =>
+        new()
+        {
+            Position = TabPosition.Top,
+            StripBounds = new Rectangle(0, 0, 300, 40),
+            Tabs = tabs,
+            TabBounds = bounds,
+            ActiveIndex = activeIndex,
+            HoverIndex = hoverIndex,
+            FocusIndex = -1,
+            PressedCloseIndex = -1,
+            HasKeyboardFocus = false,
+            Tokens = ThemeManager.Current,
+            Renderer = ThemeRenderer.Instance,
+        };
+
+    private static TabItem[] TwoTabs(bool secondEnabled = true) =>
+        new[]
+        {
+            new TabItem("A") { HeaderTemplate = _ => new Label() },
+            new TabItem("B") { IsEnabled = secondEnabled, HeaderTemplate = _ => new Label() },
+        };
+
+    private static Rectangle[] TwoBounds() => new[] { new Rectangle(0, 0, 150, 40), new Rectangle(150, 0, 150, 40) };
+
+    [Fact]
+    public void Underline_Hover_UsesRoundedHighlight_NotASquareFill()
+    {
+        var ctx = new RecordingDrawingContext();
+        new UnderlineTabStripRenderer().PaintStrip(ctx, MakeRc(TwoTabs(), TwoBounds(), activeIndex: 0, hoverIndex: 1));
+
+        var surface2 = ThemeManager.Current.Surface2;
+        Assert.Contains(ctx.Rects, r => r.Op == "FillRoundedRect" && r.Color.Equals(surface2));
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRectangle" && r.Color.Equals(surface2));
+    }
+
+    [Fact]
+    public void Underline_DisabledTab_PaintsNoHover()
+    {
+        var ctx = new RecordingDrawingContext();
+        // Hover the disabled second tab — it must not paint a hover highlight.
+        new UnderlineTabStripRenderer().PaintStrip(
+            ctx,
+            MakeRc(TwoTabs(secondEnabled: false), TwoBounds(), activeIndex: 0, hoverIndex: 1)
+        );
+
+        var surface2 = ThemeManager.Current.Surface2;
+        Assert.DoesNotContain(ctx.Rects, r => r.Color.Equals(surface2));
+    }
+
+    [Fact]
+    public void Segmented_DisabledTab_PaintsNoHover()
+    {
+        var ctx = new RecordingDrawingContext();
+        new SegmentedTabStripRenderer().PaintStrip(
+            ctx,
+            MakeRc(TwoTabs(secondEnabled: false), TwoBounds(), activeIndex: 0, hoverIndex: 1)
+        );
+
+        var surface2 = ThemeManager.Current.Surface2;
+        Assert.DoesNotContain(ctx.Rects, r => r.Color.Equals(surface2));
     }
 }

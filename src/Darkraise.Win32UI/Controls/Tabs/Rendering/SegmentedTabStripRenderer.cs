@@ -33,7 +33,7 @@ public sealed class SegmentedTabStripRenderer : ITabStripRenderer
             var tab = rc.Tabs[i];
             var b = rc.TabBounds[i];
             bool isActive = i == rc.ActiveIndex;
-            bool isHovered = i == rc.HoverIndex && !isActive;
+            bool isHovered = i == rc.HoverIndex && !isActive && tab.IsEnabled;
             bool isFocused = rc.HasKeyboardFocus && i == rc.FocusIndex;
 
             int ix = b.X + inset;

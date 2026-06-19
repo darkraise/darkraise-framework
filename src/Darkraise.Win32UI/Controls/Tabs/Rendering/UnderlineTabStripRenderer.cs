@@ -33,11 +33,21 @@ public sealed class UnderlineTabStripRenderer : ITabStripRenderer
             var tab = rc.Tabs[i];
             var b = rc.TabBounds[i];
             bool isActive = i == rc.ActiveIndex;
-            bool isHovered = i == rc.HoverIndex && !isActive;
+            bool isHovered = i == rc.HoverIndex && !isActive && tab.IsEnabled;
             bool isFocused = rc.HasKeyboardFocus && i == rc.FocusIndex;
 
             if (isHovered)
-                ctx.FillRectangle(b.X, b.Y, b.Width, b.Height, rc.Tokens.Surface2);
+            {
+                const int inset = 4;
+                ctx.FillRoundedRect(
+                    b.X + inset,
+                    b.Y + inset,
+                    b.Width - inset * 2,
+                    b.Height - inset * 2,
+                    new CornerRadius(rc.Tokens.RadiusMd),
+                    rc.Tokens.Surface2
+                );
+            }
 
             if (tab.HeaderTemplate is null)
             {
@@ -86,11 +96,21 @@ public sealed class UnderlineTabStripRenderer : ITabStripRenderer
             var tab = rc.Tabs[i];
             var b = rc.TabBounds[i];
             bool isActive = i == rc.ActiveIndex;
-            bool isHovered = i == rc.HoverIndex && !isActive;
+            bool isHovered = i == rc.HoverIndex && !isActive && tab.IsEnabled;
             bool isFocused = rc.HasKeyboardFocus && i == rc.FocusIndex;
 
             if (isHovered)
-                ctx.FillRectangle(b.X, b.Y, b.Width, b.Height, rc.Tokens.Surface2);
+            {
+                const int inset = 4;
+                ctx.FillRoundedRect(
+                    b.X + inset,
+                    b.Y + inset,
+                    b.Width - inset * 2,
+                    b.Height - inset * 2,
+                    new CornerRadius(rc.Tokens.RadiusMd),
+                    rc.Tokens.Surface2
+                );
+            }
 
             if (tab.HeaderTemplate is null)
             {

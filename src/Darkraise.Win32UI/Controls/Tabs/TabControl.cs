@@ -34,7 +34,6 @@ public class TabControl : ContainerControl, IScrollable
         [TabVariant.Elevated] = new ElevatedTabStripRenderer(),
         [TabVariant.Underline] = new UnderlineTabStripRenderer(),
         [TabVariant.Segmented] = new SegmentedTabStripRenderer(),
-        [TabVariant.Pills] = new PillsTabStripRenderer(),
     };
 
     private int _hoverIndex = -1;
@@ -594,6 +593,8 @@ public class TabControl : ContainerControl, IScrollable
         }
 
         int hit = chevronZone != ChevronZone.None ? -1 : HitTestTab(x, y);
+        if (hit >= 0 && !_tabs[hit].IsEnabled)
+            hit = -1; // a disabled tab shows no hover state
         if (hit != _hoverIndex)
         {
             _hoverIndex = hit;
@@ -735,10 +736,9 @@ public class TabControl : ContainerControl, IScrollable
 
         var chevronRect = _overflow.GetMenuChevronRect(stripBounds, Position);
 
-        // Drop the popup just below the chevron for Top, just to the right for Left.
+        // Chevron top-left in window-client coords (walk up to the owning Window).
         int ax = chevronRect.X;
-        int ay = chevronRect.Y + chevronRect.Height;
-
+        int ay = chevronRect.Y;
         Control? c = this;
         while (c is not null && c is not Window)
         {
@@ -751,7 +751,20 @@ public class TabControl : ContainerControl, IScrollable
         if (ownerWindow?.Handle is not { } wh || wh == IntPtr.Zero)
             return;
 
-        var pt = new POINT { X = ax, Y = ay };
+        // Chevron screen rect: a mouse-up here is the tail of the opening click and must NOT dismiss the
+        // menu, otherwise a plain click closes it the instant the button is released.
+        var triggerTopLeft = new POINT { X = ax, Y = ay };
+        NativeMethods.ClientToScreen(wh, ref triggerTopLeft);
+        var triggerRect = new RECT
+        {
+            Left = triggerTopLeft.X,
+            Top = triggerTopLeft.Y,
+            Right = triggerTopLeft.X + chevronRect.Width,
+            Bottom = triggerTopLeft.Y + chevronRect.Height,
+        };
+
+        // Drop the popup just below the chevron.
+        var pt = new POINT { X = ax, Y = ay + chevronRect.Height };
         NativeMethods.ClientToScreen(wh, ref pt);
 
         var items = new List<MenuItem>(hidden.Count);
@@ -774,7 +787,7 @@ public class TabControl : ContainerControl, IScrollable
         }
 
         MenuPopup? popup = null;
-        popup = new MenuPopup(items, onDismiss: () => popup?.CloseAll());
+        popup = new MenuPopup(items, onDismiss: () => popup?.CloseAll()) { TriggerScreenRect = triggerRect };
         popup.Show(pt.X, pt.Y);
     }
 
@@ -1075,6 +1088,35 @@ public class TabControl : ContainerControl, IScrollable
             var hidden = GetHiddenTabIndices(stripBounds);
             if (hidden.Count > 0)
                 _overflow.PaintMenuChevron(ctx, stripBounds, Position, Tokens);
+        }
+    }
+
+    protected internal override void OnPaintForeground(IDrawingContext ctx, Rectangle contentArea)
+    {
+        base.OnPaintForeground(ctx, contentArea);
+
+        // Elevated frames the content area with the same accent as the active tab. The strip-side edge
+        // (gapped under the active tab) is drawn by the renderer; close the other three edges here, on
+        // top of the content child so they are never hidden behind it.
+        if (Variant != TabVariant.Elevated || _tabs.Count == 0)
+            return;
+
+        var accent = Tokens.Primary.Base;
+        var cb = GetContentBounds(contentArea, _currentStripHeight);
+        float right = cb.X + cb.Width - 1;
+        float bottom = cb.Y + cb.Height - 1;
+
+        if (Position == TabPosition.Left)
+        {
+            ctx.DrawLine(cb.X, cb.Y, right, cb.Y, accent); // top
+            ctx.DrawLine(right, cb.Y, right, bottom, accent); // right
+            ctx.DrawLine(cb.X, bottom, right, bottom, accent); // bottom
+        }
+        else
+        {
+            ctx.DrawLine(cb.X, cb.Y, cb.X, bottom, accent); // left
+            ctx.DrawLine(right, cb.Y, right, bottom, accent); // right
+            ctx.DrawLine(cb.X, bottom, right, bottom, accent); // bottom
         }
     }
 
