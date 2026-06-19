@@ -71,7 +71,9 @@ public class TabControl : ContainerControl, IScrollable
     private int MeasureTabExtent(int index)
     {
         var size = _measureRenderer!.MeasureHeader(_tabs[index], _measureCtx!, in _measureMc);
-        return _measureIsVertical ? size.Height : size.Width;
+        if (_measureIsVertical)
+            return TabHeight > 0 ? Math.Max(TabHeight, size.Height) : size.Height;
+        return size.Width;
     }
 
     public IReadOnlyList<TabItem> Tabs => _tabs;
@@ -131,6 +133,27 @@ public class TabControl : ContainerControl, IScrollable
     public int MinTabWidth { get; set; } = 80;
     public int MaxTabWidth { get; set; } = 240;
     public int FixedTabWidth { get; set; } = 160;
+
+    private int _tabHeight;
+
+    /// <summary>
+    /// Explicit tab item height in pixels — the strip height for a Top strip, the per-row height for a
+    /// Left strip. Zero (the default) uses the automatic height. Any value is clamped up to the minimum
+    /// the tab header needs, so a small height never clips the label text.
+    /// </summary>
+    public int TabHeight
+    {
+        get => _tabHeight;
+        set
+        {
+            int v = Math.Max(0, value);
+            if (_tabHeight == v)
+                return;
+            _tabHeight = v;
+            _layoutDirty = true;
+            Invalidate();
+        }
+    }
     public TabOverflowMode OverflowMode { get; set; } = TabOverflowMode.Scroll;
     public bool CanAddTabs { get; set; } = true;
     public bool CanRemoveTabs { get; set; } = true;
@@ -997,6 +1020,14 @@ public class TabControl : ContainerControl, IScrollable
             };
             _measureIsVertical = Position == TabPosition.Left;
 
+            // Tab item height: the requested TabHeight (or the default), floored at what the tallest
+            // header needs so a small height can never clip the label text.
+            int floorHeight = 0;
+            for (int i = 0; i < _tabs.Count; i++)
+                floorHeight = Math.Max(floorHeight, renderer.MeasureHeader(_tabs[i], ctx, in _measureMc).Height);
+            int topHeight = Math.Max(TabHeight > 0 ? TabHeight : TopStripHeight, floorHeight);
+            stripBounds = GetStripBounds(contentArea, topHeight);
+
             _lastLayout = TabStripLayout.ComputeBounds(
                 tabs: _tabs,
                 sizing: Sizing,
@@ -1037,8 +1068,7 @@ public class TabControl : ContainerControl, IScrollable
             }
 
             int previousStripHeight = _currentStripHeight;
-            _currentStripHeight =
-                Position == TabPosition.Top ? Math.Max(TopStripHeight, _lastLayout.StripHeight) : TopStripHeight;
+            _currentStripHeight = Position == TabPosition.Top ? Math.Max(topHeight, _lastLayout.StripHeight) : TopStripHeight;
 
             if (previousStripHeight != _currentStripHeight)
                 LayoutActiveContent();
@@ -1254,4 +1284,10 @@ public class TabControl : ContainerControl, IScrollable
     internal bool GetTransitionIsCompleteForTests() => _transition.IsComplete;
 
     internal float GetTransitionProgressForTests() => _transition.Progress;
+
+    internal int GetStripHeightForTests() => _currentStripHeight;
+
+    internal int GetTabBoundsHeightForTests(int index) => _lastLayout.TabBounds[index].Height;
+
+    internal void PaintContentForTest(IDrawingContext ctx, Rectangle area) => OnPaintContent(ctx, area);
 }

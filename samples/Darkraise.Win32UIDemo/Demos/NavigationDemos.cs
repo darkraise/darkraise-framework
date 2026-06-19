@@ -237,6 +237,18 @@ internal static class NavigationDemos
 
         stack.Add(
             Section(
+                "Custom tab height (clamped so text never clips)",
+                """
+                var tall = new TabControl { Width = 520, Height = 200, TabHeight = 56 };
+                // A tiny TabHeight is floored to fit the label automatically.
+                var clamped = new TabControl { Width = 520, Height = 200, TabHeight = 12 };
+                """,
+                MakeTabHeightTabs()
+            )
+        );
+
+        stack.Add(
+            Section(
                 "With icons and badges",
                 """
                 var tabs = new TabControl
@@ -409,6 +421,31 @@ internal static class NavigationDemos
         tabs.AddTab(new TabItem("General", new Label { Text = "General settings" }));
         tabs.AddTab(new TabItem("Security", new Label { Text = "Security settings" }));
         tabs.AddTab(new TabItem("Billing", new Label { Text = "Billing settings" }));
+        return tabs;
+    }
+
+    private static Control MakeTabHeightTabs()
+    {
+        var col = new LPC.Stack { Gap = LPC.StackGap.Md };
+        col.Add(new Label { Text = "TabHeight = 56 (taller rows)", TextColor = ThemeColor.Muted });
+        col.Add(MakeHeightTabs(56));
+        col.Add(new Label { Text = "TabHeight = 12 (clamped up so the label still fits)", TextColor = ThemeColor.Muted });
+        col.Add(MakeHeightTabs(12));
+        return col;
+    }
+
+    private static TabControl MakeHeightTabs(int height)
+    {
+        var tabs = new TabControl
+        {
+            Width = 520,
+            Height = 170,
+            Variant = TabVariant.Elevated,
+            TabHeight = height,
+        };
+        tabs.AddTab(new TabItem("Overview", new Label { Text = "Overview content" }));
+        tabs.AddTab(new TabItem("Details", new Label { Text = "Details content" }));
+        tabs.AddTab(new TabItem("Activity", new Label { Text = "Activity content" }));
         return tabs;
     }
 

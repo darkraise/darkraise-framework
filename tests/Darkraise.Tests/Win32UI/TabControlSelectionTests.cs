@@ -304,4 +304,70 @@ public class TabControlSelectionTests
         label.Opacity = -0.2f;
         Assert.Equal(0f, label.Opacity);
     }
+
+    [Fact]
+    public void TabHeight_Negative_ClampsToAuto()
+    {
+        var tc = new TabControl();
+        tc.TabHeight = -50;
+        Assert.Equal(0, tc.TabHeight);
+    }
+
+    [Fact]
+    public void TabHeight_LargeValue_SetsStripHeight()
+    {
+        var tc = new TabControl
+        {
+            Variant = TabVariant.Elevated,
+            TabHeight = 64,
+            Width = 400,
+            Height = 200,
+        };
+        tc.IsVisualNode = true;
+        tc.AddTab(new TabItem("Overview", new Label()));
+
+        tc.PaintContentForTest(new RecordingDrawingContext(), new Rectangle(0, 0, 400, 200));
+
+        Assert.Equal(64, tc.GetStripHeightForTests());
+    }
+
+    [Fact]
+    public void TabHeight_TooSmall_ClampedToFitText()
+    {
+        var tc = new TabControl
+        {
+            Variant = TabVariant.Elevated,
+            TabHeight = 10, // far too short for the header
+            Width = 400,
+            Height = 200,
+        };
+        tc.IsVisualNode = true;
+        tc.AddTab(new TabItem("Overview", new Label()));
+
+        tc.PaintContentForTest(new RecordingDrawingContext(), new Rectangle(0, 0, 400, 200));
+
+        // Floored to at least the header height (vertical padding + >= minTextHeight), never the bare 10.
+        Assert.True(tc.GetStripHeightForTests() >= 36);
+    }
+
+    [Fact]
+    public void TabHeight_Left_AppliesPerRow()
+    {
+        var tc = new TabControl
+        {
+            Position = TabPosition.Left,
+            Variant = TabVariant.Underline,
+            TabHeight = 56,
+            Width = 400,
+            Height = 300,
+        };
+        tc.IsVisualNode = true;
+        tc.AddTab(new TabItem("General", new Label()));
+        tc.AddTab(new TabItem("Security", new Label()));
+
+        tc.PaintContentForTest(new RecordingDrawingContext(), new Rectangle(0, 0, 400, 300));
+
+        Assert.Equal(56, tc.GetTabBoundsHeightForTests(0));
+        Assert.Equal(56, tc.GetTabBoundsHeightForTests(1));
+    }
 }
