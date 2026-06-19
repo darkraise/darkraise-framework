@@ -74,15 +74,12 @@ public static class TabStripLayout
                     singleRowHeight > 0 ? singleRowHeight : stripBounds.Height
                 )
                 : LayoutFill(tabs, stripBounds, isVertical),
-            TabSizing.AutoWithMinMax => LayoutAutoWithMinMax(
-                tabs,
-                stripBounds,
-                scrollOffset,
-                measureWidth,
-                minTabWidth,
-                maxTabWidth,
-                isVertical
-            ),
+            TabSizing.AutoWithMinMax => isVertical
+                // Min/MaxTabWidth are WIDTH constraints; for a vertical (Left) strip the along-axis is
+                // height, so clamping to them would force every tab to MinTabWidth tall. Stack at the
+                // natural measured height instead.
+                ? LayoutAuto(tabs, stripBounds, scrollOffset, measureWidth, isVertical)
+                : LayoutAutoWithMinMax(tabs, stripBounds, scrollOffset, measureWidth, minTabWidth, maxTabWidth, isVertical),
             _ => throw new ArgumentOutOfRangeException(nameof(sizing)),
         };
 

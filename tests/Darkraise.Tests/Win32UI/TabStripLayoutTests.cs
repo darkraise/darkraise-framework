@@ -406,30 +406,30 @@ public class TabStripLayoutTests
     }
 
     [Fact]
-    public void AutoWithMinMax_Left_ShrinksHeight()
+    public void AutoWithMinMax_Left_UsesNaturalHeight_NotTheWidthRange()
     {
         var tabs = new[] { new TabItem("A"), new TabItem("B"), new TabItem("C") };
-        var heights = new[] { 100, 100, 100 };
+        var heights = new[] { 36, 36, 36 };
 
         var result = TabStripLayout.ComputeBounds(
             tabs: tabs,
             sizing: TabSizing.AutoWithMinMax,
             overflow: TabOverflowMode.Scroll,
-            stripBounds: new Rectangle(0, 0, 160, 180),
+            stripBounds: new Rectangle(0, 0, 160, 300),
             scrollOffset: 0,
             position: TabPosition.Left,
             measureWidth: i => heights[i],
             variant: TabVariant.Elevated,
             fixedWidth: 160,
-            minTabWidth: 40,
+            minTabWidth: 80, // a WIDTH constraint — it must NOT inflate the vertical tab height to 80
             maxTabWidth: 240,
             dragState: null
         );
 
-        Assert.Equal(60, result.TabBounds[0].Height);
-        Assert.Equal(60, result.TabBounds[1].Height);
-        Assert.Equal(60, result.TabBounds[2].Height);
-        Assert.Equal(0, result.OverflowAmount);
+        // Each tab keeps its natural measured height; the min/max width range is ignored for a vertical strip.
+        Assert.Equal(36, result.TabBounds[0].Height);
+        Assert.Equal(36, result.TabBounds[1].Height);
+        Assert.Equal(36, result.TabBounds[2].Height);
     }
 
     [Fact]
