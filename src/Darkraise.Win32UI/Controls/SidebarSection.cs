@@ -18,7 +18,7 @@ public class SidebarSection : Panel
 
     public SidebarSection(string? label = null)
     {
-        Padding = new Padding(4, 8);
+        Padding = new Padding(4, 2, 4, 8);
         Surface = SurfaceLevel.None;
         Layout = new StackLayout(Orientation.Vertical, 2);
 
@@ -30,7 +30,7 @@ public class SidebarSection : Panel
                 FontSizeKind = FontSize.Sm,
                 FontWeight = 600,
                 TextColor = ThemeColor.Muted,
-                Margin = new Margin(8, 4, 0, 6),
+                Margin = new Margin(8, 2, 0, 6),
             };
             Add(_labelControl);
         }

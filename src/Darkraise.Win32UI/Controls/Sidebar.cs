@@ -94,7 +94,7 @@ public class Sidebar : Panel, IFrameTickable
         _scroll = new ScrollViewer { AlwaysReserveScrollbarSpace = true };
         _sectionsHost = new Panel
         {
-            Padding = new Padding(0, 6),
+            Padding = new Padding(0, 2, 0, 6),
             Surface = SurfaceLevel.None,
             Layout = new StackLayout(Orientation.Vertical, 2),
         };
