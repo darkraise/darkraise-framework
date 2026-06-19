@@ -225,6 +225,11 @@ public static class TabStripLayout
         bool isVertical
     )
     {
+        // MinTabWidth/MaxTabWidth are ungated public setters; normalise so Math.Clamp can't throw
+        // (min > max) from the paint path, which has no surrounding try/catch and would crash the window.
+        minTabWidth = Math.Max(0, minTabWidth);
+        maxTabWidth = Math.Max(minTabWidth, maxTabWidth);
+
         var widths = new int[tabs.Count];
         int total = 0;
         for (int i = 0; i < tabs.Count; i++)
@@ -319,7 +324,7 @@ public static class TabStripLayout
         int singleRowHeight
     )
     {
-        int tabsPerRow = Math.Max(1, stripBounds.Width / minTabWidth);
+        int tabsPerRow = Math.Max(1, stripBounds.Width / Math.Max(1, minTabWidth));
         if (tabsPerRow >= tabs.Count)
             return LayoutFill(tabs, stripBounds, isVertical: false);
 

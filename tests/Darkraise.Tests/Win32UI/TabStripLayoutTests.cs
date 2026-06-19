@@ -463,4 +463,50 @@ public class TabStripLayoutTests
         Assert.Equal(100, result.TabBounds[2].X);
         Assert.Equal(350, result.TabBounds[0].X);
     }
+
+    [Fact]
+    public void AutoWithMinMax_MaxBelowMin_DoesNotThrow()
+    {
+        // MaxTabWidth < MinTabWidth would make Math.Clamp throw from the paint path (no try/catch).
+        var tabs = new[] { new TabItem("A"), new TabItem("B") };
+        var result = TabStripLayout.ComputeBounds(
+            tabs: tabs,
+            sizing: TabSizing.AutoWithMinMax,
+            overflow: TabOverflowMode.Scroll,
+            stripBounds: new Rectangle(0, 0, 400, 40),
+            scrollOffset: 0,
+            position: TabPosition.Top,
+            measureWidth: _ => 100,
+            variant: TabVariant.Elevated,
+            fixedWidth: 160,
+            minTabWidth: 80,
+            maxTabWidth: 0,
+            dragState: null
+        );
+
+        Assert.Equal(2, result.TabBounds.Count);
+        Assert.All(result.TabBounds, b => Assert.True(b.Width >= 0));
+    }
+
+    [Fact]
+    public void SegmentedFill_ZeroMinTabWidth_DoesNotDivideByZero()
+    {
+        var tabs = new[] { new TabItem("A"), new TabItem("B"), new TabItem("C") };
+        var result = TabStripLayout.ComputeBounds(
+            tabs: tabs,
+            sizing: TabSizing.Fill,
+            overflow: TabOverflowMode.Scroll,
+            stripBounds: new Rectangle(0, 0, 300, 40),
+            scrollOffset: 0,
+            position: TabPosition.Top,
+            measureWidth: _ => 100,
+            variant: TabVariant.Segmented,
+            fixedWidth: 160,
+            minTabWidth: 0,
+            maxTabWidth: 240,
+            dragState: null
+        );
+
+        Assert.Equal(3, result.TabBounds.Count);
+    }
 }
