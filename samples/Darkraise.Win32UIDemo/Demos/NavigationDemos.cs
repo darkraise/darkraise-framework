@@ -75,6 +75,29 @@ internal static class NavigationDemos
         );
         stack.Add(
             Section(
+                "Custom header content (left of the toggle)",
+                """
+                // Any control sits in the header, to the left of the collapse toggle.
+                var brand = new LPC.Inline { Gap = LPC.StackGap.Sm, Align = StackAlign.Center };
+                brand.Add(new Icon { Kind = IconKind.Sparkles, Color = ThemeColor.Primary });
+                brand.Add(new Label { Text = "Acme Inc", FontWeight = 700 });
+                sidebar.Header = brand;
+                """,
+                MakeSidebar(collapsed: false, withFooter: false, withHeader: true)
+            )
+        );
+        stack.Add(
+            Section(
+                "Header hides when collapsed (toggle only)",
+                """
+                sidebar.Header = brand;
+                sidebar.IsCollapsed = true; // header content hidden; the toggle centers
+                """,
+                MakeSidebar(collapsed: true, withFooter: false, withHeader: true)
+            )
+        );
+        stack.Add(
+            Section(
                 "Without the built-in collapse toggle",
                 """
                 var sidebar = new Sidebar
@@ -93,7 +116,7 @@ internal static class NavigationDemos
         return stack;
     }
 
-    private static Control MakeSidebar(bool collapsed, bool withFooter, bool showToggle = true)
+    private static Control MakeSidebar(bool collapsed, bool withFooter, bool showToggle = true, bool withHeader = false)
     {
         var sidebar = new Sidebar
         {
@@ -101,6 +124,9 @@ internal static class NavigationDemos
             Height = 360,
             ShowCollapseToggle = showToggle,
         };
+
+        if (withHeader)
+            sidebar.Header = BrandHeader();
 
         var main = sidebar.AddSection("Main");
         main.AddItem(IconKind.LayoutDashboard, "Dashboard").IsActive = true;
@@ -117,6 +143,22 @@ internal static class NavigationDemos
 
         sidebar.IsCollapsed = collapsed;
         return sidebar;
+    }
+
+    // A brand row (logo + name) for the sidebar header — sits to the left of the collapse toggle.
+    private static Control BrandHeader()
+    {
+        var row = new LPC.Inline { Gap = LPC.StackGap.Sm, Align = StackAlign.Center };
+        row.Add(
+            new Icon
+            {
+                Kind = IconKind.Sparkles,
+                IconSize = 20,
+                Color = ThemeColor.Primary,
+            }
+        );
+        row.Add(new Label { Text = "Acme Inc", FontWeight = 700 });
+        return row;
     }
 
     private static Control BuildTabs()

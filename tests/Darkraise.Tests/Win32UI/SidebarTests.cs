@@ -612,6 +612,50 @@ public class SidebarTests
     }
 
     [Fact]
+    public void Sidebar_Header_SitsLeftOfToggle_WhenExpanded()
+    {
+        var sidebar = new Sidebar();
+        sidebar.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(sidebar);
+        var header = new Label { Text = "Acme" };
+        sidebar.Header = header;
+        sidebar.ArrangeOverride(new Rectangle(0, 0, sidebar.Width, 600));
+
+        Assert.Same(header, sidebar.Header);
+        Assert.True(header.Parent!.Visible); // the header slot is shown
+        var (_, toggle) = FindCollapseToggle(sidebar);
+        Assert.True(AbsoluteX(header, sidebar) < AbsoluteX(toggle, sidebar)); // header is left of the toggle
+    }
+
+    [Fact]
+    public void Sidebar_Header_HiddenWhenCollapsed_ToggleRemains()
+    {
+        var sidebar = new Sidebar();
+        var header = new Label { Text = "Acme" };
+        sidebar.Header = header;
+        Assert.True(header.Parent!.Visible);
+
+        sidebar.IsCollapsed = true;
+
+        Assert.False(header.Parent!.Visible); // header content hidden in collapsed mode
+        var (_, toggle) = FindCollapseToggle(sidebar);
+        Assert.True(toggle.Visible); // only the toggle remains
+    }
+
+    [Fact]
+    public void Sidebar_Header_ReshownAfterExpand()
+    {
+        var sidebar = new Sidebar();
+        var header = new Label { Text = "Acme" };
+        sidebar.Header = header;
+        sidebar.IsCollapsed = true;
+        Assert.False(header.Parent!.Visible);
+
+        sidebar.IsCollapsed = false;
+        Assert.True(header.Parent!.Visible); // returns when expanded again
+    }
+
+    [Fact]
     public void Sidebar_Expand_DetachesItemTooltips()
     {
         var sidebar = new Sidebar();
