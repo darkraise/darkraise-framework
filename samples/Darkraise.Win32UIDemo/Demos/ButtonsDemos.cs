@@ -33,7 +33,7 @@ internal static class ButtonsDemos
         yield return new Entry(
             "Swap",
             IconKind.ArrowLeftRight,
-            () => Page("Swap", "Click to swap between two states.", BuildSwap())
+            () => Page("Swap", "Click to swap between two states, with a fade, scale, or rotate transition.", BuildSwap())
         );
     }
 
@@ -705,6 +705,44 @@ internal static class ButtonsDemos
             )
         );
 
+        stack.Add(
+            Section(
+                "Transition animations (fade / scale / rotate)",
+                """
+                new Swap { Animation = SwapAnimation.Fade, ... }
+                new Swap { Animation = SwapAnimation.Scale, ... }
+                new Swap { Animation = SwapAnimation.Rotate, ... }
+                // click any of them to swap between sun and moon
+                """,
+                SwapAnimRow()
+            )
+        );
+
         return stack;
+    }
+
+    private static Control SwapAnimRow()
+    {
+        var row = new LPC.Inline { Gap = LPC.StackGap.Lg, Align = StackAlign.Center };
+        foreach (
+            var (anim, on) in new[] { (SwapAnimation.Fade, false), (SwapAnimation.Scale, true), (SwapAnimation.Rotate, false) }
+        )
+        {
+            var col = new LPC.Stack { Gap = LPC.StackGap.Xs, Align = StackAlign.Center };
+            col.Add(
+                new Swap
+                {
+                    Animation = anim,
+                    IsOn = on,
+                    OnContent = new Icon { Kind = IconKind.Sun, IconSize = 22 },
+                    OffContent = new Icon { Kind = IconKind.Moon, IconSize = 22 },
+                    Width = 40,
+                    Height = 40,
+                }
+            );
+            col.Add(new Label { Text = anim.ToString(), TextColor = ThemeColor.Muted });
+            row.Add(col);
+        }
+        return row;
     }
 }
