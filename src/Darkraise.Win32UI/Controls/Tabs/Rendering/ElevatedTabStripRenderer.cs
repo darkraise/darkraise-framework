@@ -12,7 +12,7 @@ using Darkraise.Win32UI.Layout;
 public sealed class ElevatedTabStripRenderer : ITabStripRenderer
 {
     private const int Gap = 5; // gap between the tab and the leading edge of the strip
-    private const float Frame = 1.5f; // accent border thickness on the active tab
+    private const float Frame = 1f; // accent border thickness on the active tab (matches the 1px content edges)
 
     public bool SupportsPosition(TabPosition position) => true;
 
