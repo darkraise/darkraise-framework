@@ -1104,10 +1104,12 @@ public class TabControl : ContainerControl, IScrollable
 
         var accent = Tokens.Primary.Base;
         var cb = GetContentBounds(contentArea, _currentStripHeight);
-        float left = cb.X,
-            top = cb.Y;
-        float right = cb.X + cb.Width - 1,
-            bottom = cb.Y + cb.Height - 1;
+        // Half-pixel offsets so a 1px line lands on a single pixel row instead of straddling two and
+        // anti-aliasing to a blurry ~2px edge.
+        float left = cb.X + 0.5f,
+            top = cb.Y + 0.5f;
+        float right = cb.X + cb.Width - 0.5f,
+            bottom = cb.Y + cb.Height - 0.5f;
 
         // The active tab's span along the strip axis (the gap in the strip-side edge).
         int gapStart = -1,
