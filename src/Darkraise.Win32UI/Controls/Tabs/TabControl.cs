@@ -1103,6 +1103,7 @@ public class TabControl : ContainerControl, IScrollable
                 _activeContent.Opacity = 1f;
             if (_outgoingContent is not null)
             {
+                _outgoingContent.Opacity = 1f; // restore so a reused cached content panel isn't left invisible
                 Detach(_outgoingContent);
                 _outgoingContent = null;
             }
@@ -1159,6 +1160,7 @@ public class TabControl : ContainerControl, IScrollable
                 _activeContent.Opacity = 1f;
             if (_outgoingContent is not null)
             {
+                _outgoingContent.Opacity = 1f; // restore so a reused cached content panel isn't left invisible
                 Detach(_outgoingContent);
                 _outgoingContent = null;
             }
@@ -1172,6 +1174,8 @@ public class TabControl : ContainerControl, IScrollable
     internal float GetOutgoingContentOpacityForTests() => _outgoingContent?.Opacity ?? 1f;
 
     internal Control? GetOutgoingContentForTests() => _outgoingContent;
+
+    internal Control? GetActiveContentForTests() => _activeContent;
 
     internal bool GetTransitionIsCompleteForTests() => _transition.IsComplete;
 

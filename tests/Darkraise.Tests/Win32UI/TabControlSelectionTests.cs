@@ -243,6 +243,56 @@ public class TabControlSelectionTests
     }
 
     [Fact]
+    public void Fade_Complete_RestoresOutgoingContentOpacity()
+    {
+        var tc = new TabControl
+        {
+            ContentAnimation = TabContentAnimation.Fade,
+            ContentAnimationDuration = TimeSpan.FromMilliseconds(150),
+        };
+        tc.AddTab(new TabItem("A", new Label()));
+        tc.AddTab(new TabItem("B", new Label()));
+
+        tc.ActiveTabIndex = 1; // A -> B; A's content is the outgoing layer
+        var outgoing = tc.GetOutgoingContentForTests();
+        Assert.NotNull(outgoing);
+
+        tc.AdvanceTransitionForTests(TimeSpan.FromMilliseconds(75)); // fades partway out
+        Assert.True(outgoing!.Opacity < 1f);
+
+        tc.AdvanceTransitionForTests(TimeSpan.FromMilliseconds(200)); // completes + detaches
+        Assert.Null(tc.GetOutgoingContentForTests());
+        Assert.Equal(1f, outgoing.Opacity); // restored on detach, not left at the faded-out 0
+    }
+
+    [Fact]
+    public void SlideHorizontal_OffsetsActiveContentMidTransition_ThenSettles()
+    {
+        var tc = new TabControl
+        {
+            ContentAnimation = TabContentAnimation.SlideHorizontal,
+            ContentAnimationDuration = TimeSpan.FromMilliseconds(150),
+            Width = 400,
+            Height = 300,
+        };
+        tc.IsVisualNode = true; // so ComputeContentBounds uses Width/Height (no HWND in tests)
+        tc.AddTab(new TabItem("A", new Label()));
+        tc.AddTab(new TabItem("B", new Label()));
+
+        tc.ActiveTabIndex = 1; // A -> B
+        Assert.False(tc.GetTransitionIsCompleteForTests());
+
+        tc.AdvanceTransitionForTests(TimeSpan.FromMilliseconds(75)); // midpoint
+        int midX = tc.GetActiveContentForTests()!.X;
+
+        tc.AdvanceTransitionForTests(TimeSpan.FromMilliseconds(200)); // settle
+        Assert.True(tc.GetTransitionIsCompleteForTests());
+        int settledX = tc.GetActiveContentForTests()!.X;
+
+        Assert.NotEqual(settledX, midX); // the incoming content slid in horizontally before settling
+    }
+
+    [Fact]
     public void Opacity_SetOnControl_ClampedAndInvalidates()
     {
         var label = new Label { Opacity = 0.5f };
