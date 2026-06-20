@@ -1175,35 +1175,35 @@ public class TabControl : ContainerControl, IScrollable
             (gapStart, gapEnd) = Position == TabPosition.Left ? (ab.Y, ab.Y + ab.Height) : (ab.X, ab.X + ab.Width);
         }
 
-        // Round the two bottom corners to the theme radius; the strip-side edge stays straight and gapped.
+        // Round the OUTER corners (away from the strip) to the theme radius — bottom-left/bottom-right for a
+        // Top strip, top-right/bottom-right for a Left strip; the strip-side edge stays straight and gapped.
         float r = MathF.Max(0, MathF.Min(Tokens.RadiusMd, MathF.Min(cb.Width, cb.Height) / 2f));
 
         if (Position == TabPosition.Left)
         {
-            // top + right + bottom edges with rounded bottom corners; the left (strip) edge is gapped.
+            // top + right + bottom edges with rounded right corners; the left (strip) edge is gapped.
             using (var path = ctx.CreatePath())
             {
-                path.MoveTo(left, top);
-                path.LineTo(right, top); // top edge
+                path.MoveTo(left, top); // top-left (square, strip side)
+                path.LineTo(right - r, top); // top edge
+                if (r > 0)
+                    path.ArcTo(right - 2 * r, top, 2 * r, 2 * r, 270, 90); // top-right
                 path.LineTo(right, bottom - r); // right edge down
                 if (r > 0)
                     path.ArcTo(right - 2 * r, bottom - 2 * r, 2 * r, 2 * r, 0, 90); // bottom-right
-                path.LineTo(left + r, bottom); // bottom edge
-                if (r > 0)
-                    path.ArcTo(left, bottom - 2 * r, 2 * r, 2 * r, 90, 90); // bottom-left -> (left, bottom - r)
+                path.LineTo(left, bottom); // bottom edge to bottom-left (square)
                 ctx.StrokePath(path, accent);
             }
 
-            float leftEnd = bottom - r; // stop short of the bottom-left arc
-            if (gapStart >= 0)
+            if (gapStart >= 0) // left (strip) edge, full height, gapped under the active tab
             {
                 if (gapStart > top)
                     ctx.DrawLine(left, top, left, gapStart, accent);
-                if (gapEnd < leftEnd)
-                    ctx.DrawLine(left, gapEnd, left, leftEnd, accent);
+                if (gapEnd < bottom)
+                    ctx.DrawLine(left, gapEnd, left, bottom, accent);
             }
             else
-                ctx.DrawLine(left, top, left, leftEnd, accent);
+                ctx.DrawLine(left, top, left, bottom, accent);
         }
         else
         {
