@@ -266,6 +266,33 @@ public class TabRendererTests
     }
 
     [Fact]
+    public void Underline_LeftHover_RoundsTheLeftCorners()
+    {
+        var bounds = new[] { new Rectangle(0, 0, 160, 32), new Rectangle(0, 32, 160, 32) };
+        var rc = new TabStripRenderContext
+        {
+            Position = TabPosition.Left,
+            StripBounds = new Rectangle(0, 0, 160, 200),
+            Tabs = TwoTabs(),
+            TabBounds = bounds,
+            ActiveIndex = 0,
+            HoverIndex = 1,
+            FocusIndex = -1,
+            PressedCloseIndex = -1,
+            HasKeyboardFocus = false,
+            Tokens = ThemeManager.Current,
+            Renderer = ThemeRenderer.Instance,
+        };
+        var ctx = new RecordingDrawingContext();
+        new UnderlineTabStripRenderer().PaintStrip(ctx, rc);
+
+        var surface2 = ThemeManager.Current.Surface2;
+        // Left strip rounds the outer (left) corners, not the top corners.
+        Assert.Contains(ctx.Rects, r => r.Op == "FillRoundedRectSides" && r.Color.Equals(surface2));
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRoundedRectTopBottom" && r.Color.Equals(surface2));
+    }
+
+    [Fact]
     public void Underline_DisabledTab_PaintsNoHover()
     {
         var ctx = new RecordingDrawingContext();

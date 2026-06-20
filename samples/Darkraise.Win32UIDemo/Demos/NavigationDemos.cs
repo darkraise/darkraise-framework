@@ -165,75 +165,20 @@ internal static class NavigationDemos
     {
         var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
 
-        stack.Add(
-            Section(
-                "Variant: Elevated (default)",
-                """
-                var tabs = new TabControl
-                {
-                    Width = 520,
-                    Height = 200,
-                    Variant = TabVariant.Elevated,
-                };
-                tabs.AddTab(new TabItem("Overview", new Label { Text = "Overview content" }));
-                tabs.AddTab(new TabItem("Details", new Label { Text = "Details content" }));
-                tabs.AddTab(new TabItem("Activity", new Label { Text = "Activity content" }));
-                """,
-                MakeVariantTabs(TabVariant.Elevated)
-            )
-        );
-        stack.Add(
-            Section(
-                "Variant: Underline",
-                """
-                var tabs = new TabControl
-                {
-                    Width = 520,
-                    Height = 200,
-                    Variant = TabVariant.Underline,
-                };
-                tabs.AddTab(new TabItem("Overview", new Label { Text = "Overview content" }));
-                tabs.AddTab(new TabItem("Details", new Label { Text = "Details content" }));
-                tabs.AddTab(new TabItem("Activity", new Label { Text = "Activity content" }));
-                """,
-                MakeVariantTabs(TabVariant.Underline)
-            )
-        );
-        stack.Add(
-            Section(
-                "Variant: Segmented",
-                """
-                var tabs = new TabControl
-                {
-                    Width = 520,
-                    Height = 200,
-                    Variant = TabVariant.Segmented,
-                };
-                tabs.AddTab(new TabItem("Overview", new Label { Text = "Overview content" }));
-                tabs.AddTab(new TabItem("Details", new Label { Text = "Details content" }));
-                tabs.AddTab(new TabItem("Activity", new Label { Text = "Activity content" }));
-                """,
-                MakeVariantTabs(TabVariant.Segmented)
-            )
-        );
-        stack.Add(
-            Section(
-                "Position: Left (vertical strip)",
-                """
-                var tabs = new TabControl
-                {
-                    Width = 520,
-                    Height = 220,
-                    Position = TabPosition.Left,
-                    Variant = TabVariant.Underline,
-                };
-                tabs.AddTab(new TabItem("General", new Label { Text = "General settings" }));
-                tabs.AddTab(new TabItem("Security", new Label { Text = "Security settings" }));
-                tabs.AddTab(new TabItem("Billing", new Label { Text = "Billing settings" }));
-                """,
-                MakeLeftTabs()
-            )
-        );
+        // Every position x variant combination.
+        foreach (var position in new[] { TabPosition.Top, TabPosition.Left })
+        {
+            foreach (var variant in new[] { TabVariant.Elevated, TabVariant.Underline, TabVariant.Segmented })
+            {
+                stack.Add(
+                    Section(
+                        $"{position} position - {variant} variant",
+                        PosVarSnippet(position, variant),
+                        MakePosVar(position, variant)
+                    )
+                );
+            }
+        }
 
         stack.Add(
             Section(
@@ -395,12 +340,13 @@ internal static class NavigationDemos
         return stack;
     }
 
-    private static TabControl MakeVariantTabs(TabVariant variant)
+    private static TabControl MakePosVar(TabPosition position, TabVariant variant)
     {
         var tabs = new TabControl
         {
             Width = 520,
             Height = 200,
+            Position = position,
             Variant = variant,
         };
         tabs.AddTab(new TabItem("Overview", new Label { Text = "Overview content" }));
@@ -409,20 +355,17 @@ internal static class NavigationDemos
         return tabs;
     }
 
-    private static TabControl MakeLeftTabs()
-    {
-        var tabs = new TabControl
-        {
-            Width = 520,
-            Height = 220,
-            Position = TabPosition.Left,
-            Variant = TabVariant.Underline,
-        };
-        tabs.AddTab(new TabItem("General", new Label { Text = "General settings" }));
-        tabs.AddTab(new TabItem("Security", new Label { Text = "Security settings" }));
-        tabs.AddTab(new TabItem("Billing", new Label { Text = "Billing settings" }));
-        return tabs;
-    }
+    private static string PosVarSnippet(TabPosition position, TabVariant variant) =>
+        "var tabs = new TabControl\n"
+        + "{\n"
+        + "    Width = 520,\n"
+        + "    Height = 200,\n"
+        + $"    Position = TabPosition.{position},\n"
+        + $"    Variant = TabVariant.{variant},\n"
+        + "};\n"
+        + "tabs.AddTab(new TabItem(\"Overview\", new Label { Text = \"Overview content\" }));\n"
+        + "tabs.AddTab(new TabItem(\"Details\",  new Label { Text = \"Details content\" }));\n"
+        + "tabs.AddTab(new TabItem(\"Activity\", new Label { Text = \"Activity content\" }));";
 
     private static Control MakeTabHeightTabs()
     {

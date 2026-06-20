@@ -98,16 +98,17 @@ public sealed class UnderlineTabStripRenderer : ITabStripRenderer
             bool isHovered = i == rc.HoverIndex && !isActive && tab.IsEnabled;
             bool isFocused = rc.HasKeyboardFocus && i == rc.FocusIndex;
 
+            // Left strip: round the outer (left) corners, square the inner edge where the indicator sits.
             if (isHovered)
-                ctx.FillRoundedRectTopBottom(
+                ctx.FillRoundedRectSides(
                     b.X,
                     b.Y,
                     b.Width,
                     b.Height,
                     rc.Tokens.RadiusMd,
                     rc.Tokens.Surface2,
-                    roundTop: true,
-                    roundBottom: false
+                    roundLeft: true,
+                    roundRight: false
                 );
 
             if (tab.HeaderTemplate is null)
