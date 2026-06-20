@@ -428,4 +428,36 @@ public class TabControlSelectionTests
         Assert.Equal(56, tc.GetTabBoundsHeightForTests(0));
         Assert.Equal(56, tc.GetTabBoundsHeightForTests(1));
     }
+
+    [Fact]
+    public void ScrollChevronClick_DoesNotSelectTabBehindIt()
+    {
+        var tc = new TabControl
+        {
+            OverflowMode = TabOverflowMode.Scroll,
+            Width = 200,
+            Height = 40,
+        };
+        for (int i = 0; i < 5; i++)
+            tc.AddTab(new TabItem($"Tab {i}"));
+        // active defaults to 0
+
+        var strip = new Rectangle(0, 0, 200, 40);
+        var tabBounds = new[]
+        {
+            new Rectangle(0, 0, 100, 40),
+            new Rectangle(100, 0, 100, 40),
+            new Rectangle(200, 0, 100, 40),
+            new Rectangle(300, 0, 100, 40),
+            new Rectangle(400, 0, 100, 40),
+        };
+        tc.SimulateLayoutForTests(strip, tabBounds, overflowAmount: 300);
+
+        // The forward chevron (right 24px of the strip) overlaps Tab 1 (bounds 100..200). Clicking it must
+        // scroll, not select the tab behind it.
+        tc.SimulateMouseDownForTests(MouseButton.Left, 188, 15);
+        tc.SimulateMouseUpForTests(MouseButton.Left, 188, 15);
+
+        Assert.Equal(0, tc.ActiveTabIndex);
+    }
 }

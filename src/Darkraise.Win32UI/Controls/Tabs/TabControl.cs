@@ -869,8 +869,11 @@ public class TabControl : ContainerControl, IScrollable
 
         if (_overflow.PressedZone != ChevronZone.None)
         {
+            // The press began on a scroll chevron — release here must not fall through to selecting the
+            // tab that sits behind the button.
             _overflow.PressedZone = ChevronZone.None;
             Invalidate();
+            return;
         }
 
         if (_pressedCloseIndex >= 0)
