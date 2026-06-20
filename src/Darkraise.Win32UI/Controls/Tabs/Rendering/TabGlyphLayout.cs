@@ -16,6 +16,7 @@ public static class TabGlyphLayout
     public const int BadgeGap = 6;
     public const int CloseSize = 16;
     public const int CloseGap = 6;
+    public const int CloseRightMargin = 8; // distance from the tab's right edge to the close button
 
     public readonly struct HeaderParts
     {
@@ -86,8 +87,11 @@ public static class TabGlyphLayout
 
         if (hasClose)
         {
-            closeRect = new Rectangle(right - CloseSize, centerY - CloseSize / 2, CloseSize, CloseSize);
-            right -= CloseSize + CloseGap;
+            // Pin the close button near the tab's right edge (a small margin, independent of the larger
+            // horizontal padding) so it sits at the rightmost of the tab.
+            int closeRight = tabBounds.X + tabBounds.Width - CloseRightMargin;
+            closeRect = new Rectangle(closeRight - CloseSize, centerY - CloseSize / 2, CloseSize, CloseSize);
+            right = closeRight - CloseSize - CloseGap;
         }
 
         if (hasBadge)
@@ -145,9 +149,12 @@ public static class TabGlyphLayout
     }
 
     /// <summary>Paint a close "X" glyph inside <paramref name="rect"/>.</summary>
-    public static void PaintCloseGlyph(IDrawingContext ctx, Rectangle rect, Color color)
+    public static void PaintCloseGlyph(IDrawingContext ctx, Rectangle rect, Color color, Color? hoverFill = null)
     {
-        const int pad = 3;
+        if (hoverFill is { } fill)
+            ctx.FillRoundedRect(rect.X, rect.Y, rect.Width, rect.Height, 4f, fill);
+
+        const int pad = 4;
         float x1 = rect.X + pad;
         float y1 = rect.Y + pad;
         float x2 = rect.X + rect.Width - pad;
@@ -173,7 +180,8 @@ public static class TabGlyphLayout
         Color closeColor,
         Color badgeFill,
         Color badgeText,
-        int fontWeight
+        int fontWeight,
+        Color? closeHoverFill = null
     )
     {
         int badgeTextWidth = 0;
@@ -231,6 +239,6 @@ public static class TabGlyphLayout
         }
 
         if (parts.HasClose)
-            PaintCloseGlyph(ctx, parts.CloseRect, closeColor);
+            PaintCloseGlyph(ctx, parts.CloseRect, closeColor, closeHoverFill);
     }
 }

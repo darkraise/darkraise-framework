@@ -35,6 +35,7 @@ public sealed class UnderlineTabStripRenderer : ITabStripRenderer
             bool isActive = i == rc.ActiveIndex;
             bool isHovered = i == rc.HoverIndex && !isActive && tab.IsEnabled;
             bool isFocused = rc.HasKeyboardFocus && i == rc.FocusIndex;
+            bool closeHovered = i == rc.CloseHoverIndex;
 
             if (isHovered)
                 ctx.FillRoundedRectTopBottom(
@@ -64,7 +65,8 @@ public sealed class UnderlineTabStripRenderer : ITabStripRenderer
                     renderer: rc.Renderer,
                     textColor: textColor,
                     iconColor: textColor,
-                    closeColor: rc.Tokens.ForegroundMuted,
+                    closeColor: closeHovered ? rc.Tokens.Foreground : rc.Tokens.ForegroundMuted,
+                    closeHoverFill: closeHovered ? rc.Tokens.Foreground.WithAlpha(48) : (Color?)null,
                     badgeFill: accent,
                     badgeText: rc.Tokens.Primary.Foreground,
                     fontWeight: weight
@@ -97,6 +99,7 @@ public sealed class UnderlineTabStripRenderer : ITabStripRenderer
             bool isActive = i == rc.ActiveIndex;
             bool isHovered = i == rc.HoverIndex && !isActive && tab.IsEnabled;
             bool isFocused = rc.HasKeyboardFocus && i == rc.FocusIndex;
+            bool closeHovered = i == rc.CloseHoverIndex;
 
             // Left strip: round the outer (left) corners, square the inner edge where the indicator sits.
             if (isHovered)
@@ -127,7 +130,8 @@ public sealed class UnderlineTabStripRenderer : ITabStripRenderer
                     renderer: rc.Renderer,
                     textColor: textColor,
                     iconColor: textColor,
-                    closeColor: rc.Tokens.ForegroundMuted,
+                    closeColor: closeHovered ? rc.Tokens.Foreground : rc.Tokens.ForegroundMuted,
+                    closeHoverFill: closeHovered ? rc.Tokens.Foreground.WithAlpha(48) : (Color?)null,
                     badgeFill: accent,
                     badgeText: rc.Tokens.Primary.Foreground,
                     fontWeight: weight

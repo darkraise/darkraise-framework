@@ -15,6 +15,7 @@ public readonly struct TabStripRenderContext
     public int HoverIndex { get; init; }
     public int FocusIndex { get; init; }
     public int PressedCloseIndex { get; init; }
+    public int CloseHoverIndex { get; init; }
     public bool HasKeyboardFocus { get; init; }
     public ThemeTokens Tokens { get; init; }
     public ThemeRenderer Renderer { get; init; }

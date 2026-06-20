@@ -86,7 +86,7 @@ public sealed class ElevatedTabStripRenderer : ITabStripRenderer
                 );
             }
 
-            PaintHeader(ctx, tab, vb, horizontalPad, isActive, rc);
+            PaintHeader(ctx, tab, vb, horizontalPad, isActive, closeHovered: i == rc.CloseHoverIndex, rc);
 
             if (isFocused)
             {
@@ -152,7 +152,7 @@ public sealed class ElevatedTabStripRenderer : ITabStripRenderer
                 );
             }
 
-            PaintHeader(ctx, tab, vb, horizontalPad, isActive, rc);
+            PaintHeader(ctx, tab, vb, horizontalPad, isActive, closeHovered: i == rc.CloseHoverIndex, rc);
 
             if (isFocused)
             {
@@ -168,6 +168,7 @@ public sealed class ElevatedTabStripRenderer : ITabStripRenderer
         Rectangle vb,
         int horizontalPad,
         bool isActive,
+        bool closeHovered,
         in TabStripRenderContext rc
     )
     {
@@ -186,10 +187,11 @@ public sealed class ElevatedTabStripRenderer : ITabStripRenderer
             renderer: rc.Renderer,
             textColor: textColor,
             iconColor: textColor,
-            closeColor: rc.Tokens.ForegroundMuted,
+            closeColor: closeHovered ? rc.Tokens.Foreground : rc.Tokens.ForegroundMuted,
             badgeFill: rc.Tokens.Primary.Base,
             badgeText: rc.Tokens.Primary.Foreground,
-            fontWeight: weight
+            fontWeight: weight,
+            closeHoverFill: closeHovered ? rc.Tokens.Foreground.WithAlpha(48) : (Color?)null
         );
     }
 }

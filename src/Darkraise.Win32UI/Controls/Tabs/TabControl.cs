@@ -38,6 +38,7 @@ public class TabControl : ContainerControl, IScrollable
 
     private int _hoverIndex = -1;
     private int _pressedCloseIndex = -1;
+    private int _closeHoverIndex = -1;
     private TabStripLayoutResult _lastLayout = new();
     private int _currentStripHeight = TopStripHeight;
     private bool _layoutDirty = true;
@@ -257,6 +258,7 @@ public class TabControl : ContainerControl, IScrollable
     {
         _hoverIndex = -1;
         _pressedCloseIndex = -1;
+        _closeHoverIndex = -1;
         _layoutDirty = true;
         TabAdded?.Invoke(tab);
         if (_tabs.Count == 1)
@@ -271,6 +273,7 @@ public class TabControl : ContainerControl, IScrollable
             cachedContent.Dispose();
         _hoverIndex = -1;
         _pressedCloseIndex = -1;
+        _closeHoverIndex = -1;
         _layoutDirty = true;
 
         int previousActive = _activeTabIndex; // for the content slide direction
@@ -314,6 +317,7 @@ public class TabControl : ContainerControl, IScrollable
     {
         _hoverIndex = -1;
         _pressedCloseIndex = -1;
+        _closeHoverIndex = -1;
         _layoutDirty = true;
         if (_activeTabIndex == from)
             _activeTabIndex = to;
@@ -652,9 +656,15 @@ public class TabControl : ContainerControl, IScrollable
             Invalidate();
         }
 
+        int closeHit = HitTestCloseButton(x, y);
+        if (closeHit != _closeHoverIndex)
+        {
+            _closeHoverIndex = closeHit;
+            Invalidate();
+        }
+
         bool overTab = hit >= 0 && _tabs[hit].IsEnabled;
-        bool overClose = HitTestCloseButton(x, y) >= 0;
-        Cursor = overTab || overClose || chevronZone != ChevronZone.None ? CursorType.Hand : CursorType.Arrow;
+        Cursor = overTab || closeHit >= 0 || chevronZone != ChevronZone.None ? CursorType.Hand : CursorType.Arrow;
     }
 
     protected internal override void OnMouseLeave()
@@ -670,6 +680,11 @@ public class TabControl : ContainerControl, IScrollable
         if (_pressedCloseIndex != -1)
         {
             _pressedCloseIndex = -1;
+            Invalidate();
+        }
+        if (_closeHoverIndex != -1)
+        {
+            _closeHoverIndex = -1;
             Invalidate();
         }
         if (_overflow.HoverZone != ChevronZone.None)
@@ -1121,6 +1136,7 @@ public class TabControl : ContainerControl, IScrollable
             HoverIndex = _hoverIndex,
             FocusIndex = _keyboard.FocusIndex,
             PressedCloseIndex = _pressedCloseIndex,
+            CloseHoverIndex = _closeHoverIndex,
             HasKeyboardFocus = IsFocusVisible,
             Tokens = Tokens,
             Renderer = Renderer,

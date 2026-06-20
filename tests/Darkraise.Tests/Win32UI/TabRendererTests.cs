@@ -66,7 +66,7 @@ public class TabRendererTests
         var item = new TabItem("A") { IsClosable = true };
         var parts = TabGlyphLayout.Compute(new Rectangle(0, 0, 200, 40), item, horizontalPadding: 16, measuredBadgeTextWidth: 0);
         Assert.True(parts.HasClose);
-        Assert.Equal(200 - 16 - TabGlyphLayout.CloseSize, parts.CloseRect.X);
+        Assert.Equal(200 - TabGlyphLayout.CloseRightMargin - TabGlyphLayout.CloseSize, parts.CloseRect.X);
     }
 
     [Fact]
@@ -132,7 +132,7 @@ public class TabRendererTests
         Assert.True(parts.IconRect.X < parts.TextRect.X);
         Assert.True(parts.TextRect.X + parts.TextRect.Width <= parts.BadgeRect.X);
         Assert.True(parts.BadgeRect.X + parts.BadgeRect.Width <= parts.CloseRect.X);
-        Assert.True(parts.CloseRect.X + parts.CloseRect.Width <= 300 - 16);
+        Assert.True(parts.CloseRect.X + parts.CloseRect.Width <= 300 - TabGlyphLayout.CloseRightMargin);
     }
 
     [Fact]
@@ -224,7 +224,13 @@ public class TabRendererTests
         );
     }
 
-    private static TabStripRenderContext MakeRc(TabItem[] tabs, Rectangle[] bounds, int activeIndex, int hoverIndex) =>
+    private static TabStripRenderContext MakeRc(
+        TabItem[] tabs,
+        Rectangle[] bounds,
+        int activeIndex,
+        int hoverIndex,
+        int closeHoverIndex = -1
+    ) =>
         new()
         {
             Position = TabPosition.Top,
@@ -235,6 +241,7 @@ public class TabRendererTests
             HoverIndex = hoverIndex,
             FocusIndex = -1,
             PressedCloseIndex = -1,
+            CloseHoverIndex = closeHoverIndex,
             HasKeyboardFocus = false,
             Tokens = ThemeManager.Current,
             Renderer = ThemeRenderer.Instance,
@@ -316,6 +323,48 @@ public class TabRendererTests
         // FontStyle bit 1 = bold (ThemeRenderer maps weight >= 600). Active is bold, inactive is not.
         Assert.Contains(ctx.Texts, t => t.Text == "Overview" && t.FontStyle == 1);
         Assert.Contains(ctx.Texts, t => t.Text == "Details" && t.FontStyle == 0);
+    }
+
+    [Fact]
+    public void CloseButton_PinnedNearRightEdge()
+    {
+        var item = new TabItem("A") { IsClosable = true };
+        var parts = TabGlyphLayout.Compute(new Rectangle(0, 0, 200, 40), item, horizontalPadding: 16, measuredBadgeTextWidth: 0);
+        // The close button's right edge sits a small margin from the tab's right edge, not the full padding.
+        Assert.Equal(200 - TabGlyphLayout.CloseRightMargin, parts.CloseRect.X + parts.CloseRect.Width);
+    }
+
+    [Fact]
+    public void Close_Hovered_DrawsHoverBackground()
+    {
+        var tabs = new[]
+        {
+            new TabItem("Overview") { IsClosable = true },
+            new TabItem("Details") { IsClosable = true },
+        };
+        var ctx = new RecordingDrawingContext();
+        new UnderlineTabStripRenderer().PaintStrip(
+            ctx,
+            MakeRc(tabs, TwoBounds(), activeIndex: 0, hoverIndex: -1, closeHoverIndex: 0)
+        );
+
+        var hoverFill = ThemeManager.Current.Foreground.WithAlpha(48);
+        Assert.Contains(ctx.Rects, r => r.Op == "FillRoundedRect" && r.Color.Equals(hoverFill)); // close hover background
+    }
+
+    [Fact]
+    public void Close_NotHovered_NoHoverBackground()
+    {
+        var tabs = new[]
+        {
+            new TabItem("Overview") { IsClosable = true },
+            new TabItem("Details") { IsClosable = true },
+        };
+        var ctx = new RecordingDrawingContext();
+        new UnderlineTabStripRenderer().PaintStrip(ctx, MakeRc(tabs, TwoBounds(), activeIndex: 0, hoverIndex: -1));
+
+        var hoverFill = ThemeManager.Current.Foreground.WithAlpha(48);
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRoundedRect" && r.Color.Equals(hoverFill));
     }
 
     [Fact]

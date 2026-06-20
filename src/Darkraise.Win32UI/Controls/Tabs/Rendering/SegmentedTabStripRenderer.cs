@@ -35,6 +35,7 @@ public sealed class SegmentedTabStripRenderer : ITabStripRenderer
             bool isActive = i == rc.ActiveIndex;
             bool isHovered = i == rc.HoverIndex && !isActive && tab.IsEnabled;
             bool isFocused = rc.HasKeyboardFocus && i == rc.FocusIndex;
+            bool closeHovered = i == rc.CloseHoverIndex;
 
             int ix = b.X + inset;
             int iy = b.Y + inset;
@@ -67,7 +68,8 @@ public sealed class SegmentedTabStripRenderer : ITabStripRenderer
                     renderer: rc.Renderer,
                     textColor: textColor,
                     iconColor: textColor,
-                    closeColor: rc.Tokens.ForegroundMuted,
+                    closeColor: closeHovered ? rc.Tokens.Foreground : rc.Tokens.ForegroundMuted,
+                    closeHoverFill: closeHovered ? rc.Tokens.Foreground.WithAlpha(48) : (Color?)null,
                     badgeFill: rc.Tokens.Primary.Base,
                     badgeText: rc.Tokens.Primary.Foreground,
                     fontWeight: weight
