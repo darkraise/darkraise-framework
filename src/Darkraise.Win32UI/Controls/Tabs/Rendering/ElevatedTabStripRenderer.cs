@@ -7,11 +7,10 @@ using Darkraise.Win32UI.Layout;
 /// Visual-Studio-style tabs: the selected tab is framed with an accent border on every edge except the
 /// one touching the content, which it opens into; the content area carries the same accent border (the
 /// control closes the remaining three edges in its foreground pass). Tab backgrounds use the theme radius
-/// and sit a few pixels below the top of the strip.
+/// and sit flush with the top of the strip container, which is itself rounded to match.
 /// </summary>
 public sealed class ElevatedTabStripRenderer : ITabStripRenderer
 {
-    private const int Gap = 5; // gap between the tab and the leading edge of the strip
     private const float Frame = 1f; // accent border thickness on the active tab (matches the 1px content edges)
 
     public bool SupportsPosition(TabPosition position) => true;
@@ -31,18 +30,20 @@ public sealed class ElevatedTabStripRenderer : ITabStripRenderer
 
     private void PaintTop(IDrawingContext ctx, in TabStripRenderContext rc)
     {
-        ctx.FillRectangle(
-            rc.StripBounds.X,
-            rc.StripBounds.Y,
-            rc.StripBounds.Width,
-            rc.StripBounds.Height,
-            rc.Tokens.SurfaceSunken
-        );
-
         var accent = rc.Tokens.Primary.Base;
         float radius = rc.Tokens.RadiusMd;
         var corners = new CornerRadius(radius, radius, 0, 0); // rounded top, square bottom
         int horizontalPad = GetHeaderPadding(TabPosition.Top).Left;
+
+        // Strip container backdrop, rounded on its top corners to match the theme radius.
+        ctx.FillRoundedRect(
+            rc.StripBounds.X,
+            rc.StripBounds.Y,
+            rc.StripBounds.Width,
+            rc.StripBounds.Height,
+            corners,
+            rc.Tokens.SurfaceSunken
+        );
 
         // The content's top edge — which runs along the bottom of the non-selected tabs and connects to the
         // active tab — is drawn by the control in OnPaintForeground so it stays crisp on top of the content
@@ -55,8 +56,8 @@ public sealed class ElevatedTabStripRenderer : ITabStripRenderer
             bool isHovered = i == rc.HoverIndex && !isActive && tab.IsEnabled;
             bool isFocused = rc.HasKeyboardFocus && i == rc.FocusIndex;
 
-            // Inset from the strip's top; the bottom still reaches sepY so the active tab can open into content.
-            var vb = new Rectangle(b.X, b.Y + Gap, b.Width, b.Height - Gap);
+            // Tabs sit flush with the top of the strip (no gap).
+            var vb = b;
 
             if (isActive)
             {
@@ -97,18 +98,20 @@ public sealed class ElevatedTabStripRenderer : ITabStripRenderer
 
     private void PaintLeft(IDrawingContext ctx, in TabStripRenderContext rc)
     {
-        ctx.FillRectangle(
-            rc.StripBounds.X,
-            rc.StripBounds.Y,
-            rc.StripBounds.Width,
-            rc.StripBounds.Height,
-            rc.Tokens.SurfaceSunken
-        );
-
         var accent = rc.Tokens.Primary.Base;
         float radius = rc.Tokens.RadiusMd;
         var corners = new CornerRadius(radius, 0, 0, radius); // rounded left, square right
         int horizontalPad = GetHeaderPadding(TabPosition.Left).Left;
+
+        // Strip container backdrop, rounded on its left corners to match the theme radius.
+        ctx.FillRoundedRect(
+            rc.StripBounds.X,
+            rc.StripBounds.Y,
+            rc.StripBounds.Width,
+            rc.StripBounds.Height,
+            corners,
+            rc.Tokens.SurfaceSunken
+        );
 
         // The content's left edge (running along the non-selected tabs' right edge) is drawn by the control
         // in OnPaintForeground; here we only paint the tabs.
@@ -120,7 +123,8 @@ public sealed class ElevatedTabStripRenderer : ITabStripRenderer
             bool isHovered = i == rc.HoverIndex && !isActive && tab.IsEnabled;
             bool isFocused = rc.HasKeyboardFocus && i == rc.FocusIndex;
 
-            var vb = new Rectangle(b.X + Gap, b.Y, b.Width - Gap, b.Height);
+            // Tabs sit flush with the left of the strip (no gap).
+            var vb = b;
 
             if (isActive)
             {
