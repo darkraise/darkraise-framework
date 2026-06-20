@@ -166,7 +166,7 @@ public class TabControl : ContainerControl, IScrollable
     {
         get =>
             _contentPadding
-            ?? new Padding(Tokens.SpacingMd, Math.Max(0, Tokens.SpacingMd - 6), Tokens.SpacingMd, Tokens.SpacingMd);
+            ?? new Padding(Tokens.SpacingMd, Math.Max(0, Tokens.SpacingMd - 5), Tokens.SpacingMd, Tokens.SpacingMd);
         set
         {
             _contentPadding = value;
