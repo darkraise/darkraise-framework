@@ -371,6 +371,44 @@ public class TabControlSelectionTests
     }
 
     [Fact]
+    public void ContentPadding_Default_InsetsTheActiveContent()
+    {
+        var tc = new TabControl
+        {
+            Variant = TabVariant.Elevated,
+            Width = 400,
+            Height = 200,
+        };
+        tc.IsVisualNode = true;
+        tc.AddTab(new TabItem("Overview", new Label()));
+
+        tc.PaintContentForTest(new RecordingDrawingContext(), new Rectangle(0, 0, 400, 200));
+
+        var content = tc.GetActiveContentForTests();
+        Assert.NotNull(content);
+        Assert.True(content!.X > 0); // left padding
+        Assert.True(content.Y > tc.GetStripHeightForTests()); // below the strip + top padding
+    }
+
+    [Fact]
+    public void ContentPadding_Zero_RendersFlush()
+    {
+        var tc = new TabControl
+        {
+            Variant = TabVariant.Elevated,
+            Width = 400,
+            Height = 200,
+            ContentPadding = Padding.Zero,
+        };
+        tc.IsVisualNode = true;
+        tc.AddTab(new TabItem("Overview", new Label()));
+
+        tc.PaintContentForTest(new RecordingDrawingContext(), new Rectangle(0, 0, 400, 200));
+
+        Assert.Equal(0, tc.GetActiveContentForTests()!.X);
+    }
+
+    [Fact]
     public void TabHeight_Left_AppliesPerRow()
     {
         var tc = new TabControl

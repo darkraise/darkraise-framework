@@ -154,6 +154,24 @@ public class TabControl : ContainerControl, IScrollable
             Invalidate();
         }
     }
+
+    private Padding? _contentPadding;
+
+    /// <summary>
+    /// Inner padding of the content area so content is not rendered flush against the edges (or the
+    /// Elevated border). Defaults to the theme's medium spacing; set <see cref="Padding.Zero"/> to remove it.
+    /// </summary>
+    public Padding ContentPadding
+    {
+        get => _contentPadding ?? new Padding(Tokens.SpacingMd);
+        set
+        {
+            _contentPadding = value;
+            LayoutActiveContent();
+            Invalidate();
+        }
+    }
+
     public TabOverflowMode OverflowMode { get; set; } = TabOverflowMode.Scroll;
     public bool CanAddTabs { get; set; } = true;
     public bool CanRemoveTabs { get; set; } = true;
@@ -522,7 +540,14 @@ public class TabControl : ContainerControl, IScrollable
             bounds = new Rectangle(0, 0, rect.Width, rect.Height);
         }
 
-        return GetContentBounds(bounds, _currentStripHeight);
+        var outer = GetContentBounds(bounds, _currentStripHeight);
+        var p = ContentPadding;
+        return new Rectangle(
+            outer.X + p.Left,
+            outer.Y + p.Top,
+            Math.Max(0, outer.Width - p.Horizontal),
+            Math.Max(0, outer.Height - p.Vertical)
+        );
     }
 
     private void LayoutActiveContent()
