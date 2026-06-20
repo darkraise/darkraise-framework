@@ -319,6 +319,18 @@ public class TabRendererTests
     }
 
     [Fact]
+    public void Underline_ActiveTabText_IsAccentColored()
+    {
+        var tabs = new[] { new TabItem("Overview"), new TabItem("Details") };
+        var ctx = new RecordingDrawingContext();
+        new UnderlineTabStripRenderer().PaintStrip(ctx, MakeRc(tabs, TwoBounds(), activeIndex: 0, hoverIndex: -1));
+
+        var accent = ThemeManager.Current.Primary.Base;
+        Assert.Contains(ctx.Texts, t => t.Text == "Overview" && t.Color.Equals(accent)); // active label accent
+        Assert.DoesNotContain(ctx.Texts, t => t.Text == "Details" && t.Color.Equals(accent)); // inactive not accent
+    }
+
+    [Fact]
     public void ActiveTabBadge_StaysMediumWeight_NotBold()
     {
         var tabs = new[]
