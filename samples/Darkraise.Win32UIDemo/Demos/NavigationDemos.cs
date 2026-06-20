@@ -258,6 +258,28 @@ internal static class NavigationDemos
                 MakeClosableTabs()
             )
         );
+        stack.Add(
+            Section(
+                "Closable tabs (Left position)",
+                """
+                var tabs = new TabControl
+                {
+                    Width = 520,
+                    Height = 200,
+                    Position = TabPosition.Left,
+                    Variant = TabVariant.Elevated,
+                };
+                tabs.AddTab(new TabItem
+                {
+                    Header = "main.cs",
+                    IsClosable = true,
+                    Content = new Label { Text = "Editing main.cs" },
+                });
+                // ... more closable tabs
+                """,
+                MakeClosableTabs(TabPosition.Left)
+            )
+        );
 
         stack.Add(
             Section(
@@ -428,12 +450,13 @@ internal static class NavigationDemos
         return tabs;
     }
 
-    private static TabControl MakeClosableTabs()
+    private static TabControl MakeClosableTabs(TabPosition position = TabPosition.Top)
     {
         var tabs = new TabControl
         {
             Width = 520,
             Height = 200,
+            Position = position,
             Variant = TabVariant.Elevated,
         };
         tabs.AddTab(
