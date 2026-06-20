@@ -43,9 +43,10 @@ public sealed class SegmentedTabStripRenderer : ITabStripRenderer
 
             if (isActive)
             {
-                ctx.FillRoundedRect(ix, iy, iw, ih, innerRadius, rc.Tokens.Surface3);
-                // Accent border around the selected segment (half-pixel offset for a crisp 1px line).
-                ctx.DrawRoundedRect(ix + 0.5f, iy + 0.5f, iw - 1, ih - 1, innerRadius, rc.Tokens.Primary.Base, thickness: 1f);
+                // Accent base + Surface3 inset by 1px = a crisp 1px accent border. Aligned fills stay
+                // sharp, unlike a stroked rounded rect whose anti-aliased corners read as ~2px.
+                ctx.FillRoundedRect(ix, iy, iw, ih, innerRadius, rc.Tokens.Primary.Base);
+                ctx.FillRoundedRect(ix + 1, iy + 1, iw - 2, ih - 2, MathF.Max(innerRadius - 1, 0), rc.Tokens.Surface3);
             }
             else if (isHovered)
                 ctx.FillRoundedRect(ix, iy, iw, ih, innerRadius, rc.Tokens.Surface2);

@@ -314,7 +314,7 @@ public class TabRendererTests
         new SegmentedTabStripRenderer().PaintStrip(ctx, MakeRc(tabs, TwoBounds(), activeIndex: 0, hoverIndex: -1));
 
         var accent = ThemeManager.Current.Primary.Base;
-        Assert.Contains(ctx.Rects, r => r.Op == "DrawRoundedRect" && r.Color.Equals(accent)); // accent border
+        Assert.Contains(ctx.Rects, r => r.Op == "FillRoundedRect" && r.Color.Equals(accent)); // accent border base
         Assert.Contains(ctx.Texts, t => t.Color.Equals(accent)); // accent text on the active segment
     }
 
