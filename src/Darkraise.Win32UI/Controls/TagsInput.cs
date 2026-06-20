@@ -39,7 +39,7 @@ public class TagsInput : Panel
         {
             Text = tag,
             Variant = Badge.BadgeVariant.Secondary,
-            Size = Badge.BadgeSize.Sm,
+            Size = Badge.BadgeSize.Md,
         };
         // Insert before the input (which is the last child).
         Remove(_input);
