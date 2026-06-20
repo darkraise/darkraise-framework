@@ -42,11 +42,11 @@ public class TabRendererTests
     }
 
     [Fact]
-    public void Segmented_DoesNotSupportLeft()
+    public void Segmented_SupportsTopAndLeft()
     {
         var r = new SegmentedTabStripRenderer();
         Assert.True(r.SupportsPosition(TabPosition.Top));
-        Assert.False(r.SupportsPosition(TabPosition.Left));
+        Assert.True(r.SupportsPosition(TabPosition.Left));
     }
 
     [Fact]
