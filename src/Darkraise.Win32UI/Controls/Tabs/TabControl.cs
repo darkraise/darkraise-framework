@@ -159,11 +159,14 @@ public class TabControl : ContainerControl, IScrollable
 
     /// <summary>
     /// Inner padding of the content area so content is not rendered flush against the edges (or the
-    /// Elevated border). Defaults to the theme's medium spacing; set <see cref="Padding.Zero"/> to remove it.
+    /// Elevated border). Defaults to the theme's medium spacing with a tighter top edge (it sits right
+    /// under the tab strip); set <see cref="Padding.Zero"/> to remove it.
     /// </summary>
     public Padding ContentPadding
     {
-        get => _contentPadding ?? new Padding(Tokens.SpacingMd);
+        get =>
+            _contentPadding
+            ?? new Padding(Tokens.SpacingMd, Math.Max(0, Tokens.SpacingMd - 6), Tokens.SpacingMd, Tokens.SpacingMd);
         set
         {
             _contentPadding = value;
