@@ -37,7 +37,16 @@ public sealed class UnderlineTabStripRenderer : ITabStripRenderer
             bool isFocused = rc.HasKeyboardFocus && i == rc.FocusIndex;
 
             if (isHovered)
-                ctx.FillRoundedRect(b.X, b.Y, b.Width, b.Height, new CornerRadius(rc.Tokens.RadiusMd), rc.Tokens.Surface2);
+                ctx.FillRoundedRectTopBottom(
+                    b.X,
+                    b.Y,
+                    b.Width,
+                    b.Height,
+                    rc.Tokens.RadiusMd,
+                    rc.Tokens.Surface2,
+                    roundTop: true,
+                    roundBottom: false
+                );
 
             if (tab.HeaderTemplate is null)
             {
@@ -90,7 +99,16 @@ public sealed class UnderlineTabStripRenderer : ITabStripRenderer
             bool isFocused = rc.HasKeyboardFocus && i == rc.FocusIndex;
 
             if (isHovered)
-                ctx.FillRoundedRect(b.X, b.Y, b.Width, b.Height, new CornerRadius(rc.Tokens.RadiusMd), rc.Tokens.Surface2);
+                ctx.FillRoundedRectTopBottom(
+                    b.X,
+                    b.Y,
+                    b.Width,
+                    b.Height,
+                    rc.Tokens.RadiusMd,
+                    rc.Tokens.Surface2,
+                    roundTop: true,
+                    roundBottom: false
+                );
 
             if (tab.HeaderTemplate is null)
             {

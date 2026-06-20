@@ -250,19 +250,19 @@ public class TabRendererTests
     private static Rectangle[] TwoBounds() => new[] { new Rectangle(0, 0, 150, 40), new Rectangle(150, 0, 150, 40) };
 
     [Fact]
-    public void Underline_Hover_FillsTheWholeTab_Rounded()
+    public void Underline_Hover_FillsTheWholeTab_RoundedTopSquareBottom()
     {
         var ctx = new RecordingDrawingContext();
         new UnderlineTabStripRenderer().PaintStrip(ctx, MakeRc(TwoTabs(), TwoBounds(), activeIndex: 0, hoverIndex: 1));
 
         var surface2 = ThemeManager.Current.Surface2;
-        var hover = ctx.Rects.Single(r => r.Op == "FillRoundedRect" && r.Color.Equals(surface2));
+        // Rounded top / square bottom fill covering the whole tab cell.
+        var hover = ctx.Rects.Single(r => r.Op == "FillRoundedRectTopBottom" && r.Color.Equals(surface2));
         var tab = TwoBounds()[1]; // the hovered tab (150, 0, 150, 40)
         Assert.Equal(tab.X, hover.X);
         Assert.Equal(tab.Y, hover.Y);
         Assert.Equal(tab.Width, hover.W);
         Assert.Equal(tab.Height, hover.H);
-        Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRectangle" && r.Color.Equals(surface2)); // rounded, not a square fill
     }
 
     [Fact]
