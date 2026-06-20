@@ -307,6 +307,18 @@ public class TabRendererTests
     }
 
     [Fact]
+    public void Segmented_ActiveSegment_HasAccentBorderAndText()
+    {
+        var tabs = new[] { new TabItem("Overview"), new TabItem("Details") }; // no template -> text is drawn
+        var ctx = new RecordingDrawingContext();
+        new SegmentedTabStripRenderer().PaintStrip(ctx, MakeRc(tabs, TwoBounds(), activeIndex: 0, hoverIndex: -1));
+
+        var accent = ThemeManager.Current.Primary.Base;
+        Assert.Contains(ctx.Rects, r => r.Op == "DrawRoundedRect" && r.Color.Equals(accent)); // accent border
+        Assert.Contains(ctx.Texts, t => t.Color.Equals(accent)); // accent text on the active segment
+    }
+
+    [Fact]
     public void Segmented_DisabledTab_PaintsNoHover()
     {
         var ctx = new RecordingDrawingContext();

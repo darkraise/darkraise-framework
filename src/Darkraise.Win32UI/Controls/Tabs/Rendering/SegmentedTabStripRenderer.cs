@@ -42,14 +42,18 @@ public sealed class SegmentedTabStripRenderer : ITabStripRenderer
             int ih = b.Height - inset * 2;
 
             if (isActive)
+            {
                 ctx.FillRoundedRect(ix, iy, iw, ih, innerRadius, rc.Tokens.Surface3);
+                // Accent border around the selected segment (half-pixel offset for a crisp 1px line).
+                ctx.DrawRoundedRect(ix + 0.5f, iy + 0.5f, iw - 1, ih - 1, innerRadius, rc.Tokens.Primary.Base, thickness: 1f);
+            }
             else if (isHovered)
                 ctx.FillRoundedRect(ix, iy, iw, ih, innerRadius, rc.Tokens.Surface2);
 
             if (tab.HeaderTemplate is null)
             {
                 var textColor = tab.IsEnabled
-                    ? (isActive ? rc.Tokens.Foreground : rc.Tokens.ForegroundMuted)
+                    ? (isActive ? rc.Tokens.Primary.Base : rc.Tokens.ForegroundMuted)
                     : rc.Tokens.ForegroundMuted;
                 var weight = isActive ? rc.Tokens.FontWeightMedium : rc.Tokens.FontWeightNormal;
 
