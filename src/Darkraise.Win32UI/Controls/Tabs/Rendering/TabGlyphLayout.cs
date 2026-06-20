@@ -36,7 +36,9 @@ public static class TabGlyphLayout
         int minTextHeight
     )
     {
-        var (textWidth, textHeight) = mc.Renderer.MeasureText(ctx, item.Header, mc.Tokens.FontSizeMd, mc.Tokens.FontWeightNormal);
+        // Measure with the bold weight so every tab reserves room for the selected (bold) label — the
+        // active tab never clips, and widths don't shift when the selection changes.
+        var (textWidth, textHeight) = mc.Renderer.MeasureText(ctx, item.Header, mc.Tokens.FontSizeMd, mc.Tokens.FontWeightBold);
 
         int iconWidth = item.Icon.HasValue ? IconSize : 0;
         int iconGap = item.Icon.HasValue ? IconGap : 0;

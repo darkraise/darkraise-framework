@@ -56,7 +56,7 @@ public sealed class SegmentedTabStripRenderer : ITabStripRenderer
                 var textColor = tab.IsEnabled
                     ? (isActive ? rc.Tokens.Primary.Base : rc.Tokens.ForegroundMuted)
                     : rc.Tokens.ForegroundMuted;
-                var weight = isActive ? rc.Tokens.FontWeightMedium : rc.Tokens.FontWeightNormal;
+                var weight = isActive ? rc.Tokens.FontWeightBold : rc.Tokens.FontWeightNormal;
 
                 TabGlyphLayout.PaintHeaderContent(
                     ctx,

@@ -307,6 +307,34 @@ public class TabRendererTests
     }
 
     [Fact]
+    public void ActiveTabLabel_IsBold_InactiveIsRegular()
+    {
+        var tabs = new[] { new TabItem("Overview"), new TabItem("Details") };
+        var ctx = new RecordingDrawingContext();
+        new UnderlineTabStripRenderer().PaintStrip(ctx, MakeRc(tabs, TwoBounds(), activeIndex: 0, hoverIndex: -1));
+
+        // FontStyle bit 1 = bold (ThemeRenderer maps weight >= 600). Active is bold, inactive is not.
+        Assert.Contains(ctx.Texts, t => t.Text == "Overview" && t.FontStyle == 1);
+        Assert.Contains(ctx.Texts, t => t.Text == "Details" && t.FontStyle == 0);
+    }
+
+    [Fact]
+    public void ActiveTabBadge_StaysMediumWeight_NotBold()
+    {
+        var tabs = new[]
+        {
+            new TabItem { Header = "Inbox", Badge = "12" },
+            new TabItem("Details"),
+        };
+        var ctx = new RecordingDrawingContext();
+        new UnderlineTabStripRenderer().PaintStrip(ctx, MakeRc(tabs, TwoBounds(), activeIndex: 0, hoverIndex: -1));
+
+        // The active label is bold, but its badge keeps the fixed medium weight (not bold).
+        Assert.Contains(ctx.Texts, t => t.Text == "Inbox" && t.FontStyle == 1);
+        Assert.Contains(ctx.Texts, t => t.Text == "12" && t.FontStyle == 0);
+    }
+
+    [Fact]
     public void Segmented_ActiveSegment_HasAccentBorderAndText()
     {
         var tabs = new[] { new TabItem("Overview"), new TabItem("Details") }; // no template -> text is drawn

@@ -53,7 +53,7 @@ public sealed class UnderlineTabStripRenderer : ITabStripRenderer
                 var textColor = tab.IsEnabled
                     ? (isActive ? rc.Tokens.Foreground : rc.Tokens.ForegroundMuted)
                     : rc.Tokens.ForegroundMuted;
-                var weight = isActive ? rc.Tokens.FontWeightMedium : rc.Tokens.FontWeightNormal;
+                var weight = isActive ? rc.Tokens.FontWeightBold : rc.Tokens.FontWeightNormal;
 
                 TabGlyphLayout.PaintHeaderContent(
                     ctx,
@@ -116,7 +116,7 @@ public sealed class UnderlineTabStripRenderer : ITabStripRenderer
                 var textColor = tab.IsEnabled
                     ? (isActive ? rc.Tokens.Foreground : rc.Tokens.ForegroundMuted)
                     : rc.Tokens.ForegroundMuted;
-                var weight = isActive ? rc.Tokens.FontWeightMedium : rc.Tokens.FontWeightNormal;
+                var weight = isActive ? rc.Tokens.FontWeightBold : rc.Tokens.FontWeightNormal;
 
                 TabGlyphLayout.PaintHeaderContent(
                     ctx,
