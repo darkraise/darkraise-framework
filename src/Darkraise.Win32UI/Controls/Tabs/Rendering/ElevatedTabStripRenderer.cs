@@ -82,7 +82,7 @@ public sealed class ElevatedTabStripRenderer : ITabStripRenderer
                     vb.Width,
                     vb.Height,
                     corners,
-                    isHovered ? rc.Tokens.Surface3 : rc.Tokens.Surface2
+                    isHovered ? rc.Tokens.Surface3 : rc.Tokens.SurfaceSunken
                 );
             }
 
@@ -148,7 +148,7 @@ public sealed class ElevatedTabStripRenderer : ITabStripRenderer
                     vb.Width,
                     vb.Height,
                     corners,
-                    isHovered ? rc.Tokens.Surface3 : rc.Tokens.Surface2
+                    isHovered ? rc.Tokens.Surface3 : rc.Tokens.SurfaceSunken
                 );
             }
 
