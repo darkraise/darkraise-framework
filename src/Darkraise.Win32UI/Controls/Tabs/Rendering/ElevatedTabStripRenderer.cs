@@ -15,7 +15,7 @@ public sealed class ElevatedTabStripRenderer : ITabStripRenderer
 
     public bool SupportsPosition(TabPosition position) => true;
 
-    public TabHeaderPadding GetHeaderPadding(TabPosition position) => new(horizontal: 16, vertical: 8);
+    public TabHeaderPadding GetHeaderPadding(TabPosition position) => new(horizontal: 16, vertical: 6);
 
     public Size MeasureHeader(TabItem item, IDrawingContext ctx, in TabMeasureContext mc) =>
         TabGlyphLayout.MeasureHeader(item, ctx, in mc, GetHeaderPadding(mc.Position), minTextHeight: 20);

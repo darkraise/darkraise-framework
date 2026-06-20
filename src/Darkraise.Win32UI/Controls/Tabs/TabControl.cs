@@ -15,7 +15,7 @@ using Darkraise.Win32UI.Theming;
 public class TabControl : ContainerControl, IScrollable
 {
     // Strip sits along the top or left edge; content fills the remainder.
-    private const int TopStripHeight = 40;
+    private const int TopStripHeight = 32;
     private const int LeftStripWidth = 160;
 
     private readonly TabCollection _tabs = new();

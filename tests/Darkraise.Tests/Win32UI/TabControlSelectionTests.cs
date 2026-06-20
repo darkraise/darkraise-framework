@@ -347,7 +347,7 @@ public class TabControlSelectionTests
         tc.PaintContentForTest(new RecordingDrawingContext(), new Rectangle(0, 0, 400, 200));
 
         // Floored to at least the header height (vertical padding + >= minTextHeight), never the bare 10.
-        Assert.True(tc.GetStripHeightForTests() >= 36);
+        Assert.True(tc.GetStripHeightForTests() >= 32);
     }
 
     [Fact]
