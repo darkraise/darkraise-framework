@@ -3,6 +3,7 @@ namespace Darkraise.Tests.Win32UI;
 using System.Linq;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.Tabs;
+using Darkraise.Win32UI.Controls.Tabs.Input;
 using Darkraise.Win32UI.Controls.Tabs.Rendering;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
@@ -323,6 +324,20 @@ public class TabRendererTests
         // FontStyle bit 1 = bold (ThemeRenderer maps weight >= 600). Active is bold, inactive is not.
         Assert.Contains(ctx.Texts, t => t.Text == "Overview" && t.FontStyle == 1);
         Assert.Contains(ctx.Texts, t => t.Text == "Details" && t.FontStyle == 0);
+    }
+
+    [Fact]
+    public void ScrollChevron_IsRaisedWithDivider_DistinctFromTabs()
+    {
+        var c = new TabOverflowController();
+        c.Configure(overflowAmount: 200, stripWidth: 300); // overflow -> a forward chevron exists
+        var tokens = ThemeManager.Current;
+        var ctx = new RecordingDrawingContext();
+
+        c.PaintChevrons(ctx, new Rectangle(0, 0, 300, 40), TabPosition.Top, tokens);
+
+        Assert.Contains(ctx.Rects, r => r.Op == "FillRectangle" && r.Color.Equals(tokens.SurfaceBase)); // raised button surface
+        Assert.Contains(ctx.Rects, r => r.Op == "DrawLine" && r.Color.Equals(tokens.Border)); // divider facing the tabs
     }
 
     [Fact]
