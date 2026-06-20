@@ -1150,27 +1150,53 @@ public class TabControl : ContainerControl, IScrollable
             (gapStart, gapEnd) = Position == TabPosition.Left ? (ab.Y, ab.Y + ab.Height) : (ab.X, ab.X + ab.Width);
         }
 
+        // Round the two bottom corners to the theme radius; the strip-side edge stays straight and gapped.
+        float r = MathF.Max(0, MathF.Min(Tokens.RadiusMd, MathF.Min(cb.Width, cb.Height) / 2f));
+
         if (Position == TabPosition.Left)
         {
-            ctx.DrawLine(left, top, right, top, accent); // top
-            ctx.DrawLine(right, top, right, bottom, accent); // right
-            ctx.DrawLine(left, bottom, right, bottom, accent); // bottom
-            if (gapStart >= 0) // left edge, gapped under the active tab
+            // top + right + bottom edges with rounded bottom corners; the left (strip) edge is gapped.
+            using (var path = ctx.CreatePath())
+            {
+                path.MoveTo(left, top);
+                path.LineTo(right, top); // top edge
+                path.LineTo(right, bottom - r); // right edge down
+                if (r > 0)
+                    path.ArcTo(right - 2 * r, bottom - 2 * r, 2 * r, 2 * r, 0, 90); // bottom-right
+                path.LineTo(left + r, bottom); // bottom edge
+                if (r > 0)
+                    path.ArcTo(left, bottom - 2 * r, 2 * r, 2 * r, 90, 90); // bottom-left -> (left, bottom - r)
+                ctx.StrokePath(path, accent);
+            }
+
+            float leftEnd = bottom - r; // stop short of the bottom-left arc
+            if (gapStart >= 0)
             {
                 if (gapStart > top)
                     ctx.DrawLine(left, top, left, gapStart, accent);
-                if (gapEnd < bottom)
-                    ctx.DrawLine(left, gapEnd, left, bottom, accent);
+                if (gapEnd < leftEnd)
+                    ctx.DrawLine(left, gapEnd, left, leftEnd, accent);
             }
             else
-                ctx.DrawLine(left, top, left, bottom, accent);
+                ctx.DrawLine(left, top, left, leftEnd, accent);
         }
         else
         {
-            ctx.DrawLine(left, top, left, bottom, accent); // left
-            ctx.DrawLine(right, top, right, bottom, accent); // right
-            ctx.DrawLine(left, bottom, right, bottom, accent); // bottom
-            if (gapStart >= 0) // top edge, gapped under the active tab
+            // left + bottom + right edges with rounded bottom corners; the top (strip) edge is gapped.
+            using (var path = ctx.CreatePath())
+            {
+                path.MoveTo(right, top);
+                path.LineTo(right, bottom - r); // right edge down
+                if (r > 0)
+                    path.ArcTo(right - 2 * r, bottom - 2 * r, 2 * r, 2 * r, 0, 90); // bottom-right
+                path.LineTo(left + r, bottom); // bottom edge
+                if (r > 0)
+                    path.ArcTo(left, bottom - 2 * r, 2 * r, 2 * r, 90, 90); // bottom-left
+                path.LineTo(left, top); // left edge up
+                ctx.StrokePath(path, accent);
+            }
+
+            if (gapStart >= 0)
             {
                 if (gapStart > left)
                     ctx.DrawLine(left, top, gapStart, top, accent);
@@ -1290,4 +1316,6 @@ public class TabControl : ContainerControl, IScrollable
     internal int GetTabBoundsHeightForTests(int index) => _lastLayout.TabBounds[index].Height;
 
     internal void PaintContentForTest(IDrawingContext ctx, Rectangle area) => OnPaintContent(ctx, area);
+
+    internal void PaintForegroundForTest(IDrawingContext ctx, Rectangle area) => OnPaintForeground(ctx, area);
 }

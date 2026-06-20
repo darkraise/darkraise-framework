@@ -351,6 +351,26 @@ public class TabControlSelectionTests
     }
 
     [Fact]
+    public void Elevated_ContentBorder_RoundsBottomCornersWithAPath()
+    {
+        var tc = new TabControl
+        {
+            Variant = TabVariant.Elevated,
+            Width = 400,
+            Height = 200,
+        };
+        tc.IsVisualNode = true;
+        tc.AddTab(new TabItem("Overview", new Label()));
+
+        var ctx = new RecordingDrawingContext();
+        tc.PaintContentForTest(ctx, new Rectangle(0, 0, 400, 200)); // populates layout + strip height
+        tc.PaintForegroundForTest(ctx, new Rectangle(0, 0, 400, 200));
+
+        // The content border is now traced as a path (rounded bottom corners), not only straight lines.
+        Assert.Contains(ctx.Rects, r => r.Op == "StrokePath");
+    }
+
+    [Fact]
     public void TabHeight_Left_AppliesPerRow()
     {
         var tc = new TabControl
