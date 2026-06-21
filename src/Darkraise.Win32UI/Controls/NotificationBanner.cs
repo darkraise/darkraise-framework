@@ -63,7 +63,8 @@ public class NotificationBanner : ContainerControl
         string message,
         SemanticVariant variant = SemanticVariant.Info,
         TimeSpan? duration = null,
-        bool showClose = true
+        bool showClose = true,
+        bool variantBorder = false
     ) =>
         ShowCore(
             c =>
@@ -71,6 +72,7 @@ public class NotificationBanner : ContainerControl
                 c.Variant = variant;
                 c.Message = message;
                 c.ShowClose = showClose;
+                c.VariantBorder = variantBorder;
             },
             duration
         );
@@ -80,7 +82,8 @@ public class NotificationBanner : ContainerControl
         string message,
         SemanticVariant variant = SemanticVariant.Info,
         TimeSpan? duration = null,
-        bool showClose = true
+        bool showClose = true,
+        bool variantBorder = false
     ) =>
         ShowCore(
             c =>
@@ -89,6 +92,7 @@ public class NotificationBanner : ContainerControl
                 c.Title = title;
                 c.Message = message;
                 c.ShowClose = showClose;
+                c.VariantBorder = variantBorder;
             },
             duration
         );
@@ -102,7 +106,8 @@ public class NotificationBanner : ContainerControl
         Control content,
         SemanticVariant variant = SemanticVariant.Default,
         TimeSpan? duration = null,
-        bool showClose = true
+        bool showClose = true,
+        bool variantBorder = false
     ) =>
         ShowCore(
             c =>
@@ -110,6 +115,7 @@ public class NotificationBanner : ContainerControl
                 c.Variant = variant;
                 c.Content = content;
                 c.ShowClose = showClose;
+                c.VariantBorder = variantBorder;
             },
             duration
         );
@@ -341,7 +347,11 @@ public class NotificationBanner : ContainerControl
         Add(_card);
         _card.ArrangeOverride(new Rectangle(0, 0, Width, Height));
 
-        int cornerPref = NativeConstants.DWMWCP_ROUND;
+        // The popup is sized exactly to the card, so its outer visible corner is the DWM window
+        // corner — not the card's themed box corner. DWM only offers three discrete corner
+        // preferences, so map the effective theme radius onto the closest one (notably 0 → square),
+        // making the banner track the radius setting as far as DWM allows.
+        int cornerPref = CornerPrefForRadius(Tokens.RadiusLg);
         NativeMethods.DwmSetWindowAttribute(Handle, NativeConstants.DWMWA_WINDOW_CORNER_PREFERENCE, ref cornerPref, sizeof(int));
 
         _d2dManager = new D2DRenderTargetManager(Handle);
@@ -532,4 +542,15 @@ public class NotificationBanner : ContainerControl
     }
 
     internal static int ActiveCountForTest => _active.Count;
+
+    /// <summary>
+    /// Closest DWM window-corner preference for an effective <c>RadiusLg</c> value: a square
+    /// (Sharp) radius gets <c>DONOTROUND</c>, a small (Subtle) radius gets the small system rounding,
+    /// and anything larger (Rounded / Pill) gets the full system rounding. DWM exposes no arbitrary
+    /// corner radius, so this is the coarse 3-step mapping the popup window can honour.
+    /// </summary>
+    internal static int CornerPrefForRadius(int radiusLg) =>
+        radiusLg <= 0 ? NativeConstants.DWMWCP_DONOTROUND
+        : radiusLg <= 6 ? NativeConstants.DWMWCP_ROUNDSMALL
+        : NativeConstants.DWMWCP_ROUND;
 }

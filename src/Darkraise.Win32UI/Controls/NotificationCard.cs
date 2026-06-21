@@ -25,6 +25,7 @@ public class NotificationCard : ContainerControl
     private const int MinHeight = 56;
 
     private SemanticVariant _variant = SemanticVariant.Default;
+    private bool _variantBorder;
     private string _title = "";
     private string _message = "";
     private Control? _content;
@@ -42,7 +43,25 @@ public class NotificationCard : ContainerControl
         set
         {
             _variant = value;
+            if (_variantBorder)
+                InvalidateBoxStyle(animate: false); // the border colour follows the variant
             Invalidate();
+        }
+    }
+
+    /// <summary>
+    /// When true, the card's outer border is painted in the <see cref="Variant"/> colour
+    /// (matching the left accent stripe) instead of the neutral surface border. Opt-in per message.
+    /// </summary>
+    public bool VariantBorder
+    {
+        get => _variantBorder;
+        set
+        {
+            if (_variantBorder == value)
+                return;
+            _variantBorder = value;
+            InvalidateBoxStyle(animate: false);
         }
     }
 
@@ -101,7 +120,11 @@ public class NotificationCard : ContainerControl
         new()
         {
             Background = Tokens.SurfaceRaised,
-            BorderColor = Tokens.Border,
+            // When the variant border is on, the box-model border (stroked on the OUTER edge) is
+            // suppressed so it can't double with the banner-safe variant stroke painted in
+            // OnPaintContent. BorderWidth stays 1 so the content box keeps the same 1px inset
+            // either way (no layout shift between states).
+            BorderColor = _variantBorder ? null : Tokens.Border,
             BorderWidth = 1f,
             Radius = new CornerRadius(Tokens.RadiusLg),
             Shadows = Tokens.CardElevationMedium,
@@ -147,6 +170,15 @@ public class NotificationCard : ContainerControl
         var (accent, icon) = NotificationVisuals.Resolve(_variant, Tokens);
         float x = area.X;
         float h = area.Height;
+
+        // Variant border (the single message border when VariantBorder is on; the box-model border
+        // is suppressed in that case). A 1px box-model stroke would sit centred on the card's outer
+        // edge, so the NotificationBanner — whose popup window is sized exactly to the card — clips its
+        // outer half plus the DWM-rounded corners and it vanishes. Stroke at a 0.5px inset instead so
+        // the whole 1px line lands inside the bounds, with a radius concentric to the card corner so
+        // the curve matches exactly (no doubled / mis-angled corner).
+        if (_variantBorder)
+            ctx.DrawRoundedRect(0.5f, 0.5f, Width - 1, Height - 1, MathF.Max(0, Tokens.RadiusLg - 0.5f), accent, 1f);
 
         // Left accent stripe.
         ctx.FillRoundedRectSides(x, area.Y, StripeWidth, h, 2, accent, roundLeft: true, roundRight: false);

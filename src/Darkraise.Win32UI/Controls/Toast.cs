@@ -57,7 +57,8 @@ public class Toast : ContainerControl, IFrameTickable, IVisualEffect
         string message,
         SemanticVariant variant = SemanticVariant.Info,
         TimeSpan? duration = null,
-        bool showClose = true
+        bool showClose = true,
+        bool variantBorder = false
     ) =>
         ShowCore(
             owner,
@@ -66,6 +67,7 @@ public class Toast : ContainerControl, IFrameTickable, IVisualEffect
                 c.Variant = variant;
                 c.Message = message;
                 c.ShowClose = showClose;
+                c.VariantBorder = variantBorder;
             },
             duration
         );
@@ -76,7 +78,8 @@ public class Toast : ContainerControl, IFrameTickable, IVisualEffect
         string message,
         SemanticVariant variant = SemanticVariant.Info,
         TimeSpan? duration = null,
-        bool showClose = true
+        bool showClose = true,
+        bool variantBorder = false
     ) =>
         ShowCore(
             owner,
@@ -86,6 +89,7 @@ public class Toast : ContainerControl, IFrameTickable, IVisualEffect
                 c.Title = title;
                 c.Message = message;
                 c.ShowClose = showClose;
+                c.VariantBorder = variantBorder;
             },
             duration
         );
@@ -96,7 +100,8 @@ public class Toast : ContainerControl, IFrameTickable, IVisualEffect
         Control content,
         SemanticVariant variant = SemanticVariant.Default,
         TimeSpan? duration = null,
-        bool showClose = true
+        bool showClose = true,
+        bool variantBorder = false
     ) =>
         ShowCore(
             owner,
@@ -105,6 +110,7 @@ public class Toast : ContainerControl, IFrameTickable, IVisualEffect
                 c.Variant = variant;
                 c.Content = content;
                 c.ShowClose = showClose;
+                c.VariantBorder = variantBorder;
             },
             duration
         );
@@ -115,8 +121,9 @@ public class Toast : ContainerControl, IFrameTickable, IVisualEffect
         string message,
         SemanticVariant variant = SemanticVariant.Info,
         TimeSpan? duration = null,
-        bool showClose = true
-    ) => Show(owner.OwnerWindow, message, variant, duration, showClose);
+        bool showClose = true,
+        bool variantBorder = false
+    ) => Show(owner.OwnerWindow, message, variant, duration, showClose, variantBorder);
 
     public static Toast? Show(
         Control owner,
@@ -124,16 +131,18 @@ public class Toast : ContainerControl, IFrameTickable, IVisualEffect
         string message,
         SemanticVariant variant = SemanticVariant.Info,
         TimeSpan? duration = null,
-        bool showClose = true
-    ) => Show(owner.OwnerWindow, title, message, variant, duration, showClose);
+        bool showClose = true,
+        bool variantBorder = false
+    ) => Show(owner.OwnerWindow, title, message, variant, duration, showClose, variantBorder);
 
     public static Toast? Show(
         Control owner,
         Control content,
         SemanticVariant variant = SemanticVariant.Default,
         TimeSpan? duration = null,
-        bool showClose = true
-    ) => Show(owner.OwnerWindow, content, variant, duration, showClose);
+        bool showClose = true,
+        bool variantBorder = false
+    ) => Show(owner.OwnerWindow, content, variant, duration, showClose, variantBorder);
 
     private static Toast? ShowCore(Window? owner, Action<NotificationCard> configure, TimeSpan? duration)
     {

@@ -290,6 +290,26 @@ internal static class FeedbackDemos
             )
         );
 
+        var borderTriggers = new List<Control>();
+        foreach (var (label, variant) in Variants)
+        {
+            var btn = new Button { Text = label, Variant = ButtonVariant.Outline };
+            var captured = variant;
+            // variantBorder: true paints the card's border in the variant colour (matching the stripe).
+            btn.Click += () => Toast.Show(btn, $"{label} notification.", captured, variantBorder: true);
+            borderTriggers.Add(btn);
+        }
+        stack.Add(
+            Section(
+                "Variant border (per-message)",
+                """
+                // variantBorder colours the card's border to match its variant:
+                Toast.Show(btn, $"{label} notification.", variant, variantBorder: true);
+                """,
+                WrapRow([.. borderTriggers])
+            )
+        );
+
         var titled = new Button { Text = "Title + message", Variant = ButtonVariant.Secondary };
         titled.Click += () =>
             Toast.Show(titled, "Upload complete", "3 files were uploaded to the shared folder.", SemanticVariant.Success);
@@ -372,6 +392,26 @@ internal static class FeedbackDemos
                 btn.Click += () => NotificationBanner.Show($"{label} notification.", variant);
                 """,
                 WrapRow([.. triggers])
+            )
+        );
+
+        var borderTriggers = new List<Control>();
+        foreach (var (label, variant) in Variants)
+        {
+            var btn = new Button { Text = label, Variant = ButtonVariant.Outline };
+            var captured = variant;
+            // variantBorder: true paints the card's border in the variant colour (matching the stripe).
+            btn.Click += () => NotificationBanner.Show($"{label} notification.", captured, variantBorder: true);
+            borderTriggers.Add(btn);
+        }
+        stack.Add(
+            Section(
+                "Variant border (per-message)",
+                """
+                // variantBorder colours the card's border to match its variant:
+                NotificationBanner.Show($"{label} notification.", variant, variantBorder: true);
+                """,
+                WrapRow([.. borderTriggers])
             )
         );
 
