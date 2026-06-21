@@ -45,8 +45,8 @@ public class DataGridCellEditingTests
         fullyWired.IsReadOnly = false;
         Assert.True(fullyWired.Editable);
 
-        fullyWired.TemplateFactory = _ => new Label();
-        Assert.False(fullyWired.Editable); // template columns are never editable
+        fullyWired.CustomPaint = _ => { };
+        Assert.False(fullyWired.Editable); // custom-painted columns are never editable
     }
 
     [Fact]

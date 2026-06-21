@@ -10,7 +10,6 @@ public class DataGridColumn
     public int Flex { get; set; }
     public bool Sortable { get; set; } = true;
     public Func<object, string>? ValueGetter { get; set; }
-    public Func<object, Control>? TemplateFactory { get; set; }
 
     public SortDirection? SortDirection { get; internal set; }
 
@@ -61,9 +60,22 @@ public class DataGridColumn
     /// <summary>
     /// A column accepts inline edits only when it opts in (<see cref="IsReadOnly"/> is
     /// <c>false</c>), declares an editor kind, can write the value back, and is not a
-    /// custom-template column.
+    /// custom-painted column.
     /// </summary>
-    public bool Editable => !IsReadOnly && Editor != EditorKind.None && SetValue is not null && TemplateFactory is null;
+    public bool Editable => !IsReadOnly && Editor != EditorKind.None && SetValue is not null && CustomPaint is null;
+
+    /// <summary>
+    /// Draws this column's cell content inside the grid's paint loop (clipped to the cell).
+    /// When set, the grid paints the cell via this callback instead of text/checkbox, and the
+    /// column is non-editable.
+    /// </summary>
+    public Action<DataGridCellPaintContext>? CustomPaint { get; set; }
+
+    /// <summary>
+    /// Handles a left-click inside one of this column's cells. Set
+    /// <see cref="DataGridCellMouseContext.Handled"/> to suppress the grid's selection.
+    /// </summary>
+    public Action<DataGridCellMouseContext>? CustomClick { get; set; }
 
     /// <summary>
     /// Declares a text-editing column bound to <typeparamref name="T"/>. The display
@@ -176,6 +188,33 @@ public class DataGridColumn
                 if (o is T row && v is DateTime d)
                     set(row, d);
             },
+        };
+
+    /// <summary>
+    /// Declares a custom-painted column bound to <typeparamref name="T"/>. The cell is drawn by
+    /// <paramref name="paint"/>; pass <paramref name="text"/> to enable sorting, copy, and the
+    /// context-menu value, and <paramref name="onClick"/> to handle in-cell clicks. Custom
+    /// columns are never editable.
+    /// </summary>
+    public static DataGridColumn Custom<T>(
+        string header,
+        Action<DataGridCellPaintContext> paint,
+        Func<T, string>? text = null,
+        Action<DataGridCellMouseContext>? onClick = null,
+        int width = 100,
+        int flex = 0,
+        bool sortable = true
+    )
+        where T : class =>
+        new()
+        {
+            Header = header,
+            Width = width,
+            Flex = flex,
+            Sortable = sortable && text is not null,
+            ValueGetter = text is null ? null : o => o is T t ? text(t) : "",
+            CustomPaint = paint,
+            CustomClick = onClick,
         };
 
     /// <summary>

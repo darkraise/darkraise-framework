@@ -56,4 +56,44 @@ public class DataGridCustomCellTests
         Assert.True(mc.Handled);
         Assert.Equal(4, mc.LocalX);
     }
+
+    private sealed class Row
+    {
+        public string Name { get; set; } = "";
+        public string Status { get; set; } = "";
+    }
+
+    [Fact]
+    public void CustomFactory_WiresPaintTextAndClick()
+    {
+        var column = DataGridColumn.Custom<Row>("Status", paint: _ => { }, text: r => r.Status, onClick: _ => { }, width: 120);
+
+        Assert.NotNull(column.CustomPaint);
+        Assert.NotNull(column.CustomClick);
+        Assert.Equal(120, column.Width);
+        var getter = column.ValueGetter;
+        Assert.NotNull(getter);
+        Assert.Equal("Up", getter(new Row { Status = "Up" }));
+        Assert.True(column.Sortable);
+    }
+
+    [Fact]
+    public void CustomFactory_NoText_IsNotSortable()
+    {
+        var column = DataGridColumn.Custom<Row>("Actions", paint: _ => { });
+
+        Assert.False(column.Sortable);
+        Assert.Null(column.ValueGetter);
+    }
+
+    [Fact]
+    public void CustomColumn_IsNeverEditable()
+    {
+        var column = DataGridColumn.Custom<Row>("Status", paint: _ => { }, text: r => r.Status);
+        column.IsReadOnly = false;
+        column.Editor = EditorKind.Text;
+        column.SetValue = (_, _) => { };
+
+        Assert.False(column.Editable);
+    }
 }
