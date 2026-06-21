@@ -65,6 +65,28 @@ public class ThemeSettingsTests
     }
 
     [Fact]
+    public void PanelCorner_TracksThemeRadius()
+    {
+        var initial = ThemeManager.RadiusAxis;
+        var settings = new ThemeSettings();
+        try
+        {
+            // Default (Rounded) → the panel corner equals the medium radius token, not a hardcoded value.
+            Assert.Equal(ThemeManager.Current.RadiusMd, settings.CornerRadius);
+
+            ThemeManager.SetRadius(Radius.Sharp);
+            Assert.Equal(0, settings.CornerRadius); // square
+
+            ThemeManager.SetRadius(Radius.Pill);
+            Assert.Equal(ThemeManager.Current.RadiusMd, settings.CornerRadius); // larger
+        }
+        finally
+        {
+            ThemeManager.SetRadius(initial);
+        }
+    }
+
+    [Fact]
     public void ExternalChange_DoesNotEchoTokensChanged()
     {
         bool initial = ThemeManager.AccentTitleBar;

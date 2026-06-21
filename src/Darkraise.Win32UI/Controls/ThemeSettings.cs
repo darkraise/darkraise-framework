@@ -53,7 +53,7 @@ public class ThemeSettings : Panel
     {
         Surface = SurfaceLevel.Raised;
         ShowBorder = true;
-        CornerRadius = 8;
+        CornerRadius = Tokens.RadiusMd; // tracks the theme radius axis (kept in sync by SyncFromTheme)
         Padding = new Padding(FormPadding);
         Layout = new StackLayout(Orientation.Vertical, 12);
         Width = WidthForSize(_size); // semantic default; setting Width or Size directly overrides it
@@ -80,6 +80,10 @@ public class ThemeSettings : Panel
         {
             _syncing = false;
         }
+        // The radius axis is one of the synced tokens — re-resolve the panel's own corner so the
+        // container tracks the setting (the rows above only resync their values, not the chrome).
+        CornerRadius = Tokens.RadiusMd;
+        InvalidateBoxStyle(animate: false);
         Invalidate();
     }
 
