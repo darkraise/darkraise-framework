@@ -18,6 +18,9 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
     private IList? _itemsSource;
     private int _selectedIndex = -1;
     private int _hoveredRow = -1;
+    private int _hoverCol = -1;
+    private int _hoverX;
+    private int _hoverY;
     private readonly SmoothScroller _scroller = new();
     private bool _cursorIsHand;
     private int[]? _sortedIndices;
@@ -272,6 +275,37 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         ctx.DrawLine(originX, originY + HeaderHeight, originX + totalWidth, originY + HeaderHeight, Tokens.Border);
     }
 
+    private DataGridCellPaintContext BuildCellPaintContext(
+        IDrawingContext ctx,
+        int x,
+        int rowY,
+        int cw,
+        object item,
+        int displayRow,
+        int srcIdx,
+        int col,
+        bool selected,
+        bool hovered
+    )
+    {
+        (int X, int Y)? mouse = displayRow == _hoveredRow && col == _hoverCol ? (_hoverX - x, _hoverY - rowY) : null;
+        return new DataGridCellPaintContext
+        {
+            Context = ctx,
+            Bounds = new Layout.Rectangle(x, rowY, cw, RowHeight),
+            Padding = CellPaddingH,
+            RowItem = item,
+            RowIndex = srcIdx,
+            ColumnIndex = col,
+            IsSelected = selected,
+            IsRowHovered = hovered,
+            Enabled = Enabled,
+            Tokens = Tokens,
+            Renderer = Renderer,
+            MousePosition = mouse,
+        };
+    }
+
     private void DrawRows(IDrawingContext ctx, int[] colWidths, int totalWidth, int totalHeight, int originX, int originY)
     {
         if (_itemsSource is null || _itemsSource.Count == 0)
@@ -335,7 +369,16 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                 else if (IsColumnSelected(c))
                     PaintSelectionFill(ctx, x, rowY, cw, roundTop: i == 0, roundBottom: i == RowCount - 1);
 
-                if (item is not null && col.Editor == EditorKind.Checkbox)
+                if (item is not null && col.CustomPaint is not null)
+                {
+                    // Clip to the cell so a painter can't bleed into neighbours; intersects the
+                    // data-area clip already pushed above and unwinds on RestoreState.
+                    var cellState = ctx.SaveState();
+                    ctx.SetClip(x, rowY, cw, RowHeight);
+                    col.CustomPaint(BuildCellPaintContext(ctx, x, rowY, cw, item, i, srcIdx, c, rowSelected, isHovered));
+                    ctx.RestoreState(cellState);
+                }
+                else if (item is not null && col.Editor == EditorKind.Checkbox)
                 {
                     DrawCheckboxGlyph(ctx, x, rowY, col.GetEditValue?.Invoke(item) is true);
                 }

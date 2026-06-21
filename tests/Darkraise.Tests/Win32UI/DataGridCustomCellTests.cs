@@ -96,4 +96,57 @@ public class DataGridCustomCellTests
 
         Assert.False(column.Editable);
     }
+
+    // Reused by the paint, click, and hover tests below.
+    private static DataGrid MakeCustomGrid(
+        Action<DataGridCellPaintContext>? paint = null,
+        Action<DataGridCellMouseContext>? onClick = null,
+        Func<Row, string>? text = null
+    )
+    {
+        var grid = new DataGrid { Width = 300, Height = 200 };
+        grid.Columns.Add(DataGridColumn.Custom<Row>("Status", paint: paint ?? (_ => { }), text: text, onClick: onClick));
+        grid.ItemsSource = new List<object>
+        {
+            new Row { Name = "a", Status = "SENTINEL" },
+        };
+        return grid;
+    }
+
+    [Fact]
+    public void CustomPaint_IsInvoked_AndDrawsIntoTheCell()
+    {
+        var grid = MakeCustomGrid(paint: c =>
+            c.Context.FillEllipse(c.Bounds.X + 2, c.Bounds.Y + 2, 10, 10, c.Tokens.Primary.Base)
+        );
+
+        var ctx = new RecordingDrawingContext();
+        grid.PaintContentForTest(ctx, new Rectangle(1, 1, 298, 198));
+
+        Assert.Contains(ctx.Rects, r => r.Op == "FillEllipse");
+    }
+
+    [Fact]
+    public void CustomPaint_SuppressesTheTextBranch()
+    {
+        // The column has BOTH a custom painter and a text accessor returning "SENTINEL".
+        var grid = MakeCustomGrid(paint: _ => { }, text: r => r.Status);
+
+        var ctx = new RecordingDrawingContext();
+        grid.PaintContentForTest(ctx, new Rectangle(1, 1, 298, 198));
+
+        Assert.DoesNotContain(ctx.Texts, t => t.Text == "SENTINEL");
+    }
+
+    [Fact]
+    public void CustomPaint_IsClippedToTheCell()
+    {
+        var grid = MakeCustomGrid(paint: _ => { });
+
+        var ctx = new RecordingDrawingContext();
+        grid.PaintContentForTest(ctx, new Rectangle(1, 1, 298, 198));
+
+        // The per-cell clip has height == RowHeight; the data-area clip is much taller.
+        Assert.Contains(ctx.Clips, c => System.Math.Abs(c.H - grid.RowHeight) < 2f);
+    }
 }
