@@ -33,7 +33,17 @@ internal static class FeedbackDemos
         yield return new Entry(
             "Toast",
             IconKind.Bell,
-            () => Page("Toast", "Transient corner notification — auto-dismisses after a delay.", BuildToast())
+            () => Page("Toast", "Window-scoped notification — appears inside this window's top-right corner.", BuildToast())
+        );
+        yield return new Entry(
+            "NotificationBanner",
+            IconKind.BellRing,
+            () =>
+                Page(
+                    "NotificationBanner",
+                    "Screen-scoped notification — appears at the top-right of the screen (global scope).",
+                    BuildNotificationBanner()
+                )
         );
         yield return new Entry(
             "Highlight",
@@ -265,47 +275,180 @@ internal static class FeedbackDemos
         {
             var btn = new Button { Text = label, Variant = ButtonVariant.Outline };
             var captured = variant;
-            btn.Click += () => Toast.Show($"{label} notification.", captured);
+            // Window-scoped: pass the button so the toast resolves the owner window and shows inside it.
+            btn.Click += () => Toast.Show(btn, $"{label} notification.", captured);
             triggers.Add(btn);
         }
         stack.Add(
             Section(
                 "Variants",
                 """
-                foreach (var (label, variant) in variants)
-                {
-                    var btn = new Button { Text = label, Variant = ButtonVariant.Outline };
-                    btn.Click += () => Toast.Show($"{label} notification.", variant);
-                    triggers.Add(btn);
-                }
+                // Window-scoped: the toast appears inside the owner window (resolved from the trigger).
+                btn.Click += () => Toast.Show(btn, $"{label} notification.", variant);
                 """,
                 WrapRow([.. triggers])
             )
         );
 
+        var titled = new Button { Text = "Title + message", Variant = ButtonVariant.Secondary };
+        titled.Click += () =>
+            Toast.Show(titled, "Upload complete", "3 files were uploaded to the shared folder.", SemanticVariant.Success);
+        stack.Add(
+            Section(
+                "Title + message",
+                """
+                Toast.Show(owner, "Upload complete", "3 files were uploaded.", SemanticVariant.Success);
+                """,
+                WrapRow(titled)
+            )
+        );
+
+        var richBtn = new Button { Text = "Rich content", Variant = ButtonVariant.Primary };
+        richBtn.Click += () =>
+        {
+            var row = new LPC.Inline { Gap = LPC.StackGap.Sm, Align = StackAlign.Center };
+            row.Add(new Label { Text = "Message archived.", FontWeight = 500 });
+            var undo = new Button
+            {
+                Text = "Undo",
+                Variant = ButtonVariant.Outline,
+                Height = 26,
+            };
+            row.Add(undo);
+            Toast.Show(richBtn, row, SemanticVariant.Accent, TimeSpan.FromSeconds(6));
+        };
+        stack.Add(
+            Section(
+                "Rich content",
+                """
+                var row = new Inline(...); row.Add(new Label{...}); row.Add(new Button{ Text = "Undo" });
+                Toast.Show(owner, row, SemanticVariant.Accent); // any Control as the body
+                """,
+                WrapRow(richBtn)
+            )
+        );
+
         var durations = new List<Control>();
-        (string Label, double Seconds)[] timings = [("Quick (1s)", 1), ("Default (3s)", 3), ("Long (6s)", 6)];
+        (string Label, double Seconds)[] timings = [("Quick (1s)", 1), ("Default (4s)", 4), ("Long (8s)", 8)];
         foreach (var (label, seconds) in timings)
         {
             var btn = new Button { Text = label, Variant = ButtonVariant.Secondary };
             var captured = seconds;
             var captionLabel = label;
-            btn.Click += () => Toast.Show($"{captionLabel} toast.", SemanticVariant.Info, TimeSpan.FromSeconds(captured));
+            btn.Click += () => Toast.Show(btn, $"{captionLabel} toast.", SemanticVariant.Info, TimeSpan.FromSeconds(captured));
             durations.Add(btn);
         }
         stack.Add(
             Section(
                 "Duration",
                 """
-                foreach (var (label, seconds) in timings)
-                {
-                    var btn = new Button { Text = label, Variant = ButtonVariant.Secondary };
-                    btn.Click += () => Toast.Show(
-                        $"{label} toast.",
-                        SemanticVariant.Info,
-                        TimeSpan.FromSeconds(seconds));
-                    durations.Add(btn);
-                }
+                btn.Click += () => Toast.Show(btn, $"{label} toast.", SemanticVariant.Info, TimeSpan.FromSeconds(seconds));
+                """,
+                WrapRow([.. durations])
+            )
+        );
+
+        return stack;
+    }
+
+    private static Control BuildNotificationBanner()
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+
+        var triggers = new List<Control>();
+        foreach (var (label, variant) in Variants)
+        {
+            var btn = new Button { Text = label, Variant = ButtonVariant.Outline };
+            var captured = variant;
+            // Screen-scoped: no owner needed — appears at the top-right of the screen.
+            btn.Click += () => NotificationBanner.Show($"{label} notification.", captured);
+            triggers.Add(btn);
+        }
+        stack.Add(
+            Section(
+                "Variants",
+                """
+                // Screen-scoped — global, no owner window required.
+                btn.Click += () => NotificationBanner.Show($"{label} notification.", variant);
+                """,
+                WrapRow([.. triggers])
+            )
+        );
+
+        var noClose = new Button { Text = "No close button", Variant = ButtonVariant.Secondary };
+        noClose.Click += () =>
+            NotificationBanner.Show("Auto-dismisses; no close button.", SemanticVariant.Info, null, showClose: false);
+        stack.Add(
+            Section(
+                "Close button (per-message)",
+                """
+                // showClose is optional per message:
+                NotificationBanner.Show("Auto-dismisses; no close button.", SemanticVariant.Info, showClose: false);
+                """,
+                WrapRow(noClose)
+            )
+        );
+
+        var titled = new Button { Text = "Title + message", Variant = ButtonVariant.Secondary };
+        titled.Click += () => NotificationBanner.Show("New message", "Ada sent you a message in #general.", SemanticVariant.Info);
+        stack.Add(
+            Section(
+                "Title + message",
+                """
+                NotificationBanner.Show("New message", "Ada sent you a message.", SemanticVariant.Info);
+                """,
+                WrapRow(titled)
+            )
+        );
+
+        var richBtn = new Button { Text = "Rich content", Variant = ButtonVariant.Primary };
+        richBtn.Click += () =>
+        {
+            var col = new LPC.Stack { Gap = LPC.StackGap.Sm };
+            col.Add(new Label { Text = "Deployment finished", FontWeight = 600 });
+            col.Add(new Label { Text = "v2.4.1 is live on production.", TextColor = ThemeColor.Muted });
+            var view = new Button
+            {
+                Text = "View build",
+                Variant = ButtonVariant.Outline,
+                Height = 26,
+            };
+            col.Add(view);
+            NotificationBanner.Show(col, SemanticVariant.Success, TimeSpan.FromSeconds(8));
+        };
+        stack.Add(
+            Section(
+                "Rich content",
+                """
+                var col = new Stack(...); col.Add(new Label{...}); col.Add(new Button{ Text = "View build" });
+                NotificationBanner.Show(col, SemanticVariant.Success); // any Control as the body
+                """,
+                WrapRow(richBtn)
+            )
+        );
+
+        var durations = new List<Control>();
+        (string Label, double Seconds)[] timings = [("Quick (1s)", 1), ("Default (4s)", 4), ("Long (8s)", 8)];
+        foreach (var (label, seconds) in timings)
+        {
+            var btn = new Button { Text = label, Variant = ButtonVariant.Secondary };
+            var capturedSeconds = seconds;
+            var captionLabel = label;
+            btn.Click += () =>
+                NotificationBanner.Show($"{captionLabel} banner.", SemanticVariant.Info, TimeSpan.FromSeconds(capturedSeconds));
+            durations.Add(btn);
+        }
+        var persist = new Button { Text = "Persist (no auto-dismiss)", Variant = ButtonVariant.Outline };
+        // TimeSpan.Zero (any non-positive Duration) keeps the banner up until the close button is used.
+        persist.Click += () => NotificationBanner.Show("Stays until you close it.", SemanticVariant.Warning, TimeSpan.Zero);
+        durations.Add(persist);
+        stack.Add(
+            Section(
+                "Duration",
+                """
+                NotificationBanner.Show($"{label} banner.", SemanticVariant.Info, TimeSpan.FromSeconds(seconds));
+                // TimeSpan.Zero (or any non-positive value) = persist until dismissed:
+                NotificationBanner.Show("Stays until you close it.", SemanticVariant.Warning, TimeSpan.Zero);
                 """,
                 WrapRow([.. durations])
             )

@@ -1,0 +1,535 @@
+namespace Darkraise.Win32UI.Controls;
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Graphics.Direct2D;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+
+/// <summary>
+/// Screen-scoped, auto-dismissing notification — a top-level popup at the screen's top-right corner
+/// (global scope, outside any single window). Hosts the shared <see cref="NotificationCard"/> so it
+/// supports rich content. For a notification confined to a single window, use <see cref="Toast"/>.
+/// </summary>
+public class NotificationBanner : ContainerControl
+{
+    private static readonly List<NotificationBanner> _active = [];
+    private const int ScreenPadding = 16;
+    private const int Gap = 8;
+    private static readonly IntPtr DismissTimerId = 1;
+    private static readonly IntPtr AnimTimerId = 2;
+    private const float SlideDistance = 48f;
+    private const float AnimDurationMs = 220f;
+
+    private readonly NotificationCard _card = new();
+    private TimeSpan _duration = TimeSpan.FromSeconds(4);
+
+    private D2DRenderTargetManager? _d2dManager;
+    private Direct2DDrawingContext? _d2dContext;
+
+    private float _animProgress;
+    private bool _animRunning;
+    private bool _leaving;
+    private bool _trackingMouse;
+    private Control? _hoveredChild;
+    private Control? _pressedChild;
+    private long _lastAnimTick;
+    private int _targetX;
+    private int _targetY;
+
+    private NotificationBanner()
+    {
+        UsesBoxModel = true;
+        _card.CloseRequested += BeginLeave;
+    }
+
+    public NotificationCard Card => _card;
+
+    /// <summary>How long the banner stays before auto-dismissing. A non-positive value (e.g.
+    /// <see cref="TimeSpan.Zero"/>) means "persist until dismissed" — it stays until the close button
+    /// or <see cref="Dismiss"/> is used. Defaults to 4 seconds.</summary>
+    public TimeSpan Duration
+    {
+        get => _duration;
+        set => _duration = value;
+    }
+
+    // ── Show API (screen-scoped) ──
+
+    public static NotificationBanner Show(
+        string message,
+        SemanticVariant variant = SemanticVariant.Info,
+        TimeSpan? duration = null,
+        bool showClose = true
+    ) =>
+        ShowCore(
+            c =>
+            {
+                c.Variant = variant;
+                c.Message = message;
+                c.ShowClose = showClose;
+            },
+            duration
+        );
+
+    public static NotificationBanner Show(
+        string title,
+        string message,
+        SemanticVariant variant = SemanticVariant.Info,
+        TimeSpan? duration = null,
+        bool showClose = true
+    ) =>
+        ShowCore(
+            c =>
+            {
+                c.Variant = variant;
+                c.Title = title;
+                c.Message = message;
+                c.ShowClose = showClose;
+            },
+            duration
+        );
+
+    /// <summary>
+    /// Show a screen notification with arbitrary rich content. Note: the banner is a free-standing popup
+    /// with no owner window, so animated children (spinners, toggles) inside <paramref name="content"/>
+    /// won't tick — use static rich content (text, icons, buttons), or a window-scoped <see cref="Toast"/>.
+    /// </summary>
+    public static NotificationBanner Show(
+        Control content,
+        SemanticVariant variant = SemanticVariant.Default,
+        TimeSpan? duration = null,
+        bool showClose = true
+    ) =>
+        ShowCore(
+            c =>
+            {
+                c.Variant = variant;
+                c.Content = content;
+                c.ShowClose = showClose;
+            },
+            duration
+        );
+
+    private static NotificationBanner ShowCore(Action<NotificationCard> configure, TimeSpan? duration)
+    {
+        var banner = new NotificationBanner { _duration = duration ?? TimeSpan.FromSeconds(4) };
+        configure(banner._card);
+        // A persistent banner (no auto-dismiss) must stay closable — force the close button on
+        // regardless of the caller's showClose, so it can never become a stuck, un-dismissable popup.
+        if (banner._duration <= TimeSpan.Zero)
+            banner._card.ShowClose = true;
+        // Size to the card (variable height for rich content) BEFORE positioning, so the
+        // screen-corner x/y are computed from the real width.
+        banner.Width = banner._card.Width;
+        banner.Height = banner._card.MeasureOverride(new Size(banner._card.Width, int.MaxValue)).Height;
+        _active.Add(banner);
+        PositionBanners();
+        banner.ShowPopup();
+        return banner;
+    }
+
+    public void Dismiss() => BeginLeave();
+
+    protected override string GetWindowClassName() => "DarkraiseNotification";
+
+    protected override uint GetWindowStyle() => NativeConstants.WS_POPUP | NativeConstants.WS_CLIPSIBLINGS;
+
+    protected override uint GetWindowExStyle() =>
+        NativeConstants.WS_EX_TOPMOST | NativeConstants.WS_EX_TOOLWINDOW | NativeConstants.WS_EX_NOACTIVATE;
+
+    protected override BoxStyle ComputeBoxStyle() => new() { ClipChildren = false };
+
+    // ── Painting ──
+
+    private void HandlePaint()
+    {
+        NativeMethods.BeginPaint(Handle, out var ps);
+        NativeMethods.GetClientRect(Handle, out var clientRect);
+        int w = clientRect.Width,
+            h = clientRect.Height;
+
+        if (w > 0 && h > 0 && _d2dManager is not null && _d2dManager.IsCreated && _d2dContext is not null)
+        {
+            var rt = _d2dManager.RenderTarget;
+            rt.BeginDraw();
+
+            var bgColor = D2D1_COLOR_F.FromColor(Tokens.SurfaceRaised);
+            unsafe
+            {
+                rt.Clear((IntPtr)(&bgColor));
+            }
+
+            _d2dContext.BeginFrame();
+
+            bool faded = _animProgress < 0.999f;
+            uint fxState = 0;
+            if (faded)
+            {
+                fxState = _d2dContext.SaveState();
+                _d2dContext.PushOpacity(OverlayMotion.Opacity(_animProgress));
+            }
+
+            VisualTreeRenderer.Render(this, _d2dContext, w, h);
+
+            if (faded)
+                _d2dContext.RestoreState(fxState);
+
+            int hr = rt.EndDraw(out _, out _);
+            if (_d2dManager.CheckDeviceLost(hr))
+            {
+                _d2dContext.Dispose();
+                _d2dManager.Recreate();
+                _d2dContext = new Direct2DDrawingContext(_d2dManager.RenderTarget, _d2dManager.DeviceContext);
+                NativeMethods.InvalidateRect(Handle, IntPtr.Zero, false);
+            }
+        }
+
+        NativeMethods.EndPaint(Handle, in ps);
+    }
+
+    internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
+    {
+        // While leaving (close animation), the banner is non-interactive — only paint + the timer run.
+        if (
+            _leaving
+            && msg
+                is NativeConstants.WM_MOUSEMOVE
+                    or NativeConstants.WM_LBUTTONDOWN
+                    or NativeConstants.WM_LBUTTONUP
+                    or NativeConstants.WM_MOUSELEAVE
+        )
+        {
+            return IntPtr.Zero;
+        }
+
+        switch (msg)
+        {
+            case NativeConstants.WM_PAINT:
+                HandlePaint();
+                return IntPtr.Zero;
+
+            case NativeConstants.WM_ERASEBKGND:
+                return (IntPtr)1;
+
+            case NativeConstants.WM_MOUSEMOVE:
+            {
+                // The popup has no InputRouter, so route mouse input to the deepest hit control
+                // ourselves (mirrors Popover) — this is what makes rich content interactive (hover +
+                // correct cursor) and the card's own close button respond.
+                int mx = LowWord(lParam),
+                    my = HighWord(lParam);
+                if (!_trackingMouse)
+                {
+                    var tme = new TRACKMOUSEEVENT
+                    {
+                        cbSize = (uint)System.Runtime.InteropServices.Marshal.SizeOf<TRACKMOUSEEVENT>(),
+                        dwFlags = NativeConstants.TME_LEAVE,
+                        hwndTrack = Handle,
+                    };
+                    NativeMethods.TrackMouseEvent(ref tme);
+                    _trackingMouse = true;
+                }
+                if (_pressedChild is not null)
+                {
+                    var (lx, ly) = ToLocal(_pressedChild, mx, my);
+                    _pressedChild.OnMouseMove(lx, ly);
+                }
+                else
+                {
+                    var hit = HitTestEngine.HitTest(this, mx, my);
+                    if (hit != _hoveredChild)
+                    {
+                        if (_hoveredChild is not null)
+                        {
+                            _hoveredChild.IsHovered = false;
+                            _hoveredChild.OnMouseLeave();
+                        }
+                        _hoveredChild = hit;
+                        if (_hoveredChild is not null)
+                        {
+                            _hoveredChild.IsHovered = true;
+                            _hoveredChild.OnMouseEnter();
+                        }
+                    }
+                    if (hit is not null)
+                    {
+                        var (lx, ly) = ToLocal(hit, mx, my);
+                        hit.OnMouseMove(lx, ly);
+                    }
+                }
+                int cursorId = (_hoveredChild?.Cursor) switch
+                {
+                    CursorType.Hand => NativeConstants.IDC_HAND,
+                    CursorType.IBeam => NativeConstants.IDC_IBEAM,
+                    CursorType.SizeWE => NativeConstants.IDC_SIZEWE,
+                    CursorType.SizeNS => NativeConstants.IDC_SIZENS,
+                    CursorType.SizeAll => NativeConstants.IDC_SIZEALL,
+                    CursorType.Wait => NativeConstants.IDC_WAIT,
+                    _ => NativeConstants.IDC_ARROW,
+                };
+                NativeMethods.SetCursor(NativeMethods.LoadCursorW(IntPtr.Zero, (IntPtr)cursorId));
+                NativeMethods.InvalidateRect(Handle, IntPtr.Zero, false);
+                return IntPtr.Zero;
+            }
+
+            case NativeConstants.WM_LBUTTONDOWN:
+            {
+                var hit = HitTestEngine.HitTest(this, LowWord(lParam), HighWord(lParam));
+                if (hit is not null)
+                {
+                    _pressedChild = hit;
+                    hit.IsPressed = true;
+                    var (lx, ly) = ToLocal(hit, LowWord(lParam), HighWord(lParam));
+                    hit.OnMouseDown(MouseButton.Left, lx, ly);
+                    NativeMethods.InvalidateRect(Handle, IntPtr.Zero, false);
+                }
+                return IntPtr.Zero;
+            }
+
+            case NativeConstants.WM_LBUTTONUP:
+            {
+                var target = _pressedChild;
+                if (target is not null)
+                {
+                    bool wasPressed = target.IsPressed;
+                    target.IsPressed = false;
+                    var (lx, ly) = ToLocal(target, LowWord(lParam), HighWord(lParam));
+                    target.OnMouseUp(MouseButton.Left, lx, ly);
+                    if (wasPressed)
+                        target.OnClick();
+                    _pressedChild = null;
+                    NativeMethods.InvalidateRect(Handle, IntPtr.Zero, false);
+                }
+                return IntPtr.Zero;
+            }
+
+            case NativeConstants.WM_MOUSELEAVE:
+                _trackingMouse = false;
+                if (_hoveredChild is not null)
+                {
+                    _hoveredChild.IsHovered = false;
+                    _hoveredChild.OnMouseLeave();
+                    _hoveredChild = null;
+                }
+                return IntPtr.Zero;
+
+            case NativeConstants.WM_TIMER when wParam == DismissTimerId:
+                NativeMethods.KillTimer(Handle, DismissTimerId);
+                BeginLeave();
+                return IntPtr.Zero;
+
+            case NativeConstants.WM_TIMER when wParam == AnimTimerId:
+                AdvanceAnim();
+                return IntPtr.Zero;
+        }
+
+        return base.HandleMessage(msg, wParam, lParam);
+    }
+
+    private void ShowPopup()
+    {
+        // Width/Height were measured in ShowCore (before positioning).
+        CreateHandle(IntPtr.Zero);
+
+        // Host the card as a visual-node child rendered into our D2D target (Popover pattern):
+        // set IsVisualNode BEFORE Add so Add does NOT spawn a child HWND.
+        _card.IsVisualNode = true;
+        Add(_card);
+        _card.ArrangeOverride(new Rectangle(0, 0, Width, Height));
+
+        int cornerPref = NativeConstants.DWMWCP_ROUND;
+        NativeMethods.DwmSetWindowAttribute(Handle, NativeConstants.DWMWA_WINDOW_CORNER_PREFERENCE, ref cornerPref, sizeof(int));
+
+        _d2dManager = new D2DRenderTargetManager(Handle);
+        _d2dManager.Create();
+        _d2dContext = new Direct2DDrawingContext(_d2dManager.RenderTarget, _d2dManager.DeviceContext);
+
+        // Slide in from the right: start one slide-distance past target, ease back.
+        NativeMethods.SetWindowPos(
+            Handle,
+            IntPtr.Zero,
+            _targetX + (int)SlideDistance,
+            _targetY,
+            Width,
+            Height,
+            NativeConstants.SWP_NOZORDER | NativeConstants.SWP_NOACTIVATE
+        );
+        // SW_SHOWNOACTIVATE (not SW_SHOWNORMAL) so showing the banner never steals focus/activation
+        // from the main window — WS_EX_NOACTIVATE alone doesn't stop SW_SHOWNORMAL from activating.
+        NativeMethods.ShowWindow(Handle, NativeConstants.SW_SHOWNOACTIVATE);
+
+        _animProgress = 0f;
+        _leaving = false;
+        StartAnim();
+        // A non-positive Duration means "persist until dismissed" (manual close / Dismiss()); only arm
+        // the auto-dismiss timer for a positive duration (a 0ms SetTimer would fire on the next tick).
+        if (_duration > TimeSpan.Zero)
+            NativeMethods.SetTimer(Handle, DismissTimerId, (uint)_duration.TotalMilliseconds, IntPtr.Zero);
+    }
+
+    private void BeginLeave()
+    {
+        if (_leaving)
+            return;
+        // Clear interactive state before teardown — the leave guard swallows the matching mouse-up,
+        // so reset pressed/hover here (mirrors Popover.LogicalClose) rather than leaving it dangling.
+        if (_pressedChild is not null)
+        {
+            _pressedChild.IsPressed = false;
+            _pressedChild = null;
+        }
+        if (_hoveredChild is not null)
+        {
+            _hoveredChild.IsHovered = false;
+            _hoveredChild = null;
+        }
+        if (Handle == IntPtr.Zero || _d2dManager is null)
+        {
+            DismissNow();
+            return;
+        }
+        if (Handle != IntPtr.Zero)
+            NativeMethods.KillTimer(Handle, DismissTimerId);
+        _leaving = true;
+        StartAnim();
+    }
+
+    private void DismissNow()
+    {
+        StopAnim();
+        if (Handle != IntPtr.Zero)
+            NativeMethods.KillTimer(Handle, DismissTimerId);
+
+        _d2dContext?.Dispose();
+        _d2dContext = null;
+        _d2dManager?.Dispose();
+        _d2dManager = null;
+
+        _active.Remove(this);
+        // Dispose the banner (and, via OnDisposing, the hosted card + rich content subtree) so a
+        // frequently-created notification doesn't leak its controls; also tears down the popup HWND.
+        Dispose();
+        PositionBanners();
+    }
+
+    protected override void OnDisposing()
+    {
+        foreach (var c in Children.ToArray())
+            Remove(c); // dispose the hosted NotificationCard and any rich content it holds
+        base.OnDisposing();
+    }
+
+    private void StartAnim()
+    {
+        if (Handle == IntPtr.Zero)
+            return;
+        _lastAnimTick = 0;
+        if (!_animRunning)
+        {
+            NativeMethods.SetTimer(Handle, AnimTimerId, (uint)OverlayMotion.FrameIntervalMs, IntPtr.Zero);
+            _animRunning = true;
+        }
+    }
+
+    private void StopAnim()
+    {
+        if (_animRunning && Handle != IntPtr.Zero)
+            NativeMethods.KillTimer(Handle, AnimTimerId);
+        _animRunning = false;
+    }
+
+    private void AdvanceAnim()
+    {
+        long now = Environment.TickCount64;
+        float dt = _lastAnimTick == 0 ? OverlayMotion.FrameIntervalMs : MathF.Min(now - _lastAnimTick, 100f);
+        _lastAnimTick = now;
+
+        float target = _leaving ? 0f : 1f;
+        float step = dt / AnimDurationMs;
+        if (_animProgress < target)
+            _animProgress = MathF.Min(target, _animProgress + step);
+        else if (_animProgress > target)
+            _animProgress = MathF.Max(target, _animProgress - step);
+
+        float e = OverlayMotion.EaseOut(_animProgress);
+        int x = _targetX + (int)((1f - e) * SlideDistance);
+        if (Handle != IntPtr.Zero)
+        {
+            NativeMethods.SetWindowPos(
+                Handle,
+                IntPtr.Zero,
+                x,
+                _targetY,
+                0,
+                0,
+                NativeConstants.SWP_NOSIZE | NativeConstants.SWP_NOZORDER | NativeConstants.SWP_NOACTIVATE
+            );
+            NativeMethods.InvalidateRect(Handle, IntPtr.Zero, false);
+        }
+
+        if (_animProgress == target)
+        {
+            StopAnim();
+            if (_leaving)
+                DismissNow();
+        }
+    }
+
+    private static void PositionBanners()
+    {
+        int screenW = NativeMethods.GetSystemMetrics(NativeConstants.SM_CXSCREEN);
+        int yOffset = ScreenPadding;
+
+        foreach (var banner in _active)
+        {
+            int x = screenW - banner.Width - ScreenPadding;
+            int y = yOffset;
+            banner._targetX = x;
+            banner._targetY = y;
+
+            if (banner.Handle != IntPtr.Zero)
+            {
+                if (!banner._animRunning)
+                    NativeMethods.SetWindowPos(
+                        banner.Handle,
+                        IntPtr.Zero,
+                        x,
+                        y,
+                        0,
+                        0,
+                        NativeConstants.SWP_NOSIZE | NativeConstants.SWP_NOZORDER | NativeConstants.SWP_NOACTIVATE
+                    );
+            }
+            else
+            {
+                banner.X = x;
+                banner.Y = y;
+            }
+
+            yOffset += banner.Height + Gap;
+        }
+    }
+
+    private static int LowWord(IntPtr value) => unchecked((short)(long)value);
+
+    private static int HighWord(IntPtr value) => unchecked((short)((long)value >> 16));
+
+    // Convert popup-client coordinates to a hosted control's local space.
+    private (int X, int Y) ToLocal(Control control, int clientX, int clientY)
+    {
+        int x = clientX,
+            y = clientY;
+        for (Control? c = control; c is not null && c != this; c = c.Parent)
+        {
+            x -= c.X;
+            y -= c.Y;
+        }
+        return (x, y);
+    }
+
+    internal static int ActiveCountForTest => _active.Count;
+}

@@ -1,381 +1,285 @@
 namespace Darkraise.Win32UI.Controls;
 
-using Darkraise.Win32UI.Core;
+using System;
+using System.Collections.Generic;
 using Darkraise.Win32UI.Graphics;
-using Darkraise.Win32UI.Graphics.Direct2D;
 using Darkraise.Win32UI.Layout;
-using Darkraise.Win32UI.Theming;
 
 /// <summary>
-/// Non-modal, auto-dismissing notification popup. Displays in the top-right corner of the screen.
+/// Window-scoped, auto-dismissing notification. Shown INSIDE the owner <see cref="Window"/>'s client
+/// area (top-right by default), clipped to and moving with the window — an in-tree overlay like
+/// <see cref="Dialog"/>/<see cref="Drawer"/>. Hosts a shared <see cref="NotificationCard"/> so it
+/// supports rich content; for a screen-scoped, OS-corner notification use <see cref="NotificationBanner"/>.
 /// </summary>
-public class Toast : Control
+public class Toast : ContainerControl, IFrameTickable, IVisualEffect
 {
-    private static readonly List<Toast> _activeToasts = [];
-    private const int ToastWidth = 320;
-    private const int ToastHeight = 60;
-    private const int ToastMargin = 8;
-    private const int ScreenPadding = 16;
-    private static readonly IntPtr DismissTimerId = 1;
+    private static readonly List<Toast> _active = [];
 
-    public string Message { get; set; } = "";
-    public SemanticVariant Variant { get; set; } = SemanticVariant.Default;
-    public TimeSpan Duration { get; set; } = TimeSpan.FromSeconds(3);
+    private const int Margin = 12; // inset from the client edge
+    private const int Gap = 8; // between stacked toasts
+    private const float SlideDistance = 28f;
+    private const float OpenMs = 220f;
+    private const float CloseMs = 180f;
 
-    // Like Popover/Window, a top-level popup HWND must own its D2D render target
-    // and drive its own WM_PAINT — there is no parent surface to paint into.
-    private D2DRenderTargetManager? _d2dManager;
-    private Direct2DDrawingContext? _d2dContext;
-
-    // ── Enter/leave animation ──
-    // A toast is a non-layered top-level window: its opaque surface can't scale or
-    // fade in place (that needs a layered window), so the WHOLE window slides as
-    // one unit (the canonical toast motion) while the content fades.
-    private static readonly IntPtr AnimTimerId = 2; // DismissTimerId is 1
-    private const float SlideDistance = 48f;
-    private const float AnimDurationMs = 220f;
-    private float _animProgress; // 0 = hidden/out, 1 = fully shown
-    private bool _animRunning;
+    private readonly NotificationCard _card = new();
+    private TimeSpan _duration = TimeSpan.FromSeconds(4);
+    private float _animProgress; // 0 = hidden, 1 = shown
+    private float _animTarget = 1f;
+    private bool _animRegistered;
     private bool _leaving;
-    private long _lastAnimTick;
-    private int _targetX;
-    private int _targetY;
+    private float _elapsedMs;
+    private int _stackY;
 
-    /// <summary>
-    /// Show a toast notification at the top-right of the screen.
-    /// </summary>
-    public static void Show(string message, SemanticVariant variant = SemanticVariant.Info, TimeSpan? duration = null)
-    {
-        var toast = new Toast
-        {
-            Message = message,
-            Variant = variant,
-            Duration = duration ?? TimeSpan.FromSeconds(3),
-            Width = ToastWidth,
-            Height = ToastHeight,
-        };
+    private float Eased => OverlayMotion.EaseOut(_animProgress);
 
-        _activeToasts.Add(toast);
-        PositionToasts();
-        toast.ShowPopup();
-    }
-
-    public Toast()
+    private Toast()
     {
         UsesBoxModel = true;
+        IsHitTestVisible = false; // pass clicks through to the app; only the card child catches them
+        Opacity = 0f; // fades in via the frame tick
+        _card.CloseRequested += BeginLeave;
+        Add(_card);
     }
 
-    protected override string GetWindowClassName() => "DarkraiseToast";
+    /// <summary>The hosted card — set its <see cref="NotificationCard.Content"/> etc. for rich content.</summary>
+    public NotificationCard Card => _card;
 
-    protected override uint GetWindowStyle() => NativeConstants.WS_POPUP | NativeConstants.WS_CLIPSIBLINGS;
-
-    protected override uint GetWindowExStyle() =>
-        NativeConstants.WS_EX_TOPMOST | NativeConstants.WS_EX_TOOLWINDOW | NativeConstants.WS_EX_NOACTIVATE;
-
-    // ── Box model ──
-
-    // A drop shadow drawn here would extend outside the popup HWND and be
-    // clipped away — overlay windows get their shadow from the OS (DWM rounded
-    // corners, applied in ShowPopup) instead of a box-model shadow.
-    protected override BoxStyle ComputeBoxStyle() =>
-        new()
-        {
-            Background = Tokens.SurfaceRaised,
-            BorderColor = Tokens.Border,
-            BorderWidth = 1f,
-            Radius = new CornerRadius(Tokens.RadiusLg),
-        };
-
-    // ── Painting ──
-
-    protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
+    public TimeSpan Duration
     {
-        var tokens = Tokens;
-        var (accentColor, iconKind) = Variant switch
-        {
-            SemanticVariant.Success => (tokens.Success.Base, IconKind.CircleCheck),
-            SemanticVariant.Warning => (tokens.Warning.Base, IconKind.TriangleAlert),
-            SemanticVariant.Destructive => (tokens.Destructive.Base, IconKind.CircleX),
-            SemanticVariant.Info => (tokens.Info.Base, IconKind.Info),
-            SemanticVariant.Accent => (tokens.Primary.Base, IconKind.Sparkles),
-            _ => (tokens.Primary.Base, IconKind.Bell),
-        };
+        get => _duration;
+        set => _duration = value;
+    }
 
-        float w = contentArea.Width;
-        float h = contentArea.Height;
+    // ── Show API (window-scoped; requires an owner window) ──
 
-        // Left accent stripe
-        ctx.FillRoundedRectSides(0, 0, 4, h, 2, accentColor, roundLeft: true, roundRight: false);
-
-        // Icon
-        DrawIcon(ctx, iconKind, accentColor, 16, h);
-
-        // Message text
-        Renderer.DrawText(
-            ctx,
-            Message,
-            tokens.Foreground,
-            44,
-            0,
-            (int)(w - 52),
-            (int)h,
-            tokens.FontSizeMd,
-            tokens.FontWeightNormal,
-            hAlign: 0,
-            vAlign: 1
+    public static Toast? Show(
+        Window? owner,
+        string message,
+        SemanticVariant variant = SemanticVariant.Info,
+        TimeSpan? duration = null,
+        bool showClose = true
+    ) =>
+        ShowCore(
+            owner,
+            c =>
+            {
+                c.Variant = variant;
+                c.Message = message;
+                c.ShowClose = showClose;
+            },
+            duration
         );
-    }
 
-    internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
-    {
-        switch (msg)
-        {
-            case NativeConstants.WM_PAINT:
-                HandlePaint();
-                return IntPtr.Zero;
-
-            case NativeConstants.WM_ERASEBKGND:
-                return (IntPtr)1;
-
-            case NativeConstants.WM_TIMER when wParam == DismissTimerId:
-                NativeMethods.KillTimer(Handle, DismissTimerId);
-                BeginLeave();
-                return IntPtr.Zero;
-
-            case NativeConstants.WM_TIMER when wParam == AnimTimerId:
-                AdvanceAnim();
-                return IntPtr.Zero;
-        }
-
-        return base.HandleMessage(msg, wParam, lParam);
-    }
-
-    private void HandlePaint()
-    {
-        NativeMethods.BeginPaint(Handle, out var ps);
-        NativeMethods.GetClientRect(Handle, out var clientRect);
-        int w = clientRect.Width,
-            h = clientRect.Height;
-
-        if (w > 0 && h > 0 && _d2dManager is not null && _d2dManager.IsCreated && _d2dContext is not null)
-        {
-            var rt = _d2dManager.RenderTarget;
-            rt.BeginDraw();
-
-            var bgColor = D2D1_COLOR_F.FromColor(Tokens.SurfaceRaised);
-            unsafe
+    public static Toast? Show(
+        Window? owner,
+        string title,
+        string message,
+        SemanticVariant variant = SemanticVariant.Info,
+        TimeSpan? duration = null,
+        bool showClose = true
+    ) =>
+        ShowCore(
+            owner,
+            c =>
             {
-                rt.Clear((IntPtr)(&bgColor));
-            }
-
-            _d2dContext.BeginFrame();
-
-            // Fade the content while the window position supplies the slide.
-            bool faded = _animProgress < 0.999f;
-            uint fxState = 0;
-            if (faded)
-            {
-                fxState = _d2dContext.SaveState();
-                _d2dContext.PushOpacity(OverlayMotion.Opacity(_animProgress));
-            }
-
-            VisualTreeRenderer.Render(this, _d2dContext, w, h);
-
-            if (faded)
-                _d2dContext.RestoreState(fxState);
-
-            int hr = rt.EndDraw(out _, out _);
-            if (_d2dManager.CheckDeviceLost(hr))
-            {
-                _d2dContext.Dispose();
-                _d2dManager.Recreate();
-                _d2dContext = new Direct2DDrawingContext(_d2dManager.RenderTarget, _d2dManager.DeviceContext);
-                NativeMethods.InvalidateRect(Handle, IntPtr.Zero, false);
-            }
-        }
-
-        NativeMethods.EndPaint(Handle, in ps);
-    }
-
-    private void ShowPopup()
-    {
-        CreateHandle(IntPtr.Zero);
-
-        // DWM rounded corners give the popup its drop shadow (a box-model shadow
-        // would be clipped by the window bounds) and match the Popover chrome.
-        int cornerPref = NativeConstants.DWMWCP_ROUND;
-        NativeMethods.DwmSetWindowAttribute(Handle, NativeConstants.DWMWA_WINDOW_CORNER_PREFERENCE, ref cornerPref, sizeof(int));
-
-        _d2dManager = new D2DRenderTargetManager(Handle);
-        _d2dManager.Create();
-        _d2dContext = new Direct2DDrawingContext(_d2dManager.RenderTarget, _d2dManager.DeviceContext);
-
-        // Slide in from the right: place the window one slide-distance past its
-        // target, then ease back to target while the content fades.
-        _targetX = X;
-        _targetY = Y;
-        NativeMethods.SetWindowPos(
-            Handle,
-            IntPtr.Zero,
-            _targetX + (int)SlideDistance,
-            _targetY,
-            0,
-            0,
-            NativeConstants.SWP_NOSIZE | NativeConstants.SWP_NOZORDER | NativeConstants.SWP_NOACTIVATE
+                c.Variant = variant;
+                c.Title = title;
+                c.Message = message;
+                c.ShowClose = showClose;
+            },
+            duration
         );
-        NativeMethods.ShowWindow(Handle, NativeConstants.SW_SHOWNORMAL);
 
-        _animProgress = 0f;
-        _leaving = false;
-        StartAnim();
+    /// <summary>Show a toast with arbitrary rich content.</summary>
+    public static Toast? Show(
+        Window? owner,
+        Control content,
+        SemanticVariant variant = SemanticVariant.Default,
+        TimeSpan? duration = null,
+        bool showClose = true
+    ) =>
+        ShowCore(
+            owner,
+            c =>
+            {
+                c.Variant = variant;
+                c.Content = content;
+                c.ShowClose = showClose;
+            },
+            duration
+        );
 
-        // Start auto-dismiss timer
-        NativeMethods.SetTimer(Handle, DismissTimerId, (uint)Duration.TotalMilliseconds, IntPtr.Zero);
+    /// <summary>Convenience: resolve the owner window from any control inside it.</summary>
+    public static Toast? Show(
+        Control owner,
+        string message,
+        SemanticVariant variant = SemanticVariant.Info,
+        TimeSpan? duration = null,
+        bool showClose = true
+    ) => Show(owner.OwnerWindow, message, variant, duration, showClose);
+
+    public static Toast? Show(
+        Control owner,
+        string title,
+        string message,
+        SemanticVariant variant = SemanticVariant.Info,
+        TimeSpan? duration = null,
+        bool showClose = true
+    ) => Show(owner.OwnerWindow, title, message, variant, duration, showClose);
+
+    public static Toast? Show(
+        Control owner,
+        Control content,
+        SemanticVariant variant = SemanticVariant.Default,
+        TimeSpan? duration = null,
+        bool showClose = true
+    ) => Show(owner.OwnerWindow, content, variant, duration, showClose);
+
+    private static Toast? ShowCore(Window? owner, Action<NotificationCard> configure, TimeSpan? duration)
+    {
+        if (owner is null)
+            return null; // window-scoped toast needs a window
+        var toast = new Toast { _duration = duration ?? TimeSpan.FromSeconds(4) };
+        configure(toast._card);
+        // A persistent toast (no auto-dismiss) must stay closable — force the close button on
+        // regardless of the caller's showClose, so it can never become a stuck, un-dismissable toast.
+        if (toast._duration <= TimeSpan.Zero)
+            toast._card.ShowClose = true;
+        _active.Add(toast);
+        owner.Add(toast); // appended last → paints on top; propagates OwnerWindow + visual-node mode
+        PositionToasts(owner);
+        toast.StartAnim();
+        return toast;
     }
 
-    // Begin the leave animation; the real teardown runs once it completes.
-    private void BeginLeave()
+    /// <summary>Dismiss this toast (animated leave).</summary>
+    public void Dismiss() => BeginLeave();
+
+    // ── Stacking ──
+
+    private static void PositionToasts(Window owner)
     {
-        if (_leaving)
-            return;
-        if (Handle == IntPtr.Zero || _d2dManager is null)
+        int y = Margin;
+        foreach (var t in _active)
         {
-            DismissNow();
-            return;
+            if (t.OwnerWindow != owner)
+                continue;
+            t._stackY = y;
+            int cardH = t._card.MeasureOverride(new Size(t._card.Width, int.MaxValue)).Height;
+            y += cardH + Gap;
+            t.PerformLayout();
+            t.Invalidate();
         }
-        _leaving = true;
-        StartAnim();
     }
 
-    private void DismissNow()
+    public override void PerformLayout()
     {
-        StopAnim();
-        if (Handle != IntPtr.Zero)
-            NativeMethods.KillTimer(Handle, DismissTimerId);
-
-        _d2dContext?.Dispose();
-        _d2dContext = null;
-        _d2dManager?.Dispose();
-        _d2dManager = null;
-
-        DestroyHandle();
-        _activeToasts.Remove(this);
-        PositionToasts();
+        if (Width <= 0 || Height <= 0)
+            return;
+        int cardW = Math.Max(120, Math.Min(NotificationCard.DefaultWidth, Width - 2 * Margin));
+        _card.Width = cardW;
+        int cardH = _card.MeasureOverride(new Size(cardW, Height)).Height;
+        int cx = Width - cardW - Margin;
+        _card.ArrangeOverride(new Rectangle(cx, _stackY, cardW, cardH));
     }
+
+    // ── Animation (owner-window FrameScheduler) ──
 
     private void StartAnim()
     {
-        if (Handle == IntPtr.Zero)
-            return;
-        _lastAnimTick = 0;
-        if (!_animRunning)
+        if (OwnerWindow?.FrameScheduler is { } fs && !_animRegistered)
         {
-            NativeMethods.SetTimer(Handle, AnimTimerId, (uint)OverlayMotion.FrameIntervalMs, IntPtr.Zero);
-            _animRunning = true;
+            fs.RegisterContinuous(this);
+            _animRegistered = true;
+        }
+        else if (OwnerWindow?.FrameScheduler is null)
+        {
+            // No scheduler (e.g. a window not yet shown / headless): snap to shown. With no frame
+            // tick, _elapsedMs never accumulates, so dismiss synchronously rather than leaking a
+            // toast that can never auto-dismiss.
+            _animProgress = 1f;
+            Opacity = 1f;
+            if (!_leaving && _duration > TimeSpan.Zero)
+                DismissNow();
         }
     }
 
     private void StopAnim()
     {
-        if (_animRunning && Handle != IntPtr.Zero)
-            NativeMethods.KillTimer(Handle, AnimTimerId);
-        _animRunning = false;
-    }
-
-    private void AdvanceAnim()
-    {
-        long now = Environment.TickCount64;
-        float dt = _lastAnimTick == 0 ? OverlayMotion.FrameIntervalMs : MathF.Min(now - _lastAnimTick, 100f);
-        _lastAnimTick = now;
-
-        float target = _leaving ? 0f : 1f;
-        float step = dt / AnimDurationMs;
-        if (_animProgress < target)
-            _animProgress = MathF.Min(target, _animProgress + step);
-        else if (_animProgress > target)
-            _animProgress = MathF.Max(target, _animProgress - step);
-
-        float e = OverlayMotion.EaseOut(_animProgress);
-        int x = _targetX + (int)((1f - e) * SlideDistance);
-        if (Handle != IntPtr.Zero)
+        if (_animRegistered)
         {
-            NativeMethods.SetWindowPos(
-                Handle,
-                IntPtr.Zero,
-                x,
-                _targetY,
-                0,
-                0,
-                NativeConstants.SWP_NOSIZE | NativeConstants.SWP_NOZORDER | NativeConstants.SWP_NOACTIVATE
-            );
-            NativeMethods.InvalidateRect(Handle, IntPtr.Zero, false);
-        }
-
-        if (_animProgress == target)
-        {
-            StopAnim();
-            if (_leaving)
-                DismissNow();
+            OwnerWindow?.FrameScheduler?.UnregisterContinuous(this);
+            _animRegistered = false;
         }
     }
 
-    private void DrawIcon(IDrawingContext ctx, IconKind kind, Color color, float iconPx, float containerH)
+    private void BeginLeave()
     {
-        var pathData = IconData.GetPathData(kind);
-        if (pathData is null)
+        if (_leaving)
             return;
-
-        float x = 16f;
-        float y = (containerH - iconPx) / 2f;
-        float scale = iconPx / 24f;
-
-        var state = ctx.SaveState();
-        ctx.Translate(x, y);
-
-        using var path = ctx.CreatePath();
-        SvgPathParser.ParseToPath(path, pathData, scale);
-        ctx.StrokePath(path, color, 2f, lineCap: NativeConstants.LineCapRound, lineJoin: NativeConstants.LineJoinRound);
-
-        ctx.RestoreState(state);
+        _leaving = true;
+        _animTarget = 0f;
+        if (OwnerWindow?.FrameScheduler is not null)
+            StartAnim();
+        else
+            DismissNow();
     }
 
-    private static void PositionToasts()
+    void IFrameTickable.OnFrameTick(float deltaMs)
     {
-        int screenW = NativeMethods.GetSystemMetrics(NativeConstants.SM_CXSCREEN);
-        int yOffset = ScreenPadding;
+        float dur = _leaving ? CloseMs : OpenMs;
+        float step = deltaMs / dur;
+        if (_animProgress < _animTarget)
+            _animProgress = MathF.Min(_animTarget, _animProgress + step);
+        else if (_animProgress > _animTarget)
+            _animProgress = MathF.Max(_animTarget, _animProgress - step);
 
-        foreach (var toast in _activeToasts)
+        Opacity = Eased;
+
+        if (!_leaving && _animProgress >= 1f && _duration > TimeSpan.Zero)
         {
-            int x = screenW - ToastWidth - ScreenPadding;
-            int y = yOffset;
-            toast._targetX = x;
-            toast._targetY = y;
-
-            if (toast.Handle != IntPtr.Zero)
-            {
-                // A toast mid-slide drives its own position; leave it alone (it eases
-                // toward the updated target) so reflow doesn't jump it.
-                if (!toast._animRunning)
-                    NativeMethods.SetWindowPos(
-                        toast.Handle,
-                        IntPtr.Zero,
-                        x,
-                        y,
-                        0,
-                        0,
-                        NativeConstants.SWP_NOSIZE | NativeConstants.SWP_NOZORDER | NativeConstants.SWP_NOACTIVATE
-                    );
-            }
-            else
-            {
-                toast.X = x;
-                toast.Y = y;
-            }
-
-            yOffset += ToastHeight + ToastMargin;
+            _elapsedMs += deltaMs;
+            if (_elapsedMs >= (float)_duration.TotalMilliseconds)
+                BeginLeave();
         }
+
+        if (_leaving && _animProgress <= 0f)
+            DismissNow();
     }
 
-    public override Size MeasureOverride(Size available) =>
-        new(HasExplicitWidth ? Width : ToastWidth, HasExplicitHeight ? Height : ToastHeight);
+    private void DismissNow()
+    {
+        StopAnim();
+        var owner = OwnerWindow;
+        _active.Remove(this);
+        owner?.Remove(this); // disposes this toast + its card
+        if (owner is not null)
+            PositionToasts(owner); // reflow the survivors up
+    }
+
+    // ── IVisualEffect — node opacity fades; the card slides in from the right edge ──
+
+    float IVisualEffect.EffectOpacity => 1f;
+
+    void IVisualEffect.ApplyEffectTransform(IDrawingContext ctx, float w, float h)
+    {
+        if (_animProgress >= 0.999f)
+            return;
+        ctx.Translate((1f - Eased) * SlideDistance, 0f);
+    }
+
+    bool IVisualEffect.ClipToBounds => false;
+
+    protected override BoxStyle ComputeBoxStyle() => new() { ClipChildren = false };
+
+    protected override void OnDisposing()
+    {
+        StopAnim();
+        _active.Remove(this);
+        base.OnDisposing();
+    }
+
+    internal int StackYForTest => _stackY;
+
+    internal static int ActiveCountForTest => _active.Count;
 }
