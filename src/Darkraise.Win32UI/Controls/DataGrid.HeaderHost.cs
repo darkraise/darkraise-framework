@@ -75,6 +75,14 @@ public partial class DataGrid
                 DetachHeaderControl(child);
     }
 
+    protected override void OnDisposing()
+    {
+        foreach (var control in _attachedHeaderControls)
+            DetachHeaderControl(control);
+        _attachedHeaderControls.Clear();
+        base.OnDisposing();
+    }
+
     /// <summary>
     /// Render a hosted header control filling its header cell, clipped to the cell. Reuses the full
     /// box-model render pipeline so the consumer writes no render code.

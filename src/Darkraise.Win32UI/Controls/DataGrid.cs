@@ -1175,5 +1175,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
     {
         base.OnThemeChanged();
         InvalidateBoxStyle();
+        foreach (var control in _attachedHeaderControls)
+            ContainerControl.RefreshThemeTree(control);
     }
 }

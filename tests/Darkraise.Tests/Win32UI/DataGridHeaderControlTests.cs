@@ -134,4 +134,18 @@ public class DataGridHeaderControlTests
         grid.RouteMouseMoveForTest(20, grid.HeaderHeight / 2);
         Assert.True(box.IsHovered);
     }
+
+    [Fact]
+    public void Dispose_DetachesHostedControls_WithoutDisposing()
+    {
+        var box = new CheckBox();
+        var col = new DataGridColumn().WithHeaderControl(box);
+        var grid = MakeGrid(col);
+        Paint(grid); // attach
+        Assert.True(box.IsVisualNode);
+
+        grid.Dispose();
+        Assert.False(box.IsVisualNode); // detached
+        Assert.Null(box.OwnerWindow);
+    }
 }
