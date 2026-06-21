@@ -22,4 +22,23 @@ public static class Column
             ValueGetter = getter,
             Flex = flex,
         };
+
+    public static DataGridColumn Custom(
+        string header,
+        Action<DataGridCellPaintContext> paint,
+        Func<object, string>? text = null,
+        Action<DataGridCellMouseContext>? onClick = null,
+        int width = 100,
+        int flex = 0
+    ) =>
+        new()
+        {
+            Header = header,
+            Width = width,
+            Flex = flex,
+            Sortable = text is not null,
+            ValueGetter = text,
+            CustomPaint = paint,
+            CustomClick = onClick,
+        };
 }

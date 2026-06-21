@@ -1,5 +1,6 @@
 namespace Darkraise.Tests.Win32UI;
 
+using Darkraise.Win32UI.Builder;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
@@ -223,5 +224,21 @@ public class DataGridCustomCellTests
         Assert.Equal(1, grid.SourceIndexForTest(0));
         Assert.Equal(0, grid.SourceIndexForTest(1));
         Assert.Equal(2, grid.SourceIndexForTest(2));
+    }
+
+    [Fact]
+    public void Builder_Custom_WiresPaintAndText()
+    {
+        var column = global::Darkraise.Win32UI.Builder.Column.Custom(
+            "Status",
+            paint: _ => { },
+            text: o => ((Row)o).Status,
+            width: 90
+        );
+
+        Assert.NotNull(column.CustomPaint);
+        Assert.Equal(90, column.Width);
+        Assert.Equal("Up", column.ValueGetter!(new Row { Status = "Up" }));
+        Assert.True(column.Sortable);
     }
 }
