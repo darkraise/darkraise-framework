@@ -18,7 +18,12 @@ internal static class DateTimeDemos
         yield return new Entry(
             "TimePicker",
             IconKind.Clock,
-            () => Page("TimePicker", "Text-only time entry with HH:mm placeholder.", BuildTimePicker())
+            () =>
+                Page(
+                    "TimePicker",
+                    "HH:mm entry — type, or click the clock to pick the hour and minute from dropdowns.",
+                    BuildTimePicker()
+                )
         );
         yield return new Entry(
             "DatePicker",
@@ -189,6 +194,21 @@ internal static class DateTimeDemos
                 LabeledRow("Morning", new TimePicker { Value = new TimeOnly(9, 0) }),
                 LabeledRow("Noon", new TimePicker { Value = new TimeOnly(12, 0) }),
                 LabeledRow("Evening", new TimePicker { Value = new TimeOnly(18, 45) })
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Dropdown",
+                """
+                // Click the clock glyph to pick the hour and minute from scrollable columns.
+                new TimePicker { Value = new TimeOnly(10, 15) }
+
+                // 15-minute granularity in the minute column
+                new TimePicker { Value = new TimeOnly(10, 0), MinuteStep = 15 }
+                """,
+                LabeledRow("Every minute", new TimePicker { Value = new TimeOnly(10, 15) }),
+                LabeledRow("15-min step", new TimePicker { Value = new TimeOnly(10, 0), MinuteStep = 15 })
             )
         );
 

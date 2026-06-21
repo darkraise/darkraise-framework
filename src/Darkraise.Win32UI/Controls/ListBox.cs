@@ -143,6 +143,13 @@ public class ListBox : Control, IScrollable, IFrameTickable
         }
     }
 
+    /// <summary>
+    /// Scroll so the current selection is within the visible window. Works as soon as
+    /// <see cref="Control.Height"/> is known (set it explicitly to scroll before the first layout),
+    /// e.g. opening a dropdown positioned on the selected value.
+    /// </summary>
+    public void ScrollToSelected() => EnsureVisible(_selectedIndex);
+
     public event Action<int>? SelectionChanged;
 
     /// <summary>Fires when an item is activated (double-clicked, or Enter on the selected item).</summary>
