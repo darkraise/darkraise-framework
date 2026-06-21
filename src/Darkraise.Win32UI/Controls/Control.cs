@@ -92,6 +92,8 @@ public abstract class Control : IDisposable
         get => _width;
         set
         {
+            if (_width == value)
+                return;
             _width = value;
             _explicitWidth = value > 0;
             UpdateBounds();
@@ -103,6 +105,10 @@ public abstract class Control : IDisposable
         get => _height;
         set
         {
+            // Identical value: UpdateBounds (invalidate / MoveWindow) is a no-op, so skip it. Without
+            // this guard a continuous drag that re-sets the same height re-invalidates every move.
+            if (_height == value)
+                return;
             _height = value;
             _explicitHeight = value > 0;
             UpdateBounds();
@@ -806,6 +812,30 @@ public abstract class Control : IDisposable
         }
 
         OwnerWindow?.InvalidateVisual();
+    }
+
+    /// <summary>
+    /// Force the render host to repaint synchronously now (UpdateWindow flushes the pending
+    /// invalid region as one WM_PAINT). WM_PAINT is the lowest-priority message, so during a
+    /// continuous drag a stream of WM_MOUSEMOVE keeps it deferred and the visual lags the cursor;
+    /// flushing here makes a drag track the pointer. Call after an invalidating size change.
+    /// </summary>
+    protected void UpdateRenderHostNow()
+    {
+        Control? current = this;
+        while (current is not null)
+        {
+            if (!current.IsVisualNode)
+            {
+                if (current.Handle != IntPtr.Zero)
+                    NativeMethods.UpdateWindow(current.Handle);
+                return;
+            }
+            current = current.Parent;
+        }
+
+        if (OwnerWindow?.Handle is { } handle && handle != IntPtr.Zero)
+            NativeMethods.UpdateWindow(handle);
     }
 
     private static int LowWord(IntPtr value) => unchecked((short)(long)value);

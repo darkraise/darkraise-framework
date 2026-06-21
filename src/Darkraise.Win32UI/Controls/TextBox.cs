@@ -19,6 +19,14 @@ public class TextBox : Control
 
     private const int VkReturn = 0x0D;
     private const int VkEscape = 0x1B;
+    private const int VkControl = 0x11;
+    private const int VkShift = 0x10;
+
+    /// <summary>Decide whether an Enter keypress submits (true) or inserts a newline (false).</summary>
+    internal static bool EnterSubmits(bool multiline, bool submitOnEnter, bool shiftDown, bool ctrlDown) =>
+        !multiline ? true
+        : submitOnEnter ? !shiftDown
+        : ctrlDown;
 
     private static IntPtr EditSubclassProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam)
     {
@@ -31,13 +39,18 @@ public class TextBox : Control
         else if (msg == NativeConstants.WM_KEYDOWN && _editInstances.TryGetValue(hWnd, out var owner))
         {
             int vk = (int)wParam;
-            if (vk == VkReturn && owner.Submitted is { } submit)
+            if (vk == VkReturn)
             {
-                owner.SyncAndInvalidate();
-                submit();
-                return IntPtr.Zero;
+                bool shift = (NativeMethods.GetKeyState(VkShift) & 0x8000) != 0;
+                bool ctrl = (NativeMethods.GetKeyState(VkControl) & 0x8000) != 0;
+                if (EnterSubmits(owner.IsMultiline, owner.SubmitOnEnter, shift, ctrl) && owner.Submitted is { } submit)
+                {
+                    owner.SyncAndInvalidate();
+                    submit();
+                    return IntPtr.Zero;
+                }
             }
-            if (vk == VkEscape && owner.Cancelled is { } cancel)
+            else if (vk == VkEscape && owner.Cancelled is { } cancel)
             {
                 cancel();
                 return IntPtr.Zero;
@@ -45,10 +58,20 @@ public class TextBox : Control
         }
         else if (msg == NativeConstants.WM_CHAR && _editInstances.TryGetValue(hWnd, out var charOwner))
         {
-            // Swallow the Enter/Esc character so the single-line EDIT does not beep when handled.
+            // Swallow the Enter/Esc character only when we handled it, so the EDIT does not beep.
+            // A multi-line field must still receive a plain Enter to insert the newline.
             int ch = (int)wParam;
-            if ((ch == VkReturn && charOwner.Submitted is not null) || (ch == VkEscape && charOwner.Cancelled is not null))
+            if (ch == VkReturn)
+            {
+                bool shift = (NativeMethods.GetKeyState(VkShift) & 0x8000) != 0;
+                bool ctrl = (NativeMethods.GetKeyState(VkControl) & 0x8000) != 0;
+                if (EnterSubmits(charOwner.IsMultiline, charOwner.SubmitOnEnter, shift, ctrl) && charOwner.Submitted is not null)
+                    return IntPtr.Zero;
+            }
+            else if (ch == VkEscape && charOwner.Cancelled is not null)
+            {
                 return IntPtr.Zero;
+            }
         }
 
         return _editOrigProcs.TryGetValue(hWnd, out var orig) && orig != IntPtr.Zero
@@ -89,14 +112,44 @@ public class TextBox : Control
                 return;
             _text = value;
             if (_editHandle != IntPtr.Zero)
-                NativeMethods.SendMessageString(_editHandle, NativeConstants.WM_SETTEXT, IntPtr.Zero, value);
+            {
+                // A multi-line native EDIT only treats CRLF as a line break — feed it CRLF while the
+                // public value keeps bare LF. Single-line fields pass the value through unchanged.
+                var native = IsMultiline ? ToCrlf(value) : value;
+                NativeMethods.SendMessageString(_editHandle, NativeConstants.WM_SETTEXT, IntPtr.Zero, native);
+            }
             Invalidate();
         }
     }
 
+    private static string ToCrlf(string s) => s.Contains('\n') ? s.Replace("\r\n", "\n").Replace("\n", "\r\n") : s;
+
     public string Placeholder { get; set; } = "";
     public int MaxLength { get; set; }
     public bool IsReadOnly { get; set; }
+
+    /// <summary>
+    /// Multi-line submit mode. When true, Enter raises <see cref="Submitted"/> and Shift+Enter inserts
+    /// a newline (chat-composer default). When false (default), Enter inserts a newline and Ctrl+Enter
+    /// submits. Single-line fields always submit on Enter regardless of this flag.
+    /// </summary>
+    public bool SubmitOnEnter { get; set; }
+
+    /// <summary>
+    /// When true, an "×" clear button appears at the right edge while the field has text (and is not
+    /// read-only). Clicking it empties the field, raises <see cref="TextChanged"/>, and keeps focus —
+    /// the common search/filter affordance. Off by default.
+    /// </summary>
+    public bool ShowClearButton { get; set; }
+
+    private const int ClearButtonSize = 16;
+    private bool _clearHovered;
+
+    /// <summary>The clear button is shown only when enabled, editable, and the field has text.</summary>
+    internal bool ClearButtonVisible => ShowClearButton && !IsReadOnly && _text.Length > 0;
+
+    /// <summary>Width reserved on the right for the clear button so painted text never runs under it.</summary>
+    private int ClearReserve => ClearButtonVisible ? ClearButtonSize + Tokens.SpacingXs : 0;
 
     /// <summary>
     /// When true, the field draws no border/background/focus-ring of its own — a wrapper control
@@ -178,6 +231,30 @@ public class TextBox : Control
         RepositionEditInWindow();
     }
 
+    /// <summary>
+    /// When true, the hosted EDIT is multi-line: Enter inserts a newline and only Ctrl+Enter
+    /// raises <see cref="Submitted"/>. <see cref="Textarea"/> overrides this; a plain TextBox is
+    /// single-line and submits on Enter.
+    /// </summary>
+    protected virtual bool IsMultiline => false;
+
+    /// <summary>
+    /// Build the native EDIT window style. The single-line TextBox uses ES_AUTOHSCROLL;
+    /// <see cref="Textarea"/> overrides this to a multi-line, word-wrapping style.
+    /// </summary>
+    protected virtual uint BuildEditStyle()
+    {
+        uint style =
+            NativeConstants.WS_CHILD | NativeConstants.WS_VISIBLE | NativeConstants.ES_AUTOHSCROLL | NativeConstants.ES_LEFT;
+        if (IsPassword)
+            style |= NativeConstants.ES_PASSWORD;
+        if (IsReadOnly)
+            style |= NativeConstants.ES_READONLY;
+        if (InlineHost)
+            style |= NativeConstants.WS_BORDER; // visible field needs its own border
+        return style;
+    }
+
     private void CreateEditControl() => CreateEditControlWithParent(Handle);
 
     private void CreateEditControlWithParent(IntPtr parentHandle)
@@ -189,14 +266,7 @@ public class TextBox : Control
         var vPadding = Tokens.SpacingXs;
         var borderWidth = 1;
 
-        uint editStyle =
-            NativeConstants.WS_CHILD | NativeConstants.WS_VISIBLE | NativeConstants.ES_AUTOHSCROLL | NativeConstants.ES_LEFT;
-        if (IsPassword)
-            editStyle |= NativeConstants.ES_PASSWORD;
-        if (IsReadOnly)
-            editStyle |= NativeConstants.ES_READONLY;
-        if (InlineHost)
-            editStyle |= NativeConstants.WS_BORDER; // visible field needs its own border
+        var editStyle = BuildEditStyle();
 
         var innerX = borderWidth + hPadding;
         var innerY = borderWidth + vPadding;
@@ -206,7 +276,7 @@ public class TextBox : Control
         _editHandle = NativeMethods.CreateWindowExW(
             0,
             "EDIT",
-            _text,
+            IsMultiline ? ToCrlf(_text) : _text,
             editStyle,
             innerX,
             innerY,
@@ -324,7 +394,9 @@ public class TextBox : Control
         {
             var buffer = stackalloc char[len + 1];
             NativeMethods.SendMessage(_editHandle, NativeConstants.WM_GETTEXT, (IntPtr)(len + 1), (IntPtr)buffer);
-            _text = new string(buffer, 0, len);
+            var raw = new string(buffer, 0, len);
+            // The EDIT stores CRLF; the public value uses bare LF. Single-line text has neither.
+            _text = IsMultiline ? raw.Replace("\r\n", "\n") : raw;
         }
 
         TextChanged?.Invoke(_text);
@@ -364,7 +436,7 @@ public class TextBox : Control
     {
         var padding = Tokens.SpacingSm + 1;
         float textX = contentArea.X + padding;
-        float textW = contentArea.Width - padding * 2;
+        float textW = contentArea.Width - padding * 2 - ClearReserve;
         var fontSize = Tokens.FontSizeMd;
 
         // Display text — mask with PasswordChar for password mode
@@ -476,6 +548,14 @@ public class TextBox : Control
             }
             ctx.FillRectangle(caretX, textY, 1.5f, lineH, Tokens.Foreground);
         }
+
+        if (ClearButtonVisible)
+        {
+            float gx = contentArea.Right - padding - ClearButtonSize;
+            float gy = contentArea.Y + (contentArea.Height - ClearButtonSize) / 2f;
+            var glyph = _clearHovered ? Tokens.Foreground : Tokens.ForegroundMuted;
+            IconPainter.Stroke(ctx, IconKind.X, gx, gy, ClearButtonSize, glyph);
+        }
     }
 
     protected internal override void OnPaint(PaintEventArgs e)
@@ -536,7 +616,7 @@ public class TextBox : Control
     /// Position the native EDIT offscreen. It handles input, selection, clipboard
     /// but is invisible — all rendering is done via D2D in OnPaintContent.
     /// </summary>
-    private void RepositionEditInWindow()
+    protected virtual void RepositionEditInWindow()
     {
         if (_editHandle == IntPtr.Zero || Width <= 0 || Height <= 0)
             return;
@@ -604,6 +684,12 @@ public class TextBox : Control
     protected internal override void OnMouseLeave()
     {
         base.OnMouseLeave();
+        if (_clearHovered)
+        {
+            _clearHovered = false;
+            Cursor = CursorType.IBeam;
+            Invalidate();
+        }
         InvalidateBoxStyle();
     }
 
@@ -628,7 +714,13 @@ public class TextBox : Control
         if (button != MouseButton.Left)
             return;
 
-        int charIndex = GetCharIndexFromX(x - (Tokens.SpacingSm + 1));
+        if (ClearButtonVisible && ClearButtonHit(x, y))
+        {
+            OnClearClicked();
+            return;
+        }
+
+        int charIndex = CharIndexFromPoint(x, y);
         long now = Environment.TickCount64;
 
         bool isTriple = (now - _prevClickTime < 900) && Math.Abs(x - _lastClickX) < 4;
@@ -679,13 +771,51 @@ public class TextBox : Control
     protected internal override void OnMouseMove(int x, int y)
     {
         base.OnMouseMove(x, y);
+
+        if (ShowClearButton && !_isDragging)
+        {
+            bool over = ClearButtonVisible && ClearButtonHit(x, y);
+            if (over != _clearHovered)
+            {
+                _clearHovered = over;
+                Cursor = over ? CursorType.Hand : CursorType.IBeam;
+                Invalidate();
+            }
+        }
+
         if (!_isDragging || _dragAnchor < 0)
             return;
 
-        int charIndex = GetCharIndexFromX(x - (Tokens.SpacingSm + 1));
+        int charIndex = CharIndexFromPoint(x, y);
         NativeMethods.SendMessage(_editHandle, NativeConstants.EM_SETSEL, (IntPtr)_dragAnchor, (IntPtr)charIndex);
         Invalidate();
     }
+
+    /// <summary>Hit-test the clear button: a forgiving strip on the right edge spanning its reserve.</summary>
+    private bool ClearButtonHit(int x, int y)
+    {
+        int padding = Tokens.SpacingSm + 1;
+        int zoneLeft = Width - padding - ClearButtonSize - Tokens.SpacingXs;
+        return x >= zoneLeft && x <= Width && y >= 0 && y <= Height;
+    }
+
+    /// <summary>Empty the field via the clear button (a user action — notifies and keeps focus).</summary>
+    private void OnClearClicked()
+    {
+        if (_text.Length == 0)
+            return;
+        Text = ""; // updates _text and pushes the empty value into the native EDIT
+        _clearHovered = false;
+        Cursor = CursorType.IBeam;
+        // A live EDIT raises EN_CHANGE on WM_SETTEXT, which already fires TextChanged via
+        // SyncTextFromEdit — only notify directly on the handle-less (test) path to avoid a double fire.
+        if (_editHandle == IntPtr.Zero)
+            TextChanged?.Invoke("");
+        Focus();
+    }
+
+    /// <summary>Test seam — simulate a clear-button click without a live message loop.</summary>
+    internal void ClickClearForTest() => OnClearClicked();
 
     /// <summary>Right-click clipboard menu (Cut/Copy/Paste/Select All) wired to the native EDIT.</summary>
     private void ShowEditContextMenu()
@@ -759,6 +889,13 @@ public class TextBox : Control
         NativeMethods.SendMessage(_editHandle, msg, IntPtr.Zero, IntPtr.Zero);
         SyncAndInvalidate();
     }
+
+    /// <summary>
+    /// Map a control-local point to a character index in <see cref="Text"/>. The single-line
+    /// TextBox ignores <paramref name="y"/>; <see cref="Textarea"/> overrides this to resolve the
+    /// clicked line before measuring the column.
+    /// </summary>
+    protected virtual int CharIndexFromPoint(int x, int y) => GetCharIndexFromX(x - (Tokens.SpacingSm + 1));
 
     private int GetCharIndexFromX(float clickX)
     {

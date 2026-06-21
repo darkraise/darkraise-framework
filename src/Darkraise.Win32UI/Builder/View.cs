@@ -248,6 +248,8 @@ public static class View
 
     public static Controls.Textarea Textarea() => new();
 
+    public static InputGroupBuilder InputGroup() => new();
+
     public static Controls.NumberInput NumberInput() => new();
 
     public static Controls.PasswordInput PasswordInput() => new();

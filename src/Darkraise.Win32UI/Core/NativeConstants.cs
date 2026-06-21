@@ -228,8 +228,11 @@ internal static class NativeConstants
     // EDIT control styles
     internal const uint ES_LEFT = 0x0000;
     internal const uint ES_PASSWORD = 0x0020;
+    internal const uint ES_AUTOVSCROLL = 0x0040;
     internal const uint ES_AUTOHSCROLL = 0x0080;
+    internal const uint ES_MULTILINE = 0x0004;
     internal const uint ES_READONLY = 0x0800;
+    internal const uint ES_WANTRETURN = 0x1000;
 
     // Clipboard messages (sent to a focused EDIT)
     internal const uint WM_CUT = 0x0300;
@@ -240,8 +243,17 @@ internal static class NativeConstants
     // EDIT control messages
     internal const uint EM_GETSEL = 0x00B0;
     internal const uint EM_SETSEL = 0x00B1;
-    internal const uint EM_POSFROMCHAR = 0x00D6;
+    internal const uint EM_LINESCROLL = 0x00B6;
+    internal const uint EM_SCROLLCARET = 0x00B7;
+    internal const uint EM_GETLINECOUNT = 0x00BA;
+    internal const uint EM_LINEINDEX = 0x00BB;
+    internal const uint EM_LINELENGTH = 0x00C1;
+    internal const uint EM_GETLINE = 0x00C4;
     internal const uint EM_SETLIMITTEXT = 0x00C5;
+    internal const uint EM_LINEFROMCHAR = 0x00C9;
+    internal const uint EM_GETFIRSTVISIBLELINE = 0x00CE;
+    internal const uint EM_POSFROMCHAR = 0x00D6;
+    internal const uint EM_CHARFROMPOS = 0x00D7;
 
     // EDIT control notifications (HIWORD of WM_COMMAND wParam)
     internal const int EN_CHANGE = 0x0300;

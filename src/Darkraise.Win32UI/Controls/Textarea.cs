@@ -1,28 +1,690 @@
 namespace Darkraise.Win32UI.Controls;
 
+using System;
+using Darkraise.Win32UI.Controls.Scrolling;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
-using Darkraise.Win32UI.Theming;
 
 /// <summary>
-/// Multi-line text input — mirrors the web template's <c>&lt;Textarea&gt;</c>.
-/// Hosts a native ES_MULTILINE EDIT control under the hood (same offscreen
-/// host trick TextBox uses); D2D paints the visible text on top so theming
-/// stays in our control.
+/// Multi-line text input — mirrors the web template's <c>&lt;Textarea&gt;</c>. Hosts an offscreen
+/// native multi-line EDIT (subclass of <see cref="TextBox"/>) that owns all text layout — wrap,
+/// caret, and selection — while Direct2D paints the visible lines on top so theming stays in our
+/// control. The EDIT is queried for layout via <c>EM_*</c> messages, so wrapping and hit-testing
+/// stay in sync without re-implementing the wrap algorithm.
 /// </summary>
 /// <remarks>
-/// This first cut reuses <see cref="TextBox"/>'s native EDIT plumbing with
-/// MULTILINE + WANTRETURN styles. Visible text rendering uses the
-/// single-line layout for now — multi-line scroll, wrap behaviour, and
-/// per-line hit-test for selection drag are deferred to a follow-up that
-/// adds line-by-line painting via DirectWrite text layouts.
+/// Features: word wrap, top-aligned multi-line rendering, per-line caret and selection, vertical
+/// scroll (mouse wheel + shared <see cref="ScrollbarPainter"/> thumb), auto-grow rows, an optional
+/// character counter, a drag-resize grip, and Ctrl+Enter submit (plain Enter inserts a newline).
 /// </remarks>
-public class Textarea : TextBox
+public class Textarea : TextBox, IScrollable
 {
+    private readonly ScrollbarPainter _vbar = new(horizontal: false);
+
+    private int _rows = 3;
+    private int _minRows = 2;
+    private int _maxRows = 10;
+    private bool _autoGrow;
+    private bool _showCounter;
+    private TextareaResize _resize = TextareaResize.None;
+
+    private float _lineHeight;
+    private int _arrangedRows = -1;
+
+    // Drag state — at most one of these is active at a time.
+    private bool _scrollDragging;
+    private bool _resizing;
+    private int _resizeStartCursorY;
+    private int _resizeStartHeight;
+
     public Textarea()
     {
-        // Default to ~4-line height; consumers can override via Height.
-        Height = 96;
+        // No explicit Height: the Rows-based default (3 rows) drives MeasureOverride.
     }
+
+    /// <summary>Initial visible rows when no explicit <see cref="Control.Height"/> is set. Default 3.</summary>
+    public int Rows
+    {
+        get => _rows;
+        set
+        {
+            _rows = Math.Max(1, value);
+            RequestHostLayout();
+        }
+    }
+
+    /// <summary>Grow the height to fit content between <see cref="MinRows"/> and <see cref="MaxRows"/>.</summary>
+    public bool AutoGrow
+    {
+        get => _autoGrow;
+        set
+        {
+            if (_autoGrow == value)
+                return;
+            _autoGrow = value;
+            RequestHostLayout();
+        }
+    }
+
+    /// <summary>Lower bound for <see cref="AutoGrow"/>. Default 2.</summary>
+    public int MinRows
+    {
+        get => _minRows;
+        set
+        {
+            _minRows = Math.Max(1, value);
+            if (_maxRows < _minRows)
+                _maxRows = _minRows;
+            RequestHostLayout();
+        }
+    }
+
+    /// <summary>Upper bound for <see cref="AutoGrow"/>; content past it scrolls. Default 10.</summary>
+    public int MaxRows
+    {
+        get => _maxRows;
+        set
+        {
+            _maxRows = Math.Max(_minRows, value);
+            RequestHostLayout();
+        }
+    }
+
+    /// <summary>Show an inline character counter (<c>n</c> or <c>n / max</c> when MaxLength is set).</summary>
+    public bool ShowCounter
+    {
+        get => _showCounter;
+        set
+        {
+            if (_showCounter == value)
+                return;
+            _showCounter = value;
+            RequestHostLayout();
+        }
+    }
+
+    /// <summary>
+    /// Whether a bottom-right grip lets the user drag the height. Ignored while
+    /// <see cref="AutoGrow"/> is on — a self-sizing field cannot be manually resized.
+    /// </summary>
+    public TextareaResize Resize
+    {
+        get => _resize;
+        set
+        {
+            if (_resize == value)
+                return;
+            _resize = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>Number of display lines (wrapped), as the native EDIT counts them.</summary>
+    public int LineCount
+    {
+        get
+        {
+            if (NativeEditHandle != IntPtr.Zero)
+                return Math.Max(
+                    1,
+                    (int)NativeMethods.SendMessage(NativeEditHandle, NativeConstants.EM_GETLINECOUNT, IntPtr.Zero, IntPtr.Zero)
+                );
+            var t = Text;
+            if (string.IsNullOrEmpty(t))
+                return 1;
+            int n = 1;
+            foreach (var c in t)
+                if (c == '\n')
+                    n++;
+            return n;
+        }
+    }
+
+    protected override bool IsMultiline => true;
+
+    protected override uint BuildEditStyle()
+    {
+        // Multi-line, word-wrapping (no ES_AUTOHSCROLL), vertically auto-scrolling. We paint our own
+        // scrollbar, so no WS_VSCROLL. ES_WANTRETURN lets a plain Enter insert a newline.
+        uint style =
+            NativeConstants.WS_CHILD
+            | NativeConstants.WS_VISIBLE
+            | NativeConstants.ES_MULTILINE
+            | NativeConstants.ES_LEFT
+            | NativeConstants.ES_AUTOVSCROLL
+            | NativeConstants.ES_WANTRETURN;
+        if (IsReadOnly)
+            style |= NativeConstants.ES_READONLY;
+        return style;
+    }
+
+    // ── Public convenience API ──
+
+    /// <summary>Append text to the end of the value and scroll it into view.</summary>
+    public void AppendText(string text)
+    {
+        if (string.IsNullOrEmpty(text))
+            return;
+        Text += text;
+        ScrollToEnd();
+    }
+
+    /// <summary>Scroll so the last line is visible.</summary>
+    public void ScrollToEnd()
+    {
+        if (NativeEditHandle == IntPtr.Zero)
+            return;
+        NativeMethods.SendMessage(NativeEditHandle, NativeConstants.EM_LINESCROLL, IntPtr.Zero, (IntPtr)LineCount);
+        Invalidate();
+    }
+
+    /// <summary>Select the entire value.</summary>
+    public void SelectAll()
+    {
+        if (NativeEditHandle == IntPtr.Zero)
+            return;
+        NativeMethods.SendMessage(NativeEditHandle, NativeConstants.EM_SETSEL, IntPtr.Zero, (IntPtr)(-1));
+        Invalidate();
+    }
+
+    /// <summary>Clear the value.</summary>
+    public void Clear() => Text = "";
+
+    // ── Test seams (no HWND/message loop needed) ──
+
+    internal float LineHeightOverrideForTest { get; set; }
+
+    internal void SetTextForTest(string s) => Text = s;
+
+    internal bool EffectiveResizeEnabledForTest => Resize == TextareaResize.Vertical && !AutoGrow;
+
+    /// <summary>Counter string: <c>n</c>, or <c>n / max</c> when a non-zero MaxLength is given.</summary>
+    internal static string FormatCounter(int len, int maxLength) => maxLength > 0 ? $"{len} / {maxLength}" : len.ToString();
+
+    // ── Geometry ──
+
+    private const int Border = 1;
+    private int PadX => Tokens.SpacingSm + 1;
+    private int PadTop => Tokens.SpacingSm;
+    private int CounterStripHeight => ShowCounter ? (int)Tokens.FontSizeSm + 8 : 0;
+
+    private float LineHeight
+    {
+        get
+        {
+            if (LineHeightOverrideForTest > 0)
+                return LineHeightOverrideForTest;
+            if (_lineHeight <= 0)
+            {
+                float h = Renderer.MeasureText("Mg", Tokens.FontSizeMd).Height;
+                _lineHeight = h > 0 ? h : Tokens.FontSizeMd * 1.4f;
+            }
+            return _lineHeight;
+        }
+    }
+
+    /// <summary>The text region inside border/padding, above the counter strip.</summary>
+    private (float X, float Y, float W, float H) TextRegion(Rectangle area)
+    {
+        float x = area.X + Border + PadX;
+        float y = area.Y + Border + PadTop;
+        float w = area.Width - 2 * (Border + PadX);
+        int bottomInset = Border + (ShowCounter ? CounterStripHeight : PadTop);
+        float h = area.Height - (Border + PadTop) - bottomInset;
+        return (x, y, Math.Max(0, w), Math.Max(0, h));
+    }
+
+    private Rectangle ScrollbarTrack(Rectangle area)
+    {
+        var (_, ty, _, th) = TextRegion(area);
+        return new Rectangle(area.Right - ScrollbarPainter.StripWidth, (int)ty, ScrollbarPainter.StripWidth, (int)th);
+    }
+
+    private Rectangle ResizeGripRect(Rectangle area) => new(area.Right - 16, area.Bottom - 16, 16, 16);
+
+    private bool ContentOverflows()
+    {
+        var area = new Rectangle(0, 0, Width, Height);
+        var (_, _, _, th) = TextRegion(area);
+        return LineCount * LineHeight > th + 0.5f;
+    }
+
+    // ── Sizing ──
+
+    public override Size MeasureOverride(Size available)
+    {
+        int w = HasExplicitWidth ? Width : Math.Min(360, available.Width);
+        if (HasExplicitHeight)
+            return new Size(w, Height);
+
+        int rows = Math.Max(1, AutoGrow ? Math.Clamp(LineCount, MinRows, MaxRows) : Rows);
+        _arrangedRows = rows;
+        float h = rows * LineHeight + 2 * Border + 2 * PadTop + CounterStripHeight;
+        return new Size(w, (int)Math.Ceiling(h));
+    }
+
+    private void MaybeAutoGrow()
+    {
+        if (!AutoGrow)
+            return;
+        int rows = Math.Clamp(LineCount, MinRows, MaxRows);
+        if (rows != _arrangedRows)
+        {
+            _arrangedRows = rows;
+            RequestHostLayout();
+        }
+    }
+
+    protected override void RepositionEditInWindow()
+    {
+        if (NativeEditHandle == IntPtr.Zero || Width <= 0 || Height <= 0)
+            return;
+
+        var (_, _, w, h) = TextRegion(new Rectangle(0, 0, Width, Height));
+        // Size the EDIT a hair narrower than the painted text width so its wrap never produces a
+        // line that the D2D draw would clip on the trailing edge. Kept offscreen — D2D paints it.
+        int innerW = Math.Max(1, (int)w - 2);
+        int innerH = Math.Max(1, (int)h);
+        NativeMethods.MoveWindow(NativeEditHandle, -9999, -9999, innerW, innerH, false);
+    }
+
+    protected internal override void OnThemeChanged()
+    {
+        base.OnThemeChanged();
+        _lineHeight = 0;
+        RequestHostLayout();
+    }
+
+    internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
+    {
+        var result = base.HandleMessage(msg, wParam, lParam);
+        if (msg == NativeConstants.WM_COMMAND && unchecked((short)((long)wParam >> 16)) == NativeConstants.EN_CHANGE)
+            MaybeAutoGrow();
+        return result;
+    }
+
+    // ── Rendering ──
+
+    protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle area)
+    {
+        var fontSize = Tokens.FontSizeMd;
+        float lineH = LineHeight;
+        var (tx, ty, tw, th) = TextRegion(area);
+
+        // Placeholder — top-left, multi-line.
+        if (string.IsNullOrEmpty(Text) && !IsFocused && !string.IsNullOrEmpty(Placeholder))
+        {
+            Renderer.DrawText(
+                ctx,
+                Placeholder,
+                Tokens.ForegroundSubtle,
+                tx,
+                ty,
+                tw,
+                th,
+                fontSize,
+                Tokens.FontWeightNormal,
+                hAlign: 0,
+                vAlign: 0,
+                wordWrap: true
+            );
+            PaintCounter(ctx, area);
+            PaintResizeGrip(ctx, area);
+            return;
+        }
+
+        var edit = NativeEditHandle;
+        if (edit == IntPtr.Zero)
+        {
+            // Pre-handle fallback: wrap the raw value so something sensible shows before the EDIT exists.
+            ctx.DrawText(Text, Tokens.FontFamily, fontSize, 0, Tokens.Foreground, tx, ty, tw, th, 0, 0, wordWrap: true);
+            PaintCounter(ctx, area);
+            PaintResizeGrip(ctx, area);
+            return;
+        }
+
+        int first = (int)NativeMethods.SendMessage(edit, NativeConstants.EM_GETFIRSTVISIBLELINE, IntPtr.Zero, IntPtr.Zero);
+        int lineCount = LineCount;
+
+        // Selection — the caret rides the moving end (selEnd before normalisation).
+        int selStart = 0,
+            selEnd = 0;
+        bool hasSel = false;
+        int caretChar = 0;
+        if (IsFocused)
+        {
+            unsafe
+            {
+                int s = 0,
+                    e = 0;
+                NativeMethods.SendMessage(edit, NativeConstants.EM_GETSEL, (IntPtr)(&s), (IntPtr)(&e));
+                selStart = s;
+                selEnd = e;
+            }
+            caretChar = selEnd;
+            hasSel = selStart != selEnd;
+        }
+        int lo = Math.Min(selStart, selEnd);
+        int hi = Math.Max(selStart, selEnd);
+
+        // Draw visible lines.
+        for (int row = first; row < lineCount; row++)
+        {
+            float ly = ty + (row - first) * lineH;
+            if (ly >= ty + th)
+                break;
+
+            int lineStart = (int)NativeMethods.SendMessage(edit, NativeConstants.EM_LINEINDEX, (IntPtr)row, IntPtr.Zero);
+            if (lineStart < 0)
+                break;
+            int lineLen = (int)NativeMethods.SendMessage(edit, NativeConstants.EM_LINELENGTH, (IntPtr)lineStart, IntPtr.Zero);
+            string line = GetEditLine(row, lineLen);
+
+            ctx.DrawText(line, Tokens.FontFamily, fontSize, 0, Tokens.Foreground, tx, ly, tw, lineH, 0, 0);
+
+            if (hasSel)
+                PaintLineSelection(ctx, line, lineStart, lineLen, lo, hi, tx, ly, lineH, fontSize);
+        }
+
+        // Caret.
+        if (IsFocused && !hasSel && (OwnerWindow?.CaretBlinkVisible ?? true))
+            PaintCaret(ctx, edit, caretChar, first, tx, ty, th, lineH, fontSize);
+
+        PaintScrollbar(ctx, area, lineCount, lineH);
+        PaintCounter(ctx, area);
+        PaintResizeGrip(ctx, area);
+    }
+
+    private void PaintLineSelection(
+        IDrawingContext ctx,
+        string line,
+        int lineStart,
+        int lineLen,
+        int lo,
+        int hi,
+        float tx,
+        float ly,
+        float lineH,
+        float fontSize
+    )
+    {
+        int lineEnd = lineStart + lineLen;
+        if (hi <= lineStart || lo > lineEnd)
+            return;
+
+        int s = Math.Clamp(lo - lineStart, 0, line.Length);
+        int e = Math.Clamp(hi - lineStart, 0, line.Length);
+
+        float xs = s > 0 ? ctx.MeasureText(line[..s], Tokens.FontFamily, fontSize, 0).Width : 0;
+        float xe = e > 0 ? ctx.MeasureText(line[..e], Tokens.FontFamily, fontSize, 0).Width : 0;
+        // When the selection continues past this display line, extend the highlight a touch to show
+        // the wrap/newline is included.
+        float extra = hi > lineEnd ? fontSize * 0.4f : 0f;
+
+        ctx.FillRoundedRect(tx + xs, ly, xe - xs + extra, lineH, 2f, Tokens.Primary.Base);
+
+        if (e > s)
+            ctx.DrawText(
+                line[s..e],
+                Tokens.FontFamily,
+                fontSize,
+                0,
+                Tokens.Primary.Foreground,
+                tx + xs,
+                ly,
+                xe - xs + 1,
+                lineH,
+                0,
+                0
+            );
+    }
+
+    private void PaintCaret(
+        IDrawingContext ctx,
+        IntPtr edit,
+        int caretChar,
+        int first,
+        float tx,
+        float ty,
+        float th,
+        float lineH,
+        float fontSize
+    )
+    {
+        int caretLine = (int)NativeMethods.SendMessage(edit, NativeConstants.EM_LINEFROMCHAR, (IntPtr)caretChar, IntPtr.Zero);
+        if (caretLine < first)
+            return;
+        float cy = ty + (caretLine - first) * lineH;
+        if (cy >= ty + th)
+            return;
+
+        int lineStart = (int)NativeMethods.SendMessage(edit, NativeConstants.EM_LINEINDEX, (IntPtr)caretLine, IntPtr.Zero);
+        int lineLen = (int)NativeMethods.SendMessage(edit, NativeConstants.EM_LINELENGTH, (IntPtr)lineStart, IntPtr.Zero);
+        string line = GetEditLine(caretLine, lineLen);
+        int col = Math.Clamp(caretChar - lineStart, 0, line.Length);
+        float cx = tx + (col > 0 ? ctx.MeasureText(line[..col], Tokens.FontFamily, fontSize, 0).Width : 0);
+        ctx.FillRectangle(cx, cy, 1.5f, lineH, Tokens.Foreground);
+    }
+
+    private void PaintScrollbar(IDrawingContext ctx, Rectangle area, int lineCount, float lineH)
+    {
+        var (_, _, _, th) = TextRegion(area);
+        int contentSize = (int)Math.Ceiling(lineCount * lineH);
+        int viewport = (int)th;
+        if (contentSize <= viewport)
+            return;
+        int first =
+            NativeEditHandle != IntPtr.Zero
+                ? (int)
+                    NativeMethods.SendMessage(NativeEditHandle, NativeConstants.EM_GETFIRSTVISIBLELINE, IntPtr.Zero, IntPtr.Zero)
+                : 0;
+        int offset = (int)(first * lineH);
+        _vbar.Paint(ctx, ScrollbarTrack(area), offset, contentSize, viewport, Tokens);
+    }
+
+    private void PaintCounter(IDrawingContext ctx, Rectangle area)
+    {
+        if (!ShowCounter)
+            return;
+        string txt = FormatCounter(Text.Length, MaxLength);
+        var color = MaxLength > 0 && Text.Length >= MaxLength ? Tokens.Destructive.Base : Tokens.ForegroundSubtle;
+        float cw = area.Width - 2 * (Border + PadX);
+        Renderer.DrawText(
+            ctx,
+            txt,
+            color,
+            area.X + Border + PadX,
+            area.Bottom - Border - CounterStripHeight,
+            cw,
+            CounterStripHeight,
+            Tokens.FontSizeSm,
+            Tokens.FontWeightNormal,
+            hAlign: 2,
+            vAlign: 1
+        );
+    }
+
+    private void PaintResizeGrip(IDrawingContext ctx, Rectangle area)
+    {
+        if (!EffectiveResizeEnabledForTest)
+            return;
+        float right = area.Right - 4;
+        float bottom = area.Bottom - 4;
+        var color = Tokens.ForegroundSubtle;
+        for (int i = 0; i < 3; i++)
+        {
+            float off = 3 + i * 4;
+            ctx.DrawLine(right - off, bottom, right, bottom - off, color, 1.5f);
+        }
+    }
+
+    private string GetEditLine(int line, int len)
+    {
+        if (NativeEditHandle == IntPtr.Zero || len <= 0)
+            return "";
+        unsafe
+        {
+            int cap = Math.Max(len + 1, 2);
+            char* buf = stackalloc char[cap];
+            *(ushort*)buf = (ushort)cap; // EM_GETLINE expects the buffer capacity in the first word
+            int n = (int)NativeMethods.SendMessage(NativeEditHandle, NativeConstants.EM_GETLINE, (IntPtr)line, (IntPtr)buf);
+            return new string(buf, 0, Math.Min(Math.Max(n, 0), len));
+        }
+    }
+
+    // ── Hit-testing ──
+
+    protected override int CharIndexFromPoint(int x, int y)
+    {
+        var edit = NativeEditHandle;
+        if (edit == IntPtr.Zero)
+            return 0;
+        var area = new Rectangle(0, 0, Width, Height);
+        var (tx, ty, _, _) = TextRegion(area);
+        float lineH = LineHeight;
+        int first = (int)NativeMethods.SendMessage(edit, NativeConstants.EM_GETFIRSTVISIBLELINE, IntPtr.Zero, IntPtr.Zero);
+        int lineCount = LineCount;
+
+        int row = first + (int)Math.Floor((y - ty) / lineH);
+        row = Math.Clamp(row, 0, Math.Max(0, lineCount - 1));
+        int lineStart = (int)NativeMethods.SendMessage(edit, NativeConstants.EM_LINEINDEX, (IntPtr)row, IntPtr.Zero);
+        if (lineStart < 0)
+            return Text.Length;
+        int lineLen = (int)NativeMethods.SendMessage(edit, NativeConstants.EM_LINELENGTH, (IntPtr)lineStart, IntPtr.Zero);
+        string line = GetEditLine(row, lineLen);
+
+        float clickX = x - tx;
+        int col = clickX <= 0 ? 0 : Renderer.HitTestPoint(line, clickX, 0f, Tokens.FontSizeMd);
+        col = Math.Clamp(col, 0, line.Length);
+        return lineStart + col;
+    }
+
+    // ── Mouse: scrollbar + resize own the corners/strip; everything else falls through to
+    //    TextBox's selection logic (which now uses our multi-line CharIndexFromPoint). ──
+
+    protected internal override void OnMouseDown(MouseButton button, int x, int y)
+    {
+        if (button == MouseButton.Left)
+        {
+            var area = new Rectangle(0, 0, Width, Height);
+
+            if (EffectiveResizeEnabledForTest && Contains(ResizeGripRect(area), x, y))
+            {
+                _resizing = true;
+                NativeMethods.GetCursorPos(out var pt);
+                _resizeStartCursorY = pt.Y;
+                _resizeStartHeight = Height;
+                OwnerWindow?.InputRouter?.Capture(this);
+                return;
+            }
+
+            if (ContentOverflows())
+            {
+                var track = ScrollbarTrack(area);
+                int viewport = track.Height;
+                int contentSize = (int)Math.Ceiling(LineCount * LineHeight);
+                int first = (int)
+                    NativeMethods.SendMessage(NativeEditHandle, NativeConstants.EM_GETFIRSTVISIBLELINE, IntPtr.Zero, IntPtr.Zero);
+                int offset = (int)(first * LineHeight);
+                var target = _vbar.BeginDrag(track, x, y, offset, contentSize, viewport);
+                if (target is { } newOffset)
+                {
+                    _scrollDragging = true;
+                    OwnerWindow?.InputRouter?.Capture(this);
+                    ScrollToPixelOffset(newOffset);
+                    return;
+                }
+            }
+        }
+
+        base.OnMouseDown(button, x, y);
+    }
+
+    protected internal override void OnMouseMove(int x, int y)
+    {
+        if (_resizing)
+        {
+            NativeMethods.GetCursorPos(out var pt);
+            int min = (int)(2 * LineHeight) + 2 * Border + 2 * PadTop + CounterStripHeight;
+            int newHeight = Math.Max(min, _resizeStartHeight + (pt.Y - _resizeStartCursorY));
+            if (newHeight == Height)
+                return; // same clamped height (sub-pixel/horizontal/at-min move) — skip the relayout
+            Height = newHeight;
+            RequestHostLayout();
+            UpdateRenderHostNow(); // paint this beat so the grip tracks the cursor instead of lagging
+            return;
+        }
+        if (_scrollDragging)
+        {
+            var area = new Rectangle(0, 0, Width, Height);
+            var track = ScrollbarTrack(area);
+            int contentSize = (int)Math.Ceiling(LineCount * LineHeight);
+            ScrollToPixelOffset(_vbar.DragTo(track, x, y, contentSize, track.Height));
+            return;
+        }
+
+        // Cursor affordance over the resize grip.
+        var bounds = new Rectangle(0, 0, Width, Height);
+        if (EffectiveResizeEnabledForTest && Contains(ResizeGripRect(bounds), x, y))
+        {
+            if (Cursor != CursorType.SizeNS)
+                Cursor = CursorType.SizeNS;
+        }
+        else if (Cursor != CursorType.IBeam)
+        {
+            Cursor = CursorType.IBeam;
+        }
+
+        if (ContentOverflows() && _vbar.UpdateHover(ScrollbarTrack(bounds), x, y))
+            Invalidate();
+
+        base.OnMouseMove(x, y);
+    }
+
+    protected internal override void OnMouseUp(MouseButton button, int x, int y)
+    {
+        if (_resizing || _scrollDragging)
+        {
+            _resizing = false;
+            _scrollDragging = false;
+            _vbar.EndDrag();
+            OwnerWindow?.InputRouter?.ReleaseCapture();
+            Invalidate();
+            return;
+        }
+        base.OnMouseUp(button, x, y);
+    }
+
+    protected internal override void OnMouseLeave()
+    {
+        base.OnMouseLeave();
+        if (_vbar.ClearHover())
+            Invalidate();
+    }
+
+    private void ScrollToPixelOffset(int offset)
+    {
+        if (NativeEditHandle == IntPtr.Zero)
+            return;
+        int targetLine = (int)Math.Round(offset / LineHeight);
+        int first = (int)
+            NativeMethods.SendMessage(NativeEditHandle, NativeConstants.EM_GETFIRSTVISIBLELINE, IntPtr.Zero, IntPtr.Zero);
+        int delta = targetLine - first;
+        if (delta != 0)
+            NativeMethods.SendMessage(NativeEditHandle, NativeConstants.EM_LINESCROLL, IntPtr.Zero, (IntPtr)delta);
+        Invalidate();
+    }
+
+    bool IScrollable.HandleScroll(int delta, bool horizontal)
+    {
+        if (horizontal || NativeEditHandle == IntPtr.Zero || !ContentOverflows())
+            return false;
+        int lines = delta > 0 ? -3 : 3; // wheel forward scrolls toward the top
+        NativeMethods.SendMessage(NativeEditHandle, NativeConstants.EM_LINESCROLL, IntPtr.Zero, (IntPtr)lines);
+        Invalidate();
+        return true;
+    }
+
+    private static bool Contains(Rectangle r, int x, int y) => x >= r.X && x < r.Right && y >= r.Y && y < r.Bottom;
 }

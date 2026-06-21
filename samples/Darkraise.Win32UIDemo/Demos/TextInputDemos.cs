@@ -13,6 +13,11 @@ internal static class TextInputDemos
         yield return new Entry("TextBox", IconKind.FormInput, () => Page("TextBox", "Single-line text input.", BuildTextBox()));
         yield return new Entry("Textarea", IconKind.AlignLeft, () => Page("Textarea", "Multi-line text input.", BuildTextarea()));
         yield return new Entry(
+            "InputGroup",
+            IconKind.MessageSquare,
+            () => Page("InputGroup", "Text input with an interactive footer.", BuildInputGroup())
+        );
+        yield return new Entry(
             "NumberInput",
             IconKind.Hash,
             () => Page("NumberInput", "Numeric input with step buttons.", BuildNumberInput())
@@ -185,6 +190,43 @@ internal static class TextInputDemos
 
         stack.Add(
             Section(
+                "Clear button",
+                """
+                // An "×" appears while the field has text; clicking it empties the field.
+                new TextBox
+                {
+                    Width = 240,
+                    Placeholder = "Search…",
+                    ShowClearButton = true,
+                    Text = "report 2026",
+                }
+                """,
+                WrapRow(
+                    LabelOver(
+                        "Search box",
+                        new TextBox
+                        {
+                            Width = 240,
+                            Placeholder = "Search…",
+                            ShowClearButton = true,
+                            Text = "report 2026",
+                        }
+                    ),
+                    LabelOver(
+                        "Empty (button hidden)",
+                        new TextBox
+                        {
+                            Width = 240,
+                            Placeholder = "Type to reveal ×",
+                            ShowClearButton = true,
+                        }
+                    )
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
                 "In context",
                 """
                 new Field
@@ -339,6 +381,115 @@ internal static class TextInputDemos
 
         stack.Add(
             Section(
+                "Auto-grow",
+                """
+                // Grows from MinRows to MaxRows as you type, then scrolls.
+                new Textarea
+                {
+                    Width = 320,
+                    AutoGrow = true,
+                    MinRows = 2,
+                    MaxRows = 8,
+                    Placeholder = "Grows as you type…",
+                }
+                """,
+                WrapRow(
+                    LabelOver(
+                        "2 → 8 rows",
+                        new Textarea
+                        {
+                            Width = 320,
+                            AutoGrow = true,
+                            MinRows = 2,
+                            MaxRows = 8,
+                            Placeholder = "Grows as you type…",
+                        }
+                    ),
+                    LabelOver(
+                        "Pre-filled",
+                        new Textarea
+                        {
+                            Width = 320,
+                            AutoGrow = true,
+                            MinRows = 1,
+                            MaxRows = 6,
+                            Text = "Line one\nLine two\nLine three",
+                        }
+                    )
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Character counter",
+                """
+                new Textarea
+                {
+                    Width = 320,
+                    Height = 110,
+                    ShowCounter = true,
+                    MaxLength = 200,
+                    Placeholder = "Up to 200 characters…",
+                }
+                """,
+                WrapRow(
+                    LabelOver(
+                        "With limit",
+                        new Textarea
+                        {
+                            Width = 320,
+                            Height = 110,
+                            ShowCounter = true,
+                            MaxLength = 200,
+                            Placeholder = "Up to 200 characters…",
+                        }
+                    ),
+                    LabelOver(
+                        "No limit",
+                        new Textarea
+                        {
+                            Width = 320,
+                            Height = 110,
+                            ShowCounter = true,
+                            Text = "Counts every character you type.",
+                        }
+                    )
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Resizable",
+                """
+                new Textarea
+                {
+                    Width = 320,
+                    Height = 96,
+                    Resize = TextareaResize.Vertical,
+                    Text = "Drag the bottom-right grip to resize.",
+                }
+                """,
+                WrapRow(
+                    LabelOver(
+                        "Drag the grip",
+                        new Textarea
+                        {
+                            Width = 320,
+                            Height = 96,
+                            Resize = TextareaResize.Vertical,
+                            Text = "Drag the bottom-right grip to resize this field vertically.",
+                        }
+                    )
+                )
+            )
+        );
+
+        stack.Add(Section("Submit (Ctrl+Enter)", SubmitDemoCode, BuildSubmitDemo()));
+
+        stack.Add(
+            Section(
                 "In context",
                 """
                 new Field
@@ -370,6 +521,203 @@ internal static class TextInputDemos
         );
 
         return stack;
+    }
+
+    private const string SubmitDemoCode = """
+        var box = new Textarea { Width = 320, Height = 80, Placeholder = "Type, then Ctrl+Enter…" };
+        var status = new Label { Text = "Enter inserts a newline; Ctrl+Enter submits." };
+        box.Submitted += () => status.Text = $"Submitted {box.Text.Length} character(s).";
+        """;
+
+    private static Control BuildSubmitDemo()
+    {
+        var box = new Textarea
+        {
+            Width = 320,
+            Height = 80,
+            Placeholder = "Type, then Ctrl+Enter…",
+        };
+        var status = new Label { Text = "Enter inserts a newline; Ctrl+Enter submits." };
+        box.Submitted += () => status.Text = $"Submitted {box.Text.Length} character(s).";
+
+        var column = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        column.Add(box);
+        column.Add(status);
+        return column;
+    }
+
+    private static Control BuildInputGroup()
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        stack.Add(Section("Chat composer", ChatComposerCode, BuildChatComposer()));
+        stack.Add(Section("Comment box", CommentBoxCode, BuildCommentBox()));
+
+        var bare = new InputGroup { Width = 380 };
+        bare.Input.Rows = 3;
+        bare.Input.Placeholder = "A bordered input with no footer — same surface as a Textarea.";
+        stack.Add(
+            Section(
+                "No footer",
+                """
+                var g = new InputGroup { Width = 380 };
+                g.Input.Rows = 3;
+                g.Input.Placeholder = "A bordered input with no footer…";
+                """,
+                bare
+            )
+        );
+        return stack;
+    }
+
+    private const string ChatComposerCode = """
+        var composer = new InputGroup { Width = 420 };
+        composer.Input.Placeholder = "Message…";
+        composer.Input.AutoGrow = true;
+        composer.Input.MinRows = 1;
+        composer.Input.MaxRows = 6;
+        composer.Input.MaxLength = 500;
+        composer.Input.SubmitOnEnter = true; // Enter sends, Shift+Enter = newline
+
+        var counter = new Label { Text = "0 / 500", TextColor = ThemeColor.Muted };
+        var send = new Button { Text = "Send", Variant = ButtonVariant.Primary, Enabled = false };
+        composer.Input.TextChanged += t =>
+        {
+            counter.Text = $"{t.Length} / 500";
+            send.Enabled = t.Trim().Length > 0;
+        };
+        composer.Submitted += Send;
+        send.Command = new RelayCommand(Send);
+
+        // footer: icons fill the left, counter + Send pinned right (DockPanel, LastChildFill)
+        composer.Footer = footer;
+        """;
+
+    private static Control BuildChatComposer()
+    {
+        var composer = new InputGroup { Width = 420 };
+        composer.Input.Placeholder = "Message…";
+        composer.Input.AutoGrow = true;
+        composer.Input.MinRows = 1;
+        composer.Input.MaxRows = 6;
+        composer.Input.MaxLength = 500;
+        composer.Input.SubmitOnEnter = true;
+
+        var counter = new Label { Text = "0 / 500", TextColor = ThemeColor.Muted };
+        var send = new Button
+        {
+            Text = "Send",
+            Variant = ButtonVariant.Primary,
+            Enabled = false,
+        };
+        var attach = new Button
+        {
+            Icon = IconKind.Paperclip,
+            Variant = ButtonVariant.Ghost,
+            IconSize = 16f,
+            Width = 32,
+            Height = 32,
+        };
+        var emoji = new Button
+        {
+            Icon = IconKind.Smile,
+            Variant = ButtonVariant.Ghost,
+            IconSize = 16f,
+            Width = 32,
+            Height = 32,
+        };
+        var sent = new Label { Text = "Nothing sent yet.", TextColor = ThemeColor.Subtle };
+
+        void Send()
+        {
+            var msg = composer.Input.Text.Trim();
+            if (msg.Length == 0)
+                return;
+            sent.Text = "Sent: " + msg;
+            composer.Input.Clear();
+            counter.Text = "0 / 500";
+            send.Enabled = false;
+        }
+
+        composer.Input.TextChanged += t =>
+        {
+            counter.Text = $"{t.Length} / 500";
+            send.Enabled = t.Trim().Length > 0;
+        };
+        composer.Submitted += Send;
+        send.Command = new Darkraise.Mvvm.RelayCommand(Send);
+
+        var left = new LPC.Inline { Gap = LPC.StackGap.Sm, Align = StackAlign.Center };
+        left.Add(attach);
+        left.Add(emoji);
+        var right = new LPC.Inline { Gap = LPC.StackGap.Sm, Align = StackAlign.Center };
+        right.Add(counter);
+        right.Add(send);
+
+        var footer = new LPC.DockPanel { Height = 44 };
+        footer.Add(right);
+        footer.SetDock(right, DockPosition.Right);
+        footer.Add(left); // last child fills the remaining (left) space
+        composer.Footer = footer;
+
+        var column = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        column.Add(composer);
+        column.Add(sent);
+        return column;
+    }
+
+    private const string CommentBoxCode = """
+        var box = new InputGroup { Width = 420 };
+        box.Input.Placeholder = "Add a comment…";
+        box.Input.AutoGrow = true;
+        box.Input.MinRows = 2;
+        box.Input.MaxRows = 6;
+        box.Input.MaxLength = 280;
+
+        var counter = new Label { Text = "0 / 280", TextColor = ThemeColor.Muted };
+        var post = new Button { Text = "Comment", Variant = ButtonVariant.Primary, Enabled = false };
+        box.Input.TextChanged += t => { counter.Text = $"{t.Length} / 280"; post.Enabled = t.Trim().Length > 0; };
+
+        var right = new Inline { Gap = StackGap.Sm, Align = StackAlign.Center };
+        right.Add(counter); right.Add(post);
+        var footer = new DockPanel { Height = 40 };
+        footer.Add(right); footer.SetDock(right, DockPosition.Right);
+        footer.Add(new SpacerControl()); // fills the left
+        box.Footer = footer;
+        """;
+
+    private static Control BuildCommentBox()
+    {
+        var box = new InputGroup { Width = 420 };
+        box.Input.Placeholder = "Add a comment…";
+        box.Input.AutoGrow = true;
+        box.Input.MinRows = 2;
+        box.Input.MaxRows = 6;
+        box.Input.MaxLength = 280;
+
+        var counter = new Label { Text = "0 / 280", TextColor = ThemeColor.Muted };
+        var post = new Button
+        {
+            Text = "Comment",
+            Variant = ButtonVariant.Primary,
+            Enabled = false,
+        };
+        box.Input.TextChanged += t =>
+        {
+            counter.Text = $"{t.Length} / 280";
+            post.Enabled = t.Trim().Length > 0;
+        };
+
+        var right = new LPC.Inline { Gap = LPC.StackGap.Sm, Align = StackAlign.Center };
+        right.Add(counter);
+        right.Add(post);
+
+        var footer = new LPC.DockPanel { Height = 40 };
+        footer.Add(right);
+        footer.SetDock(right, DockPosition.Right);
+        footer.Add(new SpacerControl()); // last child fills the left
+
+        box.Footer = footer;
+        return box;
     }
 
     private static Control BuildNumberInput()

@@ -1,0 +1,161 @@
+namespace Darkraise.Tests.Win32UI;
+
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+using Xunit;
+
+[Collection("ThemeManager")]
+public class TextareaTests
+{
+    public TextareaTests() => ThemeManager.Initialize();
+
+    private const float Lh = 20f; // deterministic line height for sizing math (bypasses DirectWrite)
+
+    private static Textarea Make() => new() { LineHeightOverrideForTest = Lh };
+
+    [Fact]
+    public void Default_is_three_rows()
+    {
+        int chrome = GetChrome();
+        var three = Make().MeasureOverride(new Size(400, 1000));
+        Assert.Equal(chrome + 3 * (int)Lh, three.Height);
+    }
+
+    private static int GetChrome()
+    {
+        // 1-row height minus one line height isolates the fixed chrome (border + padding).
+        var one = new Textarea { LineHeightOverrideForTest = Lh, Rows = 1 }.MeasureOverride(new Size(400, 1000));
+        return one.Height - (int)Lh;
+    }
+
+    [Fact]
+    public void Explicit_height_wins_over_rows()
+    {
+        var ta = new Textarea
+        {
+            LineHeightOverrideForTest = Lh,
+            Height = 222,
+            Rows = 10,
+        };
+        Assert.Equal(222, ta.MeasureOverride(new Size(400, 1000)).Height);
+    }
+
+    [Fact]
+    public void AutoGrow_clamps_between_min_and_max_rows()
+    {
+        var ta = new Textarea
+        {
+            LineHeightOverrideForTest = Lh,
+            AutoGrow = true,
+            MinRows = 2,
+            MaxRows = 4,
+        };
+        ta.SetTextForTest("a\nb\nc\nd\ne\nf\ng"); // 7 logical lines
+        var tall = ta.MeasureOverride(new Size(400, 10000)).Height;
+        var four = new Textarea { LineHeightOverrideForTest = Lh, Rows = 4 }
+            .MeasureOverride(new Size(400, 10000))
+            .Height;
+        Assert.Equal(four, tall); // clamped to MaxRows = 4
+    }
+
+    [Fact]
+    public void AutoGrow_respects_min_rows_for_short_content()
+    {
+        var ta = new Textarea
+        {
+            LineHeightOverrideForTest = Lh,
+            AutoGrow = true,
+            MinRows = 3,
+            MaxRows = 8,
+        };
+        ta.SetTextForTest("only one line");
+        var grown = ta.MeasureOverride(new Size(400, 10000)).Height;
+        var three = new Textarea { LineHeightOverrideForTest = Lh, Rows = 3 }
+            .MeasureOverride(new Size(400, 10000))
+            .Height;
+        Assert.Equal(three, grown);
+    }
+
+    [Fact]
+    public void Row_properties_clamp_to_sane_values()
+    {
+        var ta = new Textarea
+        {
+            Rows = 0,
+            MinRows = 0,
+            MaxRows = -3,
+        };
+        Assert.True(ta.Rows >= 1);
+        Assert.True(ta.MinRows >= 1);
+        Assert.True(ta.MaxRows >= ta.MinRows);
+    }
+
+    [Fact]
+    public void Resize_is_ignored_when_autogrow()
+    {
+        var ta = new Textarea { AutoGrow = true, Resize = TextareaResize.Vertical };
+        Assert.False(ta.EffectiveResizeEnabledForTest);
+
+        var resizable = new Textarea { Resize = TextareaResize.Vertical };
+        Assert.True(resizable.EffectiveResizeEnabledForTest);
+    }
+
+    [Fact]
+    public void Counter_strip_adds_height()
+    {
+        var plain = new Textarea { LineHeightOverrideForTest = Lh, Rows = 3 }.MeasureOverride(new Size(400, 1000));
+        var withCounter = new Textarea
+        {
+            LineHeightOverrideForTest = Lh,
+            Rows = 3,
+            ShowCounter = true,
+        }.MeasureOverride(new Size(400, 1000));
+        Assert.True(withCounter.Height > plain.Height);
+    }
+
+    [Theory]
+    [InlineData(5, 0, "5")]
+    [InlineData(5, 200, "5 / 200")]
+    [InlineData(200, 200, "200 / 200")]
+    public void Counter_formats(int len, int max, string expected) => Assert.Equal(expected, Textarea.FormatCounter(len, max));
+
+    [Fact]
+    public void Is_scrollable_for_wheel_routing() => Assert.IsAssignableFrom<Darkraise.Win32UI.Controls.IScrollable>(Make());
+
+    private sealed class RelayoutSpyHost : Panel
+    {
+        public int LayoutCount { get; private set; }
+
+        public override void PerformLayout() => LayoutCount++;
+    }
+
+    [Fact]
+    public void Resize_drag_without_movement_does_not_relayout()
+    {
+        // Smoothness regression: while dragging the resize grip, a mouse-move that resolves to the
+        // SAME clamped height (sub-pixel, horizontal jitter, or sitting at the min clamp) must do no
+        // work. Before the equality guard every such move forced a full host relayout, which made the
+        // drag stutter. With no cursor displacement between OnMouseDown and OnMouseMove the height is
+        // unchanged, so the host must not be relaid out.
+        var spy = new RelayoutSpyHost { IsVisualNode = false };
+        var ta = new Textarea
+        {
+            LineHeightOverrideForTest = 20f,
+            Width = 200,
+            Height = 120,
+            Resize = TextareaResize.Vertical,
+        };
+        spy.Add(ta);
+        ta.IsVisualNode = true;
+
+        // Begin the resize on the bottom-right grip.
+        ta.OnMouseDown(MouseButton.Left, ta.Width - 4, ta.Height - 4);
+        int before = spy.LayoutCount;
+
+        ta.OnMouseMove(ta.Width - 4, ta.Height - 4); // no cursor displacement → height unchanged
+
+        Assert.Equal(before, spy.LayoutCount);
+    }
+}
