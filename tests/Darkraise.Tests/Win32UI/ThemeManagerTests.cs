@@ -216,6 +216,40 @@ public class ThemeManagerTests
         Assert.True(t.ControlHeight > 0);
     }
 
+    // ── Destructive is always red, regardless of the primary accent ──
+
+    [Theory]
+    [InlineData(AccentPreset.Red)]
+    [InlineData(AccentPreset.Rose)]
+    [InlineData(AccentPreset.Pink)]
+    public void Destructive_StaysRed_EvenForRedishPrimary(AccentPreset redishAccent)
+    {
+        // Canonical red destructive under a non-redish primary.
+        ThemeManager.Initialize(AppTheme.Light, AccentPreset.Blue, SurfacePalette.Neutral);
+        var redDestructive = ThemeManager.Current.Destructive.Base;
+
+        // A red/rose/pink primary must NOT shift destructive to orange — it stays the same red.
+        ThemeManager.Initialize(AppTheme.Light, redishAccent, SurfacePalette.Neutral);
+        Assert.Equal(redDestructive, ThemeManager.Current.Destructive.Base);
+
+        ThemeManager.Initialize();
+    }
+
+    [Fact]
+    public void CloseButtonHover_IsAlwaysRed_EvenForRedishPrimary()
+    {
+        // The red destructive baseline under a non-redish primary.
+        ThemeManager.Initialize(AppTheme.Light, AccentPreset.Blue, SurfacePalette.Neutral);
+        var redDestructive = ThemeManager.Current.Destructive.Base;
+
+        // Under a rose primary, the default close-button hover background is still that red.
+        ThemeManager.Initialize(AppTheme.Light, AccentPreset.Rose, SurfacePalette.Neutral);
+        var chrome = new Darkraise.Win32UI.Controls.WindowChrome();
+        Assert.Equal(redDestructive, chrome.ResolveCloseHoverBackground(ThemeManager.Current));
+
+        ThemeManager.Initialize();
+    }
+
     // ── AccentColor.BuildColorSet ──
 
     [Fact]

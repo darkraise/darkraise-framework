@@ -204,14 +204,11 @@ public static class ThemeManager
         var primary = AccentColor.BuildColorSet(accentBase, _customAccentForeground);
 
         // Status colors derive from canonical accents — emerald for success,
-        // amber for warning, red (or orange when the primary is already a
-        // redish accent) for destructive. Info is always blue regardless of
-        // the active primary, matching the web template.
-        var isRedishAccent = Accent is AccentPreset.Red or AccentPreset.Rose or AccentPreset.Pink;
-        var destructiveBase = isRedishAccent
-            ? AccentPalette.Shade(AccentPreset.Orange, Theme == AppTheme.Dark ? 600 : 500)
-            : AccentPalette.Shade(AccentPreset.Red, Theme == AppTheme.Dark ? 600 : 500);
-        var destructive = AccentColor.BuildColorSet(destructiveBase);
+        // amber for warning, red for destructive, blue for info — independent of
+        // the active primary accent. Destructive stays red even when the primary
+        // is itself a red/rose/pink accent (so the window close button, which
+        // follows Destructive, is always red).
+        var destructive = AccentColor.BuildColorSet(AccentPalette.Shade(AccentPreset.Red, Theme == AppTheme.Dark ? 600 : 500));
         var success = AccentColor.BuildColorSet(AccentPalette.Shade(AccentPreset.Emerald, Theme == AppTheme.Dark ? 400 : 500));
         var warning = AccentColor.BuildColorSet(AccentPalette.Shade(AccentPreset.Amber, Theme == AppTheme.Dark ? 400 : 500));
         var info = AccentColor.BuildColorSet(AccentPalette.Shade(AccentPreset.Blue, Theme == AppTheme.Dark ? 400 : 500));
