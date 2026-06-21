@@ -20,4 +20,90 @@ public class DataGridHeaderControlTests
         Assert.Same(col, same);
         Assert.Same(box, col.HeaderContent);
     }
+
+    private static DataGrid MakeGrid(DataGridColumn col, int rows = 3)
+    {
+        var grid = new DataGrid
+        {
+            Width = 300,
+            Height = 200,
+            IsSortable = true,
+        };
+        grid.Columns.Add(col);
+        var data = new List<object>();
+        for (int i = 0; i < rows; i++)
+            data.Add($"r{i}");
+        grid.ItemsSource = data;
+        return grid;
+    }
+
+    private static RecordingDrawingContext Paint(DataGrid grid)
+    {
+        var ctx = new RecordingDrawingContext();
+        grid.PaintContentForTest(ctx, new Rectangle(1, 1, 298, 198));
+        return ctx;
+    }
+
+    [Fact]
+    public void HeaderContent_Renders_InTheHeaderCell()
+    {
+        // A CheckBox draws its indicator box via FillRoundedRectWithBorder in the header band.
+        var col = new DataGridColumn { Header = "Sel", Width = 60 }.WithHeaderControl(new CheckBox());
+        var ctx = Paint(MakeGrid(col));
+        Assert.Contains(ctx.Rects, r => r.Op == "FillRoundedRectWithBorder" && r.Y < 36);
+    }
+
+    [Fact]
+    public void HeaderContent_SuppressesDefaultHeaderText()
+    {
+        var col = new DataGridColumn { Header = "Name" }.WithHeaderControl(new CheckBox());
+        var ctx = Paint(MakeGrid(col));
+        Assert.DoesNotContain(ctx.Texts, t => t.Text == "NAME");
+    }
+
+    [Fact]
+    public void HeaderContent_TakesPrecedenceOverHeaderPaint()
+    {
+        var col = new DataGridColumn { Header = "X" }.WithHeaderControl(new CheckBox());
+        col.HeaderPaint = c => c.Context.FillEllipse(0, 0, 5, 5, c.Tokens.Primary.Base); // must NOT run
+        var ctx = Paint(MakeGrid(col));
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillEllipse");
+    }
+
+    [Fact]
+    public void HeaderContent_Attach_MarksVisualNode_AndDetachOnReassign()
+    {
+        var first = new CheckBox();
+        var col = new DataGridColumn().WithHeaderControl(first);
+        var grid = MakeGrid(col);
+        Paint(grid);
+        Assert.True(first.IsVisualNode); // attached as a visual node
+
+        col.HeaderContent = new CheckBox(); // reassign
+        Paint(grid);
+        Assert.False(first.IsVisualNode); // old control detached (not disposed)
+    }
+
+    [Fact]
+    public void HeaderContent_RenderIsClippedToTheHeaderCell()
+    {
+        var col = new DataGridColumn { Header = "Sel", Width = 60 }.WithHeaderControl(new CheckBox());
+        var ctx = Paint(MakeGrid(col));
+        // The per-cell clip has height == HeaderHeight (36); the data-area clip is much taller.
+        Assert.Contains(ctx.Clips, c => System.Math.Abs(c.H - 36) < 2f);
+    }
+
+    [Fact]
+    public void HeaderContent_Composite_PropagatesVisualNodeToChildren()
+    {
+        // A container hosting a child: PropagateVisualMode must mark the whole subtree as visual nodes
+        // (otherwise the child won't render / hit-test / tick). Assert the child directly — robust to
+        // the panel's layout, unlike asserting the child's draw calls.
+        var child = new CheckBox();
+        var panel = new Panel { Width = 80, Height = 36 };
+        panel.Add(child);
+        var col = new DataGridColumn { Header = "C", Width = 80 }.WithHeaderControl(panel);
+        Paint(MakeGrid(col));
+        Assert.True(child.IsVisualNode);
+    }
 }

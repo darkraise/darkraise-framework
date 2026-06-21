@@ -231,6 +231,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
 
     private void DrawHeader(IDrawingContext ctx, int[] colWidths, int totalWidth, int originX, int originY, float innerRadius)
     {
+        SyncHeaderControls();
         ctx.FillRoundedRectTopBottom(
             originX,
             originY,
@@ -248,7 +249,11 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             var col = Columns[c];
             int cw = colWidths[c];
 
-            if (col.HeaderPaint is not null)
+            if (col.HeaderContent is { } headerControl)
+            {
+                RenderHeaderControl(ctx, headerControl, x, originY, cw);
+            }
+            else if (col.HeaderPaint is not null)
             {
                 // Custom header content owns the whole header cell (default text + sort glyph skipped);
                 // clipped so a painter can't bleed into neighbours. The painter can read SortDirection
