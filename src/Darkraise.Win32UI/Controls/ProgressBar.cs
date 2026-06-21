@@ -1,10 +1,9 @@
 namespace Darkraise.Win32UI.Controls;
 
-using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 
-public class ProgressBar : Control
+public class ProgressBar : Control, IFrameTickable
 {
     public ProgressBar()
     {
@@ -14,12 +13,13 @@ public class ProgressBar : Control
     private double _value;
     private bool _isIndeterminate;
     private float _animOffset;
+    private FrameScheduler? _scheduler;
 
-    private const int AnimTimerId = 1;
     private const int DefaultHeight = 8;
 
-    // ~0.012 fraction per 16 ms tick → full sweep in ~83 ticks (~1.3 s)
-    private const float AnimStep = 0.012f;
+    // Full indeterminate sweep (segment travels from off the left edge to off the right
+    // edge) in ~1.3 s — matched to the previous tick cadence.
+    private const float AnimSweepMs = 1333f;
 
     public double Value
     {
@@ -39,27 +39,12 @@ public class ProgressBar : Control
         get => _isIndeterminate;
         set
         {
+            if (_isIndeterminate == value)
+                return;
             _isIndeterminate = value;
-            if (Handle != IntPtr.Zero)
-            {
-                if (_isIndeterminate)
-                    StartAnimTimer();
-                else
-                    StopAnimTimer();
-            }
+            UpdateAnimationState();
             Invalidate();
         }
-    }
-
-    protected override void OnHandleCreated()
-    {
-        if (_isIndeterminate)
-            StartAnimTimer();
-    }
-
-    protected override void OnHandleDestroyed()
-    {
-        StopAnimTimer();
     }
 
     protected override BoxStyle ComputeBoxStyle() => BoxStyle.Default;
@@ -108,18 +93,44 @@ public class ProgressBar : Control
         }
     }
 
-    internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
+    void IFrameTickable.OnFrameTick(float deltaMs)
     {
-        if (msg == NativeConstants.WM_TIMER && (int)wParam == AnimTimerId)
-        {
-            _animOffset += AnimStep;
-            if (_animOffset > 1f)
-                _animOffset = 0f;
-            Invalidate();
-            return IntPtr.Zero;
-        }
+        _animOffset += deltaMs / AnimSweepMs;
+        if (_animOffset > 1f)
+            _animOffset -= 1f;
+    }
 
-        return base.HandleMessage(msg, wParam, lParam);
+    // Visual-node controls have no HWND, so a WM_TIMER bound to Handle never fires and the bar
+    // stays empty. Register with the owner window's FrameScheduler once it's available — the
+    // same pattern Spinner/Skeleton use — so indeterminate bars animate inside the visual tree.
+    public override void ArrangeOverride(Layout.Rectangle bounds)
+    {
+        base.ArrangeOverride(bounds);
+        UpdateAnimationState();
+    }
+
+    private void UpdateAnimationState()
+    {
+        if (_isIndeterminate)
+        {
+            if (_scheduler is null && IsVisualNode && OwnerWindow?.FrameScheduler is { } fs)
+            {
+                _scheduler = fs;
+                _scheduler.RegisterContinuous(this);
+            }
+        }
+        else if (_scheduler is not null)
+        {
+            _scheduler.UnregisterContinuous(this);
+            _scheduler = null;
+        }
+    }
+
+    protected override void OnDisposing()
+    {
+        _scheduler?.UnregisterContinuous(this);
+        _scheduler = null;
+        base.OnDisposing();
     }
 
     public override Size MeasureOverride(Size available)
@@ -129,7 +140,5 @@ public class ProgressBar : Control
         return new Size(w, h);
     }
 
-    private void StartAnimTimer() => NativeMethods.SetTimer(Handle, (IntPtr)AnimTimerId, 16, IntPtr.Zero);
-
-    private void StopAnimTimer() => NativeMethods.KillTimer(Handle, (IntPtr)AnimTimerId);
+    internal void PaintContentForTest(IDrawingContext ctx, Layout.Rectangle contentArea) => OnPaintContent(ctx, contentArea);
 }
