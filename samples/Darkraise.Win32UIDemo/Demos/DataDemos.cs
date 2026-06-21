@@ -2,6 +2,7 @@ namespace Darkraise.Win32UIDemo.Demos;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.Charting;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 using static Darkraise.Win32UIDemo.ComponentDemos;
@@ -50,6 +51,179 @@ internal static class DataDemos
     }
 
     private static readonly string[] RoleOptions = ["Admin", "Editor", "Viewer"];
+
+    private sealed class RichRow
+    {
+        public string Name { get; set; } = "";
+        public string Status { get; set; } = "";
+        public double Progress { get; set; } // 0..1
+    }
+
+    private static List<RichRow> RichRows() =>
+        [
+            new()
+            {
+                Name = "Build pipeline",
+                Status = "Active",
+                Progress = 0.72,
+            },
+            new()
+            {
+                Name = "Nightly backup",
+                Status = "Invited",
+                Progress = 0.30,
+            },
+            new()
+            {
+                Name = "Index rebuild",
+                Status = "Suspended",
+                Progress = 0.10,
+            },
+            new()
+            {
+                Name = "Cache warm-up",
+                Status = "Active",
+                Progress = 0.95,
+            },
+        ];
+
+    private static ColorSet StatusColors(ThemeTokens t, string status) =>
+        status switch
+        {
+            "Active" => t.Success,
+            "Invited" => t.Info,
+            "Suspended" => t.Destructive,
+            _ => t.Warning,
+        };
+
+    private static DataGrid BuildRichCellGrid()
+    {
+        var rows = RichRows();
+        var grid = new DataGrid { Width = 580, Height = 200 };
+
+        grid.Columns.Add(
+            DataGridColumn.Custom<RichRow>(
+                "Task",
+                text: r => r.Name,
+                paint: c =>
+                {
+                    var r = (RichRow)c.RowItem;
+                    c.Renderer.DrawText(
+                        c.Context,
+                        r.Name,
+                        c.Tokens.Foreground,
+                        c.Bounds.X + c.Padding,
+                        c.Bounds.Y,
+                        c.Bounds.Width - c.Padding * 2,
+                        c.Bounds.Height,
+                        c.Tokens.FontSizeMd,
+                        c.Tokens.FontWeightNormal,
+                        hAlign: 0,
+                        vAlign: 1
+                    );
+                },
+                flex: 2
+            )
+        );
+
+        grid.Columns.Add(
+            DataGridColumn.Custom<RichRow>(
+                "Status",
+                text: r => r.Status,
+                width: 120,
+                paint: c =>
+                {
+                    var r = (RichRow)c.RowItem;
+                    var set = StatusColors(c.Tokens, r.Status);
+                    int h = 22;
+                    int y = c.Bounds.Y + (c.Bounds.Height - h) / 2;
+                    int w = c.Bounds.Width - c.Padding * 2;
+                    c.Context.FillRoundedRect(c.Bounds.X + c.Padding, y, w, h, 11, set.Base);
+                    c.Renderer.DrawText(
+                        c.Context,
+                        r.Status,
+                        set.Foreground,
+                        c.Bounds.X + c.Padding,
+                        y,
+                        w,
+                        h,
+                        c.Tokens.FontSizeSm,
+                        c.Tokens.FontWeightMedium,
+                        hAlign: 1,
+                        vAlign: 1
+                    );
+                }
+            )
+        );
+
+        grid.Columns.Add(
+            DataGridColumn.Custom<RichRow>(
+                "Progress",
+                width: 160,
+                paint: c =>
+                {
+                    var r = (RichRow)c.RowItem;
+                    int h = 8;
+                    int y = c.Bounds.Y + (c.Bounds.Height - h) / 2;
+                    int w = c.Bounds.Width - c.Padding * 2;
+                    c.Context.FillRoundedRect(c.Bounds.X + c.Padding, y, w, h, 4, c.Tokens.Surface2);
+                    int fill = (int)(w * System.Math.Clamp(r.Progress, 0, 1));
+                    if (fill > 0)
+                        c.Context.FillRoundedRect(c.Bounds.X + c.Padding, y, fill, h, 4, c.Tokens.Primary.Base);
+                }
+            )
+        );
+
+        grid.Columns.Add(
+            DataGridColumn.Custom<RichRow>(
+                "",
+                width: 90,
+                sortable: false,
+                paint: c =>
+                {
+                    // One "Remove" pill that highlights when the pointer is over it.
+                    int w = 64,
+                        h = 24;
+                    int x = c.Bounds.X + (c.Bounds.Width - w) / 2;
+                    int y = c.Bounds.Y + (c.Bounds.Height - h) / 2;
+                    bool hot =
+                        c.MousePosition is { } m
+                        && m.X >= x - c.Bounds.X
+                        && m.X <= x - c.Bounds.X + w
+                        && m.Y >= y - c.Bounds.Y
+                        && m.Y <= y - c.Bounds.Y + h;
+                    var bg = hot ? c.Tokens.Destructive.Base : c.Tokens.Surface2;
+                    var fg = hot ? c.Tokens.Destructive.Foreground : c.Tokens.Foreground;
+                    c.Context.FillRoundedRect(x, y, w, h, 6, bg);
+                    c.Renderer.DrawText(
+                        c.Context,
+                        "Remove",
+                        fg,
+                        x,
+                        y,
+                        w,
+                        h,
+                        c.Tokens.FontSizeSm,
+                        c.Tokens.FontWeightMedium,
+                        hAlign: 1,
+                        vAlign: 1
+                    );
+                },
+                onClick: c =>
+                {
+                    if (c.RowItem is RichRow r)
+                    {
+                        rows.Remove(r);
+                        c.Grid.ItemsSource = new List<object>(rows); // new ref forces a re-render
+                        c.Handled = true; // don't also select the row
+                    }
+                }
+            )
+        );
+
+        grid.ItemsSource = new List<object>(rows);
+        return grid;
+    }
 
     private static List<EditableRow> EditableRows() =>
         [
@@ -509,6 +683,25 @@ internal static class DataDemos
                 // Tab navigation and double-click skip the locked columns.
                 """,
                 perColumnArea
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Custom cells (status badge, progress bar, action button)",
+                """
+                grid.Columns.Add(DataGridColumn.Custom<RichRow>("Status", text: r => r.Status, paint: c =>
+                {
+                    var r = (RichRow)c.RowItem;
+                    var set = StatusColors(c.Tokens, r.Status);
+                    c.Context.FillRoundedRect(c.Bounds.X + c.Padding, /* ... */, set.Base);
+                    c.Renderer.DrawText(c.Context, r.Status, set.Foreground, /* ... */);
+                }));
+                grid.Columns.Add(DataGridColumn.Custom<RichRow>("", sortable: false,
+                    paint: c => { /* draw a Remove pill, highlight via c.MousePosition */ },
+                    onClick: c => { /* mutate rows, reassign ItemsSource, c.Handled = true */ }));
+                """,
+                BuildRichCellGrid()
             )
         );
 
