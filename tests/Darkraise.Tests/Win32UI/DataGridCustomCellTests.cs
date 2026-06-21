@@ -1,6 +1,5 @@
 namespace Darkraise.Tests.Win32UI;
 
-using Darkraise.Win32UI.Builder;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;

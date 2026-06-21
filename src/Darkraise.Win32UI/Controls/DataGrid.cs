@@ -54,6 +54,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             _selectedIndex = -1;
             ClearSelectionSets();
             _hoveredRow = -1;
+            _hoverCol = -1;
             _scroller.SnapTo(0);
             _sortedIndices = null;
             Invalidate();

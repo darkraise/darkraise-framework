@@ -181,7 +181,6 @@ internal static class DataDemos
                 sortable: false,
                 paint: c =>
                 {
-                    // One "Remove" pill that highlights when the pointer is over it.
                     int w = 64,
                         h = 24;
                     int x = c.Bounds.X + (c.Bounds.Width - w) / 2;
