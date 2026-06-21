@@ -18,6 +18,8 @@ public class MultiSelect : Control, IFrameTickable
     private readonly List<string> _items = [];
     private readonly HashSet<int> _selectedIndices = [];
     private readonly List<(float X, float Y, float W, float H, int Index)> _removeHitAreas = [];
+    private readonly List<(float X, float Y, float W, float H, int Index)> _tagHitAreas = [];
+    private int _hoveredTagIndex = -1;
     private Popover? _popover;
     private MultiSelectList? _list;
     private bool _suppressClick;
@@ -159,6 +161,7 @@ public class MultiSelect : Control, IFrameTickable
         float areaRight = iconX - padding;
 
         _removeHitAreas.Clear();
+        _tagHitAreas.Clear();
 
         if (_selectedIndices.Count == 0)
         {
@@ -250,8 +253,11 @@ public class MultiSelect : Control, IFrameTickable
                 break;
             }
 
-            // Tag background
-            ctx.FillRoundedRect(curX, tagY, tagW, tagH, tagRadius, Tokens.Surface3);
+            // Tag background — lift to a hover tone when the cursor is over this tag,
+            // so the hovered item responds rather than only the whole control's border.
+            bool tagHovered = idx == _hoveredTagIndex;
+            var tagBg = tagHovered ? Color.Lerp(Tokens.Surface3, Tokens.Foreground, 0.10f) : Tokens.Surface3;
+            ctx.FillRoundedRect(curX, tagY, tagW, tagH, tagRadius, tagBg);
 
             // Tag text
             Renderer.DrawText(
@@ -272,14 +278,16 @@ public class MultiSelect : Control, IFrameTickable
             float removeX = curX + tagW - removeW - tagPadRight;
             float removeY = tagY;
 
-            // Draw "×"
+            // Draw "×" — brightens from muted to foreground on hover (web parity).
+            var removeColor = tagHovered ? Tokens.Foreground : Tokens.ForegroundMuted;
             float xSize = 3.5f;
             float xCenterX = removeX + removeW / 2f;
             float xCenterY = removeY + tagH / 2f;
-            ctx.DrawLine(xCenterX - xSize, xCenterY - xSize, xCenterX + xSize, xCenterY + xSize, Tokens.ForegroundMuted, 1.5f);
-            ctx.DrawLine(xCenterX + xSize, xCenterY - xSize, xCenterX - xSize, xCenterY + xSize, Tokens.ForegroundMuted, 1.5f);
+            ctx.DrawLine(xCenterX - xSize, xCenterY - xSize, xCenterX + xSize, xCenterY + xSize, removeColor, 1.5f);
+            ctx.DrawLine(xCenterX + xSize, xCenterY - xSize, xCenterX - xSize, xCenterY + xSize, removeColor, 1.5f);
 
             _removeHitAreas.Add((removeX, removeY, removeW, tagH, idx));
+            _tagHitAreas.Add((curX, tagY, tagW, tagH, idx));
 
             curX += tagW + tagGap;
             drawn++;
@@ -297,8 +305,35 @@ public class MultiSelect : Control, IFrameTickable
     protected internal override void OnMouseLeave()
     {
         base.OnMouseLeave();
+        SetHoveredTag(-1);
         InvalidateBoxStyle();
     }
+
+    protected internal override void OnMouseMove(int x, int y)
+    {
+        base.OnMouseMove(x, y);
+
+        int hovered = -1;
+        foreach (var (rx, ry, rw, rh, index) in _tagHitAreas)
+        {
+            if (x >= rx && x < rx + rw && y >= ry && y < ry + rh)
+            {
+                hovered = index;
+                break;
+            }
+        }
+        SetHoveredTag(hovered);
+    }
+
+    private void SetHoveredTag(int index)
+    {
+        if (index == _hoveredTagIndex)
+            return;
+        _hoveredTagIndex = index;
+        Invalidate();
+    }
+
+    internal void PaintContentForTest(IDrawingContext ctx, Layout.Rectangle contentArea) => OnPaintContent(ctx, contentArea);
 
     protected internal override void OnGotFocus()
     {
