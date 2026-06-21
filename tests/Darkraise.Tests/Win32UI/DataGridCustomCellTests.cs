@@ -185,4 +185,23 @@ public class DataGridCustomCellTests
 
         Assert.Equal(new[] { 0 }, grid.SelectedRows);
     }
+
+    [Fact]
+    public void MousePosition_IsPopulated_ForTheHoveredInteractiveCell()
+    {
+        (int X, int Y)? captured = null;
+        var grid = MakeCustomGrid(
+            paint: c => captured = c.MousePosition,
+            onClick: _ => { } // makes the column interactive (hover-tracked)
+        );
+
+        grid.RouteMouseMoveForTest(20, grid.HeaderHeight + grid.RowHeight / 2);
+
+        var ctx = new RecordingDrawingContext();
+        grid.PaintContentForTest(ctx, new Rectangle(1, 1, 298, 198));
+
+        Assert.NotNull(captured);
+        Assert.InRange(captured!.Value.X, 0, grid.Width);
+        Assert.InRange(captured.Value.Y, 0, grid.RowHeight);
+    }
 }

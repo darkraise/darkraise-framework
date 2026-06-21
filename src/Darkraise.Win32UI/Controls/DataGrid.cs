@@ -198,6 +198,8 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
 
     internal void RouteLeftClickForTest(int x, int y) => OnMouseDown(MouseButton.Left, x, y);
 
+    internal void RouteMouseMoveForTest(int x, int y) => OnMouseMove(x, y);
+
     internal void SortColumnForTest(int columnIndex, SortDirection? direction)
     {
         CancelEditForLifecycle();
@@ -635,9 +637,10 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                 Cursor = wantHand ? CursorType.Hand : CursorType.Arrow;
             }
 
-            if (_hoveredRow != -1)
+            if (_hoveredRow != -1 || _hoverCol != -1)
             {
                 _hoveredRow = -1;
+                _hoverCol = -1;
                 Invalidate();
             }
             return;
@@ -653,11 +656,21 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         int count = _itemsSource?.Count ?? 0;
         int newHovered = !_scrollbar.IsHovered && row >= 0 && row < count ? row : -1;
 
-        if (newHovered != _hoveredRow)
-        {
-            _hoveredRow = newHovered;
+        int mvReserve = ContentHeight > DataAreaHeight ? ScrollbarPainter.StripWidth : 0;
+        var mvWidths = CalculateColumnWidths(ContentWidth - mvReserve);
+        int newCol = newHovered >= 0 ? ColumnFromX(x, bw, mvWidths) : -1;
+        bool interactive = newCol >= 0 && newCol < Columns.Count && Columns[newCol].CustomClick is not null;
+
+        bool changed = newHovered != _hoveredRow || newCol != _hoverCol;
+        _hoveredRow = newHovered;
+        _hoverCol = newCol;
+        _hoverX = x;
+        _hoverY = y;
+
+        // Interactive custom columns repaint on every move so a cell painter can follow the
+        // pointer (region hover). All other columns repaint only when the hovered cell changes.
+        if (changed || interactive)
             Invalidate();
-        }
     }
 
     protected internal override void OnMouseLeave()
@@ -673,9 +686,10 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             Cursor = CursorType.Arrow;
         }
 
-        if (_hoveredRow != -1)
+        if (_hoveredRow != -1 || _hoverCol != -1)
         {
             _hoveredRow = -1;
+            _hoverCol = -1;
             Invalidate();
         }
     }
