@@ -106,4 +106,32 @@ public class DataGridHeaderControlTests
         Paint(MakeGrid(col));
         Assert.True(child.IsVisualNode);
     }
+
+    [Fact]
+    public void HeaderControl_Click_TogglesHostedCheckBox_AndDoesNotSort()
+    {
+        var box = new CheckBox();
+        var col = new DataGridColumn { Header = "Sel", Sortable = true }.WithHeaderControl(box);
+        var grid = MakeGrid(col);
+        Paint(grid); // attach + arrange the control to the header cell
+
+        int y = grid.HeaderHeight / 2;
+        grid.RouteLeftClickForTest(20, y); // press
+        grid.RouteLeftReleaseForTest(20, y); // release → OnClick
+
+        Assert.True(box.IsChecked); // the hosted control handled the click
+        Assert.Null(grid.Columns[0].SortDirection); // the grid did not sort
+    }
+
+    [Fact]
+    public void HeaderControl_Hover_SetsHostedControlHovered()
+    {
+        var box = new CheckBox();
+        var col = new DataGridColumn { Header = "Sel" }.WithHeaderControl(box);
+        var grid = MakeGrid(col);
+        Paint(grid);
+
+        grid.RouteMouseMoveForTest(20, grid.HeaderHeight / 2);
+        Assert.True(box.IsHovered);
+    }
 }

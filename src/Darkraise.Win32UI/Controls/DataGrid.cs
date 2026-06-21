@@ -718,6 +718,36 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                 _hoverCol = -1;
                 repaint = true;
             }
+
+            // Forward hover to a hosted header control (and let its Cursor win).
+            Control? hostHover = null;
+            if (validHcol && Columns[hcol].HeaderContent is { } moveHost)
+            {
+                var (target, lx, ly) = HeaderControlHit(moveHost, hcol, x, y, colWidths, bw);
+                hostHover = target;
+                target.OnMouseMove(lx, ly);
+                if (target.Cursor == CursorType.Hand && !_cursorIsHand)
+                {
+                    _cursorIsHand = true;
+                    Cursor = CursorType.Hand;
+                }
+            }
+            if (!ReferenceEquals(hostHover, _hoveredHeaderControl))
+            {
+                if (_hoveredHeaderControl is { } old)
+                {
+                    old.IsHovered = false;
+                    old.OnMouseLeave();
+                }
+                _hoveredHeaderControl = hostHover;
+                if (hostHover is { } nh)
+                {
+                    nh.IsHovered = true;
+                    nh.OnMouseEnter();
+                }
+                Invalidate();
+            }
+
             if (repaint)
                 Invalidate();
             return;
@@ -762,6 +792,14 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         {
             _cursorIsHand = false;
             Cursor = CursorType.Arrow;
+        }
+
+        if (_hoveredHeaderControl is { } hc)
+        {
+            hc.IsHovered = false;
+            hc.OnMouseLeave();
+            _hoveredHeaderControl = null;
+            Invalidate();
         }
 
         if (_hoveredRow != -1 || _hoverCol != -1 || _headerHoverCol != -1)
@@ -834,6 +872,18 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                 return;
 
             var column = Columns[col];
+
+            // A hosted header control owns the cell: route the press to it and return (no HeaderClick, no sort).
+            if (column.HeaderContent is { } downHost)
+            {
+                var (target, lx, ly) = HeaderControlHit(downHost, col, x, y, colWidths, bw);
+                _pressedHeaderControl = target;
+                _pressedHeaderCol = col;
+                target.IsPressed = true;
+                target.OnMouseDown(MouseButton.Left, lx, ly);
+                Invalidate();
+                return;
+            }
 
             // Custom header click (a header checkbox/button/link). Routed BEFORE the sort gate so it
             // fires even on non-sortable columns; Handled = true suppresses the default sort toggle.
@@ -944,6 +994,35 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         if (button != MouseButton.Left)
             return;
 
+        if (_pressedHeaderControl is { } pressed)
+        {
+            int hbw = BorderWidth;
+            int hReserve = ContentHeight > DataAreaHeight ? ScrollbarPainter.StripWidth : 0;
+            var hWidths = CalculateColumnWidths(ContentWidth - hReserve);
+            int lx = x,
+                ly = y;
+            if (_pressedHeaderCol >= 0 && _pressedHeaderCol < Columns.Count)
+            {
+                var cell = HeaderCellRect(_pressedHeaderCol, hbw, hWidths);
+                lx = x - cell.X;
+                ly = y - cell.Y;
+                for (Control? c = pressed; c is not null && c != Columns[_pressedHeaderCol].HeaderContent; c = c.Parent)
+                {
+                    lx -= c.X;
+                    ly -= c.Y;
+                }
+            }
+            bool wasPressed = pressed.IsPressed;
+            pressed.IsPressed = false;
+            pressed.OnMouseUp(MouseButton.Left, lx, ly);
+            if (wasPressed)
+                pressed.OnClick(); // CheckBox.OnClick toggles + raises CheckedChanged
+            _pressedHeaderControl = null;
+            _pressedHeaderCol = -1;
+            Invalidate();
+            return;
+        }
+
         if (_scrollbar.IsDragging)
         {
             _scrollbar.EndDrag();
@@ -951,6 +1030,8 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             Invalidate();
         }
     }
+
+    internal void RouteLeftReleaseForTest(int x, int y) => OnMouseUp(MouseButton.Left, x, y);
 
     // ── Keyboard interaction ──
 
