@@ -45,7 +45,7 @@ internal static class ThemeDemos
         stack.Add(
             Section(
                 "Live panel",
-                new ThemeSettings { Width = 420 },
+                new ThemeSettings { Size = ThemeSettingsSize.Lg },
                 Muted("Every control below wires directly to ThemeManager — changing an axis re-skins the whole app instantly.")
             )
         );
@@ -85,19 +85,43 @@ internal static class ThemeDemos
     {
         var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
 
-        stack.Add(Section("Compact (Width 320)", new ThemeSettings { Width = 320 }));
+        stack.Add(
+            Section(
+                "Small (Sm — 280px)",
+                "new ThemeSettings { Size = ThemeSettingsSize.Sm }",
+                new ThemeSettings { Size = ThemeSettingsSize.Sm }
+            )
+        );
 
-        stack.Add(Section("Popover width (420)", new ThemeSettings { Width = 420 }));
+        stack.Add(
+            Section(
+                "Medium (Md — default, 340px)",
+                "new ThemeSettings { Size = ThemeSettingsSize.Md }",
+                new ThemeSettings { Size = ThemeSettingsSize.Md }
+            )
+        );
 
-        stack.Add(Section("Narrow (Width 280)", new ThemeSettings { Width = 280 }));
+        stack.Add(
+            Section(
+                "Large (Lg — 420px)",
+                "new ThemeSettings { Size = ThemeSettingsSize.Lg }",
+                new ThemeSettings { Size = ThemeSettingsSize.Lg }
+            )
+        );
 
         stack.Add(
             Section(
                 "In context",
+                """
+                // Embed the axis form directly in a settings page — no popover required.
+                var card = new Card();
+                card.Add(new Label { Text = "Appearance", FontSizeKind = FontSize.Lg, FontWeight = 600 });
+                card.Add(new ThemeSettings { Size = ThemeSettingsSize.Md });
+                """,
                 CardBox(
                     "Appearance",
                     "Embed the axis form directly in a settings page — no popover required.",
-                    new ThemeSettings { Width = 360 }
+                    new ThemeSettings { Size = ThemeSettingsSize.Md }
                 )
             )
         );
@@ -116,7 +140,13 @@ internal static class ThemeDemos
         stack.Add(
             Section(
                 "Builder — hide axes",
-                View.ThemeSettings().HideAxis(ThemeAxis.Preset, ThemeAxis.Background).Width(360).Build(),
+                """
+                View.ThemeSettings()
+                    .HideAxis(ThemeAxis.Preset, ThemeAxis.Background)
+                    .Size(ThemeSettingsSize.Md)
+                    .Build()
+                """,
+                View.ThemeSettings().HideAxis(ThemeAxis.Preset, ThemeAxis.Background).Size(ThemeSettingsSize.Md).Build(),
                 Muted("View.ThemeSettings().HideAxis(ThemeAxis.Preset, ThemeAxis.Background) — those two rows are omitted.")
             )
         );

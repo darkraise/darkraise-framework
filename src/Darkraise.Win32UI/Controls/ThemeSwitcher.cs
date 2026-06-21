@@ -31,9 +31,9 @@ public class ThemeSwitcher : ContainerControl
         };
         Add(_icon);
 
-        // Reusable settings form. Width fixed so the form doesn't stretch
+        // Reusable settings form. A semantic size fixes the width so the form doesn't stretch
         // with the trigger's container.
-        _settings = new ThemeSettings { Width = 420 };
+        _settings = new ThemeSettings { Size = ThemeSettingsSize.Lg };
         _popover = new Popover
         {
             Target = this,

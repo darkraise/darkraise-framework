@@ -6,6 +6,19 @@ using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
+/// <summary>Semantic width presets for <see cref="ThemeSettings"/> — prefer these over a raw pixel width.</summary>
+public enum ThemeSettingsSize
+{
+    /// <summary>Small — tight popovers and narrow side panels (280px).</summary>
+    Sm,
+
+    /// <summary>Medium — the default; comfortable for most settings pages (340px).</summary>
+    Md,
+
+    /// <summary>Large — roomy popovers and full appearance panels (420px).</summary>
+    Lg,
+}
+
 /// <summary>
 /// Reusable theme-axis form. Mirrors the web template's <c>ThemeSwitcher</c>
 /// popover body: each axis is a horizontal row with a fixed-width muted
@@ -17,18 +30,33 @@ using Darkraise.Win32UI.Theming;
 public class ThemeSettings : Panel
 {
     private const int LabelWidth = 110;
+    private const int FormPadding = 16;
+    private const int RowGap = 12;
+
+    // Below this width the side-by-side label + control row doesn't leave room for the segmented
+    // controls (~210px), so rows stack the label above a full-width control instead.
+    private const int CompactWidth = 380;
 
     private ThemeAxis _visibleAxes = ThemeAxis.All;
+    private ThemeSettingsSize _size = ThemeSettingsSize.Md;
+    private bool _builtCompact;
     private readonly List<Action> _syncs = [];
     private bool _syncing;
+
+    /// <summary>Stack rows vertically (label above control) when too narrow for the side-by-side form.</summary>
+    private bool IsCompact => Width is > 0 and < CompactWidth;
+
+    /// <summary>Usable width inside the form padding.</summary>
+    private int ContentWidth => Math.Max(0, Width - 2 * FormPadding);
 
     public ThemeSettings()
     {
         Surface = SurfaceLevel.Raised;
         ShowBorder = true;
         CornerRadius = 8;
-        Padding = new Padding(16);
+        Padding = new Padding(FormPadding);
         Layout = new StackLayout(Orientation.Vertical, 12);
+        Width = WidthForSize(_size); // semantic default; setting Width or Size directly overrides it
         RebuildRows();
         // Rows snapshot ThemeManager state when built; resync them whenever an
         // axis changes elsewhere (another ThemeSettings instance, code) so a
@@ -75,6 +103,38 @@ public class ThemeSettings : Panel
         }
     }
 
+    /// <summary>
+    /// Semantic width preset. Setting it applies the matching pixel width (so a stretching parent
+    /// honours it); set <see cref="Control.Width"/> directly only when a custom pixel width is needed.
+    /// Defaults to <see cref="ThemeSettingsSize.Md"/>.
+    /// </summary>
+    public ThemeSettingsSize Size
+    {
+        get => _size;
+        set
+        {
+            _size = value;
+            Width = WidthForSize(value);
+            RebuildRows(); // re-flow rows (side-by-side vs stacked) for the new width
+        }
+    }
+
+    protected internal override void OnResize()
+    {
+        // A raw Width change (rather than via Size) can also cross the compact threshold.
+        if (IsCompact != _builtCompact)
+            RebuildRows();
+        base.OnResize();
+    }
+
+    private static int WidthForSize(ThemeSettingsSize size) =>
+        size switch
+        {
+            ThemeSettingsSize.Sm => 280,
+            ThemeSettingsSize.Lg => 420,
+            _ => 340,
+        };
+
     public bool IsAxisVisible(ThemeAxis axis) => (_visibleAxes & axis) == axis;
 
     public void HideAxis(params ThemeAxis[] axes)
@@ -95,6 +155,7 @@ public class ThemeSettings : Panel
 
     private void RebuildRows()
     {
+        _builtCompact = IsCompact;
         _syncs.Clear();
         foreach (var c in Children.ToArray())
             Remove(c);
@@ -153,6 +214,43 @@ public class ThemeSettings : Panel
             FontWeight = 500,
             Width = LabelWidth,
         };
+    }
+
+    /// <summary>A natural-width axis label for the stacked (compact) layout — no fixed column width.</summary>
+    private static Label NewInlineLabel(string text)
+    {
+        return new Label
+        {
+            Text = text,
+            TextColor = ThemeColor.Muted,
+            FontSizeKind = FontSize.Sm,
+            FontWeight = 500,
+        };
+    }
+
+    /// <summary>
+    /// Lay out an axis label and its control: side-by-side (label column left) when wide, or
+    /// stacked (label above a full-width control) when <see cref="IsCompact"/>.
+    /// </summary>
+    private Panel LabeledRow(string label, Control control)
+    {
+        if (IsCompact)
+        {
+            var col = new Panel
+            {
+                Layout = new StackLayout(Orientation.Vertical, 6) { Align = StackAlign.Stretch },
+                Padding = new Padding(0),
+                Surface = SurfaceLevel.None,
+            };
+            col.Add(NewInlineLabel(label));
+            col.Add(control);
+            return col;
+        }
+
+        var row = NewRow();
+        row.Add(NewSectionLabel(label));
+        row.Add(control);
+        return row;
     }
 
     private static Label NewHeading(string text)
@@ -225,6 +323,33 @@ public class ThemeSettings : Panel
             valueLabel.Text = format(val);
         });
 
+        if (IsCompact)
+        {
+            // Stacked: label on top, then a full-width [slider | value] row.
+            var bottomDock = new DockLayout();
+            bottomDock.SetDockPosition(valueLabel, DockPosition.Right);
+            bottomDock.SetDockPosition(slider, DockPosition.Fill);
+            var bottom = new Panel
+            {
+                Layout = bottomDock,
+                Padding = new Padding(0),
+                Surface = SurfaceLevel.None,
+                Height = 24,
+            };
+            bottom.Add(valueLabel);
+            bottom.Add(slider);
+
+            var col = new Panel
+            {
+                Layout = new StackLayout(Orientation.Vertical, 6) { Align = StackAlign.Stretch },
+                Padding = new Padding(0),
+                Surface = SurfaceLevel.None,
+            };
+            col.Add(NewInlineLabel(label));
+            col.Add(bottom);
+            return col;
+        }
+
         var sectionLabel = NewSectionLabel(label);
         sectionLabel.Height = 24;
         var dock = new DockLayout();
@@ -249,8 +374,6 @@ public class ThemeSettings : Panel
 
     private Panel BuildModeRow()
     {
-        var row = NewRow();
-        row.Add(NewSectionLabel("Mode"));
         var seg = new SegmentedControl { Variant = SegmentedVariant.Outlined, SizeVariant = FontSize.Sm };
         seg.AddItem("Light", IconKind.Sun);
         seg.AddItem("Dark", IconKind.Moon);
@@ -262,16 +385,13 @@ public class ThemeSettings : Panel
                 ThemeManager.SetMode((ThemeMode)idx);
         };
         _syncs.Add(() => seg.SelectedIndex = (int)ThemeManager.Mode);
-        row.Add(seg);
-        return row;
+        return LabeledRow("Mode", seg);
     }
 
     // ── Preset (Default/Glass/Sci-fi) ──
 
     private Panel BuildPresetRow()
     {
-        var row = NewRow();
-        row.Add(NewSectionLabel("Preset"));
         var seg = new SegmentedControl { Variant = SegmentedVariant.Outlined, SizeVariant = FontSize.Sm };
         seg.AddItem("Default", IconKind.Square);
         seg.AddItem("Glass", IconKind.Blend);
@@ -283,16 +403,13 @@ public class ThemeSettings : Panel
                 ThemeManager.SetPreset((ThemePreset)idx);
         };
         _syncs.Add(() => seg.SelectedIndex = (int)ThemeManager.Preset);
-        row.Add(seg);
-        return row;
+        return LabeledRow("Preset", seg);
     }
 
     // ── Background (Solid/Gradient) ──
 
     private Panel BuildBackgroundRow()
     {
-        var row = NewRow();
-        row.Add(NewSectionLabel("Background"));
         var seg = new SegmentedControl { Variant = SegmentedVariant.Outlined, SizeVariant = FontSize.Sm };
         seg.AddItem("Solid", IconKind.Square);
         seg.AddItem("Gradient", IconKind.Blend);
@@ -303,17 +420,13 @@ public class ThemeSettings : Panel
                 ThemeManager.SetBackgroundStyle((BackgroundStyle)idx);
         };
         _syncs.Add(() => seg.SelectedIndex = (int)ThemeManager.BackgroundStyle);
-        row.Add(seg);
-        return row;
+        return LabeledRow("Background", seg);
     }
 
     // ── Accent Color (two-row swatch grid) ──
 
     private Panel BuildAccentRow()
     {
-        var row = NewRow();
-        row.Add(NewSectionLabel("Accent Color"));
-
         const int swatch = 24,
             gap = 6;
         int count = 0;
@@ -321,18 +434,21 @@ public class ThemeSettings : Panel
             if (preset != AccentPreset.Default)
                 count++;
 
-        // Split the swatches across exactly two rows. Giving the grid an
-        // explicit size makes FlowLayout wrap at that width (instead of the
-        // unbounded width a horizontal stack would otherwise hand it, which
-        // laid every swatch in one clipped row).
-        int cols = (count + 1) / 2;
+        // Fit the swatch grid to the width available to the control so it wraps into as many rows as
+        // needed instead of overflowing. The wide layout reserves the label column; compact gets the
+        // full content width. Giving the grid an explicit size makes FlowLayout wrap at that width.
+        int budget = IsCompact ? ContentWidth : ContentWidth - LabelWidth - RowGap;
+        int maxCols = Math.Max(1, (budget + gap) / (swatch + gap));
+        int cols = count == 0 ? 1 : Math.Clamp(maxCols, 1, count);
+        int gridRows = count == 0 ? 0 : (count + cols - 1) / cols;
+
         var grid = new Panel
         {
             Layout = new FlowLayout(hSpacing: gap, vSpacing: gap),
             Padding = new Padding(0),
             Surface = SurfaceLevel.None,
             Width = cols * swatch + (cols - 1) * gap,
-            Height = 2 * swatch + gap,
+            Height = Math.Max(swatch, gridRows * swatch + Math.Max(0, gridRows - 1) * gap),
         };
         foreach (var preset in Enum.GetValues<AccentPreset>())
         {
@@ -348,8 +464,7 @@ public class ThemeSettings : Panel
                     s.IsActive = s.Preset == ThemeManager.Accent;
             }
         });
-        row.Add(grid);
-        return row;
+        return LabeledRow("Accent Color", grid);
     }
 
     // ── Discrete axis slider row (Radius) ──

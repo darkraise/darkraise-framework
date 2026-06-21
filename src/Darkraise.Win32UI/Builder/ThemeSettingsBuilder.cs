@@ -14,6 +14,13 @@ public class ThemeSettingsBuilder : ViewBuilder<ThemeSettings, ThemeSettingsBuil
         return this;
     }
 
+    /// <summary>Set the semantic width preset (Sm / Md / Lg).</summary>
+    public ThemeSettingsBuilder Size(ThemeSettingsSize size)
+    {
+        Control.Size = size;
+        return this;
+    }
+
     public ThemeSettingsBuilder HideAxis(params ThemeAxis[] axes)
     {
         Control.HideAxis(axes);

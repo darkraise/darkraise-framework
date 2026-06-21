@@ -123,4 +123,25 @@ public class ThemeSettingsTests
             ThemeManager.SetAccentTitleBar(initial);
         }
     }
+
+    [Fact]
+    public void Size_defaults_to_medium() => Assert.Equal(ThemeSettingsSize.Md, new ThemeSettings().Size);
+
+    [Theory]
+    [InlineData(ThemeSettingsSize.Sm, 280)]
+    [InlineData(ThemeSettingsSize.Md, 340)]
+    [InlineData(ThemeSettingsSize.Lg, 420)]
+    public void Size_drives_an_explicit_width(ThemeSettingsSize size, int expectedWidth)
+    {
+        var settings = new ThemeSettings { Size = size };
+        Assert.Equal(expectedWidth, settings.Width);
+        Assert.True(settings.HasExplicitWidth); // so a stretching parent honours it
+    }
+
+    [Fact]
+    public void Explicit_width_overrides_the_size_preset()
+    {
+        var settings = new ThemeSettings { Size = ThemeSettingsSize.Lg, Width = 500 };
+        Assert.Equal(500, settings.Width);
+    }
 }
