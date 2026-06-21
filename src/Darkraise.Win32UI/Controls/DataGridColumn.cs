@@ -107,6 +107,21 @@ public class DataGridColumn
     }
 
     /// <summary>
+    /// A live control hosted in this column's header (a CheckBox, Button, or any custom control).
+    /// When set, the grid renders it and routes mouse input to it — the consumer writes no render
+    /// code and owns the instance + its events. Takes precedence over Header text, the sort glyph,
+    /// and HeaderPaint/HeaderClick for this column.
+    /// </summary>
+    public Control? HeaderContent { get; set; }
+
+    /// <summary>Fluent helper: host a control in this column's header. Returns the column.</summary>
+    public DataGridColumn WithHeaderControl(Control control)
+    {
+        HeaderContent = control;
+        return this;
+    }
+
+    /// <summary>
     /// Declares a text-editing column bound to <typeparamref name="T"/>. The display
     /// value and the edit seed are the same string; <paramref name="set"/> writes the
     /// committed text back.
