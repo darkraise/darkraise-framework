@@ -217,6 +217,8 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
     internal int ScrollOffsetForTest => _scroller.Offset;
     internal bool IsScrollAnimatingForTest => _scroller.IsAnimating;
 
+    internal int SourceIndexForTest(int displayRow) => SourceIndex(displayRow);
+
     private void DrawHeader(IDrawingContext ctx, int[] colWidths, int totalWidth, int originX, int originY, float innerRadius)
     {
         ctx.FillRoundedRectTopBottom(

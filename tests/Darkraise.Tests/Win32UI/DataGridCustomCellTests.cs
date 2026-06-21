@@ -204,4 +204,24 @@ public class DataGridCustomCellTests
         Assert.InRange(captured!.Value.X, 0, grid.Width);
         Assert.InRange(captured.Value.Y, 0, grid.RowHeight);
     }
+
+    [Fact]
+    public void CustomColumn_SortsByItsTextAccessor()
+    {
+        var grid = new DataGrid { Width = 300, Height = 200 };
+        grid.Columns.Add(DataGridColumn.Custom<Row>("Status", paint: _ => { }, text: r => r.Status));
+        grid.ItemsSource = new List<object>
+        {
+            new Row { Name = "first", Status = "b" },
+            new Row { Name = "second", Status = "a" },
+            new Row { Name = "third", Status = "c" },
+        };
+
+        grid.SortColumnForTest(0, SortDirection.Ascending);
+
+        // Ascending by Status (a,b,c) ⇒ display row 0 is the source row whose Status is "a" (index 1).
+        Assert.Equal(1, grid.SourceIndexForTest(0));
+        Assert.Equal(0, grid.SourceIndexForTest(1));
+        Assert.Equal(2, grid.SourceIndexForTest(2));
+    }
 }
