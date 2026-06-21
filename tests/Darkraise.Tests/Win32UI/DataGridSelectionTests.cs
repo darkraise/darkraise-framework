@@ -49,6 +49,72 @@ public class DataGridSelectionTests
         Assert.True(g.AlternativeMode);
     }
 
+    // Programmatic selection must render the focus-outline border (OnPaintForeground), not just the
+    // fill — matching a click. The border is gated on a focused cell, which these setters must set.
+    [Fact]
+    public void SelectedIndex_Set_FocusesRow()
+    {
+        var g = MakeGrid();
+        g.SelectedIndex = 1;
+        Assert.Equal((1, 0), g.FocusedCellForTest!.Value);
+    }
+
+    [Fact]
+    public void SelectedIndex_Set_RendersSelectionOutline()
+    {
+        var g = MakeGrid();
+        g.SelectedIndex = 1;
+        var ctx = new RecordingDrawingContext();
+        g.PaintForegroundForTest(ctx, new Rectangle(1, 1, 298, 398));
+        var primary = ThemeManager.Current.Primary.Base;
+        Assert.Contains(ctx.Rects, r => r.Op == "DrawRoundedRect" && SameRgb(r.Color, primary));
+    }
+
+    [Fact]
+    public void SelectRows_FocusesPrimaryRow()
+    {
+        var g = MakeGrid();
+        g.SelectionMode = DataGridSelectionMode.Multiple;
+        g.SelectRows(1, 2, 4);
+        Assert.NotNull(g.FocusedCellForTest);
+        Assert.Equal(4, g.FocusedCellForTest!.Value.Row); // primary = last valid row
+    }
+
+    [Fact]
+    public void SelectedIndex_Negative_ClearsFocus()
+    {
+        var g = MakeGrid();
+        g.SelectedIndex = 1;
+        g.SelectedIndex = -1;
+        Assert.Null(g.FocusedCellForTest);
+    }
+
+    private static int CountSelectionOutlines(DataGrid g)
+    {
+        var ctx = new RecordingDrawingContext();
+        g.PaintForegroundForTest(ctx, new Rectangle(1, 1, 298, 398));
+        var primary = ThemeManager.Current.Primary.Base;
+        return ctx.Rects.Count(r => r.Op == "DrawRoundedRect" && SameRgb(r.Color, primary));
+    }
+
+    [Fact]
+    public void MultipleSelection_OutlinesEverySelectedRow()
+    {
+        var g = MakeGrid(); // 5 rows
+        g.SelectionMode = DataGridSelectionMode.Multiple;
+        g.SelectRows(1, 2, 4); // run [1,2] + [4] → two outlines, not one (and not zero)
+        Assert.Equal(2, CountSelectionOutlines(g));
+    }
+
+    [Fact]
+    public void MultipleSelection_ContiguousRows_MergeIntoOneOutline()
+    {
+        var g = MakeGrid();
+        g.SelectionMode = DataGridSelectionMode.Multiple;
+        g.SelectRows(1, 2, 3); // contiguous → ONE continuous outline (no internal lines)
+        Assert.Equal(1, CountSelectionOutlines(g));
+    }
+
     [Fact]
     public void Single_Row_ReplacesSelection()
     {

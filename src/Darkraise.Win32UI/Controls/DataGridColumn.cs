@@ -78,6 +78,35 @@ public class DataGridColumn
     public Action<DataGridCellMouseContext>? CustomClick { get; set; }
 
     /// <summary>
+    /// Draws this column's HEADER cell content (a select-all checkbox, an icon, a button, a link, …)
+    /// inside the grid header, clipped to the header cell. When set, the grid paints the header via
+    /// this callback instead of the default header text + sort glyph.
+    /// </summary>
+    public Action<DataGridHeaderPaintContext>? HeaderPaint { get; set; }
+
+    /// <summary>
+    /// Handles a left-click inside this column's header cell. Set
+    /// <see cref="DataGridHeaderMouseContext.Handled"/> to suppress the grid's default sort toggle
+    /// (e.g. a select-all checkbox that should not also sort). Fires even on non-sortable columns.
+    /// </summary>
+    public Action<DataGridHeaderMouseContext>? HeaderClick { get; set; }
+
+    /// <summary>
+    /// Fluent helper: attach a custom header painter (and optional click handler) to this column.
+    /// Chains onto any column factory, e.g.
+    /// <c>DataGridColumn.Text&lt;T&gt;(...).WithCustomHeader(paint, onClick)</c>.
+    /// </summary>
+    public DataGridColumn WithCustomHeader(
+        Action<DataGridHeaderPaintContext> paint,
+        Action<DataGridHeaderMouseContext>? onClick = null
+    )
+    {
+        HeaderPaint = paint;
+        HeaderClick = onClick;
+        return this;
+    }
+
+    /// <summary>
     /// Declares a text-editing column bound to <typeparamref name="T"/>. The display
     /// value and the edit seed are the same string; <paramref name="set"/> writes the
     /// committed text back.

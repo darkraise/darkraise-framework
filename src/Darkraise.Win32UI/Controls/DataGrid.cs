@@ -19,6 +19,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
     private int _selectedIndex = -1;
     private int _hoveredRow = -1;
     private int _hoverCol = -1;
+    private int _headerHoverCol = -1;
     private int _hoverX;
     private int _hoverY;
     private readonly SmoothScroller _scroller = new();
@@ -74,7 +75,15 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             _selectedIndex = clamped;
             ClearSelectionSets();
             if (clamped >= 0)
+            {
                 _selectedRows.Add(clamped);
+                // Focus the selected row so its selection outline (OnPaintForeground) renders, like a click.
+                SetFocusedCell(DisplayRowForSource(clamped), _focusCol >= 0 ? _focusCol : 0);
+            }
+            else
+            {
+                _focusRow = _focusCol = -1;
+            }
             Invalidate();
             SelectionChanged?.Invoke(_selectedIndex);
         }
@@ -238,39 +247,53 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         {
             var col = Columns[c];
             int cw = colWidths[c];
-            bool ownsIcon = c == _sortColumn && _sortOpacity > 0.01f;
-            // Reserve on ownership, not opacity, so header text keeps a stable width across the fade.
-            int sortReserve = c == _sortColumn ? (int)SortIconSize + 4 : 0;
 
-            Renderer.DrawText(
-                ctx,
-                col.Header.ToUpperInvariant(),
-                Tokens.ForegroundMuted,
-                x + CellPaddingH,
-                originY,
-                cw - CellPaddingH * 2 - sortReserve,
-                HeaderHeight,
-                Tokens.FontSizeSm,
-                Tokens.FontWeightBold,
-                hAlign: 0,
-                vAlign: 1
-            );
-
-            if (ownsIcon)
+            if (col.HeaderPaint is not null)
             {
-                float iconX = x + cw - CellPaddingH - SortIconSize;
-                float iconY = originY + (HeaderHeight - SortIconSize) / 2f;
-                var glyph = Tokens.ForegroundMuted;
-                IconPainter.Stroke(
+                // Custom header content owns the whole header cell (default text + sort glyph skipped);
+                // clipped so a painter can't bleed into neighbours. The painter can read SortDirection
+                // from the context to draw its own sort indicator if the column stays sortable.
+                var headerState = ctx.SaveState();
+                ctx.SetClip(x, originY, cw, HeaderHeight);
+                col.HeaderPaint(BuildHeaderPaintContext(ctx, x, originY, cw, c, col));
+                ctx.RestoreState(headerState);
+            }
+            else
+            {
+                bool ownsIcon = c == _sortColumn && _sortOpacity > 0.01f;
+                // Reserve on ownership, not opacity, so header text keeps a stable width across the fade.
+                int sortReserve = c == _sortColumn ? (int)SortIconSize + 4 : 0;
+
+                Renderer.DrawText(
                     ctx,
-                    IconKind.ArrowUp,
-                    iconX,
-                    iconY,
-                    SortIconSize,
-                    glyph.WithAlpha((byte)(glyph.A * _sortOpacity)),
-                    2f,
-                    rotationDeg: _sortAngle.Current
+                    col.Header.ToUpperInvariant(),
+                    Tokens.ForegroundMuted,
+                    x + CellPaddingH,
+                    originY,
+                    cw - CellPaddingH * 2 - sortReserve,
+                    HeaderHeight,
+                    Tokens.FontSizeSm,
+                    Tokens.FontWeightBold,
+                    hAlign: 0,
+                    vAlign: 1
                 );
+
+                if (ownsIcon)
+                {
+                    float iconX = x + cw - CellPaddingH - SortIconSize;
+                    float iconY = originY + (HeaderHeight - SortIconSize) / 2f;
+                    var glyph = Tokens.ForegroundMuted;
+                    IconPainter.Stroke(
+                        ctx,
+                        IconKind.ArrowUp,
+                        iconX,
+                        iconY,
+                        SortIconSize,
+                        glyph.WithAlpha((byte)(glyph.A * _sortOpacity)),
+                        2f,
+                        rotationDeg: _sortAngle.Current
+                    );
+                }
             }
 
             if (c < Columns.Count - 1)
@@ -311,6 +334,45 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             Renderer = Renderer,
             MousePosition = mouse,
         };
+    }
+
+    private DataGridHeaderPaintContext BuildHeaderPaintContext(
+        IDrawingContext ctx,
+        int x,
+        int originY,
+        int cw,
+        int col,
+        DataGridColumn column
+    )
+    {
+        bool hovered = col == _headerHoverCol;
+        (int X, int Y)? mouse = hovered ? (_hoverX - x, _hoverY - originY) : null;
+        return new DataGridHeaderPaintContext
+        {
+            Context = ctx,
+            Bounds = new Layout.Rectangle(x, originY, cw, HeaderHeight),
+            Padding = CellPaddingH,
+            ColumnIndex = col,
+            Header = column.Header,
+            SortDirection = column.SortDirection,
+            IsHovered = hovered,
+            Enabled = Enabled,
+            Tokens = Tokens,
+            Renderer = Renderer,
+            MousePosition = mouse,
+        };
+    }
+
+    // Grid-local rectangle of a header cell: the running x-offset of the column plus its width, at
+    // the header band's top (the painter's content-area origin). Used to map a header click to
+    // cell-local coordinates.
+    private Layout.Rectangle HeaderCellRect(int col, int originX, int[] colWidths)
+    {
+        int cx = originX;
+        for (int c = 0; c < col && c < colWidths.Length; c++)
+            cx += colWidths[c];
+        int w = col >= 0 && col < colWidths.Length ? colWidths[col] : 0;
+        return new Layout.Rectangle(cx, BorderWidth, w, HeaderHeight);
     }
 
     private void DrawRows(IDrawingContext ctx, int[] colWidths, int totalWidth, int totalHeight, int originX, int originY)
@@ -623,29 +685,36 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
 
         if (inHeader)
         {
-            // Update cursor for sortable columns
-            bool wantHand = false;
-            if (IsSortable)
-            {
-                int mouseReserve = ContentHeight > DataAreaHeight ? ScrollbarPainter.StripWidth : 0;
-                var colWidths = CalculateColumnWidths(ContentWidth - mouseReserve);
-                int col = ColumnFromX(x, bw, colWidths);
-                if (col >= 0 && col < Columns.Count && Columns[col].Sortable)
-                    wantHand = true;
-            }
+            int mouseReserve = ContentHeight > DataAreaHeight ? ScrollbarPainter.StripWidth : 0;
+            var colWidths = CalculateColumnWidths(ContentWidth - mouseReserve);
+            int hcol = ColumnFromX(x, bw, colWidths);
+            bool validHcol = hcol >= 0 && hcol < Columns.Count;
 
+            // Hand cursor over a sortable column OR a custom-header click target.
+            bool wantHand = validHcol && ((IsSortable && Columns[hcol].Sortable) || Columns[hcol].HeaderClick is not null);
             if (wantHand != _cursorIsHand)
             {
                 _cursorIsHand = wantHand;
                 Cursor = wantHand ? CursorType.Hand : CursorType.Arrow;
             }
 
+            // Header hover for custom header painters (region hover via MousePosition). An interactive
+            // header column repaints on every move; others only when the hovered header cell changes.
+            int newHeaderCol = validHcol ? hcol : -1;
+            bool headerInteractive = validHcol && Columns[hcol].HeaderClick is not null;
+            bool repaint = newHeaderCol != _headerHoverCol || headerInteractive;
+            _headerHoverCol = newHeaderCol;
+            _hoverX = x;
+            _hoverY = y;
+
             if (_hoveredRow != -1 || _hoverCol != -1)
             {
                 _hoveredRow = -1;
                 _hoverCol = -1;
-                Invalidate();
+                repaint = true;
             }
+            if (repaint)
+                Invalidate();
             return;
         }
 
@@ -664,9 +733,10 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         int newCol = newHovered >= 0 ? ColumnFromX(x, bw, mvWidths) : -1;
         bool interactive = newCol >= 0 && newCol < Columns.Count && Columns[newCol].CustomClick is not null;
 
-        bool changed = newHovered != _hoveredRow || newCol != _hoverCol;
+        bool changed = newHovered != _hoveredRow || newCol != _hoverCol || _headerHoverCol != -1;
         _hoveredRow = newHovered;
         _hoverCol = newCol;
+        _headerHoverCol = -1; // moved out of the header band
         _hoverX = x;
         _hoverY = y;
 
@@ -689,10 +759,11 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             Cursor = CursorType.Arrow;
         }
 
-        if (_hoveredRow != -1 || _hoverCol != -1)
+        if (_hoveredRow != -1 || _hoverCol != -1 || _headerHoverCol != -1)
         {
             _hoveredRow = -1;
             _hoverCol = -1;
+            _headerHoverCol = -1;
             Invalidate();
         }
     }
@@ -753,14 +824,38 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
 
         if (y >= bw && y <= bw + HeaderHeight)
         {
-            if (!IsSortable)
-                return;
-
             int col = ColumnFromX(x, bw, colWidths);
             if (col < 0 || col >= Columns.Count)
                 return;
 
             var column = Columns[col];
+
+            // Custom header click (a header checkbox/button/link). Routed BEFORE the sort gate so it
+            // fires even on non-sortable columns; Handled = true suppresses the default sort toggle.
+            if (column.HeaderClick is { } onHeaderClick)
+            {
+                var hcell = HeaderCellRect(col, bw, colWidths);
+                var hctx = new DataGridHeaderMouseContext
+                {
+                    Grid = this,
+                    ColumnIndex = col,
+                    Header = column.Header,
+                    LocalX = x - hcell.X,
+                    LocalY = y - hcell.Y,
+                    Bounds = hcell,
+                    Button = MouseButton.Left,
+                };
+                onHeaderClick(hctx);
+                // A header click (checkbox/button toggle) likely changed visual state — repaint
+                // regardless of Handled, so feedback shows even when the click doesn't fall through
+                // to the sort path (which would otherwise repaint).
+                Invalidate();
+                if (hctx.Handled)
+                    return;
+            }
+
+            if (!IsSortable)
+                return;
             if (!column.Sortable)
                 return;
 

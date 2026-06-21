@@ -67,6 +67,11 @@ public partial class DataGrid
                 primary = r;
             }
         _selectedIndex = primary;
+        // Focus the primary row so the selection outline renders (matching a click); others fill only.
+        if (primary >= 0)
+            SetFocusedCell(DisplayRowForSource(primary), _focusCol >= 0 ? _focusCol : 0);
+        else
+            _focusRow = _focusCol = -1;
         Invalidate();
         SelectionChanged?.Invoke(_selectedIndex);
     }
@@ -80,9 +85,13 @@ public partial class DataGrid
         {
             _selectedCells.Add((sourceRow, column));
             _selectedIndex = sourceRow;
+            SetFocusedCell(DisplayRowForSource(sourceRow), column);
         }
         else
+        {
             _selectedIndex = -1;
+            _focusRow = _focusCol = -1;
+        }
         Invalidate();
         SelectionChanged?.Invoke(_selectedIndex);
     }
@@ -92,7 +101,12 @@ public partial class DataGrid
     {
         ClearSelectionSets();
         if (column >= 0 && column < Columns.Count)
+        {
             _selectedColumns.Add(column);
+            SetFocusedCell(_focusRow >= 0 ? _focusRow : 0, column);
+        }
+        else
+            _focusRow = _focusCol = -1;
         _selectedIndex = -1;
         Invalidate();
         SelectionChanged?.Invoke(_selectedIndex);
@@ -106,6 +120,18 @@ public partial class DataGrid
             return;
         SetFocusedCell(displayRow, column);
         ApplySelection(displayRow, column, ctrl: false, shift: false);
+    }
+
+    // Map a SOURCE row index to its current DISPLAY row (identity when unsorted), so a programmatic
+    // selection's focus outline lands on the same visible row as its fill.
+    private int DisplayRowForSource(int sourceRow)
+    {
+        if (_sortedIndices is null)
+            return sourceRow;
+        for (int i = 0; i < _sortedIndices.Length; i++)
+            if (_sortedIndices[i] == sourceRow)
+                return i;
+        return sourceRow;
     }
 
     /// <summary>Corner radius shared by the selection fill and the focus outline so they nest cleanly.</summary>

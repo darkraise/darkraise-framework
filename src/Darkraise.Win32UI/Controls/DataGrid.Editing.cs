@@ -160,46 +160,92 @@ public partial class DataGrid
     {
         base.OnPaintForeground(ctx, contentArea);
 
-        // Highlight outline around the focused unit — its whole row, the cell, or its whole
-        // column — to match SelectionUnit. (Text/Number editors are a popover that covers the cell.)
-        if (_focusRow < 0)
+        // Outline every selected unit AND the focused unit (so a multi-selection borders all of its
+        // rows/cells/columns, matching the fill, while a focused-but-unselected nav cell still shows
+        // its outline). Shaped to SelectionUnit; contiguous rows merge into one continuous border.
+        bool nothing = _selectedRows.Count == 0 && _selectedCells.Count == 0 && _selectedColumns.Count == 0 && _focusRow < 0;
+        if (nothing)
             return;
 
         var state = ctx.SaveState();
         ctx.SetClip(contentArea.X, contentArea.Y + HeaderHeight, contentArea.Width, contentArea.Height - HeaderHeight);
-
-        if (FocusOutlineRect(contentArea) is { } rect)
-            // Stroke the full unit rect (matching the rounded selection fill, same radius) so the
-            // border nests on the fill's edge. DrawRoundedRect insets by thickness/2, so INTEGER
-            // coords + a 1px stroke land on exactly one device pixel ([x, x+1]) — crisp, not fuzzy.
-            ctx.DrawRoundedRect(rect.X, rect.Y, rect.Width, rect.Height, SelectionRadius, Tokens.Primary.Base, 1f);
-
+        DrawSelectionOutlines(ctx, contentArea);
         ctx.RestoreState(state);
     }
 
-    /// <summary>The focus highlight rectangle, shaped to <see cref="SelectionUnit"/>: the whole row,
-    /// the focused cell, or the whole column (clamped to the visible data area).</summary>
-    private Rectangle? FocusOutlineRect(Rectangle contentArea)
+    /// <summary>
+    /// Strokes a 1px primary outline around every selected unit and the focused unit, shaped to
+    /// <see cref="SelectionUnit"/>. For rows, the selected display rows (plus the focused row) are
+    /// merged into a single rounded outline per contiguous run so a multi-row selection reads as
+    /// continuous blocks (matching the fill) rather than per-row boxes with internal lines. Integer
+    /// coords + a 1px stroke land on exactly one device pixel — crisp, not fuzzy.
+    /// </summary>
+    private void DrawSelectionOutlines(IDrawingContext ctx, Rectangle contentArea)
     {
-        if (CellRect(_focusRow, _focusCol, contentArea) is not { } cell)
-            return null;
-
+        var primary = Tokens.Primary.Base;
         int reserve = ContentHeight > DataAreaHeight ? ScrollbarPainter.StripWidth : 0;
+        int dataTop = contentArea.Y + HeaderHeight;
+
         switch (SelectionUnit)
         {
             case DataGridSelectionUnit.Row:
-                return new Rectangle(contentArea.X, cell.Y, contentArea.Width - reserve, RowHeight);
+            {
+                // Outlined display rows = selected rows ∪ the focused row, ascending and de-duplicated.
+                var rowSet = new SortedSet<int>();
+                foreach (var src in _selectedRows)
+                    rowSet.Add(DisplayRowForSource(src));
+                if (_focusRow >= 0)
+                    rowSet.Add(_focusRow);
+                if (rowSet.Count == 0)
+                    break;
+
+                int x = contentArea.X;
+                int width = contentArea.Width - reserve;
+                int runStart = -1,
+                    prev = -1;
+                foreach (int row in rowSet) // ascending
+                {
+                    if (runStart < 0)
+                        runStart = prev = row;
+                    else if (row == prev + 1)
+                        prev = row;
+                    else
+                    {
+                        int top = dataTop + runStart * RowHeight - _scroller.Offset;
+                        ctx.DrawRoundedRect(x, top, width, (prev - runStart + 1) * RowHeight, SelectionRadius, primary, 1f);
+                        runStart = prev = row;
+                    }
+                }
+                int lastTop = dataTop + runStart * RowHeight - _scroller.Offset;
+                ctx.DrawRoundedRect(x, lastTop, width, (prev - runStart + 1) * RowHeight, SelectionRadius, primary, 1f);
+                break;
+            }
+
+            case DataGridSelectionUnit.Cell:
+            {
+                var cells = new HashSet<(int Row, int Col)>();
+                foreach (var (srcRow, col) in _selectedCells)
+                    cells.Add((DisplayRowForSource(srcRow), col));
+                if (_focusRow >= 0 && _focusCol >= 0)
+                    cells.Add((_focusRow, _focusCol));
+                foreach (var (displayRow, col) in cells)
+                    if (CellRect(displayRow, col, contentArea) is { } cell)
+                        ctx.DrawRoundedRect(cell.X, cell.Y, cell.Width, RowHeight, SelectionRadius, primary, 1f);
+                break;
+            }
 
             case DataGridSelectionUnit.Column:
             {
-                int dataTop = contentArea.Y + HeaderHeight;
                 int rowsBottom = dataTop + RowCount * RowHeight - _scroller.Offset;
                 int height = Math.Max(0, Math.Min(dataTop + DataAreaHeight, rowsBottom) - dataTop);
-                return new Rectangle(cell.X, dataTop, cell.Width, height);
+                var cols = new SortedSet<int>(_selectedColumns);
+                if (_focusRow >= 0 && _focusCol >= 0)
+                    cols.Add(_focusCol);
+                foreach (var col in cols)
+                    if (CellRect(0, col, contentArea) is { } c0)
+                        ctx.DrawRoundedRect(c0.X, dataTop, c0.Width, height, SelectionRadius, primary, 1f);
+                break;
             }
-
-            default: // Cell
-                return cell;
         }
     }
 

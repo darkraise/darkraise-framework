@@ -96,6 +96,109 @@ internal static class DataDemos
             _ => t.Warning,
         };
 
+    private static DataGrid BuildCustomHeaderGrid()
+    {
+        var grid = new DataGrid { Width = 560, Height = 220 };
+        bool allChecked = false;
+        bool activeOnly = false;
+
+        // Column 0: a select-all checkbox header (non-sortable; click toggles, Handled = no sort).
+        var check = new DataGridColumn
+        {
+            Header = "",
+            Width = 44,
+            Sortable = false,
+            ValueGetter = _ => "",
+        };
+        check.WithCustomHeader(
+            paint: c =>
+            {
+                const int s = 16;
+                int bx = c.Bounds.X + (c.Bounds.Width - s) / 2;
+                int by = c.Bounds.Y + (c.Bounds.Height - s) / 2;
+                if (allChecked)
+                {
+                    c.Context.FillRoundedRect(bx, by, s, s, 4, c.Tokens.Primary.Base);
+                    c.Context.DrawLine(bx + 4, by + 8.5f, bx + 7, by + 11.5f, c.Tokens.Primary.Foreground, 1.6f);
+                    c.Context.DrawLine(bx + 7, by + 11.5f, bx + 12, by + 5, c.Tokens.Primary.Foreground, 1.6f);
+                }
+                else
+                {
+                    c.Context.DrawRoundedRect(bx + 0.5f, by + 0.5f, s - 1, s - 1, 4, c.Tokens.BorderHover, 1.5f);
+                }
+            },
+            onClick: c =>
+            {
+                allChecked = !allChecked;
+                c.Handled = true; // toggle only — don't sort
+            }
+        );
+        grid.Columns.Add(check);
+
+        grid.Columns.Add(
+            new DataGridColumn
+            {
+                Header = "Name",
+                Flex = 2,
+                ValueGetter = o => ((GridUser)o).Name,
+            }
+        );
+        grid.Columns.Add(
+            new DataGridColumn
+            {
+                Header = "Email",
+                Flex = 2,
+                ValueGetter = o => ((GridUser)o).Email,
+            }
+        );
+
+        // A button-style header pill that highlights on hover (via MousePosition) and toggles on click.
+        var status = new DataGridColumn
+        {
+            Header = "Status",
+            Flex = 1,
+            ValueGetter = o => ((GridUser)o).Status,
+        };
+        status.WithCustomHeader(
+            paint: c =>
+            {
+                const int h = 22;
+                int w = System.Math.Min(96, c.Bounds.Width - c.Padding * 2);
+                int bx = c.Bounds.X + c.Padding;
+                int by = c.Bounds.Y + (c.Bounds.Height - h) / 2;
+                bool hot = c.MousePosition is not null;
+                var bg =
+                    activeOnly ? c.Tokens.Primary.Base
+                    : hot ? c.Tokens.Surface3
+                    : c.Tokens.Surface2;
+                var fg = activeOnly ? c.Tokens.Primary.Foreground : c.Tokens.Foreground;
+                c.Context.FillRoundedRect(bx, by, w, h, 6, bg);
+                c.Renderer.DrawText(
+                    c.Context,
+                    "Active only",
+                    fg,
+                    bx,
+                    by,
+                    w,
+                    h,
+                    c.Tokens.FontSizeSm,
+                    c.Tokens.FontWeightMedium,
+                    hAlign: 1,
+                    vAlign: 1
+                );
+            },
+            onClick: c =>
+            {
+                activeOnly = !activeOnly;
+                c.Handled = true;
+            }
+        );
+        grid.Columns.Add(status);
+
+        grid.ItemsSource = SampleUsers();
+        return grid;
+    }
+
     private static DataGrid BuildRichCellGrid()
     {
         var rows = RichRows();
@@ -701,6 +804,24 @@ internal static class DataDemos
                     onClick: c => { /* mutate rows, reassign ItemsSource, c.Handled = true */ }));
                 """,
                 BuildRichCellGrid()
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Custom headers (select-all checkbox, button)",
+                """
+                // Any column can host custom header content via WithCustomHeader(paint, onClick).
+                var check = new DataGridColumn { Width = 44, Sortable = false };
+                check.WithCustomHeader(
+                    paint: c => { /* draw a checkbox glyph reflecting allChecked */ },
+                    onClick: c => { allChecked = !allChecked; c.Handled = true; }); // Handled = don't sort
+
+                status.WithCustomHeader(
+                    paint: c => { /* draw a button pill; highlight via c.MousePosition */ },
+                    onClick: c => { activeOnly = !activeOnly; c.Handled = true; });
+                """,
+                BuildCustomHeaderGrid()
             )
         );
 
