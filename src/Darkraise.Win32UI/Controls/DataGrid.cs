@@ -371,6 +371,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
     // Grid-local rectangle of a header cell: the running x-offset of the column plus its width, at
     // the header band's top (the painter's content-area origin). Used to map a header click to
     // cell-local coordinates.
+    // header cell Y == BorderWidth; render and hit-test both anchor there (grid has no padding)
     private Layout.Rectangle HeaderCellRect(int col, int originX, int[] colWidths)
     {
         int cx = originX;
@@ -677,6 +678,26 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         if (_scrollbar.IsDragging)
         {
             _scroller.SnapTo(Math.Clamp(_scrollbar.DragTo(_scrollbarTrack, x, y, ContentHeight, DataAreaHeight), 0, MaxScroll));
+            Invalidate();
+            return;
+        }
+
+        if (
+            _pressedHeaderControl is { } dragTarget
+            && _pressedHeaderCol >= 0
+            && _pressedHeaderCol < Columns.Count
+            && Columns[_pressedHeaderCol].HeaderContent == dragTarget
+        )
+        {
+            int dbw = BorderWidth;
+            int dReserve = ContentHeight > DataAreaHeight ? ScrollbarPainter.StripWidth : 0;
+            var dWidths = CalculateColumnWidths(ContentWidth - dReserve);
+            var dcell = HeaderCellRect(_pressedHeaderCol, dbw, dWidths);
+            int dlx = x - dcell.X,
+                dly = y - dcell.Y;
+            bool over = (y >= dbw && y <= dbw + HeaderHeight) && ColumnFromX(x, dbw, dWidths) == _pressedHeaderCol;
+            dragTarget.OnMouseMove(dlx, dly);
+            dragTarget.IsPressed = over;
             Invalidate();
             return;
         }
@@ -1012,10 +1033,10 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                     ly -= c.Y;
                 }
             }
-            bool wasPressed = pressed.IsPressed;
+            bool stillOver = (y >= hbw && y <= hbw + HeaderHeight) && ColumnFromX(x, hbw, hWidths) == _pressedHeaderCol;
             pressed.IsPressed = false;
             pressed.OnMouseUp(MouseButton.Left, lx, ly);
-            if (wasPressed)
+            if (stillOver)
                 pressed.OnClick(); // CheckBox.OnClick toggles + raises CheckedChanged
             _pressedHeaderControl = null;
             _pressedHeaderCol = -1;

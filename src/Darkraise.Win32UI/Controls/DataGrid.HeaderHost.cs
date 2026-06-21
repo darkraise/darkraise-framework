@@ -57,6 +57,13 @@ public partial class DataGrid
             {
                 DetachHeaderControl(c);
                 _attachedHeaderControls.Remove(c);
+                if (ReferenceEquals(_hoveredHeaderControl, c))
+                    _hoveredHeaderControl = null;
+                if (ReferenceEquals(_pressedHeaderControl, c))
+                {
+                    _pressedHeaderControl = null;
+                    _pressedHeaderCol = -1;
+                }
             }
         }
     }

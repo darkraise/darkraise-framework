@@ -148,4 +148,18 @@ public class DataGridHeaderControlTests
         Assert.False(box.IsVisualNode); // detached
         Assert.Null(box.OwnerWindow);
     }
+
+    [Fact]
+    public void HeaderControl_ReleaseOffControl_DoesNotClick()
+    {
+        var box = new CheckBox();
+        var col = new DataGridColumn { Header = "Sel" }.WithHeaderControl(box);
+        var grid = MakeGrid(col);
+        Paint(grid);
+
+        int y = grid.HeaderHeight / 2;
+        grid.RouteLeftClickForTest(20, y); // press on the control
+        grid.RouteLeftReleaseForTest(20, y + 500); // release far below the header band
+        Assert.False(box.IsChecked); // drag-off release must NOT toggle
+    }
 }
