@@ -149,4 +149,40 @@ public class DataGridCustomCellTests
         // The per-cell clip has height == RowHeight; the data-area clip is much taller.
         Assert.Contains(ctx.Clips, c => System.Math.Abs(c.H - grid.RowHeight) < 2f);
     }
+
+    [Fact]
+    public void CustomClick_FiresWithCellLocalCoordinates()
+    {
+        DataGridCellMouseContext? got = null;
+        var grid = MakeCustomGrid(onClick: c => got = c);
+
+        // A point inside row 0 of the single column (below the 36px header).
+        grid.RouteLeftClickForTest(20, grid.HeaderHeight + grid.RowHeight / 2);
+
+        Assert.NotNull(got);
+        Assert.Equal(0, got!.RowIndex);
+        Assert.Equal(0, got.ColumnIndex);
+        Assert.InRange(got.LocalX, 0, got.Bounds.Width);
+        Assert.InRange(got.LocalY, 0, grid.RowHeight);
+    }
+
+    [Fact]
+    public void CustomClick_Handled_SuppressesSelection()
+    {
+        var grid = MakeCustomGrid(onClick: c => c.Handled = true);
+
+        grid.RouteLeftClickForTest(20, grid.HeaderHeight + grid.RowHeight / 2);
+
+        Assert.Empty(grid.SelectedRows);
+    }
+
+    [Fact]
+    public void CustomClick_NotHandled_SelectsTheRow()
+    {
+        var grid = MakeCustomGrid(onClick: _ => { }); // leaves Handled = false
+
+        grid.RouteLeftClickForTest(20, grid.HeaderHeight + grid.RowHeight / 2);
+
+        Assert.Equal(new[] { 0 }, grid.SelectedRows);
+    }
 }

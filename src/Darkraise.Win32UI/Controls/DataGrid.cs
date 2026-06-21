@@ -196,6 +196,8 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
 
     internal void PaintContentForTest(IDrawingContext ctx, Layout.Rectangle contentArea) => OnPaintContent(ctx, contentArea);
 
+    internal void RouteLeftClickForTest(int x, int y) => OnMouseDown(MouseButton.Left, x, y);
+
     internal void SortColumnForTest(int columnIndex, SortDirection? direction)
     {
         CancelEditForLifecycle();
@@ -793,6 +795,25 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                     SetFocusedCell(row, col);
                     ToggleCheckbox(Columns[col], row, col);
                     return;
+                }
+
+                if (col >= 0 && col < Columns.Count && Columns[col].CustomClick is { } onClick)
+                {
+                    var cell = CellRect(row, col, EditorContentArea) ?? new Layout.Rectangle(0, 0, 0, 0);
+                    var mctx = new DataGridCellMouseContext
+                    {
+                        Grid = this,
+                        RowItem = _itemsSource?[SourceIndex(row)],
+                        RowIndex = SourceIndex(row),
+                        ColumnIndex = col,
+                        LocalX = x - cell.X,
+                        LocalY = y - cell.Y,
+                        Bounds = cell,
+                        Button = MouseButton.Left,
+                    };
+                    onClick(mctx);
+                    if (mctx.Handled)
+                        return;
                 }
 
                 HandleCellMouseDown(row, col, ctrl, shift);
