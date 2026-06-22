@@ -45,17 +45,27 @@ public class NotificationCardTests
     }
 
     [Fact]
-    public void VariantBorder_on_suppresses_the_box_model_border()
+    public void VariantBorder_on_uses_variant_coloured_border()
     {
-        // The variant border is drawn in OnPaintContent (banner-safe); the box-model edge border is
-        // suppressed so the two cannot stack into a doubled / mis-angled corner.
+        // VariantBorder colours the card's real (box-model) border with the variant accent.
         var card = new NotificationCard { Variant = SemanticVariant.Destructive, VariantBorder = true };
+        Assert.Equal(ThemeManager.Current.Destructive.Base, card.CurrentBoxStyle.BorderColor!.Value);
+    }
+
+    [Fact]
+    public void SuppressBorder_drops_the_box_model_border()
+    {
+        // A host that supplies its own panel edge (the banner's DWM window border) sets SuppressBorder
+        // so the card doesn't paint a second, would-be-clipped edge of its own.
+        var card = new NotificationCard
+        {
+            Variant = SemanticVariant.Destructive,
+            VariantBorder = true,
+            SuppressBorder = true,
+        };
         Assert.Null(card.CurrentBoxStyle.BorderColor);
     }
 
-    // The box-model border sits on the card's outer edge, which the screen-popup banner clips; the
-    // card must ALSO stroke a variant border one pixel inside the edge so it stays visible in the
-    // popup. These two tests assert that inset stroke is present when on and absent when off.
     private static RecordingDrawingContext RenderCard(NotificationCard card)
     {
         card.Width = 360;
@@ -66,8 +76,11 @@ public class NotificationCardTests
         return ctx;
     }
 
+    private static bool IsBorderInColour(RecordingDrawingContext.RecordedRect r, Color c) =>
+        r.Op == "DrawRoundedRect" && r.Color.R == c.R && r.Color.G == c.G && r.Color.B == c.B;
+
     [Fact]
-    public void VariantBorder_on_strokes_one_banner_safe_border()
+    public void VariantBorder_on_paints_a_real_edge_border_in_the_variant_colour()
     {
         var card = new NotificationCard
         {
@@ -78,27 +91,40 @@ public class NotificationCardTests
         var red = ThemeManager.Current.Destructive.Base;
         var ctx = RenderCard(card);
 
-        bool IsRedBorder(RecordingDrawingContext.RecordedRect r) =>
-            r.Op == "DrawRoundedRect" && r.Color.R == red.R && r.Color.G == red.G && r.Color.B == red.B;
-
-        // Exactly one variant border stroke, fully inside the bounds so the banner popup never clips it…
-        Assert.Contains(ctx.Rects, r => IsRedBorder(r) && r.X >= 0.4f && r.X + r.W <= card.Width - 0.4f);
-        // …and NONE on the outer edge (x ~ 0) that would double the corner — the box border is suppressed.
-        Assert.DoesNotContain(ctx.Rects, r => IsRedBorder(r) && r.X < 0.4f);
+        // Exactly one variant-coloured border, and it is the real box-model edge — it spans the full
+        // bounds at x ~ 0, not an inset stroke painted over the content.
+        var borders = ctx.Rects.Where(r => IsBorderInColour(r, red)).ToList();
+        Assert.Single(borders);
+        Assert.True(borders[0].X < 0.6f, $"border should sit on the edge, was at x={borders[0].X}");
+        Assert.True(borders[0].W >= card.Width - 1.2f, $"border should span the full width, was w={borders[0].W}");
     }
 
     [Fact]
-    public void VariantBorder_off_strokes_no_variant_coloured_border()
+    public void VariantBorder_off_paints_no_variant_coloured_border()
     {
         var card = new NotificationCard { Variant = SemanticVariant.Destructive, Message = "hi" };
         var red = ThemeManager.Current.Destructive.Base;
         var ctx = RenderCard(card);
 
-        // The stripe/icon are variant-coloured fills/paths, but no rounded BORDER stroke is.
-        Assert.DoesNotContain(
-            ctx.Rects,
-            r => r.Op == "DrawRoundedRect" && r.Color.R == red.R && r.Color.G == red.G && r.Color.B == red.B
-        );
+        // The stripe/icon are variant-coloured fills/paths, but the edge border is the neutral theme
+        // colour — no red rounded-rect border stroke.
+        Assert.DoesNotContain(ctx.Rects, r => IsBorderInColour(r, red));
+    }
+
+    [Fact]
+    public void SuppressBorder_paints_no_edge_border()
+    {
+        // With the border suppressed (banner host), the card paints no edge stroke at all — the host's
+        // DWM window border is the real panel edge.
+        var card = new NotificationCard
+        {
+            Variant = SemanticVariant.Destructive,
+            VariantBorder = true,
+            SuppressBorder = true,
+            Message = "hi",
+        };
+        var ctx = RenderCard(card);
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "DrawRoundedRect");
     }
 
     [Fact]
@@ -198,8 +224,11 @@ public class ToastTests
     }
 }
 
+[Collection("ThemeManager")]
 public class NotificationBannerTests
 {
+    public NotificationBannerTests() => ThemeManager.Initialize();
+
     // The banner popup's outer corner is a DWM window corner (DWM offers only 3 discrete corner
     // preferences), so the effective theme radius is mapped onto the closest one — square at Sharp.
     [Theory]
@@ -211,5 +240,21 @@ public class NotificationBannerTests
     public void CornerPref_TracksThemeRadius(int radiusLg, int expectedPref)
     {
         Assert.Equal(expectedPref, NotificationBanner.CornerPrefForRadius(radiusLg));
+    }
+
+    // The banner's real border is the OS-drawn window frame (DWMWA_BORDER_COLOR): neutral by default,
+    // the variant accent when VariantBorder is set — matching the in-tree Toast's box-model border.
+    [Fact]
+    public void BorderColor_is_neutral_when_variant_border_off()
+    {
+        var tokens = ThemeManager.Current;
+        Assert.Equal(tokens.Border, NotificationBanner.ResolveBorderColor(SemanticVariant.Destructive, false, tokens));
+    }
+
+    [Fact]
+    public void BorderColor_is_variant_accent_when_variant_border_on()
+    {
+        var tokens = ThemeManager.Current;
+        Assert.Equal(tokens.Destructive.Base, NotificationBanner.ResolveBorderColor(SemanticVariant.Destructive, true, tokens));
     }
 }

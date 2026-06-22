@@ -43,6 +43,9 @@ public class NotificationBanner : ContainerControl
     private NotificationBanner()
     {
         UsesBoxModel = true;
+        // The popup is sized exactly to the card, so a card-painted edge border would be clipped; the
+        // banner draws the real border on the window frame via DWM (see ShowPopup) instead.
+        _card.SuppressBorder = true;
         _card.CloseRequested += BeginLeave;
     }
 
@@ -354,6 +357,13 @@ public class NotificationBanner : ContainerControl
         int cornerPref = CornerPrefForRadius(Tokens.RadiusLg);
         NativeMethods.DwmSetWindowAttribute(Handle, NativeConstants.DWMWA_WINDOW_CORNER_PREFERENCE, ref cornerPref, sizeof(int));
 
+        // The real panel border: the OS draws it on the popup's window frame (the card suppresses its
+        // own, which this exact-fit popup would clip). Variant-coloured when VariantBorder is set,
+        // otherwise the neutral theme border — mirrors the in-tree Toast's box-model border.
+        var border = ResolveBorderColor(_card.Variant, _card.VariantBorder, Tokens);
+        uint borderColor = (uint)(border.R | (border.G << 8) | (border.B << 16));
+        NativeMethods.DwmSetWindowAttribute(Handle, NativeConstants.DWMWA_BORDER_COLOR, ref borderColor, sizeof(uint));
+
         _d2dManager = new D2DRenderTargetManager(Handle);
         _d2dManager.Create();
         _d2dContext = new Direct2DDrawingContext(_d2dManager.RenderTarget, _d2dManager.DeviceContext);
@@ -553,4 +563,12 @@ public class NotificationBanner : ContainerControl
         radiusLg <= 0 ? NativeConstants.DWMWCP_DONOTROUND
         : radiusLg <= 6 ? NativeConstants.DWMWCP_ROUNDSMALL
         : NativeConstants.DWMWCP_ROUND;
+
+    /// <summary>
+    /// The popup's DWM window-border colour — the banner's real panel edge (the hosted card suppresses
+    /// its own box-model border, which this exact-fit popup would clip). The variant accent when
+    /// <see cref="NotificationCard.VariantBorder"/> is set, otherwise the neutral theme border.
+    /// </summary>
+    internal static Color ResolveBorderColor(SemanticVariant variant, bool variantBorder, ThemeTokens tokens) =>
+        variantBorder ? NotificationVisuals.Resolve(variant, tokens).Accent : tokens.Border;
 }

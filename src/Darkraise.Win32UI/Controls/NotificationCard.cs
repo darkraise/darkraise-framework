@@ -26,6 +26,7 @@ public class NotificationCard : ContainerControl
 
     private SemanticVariant _variant = SemanticVariant.Default;
     private bool _variantBorder;
+    private bool _suppressBorder;
     private string _title = "";
     private string _message = "";
     private Control? _content;
@@ -61,6 +62,25 @@ public class NotificationCard : ContainerControl
             if (_variantBorder == value)
                 return;
             _variantBorder = value;
+            InvalidateBoxStyle(animate: false);
+        }
+    }
+
+    /// <summary>
+    /// When true, the card paints no border of its own — a host that supplies its own panel edge sets
+    /// this. The <see cref="NotificationBanner"/> uses it because its popup window is sized exactly to
+    /// the card, so a self-painted edge border would be clipped; the banner draws the real border on the
+    /// window frame via DWM instead. The window-scoped <see cref="Toast"/> leaves it off and the card's
+    /// own box-model border is the real panel edge.
+    /// </summary>
+    internal bool SuppressBorder
+    {
+        get => _suppressBorder;
+        set
+        {
+            if (_suppressBorder == value)
+                return;
+            _suppressBorder = value;
             InvalidateBoxStyle(animate: false);
         }
     }
@@ -120,11 +140,13 @@ public class NotificationCard : ContainerControl
         new()
         {
             Background = Tokens.SurfaceRaised,
-            // When the variant border is on, the box-model border (stroked on the OUTER edge) is
-            // suppressed so it can't double with the banner-safe variant stroke painted in
-            // OnPaintContent. BorderWidth stays 1 so the content box keeps the same 1px inset
-            // either way (no layout shift between states).
-            BorderColor = _variantBorder ? null : Tokens.Border,
+            // The card's real (box-model) border: the variant accent when VariantBorder is on, the
+            // neutral surface border otherwise. SuppressBorder drops it for a host that draws its own
+            // panel edge instead (the banner's DWM window border).
+            BorderColor =
+                _suppressBorder ? null
+                : _variantBorder ? NotificationVisuals.Resolve(_variant, Tokens).Accent
+                : Tokens.Border,
             BorderWidth = 1f,
             Radius = new CornerRadius(Tokens.RadiusLg),
             Shadows = Tokens.CardElevationMedium,
@@ -170,15 +192,6 @@ public class NotificationCard : ContainerControl
         var (accent, icon) = NotificationVisuals.Resolve(_variant, Tokens);
         float x = area.X;
         float h = area.Height;
-
-        // Variant border (the single message border when VariantBorder is on; the box-model border
-        // is suppressed in that case). A 1px box-model stroke would sit centred on the card's outer
-        // edge, so the NotificationBanner — whose popup window is sized exactly to the card — clips its
-        // outer half plus the DWM-rounded corners and it vanishes. Stroke at a 0.5px inset instead so
-        // the whole 1px line lands inside the bounds, with a radius concentric to the card corner so
-        // the curve matches exactly (no doubled / mis-angled corner).
-        if (_variantBorder)
-            ctx.DrawRoundedRect(0.5f, 0.5f, Width - 1, Height - 1, MathF.Max(0, Tokens.RadiusLg - 0.5f), accent, 1f);
 
         // Left accent stripe.
         ctx.FillRoundedRectSides(x, area.Y, StripeWidth, h, 2, accent, roundLeft: true, roundRight: false);
