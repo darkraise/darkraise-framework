@@ -50,6 +50,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         set
         {
             CancelEditForLifecycle();
+            ClearCellControls(); // realized cell controls are keyed to the old source items
             _focusRow = _focusCol = -1;
             _itemsSource = value;
             _selectedIndex = -1;
@@ -251,7 +252,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
 
             if (col.HeaderContent is { } headerControl)
             {
-                RenderHeaderControl(ctx, headerControl, x, originY, cw);
+                RenderHeaderControl(ctx, headerControl, col, x, originY, cw);
             }
             else if (col.HeaderPaint is not null)
             {
@@ -279,7 +280,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                     HeaderHeight,
                     Tokens.FontSizeSm,
                     Tokens.FontWeightBold,
-                    hAlign: 0,
+                    hAlign: HAlign(col.EffectiveHeaderAlignment),
                     vAlign: 1
                 );
 
@@ -405,13 +406,16 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             int srcIdx = SourceIndex(i);
             var item = _itemsSource[srcIdx];
             bool rowSelected = IsRowSelected(srcIdx);
-            bool isHovered = i == _hoveredRow && !rowSelected;
+            // ShowSelectionHighlight gates the VISUAL only; rowSelected stays logical so a row that is
+            // selected-but-not-highlighted still hovers and is reported to custom cell painters.
+            bool showRowSel = rowSelected && ShowSelectionHighlight;
+            bool isHovered = i == _hoveredRow && !showRowSel;
             bool isAlternate = AlternativeMode && i % 2 == 1;
 
             // Row-level background: whole-row selection (Row unit), hover, then the striped row.
             // The selection fill is rounded (only on edges bordering unselected rows) so it matches
             // the rounded focus outline; a subtle primary tint keeps a checked checkbox visible.
-            if (rowSelected)
+            if (showRowSel)
                 PaintSelectionFill(
                     ctx,
                     originX,
@@ -432,7 +436,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                 int cw = colWidths[c];
 
                 // Cell / column selection paints just the affected cell (rounded on the run's ends).
-                if (IsCellSelected(srcIdx, c))
+                if (ShowSelectionHighlight && IsCellSelected(srcIdx, c))
                     PaintSelectionFill(
                         ctx,
                         x,
@@ -441,10 +445,16 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                         roundTop: !(i > 0 && IsCellSelected(SourceIndex(i - 1), c)),
                         roundBottom: !(i + 1 < RowCount && IsCellSelected(SourceIndex(i + 1), c))
                     );
-                else if (IsColumnSelected(c))
+                else if (ShowSelectionHighlight && IsColumnSelected(c))
                     PaintSelectionFill(ctx, x, rowY, cw, roundTop: i == 0, roundBottom: i == RowCount - 1);
 
-                if (item is not null && col.CustomPaint is not null)
+                if (item is not null && col.CellControl is not null)
+                {
+                    // A live control hosted in the cell owns the whole rendering (default text/checkbox
+                    // skipped); rendered through the box-model pipeline, clipped to the cell.
+                    RenderCellControl(ctx, GetOrCreateCellControl(col, item), x, rowY, cw, RowHeight);
+                }
+                else if (item is not null && col.CustomPaint is not null)
                 {
                     // Clip to the cell so a painter can't bleed into neighbours; intersects the
                     // data-area clip already pushed above and unwinds on RestoreState.
@@ -455,7 +465,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                 }
                 else if (item is not null && col.Editor == EditorKind.Checkbox)
                 {
-                    DrawCheckboxGlyph(ctx, x, rowY, col.GetEditValue?.Invoke(item) is true);
+                    DrawCheckboxGlyph(ctx, x, rowY, cw, col.Alignment, col.GetEditValue?.Invoke(item) is true, isHovered);
                 }
                 else if (item is not null && col.ValueGetter is not null)
                 {
@@ -473,7 +483,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                         RowHeight,
                         Tokens.FontSizeMd,
                         Tokens.FontWeightNormal,
-                        hAlign: 0,
+                        hAlign: HAlign(col.Alignment),
                         vAlign: 1
                     );
                 }
@@ -607,6 +617,17 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         _sortedIndices = indices;
     }
 
+    // ── Alignment ──
+
+    /// <summary>Maps a column alignment to the <c>IDrawingContext.DrawText</c> hAlign code (0=left, 1=center, 2=right).</summary>
+    private static int HAlign(DataGridColumnAlignment a) =>
+        a switch
+        {
+            DataGridColumnAlignment.Center => 1,
+            DataGridColumnAlignment.Right => 2,
+            _ => 0,
+        };
+
     // ── Column width calculation ──
 
     private int[] CalculateColumnWidths(int totalWidth)
@@ -702,6 +723,16 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             return;
         }
 
+        if (_pressedCellControl is { } cellDragTarget && _pressedCellHost is { } cellDragHost && _pressedCellCol >= 0)
+        {
+            // Forward the drag with coords matching the press; keep IsPressed so a held control (e.g. a
+            // Slider, which only updates while pressed) tracks the pointer even past the cell edge.
+            var (dlx, dly) = CellControlLocal(cellDragTarget, cellDragHost, _pressedCellRow, _pressedCellCol, x, y);
+            cellDragTarget.OnMouseMove(dlx, dly);
+            Invalidate();
+            return;
+        }
+
         bool hoverChanged = MaxScroll > 0 ? _scrollbar.UpdateHover(_scrollbarTrack, x, y) : _scrollbar.ClearHover();
         if (hoverChanged)
             Invalidate();
@@ -711,6 +742,14 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
 
         if (inHeader)
         {
+            if (_hoveredCellControl is { } leftCell)
+            {
+                leftCell.IsHovered = false;
+                leftCell.OnMouseLeave();
+                _hoveredCellControl = null;
+                Invalidate();
+            }
+
             int mouseReserve = ContentHeight > DataAreaHeight ? ScrollbarPainter.StripWidth : 0;
             var colWidths = CalculateColumnWidths(ContentWidth - mouseReserve);
             int hcol = ColumnFromX(x, bw, colWidths);
@@ -787,7 +826,39 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         int mvReserve = ContentHeight > DataAreaHeight ? ScrollbarPainter.StripWidth : 0;
         var mvWidths = CalculateColumnWidths(ContentWidth - mvReserve);
         int newCol = newHovered >= 0 ? ColumnFromX(x, bw, mvWidths) : -1;
-        bool interactive = newCol >= 0 && newCol < Columns.Count && Columns[newCol].CustomClick is not null;
+
+        // Forward hover to a hosted cell control (and let its Cursor win); manage enter/leave.
+        Control? cellHostHover = null;
+        if (newHovered >= 0 && ColumnHostsCellControl(newCol) && EditItem(newHovered) is { } hoverItem)
+        {
+            var host = GetOrCreateCellControl(Columns[newCol], hoverItem);
+            var (target, lx, ly) = CellControlHit(host, newHovered, newCol, x, y);
+            cellHostHover = target;
+            target.OnMouseMove(lx, ly);
+            if (target.Cursor == CursorType.Hand && !_cursorIsHand)
+            {
+                _cursorIsHand = true;
+                Cursor = CursorType.Hand;
+            }
+        }
+        if (!ReferenceEquals(cellHostHover, _hoveredCellControl))
+        {
+            if (_hoveredCellControl is { } oldHover)
+            {
+                oldHover.IsHovered = false;
+                oldHover.OnMouseLeave();
+            }
+            _hoveredCellControl = cellHostHover;
+            if (cellHostHover is { } newHover)
+            {
+                newHover.IsHovered = true;
+                newHover.OnMouseEnter();
+            }
+            Invalidate();
+        }
+
+        bool interactive =
+            (newCol >= 0 && newCol < Columns.Count && Columns[newCol].CustomClick is not null) || cellHostHover is not null;
 
         bool changed = newHovered != _hoveredRow || newCol != _hoverCol || _headerHoverCol != -1;
         _hoveredRow = newHovered;
@@ -820,6 +891,14 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             hc.IsHovered = false;
             hc.OnMouseLeave();
             _hoveredHeaderControl = null;
+            Invalidate();
+        }
+
+        if (_hoveredCellControl is { } cellHc)
+        {
+            cellHc.IsHovered = false;
+            cellHc.OnMouseLeave();
+            _hoveredCellControl = null;
             Invalidate();
         }
 
@@ -966,6 +1045,31 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                 if (col < 0 || col >= Columns.Count)
                     col = Math.Clamp(_focusCol, 0, Columns.Count - 1);
 
+                // A hosted cell control receives the press. An interactive control (focusable like a
+                // Button/Slider, or mouse-driven like a RatingGroup that shows a Hand cursor) owns the
+                // click and suppresses row selection; a display-only control falls through to selection.
+                if (ColumnHostsCellControl(col) && EditItem(row) is { } cellItem)
+                {
+                    var host = GetOrCreateCellControl(Columns[col], cellItem);
+                    var (target, lx, ly) = CellControlHit(host, row, col, x, y);
+                    if (target.Focusable || target.Cursor == CursorType.Hand)
+                    {
+                        _pressedCellControl = target;
+                        _pressedCellHost = host;
+                        _pressedCellRow = row;
+                        _pressedCellCol = col;
+                        target.IsPressed = true;
+                        target.OnMouseDown(MouseButton.Left, lx, ly);
+                        // Capture to the GRID (overriding any self-capture the control just took, e.g.
+                        // Slider) so drag moves route back here and are re-forwarded with correct
+                        // cell-local coords — a hosted control isn't in the real tree, so the router's
+                        // own captured-coordinate mapping would otherwise feed it raw window coordinates.
+                        (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.Capture(this);
+                        Invalidate();
+                        return;
+                    }
+                }
+
                 bool ctrl = (NativeMethods.GetKeyState(0x11) & 0x8000) != 0; // VK_CONTROL → toggle
                 bool shift = (NativeMethods.GetKeyState(0x10) & 0x8000) != 0; // VK_SHIFT → range
 
@@ -1040,6 +1144,23 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                 pressed.OnClick(); // CheckBox.OnClick toggles + raises CheckedChanged
             _pressedHeaderControl = null;
             _pressedHeaderCol = -1;
+            Invalidate();
+            return;
+        }
+
+        if (_pressedCellControl is { } pressedCell && _pressedCellHost is { } pressedHost)
+        {
+            int cbw = BorderWidth;
+            int cReserve = ContentHeight > DataAreaHeight ? ScrollbarPainter.StripWidth : 0;
+            var cWidths = CalculateColumnWidths(ContentWidth - cReserve);
+            var (lx, ly) = CellControlLocal(pressedCell, pressedHost, _pressedCellRow, _pressedCellCol, x, y);
+            bool stillOver = RowFromY(y, cbw) == _pressedCellRow && ColumnFromX(x, cbw, cWidths) == _pressedCellCol;
+            pressedCell.IsPressed = false;
+            pressedCell.OnMouseUp(MouseButton.Left, lx, ly);
+            if (stillOver)
+                pressedCell.OnClick(); // e.g. Button → Command, CheckBox → toggle + CheckedChanged
+            ClearPressedCellControl();
+            (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.ReleaseCapture(); // release the grid's drag capture
             Invalidate();
             return;
         }
@@ -1197,6 +1318,9 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         base.OnThemeChanged();
         InvalidateBoxStyle();
         foreach (var control in _attachedHeaderControls)
+            ContainerControl.RefreshThemeTree(control);
+        foreach (var byItem in _cellControls.Values)
+        foreach (var control in byItem.Values)
             ContainerControl.RefreshThemeTree(control);
     }
 }

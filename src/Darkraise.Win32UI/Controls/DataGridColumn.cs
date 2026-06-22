@@ -11,6 +11,29 @@ public class DataGridColumn
     public bool Sortable { get; set; } = true;
     public Func<object, string>? ValueGetter { get; set; }
 
+    /// <summary>Horizontal alignment of this column's cell content. Defaults to <see cref="DataGridColumnAlignment.Left"/>.</summary>
+    public DataGridColumnAlignment Alignment { get; set; } = DataGridColumnAlignment.Left;
+
+    /// <summary>
+    /// Horizontal alignment of this column's header. When <c>null</c> (the default) the header
+    /// follows <see cref="Alignment"/>.
+    /// </summary>
+    public DataGridColumnAlignment? HeaderAlignment { get; set; }
+
+    /// <summary>The header's effective alignment: <see cref="HeaderAlignment"/> when set, else <see cref="Alignment"/>.</summary>
+    public DataGridColumnAlignment EffectiveHeaderAlignment => HeaderAlignment ?? Alignment;
+
+    /// <summary>
+    /// Fluent helper: set cell alignment and (optionally) a distinct header alignment. Pass only
+    /// <paramref name="cells"/> to align header and cells together. Returns the column for chaining.
+    /// </summary>
+    public DataGridColumn Aligned(DataGridColumnAlignment cells, DataGridColumnAlignment? header = null)
+    {
+        Alignment = cells;
+        HeaderAlignment = header;
+        return this;
+    }
+
     public SortDirection? SortDirection { get; internal set; }
 
     /// <summary>Which inline editor this column opens. <see cref="EditorKind.None"/> = read-only.</summary>
@@ -62,7 +85,8 @@ public class DataGridColumn
     /// <c>false</c>), declares an editor kind, can write the value back, and is not a
     /// custom-painted column.
     /// </summary>
-    public bool Editable => !IsReadOnly && Editor != EditorKind.None && SetValue is not null && CustomPaint is null;
+    public bool Editable =>
+        !IsReadOnly && Editor != EditorKind.None && SetValue is not null && CustomPaint is null && CellControl is null;
 
     /// <summary>
     /// Draws this column's cell content inside the grid's paint loop (clipped to the cell).
@@ -118,6 +142,25 @@ public class DataGridColumn
     public DataGridColumn WithHeaderControl(Control control)
     {
         HeaderContent = control;
+        return this;
+    }
+
+    /// <summary>
+    /// A factory that builds the live control hosted in each of this column's cells — one instance
+    /// per row item, built lazily on first render and owned by the grid (it disposes them when the
+    /// row leaves the source or the grid is disposed). The grid renders the control through the full
+    /// box-model pipeline and routes mouse input to it, so the consumer writes no paint code and may
+    /// reuse any built-in control (a <c>Button</c>, <c>Badge</c>, <c>ProgressBar</c>, <c>CheckBox</c>, …).
+    /// Takes precedence over the default text/checkbox rendering for this column. Because it realizes
+    /// one control per row (not slot-virtualized), it suits bounded row counts; for very large
+    /// datasets prefer <see cref="CustomPaint"/>.
+    /// </summary>
+    public Func<object, Control>? CellControl { get; set; }
+
+    /// <summary>Fluent helper: host a control (built per row) in this column's cells. Returns the column.</summary>
+    public DataGridColumn WithCellControl(Func<object, Control> factory)
+    {
+        CellControl = factory;
         return this;
     }
 
@@ -262,6 +305,32 @@ public class DataGridColumn
         };
 
     /// <summary>
+    /// Declares a column bound to <typeparamref name="T"/> that hosts a live control in every cell,
+    /// built once per row by <paramref name="build"/>. The grid renders and routes input to the
+    /// control, so no paint code is needed — wire the control's own events inside the factory. Pass
+    /// <paramref name="text"/> to enable sorting, copy, and the context-menu value. The column is
+    /// never editable.
+    /// </summary>
+    public static DataGridColumn Hosted<T>(
+        string header,
+        Func<T, Control> build,
+        Func<T, string>? text = null,
+        int width = 100,
+        int flex = 0,
+        bool sortable = true
+    )
+        where T : class =>
+        new()
+        {
+            Header = header,
+            Width = width,
+            Flex = flex,
+            Sortable = sortable && text is not null,
+            ValueGetter = text is null ? null : o => o is T t ? text(t) : "",
+            CellControl = o => build((T)o),
+        };
+
+    /// <summary>
     /// Declares a dropdown column bound to <typeparamref name="T"/> whose value is chosen from a
     /// fixed list of <typeparamref name="TOpt"/> options. The cell displays the current option's
     /// label; editing opens a dropdown and commits the picked option.
@@ -300,4 +369,12 @@ public enum SortDirection
 {
     Ascending,
     Descending,
+}
+
+/// <summary>Horizontal alignment of a <see cref="DataGridColumn"/>'s header and cell content.</summary>
+public enum DataGridColumnAlignment
+{
+    Left,
+    Center,
+    Right,
 }

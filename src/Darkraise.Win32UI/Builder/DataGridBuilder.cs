@@ -32,6 +32,12 @@ public class DataGridBuilder : ViewBuilder<DataGrid, DataGridBuilder>
         return this;
     }
 
+    public DataGridBuilder ShowSelectionHighlight(bool show = true)
+    {
+        Control.ShowSelectionHighlight = show;
+        return this;
+    }
+
     public DataGridBuilder RowHeight(int h)
     {
         Control.RowHeight = h;

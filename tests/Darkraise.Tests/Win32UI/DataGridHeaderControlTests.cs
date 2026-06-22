@@ -150,6 +150,48 @@ public class DataGridHeaderControlTests
     }
 
     [Fact]
+    public void HeaderControl_FillsAndLeftAligns_ByDefault()
+    {
+        // Default (Left) keeps the existing behavior: the control fills the cell, glyph at the left.
+        var col = new DataGridColumn { Header = "Sel", Width = 44 }.WithHeaderControl(new CheckBox());
+        var ctx = Paint(MakeGrid(col));
+        Assert.Contains(ctx.Rects, r => r.Op == "FillRoundedRectWithBorder" && r.Y < 36 && r.X < 6);
+    }
+
+    [Fact]
+    public void HeaderControl_CentersGlyph_WhenColumnAlignmentCenter()
+    {
+        var col = new DataGridColumn
+        {
+            Header = "Sel",
+            Width = 44,
+            Alignment = DataGridColumnAlignment.Center,
+        }.WithHeaderControl(new CheckBox());
+        var ctx = Paint(MakeGrid(col));
+        // The unchecked glyph sits centered in the 44px header cell, not flush left.
+        Assert.Contains(ctx.Rects, r => r.Op == "FillRoundedRectWithBorder" && r.Y < 36 && r.X >= 10);
+    }
+
+    [Fact]
+    public void HeaderControl_Center_ClickStillToggles()
+    {
+        var box = new CheckBox();
+        var col = new DataGridColumn
+        {
+            Header = "Sel",
+            Width = 44,
+            Alignment = DataGridColumnAlignment.Center,
+        }.WithHeaderControl(box);
+        var grid = MakeGrid(col);
+        Paint(grid);
+
+        int y = grid.HeaderHeight / 2;
+        grid.RouteLeftClickForTest(22, y); // centre of the 44px cell
+        grid.RouteLeftReleaseForTest(22, y);
+        Assert.True(box.IsChecked);
+    }
+
+    [Fact]
     public void HeaderControl_ReleaseOffControl_DoesNotClick()
     {
         var box = new CheckBox();

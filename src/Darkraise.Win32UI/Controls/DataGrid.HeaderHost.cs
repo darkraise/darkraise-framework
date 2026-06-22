@@ -87,6 +87,7 @@ public partial class DataGrid
         foreach (var control in _attachedHeaderControls)
             DetachHeaderControl(control);
         _attachedHeaderControls.Clear();
+        ClearCellControls();
         base.OnDisposing();
     }
 
@@ -94,16 +95,37 @@ public partial class DataGrid
     /// Render a hosted header control filling its header cell, clipped to the cell. Reuses the full
     /// box-model render pipeline so the consumer writes no render code.
     /// </summary>
-    private void RenderHeaderControl(IDrawingContext ctx, Control control, int x, int originY, int cw)
+    private void RenderHeaderControl(IDrawingContext ctx, Control control, DataGridColumn col, int x, int originY, int cw)
     {
-        control.Width = cw;
-        control.Height = HeaderHeight;
-        control.ArrangeOverride(new Layout.Rectangle(0, 0, cw, HeaderHeight));
+        var (useW, useH, offX, offY) = HeaderControlFit(control, col, cw);
+        control.Width = useW;
+        control.Height = useH;
+        control.ArrangeOverride(new Layout.Rectangle(0, 0, useW, useH));
         var state = ctx.SaveState();
         ctx.SetClip(x, originY, cw, HeaderHeight);
-        ctx.Translate(x, originY);
-        VisualTreeRenderer.Render(control, ctx, cw, HeaderHeight);
+        ctx.Translate(x + offX, originY + offY);
+        VisualTreeRenderer.Render(control, ctx, useW, useH);
         ctx.RestoreState(state);
+    }
+
+    /// <summary>
+    /// Size + position of a hosted header control within its header cell, per the column's header
+    /// alignment. Left (the default) FILLS the cell (whole cell stays clickable, content draws at its
+    /// own left); Center/Right MEASURE the control and align it (centered vertically) so e.g. a bare
+    /// select-all checkbox can sit in the middle of the header cell.
+    /// </summary>
+    private (int UseW, int UseH, int OffX, int OffY) HeaderControlFit(Control control, DataGridColumn col, int cw)
+    {
+        var align = col.EffectiveHeaderAlignment;
+        if (align == DataGridColumnAlignment.Left)
+            return (cw, HeaderHeight, 0, 0);
+
+        var desired = control.MeasureOverride(new Layout.Size(cw, HeaderHeight));
+        int useW = desired.Width > 0 && desired.Width < cw ? desired.Width : cw;
+        int useH = desired.Height > 0 && desired.Height < HeaderHeight ? desired.Height : HeaderHeight;
+        int offX = align == DataGridColumnAlignment.Right ? cw - useW : (cw - useW) / 2;
+        int offY = (HeaderHeight - useH) / 2;
+        return (useW, useH, offX, offY);
     }
 
     /// <summary>
@@ -120,8 +142,12 @@ public partial class DataGrid
     )
     {
         var cell = HeaderCellRect(col, bw, colWidths);
-        int lx = x - cell.X;
-        int ly = y - cell.Y;
+        var (useW, useH, offX, offY) = HeaderControlFit(headerControl, Columns[col], cell.Width);
+        headerControl.Width = useW;
+        headerControl.Height = useH;
+        headerControl.ArrangeOverride(new Layout.Rectangle(0, 0, useW, useH));
+        int lx = x - cell.X - offX;
+        int ly = y - cell.Y - offY;
         var target = HitTestEngine.HitTest(headerControl, lx, ly) ?? headerControl;
         for (Control? c = target; c is not null && c != headerControl; c = c.Parent)
         {

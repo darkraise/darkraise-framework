@@ -320,6 +320,583 @@ internal static class DataDemos
         return grid;
     }
 
+    // Gmail-style selection: a header select-all checkbox + per-row selection checkboxes, with the
+    // full-row highlight suppressed (ShowSelectionHighlight = false) so the checkboxes — not a row
+    // highlight — are the selection indicator. The per-row checkbox reflects c.IsSelected (still the
+    // logical selection even with the highlight off) and toggles that row's selection on click.
+    private static DataGrid BuildSelectionCheckboxGrid()
+    {
+        var grid = new DataGrid
+        {
+            Width = 560,
+            Height = 240,
+            ShowSelectionHighlight = false,
+            SelectionMode = DataGridSelectionMode.Multiple,
+        };
+
+        var selectAll = new CheckBox();
+        bool syncingSelectAll = false; // guards the header↔selection two-way sync against re-entrancy
+        selectAll.CheckedChanged += on =>
+        {
+            if (syncingSelectAll)
+                return;
+            if (on)
+            {
+                var all = new int[grid.ItemsSource?.Count ?? 0];
+                for (int i = 0; i < all.Length; i++)
+                    all[i] = i;
+                grid.SelectRows(all);
+            }
+            else
+            {
+                grid.SelectRows();
+            }
+        };
+        // Keep the header checkbox in sync as rows are (de)selected: a true three-state reflection —
+        // unchecked (none), indeterminate (some), checked (all). The guard stops the programmatic state
+        // set from re-entering SelectRows.
+        grid.SelectionChanged += _ =>
+        {
+            if (syncingSelectAll)
+                return;
+            syncingSelectAll = true;
+            int total = grid.ItemsSource?.Count ?? 0;
+            int selected = grid.SelectedRows.Count;
+            if (selected == 0)
+                selectAll.IsChecked = false;
+            else if (selected == total)
+                selectAll.IsChecked = true;
+            else
+                selectAll.IsIndeterminate = true; // some-but-not-all → indeterminate dash
+            syncingSelectAll = false;
+        };
+
+        grid.Columns.Add(
+            new DataGridColumn
+            {
+                Header = "",
+                Width = 44,
+                Sortable = false,
+                Alignment = DataGridColumnAlignment.Center, // center the hosted header checkbox
+                HeaderContent = selectAll,
+                CustomPaint = PaintRowCheckbox, // reflects c.IsSelected
+                CustomClick = c =>
+                {
+                    ToggleRowSelection(c.Grid, c.RowIndex);
+                    c.Handled = true; // the checkbox owns the click — no extra row gesture
+                },
+            }
+        );
+        grid.Columns.Add(
+            new DataGridColumn
+            {
+                Header = "Name",
+                Flex = 2,
+                ValueGetter = o => ((GridUser)o).Name,
+            }
+        );
+        grid.Columns.Add(
+            new DataGridColumn
+            {
+                Header = "Email",
+                Flex = 2,
+                ValueGetter = o => ((GridUser)o).Email,
+            }
+        );
+        grid.ItemsSource = SampleUsers();
+        return grid;
+    }
+
+    // Draws a centered checkbox glyph reflecting the row's (logical) selection.
+    private static void PaintRowCheckbox(DataGridCellPaintContext c)
+    {
+        const int s = 16;
+        int x = c.Bounds.X + (c.Bounds.Width - s) / 2;
+        int y = c.Bounds.Y + (c.Bounds.Height - s) / 2;
+        if (c.IsSelected)
+        {
+            c.Context.FillRoundedRect(x, y, s, s, c.Tokens.RadiusSm, c.Tokens.Primary.Base);
+            var white = Color.FromArgb(255, 255, 255, 255);
+            float sc = s / 18f;
+            c.Context.DrawLine(x + 4 * sc, y + 9 * sc, x + 7 * sc, y + 12 * sc, white, 2f);
+            c.Context.DrawLine(x + 7 * sc, y + 12 * sc, x + 13 * sc, y + 6 * sc, white, 2f);
+        }
+        else
+        {
+            // On a hovered row (Surface2) recede the box to SurfaceBase + BorderHover so it stays
+            // distinct from the row highlight instead of blending into it.
+            var fill = c.IsRowHovered ? c.Tokens.SurfaceBase : c.Tokens.Surface1;
+            var stroke = c.IsRowHovered ? c.Tokens.BorderHover : c.Tokens.Border;
+            c.Context.FillRoundedRectWithBorder(x, y, s, s, c.Tokens.RadiusSm, fill, stroke);
+        }
+    }
+
+    private static void ToggleRowSelection(DataGrid grid, int sourceRow)
+    {
+        var sel = new List<int>(grid.SelectedRows);
+        if (!sel.Remove(sourceRow))
+            sel.Add(sourceRow);
+        grid.SelectRows(sel.ToArray());
+    }
+
+    // ── Models + sample data for the extra alignment / hosted-control showcases ──
+
+    private sealed record Invoice(string Item, string Status, int Qty, decimal Unit, decimal Total);
+
+    private static List<Invoice> SampleInvoices() =>
+        [
+            new("Pro license", "Active", 3, 49.00m, 147.00m),
+            new("Storage add-on", "Active", 1, 12.50m, 12.50m),
+            new("Seat overage", "Pending", 12, 9.00m, 108.00m),
+            new("Priority support", "Active", 1, 99.00m, 99.00m),
+            new("API calls (10k)", "Pending", 4, 5.00m, 20.00m),
+            new("Onboarding", "Refunded", 1, 250.00m, 250.00m),
+        ];
+
+    // Mutable so the interactive hosted controls (RatingGroup / Slider) can write back.
+    private sealed class Feedback
+    {
+        public string Name { get; set; } = "";
+        public double Stars { get; set; }
+        public double Weight { get; set; }
+    }
+
+    private static List<Feedback> FeedbackRows() =>
+        [
+            new()
+            {
+                Name = "Search",
+                Stars = 4,
+                Weight = 80,
+            },
+            new()
+            {
+                Name = "Export",
+                Stars = 3.5,
+                Weight = 45,
+            },
+            new()
+            {
+                Name = "Theming",
+                Stars = 5,
+                Weight = 60,
+            },
+            new()
+            {
+                Name = "Offline mode",
+                Stars = 2.5,
+                Weight = 30,
+            },
+            new()
+            {
+                Name = "Notifications",
+                Stars = 4.5,
+                Weight = 70,
+            },
+        ];
+
+    private static string Money(decimal v) => "$" + v.ToString("N2", System.Globalization.CultureInfo.InvariantCulture);
+
+    // First letter of the first two words, uppercased (e.g. "Ada Lovelace" → "AL").
+    private static string Initials(string name)
+    {
+        var parts = name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 0)
+            return "";
+        return parts.Length == 1 ? parts[0][..1].ToUpperInvariant() : (parts[0][..1] + parts[1][..1]).ToUpperInvariant();
+    }
+
+    // A realistic invoice table: label left, status centered, numbers right (decimal points line up).
+    private static DataGrid BuildNumericAlignmentGrid()
+    {
+        var grid = new DataGrid { Width = 600, Height = 220 };
+        grid.Columns.Add(
+            new DataGridColumn
+            {
+                Header = "Item",
+                Flex = 2,
+                ValueGetter = o => ((Invoice)o).Item,
+            } // Left (default)
+        );
+        grid.Columns.Add(
+            new DataGridColumn
+            {
+                Header = "Status",
+                Width = 100,
+                ValueGetter = o => ((Invoice)o).Status,
+            }.Aligned(DataGridColumnAlignment.Center)
+        );
+        grid.Columns.Add(
+            new DataGridColumn
+            {
+                Header = "Qty",
+                Width = 70,
+                ValueGetter = o => ((Invoice)o).Qty.ToString(),
+            }.Aligned(DataGridColumnAlignment.Right)
+        );
+        grid.Columns.Add(
+            new DataGridColumn
+            {
+                Header = "Unit",
+                Width = 100,
+                ValueGetter = o => Money(((Invoice)o).Unit),
+            }.Aligned(DataGridColumnAlignment.Right)
+        );
+        grid.Columns.Add(
+            new DataGridColumn
+            {
+                Header = "Total",
+                Width = 110,
+                ValueGetter = o => Money(((Invoice)o).Total),
+            }.Aligned(DataGridColumnAlignment.Right)
+        );
+        grid.ItemsSource = SampleInvoices();
+        return grid;
+    }
+
+    // HeaderAlignment override: a header can align differently from its cells.
+    private static DataGrid BuildHeaderAlignmentOverrideGrid()
+    {
+        var grid = new DataGrid { Width = 540, Height = 200 };
+        grid.Columns.Add(
+            new DataGridColumn
+            {
+                Header = "Amount",
+                Width = 150,
+                ValueGetter = o => Money(((Invoice)o).Total),
+            }.Aligned(DataGridColumnAlignment.Right, header: DataGridColumnAlignment.Left)
+        );
+        grid.Columns.Add(
+            new DataGridColumn
+            {
+                Header = "Item",
+                Flex = 1,
+                ValueGetter = o => ((Invoice)o).Item,
+            }.Aligned(DataGridColumnAlignment.Left, header: DataGridColumnAlignment.Center)
+        );
+        grid.Columns.Add(
+            new DataGridColumn
+            {
+                Header = "Status",
+                Width = 110,
+                ValueGetter = o => ((Invoice)o).Status,
+            }.Aligned(DataGridColumnAlignment.Center) // uniform: header follows cells (no override)
+        );
+        grid.ItemsSource = SampleInvoices();
+        return grid;
+    }
+
+    // Two centered booleans: the built-in checkbox glyph (alignment centers the glyph) and a hosted
+    // interactive ToggleSwitch writing back to the same field.
+    private static DataGrid BuildCenteredBooleanGrid()
+    {
+        var rows = EditableRows();
+        var grid = new DataGrid { Width = 560, Height = 200 };
+        grid.Columns.Add(DataGridColumn.Text<EditableRow>("Name", r => r.Name, (r, v) => r.Name = v, flex: 2));
+        grid.Columns.Add(
+            DataGridColumn
+                .Checkbox<EditableRow>("Active", r => r.Active, (r, v) => r.Active = v, width: 90)
+                .Aligned(DataGridColumnAlignment.Center)
+        );
+        grid.Columns.Add(
+            DataGridColumn
+                .Hosted<EditableRow>(
+                    "Enabled",
+                    build: r =>
+                    {
+                        var sw = new ToggleSwitch { IsOn = r.Active };
+                        sw.Toggled += on => r.Active = on; // writes back to the same row field
+                        return sw;
+                    },
+                    text: r => r.Active ? "On" : "Off",
+                    width: 110
+                )
+                .Aligned(DataGridColumnAlignment.Center)
+        );
+        grid.ItemsSource = rows;
+        return grid;
+    }
+
+    // Interactive hosted controls that commit back into the row model: a star rating and a slider,
+    // plus a right-aligned column reflecting the live committed value.
+    private static DataGrid BuildInteractiveHostedGrid()
+    {
+        var rows = FeedbackRows();
+        var grid = new DataGrid { Width = 620, Height = 220 };
+        grid.Columns.Add(
+            new DataGridColumn
+            {
+                Header = "Feature",
+                Flex = 2,
+                ValueGetter = o => ((Feedback)o).Name,
+            }
+        );
+        grid.Columns.Add(
+            DataGridColumn
+                .Hosted<Feedback>(
+                    "Rating",
+                    build: r =>
+                    {
+                        var rg = new RatingGroup
+                        {
+                            Max = 5,
+                            Value = r.Stars,
+                            AllowHalf = true,
+                            Icon = IconKind.Star,
+                            IconSize = 16,
+                            Gap = 3,
+                            Width = 92, // natural strip width (5*16 + 4*3) so the cell centers it
+                            Height = 24,
+                        };
+                        rg.ValueChanged += v => r.Stars = v;
+                        return rg;
+                    },
+                    text: r => r.Stars.ToString("0.#"),
+                    width: 150
+                )
+                .Aligned(DataGridColumnAlignment.Center)
+        );
+        grid.Columns.Add(
+            DataGridColumn.Hosted<Feedback>(
+                "Weight",
+                build: r =>
+                {
+                    var s = new Slider
+                    {
+                        Min = 0,
+                        Max = 100,
+                        Value = r.Weight,
+                        Step = 5,
+                        ThumbShape = SliderThumbShape.Circle, // Diamond mis-positions inside nested cell clipping
+                        Width = 150,
+                        Height = 20,
+                    };
+                    s.ValueChanged += v => r.Weight = v;
+                    return s;
+                },
+                width: 180,
+                sortable: false
+            )
+        );
+        grid.Columns.Add(
+            new DataGridColumn
+            {
+                Header = "Weight %",
+                Width = 90,
+                ValueGetter = o => ((Feedback)o).Weight.ToString("0"),
+            }.Aligned(DataGridColumnAlignment.Right)
+        );
+        grid.ItemsSource = rows;
+        return grid;
+    }
+
+    // Display-only hosted Avatar — non-Focusable, so clicking the avatar cell still selects the row
+    // (the opposite of the interactive hosted controls, which swallow the click).
+    private static DataGrid BuildAvatarIdentityGrid()
+    {
+        var grid = new DataGrid { Width = 560, Height = 240 };
+        grid.Columns.Add(
+            DataGridColumn
+                .Hosted<GridUser>(
+                    "",
+                    build: u => new Avatar
+                    {
+                        Initials = Initials(u.Name),
+                        Size = Avatar.AvatarSize.Md,
+                        Width = 32,
+                        Height = 32, // explicit size → centered in the row
+                    },
+                    width: 60,
+                    sortable: false
+                )
+                .Aligned(DataGridColumnAlignment.Center)
+        );
+        grid.Columns.Add(
+            new DataGridColumn
+            {
+                Header = "Name",
+                Flex = 2,
+                ValueGetter = o => ((GridUser)o).Name,
+            }
+        );
+        grid.Columns.Add(
+            new DataGridColumn
+            {
+                Header = "Email",
+                Flex = 2,
+                ValueGetter = o => ((GridUser)o).Email,
+            }
+        );
+        grid.ItemsSource = SampleUsers();
+        return grid;
+    }
+
+    // A composite hosted cell: a centered row of two icon Buttons. Mouse routing resolves the deepest
+    // hit child, so each button fires its own command independently.
+    private static DataGrid BuildActionButtonsGrid()
+    {
+        var rows = RichRows();
+        var grid = new DataGrid { Width = 560, Height = 220 };
+        grid.Columns.Add(
+            new DataGridColumn
+            {
+                Header = "Task",
+                Flex = 2,
+                ValueGetter = o => ((RichRow)o).Name,
+            }
+        );
+        grid.Columns.Add(
+            DataGridColumn
+                .Hosted<RichRow>(
+                    "Actions",
+                    build: r =>
+                    {
+                        var actions = new LPC.Inline { Gap = LPC.StackGap.Sm, Justify = StackJustify.Center };
+                        var edit = new Button
+                        {
+                            Icon = IconKind.Pencil,
+                            Variant = ButtonVariant.Outline,
+                            Width = 30,
+                            Height = 28,
+                        };
+                        var del = new Button
+                        {
+                            Icon = IconKind.Trash2,
+                            Variant = ButtonVariant.Destructive,
+                            Width = 30,
+                            Height = 28,
+                        };
+                        del.Click += () =>
+                        {
+                            rows.Remove(r);
+                            grid.ItemsSource = new List<object>(rows); // new ref forces a re-render
+                        };
+                        actions.Add(edit);
+                        actions.Add(del);
+                        return actions;
+                    },
+                    width: 110,
+                    sortable: false
+                )
+                .Aligned(DataGridColumnAlignment.Center)
+        );
+        grid.ItemsSource = new List<object>(rows);
+        return grid;
+    }
+
+    private static DataGrid BuildAlignmentGrid()
+    {
+        var grid = new DataGrid { Width = 560, Height = 220 };
+        grid.Columns.Add(
+            new DataGridColumn
+            {
+                Header = "Name",
+                Flex = 2,
+                ValueGetter = o => ((GridUser)o).Name,
+            } // Left (the default)
+        );
+        grid.Columns.Add(
+            new DataGridColumn
+            {
+                Header = "Role",
+                Flex = 1,
+                ValueGetter = o => ((GridUser)o).Role,
+            }.Aligned(DataGridColumnAlignment.Center)
+        );
+        grid.Columns.Add(
+            new DataGridColumn
+            {
+                Header = "Joined",
+                Flex = 1,
+                ValueGetter = o => ((GridUser)o).Joined,
+            }.Aligned(DataGridColumnAlignment.Right)
+        );
+        grid.ItemsSource = SampleUsers();
+        return grid;
+    }
+
+    private static Badge.BadgeVariant BadgeVariantFor(string status) =>
+        status switch
+        {
+            "Active" => Badge.BadgeVariant.Default,
+            "Invited" => Badge.BadgeVariant.Secondary,
+            "Suspended" => Badge.BadgeVariant.Destructive,
+            _ => Badge.BadgeVariant.Outline,
+        };
+
+    // Same rich rows as BuildRichCellGrid, but every cell hosts a real built-in control instead of
+    // hand-painted pixels — a Badge, a ProgressBar, and an interactive Button. No paint code.
+    private static DataGrid BuildHostedCellGrid()
+    {
+        var rows = RichRows();
+        var grid = new DataGrid { Width = 580, Height = 200 };
+
+        grid.Columns.Add(
+            new DataGridColumn
+            {
+                Header = "Task",
+                Flex = 2,
+                ValueGetter = o => ((RichRow)o).Name,
+            }
+        );
+
+        grid.Columns.Add(
+            DataGridColumn.Hosted<RichRow>(
+                "Status",
+                build: r => new Badge
+                {
+                    Text = r.Status,
+                    Variant = BadgeVariantFor(r.Status),
+                    Width = 96,
+                    Height = 24,
+                },
+                text: r => r.Status,
+                width: 130
+            )
+        );
+
+        grid.Columns.Add(
+            DataGridColumn.Hosted<RichRow>(
+                "Progress",
+                build: r => new ProgressBar
+                {
+                    Value = r.Progress * 100,
+                    Width = 140,
+                    Height = 8,
+                },
+                width: 170,
+                sortable: false
+            )
+        );
+
+        grid.Columns.Add(
+            DataGridColumn.Hosted<RichRow>(
+                "",
+                build: r =>
+                {
+                    var btn = new Button
+                    {
+                        Text = "Remove",
+                        Variant = ButtonVariant.Destructive,
+                        Width = 84,
+                        Height = 28,
+                    };
+                    btn.Command = new Darkraise.Mvvm.RelayCommand(() =>
+                    {
+                        rows.Remove(r);
+                        grid.ItemsSource = new List<object>(rows); // new ref forces a re-render
+                    });
+                    return btn;
+                },
+                width: 110,
+                sortable: false
+            )
+        );
+
+        grid.ItemsSource = new List<object>(rows);
+        return grid;
+    }
+
     private static List<EditableRow> EditableRows() =>
         [
             new()
@@ -470,6 +1047,56 @@ internal static class DataDemos
                 grid.ItemsSource = SampleUsers();
                 """,
                 full
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Column alignment (Left / Center / Right)",
+                """
+                // Alignment aligns the header and the cells; HeaderAlignment overrides the header alone.
+                grid.Columns.Add(new DataGridColumn { Header = "Name", Flex = 2, ValueGetter = ... }); // Left (default)
+                grid.Columns.Add(new DataGridColumn { Header = "Role", Flex = 1, ValueGetter = ... }
+                    .Aligned(DataGridColumnAlignment.Center));
+                grid.Columns.Add(new DataGridColumn { Header = "Joined", Flex = 1, ValueGetter = ... }
+                    .Aligned(DataGridColumnAlignment.Right));
+                """,
+                BuildAlignmentGrid()
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Mixed alignment — a numeric data table",
+                """
+                // Right-align numbers so decimal points line up; center status; leave the label left.
+                grid.Columns.Add(new DataGridColumn { Header = "Item", Flex = 2, ValueGetter = ... });
+                grid.Columns.Add(new DataGridColumn { Header = "Status", Width = 100, ValueGetter = ... }
+                    .Aligned(DataGridColumnAlignment.Center));
+                grid.Columns.Add(new DataGridColumn { Header = "Qty", Width = 70, ValueGetter = ... }
+                    .Aligned(DataGridColumnAlignment.Right));
+                grid.Columns.Add(new DataGridColumn { Header = "Unit", Width = 100, ValueGetter = ... }
+                    .Aligned(DataGridColumnAlignment.Right));
+                grid.Columns.Add(new DataGridColumn { Header = "Total", Width = 110, ValueGetter = ... }
+                    .Aligned(DataGridColumnAlignment.Right));
+                """,
+                BuildNumericAlignmentGrid()
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Header aligned opposite to its cells (HeaderAlignment)",
+                """
+                // The optional second arg to Aligned sets the header alignment independently.
+                grid.Columns.Add(new DataGridColumn { Header = "Amount", Width = 150, ValueGetter = ... }
+                    .Aligned(DataGridColumnAlignment.Right, header: DataGridColumnAlignment.Left));
+                grid.Columns.Add(new DataGridColumn { Header = "Item", Flex = 1, ValueGetter = ... }
+                    .Aligned(DataGridColumnAlignment.Left, header: DataGridColumnAlignment.Center));
+                // Equivalent: col.Alignment = Right; col.HeaderAlignment = Left;
+                // (null HeaderAlignment → the header follows Alignment)
+                """,
+                BuildHeaderAlignmentOverrideGrid()
             )
         );
 
@@ -802,6 +1429,102 @@ internal static class DataDemos
 
         stack.Add(
             Section(
+                "Hosted cell controls (reuse built-in Badge / ProgressBar / Button)",
+                """
+                // Host any built-in control per cell — no paint code. The grid owns one instance per
+                // row and routes mouse input to it; wire the control's own events in the factory.
+                grid.Columns.Add(DataGridColumn.Hosted<RichRow>("Status",
+                    build: r => new Badge { Text = r.Status, Variant = BadgeVariantFor(r.Status) },
+                    text: r => r.Status, width: 130));
+                grid.Columns.Add(DataGridColumn.Hosted<RichRow>("Progress",
+                    build: r => new ProgressBar { Value = r.Progress * 100, Width = 140 }, width: 170, sortable: false));
+                grid.Columns.Add(DataGridColumn.Hosted<RichRow>("",
+                    build: r =>
+                    {
+                        var btn = new Button { Text = "Remove", Variant = ButtonVariant.Destructive };
+                        btn.Command = new RelayCommand(() => { rows.Remove(r); grid.ItemsSource = new List<object>(rows); });
+                        return btn;
+                    }, width: 110, sortable: false));
+                """,
+                BuildHostedCellGrid()
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Centered boolean — checkbox glyph + hosted ToggleSwitch",
+                """
+                // Alignment centers the built-in checkbox glyph, not just text:
+                grid.Columns.Add(DataGridColumn.Checkbox<EditableRow>("Active", r => r.Active, (r, v) => r.Active = v)
+                    .Aligned(DataGridColumnAlignment.Center));
+
+                // A hosted ToggleSwitch writes back to the same field; being Focusable it consumes the
+                // click (the row does NOT select when you toggle it):
+                grid.Columns.Add(DataGridColumn.Hosted<EditableRow>("Enabled",
+                    build: r => { var sw = new ToggleSwitch { IsOn = r.Active }; sw.Toggled += on => r.Active = on; return sw; },
+                    text: r => r.Active ? "On" : "Off", width: 110).Aligned(DataGridColumnAlignment.Center));
+                """,
+                BuildCenteredBooleanGrid()
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Interactive hosted controls (RatingGroup + Slider, live values)",
+                """
+                // Each hosted control commits back into the row via its own event; the trailing
+                // right-aligned column reflects the committed value on the next render.
+                grid.Columns.Add(DataGridColumn.Hosted<Feedback>("Rating",
+                    build: r => { var rg = new RatingGroup { Max = 5, Value = r.Stars, AllowHalf = true,
+                        Icon = IconKind.Star, IconSize = 16, Gap = 3, Width = 92, Height = 24 };
+                        rg.ValueChanged += v => r.Stars = v; return rg; },
+                    text: r => r.Stars.ToString("0.#"), width: 150).Aligned(DataGridColumnAlignment.Center));
+                grid.Columns.Add(DataGridColumn.Hosted<Feedback>("Weight",
+                    build: r => { var s = new Slider { Min = 0, Max = 100, Value = r.Weight, Step = 5,
+                        ThumbShape = SliderThumbShape.Circle, Width = 150, Height = 20 };
+                        s.ValueChanged += v => r.Weight = v; return s; }, width: 180, sortable: false));
+                """,
+                BuildInteractiveHostedGrid()
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Display-only hosted Avatar (clicking still selects the row)",
+                """
+                // Avatar is not Focusable, so it does NOT consume the click — the row still selects,
+                // unlike the interactive hosted controls above.
+                grid.Columns.Add(DataGridColumn.Hosted<GridUser>("",
+                    build: u => new Avatar { Initials = Initials(u.Name), Size = Avatar.AvatarSize.Md, Width = 32, Height = 32 },
+                    width: 60, sortable: false).Aligned(DataGridColumnAlignment.Center));
+                """,
+                BuildAvatarIdentityGrid()
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Composite action cell — two hosted icon buttons",
+                """
+                // A hosted cell can be a composite container; routing resolves the deepest hit child,
+                // so each button fires its own handler.
+                grid.Columns.Add(DataGridColumn.Hosted<RichRow>("Actions",
+                    build: r =>
+                    {
+                        var actions = new Inline { Gap = StackGap.Sm, Justify = StackJustify.Center };
+                        var edit = new Button { Icon = IconKind.Pencil, Variant = ButtonVariant.Outline, Width = 30, Height = 28 };
+                        var del = new Button { Icon = IconKind.Trash2, Variant = ButtonVariant.Destructive, Width = 30, Height = 28 };
+                        del.Click += () => { rows.Remove(r); grid.ItemsSource = new List<object>(rows); };
+                        actions.Add(edit); actions.Add(del);
+                        return actions;
+                    }, width: 110, sortable: false).Aligned(DataGridColumnAlignment.Center));
+                """,
+                BuildActionButtonsGrid()
+            )
+        );
+
+        stack.Add(
+            Section(
                 "Custom headers (select-all checkbox, button)",
                 """
                 // Assign any Control to HeaderContent to host it in the column header.
@@ -820,6 +1543,45 @@ internal static class DataDemos
                     onClick: c => { activeOnly = !activeOnly; c.Handled = true; });
                 """,
                 BuildCustomHeaderGrid()
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Selection without row highlight + three-state select-all header",
+                """
+                // Selection still works (state + events), but no full-row highlight is painted — so a
+                // centered three-state select-all header checkbox + per-row checkboxes read as
+                // "checked"/"some"/"all", not highlighted.
+                var grid = new DataGrid
+                {
+                    ShowSelectionHighlight = false,
+                    SelectionMode = DataGridSelectionMode.Multiple,
+                };
+
+                // Header select-all checkbox, CENTERED in the header (column Alignment = Center) and kept
+                // in three-state sync with the selection (guarded against re-entrancy):
+                var selectAll = new CheckBox();
+                selectAll.CheckedChanged += on => grid.SelectRows(on ? allRowIndices : System.Array.Empty<int>());
+                grid.SelectionChanged += _ =>
+                {
+                    int sel = grid.SelectedRows.Count;
+                    if (sel == 0) selectAll.IsChecked = false;          // none
+                    else if (sel == rowCount) selectAll.IsChecked = true; // all
+                    else selectAll.IsIndeterminate = true;              // some → indeterminate
+                };
+                grid.Columns.Add(new DataGridColumn { Width = 44, HeaderContent = selectAll,
+                    Alignment = DataGridColumnAlignment.Center, /* ...CustomPaint/CustomClick... */ });
+
+                // Per-row checkbox column: paint from c.IsSelected, toggle that row's selection on click.
+                grid.Columns.Add(new DataGridColumn
+                {
+                    Width = 44, Sortable = false, HeaderContent = selectAll,
+                    CustomPaint = PaintRowCheckbox,                       // reflects c.IsSelected
+                    CustomClick = c => { ToggleRowSelection(c.Grid, c.RowIndex); c.Handled = true; },
+                });
+                """,
+                BuildSelectionCheckboxGrid()
             )
         );
 

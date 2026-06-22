@@ -68,7 +68,7 @@ public partial class DataGrid
         return false;
     }
 
-    private void SetFocusedCell(int row, int col)
+    private void SetFocusedCell(int row, int col, bool ensureVisible = true)
     {
         int rows = RowCount;
         if (rows == 0 || Columns.Count == 0)
@@ -79,7 +79,10 @@ public partial class DataGrid
 
         _focusRow = Math.Clamp(row, 0, rows - 1);
         _focusCol = Math.Clamp(col, 0, Columns.Count - 1);
-        EnsureVisible(_focusRow); // focus only — selection is applied separately by the caller
+        // Keyboard navigation scrolls the focused cell into view; programmatic selection (SelectRows)
+        // must not, so interacting with the header (e.g. select-all) keeps the current scroll position.
+        if (ensureVisible)
+            EnsureVisible(_focusRow);
         Invalidate();
     }
 
@@ -97,16 +100,40 @@ public partial class DataGrid
 
     private const int CheckboxGlyphSize = 16;
 
-    private void DrawCheckboxGlyph(IDrawingContext ctx, int cellLeft, int rowTop, bool isChecked)
+    /// <summary>
+    /// Left edge of the checkbox glyph within a cell, honoring the column's alignment so the drawn
+    /// glyph and its hit-test stay in lock-step. Left = standard padding (unchanged default).
+    /// </summary>
+    private static int CheckboxGlyphX(int cellLeft, int cellWidth, DataGridColumnAlignment alignment) =>
+        alignment switch
+        {
+            DataGridColumnAlignment.Center => cellLeft + (cellWidth - CheckboxGlyphSize) / 2,
+            DataGridColumnAlignment.Right => cellLeft + cellWidth - CellPaddingH - CheckboxGlyphSize,
+            _ => cellLeft + CellPaddingH,
+        };
+
+    private void DrawCheckboxGlyph(
+        IDrawingContext ctx,
+        int cellLeft,
+        int rowTop,
+        int cellWidth,
+        DataGridColumnAlignment alignment,
+        bool isChecked,
+        bool rowHovered
+    )
     {
         const int s = CheckboxGlyphSize;
         float radius = Tokens.RadiusSm;
-        float x = cellLeft + CellPaddingH;
+        float x = CheckboxGlyphX(cellLeft, cellWidth, alignment);
         float y = rowTop + (RowHeight - s) / 2f;
 
         if (!isChecked)
         {
-            ctx.FillRoundedRectWithBorder(x, y, s, s, radius, Tokens.Surface1, Tokens.Border);
+            // On a hovered row (filled Surface2) the empty box recedes to SurfaceBase with a stronger
+            // BorderHover so it stays clearly distinct from the row highlight instead of blending into it.
+            var boxFill = rowHovered ? Tokens.SurfaceBase : Tokens.Surface1;
+            var boxBorder = rowHovered ? Tokens.BorderHover : Tokens.Border;
+            ctx.FillRoundedRectWithBorder(x, y, s, s, radius, boxFill, boxBorder);
             return;
         }
 
@@ -125,7 +152,7 @@ public partial class DataGrid
         for (int c = 0; c < col; c++)
             cellLeft += colWidths[c];
 
-        int gx = cellLeft + CellPaddingH;
+        int gx = CheckboxGlyphX(cellLeft, colWidths[col], Columns[col].Alignment);
         int rowTop = bw + HeaderHeight + displayRow * RowHeight - _scroller.Offset;
         int gy = rowTop + (RowHeight - s) / 2;
         return clickX >= gx && clickX <= gx + s && clickY >= gy && clickY <= gy + s;
@@ -159,6 +186,11 @@ public partial class DataGrid
     protected internal override void OnPaintForeground(IDrawingContext ctx, Rectangle contentArea)
     {
         base.OnPaintForeground(ctx, contentArea);
+
+        // ShowSelectionHighlight = false suppresses the whole selection/focus outline layer (the grid's
+        // own focus ring still shows); selection state is unaffected.
+        if (!ShowSelectionHighlight)
+            return;
 
         // Outline every selected unit AND the focused unit (so a multi-selection borders all of its
         // rows/cells/columns, matching the fill, while a focused-but-unselected nav cell still shows

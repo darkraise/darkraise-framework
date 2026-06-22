@@ -1,0 +1,111 @@
+namespace Darkraise.Tests.Win32UI;
+
+using System.Collections.Generic;
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+using Xunit;
+
+[Collection("ThemeManager")]
+public class DataGridSelectionHighlightTests
+{
+    public DataGridSelectionHighlightTests() => ThemeManager.Initialize();
+
+    private static DataGrid MakeGrid()
+    {
+        var grid = new DataGrid { Width = 300, Height = 200 };
+        grid.Columns.Add(
+            new DataGridColumn
+            {
+                Header = "Name",
+                Flex = 1,
+                ValueGetter = o => (string)o,
+            }
+        );
+        var rows = new List<object>();
+        for (int i = 0; i < 4; i++)
+            rows.Add($"r{i}");
+        grid.ItemsSource = rows;
+        return grid;
+    }
+
+    private static RecordingDrawingContext PaintContent(DataGrid g)
+    {
+        var ctx = new RecordingDrawingContext();
+        g.PaintContentForTest(ctx, new Rectangle(1, 1, 298, 198));
+        return ctx;
+    }
+
+    private static RecordingDrawingContext PaintForeground(DataGrid g)
+    {
+        var ctx = new RecordingDrawingContext();
+        g.PaintForegroundForTest(ctx, new Rectangle(1, 1, 298, 198));
+        return ctx;
+    }
+
+    [Fact]
+    public void ShowSelectionHighlight_DefaultsTrue()
+    {
+        Assert.True(MakeGrid().ShowSelectionHighlight);
+    }
+
+    [Fact]
+    public void SelectionFill_IsPainted_WhenHighlightOn()
+    {
+        var grid = MakeGrid();
+        grid.SelectRows(0);
+        // The selection fill is a FillRoundedRectTopBottom in the DATA band (the header fill is above y=36).
+        Assert.Contains(PaintContent(grid).Rects, r => r.Op == "FillRoundedRectTopBottom" && r.Y >= 36);
+    }
+
+    [Fact]
+    public void SelectionFill_IsSuppressed_WhenHighlightOff()
+    {
+        var grid = MakeGrid();
+        grid.ShowSelectionHighlight = false;
+        grid.SelectRows(0);
+        Assert.DoesNotContain(PaintContent(grid).Rects, r => r.Op == "FillRoundedRectTopBottom" && r.Y >= 36);
+    }
+
+    [Fact]
+    public void SelectionOutline_IsPainted_WhenHighlightOn()
+    {
+        var grid = MakeGrid();
+        grid.SelectRows(0);
+        Assert.Contains(PaintForeground(grid).Rects, r => r.Op == "DrawRoundedRect");
+    }
+
+    [Fact]
+    public void SelectionOutline_IsSuppressed_WhenHighlightOff()
+    {
+        var grid = MakeGrid();
+        grid.ShowSelectionHighlight = false;
+        grid.SelectRows(0);
+        Assert.DoesNotContain(PaintForeground(grid).Rects, r => r.Op == "DrawRoundedRect");
+    }
+
+    [Fact]
+    public void Selection_StillTracked_AndEventsFire_WhenHighlightOff()
+    {
+        var grid = MakeGrid();
+        grid.ShowSelectionHighlight = false;
+        grid.SelectionMode = DataGridSelectionMode.Multiple;
+        int? changed = null;
+        grid.SelectionChanged += i => changed = i;
+
+        grid.SelectRows(0, 2);
+
+        Assert.Equal(new[] { 0, 2 }, grid.SelectedRows);
+        Assert.NotNull(changed); // selection logic + events unaffected by the visual flag
+    }
+
+    [Fact]
+    public void CellSelection_Fill_IsSuppressed_WhenHighlightOff()
+    {
+        var grid = MakeGrid();
+        grid.SelectionUnit = DataGridSelectionUnit.Cell;
+        grid.ShowSelectionHighlight = false;
+        grid.SelectCell(0, 0);
+        Assert.DoesNotContain(PaintContent(grid).Rects, r => r.Op == "FillRoundedRectTopBottom" && r.Y >= 36);
+    }
+}

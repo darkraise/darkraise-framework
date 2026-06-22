@@ -35,6 +35,27 @@ public partial class DataGrid
     /// <summary>When true (default), every other data row paints a subtle striped background.</summary>
     public bool AlternativeMode { get; set; } = true;
 
+    private bool _showSelectionHighlight = true;
+
+    /// <summary>
+    /// When true (default), selected rows/cells/columns paint their selection fill and outline. Set to
+    /// <c>false</c> to keep selection state and events fully working but render no highlight — useful
+    /// when selection is shown another way (e.g. a select-all header checkbox driving per-row
+    /// checkboxes) and a full-row highlight would be redundant. Hover and striped backgrounds are
+    /// unaffected.
+    /// </summary>
+    public bool ShowSelectionHighlight
+    {
+        get => _showSelectionHighlight;
+        set
+        {
+            if (_showSelectionHighlight == value)
+                return;
+            _showSelectionHighlight = value;
+            Invalidate();
+        }
+    }
+
     /// <summary>Selected source row indices (ascending). Populated when <see cref="SelectionUnit"/> is Row.</summary>
     public IReadOnlyList<int> SelectedRows => [.. _selectedRows.Order()];
 
@@ -67,9 +88,10 @@ public partial class DataGrid
                 primary = r;
             }
         _selectedIndex = primary;
-        // Focus the primary row so the selection outline renders (matching a click); others fill only.
+        // Focus the primary row so the selection outline renders (matching a click), but DON'T scroll —
+        // programmatic selection (e.g. a header select-all) must keep the current scroll position.
         if (primary >= 0)
-            SetFocusedCell(DisplayRowForSource(primary), _focusCol >= 0 ? _focusCol : 0);
+            SetFocusedCell(DisplayRowForSource(primary), _focusCol >= 0 ? _focusCol : 0, ensureVisible: false);
         else
             _focusRow = _focusCol = -1;
         Invalidate();
