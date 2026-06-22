@@ -17,9 +17,10 @@ internal static class BorderDemos
             () =>
                 Page(
                     "Border",
-                    "Single-child border primitive. Per-edge BorderThickness, BorderColor, and a CornerRadius "
-                        + "that defaults to the theme radius when left unset. Uniform borders honour the radius; "
-                        + "per-edge (non-uniform) borders render with square corners.",
+                    "The Border control is a single-child border primitive. Its BorderColor, per-edge "
+                        + "BorderThickness, and theme-defaulting CornerRadius are universal knobs on the Control "
+                        + "base, so the SAME three properties work on any box-model control (shown below on Card, "
+                        + "Panel, and Box). Uniform borders honour the radius; per-edge borders render square corners.",
                     Build()
                 )
         );
@@ -45,6 +46,41 @@ internal static class BorderDemos
             b.CornerRadius = r;
         if (background is { } bg)
             b.Background = bg;
+        return b;
+    }
+
+    // ── Universal knobs: BorderColor / BorderThickness / CornerRadius live on the Control base, so the
+    //    same three properties work on ANY box-model control — shown here on Card, Panel, and Box. ──
+
+    private static Control Knob(Control c, Color? color = null, BorderThickness? thickness = null, int? radius = null)
+    {
+        if (color is { } col)
+            c.BorderColor = col;
+        if (thickness is { } t)
+            c.BorderThickness = t;
+        if (radius is { } r)
+            c.CornerRadius = r;
+        return c;
+    }
+
+    private static Card SampleCard(string text)
+    {
+        var c = new Card();
+        c.Add(new Label { Text = text });
+        return c;
+    }
+
+    private static Panel SamplePanel(string text)
+    {
+        var p = new Panel { Surface = SurfaceLevel.Surface2, Padding = new Padding(16) };
+        p.Add(new Label { Text = text });
+        return p;
+    }
+
+    private static LPC.Box SampleBox(string text)
+    {
+        var b = new LPC.Box { Spacing = LPC.Box.BoxPadding.Md, Variant = LPC.Box.BoxSurfaceVariant.Muted };
+        b.Add(new Label { Text = text });
         return b;
     }
 
@@ -82,10 +118,10 @@ internal static class BorderDemos
             Section(
                 "Corner radius (CornerRadius — null = theme default)",
                 """
-                new Border { Radius = CornerRadius.Zero, /* … */ }      // square
-                new Border { Radius = new CornerRadius(12), /* … */ }   // explicit
-                new Border { /* Radius unset */ /* … */ }              // theme default
-                new Border { Radius = new CornerRadius(999), /* … */ }  // pill
+                new Border { CornerRadius = 0, /* … */ }     // square
+                new Border { CornerRadius = 12, /* … */ }    // explicit
+                new Border { /* CornerRadius unset */ }      // theme default
+                new Border { CornerRadius = 999, /* … */ }   // pill
                 """,
                 WrapRow(
                     Swatch("Square", new BorderThickness(1), radius: 0),
@@ -100,10 +136,10 @@ internal static class BorderDemos
             Section(
                 "Per-edge thickness (BorderThickness — square corners)",
                 """
-                new Border { Thickness = new BorderThickness(0, 0, 0, 2) }       // bottom underline
-                new Border { Thickness = new BorderThickness(4, 0, 0, 0), BorderColor = accent } // left rail
-                new Border { Thickness = new BorderThickness(3) }                // thick uniform
-                new Border { Thickness = new BorderThickness(1, 4) }             // 1px L/R, 4px T/B
+                new Border { BorderThickness = new BorderThickness(0, 0, 0, 2) }  // bottom underline
+                new Border { BorderThickness = new BorderThickness(4, 0, 0, 0), BorderColor = accent } // left rail
+                new Border { BorderThickness = new BorderThickness(3) }           // thick uniform
+                new Border { BorderThickness = new BorderThickness(1, 4) }        // 1px L/R, 4px T/B
                 """,
                 WrapRow(
                     Swatch("Bottom 2px", new BorderThickness(0, 0, 0, 2)),
@@ -121,6 +157,56 @@ internal static class BorderDemos
                 new Border { Background = ThemeManager.Current.Surface2, BorderColor = accent, /* … */ }
                 """,
                 WrapRow(Swatch("Filled", new BorderThickness(1), color: accent, background: ThemeManager.Current.Surface2))
+            )
+        );
+
+        var success = ThemeManager.Current.Success.Base;
+
+        stack.Add(
+            Section(
+                "Universal — BorderColor on any control",
+                """
+                var card = new Card();   card.BorderColor = accent;        // recolours its border
+                var panel = new Panel(); panel.BorderColor = destructive;  // adds a 1px edge where it had none
+                var box = new Box();     box.BorderColor = success;
+                """,
+                WrapRow(
+                    Knob(SampleCard("Card"), color: accent),
+                    Knob(SamplePanel("Panel"), color: destructive),
+                    Knob(SampleBox("Box"), color: success)
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Universal — BorderThickness (per-edge) on any control",
+                """
+                card.BorderThickness = new BorderThickness(4, 0, 0, 0);  // left accent rail
+                panel.BorderThickness = new BorderThickness(0, 0, 0, 3); // bottom underline
+                box.BorderThickness = new BorderThickness(3);            // uniform 3px
+                """,
+                WrapRow(
+                    Knob(SampleCard("Left rail"), color: accent, thickness: new BorderThickness(4, 0, 0, 0)),
+                    Knob(SamplePanel("Bottom"), color: accent, thickness: new BorderThickness(0, 0, 0, 3)),
+                    Knob(SampleBox("Uniform 3px"), color: accent, thickness: new BorderThickness(3))
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Universal — CornerRadius on any control",
+                """
+                card.CornerRadius = 0;    // square
+                panel.CornerRadius = 14;  // rounded
+                box.CornerRadius = 999;   // pill
+                """,
+                WrapRow(
+                    Knob(SampleCard("Square"), radius: 0),
+                    Knob(SamplePanel("Radius 14"), radius: 14),
+                    Knob(SampleBox("Pill"), radius: 999)
+                )
             )
         );
 
