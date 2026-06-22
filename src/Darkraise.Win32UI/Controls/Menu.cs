@@ -25,16 +25,21 @@ public class Menu : Control
 
     // ── Box model ──
 
-    protected override BoxStyle ComputeBoxStyle() => new() { Background = Tokens.SurfaceHeader };
+    protected override BoxStyle ComputeBoxStyle() =>
+        new()
+        {
+            Background = Tokens.SurfaceHeader,
+            // Bottom separator as a real box-model border (per-edge bottom thickness) rather than a
+            // hand-painted DrawLine — the renderer draws it under the menu bar.
+            BorderColor = Tokens.BorderSubtle,
+            BorderThickness = new BorderThickness(0, 0, 0, 1),
+        };
 
     // ── Painting ──
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
         var h = (float)contentArea.Height;
-
-        // Bottom border
-        ctx.DrawLine(0, h - 1, contentArea.Width, h - 1, Tokens.BorderSubtle);
 
         // Items
         int x = 0;
@@ -48,8 +53,10 @@ public class Menu : Control
 
             if (isHighlighted)
             {
+                // Fill the full content height (already inset by the 1px bottom border) so the highlight
+                // sits flush against the separator with no gap.
                 var fillColor = i == _openIndex ? Tokens.Primary.Base : Tokens.Surface3;
-                ctx.FillRectangle(x, 0, itemWidth, h - 1, fillColor);
+                ctx.FillRectangle(x, 0, itemWidth, h, fillColor);
             }
 
             var textColor = i == _openIndex ? Tokens.Primary.Foreground : Tokens.Foreground;

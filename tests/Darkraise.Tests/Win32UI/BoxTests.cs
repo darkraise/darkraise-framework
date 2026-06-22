@@ -56,28 +56,43 @@ public class BoxTests
     public void Rounded_FixedValues_ResolveDirectly(Box.BoxRounded rounded, int expected)
     {
         var box = new Box { Rounded = rounded };
-        Assert.Equal(expected, box.CornerRadius);
+        Assert.Equal(expected, box.CornerRadius!.Value);
     }
 
     [Fact]
     public void Rounded_TokenValues_ResolveThroughTheme()
     {
-        Assert.Equal(ThemeManager.Current.RadiusSm, new Box { Rounded = Box.BoxRounded.Sm }.CornerRadius);
-        Assert.Equal(ThemeManager.Current.RadiusMd, new Box { Rounded = Box.BoxRounded.Md }.CornerRadius);
-        Assert.Equal(ThemeManager.Current.RadiusLg, new Box { Rounded = Box.BoxRounded.Lg }.CornerRadius);
+        Assert.Equal(
+            ThemeManager.Current.RadiusSm,
+            new Box { Rounded = Box.BoxRounded.Sm }
+                .CornerRadius!
+                .Value
+        );
+        Assert.Equal(
+            ThemeManager.Current.RadiusMd,
+            new Box { Rounded = Box.BoxRounded.Md }
+                .CornerRadius!
+                .Value
+        );
+        Assert.Equal(
+            ThemeManager.Current.RadiusLg,
+            new Box { Rounded = Box.BoxRounded.Lg }
+                .CornerRadius!
+                .Value
+        );
     }
 
     [Fact]
     public void OnThemeChanged_ReResolvesRadiusAxis()
     {
         var box = new Box { Rounded = Box.BoxRounded.Lg };
-        int before = box.CornerRadius;
+        int before = box.CornerRadius!.Value;
         try
         {
             ThemeManager.SetRadius(Radius.Sharp);
             box.OnThemeChanged();
-            Assert.Equal(ThemeManager.Current.RadiusLg, box.CornerRadius);
-            Assert.NotEqual(before, box.CornerRadius);
+            Assert.Equal(ThemeManager.Current.RadiusLg, box.CornerRadius!.Value);
+            Assert.NotEqual(before, box.CornerRadius!.Value);
         }
         finally
         {

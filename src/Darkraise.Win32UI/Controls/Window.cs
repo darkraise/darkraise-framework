@@ -1149,7 +1149,7 @@ public class Window : ContainerControl
             midTint = BlendColors(Tokens.ChartColors[2], bg, 0.10f);
         var stops = new[] { new GradientStop(0f, topTint), new GradientStop(0.45f, midTint), new GradientStop(1f, bg) };
         var gradient = new LinearGradient(Start: (0.5f, 0f), End: (0.5f, 1f), Stops: stops);
-        ctx.FillRoundedRectGradient(0, 0, w, h, CornerRadius.Zero, gradient);
+        ctx.FillRoundedRectGradient(0, 0, w, h, default(CornerRadius), gradient);
     }
 
     private void HandleRetainedMouseWheel(uint msg, IntPtr wParam, IntPtr lParam)

@@ -115,7 +115,7 @@ public class BuilderTests
             .Background(new Darkraise.Win32UI.Graphics.Color(30, 30, 30))
             .CornerRadius(8);
         var panel = Assert.IsType<Panel>(ctrl);
-        Assert.Equal(8, panel.CornerRadius);
+        Assert.Equal(8, panel.CornerRadius!.Value);
     }
 
     [Fact]

@@ -17,7 +17,6 @@ public class Alert : Panel
     public Alert()
     {
         ShowBorder = true;
-        CornerRadius = 8;
         Padding = new Padding(16, 12);
         Layout = new StackLayout(Orientation.Vertical, 4);
     }

@@ -46,6 +46,7 @@ internal static class ComponentDemos
         // Layout primitives + WPF-style panels share one "Layout" sidebar group.
         .. InCategory("Layout", LayoutPrimitiveDemos.Entries()),
         .. InCategory("Layout", PanelLayoutDemos.Entries()),
+        .. InCategory("Layout", BorderDemos.Entries()),
     ];
 
     // ─── Shared page helpers (used by every Demos/*.cs category class) ───────

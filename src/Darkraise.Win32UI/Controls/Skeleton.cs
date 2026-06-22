@@ -24,7 +24,6 @@ public class Skeleton : Control, IFrameTickable
         UsesBoxModel = true;
     }
 
-    public int CornerRadius { get; set; } = 4;
     public System.TimeSpan Duration { get; set; } = System.TimeSpan.FromSeconds(2);
 
     private float _progress;
@@ -38,7 +37,8 @@ public class Skeleton : Control, IFrameTickable
         return new BoxStyle
         {
             Background = Tokens.Surface2,
-            Radius = new CornerRadius(CornerRadius),
+            // Default 4px radius; the universal Control.CornerRadius knob overrides it (applied centrally).
+            Radius = new CornerRadius(4),
             Opacity = alpha,
         };
     }

@@ -118,7 +118,7 @@ public sealed class SystemCaptionButton : Control
             Background = bg,
             BorderColor = null,
             BorderWidth = 0f,
-            Radius = CornerRadius.Zero,
+            Radius = default(CornerRadius),
             ClipChildren = false,
         };
     }

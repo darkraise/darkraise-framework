@@ -14,10 +14,8 @@ public class Card : Panel
     {
         Surface = SurfaceLevel.Raised;
         ShowBorder = true;
-        // Defaults come from current tokens; ComputeBoxStyle re-reads them on
-        // every theme/radius axis change so live switching reshapes the card
-        // without callers refreshing properties manually.
-        CornerRadius = Tokens.RadiusLg;
+        // ComputeBoxStyle reads Tokens.RadiusLg live, so the corner radius tracks the Radius axis on
+        // every theme change without callers refreshing properties manually.
         Padding = new Padding(Tokens.ContainerPadding);
         Layout = new StackLayout(Orientation.Vertical, Tokens.StackGap);
     }
@@ -76,9 +74,8 @@ public class Card : Panel
 
     protected internal override void OnThemeChanged()
     {
-        // CornerRadius tracks the Radius axis, so re-pull it on theme change.
-        CornerRadius = Tokens.RadiusLg;
-        // The variant border colour comes from theme tokens, so re-resolve it too.
+        // The variant border colour comes from theme tokens, so re-resolve it; the corner radius is read
+        // live in ComputeBoxStyle, so base.OnThemeChanged's InvalidateBoxStyle picks up the new axis.
         ApplyBorderVariant();
         base.OnThemeChanged();
     }

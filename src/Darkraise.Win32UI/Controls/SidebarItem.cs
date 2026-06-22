@@ -25,7 +25,6 @@ public class SidebarItem : Panel
         Cursor = CursorType.Hand;
         Focusable = true;
         Padding = new Padding(12, 6);
-        CornerRadius = 6;
         _stack = new StackLayout(Orientation.Horizontal, 10) { Align = StackAlign.Center };
         Layout = _stack;
 

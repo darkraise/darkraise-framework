@@ -122,20 +122,20 @@ internal static class VisualTreeRenderer
 
             if (style.ClipChildren)
             {
-                // Clip children to the padding-box (border excluded). When the
-                // parent has rounded corners, prefer a true rounded clip via
-                // PushLayer so children never paint over the rounded edges; the
-                // backend silently falls back to axis-aligned when rounding is
-                // not supported.
-                float bw = style.BorderWidth;
-                float ix = bw,
-                    iy = bw,
-                    iw = w - 2 * bw,
-                    ih = h - 2 * bw;
-                if (style.Radius.HasRounding)
+                // Clip children to the padding-box (border excluded), inset per-edge by the effective
+                // (possibly non-uniform) border thickness so children never paint over any edge. When
+                // the parent has rounded corners, prefer a true rounded clip via PushLayer; the backend
+                // silently falls back to axis-aligned when rounding is not supported.
+                var cbt = style.EffectiveBorderThickness;
+                float ix = cbt.Left,
+                    iy = cbt.Top,
+                    iw = w - cbt.Horizontal,
+                    ih = h - cbt.Vertical;
+                // Rounded clip only when the border is uniform — a non-uniform border renders square
+                // corners, so its children must clip square too (else corners mismatch the edges).
+                if (style.Radius.HasRounding && cbt.IsUniform)
                 {
-                    var innerRadius = style.Radius.Inner(bw);
-                    ctx.SetClipRoundedRect(ix, iy, iw, ih, innerRadius);
+                    ctx.SetClipRoundedRect(ix, iy, iw, ih, style.Radius.Inner(cbt.Uniform));
                 }
                 else
                 {
@@ -213,56 +213,82 @@ internal static class VisualTreeRenderer
         }
 
         // Steps 2+3: Background and border.
-        // CSS box model: background fills the padding-box (inside border),
-        // border is a separate ring around it. To avoid double-AA artifacts at
-        // rounded corners, fill background at the inner bounds when bordered.
-        float bw = style.BorderColor.HasValue ? style.BorderWidth : 0;
-        bool hasBorder = bw > 0;
+        // CSS box model: background fills the padding-box (inside border), border is a separate ring
+        // around it. The effective thickness is per-edge when BorderThickness is set, else uniform
+        // BorderWidth. Border paints only when a BorderColor is present.
+        var bt = style.BorderColor.HasValue ? style.EffectiveBorderThickness : BorderThickness.Zero;
+        bool hasBorder = bt.HasBorder;
         bool hasRadius = style.Radius.HasRounding;
 
-        // BackgroundGradient is painted first (when present), so a solid
-        // Background can layer on top as a vignette / tint.
-        if (style.BackgroundGradient is { } grad)
+        if (bt.IsUniform)
         {
-            float gx = hasBorder ? bw : 0;
-            float gy = hasBorder ? bw : 0;
-            float gw = w - 2 * gx;
-            float gh = h - 2 * gy;
-            var gRadius = hasBorder ? style.Radius.Inner(bw) : style.Radius;
-            ctx.FillRoundedRectGradient(gx, gy, gw, gh, gRadius, grad);
-        }
+            // Uniform border (the common case): a single rounded-rect stroke — identical to the
+            // pre-per-edge behaviour. To avoid double-AA at rounded corners, fill the background at the
+            // inner bounds when bordered.
+            float bw = bt.Uniform;
 
-        if (hasBorder && style.Background.HasValue)
-        {
-            // Bordered + background: fill inner (padding-box), then stroke border.
-            // Inner radius shrinks each corner by the border width to maintain
-            // visual continuity between background fill and border stroke.
-            var innerRadius = style.Radius.Inner(bw);
-            if (hasRadius)
-                ctx.FillRoundedRect(bw, bw, w - 2 * bw, h - 2 * bw, innerRadius, style.Background.Value);
-            else
-                ctx.FillRectangle(bw, bw, w - 2 * bw, h - 2 * bw, style.Background.Value);
+            // BackgroundGradient is painted first (when present), so a solid Background can layer on
+            // top as a vignette / tint.
+            if (style.BackgroundGradient is { } grad)
+            {
+                float gx = hasBorder ? bw : 0;
+                float gy = hasBorder ? bw : 0;
+                var gRadius = hasBorder ? style.Radius.Inner(bw) : style.Radius;
+                ctx.FillRoundedRectGradient(gx, gy, w - 2 * gx, h - 2 * gy, gRadius, grad);
+            }
 
-            if (hasRadius)
-                ctx.DrawRoundedRect(0, 0, w, h, style.Radius, style.BorderColor!.Value, bw);
-            else
-                ctx.DrawRectangle(0, 0, w, h, style.BorderColor!.Value, bw);
+            if (hasBorder && style.Background.HasValue)
+            {
+                // Bordered + background: fill inner (padding-box), then stroke border. Inner radius
+                // shrinks each corner by the border width to keep fill and stroke visually continuous.
+                var innerRadius = style.Radius.Inner(bw);
+                if (hasRadius)
+                    ctx.FillRoundedRect(bw, bw, w - 2 * bw, h - 2 * bw, innerRadius, style.Background.Value);
+                else
+                    ctx.FillRectangle(bw, bw, w - 2 * bw, h - 2 * bw, style.Background.Value);
+
+                if (hasRadius)
+                    ctx.DrawRoundedRect(0, 0, w, h, style.Radius, style.BorderColor!.Value, bw);
+                else
+                    ctx.DrawRectangle(0, 0, w, h, style.BorderColor!.Value, bw);
+            }
+            else if (style.Background.HasValue)
+            {
+                // Background only, no border
+                if (hasRadius)
+                    ctx.FillRoundedRect(0, 0, w, h, style.Radius, style.Background.Value);
+                else
+                    ctx.FillRectangle(0, 0, w, h, style.Background.Value);
+            }
+            else if (hasBorder)
+            {
+                // Border only, no background
+                if (hasRadius)
+                    ctx.DrawRoundedRect(0, 0, w, h, style.Radius, style.BorderColor!.Value, bw);
+                else
+                    ctx.DrawRectangle(0, 0, w, h, style.BorderColor!.Value, bw);
+            }
         }
-        else if (style.Background.HasValue)
+        else
         {
-            // Background only, no border
-            if (hasRadius)
-                ctx.FillRoundedRect(0, 0, w, h, style.Radius, style.Background.Value);
-            else
-                ctx.FillRectangle(0, 0, w, h, style.Background.Value);
-        }
-        else if (hasBorder)
-        {
-            // Border only, no background
-            if (hasRadius)
-                ctx.DrawRoundedRect(0, 0, w, h, style.Radius, style.BorderColor!.Value, bw);
-            else
-                ctx.DrawRectangle(0, 0, w, h, style.BorderColor!.Value, bw);
+            // Per-edge border: differing edge widths. Rounded corners with mismatched edge widths are
+            // an ill-defined mitre problem, so per-edge borders render with SQUARE corners (Radius is
+            // honoured only for uniform borders). Fill the padding-box, then paint each edge as a
+            // rectangle — overlapping corners share the single BorderColor, so the overlap is invisible.
+            if (style.BackgroundGradient is { } grad)
+                ctx.FillRoundedRectGradient(bt.Left, bt.Top, w - bt.Horizontal, h - bt.Vertical, CornerRadius.Zero, grad);
+            if (style.Background.HasValue)
+                ctx.FillRectangle(bt.Left, bt.Top, w - bt.Horizontal, h - bt.Vertical, style.Background.Value);
+
+            var bc = style.BorderColor!.Value;
+            if (bt.Top > 0)
+                ctx.FillRectangle(0, 0, w, bt.Top, bc);
+            if (bt.Bottom > 0)
+                ctx.FillRectangle(0, h - bt.Bottom, w, bt.Bottom, bc);
+            if (bt.Left > 0)
+                ctx.FillRectangle(0, 0, bt.Left, h, bc);
+            if (bt.Right > 0)
+                ctx.FillRectangle(w - bt.Right, 0, bt.Right, h, bc);
         }
 
         // Step 2.5: Inset shadows.
@@ -287,17 +313,18 @@ internal static class VisualTreeRenderer
 
         if (anyInset)
         {
-            // `bw` is in scope from the background+border block above.
-            float ix = bw,
-                iy = bw,
-                iw = w - 2 * bw,
-                ih = h - 2 * bw;
+            // Inset to the padding-box using the effective per-edge thickness (`bt` from the
+            // background+border block above); the uniform case reduces to the former 2*bw inset.
+            float ix = bt.Left,
+                iy = bt.Top,
+                iw = w - bt.Horizontal,
+                ih = h - bt.Vertical;
             bool insetClipped = false;
             if (iw > 0 && ih > 0)
             {
                 if (style.Radius.HasRounding)
                 {
-                    ctx.SetClipRoundedRect(ix, iy, iw, ih, style.Radius.Inner(bw));
+                    ctx.SetClipRoundedRect(ix, iy, iw, ih, style.Radius.Inner(bt.IsUniform ? bt.Uniform : 0));
                     insetClipped = true;
                 }
                 else
@@ -395,9 +422,14 @@ internal static class VisualTreeRenderer
     /// <summary>Compute CSS content-box: bounds inside border and padding.</summary>
     private static Rectangle ComputeContentArea(BoxStyle style, Padding padding, int w, int h)
     {
-        // Ceil instead of truncate so fractional border widths (e.g. 1.5f) never
-        // leave a sub-pixel gap where content can paint over the border stroke.
-        int bw = (int)MathF.Ceiling(style.BorderWidth);
-        return new Rectangle(bw + padding.Left, bw + padding.Top, w - 2 * bw - padding.Horizontal, h - 2 * bw - padding.Vertical);
+        // Ceil instead of truncate so fractional border widths (e.g. 1.5f) never leave a sub-pixel gap
+        // where content can paint over the border stroke. Inset per-edge from the effective (possibly
+        // non-uniform) thickness; the uniform case reduces to the former 2*BorderWidth inset.
+        var bt = style.EffectiveBorderThickness;
+        int l = (int)MathF.Ceiling(bt.Left),
+            t = (int)MathF.Ceiling(bt.Top),
+            r = (int)MathF.Ceiling(bt.Right),
+            b = (int)MathF.Ceiling(bt.Bottom);
+        return new Rectangle(l + padding.Left, t + padding.Top, w - l - r - padding.Horizontal, h - t - b - padding.Vertical);
     }
 }

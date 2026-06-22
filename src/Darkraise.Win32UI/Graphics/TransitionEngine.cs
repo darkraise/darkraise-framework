@@ -58,6 +58,7 @@ internal sealed class TransitionEngine
             Background = LerpNullableColor(from.Background, to.Background, t),
             BorderColor = LerpNullableColor(from.BorderColor, to.BorderColor, t),
             BorderWidth = to.BorderWidth,
+            BorderThickness = to.BorderThickness,
             Radius = to.Radius,
             Shadows = to.Shadows,
             FocusRing = to.FocusRing,

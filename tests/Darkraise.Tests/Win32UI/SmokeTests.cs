@@ -32,7 +32,7 @@ public class SmokeTests
             Layout = new StackLayout(Orientation.Vertical, spacing: 12),
         };
         Assert.NotNull(panel.Layout);
-        Assert.Equal(8, panel.CornerRadius);
+        Assert.Equal(8, panel.CornerRadius!.Value);
     }
 
     [Fact]

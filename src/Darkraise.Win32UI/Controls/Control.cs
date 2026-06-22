@@ -256,6 +256,10 @@ public abstract class Control : IDisposable
     private BoxStyle _currentBoxStyle = BoxStyle.Default;
     private bool _boxStyleInitialized;
 
+    private Color? _borderColorOverride;
+    private BorderThickness? _borderThicknessOverride;
+    private int? _cornerRadiusOverride;
+
     /// <summary>Per-control transition engine, created on first animated style change.</summary>
     internal TransitionEngine? Transition { get; private set; }
 
@@ -266,7 +270,7 @@ public abstract class Control : IDisposable
         {
             if (!_boxStyleInitialized && UsesBoxModel)
             {
-                _currentBoxStyle = ComputeBoxStyle();
+                _currentBoxStyle = ApplyBorderOverrides(ComputeBoxStyle());
                 _boxStyleInitialized = true;
             }
             return Transition is { IsAnimating: true } ? Transition.Current : _currentBoxStyle;
@@ -278,6 +282,72 @@ public abstract class Control : IDisposable
     /// Override in controls that use the box model rendering path.
     /// </summary>
     protected virtual BoxStyle ComputeBoxStyle() => BoxStyle.Default;
+
+    // ── Universal border knobs (WPF Border parity) ──
+    // These override whatever a control's own ComputeBoxStyle produces for its border, applied centrally
+    // in ApplyBorderOverrides so EVERY box-model control supports them without per-control code.
+
+    /// <summary>
+    /// Border colour override (WPF <c>Border.BorderBrush</c>). When set, replaces the colour this control
+    /// computes for its border, giving it a 1px width if it had none. Null = keep the control's own border.
+    /// </summary>
+    public Color? BorderColor
+    {
+        get => _borderColorOverride;
+        set
+        {
+            if (_borderColorOverride == value)
+                return;
+            _borderColorOverride = value;
+            InvalidateBoxStyle(); // animate colour changes (matches box-model colour transitions)
+        }
+    }
+
+    /// <summary>
+    /// Per-edge border thickness override (WPF <c>Border.BorderThickness</c>). When set, overrides the
+    /// control's thickness (defaulting the colour to the theme border if it had none). A uniform value
+    /// honours <see cref="CornerRadius"/>; non-uniform edges render square corners.
+    /// </summary>
+    public BorderThickness? BorderThickness
+    {
+        get => _borderThicknessOverride;
+        set
+        {
+            if (_borderThicknessOverride == value)
+                return;
+            _borderThicknessOverride = value;
+            InvalidateBoxStyle(animate: false);
+            RequestHostLayout(); // thickness changes the content inset
+        }
+    }
+
+    /// <summary>
+    /// Uniform corner radius override (WPF <c>Border.CornerRadius</c>). When set, overrides the control's
+    /// corner radius. Null = keep the control's own radius (which typically tracks the theme Radius axis).
+    /// </summary>
+    public int? CornerRadius
+    {
+        get => _cornerRadiusOverride;
+        set
+        {
+            if (_cornerRadiusOverride == value)
+                return;
+            _cornerRadiusOverride = value;
+            InvalidateBoxStyle(animate: false);
+        }
+    }
+
+    /// <summary>Apply the universal border overrides on top of a control's own computed style.</summary>
+    private BoxStyle ApplyBorderOverrides(BoxStyle s)
+    {
+        if (_borderColorOverride is { } c)
+            s = s with { BorderColor = c, BorderWidth = s.BorderWidth > 0f ? s.BorderWidth : 1f };
+        if (_borderThicknessOverride is { } t)
+            s = s with { BorderThickness = t, BorderColor = s.BorderColor ?? Tokens.Border };
+        if (_cornerRadiusOverride is { } r)
+            s = s with { Radius = new CornerRadius(r) };
+        return s;
+    }
 
     /// <summary>
     /// Paint only the unique interior content (text, checkmark, thumb, etc.).
@@ -304,7 +374,7 @@ public abstract class Control : IDisposable
         if (!UsesBoxModel)
             return;
         _boxStyleInitialized = true;
-        var target = ComputeBoxStyle();
+        var target = ApplyBorderOverrides(ComputeBoxStyle());
         if (_currentBoxStyle == target)
             return;
 

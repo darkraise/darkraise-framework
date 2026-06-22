@@ -198,7 +198,7 @@ public class WindowTitleBar : ContainerControl
             Background = chrome.ResolveCaptionBackground(Tokens, _windowActive),
             BorderColor = null,
             BorderWidth = 0f,
-            Radius = CornerRadius.Zero,
+            Radius = default(CornerRadius),
             ClipChildren = false,
         };
     }

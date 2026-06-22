@@ -65,7 +65,6 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
     private bool _showCopyButton = true;
     private bool _highlightCurrentLine = true;
     private bool _showBorder = true;
-    private int _cornerRadius = -1; // -1 → theme RadiusMd
     private bool _showWhitespace;
     private bool _showIndentGuides;
     private int[] _rulers = [];
@@ -384,20 +383,6 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
         }
     }
 
-    /// <summary>Corner radius of the code surface; -1 (default) uses the theme's medium radius.</summary>
-    public int CornerRadius
-    {
-        get => _cornerRadius;
-        set
-        {
-            if (_cornerRadius == value)
-                return;
-            _cornerRadius = value;
-            InvalidateBoxStyle(animate: false);
-            Invalidate();
-        }
-    }
-
     /// <summary>Render visible glyphs for spaces (·) and tabs (→) (default false).</summary>
     public bool ShowWhitespace
     {
@@ -658,7 +643,8 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
             Background = Tokens.SurfaceSunken,
             BorderColor = Tokens.Border,
             BorderWidth = _showBorder ? BorderW : 0,
-            Radius = new CornerRadius(_cornerRadius >= 0 ? _cornerRadius : Tokens.RadiusMd),
+            // Default radius; the universal Control.CornerRadius knob overrides it (applied centrally).
+            Radius = new CornerRadius(Tokens.RadiusMd),
             ClipChildren = true,
         };
 

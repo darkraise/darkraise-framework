@@ -49,14 +49,12 @@ public class Panel : ContainerControl
     /// </summary>
     public SurfaceLevel Surface { get; set; } = SurfaceLevel.None;
 
-    public Color? BorderColor { get; set; }
-
     /// <summary>
-    /// When true, uses Tokens.Border dynamically (theme-aware).
+    /// When true, draws a 1px theme-aware border (<c>Tokens.Border</c>). Colour, per-edge thickness, and
+    /// corner radius can be further set through the universal <see cref="Control.BorderColor"/>,
+    /// <see cref="Control.BorderThickness"/>, and <see cref="Control.CornerRadius"/> knobs on the base.
     /// </summary>
     public bool ShowBorder { get; set; }
-
-    public int CornerRadius { get; set; }
 
     public override Color GetPaintedBackground()
     {
@@ -79,7 +77,18 @@ public class Panel : ContainerControl
         };
     }
 
-    private Color? GetEffectiveBorder() => BorderColor ?? (ShowBorder ? Tokens.Border : null);
+    // Per-edge border inset applied to measure/layout — only when an explicit per-edge BorderThickness
+    // override is set (which always renders a border). The historical uniform/ShowBorder case keeps the
+    // padding-only layout so existing bordered panels (e.g. Card) don't shift by a pixel.
+    private (int Left, int Top, int Right, int Bottom) BorderLayoutInset() =>
+        BorderThickness is { } bt
+            ? (
+                (int)MathF.Ceiling(bt.Left),
+                (int)MathF.Ceiling(bt.Top),
+                (int)MathF.Ceiling(bt.Right),
+                (int)MathF.Ceiling(bt.Bottom)
+            )
+            : (0, 0, 0, 0);
 
     protected Padding GetEffectivePadding() => Padding;
 
@@ -87,13 +96,14 @@ public class Panel : ContainerControl
     {
         var hasBg = BackgroundColor.HasValue || Surface != SurfaceLevel.None;
         var bg = hasBg ? GetPaintedBackground() : (Color?)null;
-        var border = GetEffectiveBorder();
+        var border = ShowBorder ? Tokens.Border : (Color?)null;
         return new BoxStyle
         {
             Background = bg,
             BorderColor = border,
             BorderWidth = border.HasValue ? 1f : 0f,
-            Radius = new CornerRadius(CornerRadius),
+            // Radius / per-edge BorderThickness / explicit BorderColor are applied centrally by Control
+            // from the universal override knobs; a plain panel stays square unless CornerRadius is set.
             // CSS overflow:visible — a layout/surface panel must NOT clip its
             // children, otherwise an elevated child's drop shadow (which extends
             // outside the child's box) is clipped away by the parent and never
@@ -122,18 +132,24 @@ public class Panel : ContainerControl
             return new Size(Width, Height);
 
         var ep = GetEffectivePadding();
+        var (il, it, ir, ib) = BorderLayoutInset();
+        int borderH = il + ir,
+            borderV = it + ib;
 
         // When a dimension is fixed, measure children against THAT size, not the
         // larger size the parent offered — otherwise a wrapping child measures its
         // height at the wrong width and the panel reports a too-short height.
         int widthBudget = HasExplicitWidth ? Width : Math.Max(available.Width, 0);
         int heightBudget = HasExplicitHeight ? Height : Math.Max(available.Height, 0);
-        var clampedAvailable = new Size(widthBudget, heightBudget);
 
         if (Layout is not null)
         {
-            var measured = Layout.Measure(Children, clampedAvailable, ep);
-            return new Size(HasExplicitWidth ? Width : measured.Width, HasExplicitHeight ? Height : measured.Height);
+            var inner = new Size(Math.Max(0, widthBudget - borderH), Math.Max(0, heightBudget - borderV));
+            var measured = Layout.Measure(Children, inner, ep);
+            return new Size(
+                HasExplicitWidth ? Width : measured.Width + borderH,
+                HasExplicitHeight ? Height : measured.Height + borderV
+            );
         }
 
         // No layout — measure children with constrained width, unlimited height
@@ -143,13 +159,16 @@ public class Panel : ContainerControl
         {
             if (!child.Visible)
                 continue;
-            var childSize = child.MeasureOverride(new Size(Math.Max(widthBudget - ep.Horizontal, 0), int.MaxValue));
+            var childSize = child.MeasureOverride(new Size(Math.Max(widthBudget - ep.Horizontal - borderH, 0), int.MaxValue));
             var m = child.Margin;
             maxW = Math.Max(maxW, childSize.Width + m.Horizontal);
             totalH += childSize.Height + m.Vertical;
         }
 
-        return new Size(HasExplicitWidth ? Width : maxW + ep.Horizontal, HasExplicitHeight ? Height : totalH + ep.Vertical);
+        return new Size(
+            HasExplicitWidth ? Width : maxW + ep.Horizontal + borderH,
+            HasExplicitHeight ? Height : totalH + ep.Vertical + borderV
+        );
     }
 
     public override void PerformLayout()
@@ -170,6 +189,17 @@ public class Panel : ContainerControl
             NativeMethods.GetClientRect(Handle, out var rect);
             bounds = new Rectangle(0, 0, rect.Width, rect.Height);
         }
+
+        // Inset the layout bounds by the per-edge border so children sit inside it, not over it (no-op
+        // for the historical uniform/no-BorderThickness case — see BorderLayoutInset).
+        var (il, it, ir, ib) = BorderLayoutInset();
+        if (il != 0 || it != 0 || ir != 0 || ib != 0)
+            bounds = new Rectangle(
+                bounds.X + il,
+                bounds.Y + it,
+                Math.Max(0, bounds.Width - il - ir),
+                Math.Max(0, bounds.Height - it - ib)
+            );
 
         if (Layout is not null)
         {

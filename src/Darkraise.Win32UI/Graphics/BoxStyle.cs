@@ -17,7 +17,23 @@ public struct BoxStyle : IEquatable<BoxStyle>
     /// </summary>
     public LinearGradient? BackgroundGradient { get; init; }
     public Color? BorderColor { get; init; }
+
+    /// <summary>
+    /// Uniform border thickness (CSS <c>border-width</c> with one value). Retained as the common case;
+    /// for differing edges set <see cref="BorderThickness"/>, which takes precedence when present.
+    /// </summary>
     public float BorderWidth { get; init; }
+
+    /// <summary>
+    /// Optional per-edge border thickness. When set it overrides <see cref="BorderWidth"/>; when null the
+    /// effective thickness is uniform <see cref="BorderWidth"/> on all edges. Read through
+    /// <see cref="EffectiveBorderThickness"/> rather than this field directly.
+    /// </summary>
+    public BorderThickness? BorderThickness { get; init; }
+
+    /// <summary>Resolved per-edge thickness: <see cref="BorderThickness"/> if set, else uniform <see cref="BorderWidth"/>.</summary>
+    public BorderThickness EffectiveBorderThickness => BorderThickness ?? new BorderThickness(BorderWidth);
+
     public CornerRadius Radius { get; init; }
     public ReadOnlyMemory<BoxShadow> Shadows { get; init; }
     public FocusRing? FocusRing { get; init; }
@@ -32,6 +48,7 @@ public struct BoxStyle : IEquatable<BoxStyle>
         Background == other.Background
         && BorderColor == other.BorderColor
         && BorderWidth == other.BorderWidth
+        && BorderThickness == other.BorderThickness
         && Radius == other.Radius
         && FocusRing == other.FocusRing
         && ClipChildren == other.ClipChildren
@@ -46,6 +63,7 @@ public struct BoxStyle : IEquatable<BoxStyle>
         h.Add(Background);
         h.Add(BorderColor);
         h.Add(BorderWidth);
+        h.Add(BorderThickness);
         h.Add(Radius);
         h.Add(Opacity);
         h.Add(FocusRing);

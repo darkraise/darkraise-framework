@@ -72,13 +72,13 @@ public class ThemeSettingsTests
         try
         {
             // Default (Rounded) → the panel corner equals the medium radius token, not a hardcoded value.
-            Assert.Equal(ThemeManager.Current.RadiusMd, settings.CornerRadius);
+            Assert.Equal(ThemeManager.Current.RadiusMd, settings.CornerRadius!.Value);
 
             ThemeManager.SetRadius(Radius.Sharp);
-            Assert.Equal(0, settings.CornerRadius); // square
+            Assert.Equal(0, settings.CornerRadius!.Value); // square
 
             ThemeManager.SetRadius(Radius.Pill);
-            Assert.Equal(ThemeManager.Current.RadiusMd, settings.CornerRadius); // larger
+            Assert.Equal(ThemeManager.Current.RadiusMd, settings.CornerRadius!.Value); // larger
         }
         finally
         {

@@ -12,13 +12,15 @@ public class ToolBar : ContainerControl
         UsesBoxModel = true;
     }
 
-    protected override BoxStyle ComputeBoxStyle() => new() { Background = Tokens.SurfaceHeader };
-
-    protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
-    {
-        // Bottom border
-        ctx.DrawLine(0, contentArea.Height - 1, contentArea.Width, contentArea.Height - 1, Tokens.BorderSubtle);
-    }
+    protected override BoxStyle ComputeBoxStyle() =>
+        new()
+        {
+            Background = Tokens.SurfaceHeader,
+            // Bottom separator as a real box-model border (per-edge bottom thickness) rather than a
+            // hand-painted DrawLine — the renderer draws it under the toolbar.
+            BorderColor = Tokens.BorderSubtle,
+            BorderThickness = new BorderThickness(0, 0, 0, 1),
+        };
 
     protected internal override void OnThemeChanged()
     {
