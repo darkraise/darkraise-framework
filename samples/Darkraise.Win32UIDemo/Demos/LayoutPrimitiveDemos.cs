@@ -419,7 +419,23 @@ internal static class LayoutPrimitiveDemos
             )
         );
 
+        stack.Add(BorderOptionsShowcase(() => NewBorderShowcaseBox()));
+
         return stack;
+    }
+
+    private static LPC.Box NewBorderShowcaseBox()
+    {
+        var box = new LPC.Box
+        {
+            Spacing = LPC.Box.BoxPadding.Md,
+            Variant = LPC.Box.BoxSurfaceVariant.Card,
+            Rounded = LPC.Box.BoxRounded.Md,
+            Bordered = true,
+            Width = 180,
+        };
+        box.Add(new Label { Text = "Border options" });
+        return box;
     }
 
     private static Control BorderVariantBox(string label, SemanticVariant variant, Color? custom)

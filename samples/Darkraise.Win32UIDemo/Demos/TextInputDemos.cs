@@ -253,6 +253,8 @@ internal static class TextInputDemos
             )
         );
 
+        stack.Add(BorderOptionsShowcase(() => new TextBox { Width = 240, Placeholder = "Enter text…" }));
+
         return stack;
     }
 
@@ -520,6 +522,17 @@ internal static class TextInputDemos
             )
         );
 
+        stack.Add(
+            BorderOptionsShowcase(() =>
+                new Textarea
+                {
+                    Width = 320,
+                    Height = 96,
+                    Placeholder = "Type here…",
+                }
+            )
+        );
+
         return stack;
     }
 
@@ -565,6 +578,16 @@ internal static class TextInputDemos
                 """,
                 bare
             )
+        );
+
+        stack.Add(
+            BorderOptionsShowcase(() =>
+            {
+                var group = new InputGroup { Width = 380 };
+                group.Input.Rows = 3;
+                group.Input.Placeholder = "A bordered input.";
+                return group;
+            })
         );
         return stack;
     }
@@ -883,6 +906,8 @@ internal static class TextInputDemos
             )
         );
 
+        stack.Add(BorderOptionsShowcase(() => new NumberInput { Width = 160, Value = 10 }));
+
         return stack;
     }
 
@@ -989,6 +1014,8 @@ internal static class TextInputDemos
             )
         );
 
+        stack.Add(BorderOptionsShowcase(() => new PasswordInput { Width = 280, Placeholder = "••••••••" }));
+
         return stack;
     }
 
@@ -1056,6 +1083,8 @@ internal static class TextInputDemos
                 )
             )
         );
+
+        stack.Add(BorderOptionsShowcase(() => WithTags(new TagsInput { Width = 480 }, "design", "win32", "direct2d")));
 
         return stack;
     }

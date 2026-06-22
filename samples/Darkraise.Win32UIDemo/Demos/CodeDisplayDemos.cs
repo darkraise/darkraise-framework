@@ -39,6 +39,16 @@ internal static class CodeDisplayDemos
                 EditableDemo()
             )
         );
+        stack.Add(
+            BorderOptionsShowcase(() =>
+                new CodeDisplay
+                {
+                    Language = CodeLanguage.CSharp,
+                    Code = "var sum = items.Where(x => x.Active).Sum(x => x.Price);",
+                    Width = BlockWidth,
+                }
+            )
+        );
         return stack;
     }
 

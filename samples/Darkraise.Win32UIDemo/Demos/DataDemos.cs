@@ -1603,6 +1603,8 @@ internal static class DataDemos
             )
         );
 
+        stack.Add(BorderOptionsShowcase(() => NamesRolesGrid(360, 180)));
+
         return stack;
     }
 
@@ -1798,6 +1800,17 @@ internal static class DataDemos
                 """,
                 card
             )
+        );
+
+        stack.Add(
+            BorderOptionsShowcase(() =>
+            {
+                var tree = new TreeView { Width = 300, Height = 200 };
+                tree.Nodes.Add(Node("Documents", false, Node("Resume.pdf"), Node("Notes.txt")));
+                tree.Nodes.Add(Node("Pictures", false, Node("Vacation"), Node("Family")));
+                tree.Nodes.Add(Node("Music"));
+                return tree;
+            })
         );
 
         return stack;

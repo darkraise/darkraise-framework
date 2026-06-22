@@ -156,6 +156,8 @@ internal static class DateTimeDemos
             )
         );
 
+        stack.Add(BorderOptionsShowcase(() => new DateInput { Width = 180, Value = new DateOnly(2026, 3, 28) }));
+
         return stack;
     }
 
@@ -249,6 +251,8 @@ internal static class DateTimeDemos
                 RegionField("To", new TimePicker { Value = new TimeOnly(17, 30) })
             )
         );
+
+        stack.Add(BorderOptionsShowcase(() => new TimePicker { Value = new TimeOnly(14, 30) }));
 
         return stack;
     }
@@ -413,6 +417,8 @@ internal static class DateTimeDemos
             )
         );
 
+        stack.Add(BorderOptionsShowcase(() => new DatePicker { Width = 220, SelectedDate = new DateTime(2026, 3, 28) }));
+
         return stack;
     }
 
@@ -554,6 +560,12 @@ internal static class DateTimeDemos
                 new Calendar { Width = 340, DisplayDate = new DateTime(2026, 3, 1) }
                 """,
                 LabeledRow("Wider grid", new Calendar { Width = 340, DisplayDate = new DateTime(2026, 3, 1) })
+            )
+        );
+
+        stack.Add(
+            BorderOptionsShowcase(() =>
+                new Calendar { DisplayDate = new DateTime(2026, 3, 1), SelectedDate = new DateTime(2026, 3, 28) }
             )
         );
 

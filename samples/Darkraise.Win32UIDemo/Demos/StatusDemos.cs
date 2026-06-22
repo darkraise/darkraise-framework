@@ -382,6 +382,8 @@ internal static class StatusDemos
             )
         );
 
+        stack.Add(BorderOptionsShowcase(() => new Kbd { Text = "Esc" }));
+
         return stack;
     }
 

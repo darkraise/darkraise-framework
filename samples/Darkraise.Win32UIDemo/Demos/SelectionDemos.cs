@@ -390,6 +390,15 @@ internal static class SelectionDemos
             )
         );
 
+        stack.Add(
+            BorderOptionsShowcase(() =>
+            {
+                var combo = new ComboBox { Width = 220, Placeholder = "Select a fruit…" };
+                combo.Items.AddRange(["Apples", "Bananas", "Cherries", "Dates"]);
+                return combo;
+            })
+        );
+
         return stack;
     }
 
@@ -475,6 +484,17 @@ internal static class SelectionDemos
                 """,
                 disabled
             )
+        );
+
+        stack.Add(
+            BorderOptionsShowcase(() =>
+            {
+                var select = new MultiSelect { Width = 320, Placeholder = "Select colors…" };
+                select.Items.AddRange(["Red", "Green", "Blue", "Yellow"]);
+                select.Select(0);
+                select.Select(2);
+                return select;
+            })
         );
 
         return stack;
@@ -589,6 +609,16 @@ internal static class SelectionDemos
                 """,
                 tall
             )
+        );
+
+        stack.Add(
+            BorderOptionsShowcase(() =>
+            {
+                var list = new ListBox { Width = 240, Height = 160 };
+                list.Items.AddRange(["Apples", "Bananas", "Cherries", "Dates", "Elderberries"]);
+                list.SelectedIndex = 1;
+                return list;
+            })
         );
 
         return stack;

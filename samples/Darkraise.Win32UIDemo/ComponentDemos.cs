@@ -151,6 +151,35 @@ internal static class ComponentDemos
         return stack;
     }
 
+    /// <summary>
+    /// Standard "Border options" showcase shared by every has-border control's page: the SAME control
+    /// rendered three ways via the universal Control border knobs (accent <c>BorderColor</c>, a per-edge
+    /// <c>BorderThickness</c>, and a pill <c>CornerRadius</c>). <paramref name="make"/> must return a fresh,
+    /// content-populated instance on each call (it is invoked once per variant).
+    /// </summary>
+    internal static Control BorderOptionsShowcase(Func<Control> make)
+    {
+        var accent = ThemeManager.Current.Primary.Base;
+        Control Variant(Action<Control> configure)
+        {
+            var c = make();
+            configure(c);
+            return c;
+        }
+        return Section(
+            "Border options (universal knobs)",
+            "// BorderColor / BorderThickness / CornerRadius are on the Control base — they work on any control:\n"
+                + "ctrl.BorderColor = accent;\n"
+                + "ctrl.BorderThickness = new BorderThickness(0, 0, 0, 3); // per-edge\n"
+                + "ctrl.CornerRadius = 999; // pill (0 = square, null = theme default)",
+            WrapRow(
+                Variant(c => c.BorderColor = accent),
+                Variant(c => c.BorderThickness = new Darkraise.Win32UI.Graphics.BorderThickness(0, 0, 0, 3)),
+                Variant(c => c.CornerRadius = 999)
+            )
+        );
+    }
+
     // A compact "</>" button that opens a popover showing the supplied code snippet in a CodeDisplay.
     internal static Control CodeButton(string code)
     {

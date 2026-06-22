@@ -484,7 +484,18 @@ internal static class CodeEditorDemos
             Section("Go to line  (Ctrl+G)", gotoRow),
             editor,
             statusBar,
-            Section("Options", options)
+            Section("Options", options),
+            BorderOptionsShowcase(() =>
+                new CodeDisplay
+                {
+                    Language = CodeLanguage.CSharp,
+                    Code = SampleCode,
+                    Width = 240,
+                    Height = 140,
+                    ShowLineNumbers = false,
+                    ReadOnly = true,
+                }
+            )
         );
     }
 

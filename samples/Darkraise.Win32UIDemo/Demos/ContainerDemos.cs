@@ -219,6 +219,29 @@ internal static class ContainerDemos
                 variants
             )
         );
+        stack.Add(
+            BorderOptionsShowcase(() =>
+            {
+                var card = new Card { Width = 320 };
+                card.Add(
+                    new Label
+                    {
+                        Text = "Card Title",
+                        FontSizeKind = FontSize.Lg,
+                        FontWeight = 700,
+                    }
+                );
+                card.Add(
+                    new Label
+                    {
+                        Text = "Padded surface with border + shadow.",
+                        Wrap = true,
+                        Width = 280,
+                    }
+                );
+                return card;
+            })
+        );
         return stack;
     }
 

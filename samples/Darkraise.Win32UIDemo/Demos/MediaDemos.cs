@@ -451,6 +451,8 @@ internal static class MediaDemos
             )
         );
 
+        stack.Add(BorderOptionsShowcase(() => new SignaturePad { Width = 480, Height = 160 }));
+
         return stack;
     }
 

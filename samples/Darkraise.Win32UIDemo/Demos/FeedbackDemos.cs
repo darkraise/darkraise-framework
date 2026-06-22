@@ -161,6 +161,18 @@ internal static class FeedbackDemos
             )
         );
 
+        stack.Add(
+            BorderOptionsShowcase(() =>
+                new Alert
+                {
+                    Title = "Border options",
+                    Description = "Universal border knobs on the Control base.",
+                    Variant = SemanticVariant.Info,
+                    Width = 520,
+                }
+            )
+        );
+
         return stack;
     }
 
@@ -260,6 +272,17 @@ internal static class FeedbackDemos
                 }
                 """,
                 dismissibles
+            )
+        );
+
+        stack.Add(
+            BorderOptionsShowcase(() =>
+                new Banner
+                {
+                    Text = "Border options — universal knobs on the Control base.",
+                    Variant = SemanticVariant.Info,
+                    Width = 540,
+                }
             )
         );
 
