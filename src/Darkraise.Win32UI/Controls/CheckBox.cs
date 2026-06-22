@@ -87,6 +87,15 @@ public class CheckBox : Control, IFrameTickable
         }
     }
 
+    /// <summary>
+    /// When true, a user click cycles through all three states (unchecked → checked → indeterminate →
+    /// unchecked). When false (the default), a click only toggles checked/unchecked and any
+    /// programmatic <see cref="IsIndeterminate"/> resolves to checked on click. The indeterminate state
+    /// can still be set programmatically in either mode (e.g. a select-all header reflecting a partial
+    /// selection, which should not cycle into indeterminate on click).
+    /// </summary>
+    public bool IsThreeState { get; set; }
+
     public event Action<bool>? CheckedChanged;
 
     protected override BoxStyle ComputeBoxStyle() =>
@@ -134,11 +143,13 @@ public class CheckBox : Control, IFrameTickable
             return;
         }
 
-        var uncheckedFill =
-            IsPressed ? Tokens.Surface3
-            : IsHovered ? Tokens.Surface2
-            : Tokens.Surface1;
-        var border = IsPressed ? Tokens.BorderFocus : Tokens.Border;
+        // Hover/pressed lift to Surface3 (not Surface2) so the box stays distinct when the checkbox is
+        // hosted on a Surface2 background such as the DataGrid header; the border also emphasizes on hover.
+        var uncheckedFill = IsPressed || IsHovered ? Tokens.Surface3 : Tokens.Surface1;
+        var border =
+            IsPressed ? Tokens.BorderFocus
+            : IsHovered ? Tokens.BorderHover
+            : Tokens.Border;
         float t = (float)_checkT;
 
         if (t <= 0.001f)
@@ -208,7 +219,27 @@ public class CheckBox : Control, IFrameTickable
         if (!Enabled)
             return;
 
-        if (_isIndeterminate)
+        if (IsThreeState)
+        {
+            // unchecked → checked → indeterminate → unchecked
+            if (_isIndeterminate)
+            {
+                _isIndeterminate = false;
+                _isChecked = false;
+            }
+            else if (_isChecked)
+            {
+                _isChecked = false;
+                _isIndeterminate = true;
+                _markIsCheck = false;
+            }
+            else
+            {
+                _isChecked = true;
+                _markIsCheck = true;
+            }
+        }
+        else if (_isIndeterminate)
         {
             _isIndeterminate = false;
             _isChecked = true;
@@ -221,7 +252,10 @@ public class CheckBox : Control, IFrameTickable
         if (_isChecked)
             _markIsCheck = true;
         OnCheckStateChanged();
-        CheckedChanged?.Invoke(_isChecked);
+        // CheckedChanged reports definite checked/unchecked only; the indeterminate step (three-state)
+        // changes no boolean and is observable via IsIndeterminate. (Default mode never lands here.)
+        if (!_isIndeterminate)
+            CheckedChanged?.Invoke(_isChecked);
     }
 
     protected internal override void OnMouseEnter()

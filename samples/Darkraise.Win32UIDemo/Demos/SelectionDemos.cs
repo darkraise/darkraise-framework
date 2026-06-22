@@ -73,6 +73,18 @@ internal static class SelectionDemos
 
         stack.Add(
             Section(
+                "Three-state (click to cycle)",
+                """
+                // IsThreeState makes a click cycle unchecked → checked → indeterminate → unchecked.
+                new CheckBox { Text = "Cycle me", IsThreeState = true }
+                // (Without IsThreeState a click only toggles checked/unchecked; indeterminate stays programmatic.)
+                """,
+                new CheckBox { Text = "Cycle me (unchecked → checked → indeterminate)", IsThreeState = true }
+            )
+        );
+
+        stack.Add(
+            Section(
                 "Indicator sizes",
                 """
                 new CheckBox { Text = "Small (14)", IsChecked = true, IndicatorSize = 14 }
@@ -540,29 +552,27 @@ internal static class SelectionDemos
             Height = 200,
             ItemHeight = 40,
         };
-        tall.Items.AddRange(
-            [
-                "Profile",
-                "Account",
-                "Appearance",
-                "Notifications",
-                "Privacy",
-                "Security",
-                "Advanced",
-                "Billing",
-                "Integrations",
-                "API Keys",
-                "Team Members",
-                "Audit Log",
-                "Webhooks",
-                "Localization",
-                "Accessibility",
-                "Keyboard Shortcuts",
-                "Backups",
-                "Danger Zone",
-                "About",
-            ]
-        );
+        tall.Items.AddRange([
+            "Profile",
+            "Account",
+            "Appearance",
+            "Notifications",
+            "Privacy",
+            "Security",
+            "Advanced",
+            "Billing",
+            "Integrations",
+            "API Keys",
+            "Team Members",
+            "Audit Log",
+            "Webhooks",
+            "Localization",
+            "Accessibility",
+            "Keyboard Shortcuts",
+            "Backups",
+            "Danger Zone",
+            "About",
+        ]);
         stack.Add(
             Section(
                 "Custom item height + scroll",
