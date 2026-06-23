@@ -156,6 +156,40 @@ public class TreeViewRenderTests
         Assert.DoesNotContain(ctx.Rects, r => r.Op == "DrawRoundedRect" && SameRgb(r.Color, primary) && r.Thickness == 1f);
     }
 
+    [Fact]
+    public void Border_RespectsThemeRadius_WhenShown()
+    {
+        var tree = new TreeView { Width = W, Height = H };
+        tree.IsVisualNode = true;
+        var style = tree.CurrentBoxStyle;
+
+        Assert.True(style.Radius.HasRounding);
+        Assert.Equal(ThemeManager.Current.RadiusMd, style.Radius.TopLeft);
+    }
+
+    [Fact]
+    public void Border_NoRadius_WhenFlush()
+    {
+        var tree = new TreeView
+        {
+            Width = W,
+            Height = H,
+            ShowBorder = false,
+        };
+        tree.IsVisualNode = true;
+        Assert.False(tree.CurrentBoxStyle.Radius.HasRounding);
+    }
+
+    [Fact]
+    public void Content_ClippedToRoundedInnerRect_WhenBordered()
+    {
+        var tree = Tree(focused: false, out _);
+        var ctx = Render(tree);
+
+        float innerRadius = Math.Max(ThemeManager.Current.RadiusMd - 1f, 0f);
+        Assert.Contains(ctx.RoundedClips, c => Math.Abs(c.Radius - innerRadius) < 0.01f);
+    }
+
     // ── Structured content (Task 3) ──
 
     private static TreeView ContentLeaf(string text, Action<TreeNode>? configure)

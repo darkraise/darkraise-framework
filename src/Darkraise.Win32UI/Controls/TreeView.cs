@@ -185,9 +185,14 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
                 Background = Tokens.SurfaceBase,
                 BorderColor = IsFocused ? Tokens.BorderFocus : Tokens.Border,
                 BorderWidth = 1f,
+                Radius = new CornerRadius(Tokens.RadiusMd),
                 FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null,
             }
             : new BoxStyle { Background = Color.Transparent, FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null };
+
+    // Inner radius of the rounded border, for clipping content/foreground so rows never spill past
+    // the corners. RadiusMd minus the 1px border; 0 (square) when borderless. Mirrors ListBox/DataGrid.
+    private float InnerClipRadius => ShowBorder ? Math.Max(Tokens.RadiusMd - 1f, 0f) : 0f;
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
@@ -203,9 +208,10 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         var h = contentArea.Height;
         var itemHeight = NodeHeight > 0 ? NodeHeight : Tokens.ControlHeight;
 
-        // Clip to content area
+        // Clip to the content area, rounded to the inner border curve so row fills near the top/bottom
+        // corners don't poke past the rounded border (square SetClip would spill — see ListBox 2026-06-16).
         var state = ctx.SaveState();
-        ctx.SetClip(contentArea.X, contentArea.Y, w, h);
+        ctx.SetClipRoundedRect(contentArea.X, contentArea.Y, w, h, new CornerRadius(InnerClipRadius));
 
         bool overflowing = _contentHeight > h;
         int reserve = overflowing ? ScrollbarPainter.StripWidth : 0;
@@ -327,7 +333,13 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         int reserve = _contentHeight > contentArea.Height ? ScrollbarPainter.StripWidth : 0;
 
         var state = ctx.SaveState();
-        ctx.SetClip(contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height);
+        ctx.SetClipRoundedRect(
+            contentArea.X,
+            contentArea.Y,
+            contentArea.Width,
+            contentArea.Height,
+            new CornerRadius(InnerClipRadius)
+        );
         ctx.DrawRoundedRect(
             contentArea.X,
             nodeY,

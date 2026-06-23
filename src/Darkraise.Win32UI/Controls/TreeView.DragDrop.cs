@@ -203,7 +203,13 @@ public partial class TreeView
         var color = Tokens.Primary.Base;
 
         var state = ctx.SaveState();
-        ctx.SetClip(contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height);
+        ctx.SetClipRoundedRect(
+            contentArea.X,
+            contentArea.Y,
+            contentArea.Width,
+            contentArea.Height,
+            new CornerRadius(InnerClipRadius)
+        );
         if (_dropPos == TreeDropPosition.Into)
         {
             ctx.DrawRoundedRect(contentArea.X, top, w, itemHeight, SelectionRadius, color, 2f);
