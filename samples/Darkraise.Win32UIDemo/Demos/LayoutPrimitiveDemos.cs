@@ -245,12 +245,16 @@ internal static class LayoutPrimitiveDemos
 
     private static LPC.Box Tile(string text, int height = 56)
     {
+        // Centre the label with horizontal-only padding so a short fixed height never clips it:
+        // Box.Spacing.Sm (8px uniform) would leave a 28px tile only ~12px of content box for a
+        // ~20px label, top-aligned, so the bottom was cut off.
         var box = new LPC.Box
         {
-            Spacing = LPC.Box.BoxPadding.Sm,
             Variant = LPC.Box.BoxSurfaceVariant.Muted,
             Rounded = LPC.Box.BoxRounded.Md,
             Height = height,
+            Padding = new Padding(8, 0),
+            Layout = new StackLayout(Orientation.Vertical) { Justify = StackJustify.Center, Align = StackAlign.Center },
         };
         box.Add(new Label { Text = text, TextColor = ThemeColor.Muted });
         return box;
