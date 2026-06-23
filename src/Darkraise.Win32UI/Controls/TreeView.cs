@@ -265,7 +265,9 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
             int contentW = contentArea.X + w - contentX - 4 - reserve;
             var bounds = new Layout.Rectangle(contentX, nodeY, contentW, itemHeight);
 
-            if (node.PaintContent is not null)
+            if (node.HostedContent is not null)
+                RenderHostedNode(ctx, node, bounds);
+            else if (node.PaintContent is not null)
                 node.PaintContent(ctx, BuildItemContext(node, bounds, isSelected, isHovered));
             else if (ItemTemplate is not null)
                 ItemTemplate(ctx, BuildItemContext(node, bounds, isSelected, isHovered));
@@ -541,6 +543,9 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         _contentHeight = _flatNodes.Count * effectiveHeight;
         ClampScroll();
 
+        if (_hosted.Count > 0)
+            PruneHostedControls();
+
         // When hosted in a scrolling container (e.g. a ScrollViewer in visual-node mode), the
         // content height just changed — ask the container to re-measure so its scroll range and
         // scrollbar track the new size. Without this, expanding a node grows the list but the
@@ -601,6 +606,9 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         base.OnMouseMove(x, y);
         _mouseX = x;
         _mouseY = y;
+
+        if (RouteHostedMouseMove(x, y))
+            return;
 
         if (_scrollbar.IsDragging)
         {
@@ -683,6 +691,10 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
             return;
         }
 
+        // A hosted control consumes the press (routed into its subtree).
+        if (TryHostedMouseDown(x, y))
+            return;
+
         var node = NodeAt(y);
         if (node is null)
             return;
@@ -719,6 +731,9 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
     {
         base.OnMouseUp(button, x, y);
         if (button != MouseButton.Left)
+            return;
+
+        if (RouteHostedMouseUp(x, y))
             return;
 
         if (_scrollbar.IsDragging)
