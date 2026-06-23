@@ -270,7 +270,7 @@ public abstract class Control : IDisposable
         {
             if (!_boxStyleInitialized && UsesBoxModel)
             {
-                _currentBoxStyle = ApplyBorderOverrides(ComputeBoxStyle());
+                _currentBoxStyle = BuildBoxStyle();
                 _boxStyleInitialized = true;
             }
             return Transition is { IsAnimating: true } ? Transition.Current : _currentBoxStyle;
@@ -337,13 +337,29 @@ public abstract class Control : IDisposable
         }
     }
 
+    /// <summary>
+    /// Build the final box style: the control's own <see cref="ComputeBoxStyle"/>, then the universal border
+    /// overrides. The focus ring's effective width and radius are derived centrally on <see cref="BoxStyle"/>
+    /// (<see cref="BoxStyle.EffectiveFocusRingWidth"/> / <see cref="BoxStyle.EffectiveRadius"/>) and read by
+    /// the single ring painter, so there is nothing per-control to reconcile here. Every paint path reads the
+    /// result via <see cref="CurrentBoxStyle"/>.
+    /// </summary>
+    private BoxStyle BuildBoxStyle() => ApplyBorderOverrides(ComputeBoxStyle());
+
     /// <summary>Apply the universal border overrides on top of a control's own computed style.</summary>
     private BoxStyle ApplyBorderOverrides(BoxStyle s)
     {
         if (_borderColorOverride is { } c)
             s = s with { BorderColor = c, BorderWidth = s.BorderWidth > 0f ? s.BorderWidth : 1f };
         if (_borderThicknessOverride is { } t)
+        {
             s = s with { BorderThickness = t, BorderColor = s.BorderColor ?? Tokens.Border };
+            // Single-stroke paint paths (TextBox.OnPaint, FillRoundedRectWithBorder) read the scalar
+            // BorderWidth, so a uniform override must thread into it too. The renderer's per-edge path
+            // reads EffectiveBorderThickness, so non-uniform edges are unaffected.
+            if (t.IsUniform)
+                s = s with { BorderWidth = t.Uniform };
+        }
         if (_cornerRadiusOverride is { } r)
             s = s with { Radius = new CornerRadius(r) };
         return s;
@@ -374,7 +390,7 @@ public abstract class Control : IDisposable
         if (!UsesBoxModel)
             return;
         _boxStyleInitialized = true;
-        var target = ApplyBorderOverrides(ComputeBoxStyle());
+        var target = BuildBoxStyle();
         if (_currentBoxStyle == target)
             return;
 

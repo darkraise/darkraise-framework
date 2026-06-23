@@ -34,6 +34,38 @@ public struct BoxStyle : IEquatable<BoxStyle>
     /// <summary>Resolved per-edge thickness: <see cref="BorderThickness"/> if set, else uniform <see cref="BorderWidth"/>.</summary>
     public BorderThickness EffectiveBorderThickness => BorderThickness ?? new BorderThickness(BorderWidth);
 
+    /// <summary>
+    /// The per-edge thickness actually painted: the effective thickness when a <see cref="BorderColor"/> is
+    /// present, otherwise zero (no colour means no border is drawn, regardless of any thickness value).
+    /// Geometry that must align with the painted box edge reads this rather than <see cref="EffectiveBorderThickness"/>.
+    /// </summary>
+    public BorderThickness PaintedBorderThickness => BorderColor.HasValue ? EffectiveBorderThickness : default(BorderThickness);
+
+    /// <summary>
+    /// The corner radius actually painted. A non-uniform (per-edge) border renders with SQUARE corners —
+    /// mismatched edge widths make a rounded mitre ill-defined — so the effective radius collapses to zero
+    /// there. Anything that must hug the painted box edge (the focus ring, outer clips) reads this, never
+    /// the raw <see cref="Radius"/>.
+    /// </summary>
+    public CornerRadius EffectiveRadius => PaintedBorderThickness.IsUniform ? Radius : CornerRadius.Zero;
+
+    /// <summary>
+    /// The UNIFORM focus ring's painted stroke width. It is never thinner than the ring's designed width (so
+    /// a borderless control keeps a visible focus indicator) and grows to match a uniform border (so a thick
+    /// custom border yields an equally thick ring). Per-edge borders don't use this — they focus each
+    /// bordered edge at that edge's own thickness instead. Zero when there is no ring.
+    /// </summary>
+    public float EffectiveFocusRingWidth
+    {
+        get
+        {
+            if (FocusRing is not { } ring)
+                return 0f;
+            var bt = PaintedBorderThickness;
+            return MathF.Max(ring.Width, bt.IsUniform ? bt.Uniform : 0f);
+        }
+    }
+
     public CornerRadius Radius { get; init; }
     public ReadOnlyMemory<BoxShadow> Shadows { get; init; }
     public FocusRing? FocusRing { get; init; }

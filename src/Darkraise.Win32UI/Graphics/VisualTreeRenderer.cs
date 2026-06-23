@@ -66,7 +66,7 @@ internal static class VisualTreeRenderer
             ctx.PushOpacity(effectiveOpacity);
 
         // Steps 1-3: shadows, background, inset shadows, border
-        PaintBoxChrome(node, ctx, style, w, h);
+        PaintBoxChrome(ctx, style, w, h);
 
         // Step 4: Content
         var contentArea = ComputeContentArea(style, node.Padding, (int)w, (int)h);
@@ -184,16 +184,21 @@ internal static class VisualTreeRenderer
         node.OnPaintForeground(ctx, contentArea);
 
         // Step 6: Focus ring (outside border, no layout impact)
-        if (style.FocusRing is { } ring)
-            PaintFocusRing(ctx, w, h, style.Radius, ring);
+        PaintFocusRing(ctx, w, h, style);
 
         // Step 7: Pop opacity
         if (hasOpacity)
             ctx.PopOpacity();
     }
 
-    /// <summary>Paint steps 1-3: outer shadows, background, inset shadows, border.</summary>
-    private static void PaintBoxChrome(Control node, IDrawingContext ctx, BoxStyle style, float w, float h)
+    /// <summary>
+    /// Paint steps 1-3: outer shadows, background + border, inset shadows. The single box-chrome painter
+    /// for the framework — the central render pass and HWND-hosted controls (e.g. TextBox) both call this,
+    /// so border geometry (uniform vs per-edge, concentric thick fills, square per-edge corners) is defined
+    /// in exactly one place. Driven entirely by <paramref name="style"/>; shadow steps are no-ops when the
+    /// style declares none.
+    /// </summary>
+    internal static void PaintBoxChrome(IDrawingContext ctx, BoxStyle style, float w, float h)
     {
         // Step 1: Outer box shadows — reverse order so first shadow in list appears topmost.
         // For asymmetric corner radii, pick the largest corner so the shadow
@@ -402,9 +407,40 @@ internal static class VisualTreeRenderer
         }
     }
 
-    /// <summary>Draw focus ring outside the element border (no layout impact).</summary>
-    private static void PaintFocusRing(IDrawingContext ctx, float w, float h, CornerRadius radius, FocusRing ring)
+    /// <summary>
+    /// Draw the focus indicator (no layout impact). The single focus painter for the whole framework: both
+    /// the central render pass and HWND-hosted controls (e.g. TextBox) call this, so it always tracks the
+    /// control's painted border. A PER-EDGE border has no single ring — the indicator mirrors its per-edge
+    /// geometry exactly (only edges that carry a border are focused, each at its own thickness), so the
+    /// focused border respects <see cref="BoxStyle.BorderThickness"/> (a bottom-only border focuses only the
+    /// bottom edge). A UNIFORM (or absent) border uses a single ring: radius from
+    /// <see cref="BoxStyle.EffectiveRadius"/>, width from <see cref="BoxStyle.EffectiveFocusRingWidth"/>
+    /// (grows to the border, never collapses below the designed width).
+    /// </summary>
+    internal static void PaintFocusRing(IDrawingContext ctx, float w, float h, BoxStyle style)
     {
+        if (style.FocusRing is not { } ring)
+            return;
+
+        // Per-edge border: focus only the bordered edges, each at its own thickness, overlaying the painted
+        // border edge in the ring colour (so on focus that edge reads as the focus colour). The ring offset
+        // is a uniform-ring concept (rounded expansion); per-edge edges are square, so the strokes sit flush.
+        var bt = style.PaintedBorderThickness;
+        if (bt.HasBorder && !bt.IsUniform)
+        {
+            if (bt.Top > 0)
+                ctx.FillRectangle(0, 0, w, bt.Top, ring.Color);
+            if (bt.Bottom > 0)
+                ctx.FillRectangle(0, h - bt.Bottom, w, bt.Bottom, ring.Color);
+            if (bt.Left > 0)
+                ctx.FillRectangle(0, 0, bt.Left, h, ring.Color);
+            if (bt.Right > 0)
+                ctx.FillRectangle(w - bt.Right, 0, bt.Right, h, ring.Color);
+            return;
+        }
+
+        var radius = style.EffectiveRadius;
+        float width = style.EffectiveFocusRingWidth;
         float rx = -ring.Offset;
         float ry = -ring.Offset;
         float rw = w + ring.Offset * 2;
@@ -412,7 +448,7 @@ internal static class VisualTreeRenderer
 
         if (!radius.HasRounding)
         {
-            ctx.DrawRectangle(rx, ry, rw, rh, ring.Color, ring.Width);
+            ctx.DrawRectangle(rx, ry, rw, rh, ring.Color, width);
             return;
         }
 
@@ -427,7 +463,7 @@ internal static class VisualTreeRenderer
             radius.BottomLeft > 0 ? radius.BottomLeft + ring.Offset : 0
         );
 
-        ctx.DrawRoundedRect(rx, ry, rw, rh, ringRadius, ring.Color, ring.Width);
+        ctx.DrawRoundedRect(rx, ry, rw, rh, ringRadius, ring.Color, width);
     }
 
     /// <summary>Compute CSS content-box: bounds inside border and padding.</summary>

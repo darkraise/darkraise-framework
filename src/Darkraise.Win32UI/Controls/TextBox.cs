@@ -560,40 +560,17 @@ public class TextBox : Control
 
     protected internal override void OnPaint(PaintEventArgs e)
     {
-        // HWND fallback: TextBox is always in HWND mode (hosts native EDIT), so this
-        // is the primary paint path. Replicate the 7-step chrome manually.
+        // TextBox is always in HWND mode (hosts a native EDIT), so it can't go through the visual-tree
+        // render pass. It consumes the SAME central painters instead of re-implementing chrome — so the
+        // border (uniform/per-edge, square per-edge corners, thick concentric fills) and the focus ring
+        // behave identically to every box-model control.
         var style = CurrentBoxStyle;
         var w = e.ClipBounds.Width;
         var h = e.ClipBounds.Height;
 
-        if (style.Background.HasValue && style.BorderColor.HasValue)
-            e.Context.FillRoundedRectWithBorder(
-                0,
-                0,
-                w,
-                h,
-                style.Radius.Uniform,
-                style.Background.Value,
-                style.BorderColor.Value,
-                style.BorderWidth
-            );
-        else if (style.Background.HasValue)
-            e.Context.FillRoundedRect(0, 0, w, h, style.Radius.Uniform, style.Background.Value);
-        else if (style.BorderColor.HasValue)
-            e.Context.DrawRoundedRect(0, 0, w, h, style.Radius.Uniform, style.BorderColor.Value);
-
+        VisualTreeRenderer.PaintBoxChrome(e.Context, style, w, h);
         OnPaintContent(e.Context, new Layout.Rectangle(0, 0, w, h));
-
-        if (style.FocusRing is { } ring)
-            e.Context.DrawRoundedRect(
-                -ring.Offset,
-                -ring.Offset,
-                w + ring.Offset * 2,
-                h + ring.Offset * 2,
-                style.Radius.Uniform + ring.Offset,
-                ring.Color,
-                ring.Width
-            );
+        VisualTreeRenderer.PaintFocusRing(e.Context, w, h, style);
     }
 
     protected internal override void OnResize()

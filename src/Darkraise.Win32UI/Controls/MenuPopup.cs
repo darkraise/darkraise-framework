@@ -234,29 +234,13 @@ internal class MenuPopup : Control
 
     protected internal override void OnPaint(PaintEventArgs e)
     {
-        // HWND mode: paint box chrome manually (renderer doesn't run for popups), then items
+        // HWND mode: the visual-tree renderer doesn't run for popups, so consume the SAME central box-chrome
+        // painter that every box-model control uses (instead of re-implementing background + border here).
         var style = CurrentBoxStyle;
         var w = e.ClipBounds.Width;
         var h = e.ClipBounds.Height;
-        var radius = style.Radius.Uniform;
 
-        // Background + border
-        if (style.Background.HasValue && style.BorderColor.HasValue)
-            e.Context.FillRoundedRectWithBorder(
-                0,
-                0,
-                w,
-                h,
-                radius,
-                style.Background.Value,
-                style.BorderColor.Value,
-                style.BorderWidth
-            );
-        else if (style.Background.HasValue)
-            e.Context.FillRoundedRect(0, 0, w, h, radius, style.Background.Value);
-        else if (style.BorderColor.HasValue)
-            e.Context.DrawRoundedRect(0, 0, w, h, radius, style.BorderColor.Value);
-
+        VisualTreeRenderer.PaintBoxChrome(e.Context, style, w, h);
         OnPaintContent(e.Context, new Layout.Rectangle(0, 0, w, h));
     }
 

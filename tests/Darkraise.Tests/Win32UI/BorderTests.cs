@@ -350,3 +350,209 @@ public class BorderRenderTests
         Assert.DoesNotContain(ctx.Rects, r => r.Op == "DrawRoundedRect" && SameRgb(r.Color, red));
     }
 }
+
+// Pure-struct tests for the CENTRAL border/focus-ring geometry on BoxStyle — the single source of truth
+// every painter (the render pass and HWND controls like TextBox) consumes.
+public class EffectiveGeometryTests
+{
+    private static readonly Color C = new(200, 50, 50);
+
+    [Fact]
+    public void Effective_radius_keeps_radius_for_a_uniform_border()
+    {
+        var s = new BoxStyle
+        {
+            BorderColor = C,
+            BorderWidth = 2f,
+            Radius = new CornerRadius(8),
+        };
+        Assert.Equal(8f, s.EffectiveRadius.TopLeft);
+    }
+
+    [Fact]
+    public void Effective_radius_is_square_for_a_per_edge_border()
+    {
+        // A per-edge (non-uniform) border renders square corners, so the effective radius collapses to zero.
+        var s = new BoxStyle
+        {
+            BorderColor = C,
+            BorderThickness = new BorderThickness(0, 0, 0, 3),
+            Radius = new CornerRadius(8),
+        };
+        Assert.Equal(CornerRadius.Zero, s.EffectiveRadius);
+    }
+
+    [Fact]
+    public void Effective_radius_keeps_radius_when_there_is_no_border()
+    {
+        var s = new BoxStyle { Background = C, Radius = new CornerRadius(8) };
+        Assert.Equal(8f, s.EffectiveRadius.TopLeft);
+    }
+
+    [Fact]
+    public void Focus_ring_width_grows_to_a_uniform_border()
+    {
+        var s = new BoxStyle
+        {
+            BorderColor = C,
+            BorderWidth = 3f,
+            FocusRing = new FocusRing(C, 2f, 0f),
+        };
+        Assert.Equal(3f, s.EffectiveFocusRingWidth);
+    }
+
+    [Fact]
+    public void Focus_ring_width_keeps_designed_width_for_a_per_edge_border()
+    {
+        // No single thickness to match, so the ring keeps its designed width (and renders square).
+        var s = new BoxStyle
+        {
+            BorderColor = C,
+            BorderThickness = new BorderThickness(0, 0, 0, 3),
+            FocusRing = new FocusRing(C, 2f, 0f),
+        };
+        Assert.Equal(2f, s.EffectiveFocusRingWidth);
+    }
+
+    [Fact]
+    public void Focus_ring_width_keeps_designed_width_when_border_is_thinner()
+    {
+        var s = new BoxStyle
+        {
+            BorderColor = C,
+            BorderWidth = 1f,
+            FocusRing = new FocusRing(C, 2f, 0f),
+        };
+        Assert.Equal(2f, s.EffectiveFocusRingWidth);
+    }
+
+    [Fact]
+    public void Focus_ring_width_is_zero_without_a_ring()
+    {
+        Assert.Equal(0f, new BoxStyle { BorderColor = C, BorderWidth = 3f }.EffectiveFocusRingWidth);
+    }
+}
+
+// The focus/highlight outline tracks the control's PAINTED border via the central BoxStyle geometry: a thick
+// uniform border yields an equally thick ring at the same radius; a per-edge border yields a square ring at
+// the designed width; a borderless control keeps its designed ring so focus never becomes invisible.
+[Collection("ThemeManager")]
+public class FocusRingBorderMatchTests
+{
+    public FocusRingBorderMatchTests() => ThemeManager.Initialize();
+
+    [Fact]
+    public void Focus_ring_grows_to_match_a_thick_uniform_border()
+    {
+        // Order matters: the BorderThickness setter caches the box style, so focus is set first (production
+        // sets IsFocusVisible then invalidates via OnGotFocus, so the recompute order is equivalent).
+        var btn = new Button { IsFocusVisible = true, BorderThickness = new BorderThickness(3) };
+        Assert.Equal(3f, btn.CurrentBoxStyle.EffectiveFocusRingWidth);
+    }
+
+    [Fact]
+    public void Focus_ring_keeps_its_width_when_the_border_is_thinner()
+    {
+        // A 1px border is thinner than the button's 2px inset ring → the ring is unchanged.
+        var btn = new Button { IsFocusVisible = true, BorderThickness = new BorderThickness(1) };
+        Assert.Equal(2f, btn.CurrentBoxStyle.EffectiveFocusRingWidth);
+    }
+
+    [Fact]
+    public void Per_edge_bordered_control_paints_square_corners()
+    {
+        var btn = new Button { IsFocusVisible = true, BorderThickness = new BorderThickness(0, 0, 0, 3) };
+        Assert.Equal(CornerRadius.Zero, btn.CurrentBoxStyle.EffectiveRadius);
+    }
+
+    [Fact]
+    public void Borderless_focused_control_keeps_a_visible_ring()
+    {
+        // No border → the ring must NOT collapse to zero width (focus would become invisible).
+        var btn = new Button { IsFocusVisible = true };
+        Assert.NotNull(btn.CurrentBoxStyle.FocusRing);
+        Assert.True(btn.CurrentBoxStyle.EffectiveFocusRingWidth >= 2f);
+    }
+
+    [Fact]
+    public void Ring_is_painted_rounded_at_the_matched_thickness_for_a_uniform_border()
+    {
+        var btn = new Button { IsFocusVisible = true, BorderThickness = new BorderThickness(3) };
+        btn.Width = 120;
+        btn.Height = 40;
+        btn.IsVisualNode = true;
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(btn, ctx, 120, 40);
+        Assert.Contains(ctx.Rects, r => r.Op == "DrawRoundedRect" && System.Math.Abs(r.Thickness - 3f) < 0.5f);
+    }
+
+    [Fact]
+    public void Focus_indicator_mirrors_a_per_edge_border()
+    {
+        // The core requirement: a bottom-only 3px border focuses ONLY the bottom edge (full width, 3px), in
+        // the ring colour — never a 4-edge ring, and never any stroke on the unbordered edges.
+        var btn = new Button { IsFocusVisible = true, BorderThickness = new BorderThickness(0, 0, 0, 3) };
+        btn.Width = 120;
+        btn.Height = 40;
+        btn.IsVisualNode = true;
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(btn, ctx, 120, 40);
+        var ringColor = FocusRing.Inset(ThemeManager.Current).Color;
+        bool SameRgb(Color a, Color b) => a.R == b.R && a.G == b.G && a.B == b.B;
+        // Bottom edge focused: a full-width 3px band at the bottom, in the ring colour.
+        Assert.Contains(
+            ctx.Rects,
+            r =>
+                r.Op == "FillRectangle"
+                && SameRgb(r.Color, ringColor)
+                && r.Y >= 36
+                && r.W >= 119
+                && System.Math.Abs(r.H - 3f) < 0.5f
+        );
+        // No top-edge focus stroke (top thickness is zero) and no 4-edge ring outline.
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRectangle" && SameRgb(r.Color, ringColor) && r.Y < 1f);
+        Assert.DoesNotContain(
+            ctx.Rects,
+            r => (r.Op == "DrawRectangle" || r.Op == "DrawRoundedRect") && SameRgb(r.Color, ringColor)
+        );
+    }
+
+    [Fact]
+    public void TextBox_consumes_central_chrome_for_a_per_edge_border()
+    {
+        // Regression: TextBox.OnPaint used to hand-draw with style.Radius.Uniform (asserts on a non-uniform
+        // radius) and style.BorderWidth (ignored per-edge thickness). It now calls the central PaintBoxChrome
+        // + PaintFocusRing, so a per-edge border paints a square full-width bottom edge, never a rounded stroke.
+        var tb = new TextBox { IsFocused = true, BorderThickness = new BorderThickness(0, 0, 0, 3) };
+        var ctx = new RecordingDrawingContext();
+        tb.OnPaint(new PaintEventArgs(ctx, new Rectangle(0, 0, 200, 36)));
+        var border = tb.CurrentBoxStyle.BorderColor!.Value;
+        bool SameRgb(Color a, Color b) => a.R == b.R && a.G == b.G && a.B == b.B;
+        Assert.Contains(
+            ctx.Rects,
+            r => r.Op == "FillRectangle" && SameRgb(r.Color, border) && System.Math.Abs(r.H - 3f) < 0.5f && r.W >= 199
+        );
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "DrawRoundedRect" && SameRgb(r.Color, border));
+    }
+
+    [Fact]
+    public void Uniform_thickness_override_threads_into_border_width()
+    {
+        // Single-stroke paint paths (TextBox.OnPaint, FillRoundedRectWithBorder) read BorderWidth, so a
+        // uniform thickness override must update it — not only EffectiveBorderThickness.
+        Assert.Equal(
+            3f,
+            new Border { BorderThickness = new BorderThickness(3) }
+                .CurrentBoxStyle
+                .BorderWidth
+        );
+    }
+
+    [Fact]
+    public void Per_edge_thickness_override_leaves_border_width_alone()
+    {
+        var s = new Border { BorderThickness = new BorderThickness(0, 0, 0, 4) }.CurrentBoxStyle;
+        Assert.Equal(1f, s.BorderWidth); // Border's own uniform 1px default, untouched
+        Assert.Equal(4f, s.EffectiveBorderThickness.Bottom);
+    }
+}
