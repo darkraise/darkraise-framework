@@ -25,11 +25,10 @@ public class NotificationBell : Control
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
-        // Simple bell glyph approximation — circle + dot below. Real icon would come from the IconKind library.
         int cx = contentArea.X + contentArea.Width / 2;
         int cy = contentArea.Y + contentArea.Height / 2;
-        ctx.DrawEllipse(cx - 8, cy - 8, 16, 16, Tokens.Foreground, 1.5f);
-        ctx.FillEllipse(cx - 2, cy + 6, 4, 4, Tokens.Foreground);
+        const float iconSize = 20f;
+        IconPainter.Stroke(ctx, IconKind.Bell, cx - iconSize / 2f, cy - iconSize / 2f, iconSize, Tokens.Foreground);
 
         if (UnreadCount > 0)
         {

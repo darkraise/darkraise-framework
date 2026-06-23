@@ -7,6 +7,90 @@ using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 using Xunit;
 
+public class NotificationDefaultPositionTests
+{
+    [Fact]
+    public void Toast_default_position_is_top_right() => Assert.Equal(NotificationPosition.TopRight, Toast.DefaultPosition);
+
+    [Fact]
+    public void Banner_default_position_is_top_right() =>
+        Assert.Equal(NotificationPosition.TopRight, NotificationBanner.DefaultPosition);
+
+    [Fact]
+    public void Toast_default_position_is_settable()
+    {
+        var initial = Toast.DefaultPosition;
+        try
+        {
+            Toast.DefaultPosition = NotificationPosition.BottomLeft;
+            Assert.Equal(NotificationPosition.BottomLeft, Toast.DefaultPosition);
+        }
+        finally
+        {
+            Toast.DefaultPosition = initial;
+        }
+    }
+
+    [Fact]
+    public void Banner_default_position_is_settable()
+    {
+        var initial = NotificationBanner.DefaultPosition;
+        try
+        {
+            NotificationBanner.DefaultPosition = NotificationPosition.BottomRight;
+            Assert.Equal(NotificationPosition.BottomRight, NotificationBanner.DefaultPosition);
+        }
+        finally
+        {
+            NotificationBanner.DefaultPosition = initial;
+        }
+    }
+}
+
+public class NotificationLayoutTests
+{
+    // 1000x800 area, 360x64 card, 12px margin, 12px first-stack offset.
+    [Theory]
+    [InlineData(NotificationPosition.TopLeft, 12, 12)]
+    [InlineData(NotificationPosition.TopRight, 1000 - 360 - 12, 12)]
+    [InlineData(NotificationPosition.BottomLeft, 12, 800 - 12 - 64)]
+    [InlineData(NotificationPosition.BottomRight, 1000 - 360 - 12, 800 - 12 - 64)]
+    public void Place_anchors_to_each_corner(NotificationPosition pos, int expectedX, int expectedY)
+    {
+        var (x, y) = NotificationLayout.Place(pos, 1000, 800, 360, 64, 12, 12);
+        Assert.Equal(expectedX, x);
+        Assert.Equal(expectedY, y);
+    }
+
+    [Fact]
+    public void Stack_grows_downward_for_top_corners_and_upward_for_bottom_corners()
+    {
+        var t1 = NotificationLayout.Place(NotificationPosition.TopRight, 1000, 800, 360, 64, 12, 12);
+        var t2 = NotificationLayout.Place(NotificationPosition.TopRight, 1000, 800, 360, 64, 12, 12 + 64 + 8);
+        Assert.True(t2.Y > t1.Y); // second toast sits below the first
+
+        var b1 = NotificationLayout.Place(NotificationPosition.BottomRight, 1000, 800, 360, 64, 12, 12);
+        var b2 = NotificationLayout.Place(NotificationPosition.BottomRight, 1000, 800, 360, 64, 12, 12 + 64 + 8);
+        Assert.True(b2.Y < b1.Y); // second toast sits above the first
+    }
+
+    [Theory]
+    [InlineData(NotificationPosition.TopLeft, true)]
+    [InlineData(NotificationPosition.BottomLeft, true)]
+    [InlineData(NotificationPosition.TopRight, false)]
+    [InlineData(NotificationPosition.BottomRight, false)]
+    public void IsLeft_identifies_left_corners(NotificationPosition pos, bool expected) =>
+        Assert.Equal(expected, NotificationLayout.IsLeft(pos));
+
+    [Theory]
+    [InlineData(NotificationPosition.BottomLeft, true)]
+    [InlineData(NotificationPosition.BottomRight, true)]
+    [InlineData(NotificationPosition.TopLeft, false)]
+    [InlineData(NotificationPosition.TopRight, false)]
+    public void IsBottom_identifies_bottom_corners(NotificationPosition pos, bool expected) =>
+        Assert.Equal(expected, NotificationLayout.IsBottom(pos));
+}
+
 [Collection("ThemeManager")]
 public class NotificationVisualsTests
 {
@@ -114,6 +198,33 @@ public class NotificationCardTests
     }
 
     [Fact]
+    public void Accent_stripe_is_clipped_to_the_cards_rounded_corners()
+    {
+        // Regression (toast border bug): the left accent stripe is painted in OnPaintContent, which the
+        // renderer does NOT clip to the rounded box. Without a clip the stripe's square top/bottom corners
+        // poke out past the card's larger rounded corners. It must be clipped to the card's rounded shape.
+        var initial = ThemeManager.RadiusAxis;
+        try
+        {
+            ThemeManager.SetRadius(Radius.Rounded); // a non-trivial corner radius
+            var card = new NotificationCard
+            {
+                Variant = SemanticVariant.Destructive,
+                VariantBorder = true,
+                Message = "hi",
+            };
+            var ctx = RenderCard(card);
+            // A rounded clip matching the card's corner radius is active around the stripe (the card has no
+            // child here, so the renderer's own children-clip never runs — this clip is the stripe's).
+            Assert.Contains(ctx.RoundedClips, c => c.Radius > 1f && c.W >= card.Width - 3f);
+        }
+        finally
+        {
+            ThemeManager.SetRadius(initial);
+        }
+    }
+
+    [Fact]
     public void SuppressBorder_paints_no_edge_border()
     {
         // With the border suppressed (banner host), the card paints no edge stroke at all — the host's
@@ -175,6 +286,23 @@ public class NotificationCardTests
         card.CloseRequested += () => fired = true;
         card.ClickCloseForTest();
         Assert.True(fired);
+    }
+
+    [Fact]
+    public void Card_honours_universal_border_overrides()
+    {
+        // The card (the in-tree Toast's surface) is box-model, so the universal border knobs flow through
+        // to its real border via the central renderer — colour, uniform thickness, and corner radius.
+        var custom = ThemeManager.Current.Success.Base;
+        var style = new NotificationCard
+        {
+            BorderColor = custom,
+            BorderThickness = new BorderThickness(2),
+            CornerRadius = 4,
+        }.CurrentBoxStyle;
+        Assert.Equal(custom, style.BorderColor!.Value);
+        Assert.Equal(2f, style.EffectiveBorderThickness.Uniform);
+        Assert.Equal(4, (int)style.Radius.TopLeft);
     }
 
     [Fact]
@@ -258,5 +386,56 @@ public class NotificationBannerTests
     {
         var tokens = ThemeManager.Current;
         Assert.Equal(tokens.Destructive.Base, NotificationBanner.ResolveBorderColor(SemanticVariant.Destructive, true, tokens));
+    }
+
+    [Fact]
+    public void BorderColor_honours_a_universal_override_over_the_variant()
+    {
+        var tokens = ThemeManager.Current;
+        var custom = tokens.Success.Base;
+        // A universal BorderColor override on the card wins over the variant accent for the DWM frame.
+        var card = new NotificationCard
+        {
+            Variant = SemanticVariant.Destructive,
+            VariantBorder = true,
+            BorderColor = custom,
+        };
+        Assert.Equal(custom, NotificationBanner.ResolveBorderColor(card, tokens));
+    }
+
+    [Fact]
+    public void BorderColor_falls_back_to_variant_then_neutral()
+    {
+        var tokens = ThemeManager.Current;
+        Assert.Equal(
+            tokens.Destructive.Base,
+            NotificationBanner.ResolveBorderColor(
+                new NotificationCard { Variant = SemanticVariant.Destructive, VariantBorder = true },
+                tokens
+            )
+        );
+        Assert.Equal(
+            tokens.Border,
+            NotificationBanner.ResolveBorderColor(new NotificationCard { Variant = SemanticVariant.Destructive }, tokens)
+        );
+    }
+
+    [Fact]
+    public void Corner_pref_honours_a_universal_radius_override()
+    {
+        var tokens = ThemeManager.Current;
+        Assert.Equal(
+            NativeConstants.DWMWCP_DONOTROUND,
+            NotificationBanner.CornerPrefForCard(new NotificationCard { CornerRadius = 0 }, tokens)
+        );
+        Assert.Equal(
+            NativeConstants.DWMWCP_ROUND,
+            NotificationBanner.CornerPrefForCard(new NotificationCard { CornerRadius = 12 }, tokens)
+        );
+        // No override → the theme RadiusLg.
+        Assert.Equal(
+            NotificationBanner.CornerPrefForRadius(tokens.RadiusLg),
+            NotificationBanner.CornerPrefForCard(new NotificationCard(), tokens)
+        );
     }
 }

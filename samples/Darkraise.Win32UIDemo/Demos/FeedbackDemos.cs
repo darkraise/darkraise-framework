@@ -33,7 +33,12 @@ internal static class FeedbackDemos
         yield return new Entry(
             "Toast",
             IconKind.Bell,
-            () => Page("Toast", "Window-scoped notification — appears inside this window's top-right corner.", BuildToast())
+            () =>
+                Page(
+                    "Toast",
+                    "Window-scoped notification — appears inside this window, anchored to any corner (top-right by default).",
+                    BuildToast()
+                )
         );
         yield return new Entry(
             "NotificationBanner",
@@ -41,7 +46,7 @@ internal static class FeedbackDemos
             () =>
                 Page(
                     "NotificationBanner",
-                    "Screen-scoped notification — appears at the top-right of the screen (global scope).",
+                    "Screen-scoped notification — appears at any screen corner (top-right by default, global scope).",
                     BuildNotificationBanner()
                 )
         );
@@ -391,8 +396,38 @@ internal static class FeedbackDemos
             )
         );
 
+        var toastPositions = new List<Control>();
+        foreach (var pos in CornerPositions)
+        {
+            var btn = new Button { Text = pos.ToString(), Variant = ButtonVariant.Secondary };
+            var captured = pos;
+            // position anchors the toast to any window corner; toasts stack within their own corner.
+            btn.Click += () => Toast.Show(btn, $"{captured} toast.", SemanticVariant.Info, position: captured);
+            toastPositions.Add(btn);
+        }
+        stack.Add(
+            Section(
+                "Position (4 corners)",
+                """
+                // App-wide default (set once at startup); per-message position overrides it:
+                Toast.DefaultPosition = NotificationPosition.BottomRight;
+                Toast.Show(btn, "Uses the default corner.");
+                Toast.Show(btn, "Overrides it.", position: NotificationPosition.TopLeft);
+                """,
+                WrapRow([.. toastPositions])
+            )
+        );
+
         return stack;
     }
+
+    private static readonly NotificationPosition[] CornerPositions =
+    [
+        NotificationPosition.TopLeft,
+        NotificationPosition.TopRight,
+        NotificationPosition.BottomLeft,
+        NotificationPosition.BottomRight,
+    ];
 
     private static Control BuildNotificationBanner()
     {
@@ -514,6 +549,28 @@ internal static class FeedbackDemos
                 NotificationBanner.Show("Stays until you close it.", SemanticVariant.Warning, TimeSpan.Zero);
                 """,
                 WrapRow([.. durations])
+            )
+        );
+
+        var bannerPositions = new List<Control>();
+        foreach (var pos in CornerPositions)
+        {
+            var btn = new Button { Text = pos.ToString(), Variant = ButtonVariant.Secondary };
+            var captured = pos;
+            // position anchors the banner to any screen corner; banners stack within their own corner.
+            btn.Click += () => NotificationBanner.Show($"{captured} banner.", SemanticVariant.Info, position: captured);
+            bannerPositions.Add(btn);
+        }
+        stack.Add(
+            Section(
+                "Position (4 corners)",
+                """
+                // App-wide default (set once at startup); per-message position overrides it:
+                NotificationBanner.DefaultPosition = NotificationPosition.BottomLeft;
+                NotificationBanner.Show("Uses the default corner.");
+                NotificationBanner.Show("Overrides it.", position: NotificationPosition.TopRight);
+                """,
+                WrapRow([.. bannerPositions])
             )
         );
 

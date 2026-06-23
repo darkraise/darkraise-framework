@@ -26,6 +26,14 @@ public class NotificationBanner : ContainerControl
 
     private readonly NotificationCard _card = new();
     private TimeSpan _duration = TimeSpan.FromSeconds(4);
+    private NotificationPosition _position = DefaultPosition;
+
+    /// <summary>
+    /// The screen corner every new banner uses when its <c>Show(..., position)</c> argument is omitted. Set
+    /// once at app startup (e.g. <c>NotificationBanner.DefaultPosition = NotificationPosition.BottomRight;</c>);
+    /// a per-message <c>position</c> still overrides it.
+    /// </summary>
+    public static NotificationPosition DefaultPosition { get; set; } = NotificationPosition.TopRight;
 
     private D2DRenderTargetManager? _d2dManager;
     private Direct2DDrawingContext? _d2dContext;
@@ -60,6 +68,13 @@ public class NotificationBanner : ContainerControl
         set => _duration = value;
     }
 
+    /// <summary>Which corner of the screen this banner anchors to and stacks from.</summary>
+    public NotificationPosition Position
+    {
+        get => _position;
+        set => _position = value;
+    }
+
     // ── Show API (screen-scoped) ──
 
     public static NotificationBanner Show(
@@ -67,7 +82,8 @@ public class NotificationBanner : ContainerControl
         SemanticVariant variant = SemanticVariant.Info,
         TimeSpan? duration = null,
         bool showClose = true,
-        bool variantBorder = false
+        bool variantBorder = false,
+        NotificationPosition? position = null
     ) =>
         ShowCore(
             c =>
@@ -77,7 +93,8 @@ public class NotificationBanner : ContainerControl
                 c.ShowClose = showClose;
                 c.VariantBorder = variantBorder;
             },
-            duration
+            duration,
+            position
         );
 
     public static NotificationBanner Show(
@@ -86,7 +103,8 @@ public class NotificationBanner : ContainerControl
         SemanticVariant variant = SemanticVariant.Info,
         TimeSpan? duration = null,
         bool showClose = true,
-        bool variantBorder = false
+        bool variantBorder = false,
+        NotificationPosition? position = null
     ) =>
         ShowCore(
             c =>
@@ -97,7 +115,8 @@ public class NotificationBanner : ContainerControl
                 c.ShowClose = showClose;
                 c.VariantBorder = variantBorder;
             },
-            duration
+            duration,
+            position
         );
 
     /// <summary>
@@ -110,7 +129,8 @@ public class NotificationBanner : ContainerControl
         SemanticVariant variant = SemanticVariant.Default,
         TimeSpan? duration = null,
         bool showClose = true,
-        bool variantBorder = false
+        bool variantBorder = false,
+        NotificationPosition? position = null
     ) =>
         ShowCore(
             c =>
@@ -120,12 +140,21 @@ public class NotificationBanner : ContainerControl
                 c.ShowClose = showClose;
                 c.VariantBorder = variantBorder;
             },
-            duration
+            duration,
+            position
         );
 
-    private static NotificationBanner ShowCore(Action<NotificationCard> configure, TimeSpan? duration)
+    private static NotificationBanner ShowCore(
+        Action<NotificationCard> configure,
+        TimeSpan? duration,
+        NotificationPosition? position
+    )
     {
-        var banner = new NotificationBanner { _duration = duration ?? TimeSpan.FromSeconds(4) };
+        var banner = new NotificationBanner
+        {
+            _duration = duration ?? TimeSpan.FromSeconds(4),
+            _position = position ?? DefaultPosition,
+        };
         configure(banner._card);
         // A persistent banner (no auto-dismiss) must stay closable — force the close button on
         // regardless of the caller's showClose, so it can never become a stuck, un-dismissable popup.
@@ -339,6 +368,9 @@ public class NotificationBanner : ContainerControl
         return base.HandleMessage(msg, wParam, lParam);
     }
 
+    // Slide in from the left for left-anchored corners, from the right otherwise.
+    private int SlideDirection => NotificationLayout.IsLeft(_position) ? -1 : 1;
+
     private void ShowPopup()
     {
         // Width/Height were measured in ShowCore (before positioning).
@@ -351,16 +383,18 @@ public class NotificationBanner : ContainerControl
         _card.ArrangeOverride(new Rectangle(0, 0, Width, Height));
 
         // The popup is sized exactly to the card, so its outer visible corner is the DWM window
-        // corner — not the card's themed box corner. DWM only offers three discrete corner
-        // preferences, so map the effective theme radius onto the closest one (notably 0 → square),
-        // making the banner track the radius setting as far as DWM allows.
-        int cornerPref = CornerPrefForRadius(Tokens.RadiusLg);
+        // corner — not the card's themed box corner. DWM only offers three discrete corner preferences,
+        // so map the card's effective radius (a universal CornerRadius override if set, else the theme
+        // RadiusLg) onto the closest one (notably 0 → square), tracking the radius as far as DWM allows.
+        int cornerPref = CornerPrefForCard(_card, Tokens);
         NativeMethods.DwmSetWindowAttribute(Handle, NativeConstants.DWMWA_WINDOW_CORNER_PREFERENCE, ref cornerPref, sizeof(int));
 
-        // The real panel border: the OS draws it on the popup's window frame (the card suppresses its
-        // own, which this exact-fit popup would clip). Variant-coloured when VariantBorder is set,
-        // otherwise the neutral theme border — mirrors the in-tree Toast's box-model border.
-        var border = ResolveBorderColor(_card.Variant, _card.VariantBorder, Tokens);
+        // The real panel border: the OS draws it on the popup's window frame (the card suppresses its own,
+        // which this exact-fit popup would clip). Colour honours a universal BorderColor override first,
+        // else the variant accent (VariantBorder) or the neutral theme border — mirroring the in-tree
+        // Toast's box-model border. NOTE: DWM draws a fixed ~1px frame, so a BorderThickness override can't
+        // be honoured here (it is on the box-model Toast).
+        var border = ResolveBorderColor(_card, Tokens);
         uint borderColor = (uint)(border.R | (border.G << 8) | (border.B << 16));
         NativeMethods.DwmSetWindowAttribute(Handle, NativeConstants.DWMWA_BORDER_COLOR, ref borderColor, sizeof(uint));
 
@@ -368,11 +402,11 @@ public class NotificationBanner : ContainerControl
         _d2dManager.Create();
         _d2dContext = new Direct2DDrawingContext(_d2dManager.RenderTarget, _d2dManager.DeviceContext);
 
-        // Slide in from the right: start one slide-distance past target, ease back.
+        // Slide in from the anchored horizontal edge: start one slide-distance past target, ease back.
         NativeMethods.SetWindowPos(
             Handle,
             IntPtr.Zero,
-            _targetX + (int)SlideDistance,
+            _targetX + SlideDirection * (int)SlideDistance,
             _targetY,
             Width,
             Height,
@@ -476,7 +510,7 @@ public class NotificationBanner : ContainerControl
             _animProgress = MathF.Max(target, _animProgress - step);
 
         float e = OverlayMotion.EaseOut(_animProgress);
-        int x = _targetX + (int)((1f - e) * SlideDistance);
+        int x = _targetX + SlideDirection * (int)((1f - e) * SlideDistance);
         if (Handle != IntPtr.Zero)
         {
             NativeMethods.SetWindowPos(
@@ -502,14 +536,18 @@ public class NotificationBanner : ContainerControl
     private static void PositionBanners()
     {
         int screenW = NativeMethods.GetSystemMetrics(NativeConstants.SM_CXSCREEN);
-        int yOffset = ScreenPadding;
+        int screenH = NativeMethods.GetSystemMetrics(NativeConstants.SM_CYSCREEN);
+        // Stack each corner independently from its own screen edge.
+        var offsets = new Dictionary<NotificationPosition, int>();
 
         foreach (var banner in _active)
         {
-            int x = screenW - banner.Width - ScreenPadding;
-            int y = yOffset;
+            var pos = banner._position;
+            int off = offsets.TryGetValue(pos, out var o) ? o : ScreenPadding;
+            var (x, y) = NotificationLayout.Place(pos, screenW, screenH, banner.Width, banner.Height, ScreenPadding, off);
             banner._targetX = x;
             banner._targetY = y;
+            offsets[pos] = off + banner.Height + Gap;
 
             if (banner.Handle != IntPtr.Zero)
             {
@@ -529,8 +567,6 @@ public class NotificationBanner : ContainerControl
                 banner.X = x;
                 banner.Y = y;
             }
-
-            yOffset += banner.Height + Gap;
         }
     }
 
@@ -565,10 +601,25 @@ public class NotificationBanner : ContainerControl
         : NativeConstants.DWMWCP_ROUND;
 
     /// <summary>
+    /// The DWM corner preference for a banner's card: a universal <see cref="Control.CornerRadius"/>
+    /// override if set, otherwise the theme <c>RadiusLg</c>, mapped via <see cref="CornerPrefForRadius"/>.
+    /// </summary>
+    internal static int CornerPrefForCard(NotificationCard card, ThemeTokens tokens) =>
+        CornerPrefForRadius(card.CornerRadius ?? tokens.RadiusLg);
+
+    /// <summary>
     /// The popup's DWM window-border colour — the banner's real panel edge (the hosted card suppresses
     /// its own box-model border, which this exact-fit popup would clip). The variant accent when
     /// <see cref="NotificationCard.VariantBorder"/> is set, otherwise the neutral theme border.
     /// </summary>
     internal static Color ResolveBorderColor(SemanticVariant variant, bool variantBorder, ThemeTokens tokens) =>
         variantBorder ? NotificationVisuals.Resolve(variant, tokens).Accent : tokens.Border;
+
+    /// <summary>
+    /// The banner's effective DWM window-border colour: a universal <see cref="Control.BorderColor"/>
+    /// override on the card wins, then the variant accent (<see cref="NotificationCard.VariantBorder"/>),
+    /// then the neutral theme border — so the banner honours the same border knobs the box-model Toast does.
+    /// </summary>
+    internal static Color ResolveBorderColor(NotificationCard card, ThemeTokens tokens) =>
+        card.BorderColor ?? ResolveBorderColor(card.Variant, card.VariantBorder, tokens);
 }

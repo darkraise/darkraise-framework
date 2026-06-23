@@ -56,15 +56,19 @@ internal static class HitTestEngine
                     if (child.IsHitTestVisible && child.ClaimsHitTestPoint(localX, localY))
                         return child;
 
-                    // If the child opts out of hit-testing, descend looking
-                    // for deeper hits (its own children can still capture),
-                    // but never return the child itself — so the click /
-                    // hover "passes through" to whatever's underneath.
-                    // Mirrors WPF's IsHitTestVisible=false semantics.
                     var deeper = HitTestChildren(child, localX, localY);
-                    if (!child.IsHitTestVisible)
+                    if (deeper is not null)
                         return deeper;
-                    return deeper ?? child;
+
+                    // The child itself catches the point only when it opts into hit-testing.
+                    if (child.IsHitTestVisible)
+                        return child;
+
+                    // The child opts out (IsHitTestVisible=false) and nothing deeper was hit, so the point
+                    // "passes through" to whatever is BEHIND it — keep scanning lower-Z siblings instead of
+                    // swallowing the click (mirrors WPF/CSS pointer-events:none). Without this, a full-window
+                    // passive overlay such as a Toast (only its card should catch input) blocks every click
+                    // on the main window underneath it.
                 }
             }
         }

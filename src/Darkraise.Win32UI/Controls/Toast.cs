@@ -28,7 +28,15 @@ public class Toast : ContainerControl, IFrameTickable, IVisualEffect
     private bool _animRegistered;
     private bool _leaving;
     private float _elapsedMs;
-    private int _stackY;
+    private int _stackOffset;
+    private NotificationPosition _position = DefaultPosition;
+
+    /// <summary>
+    /// The corner every new toast uses when its <c>Show(..., position)</c> argument is omitted. Set once at
+    /// app startup (e.g. <c>Toast.DefaultPosition = NotificationPosition.BottomRight;</c>); a per-message
+    /// <c>position</c> still overrides it.
+    /// </summary>
+    public static NotificationPosition DefaultPosition { get; set; } = NotificationPosition.TopRight;
 
     private float Eased => OverlayMotion.EaseOut(_animProgress);
 
@@ -50,6 +58,20 @@ public class Toast : ContainerControl, IFrameTickable, IVisualEffect
         set => _duration = value;
     }
 
+    /// <summary>Which corner of the owner window this toast anchors to and stacks from.</summary>
+    public NotificationPosition Position
+    {
+        get => _position;
+        set
+        {
+            if (_position == value)
+                return;
+            _position = value;
+            if (OwnerWindow is { } owner)
+                PositionToasts(owner);
+        }
+    }
+
     // ── Show API (window-scoped; requires an owner window) ──
 
     public static Toast? Show(
@@ -58,7 +80,8 @@ public class Toast : ContainerControl, IFrameTickable, IVisualEffect
         SemanticVariant variant = SemanticVariant.Info,
         TimeSpan? duration = null,
         bool showClose = true,
-        bool variantBorder = false
+        bool variantBorder = false,
+        NotificationPosition? position = null
     ) =>
         ShowCore(
             owner,
@@ -69,7 +92,8 @@ public class Toast : ContainerControl, IFrameTickable, IVisualEffect
                 c.ShowClose = showClose;
                 c.VariantBorder = variantBorder;
             },
-            duration
+            duration,
+            position
         );
 
     public static Toast? Show(
@@ -79,7 +103,8 @@ public class Toast : ContainerControl, IFrameTickable, IVisualEffect
         SemanticVariant variant = SemanticVariant.Info,
         TimeSpan? duration = null,
         bool showClose = true,
-        bool variantBorder = false
+        bool variantBorder = false,
+        NotificationPosition? position = null
     ) =>
         ShowCore(
             owner,
@@ -91,7 +116,8 @@ public class Toast : ContainerControl, IFrameTickable, IVisualEffect
                 c.ShowClose = showClose;
                 c.VariantBorder = variantBorder;
             },
-            duration
+            duration,
+            position
         );
 
     /// <summary>Show a toast with arbitrary rich content.</summary>
@@ -101,7 +127,8 @@ public class Toast : ContainerControl, IFrameTickable, IVisualEffect
         SemanticVariant variant = SemanticVariant.Default,
         TimeSpan? duration = null,
         bool showClose = true,
-        bool variantBorder = false
+        bool variantBorder = false,
+        NotificationPosition? position = null
     ) =>
         ShowCore(
             owner,
@@ -112,7 +139,8 @@ public class Toast : ContainerControl, IFrameTickable, IVisualEffect
                 c.ShowClose = showClose;
                 c.VariantBorder = variantBorder;
             },
-            duration
+            duration,
+            position
         );
 
     /// <summary>Convenience: resolve the owner window from any control inside it.</summary>
@@ -122,8 +150,9 @@ public class Toast : ContainerControl, IFrameTickable, IVisualEffect
         SemanticVariant variant = SemanticVariant.Info,
         TimeSpan? duration = null,
         bool showClose = true,
-        bool variantBorder = false
-    ) => Show(owner.OwnerWindow, message, variant, duration, showClose, variantBorder);
+        bool variantBorder = false,
+        NotificationPosition? position = null
+    ) => Show(owner.OwnerWindow, message, variant, duration, showClose, variantBorder, position);
 
     public static Toast? Show(
         Control owner,
@@ -132,8 +161,9 @@ public class Toast : ContainerControl, IFrameTickable, IVisualEffect
         SemanticVariant variant = SemanticVariant.Info,
         TimeSpan? duration = null,
         bool showClose = true,
-        bool variantBorder = false
-    ) => Show(owner.OwnerWindow, title, message, variant, duration, showClose, variantBorder);
+        bool variantBorder = false,
+        NotificationPosition? position = null
+    ) => Show(owner.OwnerWindow, title, message, variant, duration, showClose, variantBorder, position);
 
     public static Toast? Show(
         Control owner,
@@ -141,14 +171,20 @@ public class Toast : ContainerControl, IFrameTickable, IVisualEffect
         SemanticVariant variant = SemanticVariant.Default,
         TimeSpan? duration = null,
         bool showClose = true,
-        bool variantBorder = false
-    ) => Show(owner.OwnerWindow, content, variant, duration, showClose, variantBorder);
+        bool variantBorder = false,
+        NotificationPosition? position = null
+    ) => Show(owner.OwnerWindow, content, variant, duration, showClose, variantBorder, position);
 
-    private static Toast? ShowCore(Window? owner, Action<NotificationCard> configure, TimeSpan? duration)
+    private static Toast? ShowCore(
+        Window? owner,
+        Action<NotificationCard> configure,
+        TimeSpan? duration,
+        NotificationPosition? position
+    )
     {
         if (owner is null)
             return null; // window-scoped toast needs a window
-        var toast = new Toast { _duration = duration ?? TimeSpan.FromSeconds(4) };
+        var toast = new Toast { _duration = duration ?? TimeSpan.FromSeconds(4), _position = position ?? DefaultPosition };
         configure(toast._card);
         // A persistent toast (no auto-dismiss) must stay closable — force the close button on
         // regardless of the caller's showClose, so it can never become a stuck, un-dismissable toast.
@@ -168,14 +204,16 @@ public class Toast : ContainerControl, IFrameTickable, IVisualEffect
 
     private static void PositionToasts(Window owner)
     {
-        int y = Margin;
+        // Stack each corner independently: a toast's offset is the running distance from its own corner.
+        var offsets = new Dictionary<NotificationPosition, int>();
         foreach (var t in _active)
         {
             if (t.OwnerWindow != owner)
                 continue;
-            t._stackY = y;
+            int off = offsets.TryGetValue(t._position, out var o) ? o : Margin;
+            t._stackOffset = off;
             int cardH = t._card.MeasureOverride(new Size(t._card.Width, int.MaxValue)).Height;
-            y += cardH + Gap;
+            offsets[t._position] = off + cardH + Gap;
             t.PerformLayout();
             t.Invalidate();
         }
@@ -188,8 +226,8 @@ public class Toast : ContainerControl, IFrameTickable, IVisualEffect
         int cardW = Math.Max(120, Math.Min(NotificationCard.DefaultWidth, Width - 2 * Margin));
         _card.Width = cardW;
         int cardH = _card.MeasureOverride(new Size(cardW, Height)).Height;
-        int cx = Width - cardW - Margin;
-        _card.ArrangeOverride(new Rectangle(cx, _stackY, cardW, cardH));
+        var (cx, cy) = NotificationLayout.Place(_position, Width, Height, cardW, cardH, Margin, _stackOffset);
+        _card.ArrangeOverride(new Rectangle(cx, cy, cardW, cardH));
     }
 
     // ── Animation (owner-window FrameScheduler) ──
@@ -266,7 +304,7 @@ public class Toast : ContainerControl, IFrameTickable, IVisualEffect
             PositionToasts(owner); // reflow the survivors up
     }
 
-    // ── IVisualEffect — node opacity fades; the card slides in from the right edge ──
+    // ── IVisualEffect — node opacity fades; the card slides in from its anchored horizontal edge ──
 
     float IVisualEffect.EffectOpacity => 1f;
 
@@ -274,7 +312,9 @@ public class Toast : ContainerControl, IFrameTickable, IVisualEffect
     {
         if (_animProgress >= 0.999f)
             return;
-        ctx.Translate((1f - Eased) * SlideDistance, 0f);
+        // Slide in from the left for left-anchored corners, from the right otherwise.
+        float dir = NotificationLayout.IsLeft(_position) ? -1f : 1f;
+        ctx.Translate(dir * (1f - Eased) * SlideDistance, 0f);
     }
 
     bool IVisualEffect.ClipToBounds => false;
@@ -287,8 +327,6 @@ public class Toast : ContainerControl, IFrameTickable, IVisualEffect
         _active.Remove(this);
         base.OnDisposing();
     }
-
-    internal int StackYForTest => _stackY;
 
     internal static int ActiveCountForTest => _active.Count;
 }

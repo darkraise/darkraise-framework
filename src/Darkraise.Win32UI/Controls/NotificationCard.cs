@@ -193,8 +193,19 @@ public class NotificationCard : ContainerControl
         float x = area.X;
         float h = area.Height;
 
-        // Left accent stripe.
+        // Left accent stripe — clipped to the card's rounded inner shape so its top/bottom corners follow
+        // the card's corner radius instead of poking out past the rounded corners. The renderer does NOT
+        // clip OnPaintContent to the box, and a 4px-wide bar can't carry the card's larger corner radius
+        // on its own, so the clip is what makes the stripe hug the rounded corners.
+        var style = CurrentBoxStyle;
+        var bt = style.PaintedBorderThickness;
+        var innerRadius = style.EffectiveRadius.Inner(bt.IsUniform ? bt.Uniform : 0f);
+        bool clipStripe = innerRadius.HasRounding;
+        if (clipStripe)
+            ctx.SetClipRoundedRect(bt.Left, bt.Top, Width - bt.Horizontal, Height - bt.Vertical, innerRadius);
         ctx.FillRoundedRectSides(x, area.Y, StripeWidth, h, 2, accent, roundLeft: true, roundRight: false);
+        if (clipStripe)
+            ctx.ResetClip();
 
         // Variant icon, vertically centred near the top for tall (multi-line) cards.
         float iconY = area.Y + (Math.Min((int)h, MinHeight) - IconSize) / 2f;
