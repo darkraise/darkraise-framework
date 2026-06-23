@@ -162,22 +162,86 @@ internal static class PanelLayoutDemos
     {
         var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
 
-        stack.Add(Section("All four edges — last child fills", BuildDockAllEdges()));
-        stack.Add(Section("LastChildFill off — final child keeps its own size", BuildDockNoFill()));
-        stack.Add(Section("Stacked top bars — declaration order consumes space", BuildDockStackedTop()));
-        stack.Add(Section("In context — toolbar over content", BuildDockToolbar()));
+        stack.Add(
+            Section(
+                "All four edges — last child fills",
+                """
+                var dp = new DockPanel { Width = 520, Height = 220 }; // LastChildFill on by default
+                dp.Add(top);    dp.SetDock(top, DockPosition.Top);
+                dp.Add(bottom); dp.SetDock(bottom, DockPosition.Bottom);
+                dp.Add(left);   dp.SetDock(left, DockPosition.Left);
+                dp.Add(right);  dp.SetDock(right, DockPosition.Right);
+                dp.Add(fill);   // the last child fills the remaining centre
+                """,
+                BuildDockAllEdges()
+            )
+        );
+        stack.Add(
+            Section(
+                "LastChildFill off — final child keeps its own size",
+                """
+                var dp = new DockPanel { Width = 520, Height = 120, LastChildFill = false };
+                dp.Add(left); dp.SetDock(left, DockPosition.Left);  // 120px wide
+                dp.Add(last); dp.SetDock(last, DockPosition.Left);  // keeps its 160px — not stretched
+                """,
+                BuildDockNoFill()
+            )
+        );
+        stack.Add(
+            Section(
+                "Stacked top bars — declaration order consumes space",
+                """
+                var dp = new DockPanel { Width = 520, Height = 160 };
+                dp.Add(menuBar); dp.SetDock(menuBar, DockPosition.Top);
+                dp.Add(toolbar); dp.SetDock(toolbar, DockPosition.Top);    // stacks beneath the menu bar
+                dp.Add(status);  dp.SetDock(status, DockPosition.Bottom);
+                dp.Add(body);    // fills what's left between the bars
+                """,
+                BuildDockStackedTop()
+            )
+        );
+        stack.Add(
+            Section(
+                "In context — toolbar over content",
+                """
+                var dp = new DockPanel { Width = 520, Height = 180 };
+                var toolbar = new Panel { Surface = SurfaceLevel.Surface2, ShowBorder = true, Padding = new Padding(8) };
+                toolbar.Add(buttonsRow); // New / Open / Save
+                dp.Add(toolbar);  dp.SetDock(toolbar, DockPosition.Top);
+                dp.Add(content);  // document fills the remaining space
+                """,
+                BuildDockToolbar()
+            )
+        );
 
         return stack;
+    }
+
+    // A thin docked bar (menu/status/edge strip): a left-aligned label vertically centred with
+    // horizontal-only padding, so a short fixed height never clips the label the way RegionPanel's
+    // uniform 12px padding does (border + 24px padding leaves a too-short content box for the text).
+    private static Panel DockBar(string label, SurfaceLevel surface, int height)
+    {
+        var bar = new Panel
+        {
+            Surface = surface,
+            ShowBorder = true,
+            Height = height,
+            Padding = new Padding(12, 0),
+            Layout = new StackLayout(Orientation.Vertical) { Justify = StackJustify.Center, Align = StackAlign.Start },
+        };
+        bar.Add(new Label { Text = label, TextColor = ThemeColor.Muted });
+        return bar;
     }
 
     private static Control BuildDockAllEdges()
     {
         var dp = new DockPanel { Width = 520, Height = 220 };
 
-        var top = RegionPanel("Top", SurfaceLevel.Surface3);
-        top.Height = 36;
-        var bottom = RegionPanel("Bottom", SurfaceLevel.Surface3);
-        bottom.Height = 32;
+        // Thin edge bars use DockBar (centred label, no vertical padding) so the label fits their
+        // small fixed height; the wider Left/Right/Fill regions stay RegionPanel.
+        var top = DockBar("Top", SurfaceLevel.Surface3, 36);
+        var bottom = DockBar("Bottom", SurfaceLevel.Surface3, 32);
         var left = RegionPanel("Left", SurfaceLevel.Surface2);
         left.Width = 110;
         var right = RegionPanel("Right", SurfaceLevel.Surface2);
@@ -207,7 +271,7 @@ internal static class PanelLayoutDemos
 
         var left = RegionPanel("Left — 120px", SurfaceLevel.Surface2);
         left.Width = 120;
-        var last = RegionPanel("Last — 160px, not stretched", SurfaceLevel.Surface1);
+        var last = RegionPanel("Last — 160px", SurfaceLevel.Surface1);
         last.Width = 160;
 
         dp.Add(left);
@@ -221,12 +285,9 @@ internal static class PanelLayoutDemos
     {
         var dp = new DockPanel { Width = 520, Height = 160 };
 
-        var bar1 = RegionPanel("Menu bar", SurfaceLevel.Surface3);
-        bar1.Height = 32;
-        var bar2 = RegionPanel("Toolbar", SurfaceLevel.Surface2);
-        bar2.Height = 32;
-        var status = RegionPanel("Status bar", SurfaceLevel.Surface3);
-        status.Height = 28;
+        var bar1 = DockBar("Menu bar", SurfaceLevel.Surface3, 32);
+        var bar2 = DockBar("Toolbar", SurfaceLevel.Surface2, 32);
+        var status = DockBar("Status bar", SurfaceLevel.Surface3, 28);
         var body = RegionPanel("Body fills the rest", SurfaceLevel.Surface1);
 
         dp.Add(bar1);
@@ -243,12 +304,13 @@ internal static class PanelLayoutDemos
     {
         var dp = new DockPanel { Width = 520, Height = 180 };
 
+        // No explicit Height: the bar sizes to its buttons + padding so they aren't clipped
+        // (a fixed 44px left only ~26px of content height for the 32px buttons).
         var toolbar = new Panel
         {
             Surface = SurfaceLevel.Surface2,
             ShowBorder = true,
             Padding = new Padding(8),
-            Height = 44,
         };
         var tools = new LPC.Inline { Gap = LPC.StackGap.Sm, Align = StackAlign.Center };
         tools.Add(new Button { Text = "New", Variant = ButtonVariant.Primary });
