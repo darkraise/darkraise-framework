@@ -2098,17 +2098,58 @@ internal static class DataDemos
             )
         );
 
-        // ── Activation + right-click events, and BeginRename driven by a button. ──
-        var inter = new TreeView { Width = 360, Height = 200 };
+        // ── Full event surface: activation, expand/collapse, key press, a live right-click context
+        // menu, and BeginRename driven by a button. ──
+        var inter = new TreeView { Width = 360, Height = 220 };
         inter.Nodes.Add(
             Node("Project", true, FileNode("Program.cs", IconKind.FileCode), FileNode("appsettings.json", IconKind.FileJson))
         );
         inter.RefreshNodes();
         inter.SelectedNode = inter.Nodes[0].Children[0];
-        var status = new Label { Text = "Double-click activates · right-click reports · button renames" };
+        var status = new Label { Text = "Activate · expand · press a key · right-click for a menu · rename" };
         inter.NodeActivated += n => status.Text = $"Activated: {n.Text}";
-        inter.NodeRightClicked += n => status.Text = n is null ? "Right-clicked: (empty area)" : $"Right-clicked: {n.Text}";
+        inter.NodeExpanded += n => status.Text = $"Expanded: {n.Text}";
+        inter.NodeCollapsed += n => status.Text = $"Collapsed: {n.Text}";
         inter.NodeRenamed += (n, t) => status.Text = $"Renamed to: {t}";
+        // KeyPressed surfaces any key after built-in navigation (here, Delete = 0x2E).
+        inter.KeyPressed += vk =>
+        {
+            if (vk == 0x2E && inter.SelectedNode is { } sel)
+                status.Text = $"Delete pressed on: {sel.Text}";
+        };
+        // A real themed popup menu at the cursor (NodeContextMenu — same hook DataGrid uses).
+        inter.NodeContextMenu = node =>
+        {
+            if (node is null)
+                return null;
+            var menu = new ContextMenu();
+            menu.Items.Add(
+                new MenuItem
+                {
+                    Text = "Rename",
+                    Icon = IconKind.Pencil,
+                    Command = new Darkraise.Mvvm.RelayCommand(() => inter.BeginRename(node)),
+                }
+            );
+            menu.Items.Add(
+                new MenuItem
+                {
+                    Text = $"Open \"{node.Text}\"",
+                    Icon = IconKind.FileCode,
+                    Command = new Darkraise.Mvvm.RelayCommand(() => status.Text = $"Open: {node.Text}"),
+                }
+            );
+            menu.Items.Add(MenuItem.Separator());
+            menu.Items.Add(
+                new MenuItem
+                {
+                    Text = "Delete",
+                    Icon = IconKind.Trash2,
+                    Command = new Darkraise.Mvvm.RelayCommand(() => status.Text = $"Delete: {node.Text}"),
+                }
+            );
+            return menu;
+        };
         var renameButton = new Button { Text = "Rename selected (or press F2)" };
         renameButton.Click += () =>
         {
@@ -2117,15 +2158,56 @@ internal static class DataDemos
         };
         stack.Add(
             Section(
-                "Events + BeginRename (NodeActivated / NodeRightClicked / BeginRename)",
+                "Events + context menu + BeginRename (NodeActivated / NodeExpanded / KeyPressed / NodeContextMenu)",
                 """
                 tree.NodeActivated += n => status.Text = $"Activated: {n.Text}";
-                tree.NodeRightClicked += n => status.Text = $"Right-clicked: {n?.Text}";
+                tree.NodeExpanded  += n => status.Text = $"Expanded: {n.Text}";
+                tree.KeyPressed    += vk => { if (vk == 0x2E) Delete(tree.SelectedNode); }; // Delete key
+                tree.NodeContextMenu = node =>      // a real themed popup at the cursor
+                {
+                    var menu = new ContextMenu();
+                    menu.Items.Add(new MenuItem { Text = "Rename", Icon = IconKind.Pencil,
+                        Command = new RelayCommand(() => tree.BeginRename(node)) });
+                    menu.Items.Add(MenuItem.Separator());
+                    menu.Items.Add(new MenuItem { Text = "Delete", Icon = IconKind.Trash2, Command = ... });
+                    return menu;
+                };
                 renameButton.Click += () => tree.BeginRename(tree.SelectedNode);
                 """,
                 status,
                 renameButton,
                 inter
+            )
+        );
+
+        // ── Large list inside a host ScrollViewer: MeasureToContent reports full height so the
+        // OUTER ScrollViewer scrolls the whole list; edge auto-scroll also works while dragging. ──
+        var bigTree = new TreeView { MeasureToContent = true, ShowBorder = false };
+        var logs = new TreeNode
+        {
+            Text = "build-log",
+            Icon = IconKind.Folder,
+            ExpandedIcon = IconKind.FolderOpen,
+            IsExpanded = true,
+        };
+        for (int i = 1; i <= 40; i++)
+            logs.Children.Add(FileNode($"step-{i:D2}.log", IconKind.FileText, decoration: TreeDecoration.Muted($"{i * 7} ms")));
+        bigTree.Nodes.Add(logs);
+        bigTree.RefreshNodes();
+        var bigScroll = new ScrollViewer { Width = 340, Height = 220 };
+        bigScroll.Add(bigTree);
+        stack.Add(
+            Section(
+                "Large list in a host ScrollViewer (MeasureToContent + smooth/auto-scroll)",
+                """
+                var tree = new TreeView { MeasureToContent = true, ShowBorder = false };
+                // ... 40+ nodes ...
+                var sv = new ScrollViewer { Width = 340, Height = 220 };
+                sv.Add(tree); // tree reports full height; the host ScrollViewer scrolls it.
+                // (With an internal scrollbar instead, the tree smooth-scrolls and auto-scrolls
+                //  near the top/bottom edge while a drag is in progress.)
+                """,
+                bigScroll
             )
         );
 
