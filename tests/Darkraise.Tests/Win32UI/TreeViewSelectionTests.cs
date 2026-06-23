@@ -1,0 +1,127 @@
+namespace Darkraise.Tests.Win32UI;
+
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+
+[Collection("ThemeManager")]
+public class TreeViewSelectionTests
+{
+    public TreeViewSelectionTests() => ThemeManager.Initialize();
+
+    private static TreeView Flat(int n, TreeSelectionMode mode, out List<TreeNode> nodes)
+    {
+        var tree = new TreeView
+        {
+            Width = 200,
+            Height = 300,
+            NodeHeight = 24,
+            SelectionMode = mode,
+        };
+        nodes = [];
+        for (int i = 0; i < n; i++)
+        {
+            var node = new TreeNode { Text = $"N{i}" };
+            nodes.Add(node);
+            tree.Nodes.Add(node);
+        }
+        tree.RefreshNodes();
+        tree.IsVisualNode = true;
+        tree.ArrangeOverride(new Rectangle(0, 0, 200, 300));
+        return tree;
+    }
+
+    [Fact]
+    public void Extended_CtrlClick_TogglesMembership()
+    {
+        var tree = Flat(5, TreeSelectionMode.Extended, out var nodes);
+        tree.SelectFromClickForTest(nodes[0], ctrl: false, shift: false);
+        tree.SelectFromClickForTest(nodes[2], ctrl: true, shift: false);
+
+        Assert.Equal(2, tree.SelectedNodes.Count);
+        Assert.Contains(nodes[0], tree.SelectedNodes);
+        Assert.Contains(nodes[2], tree.SelectedNodes);
+
+        tree.SelectFromClickForTest(nodes[2], ctrl: true, shift: false); // toggle off
+        Assert.Single(tree.SelectedNodes);
+        Assert.Contains(nodes[0], tree.SelectedNodes);
+        Assert.False(nodes[2].IsSelected);
+    }
+
+    [Fact]
+    public void Extended_ShiftClick_SelectsRange()
+    {
+        var tree = Flat(5, TreeSelectionMode.Extended, out var nodes);
+        tree.SelectFromClickForTest(nodes[1], ctrl: false, shift: false); // anchor
+        tree.SelectFromClickForTest(nodes[3], ctrl: false, shift: true); // range 1..3
+
+        Assert.Equal(3, tree.SelectedNodes.Count);
+        Assert.Contains(nodes[1], tree.SelectedNodes);
+        Assert.Contains(nodes[2], tree.SelectedNodes);
+        Assert.Contains(nodes[3], tree.SelectedNodes);
+        Assert.Same(nodes[3], tree.SelectedNode);
+    }
+
+    [Fact]
+    public void CtrlA_SelectsAllVisible()
+    {
+        var tree = Flat(4, TreeSelectionMode.Extended, out var nodes);
+        tree.HandleKeyForTest(0x41, ctrl: true, shift: false);
+
+        Assert.Equal(4, tree.SelectedNodes.Count);
+        Assert.All(nodes, n => Assert.True(n.IsSelected));
+    }
+
+    [Fact]
+    public void ShiftArrow_ExtendsSelection()
+    {
+        var tree = Flat(5, TreeSelectionMode.Extended, out var nodes);
+        tree.SelectFromClickForTest(nodes[1], ctrl: false, shift: false); // anchor at 1
+        tree.HandleKeyForTest(0x28, ctrl: false, shift: true); // Shift+Down → 1..2
+
+        Assert.Equal(2, tree.SelectedNodes.Count);
+        Assert.Contains(nodes[1], tree.SelectedNodes);
+        Assert.Contains(nodes[2], tree.SelectedNodes);
+    }
+
+    [Fact]
+    public void Single_IgnoresModifiers()
+    {
+        var tree = Flat(5, TreeSelectionMode.Single, out var nodes);
+        tree.SelectFromClickForTest(nodes[0], ctrl: false, shift: false);
+        tree.SelectFromClickForTest(nodes[2], ctrl: true, shift: false); // ctrl ignored
+
+        Assert.Single(tree.SelectedNodes);
+        Assert.Same(nodes[2], tree.SelectedNode);
+
+        tree.HandleKeyForTest(0x41, ctrl: true, shift: false); // Ctrl+A no-op in Single
+        Assert.Single(tree.SelectedNodes);
+    }
+
+    [Fact]
+    public void SelectedNode_StaysInSync_WithSet()
+    {
+        var tree = Flat(5, TreeSelectionMode.Extended, out var nodes);
+        tree.SelectFromClickForTest(nodes[0], ctrl: false, shift: false);
+        tree.SelectFromClickForTest(nodes[1], ctrl: true, shift: false); // n0, n1
+
+        tree.SelectedNode = nodes[3]; // setting the primary collapses to a single selection
+
+        Assert.Single(tree.SelectedNodes);
+        Assert.Same(nodes[3], tree.SelectedNode);
+        Assert.Contains(nodes[3], tree.SelectedNodes);
+        Assert.False(nodes[0].IsSelected);
+    }
+
+    [Fact]
+    public void SelectionChangedMulti_Fires_OnExtendedChange()
+    {
+        var tree = Flat(5, TreeSelectionMode.Extended, out var nodes);
+        int count = 0;
+        tree.SelectionChangedMulti += _ => count++;
+        tree.SelectFromClickForTest(nodes[0], ctrl: false, shift: false);
+        tree.SelectFromClickForTest(nodes[2], ctrl: true, shift: false);
+
+        Assert.True(count >= 2);
+    }
+}

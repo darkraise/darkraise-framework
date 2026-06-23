@@ -51,7 +51,7 @@ public record struct TreeViewItemContext
     }
 }
 
-public class TreeView : Control, IFrameTickable, IScrollable
+public partial class TreeView : Control, IFrameTickable, IScrollable
 {
     public TreeView()
     {
@@ -103,19 +103,7 @@ public class TreeView : Control, IFrameTickable, IScrollable
     public TreeNode? SelectedNode
     {
         get => _selectedNode;
-        set
-        {
-            if (_selectedNode == value)
-                return;
-            if (_selectedNode is not null)
-                _selectedNode.IsSelected = false;
-            _selectedNode = value;
-            if (_selectedNode is not null)
-                _selectedNode.IsSelected = true;
-            Invalidate();
-            if (value is not null)
-                SelectionChanged?.Invoke(value);
-        }
+        set => SelectOnly(value);
     }
 
     public int IndentSize { get; set; } = 20;
@@ -631,8 +619,10 @@ public class TreeView : Control, IFrameTickable, IScrollable
             if (InScrollbarStrip(x, y))
                 return;
             var hit = NodeAt(y);
-            if (hit is not null)
-                SelectedNode = hit;
+            // Right-clicking inside a multi-selection keeps it (context menu over many nodes);
+            // right-clicking elsewhere selects just that node.
+            if (hit is not null && !_selected.Contains(hit))
+                SelectOnly(hit);
             NodeRightClicked?.Invoke(hit);
             return;
         }
@@ -674,7 +664,9 @@ public class TreeView : Control, IFrameTickable, IScrollable
         }
         else
         {
-            SelectedNode = node;
+            bool ctrl = (NativeMethods.GetKeyState(0x11) & 0x8000) != 0; // VK_CONTROL
+            bool shift = (NativeMethods.GetKeyState(0x10) & 0x8000) != 0; // VK_SHIFT
+            SelectFromClick(node, ctrl, shift);
             if (isDoubleClick)
             {
                 // Double-click a folder/section name toggles it; a leaf is activated.
@@ -757,8 +749,23 @@ public class TreeView : Control, IFrameTickable, IScrollable
     protected internal override void OnKeyDown(int keyCode)
     {
         base.OnKeyDown(keyCode);
+        bool ctrl = (NativeMethods.GetKeyState(0x11) & 0x8000) != 0; // VK_CONTROL
+        bool shift = (NativeMethods.GetKeyState(0x10) & 0x8000) != 0; // VK_SHIFT
+        HandleKey(keyCode, ctrl, shift);
+    }
+
+    private void HandleKey(int keyCode, bool ctrl, bool shift)
+    {
         if (_flatNodes.Count == 0)
             return;
+
+        // Ctrl+A selects every visible node (Extended mode only).
+        if (ctrl && keyCode == 0x41) // 'A'
+        {
+            SelectAllVisible();
+            KeyPressed?.Invoke(keyCode);
+            return;
+        }
 
         int currentIndex = _selectedNode is not null ? _flatNodes.IndexOf(_selectedNode) : -1;
 
@@ -766,16 +773,14 @@ public class TreeView : Control, IFrameTickable, IScrollable
         {
             case 0x28: // VK_DOWN
                 if (currentIndex < _flatNodes.Count - 1)
-                    SelectedNode = _flatNodes[currentIndex + 1];
+                    MoveCursor(_flatNodes[currentIndex + 1], shift);
                 else if (currentIndex < 0 && _flatNodes.Count > 0)
-                    SelectedNode = _flatNodes[0];
-                EnsureVisible(SelectedNode);
+                    MoveCursor(_flatNodes[0], shift);
                 break;
 
             case 0x26: // VK_UP
                 if (currentIndex > 0)
-                    SelectedNode = _flatNodes[currentIndex - 1];
-                EnsureVisible(SelectedNode);
+                    MoveCursor(_flatNodes[currentIndex - 1], shift);
                 break;
 
             case 0x25: // VK_LEFT
@@ -787,12 +792,11 @@ public class TreeView : Control, IFrameTickable, IScrollable
                     }
                     else
                     {
-                        // Go to parent
                         var parent = FindParent(_selectedNode);
                         if (parent is not null)
-                            SelectedNode = parent;
+                            MoveCursor(parent, shift: false);
                     }
-                    EnsureVisible(SelectedNode);
+                    EnsureVisible(_selectedNode);
                 }
                 break;
 
@@ -804,9 +808,9 @@ public class TreeView : Control, IFrameTickable, IScrollable
                         if (!_selectedNode.IsExpanded)
                             ToggleExpand(_selectedNode);
                         else if (_selectedNode.Children.Count > 0)
-                            SelectedNode = _selectedNode.Children[0];
+                            MoveCursor(_selectedNode.Children[0], shift: false);
                     }
-                    EnsureVisible(SelectedNode);
+                    EnsureVisible(_selectedNode);
                 }
                 break;
 
@@ -821,15 +825,11 @@ public class TreeView : Control, IFrameTickable, IScrollable
                 break;
 
             case 0x24: // VK_HOME
-                if (_flatNodes.Count > 0)
-                    SelectedNode = _flatNodes[0];
-                EnsureVisible(SelectedNode);
+                MoveCursor(_flatNodes[0], shift);
                 break;
 
             case 0x23: // VK_END
-                if (_flatNodes.Count > 0)
-                    SelectedNode = _flatNodes[^1];
-                EnsureVisible(SelectedNode);
+                MoveCursor(_flatNodes[^1], shift);
                 break;
         }
 
