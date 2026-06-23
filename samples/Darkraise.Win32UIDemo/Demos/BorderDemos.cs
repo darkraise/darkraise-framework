@@ -152,11 +152,28 @@ internal static class BorderDemos
 
         stack.Add(
             Section(
-                "With background fill (Background)",
+                "With background fill + thick rounded border",
                 """
                 new Border { Background = ThemeManager.Current.Surface2, BorderColor = accent, /* … */ }
+                // A thick border + rounded corners keeps a uniform width with rounded INNER corners.
                 """,
-                WrapRow(Swatch("Filled", new BorderThickness(1), color: accent, background: ThemeManager.Current.Surface2))
+                WrapRow(
+                    Swatch("Filled", new BorderThickness(1), color: accent, background: ThemeManager.Current.Surface2),
+                    Swatch(
+                        "Thick 3px",
+                        new BorderThickness(3),
+                        color: accent,
+                        radius: 12,
+                        background: ThemeManager.Current.Surface2
+                    ),
+                    Swatch(
+                        "Thick 6px",
+                        new BorderThickness(6),
+                        color: accent,
+                        radius: 16,
+                        background: ThemeManager.Current.Surface2
+                    )
+                )
             )
         );
 

@@ -239,18 +239,29 @@ internal static class VisualTreeRenderer
 
             if (hasBorder && style.Background.HasValue)
             {
-                // Bordered + background: fill inner (padding-box), then stroke border. Inner radius
-                // shrinks each corner by the border width to keep fill and stroke visually continuous.
-                var innerRadius = style.Radius.Inner(bw);
-                if (hasRadius)
-                    ctx.FillRoundedRect(bw, bw, w - 2 * bw, h - 2 * bw, innerRadius, style.Background.Value);
-                else
-                    ctx.FillRectangle(bw, bw, w - 2 * bw, h - 2 * bw, style.Background.Value);
-
-                if (hasRadius)
+                if (hasRadius && style.Background.Value.A == 255)
+                {
+                    // Bordered + OPAQUE background: CSS border-box via two concentric fills — the whole
+                    // rounded rect in the border colour, then the inner rounded rect (inset by bw, radius
+                    // shrunk by bw) in the background. This keeps a uniform-width border with correctly
+                    // rounded INNER corners at ANY thickness. A centred stroke would leave a wedge-shaped
+                    // gap at each inner corner of a thick rounded border (the stroke's inner edge sits at
+                    // radius - bw/2 but the fill is at radius - bw).
+                    ctx.FillRoundedRect(0, 0, w, h, style.Radius, style.BorderColor!.Value);
+                    ctx.FillRoundedRect(bw, bw, w - 2 * bw, h - 2 * bw, style.Radius.Inner(bw), style.Background.Value);
+                }
+                else if (hasRadius)
+                {
+                    // Translucent/gradient background: keep the inner fill + centred stroke so the backdrop
+                    // shows through the interior (the two-fill outer paint would occlude it).
+                    ctx.FillRoundedRect(bw, bw, w - 2 * bw, h - 2 * bw, style.Radius.Inner(bw), style.Background.Value);
                     ctx.DrawRoundedRect(0, 0, w, h, style.Radius, style.BorderColor!.Value, bw);
+                }
                 else
+                {
+                    ctx.FillRectangle(bw, bw, w - 2 * bw, h - 2 * bw, style.Background.Value);
                     ctx.DrawRectangle(0, 0, w, h, style.BorderColor!.Value, bw);
+                }
             }
             else if (style.Background.HasValue)
             {

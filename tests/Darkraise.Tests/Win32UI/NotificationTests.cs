@@ -76,8 +76,10 @@ public class NotificationCardTests
         return ctx;
     }
 
+    // An opaque box-model border renders as the OUTER fill of the concentric CSS border-box pair (the
+    // border colour spanning the full bounds), with the surface filled on the inner rounded rect on top.
     private static bool IsBorderInColour(RecordingDrawingContext.RecordedRect r, Color c) =>
-        r.Op == "DrawRoundedRect" && r.Color.R == c.R && r.Color.G == c.G && r.Color.B == c.B;
+        r.Op == "FillRoundedRect" && r.Color.R == c.R && r.Color.G == c.G && r.Color.B == c.B;
 
     [Fact]
     public void VariantBorder_on_paints_a_real_edge_border_in_the_variant_colour()
@@ -91,8 +93,8 @@ public class NotificationCardTests
         var red = ThemeManager.Current.Destructive.Base;
         var ctx = RenderCard(card);
 
-        // Exactly one variant-coloured border, and it is the real box-model edge — it spans the full
-        // bounds at x ~ 0, not an inset stroke painted over the content.
+        // Exactly one variant-coloured border fill — the real box-model edge (the outer concentric
+        // fill) spanning the full bounds at x ~ 0, not an inset stroke painted over the content.
         var borders = ctx.Rects.Where(r => IsBorderInColour(r, red)).ToList();
         Assert.Single(borders);
         Assert.True(borders[0].X < 0.6f, $"border should sit on the edge, was at x={borders[0].X}");
@@ -107,7 +109,7 @@ public class NotificationCardTests
         var ctx = RenderCard(card);
 
         // The stripe/icon are variant-coloured fills/paths, but the edge border is the neutral theme
-        // colour — no red rounded-rect border stroke.
+        // colour — no red rounded-rect border fill.
         Assert.DoesNotContain(ctx.Rects, r => IsBorderInColour(r, red));
     }
 

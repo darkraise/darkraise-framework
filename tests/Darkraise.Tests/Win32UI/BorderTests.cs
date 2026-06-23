@@ -330,4 +330,23 @@ public class BorderRenderTests
         // No top edge (top thickness is zero).
         Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRectangle" && SameRgb(r.Color, red) && r.Y < 1);
     }
+
+    [Fact]
+    public void Thick_opaque_bordered_rounded_uses_concentric_fill_not_a_stroke()
+    {
+        // A thick rounded border over an OPAQUE background renders as two concentric fills (CSS border-box):
+        // the border colour spanning the full bounds, the surface on the inner rounded rect. A centred
+        // stroke would leave a wedge gap at each inner corner of a thick rounded border.
+        var red = ThemeManager.Current.Destructive.Base;
+        var b = new Border
+        {
+            BorderColor = red,
+            Background = ThemeManager.Current.Surface2,
+            BorderThickness = new BorderThickness(4),
+            CornerRadius = 12,
+        };
+        var ctx = Render(b, 120, 60);
+        Assert.Contains(ctx.Rects, r => r.Op == "FillRoundedRect" && SameRgb(r.Color, red) && r.X < 0.6f && r.W >= 119);
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "DrawRoundedRect" && SameRgb(r.Color, red));
+    }
 }
