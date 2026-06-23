@@ -21,6 +21,12 @@ public class Toggle : Control
 
     public string Text { get; set; } = "";
 
+    /// <summary>Optional icon. With no <see cref="Text"/> the toggle renders as a square icon button.</summary>
+    public IconKind? Icon { get; set; }
+
+    /// <summary>Icon edge length in pixels.</summary>
+    public float IconSize { get; set; } = 16f;
+
     private bool _isOn;
     public bool IsOn
     {
@@ -51,20 +57,42 @@ public class Toggle : Control
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
-        if (string.IsNullOrEmpty(Text))
-            return;
         var fg = IsOn ? Tokens.Primary.Foreground : Tokens.Foreground;
+        bool hasText = !string.IsNullOrEmpty(Text);
+
+        // Icon-only: a square icon toggle, glyph centred.
+        if (Icon is { } iconOnly && !hasText)
+        {
+            float ix = contentArea.X + (contentArea.Width - IconSize) / 2f;
+            float iy = contentArea.Y + (contentArea.Height - IconSize) / 2f;
+            IconPainter.Stroke(ctx, iconOnly, ix, iy, IconSize, fg);
+            return;
+        }
+
+        if (!hasText)
+            return;
+
+        // Text, optionally with a leading icon.
+        float textX = contentArea.X;
+        int hAlign = 1; // centred when text-only (unchanged from the original)
+        if (Icon is { } icon)
+        {
+            float iy = contentArea.Y + (contentArea.Height - IconSize) / 2f;
+            IconPainter.Stroke(ctx, icon, contentArea.X + 8, iy, IconSize, fg);
+            textX = contentArea.X + 8 + IconSize + 6;
+            hAlign = 0;
+        }
         ctx.DrawText(
             Text,
             Tokens.FontFamily,
             Tokens.FontSizeSm,
             fontStyle: 1,
             fg,
-            contentArea.X,
+            textX,
             contentArea.Y,
-            contentArea.Width,
+            Icon is null ? contentArea.Width : contentArea.Right - textX,
             contentArea.Height,
-            hAlign: 1,
+            hAlign: hAlign,
             vAlign: 1
         );
     }
@@ -89,8 +117,16 @@ public class Toggle : Control
 
     public override Layout.Size MeasureOverride(Layout.Size available)
     {
+        int h = HasExplicitHeight ? Height : Tokens.ControlHeightSm;
+        bool hasText = !string.IsNullOrEmpty(Text);
+
+        // Icon-only: a square at control height (matches the web size=icon toggle).
+        if (Icon is not null && !hasText)
+            return new Layout.Size(HasExplicitWidth ? Width : Tokens.ControlHeightSm, h);
+
         var (tw, _) = Renderer.MeasureText(Text, Tokens.FontSizeSm, fontWeight: 700);
-        return new Layout.Size(HasExplicitWidth ? Width : (int)tw + 24, HasExplicitHeight ? Height : Tokens.ControlHeightSm);
+        int w = Icon is null ? (int)tw + 24 : 8 + (int)IconSize + 6 + (int)tw + 12;
+        return new Layout.Size(HasExplicitWidth ? Width : w, h);
     }
 
     public override void ArrangeOverride(Layout.Rectangle bounds)
