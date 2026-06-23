@@ -107,4 +107,101 @@ public class TreeViewRenderTests
         var primary = ThemeManager.Current.Primary.Base;
         Assert.DoesNotContain(ctx.Rects, r => r.Op == "DrawRoundedRect" && SameRgb(r.Color, primary) && r.Thickness == 1f);
     }
+
+    // ── Structured content (Task 3) ──
+
+    private static TreeView ContentLeaf(string text, Action<TreeNode>? configure)
+    {
+        var tree = new TreeView
+        {
+            Width = W,
+            Height = H,
+            NodeHeight = NodeH,
+        };
+        var n = new TreeNode { Text = text };
+        configure?.Invoke(n);
+        tree.Nodes.Add(n);
+        tree.RefreshNodes();
+        tree.IsVisualNode = true;
+        tree.ArrangeOverride(new Rectangle(0, 0, W, H));
+        return tree;
+    }
+
+    [Fact]
+    public void Node_WithIcon_StrokesGlyph()
+    {
+        var tree = ContentLeaf("Alpha", n => n.Icon = IconKind.Folder);
+        Assert.Contains(Render(tree).Rects, r => r.Op == "StrokePath");
+    }
+
+    [Fact]
+    public void Node_WithIcon_ShiftsLabelRight()
+    {
+        var withIcon = ContentLeaf("Alpha", n => n.Icon = IconKind.Folder);
+        var without = ContentLeaf("Alpha", null);
+        var x1 = Assert.Single(Render(withIcon).Texts, t => t.Text == "Alpha").X;
+        var x2 = Assert.Single(Render(without).Texts, t => t.Text == "Alpha").X;
+        Assert.True(x1 > x2, $"icon node label X {x1} should be right of plain label X {x2}");
+    }
+
+    [Fact]
+    public void Node_Decoration_Badge_DrawsRightAligned()
+    {
+        var tree = ContentLeaf("Alpha", n => n.TrailingDecorations.Add(TreeDecoration.Badge("M", SemanticVariant.Warning)));
+        var ctx = Render(tree);
+
+        var warn = ThemeManager.Current.Warning.Base;
+        var pill = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRect" && SameRgb(r.Color, warn));
+        // Badge sits in the right half of the row.
+        Assert.True(pill.X > W / 2, $"badge X {pill.X} should be right-aligned");
+        Assert.Contains(ctx.Texts, t => t.Text == "M");
+    }
+
+    [Fact]
+    public void Node_PaintContent_TakesPrecedenceOverStructured()
+    {
+        var sentinel = Color.FromArgb(255, 1, 2, 3);
+        var tree = ContentLeaf(
+            "Alpha",
+            n =>
+            {
+                n.Icon = IconKind.Folder; // would stroke a glyph if structured ran
+                n.PaintContent = (c, cx) => c.FillRectangle(cx.Bounds.X, cx.Bounds.Y, 10, 10, sentinel);
+            }
+        );
+        var ctx = Render(tree);
+
+        Assert.Contains(ctx.Rects, r => r.Op == "FillRectangle" && SameRgb(r.Color, sentinel));
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "StrokePath"); // structured icon suppressed
+        Assert.DoesNotContain(ctx.Texts, t => t.Text == "Alpha"); // structured label suppressed
+    }
+
+    [Fact]
+    public void HoverAction_Click_InvokesCallback()
+    {
+        bool clicked = false;
+        var tree = ContentLeaf(
+            "Alpha",
+            n => n.Actions.Add(new TreeNodeAction { Icon = IconKind.Folder, OnClick = _ => clicked = true })
+        );
+        int chipX = W - 12; // inside the right-edge action chip
+        int rowY = NodeH / 2; // first row
+        tree.OnMouseMove(chipX, rowY); // hover so the action paints
+        Render(tree); // populates the action hit zones
+        tree.OnMouseDown(MouseButton.Left, chipX, rowY);
+
+        Assert.True(clicked);
+    }
+
+    [Fact]
+    public void GlobalItemTemplate_UsedWhenNoPerNodePaint()
+    {
+        var sentinel = Color.FromArgb(255, 9, 8, 7);
+        var tree = ContentLeaf("Alpha", n => n.Icon = IconKind.Folder);
+        tree.ItemTemplate = (c, cx) => c.FillRectangle(cx.Bounds.X, cx.Bounds.Y, 10, 10, sentinel);
+        var ctx = Render(tree);
+
+        Assert.Contains(ctx.Rects, r => r.Op == "FillRectangle" && SameRgb(r.Color, sentinel));
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "StrokePath");
+    }
 }

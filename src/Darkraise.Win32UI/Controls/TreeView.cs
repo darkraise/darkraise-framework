@@ -29,7 +29,7 @@ public record struct TreeViewItemContext
 
     public void DrawIcon(IDrawingContext ctx, IconKind kind, float x, float y, float size, float strokeWidth = 2f)
     {
-        var color = IsSelected ? Tokens.Primary.Foreground : Tokens.Foreground;
+        var color = Node?.Foreground ?? Tokens.Foreground;
         DrawIcon(ctx, kind, x, y, size, color, strokeWidth);
     }
 
@@ -75,6 +75,17 @@ public class TreeView : Control, IFrameTickable, IScrollable
     private const int WheelLinesPerDetent = 3;
     private const int LineScrollAmount = 20;
     private const int ArrowAreaSize = 16;
+    private const int IconSize = 16;
+    private const int IconGap = 6;
+    private const int DecorationGap = 6;
+    private const int BadgePadH = 6;
+
+    // Last pointer position in control-content coordinates (drives hover-action chips + context).
+    private int _mouseX = -1;
+    private int _mouseY = -1;
+
+    // Hover-action hit zones rebuilt each paint, in control-content coordinates.
+    private readonly List<(TreeNode Node, TreeNodeAction Action, Layout.Rectangle Rect)> _actionRects = [];
 
     internal int ScrollOffsetForTest => _scroller.Offset;
     internal bool IsScrollAnimatingForTest => _scroller.IsAnimating;
@@ -198,6 +209,9 @@ public class TreeView : Control, IFrameTickable, IScrollable
         int firstVisible = _scroller.Offset / itemHeight;
         int lastVisible = (_scroller.Offset + h) / itemHeight;
 
+        // Hover-action hit zones are rebuilt every paint (only hovered rows contribute).
+        _actionRects.Clear();
+
         for (int i = firstVisible; i <= lastVisible && i < _flatNodes.Count; i++)
         {
             var node = _flatNodes[i];
@@ -224,41 +238,17 @@ public class TreeView : Control, IFrameTickable, IScrollable
             if (node.HasChildren)
                 DrawArrow(ctx, contentArea.X + indent, nodeY, itemHeight, node);
 
-            // Node content
+            // Node content — precedence: per-node paint hook → global template → structured.
             int contentX = contentArea.X + indent + ArrowAreaSize + 4;
             int contentW = contentArea.X + w - contentX - 4 - reserve;
+            var bounds = new Layout.Rectangle(contentX, nodeY, contentW, itemHeight);
 
-            if (ItemTemplate is not null)
-            {
-                var itemContext = new TreeViewItemContext
-                {
-                    Node = node,
-                    Bounds = new Layout.Rectangle(contentX, nodeY, contentW, itemHeight),
-                    IsSelected = isSelected,
-                    IsHovered = isHovered,
-                    Tokens = Tokens,
-                };
-                ItemTemplate(ctx, itemContext);
-            }
+            if (node.PaintContent is not null)
+                node.PaintContent(ctx, BuildItemContext(node, bounds, isSelected, isHovered));
+            else if (ItemTemplate is not null)
+                ItemTemplate(ctx, BuildItemContext(node, bounds, isSelected, isHovered));
             else
-            {
-                // Subtle selection keeps text on the normal foreground (no inversion to
-                // Primary.Foreground); a per-node Foreground override wins when set.
-                var textColor = !Enabled ? Tokens.ForegroundSubtle : node.Foreground ?? Tokens.Foreground;
-                Renderer.DrawText(
-                    ctx,
-                    node.Text,
-                    textColor,
-                    contentX,
-                    nodeY,
-                    contentW,
-                    itemHeight,
-                    Tokens.FontSizeMd,
-                    Tokens.FontWeightNormal,
-                    hAlign: 0,
-                    vAlign: 1
-                );
-            }
+                PaintStructuredContent(ctx, node, bounds, isHovered);
         }
 
         // Themed scrollbar thumb — drawn by the app so it follows the active theme tokens (the
@@ -314,6 +304,163 @@ public class TreeView : Control, IFrameTickable, IScrollable
             1f
         );
         ctx.RestoreState(state);
+    }
+
+    private TreeViewItemContext BuildItemContext(TreeNode node, Layout.Rectangle bounds, bool isSelected, bool isHovered) =>
+        new()
+        {
+            Node = node,
+            Bounds = bounds,
+            IsSelected = isSelected,
+            IsHovered = isHovered,
+            IsFocused = IsFocused,
+            Enabled = Enabled,
+            Tokens = Tokens,
+            Renderer = Renderer,
+            MousePosition = isHovered ? (_mouseX - bounds.X, _mouseY - bounds.Y) : null,
+        };
+
+    // Paints the default node layout: leading icon, label, and a right-aligned trailing zone that
+    // shows hover actions when the row is hovered, else the node's decorations.
+    private void PaintStructuredContent(IDrawingContext ctx, TreeNode node, Layout.Rectangle content, bool isHovered)
+    {
+        int cx = content.X;
+        float cy = content.Y + content.Height / 2f;
+
+        IconKind? icon = (node.IsExpanded ? node.ExpandedIcon : null) ?? node.Icon;
+        if (icon is { } kind)
+        {
+            var iconColor = node.IconColor ?? node.Foreground ?? (Enabled ? Tokens.Foreground : Tokens.ForegroundSubtle);
+            IconPainter.Stroke(ctx, kind, cx, cy - IconSize / 2f, IconSize, iconColor);
+            cx += IconSize + IconGap;
+        }
+
+        int trailingLeft = content.X + content.Width;
+        if (isHovered && node.Actions.Count > 0)
+            trailingLeft = PaintActions(ctx, node, content);
+        else if (node.TrailingDecorations.Count > 0)
+            trailingLeft = PaintDecorations(ctx, node, content);
+
+        bool hasTrailing = trailingLeft < content.X + content.Width;
+        int labelW = Math.Max(0, trailingLeft - cx - (hasTrailing ? DecorationGap : 0));
+        var textColor = !Enabled ? Tokens.ForegroundSubtle : node.Foreground ?? Tokens.Foreground;
+        Renderer.DrawText(
+            ctx,
+            node.Text,
+            textColor,
+            cx,
+            content.Y,
+            labelW,
+            content.Height,
+            Tokens.FontSizeMd,
+            Tokens.FontWeightNormal,
+            hAlign: 0,
+            vAlign: 1
+        );
+    }
+
+    // Draws decorations right-to-left; returns the left edge they consumed.
+    private int PaintDecorations(IDrawingContext ctx, TreeNode node, Layout.Rectangle content)
+    {
+        int right = content.X + content.Width;
+        for (int i = node.TrailingDecorations.Count - 1; i >= 0; i--)
+        {
+            int w = PaintDecoration(ctx, node.TrailingDecorations[i], right, content);
+            right -= w + DecorationGap;
+        }
+        return right;
+    }
+
+    // Draws one decoration whose RIGHT edge sits at rightEdge; returns its drawn width.
+    private int PaintDecoration(IDrawingContext ctx, TreeDecoration d, int rightEdge, Layout.Rectangle content)
+    {
+        float cy = content.Y + content.Height / 2f;
+        switch (d.Kind)
+        {
+            case TreeDecorationKind.Badge:
+            {
+                string text = d.Text ?? "";
+                int w = (int)Renderer.MeasureText(ctx, text, Tokens.FontSizeSm).Width + BadgePadH * 2;
+                int h = Math.Min(content.Height - 6, 18);
+                int x = rightEdge - w;
+                int y = content.Y + (content.Height - h) / 2;
+                var set = d.Variant.Colors(Tokens);
+                ctx.FillRoundedRect(x, y, w, h, h / 2f, set?.Base ?? Tokens.Surface3);
+                Renderer.DrawText(
+                    ctx,
+                    text,
+                    set?.Foreground ?? Tokens.Foreground,
+                    x,
+                    y,
+                    w,
+                    h,
+                    Tokens.FontSizeSm,
+                    Tokens.FontWeightMedium,
+                    hAlign: 1,
+                    vAlign: 1
+                );
+                return w;
+            }
+            case TreeDecorationKind.Glyph:
+            {
+                int x = rightEdge - IconSize;
+                if (d.Glyph is { } g)
+                    IconPainter.Stroke(ctx, g, x, cy - IconSize / 2f, IconSize, d.Color ?? Tokens.ForegroundMuted);
+                return IconSize;
+            }
+            default: // Text
+            {
+                string text = d.Text ?? "";
+                int w = (int)Renderer.MeasureText(ctx, text, Tokens.FontSizeSm).Width;
+                int x = rightEdge - w;
+                Renderer.DrawText(
+                    ctx,
+                    text,
+                    d.Color ?? Tokens.ForegroundMuted,
+                    x,
+                    content.Y,
+                    w,
+                    content.Height,
+                    Tokens.FontSizeSm,
+                    Tokens.FontWeightNormal,
+                    hAlign: 0,
+                    vAlign: 1
+                );
+                return w;
+            }
+        }
+    }
+
+    // Draws hover actions right-to-left as icon chips, recording each hit zone; returns the left edge.
+    private int PaintActions(IDrawingContext ctx, TreeNode node, Layout.Rectangle content)
+    {
+        int right = content.X + content.Width;
+        int chip = IconSize + 6;
+        float cy = content.Y + content.Height / 2f;
+        for (int i = node.Actions.Count - 1; i >= 0; i--)
+        {
+            var a = node.Actions[i];
+            int x = right - chip;
+            var rect = new Layout.Rectangle(x, content.Y, chip, content.Height);
+            _actionRects.Add((node, a, rect));
+
+            bool over = _mouseX >= x && _mouseX < x + chip && _mouseY >= content.Y && _mouseY < content.Y + content.Height;
+            if (over)
+                ctx.FillRoundedRect(x, content.Y + (content.Height - chip) / 2f, chip, chip, Tokens.RadiusSm, Tokens.Surface3);
+
+            IconPainter.Stroke(ctx, a.Icon, x + (chip - IconSize) / 2f, cy - IconSize / 2f, IconSize, Tokens.ForegroundMuted);
+            right = x - 2;
+        }
+        return right;
+    }
+
+    // Returns the hover action hit at (x, y), or null. Used to route a click before row selection.
+    private (TreeNode Node, TreeNodeAction Action)? ActionAt(int x, int y)
+    {
+        foreach (var (node, action, rect) in _actionRects)
+            if (x >= rect.X && x < rect.X + rect.Width && y >= rect.Y && y < rect.Y + rect.Height)
+                return (node, action);
+        return null;
     }
 
     private void DrawArrow(IDrawingContext ctx, int indent, int nodeY, int itemHeight, TreeNode node)
@@ -394,6 +541,8 @@ public class TreeView : Control, IFrameTickable, IScrollable
     protected internal override void OnMouseMove(int x, int y)
     {
         base.OnMouseMove(x, y);
+        _mouseX = x;
+        _mouseY = y;
 
         if (_scrollbar.IsDragging)
         {
@@ -419,6 +568,8 @@ public class TreeView : Control, IFrameTickable, IScrollable
             _hoveredIndex = newHovered;
             Invalidate();
         }
+        else if (newHovered >= 0 && newHovered < _flatNodes.Count && _flatNodes[newHovered].Actions.Count > 0)
+            Invalidate(); // moving within a row that shows hover actions: keep the chip highlight live
 
         Cursor = newHovered != -1 ? CursorType.Hand : CursorType.Arrow;
     }
@@ -462,6 +613,13 @@ public class TreeView : Control, IFrameTickable, IScrollable
             if (_scrollbar.IsDragging) // stepper clicks don't drag — capturing would leak
                 (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.Capture(this);
             Invalidate();
+            return;
+        }
+
+        // A hover-action chip swallows the click (does not select the row).
+        if (ActionAt(x, y) is { } action)
+        {
+            action.Action.OnClick(action.Node);
             return;
         }
 
