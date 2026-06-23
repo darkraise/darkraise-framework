@@ -307,6 +307,9 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
     {
         base.OnPaintForeground(ctx, contentArea);
 
+        if (_dragging && _dropTarget is not null)
+            DrawDropIndicator(ctx, contentArea);
+
         if (!IsFocused || _selectedNode is null)
             return;
 
@@ -610,6 +613,9 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         if (RouteHostedMouseMove(x, y))
             return;
 
+        if (UpdateDrag(x, y))
+            return;
+
         if (_scrollbar.IsDragging)
         {
             _scroller.SnapTo(Math.Clamp(_scrollbar.DragTo(_scrollbarTrack, x, y, _contentHeight, ViewHeight), 0, MaxScroll));
@@ -724,6 +730,10 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
                 else
                     NodeActivated?.Invoke(node);
             }
+            else if (AllowDragDrop)
+            {
+                ArmDrag(node, x, y);
+            }
         }
     }
 
@@ -734,6 +744,9 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
             return;
 
         if (RouteHostedMouseUp(x, y))
+            return;
+
+        if (FinishDragOnUp(x, y))
             return;
 
         if (_scrollbar.IsDragging)
