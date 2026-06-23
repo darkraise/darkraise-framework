@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UIDemo.Demos;
 
+using Darkraise.Win32UI.Builder;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.Charting;
 using Darkraise.Win32UI.Graphics;
@@ -1626,6 +1627,18 @@ internal static class DataDemos
         return node;
     }
 
+    // A domain object for the Bind<T> data-binding showcase.
+    private sealed record FsItem(string Name, IconKind Icon, FsItem[] Kids);
+
+    // A composite row hosted inside a tree node (HostedContent replaces the whole row): label + control.
+    private static Control HostedRow(string label, Control control)
+    {
+        var row = new LPC.Inline { Gap = LPC.StackGap.Sm, Align = StackAlign.Center };
+        row.Add(new Label { Text = label });
+        row.Add(control);
+        return row;
+    }
+
     private static TreeNode FolderNode(string text, IconKind icon, bool expanded, bool withActions, params TreeNode[] children)
     {
         var node = new TreeNode
@@ -1820,6 +1833,320 @@ internal static class DataDemos
                 tree.NodeDropped += e => tree.MoveNode(e.Dragged[0], e.Target, e.Position);
                 """,
                 browser
+            )
+        );
+
+        // ── Data binding: build the tree from domain objects via Bind<T>. ──
+        FsItem[] dataRoots =
+        [
+            new FsItem(
+                "app",
+                IconKind.Folder,
+                [new FsItem("main.ts", IconKind.FileCode, []), new FsItem("styles.css", IconKind.FileText, [])]
+            ),
+            new FsItem("public", IconKind.Folder, [new FsItem("favicon.ico", IconKind.File, [])]),
+        ];
+        var bound = new TreeView { Width = 320, Height = 220 };
+        bound.Bind(
+            dataRoots,
+            x => x.Kids,
+            (node, x) =>
+            {
+                node.Text = x.Name;
+                node.Icon = x.Icon;
+                if (x.Icon == IconKind.Folder)
+                {
+                    node.ExpandedIcon = IconKind.FolderOpen;
+                    node.IsExpanded = true;
+                }
+            }
+        );
+        stack.Add(
+            Section(
+                "Data binding (Bind<T> from your domain objects)",
+                """
+                record FsItem(string Name, IconKind Icon, FsItem[] Kids);
+                tree.Bind(roots, x => x.Kids, (node, x) =>
+                {
+                    node.Text = x.Name;
+                    node.Icon = x.Icon;             // each node's Tag is the source item
+                });
+                // pass lazy: true to build roots only and materialise children on expand.
+                """,
+                bound
+            )
+        );
+
+        // ── Per-node custom painting via PaintContent (here, an inline progress bar). ──
+        var painted = new TreeView { Width = 320, Height = 200 };
+        var pipeline = new TreeNode
+        {
+            Text = "pipeline",
+            Icon = IconKind.Folder,
+            ExpandedIcon = IconKind.FolderOpen,
+            IsExpanded = true,
+        };
+        foreach (var (name, pct) in new[] { ("restore", 100), ("build", 72), ("test", 35) })
+        {
+            var step = new TreeNode { Text = name };
+            int percent = pct;
+            step.PaintContent = (ctx, c) =>
+            {
+                c.Renderer.DrawText(
+                    ctx,
+                    c.Node.Text,
+                    c.Tokens.Foreground,
+                    c.Bounds.X,
+                    c.Bounds.Y,
+                    c.Bounds.Width - 64,
+                    c.Bounds.Height,
+                    c.Tokens.FontSizeMd,
+                    c.Tokens.FontWeightNormal,
+                    0,
+                    1
+                );
+                int bw = 52;
+                int bx = c.Bounds.X + c.Bounds.Width - bw - 4;
+                int by = c.Bounds.Y + c.Bounds.Height / 2 - 3;
+                ctx.FillRoundedRect(bx, by, bw, 6, 3, c.Tokens.Surface3);
+                ctx.FillRoundedRect(bx, by, bw * percent / 100, 6, 3, c.Tokens.Primary.Base);
+            };
+            pipeline.Children.Add(step);
+        }
+        painted.Nodes.Add(pipeline);
+        painted.RefreshNodes();
+        stack.Add(
+            Section(
+                "Custom per-node painting (TreeNode.PaintContent)",
+                """
+                node.PaintContent = (ctx, c) =>
+                {
+                    c.Renderer.DrawText(ctx, c.Node.Text, c.Tokens.Foreground, c.Bounds.X, c.Bounds.Y,
+                                        c.Bounds.Width - 64, c.Bounds.Height, c.Tokens.FontSizeMd,
+                                        c.Tokens.FontWeightNormal, 0, 1);
+                    int bx = c.Bounds.X + c.Bounds.Width - 56, by = c.Bounds.Y + c.Bounds.Height / 2 - 3;
+                    ctx.FillRoundedRect(bx, by, 52, 6, 3, c.Tokens.Surface3);
+                    ctx.FillRoundedRect(bx, by, 52 * percent / 100, 6, 3, c.Tokens.Primary.Base);
+                };
+                """,
+                painted
+            )
+        );
+
+        // ── Global row painter via ItemTemplate (every row), reading a secondary value from Tag. ──
+        var templated = new TreeView { Width = 320, Height = 200 };
+        templated.ItemTemplate = (ctx, c) =>
+        {
+            c.Renderer.DrawText(
+                ctx,
+                c.Node.Text,
+                c.Tokens.Foreground,
+                c.Bounds.X,
+                c.Bounds.Y,
+                c.Bounds.Width - 80,
+                c.Bounds.Height,
+                c.Tokens.FontSizeMd,
+                c.Tokens.FontWeightNormal,
+                0,
+                1
+            );
+            if (c.Node.Tag is string secondary)
+                c.Renderer.DrawText(
+                    ctx,
+                    secondary,
+                    c.Tokens.ForegroundMuted,
+                    c.Bounds.X,
+                    c.Bounds.Y,
+                    c.Bounds.Width - 6,
+                    c.Bounds.Height,
+                    c.Tokens.FontSizeSm,
+                    c.Tokens.FontWeightNormal,
+                    2,
+                    1
+                );
+        };
+        templated.Nodes.Add(
+            new TreeNode
+            {
+                Text = "Shortcuts",
+                IsExpanded = true,
+                Children =
+                {
+                    new TreeNode { Text = "Save", Tag = "Ctrl+S" },
+                    new TreeNode { Text = "Find", Tag = "Ctrl+F" },
+                    new TreeNode { Text = "Rename", Tag = "F2" },
+                },
+            }
+        );
+        templated.RefreshNodes();
+        stack.Add(
+            Section(
+                "Global row template (TreeView.ItemTemplate + TreeNode.Tag)",
+                """
+                tree.ItemTemplate = (ctx, c) =>
+                {
+                    c.Renderer.DrawText(ctx, c.Node.Text, c.Tokens.Foreground, /* left */ ...);
+                    if (c.Node.Tag is string secondary)
+                        c.Renderer.DrawText(ctx, secondary, c.Tokens.ForegroundMuted, /* right, hAlign 2 */ ...);
+                };
+                """,
+                templated
+            )
+        );
+
+        // ── Hosted live controls inside rows (HostedContent replaces the whole row). ──
+        var hosted = new TreeView { Width = 380, Height = 220 };
+        var prefs = new TreeNode
+        {
+            Text = "Preferences",
+            Icon = IconKind.Folder,
+            ExpandedIcon = IconKind.FolderOpen,
+            IsExpanded = true,
+            Children =
+            {
+                new TreeNode
+                {
+                    HostedContent = HostedRow(
+                        "Wi-Fi",
+                        new Toggle
+                        {
+                            IsOn = true,
+                            Width = 44,
+                            Height = 24,
+                        }
+                    ),
+                },
+                new TreeNode { HostedContent = HostedRow("Background sync", new Toggle { Width = 44, Height = 24 }) },
+                new TreeNode { HostedContent = HostedRow("Storage used", new ProgressBar { Value = 64, Width = 140 }) },
+                new TreeNode
+                {
+                    HostedContent = HostedRow("Plan", new Badge { Text = "Pro", Variant = Badge.BadgeVariant.Secondary }),
+                },
+            },
+        };
+        hosted.Nodes.Add(prefs);
+        hosted.RefreshNodes();
+        stack.Add(
+            Section(
+                "Hosted controls in rows (TreeNode.HostedContent — interactive)",
+                """
+                node.HostedContent = HostedRow("Wi-Fi", new Toggle { IsOn = true, Width = 44, Height = 24 });
+                // The tree owns the control's lifecycle and routes mouse input to it; the toggle
+                // is fully interactive. A hosted control replaces the entire row content.
+                """,
+                hosted
+            )
+        );
+
+        // ── Glyph decorations and the lazy loading spinner (IsLoading). ──
+        var states = new TreeView { Width = 320, Height = 200 };
+        var secrets = new TreeNode { Text = "secrets.env", Icon = IconKind.FileText };
+        secrets.TrailingDecorations.Add(TreeDecoration.GlyphIcon(IconKind.Lock, tokens.ForegroundMuted));
+        var feature = new TreeNode { Text = "feature/login", Icon = IconKind.GitBranch };
+        feature.TrailingDecorations.Add(TreeDecoration.GlyphIcon(IconKind.GitBranch, tokens.Success.Base));
+        var repoRoot = new TreeNode
+        {
+            Text = "repository",
+            Icon = IconKind.Folder,
+            ExpandedIcon = IconKind.FolderOpen,
+            IsExpanded = true,
+            Children = { secrets, feature },
+        };
+        states.Nodes.Add(repoRoot);
+        states.Nodes.Add(
+            new TreeNode
+            {
+                Text = "Loading modules…",
+                HasExpander = true,
+                IsLoading = true,
+            }
+        );
+        states.RefreshNodes();
+        stack.Add(
+            Section(
+                "Glyph decorations + loading spinner (IsLoading)",
+                """
+                node.TrailingDecorations.Add(TreeDecoration.GlyphIcon(IconKind.Lock, tokens.ForegroundMuted));
+                var loading = new TreeNode { Text = "Loading…", HasExpander = true, IsLoading = true };
+                """,
+                states
+            )
+        );
+
+        // ── Extended multi-select with a live SelectedNodes count via SelectionChangedMulti. ──
+        var multi = new TreeView
+        {
+            Width = 320,
+            Height = 200,
+            SelectionMode = TreeSelectionMode.Extended,
+        };
+        multi.Nodes.Add(
+            Node("Inbox", true, Node("Welcome.eml"), Node("Invoice.eml"), Node("Newsletter.eml"), Node("Receipt.eml"))
+        );
+        multi.RefreshNodes();
+        var countLabel = new Label { Text = "0 selected — Ctrl/Shift-click to multi-select" };
+        multi.SelectionChangedMulti += sel => countLabel.Text = $"{sel.Count} selected — Ctrl/Shift-click to multi-select";
+        stack.Add(
+            Section(
+                "Multi-select read-out (SelectedNodes / SelectionChangedMulti)",
+                """
+                var tree = new TreeView { SelectionMode = TreeSelectionMode.Extended };
+                tree.SelectionChangedMulti += sel => countLabel.Text = $"{sel.Count} selected";
+                """,
+                countLabel,
+                multi
+            )
+        );
+
+        // ── Activation + right-click events, and BeginRename driven by a button. ──
+        var inter = new TreeView { Width = 360, Height = 200 };
+        inter.Nodes.Add(
+            Node("Project", true, FileNode("Program.cs", IconKind.FileCode), FileNode("appsettings.json", IconKind.FileJson))
+        );
+        inter.RefreshNodes();
+        inter.SelectedNode = inter.Nodes[0].Children[0];
+        var status = new Label { Text = "Double-click activates · right-click reports · button renames" };
+        inter.NodeActivated += n => status.Text = $"Activated: {n.Text}";
+        inter.NodeRightClicked += n => status.Text = n is null ? "Right-clicked: (empty area)" : $"Right-clicked: {n.Text}";
+        inter.NodeRenamed += (n, t) => status.Text = $"Renamed to: {t}";
+        var renameButton = new Button { Text = "Rename selected (or press F2)" };
+        renameButton.Click += () =>
+        {
+            if (inter.SelectedNode is { } sel)
+                inter.BeginRename(sel);
+        };
+        stack.Add(
+            Section(
+                "Events + BeginRename (NodeActivated / NodeRightClicked / BeginRename)",
+                """
+                tree.NodeActivated += n => status.Text = $"Activated: {n.Text}";
+                tree.NodeRightClicked += n => status.Text = $"Right-clicked: {n?.Text}";
+                renameButton.Click += () => tree.BeginRename(tree.SelectedNode);
+                """,
+                status,
+                renameButton,
+                inter
+            )
+        );
+
+        // ── Built declaratively with the fluent builder; indent guides turned off. ──
+        var builtTree = new TreeViewBuilder()
+            .Width(320)
+            .Height(180)
+            .ShowIndentGuides(false)
+            .Nodes(Node("Workspace", true, Node("Frontend", true, Node("index.html")), Node("Backend")))
+            .Build();
+        stack.Add(
+            Section(
+                "Fluent builder + indent guides off (TreeViewBuilder / ShowIndentGuides)",
+                """
+                var tree = new TreeViewBuilder()
+                    .Width(320).Height(180)
+                    .ShowIndentGuides(false)
+                    .Nodes(Node("Workspace", true, Node("Frontend", true, Node("index.html")), Node("Backend")))
+                    .Build();
+                """,
+                builtTree
             )
         );
 
