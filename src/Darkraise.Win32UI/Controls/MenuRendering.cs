@@ -93,14 +93,33 @@ internal static class MenuRendering
     }
 
     /// <summary>Paint the item rows starting at <paramref name="startY"/> within a list
-    /// <paramref name="width"/> wide. <paramref name="highlightedIndex"/> draws the hover fill.</summary>
-    public static void Paint(IDrawingContext ctx, IReadOnlyList<MenuItem> items, int width, int startY, int highlightedIndex)
+    /// <paramref name="width"/> wide. <paramref name="highlightedIndex"/> draws the hover fill.
+    /// Rows whose vertical span falls entirely outside [<paramref name="clipTop"/>,
+    /// <paramref name="clipBottom"/>] are skipped — this windows a scrolled list so a huge menu
+    /// only draws its visible rows (the caller still clips; this avoids the off-screen draw work).</summary>
+    public static void Paint(
+        IDrawingContext ctx,
+        IReadOnlyList<MenuItem> items,
+        int width,
+        int startY,
+        int highlightedIndex,
+        int clipTop = int.MinValue,
+        int clipBottom = int.MaxValue
+    )
     {
         int itemHeight = Tokens.ControlHeight;
         int y = startY;
         for (int i = 0; i < items.Count; i++)
         {
             var item = items[i];
+            int rowH = item.IsSeparator ? SeparatorHeight : itemHeight;
+
+            // Window: skip rows fully above the viewport top or below its bottom.
+            if (y + rowH <= clipTop || y >= clipBottom)
+            {
+                y += rowH;
+                continue;
+            }
 
             if (item.IsSeparator)
             {
@@ -168,7 +187,14 @@ internal static class MenuRendering
             {
                 const float arrowSize = 14f;
                 float arrowCy = y + itemHeight / 2f;
-                IconPainter.Stroke(ctx, IconKind.ChevronRight, width - 12 - arrowSize / 2f, arrowCy - arrowSize / 2f, arrowSize, fgColor);
+                IconPainter.Stroke(
+                    ctx,
+                    IconKind.ChevronRight,
+                    width - 12 - arrowSize / 2f,
+                    arrowCy - arrowSize / 2f,
+                    arrowSize,
+                    fgColor
+                );
             }
 
             y += itemHeight;

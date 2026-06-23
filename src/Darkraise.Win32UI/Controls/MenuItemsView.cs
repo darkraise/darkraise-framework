@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UI.Controls;
 
+using Darkraise.Win32UI.Controls.Scrolling;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 
@@ -10,7 +11,13 @@ using Darkraise.Win32UI.Layout;
 /// cursor; clicking an enabled leaf item runs its command and raises
 /// <see cref="Dismiss"/> so the owning popover closes.
 /// </summary>
-internal sealed class MenuItemsView : Control
+/// <remarks>
+/// When the list is longer than <see cref="MaxVisibleItems"/> rows it caps its measured
+/// height and scrolls internally: the mouse wheel (routed by the owning <see cref="Popover"/>
+/// through <see cref="IScrollable"/>), a drag on the themed scrollbar, and a smooth offset
+/// drive it, and only the visible rows are painted — so a 5,000-item menu stays responsive.
+/// </remarks>
+internal sealed class MenuItemsView : Control, IScrollable, IFrameTickable
 {
     /// <summary>Top/bottom breathing room around the rows, clear of the popup's rounded corners.</summary>
     public const int VerticalPad = 4;
@@ -19,20 +26,111 @@ internal sealed class MenuItemsView : Control
     private int _highlighted = -1;
     private int _pressed = -1;
 
+    private readonly SmoothScroller _scroller = new();
+    private readonly ScrollbarPainter _scrollbar = new();
+    private Rectangle _scrollbarTrack;
+    private bool _suppressClick;
+
+    /// <summary>Maximum rows shown before the menu caps its height and scrolls. Default 10.</summary>
+    public int MaxVisibleItems { get; set; } = 10;
+
     /// <summary>Invoked after an item activates so the owning popover can close.</summary>
     public Action? Dismiss { get; set; }
 
     public MenuItemsView(IReadOnlyList<MenuItem> items) => _items = items;
 
-    public override Size MeasureOverride(Size available) =>
-        new(MenuRendering.ContentWidth(_items, null), VerticalPad * 2 + MenuRendering.ItemsHeight(_items));
+    internal int ScrollOffsetForTest => _scroller.Offset;
+    internal bool IsScrollAnimatingForTest => _scroller.IsAnimating;
 
-    protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea) =>
-        MenuRendering.Paint(ctx, _items, Width, VerticalPad, _highlighted);
+    private int ItemHeight => System.Math.Max(1, Tokens.ControlHeight);
+
+    /// <summary>Full pixel height of every row plus the top/bottom breathing room.</summary>
+    private int ContentHeight => VerticalPad * 2 + MenuRendering.ItemsHeight(_items);
+
+    /// <summary>Pixel height of the viewport (capped to <see cref="MaxVisibleItems"/> rows).</summary>
+    private int CapHeight => VerticalPad * 2 + MaxVisibleItems * ItemHeight;
+
+    /// <summary>Scrollable distance — 0 when the whole menu fits.</summary>
+    private int MaxScroll => System.Math.Max(0, ContentHeight - Height);
+
+    public override Size MeasureOverride(Size available)
+    {
+        int contentH = ContentHeight;
+        int viewportH = System.Math.Min(contentH, CapHeight);
+        int reserve = contentH > viewportH ? ScrollbarPainter.StripWidth : 0;
+        return new Size(MenuRendering.ContentWidth(_items, null) + reserve, viewportH);
+    }
+
+    protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
+    {
+        _scroller.ClampTo(MaxScroll);
+        int reserve = MaxScroll > 0 ? ScrollbarPainter.StripWidth : 0;
+
+        var state = ctx.SaveState();
+        ctx.SetClip(0, 0, Width, Height);
+        // Window the rows to the viewport so a huge menu only draws what's visible.
+        MenuRendering.Paint(
+            ctx,
+            _items,
+            Width - reserve,
+            VerticalPad - _scroller.Offset,
+            _highlighted,
+            clipTop: 0,
+            clipBottom: Height
+        );
+
+        if (MaxScroll > 0)
+        {
+            _scrollbarTrack = new Rectangle(Width - ScrollbarPainter.StripWidth, 0, ScrollbarPainter.StripWidth, Height);
+            _scrollbar.Paint(ctx, _scrollbarTrack, _scroller.Offset, ContentHeight, Height, Tokens);
+            if (_scrollbar.IsAnimating || _scroller.IsAnimating)
+                Invalidate();
+        }
+        ctx.RestoreState(state);
+    }
+
+    /// <summary>Row index at local <paramref name="y"/>, honoring the current scroll offset.</summary>
+    private int IndexAt(int y) => MenuRendering.IndexFromY(_items, y + _scroller.Offset, VerticalPad);
+
+    bool IScrollable.HandleScroll(int delta, bool horizontal)
+    {
+        if (horizontal || MaxScroll <= 0 || _scrollbar.IsDragging)
+            return false;
+        int amount = delta / 120 * ItemHeight * 3; // three rows per wheel detent
+        if (!_scroller.ScrollByPixels(amount, MaxScroll))
+            return false;
+        (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler?.RegisterContinuous(this);
+        Invalidate();
+        return true;
+    }
+
+    void IFrameTickable.OnFrameTick(float deltaMs)
+    {
+        bool animating = _scroller.Tick(deltaMs, MaxScroll);
+        Invalidate();
+        if (!animating)
+            OwnerWindow?.FrameScheduler?.UnregisterContinuous(this);
+    }
 
     protected internal override void OnMouseMove(int x, int y)
     {
-        int idx = MenuRendering.IndexFromY(_items, y, VerticalPad);
+        if (_scrollbar.IsDragging)
+        {
+            _scroller.SnapTo(System.Math.Clamp(_scrollbar.DragTo(_scrollbarTrack, x, y, ContentHeight, Height), 0, MaxScroll));
+            Invalidate();
+            return;
+        }
+
+        bool hoverChanged = MaxScroll > 0 ? _scrollbar.UpdateHover(_scrollbarTrack, x, y) : _scrollbar.ClearHover();
+        if (hoverChanged)
+            Invalidate();
+        if (_scrollbar.IsHovered)
+        {
+            Cursor = CursorType.Arrow;
+            return;
+        }
+
+        int idx = IndexAt(y);
         Cursor = idx >= 0 && _items[idx].IsEnabled ? CursorType.Hand : CursorType.Arrow;
         if (idx != _highlighted)
         {
@@ -43,6 +141,8 @@ internal sealed class MenuItemsView : Control
 
     protected internal override void OnMouseLeave()
     {
+        if (_scrollbar.ClearHover())
+            Invalidate();
         if (_highlighted != -1)
         {
             _highlighted = -1;
@@ -52,8 +152,21 @@ internal sealed class MenuItemsView : Control
 
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
     {
-        if (button == MouseButton.Left)
-            _pressed = MenuRendering.IndexFromY(_items, y, VerticalPad);
+        _suppressClick = false;
+        if (button != MouseButton.Left)
+            return;
+
+        if (_scrollbar.BeginDrag(_scrollbarTrack, x, y, _scroller.Offset, ContentHeight, Height) is int offset)
+        {
+            _scroller.SnapTo(System.Math.Clamp(offset, 0, MaxScroll));
+            _suppressClick = true;
+            if (_scrollbar.IsDragging) // stepper clicks don't drag — capturing would leak
+                (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.Capture(this);
+            Invalidate();
+            return;
+        }
+
+        _pressed = IndexAt(y);
     }
 
     protected internal override void OnMouseUp(MouseButton button, int x, int y)
@@ -61,9 +174,24 @@ internal sealed class MenuItemsView : Control
         if (button != MouseButton.Left)
             return;
 
+        if (_scrollbar.IsDragging)
+        {
+            _scrollbar.EndDrag();
+            (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.ReleaseCapture();
+            Invalidate();
+            return;
+        }
+
+        if (_suppressClick)
+        {
+            _suppressClick = false;
+            _pressed = -1;
+            return;
+        }
+
         // Act only when the release lands on the same row the press started on
         // (standard click semantics) and the item is an enabled leaf.
-        int idx = MenuRendering.IndexFromY(_items, y, VerticalPad);
+        int idx = IndexAt(y);
         if (idx >= 0 && idx == _pressed)
         {
             var item = _items[idx];

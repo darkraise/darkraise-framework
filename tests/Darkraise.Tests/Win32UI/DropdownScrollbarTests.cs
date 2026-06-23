@@ -163,6 +163,117 @@ public class DropdownScrollbarTests
         AssertSharedThumbStyle(Render(list));
     }
 
+    // ── DropdownMenu / VirtualizedDropdownMenu (MenuItemsView) ──
+
+    // Default ControlHeight = 32. MaxVisibleItems = 10 → cap = VerticalPad*2 + 10*32 = 328.
+    private const int MenuCap = MenuItemsView.VerticalPad * 2 + 10 * 32;
+
+    private static MenuItemsView CreateMenu(int itemCount)
+    {
+        var items = new List<MenuItem>();
+        for (int i = 0; i < itemCount; i++)
+            items.Add(new MenuItem { Text = $"Item {i}" });
+        var view = new MenuItemsView(items) { IsVisualNode = true };
+        var size = view.MeasureOverride(new Size(400, 600));
+        view.ArrangeOverride(new Rectangle(0, 0, size.Width, size.Height));
+        return view;
+    }
+
+    private static RecordingDrawingContext RenderMenu(MenuItemsView v)
+    {
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(v, ctx, v.Width, v.Height);
+        return ctx;
+    }
+
+    [Fact]
+    public void Menu_LongList_CapsMeasuredHeight()
+    {
+        var items = new List<MenuItem>();
+        for (int i = 0; i < 30; i++)
+            items.Add(new MenuItem { Text = $"Item {i}" });
+        var view = new MenuItemsView(items);
+
+        var size = view.MeasureOverride(new Size(400, 600));
+        Assert.Equal(MenuCap, size.Height); // capped, not 30 rows tall
+    }
+
+    [Fact]
+    public void Menu_ShortList_NotCapped_NoThumb()
+    {
+        var view = CreateMenu(3);
+        Assert.Equal(MenuItemsView.VerticalPad * 2 + 3 * 32, view.Height);
+        Assert.DoesNotContain(RenderMenu(view).Rects, r => r.Op == "FillRoundedRect" && r.W == 4);
+    }
+
+    [Fact]
+    public void Menu_LongList_PaintsThumb()
+    {
+        var view = CreateMenu(30);
+        AssertSharedThumbStyle(RenderMenu(view), trackRight: view.Width);
+    }
+
+    [Fact]
+    public void Menu_HandleScroll_ScrollsDown()
+    {
+        using var clock = new SmoothScrollerClock();
+        var view = CreateMenu(30);
+        Assert.Equal(0, view.ScrollOffsetForTest);
+
+        Assert.True(((IScrollable)view).HandleScroll(-120, false)); // wheel down = 3 rows
+        for (int i = 0; i < 200 && view.IsScrollAnimatingForTest; i++)
+        {
+            clock.Advance(16);
+            ((IFrameTickable)view).OnFrameTick(16);
+        }
+
+        Assert.Equal(3 * 32, view.ScrollOffsetForTest); // three rows
+    }
+
+    [Fact]
+    public void Menu_Click_AfterScroll_HitsScrolledRow()
+    {
+        using var clock = new SmoothScrollerClock();
+        int? clicked = null;
+        var items = new List<MenuItem>();
+        for (int i = 0; i < 30; i++)
+        {
+            int captured = i;
+            items.Add(new MenuItem { Text = $"Item {i}", Command = new Darkraise.Mvvm.RelayCommand(() => clicked = captured) });
+        }
+        var view = new MenuItemsView(items) { IsVisualNode = true };
+        var size = view.MeasureOverride(new Size(400, 600));
+        view.ArrangeOverride(new Rectangle(0, 0, size.Width, size.Height));
+
+        // Scroll down exactly three rows (offset = 96), then settle the smooth animation.
+        ((IScrollable)view).HandleScroll(-120, false);
+        for (int i = 0; i < 200 && view.IsScrollAnimatingForTest; i++)
+        {
+            clock.Advance(16);
+            ((IFrameTickable)view).OnFrameTick(16);
+        }
+        Assert.Equal(96, view.ScrollOffsetForTest);
+
+        // Click the TOP visible row. y = VerticalPad + 16 maps (with offset 96) to item 3,
+        // not item 0 — proving hit-testing honors the scroll offset.
+        int y = MenuItemsView.VerticalPad + 16;
+        view.OnMouseDown(MouseButton.Left, 10, y);
+        view.OnMouseUp(MouseButton.Left, 10, y);
+
+        Assert.Equal(3, clicked);
+    }
+
+    [Fact]
+    public void Virtualized_InheritsScrollableMenuView()
+    {
+        var vm = new VirtualizedDropdownMenu();
+        for (int i = 0; i < 50; i++)
+            vm.AddItem($"Item {i}", () => { });
+        var view = Assert.IsType<MenuItemsView>(vm.Content);
+        var size = view.MeasureOverride(new Size(400, 600));
+        Assert.Equal(MenuCap, size.Height); // capped → scrollable
+    }
+
     // ── CodeDisplay editor ──
 
     [Fact]

@@ -15,13 +15,25 @@ namespace Darkraise.Win32UI.Controls;
 public class DropdownMenu : Popover
 {
     private readonly System.Collections.Generic.List<MenuItem> _items = [];
+    private readonly MenuItemsView _view;
 
     public DropdownMenu()
     {
         // No extra padding: the menu rows span the popup edge-to-edge and carry
         // their own inset hover, exactly like the context menu.
         ContentPadding = 0;
-        Content = new MenuItemsView(_items) { Dismiss = () => IsOpen = false };
+        _view = new MenuItemsView(_items) { Dismiss = () => IsOpen = false };
+        Content = _view;
+    }
+
+    /// <summary>
+    /// Rows shown before the menu caps its height and scrolls (mouse wheel, scrollbar drag).
+    /// Long menus only paint their visible rows. Defaults to 10.
+    /// </summary>
+    public int MaxVisibleItems
+    {
+        get => _view.MaxVisibleItems;
+        set => _view.MaxVisibleItems = value;
     }
 
     /// <summary>
