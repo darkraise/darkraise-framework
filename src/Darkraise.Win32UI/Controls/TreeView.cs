@@ -156,6 +156,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         int scrollAmount = delta / NativeConstants.WHEEL_DELTA * WheelLinesPerDetent * LineScrollAmount;
         if (!_scroller.ScrollByPixels(scrollAmount, MaxScroll))
             return false;
+        CancelRename();
         (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler?.RegisterContinuous(this);
         Invalidate();
         return true;
@@ -495,6 +496,9 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
 
     private void RebuildFlatList()
     {
+        // A structure change (expand/collapse/refresh/binding) invalidates any open rename position.
+        CancelRename();
+
         _flatNodes.Clear();
         _flatParent.Clear();
         foreach (var node in Nodes)
@@ -824,6 +828,11 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
                 }
                 break;
 
+            case 0x71: // VK_F2 — inline rename
+                if (_selectedNode is not null)
+                    BeginRename(_selectedNode);
+                break;
+
             case 0x24: // VK_HOME
                 MoveCursor(_flatNodes[0], shift);
                 break;
@@ -893,6 +902,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         int scrollAmount = delta / NativeConstants.WHEEL_DELTA * WheelLinesPerDetent * LineScrollAmount;
         if (_scroller.ScrollByPixels(scrollAmount, MaxScroll))
         {
+            CancelRename();
             (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler?.RegisterContinuous(this);
             Invalidate();
         }
@@ -904,6 +914,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         int n = Math.Clamp(newY, 0, MaxScroll);
         if (n == _scroller.Offset)
             return;
+        CancelRename(); // the editor is pinned to a row position that just moved
         _scroller.SnapTo(n);
         Invalidate();
     }
@@ -975,6 +986,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
     protected internal override void OnThemeChanged()
     {
         base.OnThemeChanged();
+        CancelRename();
         InvalidateBoxStyle();
         var itemHeight = NodeHeight > 0 ? NodeHeight : Tokens.ControlHeight;
         _contentHeight = _flatNodes.Count * itemHeight;
