@@ -75,12 +75,13 @@ public class TreeDataGridScrollbarTests
     public void Tree_Rows_InsetByStripWidth_WhenOverflowing()
     {
         // Selected-row fill spans the content width minus the reserved scrollbar gutter:
-        // X = contentX = 1, W = contentW - StripWidth = 298 - 14 = 284.
+        // X = contentX = 1, W = contentW - StripWidth = 298 - 14 = 284. The tree is not
+        // focused here, so the selected row uses the flat Surface3 tint (not the accent fill).
         var tree = CreateTree(12);
         var ctx = Render(tree, TreeW, TreeH);
 
-        var accent = ThemeManager.Current.Primary.Base;
-        var fill = Assert.Single(ctx.Rects, r => r.Op == "FillRectangle" && SameRgb(r.Color, accent));
+        var surface3 = ThemeManager.Current.Surface3;
+        var fill = Assert.Single(ctx.Rects, r => r.Op == "FillRectangle" && SameRgb(r.Color, surface3));
         Assert.Equal(TreeContentX, fill.X);
         Assert.Equal(TreeContentW - ScrollbarPainter.StripWidth, fill.W);
     }
@@ -93,8 +94,8 @@ public class TreeDataGridScrollbarTests
         var tree = CreateTree(3);
         var ctx = Render(tree, TreeW, TreeH);
 
-        var accent = ThemeManager.Current.Primary.Base;
-        var fill = Assert.Single(ctx.Rects, r => r.Op == "FillRectangle" && SameRgb(r.Color, accent));
+        var surface3 = ThemeManager.Current.Surface3;
+        var fill = Assert.Single(ctx.Rects, r => r.Op == "FillRectangle" && SameRgb(r.Color, surface3));
         Assert.Equal(TreeContentW, fill.W);
         Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRoundedRect" && (r.W == 4 || r.W == 6 || r.W == 8 || r.W == 12));
     }
@@ -121,8 +122,9 @@ public class TreeDataGridScrollbarTests
         var thumbAfter = Assert.Single(after.Rects, r => r.Op == "FillRoundedRect" && r.W == 4);
         Assert.True(thumbAfter.Y > thumbBefore.Y, $"thumb should move down, was at Y={thumbAfter.Y}");
 
-        var accent = ThemeManager.Current.Primary.Base;
-        Assert.DoesNotContain(after.Rects, r => r.Op == "FillRectangle" && SameRgb(r.Color, accent));
+        // The selected root (row 0) scrolled out of view, so its Surface3 fill is gone.
+        var surface3 = ThemeManager.Current.Surface3;
+        Assert.DoesNotContain(after.Rects, r => r.Op == "FillRectangle" && SameRgb(r.Color, surface3));
     }
 
     // ════ DataGrid ════

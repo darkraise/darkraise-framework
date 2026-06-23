@@ -206,9 +206,17 @@ public class TreeView : Control, IFrameTickable, IScrollable
             bool isSelected = node == _selectedNode;
             bool isHovered = i == _hoveredIndex && !isSelected;
 
-            // Row background
+            // Row background by state (subtle, theme-respecting): focused+selected paints an
+            // accent-tinted surface; unfocused+selected recedes to a flat Surface3; a hovered
+            // (non-selected) row steps one surface up. Disabled selection stays neutral.
             if (isSelected)
-                ctx.FillRectangle(contentArea.X, nodeY, w - reserve, itemHeight, Enabled ? Tokens.Primary.Base : Tokens.Surface3);
+            {
+                var fill =
+                    !Enabled ? Tokens.Surface2
+                    : IsFocused ? Color.Lerp(Tokens.Surface3, Tokens.Primary.Base, 0.20f)
+                    : Tokens.Surface3;
+                ctx.FillRectangle(contentArea.X, nodeY, w - reserve, itemHeight, fill);
+            }
             else if (isHovered && Enabled)
                 ctx.FillRectangle(contentArea.X, nodeY, w - reserve, itemHeight, Tokens.Surface2);
 
@@ -234,10 +242,9 @@ public class TreeView : Control, IFrameTickable, IScrollable
             }
             else
             {
-                var textColor =
-                    !Enabled ? Tokens.ForegroundSubtle
-                    : isSelected ? Tokens.Primary.Foreground
-                    : Tokens.Foreground;
+                // Subtle selection keeps text on the normal foreground (no inversion to
+                // Primary.Foreground); a per-node Foreground override wins when set.
+                var textColor = !Enabled ? Tokens.ForegroundSubtle : node.Foreground ?? Tokens.Foreground;
                 Renderer.DrawText(
                     ctx,
                     node.Text,
@@ -269,6 +276,43 @@ public class TreeView : Control, IFrameTickable, IScrollable
                 Invalidate();
         }
 
+        ctx.RestoreState(state);
+    }
+
+    private float SelectionRadius => Tokens.RadiusSm;
+
+    // Keyboard-cursor outline: a 1px primary rounded border around the primary selected row,
+    // shown only while the tree has focus. Painted in the foreground pass so it sits above the
+    // row fill and content. Mirrors DataGrid's focus outline.
+    protected internal override void OnPaintForeground(IDrawingContext ctx, Layout.Rectangle contentArea)
+    {
+        base.OnPaintForeground(ctx, contentArea);
+
+        if (!IsFocused || _selectedNode is null)
+            return;
+
+        int index = _flatNodes.IndexOf(_selectedNode);
+        if (index < 0)
+            return;
+
+        var itemHeight = NodeHeight > 0 ? NodeHeight : Tokens.ControlHeight;
+        int nodeY = contentArea.Y + index * itemHeight - _scroller.Offset;
+        if (nodeY + itemHeight <= contentArea.Y || nodeY >= contentArea.Y + contentArea.Height)
+            return; // scrolled out of view
+
+        int reserve = _contentHeight > contentArea.Height ? ScrollbarPainter.StripWidth : 0;
+
+        var state = ctx.SaveState();
+        ctx.SetClip(contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height);
+        ctx.DrawRoundedRect(
+            contentArea.X,
+            nodeY,
+            contentArea.Width - reserve,
+            itemHeight,
+            SelectionRadius,
+            Tokens.Primary.Base,
+            1f
+        );
         ctx.RestoreState(state);
     }
 
