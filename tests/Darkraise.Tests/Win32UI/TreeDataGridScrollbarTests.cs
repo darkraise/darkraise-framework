@@ -81,7 +81,7 @@ public class TreeDataGridScrollbarTests
         var ctx = Render(tree, TreeW, TreeH);
 
         var surface3 = ThemeManager.Current.Surface3;
-        var fill = Assert.Single(ctx.Rects, r => r.Op == "FillRectangle" && SameRgb(r.Color, surface3));
+        var fill = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRect" && SameRgb(r.Color, surface3));
         Assert.Equal(TreeContentX, fill.X);
         Assert.Equal(TreeContentW - ScrollbarPainter.StripWidth, fill.W);
     }
@@ -95,7 +95,7 @@ public class TreeDataGridScrollbarTests
         var ctx = Render(tree, TreeW, TreeH);
 
         var surface3 = ThemeManager.Current.Surface3;
-        var fill = Assert.Single(ctx.Rects, r => r.Op == "FillRectangle" && SameRgb(r.Color, surface3));
+        var fill = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRect" && SameRgb(r.Color, surface3));
         Assert.Equal(TreeContentW, fill.W);
         Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRoundedRect" && (r.W == 4 || r.W == 6 || r.W == 8 || r.W == 12));
     }
@@ -124,7 +124,7 @@ public class TreeDataGridScrollbarTests
 
         // The selected root (row 0) scrolled out of view, so its Surface3 fill is gone.
         var surface3 = ThemeManager.Current.Surface3;
-        Assert.DoesNotContain(after.Rects, r => r.Op == "FillRectangle" && SameRgb(r.Color, surface3));
+        Assert.DoesNotContain(after.Rects, r => r.Op == "FillRoundedRect" && SameRgb(r.Color, surface3));
     }
 
     // ════ DataGrid ════

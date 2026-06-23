@@ -56,7 +56,9 @@ public class TreeViewRenderTests
         var ctx = Render(tree);
 
         var expected = Color.Lerp(ThemeManager.Current.Surface3, ThemeManager.Current.Primary.Base, 0.20f);
-        Assert.Contains(ctx.Rects, r => r.Op == "FillRectangle" && SameRgb(r.Color, expected));
+        // Row fills are rounded (matching the cursor outline) — never a square FillRectangle.
+        Assert.Contains(ctx.Rects, r => r.Op == "FillRoundedRect" && SameRgb(r.Color, expected));
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRectangle" && SameRgb(r.Color, expected));
     }
 
     [Fact]
@@ -67,9 +69,55 @@ public class TreeViewRenderTests
 
         var surface3 = ThemeManager.Current.Surface3;
         var tinted = Color.Lerp(surface3, ThemeManager.Current.Primary.Base, 0.20f);
-        Assert.Contains(ctx.Rects, r => r.Op == "FillRectangle" && SameRgb(r.Color, surface3));
+        Assert.Contains(ctx.Rects, r => r.Op == "FillRoundedRect" && SameRgb(r.Color, surface3));
         // The accent-tinted fill must NOT appear when unfocused.
-        Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRectangle" && SameRgb(r.Color, tinted) && !SameRgb(tinted, surface3));
+        Assert.DoesNotContain(
+            ctx.Rects,
+            r => r.Op == "FillRoundedRect" && SameRgb(r.Color, tinted) && !SameRgb(tinted, surface3)
+        );
+    }
+
+    [Fact]
+    public void Hover_Fill_IsRounded_NotSquare()
+    {
+        var tree = new TreeView
+        {
+            Width = W,
+            Height = H,
+            NodeHeight = NodeH,
+        };
+        tree.Nodes.Add(new TreeNode { Text = "Alpha" });
+        tree.Nodes.Add(new TreeNode { Text = "Beta" });
+        tree.RefreshNodes();
+        tree.IsVisualNode = true;
+        tree.ArrangeOverride(new Rectangle(0, 0, W, H));
+
+        tree.OnMouseMove(40, NodeH + NodeH / 2); // hover row 1 (no selection)
+        var ctx = Render(tree);
+
+        var surface2 = ThemeManager.Current.Surface2;
+        Assert.Contains(ctx.Rects, r => r.Op == "FillRoundedRect" && SameRgb(r.Color, surface2));
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRectangle" && SameRgb(r.Color, surface2));
+    }
+
+    [Fact]
+    public void SelectionFill_And_CursorOutline_ShareBounds()
+    {
+        // The rounded fill underlies the 1px cursor outline exactly, so no square corners poke out
+        // behind the selection emphasis.
+        var tree = Tree(focused: true, out _);
+        var ctx = Render(tree);
+
+        var tint = Color.Lerp(ThemeManager.Current.Surface3, ThemeManager.Current.Primary.Base, 0.20f);
+        var fill = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRect" && SameRgb(r.Color, tint));
+        var outline = Assert.Single(
+            ctx.Rects,
+            r => r.Op == "DrawRoundedRect" && SameRgb(r.Color, ThemeManager.Current.Primary.Base) && r.Thickness == 1f
+        );
+        Assert.Equal(fill.X, outline.X);
+        Assert.Equal(fill.Y, outline.Y);
+        Assert.Equal(fill.W, outline.W);
+        Assert.Equal(fill.H, outline.H);
     }
 
     [Fact]

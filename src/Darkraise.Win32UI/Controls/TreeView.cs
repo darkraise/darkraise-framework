@@ -231,17 +231,19 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
 
             // Row background by state (subtle, theme-respecting): focused+selected paints an
             // accent-tinted surface; unfocused+selected recedes to a flat Surface3; a hovered
-            // (non-selected) row steps one surface up. Disabled selection stays neutral.
+            // (non-selected) row steps one surface up. Disabled selection stays neutral. Fills are
+            // rounded with SelectionRadius so they match the cursor outline (no square corners
+            // poking out behind the rounded selection emphasis).
             if (isSelected)
             {
                 var fill =
                     !Enabled ? Tokens.Surface2
                     : IsFocused ? Color.Lerp(Tokens.Surface3, Tokens.Primary.Base, 0.20f)
                     : Tokens.Surface3;
-                ctx.FillRectangle(contentArea.X, nodeY, w - reserve, itemHeight, fill);
+                ctx.FillRoundedRect(contentArea.X, nodeY, w - reserve, itemHeight, SelectionRadius, fill);
             }
             else if (isHovered && Enabled)
-                ctx.FillRectangle(contentArea.X, nodeY, w - reserve, itemHeight, Tokens.Surface2);
+                ctx.FillRoundedRect(contentArea.X, nodeY, w - reserve, itemHeight, SelectionRadius, Tokens.Surface2);
 
             // Indent guides: a vertical line per ancestor depth; the selected branch is highlighted.
             if (ShowIndentGuides && node.Level > 0)
