@@ -75,6 +75,10 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
     private TreeNode? _animNode;
     private readonly AngleTween _arrow = new();
 
+    // Loading-spinner rotation, shared by every visible node with IsLoading set.
+    private float _spinAngle;
+    private bool _anyLoading;
+
     private const int WheelLinesPerDetent = 3;
     private const int LineScrollAmount = 20;
     private const int ArrowAreaSize = 16;
@@ -93,6 +97,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
     internal int ScrollOffsetForTest => _scroller.Offset;
     internal bool IsScrollAnimatingForTest => _scroller.IsAnimating;
     internal bool IsArrowAnimatingForTest => _arrow.IsAnimating;
+    internal bool HasLoadingNodeForTest => _anyLoading;
 
     internal void RebuildForTest() => RebuildFlatList();
 
@@ -115,6 +120,9 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
     public Action<IDrawingContext, TreeViewItemContext>? ItemTemplate { get; set; }
 
     public event Action<TreeNode>? SelectionChanged;
+
+    /// <summary>Raised before a node expands, so a consumer can lazily populate its children.</summary>
+    public event Action<TreeNode>? NodeExpanding;
     public event Action<TreeNode>? NodeExpanded;
     public event Action<TreeNode>? NodeCollapsed;
 
@@ -211,6 +219,8 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         int selIndex = _selectedNode is null ? -1 : _flatNodes.IndexOf(_selectedNode);
         int selLevel = selIndex >= 0 ? _flatNodes[selIndex].Level : -1;
 
+        bool anyLoading = false;
+
         for (int i = firstVisible; i <= lastVisible && i < _flatNodes.Count; i++)
         {
             var node = _flatNodes[i];
@@ -244,9 +254,11 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
                 }
             }
 
-            // Expand/collapse arrow
-            if (node.HasChildren)
+            // Expand/collapse arrow (or a spinner while the node loads its children).
+            if (node.ShowsExpander || node.IsLoading)
                 DrawArrow(ctx, contentArea.X + indent, nodeY, itemHeight, node);
+            if (node.IsLoading)
+                anyLoading = true;
 
             // Node content — precedence: per-node paint hook → global template → structured.
             int contentX = contentArea.X + indent + ArrowAreaSize + 4;
@@ -260,6 +272,11 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
             else
                 PaintStructuredContent(ctx, node, bounds, isHovered);
         }
+
+        // Keep the loading spinner animating while any visible node loads.
+        _anyLoading = anyLoading;
+        if (anyLoading)
+            (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler?.RegisterContinuous(this);
 
         // Themed scrollbar thumb — drawn by the app so it follows the active theme tokens (the
         // native WS_VSCROLL bar is not used). Mirrors DataGrid/ListBox.
@@ -478,6 +495,22 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         const float iconSize = 14f;
         float cx = indent + ArrowAreaSize / 2f;
         float cy = nodeY + itemHeight / 2f;
+
+        // A loading node shows a spinning loader instead of the disclosure chevron.
+        if (node.IsLoading)
+        {
+            IconPainter.Stroke(
+                ctx,
+                IconKind.LoaderCircle,
+                cx - iconSize / 2f,
+                cy - iconSize / 2f,
+                iconSize,
+                Tokens.ForegroundMuted,
+                rotationDeg: _spinAngle
+            );
+            return;
+        }
+
         // ChevronRight rotated 0° (collapsed) → 90° (expanded). The toggling node
         // eases via _arrow; all others sit at their static angle.
         float angle = ReferenceEquals(node, _animNode) ? _arrow.Current : (node.IsExpanded ? 90f : 0f);
@@ -662,7 +695,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         _lastClickTicks = now;
 
         // Click in arrow area
-        if (x >= indent && x < indent + ArrowAreaSize && node.HasChildren)
+        if (x >= indent && x < indent + ArrowAreaSize && node.ShowsExpander)
         {
             ToggleExpand(node);
         }
@@ -674,7 +707,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
             if (isDoubleClick)
             {
                 // Double-click a folder/section name toggles it; a leaf is activated.
-                if (node.HasChildren)
+                if (node.ShowsExpander)
                     ToggleExpand(node);
                 else
                     NodeActivated?.Invoke(node);
@@ -701,7 +734,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         int y = HighWord(lParam);
 
         var node = NodeAt(y);
-        if (node is not null && node.HasChildren)
+        if (node is not null && node.ShowsExpander)
             ToggleExpand(node);
 
         return IntPtr.Zero;
@@ -721,6 +754,11 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
     private void ToggleExpand(TreeNode node)
     {
         bool nowExpanded = !node.IsExpanded;
+
+        // Fire before the flip so a handler can populate children (or set IsLoading) first.
+        if (nowExpanded)
+            NodeExpanding?.Invoke(node);
+
         node.IsExpanded = nowExpanded;
 
         // Spin this node's disclosure chevron from its prior angle to the new one.
@@ -743,8 +781,10 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         bool arrow = _arrow.Tick(deltaMs);
         if (!arrow)
             _animNode = null;
+        if (_anyLoading)
+            _spinAngle = (_spinAngle + deltaMs * 0.36f) % 360f; // ~one revolution per second
         Invalidate();
-        if (!scrolling && !arrow)
+        if (!scrolling && !arrow && !_anyLoading)
             OwnerWindow?.FrameScheduler?.UnregisterContinuous(this);
     }
 
@@ -790,7 +830,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
             case 0x25: // VK_LEFT
                 if (_selectedNode is not null)
                 {
-                    if (_selectedNode.IsExpanded && _selectedNode.HasChildren)
+                    if (_selectedNode.IsExpanded && _selectedNode.ShowsExpander)
                     {
                         ToggleExpand(_selectedNode);
                     }
@@ -807,7 +847,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
             case 0x27: // VK_RIGHT
                 if (_selectedNode is not null)
                 {
-                    if (_selectedNode.HasChildren)
+                    if (_selectedNode.ShowsExpander)
                     {
                         if (!_selectedNode.IsExpanded)
                             ToggleExpand(_selectedNode);
@@ -821,7 +861,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
             case 0x0D: // VK_RETURN
                 if (_selectedNode is not null)
                 {
-                    if (_selectedNode.HasChildren)
+                    if (_selectedNode.ShowsExpander)
                         ToggleExpand(_selectedNode);
                     else
                         NodeActivated?.Invoke(_selectedNode);
