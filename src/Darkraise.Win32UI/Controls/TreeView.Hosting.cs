@@ -82,7 +82,7 @@ public partial class TreeView
     {
         var node = _flatNodes[index];
         int border = ShowBorder ? 1 : 0;
-        var itemHeight = NodeHeight > 0 ? NodeHeight : Tokens.ControlHeight;
+        var itemHeight = ItemHeight;
         int reserve = _contentHeight > ViewHeight ? ScrollbarPainter.StripWidth : 0;
         int contentX = border + node.Level * IndentSize + ArrowAreaSize + 4;
         int y = border + index * itemHeight - _scroller.Offset;
@@ -118,7 +118,7 @@ public partial class TreeView
 
     private int IndexAt(int y)
     {
-        var itemHeight = NodeHeight > 0 ? NodeHeight : Tokens.ControlHeight;
+        var itemHeight = ItemHeight;
         int index = (y + _scroller.Offset) / itemHeight;
         return index >= 0 && index < _flatNodes.Count ? index : -1;
     }

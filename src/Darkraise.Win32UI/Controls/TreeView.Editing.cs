@@ -79,7 +79,7 @@ public partial class TreeView
 
         var node = _flatNodes[index];
         int border = ShowBorder ? 1 : 0;
-        var itemHeight = NodeHeight > 0 ? NodeHeight : Tokens.ControlHeight;
+        var itemHeight = ItemHeight;
         int contentX = border + node.Level * IndentSize + ArrowAreaSize + 4;
 
         IconKind? icon = (node.IsExpanded ? node.ExpandedIcon : null) ?? node.Icon;
@@ -178,8 +178,6 @@ public partial class TreeView
     }
 
     // ── Test seams ──
-    internal bool IsRenamingForTest => _renaming;
-
     internal void SetRenameTextForTest(string text)
     {
         if (_renameBox is not null)

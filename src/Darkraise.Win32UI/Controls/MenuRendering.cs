@@ -114,8 +114,12 @@ internal static class MenuRendering
             var item = items[i];
             int rowH = item.IsSeparator ? SeparatorHeight : itemHeight;
 
-            // Window: skip rows fully above the viewport top or below its bottom.
-            if (y + rowH <= clipTop || y >= clipBottom)
+            // Window: y only increases, so once a row starts at/below the viewport bottom every
+            // later row is too — stop scanning (O(visible), not O(all-items)). Rows fully above the
+            // top are skipped. Unwindowed callers pass int.MaxValue/MinValue, so this never trips.
+            if (y >= clipBottom)
+                break;
+            if (y + rowH <= clipTop)
             {
                 y += rowH;
                 continue;

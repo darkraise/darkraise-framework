@@ -40,11 +40,11 @@ public class TreeViewRenameTests
         };
 
         tree.BeginRename(node);
-        Assert.True(tree.IsRenamingForTest);
+        Assert.True(tree.IsRenaming);
         tree.SetRenameTextForTest("Renamed");
         tree.CommitRename();
 
-        Assert.False(tree.IsRenamingForTest);
+        Assert.False(tree.IsRenaming);
         Assert.Equal("Renamed", node.Text);
         Assert.True(renamed);
         Assert.Equal("Renamed", final);
@@ -58,7 +58,7 @@ public class TreeViewRenameTests
         tree.SetRenameTextForTest("Nope");
         tree.CancelRename();
 
-        Assert.False(tree.IsRenamingForTest);
+        Assert.False(tree.IsRenaming);
         Assert.Equal("Original", node.Text);
     }
 
@@ -73,7 +73,7 @@ public class TreeViewRenameTests
         tree.CommitRename();
 
         Assert.Equal("Original", node.Text);
-        Assert.False(tree.IsRenamingForTest);
+        Assert.False(tree.IsRenaming);
     }
 
     [Fact]
@@ -95,10 +95,10 @@ public class TreeViewRenameTests
         // Overflow so ScrollToY actually moves: 12 rows * 24 = 288 > 198 view.
         var tree = Tree(out var node, count: 12);
         tree.BeginRename(node);
-        Assert.True(tree.IsRenamingForTest);
+        Assert.True(tree.IsRenaming);
 
         tree.ScrollToYForTest(48);
-        Assert.False(tree.IsRenamingForTest);
+        Assert.False(tree.IsRenaming);
     }
 
     [Fact]
@@ -119,10 +119,10 @@ public class TreeViewRenameTests
         tree.ArrangeOverride(new Rectangle(0, 0, 200, 200));
 
         tree.BeginRename(child);
-        Assert.True(tree.IsRenamingForTest);
+        Assert.True(tree.IsRenaming);
 
         tree.ToggleNodeForTest(root); // collapse → RebuildFlatList → cancel
-        Assert.False(tree.IsRenamingForTest);
+        Assert.False(tree.IsRenaming);
     }
 
     [Fact]
@@ -132,6 +132,6 @@ public class TreeViewRenameTests
         tree.SelectedNode = node;
         tree.HandleKeyForTest(0x71, ctrl: false, shift: false);
 
-        Assert.True(tree.IsRenamingForTest);
+        Assert.True(tree.IsRenaming);
     }
 }

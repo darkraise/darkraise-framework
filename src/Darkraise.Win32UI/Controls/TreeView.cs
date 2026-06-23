@@ -114,6 +114,9 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
     public int IndentSize { get; set; } = 20;
     public int NodeHeight { get; set; }
 
+    /// <summary>The pixel height of one row: the explicit <see cref="NodeHeight"/>, else the theme control height.</summary>
+    private int ItemHeight => NodeHeight > 0 ? NodeHeight : Tokens.ControlHeight;
+
     /// <summary>Draw vertical 1px guides at each ancestor depth, with the selected branch highlighted.</summary>
     public bool ShowIndentGuides { get; set; } = true;
 
@@ -206,7 +209,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
 
         var w = contentArea.Width;
         var h = contentArea.Height;
-        var itemHeight = NodeHeight > 0 ? NodeHeight : Tokens.ControlHeight;
+        var itemHeight = ItemHeight;
 
         // Clip to the content area, rounded to the inner border curve so row fills near the top/bottom
         // corners don't poke past the rounded border (square SetClip would spill — see ListBox 2026-06-16).
@@ -325,7 +328,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         if (index < 0)
             return;
 
-        var itemHeight = NodeHeight > 0 ? NodeHeight : Tokens.ControlHeight;
+        var itemHeight = ItemHeight;
         int nodeY = contentArea.Y + index * itemHeight - _scroller.Offset;
         if (nodeY + itemHeight <= contentArea.Y || nodeY >= contentArea.Y + contentArea.Height)
             return; // scrolled out of view
@@ -556,7 +559,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         foreach (var node in Nodes)
             FlattenNode(node, 0, -1);
 
-        var effectiveHeight = NodeHeight > 0 ? NodeHeight : Tokens.ControlHeight;
+        var effectiveHeight = ItemHeight;
         _contentHeight = _flatNodes.Count * effectiveHeight;
         ClampScroll();
 
@@ -644,7 +647,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         int newHovered = -1;
         if (!_scrollbar.IsHovered)
         {
-            var itemHeight = NodeHeight > 0 ? NodeHeight : Tokens.ControlHeight;
+            var itemHeight = ItemHeight;
             int index = (y + _scroller.Offset) / itemHeight;
             newHovered = index >= 0 && index < _flatNodes.Count ? index : -1;
         }
@@ -786,7 +789,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
     /// <summary>Maps a content-area Y coordinate to the visible flat-list node, or null when out of range.</summary>
     private TreeNode? NodeAt(int y)
     {
-        var itemHeight = NodeHeight > 0 ? NodeHeight : Tokens.ControlHeight;
+        var itemHeight = ItemHeight;
         int index = (y + _scroller.Offset) / itemHeight;
         return index >= 0 && index < _flatNodes.Count ? _flatNodes[index] : null;
     }
@@ -962,7 +965,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         if (index < 0)
             return;
 
-        var itemHeight = NodeHeight > 0 ? NodeHeight : Tokens.ControlHeight;
+        var itemHeight = ItemHeight;
         int viewHeight = ViewHeight;
 
         int itemTop = index * itemHeight;
@@ -1048,7 +1051,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
 
     public override Size MeasureOverride(Size available)
     {
-        var itemHeight = NodeHeight > 0 ? NodeHeight : Tokens.ControlHeight;
+        var itemHeight = ItemHeight;
         int h;
         if (MeasureToContent)
             // Always report full content height — checked before the arranged-Height branch
@@ -1071,7 +1074,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         base.OnThemeChanged();
         CancelRename();
         InvalidateBoxStyle();
-        var itemHeight = NodeHeight > 0 ? NodeHeight : Tokens.ControlHeight;
+        var itemHeight = ItemHeight;
         _contentHeight = _flatNodes.Count * itemHeight;
         ClampScroll();
     }
