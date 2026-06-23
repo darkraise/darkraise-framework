@@ -1616,9 +1616,212 @@ internal static class DataDemos
         return node;
     }
 
+    private static TreeNode FileNode(string text, IconKind icon, Color? foreground = null, TreeDecoration? decoration = null)
+    {
+        var node = new TreeNode { Text = text, Icon = icon };
+        if (foreground is { } fg)
+            node.Foreground = fg;
+        if (decoration is { } d)
+            node.TrailingDecorations.Add(d);
+        return node;
+    }
+
+    private static TreeNode FolderNode(string text, IconKind icon, bool expanded, bool withActions, params TreeNode[] children)
+    {
+        var node = new TreeNode
+        {
+            Text = text,
+            Icon = icon,
+            ExpandedIcon = IconKind.FolderOpen,
+            IsExpanded = expanded,
+        };
+        if (withActions)
+        {
+            node.Actions.Add(new TreeNodeAction { Icon = IconKind.FilePlus, Tooltip = "New File" });
+            node.Actions.Add(new TreeNodeAction { Icon = IconKind.FolderPlus, Tooltip = "New Folder" });
+        }
+        foreach (var child in children)
+            node.Children.Add(child);
+        return node;
+    }
+
     private static Control BuildTreeView()
     {
         var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+        var tokens = ThemeManager.Current;
+
+        // ── VSCode-style Explorer: file icons, git-status colours + letter badges, hover actions,
+        // indent guides, and a flush (borderless) surface. ──
+        var explorer = new TreeView
+        {
+            Width = 320,
+            Height = 300,
+            ShowBorder = false,
+        };
+        explorer.Nodes.Add(
+            FolderNode(
+                "src",
+                IconKind.Folder,
+                expanded: true,
+                withActions: true,
+                FolderNode(
+                    "components",
+                    IconKind.Folder,
+                    expanded: true,
+                    withActions: true,
+                    FileNode(
+                        "Button.tsx",
+                        IconKind.FileCode,
+                        tokens.Warning.Base,
+                        TreeDecoration.Badge("M", SemanticVariant.Warning)
+                    ),
+                    FileNode("Card.tsx", IconKind.FileCode)
+                ),
+                FileNode("index.ts", IconKind.FileCode, tokens.Success.Base, TreeDecoration.Badge("U", SemanticVariant.Success)),
+                FileNode("app.json", IconKind.FileJson)
+            )
+        );
+        explorer.Nodes.Add(FileNode("README.md", IconKind.FileText, decoration: TreeDecoration.Muted("12 kB")));
+        explorer.RefreshNodes();
+
+        var explorerCard = new Card { Width = 320 };
+        explorerCard.Add(
+            new Label
+            {
+                Text = "EXPLORER",
+                FontSizeKind = FontSize.Sm,
+                FontWeight = 600,
+            }
+        );
+        explorerCard.Add(explorer);
+        stack.Add(
+            Section(
+                "VSCode-style Explorer (icons, git colours + badges, hover actions, indent guides)",
+                """
+                var tree = new TreeView { ShowBorder = false };
+                tree.Nodes.Add(FolderNode("src", IconKind.Folder, expanded: true, withActions: true,
+                    FileNode("Button.tsx", IconKind.FileCode, tokens.Warning.Base,
+                             TreeDecoration.Badge("M", SemanticVariant.Warning)),
+                    FileNode("index.ts", IconKind.FileCode, tokens.Success.Base,
+                             TreeDecoration.Badge("U", SemanticVariant.Success))));
+                // FolderNode adds New-File / New-Folder hover actions via node.Actions.
+                """,
+                explorerCard
+            )
+        );
+
+        // ── Solution-Explorer-style: project/folder icons, multi-select, F2 rename. ──
+        var solution = new TreeView
+        {
+            Width = 320,
+            Height = 280,
+            SelectionMode = TreeSelectionMode.Extended,
+        };
+        solution.Nodes.Add(
+            new TreeNode
+            {
+                Text = "Solution 'Darkraise' (2 projects)",
+                Icon = IconKind.Boxes,
+                IsExpanded = true,
+                Children =
+                {
+                    FolderNode(
+                        "Darkraise.Win32UI",
+                        IconKind.Package,
+                        expanded: true,
+                        withActions: false,
+                        FolderNode(
+                            "Controls",
+                            IconKind.Folder,
+                            expanded: false,
+                            withActions: false,
+                            FileNode("TreeView.cs", IconKind.FileCode),
+                            FileNode("DataGrid.cs", IconKind.FileCode)
+                        ),
+                        FileNode("Win32UIRegistration.cs", IconKind.FileCode)
+                    ),
+                    FolderNode(
+                        "Darkraise.Tests",
+                        IconKind.Package,
+                        expanded: false,
+                        withActions: false,
+                        FileNode("TreeViewSelectionTests.cs", IconKind.FileCode)
+                    ),
+                },
+            }
+        );
+        solution.RefreshNodes();
+        solution.NodeRenamed += (node, name) => node.Text = name;
+        stack.Add(
+            Section(
+                "Solution Explorer (Extended multi-select with Ctrl/Shift, F2 to rename)",
+                """
+                var tree = new TreeView { SelectionMode = TreeSelectionMode.Extended };
+                // ... project/folder/file nodes ...
+                tree.NodeRenamed += (node, name) => node.Text = name; // F2 opens an inline editor
+                """,
+                solution
+            )
+        );
+
+        // ── File browser: lazy folders (children load on expand) + drag-and-drop reordering. ──
+        var browser = new TreeView
+        {
+            Width = 320,
+            Height = 260,
+            AllowDragDrop = true,
+        };
+        var documents = new TreeNode
+        {
+            Text = "Documents",
+            Icon = IconKind.Folder,
+            ExpandedIcon = IconKind.FolderOpen,
+            HasExpander = true,
+        };
+        var pictures = new TreeNode
+        {
+            Text = "Pictures",
+            Icon = IconKind.Folder,
+            ExpandedIcon = IconKind.FolderOpen,
+            HasExpander = true,
+        };
+        browser.Nodes.Add(documents);
+        browser.Nodes.Add(pictures);
+        browser.NodeExpanding += node =>
+        {
+            if (node.Children.Count > 0)
+                return;
+            if (node == documents)
+            {
+                documents.Children.Add(FileNode("Resume.pdf", IconKind.FileText));
+                documents.Children.Add(FileNode("Budget.xlsx", IconKind.File));
+            }
+            else if (node == pictures)
+            {
+                pictures.Children.Add(FileNode("Vacation.jpg", IconKind.File));
+                pictures.Children.Add(FileNode("Family.png", IconKind.File));
+            }
+        };
+        browser.NodeDropped += e =>
+        {
+            if (e.Dragged.Count > 0)
+                browser.MoveNode(e.Dragged[0], e.Target, e.Position);
+        };
+        browser.RefreshNodes();
+        stack.Add(
+            Section(
+                "File browser (lazy load on expand + drag-and-drop)",
+                """
+                var tree = new TreeView { AllowDragDrop = true };
+                var folder = new TreeNode { Text = "Documents", Icon = IconKind.Folder,
+                                            ExpandedIcon = IconKind.FolderOpen, HasExpander = true };
+                tree.Nodes.Add(folder);
+                tree.NodeExpanding += node => { if (node.Children.Count == 0) Populate(node); };
+                tree.NodeDropped += e => tree.MoveNode(e.Dragged[0], e.Target, e.Position);
+                """,
+                browser
+            )
+        );
 
         var collapsed = new TreeView { Width = 300, Height = 200 };
         collapsed.Nodes.Add(Node("Documents", false, Node("Resume.pdf"), Node("Notes.txt")));
