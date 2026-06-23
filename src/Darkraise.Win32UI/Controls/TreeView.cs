@@ -675,6 +675,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
             if (hit is not null && !_selected.Contains(hit))
                 SelectOnly(hit);
             NodeRightClicked?.Invoke(hit);
+            ShowNodeContextMenu(hit);
             return;
         }
 

@@ -124,4 +124,35 @@ public class TreeViewSelectionTests
 
         Assert.True(count >= 2);
     }
+
+    [Fact]
+    public void RightClick_SelectsNode_AndInvokesContextMenuHook()
+    {
+        var tree = Flat(4, TreeSelectionMode.Single, out var nodes);
+        TreeNode? menuFor = null;
+        tree.NodeContextMenu = n =>
+        {
+            menuFor = n;
+            return null; // no menu to show (headless), but the hook still runs
+        };
+
+        // Row 1 center: NodeHeight 24, no border on a 200x300 tree → y = 24 + 12 = 36.
+        tree.OnMouseDown(MouseButton.Right, 40, 36);
+
+        Assert.Same(nodes[1], tree.SelectedNode);
+        Assert.Same(nodes[1], menuFor);
+        Assert.Same(nodes[1], tree.LastContextNodeForTest);
+    }
+
+    [Fact]
+    public void RightClick_OverMultiSelection_KeepsSelection()
+    {
+        var tree = Flat(4, TreeSelectionMode.Extended, out var nodes);
+        tree.SelectFromClickForTest(nodes[0], ctrl: false, shift: false);
+        tree.SelectFromClickForTest(nodes[1], ctrl: true, shift: false); // {0,1}
+
+        tree.OnMouseDown(MouseButton.Right, 40, 12); // right-click row 0 (inside the selection)
+
+        Assert.Equal(2, tree.SelectedNodes.Count); // selection preserved
+    }
 }
