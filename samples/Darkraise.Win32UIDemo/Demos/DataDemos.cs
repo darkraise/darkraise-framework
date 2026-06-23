@@ -1665,12 +1665,9 @@ internal static class DataDemos
 
         // ── VSCode-style Explorer: file icons, git-status colours + letter badges, hover actions,
         // indent guides, and a flush (borderless) surface. ──
-        var explorer = new TreeView
-        {
-            Width = 320,
-            Height = 300,
-            ShowBorder = false,
-        };
+        // No explicit Width: fill the card's padded content area (an explicit 320 would overflow
+        // the 320-wide card by 2x padding and push the right-aligned badges past its edge).
+        var explorer = new TreeView { Height = 300, ShowBorder = false };
         explorer.Nodes.Add(
             FolderNode(
                 "src",
