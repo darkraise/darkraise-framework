@@ -176,6 +176,47 @@ public class TreeViewRenderTests
         Assert.DoesNotContain(ctx.Texts, t => t.Text == "Alpha"); // structured label suppressed
     }
 
+    // ── Indent guides (Task 4) ──
+
+    private static TreeView Nested(bool guides)
+    {
+        var tree = new TreeView
+        {
+            Width = W,
+            Height = H,
+            NodeHeight = NodeH,
+            IndentSize = 20,
+            ShowIndentGuides = guides,
+        };
+        var grandchild = new TreeNode { Text = "Grandchild" };
+        var child = new TreeNode { Text = "Child", IsExpanded = true };
+        child.Children.Add(grandchild);
+        var root = new TreeNode { Text = "Root", IsExpanded = true };
+        root.Children.Add(child);
+        tree.Nodes.Add(root);
+        tree.RefreshNodes();
+        tree.IsVisualNode = true;
+        tree.ArrangeOverride(new Rectangle(0, 0, W, H));
+        return tree;
+    }
+
+    [Fact]
+    public void IndentGuides_DrawnPerLevel_WhenEnabled()
+    {
+        var ctx = Render(Nested(guides: true));
+        var border = ThemeManager.Current.Border;
+        // Border X = 1. Guides at x = 1 + d*20 + 8 → depth 0 = 9, depth 1 = 29.
+        Assert.Contains(ctx.Rects, r => r.Op == "DrawLine" && r.W == 0 && r.X == 9 && SameRgb(r.Color, border));
+        Assert.Contains(ctx.Rects, r => r.Op == "DrawLine" && r.W == 0 && r.X == 29 && SameRgb(r.Color, border));
+    }
+
+    [Fact]
+    public void IndentGuides_Absent_WhenDisabled()
+    {
+        var ctx = Render(Nested(guides: false));
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "DrawLine" && r.W == 0);
+    }
+
     [Fact]
     public void HoverAction_Click_InvokesCallback()
     {

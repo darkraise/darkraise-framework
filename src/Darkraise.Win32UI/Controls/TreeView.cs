@@ -60,6 +60,9 @@ public class TreeView : Control, IFrameTickable, IScrollable
     }
 
     private readonly List<TreeNode> _flatNodes = [];
+
+    // Parent flat-index per flat node (-1 for roots); drives indent-guide ancestry.
+    private readonly List<int> _flatParent = [];
     private TreeNode? _selectedNode;
     private int _hoveredIndex = -1;
     private readonly SmoothScroller _scroller = new();
@@ -117,6 +120,9 @@ public class TreeView : Control, IFrameTickable, IScrollable
 
     public int IndentSize { get; set; } = 20;
     public int NodeHeight { get; set; }
+
+    /// <summary>Draw vertical 1px guides at each ancestor depth, with the selected branch highlighted.</summary>
+    public bool ShowIndentGuides { get; set; } = true;
 
     public Action<IDrawingContext, TreeViewItemContext>? ItemTemplate { get; set; }
 
@@ -212,6 +218,10 @@ public class TreeView : Control, IFrameTickable, IScrollable
         // Hover-action hit zones are rebuilt every paint (only hovered rows contribute).
         _actionRects.Clear();
 
+        // The selected branch (for the active indent-guide highlight).
+        int selIndex = _selectedNode is null ? -1 : _flatNodes.IndexOf(_selectedNode);
+        int selLevel = selIndex >= 0 ? _flatNodes[selIndex].Level : -1;
+
         for (int i = firstVisible; i <= lastVisible && i < _flatNodes.Count; i++)
         {
             var node = _flatNodes[i];
@@ -233,6 +243,17 @@ public class TreeView : Control, IFrameTickable, IScrollable
             }
             else if (isHovered && Enabled)
                 ctx.FillRectangle(contentArea.X, nodeY, w - reserve, itemHeight, Tokens.Surface2);
+
+            // Indent guides: a vertical line per ancestor depth; the selected branch is highlighted.
+            if (ShowIndentGuides && node.Level > 0)
+            {
+                for (int d = 0; d < node.Level; d++)
+                {
+                    int gx = contentArea.X + d * IndentSize + ArrowAreaSize / 2;
+                    bool active = selIndex >= 0 && d < selLevel && AncestorAtDepth(i, d) == AncestorAtDepth(selIndex, d);
+                    ctx.DrawLine(gx, nodeY, gx, nodeY + itemHeight, active ? Tokens.BorderHover : Tokens.Border, 1f);
+                }
+            }
 
             // Expand/collapse arrow
             if (node.HasChildren)
@@ -487,8 +508,9 @@ public class TreeView : Control, IFrameTickable, IScrollable
     private void RebuildFlatList()
     {
         _flatNodes.Clear();
+        _flatParent.Clear();
         foreach (var node in Nodes)
-            FlattenNode(node, 0);
+            FlattenNode(node, 0, -1);
 
         var effectiveHeight = NodeHeight > 0 ? NodeHeight : Tokens.ControlHeight;
         _contentHeight = _flatNodes.Count * effectiveHeight;
@@ -507,16 +529,27 @@ public class TreeView : Control, IFrameTickable, IScrollable
         Invalidate();
     }
 
-    private void FlattenNode(TreeNode node, int level)
+    private void FlattenNode(TreeNode node, int level, int parentIndex)
     {
         node.Level = level;
+        int myIndex = _flatNodes.Count;
         _flatNodes.Add(node);
+        _flatParent.Add(parentIndex);
 
         if (node.IsExpanded)
         {
             foreach (var child in node.Children)
-                FlattenNode(child, level + 1);
+                FlattenNode(child, level + 1, myIndex);
         }
+    }
+
+    /// <summary>Flat index of the ancestor of <paramref name="flatIndex"/> at <paramref name="depth"/>, or -1.</summary>
+    private int AncestorAtDepth(int flatIndex, int depth)
+    {
+        int i = flatIndex;
+        while (i >= 0 && _flatNodes[i].Level > depth)
+            i = _flatParent[i];
+        return i;
     }
 
     /// <summary>
