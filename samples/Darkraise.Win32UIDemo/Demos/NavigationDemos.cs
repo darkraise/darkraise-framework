@@ -540,26 +540,24 @@ internal static class NavigationDemos
 
         stack.Add(
             Section(
-                "Text actions",
+                "Buttons",
                 """
                 var tb = new ToolBar { Width = 520 };
-                tb.Add(new Button { Text = "New", Variant = ButtonVariant.Outline });
-                tb.Add(new Button { Text = "Open", Variant = ButtonVariant.Outline });
-                tb.Add(new Button { Text = "Save", Variant = ButtonVariant.Outline });
+                tb.AddButton("New");
+                tb.AddButton("Open");
+                tb.AddButton("Save", IconKind.Save, onClick: SaveDoc);
                 """,
-                MakeTextToolBar()
+                MakeButtonToolBar()
             )
         );
         stack.Add(
             Section(
                 "Icon buttons",
                 """
-                var tb = new ToolBar { Width = 520 };
-                tb.Add(IconGhostButton(IconKind.Bold));
-                tb.Add(IconGhostButton(IconKind.Italic));
-                tb.Add(IconGhostButton(IconKind.Underline));
-                tb.Add(IconGhostButton(IconKind.Copy));
-                tb.Add(IconGhostButton(IconKind.Scissors));
+                // Real clickable Ghost icon buttons (AddIconButton returns the Button to wire events).
+                tb.AddIconButton(IconKind.Bold);
+                tb.AddIconButton(IconKind.Italic);
+                tb.AddIconButton(IconKind.Underline);
                 """,
                 MakeIconToolBar()
             )
@@ -568,16 +566,52 @@ internal static class NavigationDemos
             Section(
                 "Grouped with separators",
                 """
-                var tb = new ToolBar { Width = 520 };
-                tb.Add(IconGhostButton(IconKind.Plus));
-                tb.Add(IconGhostButton(IconKind.Pencil));
-                tb.Add(new Divider { Orientation = Orientation.Vertical, Height = 24 });
-                tb.Add(IconGhostButton(IconKind.Save));
-                tb.Add(IconGhostButton(IconKind.Copy));
-                tb.Add(new Divider { Orientation = Orientation.Vertical, Height = 24 });
-                tb.Add(IconGhostButton(IconKind.Trash));
+                // First-class separators (no hand-built vertical Dividers):
+                tb.AddIconButton(IconKind.Plus);
+                tb.AddIconButton(IconKind.Pencil);
+                tb.AddSeparator();
+                tb.AddIconButton(IconKind.Save);
+                tb.AddSeparator();
+                tb.AddIconButton(IconKind.Trash);
                 """,
                 MakeSeparatorToolBar()
+            )
+        );
+        stack.Add(
+            Section(
+                "Toggles + toggle group",
+                """
+                tb.AddToggle(IconKind.Bold);
+                tb.AddToggle(IconKind.Italic, isOn: true);
+                tb.AddToggle(IconKind.Underline);
+                tb.AddSeparator();
+                tb.AddToggleGroup("Left", "Center", "Right").SelectedIndex = 0;
+                """,
+                MakeToggleToolBar()
+            )
+        );
+        stack.Add(
+            Section(
+                "Spacer (push to the end)",
+                """
+                tb.AddButton("File");
+                tb.AddButton("Edit");
+                tb.AddSpacer();                       // flexible — pushes the rest to the far end
+                tb.AddIconButton(IconKind.Settings);
+                """,
+                MakeSpacerToolBar()
+            )
+        );
+        stack.Add(
+            Section(
+                "Vertical",
+                """
+                var tb = new ToolBar { Orientation = Orientation.Vertical, Height = 200 };
+                tb.AddIconButton(IconKind.Bold);
+                tb.AddSeparator();   // horizontal separator in a vertical bar
+                tb.AddIconButton(IconKind.Italic);
+                """,
+                MakeVerticalToolBar()
             )
         );
         stack.Add(
@@ -585,18 +619,12 @@ internal static class NavigationDemos
                 "In context",
                 """
                 var card = new Card { Width = 520 };
-
                 var tb = new ToolBar();
-                tb.Add(new Button { Text = "Bold", Variant = ButtonVariant.Ghost });
-                tb.Add(new Button { Text = "Italic", Variant = ButtonVariant.Ghost });
-                tb.Add(new Divider { Orientation = Orientation.Vertical, Height = 24 });
-                tb.Add(new Button { Text = "Link", Variant = ButtonVariant.Ghost });
+                tb.AddButton("Bold");
+                tb.AddButton("Italic");
+                tb.AddSeparator();
+                tb.AddButton("Link");
                 card.Add(tb);
-                card.Add(new Label
-                {
-                    Text = "Document body goes here.",
-                    TextColor = ThemeColor.Muted,
-                });
                 """,
                 MakeToolBarInContext()
             )
@@ -605,64 +633,83 @@ internal static class NavigationDemos
         return stack;
     }
 
-    private static ToolBar MakeTextToolBar()
+    private static ToolBar MakeButtonToolBar()
     {
         var tb = new ToolBar { Width = 520 };
-        tb.Add(new Button { Text = "New", Variant = ButtonVariant.Outline });
-        tb.Add(new Button { Text = "Open", Variant = ButtonVariant.Outline });
-        tb.Add(new Button { Text = "Save", Variant = ButtonVariant.Outline });
+        tb.AddButton("New");
+        tb.AddButton("Open");
+        tb.AddButton("Save", IconKind.Save);
         return tb;
     }
 
     private static ToolBar MakeIconToolBar()
     {
         var tb = new ToolBar { Width = 520 };
-        tb.Add(IconGhostButton(IconKind.Bold));
-        tb.Add(IconGhostButton(IconKind.Italic));
-        tb.Add(IconGhostButton(IconKind.Underline));
-        tb.Add(IconGhostButton(IconKind.Copy));
-        tb.Add(IconGhostButton(IconKind.Scissors));
+        tb.AddIconButton(IconKind.Bold);
+        tb.AddIconButton(IconKind.Italic);
+        tb.AddIconButton(IconKind.Underline);
+        tb.AddIconButton(IconKind.Copy);
+        tb.AddIconButton(IconKind.Scissors);
         return tb;
     }
 
     private static ToolBar MakeSeparatorToolBar()
     {
         var tb = new ToolBar { Width = 520 };
-        tb.Add(IconGhostButton(IconKind.Plus));
-        tb.Add(IconGhostButton(IconKind.Pencil));
-        tb.Add(new Divider { Orientation = Orientation.Vertical, Height = 24 });
-        tb.Add(IconGhostButton(IconKind.Save));
-        tb.Add(IconGhostButton(IconKind.Copy));
-        tb.Add(new Divider { Orientation = Orientation.Vertical, Height = 24 });
-        tb.Add(IconGhostButton(IconKind.Trash));
+        tb.AddIconButton(IconKind.Plus);
+        tb.AddIconButton(IconKind.Pencil);
+        tb.AddSeparator();
+        tb.AddIconButton(IconKind.Save);
+        tb.AddIconButton(IconKind.Copy);
+        tb.AddSeparator();
+        tb.AddIconButton(IconKind.Trash);
+        return tb;
+    }
+
+    private static ToolBar MakeToggleToolBar()
+    {
+        var tb = new ToolBar { Width = 520 };
+        tb.AddToggle(IconKind.Bold);
+        tb.AddToggle(IconKind.Italic, isOn: true);
+        tb.AddToggle(IconKind.Underline);
+        tb.AddSeparator();
+        tb.AddToggleGroup("Left", "Center", "Right").SelectedIndex = 0;
+        return tb;
+    }
+
+    private static ToolBar MakeSpacerToolBar()
+    {
+        var tb = new ToolBar { Width = 520 };
+        tb.AddButton("File");
+        tb.AddButton("Edit");
+        tb.AddButton("View");
+        tb.AddSpacer();
+        tb.AddIconButton(IconKind.Settings);
+        return tb;
+    }
+
+    private static ToolBar MakeVerticalToolBar()
+    {
+        var tb = new ToolBar { Orientation = Orientation.Vertical, Height = 200 };
+        tb.AddIconButton(IconKind.Bold);
+        tb.AddIconButton(IconKind.Italic);
+        tb.AddSeparator();
+        tb.AddIconButton(IconKind.Save);
+        tb.AddIconButton(IconKind.Trash);
         return tb;
     }
 
     private static Control MakeToolBarInContext()
     {
         var card = new Card { Width = 520 };
-
         var tb = new ToolBar();
-        tb.Add(new Button { Text = "Bold", Variant = ButtonVariant.Ghost });
-        tb.Add(new Button { Text = "Italic", Variant = ButtonVariant.Ghost });
-        tb.Add(new Divider { Orientation = Orientation.Vertical, Height = 24 });
-        tb.Add(new Button { Text = "Link", Variant = ButtonVariant.Ghost });
+        tb.AddButton("Bold");
+        tb.AddButton("Italic");
+        tb.AddSeparator();
+        tb.AddButton("Link");
         card.Add(tb);
         card.Add(new Label { Text = "Document body goes here.", TextColor = ThemeColor.Muted });
-
         return card;
-    }
-
-    private static Panel IconGhostButton(IconKind kind)
-    {
-        var host = new Panel
-        {
-            Width = 36,
-            Height = 36,
-            Surface = SurfaceLevel.None,
-        };
-        host.Add(new Icon { Kind = kind, IconSize = 16f });
-        return host;
     }
 
     private static Control BuildPagination()

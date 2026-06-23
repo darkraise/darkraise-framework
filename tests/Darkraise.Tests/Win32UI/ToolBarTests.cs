@@ -1,0 +1,171 @@
+namespace Darkraise.Tests.Win32UI;
+
+using Darkraise.Win32UI.Builder;
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+using Xunit;
+
+[Collection("ThemeManager")]
+public class ToolBarTests
+{
+    public ToolBarTests() => ThemeManager.Initialize();
+
+    private static ToolBar Arranged(ToolBar tb, int w, int h)
+    {
+        tb.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(tb);
+        tb.Width = w;
+        tb.Height = h;
+        tb.PerformLayout();
+        return tb;
+    }
+
+    // ── Back-compat ──
+
+    [Fact]
+    public void Has_a_non_null_layout_by_default() => Assert.NotNull(new ToolBar().Layout);
+
+    [Fact]
+    public void Accepts_arbitrary_child_controls()
+    {
+        var tb = new ToolBar();
+        var raw = new Button { Text = "Raw" };
+        tb.Add(raw);
+        Assert.Contains(raw, tb.Children);
+    }
+
+    // ── Structured item API ──
+
+    [Fact]
+    public void AddButton_creates_a_ghost_button_wired_to_a_command()
+    {
+        var tb = new ToolBar();
+        bool clicked = false;
+        var button = tb.AddButton("Save", onClick: () => clicked = true);
+        Assert.Equal("Save", button.Text);
+        Assert.Equal(ButtonVariant.Ghost, button.Variant);
+        Assert.Contains(button, tb.Children);
+        button.Command!.Execute(null);
+        Assert.True(clicked);
+    }
+
+    [Fact]
+    public void AddIconButton_creates_an_icon_only_ghost_button()
+    {
+        var button = new ToolBar().AddIconButton(IconKind.Bold);
+        Assert.Equal(IconKind.Bold, button.Icon);
+        Assert.Equal("", button.Text);
+        Assert.Equal(ButtonVariant.Ghost, button.Variant);
+    }
+
+    [Fact]
+    public void AddToggle_supports_text_and_icon_variants()
+    {
+        var tb = new ToolBar();
+        var text = tb.AddToggle("B", isOn: true);
+        Assert.True(text.IsOn);
+        Assert.Equal("B", text.Text);
+        var icon = tb.AddToggle(IconKind.Italic);
+        Assert.Equal(IconKind.Italic, icon.Icon);
+    }
+
+    [Fact]
+    public void AddSeparator_uses_the_cross_axis_and_is_inset()
+    {
+        var divider = new ToolBar().AddSeparator(); // horizontal bar → vertical separator
+        Assert.Equal(Orientation.Vertical, divider.Orientation);
+        Assert.True(divider.Margin.Horizontal > 0);
+    }
+
+    [Fact]
+    public void AddSpacer_is_fixed_for_a_size_and_flexible_for_zero()
+    {
+        var tb = new ToolBar();
+        Assert.IsType<SpacerControl>(tb.AddSpacer(10));
+        Assert.IsType<ToolBarSpacer>(tb.AddSpacer());
+    }
+
+    [Fact]
+    public void AddToggleGroup_builds_a_segmented_control()
+    {
+        var group = new ToolBar().AddToggleGroup("Left", "Center", "Right");
+        Assert.Equal(3, group.Items.Count);
+    }
+
+    [Fact]
+    public void Orientation_flips_separators_and_the_border_edge()
+    {
+        var tb = new ToolBar();
+        var divider = tb.AddSeparator();
+        Assert.Equal(Orientation.Vertical, divider.Orientation);
+        Assert.Equal(1f, tb.CurrentBoxStyle.EffectiveBorderThickness.Bottom);
+        Assert.Equal(0f, tb.CurrentBoxStyle.EffectiveBorderThickness.Right);
+
+        tb.Orientation = Orientation.Vertical;
+        Assert.Equal(Orientation.Horizontal, divider.Orientation); // re-oriented to the new cross axis
+        Assert.Equal(1f, tb.CurrentBoxStyle.EffectiveBorderThickness.Right);
+        Assert.Equal(0f, tb.CurrentBoxStyle.EffectiveBorderThickness.Bottom);
+    }
+
+    // ── Layout (flexible spacer, centering, fixed gap, vertical) ──
+
+    [Fact]
+    public void Flexible_spacer_pushes_trailing_items_to_the_end()
+    {
+        var tb = new ToolBar();
+        var left = new Panel { Width = 40, Height = 30 };
+        var right = new Panel { Width = 40, Height = 30 };
+        tb.Add(left);
+        tb.AddSpacer(); // flexible
+        tb.Add(right);
+        Arranged(tb, 300, 40);
+        Assert.Equal(0, left.X);
+        Assert.InRange(right.X + right.Width, 298, 300); // pinned to the far edge
+    }
+
+    [Fact]
+    public void Items_are_centred_on_the_cross_axis()
+    {
+        var tb = new ToolBar();
+        var item = new Panel { Width = 40, Height = 30 };
+        tb.Add(item);
+        Arranged(tb, 300, 40);
+        Assert.Equal(5, item.Y); // (40 - 30) / 2
+    }
+
+    [Fact]
+    public void Fixed_spacer_reserves_a_gap()
+    {
+        var tb = new ToolBar();
+        var a = new Panel { Width = 20, Height = 20 };
+        var b = new Panel { Width = 20, Height = 20 };
+        tb.Add(a);
+        tb.AddSpacer(50);
+        tb.Add(b);
+        Arranged(tb, 300, 40);
+        Assert.Equal(74, b.X); // 20 + 2 + 50 + 2
+    }
+
+    [Fact]
+    public void Vertical_toolbar_stacks_items_top_to_bottom()
+    {
+        var tb = new ToolBar { Orientation = Orientation.Vertical };
+        var a = new Panel { Width = 30, Height = 30 };
+        var b = new Panel { Width = 30, Height = 30 };
+        tb.Add(a);
+        tb.Add(b);
+        Arranged(tb, 40, 300);
+        Assert.Equal(0, a.Y);
+        Assert.Equal(32, b.Y); // 30 + spacing 2
+    }
+
+    // ── Fluent builder ──
+
+    [Fact]
+    public void Builder_chains_all_item_kinds()
+    {
+        ToolBar tb = new ToolBarBuilder().Button("New").Separator().IconButton(IconKind.Save).Spacer().Toggle("B").Build();
+        Assert.Equal(5, tb.Children.Count);
+    }
+}
