@@ -128,7 +128,14 @@ public class SidebarItem : Panel
         {
             // Zero delay mirrors the web template's sidebar TooltipProvider
             // (delayDuration={0}) — icon-only nav needs the label immediately.
-            _tooltip ??= new Tooltip { Placement = PopoverPlacement.Right, OpenDelay = TimeSpan.Zero };
+            // AnchorToCursor=false: the rail tip must sit at the item's right edge, aligned to the item,
+            // not float at the pointer (which moves within the icon square).
+            _tooltip ??= new Tooltip
+            {
+                Placement = PopoverPlacement.Right,
+                OpenDelay = TimeSpan.Zero,
+                AnchorToCursor = false,
+            };
             _tooltip.Text = Label;
             // Re-assigning the same Target runs a full detach/attach cycle,
             // which cancels the hover and closes an open tip — so a Label

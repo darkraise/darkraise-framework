@@ -687,7 +687,11 @@ public class Popover : ContainerControl
     /// popover). Once a HWND owner is found we map the accumulated local point
     /// to screen coordinates via <c>ClientToScreen</c>.
     /// </summary>
-    private RECT GetTriggerScreenRect()
+    /// <summary>
+    /// The screen rect the popup is positioned against. Virtual so a subclass can anchor elsewhere — e.g.
+    /// <see cref="Tooltip"/> anchors to the cursor instead of the trigger's edge.
+    /// </summary>
+    private protected virtual RECT GetTriggerScreenRect()
     {
         if (_target is null)
             return new RECT
@@ -1132,6 +1136,19 @@ public class Popover : ContainerControl
             }
         }
 
+        RepositionPopup();
+    }
+
+    /// <summary>
+    /// Re-run the positioner against the current <see cref="GetTriggerScreenRect"/> and move the open popup
+    /// window there (no resize, no activation). Used to keep an open popup tracking a moving anchor — the
+    /// trigger scrolling, or a <see cref="Tooltip"/> following the cursor.
+    /// </summary>
+    private protected void RepositionPopup()
+    {
+        if (!_isOpen || Handle == IntPtr.Zero)
+            return;
+        var triggerRect = GetTriggerScreenRect();
         var pos = PopoverPositioner.Calculate(triggerRect, _popupWidth, _popupHeight, Placement, Offset, false);
         NativeMethods.SetWindowPos(
             Handle,

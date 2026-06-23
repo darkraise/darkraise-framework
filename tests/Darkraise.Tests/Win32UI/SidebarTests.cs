@@ -149,6 +149,8 @@ public class SidebarTests
         Assert.Equal(PopoverPlacement.Right, item.LabelTooltip.Placement);
         Assert.Same(item, item.LabelTooltip.Target);
         Assert.Equal(TimeSpan.Zero, item.LabelTooltip.OpenDelay);
+        // The rail tip anchors to the item's edge, not the cursor, so it aligns to the icon square.
+        Assert.False(item.LabelTooltip.AnchorToCursor);
     }
 
     [Fact]

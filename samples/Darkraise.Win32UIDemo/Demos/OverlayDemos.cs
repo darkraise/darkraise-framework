@@ -14,7 +14,12 @@ internal static class OverlayDemos
         yield return new Entry(
             "Tooltip",
             IconKind.MessageSquare,
-            () => Page("Tooltip", "Hover-triggered floating label with placement and open-delay control.", BuildTooltip())
+            () =>
+                Page(
+                    "Tooltip",
+                    "Hover-triggered floating label — opens at the mouse cursor (configurable placement + edge-anchor opt-out) with open-delay control.",
+                    BuildTooltip()
+                )
         );
         yield return new Entry(
             "HoverCard",
@@ -95,6 +100,39 @@ internal static class OverlayDemos
                     new Button { Text = "Hover me", Variant = ButtonVariant.Outline },
                     "I'm a tooltip.",
                     PopoverPlacement.Bottom
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Anchor: cursor (default) / follow / edge",
+                """
+                // Default: opens at the cursor and stays there, configured by Placement + Offset.
+                new Tooltip { Target = a, Text = "Opens at the pointer", Placement = PopoverPlacement.Bottom };
+                // Track the pointer while open:
+                new Tooltip { Target = b, Text = "Follows the pointer", FollowCursor = true };
+                // Or pin it to the trigger's edge (like a plain Popover):
+                new Tooltip { Target = c, Text = "Pinned to the edge", AnchorToCursor = false };
+                """,
+                WrapRow(
+                    AttachTooltip(
+                        new Button { Text = "At cursor", Variant = ButtonVariant.Secondary },
+                        "Opens at the pointer.",
+                        PopoverPlacement.Bottom
+                    ),
+                    AttachTooltip(
+                        new Button { Text = "Follows cursor", Variant = ButtonVariant.Secondary },
+                        "Tracks the pointer while open.",
+                        PopoverPlacement.Bottom,
+                        followCursor: true
+                    ),
+                    AttachTooltip(
+                        new Button { Text = "At edge", Variant = ButtonVariant.Secondary },
+                        "Pinned to the button edge.",
+                        PopoverPlacement.Bottom,
+                        anchorToCursor: false
+                    )
                 )
             )
         );
@@ -223,13 +261,22 @@ internal static class OverlayDemos
         return stack;
     }
 
-    private static Control AttachTooltip(Control target, string text, PopoverPlacement placement, System.TimeSpan? delay = null)
+    private static Control AttachTooltip(
+        Control target,
+        string text,
+        PopoverPlacement placement,
+        System.TimeSpan? delay = null,
+        bool anchorToCursor = true,
+        bool followCursor = false
+    )
     {
         var tip = new Tooltip
         {
             Target = target,
             Text = text,
             Placement = placement,
+            AnchorToCursor = anchorToCursor,
+            FollowCursor = followCursor,
         };
         if (delay is { } d)
             tip.OpenDelay = d;
@@ -667,7 +714,14 @@ internal static class OverlayDemos
         dm.AddItem("Billing", IconKind.CreditCard, () => { });
         dm.AddItem("Settings", IconKind.Settings, () => { });
         dm.AddSeparator();
-        dm.AddItem(new MenuItem { Text = "Sign out", Icon = IconKind.LogOut, ShortcutText = "Ctrl+Q" });
+        dm.AddItem(
+            new MenuItem
+            {
+                Text = "Sign out",
+                Icon = IconKind.LogOut,
+                ShortcutText = "Ctrl+Q",
+            }
+        );
         return target;
     }
 

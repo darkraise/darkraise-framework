@@ -29,6 +29,24 @@ public class Tooltip : Popover
     /// <summary>How long the cursor must dwell on the target before the tooltip opens.</summary>
     public System.TimeSpan OpenDelay { get; set; } = System.TimeSpan.FromMilliseconds(500);
 
+    /// <summary>
+    /// When true (the default), the tooltip is positioned relative to the mouse cursor (captured where the
+    /// dwell completed) rather than the trigger's edge. <see cref="Popover.Placement"/> and
+    /// <see cref="Popover.Offset"/> still configure the side and gap — now relative to the cursor point. Set
+    /// false to anchor to the trigger's edge like a plain <see cref="Popover"/> (e.g. a sidebar rail tip).
+    /// </summary>
+    public bool AnchorToCursor { get; set; } = true;
+
+    /// <summary>
+    /// When true (and <see cref="AnchorToCursor"/> is on), the tooltip TRACKS the cursor while open,
+    /// repositioning to follow the pointer as it moves over the target. Default false: the tip opens at the
+    /// cursor where the dwell completed and stays put.
+    /// </summary>
+    public bool FollowCursor { get; set; }
+
+    private RECT _cursorAnchor;
+    private bool _cursorAnchorValid;
+
     /// <inheritdoc/>
     protected override bool CapturesMouseOnOpen => false;
 
@@ -98,6 +116,32 @@ public class Tooltip : Popover
 
         if (IsOpen)
             IsOpen = false;
+        // Re-capture the cursor on the next open rather than reusing the previous tip's point.
+        _cursorAnchorValid = false;
+    }
+
+    /// <summary>Anchor to the cursor (captured at open) when <see cref="AnchorToCursor"/>; else the trigger edge.</summary>
+    private protected override RECT GetTriggerScreenRect()
+    {
+        if (!AnchorToCursor)
+            return base.GetTriggerScreenRect();
+        if (!_cursorAnchorValid)
+            CaptureCursorAnchor();
+        return _cursorAnchor;
+    }
+
+    private void CaptureCursorAnchor()
+    {
+        NativeMethods.GetCursorPos(out var pt);
+        // A zero-size rect at the cursor: the positioner then places the popup relative to that point.
+        _cursorAnchor = new RECT
+        {
+            Left = pt.X,
+            Top = pt.Y,
+            Right = pt.X,
+            Bottom = pt.Y,
+        };
+        _cursorAnchorValid = true;
     }
 
     // FrameScheduler.RegisterContinuous wants an IFrameTickable instance,
@@ -114,18 +158,48 @@ public class Tooltip : Popover
     private HoverTickShim? _hoverTickShimInstance;
     private HoverTickShim _hoverTickShim => _hoverTickShimInstance ??= new HoverTickShim(this);
 
+    private bool Following => FollowCursor && AnchorToCursor;
+
     private void OnHoverTick()
     {
-        if (!_hoverPending || IsOpen)
+        // Follow phase: while the tip is open, keep ticking to track the cursor.
+        if (IsOpen)
+        {
+            if (Following)
+                UpdateCursorFollow();
+            return;
+        }
+
+        if (!_hoverPending)
             return;
         long elapsed = System.Environment.TickCount64 - _enterTimestamp;
         if (elapsed >= (long)OpenDelay.TotalMilliseconds)
         {
             _hoverPending = false;
-            var win = TargetOwnerWindow();
-            win?.FrameScheduler?.UnregisterContinuous(_hoverTickShim);
+            // Snapshot the cursor where the dwell completed so the tip opens at the pointer, not the edge.
+            if (AnchorToCursor)
+                CaptureCursorAnchor();
+            // Stop ticking once open — unless we must keep polling the cursor to follow it.
+            if (!Following)
+                TargetOwnerWindow()?.FrameScheduler?.UnregisterContinuous(_hoverTickShim);
             IsOpen = true;
         }
+    }
+
+    private void UpdateCursorFollow()
+    {
+        NativeMethods.GetCursorPos(out var pt);
+        if (_cursorAnchorValid && pt.X == _cursorAnchor.Left && pt.Y == _cursorAnchor.Top)
+            return; // cursor unchanged — skip the redundant window move
+        _cursorAnchor = new RECT
+        {
+            Left = pt.X,
+            Top = pt.Y,
+            Right = pt.X,
+            Bottom = pt.Y,
+        };
+        _cursorAnchorValid = true;
+        RepositionPopup();
     }
 
     private Window? TargetOwnerWindow() => Target?.FindOwnerWindow();

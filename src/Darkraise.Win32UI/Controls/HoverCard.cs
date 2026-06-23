@@ -17,6 +17,9 @@ public class HoverCard : Tooltip
         // them up unintentionally.
         ContentPadding = 12;
         OpenDelay = System.TimeSpan.FromMilliseconds(700);
+        // A hover card anchors to the trigger ELEMENT (web HoverCard parity), not the cursor — its
+        // directional slide and Avatar+bio layout read against the element, not a moving pointer.
+        AnchorToCursor = false;
     }
 
     // Richer motion than a plain tooltip: on top of the shared fade + zoom the card
