@@ -12,7 +12,20 @@ public record struct TreeViewItemContext
     public Layout.Rectangle Bounds { get; init; }
     public bool IsSelected { get; init; }
     public bool IsHovered { get; init; }
+
+    /// <summary>True when the owning tree has keyboard focus (drives focus-dependent painting).</summary>
+    public bool IsFocused { get; init; }
+
+    /// <summary>False when the owning tree is disabled.</summary>
+    public bool Enabled { get; init; }
+
     public ThemeTokens Tokens { get; init; }
+
+    /// <summary>Themed text rendering. Equivalent to the global <c>ThemeRenderer.Instance</c>.</summary>
+    public ThemeRenderer Renderer { get; init; }
+
+    /// <summary>Pointer position relative to <see cref="Bounds"/>, or null when not over this row.</summary>
+    public (int X, int Y)? MousePosition { get; init; }
 
     public void DrawIcon(IDrawingContext ctx, IconKind kind, float x, float y, float size, float strokeWidth = 2f)
     {
