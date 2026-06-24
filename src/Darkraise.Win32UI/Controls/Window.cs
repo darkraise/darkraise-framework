@@ -85,6 +85,14 @@ public class Window : ContainerControl
     public int MinHeight { get; set; }
 
     /// <summary>
+    /// HWND that owns this window — passed as <c>hWndParent</c> at creation so the
+    /// window floats above the owner, gets no separate taskbar button, and is
+    /// destroyed with it. Default <see cref="IntPtr.Zero"/> = a top-level un-owned
+    /// window (the app shell's behavior). Set before <see cref="Show"/>.
+    /// </summary>
+    internal IntPtr OwnerHandle { get; set; } = IntPtr.Zero;
+
+    /// <summary>
     /// The window chrome configuration — border, shadow, caption colors,
     /// system-button styles, corner radius, resize-grip thickness.
     /// Replace it with a different instance and call <see cref="RefreshChrome"/>
@@ -248,7 +256,7 @@ public class Window : ContainerControl
             int y = Y != 0 ? Y : CW_USEDEFAULT;
             int w = Width != 0 ? Width : CW_USEDEFAULT;
             int h = Height != 0 ? Height : CW_USEDEFAULT;
-            CreateHandleCore(IntPtr.Zero, x, y, w, h);
+            CreateHandleCore(OwnerHandle, x, y, w, h);
         }
 
         FrameScheduler = new FrameScheduler(this);

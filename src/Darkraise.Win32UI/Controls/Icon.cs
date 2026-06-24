@@ -67,6 +67,27 @@ public class Icon : Control
         }
     }
 
+    private Color? _colorOverride;
+
+    /// <summary>
+    /// Explicit stroke color, overriding <see cref="Color"/> and the title-bar
+    /// caption-foreground adoption. Used by hosts (e.g. <see cref="WindowDialog"/>)
+    /// that must tint the icon to a computed theme color not expressible as a
+    /// <see cref="ThemeColor"/>.
+    /// </summary>
+    public Color? ColorOverride
+    {
+        get => _colorOverride;
+        set
+        {
+            _colorOverride = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>Resolve the effective stroke color: explicit override, then caption adoption, then <see cref="Color"/>.</summary>
+    internal Color ResolveIconColor() => _colorOverride ?? CaptionForegroundOverride() ?? ResolveColor(Color);
+
     protected override BoxStyle ComputeBoxStyle() => BoxStyle.Default;
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
@@ -75,7 +96,7 @@ public class Icon : Control
         if (pathData is null)
             return;
 
-        var color = CaptionForegroundOverride() ?? ResolveColor(Color);
+        var color = ResolveIconColor();
         float x = contentArea.X + (contentArea.Width - _iconSize) / 2f;
         float y = contentArea.Y + (contentArea.Height - _iconSize) / 2f;
         float scale = _iconSize / 24f;
