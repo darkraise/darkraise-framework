@@ -37,6 +37,7 @@ internal static class ComponentDemos
         .. FeedbackDemos.Entries(),
         .. OverlayDemos.Entries(),
         .. ModalDemos.Entries(),
+        .. WindowDialogDemos.Entries(),
         .. ContainerDemos.Entries(),
         .. NavigationDemos.Entries(),
         .. DataDemos.Entries(),
