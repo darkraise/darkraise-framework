@@ -1,0 +1,216 @@
+using Darkraise.Dialogs;
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+
+namespace Darkraise.Tests.Win32UI;
+
+[Collection("ThemeManager")]
+public class WindowDialogTests
+{
+    public WindowDialogTests() => ThemeManager.Initialize();
+
+    private static List<Button> FooterButtons(WindowDialog d) => Descendants(d.ContentRoot).OfType<Button>().ToList();
+
+    private static IEnumerable<Control> Descendants(Control? c)
+    {
+        if (c is not ContainerControl container)
+            yield break;
+        foreach (var child in container.Children)
+        {
+            yield return child;
+            foreach (var g in Descendants(child))
+                yield return g;
+        }
+    }
+
+    // ── Footer composition ──
+
+    [Fact]
+    public void OkCancelPreset_BuildsCancelThenOk()
+    {
+        var d = new WindowDialog { Title = "Confirm", Buttons = DialogButtons.OKCancel };
+        Assert.Equal(new[] { "Cancel", "OK" }, FooterButtons(d).Select(b => b.Text).ToArray());
+    }
+
+    [Fact]
+    public void YesNoCancelPreset_BuildsThreeButtonsInOrder()
+    {
+        var d = new WindowDialog { Title = "Save?", Buttons = DialogButtons.YesNoCancel };
+        Assert.Equal(new[] { "Cancel", "No", "Yes" }, FooterButtons(d).Select(b => b.Text).ToArray());
+    }
+
+    [Fact]
+    public void OkPreset_BuildsSingleOkButton()
+    {
+        var d = new WindowDialog { Title = "Done", Buttons = DialogButtons.OK };
+        Assert.Single(FooterButtons(d), b => b.Text == "OK");
+    }
+
+    [Fact]
+    public void NullButtons_BuildsNoPresetFooter()
+    {
+        var d = new WindowDialog { Title = "Custom", Buttons = null };
+        Assert.Empty(FooterButtons(d));
+    }
+
+    [Fact]
+    public void CustomFooter_OverridesPreset()
+    {
+        var custom = new Button { Text = "Apply" };
+        var d = new WindowDialog
+        {
+            Title = "Custom",
+            Buttons = DialogButtons.OK,
+            Footer = custom,
+        };
+        Assert.Single(FooterButtons(d), b => b.Text == "Apply");
+    }
+
+    // ── Size presets ──
+
+    [Theory]
+    [InlineData(DialogSize.Small, 360)]
+    [InlineData(DialogSize.Medium, 480)]
+    [InlineData(DialogSize.Large, 640)]
+    public void SizePreset_MapsToFixedWidth(DialogSize size, int expectedWidth)
+    {
+        var d = new WindowDialog
+        {
+            Title = "T",
+            Message = "Hello",
+            Size = size,
+            Buttons = DialogButtons.OK,
+        };
+        Assert.Equal(expectedWidth, d.MeasureDialog().Width);
+    }
+
+    [Fact]
+    public void AutoSize_ClampsWidthIntoRange()
+    {
+        var d = new WindowDialog
+        {
+            Title = "T",
+            Message = "Hi",
+            Size = DialogSize.Auto,
+            Buttons = DialogButtons.OK,
+        };
+        Assert.InRange(d.MeasureDialog().Width, 360, 640);
+    }
+
+    [Fact]
+    public void MeasuredHeight_IsAtLeastMinimum()
+    {
+        var d = new WindowDialog
+        {
+            Title = "T",
+            Message = "Hi",
+            Size = DialogSize.Medium,
+        };
+        Assert.True(d.MeasureDialog().Height >= 140);
+    }
+
+    // ── Body layout ──
+
+    [Fact]
+    public void Body_ContentArrangesInsideContentRoot()
+    {
+        var d = new WindowDialog
+        {
+            Title = "T",
+            Content = new Panel { Width = 100, Height = 40 },
+            Buttons = null,
+        };
+        d.ContentRoot.IsVisualNode = true;
+        d.ContentRoot.ArrangeOverride(new Rectangle(0, 0, 480, 200));
+        var content = d.Content!;
+        Assert.True(content.X >= 24, $"content.X={content.X}");
+        Assert.True(content.Y >= 24, $"content.Y={content.Y}");
+    }
+
+    // ── Variant → chrome ──
+
+    [Fact]
+    public void TintedDestructive_SetsAccentCaptionOverrides()
+    {
+        var d = new WindowDialog { Title = "Delete", Variant = SemanticVariant.Destructive };
+        d.ApplyVariant();
+        var t = ThemeManager.Current;
+        Assert.Equal(t.Destructive.Base, d.ChromeForTest.CaptionBackground);
+        Assert.Equal(t.Destructive.Foreground, d.ChromeForTest.CaptionForeground);
+    }
+
+    [Fact]
+    public void DefaultVariant_LeavesCaptionOverridesNull()
+    {
+        var d = new WindowDialog { Title = "Plain", Variant = SemanticVariant.Default };
+        d.ApplyVariant();
+        Assert.Null(d.ChromeForTest.CaptionBackground);
+        Assert.Null(d.ChromeForTest.CaptionForeground);
+    }
+
+    [Fact]
+    public void NeutralCaption_WhenTintedCaptionFalse()
+    {
+        var d = new WindowDialog
+        {
+            Title = "Info",
+            Variant = SemanticVariant.Info,
+            TintedCaption = false,
+        };
+        d.ApplyVariant();
+        Assert.Null(d.ChromeForTest.CaptionBackground);
+    }
+
+    // ── Result delivery / idempotency ──
+
+    [Fact]
+    public void Close_NeverShown_SetsResultAndFiresClosedOnce()
+    {
+        var d = new WindowDialog { Title = "T", Buttons = DialogButtons.OKCancel };
+        int fired = 0;
+        DialogResult got = DialogResult.None;
+        d.Closed += r =>
+        {
+            fired++;
+            got = r;
+        };
+
+        d.Close(DialogResult.OK);
+        d.Close(DialogResult.Cancel); // second call is a no-op
+
+        Assert.Equal(1, fired);
+        Assert.Equal(DialogResult.OK, got);
+        Assert.Equal(DialogResult.OK, d.Result);
+    }
+
+    [Fact]
+    public void PresetButtonCommand_ClosesWithMappedResult()
+    {
+        var d = new WindowDialog { Title = "T", Buttons = DialogButtons.YesNo };
+        DialogResult got = DialogResult.None;
+        d.Closed += r => got = r;
+
+        FooterButtons(d).First(b => b.Text == "Yes").Command!.Execute(null);
+
+        Assert.Equal(DialogResult.Yes, got);
+    }
+
+    // ── Title-bar config ──
+
+    [Fact]
+    public void Default_HasCloseOnlyTitleBar()
+    {
+        var d = new WindowDialog { Title = "T" };
+        Assert.True(d.TitleBar!.ShowClose);
+        Assert.False(d.TitleBar!.ShowMinimize);
+        Assert.False(d.TitleBar!.ShowMaximize);
+    }
+
+    [Fact]
+    public void NonDismissible_HidesCloseButton()
+    {
+        var d = new WindowDialog { Title = "T", Dismissible = false };
+        Assert.False(d.TitleBar!.ShowClose);
+    }
+}

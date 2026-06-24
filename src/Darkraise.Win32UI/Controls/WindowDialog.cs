@@ -1,0 +1,540 @@
+namespace Darkraise.Win32UI.Controls;
+
+using System;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Darkraise.Dialogs;
+using Darkraise.Mvvm;
+using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+
+/// <summary>Width preset for a <see cref="WindowDialog"/>.</summary>
+public enum DialogSize
+{
+    Small,
+    Medium,
+    Large,
+    Auto,
+}
+
+/// <summary>Initial on-screen placement for a <see cref="WindowDialog"/>.</summary>
+public enum DialogStartPosition
+{
+    CenterOwner,
+    CenterScreen,
+}
+
+/// <summary>
+/// A non-modal, themed top-level dialog window. Unlike the in-tree
+/// <see cref="ModalDialog"/> overlay, it is a real owned window shown without
+/// blocking the app: the owner stays enabled and the existing main message loop
+/// services it. Supports semantic <see cref="Variant"/> tint, <see cref="Buttons"/>
+/// presets, <see cref="Size"/> presets, and a <see cref="TintedCaption"/> title bar.
+/// </summary>
+/// <remarks>
+/// Usage:
+/// <code>
+/// var result = await WindowDialog.ShowMessageAsync(owner, "Saved.", "Done", DialogButtons.OK, SemanticVariant.Success);
+/// // or:
+/// var dialog = new WindowDialog { Title = "Confirm", Message = "Proceed?", Buttons = DialogButtons.OKCancel };
+/// dialog.Closed += r => { /* ... */ };
+/// dialog.Show(owner);
+/// </code>
+/// </remarks>
+public class WindowDialog : Window
+{
+    private const int ContentPad = 24;
+    private const int ButtonWidth = 80;
+    private const int ButtonSpacing = 8;
+    private const int MinDialogHeight = 140;
+    private const int IconSize = 28;
+    private const int MeasureMaxH = 4096;
+
+    private readonly Panel _root = new() { Layout = new StackLayout(Orientation.Vertical, 0) };
+    private readonly WindowTitleBar _bar = new();
+    private Icon? _bodyIcon;
+
+    public WindowDialog()
+    {
+        CanResize = false;
+        CanMinimize = false;
+        CanMaximize = false;
+        MinHeight = MinDialogHeight;
+        TitleBar = _bar;
+        _bar.ShowMinimize = false;
+        _bar.ShowMaximize = false;
+        Add(_root);
+        BuildContent();
+    }
+
+    // ── Content (Title is the inherited Window.Title) ──
+    private IconKind? _titleIcon;
+    public IconKind? TitleIcon
+    {
+        get => _titleIcon;
+        set
+        {
+            _titleIcon = value;
+            BuildContent();
+        }
+    }
+
+    private string _message = "";
+    public string Message
+    {
+        get => _message;
+        set
+        {
+            _message = value ?? "";
+            BuildContent();
+        }
+    }
+
+    private Control? _content;
+    public Control? Content
+    {
+        get => _content;
+        set
+        {
+            _content = value;
+            BuildContent();
+        }
+    }
+
+    private Control? _footer;
+    public Control? Footer
+    {
+        get => _footer;
+        set
+        {
+            _footer = value;
+            BuildContent();
+        }
+    }
+
+    private SemanticVariant _variant = SemanticVariant.Default;
+    public SemanticVariant Variant
+    {
+        get => _variant;
+        set
+        {
+            _variant = value;
+            TintedCaption = value != SemanticVariant.Default;
+            BuildContent();
+        }
+    }
+
+    private DialogButtons? _buttons = DialogButtons.OK;
+    public DialogButtons? Buttons
+    {
+        get => _buttons;
+        set
+        {
+            _buttons = value;
+            BuildContent();
+        }
+    }
+
+    public DialogSize Size { get; set; } = DialogSize.Medium;
+    public bool TintedCaption { get; set; }
+
+    private bool _dismissible = true;
+    public bool Dismissible
+    {
+        get => _dismissible;
+        set
+        {
+            _dismissible = value;
+            _bar.ShowClose = value;
+        }
+    }
+
+    public DialogStartPosition StartPosition { get; set; } = DialogStartPosition.CenterOwner;
+    public DialogResult Result { get; private set; } = DialogResult.None;
+
+    /// <summary>Body + footer host. Exposed for headless layout/footer tests.</summary>
+    internal Panel ContentRoot => _root;
+
+    /// <summary>The window chrome configured from the variant. Exposed for headless chrome tests.</summary>
+    internal WindowChrome ChromeForTest => Chrome;
+
+    // ── Composition (eager, HWND-free) ──
+    private void BuildContent()
+    {
+        // Detach (NOT Remove) so a caller-supplied Content/Footer is never disposed on rebuild.
+        foreach (var child in _root.Children.ToArray())
+            _root.Detach(child);
+
+        _bar.Title = Title;
+        _bar.ShowClose = Dismissible;
+
+        _root.Add(BuildBody());
+
+        var footer = Footer ?? BuildPresetFooter();
+        if (footer is not null)
+            _root.Add(footer);
+
+        var ti = TitleIcon ?? IconForVariant(Variant);
+        _bar.Icon = ti is { } tik
+            ? new Icon
+            {
+                Kind = tik,
+                IconSize = 18,
+                Width = 18,
+                Height = 18,
+            }
+            : null;
+
+        ApplyVariant();
+    }
+
+    private Control BuildBody()
+    {
+        _bodyIcon = null;
+        if (Content is not null)
+        {
+            Content.Margin = new Margin(ContentPad, ContentPad, ContentPad, ContentPad);
+            return Content;
+        }
+
+        var row = new Panel { Layout = new StackLayout(Orientation.Horizontal, 0) };
+        if (IconForVariant(Variant) is { } k)
+        {
+            _bodyIcon = new Icon
+            {
+                Kind = k,
+                IconSize = IconSize,
+                Width = IconSize,
+                Height = IconSize,
+            };
+            row.Add(_bodyIcon);
+        }
+        row.Add(
+            new Label
+            {
+                Text = Message,
+                Wrap = true,
+                Margin = _bodyIcon is null ? Margin.Zero : new Margin(12, 2, 0, 0),
+            }
+        );
+        row.Margin = new Margin(ContentPad, ContentPad, ContentPad, ContentPad);
+        return row;
+    }
+
+    private Control? BuildPresetFooter()
+    {
+        if (Buttons is not { } preset)
+            return null;
+
+        var row = new Panel { Layout = new StackLayout(Orientation.Horizontal, ButtonSpacing) };
+        row.Add(new SpacerControl()); // leading flexible spacer pushes buttons right
+        switch (preset)
+        {
+            case DialogButtons.OK:
+                row.Add(MakeButton("OK", DialogResult.OK, ButtonVariant.Primary));
+                break;
+            case DialogButtons.OKCancel:
+                row.Add(MakeButton("Cancel", DialogResult.Cancel, ButtonVariant.Secondary));
+                row.Add(MakeButton("OK", DialogResult.OK, ButtonVariant.Primary));
+                break;
+            case DialogButtons.YesNo:
+                row.Add(MakeButton("No", DialogResult.No, ButtonVariant.Secondary));
+                row.Add(MakeButton("Yes", DialogResult.Yes, ButtonVariant.Primary));
+                break;
+            case DialogButtons.YesNoCancel:
+                row.Add(MakeButton("Cancel", DialogResult.Cancel, ButtonVariant.Ghost));
+                row.Add(MakeButton("No", DialogResult.No, ButtonVariant.Secondary));
+                row.Add(MakeButton("Yes", DialogResult.Yes, ButtonVariant.Primary));
+                break;
+        }
+        row.Margin = new Margin(ContentPad, 0, ContentPad, ContentPad);
+        return row;
+    }
+
+    private Button MakeButton(string text, DialogResult result, ButtonVariant variant) =>
+        new()
+        {
+            Text = text,
+            Variant = variant,
+            Width = ButtonWidth,
+            Height = ThemeManager.Current.ControlHeight,
+            Command = new RelayCommand(() => Close(result)),
+        };
+
+    /// <summary>Affirmative result selected by Enter for the current preset.</summary>
+    private DialogResult DefaultResult =>
+        Buttons switch
+        {
+            DialogButtons.YesNo or DialogButtons.YesNoCancel => DialogResult.Yes,
+            DialogButtons.OK or DialogButtons.OKCancel => DialogResult.OK,
+            _ => DialogResult.None,
+        };
+
+    /// <summary>Result selected by Esc / the X button for the current preset.</summary>
+    private DialogResult CancelResult =>
+        Buttons switch
+        {
+            DialogButtons.OKCancel or DialogButtons.YesNoCancel => DialogResult.Cancel,
+            DialogButtons.OK or DialogButtons.YesNo => DialogResult.None,
+            _ => DialogResult.Cancel, // null / custom footer
+        };
+
+    private static IconKind? IconForVariant(SemanticVariant v) =>
+        v switch
+        {
+            SemanticVariant.Accent => IconKind.Info,
+            SemanticVariant.Info => IconKind.Info,
+            SemanticVariant.Success => IconKind.CircleCheck,
+            SemanticVariant.Warning => IconKind.TriangleAlert,
+            SemanticVariant.Destructive => IconKind.CircleX,
+            _ => null,
+        };
+
+    // ── Variant → chrome (explicit overrides, independent of the global AccentTitleBar axis) ──
+    internal void ApplyVariant()
+    {
+        var t = Tokens;
+        var accent = Variant.Colors(t); // null for Default / Custom
+        var chrome = Chrome;
+
+        if (accent is { } a && TintedCaption)
+        {
+            chrome.CaptionBackground = a.Base;
+            chrome.CaptionForeground = a.Foreground;
+            chrome.BorderColor = Color.Lerp(t.Border, a.Base, 0.5f);
+            chrome.SystemButtonHoverBackground = a.Foreground.WithAlpha(26);
+            chrome.SystemButtonPressedBackground = a.Foreground.WithAlpha(46);
+        }
+        else
+        {
+            chrome.CaptionBackground = null;
+            chrome.CaptionForeground = null;
+            chrome.SystemButtonHoverBackground = null;
+            chrome.SystemButtonPressedBackground = null;
+            chrome.BorderColor = accent is { } a2 ? Color.Lerp(t.Border, a2.Base, 0.5f) : null;
+        }
+
+        // Title-bar icon: legible on the (possibly accent) caption.
+        if (_bar.Icon is Icon titleIcon)
+        {
+            if (accent is { } a3 && TintedCaption)
+                titleIcon.ColorOverride = a3.Foreground;
+            else if (accent is { } a4)
+                titleIcon.ColorOverride = a4.Base;
+            else
+                titleIcon.ColorOverride = t.ForegroundMuted;
+        }
+
+        // Body icon sits on the normal surface — always the accent base.
+        if (_bodyIcon is not null)
+            _bodyIcon.ColorOverride = accent?.Base ?? t.Foreground;
+    }
+
+    // ── Sizing ──
+    private int PresetWidth =>
+        Size switch
+        {
+            DialogSize.Small => 360,
+            DialogSize.Large => 640,
+            DialogSize.Auto => 0, // computed below
+            _ => 480,
+        };
+
+    /// <summary>Compute the dialog's outer size (width preset/auto + content-driven height).</summary>
+    internal Size MeasureDialog()
+    {
+        int titleH = Chrome.TitleBarHeight;
+        int width = PresetWidth;
+        if (Size == DialogSize.Auto)
+        {
+            int inner = 640 - ContentPad * 2;
+            var bodyMeasure = _root.MeasureOverride(new Size(inner, MeasureMaxH));
+            width = Math.Clamp(bodyMeasure.Width, 360, 640);
+        }
+
+        int innerW = Math.Max(width - ContentPad * 2, 0);
+        var rootSize = _root.MeasureOverride(new Size(innerW, MeasureMaxH));
+        int height = Math.Max(titleH + rootSize.Height, MinDialogHeight);
+        return new Size(width, height);
+    }
+
+    // ── Show / lifecycle ──
+    public event Action<DialogResult>? Closed;
+
+    private TaskCompletionSource<DialogResult>? _tcs;
+    private CancellationTokenRegistration _ctReg;
+    private bool _closed;
+    private bool _themeHooked;
+
+    public void Show(Window owner)
+    {
+        ArgumentNullException.ThrowIfNull(owner);
+        OwnerHandle = owner.Handle;
+        ShowCore();
+    }
+
+    public void Show(IntPtr ownerHandle)
+    {
+        OwnerHandle = ownerHandle;
+        ShowCore();
+    }
+
+    public Task<DialogResult> ShowAsync(Window owner, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(owner);
+        OwnerHandle = owner.Handle;
+        return ShowAsyncCore(cancellationToken);
+    }
+
+    public Task<DialogResult> ShowAsync(IntPtr ownerHandle, CancellationToken cancellationToken = default)
+    {
+        OwnerHandle = ownerHandle;
+        return ShowAsyncCore(cancellationToken);
+    }
+
+    private Task<DialogResult> ShowAsyncCore(CancellationToken ct)
+    {
+        _tcs = new TaskCompletionSource<DialogResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (ct.CanBeCanceled)
+            _ctReg = ct.Register(() => Close(DialogResult.Cancel));
+        ShowCore();
+        return _tcs.Task;
+    }
+
+    private void ShowCore()
+    {
+        BuildContent();
+        var size = MeasureDialog();
+        Width = size.Width;
+        Height = size.Height;
+        Show(); // base Window.Show() — creates the owned HWND, FrameScheduler, D2D, input router
+        if (!_themeHooked)
+        {
+            ThemeManager.TokensChanged += OnDialogTokensChanged;
+            _themeHooked = true;
+        }
+        PositionOnOwner();
+    }
+
+    private void OnDialogTokensChanged()
+    {
+        if (Handle == IntPtr.Zero)
+            return;
+        ApplyVariant();
+        RefreshChrome();
+    }
+
+    private void PositionOnOwner()
+    {
+        if (Handle == IntPtr.Zero)
+            return;
+        int cx,
+            cy;
+        if (
+            StartPosition == DialogStartPosition.CenterOwner
+            && OwnerHandle != IntPtr.Zero
+            && NativeMethods.IsWindow(OwnerHandle)
+            && NativeMethods.GetWindowRect(OwnerHandle, out var o)
+        )
+        {
+            cx = o.Left + (o.Width - Width) / 2;
+            cy = o.Top + (o.Height - Height) / 2;
+        }
+        else
+        {
+            int sw = NativeMethods.GetSystemMetrics(NativeConstants.SM_CXSCREEN);
+            int sh = NativeMethods.GetSystemMetrics(NativeConstants.SM_CYSCREEN);
+            cx = (sw - Width) / 2;
+            cy = (sh - Height) / 2;
+        }
+        NativeMethods.SetWindowPos(Handle, IntPtr.Zero, cx, cy, 0, 0, NativeConstants.SWP_NOSIZE | NativeConstants.SWP_NOZORDER);
+    }
+
+    public void Close(DialogResult result = DialogResult.None)
+    {
+        if (_closed)
+            return;
+        Result = result;
+        if (Handle != IntPtr.Zero)
+            base.Close(); // unsubscribes Window.ApplyWindowTheme, posts WM_CLOSE -> WM_DESTROY
+        else
+            CompleteClose(result); // never shown: notify directly
+    }
+
+    /// <summary>Idempotent notify chokepoint: fires <see cref="Closed"/> + completes the task once.</summary>
+    internal void CompleteClose(DialogResult result)
+    {
+        if (_closed)
+            return;
+        _closed = true;
+        Result = result;
+        if (_themeHooked)
+        {
+            ThemeManager.TokensChanged -= OnDialogTokensChanged;
+            _themeHooked = false;
+        }
+        _ctReg.Dispose();
+        Closed?.Invoke(result);
+        _tcs?.TrySetResult(result);
+    }
+
+    internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
+    {
+        if (msg == NativeConstants.WM_KEYDOWN)
+        {
+            int vk = (int)wParam;
+            if (vk == 0x1B && Dismissible) // VK_ESCAPE
+            {
+                Close(CancelResult);
+                return IntPtr.Zero;
+            }
+            if (vk == 0x0D && DefaultResult != DialogResult.None) // VK_RETURN
+            {
+                Close(DefaultResult);
+                return IntPtr.Zero;
+            }
+        }
+
+        if (msg == NativeConstants.WM_CLOSE)
+        {
+            if (!Dismissible && Result == DialogResult.None)
+                return IntPtr.Zero; // block Alt+F4 on a non-dismissible dialog
+            if (Result == DialogResult.None)
+                Result = CancelResult; // X / Alt+F4 dismiss
+            return base.HandleMessage(msg, wParam, lParam); // base tears down D2D/timer + DestroyHandle
+        }
+
+        if (msg == NativeConstants.WM_DESTROY)
+        {
+            CompleteClose(Result); // owner-cascade path also lands here
+            return IntPtr.Zero; // SUPPRESS PostQuitMessage so the app loop survives
+        }
+
+        return base.HandleMessage(msg, wParam, lParam);
+    }
+
+    // ── Static convenience (non-blocking) ──
+
+    /// <summary>Open a non-blocking message dialog and await its result.</summary>
+    public static Task<DialogResult> ShowMessageAsync(
+        Window owner,
+        string message,
+        string title,
+        DialogButtons buttons = DialogButtons.OK,
+        SemanticVariant variant = SemanticVariant.Default,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var dialog = new WindowDialog
+        {
+            Title = title,
+            Message = message,
+            Buttons = buttons,
+            Variant = variant,
+        };
+        return dialog.ShowAsync(owner, cancellationToken);
+    }
+}

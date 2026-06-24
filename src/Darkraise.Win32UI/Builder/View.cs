@@ -208,6 +208,14 @@ public static class View
             Footer = footer,
         };
 
+    public static Controls.WindowDialog WindowDialog(string title, Control? content = null, Control? footer = null) =>
+        new()
+        {
+            Title = title,
+            Content = content,
+            Footer = footer,
+        };
+
     public static Controls.DropdownMenu DropdownMenu(Control target) => new() { Target = target };
 
     public static Controls.Field Field(string label, Control input, string hint = "", string error = "", bool required = false) =>
