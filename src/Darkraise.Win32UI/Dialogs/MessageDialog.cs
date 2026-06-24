@@ -23,7 +23,7 @@ internal sealed class MessageDialog
 
     public DialogResult Show(IntPtr ownerHandle, string message, string title, DialogButtons buttons, MessageIcon icon)
     {
-        var dialog = new DialogWindow
+        var dialog = new ModalHostWindow
         {
             Title = title,
             Width = DialogWidth,
@@ -46,7 +46,7 @@ internal sealed class MessageDialog
         return Result;
     }
 
-    private Control BuildContent(string message, MessageIcon icon, DialogButtons buttons, DialogWindow dialog)
+    private Control BuildContent(string message, MessageIcon icon, DialogButtons buttons, ModalHostWindow dialog)
     {
         var children = new List<Control>();
 
@@ -105,7 +105,7 @@ internal sealed class MessageDialog
         };
     }
 
-    private Panel CreateButtonRow(DialogButtons buttons, DialogWindow dialog)
+    private Panel CreateButtonRow(DialogButtons buttons, ModalHostWindow dialog)
     {
         var row = new Panel { Layout = new StackLayout(Orientation.Horizontal, ButtonSpacing) };
 
@@ -135,7 +135,7 @@ internal sealed class MessageDialog
         return row;
     }
 
-    private Button MakeButton(string text, DialogResult result, DialogWindow dialog, ButtonVariant variant)
+    private Button MakeButton(string text, DialogResult result, ModalHostWindow dialog, ButtonVariant variant)
     {
         var button = new Button
         {
@@ -161,7 +161,7 @@ internal sealed class MessageDialog
 /// destroy cascade. Closing via the caption button leaves the owner's chosen <c>Result</c>
 /// at its default (cancel), since affirmative actions set it explicitly before closing.
 /// </summary>
-internal sealed class DialogWindow : Window
+internal sealed class ModalHostWindow : Window
 {
     /// <summary>Invoked when Enter is pressed while the dialog is modal (e.g. confirm / OK).</summary>
     public Action? DefaultAction { get; set; }
@@ -169,14 +169,14 @@ internal sealed class DialogWindow : Window
     /// <summary>Invoked once after the window handle exists and is shown (e.g. to focus a field).</summary>
     public Action? OnShown { get; set; }
 
-    public DialogWindow()
+    public ModalHostWindow()
     {
         CanResize = false;
         CanMinimize = false;
         CanMaximize = false;
     }
 
-    protected override string GetWindowClassName() => "DarkraiseDialogWindow";
+    protected override string GetWindowClassName() => "DarkraiseModalHostWindow";
 
     public new void Show()
     {

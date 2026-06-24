@@ -18,7 +18,7 @@ internal sealed class InputDialog
 
     public string? Show(IntPtr owner, string message, string title, string? defaultValue)
     {
-        var dialog = new DialogWindow
+        var dialog = new ModalHostWindow
         {
             Title = title,
             Width = DialogWidth,

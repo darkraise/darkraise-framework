@@ -3,10 +3,10 @@ namespace Darkraise.Win32UI.Dialogs;
 using Darkraise.Win32UI.Core;
 
 /// <summary>
-/// Runs a <see cref="DialogWindow"/> modally: disables the owner, shows and centers the
+/// Runs a <see cref="ModalHostWindow"/> modally: disables the owner, shows and centers the
 /// dialog, pumps a nested message loop until the dialog is destroyed, then restores the
-/// owner. Enter invokes the dialog's <see cref="DialogWindow.DefaultAction"/> and Esc its
-/// <see cref="DialogWindow.CancelAction"/>, intercepted before dispatch so they work even
+/// owner. Enter invokes the dialog's <see cref="ModalHostWindow.DefaultAction"/> and Esc its
+/// <see cref="ModalHostWindow.CancelAction"/>, intercepted before dispatch so they work even
 /// while a native EDIT child holds focus.
 /// </summary>
 internal static class DialogModalHost
@@ -17,7 +17,7 @@ internal static class DialogModalHost
     /// <summary>The window the dialog should be modal to — the current foreground window.</summary>
     public static IntPtr ActiveOwner() => NativeMethods.GetForegroundWindow();
 
-    public static void Run(DialogWindow dialog, IntPtr ownerHandle)
+    public static void Run(ModalHostWindow dialog, IntPtr ownerHandle)
     {
         bool ownerDisabled = false;
         if (ownerHandle != IntPtr.Zero && NativeMethods.IsWindow(ownerHandle))
@@ -73,7 +73,7 @@ internal static class DialogModalHost
             NativeMethods.PostQuitMessage(0);
     }
 
-    private static void Center(DialogWindow dialog, IntPtr ownerHandle)
+    private static void Center(ModalHostWindow dialog, IntPtr ownerHandle)
     {
         int cx,
             cy;

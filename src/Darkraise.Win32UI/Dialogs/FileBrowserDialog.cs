@@ -22,7 +22,7 @@ internal sealed class FileBrowserDialog
     private readonly record struct Entry(string Name, string FullPath, bool IsDir, bool IsDrive, bool IsParent);
 
     private FileBrowserMode _mode;
-    private DialogWindow _dialog = null!;
+    private ModalHostWindow _dialog = null!;
     private ListBox _list = null!;
     private Label _pathLabel = null!;
     private TextBox? _nameBox;
@@ -40,7 +40,7 @@ internal sealed class FileBrowserDialog
         _currentDir = initialDir is not null && Directory.Exists(initialDir) ? initialDir : Directory.GetCurrentDirectory();
 
         bool wide = mode != FileBrowserMode.Folder;
-        _dialog = new DialogWindow
+        _dialog = new ModalHostWindow
         {
             Title = title,
             Width = wide ? 680 : 520,
