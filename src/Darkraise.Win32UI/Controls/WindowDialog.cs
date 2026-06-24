@@ -348,16 +348,25 @@ public class WindowDialog : Window
             _ => 480,
         };
 
+    // Upper bound for an explicitly-sized Auto dialog (e.g. a file dialog) so a wide custom
+    // content isn't throttled to the 640 preset cap; still bounded so it can't exceed a screen.
+    private const int LargeContentMax = 1200;
+
     /// <summary>Compute the dialog's outer size (width preset/auto + content-driven height).</summary>
     internal Size MeasureDialog()
     {
         int titleH = Chrome.TitleBarHeight;
         int width = PresetWidth;
+
+        // Auto with explicitly-sized Content (HasExplicitWidth) takes the content's size + chrome
+        // directly, bypassing the [360,640] preset clamp; _root already adds the ContentPad margin,
+        // so the body measure equals Content.Width + ContentPad*2 — don't re-add it.
+        bool explicitContent = Size == DialogSize.Auto && Content is { HasExplicitWidth: true };
         if (Size == DialogSize.Auto)
         {
-            int inner = 640 - ContentPad * 2;
-            var bodyMeasure = _root.MeasureOverride(new Size(inner, MeasureMaxH));
-            width = Math.Clamp(bodyMeasure.Width, 360, 640);
+            int avail = explicitContent ? LargeContentMax : 640 - ContentPad * 2;
+            var bodyMeasure = _root.MeasureOverride(new Size(avail, MeasureMaxH));
+            width = explicitContent ? Math.Min(bodyMeasure.Width, LargeContentMax) : Math.Clamp(bodyMeasure.Width, 360, 640);
         }
 
         int innerW = Math.Max(width - ContentPad * 2, 0);

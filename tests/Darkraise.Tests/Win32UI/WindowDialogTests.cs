@@ -99,6 +99,22 @@ public class WindowDialogTests
     }
 
     [Fact]
+    public void AutoSize_WithExplicitlySizedContent_UsesContentSizeNotPresetClamp()
+    {
+        // A wide custom Content (e.g. a file dialog view) must not be throttled to the 640 cap.
+        var d = new WindowDialog
+        {
+            Title = "Files",
+            Content = new Panel { Width = 720, Height = 560 },
+            Buttons = null,
+            Size = DialogSize.Auto,
+        };
+        var size = d.MeasureDialog();
+        Assert.Equal(768, size.Width); // 720 + ContentPad*2 (24*2)
+        Assert.True(size.Height >= 560, $"height={size.Height}");
+    }
+
+    [Fact]
     public void MeasuredHeight_IsAtLeastMinimum()
     {
         var d = new WindowDialog
