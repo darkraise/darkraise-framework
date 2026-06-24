@@ -1,0 +1,85 @@
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Dialogs;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+
+namespace Darkraise.Tests.Win32UI;
+
+[Collection("ThemeManager")]
+public class FileBrowserViewTests
+{
+    public FileBrowserViewTests() => ThemeManager.Initialize();
+
+    [Fact]
+    public void Layout_TopBarSpansWidth_NavPaneBelowOnLeft_ListFillsRight()
+    {
+        var view = new FileBrowserView(FileBrowserMode.Open, null, null, null);
+        view.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(view);
+        view.ArrangeOverride(new Rectangle(0, 0, 720, 560));
+
+        var children = view.Children;
+        var topBar = children[0];
+        var navPane = children[1];
+        var list = children.OfType<ListBox>().Single();
+
+        // Top bar: full width, at the very top.
+        Assert.Equal(0, topBar.Y);
+        Assert.Equal(720, topBar.Width);
+
+        // Nav pane: below the top bar, left column, ~170 wide.
+        Assert.True(navPane.Y >= topBar.Height, $"navPane.Y={navPane.Y}, topBar.H={topBar.Height}");
+        Assert.Equal(0, navPane.X);
+        Assert.Equal(170, navPane.Width);
+
+        // List: to the right of the nav pane.
+        Assert.True(list.X >= navPane.Width, $"list.X={list.X}, navPane.W={navPane.Width}");
+    }
+
+    [Fact]
+    public void SeedAndResolve_Open_ReturnsTypedExistingFile()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "drui_fbv_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var file = Path.Combine(dir, "doc.txt");
+            File.WriteAllText(file, "x");
+
+            var view = new FileBrowserView(FileBrowserMode.Open, null, dir, null);
+            view.SeedForTest(dir, selectedIndex: -1, typedName: "doc.txt");
+
+            Assert.Equal(file, view.ResolveResultForTest());
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Search_FiltersTheListing()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "drui_fbv_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, "apple.txt"), "x");
+            File.WriteAllText(Path.Combine(dir, "banana.txt"), "x");
+
+            var view = new FileBrowserView(FileBrowserMode.Open, null, dir, null);
+            view.SeedForTest(dir, selectedIndex: -1, typedName: "");
+            // Before search: both files present (plus the ".." entry).
+            Assert.Contains(view.EntriesForTest, e => e.Name == "apple.txt");
+            Assert.Contains(view.EntriesForTest, e => e.Name == "banana.txt");
+
+            view.SetSearchForTest("app");
+            Assert.Contains(view.EntriesForTest, e => e.Name == "apple.txt");
+            Assert.DoesNotContain(view.EntriesForTest, e => e.Name == "banana.txt");
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+}

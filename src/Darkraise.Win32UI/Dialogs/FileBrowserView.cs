@@ -1,0 +1,476 @@
+namespace Darkraise.Win32UI.Dialogs;
+
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+
+/// <summary>
+/// Host-agnostic, themed file/folder browser built from Win32UI controls — a two-pane layout
+/// (breadcrumb address bar + Up/New-folder/search on top, a Quick-access/This-PC nav pane on the
+/// left, a filtered file list filling the rest, filename + filter + action buttons at the bottom).
+/// Fills whatever container hosts it. Raises <see cref="Confirmed"/> with the chosen path or
+/// <see cref="Cancelled"/>. All decision logic lives in <see cref="FileBrowserLogic"/>.
+/// </summary>
+internal sealed class FileBrowserView : ContainerControl
+{
+    private const int NavWidth = 170;
+
+    private readonly FileBrowserMode _mode;
+    private readonly (string Label, string[] Patterns)[] _filters;
+    private int _filterIndex;
+    private string? _currentDir; // null = the drives ("This PC") view
+    private string _search = "";
+    private readonly List<FileEntry> _entries = [];
+
+    private ListBox _list = null!;
+    private TextBox? _nameBox;
+    private Panel _breadcrumb = null!;
+
+    public string? Result { get; private set; }
+    public event Action<string>? Confirmed;
+    public event Action? Cancelled;
+
+    public FileBrowserView(FileBrowserMode mode, string? filter, string? initialDir, string? defaultName)
+    {
+        _mode = mode;
+        _filters = FileBrowserLogic.ParseFilter(filter);
+        _currentDir = initialDir is not null && Directory.Exists(initialDir) ? initialDir : Directory.GetCurrentDirectory();
+        Build(defaultName);
+        Refresh();
+    }
+
+    public void FocusList() => _list.Focus();
+
+    public void TriggerConfirm() => Confirm();
+
+    // ── Build the layout (DockLayout child Add order is load-bearing) ──
+    private void Build(string? defaultName)
+    {
+        var dock = new DockLayout();
+        Layout = dock;
+
+        // 1) Top bar — full width: [Up] (left), [New folder][search] (right), breadcrumb (fill).
+        var topBar = BuildTopBar();
+        dock.SetDockPosition(topBar, DockPosition.Top);
+        Add(topBar);
+
+        // 2) Left nav pane — full height below the top bar.
+        var navPane = BuildNavPane();
+        dock.SetDockPosition(navPane, DockPosition.Left);
+        Add(navPane);
+
+        // 3) Bottom rows (right of the nav pane). Button row is bottommost, so add it first.
+        var buttonRow = BuildButtonRow();
+        dock.SetDockPosition(buttonRow, DockPosition.Bottom);
+        Add(buttonRow);
+
+        if (_mode != FileBrowserMode.Folder)
+        {
+            var nameRow = BuildNameRow(defaultName);
+            dock.SetDockPosition(nameRow, DockPosition.Bottom);
+            Add(nameRow);
+        }
+
+        // 4) File list — fills the remaining centre/right region.
+        _list = new ListBox { ItemHeight = 26, ShowBorder = true };
+        _list.Margin = new Margin(0, 4, 12, 4);
+        _list.ItemTemplate = DrawEntry;
+        _list.ItemActivated += Activate;
+        _list.SelectionChanged += OnSelect;
+        dock.SetDockPosition(_list, DockPosition.Fill);
+        Add(_list);
+    }
+
+    private Panel BuildTopBar()
+    {
+        var topBar = new Panel { Height = 46, Padding = new Padding(12, 8) };
+        var topDock = new DockLayout();
+        topBar.Layout = topDock;
+
+        var upBtn = new Button
+        {
+            Icon = IconKind.ArrowUp,
+            Variant = ButtonVariant.Ghost,
+            IconSize = 16f,
+            Width = 34,
+            Height = 30,
+        };
+        upBtn.Click += NavigateUp;
+        topDock.SetDockPosition(upBtn, DockPosition.Left);
+        topBar.Add(upBtn);
+
+        // Right cluster: New folder + search.
+        var right = new Panel { Layout = new StackLayout(Orientation.Horizontal, 6) { Align = StackAlign.Center } };
+        var newFolderBtn = new Button
+        {
+            Text = "New folder",
+            Icon = IconKind.FolderPlus,
+            Variant = ButtonVariant.Ghost,
+            IconSize = 15f,
+            Height = 30,
+        };
+        newFolderBtn.Click += NewFolder;
+        var searchBox = new TextBox
+        {
+            Placeholder = "Search",
+            Width = 160,
+            ShowClearButton = true,
+        };
+        searchBox.TextChanged += s =>
+        {
+            _search = s;
+            Refresh();
+        };
+        right.Add(newFolderBtn);
+        right.Add(searchBox);
+        topDock.SetDockPosition(right, DockPosition.Right);
+        topBar.Add(right);
+
+        _breadcrumb = new Panel { Layout = new StackLayout(Orientation.Horizontal, 2) { Align = StackAlign.Center } };
+        _breadcrumb.Margin = new Margin(8, 0, 8, 0);
+        topDock.SetDockPosition(_breadcrumb, DockPosition.Fill);
+        topBar.Add(_breadcrumb);
+
+        return topBar;
+    }
+
+    private Panel BuildNavPane()
+    {
+        var pane = new Panel { Width = NavWidth, Padding = new Padding(8, 4) };
+        var stack = new StackLayout(Orientation.Vertical, 2);
+        pane.Layout = stack;
+
+        void Section(string title) =>
+            pane.Add(
+                new Label
+                {
+                    Text = title,
+                    TextColor = ThemeColor.Muted,
+                    Margin = new Margin(6, 8, 6, 2),
+                }
+            );
+        void Shortcut(string label, string path)
+        {
+            var btn = new Button
+            {
+                Text = label,
+                Variant = ButtonVariant.Ghost,
+                Height = 30,
+            };
+            btn.Click += () => NavigateTo(path);
+            pane.Add(btn);
+        }
+
+        Section("Quick access");
+        foreach (var (label, path) in FileBrowserLogic.BuildQuickAccess())
+            Shortcut(label, path);
+
+        Section("This PC");
+        foreach (var (label, path) in FileBrowserLogic.BuildDrives())
+            Shortcut(label, path);
+
+        return pane;
+    }
+
+    private Panel BuildNameRow(string? defaultName)
+    {
+        _nameBox = new TextBox { Placeholder = "File name", Text = defaultName ?? "" };
+        _nameBox.Margin = new Margin(0, 0, 8, 0);
+
+        var filterCombo = new ComboBox { Width = 200 };
+        foreach (var f in _filters)
+            filterCombo.Items.Add(f.Label);
+        filterCombo.SelectedIndex = 0;
+        filterCombo.SelectionChanged += i =>
+        {
+            _filterIndex = i;
+            Refresh();
+        };
+
+        var nameRow = new Panel { Height = 40, Padding = new Padding(12, 4) };
+        var nameDock = new DockLayout();
+        nameRow.Layout = nameDock;
+        nameDock.SetDockPosition(filterCombo, DockPosition.Right);
+        nameRow.Add(filterCombo);
+        nameDock.SetDockPosition(_nameBox, DockPosition.Fill);
+        nameRow.Add(_nameBox);
+        return nameRow;
+    }
+
+    private Panel BuildButtonRow()
+    {
+        string confirmText = _mode switch
+        {
+            FileBrowserMode.Save => "Save",
+            FileBrowserMode.Folder => "Select folder",
+            _ => "Open",
+        };
+        var confirm = new Button
+        {
+            Text = confirmText,
+            Variant = ButtonVariant.Primary,
+            Width = _mode == FileBrowserMode.Folder ? 130 : 90,
+            Height = ThemeManager.Current.ControlHeight,
+        };
+        confirm.Click += Confirm;
+        var cancel = new Button
+        {
+            Text = "Cancel",
+            Variant = ButtonVariant.Secondary,
+            Width = 90,
+            Height = ThemeManager.Current.ControlHeight,
+        };
+        cancel.Click += () => Cancelled?.Invoke();
+
+        var row = new Panel
+        {
+            Height = 56,
+            Padding = new Padding(12, 10),
+            Layout = new StackLayout(Orientation.Horizontal, 8) { Justify = StackJustify.End },
+        };
+        row.Add(cancel);
+        row.Add(confirm);
+        return row;
+    }
+
+    // ── Drawing ──
+    private void DrawEntry(IDrawingContext ctx, ListBoxItemContext ictx)
+    {
+        if (ictx.Index < 0 || ictx.Index >= _entries.Count)
+            return;
+        var e = _entries[ictx.Index];
+        var b = ictx.Bounds;
+        const float iconSize = 16f;
+        const float pad = 8f;
+        float iconY = b.Y + (b.Height - iconSize) / 2f;
+        var icon =
+            e.IsParent ? IconKind.CornerLeftUp
+            : e.IsDrive ? IconKind.HardDrive
+            : e.IsDir ? IconKind.Folder
+            : IconKind.File;
+        var iconColor =
+            ictx.IsSelected ? ictx.Tokens.Primary.Foreground
+            : e.IsDir || e.IsDrive ? ictx.Tokens.Primary.Base
+            : ictx.Tokens.ForegroundMuted;
+        ictx.DrawIcon(ctx, icon, b.X + pad, iconY, iconSize, iconColor, 1.8f);
+
+        var textColor = ictx.IsSelected ? ictx.Tokens.Primary.Foreground : ictx.Tokens.Foreground;
+        float textX = b.X + pad + iconSize + 8;
+        ctx.DrawText(
+            e.Name,
+            ictx.Tokens.FontFamily,
+            ictx.Tokens.FontSizeMd,
+            0,
+            textColor,
+            textX,
+            b.Y,
+            b.Width - (textX - b.X) - pad,
+            b.Height,
+            0,
+            1
+        );
+    }
+
+    // ── Listing ──
+    private void Refresh()
+    {
+        _entries.Clear();
+        var patterns = _filters.Length > 0 ? _filters[Math.Clamp(_filterIndex, 0, _filters.Length - 1)].Patterns : ["*.*"];
+
+        if (_currentDir is null)
+        {
+            foreach (var (label, path) in FileBrowserLogic.BuildDrives())
+                if (FileBrowserLogic.MatchesSearch(label, _search))
+                    _entries.Add(new FileEntry(label, path, IsDir: true, IsDrive: true, IsParent: false));
+        }
+        else
+        {
+            _entries.Add(new FileEntry("..", _currentDir, IsDir: true, IsDrive: false, IsParent: true));
+            try
+            {
+                foreach (
+                    var dir in Directory
+                        .EnumerateDirectories(_currentDir)
+                        .OrderBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase)
+                )
+                {
+                    var name = Path.GetFileName(dir);
+                    if (FileBrowserLogic.MatchesSearch(name, _search))
+                        _entries.Add(new FileEntry(name, dir, IsDir: true, IsDrive: false, IsParent: false));
+                }
+
+                if (_mode != FileBrowserMode.Folder)
+                    foreach (
+                        var file in Directory
+                            .EnumerateFiles(_currentDir)
+                            .OrderBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase)
+                    )
+                    {
+                        var name = Path.GetFileName(file);
+                        if (FileBrowserLogic.MatchesFilter(name, patterns) && FileBrowserLogic.MatchesSearch(name, _search))
+                            _entries.Add(new FileEntry(name, file, IsDir: false, IsDrive: false, IsParent: false));
+                    }
+            }
+            catch
+            {
+                // Inaccessible directory (permissions / removed media): show just the ".." entry.
+            }
+        }
+
+        _list.Items.Clear();
+        foreach (var e in _entries)
+            _list.Items.Add(e.Name);
+        _list.SelectedIndex = -1;
+        _list.ScrollToTop();
+        _list.Invalidate();
+
+        RebuildBreadcrumb();
+    }
+
+    private void RebuildBreadcrumb()
+    {
+        foreach (var child in _breadcrumb.Children.ToArray())
+            _breadcrumb.Remove(child);
+
+        foreach (var (label, path) in FileBrowserLogic.BuildBreadcrumb(_currentDir))
+        {
+            if (_breadcrumb.Children.Count > 0)
+                _breadcrumb.Add(
+                    new Label
+                    {
+                        Text = "›",
+                        TextColor = ThemeColor.Muted,
+                        Margin = new Margin(2, 0, 2, 0),
+                    }
+                );
+            var segPath = path;
+            var btn = new Button
+            {
+                Text = label,
+                Variant = ButtonVariant.Ghost,
+                Height = 28,
+            };
+            btn.Click += () => NavigateTo(segPath);
+            _breadcrumb.Add(btn);
+        }
+        _breadcrumb.PerformLayout();
+    }
+
+    // ── Navigation ──
+    private void NavigateTo(string path)
+    {
+        _currentDir = string.IsNullOrEmpty(path) ? null : path;
+        Refresh();
+    }
+
+    private void NavigateUp()
+    {
+        if (_currentDir is null)
+            return; // already at the drives view
+        var parent = Directory.GetParent(_currentDir.TrimEnd('\\', '/'));
+        _currentDir = parent?.FullName; // null at a drive root → drives view
+        Refresh();
+    }
+
+    private void NewFolder()
+    {
+        if (_currentDir is null)
+            return; // can't create at the drives view
+        try
+        {
+            var name = FileBrowserLogic.NextNewFolderName(_currentDir);
+            Directory.CreateDirectory(Path.Combine(_currentDir, name));
+            Refresh();
+            int idx = _entries.FindIndex(e => e.Name == name && e.IsDir && !e.IsDrive && !e.IsParent);
+            if (idx >= 0)
+                _list.SelectedIndex = idx;
+        }
+        catch
+        {
+            // Permission / IO failure — leave the listing as-is.
+        }
+    }
+
+    private void Activate(int index)
+    {
+        if (index < 0 || index >= _entries.Count)
+            return;
+        var e = _entries[index];
+        if (e.IsParent)
+        {
+            NavigateUp();
+            return;
+        }
+        if (e.IsDir || e.IsDrive)
+        {
+            NavigateTo(e.FullPath);
+            return;
+        }
+        if (_mode == FileBrowserMode.Open)
+        {
+            Result = e.FullPath;
+            Confirmed?.Invoke(e.FullPath);
+        }
+        else if (_nameBox is not null)
+        {
+            _nameBox.Text = e.Name;
+        }
+    }
+
+    private void OnSelect(int index)
+    {
+        if (index < 0 || index >= _entries.Count || _nameBox is null)
+            return;
+        var e = _entries[index];
+        if (!e.IsDir && !e.IsDrive)
+            _nameBox.Text = e.Name;
+    }
+
+    private void Confirm()
+    {
+        int i = _list.SelectedIndex;
+        FileEntry? selected = i >= 0 && i < _entries.Count ? _entries[i] : null;
+
+        // A folder/drive/parent selection navigates into it — except Folder mode, where a selected
+        // subfolder is the result.
+        if (selected is { } sel && (sel.IsDrive || sel.IsParent || (sel.IsDir && _mode != FileBrowserMode.Folder)))
+        {
+            Activate(i);
+            return;
+        }
+
+        var path = FileBrowserLogic.ResolveResult(_mode, _currentDir, selected, _nameBox?.Text);
+        if (path is not null)
+        {
+            Result = path;
+            Confirmed?.Invoke(path);
+        }
+    }
+
+    // ── Test seams (HWND-free) ──
+    internal void SeedForTest(string? currentDir, int selectedIndex, string typedName)
+    {
+        _currentDir = currentDir;
+        Refresh();
+        if (selectedIndex >= 0 && selectedIndex < _entries.Count)
+            _list.SelectedIndex = selectedIndex;
+        if (_nameBox is not null)
+            _nameBox.Text = typedName;
+    }
+
+    internal string? ResolveResultForTest()
+    {
+        int i = _list.SelectedIndex;
+        FileEntry? selected = i >= 0 && i < _entries.Count ? _entries[i] : null;
+        return FileBrowserLogic.ResolveResult(_mode, _currentDir, selected, _nameBox?.Text);
+    }
+
+    internal void SetSearchForTest(string query)
+    {
+        _search = query;
+        Refresh();
+    }
+
+    internal IReadOnlyList<FileEntry> EntriesForTest => _entries;
+}
