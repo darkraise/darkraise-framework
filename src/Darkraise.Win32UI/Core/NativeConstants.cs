@@ -10,6 +10,7 @@ internal static class NativeConstants
     internal const uint WM_ACTIVATE = 0x0006;
     internal const uint WM_SETFOCUS = 0x0007;
     internal const uint WM_KILLFOCUS = 0x0008;
+    internal const uint WM_ENABLE = 0x000A;
     internal const uint WM_CLOSE = 0x0010;
     internal const uint WM_PAINT = 0x000F;
     internal const uint WM_ERASEBKGND = 0x0014;

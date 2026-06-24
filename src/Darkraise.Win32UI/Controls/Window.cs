@@ -22,6 +22,15 @@ public class Window : ContainerControl
     private WindowChrome _chrome = new();
     private WindowTitleBar? _titleBar;
     private bool _isActive = true;
+
+    // True while the window is disabled (e.g. blocked by a modal WindowDialog over it).
+    // Drives a dim scrim painted over the whole window so it reads as inactive.
+    private bool _disabledDimmed;
+
+    // ~40% black wash — darkens the blocked window in both light and dark themes
+    // without fully hiding its content, matching the modal-backdrop convention.
+    private static readonly Color DisabledDimScrim = new(0, 0, 0, 100);
+
     private bool _trackingNcMouse;
     private int _pressedNcButton = NativeConstants.HTNOWHERE;
 
@@ -460,6 +469,12 @@ public class Window : ContainerControl
 
     protected internal override void OnPaintForeground(IDrawingContext ctx, Layout.Rectangle area)
     {
+        // While disabled (blocked by a modal WindowDialog over us), dim the whole window
+        // with a scrim so it visibly reads as inactive and the modal stands out. Painted
+        // here — after children, before the border — so it covers the entire content.
+        if (_disabledDimmed)
+            ctx.FillRectangle(0, 0, area.Width, area.Height, DisabledDimScrim);
+
         // Optional painted client-area border, opt-in via WindowChrome.BorderThickness
         // (default 0 = off). The window's edge border is the DWM frame line set in
         // ApplyWindowTheme; this paints at the client edge, which the non-client frame
@@ -513,6 +528,9 @@ public class Window : ContainerControl
 
         if (msg == NativeConstants.WM_ACTIVATE)
             UpdateActiveState(unchecked((short)(long)wParam) != NativeConstants.WA_INACTIVE);
+
+        if (msg == NativeConstants.WM_ENABLE)
+            UpdateDisabledDim(wParam == IntPtr.Zero); // wParam==FALSE => the window was just disabled
 
         if (msg == NativeConstants.WM_SYSCOMMAND && _titleBar is not null)
         {
@@ -995,6 +1013,16 @@ public class Window : ContainerControl
             _titleBar.WindowActive = active;
         InvalidateVisual();
     }
+
+    private void UpdateDisabledDim(bool dimmed)
+    {
+        if (_disabledDimmed == dimmed)
+            return;
+        _disabledDimmed = dimmed;
+        InvalidateVisual();
+    }
+
+    internal void SetDisabledDimForTest(bool dimmed) => _disabledDimmed = dimmed;
 
     // ── Retained-mode paint ──
 
