@@ -73,7 +73,7 @@ internal sealed class FileBrowserView : ContainerControl
         }
 
         // 4) File list — fills the remaining centre/right region.
-        _list = new ListBox { ItemHeight = 26, ShowBorder = true };
+        _list = new ListBox { ItemHeight = 32, ShowBorder = true };
         _list.Margin = new Margin(0, 4, 12, 4);
         _list.ItemTemplate = DrawEntry;
         _list.ItemActivated += Activate;
@@ -234,42 +234,81 @@ internal sealed class FileBrowserView : ContainerControl
         return row;
     }
 
-    // ── Drawing ──
+    // ── Drawing ── (the ListBox already paints the rounded selection/hover fill; the template
+    // draws ONLY content — icon + name + trailing metadata.)
     private void DrawEntry(IDrawingContext ctx, ListBoxItemContext ictx)
     {
         if (ictx.Index < 0 || ictx.Index >= _entries.Count)
             return;
         var e = _entries[ictx.Index];
         var b = ictx.Bounds;
-        const float iconSize = 16f;
+        var t = ictx.Tokens;
+        const float iconSize = 18f;
         const float pad = 8f;
         float iconY = b.Y + (b.Height - iconSize) / 2f;
-        var icon =
-            e.IsParent ? IconKind.CornerLeftUp
-            : e.IsDrive ? IconKind.HardDrive
-            : e.IsDir ? IconKind.Folder
-            : IconKind.File;
-        var iconColor =
-            ictx.IsSelected ? ictx.Tokens.Primary.Foreground
-            : e.IsDir || e.IsDrive ? ictx.Tokens.Primary.Base
-            : ictx.Tokens.ForegroundMuted;
+
+        IconKind icon;
+        Color iconColor;
+        if (e.IsParent)
+        {
+            icon = IconKind.CornerLeftUp;
+            iconColor = t.ForegroundMuted;
+        }
+        else if (e.IsDrive)
+        {
+            icon = IconKind.HardDrive;
+            iconColor = t.Primary.Base;
+        }
+        else if (e.IsDir)
+        {
+            icon = IconKind.Folder;
+            iconColor = t.Primary.Base;
+        }
+        else
+        {
+            var cat = FileIconMap.CategoryFor(e.Name);
+            icon = FileIconMap.IconFor(cat);
+            iconColor = FileIconMap.ColorFor(cat, t);
+        }
+        if (ictx.IsSelected)
+            iconColor = t.Primary.Foreground;
         ictx.DrawIcon(ctx, icon, b.X + pad, iconY, iconSize, iconColor, 1.8f);
 
-        var textColor = ictx.IsSelected ? ictx.Tokens.Primary.Foreground : ictx.Tokens.Foreground;
-        float textX = b.X + pad + iconSize + 8;
-        ctx.DrawText(
-            e.Name,
-            ictx.Tokens.FontFamily,
-            ictx.Tokens.FontSizeMd,
-            0,
-            textColor,
-            textX,
-            b.Y,
-            b.Width - (textX - b.X) - pad,
-            b.Height,
-            0,
-            1
-        );
+        var nameColor = ictx.IsSelected ? t.Primary.Foreground : t.Foreground;
+        var metaColor = ictx.IsSelected ? t.Primary.Foreground : t.ForegroundMuted;
+
+        // Trailing metadata (files only): size + modified date, drawn flush-right.
+        float metaW = 0f;
+        if (!e.IsDir && !e.IsDrive && !e.IsParent)
+        {
+            var parts = new List<string>(2);
+            if (e.Size is { } sz)
+                parts.Add(FileBrowserLogic.FormatSize(sz));
+            if (e.Modified is { } md)
+                parts.Add(FileBrowserLogic.FormatModified(md));
+            if (parts.Count > 0)
+            {
+                var meta = string.Join("    ", parts);
+                metaW = Renderer.MeasureText(meta, t.FontSizeSm, 400).Width;
+                ctx.DrawText(
+                    meta,
+                    t.FontFamily,
+                    t.FontSizeSm,
+                    0,
+                    metaColor,
+                    b.Right - metaW - pad,
+                    b.Y,
+                    metaW + 2,
+                    b.Height,
+                    0,
+                    1
+                );
+            }
+        }
+
+        float textX = b.X + pad + iconSize + 10;
+        float nameW = b.Right - pad - metaW - 8 - textX;
+        ctx.DrawText(e.Name, t.FontFamily, t.FontSizeMd, 0, nameColor, textX, b.Y, Math.Max(nameW, 0), b.Height, 0, 1);
     }
 
     // ── Listing ──
@@ -289,28 +328,38 @@ internal sealed class FileBrowserView : ContainerControl
             _entries.Add(new FileEntry("..", _currentDir, IsDir: true, IsDrive: false, IsParent: true));
             try
             {
-                foreach (
-                    var dir in Directory
-                        .EnumerateDirectories(_currentDir)
-                        .OrderBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase)
-                )
+                // EnumerateFileSystemInfos carries Length/LastWriteTime from the find-data (no extra
+                // stat) but interleaves files + dirs, so partition then sort each, dirs first.
+                var dirs = new List<FileEntry>();
+                var files = new List<FileEntry>();
+                foreach (var info in new DirectoryInfo(_currentDir).EnumerateFileSystemInfos())
                 {
-                    var name = Path.GetFileName(dir);
-                    if (FileBrowserLogic.MatchesSearch(name, _search))
-                        _entries.Add(new FileEntry(name, dir, IsDir: true, IsDrive: false, IsParent: false));
-                }
-
-                if (_mode != FileBrowserMode.Folder)
-                    foreach (
-                        var file in Directory
-                            .EnumerateFiles(_currentDir)
-                            .OrderBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase)
-                    )
+                    if (info is DirectoryInfo di)
                     {
-                        var name = Path.GetFileName(file);
-                        if (FileBrowserLogic.MatchesFilter(name, patterns) && FileBrowserLogic.MatchesSearch(name, _search))
-                            _entries.Add(new FileEntry(name, file, IsDir: false, IsDrive: false, IsParent: false));
+                        if (FileBrowserLogic.MatchesSearch(di.Name, _search))
+                            dirs.Add(
+                                new FileEntry(di.Name, di.FullName, IsDir: true, IsDrive: false, IsParent: false)
+                                {
+                                    Modified = di.LastWriteTime,
+                                }
+                            );
                     }
+                    else if (info is FileInfo fi && _mode != FileBrowserMode.Folder)
+                    {
+                        if (FileBrowserLogic.MatchesFilter(fi.Name, patterns) && FileBrowserLogic.MatchesSearch(fi.Name, _search))
+                            files.Add(
+                                new FileEntry(fi.Name, fi.FullName, IsDir: false, IsDrive: false, IsParent: false)
+                                {
+                                    Size = fi.Length,
+                                    Modified = fi.LastWriteTime,
+                                }
+                            );
+                    }
+                }
+                dirs.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name));
+                files.Sort((a, b) => StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name));
+                _entries.AddRange(dirs);
+                _entries.AddRange(files);
             }
             catch
             {
