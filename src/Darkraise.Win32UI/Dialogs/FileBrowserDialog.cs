@@ -15,7 +15,7 @@ internal sealed class FileBrowserDialog
         var dialog = new ModalHostWindow
         {
             Title = title,
-            Width = wide ? 760 : 560,
+            Width = wide ? 820 : 560,
             Height = wide ? 560 : 480,
         };
 

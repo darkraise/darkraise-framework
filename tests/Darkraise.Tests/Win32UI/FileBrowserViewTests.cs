@@ -37,6 +37,27 @@ public class FileBrowserViewTests
     }
 
     [Fact]
+    public void PreviewPane_HiddenWhenNarrow_VisibleWhenWide()
+    {
+        var v = new FileBrowserView(FileBrowserMode.Open, null, null, null);
+        v.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(v);
+
+        v.ArrangeOverride(new Rectangle(0, 0, 820, 560));
+        Assert.True(v.PreviewPaneForTest!.Visible, "preview should show at 820 wide");
+
+        v.ArrangeOverride(new Rectangle(0, 0, 500, 560));
+        Assert.False(v.PreviewPaneForTest!.Visible, "preview should hide at 500 wide");
+    }
+
+    [Fact]
+    public void FolderMode_HasNoPreviewPane()
+    {
+        var v = new FileBrowserView(FileBrowserMode.Folder, null, null, null);
+        Assert.Null(v.PreviewPaneForTest);
+    }
+
+    [Fact]
     public void SeedAndResolve_Open_ReturnsTypedExistingFile()
     {
         var dir = Path.Combine(Path.GetTempPath(), "drui_fbv_" + Guid.NewGuid().ToString("N"));

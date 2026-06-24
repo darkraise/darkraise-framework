@@ -1,6 +1,8 @@
 namespace Darkraise.Win32UI.Dialogs;
 
+using System.Threading.Tasks;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -26,6 +28,16 @@ internal sealed class FileBrowserView : ContainerControl
     private ListBox _list = null!;
     private TextBox? _nameBox;
     private Panel _breadcrumb = null!;
+
+    // Preview pane (right, responsive — hidden in the narrow overlay / folder mode).
+    private Panel? _previewPane;
+    private ImageView _previewImage = null!;
+    private Icon _previewIcon = null!;
+    private Label _pvName = null!,
+        _pvType = null!,
+        _pvSize = null!,
+        _pvDate = null!;
+    private int _previewGen;
 
     public string? Result { get; private set; }
     public event Action<string>? Confirmed;
@@ -59,6 +71,14 @@ internal sealed class FileBrowserView : ContainerControl
         var navPane = BuildNavPane();
         dock.SetDockPosition(navPane, DockPosition.Left);
         Add(navPane);
+
+        // 2b) Right preview pane — full height; auto-hidden when narrow / folder mode (PerformLayout).
+        if (_mode != FileBrowserMode.Folder)
+        {
+            _previewPane = BuildPreviewPane();
+            dock.SetDockPosition(_previewPane, DockPosition.Right);
+            Add(_previewPane);
+        }
 
         // 3) Bottom rows (right of the nav pane). Button row is bottommost, so add it first.
         var buttonRow = BuildButtonRow();
@@ -179,6 +199,106 @@ internal sealed class FileBrowserView : ContainerControl
         }
 
         return pane;
+    }
+
+    private Panel BuildPreviewPane()
+    {
+        var pane = new Panel { Width = 240, Padding = new Padding(14, 10) };
+        pane.Layout = new StackLayout(Orientation.Vertical, 6);
+
+        // Hero: image OR a large type icon (no Layout → both children fill; toggle Visible).
+        var hero = new Panel { Height = 170 };
+        _previewImage = new ImageView { Visible = false };
+        _previewIcon = new Icon { IconSize = 72 };
+        hero.Add(_previewImage);
+        hero.Add(_previewIcon);
+        pane.Add(hero);
+
+        _pvName = new Label { Text = "", Wrap = true };
+        _pvType = new Label
+        {
+            Text = "",
+            TextColor = ThemeColor.Muted,
+            FontSizeKind = FontSize.Sm,
+        };
+        _pvSize = new Label
+        {
+            Text = "",
+            TextColor = ThemeColor.Muted,
+            FontSizeKind = FontSize.Sm,
+        };
+        _pvDate = new Label
+        {
+            Text = "",
+            TextColor = ThemeColor.Muted,
+            FontSizeKind = FontSize.Sm,
+        };
+        pane.Add(_pvName);
+        pane.Add(_pvType);
+        pane.Add(_pvSize);
+        pane.Add(_pvDate);
+
+        return pane;
+    }
+
+    private void UpdatePreview(FileEntry? entry)
+    {
+        if (_previewPane is null)
+            return;
+        int gen = ++_previewGen;
+
+        _previewImage.ClearImage();
+        _previewImage.Visible = false;
+        _previewIcon.Visible = true;
+
+        if (entry is not { } e || e.IsParent)
+        {
+            _pvName.Text = _pvType.Text = _pvSize.Text = _pvDate.Text = "";
+            _previewIcon.Kind = IconKind.File;
+            _previewIcon.ColorOverride = Tokens.ForegroundMuted;
+            return;
+        }
+
+        IconKind icon;
+        Color color;
+        string type;
+        if (e.IsDrive)
+        {
+            (icon, color, type) = (IconKind.HardDrive, Tokens.Primary.Base, "Drive");
+        }
+        else if (e.IsDir)
+        {
+            (icon, color, type) = (IconKind.Folder, Tokens.Primary.Base, "Folder");
+        }
+        else
+        {
+            var cat = FileIconMap.CategoryFor(e.Name);
+            (icon, color, type) = (FileIconMap.IconFor(cat), FileIconMap.ColorFor(cat, Tokens), cat.ToString());
+        }
+        _previewIcon.Kind = icon;
+        _previewIcon.ColorOverride = color;
+        _pvName.Text = e.Name;
+        _pvType.Text = type;
+        _pvSize.Text = e.Size is { } s ? FileBrowserLogic.FormatSize(s) : "";
+        _pvDate.Text = e.Modified is { } m ? FileBrowserLogic.FormatModified(m) : "";
+
+        // Image files: decode a thumbnail off-thread, marshal back, drop stale results by generation.
+        if (!e.IsDir && !e.IsDrive && FileIconMap.CategoryFor(e.Name) == FileCategory.Image)
+        {
+            var path = e.FullPath;
+            Task.Run(() =>
+            {
+                var decoded = ImageDecoder.Decode(path, 512);
+                MessageLoop.BeginInvoke(() =>
+                {
+                    if (gen != _previewGen || decoded is not { } d)
+                        return;
+                    _previewImage.SetImage(d.Bgra, d.Width, d.Height);
+                    _previewImage.Visible = true;
+                    _previewIcon.Visible = false;
+                });
+            });
+        }
     }
 
     private Panel BuildNameRow(string? defaultName)
@@ -382,6 +502,7 @@ internal sealed class FileBrowserView : ContainerControl
         _list.ScrollToTop();
         _list.Invalidate();
 
+        UpdatePreview(null);
         RebuildBreadcrumb();
     }
 
@@ -477,11 +598,19 @@ internal sealed class FileBrowserView : ContainerControl
 
     private void OnSelect(int index)
     {
-        if (index < 0 || index >= _entries.Count || _nameBox is null)
-            return;
-        var e = _entries[index];
-        if (!e.IsDir && !e.IsDrive)
+        FileEntry? entry = index >= 0 && index < _entries.Count ? _entries[index] : null;
+        if (entry is { } e && !e.IsDir && !e.IsDrive && _nameBox is not null)
             _nameBox.Text = e.Name;
+        UpdatePreview(entry);
+    }
+
+    // Responsive: hide the preview pane when too narrow (the overlay) BEFORE the dock arranges, so
+    // its space reflows to the list in the same pass. A bare Visible setter only repaints.
+    public override void PerformLayout()
+    {
+        if (_previewPane is not null)
+            _previewPane.Visible = Width >= 640;
+        base.PerformLayout();
     }
 
     private void Confirm()
@@ -530,4 +659,6 @@ internal sealed class FileBrowserView : ContainerControl
     }
 
     internal IReadOnlyList<FileEntry> EntriesForTest => _entries;
+
+    internal Control? PreviewPaneForTest => _previewPane;
 }
