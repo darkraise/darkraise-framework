@@ -12,11 +12,18 @@ internal sealed class FileBrowserDialog
     public string? Show(IntPtr owner, FileBrowserMode mode, string title, string? filter, string? initialDir, string? defaultName)
     {
         bool wide = mode != FileBrowserMode.Folder;
+        int w = wide ? 960 : 620;
+        int h = wide ? 640 : 500;
         var dialog = new ModalHostWindow
         {
             Title = title,
-            Width = wide ? 820 : 560,
-            Height = wide ? 560 : 480,
+            Width = w,
+            Height = h,
+            // User-resizable, with the minimum pinned to the default size and a maximize box.
+            CanResize = true,
+            CanMaximize = true,
+            MinWidth = w,
+            MinHeight = h,
         };
 
         var view = new FileBrowserView(mode, filter, initialDir, defaultName);

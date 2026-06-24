@@ -75,8 +75,8 @@ public static class FileDialogs
     )
     {
         bool wide = mode != FileBrowserMode.Folder;
-        view.Width = wide ? 820 : 540; // wide enough (>= 640) for the three-pane preview layout
-        view.Height = wide ? 560 : 480;
+        view.Width = wide ? 920 : 600; // wide enough (>= 640) for the three-pane preview layout
+        view.Height = wide ? 600 : 500;
 
         var dialog = new WindowDialog
         {
@@ -84,6 +84,7 @@ public static class FileDialogs
             Content = view,
             Buttons = null,
             Size = DialogSize.Auto,
+            Resizable = true, // user-resizable; the minimum is pinned to this default size
         };
 
         string? captured = null;

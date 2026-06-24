@@ -144,6 +144,10 @@ public class WindowDialog : Window
     }
 
     public DialogSize Size { get; set; } = DialogSize.Medium;
+
+    /// <summary>When true the window is user-resizable, with the minimum size pinned to its
+    /// measured (default) size and a maximize box added. Default false (fixed-size dialog).</summary>
+    public bool Resizable { get; set; }
     public bool TintedCaption { get; set; }
 
     private bool _dismissible = true;
@@ -425,6 +429,15 @@ public class WindowDialog : Window
         var size = MeasureDialog();
         Width = size.Width;
         Height = size.Height;
+        if (Resizable)
+        {
+            // Resizable, with the minimum pinned to the measured (default) size, and a maximize box.
+            CanResize = true;
+            CanMaximize = true;
+            _bar.ShowMaximize = true; // the title bar hides max by default; reveal it when resizable
+            MinWidth = size.Width;
+            MinHeight = size.Height;
+        }
         Show(); // base Window.Show() — creates the owned HWND, FrameScheduler, D2D, input router
         if (!_themeHooked)
         {

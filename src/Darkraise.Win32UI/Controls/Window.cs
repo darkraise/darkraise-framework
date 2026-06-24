@@ -523,7 +523,9 @@ public class Window : ContainerControl
             }
         }
 
-        if (msg == NativeConstants.WM_GETMINMAXINFO && _titleBar is not null)
+        // Fires for custom-chrome windows (which need explicit max bounds) and for any window with
+        // a minimum size set (so MinWidth/MinHeight are enforced even on a native caption).
+        if (msg == NativeConstants.WM_GETMINMAXINFO && (_titleBar is not null || MinWidth > 0 || MinHeight > 0))
             return HandleGetMinMaxInfo(lParam);
 
         if (msg == NativeConstants.WM_ACTIVATE)
