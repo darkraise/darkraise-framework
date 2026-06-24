@@ -16,8 +16,8 @@ internal static class WindowDialogDemos
             () =>
                 Page(
                     "WindowDialog",
-                    "Non-modal, themed top-level dialog window. The app stays interactive while it is open. "
-                        + "Semantic tint, button presets, size presets, and a tinted title bar.",
+                    "Modal, themed top-level dialog window. While open it blocks its owner; dialogs stack so only "
+                        + "the topmost is active. Semantic tint, button presets, size presets, and a tinted title bar.",
                     BuildPage()
                 )
         );
@@ -138,21 +138,21 @@ internal static class WindowDialogDemos
             )
         );
 
-        // Non-modal proof: a counter that keeps working while a dialog is open.
+        // Modal proof: while a dialog is open the whole page is blocked (owner disabled).
         var counter = 0;
         var counterLabel = new Label { Text = "Clicks: 0" };
-        var counterBtn = new Button { Text = "Click me — works while a dialog is open", Variant = ButtonVariant.Secondary };
+        var counterBtn = new Button { Text = "Counter — blocked while a dialog is open", Variant = ButtonVariant.Secondary };
         counterBtn.Click += () => counterLabel.Text = $"Clicks: {++counter}";
         stack.Add(
             Section(
-                "Non-modal proof",
+                "Modal behavior",
                 Row(
                     Trigger(
                         "Open dialog",
                         () =>
                             Msg(
-                                "Still interactive",
-                                "Click the counter button behind me — it still works.",
+                                "Modal",
+                                "The page behind me is blocked — try the counter button; nothing happens until you close me.",
                                 SemanticVariant.Accent
                             )
                     ),
@@ -162,32 +162,40 @@ internal static class WindowDialogDemos
             )
         );
 
-        stack.Add(Section("Multiple + custom", Row(MultiTrigger(), Trigger("Custom content", BuildCustomDialog))));
+        stack.Add(Section("Nested + custom", Row(NestedTrigger(), Trigger("Custom content", BuildCustomDialog))));
 
         return stack;
     }
 
-    private static Button MultiTrigger()
+    private static Button NestedTrigger()
     {
-        var btn = new Button { Text = "Open two at once", Variant = ButtonVariant.Primary };
+        var btn = new Button { Text = "Open nested dialog", Variant = ButtonVariant.Primary };
         btn.Click += () =>
         {
             var host = HostOf(btn);
             if (host is null)
                 return;
-            new WindowDialog
+            var parent = new WindowDialog
             {
-                Title = "First",
-                Message = "I am the first dialog.",
-                Variant = SemanticVariant.Info,
-                StartPosition = DialogStartPosition.CenterScreen,
-            }.Show(host);
-            new WindowDialog
-            {
-                Title = "Second",
-                Message = "And I am the second — both open, the app stays live.",
-                Variant = SemanticVariant.Success,
-            }.Show(host);
+                Title = "Parent dialog",
+                Variant = SemanticVariant.Accent,
+                Buttons = DialogButtons.OK,
+            };
+            var body = new LPC.Stack { Gap = LPC.StackGap.Sm };
+            body.Add(
+                new Label { Text = "I block the main window. Open another dialog from here — it blocks me in turn.", Wrap = true }
+            );
+            var nestBtn = new Button { Text = "Open a dialog from this dialog", Variant = ButtonVariant.Secondary };
+            nestBtn.Click += () =>
+                new WindowDialog
+                {
+                    Title = "Nested dialog",
+                    Message = "Only I am active now — the main window and the parent dialog are both blocked.",
+                    Variant = SemanticVariant.Info,
+                }.Show(parent);
+            body.Add(nestBtn);
+            parent.Content = body;
+            parent.Show(host);
         };
         return btn;
     }

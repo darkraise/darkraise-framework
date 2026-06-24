@@ -28,11 +28,16 @@ public enum DialogStartPosition
 }
 
 /// <summary>
-/// A non-modal, themed top-level dialog window. Unlike the in-tree
-/// <see cref="ModalDialog"/> overlay, it is a real owned window shown without
-/// blocking the app: the owner stays enabled and the existing main message loop
-/// services it. Supports semantic <see cref="Variant"/> tint, <see cref="Buttons"/>
-/// presets, <see cref="Size"/> presets, and a <see cref="TintedCaption"/> title bar.
+/// A modal, themed top-level dialog window. Unlike the in-tree
+/// <see cref="ModalDialog"/> overlay, it is a real owned window. While open it
+/// disables its owner (the parent window or parent dialog) so only the topmost
+/// dialog accepts input — native Windows modal behavior — and dialogs stack:
+/// opening a dialog from a dialog blocks the one below it, and closing it returns
+/// control to the dialog below. Modality is input-only (via <c>EnableWindow</c>),
+/// so the async <see cref="ShowAsync(Window, CancellationToken)"/> API does not
+/// block the caller with a nested message loop. Supports semantic
+/// <see cref="Variant"/> tint, <see cref="Buttons"/> presets, <see cref="Size"/>
+/// presets, and a <see cref="TintedCaption"/> title bar.
 /// </summary>
 /// <remarks>
 /// Usage:
@@ -368,6 +373,7 @@ public class WindowDialog : Window
     private CancellationTokenRegistration _ctReg;
     private bool _closed;
     private bool _themeHooked;
+    private bool _ownerDisabled;
 
     public void Show(Window owner)
     {
@@ -417,6 +423,30 @@ public class WindowDialog : Window
             _themeHooked = true;
         }
         PositionOnOwner();
+
+        // Modal: disable the owner so only this (the topmost) dialog accepts input —
+        // native Windows behavior. Stacking a dialog on a dialog disables that dialog
+        // in turn. The owner is re-enabled + reactivated on close (RestoreOwner). This
+        // is input-only modality (no nested message loop), so the caller is not blocked.
+        if (OwnerHandle != IntPtr.Zero && NativeMethods.IsWindow(OwnerHandle))
+        {
+            NativeMethods.EnableWindow(OwnerHandle, false);
+            _ownerDisabled = true;
+        }
+    }
+
+    // Re-enable + reactivate the owner. Must run BEFORE this dialog's HWND is destroyed
+    // so activation returns to the owner (not to another app's window). Idempotent.
+    private void RestoreOwner()
+    {
+        if (!_ownerDisabled)
+            return;
+        _ownerDisabled = false;
+        if (OwnerHandle != IntPtr.Zero && NativeMethods.IsWindow(OwnerHandle))
+        {
+            NativeMethods.EnableWindow(OwnerHandle, true);
+            NativeMethods.SetForegroundWindow(OwnerHandle);
+        }
     }
 
     private void OnDialogTokensChanged()
@@ -504,6 +534,7 @@ public class WindowDialog : Window
                 return IntPtr.Zero; // block Alt+F4 on a non-dismissible dialog
             if (Result == DialogResult.None)
                 Result = CancelResult; // X / Alt+F4 dismiss
+            RestoreOwner(); // re-enable + reactivate the owner before this dialog is destroyed
             return base.HandleMessage(msg, wParam, lParam); // base tears down D2D/timer + DestroyHandle
         }
 
