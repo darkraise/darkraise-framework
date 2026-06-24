@@ -58,7 +58,10 @@ public class WindowDialog : Window
     private const int IconSize = 28;
     private const int MeasureMaxH = 4096;
 
-    private readonly Panel _root = new() { Layout = new StackLayout(Orientation.Vertical, 0) };
+    // DockLayout body so the Content FILLS the dialog (and reflows on resize) rather than being
+    // pinned to its natural/explicit size by a StackLayout. Padding sits on the container because
+    // DockLayout ignores child margins.
+    private readonly Panel _root = new() { Layout = new DockLayout(), Padding = new Padding(ContentPad, ContentPad) };
     private readonly WindowTitleBar _bar = new();
     private Icon? _bodyIcon;
 
@@ -180,11 +183,18 @@ public class WindowDialog : Window
         _bar.Title = Title;
         _bar.ShowClose = Dismissible;
 
-        _root.Add(BuildBody());
-
+        // DockLayout: footer docked Bottom (added first so it claims the bottom strip), body fills
+        // the rest. The body therefore stretches to the dialog size and reflows on resize.
+        var dock = (DockLayout)_root.Layout!;
         var footer = Footer ?? BuildPresetFooter();
         if (footer is not null)
+        {
+            dock.SetDockPosition(footer, DockPosition.Bottom);
             _root.Add(footer);
+        }
+        var body = BuildBody();
+        dock.SetDockPosition(body, DockPosition.Fill);
+        _root.Add(body);
 
         var ti = TitleIcon ?? IconForVariant(Variant);
         _bar.Icon = ti is { } tik
@@ -204,10 +214,7 @@ public class WindowDialog : Window
     {
         _bodyIcon = null;
         if (Content is not null)
-        {
-            Content.Margin = new Margin(ContentPad, ContentPad, ContentPad, ContentPad);
-            return Content;
-        }
+            return Content; // padding comes from _root; the body fills the padded region
 
         var row = new Panel { Layout = new StackLayout(Orientation.Horizontal, 0) };
         if (IconForVariant(Variant) is { } k)
@@ -229,8 +236,7 @@ public class WindowDialog : Window
                 Margin = _bodyIcon is null ? Margin.Zero : new Margin(12, 2, 0, 0),
             }
         );
-        row.Margin = new Margin(ContentPad, ContentPad, ContentPad, ContentPad);
-        return row;
+        return row; // padding comes from _root
     }
 
     private Control? BuildPresetFooter()
@@ -259,7 +265,7 @@ public class WindowDialog : Window
                 row.Add(MakeButton("Yes", DialogResult.Yes, ButtonVariant.Primary));
                 break;
         }
-        row.Margin = new Margin(ContentPad, 0, ContentPad, ContentPad);
+        row.Padding = new Padding(0, 14, 0, 0); // gap above the buttons; horizontal padding from _root
         return row;
     }
 
@@ -360,22 +366,36 @@ public class WindowDialog : Window
     internal Size MeasureDialog()
     {
         int titleH = Chrome.TitleBarHeight;
-        int width = PresetWidth;
+        int pad = ContentPad;
 
-        // Auto with explicitly-sized Content (HasExplicitWidth) takes the content's size + chrome
-        // directly, bypassing the [360,640] preset clamp; _root already adds the ContentPad margin,
-        // so the body measure equals Content.Width + ContentPad*2 — don't re-add it.
+        // Auto with explicitly-sized Content takes the content size directly (bypassing the [360,640]
+        // preset clamp); otherwise measure the widest child. The body's measured size is its NATURAL
+        // size — at runtime it FILLS the dialog (DockLayout), but the initial size is content-driven.
         bool explicitContent = Size == DialogSize.Auto && Content is { HasExplicitWidth: true };
-        if (Size == DialogSize.Auto)
+        int width;
+        if (Size != DialogSize.Auto)
+            width = PresetWidth;
+        else if (explicitContent)
+            width = Math.Min(Content!.Width, LargeContentMax) + pad * 2;
+        else
         {
-            int avail = explicitContent ? LargeContentMax : 640 - ContentPad * 2;
-            var bodyMeasure = _root.MeasureOverride(new Size(avail, MeasureMaxH));
-            width = explicitContent ? Math.Min(bodyMeasure.Width, LargeContentMax) : Math.Clamp(bodyMeasure.Width, 360, 640);
+            int probe = 640 - pad * 2;
+            int maxChildW = 0;
+            foreach (var c in _root.Children)
+                if (c.Visible)
+                    maxChildW = Math.Max(maxChildW, c.MeasureOverride(new Size(probe, MeasureMaxH)).Width);
+            width = Math.Clamp(maxChildW + pad * 2, 360, 640);
         }
 
-        int innerW = Math.Max(width - ContentPad * 2, 0);
-        var rootSize = _root.MeasureOverride(new Size(innerW, MeasureMaxH));
-        int height = Math.Max(titleH + rootSize.Height, MinDialogHeight);
+        // Height = chrome + container padding + SUM of the stacked children (DockLayout.Measure maxes
+        // a Fill child against docked ones, so sum them here instead).
+        int innerW = Math.Max(width - pad * 2, 0);
+        int contentH = 0;
+        foreach (var c in _root.Children)
+            if (c.Visible)
+                contentH += c.MeasureOverride(new Size(innerW, MeasureMaxH)).Height;
+
+        int height = Math.Max(titleH + pad * 2 + contentH, MinDialogHeight);
         return new Size(width, height);
     }
 
