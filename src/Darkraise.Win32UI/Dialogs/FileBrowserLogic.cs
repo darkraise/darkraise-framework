@@ -9,7 +9,14 @@ internal enum FileBrowserMode
 }
 
 /// <summary>One row in the file listing.</summary>
-internal readonly record struct FileEntry(string Name, string FullPath, bool IsDir, bool IsDrive, bool IsParent);
+internal readonly record struct FileEntry(string Name, string FullPath, bool IsDir, bool IsDrive, bool IsParent)
+{
+    /// <summary>File size in bytes; null for directories, drives, and the parent ("..") entry.</summary>
+    public long? Size { get; init; }
+
+    /// <summary>Last-modified timestamp; null where unknown.</summary>
+    public System.DateTime? Modified { get; init; }
+}
 
 /// <summary>
 /// Pure, HWND-free logic for the file browser — filter parsing/matching, breadcrumb and
@@ -63,6 +70,36 @@ internal static class FileBrowserLogic
     /// <summary>Case-insensitive substring match; an empty query matches everything.</summary>
     public static bool MatchesSearch(string name, string query) =>
         string.IsNullOrEmpty(query) || name.Contains(query, StringComparison.OrdinalIgnoreCase);
+
+    // ── Formatting ──
+
+    /// <summary>Human-readable byte size: "0 B" / "4 KB" / "1.4 MB" / "3.4 GB" (1024-based).</summary>
+    public static string FormatSize(long bytes)
+    {
+        if (bytes < 1024)
+            return $"{bytes} B";
+        double kb = bytes / 1024.0;
+        if (kb < 1024)
+            return $"{Math.Round(kb)} KB";
+        double mb = kb / 1024.0;
+        if (mb < 1024)
+            return mb.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " MB";
+        double gb = mb / 1024.0;
+        return gb.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " GB";
+    }
+
+    /// <summary>Compact local timestamp, "yyyy-MM-dd HH:mm" (24h, culture-invariant).</summary>
+    public static string FormatModified(System.DateTime when) =>
+        when.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>Fraction of a drive that is used, clamped to [0, 1]; 0 when <paramref name="total"/> &lt;= 0.</summary>
+    public static double UsedFraction(long total, long free)
+    {
+        if (total <= 0)
+            return 0;
+        double used = (double)(total - free) / total;
+        return Math.Clamp(used, 0.0, 1.0);
+    }
 
     // ── Breadcrumb / navigation ──
 

@@ -40,6 +40,29 @@ public class FileBrowserLogicTests
     public void MatchesSearch_IsCaseInsensitiveContains(string name, string query, bool expected) =>
         Assert.Equal(expected, FileBrowserLogic.MatchesSearch(name, query));
 
+    // ── Formatting ──
+
+    [Theory]
+    [InlineData(0, "0 B")]
+    [InlineData(512, "512 B")]
+    [InlineData(4096, "4 KB")]
+    [InlineData(1_500_000, "1.4 MB")]
+    [InlineData(5_000_000_000, "4.7 GB")]
+    public void FormatSize_IsHumanReadable(long bytes, string expected) =>
+        Assert.Equal(expected, FileBrowserLogic.FormatSize(bytes));
+
+    [Fact]
+    public void FormatModified_IsCompactInvariant() =>
+        Assert.Equal("2026-06-20 14:32", FileBrowserLogic.FormatModified(new DateTime(2026, 6, 20, 14, 32, 0)));
+
+    [Theory]
+    [InlineData(100L, 25L, 0.75)]
+    [InlineData(100L, 100L, 0.0)]
+    [InlineData(0L, 0L, 0.0)]
+    [InlineData(100L, 150L, 0.0)] // free > total clamps to 0
+    public void UsedFraction_ClampsToUnitRange(long total, long free, double expected) =>
+        Assert.Equal(expected, FileBrowserLogic.UsedFraction(total, free), 3);
+
     // ── Breadcrumb ──
 
     [Fact]
