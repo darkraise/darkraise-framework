@@ -10,6 +10,18 @@ public class FileBrowserViewTests
 {
     public FileBrowserViewTests() => ThemeManager.Initialize();
 
+    private static IEnumerable<Control> Descendants(Control c)
+    {
+        if (c is not ContainerControl cc)
+            yield break;
+        foreach (var child in cc.Children)
+        {
+            yield return child;
+            foreach (var g in Descendants(child))
+                yield return g;
+        }
+    }
+
     [Fact]
     public void Layout_TopBarSpansWidth_NavPaneBelowOnLeft_ListFillsRight()
     {
@@ -18,22 +30,20 @@ public class FileBrowserViewTests
         ContainerControl.PropagateVisualMode(view);
         view.ArrangeOverride(new Rectangle(0, 0, 720, 560));
 
-        var children = view.Children;
-        var topBar = children[0];
-        var navPane = children[1];
-        var list = children.OfType<ListBox>().Single();
+        var topBar = view.Children[0]; // top bar is added first
+        var navPane = view.Children.First(c => c.Width == 170); // the nav pane is the only 170-wide pane
+        var list = Descendants(view).OfType<ListBox>().Single();
 
         // Top bar: full width, at the very top.
         Assert.Equal(0, topBar.Y);
         Assert.Equal(720, topBar.Width);
 
-        // Nav pane: below the top bar, left column, ~170 wide.
+        // Nav pane: below the top bar, left column.
         Assert.True(navPane.Y >= topBar.Height, $"navPane.Y={navPane.Y}, topBar.H={topBar.Height}");
         Assert.Equal(0, navPane.X);
-        Assert.Equal(170, navPane.Width);
 
-        // List: to the right of the nav pane.
-        Assert.True(list.X >= navPane.Width, $"list.X={list.X}, navPane.W={navPane.Width}");
+        // List: nested in the centre host, to the right of the nav pane.
+        Assert.True(list.X + (list.Parent?.X ?? 0) >= navPane.Width, $"list.X={list.X}, navPane.W={navPane.Width}");
     }
 
     [Fact]

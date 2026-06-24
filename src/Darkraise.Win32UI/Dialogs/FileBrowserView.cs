@@ -39,6 +39,11 @@ internal sealed class FileBrowserView : ContainerControl
         _pvDate = null!;
     private int _previewGen;
 
+    private Label _statusLabel = null!;
+    private Panel _emptyOverlay = null!;
+    private Icon _emptyIcon = null!;
+    private Label _emptyLabel = null!;
+
     public string? Result { get; private set; }
     public event Action<string>? Confirmed;
     public event Action? Cancelled;
@@ -67,6 +72,11 @@ internal sealed class FileBrowserView : ContainerControl
         dock.SetDockPosition(topBar, DockPosition.Top);
         Add(topBar);
 
+        // 1b) Status bar — full width at the very bottom (docked before Left/Right so it spans wide).
+        var statusBar = BuildStatusBar();
+        dock.SetDockPosition(statusBar, DockPosition.Bottom);
+        Add(statusBar);
+
         // 2) Left nav pane — full height below the top bar.
         var navPane = BuildNavPane();
         dock.SetDockPosition(navPane, DockPosition.Left);
@@ -92,14 +102,59 @@ internal sealed class FileBrowserView : ContainerControl
             Add(nameRow);
         }
 
-        // 4) File list — fills the remaining centre/right region.
+        // 4) File list — fills the remaining centre region. Wrapped in a host panel (no Layout =>
+        // both children fill) so the empty-state overlay can sit on top of the list.
         _list = new ListBox { ItemHeight = 32, ShowBorder = true };
         _list.Margin = new Margin(0, 4, 12, 4);
         _list.ItemTemplate = DrawEntry;
         _list.ItemActivated += Activate;
         _list.SelectionChanged += OnSelect;
-        dock.SetDockPosition(_list, DockPosition.Fill);
-        Add(_list);
+
+        var listHost = new Panel();
+        listHost.Add(_list);
+        listHost.Add(BuildEmptyOverlay());
+        dock.SetDockPosition(listHost, DockPosition.Fill);
+        Add(listHost);
+    }
+
+    private Panel BuildStatusBar()
+    {
+        var bar = new Panel { Height = 24, Padding = new Padding(14, 2) };
+        bar.Layout = new StackLayout(Orientation.Horizontal, 0) { Align = StackAlign.Center };
+        _statusLabel = new Label
+        {
+            Text = "",
+            TextColor = ThemeColor.Muted,
+            FontSizeKind = FontSize.Sm,
+        };
+        bar.Add(_statusLabel);
+        return bar;
+    }
+
+    private Panel BuildEmptyOverlay()
+    {
+        _emptyOverlay = new Panel { Visible = false, Margin = new Margin(0, 4, 12, 4) };
+        _emptyOverlay.Layout = new StackLayout(Orientation.Vertical, 8)
+        {
+            Align = StackAlign.Center,
+            Justify = StackJustify.Center,
+        };
+        _emptyIcon = new Icon
+        {
+            Kind = IconKind.Inbox,
+            IconSize = 40,
+            ColorOverride = Tokens.ForegroundSubtle,
+            IsHitTestVisible = false,
+        };
+        _emptyLabel = new Label
+        {
+            Text = "",
+            TextColor = ThemeColor.Muted,
+            IsHitTestVisible = false,
+        };
+        _emptyOverlay.Add(_emptyIcon);
+        _emptyOverlay.Add(_emptyLabel);
+        return _emptyOverlay;
     }
 
     private Panel BuildTopBar()
@@ -502,6 +557,18 @@ internal sealed class FileBrowserView : ContainerControl
         _list.ScrollToTop();
         _list.Invalidate();
 
+        // Status bar + empty-state overlay (count excludes the "..": parent entry).
+        int count = _entries.Count(e => !e.IsParent);
+        _statusLabel.Text = count == 1 ? "1 item" : $"{count} items";
+        bool empty = count == 0;
+        _emptyOverlay.Visible = empty;
+        if (empty)
+        {
+            bool searching = _search.Length > 0;
+            _emptyIcon.Kind = searching ? IconKind.Search : IconKind.Inbox;
+            _emptyLabel.Text = searching ? "No items match your search" : "This folder is empty";
+        }
+
         UpdatePreview(null);
         RebuildBreadcrumb();
     }
@@ -526,6 +593,9 @@ internal sealed class FileBrowserView : ContainerControl
             var btn = new Button
             {
                 Text = label,
+                // The "This PC" root (empty path) carries a leading monitor icon.
+                Icon = segPath.Length == 0 ? IconKind.Monitor : null,
+                IconSize = 14f,
                 Variant = ButtonVariant.Ghost,
                 Height = 28,
             };
