@@ -5,13 +5,6 @@ using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
-internal enum FileBrowserMode
-{
-    Open,
-    Save,
-    Folder,
-}
-
 /// <summary>
 /// Themed file/folder browser built with Win32UI controls — a navigable directory listing
 /// (drives, folders, filtered files) with double-click navigation, a filename box (Open/Save),

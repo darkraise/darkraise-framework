@@ -1,0 +1,181 @@
+namespace Darkraise.Win32UI.Dialogs;
+
+/// <summary>What a file browser is picking.</summary>
+internal enum FileBrowserMode
+{
+    Open,
+    Save,
+    Folder,
+}
+
+/// <summary>One row in the file listing.</summary>
+internal readonly record struct FileEntry(string Name, string FullPath, bool IsDir, bool IsDrive, bool IsParent);
+
+/// <summary>
+/// Pure, HWND-free logic for the file browser — filter parsing/matching, breadcrumb and
+/// navigation-pane construction, search matching, New-folder naming, and per-mode result
+/// resolution. Held apart from <see cref="FileBrowserView"/> so every decision is unit-testable
+/// without a window.
+/// </summary>
+internal static class FileBrowserLogic
+{
+    // ── Filters ──
+
+    // "Desc (*.png)|*.png|All files|*.*" → [(Desc, [*.png]), (All files, [*.*])]. Patterns may be ';'-separated.
+    public static (string Label, string[] Patterns)[] ParseFilter(string? filter)
+    {
+        if (string.IsNullOrWhiteSpace(filter))
+            return [("All files (*.*)", ["*.*"])];
+
+        var parts = filter.Split('|');
+        var result = new List<(string, string[])>();
+        for (int i = 0; i + 1 < parts.Length; i += 2)
+        {
+            var label = parts[i];
+            var patterns = parts[i + 1].Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            result.Add((label, patterns.Length > 0 ? patterns : ["*.*"]));
+        }
+        return result.Count > 0 ? result.ToArray() : [("All files (*.*)", ["*.*"])];
+    }
+
+    public static bool MatchesFilter(string fileName, string[] patterns)
+    {
+        if (patterns.Length == 0)
+            return true;
+        foreach (var raw in patterns)
+        {
+            var p = raw.Trim();
+            if (p is "*.*" or "*" or "")
+                return true;
+            if (p.StartsWith("*.", StringComparison.Ordinal))
+            {
+                if (fileName.EndsWith(p[1..], StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            else if (string.Equals(p, fileName, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>Case-insensitive substring match; an empty query matches everything.</summary>
+    public static bool MatchesSearch(string name, string query) =>
+        string.IsNullOrEmpty(query) || name.Contains(query, StringComparison.OrdinalIgnoreCase);
+
+    // ── Breadcrumb / navigation ──
+
+    /// <summary>
+    /// Address-bar segments from a directory, root "This PC" (Path = "" = the drives view) first.
+    /// <c>C:\Users\me</c> → [(This PC,""),(C:,"C:\"),(Users,"C:\Users"),(me,"C:\Users\me")].
+    /// </summary>
+    public static IReadOnlyList<(string Label, string Path)> BuildBreadcrumb(string? currentDir)
+    {
+        var list = new List<(string Label, string Path)> { ("This PC", "") };
+        if (string.IsNullOrEmpty(currentDir))
+            return list;
+
+        var root = System.IO.Path.GetPathRoot(currentDir);
+        if (string.IsNullOrEmpty(root))
+            return list;
+
+        list.Add((root.TrimEnd('\\', '/'), root));
+        var rest = currentDir[root.Length..].Trim('\\', '/');
+        if (rest.Length == 0)
+            return list;
+
+        var accum = root;
+        foreach (var seg in rest.Split('\\', '/', StringSplitOptions.RemoveEmptyEntries))
+        {
+            accum = System.IO.Path.Combine(accum, seg);
+            list.Add((seg, accum));
+        }
+        return list;
+    }
+
+    /// <summary>Quick-access shortcuts — the user's common folders that exist on disk.</summary>
+    public static IReadOnlyList<(string Label, string Path)> BuildQuickAccess()
+    {
+        var result = new List<(string Label, string Path)>();
+        void Add(string label, string? path)
+        {
+            if (!string.IsNullOrEmpty(path) && Directory.Exists(path))
+                result.Add((label, path));
+        }
+        Add("Desktop", Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory));
+        Add("Documents", Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments));
+        var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (!string.IsNullOrEmpty(profile))
+            Add("Downloads", Path.Combine(profile, "Downloads"));
+        Add("Pictures", Environment.GetFolderPath(Environment.SpecialFolder.MyPictures));
+        return result;
+    }
+
+    /// <summary>Ready drives ("This PC") as nav shortcuts.</summary>
+    public static IReadOnlyList<(string Label, string Path)> BuildDrives()
+    {
+        var result = new List<(string Label, string Path)>();
+        foreach (var d in DriveInfo.GetDrives())
+        {
+            if (!d.IsReady)
+                continue;
+            string label = string.IsNullOrWhiteSpace(d.VolumeLabel) ? d.Name : $"{d.Name.TrimEnd('\\')} ({d.VolumeLabel})";
+            result.Add((label, d.Name));
+        }
+        return result;
+    }
+
+    // ── New folder ──
+
+    /// <summary>"New folder", else "New folder (2)", "(3)"… — the first name not present in <paramref name="dir"/>.</summary>
+    public static string NextNewFolderName(string dir)
+    {
+        const string baseName = "New folder";
+        if (!Directory.Exists(Path.Combine(dir, baseName)))
+            return baseName;
+        for (int i = 2; ; i++)
+        {
+            var name = $"{baseName} ({i})";
+            if (!Directory.Exists(Path.Combine(dir, name)))
+                return name;
+        }
+    }
+
+    // ── Result resolution ──
+
+    /// <summary>
+    /// The path a confirm yields, or null when there is nothing to return (caller should stay /
+    /// the typed name is invalid). Navigation (entering a folder/drive/parent) is the view's job;
+    /// this assumes <paramref name="selected"/> is a terminal pick.
+    /// </summary>
+    public static string? ResolveResult(FileBrowserMode mode, string? currentDir, FileEntry? selected, string? typedName)
+    {
+        var typed = typedName?.Trim() ?? "";
+        switch (mode)
+        {
+            case FileBrowserMode.Folder:
+                if (selected is { IsDir: true, IsDrive: false, IsParent: false } s)
+                    return s.FullPath;
+                return currentDir;
+
+            case FileBrowserMode.Open:
+                if (selected is { IsDir: false, IsDrive: false, IsParent: false } f)
+                    return f.FullPath;
+                if (typed.Length == 0)
+                    return null;
+                var openPath =
+                    Path.IsPathRooted(typed) ? typed
+                    : currentDir is not null ? Path.Combine(currentDir, typed)
+                    : null;
+                return openPath is not null && File.Exists(openPath) ? openPath : null;
+
+            default: // Save
+                if (typed.Length == 0)
+                    return null;
+                return Path.IsPathRooted(typed) ? typed
+                    : currentDir is not null ? Path.Combine(currentDir, typed)
+                    : null;
+        }
+    }
+}
