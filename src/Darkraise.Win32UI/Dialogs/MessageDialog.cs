@@ -107,10 +107,9 @@ internal sealed class MessageDialog
 
     private Panel CreateButtonRow(DialogButtons buttons, ModalHostWindow dialog)
     {
-        var row = new Panel { Layout = new StackLayout(Orientation.Horizontal, ButtonSpacing) };
-
-        // Leading spacer pushes buttons to the right
-        row.Add(new SpacerControl());
+        // Justify.End right-aligns the buttons within the full-width button row (a leading
+        // SpacerControl measures to zero, so it cannot push them right).
+        var row = new Panel { Layout = new StackLayout(Orientation.Horizontal, ButtonSpacing) { Justify = StackJustify.End } };
 
         switch (buttons)
         {

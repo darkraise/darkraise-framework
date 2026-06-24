@@ -59,8 +59,7 @@ internal sealed class InputDialog
             dialog.Close();
         };
 
-        var buttonRow = new Panel { Layout = new StackLayout(Orientation.Horizontal, 8) };
-        buttonRow.Add(new SpacerControl());
+        var buttonRow = new Panel { Layout = new StackLayout(Orientation.Horizontal, 8) { Justify = StackJustify.End } };
         buttonRow.Add(cancel);
         buttonRow.Add(ok);
         buttonRow.Margin = new Margin(Pad, 0, Pad, Pad);

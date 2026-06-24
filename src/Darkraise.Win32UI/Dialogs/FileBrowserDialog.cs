@@ -107,9 +107,8 @@ internal sealed class FileBrowserDialog
         {
             Height = 56,
             Padding = new Padding(12, 10),
-            Layout = new StackLayout(Orientation.Horizontal, 8),
+            Layout = new StackLayout(Orientation.Horizontal, 8) { Justify = StackJustify.End },
         };
-        buttonRow.Add(new SpacerControl());
         buttonRow.Add(cancel);
         buttonRow.Add(confirm);
 
