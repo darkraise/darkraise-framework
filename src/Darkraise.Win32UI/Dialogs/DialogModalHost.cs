@@ -5,9 +5,9 @@ using Darkraise.Win32UI.Core;
 /// <summary>
 /// Runs a <see cref="ModalHostWindow"/> modally: disables the owner, shows and centers the
 /// dialog, pumps a nested message loop until the dialog is destroyed, then restores the
-/// owner. Enter invokes the dialog's <see cref="ModalHostWindow.DefaultAction"/> and Esc its
-/// <see cref="ModalHostWindow.CancelAction"/>, intercepted before dispatch so they work even
-/// while a native EDIT child holds focus.
+/// owner. Enter invokes the dialog's <see cref="ModalHostWindow.DefaultAction"/>; Esc closes the
+/// dialog (handled inline in the loop), intercepted before dispatch so they work even while a
+/// native EDIT child holds focus.
 /// </summary>
 internal static class DialogModalHost
 {

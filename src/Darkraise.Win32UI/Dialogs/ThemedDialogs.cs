@@ -7,6 +7,8 @@ using Darkraise.Dialogs;
 /// controls, matching the app theme) — message boxes, a text-input prompt, and file/folder
 /// browsers. A synchronous, blocking-modal API mirroring the native dialog helpers, so it
 /// drops into the same call sites. The dialog is modal to the current foreground window.
+/// For the async, presentation-aware file dialogs (separate WindowDialog vs in-window overlay),
+/// see <see cref="FileDialogs"/>.
 /// </summary>
 public static class ThemedDialogs
 {
