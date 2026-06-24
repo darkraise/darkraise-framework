@@ -120,6 +120,26 @@ internal struct GdiplusStartupInput
 }
 
 [StructLayout(LayoutKind.Sequential)]
+internal struct GdiRect
+{
+    public int X,
+        Y,
+        Width,
+        Height;
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct GdiBitmapData
+{
+    public int Width;
+    public int Height;
+    public int Stride;
+    public int PixelFormat;
+    public IntPtr Scan0;
+    public IntPtr Reserved;
+}
+
+[StructLayout(LayoutKind.Sequential)]
 internal struct CREATESTRUCT
 {
     public IntPtr lpCreateParams;
