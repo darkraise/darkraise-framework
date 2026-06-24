@@ -104,6 +104,19 @@ public class FileBrowserLogicTests
 
     // ── New folder ──
 
+    [Theory]
+    [InlineData("My Folder", true)]
+    [InlineData("report-2026", true)]
+    [InlineData("", false)]
+    [InlineData("   ", false)]
+    [InlineData(".", false)]
+    [InlineData("..", false)]
+    [InlineData("a/b", false)]
+    [InlineData("a\\b", false)]
+    [InlineData("bad:name", false)]
+    public void IsValidFolderName_RejectsEmptyAndInvalidChars(string name, bool expected) =>
+        Assert.Equal(expected, FileBrowserLogic.IsValidFolderName(name));
+
     [Fact]
     public void NextNewFolderName_AvoidsCollisions()
     {

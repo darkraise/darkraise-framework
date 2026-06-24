@@ -44,6 +44,10 @@ internal sealed class FileBrowserView : ContainerControl
     private Icon _emptyIcon = null!;
     private Label _emptyLabel = null!;
 
+    // Inline "new folder" name editor (shown below the top bar on demand).
+    private Panel _newFolderBar = null!;
+    private TextBox _newFolderBox = null!;
+
     public string? Result { get; private set; }
     public event Action<string>? Confirmed;
     public event Action? Cancelled;
@@ -59,7 +63,14 @@ internal sealed class FileBrowserView : ContainerControl
 
     public void FocusList() => _list.Focus();
 
-    public void TriggerConfirm() => Confirm();
+    public void TriggerConfirm()
+    {
+        // Enter while the inline new-folder editor is open commits the folder, not the dialog.
+        if (_newFolderBar is { Visible: true })
+            CommitNewFolder();
+        else
+            Confirm();
+    }
 
     // ── Build the layout (DockLayout child Add order is load-bearing) ──
     private void Build(string? defaultName)
@@ -71,6 +82,11 @@ internal sealed class FileBrowserView : ContainerControl
         var topBar = BuildTopBar();
         dock.SetDockPosition(topBar, DockPosition.Top);
         Add(topBar);
+
+        // 1a) Inline new-folder editor — full-width strip below the top bar, hidden until invoked.
+        _newFolderBar = BuildNewFolderBar();
+        dock.SetDockPosition(_newFolderBar, DockPosition.Top);
+        Add(_newFolderBar);
 
         // 1b) Status bar — full width at the very bottom (docked before Left/Right so it spans wide).
         var statusBar = BuildStatusBar();
@@ -115,6 +131,105 @@ internal sealed class FileBrowserView : ContainerControl
         listHost.Add(BuildEmptyOverlay());
         dock.SetDockPosition(listHost, DockPosition.Fill);
         Add(listHost);
+    }
+
+    private Panel BuildNewFolderBar()
+    {
+        var bar = new Panel
+        {
+            Height = 42,
+            Padding = new Padding(12, 6),
+            Visible = false,
+        };
+        var dock = new DockLayout();
+        bar.Layout = dock;
+
+        var icon = new Icon
+        {
+            Kind = IconKind.FolderPlus,
+            IconSize = 16,
+            ColorOverride = Tokens.Primary.Base,
+            IsHitTestVisible = false,
+            Width = 22,
+            Height = 30,
+        };
+        dock.SetDockPosition(icon, DockPosition.Left);
+        bar.Add(icon);
+
+        var create = new Button
+        {
+            Text = "Create",
+            Variant = ButtonVariant.Primary,
+            Width = 80,
+            Height = 30,
+        };
+        create.Click += CommitNewFolder;
+        var cancel = new Button
+        {
+            Text = "Cancel",
+            Variant = ButtonVariant.Ghost,
+            Width = 70,
+            Height = 30,
+            Margin = new Margin(6, 0, 0, 0),
+        };
+        cancel.Click += CancelNewFolder;
+        var btns = new Panel { Layout = new StackLayout(Orientation.Horizontal, 0) { Align = StackAlign.Center } };
+        btns.Add(create);
+        btns.Add(cancel);
+        dock.SetDockPosition(btns, DockPosition.Right);
+        bar.Add(btns);
+
+        _newFolderBox = new TextBox { Placeholder = "Folder name", SubmitOnEnter = true };
+        _newFolderBox.Margin = new Margin(8, 0, 8, 0);
+        _newFolderBox.Submitted += CommitNewFolder;
+        dock.SetDockPosition(_newFolderBox, DockPosition.Fill);
+        bar.Add(_newFolderBox);
+
+        return bar;
+    }
+
+    private void BeginNewFolder()
+    {
+        if (_currentDir is null)
+            return; // can't create at the drives view
+        _newFolderBox.Text = "";
+        _newFolderBar.Visible = true;
+        PerformLayout();
+        _newFolderBox.Focus();
+    }
+
+    private void CommitNewFolder()
+    {
+        if (_currentDir is null)
+        {
+            CancelNewFolder();
+            return;
+        }
+        var name = (_newFolderBox.Text ?? "").Trim();
+        if (name.Length == 0)
+            name = FileBrowserLogic.NextNewFolderName(_currentDir); // empty box → sensible default
+        if (!FileBrowserLogic.IsValidFolderName(name))
+            return; // invalid — keep the editor open so the user can fix it
+
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(_currentDir, name));
+            CancelNewFolder();
+            Refresh();
+            int idx = _entries.FindIndex(e => e.IsDir && !e.IsDrive && !e.IsParent && e.Name == name);
+            if (idx >= 0)
+                _list.SelectedIndex = idx;
+        }
+        catch
+        {
+            // Permission / IO failure — keep the editor open.
+        }
+    }
+
+    private void CancelNewFolder()
+    {
+        _newFolderBar.Visible = false;
+        PerformLayout();
     }
 
     private Panel BuildStatusBar()
@@ -185,7 +300,7 @@ internal sealed class FileBrowserView : ContainerControl
             IconSize = 15f,
             Height = 30,
         };
-        newFolderBtn.Click += NewFolder;
+        newFolderBtn.Click += BeginNewFolder;
         var searchBox = new TextBox
         {
             Placeholder = "Search",
@@ -608,6 +723,8 @@ internal sealed class FileBrowserView : ContainerControl
     // ── Navigation ──
     private void NavigateTo(string path)
     {
+        if (_newFolderBar is { Visible: true })
+            CancelNewFolder(); // moving away discards a pending new-folder edit
         _currentDir = string.IsNullOrEmpty(path) ? null : path;
         Refresh();
     }
@@ -619,25 +736,6 @@ internal sealed class FileBrowserView : ContainerControl
         var parent = Directory.GetParent(_currentDir.TrimEnd('\\', '/'));
         _currentDir = parent?.FullName; // null at a drive root → drives view
         Refresh();
-    }
-
-    private void NewFolder()
-    {
-        if (_currentDir is null)
-            return; // can't create at the drives view
-        try
-        {
-            var name = FileBrowserLogic.NextNewFolderName(_currentDir);
-            Directory.CreateDirectory(Path.Combine(_currentDir, name));
-            Refresh();
-            int idx = _entries.FindIndex(e => e.Name == name && e.IsDir && !e.IsDrive && !e.IsParent);
-            if (idx >= 0)
-                _list.SelectedIndex = idx;
-        }
-        catch
-        {
-            // Permission / IO failure — leave the listing as-is.
-        }
     }
 
     private void Activate(int index)

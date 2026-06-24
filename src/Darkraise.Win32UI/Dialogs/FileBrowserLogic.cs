@@ -165,6 +165,17 @@ internal static class FileBrowserLogic
 
     // ── New folder ──
 
+    /// <summary>True when <paramref name="name"/> is a usable single-segment folder name (non-empty, no path separators / invalid chars, not "." or "..").</summary>
+    public static bool IsValidFolderName(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name) || name is "." or "..")
+            return false;
+        foreach (var c in Path.GetInvalidFileNameChars())
+            if (name.Contains(c))
+                return false;
+        return true;
+    }
+
     /// <summary>"New folder", else "New folder (2)", "(3)"… — the first name not present in <paramref name="dir"/>.</summary>
     public static string NextNewFolderName(string dir)
     {
