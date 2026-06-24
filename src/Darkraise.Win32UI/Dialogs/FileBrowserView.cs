@@ -150,25 +150,33 @@ internal sealed class FileBrowserView : ContainerControl
                     Margin = new Margin(6, 8, 6, 2),
                 }
             );
-        void Shortcut(string label, string path)
+        void Shortcut(IconKind icon, string label, string path, double? used = null)
         {
-            var btn = new Button
-            {
-                Text = label,
-                Variant = ButtonVariant.Ghost,
-                Height = 30,
-            };
-            btn.Click += () => NavigateTo(path);
-            pane.Add(btn);
+            var item = new NavItem(icon, label, used);
+            item.Click += () => NavigateTo(path);
+            pane.Add(item);
         }
 
         Section("Quick access");
         foreach (var (label, path) in FileBrowserLogic.BuildQuickAccess())
-            Shortcut(label, path);
+            Shortcut(IconKind.Folder, label, path);
 
         Section("This PC");
-        foreach (var (label, path) in FileBrowserLogic.BuildDrives())
-            Shortcut(label, path);
+        foreach (var d in DriveInfo.GetDrives())
+        {
+            if (!d.IsReady)
+                continue;
+            try
+            {
+                string label = string.IsNullOrWhiteSpace(d.VolumeLabel) ? d.Name : $"{d.Name.TrimEnd('\\')} ({d.VolumeLabel})";
+                double used = FileBrowserLogic.UsedFraction(d.TotalSize, d.AvailableFreeSpace);
+                Shortcut(IconKind.HardDrive, label, d.Name, used);
+            }
+            catch
+            {
+                // Drive capacity unavailable (e.g. transient I/O) — skip the bar for this drive.
+            }
+        }
 
         return pane;
     }

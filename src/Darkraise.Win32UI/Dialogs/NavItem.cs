@@ -1,0 +1,83 @@
+namespace Darkraise.Win32UI.Dialogs;
+
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+
+/// <summary>
+/// A clickable left-aligned nav row in the file-browser nav pane — a leading icon + label, with
+/// an optional drive capacity bar beneath. Mirrors <see cref="SidebarItem"/>: hand cursor, hover
+/// fill via <see cref="ComputeBoxStyle"/>, and the inherited <see cref="Control.Click"/> event.
+/// </summary>
+internal sealed class NavItem : Control
+{
+    private readonly IconKind _icon;
+    private readonly string _label;
+    private readonly double? _usedFraction; // null = no capacity bar (Quick-access shortcut)
+
+    public NavItem(IconKind icon, string label, double? usedFraction = null)
+    {
+        _icon = icon;
+        _label = label;
+        _usedFraction = usedFraction;
+        UsesBoxModel = true;
+        Cursor = CursorType.Hand;
+        Focusable = true;
+    }
+
+    protected override BoxStyle ComputeBoxStyle() =>
+        new()
+        {
+            Background = IsHovered ? Tokens.Surface2 : Color.Transparent,
+            Radius = new CornerRadius(Tokens.RadiusMd),
+            ClipChildren = false,
+        };
+
+    protected internal override void OnMouseEnter()
+    {
+        base.OnMouseEnter();
+        InvalidateBoxStyle();
+    }
+
+    protected internal override void OnMouseLeave()
+    {
+        base.OnMouseLeave();
+        InvalidateBoxStyle();
+    }
+
+    protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle area)
+    {
+        var t = Tokens;
+        const float iconSize = 16f;
+        const float pad = 8f;
+        float x = area.X + pad;
+        bool hasBar = _usedFraction is not null;
+
+        // Icon + label: vertically centred when there's no bar, pinned to the top third when there is.
+        float rowH = hasBar ? 18f : area.Height;
+        float rowY = hasBar ? area.Y + 4 : area.Y;
+        float iconY = rowY + (rowH - iconSize) / 2f;
+        IconPainter.Stroke(ctx, _icon, x, iconY, iconSize, t.Primary.Base, 1.8f);
+
+        float textX = x + iconSize + 8;
+        ctx.DrawText(_label, t.FontFamily, t.FontSizeSm, 0, t.Foreground, textX, rowY, area.Right - pad - textX, rowH, 0, 1);
+
+        if (_usedFraction is { } used)
+        {
+            const float barH = 4f;
+            float barY = area.Bottom - barH - 6;
+            float barX = textX;
+            float barW = area.Right - pad - barX;
+            if (barW > barH)
+            {
+                ctx.FillRoundedRect(barX, barY, barW, barH, barH / 2f, t.Surface3);
+                float fillW = (float)(barW * Math.Clamp(used, 0, 1));
+                if (fillW > 1)
+                    ctx.FillRoundedRect(barX, barY, Math.Max(fillW, barH), barH, barH / 2f, t.Primary.Base);
+            }
+        }
+    }
+
+    public override Size MeasureOverride(Size available) => new(available.Width, _usedFraction is null ? 30 : 40);
+}
