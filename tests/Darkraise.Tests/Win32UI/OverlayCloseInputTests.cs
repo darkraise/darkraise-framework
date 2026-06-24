@@ -36,7 +36,7 @@ public class OverlayCloseInputTests
     [Fact]
     public void Dialog_TogglesHitTestTransparencyWithIsOpen()
     {
-        var dialog = new Dialog();
+        var dialog = new ModalDialog();
         dialog.IsVisualNode = true;
         dialog.ArrangeOverride(new Rectangle(0, 0, 800, 600));
         dialog.IsOpen = true;

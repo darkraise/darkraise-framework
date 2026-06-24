@@ -45,7 +45,7 @@ internal static class ModalDemos
             Section(
                 "Flows",
                 """
-                var dialog = new Dialog
+                var dialog = new ModalDialog
                 {
                     Title = "Publish changes?",
                     Variant = SemanticVariant.Default,
@@ -88,31 +88,31 @@ internal static class ModalDemos
             Section(
                 "Semantic variants",
                 """
-                new Dialog
+                new ModalDialog
                 {
                     Title = "Accent dialog",
                     Variant = SemanticVariant.Accent,
                     TitleIcon = IconKind.Sparkles,
                 }
-                new Dialog
+                new ModalDialog
                 {
                     Title = "Changes saved",
                     Variant = SemanticVariant.Success,
                     TitleIcon = IconKind.CircleCheck,
                 }
-                new Dialog
+                new ModalDialog
                 {
                     Title = "Heads up",
                     Variant = SemanticVariant.Warning,
                     TitleIcon = IconKind.TriangleAlert,
                 }
-                new Dialog
+                new ModalDialog
                 {
                     Title = "Did you know?",
                     Variant = SemanticVariant.Info,
                     TitleIcon = IconKind.Info,
                 }
-                new Dialog
+                new ModalDialog
                 {
                     Title = "Delete this?",
                     Variant = SemanticVariant.Destructive,
@@ -134,7 +134,7 @@ internal static class ModalDemos
             Section(
                 "No close button",
                 """
-                var dialog = new Dialog
+                var dialog = new ModalDialog
                 {
                     Title = "Continue?",
                     TitleIcon = IconKind.ArrowRight,
@@ -683,7 +683,7 @@ internal static class ModalDemos
             }
             switch (modal)
             {
-                case Dialog d:
+                case ModalDialog d:
                     d.IsOpen = true;
                     break;
                 case Drawer dw:
@@ -696,7 +696,7 @@ internal static class ModalDemos
 
     // ─── Dialog / AlertDialog builders ──────────────────────────────────────
 
-    private static Control DialogFooter(Dialog dialog, params (string Text, ButtonVariant Variant)[] buttons)
+    private static Control DialogFooter(ModalDialog dialog, params (string Text, ButtonVariant Variant)[] buttons)
     {
         var footer = new LPC.Inline { Gap = LPC.StackGap.Sm, Justify = StackJustify.End };
         foreach (var (text, variant) in buttons)
@@ -734,7 +734,7 @@ internal static class ModalDemos
         return row;
     }
 
-    private static Dialog BuildConfirmDialog(
+    private static ModalDialog BuildConfirmDialog(
         string title,
         string body,
         string cancelText,
@@ -744,7 +744,7 @@ internal static class ModalDemos
         IconKind? titleIcon = null
     )
     {
-        var dialog = new Dialog
+        var dialog = new ModalDialog
         {
             Title = title,
             Variant = variant,
@@ -765,7 +765,7 @@ internal static class ModalDemos
         return dialog;
     }
 
-    private static Dialog BuildVariantDialog(SemanticVariant variant)
+    private static ModalDialog BuildVariantDialog(SemanticVariant variant)
     {
         var (title, body, icon) = variant switch
         {
@@ -790,7 +790,7 @@ internal static class ModalDemos
 
     private static Control BuildRichDialog()
     {
-        var dialog = new Dialog
+        var dialog = new ModalDialog
         {
             Title = "What's new",
             Variant = SemanticVariant.Accent,
@@ -818,7 +818,7 @@ internal static class ModalDemos
 
     private static Control BuildFormDialog()
     {
-        var dialog = new Dialog { Title = "Edit profile", TitleIcon = IconKind.UserCog };
+        var dialog = new ModalDialog { Title = "Edit profile", TitleIcon = IconKind.UserCog };
         var form = new LPC.Stack { Gap = LPC.StackGap.Sm };
         form.Add(
             new Label
@@ -864,7 +864,7 @@ internal static class ModalDemos
     {
         const string para =
             "Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation.";
-        var dialog = new Dialog { Title = "Terms of service", TitleIcon = IconKind.FileText };
+        var dialog = new ModalDialog { Title = "Terms of service", TitleIcon = IconKind.FileText };
         var inner = new LPC.Stack { Gap = LPC.StackGap.Sm };
         for (int i = 1; i <= 12; i++)
             inner.Add(
@@ -885,7 +885,7 @@ internal static class ModalDemos
 
     private static Control BuildNonDismissibleDialog()
     {
-        var dialog = new Dialog
+        var dialog = new ModalDialog
         {
             Title = "Action required",
             Dismissible = false,

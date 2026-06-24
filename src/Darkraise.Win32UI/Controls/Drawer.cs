@@ -8,7 +8,7 @@ using Darkraise.Win32UI.Theming;
 /// Side-anchored sliding panel — mirrors the web template's
 /// <c>&lt;Drawer&gt;</c>. Renders a panel anchored to an edge of the
 /// parent (left / right / top / bottom) over a blurred, dimmed backdrop
-/// (matching <see cref="Dialog"/>), with an optional close button in the
+/// (matching <see cref="ModalDialog"/>), with an optional close button in the
 /// sheet's top-right. Often used for narrow form sheets or filter panels.
 /// </summary>
 public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
@@ -45,7 +45,7 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
     /// <summary>Show the close (×) button in the top-right of the sheet.</summary>
     public bool ShowCloseButton { get; set; } = true;
 
-    /// <summary>Backdrop blur radius in DIPs applied behind the sheet, matching <see cref="Dialog"/>.
+    /// <summary>Backdrop blur radius in DIPs applied behind the sheet, matching <see cref="ModalDialog"/>.
     /// Set 0 to disable (flat scrim only). Ramps with the open progress.</summary>
     public float BackdropBlur { get; set; } = 8f;
 

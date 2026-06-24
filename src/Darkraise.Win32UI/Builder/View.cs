@@ -192,7 +192,7 @@ public static class View
             TrendIsPositive = trendIsPositive,
         };
 
-    public static Controls.Dialog Dialog(string title, Control? content = null, Control? footer = null) =>
+    public static Controls.ModalDialog ModalDialog(string title, Control? content = null, Control? footer = null) =>
         new()
         {
             Title = title,

@@ -5,7 +5,7 @@ using Darkraise.Win32UI.Theming;
 
 /// <summary>
 /// Shared semantic colour variant for status / feedback components — Banner,
-/// Alert, Dialog, AlertDialog, Toast, Sonner. <see cref="Default"/> is neutral,
+/// Alert, ModalDialog, AlertDialog, Toast, Sonner. <see cref="Default"/> is neutral,
 /// <see cref="Accent"/> tracks the active accent, and the rest map to the matching
 /// <see cref="ThemeTokens"/> colour set.
 /// </summary>
@@ -31,7 +31,7 @@ internal static class SemanticVariantExtensions
     /// <summary>
     /// The token colour set backing this variant, or <c>null</c> for the neutral
     /// <see cref="SemanticVariant.Default"/>. Used by token-driven components
-    /// (Alert, Dialog, Toast) for border / accent / icon colours.
+    /// (Alert, ModalDialog, Toast) for border / accent / icon colours.
     /// </summary>
     public static ColorSet? Colors(this SemanticVariant variant, ThemeTokens tokens) =>
         variant switch

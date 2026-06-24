@@ -61,7 +61,7 @@ public class VisualEffectRenderTests
     [InlineData(0.5f)]
     public void Dialog_MidAnimation_ContentAndFooterMoveRigidlyWithCard(float progress)
     {
-        var dialog = new Dialog
+        var dialog = new ModalDialog
         {
             Title = "",
             ShowCloseButton = false,
@@ -111,7 +111,7 @@ public class VisualEffectRenderTests
     [Fact]
     public void Dialog_CardChrome_PaintsAtTheArrangedCardRect()
     {
-        var dialog = new Dialog
+        var dialog = new ModalDialog
         {
             Title = "",
             ShowCloseButton = false,
@@ -146,7 +146,7 @@ public class VisualEffectRenderTests
         RecordingDrawingContext.RecordedRect Card,
         RecordingDrawingContext.RecordedRect Content,
         RecordingDrawingContext.RecordedRect Footer
-    ) RenderDialog(Dialog dialog)
+    ) RenderDialog(ModalDialog dialog)
     {
         var ctx = new RecordingDrawingContext();
         Darkraise.Win32UI.Graphics.VisualTreeRenderer.Render(dialog, ctx, 800, 600);

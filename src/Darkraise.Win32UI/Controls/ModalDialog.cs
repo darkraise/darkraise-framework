@@ -15,14 +15,14 @@ using Darkraise.Win32UI.Theming;
 /// <remarks>
 /// Usage:
 /// <code>
-/// var dialog = new Dialog { Title = "Confirm", Variant = SemanticVariant.Accent };
+/// var dialog = new ModalDialog { Title = "Confirm", Variant = SemanticVariant.Accent };
 /// dialog.Content = View.Label("Delete this item?");
 /// dialog.Footer = footerButtons;
 /// window.Add(dialog);
 /// dialog.IsOpen = true;
 /// </code>
 /// </remarks>
-public class Dialog : ContainerControl, IFrameTickable, IVisualEffect
+public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect
 {
     private const int Pad = 20;
     private const int HeaderH = 56;
@@ -48,7 +48,7 @@ public class Dialog : ContainerControl, IFrameTickable, IVisualEffect
     private const int MaxCardH = 600;
     private const int Margin = 40;
 
-    public Dialog()
+    public ModalDialog()
     {
         UsesBoxModel = true;
         Visible = false;
@@ -560,12 +560,12 @@ public class Dialog : ContainerControl, IFrameTickable, IVisualEffect
 }
 
 /// <summary>
-/// <see cref="Dialog"/> pre-styled for destructive confirmation (e.g. "Delete this
-/// item?") — defaults <see cref="Dialog.Variant"/> to
+/// <see cref="ModalDialog"/> pre-styled for destructive confirmation (e.g. "Delete this
+/// item?") — defaults <see cref="ModalDialog.Variant"/> to
 /// <see cref="SemanticVariant.Destructive"/> so the border and title render in the
 /// destructive accent. Body content and the action footer are up to the caller.
 /// </summary>
-public class AlertDialog : Dialog
+public class AlertDialog : ModalDialog
 {
     public AlertDialog()
     {

@@ -12,7 +12,7 @@ public class DialogLayoutTests
     [Fact]
     public void Dialog_ContentAssignedAfterArrange_LandsInsideTheCard()
     {
-        var dialog = new Dialog { Title = "", ShowCloseButton = false };
+        var dialog = new ModalDialog { Title = "", ShowCloseButton = false };
         dialog.IsVisualNode = true;
         dialog.ArrangeOverride(new Rectangle(0, 0, 800, 600));
 
@@ -27,7 +27,7 @@ public class DialogLayoutTests
     [Fact]
     public void Dialog_RemovingContent_KeepsFooterInsideTheCard()
     {
-        var dialog = new Dialog { Title = "", ShowCloseButton = false };
+        var dialog = new ModalDialog { Title = "", ShowCloseButton = false };
         var content = new Panel { Width = 100, Height = 40 };
         var footer = new Panel { Width = 80, Height = 30 };
         dialog.Content = content;
@@ -61,7 +61,7 @@ public class DialogLayoutTests
     [Fact]
     public void Dialog_RawAddedChild_StillArrangeFills()
     {
-        var dialog = new Dialog { Title = "", ShowCloseButton = false };
+        var dialog = new ModalDialog { Title = "", ShowCloseButton = false };
         dialog.IsVisualNode = true;
         dialog.ArrangeOverride(new Rectangle(0, 0, 800, 600));
 
