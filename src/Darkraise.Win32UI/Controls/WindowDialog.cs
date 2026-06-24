@@ -234,8 +234,8 @@ public class WindowDialog : Window
         if (Buttons is not { } preset)
             return null;
 
-        var row = new Panel { Layout = new StackLayout(Orientation.Horizontal, ButtonSpacing) };
-        row.Add(new SpacerControl()); // leading flexible spacer pushes buttons right
+        // Justify.End right-aligns the buttons within the full-width footer row.
+        var row = new Panel { Layout = new StackLayout(Orientation.Horizontal, ButtonSpacing) { Justify = StackJustify.End } };
         switch (preset)
         {
             case DialogButtons.OK:

@@ -128,6 +128,28 @@ public class WindowDialogTests
         Assert.True(content.Y >= 24, $"content.Y={content.Y}");
     }
 
+    [Fact]
+    public void FooterButtons_AreRightAligned()
+    {
+        var d = new WindowDialog
+        {
+            Title = "T",
+            Message = "Hi",
+            Buttons = DialogButtons.OKCancel,
+        };
+        d.ContentRoot.IsVisualNode = true;
+        // Mark the whole subtree visual so each level's ArrangeOverride cascades into its
+        // own PerformLayout (what Window.Show does in the real app via PropagateRetainedMode).
+        ContainerControl.PropagateVisualMode(d.ContentRoot);
+        d.ContentRoot.ArrangeOverride(new Rectangle(0, 0, 480, 300));
+
+        var buttons = FooterButtons(d);
+        int minX = buttons.Min(b => b.X);
+        // Right-justified: the buttons are pushed into the right half (leftmost X would be
+        // ~0/24 if they were left-aligned in this 480-wide dialog).
+        Assert.True(minX > 200, $"footer buttons should be right-aligned; leftmost X={minX}");
+    }
+
     // ── Variant → chrome ──
 
     [Fact]
