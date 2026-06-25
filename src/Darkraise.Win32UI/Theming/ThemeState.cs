@@ -1,0 +1,51 @@
+using Darkraise.Win32UI.Application;
+
+namespace Darkraise.Win32UI.Theming;
+
+/// <summary>
+/// The persisted theme state — the eight enum/scalar axes only. Stores <see cref="Mode"/> (not the
+/// derived <c>Theme</c>) so a "follow system" choice survives. Custom accent/surface and the surface
+/// recipe are deferred (see spec §12).
+/// </summary>
+public sealed class ThemeState
+{
+    public ThemeMode Mode { get; set; } = ThemeMode.Dark;
+    public ThemePreset Preset { get; set; } = ThemePreset.Default;
+    public AccentPreset Accent { get; set; } = AccentPreset.Blue;
+    public SurfacePalette Surface { get; set; } = SurfacePalette.Neutral;
+    public Radius Radius { get; set; } = Radius.Rounded;
+    public BackgroundStyle BackgroundStyle { get; set; } = BackgroundStyle.Solid;
+    public int WindowBorderIntensity { get; set; } = 2;
+    public bool AccentTitleBar { get; set; }
+
+    /// <summary>Copy the eight axes from <paramref name="other"/> into this instance (in place).</summary>
+    public void CopyFrom(ThemeState other)
+    {
+        ArgumentNullException.ThrowIfNull(other);
+        Mode = other.Mode;
+        Preset = other.Preset;
+        Accent = other.Accent;
+        Surface = other.Surface;
+        Radius = other.Radius;
+        BackgroundStyle = other.BackgroundStyle;
+        WindowBorderIntensity = other.WindowBorderIntensity;
+        AccentTitleBar = other.AccentTitleBar;
+    }
+
+    /// <summary>Project an <see cref="ApplicationConfiguration"/> onto a ThemeState (first run / no saved file).</summary>
+    public static ThemeState FromConfiguration(ApplicationConfiguration config)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        return new ThemeState
+        {
+            Mode = config.Theme == AppTheme.Dark ? ThemeMode.Dark : ThemeMode.Light,
+            Preset = ThemePreset.Default,
+            Accent = config.Accent,
+            Surface = config.Surface,
+            Radius = config.Radius,
+            BackgroundStyle = config.BackgroundStyle,
+            WindowBorderIntensity = config.WindowBorderIntensity,
+            AccentTitleBar = config.AccentTitleBar,
+        };
+    }
+}
