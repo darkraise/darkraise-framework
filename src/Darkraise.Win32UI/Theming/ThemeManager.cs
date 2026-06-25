@@ -62,6 +62,54 @@ public static class ThemeManager
         RebuildTokens();
     }
 
+    /// <summary>Read the eight persistable axes into a fresh <see cref="ThemeState"/>. Clamps a Custom
+    /// surface to Neutral (custom surface tokens are not persistable).</summary>
+    public static ThemeState CaptureState() =>
+        new()
+        {
+            Mode = Mode,
+            Preset = Preset,
+            Accent = Accent,
+            Surface = Surface == SurfacePalette.Custom ? SurfacePalette.Neutral : Surface,
+            Radius = RadiusAxis,
+            BackgroundStyle = BackgroundStyle,
+            WindowBorderIntensity = WindowBorderIntensity,
+            AccentTitleBar = AccentTitleBar,
+        };
+
+    /// <summary>Apply a persisted <see cref="ThemeState"/> to all eight axes in one shot. Mirrors
+    /// <see cref="Initialize"/> (sets Style from the preset, clears custom overrides, clamps intensity),
+    /// resolves <see cref="ThemeMode.System"/> to the OS theme, and rebuilds tokens. Raises
+    /// <see cref="TokensChanged"/> only when <paramref name="notify"/> is true.</summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    public static void Apply(ThemeState state, bool notify = false)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        Mode = state.Mode;
+        Theme = state.Mode switch
+        {
+            ThemeMode.Light => AppTheme.Light,
+            ThemeMode.Dark => AppTheme.Dark,
+            _ => DetectSystemTheme(),
+        };
+        Preset = state.Preset;
+        Style = Presets.For(state.Preset).Surface;
+        Accent = state.Accent;
+        Surface = state.Surface;
+        RadiusAxis = state.Radius;
+        BackgroundStyle = state.BackgroundStyle;
+        WindowBorderIntensity = Math.Clamp(state.WindowBorderIntensity, 1, 4);
+        AccentTitleBar = state.AccentTitleBar;
+        _customAccentBase = null;
+        _customAccentForeground = null;
+        _customSurface = null;
+        RebuildTokens();
+        if (notify)
+        {
+            TokensChanged?.Invoke();
+        }
+    }
+
     /// <summary>
     /// Switch the active visual preset. Resets any custom surface-style
     /// override back to the preset's own recipe.

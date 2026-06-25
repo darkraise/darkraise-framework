@@ -1,0 +1,91 @@
+using Darkraise.Win32UI.Theming;
+
+namespace Darkraise.Tests.Win32UI;
+
+[Collection("ThemeManager")]
+public class ThemePersistenceTests
+{
+    public ThemePersistenceTests() => ThemeManager.Initialize();
+
+    [Fact]
+    public void Apply_Then_CaptureState_RoundTripsAllAxes()
+    {
+        var state = new ThemeState
+        {
+            Mode = ThemeMode.Light,
+            Preset = ThemePreset.Glass,
+            Accent = AccentPreset.Emerald,
+            Surface = SurfacePalette.Slate,
+            Radius = Radius.Pill,
+            BackgroundStyle = BackgroundStyle.Gradient,
+            WindowBorderIntensity = 3,
+            AccentTitleBar = true,
+        };
+        try
+        {
+            ThemeManager.Apply(state);
+            var captured = ThemeManager.CaptureState();
+
+            Assert.Equal(ThemeMode.Light, captured.Mode);
+            Assert.Equal(ThemePreset.Glass, captured.Preset);
+            Assert.Equal(AccentPreset.Emerald, captured.Accent);
+            Assert.Equal(SurfacePalette.Slate, captured.Surface);
+            Assert.Equal(Radius.Pill, captured.Radius);
+            Assert.Equal(BackgroundStyle.Gradient, captured.BackgroundStyle);
+            Assert.Equal(3, captured.WindowBorderIntensity);
+            Assert.True(captured.AccentTitleBar);
+        }
+        finally
+        {
+            ThemeManager.Initialize();
+        }
+    }
+
+    [Fact]
+    public void Apply_DoesNotFireTokensChanged_WhenNotNotifying()
+    {
+        var fired = false;
+        void Handler() => fired = true;
+        ThemeManager.TokensChanged += Handler;
+        try
+        {
+            ThemeManager.Apply(new ThemeState { Mode = ThemeMode.Light });
+            Assert.False(fired);
+        }
+        finally
+        {
+            ThemeManager.TokensChanged -= Handler;
+            ThemeManager.Initialize();
+        }
+    }
+
+    [Fact]
+    public void Apply_ClampsWindowBorderIntensity()
+    {
+        try
+        {
+            ThemeManager.Apply(new ThemeState { Mode = ThemeMode.Dark, WindowBorderIntensity = 99 });
+            Assert.Equal(4, ThemeManager.CaptureState().WindowBorderIntensity);
+        }
+        finally
+        {
+            ThemeManager.Initialize();
+        }
+    }
+
+    [Fact]
+    public void CaptureState_ClampsCustomSurface()
+    {
+        try
+        {
+            var tokens = ThemeManager.GetSurfaceTokens(AppTheme.Dark, SurfacePalette.Slate);
+            ThemeManager.SetSurface(tokens); // sets Surface == Custom
+            Assert.Equal(SurfacePalette.Custom, ThemeManager.Surface);
+            Assert.NotEqual(SurfacePalette.Custom, ThemeManager.CaptureState().Surface);
+        }
+        finally
+        {
+            ThemeManager.Initialize();
+        }
+    }
+}
