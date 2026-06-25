@@ -74,6 +74,24 @@ public class ThemePersistenceTests
     }
 
     [Fact]
+    public void Apply_FiresTokensChanged_WhenNotifying()
+    {
+        var fired = false;
+        void Handler() => fired = true;
+        ThemeManager.TokensChanged += Handler;
+        try
+        {
+            ThemeManager.Apply(new ThemeState { Mode = ThemeMode.Light }, notify: true);
+            Assert.True(fired);
+        }
+        finally
+        {
+            ThemeManager.TokensChanged -= Handler;
+            ThemeManager.Initialize();
+        }
+    }
+
+    [Fact]
     public void CaptureState_ClampsCustomSurface()
     {
         try
@@ -81,7 +99,7 @@ public class ThemePersistenceTests
             var tokens = ThemeManager.GetSurfaceTokens(AppTheme.Dark, SurfacePalette.Slate);
             ThemeManager.SetSurface(tokens); // sets Surface == Custom
             Assert.Equal(SurfacePalette.Custom, ThemeManager.Surface);
-            Assert.NotEqual(SurfacePalette.Custom, ThemeManager.CaptureState().Surface);
+            Assert.Equal(SurfacePalette.Neutral, ThemeManager.CaptureState().Surface);
         }
         finally
         {

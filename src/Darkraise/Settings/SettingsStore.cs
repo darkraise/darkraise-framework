@@ -141,7 +141,12 @@ public sealed class SettingsStore
         try
         {
             EnsureLoaded();
-            foreach (var view in _views.Values)
+            ISectionView[] snapshot;
+            lock (_sync)
+            {
+                snapshot = _views.Values.ToArray();
+            }
+            foreach (var view in snapshot)
             {
                 _document![view.Key] = view.ToNode(JsonOptions);
             }
