@@ -255,6 +255,19 @@ public sealed class SettingsStoreTests : IDisposable
         _ = new SettingsStore(new SettingsOptions { FilePath = path }).Contains("anything");
         Assert.False(File.Exists(path));   // lazy: no eager write
     }
+
+    [Fact]
+    public void ConcurrentSaves_DoNotProduceTornFile()
+    {
+        var path = PathFor("settings.json");
+        var store = new SettingsStore(new SettingsOptions { FilePath = path });
+        store.Section<Prefs>().Settings.Name = "concurrent";
+
+        Parallel.For(0, 20, _ => store.Save());   // semaphore serializes writes
+
+        var json = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+        Assert.Equal("concurrent", (string)json["prefs"]!["name"]!);
+    }
 }
 ```
 
@@ -354,7 +367,7 @@ public sealed class SettingsStore
     }
 
     /// <summary>Serialize every materialized section and write the whole file (routed through the marshaler).</summary>
-    public void Save() => Run(SaveCore);
+    public void Save() => Dispatch(SaveCore);
 
     public Task SaveAsync(CancellationToken cancellationToken = default)
     {
@@ -363,7 +376,7 @@ public sealed class SettingsStore
         return Task.CompletedTask;
     }
 
-    private void Run(Action action)
+    private void Dispatch(Action action)
     {
         if (_options.Marshal is { } marshal)
         {
@@ -1147,6 +1160,8 @@ In `src/Darkraise.Win32UI/Application/DarkraiseApplication.cs`:
     private CancellationTokenSource? _themeSaveCts;
 ```
 
+No new `using` is needed for these: `DebounceDispatcher` is in the root `Darkraise` namespace, which is an enclosing namespace of `Darkraise.Win32UI.Application`, so it resolves unqualified; `CancellationTokenSource` comes from the implicit `System.Threading`. (`SettingsStore`/`IApplicationSettings<T>` come from the `using Darkraise.Settings;` added in (a); `ThemeState` from the existing `using Darkraise.Win32UI.Theming;`.)
+
 (c) Replace the theme-init block (current lines 42–55, from the `// Initialize theming` comment through `Core.NativeMethods.FlushMenuThemes();`) with:
 
 ```csharp
@@ -1328,6 +1343,8 @@ git commit -m "feat(win32ui): enable theme persistence in the demo app"
 **2. Placeholder scan:** No TBD/TODO/"add error handling"/"similar to Task N". Every code step shows complete code; every run step shows the command and expected result. ✓
 
 **3. Type consistency:** `SettingsStore`/`SettingsOptions`/`Section<T>`/`Contains`/`Save` signatures match across Tasks 1, 2, 5. `ThemeState` axis names (`BackgroundStyle`, not `Background`) consistent across Tasks 3, 4, 5 and the §14 JSON (`backgroundStyle`). `ThemeBootstrap.ResolveStartupTheme`/`ApplyStartupTheme`/`CaptureInto` signatures match between Task 5 definition and its tests. `IApplicationSettings<T>.Settings` treated as get-only everywhere (mutate-in-place / `CopyFrom`). ✓
+
+**4. Round-2 grounding (verified against source):** demo edit anchor (`config.Surface` at `App.cs:16`) confirmed; `[Collection("ThemeManager")]` needs no `CollectionDefinition` (existing `ThemeManagerTests` uses the bare attribute), so the new theme test classes join the same serialized collection; `DebounceDispatcher` resolves via the enclosing `Darkraise` namespace (note added to Task 5). Two fixes applied: added the `ConcurrentSaves_DoNotProduceTornFile` test to Task 1 (spec §16 had claimed-but-missing coverage), and renamed the store's private `Run` → `Dispatch` to avoid confusion with `DarkraiseApplication.Run`. Note: the store uses `System.Text.Json.Nodes` APIs (`JsonNode.Parse`, `SerializeToNode`, `JsonObject.ToJsonString`, `JsonNode.Deserialize<T>`) — standard BCL on net10.0, but new to this repo (which previously used only string-based `JsonSerializer.Deserialize`); the first `dotnet build` in Task 1 Step 5 is the compile gate.
 
 ## Execution Handoff
 
