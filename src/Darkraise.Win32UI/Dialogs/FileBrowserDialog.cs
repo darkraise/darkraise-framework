@@ -12,8 +12,8 @@ internal sealed class FileBrowserDialog
     public string? Show(IntPtr owner, FileBrowserMode mode, string title, string? filter, string? initialDir, string? defaultName)
     {
         bool wide = mode != FileBrowserMode.Folder;
-        int w = wide ? 960 : 620;
-        int h = wide ? 640 : 500;
+        int w = wide ? 1080 : 700;
+        int h = wide ? 680 : 540;
         var dialog = new ModalHostWindow
         {
             Title = title,

@@ -300,7 +300,7 @@ internal sealed class FileBrowserView : ContainerControl
         var upBtn = new Button
         {
             Icon = IconKind.ArrowUp,
-            Variant = ButtonVariant.Ghost,
+            Variant = ButtonVariant.Outline,
             IconSize = 16f,
             Width = 34,
             Height = 30,
@@ -495,9 +495,8 @@ internal sealed class FileBrowserView : ContainerControl
     private Panel BuildNameRow(string? defaultName)
     {
         _nameBox = new TextBox { Placeholder = "File name", Text = defaultName ?? "" };
-        _nameBox.Margin = new Margin(0, 0, 8, 0);
 
-        var filterCombo = new ComboBox { Width = 200 };
+        var filterCombo = new ComboBox { Width = 150 };
         foreach (var f in _filters)
             filterCombo.Items.Add(f.Label);
         filterCombo.SelectedIndex = 0;
@@ -518,6 +517,10 @@ internal sealed class FileBrowserView : ContainerControl
         nameRow.Layout = nameDock;
         nameDock.SetDockPosition(filterCombo, DockPosition.Right);
         nameRow.Add(filterCombo);
+        // 8px gap between the file-name box and the filter dropdown (DockLayout ignores child margins).
+        var nameGap = new Panel { Width = 8 };
+        nameDock.SetDockPosition(nameGap, DockPosition.Right);
+        nameRow.Add(nameGap);
         nameDock.SetDockPosition(_nameBox, DockPosition.Fill);
         nameRow.Add(_nameBox);
         return nameRow;
@@ -552,7 +555,7 @@ internal sealed class FileBrowserView : ContainerControl
         {
             Text = "New folder",
             Icon = IconKind.FolderPlus,
-            Variant = ButtonVariant.Ghost,
+            Variant = ButtonVariant.Outline,
             IconSize = 15f,
             Height = ThemeManager.Current.ControlHeight,
         };
