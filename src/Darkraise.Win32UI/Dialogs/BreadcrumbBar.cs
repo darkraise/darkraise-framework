@@ -53,7 +53,7 @@ internal sealed class BreadcrumbBar : Control
     private float EllipsisWidth() => Pad + Renderer.MeasureText("…", FontSize).Width + Pad;
 
     // Positioned chips for the current Width — the single source both paint and hit-test walk.
-    private new List<Item> Layout(float available)
+    private List<Item> ComputeItems(float available)
     {
         var items = new List<Item>();
         if (_segments.Length == 0)
@@ -86,9 +86,9 @@ internal sealed class BreadcrumbBar : Control
         ctx.SetClip(area.X, area.Y, area.Width, area.Height);
 
         // Lay out and paint in node-local space (the control has no padding/border, so area.X == 0
-        // and area.Width == Width). HitItem uses the same Layout(Width) / it.X convention, so paint
+        // and area.Width == Width). HitItem uses the same ComputeItems(Width) / it.X convention, so paint
         // and hit-test share one origin and cannot drift if the box model is ever touched.
-        var items = Layout(Width);
+        var items = ComputeItems(Width);
         for (int k = 0; k < items.Count; k++)
         {
             var it = items[k];
@@ -165,7 +165,7 @@ internal sealed class BreadcrumbBar : Control
 
     private int HitItem(int x)
     {
-        var items = Layout(Width);
+        var items = ComputeItems(Width);
         for (int k = 0; k < items.Count; k++)
         {
             var it = items[k];
@@ -202,22 +202,25 @@ internal sealed class BreadcrumbBar : Control
         base.OnMouseDown(button, x, y);
         if (button != MouseButton.Left)
             return;
-        var items = Layout(Width);
-        int k = HitItem(x);
-        if (k >= 0)
-            SegmentClicked?.Invoke(_segments[items[k].SegIndex].Path);
+        var items = ComputeItems(Width);
+        foreach (var it in items)
+            if (it.SegIndex >= 0 && x >= it.X && x < it.X + it.Width)
+            {
+                SegmentClicked?.Invoke(_segments[it.SegIndex].Path);
+                return;
+            }
     }
 
     // ── Test seams (HWND-free) ──
     internal IReadOnlyList<int> VisibleItemsForTest(float width)
     {
-        var items = Layout(width);
+        var items = ComputeItems(width);
         return items.Select(i => i.SegIndex).ToList();
     }
 
     internal void RaiseClickAtFirstSegmentForTest()
     {
-        var items = Layout(Width);
+        var items = ComputeItems(Width);
         if (items.Count > 0 && items[0].SegIndex >= 0)
             SegmentClicked?.Invoke(_segments[items[0].SegIndex].Path);
     }
