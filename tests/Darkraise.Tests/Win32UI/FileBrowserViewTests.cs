@@ -47,6 +47,27 @@ public class FileBrowserViewTests
     }
 
     [Fact]
+    public void NewFolderButton_DisabledAtDrivesView_EnabledInADirectory()
+    {
+        var view = new FileBrowserView(FileBrowserMode.Open, null, null, null);
+
+        view.SeedForTest(null, selectedIndex: -1, typedName: ""); // drives ("This PC") view
+        Assert.False(view.NewFolderButtonForTest.Enabled);
+
+        var dir = Path.Combine(Path.GetTempPath(), "drui_fbv_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            view.SeedForTest(dir, selectedIndex: -1, typedName: "");
+            Assert.True(view.NewFolderButtonForTest.Enabled);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
     public void PreviewPane_HiddenWhenNarrow_VisibleWhenWide()
     {
         var v = new FileBrowserView(FileBrowserMode.Open, null, null, null);

@@ -27,7 +27,7 @@ internal sealed class FileBrowserView : ContainerControl
 
     private ListBox _list = null!;
     private TextBox? _nameBox;
-    private Panel _breadcrumb = null!;
+    private BreadcrumbBar _breadcrumb = null!;
 
     // Preview pane (right, responsive — hidden in the narrow overlay / folder mode).
     private Panel? _previewPane;
@@ -47,6 +47,7 @@ internal sealed class FileBrowserView : ContainerControl
     // Inline "new folder" name editor (shown below the top bar on demand).
     private Panel _newFolderBar = null!;
     private TextBox _newFolderBox = null!;
+    private Button _newFolderButton = null!;
 
     public string? Result { get; private set; }
     public event Action<string>? Confirmed;
@@ -234,7 +235,13 @@ internal sealed class FileBrowserView : ContainerControl
 
     private Panel BuildStatusBar()
     {
-        var bar = new Panel { Height = 24, Padding = new Padding(14, 2) };
+        var bar = new Panel
+        {
+            Height = 24,
+            Padding = new Padding(14, 2),
+            Surface = SurfaceLevel.Header,
+            BorderThickness = new BorderThickness(0, 1, 0, 0), // top hairline
+        };
         bar.Layout = new StackLayout(Orientation.Horizontal, 0) { Align = StackAlign.Center };
         _statusLabel = new Label
         {
@@ -274,7 +281,13 @@ internal sealed class FileBrowserView : ContainerControl
 
     private Panel BuildTopBar()
     {
-        var topBar = new Panel { Height = 46, Padding = new Padding(12, 8) };
+        var topBar = new Panel
+        {
+            Height = 46,
+            Padding = new Padding(12, 8),
+            Surface = SurfaceLevel.Header,
+            BorderThickness = new BorderThickness(0, 0, 0, 1), // bottom hairline (Tokens.Border via override)
+        };
         var topDock = new DockLayout();
         topBar.Layout = topDock;
 
@@ -290,17 +303,6 @@ internal sealed class FileBrowserView : ContainerControl
         topDock.SetDockPosition(upBtn, DockPosition.Left);
         topBar.Add(upBtn);
 
-        // Right cluster: New folder + search.
-        var right = new Panel { Layout = new StackLayout(Orientation.Horizontal, 6) { Align = StackAlign.Center } };
-        var newFolderBtn = new Button
-        {
-            Text = "New folder",
-            Icon = IconKind.FolderPlus,
-            Variant = ButtonVariant.Ghost,
-            IconSize = 15f,
-            Height = 30,
-        };
-        newFolderBtn.Click += BeginNewFolder;
         var searchBox = new TextBox
         {
             Placeholder = "Search",
@@ -312,13 +314,13 @@ internal sealed class FileBrowserView : ContainerControl
             _search = s;
             Refresh();
         };
-        right.Add(newFolderBtn);
-        right.Add(searchBox);
-        topDock.SetDockPosition(right, DockPosition.Right);
-        topBar.Add(right);
+        topDock.SetDockPosition(searchBox, DockPosition.Right);
+        topBar.Add(searchBox);
 
-        _breadcrumb = new Panel { Layout = new StackLayout(Orientation.Horizontal, 2) { Align = StackAlign.Center } };
-        _breadcrumb.Margin = new Margin(8, 0, 8, 0);
+        // No Margin: DockLayout ignores child margins; the BreadcrumbBar's own 8px chip padding
+        // (Pad) already insets the first/last chip from the Up button and search box.
+        _breadcrumb = new BreadcrumbBar();
+        _breadcrumb.SegmentClicked += NavigateTo;
         topDock.SetDockPosition(_breadcrumb, DockPosition.Fill);
         topBar.Add(_breadcrumb);
 
@@ -327,7 +329,13 @@ internal sealed class FileBrowserView : ContainerControl
 
     private Panel BuildNavPane()
     {
-        var pane = new Panel { Width = NavWidth, Padding = new Padding(8, 4) };
+        var pane = new Panel
+        {
+            Width = NavWidth,
+            Padding = new Padding(8, 4),
+            Surface = SurfaceLevel.Sidebar,
+            BorderThickness = new BorderThickness(0, 0, 1, 0), // right hairline
+        };
         var stack = new StackLayout(Orientation.Vertical, 2);
         pane.Layout = stack;
 
@@ -373,7 +381,12 @@ internal sealed class FileBrowserView : ContainerControl
 
     private Panel BuildPreviewPane()
     {
-        var pane = new Panel { Width = 240, Padding = new Padding(14, 10) };
+        var pane = new Panel
+        {
+            Width = 240,
+            Padding = new Padding(14, 10),
+            BorderThickness = new BorderThickness(1, 0, 0, 0), // left hairline (base surface)
+        };
         pane.Layout = new StackLayout(Orientation.Vertical, 6);
 
         // Hero: image OR a large type icon (no Layout → both children fill; toggle Visible).
@@ -486,7 +499,13 @@ internal sealed class FileBrowserView : ContainerControl
             Refresh();
         };
 
-        var nameRow = new Panel { Height = 40, Padding = new Padding(12, 4) };
+        var nameRow = new Panel
+        {
+            Height = 40,
+            Padding = new Padding(12, 4),
+            Surface = SurfaceLevel.Header,
+            BorderThickness = new BorderThickness(0, 1, 0, 0), // top hairline above the action area
+        };
         var nameDock = new DockLayout();
         nameRow.Layout = nameDock;
         nameDock.SetDockPosition(filterCombo, DockPosition.Right);
@@ -521,14 +540,41 @@ internal sealed class FileBrowserView : ContainerControl
         };
         cancel.Click += () => Cancelled?.Invoke();
 
+        _newFolderButton = new Button
+        {
+            Text = "New folder",
+            Icon = IconKind.FolderPlus,
+            Variant = ButtonVariant.Ghost,
+            IconSize = 15f,
+            Height = ThemeManager.Current.ControlHeight,
+        };
+        _newFolderButton.Click += BeginNewFolder;
+
+        var right = new Panel { Layout = new StackLayout(Orientation.Horizontal, 8) { Align = StackAlign.Center } };
+        right.Add(cancel);
+        right.Add(confirm);
+
         var row = new Panel
         {
             Height = 56,
             Padding = new Padding(12, 10),
-            Layout = new StackLayout(Orientation.Horizontal, 8) { Justify = StackJustify.End },
+            Surface = SurfaceLevel.Header,
         };
-        row.Add(cancel);
-        row.Add(confirm);
+        // In Folder mode there is no name row above, so the action area's top hairline lives here.
+        if (_mode == FileBrowserMode.Folder)
+            row.BorderThickness = new BorderThickness(0, 1, 0, 0);
+        // Wrap New folder in a centred stack too (mirrors the right cluster) — DockLayout stretches a
+        // Left/Right child to the full row height and Control.ArrangeOverride discards a button's
+        // explicit Height, so a bare docked button would render top-pinned and over-tall.
+        var left = new Panel { Layout = new StackLayout(Orientation.Horizontal, 0) { Align = StackAlign.Center } };
+        left.Add(_newFolderButton);
+
+        var dock = new DockLayout();
+        row.Layout = dock;
+        dock.SetDockPosition(left, DockPosition.Left);
+        row.Add(left);
+        dock.SetDockPosition(right, DockPosition.Right);
+        row.Add(right);
         return row;
     }
 
@@ -684,41 +730,12 @@ internal sealed class FileBrowserView : ContainerControl
             _emptyLabel.Text = searching ? "No items match your search" : "This folder is empty";
         }
 
+        _newFolderButton.Enabled = _currentDir is not null;
         UpdatePreview(null);
         RebuildBreadcrumb();
     }
 
-    private void RebuildBreadcrumb()
-    {
-        foreach (var child in _breadcrumb.Children.ToArray())
-            _breadcrumb.Remove(child);
-
-        foreach (var (label, path) in FileBrowserLogic.BuildBreadcrumb(_currentDir))
-        {
-            if (_breadcrumb.Children.Count > 0)
-                _breadcrumb.Add(
-                    new Label
-                    {
-                        Text = "›",
-                        TextColor = ThemeColor.Muted,
-                        Margin = new Margin(2, 0, 2, 0),
-                    }
-                );
-            var segPath = path;
-            var btn = new Button
-            {
-                Text = label,
-                // The "This PC" root (empty path) carries a leading monitor icon.
-                Icon = segPath.Length == 0 ? IconKind.Monitor : null,
-                IconSize = 14f,
-                Variant = ButtonVariant.Ghost,
-                Height = 28,
-            };
-            btn.Click += () => NavigateTo(segPath);
-            _breadcrumb.Add(btn);
-        }
-        _breadcrumb.PerformLayout();
-    }
+    private void RebuildBreadcrumb() => _breadcrumb.SetSegments(FileBrowserLogic.BuildBreadcrumb(_currentDir));
 
     // ── Navigation ──
     private void NavigateTo(string path)
@@ -829,4 +846,6 @@ internal sealed class FileBrowserView : ContainerControl
     internal IReadOnlyList<FileEntry> EntriesForTest => _entries;
 
     internal Control? PreviewPaneForTest => _previewPane;
+
+    internal Button NewFolderButtonForTest => _newFolderButton;
 }
