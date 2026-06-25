@@ -86,7 +86,7 @@ public static class FileDialogs
             Buttons = null,
             Size = DialogSize.Auto,
             Resizable = true, // user-resizable; the minimum is pinned to this default size
-            ContentPadding = new Padding(4), // tight inset (regions supply their own internal padding)
+            ContentPadding = new Padding(0), // edge-to-edge; the regions supply their own internal padding
         };
 
         string? captured = null;
