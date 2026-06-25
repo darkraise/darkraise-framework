@@ -1,0 +1,69 @@
+using Darkraise.Settings;
+using Darkraise.Win32UI.Application;
+using Darkraise.Win32UI.Theming;
+
+namespace Darkraise.Tests.Win32UI;
+
+[Collection("ThemeManager")]
+public sealed class ThemeBootstrapTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "drboot_" + Guid.NewGuid().ToString("N"));
+
+    public ThemeBootstrapTests()
+    {
+        Directory.CreateDirectory(_dir);
+        ThemeManager.Initialize();
+    }
+
+    public void Dispose()
+    {
+        ThemeManager.Initialize();
+        try
+        {
+            Directory.Delete(_dir, recursive: true);
+        }
+        catch { }
+    }
+
+    [Fact]
+    public void ResolveStartupTheme_NoSavedFile_UsesConfiguration()
+    {
+        var store = new SettingsStore(new SettingsOptions { FilePath = Path.Combine(_dir, "settings.json") });
+        var section = store.Section<ThemeState>("theme");
+        var config = new ApplicationConfiguration { Theme = AppTheme.Light, Accent = AccentPreset.Rose };
+
+        var resolved = ThemeBootstrap.ResolveStartupTheme(store, section, config);
+
+        Assert.Equal(ThemeMode.Light, resolved.Mode); // from config.Theme
+        Assert.Equal(AccentPreset.Rose, resolved.Accent);
+    }
+
+    [Fact]
+    public void ResolveStartupTheme_WithSavedTheme_UsesPersistedSection()
+    {
+        var path = Path.Combine(_dir, "settings.json");
+        File.WriteAllText(path, """{"theme":{"mode":"Dark","accent":"Emerald"}}""");
+        var store = new SettingsStore(new SettingsOptions { FilePath = path });
+        var section = store.Section<ThemeState>("theme");
+        var config = new ApplicationConfiguration { Theme = AppTheme.Light, Accent = AccentPreset.Rose };
+
+        var resolved = ThemeBootstrap.ResolveStartupTheme(store, section, config);
+
+        Assert.Equal(AccentPreset.Emerald, resolved.Accent); // persisted wins over config
+    }
+
+    [Fact]
+    public void CaptureInto_CopiesCurrentThemeIntoSection_InPlace()
+    {
+        var store = new SettingsStore(new SettingsOptions { FilePath = Path.Combine(_dir, "settings.json") });
+        var section = store.Section<ThemeState>("theme");
+        var before = section.Settings; // identity must be preserved (get-only)
+
+        ThemeManager.Apply(new ThemeState { Mode = ThemeMode.Light, Accent = AccentPreset.Teal });
+        ThemeBootstrap.CaptureInto(section);
+
+        Assert.Same(before, section.Settings); // mutated in place, not reassigned
+        Assert.Equal(AccentPreset.Teal, section.Settings.Accent);
+        Assert.Equal(ThemeMode.Light, section.Settings.Mode);
+    }
+}

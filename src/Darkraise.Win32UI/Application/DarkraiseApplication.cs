@@ -4,6 +4,7 @@ using System.Diagnostics.CodeAnalysis;
 using Darkraise.DependencyInjection;
 using Darkraise.Logging;
 using Darkraise.Mvvm;
+using Darkraise.Settings;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics.Direct2D;
 using Darkraise.Win32UI.Theming;
@@ -12,6 +13,11 @@ public abstract class DarkraiseApplication
 {
     public static DarkraiseApplication? Current { get; private set; }
     public ServiceContainer Container { get; private set; } = null!;
+
+    private SettingsStore? _settingsStore;
+    private IApplicationSettings<ThemeState>? _themeSection;
+    private DebounceDispatcher? _themeSaveDebounce;
+    private CancellationTokenSource? _themeSaveCts;
 
     [RequiresUnreferencedCode("Application bootstrapping uses reflection for ViewModel/View scanning.")]
     public void Run()
@@ -39,19 +45,50 @@ public abstract class DarkraiseApplication
         // Initialize Direct2D factories
         D2DFactoryManager.Initialize();
 
-        // Initialize theming
-        ThemeManager.Initialize(
-            config.Theme,
-            config.Accent,
-            config.Surface,
-            config.Radius,
-            config.BackgroundStyle,
-            windowBorderIntensity: config.WindowBorderIntensity,
-            accentTitleBar: config.AccentTitleBar
-        );
+        // Initialize theming — persisted if the app opted in, else seeded from configuration.
+        if (config.PersistTheme)
+        {
+            if (!Container.IsRegistered(typeof(SettingsStore)))
+            {
+                Container.AddSettings(o =>
+                {
+                    if (config.SettingsFilePath is not null)
+                        o.FilePath = config.SettingsFilePath;
+                    o.Marshal = MessageLoop.Invoke;
+                });
+            }
+            else
+            {
+                var opts = Container.GetRequiredService<SettingsOptions>();
+                if (config.SettingsFilePath is not null)
+                    opts.FilePath = config.SettingsFilePath;
+                opts.Marshal ??= MessageLoop.Invoke;
+            }
 
-        // Set dark/light mode for common controls based on initial theme
-        Core.NativeMethods.SetPreferredAppMode(config.Theme == AppTheme.Dark ? 2 : 3); // 2=ForceDark, 3=ForceLight
+            _settingsStore = Container.GetRequiredService<SettingsStore>();
+            _themeSection = _settingsStore.Section<ThemeState>("theme");
+            ThemeBootstrap.ApplyStartupTheme(_settingsStore, _themeSection, config);
+
+            _themeSaveDebounce = new DebounceDispatcher(300);
+            _themeSaveCts = new CancellationTokenSource();
+            ThemeManager.TokensChanged += OnThemeChanged;
+        }
+        else
+        {
+            ThemeManager.Initialize(
+                config.Theme,
+                config.Accent,
+                config.Surface,
+                config.Radius,
+                config.BackgroundStyle,
+                windowBorderIntensity: config.WindowBorderIntensity,
+                accentTitleBar: config.AccentTitleBar
+            );
+        }
+
+        // Set dark/light mode for common controls based on the EFFECTIVE theme (not config.Theme,
+        // which can differ from a persisted or System-resolved theme).
+        Core.NativeMethods.SetPreferredAppMode(ThemeManager.Theme == AppTheme.Dark ? 2 : 3); // 2=ForceDark, 3=ForceLight
         Core.NativeMethods.FlushMenuThemes();
 
         // Set up application context for DarkraiseScreen.Resolve<T>()
@@ -71,11 +108,32 @@ public abstract class DarkraiseApplication
         // Run message loop (blocks until WM_QUIT)
         MessageLoop.Run();
 
+        // Persistence teardown — framework-controlled (NOT in the overridable OnExit, which a
+        // subclass could override without calling base).
+        if (_settingsStore is not null)
+        {
+            ThemeManager.TokensChanged -= OnThemeChanged;
+            _themeSaveCts?.Cancel();
+            _settingsStore.Save();
+        }
+
         // Cleanup
         OnExit();
         Container.Dispose();
 
         D2DFactoryManager.Shutdown();
+    }
+
+    private void OnThemeChanged()
+    {
+        if (_themeSection is null || _themeSaveDebounce is null || _settingsStore is null)
+            return;
+
+        // (1) Keep the cached section current, synchronously on the UI thread.
+        ThemeBootstrap.CaptureInto(_themeSection);
+
+        // (2) Debounced save. The store self-marshals serialize+write onto the UI thread.
+        _themeSaveDebounce.Debounce(() => _settingsStore.Save(), _themeSaveCts!.Token);
     }
 
     protected abstract void ConfigureServices(IServiceRegistry services);

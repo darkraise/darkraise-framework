@@ -22,6 +22,12 @@ public class ApplicationConfiguration
     /// <summary>Initial accent-title-bar axis — paints the caption strip in the accent color.</summary>
     public bool AccentTitleBar { get; set; }
 
+    /// <summary>When true, the configured theme persists to (and loads from) a settings file across restarts.</summary>
+    public bool PersistTheme { get; set; }
+
+    /// <summary>Optional settings file path. Null = next to the executable (AppContext.BaseDirectory/settings.json).</summary>
+    public string? SettingsFilePath { get; set; }
+
     public bool SingleInstance { get; set; } = true;
     public Assembly[] Assemblies { get; set; } = [];
 }
