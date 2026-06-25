@@ -226,4 +226,18 @@ public sealed class SettingsStoreTests : IDisposable
         var json = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
         Assert.Equal("concurrent", (string)json["prefs"]!["name"]!);
     }
+
+    [Fact]
+    public void ConcurrentFirstAccess_DoesNotDoubleMaterialize()
+    {
+        var path = PathFor("settings.json");
+        File.WriteAllText(path, """{"prefs":{"name":"seed","count":7}}""");
+        var store = new SettingsStore(new SettingsOptions { FilePath = path });
+
+        var views = new System.Collections.Concurrent.ConcurrentBag<IApplicationSettings<Prefs>>();
+        Parallel.For(0, 16, _ => views.Add(store.Section<Prefs>()));
+
+        Assert.All(views, v => Assert.Same(views.First(), v)); // one cached instance
+        Assert.Equal("seed", views.First().Settings.Name);
+    }
 }

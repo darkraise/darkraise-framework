@@ -23,6 +23,7 @@ public sealed class SettingsStore
     private readonly SettingsOptions _options;
     private readonly ISimpleLogger? _logger;
     private readonly SemaphoreSlim _ioLock = new(1, 1);
+    private readonly object _sync = new();
     private readonly Dictionary<string, ISectionView> _views = new(StringComparer.Ordinal);
 
     private JsonObject? _document;
@@ -40,14 +41,17 @@ public sealed class SettingsStore
     {
         EnsureLoaded();
         var key = name ?? JsonNamingPolicy.CamelCase.ConvertName(typeof(T).Name);
-        if (_views.TryGetValue(key, out var existing))
+        lock (_sync)
         {
-            return (IApplicationSettings<T>)existing;
-        }
+            if (_views.TryGetValue(key, out var existing))
+            {
+                return (IApplicationSettings<T>)existing;
+            }
 
-        var view = new SectionView<T>(this, key, Materialize<T>(key));
-        _views[key] = view;
-        return view;
+            var view = new SectionView<T>(this, key, Materialize<T>(key));
+            _views[key] = view;
+            return view;
+        }
     }
 
     /// <summary>True if the named section was present in the file as loaded.</summary>
@@ -86,22 +90,30 @@ public sealed class SettingsStore
             return;
         }
 
-        _resolvedPath = _options.FilePath ?? Path.Combine(AppContext.BaseDirectory, "settings.json");
-        if (!File.Exists(_resolvedPath))
+        lock (_sync)
         {
-            _document = new JsonObject();
-            return;
-        }
+            if (_document is not null)
+            {
+                return;
+            }
 
-        try
-        {
-            var text = File.ReadAllText(_resolvedPath, Encoding.UTF8);
-            _document = JsonNode.Parse(text) as JsonObject ?? new JsonObject();
-        }
-        catch (Exception ex) when (ex is JsonException or IOException)
-        {
-            _logger?.Warning($"Settings file unreadable ({_resolvedPath}); using defaults.", ex);
-            _document = new JsonObject();
+            _resolvedPath = _options.FilePath ?? Path.Combine(AppContext.BaseDirectory, "settings.json");
+            if (!File.Exists(_resolvedPath))
+            {
+                _document = new JsonObject();
+                return;
+            }
+
+            try
+            {
+                var text = File.ReadAllText(_resolvedPath, Encoding.UTF8);
+                _document = JsonNode.Parse(text) as JsonObject ?? new JsonObject();
+            }
+            catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
+            {
+                _logger?.Warning($"Settings file unreadable ({_resolvedPath}); using defaults.", ex);
+                _document = new JsonObject();
+            }
         }
     }
 
