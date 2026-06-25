@@ -228,6 +228,42 @@ internal static class FileBrowserLogic
         return result;
     }
 
+    /// <summary>
+    /// Index of the nav shortcut whose path is the current directory or its nearest ancestor (the
+    /// longest matching path wins), or -1 when there is no current directory or nothing matches.
+    /// Comparison is case-insensitive and matched on path-segment boundaries, so "C:\Userme" does
+    /// not count as inside "C:\User".
+    /// </summary>
+    public static int SelectedNavIndex(string? currentDir, IReadOnlyList<string> navPaths)
+    {
+        if (string.IsNullOrEmpty(currentDir))
+            return -1;
+        string cur = NormalizeNavPath(currentDir);
+        int best = -1;
+        int bestLen = -1;
+        for (int i = 0; i < navPaths.Count; i++)
+        {
+            string cand = NormalizeNavPath(navPaths[i]);
+            if (cand.Length > bestLen && IsSameOrAncestor(cand, cur))
+            {
+                best = i;
+                bestLen = cand.Length;
+            }
+        }
+        return best;
+    }
+
+    private static string NormalizeNavPath(string path) => path.TrimEnd('\\', '/').ToLowerInvariant();
+
+    private static bool IsSameOrAncestor(string candidate, string current)
+    {
+        if (candidate.Length == 0)
+            return false;
+        return current.Equals(candidate, StringComparison.Ordinal)
+            || current.StartsWith(candidate + "\\", StringComparison.Ordinal)
+            || current.StartsWith(candidate + "/", StringComparison.Ordinal);
+    }
+
     // ── New folder ──
 
     /// <summary>True when <paramref name="name"/> is a usable single-segment folder name (non-empty, no path separators / invalid chars, not "." or "..").</summary>

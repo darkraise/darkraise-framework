@@ -49,6 +49,10 @@ internal sealed class FileBrowserView : ContainerControl
     private TextBox _newFolderBox = null!;
     private Button _newFolderButton = null!;
 
+    // Left nav shortcuts (Quick access + drives), tracked so Refresh can mark the active one.
+    private readonly List<NavItem> _navItems = [];
+    private readonly List<string> _navPaths = [];
+
     public string? Result { get; private set; }
     public event Action<string>? Confirmed;
     public event Action? Cancelled;
@@ -353,6 +357,8 @@ internal sealed class FileBrowserView : ContainerControl
             var item = new NavItem(icon, label, used);
             item.Click += () => NavigateTo(path);
             pane.Add(item);
+            _navItems.Add(item);
+            _navPaths.Add(path);
         }
 
         Section("Quick access");
@@ -731,6 +737,9 @@ internal sealed class FileBrowserView : ContainerControl
         }
 
         _newFolderButton.Enabled = _currentDir is not null;
+        int navSel = FileBrowserLogic.SelectedNavIndex(_currentDir, _navPaths);
+        for (int i = 0; i < _navItems.Count; i++)
+            _navItems[i].IsSelected = i == navSel;
         UpdatePreview(null);
         RebuildBreadcrumb();
     }
@@ -848,4 +857,14 @@ internal sealed class FileBrowserView : ContainerControl
     internal Control? PreviewPaneForTest => _previewPane;
 
     internal Button NewFolderButtonForTest => _newFolderButton;
+
+    internal IReadOnlyList<string> NavPathsForTest => _navPaths;
+
+    internal int SelectedNavIndexForTest()
+    {
+        for (int i = 0; i < _navItems.Count; i++)
+            if (_navItems[i].IsSelected)
+                return i;
+        return -1;
+    }
 }

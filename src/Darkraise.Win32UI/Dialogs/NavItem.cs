@@ -26,10 +26,29 @@ internal sealed class NavItem : Control
         Focusable = true;
     }
 
+    private bool _isSelected;
+
+    /// <summary>Whether this shortcut is the current directory or its nearest ancestor (active row).</summary>
+    public bool IsSelected
+    {
+        get => _isSelected;
+        set
+        {
+            if (_isSelected == value)
+                return;
+            _isSelected = value;
+            InvalidateBoxStyle();
+        }
+    }
+
     protected override BoxStyle ComputeBoxStyle() =>
         new()
         {
-            Background = IsHovered ? Tokens.Surface2 : Color.Transparent,
+            Background = IsSelected || IsHovered ? Tokens.Surface2 : Color.Transparent,
+            // Active row: a 1px primary rounded border via the box pipeline (matches SidebarItem); a
+            // hand-stroked outline over the fill would stack two AA edges and read as ~2px.
+            BorderColor = IsSelected ? Tokens.Primary.Base : (Color?)null,
+            BorderWidth = IsSelected ? 1f : 0f,
             Radius = new CornerRadius(Tokens.RadiusMd),
             ClipChildren = false,
         };
@@ -61,7 +80,21 @@ internal sealed class NavItem : Control
         IconPainter.Stroke(ctx, _icon, x, iconY, iconSize, t.Primary.Base, 1.8f);
 
         float textX = x + iconSize + 8;
-        ctx.DrawText(_label, t.FontFamily, t.FontSizeSm, 0, t.Foreground, textX, rowY, area.Right - pad - textX, rowH, 0, 1);
+        var labelColor = IsSelected ? t.Primary.Base : t.Foreground;
+        int labelStyle = IsSelected ? 1 : 0; // bold the active row's label, like SidebarItem
+        ctx.DrawText(
+            _label,
+            t.FontFamily,
+            t.FontSizeSm,
+            labelStyle,
+            labelColor,
+            textX,
+            rowY,
+            area.Right - pad - textX,
+            rowH,
+            0,
+            1
+        );
 
         if (_usedFraction is { } used)
         {

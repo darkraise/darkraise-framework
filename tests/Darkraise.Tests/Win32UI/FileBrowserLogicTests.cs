@@ -124,6 +124,56 @@ public class FileBrowserLogicTests
         Assert.Equal(new[] { 0, -1, 3, 4 }, r);
     }
 
+    // ── Nav selection ──
+
+    [Fact]
+    public void SelectedNavIndex_NullOrEmptyCurrent_ReturnsMinusOne()
+    {
+        Assert.Equal(-1, FileBrowserLogic.SelectedNavIndex(null, new[] { @"C:\", @"C:\Users" }));
+        Assert.Equal(-1, FileBrowserLogic.SelectedNavIndex("", new[] { @"C:\" }));
+    }
+
+    [Fact]
+    public void SelectedNavIndex_ExactMatch_SelectsThatShortcut()
+    {
+        var paths = new[] { @"C:\", @"C:\Users\me\Documents" };
+        Assert.Equal(1, FileBrowserLogic.SelectedNavIndex(@"C:\Users\me\Documents", paths));
+    }
+
+    [Fact]
+    public void SelectedNavIndex_Descendant_PicksMostSpecificAncestor()
+    {
+        var paths = new[] { @"C:\", @"C:\Users\me\Documents" };
+        Assert.Equal(1, FileBrowserLogic.SelectedNavIndex(@"C:\Users\me\Documents\Projects", paths));
+    }
+
+    [Fact]
+    public void SelectedNavIndex_OnlyDriveMatches_SelectsDrive()
+    {
+        var paths = new[] { @"C:\Users\me\Documents", @"C:\" };
+        Assert.Equal(1, FileBrowserLogic.SelectedNavIndex(@"C:\Temp", paths));
+    }
+
+    [Fact]
+    public void SelectedNavIndex_NoMatch_ReturnsMinusOne()
+    {
+        var paths = new[] { @"C:\", @"C:\Users" };
+        Assert.Equal(-1, FileBrowserLogic.SelectedNavIndex(@"D:\Stuff", paths));
+    }
+
+    [Fact]
+    public void SelectedNavIndex_MatchesOnSegmentBoundary_NotStringPrefix()
+    {
+        Assert.Equal(-1, FileBrowserLogic.SelectedNavIndex(@"C:\Userme", new[] { @"C:\User" }));
+    }
+
+    [Fact]
+    public void SelectedNavIndex_IsCaseInsensitive()
+    {
+        var paths = new[] { @"C:\Users\me\Documents" };
+        Assert.Equal(0, FileBrowserLogic.SelectedNavIndex(@"c:\users\ME\documents\sub", paths));
+    }
+
     // ── Nav panes ──
 
     [Fact]

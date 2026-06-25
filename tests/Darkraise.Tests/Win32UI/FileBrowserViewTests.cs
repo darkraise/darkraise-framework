@@ -68,6 +68,23 @@ public class FileBrowserViewTests
     }
 
     [Fact]
+    public void NavPane_SelectsShortcutForCurrentDirectory_AndClearsAtDrivesView()
+    {
+        var view = new FileBrowserView(FileBrowserMode.Open, null, null, null);
+        var paths = view.NavPathsForTest;
+        if (paths.Count == 0)
+            return; // no quick-access folders or ready drives on this machine — nothing to assert
+
+        // Seeding the current dir to a shortcut's own folder selects that shortcut (most-specific match).
+        view.SeedForTest(paths[0], selectedIndex: -1, typedName: "");
+        Assert.Equal(0, view.SelectedNavIndexForTest());
+
+        // At the drives ("This PC") view there is no current directory, so nothing is selected.
+        view.SeedForTest(null, selectedIndex: -1, typedName: "");
+        Assert.Equal(-1, view.SelectedNavIndexForTest());
+    }
+
+    [Fact]
     public void PreviewPane_HiddenWhenNarrow_VisibleWhenWide()
     {
         var v = new FileBrowserView(FileBrowserMode.Open, null, null, null);
