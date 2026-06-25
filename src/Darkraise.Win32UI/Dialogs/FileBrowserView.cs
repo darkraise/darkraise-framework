@@ -125,7 +125,9 @@ internal sealed class FileBrowserView : ContainerControl
 
         // 4) File list — fills the remaining centre region. Wrapped in a host panel (no Layout =>
         // both children fill) so the empty-state overlay can sit on top of the list.
-        _list = new ListBox { ItemHeight = 32, ShowBorder = true };
+        // No own border: the surrounding region hairlines already separate the list from the nav,
+        // preview, top bar, and action area.
+        _list = new ListBox { ItemHeight = 32, ShowBorder = false };
         _list.Margin = new Margin(0, 4, 12, 4);
         _list.ItemTemplate = DrawEntry;
         _list.ItemActivated += Activate;
