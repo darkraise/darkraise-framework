@@ -201,11 +201,20 @@ public static class SettingsRegistration
 }
 ```
 
-- `AddSettings` `TryAdd`s a `SettingsOptions` singleton (after applying
-  `configure`) and a `SettingsStore` singleton (factory resolving the options).
-  Calling it more than once is a no-op beyond the first.
+- `AddSettings` registers, **behind an `IsRegistered` guard**, a
+  `SettingsOptions` *instance* (after applying `configure`) and a
+  `SettingsStore` singleton via the `AddSingleton(Func<IServiceResolver,T>)`
+  factory overload that resolves those options. The framework's `TryAdd` helper
+  is type-to-type only (`TryAdd<TService,TImplementation>`) — there is **no**
+  factory/instance `TryAdd` overload — so idempotency here is an explicit
+  `if (!registry.IsRegistered(typeof(T)))` check, exactly as `TryAdd` does
+  internally. First registration wins; a later `AddSettings` with a different
+  `configure` is ignored.
+- The `SettingsOptions` is registered as a held **instance** so the bootstrap
+  (§9) can resolve and mutate its `FilePath` after registration; the store
+  reads `FilePath` lazily at load time, so that mutation takes effect.
 - `AddSettingsSection<T>` calls `AddSettings` (idempotent), then registers
-  `IApplicationSettings<T>` as a singleton factory:
+  `IApplicationSettings<T>` via `AddSingleton`'s factory overload:
   `r => r.GetRequiredService<SettingsStore>().Section<T>(name)`.
 - The store singleton is shared, so **every section lands in the same file**.
 
@@ -249,17 +258,24 @@ ignores `Mode`/`Preset`; no public getter for the full state):
 
 ```csharp
 public static ThemeState CaptureState();
+
+[System.Runtime.Versioning.SupportedOSPlatform("windows")]
 public static void Apply(ThemeState state, bool notify = false);
 ```
 
 - `CaptureState()` reads the eight live axes (`Mode`, `Preset`, `Accent`,
   `Surface`, `RadiusAxis`, `BackgroundStyle`, `WindowBorderIntensity`,
-  `AccentTitleBar`) into a fresh `ThemeState`.
-- `Apply(state, notify)` sets all eight axes in one shot, clears the private
-  custom-accent/custom-surface override fields (as `Initialize` does), resolves
-  `Mode == System` to an effective `Theme` via `DetectSystemTheme()`, and
-  rebuilds tokens. When `notify` is `false` (startup), it does **not** raise
-  `TokensChanged`.
+  `AccentTitleBar`) into a fresh `ThemeState`. No platform attribute (no OS
+  calls).
+- `Apply(state, notify)` sets all eight axes in one shot, including
+  `Style = Presets.For(state.Preset).Surface` (mirroring `Initialize` and
+  `SetPreset`, so the surface recipe stays coherent with the applied preset),
+  clears the private custom-accent/custom-surface override fields (as
+  `Initialize` does), resolves `Mode == System` to an effective `Theme` via
+  `DetectSystemTheme()`, and rebuilds tokens. It carries
+  `[SupportedOSPlatform("windows")]` because `DetectSystemTheme()` is
+  Windows-only (otherwise CA1416). When `notify` is `false` (startup), it does
+  **not** raise `TokensChanged`.
 
 ## 9. Bootstrap integration and threading
 
@@ -270,27 +286,39 @@ public bool PersistTheme { get; set; }            // default false
 public string? SettingsFilePath { get; set; }     // null => store default (next to .exe)
 ```
 
-### `DarkraiseApplication.Run()` — new step between `Configure` and theme init
+### `DarkraiseApplication.Run()` — replace the theme-init block
 
-After `Configure(config)` (so `PersistTheme` is known) and before the first
-window:
+The current block (lines 43–55) is `ThemeManager.Initialize(config…)` followed
+by `SetPreferredAppMode(config.Theme == AppTheme.Dark ? 2 : 3)` and
+`FlushMenuThemes()`. Replace it with:
 
-1. If `!config.PersistTheme`: keep today's behavior —
-   `ThemeManager.Initialize(config…)`. Done.
-2. If `config.PersistTheme`:
-   - Ensure the store is registered: `if (!Container.IsRegistered(typeof(SettingsStore))) Container.AddSettings();`
-   - If `config.SettingsFilePath` is set, write it to the resolved
-     `SettingsOptions.FilePath` (explicit app intent wins).
-   - `var store = Container.GetRequiredService<SettingsStore>();`
-   - `var section = store.Section<ThemeState>("theme");`
-   - **Load:** `ThemeManager.Apply(store.Contains("theme") ? section.Settings : ThemeState.FromConfiguration(config));`
-     — always `Apply` on this branch, so `Mode` is always coherent for later
-     captures.
-   - **Subscribe save-on-change:** `ThemeManager.TokensChanged += OnThemeChanged;`
+1. **Seed the theme:**
+   - If `!config.PersistTheme`: keep today's behavior —
+     `ThemeManager.Initialize(config…)`.
+   - If `config.PersistTheme`:
+     - Ensure the store is registered:
+       `if (!Container.IsRegistered(typeof(SettingsStore))) Container.AddSettings();`
+     - If `config.SettingsFilePath` is set, mutate the resolved options:
+       `Container.GetRequiredService<SettingsOptions>().FilePath = config.SettingsFilePath;`
+       (explicit app intent wins; the store reads `FilePath` lazily at first
+       section access).
+     - `var store = Container.GetRequiredService<SettingsStore>();`
+     - `var section = store.Section<ThemeState>("theme");`
+     - **Load:** `ThemeManager.Apply(store.Contains("theme") ? section.Settings : ThemeState.FromConfiguration(config));`
+       — always `Apply` on this branch, so `Mode` (and `Style`) are coherent for
+       later captures.
+     - **Subscribe save-on-change:** `ThemeManager.TokensChanged += OnThemeChanged;`
+2. **Common controls (both branches):** drive the native dark/light mode from
+   the **effective** theme, not `config.Theme`:
+   `SetPreferredAppMode(ThemeManager.Theme == AppTheme.Dark ? 2 : 3);`
+   then `FlushMenuThemes();`. This is behavior-preserving when not persisting
+   (`Initialize` sets `Theme = config.Theme`) and correct when persisting (the
+   persisted/`System`-resolved theme can differ from `config.Theme`; using
+   `config.Theme` there would theme scrollbars and menus to the wrong mode).
 
-`Apply` runs before `ShowRootView`, so the first window renders with the
-persisted theme; and because `Apply` passes `notify: false`, no spurious save
-fires at startup.
+`Apply`/`Initialize` runs before `ShowRootView`, so the first window renders
+with the persisted theme; and because `Apply` passes `notify: false`, no
+spurious save fires at startup.
 
 ### Save-on-change handler
 
