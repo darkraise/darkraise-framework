@@ -14,6 +14,7 @@ public class App : DarkraiseApplication
         config.Theme = AppTheme.Dark;
         config.Accent = AccentPreset.Blue;
         config.Surface = SurfacePalette.Neutral;
+        config.PersistTheme = true;
         config.Assemblies = [typeof(App).Assembly];
     }
 
