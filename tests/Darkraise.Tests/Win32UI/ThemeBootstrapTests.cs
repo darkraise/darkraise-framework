@@ -66,4 +66,25 @@ public sealed class ThemeBootstrapTests : IDisposable
         Assert.Equal(AccentPreset.Teal, section.Settings.Accent);
         Assert.Equal(ThemeMode.Light, section.Settings.Mode);
     }
+
+    [Fact]
+    public void ThemeState_RoundTrips_ThroughSourceGenContext()
+    {
+        // The framework's source-generated context is what keeps theme persistence working under
+        // NativeAOT (reflection-disabled). This guards that the context covers ThemeState, the store
+        // honors a supplied resolver, and enums persist as strings.
+        var path = Path.Combine(_dir, "settings.json");
+        var options = new SettingsOptions { FilePath = path, TypeInfoResolver = ThemeStateJsonContext.Default };
+
+        var section = new SettingsStore(options).Section<ThemeState>("theme");
+        section.Settings.Accent = AccentPreset.Emerald;
+        section.Settings.Mode = ThemeMode.Light;
+        section.Save();
+
+        Assert.Contains("\"Emerald\"", File.ReadAllText(path)); // string enum via the context
+
+        var reloaded = new SettingsStore(options).Section<ThemeState>("theme").Settings;
+        Assert.Equal(AccentPreset.Emerald, reloaded.Accent);
+        Assert.Equal(ThemeMode.Light, reloaded.Mode);
+    }
 }

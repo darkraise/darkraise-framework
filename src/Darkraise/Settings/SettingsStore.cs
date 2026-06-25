@@ -1,7 +1,9 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 using Darkraise.Logging;
 
 namespace Darkraise.Settings;
@@ -9,23 +11,24 @@ namespace Darkraise.Settings;
 /// <summary>
 /// A single JSON file holding many independent, strongly-typed sections, each vended as
 /// <see cref="IApplicationSettings{T}"/>. Self-marshals its writes (via <see cref="SettingsOptions.Marshal"/>)
-/// and logs+swallows save I/O failures (when constructed with a logger).
+/// and logs+swallows save failures (when constructed with a logger).
 /// </summary>
+/// <remarks>
+/// Serialization goes through a <see cref="JsonTypeInfo{T}"/> obtained from the configured
+/// <see cref="SettingsOptions.TypeInfoResolver"/>, so the store is NativeAOT/trim safe when a
+/// source-generated context is supplied. The reflection fallback is gated on
+/// <see cref="JsonSerializer.IsReflectionEnabledByDefault"/> and never runs in a reflection-disabled
+/// (AOT) build.
+/// </remarks>
 public sealed class SettingsStore
 {
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        WriteIndented = true,
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        Converters = { new JsonStringEnumConverter() },
-    };
-
     private readonly SettingsOptions _options;
     private readonly ISimpleLogger? _logger;
     private readonly SemaphoreSlim _ioLock = new(1, 1);
     private readonly object _sync = new();
     private readonly Dictionary<string, ISectionView> _views = new(StringComparer.Ordinal);
 
+    private JsonSerializerOptions? _json;
     private JsonObject? _document;
     private string? _resolvedPath;
 
@@ -48,7 +51,8 @@ public sealed class SettingsStore
                 return (IApplicationSettings<T>)existing;
             }
 
-            var view = new SectionView<T>(this, key, Materialize<T>(key));
+            var typeInfo = (JsonTypeInfo<T>)_json!.GetTypeInfo(typeof(T));
+            var view = new SectionView<T>(this, key, Materialize(key, typeInfo), typeInfo);
             _views[key] = view;
             return view;
         }
@@ -97,6 +101,7 @@ public sealed class SettingsStore
                 return;
             }
 
+            _json ??= BuildJsonOptions(_options.TypeInfoResolver);
             _resolvedPath = _options.FilePath ?? Path.Combine(AppContext.BaseDirectory, "settings.json");
             if (!File.Exists(_resolvedPath))
             {
@@ -117,14 +122,14 @@ public sealed class SettingsStore
         }
     }
 
-    private T Materialize<T>(string key)
+    private T Materialize<T>(string key, JsonTypeInfo<T> typeInfo)
         where T : class, new()
     {
         if (_document!.TryGetPropertyValue(key, out var node) && node is not null)
         {
             try
             {
-                return node.Deserialize<T>(JsonOptions) ?? new T();
+                return node.Deserialize(typeInfo) ?? new T();
             }
             catch (JsonException ex)
             {
@@ -148,7 +153,7 @@ public sealed class SettingsStore
             }
             foreach (var view in snapshot)
             {
-                _document![view.Key] = view.ToNode(JsonOptions);
+                _document![view.Key] = view.ToNode();
             }
 
             var directory = Path.GetDirectoryName(_resolvedPath);
@@ -157,10 +162,19 @@ public sealed class SettingsStore
                 Directory.CreateDirectory(directory);
             }
 
-            File.WriteAllText(_resolvedPath!, _document!.ToJsonString(JsonOptions), Encoding.UTF8);
+            File.WriteAllText(_resolvedPath!, _document!.ToJsonString(_json), Encoding.UTF8);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex)
+            when (ex
+                    is IOException
+                        or UnauthorizedAccessException
+                        or NotSupportedException
+                        or InvalidOperationException
+                        or JsonException
+            )
         {
+            // Persistence is best-effort: never crash the app (especially on the exit-flush path).
+            // NotSupported/InvalidOperation cover a missing AOT metadata context for a section type.
             _logger?.Warning($"Settings save failed ({_resolvedPath}); changes not persisted.", ex);
         }
         finally
@@ -169,13 +183,51 @@ public sealed class SettingsStore
         }
     }
 
+    [UnconditionalSuppressMessage(
+        "Trimming",
+        "IL2026:RequiresUnreferencedCode",
+        Justification = "The reflection resolver/converter are only constructed when JsonSerializer.IsReflectionEnabledByDefault is true; "
+            + "AOT/trimmed builds disable it and supply a source-generated TypeInfoResolver instead."
+    )]
+    [UnconditionalSuppressMessage(
+        "AOT",
+        "IL3050:RequiresDynamicCode",
+        Justification = "The reflection resolver/converter are only constructed when JsonSerializer.IsReflectionEnabledByDefault is true; "
+            + "AOT/trimmed builds disable it and supply a source-generated TypeInfoResolver instead."
+    )]
+    private static JsonSerializerOptions BuildJsonOptions(IJsonTypeInfoResolver? provided)
+    {
+        var json = new JsonSerializerOptions { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+
+        if (JsonSerializer.IsReflectionEnabledByDefault)
+        {
+            // Desktop / reflection-enabled: resolve any consumer section type without a source-gen context,
+            // and render enums as readable strings. A supplied context (e.g. the theme's) takes precedence.
+            var reflection = new DefaultJsonTypeInfoResolver();
+            json.TypeInfoResolver = provided is null ? reflection : JsonTypeInfoResolver.Combine(provided, reflection);
+            json.Converters.Add(new JsonStringEnumConverter());
+        }
+        else if (provided is not null)
+        {
+            // NativeAOT / trimmed: only the supplied source-generated context(s) can resolve types; they bake
+            // their own string-enum handling (JsonSourceGenerationOptions.UseStringEnumConverter).
+            json.TypeInfoResolver = provided;
+        }
+        // else: AOT build with no context — GetTypeInfo/serialize throw a clear System.Text.Json error, which
+        // SaveCore logs and swallows. The Win32UI bootstrap always supplies a context for the theme section.
+
+        return json;
+    }
+
     private interface ISectionView
     {
         string Key { get; }
-        JsonNode ToNode(JsonSerializerOptions options);
+        JsonNode ToNode();
     }
 
-    private sealed class SectionView<T>(SettingsStore store, string key, T instance) : IApplicationSettings<T>, ISectionView
+    private sealed class SectionView<T>(SettingsStore store, string key, T instance, JsonTypeInfo<T> typeInfo)
+        : IApplicationSettings<T>,
+            ISectionView
         where T : class, new()
     {
         public string Key => key;
@@ -185,7 +237,6 @@ public sealed class SettingsStore
 
         public Task SaveAsync(CancellationToken cancellationToken = default) => store.SaveAsync(cancellationToken);
 
-        public JsonNode ToNode(JsonSerializerOptions options) =>
-            JsonSerializer.SerializeToNode(instance, options) ?? new JsonObject();
+        public JsonNode ToNode() => JsonSerializer.SerializeToNode(instance, typeInfo) ?? new JsonObject();
     }
 }

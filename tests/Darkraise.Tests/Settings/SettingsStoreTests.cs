@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 using Darkraise.Logging;
 using Darkraise.Settings;
 
@@ -240,4 +241,45 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.All(views, v => Assert.Same(views.First(), v)); // one cached instance
         Assert.Equal("seed", views.First().Settings.Name);
     }
+
+    [Fact]
+    public void Store_HonorsSuppliedTypeInfoResolver()
+    {
+        // Guards the NativeAOT seam: serialization goes through the supplied source-generated
+        // context, not reflection (enums via UseStringEnumConverter).
+        var path = PathFor("settings.json");
+        var store = new SettingsStore(new SettingsOptions { FilePath = path, TypeInfoResolver = AotProbeContext.Default });
+        var s = store.Section<AotProbe>();
+        s.Settings.Name = "x";
+        s.Settings.Mood = ProbeMood.Happy;
+        store.Save();
+
+        Assert.Contains("\"Happy\"", File.ReadAllText(path));
+
+        var back = new SettingsStore(new SettingsOptions { FilePath = path, TypeInfoResolver = AotProbeContext.Default })
+            .Section<AotProbe>()
+            .Settings;
+        Assert.Equal("x", back.Name);
+        Assert.Equal(ProbeMood.Happy, back.Mood);
+    }
 }
+
+internal enum ProbeMood
+{
+    Calm,
+    Happy,
+}
+
+internal sealed class AotProbe
+{
+    public string Name { get; set; } = "";
+    public ProbeMood Mood { get; set; } = ProbeMood.Calm;
+}
+
+[JsonSourceGenerationOptions(
+    WriteIndented = true,
+    PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
+    UseStringEnumConverter = true
+)]
+[JsonSerializable(typeof(AotProbe))]
+internal sealed partial class AotProbeContext : JsonSerializerContext;

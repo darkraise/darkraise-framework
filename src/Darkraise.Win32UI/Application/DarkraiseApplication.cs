@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Application;
 
 using System.Diagnostics.CodeAnalysis;
+using System.Text.Json.Serialization.Metadata;
 using Darkraise.DependencyInjection;
 using Darkraise.Logging;
 using Darkraise.Mvvm;
@@ -55,6 +56,7 @@ public abstract class DarkraiseApplication
                     if (config.SettingsFilePath is not null)
                         o.FilePath = config.SettingsFilePath;
                     o.Marshal = MessageLoop.Invoke;
+                    o.TypeInfoResolver = ThemeStateJsonContext.Default; // NativeAOT-safe metadata for the theme section
                 });
             }
             else
@@ -63,6 +65,10 @@ public abstract class DarkraiseApplication
                 if (config.SettingsFilePath is not null)
                     opts.FilePath = config.SettingsFilePath;
                 opts.Marshal ??= MessageLoop.Invoke;
+                // Always make the theme section resolvable AOT-safely, combining with any consumer-supplied context.
+                opts.TypeInfoResolver = opts.TypeInfoResolver is null
+                    ? ThemeStateJsonContext.Default
+                    : JsonTypeInfoResolver.Combine(ThemeStateJsonContext.Default, opts.TypeInfoResolver);
             }
 
             _settingsStore = Container.GetRequiredService<SettingsStore>();
