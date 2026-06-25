@@ -1,0 +1,229 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Darkraise.Logging;
+using Darkraise.Settings;
+
+namespace Darkraise.Tests.Settings;
+
+public sealed class SettingsStoreTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "drsettings_" + Guid.NewGuid().ToString("N"));
+
+    public SettingsStoreTests() => Directory.CreateDirectory(_dir);
+
+    public void Dispose()
+    {
+        try
+        {
+            Directory.Delete(_dir, recursive: true);
+        }
+        catch { }
+    }
+
+    private string PathFor(string file) => Path.Combine(_dir, file);
+
+    private sealed class Prefs
+    {
+        public string Name { get; set; } = "";
+        public int Count { get; set; }
+    }
+
+    private sealed class Other
+    {
+        public bool Flag { get; set; }
+    }
+
+    private enum Mood
+    {
+        Calm,
+        Happy,
+        Excited,
+    }
+
+    private sealed class WithEnum
+    {
+        public Mood Mood { get; set; } = Mood.Calm;
+    }
+
+    private sealed class RecordingLogger : ISimpleLogger
+    {
+        public List<string> Warnings { get; } = [];
+        public string CategoryName => "test";
+
+        public bool IsEnabled(LogLevel level) => true;
+
+        public void Log(LogLevel level, string message, Exception? exception = null)
+        {
+            if (level == LogLevel.Warning)
+                Warnings.Add(message);
+        }
+
+        public void Log(
+            LogLevel level,
+            string message,
+            IReadOnlyList<LogEventProperty> properties,
+            Exception? exception = null
+        ) => Log(level, message, exception);
+
+        public void Log(LogEvent logEvent) { }
+    }
+
+    [Fact]
+    public void Sections_RoundTrip_ThroughOneFile()
+    {
+        var path = PathFor("settings.json");
+        var store = new SettingsStore(new SettingsOptions { FilePath = path });
+        store.Section<Prefs>().Settings.Name = "alice";
+        store.Section<Prefs>().Settings.Count = 3;
+        store.Section<Other>().Settings.Flag = true;
+        store.Save();
+
+        var reloaded = new SettingsStore(new SettingsOptions { FilePath = path });
+        Assert.Equal("alice", reloaded.Section<Prefs>().Settings.Name);
+        Assert.Equal(3, reloaded.Section<Prefs>().Settings.Count);
+        Assert.True(reloaded.Section<Other>().Settings.Flag);
+    }
+
+    [Fact]
+    public void Section_ReturnsSameCachedView()
+    {
+        var store = new SettingsStore(new SettingsOptions { FilePath = PathFor("s.json") });
+        Assert.Same(store.Section<Prefs>(), store.Section<Prefs>());
+    }
+
+    [Fact]
+    public void DefaultKey_IsCamelCasedTypeName()
+    {
+        var path = PathFor("s.json");
+        var store = new SettingsStore(new SettingsOptions { FilePath = path });
+        store.Section<Prefs>().Settings.Name = "x";
+        store.Save();
+        var json = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+        Assert.True(json.ContainsKey("prefs"));
+    }
+
+    [Fact]
+    public void Save_PreservesUnknownSections()
+    {
+        var path = PathFor("settings.json");
+        File.WriteAllText(path, """{"foreign":{"keep":true},"prefs":{"name":"a","count":1}}""");
+
+        var store = new SettingsStore(new SettingsOptions { FilePath = path });
+        store.Section<Prefs>().Settings.Count = 2; // materialize + change only prefs
+        store.Save();
+
+        var json = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+        Assert.True((bool)json["foreign"]!["keep"]!); // foreign section survived
+        Assert.Equal(2, (int)json["prefs"]!["count"]!);
+    }
+
+    [Fact]
+    public void Contains_ReflectsFileAsLoaded()
+    {
+        var path = PathFor("settings.json");
+        File.WriteAllText(path, """{"theme":{}}""");
+        var store = new SettingsStore(new SettingsOptions { FilePath = path });
+        Assert.True(store.Contains("theme"));
+        Assert.False(store.Contains("missing"));
+    }
+
+    [Fact]
+    public void Enums_SerializeAsStrings()
+    {
+        var path = PathFor("settings.json");
+        var store = new SettingsStore(new SettingsOptions { FilePath = path });
+        store.Section<WithEnum>().Settings.Mood = Mood.Excited;
+        store.Save();
+        Assert.Contains("\"Excited\"", File.ReadAllText(path));
+    }
+
+    [Fact]
+    public void CorruptFile_FallsBackToDefaults_NoThrow()
+    {
+        var path = PathFor("settings.json");
+        File.WriteAllText(path, "{ this is not json ");
+        var store = new SettingsStore(new SettingsOptions { FilePath = path });
+        Assert.Equal("", store.Section<Prefs>().Settings.Name); // defaults, no throw
+    }
+
+    [Fact]
+    public void CorruptSection_DefaultsThatSection_SiblingsLoad()
+    {
+        var path = PathFor("settings.json");
+        File.WriteAllText(path, """{"withEnum":{"mood":"Nope"},"prefs":{"name":"ok","count":5}}""");
+        var store = new SettingsStore(new SettingsOptions { FilePath = path });
+        Assert.Equal(Mood.Calm, store.Section<WithEnum>().Settings.Mood); // bad enum -> default
+        Assert.Equal("ok", store.Section<Prefs>().Settings.Name); // sibling fine
+    }
+
+    [Fact]
+    public void SectionView_Save_WritesWholeDocument()
+    {
+        var path = PathFor("settings.json");
+        var store = new SettingsStore(new SettingsOptions { FilePath = path });
+        store.Section<Prefs>().Settings.Name = "p";
+        store.Section<Other>().Settings.Flag = true;
+        store.Section<Prefs>().Save(); // saving via one view persists both
+
+        var reloaded = new SettingsStore(new SettingsOptions { FilePath = path });
+        Assert.Equal("p", reloaded.Section<Prefs>().Settings.Name);
+        Assert.True(reloaded.Section<Other>().Settings.Flag);
+    }
+
+    [Fact]
+    public void Marshal_RoutesTheWrite()
+    {
+        var ran = false;
+        var path = PathFor("settings.json");
+        var store = new SettingsStore(
+            new SettingsOptions
+            {
+                FilePath = path,
+                Marshal = action =>
+                {
+                    ran = true;
+                    action();
+                },
+            }
+        );
+        store.Section<Prefs>().Settings.Name = "z";
+        store.Save();
+        Assert.True(ran);
+        Assert.True(File.Exists(path));
+    }
+
+    [Fact]
+    public void SaveFailure_IsLoggedAndSwallowed()
+    {
+        // Make the parent path a FILE so Directory.CreateDirectory throws IOException.
+        var blocker = PathFor("blocker");
+        File.WriteAllText(blocker, "x");
+        var logger = new RecordingLogger();
+        var store = new SettingsStore(new SettingsOptions { FilePath = Path.Combine(blocker, "settings.json") }, logger);
+        store.Section<Prefs>().Settings.Name = "y";
+
+        store.Save(); // must not throw
+        Assert.NotEmpty(logger.Warnings);
+    }
+
+    [Fact]
+    public void MissingFile_IsNotCreatedOnLoad()
+    {
+        var path = PathFor("settings.json");
+        _ = new SettingsStore(new SettingsOptions { FilePath = path }).Contains("anything");
+        Assert.False(File.Exists(path)); // lazy: no eager write
+    }
+
+    [Fact]
+    public void ConcurrentSaves_DoNotProduceTornFile()
+    {
+        var path = PathFor("settings.json");
+        var store = new SettingsStore(new SettingsOptions { FilePath = path });
+        store.Section<Prefs>().Settings.Name = "concurrent";
+
+        Parallel.For(0, 20, _ => store.Save()); // semaphore serializes writes
+
+        var json = JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+        Assert.Equal("concurrent", (string)json["prefs"]!["name"]!);
+    }
+}
