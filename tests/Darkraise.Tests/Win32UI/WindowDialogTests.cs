@@ -115,6 +115,34 @@ public class WindowDialogTests
     }
 
     [Fact]
+    public void ContentPadding_DefaultsTo24_PreservingMeasuredWidth()
+    {
+        var d = new WindowDialog
+        {
+            Title = "Files",
+            Content = new Panel { Width = 720, Height = 560 },
+            Buttons = null,
+            Size = DialogSize.Auto,
+        };
+        Assert.Equal(new Padding(24), d.ContentPadding);
+        Assert.Equal(768, d.MeasureDialog().Width); // 720 + 24*2
+    }
+
+    [Fact]
+    public void ContentPadding_Custom_TightensMeasuredWidth()
+    {
+        var d = new WindowDialog
+        {
+            Title = "Files",
+            Content = new Panel { Width = 720, Height = 560 },
+            Buttons = null,
+            Size = DialogSize.Auto,
+            ContentPadding = new Padding(4),
+        };
+        Assert.Equal(728, d.MeasureDialog().Width); // 720 + 4*2
+    }
+
+    [Fact]
     public void MeasuredHeight_IsAtLeastMinimum()
     {
         var d = new WindowDialog

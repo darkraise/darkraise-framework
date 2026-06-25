@@ -153,6 +153,14 @@ public class WindowDialog : Window
     public bool Resizable { get; set; }
     public bool TintedCaption { get; set; }
 
+    /// <summary>Padding between the dialog chrome and its body/footer. Defaults to 24px on every
+    /// side; a custom-content dialog (e.g. a file browser) can tighten it.</summary>
+    public Padding ContentPadding
+    {
+        get => _root.Padding;
+        set => _root.Padding = value;
+    }
+
     private bool _dismissible = true;
     public bool Dismissible
     {
@@ -366,7 +374,8 @@ public class WindowDialog : Window
     internal Size MeasureDialog()
     {
         int titleH = Chrome.TitleBarHeight;
-        int pad = ContentPad;
+        int padH = _root.Padding.Horizontal; // Left + Right
+        int padV = _root.Padding.Vertical; // Top + Bottom
 
         // Auto with explicitly-sized Content takes the content size directly (bypassing the [360,640]
         // preset clamp); otherwise measure the widest child. The body's measured size is its NATURAL
@@ -376,26 +385,26 @@ public class WindowDialog : Window
         if (Size != DialogSize.Auto)
             width = PresetWidth;
         else if (explicitContent)
-            width = Math.Min(Content!.Width, LargeContentMax) + pad * 2;
+            width = Math.Min(Content!.Width, LargeContentMax) + padH;
         else
         {
-            int probe = 640 - pad * 2;
+            int probe = 640 - padH;
             int maxChildW = 0;
             foreach (var c in _root.Children)
                 if (c.Visible)
                     maxChildW = Math.Max(maxChildW, c.MeasureOverride(new Size(probe, MeasureMaxH)).Width);
-            width = Math.Clamp(maxChildW + pad * 2, 360, 640);
+            width = Math.Clamp(maxChildW + padH, 360, 640);
         }
 
         // Height = chrome + container padding + SUM of the stacked children (DockLayout.Measure maxes
         // a Fill child against docked ones, so sum them here instead).
-        int innerW = Math.Max(width - pad * 2, 0);
+        int innerW = Math.Max(width - padH, 0);
         int contentH = 0;
         foreach (var c in _root.Children)
             if (c.Visible)
                 contentH += c.MeasureOverride(new Size(innerW, MeasureMaxH)).Height;
 
-        int height = Math.Max(titleH + pad * 2 + contentH, MinDialogHeight);
+        int height = Math.Max(titleH + padV + contentH, MinDialogHeight);
         return new Size(width, height);
     }
 

@@ -4,6 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Darkraise.Dialogs;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Layout;
 
 /// <summary>How a file dialog is presented.</summary>
 public enum DialogPresentation
@@ -85,6 +86,7 @@ public static class FileDialogs
             Buttons = null,
             Size = DialogSize.Auto,
             Resizable = true, // user-resizable; the minimum is pinned to this default size
+            ContentPadding = new Padding(4), // tight inset (regions supply their own internal padding)
         };
 
         string? captured = null;
