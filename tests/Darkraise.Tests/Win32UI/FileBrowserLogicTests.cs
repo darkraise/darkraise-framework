@@ -84,6 +84,46 @@ public class FileBrowserLogicTests
         Assert.Equal(("This PC", ""), crumbs[0]);
     }
 
+    // ── Breadcrumb collapse ──
+
+    [Fact]
+    public void CollapseBreadcrumb_TwoOrFewer_ReturnsAllUnchanged()
+    {
+        Assert.Equal(new[] { 0 }, FileBrowserLogic.CollapseBreadcrumb([10f], 5f, 8f, 3f));
+        Assert.Equal(new[] { 0, 1 }, FileBrowserLogic.CollapseBreadcrumb([10f, 20f], 5f, 8f, 1f));
+    }
+
+    [Fact]
+    public void CollapseBreadcrumb_FullSetFits_ReturnsEveryIndex()
+    {
+        // 3 chips of 10 + 2 separators of 5 = 40 <= 100.
+        Assert.Equal(new[] { 0, 1, 2 }, FileBrowserLogic.CollapseBreadcrumb([10f, 10f, 10f], 5f, 8f, 100f));
+    }
+
+    [Fact]
+    public void CollapseBreadcrumb_TightWidth_KeepsRootEllipsisLast()
+    {
+        // 4 chips of 10, sep 5, ellipsis 8. minimal "root > ... > last" = 10+5+8+5+10 = 38.
+        var r = FileBrowserLogic.CollapseBreadcrumb([10f, 10f, 10f, 10f], 5f, 8f, 38f);
+        Assert.Equal(new[] { 0, -1, 3 }, r);
+    }
+
+    [Fact]
+    public void CollapseBreadcrumb_BelowMinimal_KeepsRootEllipsisAndClippedLast()
+    {
+        // Even "root › … › last" (38) does not fit in 30, but the current folder is kept (hard-clipped), not dropped.
+        var r = FileBrowserLogic.CollapseBreadcrumb([10f, 10f, 10f, 10f], 5f, 8f, 30f);
+        Assert.Equal(new[] { 0, -1, 3 }, r);
+    }
+
+    [Fact]
+    public void CollapseBreadcrumb_GrowsTailFromTheEndInward()
+    {
+        // 5 chips of 10. minimal=38; adding one middle nearest last costs sep+chip = 15 -> 53.
+        var r = FileBrowserLogic.CollapseBreadcrumb([10f, 10f, 10f, 10f, 10f], 5f, 8f, 55f);
+        Assert.Equal(new[] { 0, -1, 3, 4 }, r);
+    }
+
     // ── Nav panes ──
 
     [Fact]
