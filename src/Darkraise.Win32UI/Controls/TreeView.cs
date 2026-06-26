@@ -271,8 +271,17 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
             if (node.IsLoading)
                 anyLoading = true;
 
+            // Checkbox column (when enabled): drawn between the expander and the content; the content
+            // shifts right by a fixed column for every node so labels stay aligned even where the box
+            // is suppressed (a non-checkable node reserves the space but paints no glyph).
+            int contentX = contentArea.X + indent + ArrowAreaSize + CheckBoxLeadGap;
+            if (ShowCheckBoxes)
+            {
+                DrawNodeCheckBox(ctx, node, contentX, nodeY, itemHeight);
+                contentX += CheckBoxSize + CheckBoxGap;
+            }
+
             // Node content — precedence: per-node paint hook → global template → structured.
-            int contentX = contentArea.X + indent + ArrowAreaSize + 4;
             int contentW = contentArea.X + w - contentX - 4 - reserve;
             var bounds = new Layout.Rectangle(contentX, nodeY, contentW, itemHeight);
 
@@ -735,6 +744,12 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         {
             ToggleExpand(node);
         }
+        // Click on the checkbox toggles its check (with propagation) and consumes the click — it does
+        // not move the highlight selection, toggle expand, or arm a drag.
+        else if (ShowCheckBoxes && node.IsCheckable && InCheckBox(x, indent))
+        {
+            ToggleCheck(node);
+        }
         else
         {
             bool ctrl = (NativeMethods.GetKeyState(0x11) & 0x8000) != 0; // VK_CONTROL
@@ -917,6 +932,11 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
             case 0x71: // VK_F2 — inline rename
                 if (_selectedNode is not null)
                     BeginRename(_selectedNode);
+                break;
+
+            case 0x20: // VK_SPACE — toggle the highlighted node's checkbox
+                if (ShowCheckBoxes && _selectedNode is { IsCheckable: true })
+                    ToggleCheck(_selectedNode);
                 break;
 
             case 0x24: // VK_HOME

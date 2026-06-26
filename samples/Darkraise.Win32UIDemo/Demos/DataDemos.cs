@@ -2422,6 +2422,57 @@ internal static class DataDemos
             })
         );
 
+        // ── Checkboxes: tri-state per node, recursive parent/child propagation, tracked independently
+        // of the row highlight. CheckedNodes is the result set; NodeCheckStateChanged drives a live count. ──
+        var checkTree = new TreeView
+        {
+            Width = 320,
+            Height = 240,
+            ShowCheckBoxes = true,
+        };
+        var workspace = new TreeNode
+        {
+            Text = "Workspace",
+            Icon = IconKind.Folder,
+            ExpandedIcon = IconKind.FolderOpen,
+            IsExpanded = true,
+            Children =
+            {
+                new TreeNode
+                {
+                    Text = "Documents",
+                    Icon = IconKind.Folder,
+                    ExpandedIcon = IconKind.FolderOpen,
+                    IsExpanded = true,
+                    Children = { FileNode("Resume.pdf", IconKind.FileText), FileNode("Budget.xlsx", IconKind.File) },
+                },
+                FileNode("Notes.md", IconKind.FileText),
+            },
+        };
+        checkTree.Nodes.Add(workspace);
+        // Pre-check one leaf so its parent shows the indeterminate dash on first paint.
+        workspace.Children[0].Children[0].IsChecked = true;
+        checkTree.RefreshNodes();
+        checkTree.RefreshCheckStates();
+        var checkLabel = new Label { Text = $"{checkTree.CheckedNodes.Count} checked — tick a box; parents roll up" };
+        checkTree.NodeCheckStateChanged += _ =>
+            checkLabel.Text = $"{checkTree.CheckedNodes.Count} checked — tick a box; parents roll up";
+        stack.Add(
+            Section(
+                "Checkboxes (tri-state, recursive propagation, independent of selection)",
+                """
+                var tree = new TreeView { ShowCheckBoxes = true };
+                // ... folder / file nodes; one leaf pre-checked ...
+                tree.RefreshCheckStates(); // roll partial parents up to the indeterminate dash
+                tree.NodeCheckStateChanged += _ => label.Text = $"{tree.CheckedNodes.Count} checked";
+                // Checking is separate from the row highlight; CheckedNodes walks the whole tree
+                // (including collapsed branches) for fully-checked nodes. Space toggles the active row.
+                """,
+                checkLabel,
+                checkTree
+            )
+        );
+
         return stack;
     }
 

@@ -50,6 +50,18 @@ public class TreeViewBuilder : ViewBuilder<TreeView, TreeViewBuilder>
         return this;
     }
 
+    public TreeViewBuilder ShowCheckBoxes(bool show = true)
+    {
+        Control.ShowCheckBoxes = show;
+        return this;
+    }
+
+    public TreeViewBuilder OnNodeChecked(Action<TreeNode> handler)
+    {
+        Control.NodeCheckStateChanged += handler;
+        return this;
+    }
+
     public TreeViewBuilder AllowDragDrop(bool allow = true)
     {
         Control.AllowDragDrop = allow;

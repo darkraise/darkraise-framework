@@ -9,6 +9,24 @@ public class TreeNode
     public bool IsExpanded { get; set; }
     public bool IsSelected { get; set; }
     public object? Tag { get; set; }
+
+    // ── Checkbox (active only when TreeView.ShowCheckBoxes is on) ──
+
+    /// <summary>
+    /// Tri-state check status, independent of the row-highlight selection. The owning
+    /// <see cref="TreeView"/> cascades this to descendants and rolls it up to ancestors.
+    /// </summary>
+    public TreeNodeCheckState CheckState { get; set; } = TreeNodeCheckState.Unchecked;
+
+    /// <summary>Ergonomic view of <see cref="CheckState"/>: reads true only when fully Checked.</summary>
+    public bool IsChecked
+    {
+        get => CheckState == TreeNodeCheckState.Checked;
+        set => CheckState = value ? TreeNodeCheckState.Checked : TreeNodeCheckState.Unchecked;
+    }
+
+    /// <summary>When false, this node renders no checkbox and ignores check clicks (e.g. a header row).</summary>
+    public bool IsCheckable { get; set; } = true;
     public int Level { get; internal set; }
     public bool HasChildren => Children.Count > 0;
 

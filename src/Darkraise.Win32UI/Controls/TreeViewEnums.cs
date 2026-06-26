@@ -10,6 +10,22 @@ public enum TreeSelectionMode
     Extended,
 }
 
+/// <summary>
+/// Tri-state check status of a <see cref="TreeNode"/> when <see cref="TreeView.ShowCheckBoxes"/> is on.
+/// Checking is tracked independently of the row-highlight selection.
+/// </summary>
+public enum TreeNodeCheckState
+{
+    /// <summary>Neither this node nor any descendant is checked.</summary>
+    Unchecked,
+
+    /// <summary>This node (and, for a parent, every descendant) is checked.</summary>
+    Checked,
+
+    /// <summary>Some but not all descendants are checked.</summary>
+    Indeterminate,
+}
+
 /// <summary>Where a dragged node is dropped relative to the node under the cursor.</summary>
 public enum TreeDropPosition
 {
