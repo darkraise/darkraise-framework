@@ -1,0 +1,146 @@
+namespace Darkraise.Win32UI.Controls;
+
+using System.ComponentModel;
+using Darkraise.Logging;
+using Darkraise.Mvvm;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Mvvm;
+
+/// <summary>
+/// Full-screen shell that composes a <see cref="Sidebar"/> with a <see cref="NavigationHost"/>, bound to a
+/// <see cref="OneActiveConductor{DarkraiseScreen}"/>. Pages are declared via <see cref="ShellPage"/> and
+/// navigated by key, index, or sidebar click.
+/// </summary>
+public class AppShell : ContainerControl
+{
+    private readonly NavigationHost _content = new();
+    private readonly List<ShellPage> _ordered = [];
+    private readonly Dictionary<string, ShellPage> _pages = new();
+    private readonly Dictionary<string, SidebarItem> _items = new();
+    private readonly Dictionary<string, DarkraiseScreen> _screens = new();
+    private readonly Dictionary<DarkraiseScreen, string> _keyOf = new();
+    private OneActiveConductor<DarkraiseScreen>? _conductor;
+    private Func<ISimpleLogger?>? _loggerFactory;
+    private SidebarItem? _activeItem;
+
+    public Sidebar Sidebar { get; } = new();
+    public bool ShowSidebar { get; set; } = true;
+    public string? CurrentPageKey { get; private set; }
+    public event Action<string>? Navigated;
+
+    private ISimpleLogger? Log => _loggerFactory?.Invoke();
+
+    public void Bind(
+        OneActiveConductor<DarkraiseScreen> conductor,
+        IReadOnlyList<ShellPage> pages,
+        Func<ISimpleLogger?>? logger = null
+    )
+    {
+        _conductor = conductor;
+        _loggerFactory = logger;
+        _ordered.AddRange(pages);
+        foreach (var p in pages)
+            _pages[p.Key] = p;
+        BuildSidebar(pages);
+        _content.Bind(conductor);
+        conductor.PropertyChanged += OnConductorChanged;
+        BuildLayout();
+    }
+
+    public async Task NavigateAsync(string key)
+    {
+        if (_conductor is null || !_pages.TryGetValue(key, out var page))
+        {
+            Log?.Warning($"AppShell.Navigate: unknown page key '{key}'");
+            return;
+        }
+        if (!_screens.TryGetValue(key, out var screen))
+        {
+            screen = page.ScreenFactory is not null
+                ? page.ScreenFactory()
+                : new ShellContentPage(page.ControlFactory!(), page.Label);
+            _screens[key] = screen;
+            _keyOf[screen] = key;
+        }
+        CurrentPageKey = key;
+        await _conductor.ActivateItemAsync(screen);
+        Navigated?.Invoke(key);
+    }
+
+    public void Navigate(string key) => _ = NavigateInternalAsync(key);
+
+    private async Task NavigateInternalAsync(string key)
+    {
+        try
+        {
+            await NavigateAsync(key);
+        }
+        catch (Exception ex)
+        {
+            Log?.Error($"AppShell navigation to '{key}' failed", ex);
+        }
+    }
+
+    public void NavigateTo(int index)
+    {
+        if (index >= 0 && index < _ordered.Count)
+            Navigate(_ordered[index].Key);
+    }
+
+    private void OnConductorChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (
+            e.PropertyName == nameof(DarkraiseScreen.IsActive)
+            && _conductor!.IsActive
+            && CurrentPageKey is null
+            && _ordered.Count > 0
+        )
+            Navigate(_ordered[0].Key);
+        else if (e.PropertyName == nameof(OneActiveConductor<DarkraiseScreen>.ActiveItem))
+            SyncSelection();
+    }
+
+    private void SyncSelection()
+    {
+        var active = _conductor?.ActiveItem;
+        if (_activeItem is not null)
+            _activeItem.IsActive = false;
+        if (active is not null && _keyOf.TryGetValue(active, out var key) && _items.TryGetValue(key, out var item))
+        {
+            item.IsActive = true;
+            _activeItem = item;
+        }
+        else
+            _activeItem = null;
+    }
+
+    private void BuildSidebar(IReadOnlyList<ShellPage> pages)
+    {
+        SidebarSection Section(string? category) =>
+            category is null ? Sidebar.AddSection(string.Empty) : Sidebar.AddSection(category);
+
+        var sections = new Dictionary<string, SidebarSection>();
+        foreach (var page in pages)
+        {
+            var catKey = page.Category ?? string.Empty;
+            if (!sections.TryGetValue(catKey, out var section))
+                section = sections[catKey] = Section(page.Category);
+            var item = section.AddItem(page.Icon, page.Label);
+            var k = page.Key;
+            item.Click += () => Navigate(k);
+            _items[k] = item;
+        }
+    }
+
+    private void BuildLayout()
+    {
+        var rootLayout = new DockLayout();
+        if (ShowSidebar)
+            rootLayout.SetDockPosition(Sidebar, DockPosition.Left);
+        rootLayout.SetDockPosition(_content, DockPosition.Fill);
+        Layout = rootLayout;
+        if (ShowSidebar)
+            Add(Sidebar);
+        Add(_content);
+    }
+}
