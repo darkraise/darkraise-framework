@@ -143,4 +143,11 @@ public class AppShell : ContainerControl
             Add(Sidebar);
         Add(_content);
     }
+
+    protected override void OnDisposing()
+    {
+        if (_conductor is not null)
+            _conductor.PropertyChanged -= OnConductorChanged;
+        base.OnDisposing();
+    }
 }
