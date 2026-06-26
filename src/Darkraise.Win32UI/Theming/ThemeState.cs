@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Darkraise.Win32UI.Application;
 
 namespace Darkraise.Win32UI.Theming;
@@ -10,6 +11,8 @@ namespace Darkraise.Win32UI.Theming;
 public sealed class ThemeState
 {
     public ThemeMode Mode { get; set; } = ThemeMode.Dark;
+
+    [JsonConverter(typeof(ThemePresetJsonConverter))]
     public ThemePreset Preset { get; set; } = ThemePreset.Default;
     public AccentPreset Accent { get; set; } = AccentPreset.Blue;
     public SurfacePalette Surface { get; set; } = SurfacePalette.Neutral;
@@ -18,7 +21,10 @@ public sealed class ThemeState
     public int WindowBorderIntensity { get; set; } = 2;
     public bool AccentTitleBar { get; set; }
 
-    /// <summary>Copy the eight axes from <paramref name="other"/> into this instance (in place).</summary>
+    /// <summary>UI density axis. Absent in pre-density saves ⇒ deserializes to Comfortable (back-compat).</summary>
+    public Density Density { get; set; } = Density.Comfortable;
+
+    /// <summary>Copy the persisted axes from <paramref name="other"/> into this instance (in place).</summary>
     public void CopyFrom(ThemeState other)
     {
         ArgumentNullException.ThrowIfNull(other);
@@ -30,6 +36,7 @@ public sealed class ThemeState
         BackgroundStyle = other.BackgroundStyle;
         WindowBorderIntensity = other.WindowBorderIntensity;
         AccentTitleBar = other.AccentTitleBar;
+        Density = other.Density;
     }
 
     /// <summary>Project an <see cref="ApplicationConfiguration"/> onto a ThemeState (first run / no saved file).</summary>
@@ -46,6 +53,7 @@ public sealed class ThemeState
             BackgroundStyle = config.BackgroundStyle,
             WindowBorderIntensity = config.WindowBorderIntensity,
             AccentTitleBar = config.AccentTitleBar,
+            Density = config.Density,
         };
     }
 }

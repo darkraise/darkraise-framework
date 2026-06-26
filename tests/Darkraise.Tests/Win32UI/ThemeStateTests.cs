@@ -6,31 +6,33 @@ namespace Darkraise.Tests.Win32UI;
 public class ThemeStateTests
 {
     [Fact]
-    public void CopyFrom_CopiesAllEightAxes()
+    public void CopyFrom_CopiesAllAxes()
     {
         var source = new ThemeState
         {
             Mode = ThemeMode.Light,
-            Preset = ThemePreset.Glass,
+            Preset = ThemePreset.Fluent,
             Accent = AccentPreset.Emerald,
             Surface = SurfacePalette.Slate,
             Radius = Radius.Pill,
             BackgroundStyle = BackgroundStyle.Gradient,
             WindowBorderIntensity = 3,
             AccentTitleBar = true,
+            Density = Density.Spacious,
         };
         var target = new ThemeState();
 
         target.CopyFrom(source);
 
         Assert.Equal(ThemeMode.Light, target.Mode);
-        Assert.Equal(ThemePreset.Glass, target.Preset);
+        Assert.Equal(ThemePreset.Fluent, target.Preset);
         Assert.Equal(AccentPreset.Emerald, target.Accent);
         Assert.Equal(SurfacePalette.Slate, target.Surface);
         Assert.Equal(Radius.Pill, target.Radius);
         Assert.Equal(BackgroundStyle.Gradient, target.BackgroundStyle);
         Assert.Equal(3, target.WindowBorderIntensity);
         Assert.True(target.AccentTitleBar);
+        Assert.Equal(Density.Spacious, target.Density);
     }
 
     [Theory]

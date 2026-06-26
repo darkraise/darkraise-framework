@@ -16,5 +16,6 @@ public enum ThemeAxis
     Radius = 16,
     WindowBorderIntensity = 32,
     AccentTitleBar = 64,
-    All = Mode | Preset | Background | Accent | Radius | WindowBorderIntensity | AccentTitleBar,
+    Density = 128,
+    All = Mode | Preset | Background | Accent | Radius | WindowBorderIntensity | AccentTitleBar | Density,
 }

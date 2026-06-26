@@ -309,6 +309,22 @@ internal static class NativeConstants
     internal const int DWMWA_CAPTION_COLOR = 35;
     internal const int DWMWA_TEXT_COLOR = 36;
 
+    /// <summary>System backdrop material (Windows 11 build 22621+). Values are <c>DWM_SYSTEMBACKDROP_TYPE</c>.</summary>
+    internal const int DWMWA_SYSTEMBACKDROP_TYPE = 38;
+
+    /// <summary>Legacy Mica toggle for Windows 11 builds 22000–22620, before the documented backdrop attribute.</summary>
+    internal const int DWMWA_MICA_EFFECT = 1029;
+
+    /// <summary>Sentinel for DWM color attributes (caption/border/text) meaning "use the system default".</summary>
+    internal const uint DWMWA_COLOR_DEFAULT = 0xFFFFFFFF;
+
+    // DWM_SYSTEMBACKDROP_TYPE values
+    internal const int DWMSBT_AUTO = 0;
+    internal const int DWMSBT_NONE = 1;
+    internal const int DWMSBT_MAINWINDOW = 2; // Mica
+    internal const int DWMSBT_TRANSIENTWINDOW = 3; // Acrylic
+    internal const int DWMSBT_TABBEDWINDOW = 4; // Tabbed Mica
+
     // DWM window corner preference values
     internal const int DWMWCP_DEFAULT = 0;
     internal const int DWMWCP_DONOTROUND = 1;

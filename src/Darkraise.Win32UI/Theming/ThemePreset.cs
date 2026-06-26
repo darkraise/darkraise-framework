@@ -10,9 +10,9 @@ public enum ThemePreset
     /// <summary>Clean, flat surfaces with soft neutral shadows. The baseline look.</summary>
     Default,
 
-    /// <summary>Frosted translucent surfaces over a tinted gradient canvas.</summary>
-    Glass,
-
-    /// <summary>Dark HUD aesthetic: sharp corners, mono type, primary-color edge glow.</summary>
-    SciFi,
+    /// <summary>
+    /// Windows 11 Fluent material: low-chroma surfaces, soft elevation and borders, with real Mica
+    /// on the window frame where the OS supports it (Windows 11+) and an emulated material elsewhere.
+    /// </summary>
+    Fluent,
 }

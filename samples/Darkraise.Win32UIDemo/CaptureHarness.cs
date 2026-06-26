@@ -274,14 +274,13 @@ internal sealed partial class CaptureHarness
     private static (string, ThemePreset)[] ParsePresets(string? csv)
     {
         if (string.IsNullOrWhiteSpace(csv))
-            return [("default", ThemePreset.Default), ("glass", ThemePreset.Glass), ("scifi", ThemePreset.SciFi)];
+            return [("default", ThemePreset.Default), ("fluent", ThemePreset.Fluent)];
         var list = new List<(string, ThemePreset)>();
         foreach (var part in csv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             var p = part.ToLowerInvariant() switch
             {
-                "glass" => ThemePreset.Glass,
-                "scifi" or "sci-fi" => ThemePreset.SciFi,
+                "fluent" or "glass" => ThemePreset.Fluent,
                 _ => ThemePreset.Default,
             };
             list.Add((part.ToLowerInvariant(), p));

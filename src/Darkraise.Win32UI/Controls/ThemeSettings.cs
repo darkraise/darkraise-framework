@@ -166,7 +166,9 @@ public class ThemeSettings : Panel
 
         if (IsAxisVisible(ThemeAxis.Mode))
             Add(BuildModeRow());
-        if (IsAxisVisible(ThemeAxis.Preset))
+        // The only non-Default preset is Fluent, which needs Mica — hide the whole row where it is
+        // unavailable, since there would be nothing but Default left to choose.
+        if (IsAxisVisible(ThemeAxis.Preset) && WindowsBackdrop.IsMicaSupported)
             Add(BuildPresetRow());
         if (IsAxisVisible(ThemeAxis.Background))
             Add(BuildBackgroundRow());
@@ -174,6 +176,8 @@ public class ThemeSettings : Panel
             Add(BuildAccentRow());
         if (IsAxisVisible(ThemeAxis.Radius))
             Add(BuildDiscreteSliderRow<Radius>("Radius", () => ThemeManager.RadiusAxis, ThemeManager.SetRadius));
+        if (IsAxisVisible(ThemeAxis.Density))
+            Add(BuildDiscreteSliderRow<Density>("Density", () => ThemeManager.Density, ThemeManager.SetDensity));
 
         bool anyWindow = IsAxisVisible(ThemeAxis.WindowBorderIntensity) || IsAxisVisible(ThemeAxis.AccentTitleBar);
         if (anyWindow)
@@ -392,14 +396,13 @@ public class ThemeSettings : Panel
         return LabeledRow("Mode", seg);
     }
 
-    // ── Preset (Default/Glass/Sci-fi) ──
+    // ── Preset (Default/Fluent — Fluent shown only where Mica is supported) ──
 
     private Panel BuildPresetRow()
     {
         var seg = new SegmentedControl { Variant = SegmentedVariant.Outlined, SizeVariant = FontSize.Sm };
         seg.AddItem("Default", IconKind.Square);
-        seg.AddItem("Glass", IconKind.Blend);
-        seg.AddItem("Sci-fi", IconKind.Zap);
+        seg.AddItem("Fluent", IconKind.Blend);
         seg.SelectedIndex = (int)ThemeManager.Preset;
         seg.SelectionChanged += idx =>
         {

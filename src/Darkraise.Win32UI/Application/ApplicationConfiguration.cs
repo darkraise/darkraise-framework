@@ -22,6 +22,9 @@ public class ApplicationConfiguration
     /// <summary>Initial accent-title-bar axis — paints the caption strip in the accent color.</summary>
     public bool AccentTitleBar { get; set; }
 
+    /// <summary>Initial UI density axis — scales spacing, control heights, paddings and font sizes.</summary>
+    public Density Density { get; set; } = Density.Comfortable;
+
     /// <summary>When true, the configured theme persists to (and loads from) a settings file across restarts.</summary>
     public bool PersistTheme { get; set; }
 

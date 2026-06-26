@@ -13,13 +13,14 @@ public class ThemePersistenceTests
         var state = new ThemeState
         {
             Mode = ThemeMode.Light,
-            Preset = ThemePreset.Glass,
+            Preset = ThemePreset.Fluent,
             Accent = AccentPreset.Emerald,
             Surface = SurfacePalette.Slate,
             Radius = Radius.Pill,
             BackgroundStyle = BackgroundStyle.Gradient,
             WindowBorderIntensity = 3,
             AccentTitleBar = true,
+            Density = Density.Compact,
         };
         try
         {
@@ -27,13 +28,14 @@ public class ThemePersistenceTests
             var captured = ThemeManager.CaptureState();
 
             Assert.Equal(ThemeMode.Light, captured.Mode);
-            Assert.Equal(ThemePreset.Glass, captured.Preset);
+            Assert.Equal(ThemePreset.Fluent, captured.Preset);
             Assert.Equal(AccentPreset.Emerald, captured.Accent);
             Assert.Equal(SurfacePalette.Slate, captured.Surface);
             Assert.Equal(Radius.Pill, captured.Radius);
             Assert.Equal(BackgroundStyle.Gradient, captured.BackgroundStyle);
             Assert.Equal(3, captured.WindowBorderIntensity);
             Assert.True(captured.AccentTitleBar);
+            Assert.Equal(Density.Compact, captured.Density);
         }
         finally
         {

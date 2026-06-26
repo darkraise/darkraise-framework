@@ -66,8 +66,8 @@ public class Card : Panel
     {
         // Cards carry a fixed, gentle drop shadow so they read as lifted off the
         // page — a softer lift than a floating overlay (its own CardElevation
-        // token, not the overlay Medium ramp). The shadow is preset-aware (a
-        // neutral shadow under Default, a primary glow under Sci-fi).
+        // token, not the overlay Medium ramp). The shadow ramp follows the active
+        // preset's elevation tokens.
         var baseStyle = base.ComputeBoxStyle();
         return baseStyle with { Radius = new CornerRadius(Tokens.RadiusLg), Shadows = Tokens.CardElevationMedium };
     }

@@ -15,8 +15,11 @@ public static class ThemeManager
     public static AccentPreset Accent { get; private set; }
     public static SurfacePalette Surface { get; private set; }
 
-    /// <summary>Active visual preset (Default / Glass / Sci-fi).</summary>
+    /// <summary>Active visual preset (Default / Fluent).</summary>
     public static ThemePreset Preset { get; private set; } = ThemePreset.Default;
+
+    /// <summary>Active UI density — scales spacing, control heights, paddings and font sizes.</summary>
+    public static Density Density { get; private set; } = Density.Comfortable;
 
     /// <summary>
     /// Active surface recipe. Driven by the <see cref="Preset"/>, but can be
@@ -44,7 +47,8 @@ public static class ThemeManager
         BackgroundStyle backgroundStyle = BackgroundStyle.Solid,
         ThemePreset preset = ThemePreset.Default,
         int windowBorderIntensity = 2,
-        bool accentTitleBar = false
+        bool accentTitleBar = false,
+        Density density = Density.Comfortable
     )
     {
         Theme = theme;
@@ -53,6 +57,7 @@ public static class ThemeManager
         RadiusAxis = radius;
         BackgroundStyle = backgroundStyle;
         Preset = preset;
+        Density = density;
         Style = Presets.For(preset).Surface;
         WindowBorderIntensity = Math.Clamp(windowBorderIntensity, 1, 4);
         AccentTitleBar = accentTitleBar;
@@ -75,6 +80,7 @@ public static class ThemeManager
             BackgroundStyle = BackgroundStyle,
             WindowBorderIntensity = WindowBorderIntensity,
             AccentTitleBar = AccentTitleBar,
+            Density = Density,
         };
 
     /// <summary>Apply a persisted <see cref="ThemeState"/> to all eight axes in one shot. Mirrors
@@ -100,6 +106,7 @@ public static class ThemeManager
         BackgroundStyle = state.BackgroundStyle;
         WindowBorderIntensity = Math.Clamp(state.WindowBorderIntensity, 1, 4);
         AccentTitleBar = state.AccentTitleBar;
+        Density = state.Density;
         _customAccentBase = null;
         _customAccentForeground = null;
         _customSurface = null;
@@ -118,6 +125,14 @@ public static class ThemeManager
     {
         Preset = preset;
         Style = Presets.For(preset).Surface;
+        RebuildTokens();
+        TokensChanged?.Invoke();
+    }
+
+    /// <summary>Switch the active UI density. Rescales spacing, control heights, paddings and fonts.</summary>
+    public static void SetDensity(Density density)
+    {
+        Density = density;
         RebuildTokens();
         TokensChanged?.Invoke();
     }
@@ -267,6 +282,7 @@ public static class ThemeManager
         var radii = RadiusTokens.Get(def.RadiusOverride ?? RadiusAxis);
         var ramps = ElevationRamps.Get(Theme);
         var effectiveBackground = def.BackgroundOverride ?? BackgroundStyle;
+        var metrics = DensityMetrics.For(Density);
 
         Current = new ThemeTokens
         {
@@ -314,29 +330,28 @@ public static class ThemeManager
             RadiusXl = radii.Xl,
             RadiusButton = radii.Button,
 
-            SpacingXs = 4,
-            SpacingSm = 8,
-            SpacingMd = 12,
-            SpacingLg = 16,
-            SpacingXl = 24,
+            // Spacing / sizing / fonts follow the Density axis. Comfortable reproduces the
+            // historical literals exactly; Compact and Spacious scale from that base.
+            SpacingXs = metrics.SpacingXs,
+            SpacingSm = metrics.SpacingSm,
+            SpacingMd = metrics.SpacingMd,
+            SpacingLg = metrics.SpacingLg,
+            SpacingXl = metrics.SpacingXl,
 
-            // Fixed control spacing (the former "Cozy" density level). The
-            // adjustable density axis was removed to avoid re-resolving these on
-            // every theme change.
-            ButtonPaddingX = 12,
-            ButtonPaddingY = 6,
-            ButtonPaddingXSm = 8,
-            ButtonPaddingYSm = 2,
-            ButtonPaddingXLg = 20,
-            ButtonPaddingYLg = 10,
-            InputPaddingX = 10,
-            InputPaddingY = 8,
-            Cell = 32,
-            CellSm = 28,
-            CellLg = 40,
-            ContainerPadding = 16,
-            RowPaddingY = 6,
-            StackGap = 8,
+            ButtonPaddingX = metrics.ButtonPaddingX,
+            ButtonPaddingY = metrics.ButtonPaddingY,
+            ButtonPaddingXSm = metrics.ButtonPaddingXSm,
+            ButtonPaddingYSm = metrics.ButtonPaddingYSm,
+            ButtonPaddingXLg = metrics.ButtonPaddingXLg,
+            ButtonPaddingYLg = metrics.ButtonPaddingYLg,
+            InputPaddingX = metrics.InputPaddingX,
+            InputPaddingY = metrics.InputPaddingY,
+            Cell = metrics.Cell,
+            CellSm = metrics.CellSm,
+            CellLg = metrics.CellLg,
+            ContainerPadding = metrics.ContainerPadding,
+            RowPaddingY = metrics.RowPaddingY,
+            StackGap = metrics.StackGap,
 
             ElevationFlat = ramps.Flat,
             ElevationLow = ramps.Low,
@@ -348,18 +363,18 @@ public static class ThemeManager
             ShadowButton = ElevationRamps.GetButtonShadow(Theme),
 
             FontFamily = def.FontFamily ?? "Segoe UI",
-            FontSizeSm = 12f,
-            FontSizeMd = 14f,
-            FontSizeLg = 18f,
-            FontSizeXl = 24f,
+            FontSizeSm = metrics.FontSizeSm,
+            FontSizeMd = metrics.FontSizeMd,
+            FontSizeLg = metrics.FontSizeLg,
+            FontSizeXl = metrics.FontSizeXl,
             FontWeightNormal = 400,
             FontWeightMedium = 500,
             FontWeightBold = 600,
 
             // ControlHeight aliases of Cell/CellSm/CellLg.
-            ControlHeight = 32,
-            ControlHeightSm = 28,
-            ControlHeightLg = 40,
+            ControlHeight = metrics.Cell,
+            ControlHeightSm = metrics.CellSm,
+            ControlHeightLg = metrics.CellLg,
         };
 
         if (def.PostProcess is { } postProcess)

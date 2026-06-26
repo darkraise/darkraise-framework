@@ -88,7 +88,8 @@ public abstract class DarkraiseApplication
                 config.Radius,
                 config.BackgroundStyle,
                 windowBorderIntensity: config.WindowBorderIntensity,
-                accentTitleBar: config.AccentTitleBar
+                accentTitleBar: config.AccentTitleBar,
+                density: config.Density
             );
         }
 

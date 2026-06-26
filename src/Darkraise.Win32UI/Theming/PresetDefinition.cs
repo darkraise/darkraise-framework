@@ -14,13 +14,13 @@ public sealed record PresetDefinition
     /// <summary>Surface and border role mapping for this preset.</summary>
     public required SurfaceStyleRecipe Surface { get; init; }
 
-    /// <summary>Font family override (e.g. mono for Sci-fi). Null keeps Segoe UI.</summary>
+    /// <summary>Font family override (e.g. a monospace face). Null keeps Segoe UI.</summary>
     public string? FontFamily { get; init; }
 
-    /// <summary>Force a corner language (e.g. Sharp for Sci-fi). Null follows the Radius axis.</summary>
+    /// <summary>Force a corner language (e.g. Sharp). Null follows the Radius axis.</summary>
     public Radius? RadiusOverride { get; init; }
 
-    /// <summary>Force a canvas style (e.g. Gradient for Glass). Null follows the user's choice.</summary>
+    /// <summary>Force a canvas style (e.g. Gradient). Null follows the user's choice.</summary>
     public BackgroundStyle? BackgroundOverride { get; init; }
 
     /// <summary>
