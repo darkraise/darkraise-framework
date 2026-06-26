@@ -117,6 +117,7 @@ public class ThemeSettingsTests
         try
         {
             var toggle = Assert.IsType<ToggleSwitch>(FindDescendant<ToggleSwitch>(settings));
+            toggle.OnMouseDown(MouseButton.Left, 5, 8); // press on the switch column (only that is interactive)
             toggle.OnClick();
             Assert.Equal(!initial, ThemeManager.AccentTitleBar);
         }

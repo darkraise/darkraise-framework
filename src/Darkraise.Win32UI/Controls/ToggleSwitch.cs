@@ -31,6 +31,12 @@ public class ToggleSwitch : Control, IFrameTickable
     private bool _isOn;
     private bool _initialized;
 
+    // Interaction is restricted to the switch graphic (the left TrackWidth column) so a stretched
+    // control or its trailing label no longer toggles when clicked anywhere on the row. _pressInSwitch
+    // gates the click; _overSwitch drives the hover fill and cursor.
+    private bool _pressInSwitch;
+    private bool _overSwitch;
+
     public bool IsOn
     {
         get => _isOn;
@@ -71,11 +77,35 @@ public class ToggleSwitch : Control, IFrameTickable
 
     public event Action<bool>? Toggled;
 
+    // The switch graphic occupies the left TrackWidth column at the content origin (no border/padding,
+    // so a control-local x maps straight through). Only this column is interactive.
+    private bool InSwitchArea(int x) => x >= 0 && x < TrackWidth;
+
     protected internal override void OnClick()
     {
-        if (!Enabled)
+        if (!Enabled || !_pressInSwitch)
             return;
         IsOn = !IsOn;
+    }
+
+    protected internal override void OnMouseDown(MouseButton button, int x, int y)
+    {
+        base.OnMouseDown(button, x, y);
+        if (button == MouseButton.Left)
+            _pressInSwitch = InSwitchArea(x);
+    }
+
+    protected internal override void OnMouseMove(int x, int y)
+    {
+        base.OnMouseMove(x, y);
+        bool over = InSwitchArea(x);
+        Cursor = over ? CursorType.Hand : CursorType.Arrow;
+        if (over != _overSwitch)
+        {
+            _overSwitch = over;
+            InvalidateBoxStyle();
+            Invalidate();
+        }
     }
 
     protected internal override void OnMouseEnter()
@@ -87,6 +117,11 @@ public class ToggleSwitch : Control, IFrameTickable
     protected internal override void OnMouseLeave()
     {
         base.OnMouseLeave();
+        if (_overSwitch)
+        {
+            _overSwitch = false;
+            Invalidate();
+        }
         InvalidateBoxStyle();
     }
 
@@ -115,8 +150,8 @@ public class ToggleSwitch : Control, IFrameTickable
         // Track position (vertically centered)
         var trackY = oy + (h - TrackHeight) / 2f;
 
-        // Track background
-        var trackColor = _isOn ? Tokens.Primary.Base : (IsHovered ? Tokens.Surface3 : Tokens.Surface2);
+        // Track background — hover lifts only when the pointer is over the switch column.
+        var trackColor = _isOn ? Tokens.Primary.Base : (_overSwitch ? Tokens.Surface3 : Tokens.Surface2);
 
         if (!Enabled)
             trackColor = Tokens.Surface2;

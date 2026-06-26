@@ -23,6 +23,7 @@ public class ToggleSwitchTests
         Darkraise.Win32UI.Graphics.VisualTreeRenderer.Render(host, before, 200, 60);
         var trackBefore = Assert.Single(before.Rects, r => r.Op == "FillRoundedRect");
 
+        toggle.OnMouseDown(MouseButton.Left, 5, 8); // press on the switch
         toggle.OnClick();
         Assert.True(toggle.IsOn);
 
@@ -51,6 +52,7 @@ public class ToggleSwitchTests
         Darkraise.Win32UI.Graphics.VisualTreeRenderer.Render(host, before, 200, 60);
         var thumbBefore = Assert.Single(before.Rects, r => r.Op == "FillEllipse");
 
+        toggle.OnMouseDown(MouseButton.Left, 5, 8); // press on the switch
         toggle.OnClick(); // off -> on
 
         var on = new RecordingDrawingContext();
@@ -58,11 +60,29 @@ public class ToggleSwitchTests
         var thumbOn = Assert.Single(on.Rects, r => r.Op == "FillEllipse");
         Assert.True(thumbOn.X > thumbBefore.X, $"thumb should move right when toggled on (was {thumbBefore.X}, now {thumbOn.X})");
 
+        toggle.OnMouseDown(MouseButton.Left, 5, 8); // press on the switch
         toggle.OnClick(); // on -> off again (the _animating latch must not block this)
 
         var off = new RecordingDrawingContext();
         Darkraise.Win32UI.Graphics.VisualTreeRenderer.Render(host, off, 200, 60);
         var thumbOff = Assert.Single(off.Rects, r => r.Op == "FillEllipse");
         Assert.Equal(thumbBefore.X, thumbOff.X);
+    }
+
+    [Fact]
+    public void Click_OutsideSwitchArea_DoesNotToggle()
+    {
+        var toggle = new ToggleSwitch();
+
+        // A press in the dead-zone to the right of the 44px switch (e.g. a stretched control or its
+        // label area) must not toggle.
+        toggle.OnMouseDown(MouseButton.Left, 150, 8);
+        toggle.OnClick();
+        Assert.False(toggle.IsOn);
+
+        // A press on the switch column does toggle.
+        toggle.OnMouseDown(MouseButton.Left, 6, 8);
+        toggle.OnClick();
+        Assert.True(toggle.IsOn);
     }
 }
