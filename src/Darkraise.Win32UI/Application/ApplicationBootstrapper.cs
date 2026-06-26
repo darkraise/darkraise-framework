@@ -35,6 +35,7 @@ internal class ApplicationBootstrapper
 
         // Register DataTemplate bindings
         DataTemplateBinder.ScanAndRegister(assemblies);
+        AppShellRegistration.RegisterFrameworkShellViews(assemblies);
     }
 
     [RequiresUnreferencedCode("Scans assembly types via reflection.")]

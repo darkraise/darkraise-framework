@@ -56,6 +56,14 @@ public static class DataTemplateBinder
         _bindings[typeof(TViewModel)] = typeof(TView);
     }
 
+    /// <summary>Non-generic registration for runtime-discovered bindings (e.g. AppShellViewModel subclasses).</summary>
+    internal static void Register(Type viewModelType, Type viewType)
+    {
+        ArgumentNullException.ThrowIfNull(viewModelType);
+        ArgumentNullException.ThrowIfNull(viewType);
+        _bindings[viewModelType] = viewType;
+    }
+
     /// <summary>
     /// Gets the registered View type for a ViewModel type, or null if not registered.
     /// </summary>
