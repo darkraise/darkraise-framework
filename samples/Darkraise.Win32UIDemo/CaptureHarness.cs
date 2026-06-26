@@ -78,7 +78,7 @@ internal sealed partial class CaptureHarness
         ThemeManager.SetPreset(preset);
         if (_radius is { } rad)
             ThemeManager.SetRadius(rad);
-        _ = _shell.NavigateTo(page);
+        _ = _shell.NavigateAsync(_shell.Pages[page].Key);
 
         // Force a synchronous repaint (main window + native children), allow the
         // 150ms transition to settle, then capture and advance.
@@ -88,18 +88,18 @@ internal sealed partial class CaptureHarness
             () =>
             {
                 ForceRepaint();
-                var pageName = Sanitize(_shell.Pages[page].Name);
+                var pageName = Sanitize(_shell.Pages[page].Label);
                 var file = Path.Combine(_outDir, $"{presetName}_{modeName}_{page:D3}_{pageName}.png");
                 try
                 {
                     var center = CaptureToPng(file);
                     _manifest.AppendLine(
-                        $"{presetName}\t{modeName}\t{page:D3}\t{_shell.Pages[page].Name}\t{Path.GetFileName(file)}\tcenter=#{center}"
+                        $"{presetName}\t{modeName}\t{page:D3}\t{_shell.Pages[page].Label}\t{Path.GetFileName(file)}\tcenter=#{center}"
                     );
                 }
                 catch (Exception ex)
                 {
-                    _manifest.AppendLine($"{presetName}\t{modeName}\t{page:D3}\t{_shell.Pages[page].Name}\tERROR: {ex.Message}");
+                    _manifest.AppendLine($"{presetName}\t{modeName}\t{page:D3}\t{_shell.Pages[page].Label}\tERROR: {ex.Message}");
                 }
                 RunCell(presetIdx, modeIdx, pageIdx + 1);
             }
