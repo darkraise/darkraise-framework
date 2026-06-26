@@ -11,6 +11,20 @@ public enum SwapAnimation
     Flip,
 }
 
+/// <summary>Chrome treatment for a standalone <see cref="Swap"/> used as a button.</summary>
+public enum SwapVariant
+{
+    /// <summary>No border or fill at rest — a subtle hover wash only. The default; used when a Swap is
+    /// hosted inside a <see cref="Toggle"/>, which supplies its own pill chrome.</summary>
+    Default,
+
+    /// <summary>A 1px border at rest, with a subtle hover wash.</summary>
+    Outlined,
+
+    /// <summary>A filled surface at rest that deepens on hover.</summary>
+    Filled,
+}
+
 /// <summary>
 /// Two-state visual swap — mirrors the web template's <c>&lt;Swap&gt;</c>. Overlays
 /// <see cref="OnContent"/> and <see cref="OffContent"/> and transitions between them on
@@ -44,6 +58,21 @@ public class Swap : Control, IFrameTickable
     private FrameScheduler? _scheduler;
 
     public SwapAnimation Animation { get; set; } = SwapAnimation.Fade;
+
+    private SwapVariant _variant = SwapVariant.Default;
+
+    /// <summary>Chrome treatment (border/fill) for standalone use as a button. Default is chrome-less.</summary>
+    public SwapVariant Variant
+    {
+        get => _variant;
+        set
+        {
+            if (_variant == value)
+                return;
+            _variant = value;
+            InvalidateBoxStyle();
+        }
+    }
 
     /// <summary>Transition duration. Zero (or no live scheduler) snaps instantly.</summary>
     public System.TimeSpan Duration { get; set; } = System.TimeSpan.FromMilliseconds(200);
@@ -144,6 +173,13 @@ public class Swap : Control, IFrameTickable
             h = 0;
         MeasureContent(_on, available, ref w, ref h);
         MeasureContent(_off, available, ref w, ref h);
+        // Outlined paints a 1px border that the renderer insets the content area by; reserve it so an
+        // auto-sized glyph renders at the same size as the chrome-less Default/Filled variants.
+        if (_variant == SwapVariant.Outlined)
+        {
+            w += 2;
+            h += 2;
+        }
         return new Layout.Size(HasExplicitWidth ? Width : w, HasExplicitHeight ? Height : h);
     }
 
@@ -156,7 +192,38 @@ public class Swap : Control, IFrameTickable
         h = System.Math.Max(h, s.Height);
     }
 
-    protected override BoxStyle ComputeBoxStyle() => new() { FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null };
+    protected override BoxStyle ComputeBoxStyle()
+    {
+        // Filled fills at rest and deepens on hover; Default/Outlined are transparent at rest with a
+        // subtle hover wash (Surface2 over Surface2 would be invisible, hence Surface3 for Filled hover).
+        Color? background = _variant switch
+        {
+            SwapVariant.Filled => IsHovered ? Tokens.Surface3 : Tokens.Surface2,
+            _ => IsHovered ? Tokens.Surface2 : null,
+        };
+        Color? border = _variant == SwapVariant.Outlined ? Tokens.Border : null;
+
+        return new BoxStyle
+        {
+            Background = background,
+            BorderColor = border,
+            BorderWidth = border is null ? 0f : 1f,
+            Radius = new CornerRadius(Tokens.RadiusButton),
+            FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null,
+        };
+    }
+
+    protected internal override void OnMouseEnter()
+    {
+        base.OnMouseEnter();
+        InvalidateBoxStyle();
+    }
+
+    protected internal override void OnMouseLeave()
+    {
+        base.OnMouseLeave();
+        InvalidateBoxStyle();
+    }
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {

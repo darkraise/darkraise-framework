@@ -184,4 +184,87 @@ public class SwapTests
         s.PaintContentForTest(ctx, new Rectangle(0, 0, 40, 40));
         Assert.Contains(ctx.Rects, r => r.Op == "StrokePath");
     }
+
+    [Fact]
+    public void Variant_DefaultsToDefault()
+    {
+        Assert.Equal(SwapVariant.Default, new Swap().Variant);
+    }
+
+    [Fact]
+    public void DefaultVariant_HasNoChromeAtRest()
+    {
+        var box = new Swap { Variant = SwapVariant.Default }.CurrentBoxStyle;
+        Assert.Null(box.Background);
+        Assert.Null(box.BorderColor);
+    }
+
+    [Fact]
+    public void OutlinedVariant_HasBorderAtRest()
+    {
+        var box = new Swap { Variant = SwapVariant.Outlined }.CurrentBoxStyle;
+        Assert.Null(box.Background);
+        Assert.Equal(ThemeManager.Current.Border, box.BorderColor);
+    }
+
+    [Fact]
+    public void FilledVariant_FillsWithSurfaceAtRest()
+    {
+        var box = new Swap { Variant = SwapVariant.Filled }.CurrentBoxStyle;
+        Assert.Equal(ThemeManager.Current.Surface2, box.Background);
+        Assert.Null(box.BorderColor);
+    }
+
+    [Theory]
+    [InlineData(SwapVariant.Default)]
+    [InlineData(SwapVariant.Outlined)]
+    public void Hover_AddsSubtleWash_OnDefaultAndOutlined(SwapVariant variant)
+    {
+        var s = new Swap { Variant = variant };
+        // Mirror the input router: it sets IsHovered, then calls OnMouseEnter (which invalidates).
+        s.IsHovered = true;
+        s.OnMouseEnter();
+        Assert.Equal(ThemeManager.Current.Surface2, s.CurrentBoxStyle.Background);
+
+        s.IsHovered = false;
+        s.OnMouseLeave();
+        Assert.Null(s.CurrentBoxStyle.Background); // back to transparent at rest
+    }
+
+    [Fact]
+    public void Hover_DeepensFill_OnFilled()
+    {
+        var s = new Swap { Variant = SwapVariant.Filled };
+        Assert.Equal(ThemeManager.Current.Surface2, s.CurrentBoxStyle.Background); // rest
+
+        s.IsHovered = true;
+        s.OnMouseEnter();
+        Assert.Equal(ThemeManager.Current.Surface3, s.CurrentBoxStyle.Background); // hover deepens
+    }
+
+    [Theory]
+    [InlineData(SwapVariant.Outlined)]
+    [InlineData(SwapVariant.Filled)]
+    public void Variants_UseButtonRadius(SwapVariant variant)
+    {
+        var box = new Swap { Variant = variant }.CurrentBoxStyle;
+        Assert.Equal(new CornerRadius(ThemeManager.Current.RadiusButton), box.Radius);
+    }
+
+    [Fact]
+    public void OutlinedVariant_ReservesBorderInMeasure()
+    {
+        static Swap Make(SwapVariant v) =>
+            new()
+            {
+                Variant = v,
+                OffContent = new Icon { Kind = IconKind.Moon, IconSize = 20 },
+            };
+        var def = Make(SwapVariant.Default).MeasureOverride(new Size(1000, 1000));
+        var outlined = Make(SwapVariant.Outlined).MeasureOverride(new Size(1000, 1000));
+
+        // The 1px border (inset by the renderer) is reserved, so the glyph isn't clamped smaller.
+        Assert.Equal(def.Width + 2, outlined.Width);
+        Assert.Equal(def.Height + 2, outlined.Height);
+    }
 }

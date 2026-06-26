@@ -286,12 +286,18 @@ public static class View
     /// <summary>A toggle button whose glyph is a <see cref="Controls.Swap"/> — clicking toggles and animates it.</summary>
     public static Controls.Toggle Toggle(Controls.Swap swap, bool isOn = false) => new() { Content = swap, IsOn = isOn };
 
-    public static Controls.Swap Swap(Control on, Control off, bool isOn = false) =>
+    public static Controls.Swap Swap(
+        Control on,
+        Control off,
+        bool isOn = false,
+        Controls.SwapVariant variant = Controls.SwapVariant.Default
+    ) =>
         new()
         {
             OnContent = on,
             OffContent = off,
             IsOn = isOn,
+            Variant = variant,
         };
 
     public static Controls.Timer Timer(System.TimeSpan initial) => new() { Initial = initial };

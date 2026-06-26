@@ -623,6 +623,33 @@ internal static class ButtonsDemos
     {
         var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
 
+        static Swap VariantSwap(SwapVariant v) =>
+            new()
+            {
+                Variant = v,
+                OnContent = new Icon { Kind = IconKind.Sun, IconSize = 20 },
+                OffContent = new Icon { Kind = IconKind.Moon, IconSize = 20 },
+                Width = 40,
+                Height = 40,
+            };
+
+        stack.Add(
+            Section(
+                "Variants",
+                """
+                new Swap
+                {
+                    Variant = SwapVariant.Outlined, // Default / Outlined / Filled
+                    OnContent = new Icon { Kind = IconKind.Sun, IconSize = 20 },
+                    OffContent = new Icon { Kind = IconKind.Moon, IconSize = 20 },
+                    Width = 40,
+                    Height = 40,
+                }
+                """,
+                WrapRow(VariantSwap(SwapVariant.Default), VariantSwap(SwapVariant.Outlined), VariantSwap(SwapVariant.Filled))
+            )
+        );
+
         stack.Add(
             Section(
                 "Text labels",
