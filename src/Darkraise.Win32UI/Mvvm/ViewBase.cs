@@ -6,7 +6,7 @@ using Darkraise.Win32UI.Controls;
 /// <summary>
 /// Base class for all Win32UI views. Each View builds a control tree for its ViewModel.
 /// </summary>
-public abstract class ViewBase<TViewModel>
+public abstract class ViewBase<TViewModel> : IView
     where TViewModel : DarkraiseScreen
 {
     public TViewModel ViewModel { get; private set; } = null!;
@@ -25,6 +25,8 @@ public abstract class ViewBase<TViewModel>
         ViewModel = vm;
         Root = BuildView(vm);
     }
+
+    void IView.OnCleanup() => OnCleanup();
 
     /// <summary>
     /// Called when the view's Root control is disposed (e.g., on page navigation).
