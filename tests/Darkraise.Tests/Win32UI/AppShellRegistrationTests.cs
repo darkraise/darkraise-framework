@@ -3,6 +3,10 @@ namespace Darkraise.Tests.Win32UI;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Mvvm;
 
+// Shares the ThemeManager collection so this class is serialized with the other tests that write the
+// static DataTemplateBinder._bindings dictionary (AppShellTests, NavigationHostTests) — preventing a
+// parallel-class race on that shared registry.
+[Collection("ThemeManager")]
 public class AppShellRegistrationTests
 {
     private sealed class MyShell : AppShellViewModel
