@@ -54,21 +54,33 @@ public class NavigationHost : ContainerControl
 
     private void OnItemsChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
+        // Clear() raises Reset with no OldItems; evict every cached screen no longer in Items.
+        if (e.Action == NotifyCollectionChangedAction.Reset)
+        {
+            var stale = _cache.Keys.Where(screen => _conductor is null || !_conductor.Items.Contains(screen)).ToList();
+            foreach (var screen in stale)
+                EvictScreen(screen);
+            return;
+        }
+
         if (e.OldItems is null)
             return;
         foreach (DarkraiseScreen removed in e.OldItems)
+            EvictScreen(removed);
+    }
+
+    private void EvictScreen(DarkraiseScreen screen)
+    {
+        if (!_cache.TryGetValue(screen, out var entry))
+            return;
+        _cache.Remove(screen);
+        entry.View?.OnCleanup();
+        if (ReferenceEquals(_current, entry.Root))
         {
-            if (!_cache.TryGetValue(removed, out var entry))
-                continue;
-            _cache.Remove(removed);
-            entry.View?.OnCleanup();
-            if (ReferenceEquals(_current, entry.Root))
-            {
-                Detach(entry.Root);
-                _current = null;
-            }
-            entry.Root.Dispose();
+            Detach(entry.Root);
+            _current = null;
         }
+        entry.Root.Dispose();
     }
 
     private void ShowActive()
@@ -114,8 +126,12 @@ public class NavigationHost : ContainerControl
             _conductor.PropertyChanged -= OnConductorPropertyChanged;
             _conductor.Items.CollectionChanged -= OnItemsChanged;
         }
+        // Detached cached roots are NOT in Children, so the base does not dispose them; release here.
         foreach (var entry in _cache.Values)
+        {
             entry.View?.OnCleanup();
+            entry.Root.Dispose();
+        }
         _cache.Clear();
         base.OnDisposing();
     }

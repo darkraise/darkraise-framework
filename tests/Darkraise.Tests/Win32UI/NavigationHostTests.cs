@@ -75,4 +75,38 @@ public class NavigationHostTests
         conductor.Items.Remove(p); // page closed
         Assert.Equal(1, PageScreenView.Cleanups);
     }
+
+    [Fact]
+    public void Dispose_CleansUpAllCachedViews()
+    {
+        PageScreenView.Cleanups = 0;
+        var conductor = NewConductor();
+        var host = new NavigationHost();
+        host.Bind(conductor);
+
+        var p1 = new PageScreen();
+        var p2 = new PageScreen();
+        conductor.ActiveItem = p1; // cached + active
+        conductor.ActiveItem = p2; // p1 detached + cached, p2 active
+
+        host.Dispose();
+        Assert.Equal(2, PageScreenView.Cleanups); // both cached views cleaned up
+    }
+
+    [Fact]
+    public void ClearingItems_CleansUpAndDisposesAllCachedViews()
+    {
+        PageScreenView.Cleanups = 0;
+        var conductor = NewConductor();
+        var host = new NavigationHost();
+        host.Bind(conductor);
+
+        var p1 = new PageScreen();
+        var p2 = new PageScreen();
+        conductor.ActiveItem = p1;
+        conductor.ActiveItem = p2;
+
+        conductor.Items.Clear(); // Reset action — must evict every cached entry
+        Assert.Equal(2, PageScreenView.Cleanups);
+    }
 }
