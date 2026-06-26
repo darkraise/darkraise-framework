@@ -321,12 +321,6 @@ public class Window : ContainerControl
         int cornerPref = NativeConstants.DWMWCP_ROUND;
         NativeMethods.DwmSetWindowAttribute(Handle, NativeConstants.DWMWA_WINDOW_CORNER_PREFERENCE, ref cornerPref, sizeof(int));
 
-        // Fluent preset → real Mica system backdrop on supported Windows builds; disabled for every
-        // other preset so switching away restores an opaque frame. On a native-caption window this
-        // makes the caption render real Mica (handled below); a custom title bar keeps its painted look.
-        bool micaActive = ThemeManager.Preset == ThemePreset.Fluent && WindowsBackdrop.IsMicaSupported;
-        WindowsBackdrop.ApplyMica(Handle, micaActive);
-
         // When a custom TitleBar is installed the OS caption is hidden via
         // WM_NCCALCSIZE, so DWM caption attributes are irrelevant. We only
         // push them when relying on the native caption.
@@ -334,12 +328,7 @@ public class Window : ContainerControl
         {
             var accent = Tokens.Primary.Base;
             uint captionColor;
-            if (micaActive)
-            {
-                // Let Mica show through the native caption instead of an opaque fill.
-                captionColor = NativeConstants.DWMWA_COLOR_DEFAULT;
-            }
-            else if (Tokens.AccentTitleBar)
+            if (Tokens.AccentTitleBar)
             {
                 // Full accent caption — set the color directly. Do NOT push the
                 // ratio to 1f: the dark branch blends with ratio + 0.05f toward

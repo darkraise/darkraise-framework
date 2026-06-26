@@ -273,19 +273,14 @@ internal sealed partial class CaptureHarness
     // ── Env parsing ────────────────────────────────────────────────────────
     private static (string, ThemePreset)[] ParsePresets(string? csv)
     {
+        // Default is the only preset; any requested name resolves to it.
         if (string.IsNullOrWhiteSpace(csv))
-            return [("default", ThemePreset.Default), ("fluent", ThemePreset.Fluent)];
-        var list = new List<(string, ThemePreset)>();
-        foreach (var part in csv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-        {
-            var p = part.ToLowerInvariant() switch
-            {
-                "fluent" or "glass" => ThemePreset.Fluent,
-                _ => ThemePreset.Default,
-            };
-            list.Add((part.ToLowerInvariant(), p));
-        }
-        return [.. list];
+            return [("default", ThemePreset.Default)];
+        return
+        [
+            .. csv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(part => (part.ToLowerInvariant(), ThemePreset.Default)),
+        ];
     }
 
     private static (string, AppTheme)[] ParseModes(string? csv)

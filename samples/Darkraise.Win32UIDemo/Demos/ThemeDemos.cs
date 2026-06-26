@@ -54,7 +54,6 @@ internal static class ThemeDemos
             Section(
                 "Axes",
                 AxisLine("Mode", "Light / Dark / System — System follows the OS Apps-use-light-theme preference."),
-                AxisLine("Preset", "Default / Fluent — Fluent adds a Windows 11 Mica material (where supported)."),
                 AxisLine("Background", "Solid / Gradient — paints the page canvas."),
                 AxisLine("Accent Color", "Nine-swatch grid driving the Primary color set plus derived chart colors."),
                 AxisLine("Radius", "Sharp / Subtle / Rounded / Pill — global corner-radius scale on a discrete slider."),
@@ -130,7 +129,6 @@ internal static class ThemeDemos
             Section(
                 "Axis reference",
                 AxisLine("Mode", "Segmented control, three options (Light / Dark / System)."),
-                AxisLine("Preset", "Segmented control (Default / Fluent); Fluent hidden where Mica is unsupported."),
                 AxisLine("Background", "Segmented control, two options (Solid / Gradient)."),
                 AxisLine("Accent Color", "Two-row circular-swatch grid; active swatch carries a foreground ring."),
                 AxisLine("Radius", "Discrete slider with a right-aligned value label.")
@@ -142,12 +140,12 @@ internal static class ThemeDemos
                 "Builder — hide axes",
                 """
                 View.ThemeSettings()
-                    .HideAxis(ThemeAxis.Preset, ThemeAxis.Background)
+                    .HideAxis(ThemeAxis.Radius, ThemeAxis.Background)
                     .Size(ThemeSettingsSize.Md)
                     .Build()
                 """,
-                View.ThemeSettings().HideAxis(ThemeAxis.Preset, ThemeAxis.Background).Size(ThemeSettingsSize.Md).Build(),
-                Muted("View.ThemeSettings().HideAxis(ThemeAxis.Preset, ThemeAxis.Background) — those two rows are omitted.")
+                View.ThemeSettings().HideAxis(ThemeAxis.Radius, ThemeAxis.Background).Size(ThemeSettingsSize.Md).Build(),
+                Muted("View.ThemeSettings().HideAxis(ThemeAxis.Radius, ThemeAxis.Background) — those two rows are omitted.")
             )
         );
 

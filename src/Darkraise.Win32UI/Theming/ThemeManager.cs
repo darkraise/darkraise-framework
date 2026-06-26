@@ -15,7 +15,7 @@ public static class ThemeManager
     public static AccentPreset Accent { get; private set; }
     public static SurfacePalette Surface { get; private set; }
 
-    /// <summary>Active visual preset (Default / Fluent).</summary>
+    /// <summary>Active visual preset (currently only Default).</summary>
     public static ThemePreset Preset { get; private set; } = ThemePreset.Default;
 
     /// <summary>Active UI density — scales spacing, control heights, paddings and font sizes.</summary>

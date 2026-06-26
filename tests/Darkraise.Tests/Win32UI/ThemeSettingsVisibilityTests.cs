@@ -28,7 +28,6 @@ public class ThemeSettingsVisibilityTests
 
     [Theory]
     [InlineData(ThemeAxis.Mode, "Mode")]
-    [InlineData(ThemeAxis.Preset, "Preset")]
     [InlineData(ThemeAxis.Background, "Background")]
     [InlineData(ThemeAxis.Accent, "Accent Color")]
     [InlineData(ThemeAxis.Radius, "Radius")]
@@ -41,7 +40,8 @@ public class ThemeSettingsVisibilityTests
         settings.HideAxis(axis);
         Assert.DoesNotContain(label, LabelTexts(settings));
         Assert.Equal(ThemeAxis.All & ~axis, settings.VisibleAxes);
-        Assert.Contains(axis == ThemeAxis.Mode ? "Preset" : "Mode", LabelTexts(settings));
+        // A different row stays visible — Mode unless Mode is the one hidden.
+        Assert.Contains(axis == ThemeAxis.Mode ? "Background" : "Mode", LabelTexts(settings));
     }
 
     [Fact]

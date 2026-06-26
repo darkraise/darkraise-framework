@@ -13,7 +13,7 @@ public class ThemePersistenceTests
         var state = new ThemeState
         {
             Mode = ThemeMode.Light,
-            Preset = ThemePreset.Fluent,
+            Preset = ThemePreset.Default,
             Accent = AccentPreset.Emerald,
             Surface = SurfacePalette.Slate,
             Radius = Radius.Pill,
@@ -28,7 +28,7 @@ public class ThemePersistenceTests
             var captured = ThemeManager.CaptureState();
 
             Assert.Equal(ThemeMode.Light, captured.Mode);
-            Assert.Equal(ThemePreset.Fluent, captured.Preset);
+            Assert.Equal(ThemePreset.Default, captured.Preset);
             Assert.Equal(AccentPreset.Emerald, captured.Accent);
             Assert.Equal(SurfacePalette.Slate, captured.Surface);
             Assert.Equal(Radius.Pill, captured.Radius);

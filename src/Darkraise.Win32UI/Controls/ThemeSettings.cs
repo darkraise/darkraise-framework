@@ -166,10 +166,7 @@ public class ThemeSettings : Panel
 
         if (IsAxisVisible(ThemeAxis.Mode))
             Add(BuildModeRow());
-        // The only non-Default preset is Fluent, which needs Mica — hide the whole row where it is
-        // unavailable, since there would be nothing but Default left to choose.
-        if (IsAxisVisible(ThemeAxis.Preset) && WindowsBackdrop.IsMicaSupported)
-            Add(BuildPresetRow());
+        // No preset row: Default is the only preset, so there is nothing to choose.
         if (IsAxisVisible(ThemeAxis.Background))
             Add(BuildBackgroundRow());
         if (IsAxisVisible(ThemeAxis.Accent))
@@ -394,23 +391,6 @@ public class ThemeSettings : Panel
         };
         _syncs.Add(() => seg.SelectedIndex = (int)ThemeManager.Mode);
         return LabeledRow("Mode", seg);
-    }
-
-    // ── Preset (Default/Fluent — Fluent shown only where Mica is supported) ──
-
-    private Panel BuildPresetRow()
-    {
-        var seg = new SegmentedControl { Variant = SegmentedVariant.Outlined, SizeVariant = FontSize.Sm };
-        seg.AddItem("Default", IconKind.Square);
-        seg.AddItem("Fluent", IconKind.Blend);
-        seg.SelectedIndex = (int)ThemeManager.Preset;
-        seg.SelectionChanged += idx =>
-        {
-            if (idx >= 0 && !_syncing)
-                ThemeManager.SetPreset((ThemePreset)idx);
-        };
-        _syncs.Add(() => seg.SelectedIndex = (int)ThemeManager.Preset);
-        return LabeledRow("Preset", seg);
     }
 
     // ── Background (Solid/Gradient) ──

@@ -11,7 +11,7 @@ public class ThemeStateTests
         var source = new ThemeState
         {
             Mode = ThemeMode.Light,
-            Preset = ThemePreset.Fluent,
+            Preset = ThemePreset.Default,
             Accent = AccentPreset.Emerald,
             Surface = SurfacePalette.Slate,
             Radius = Radius.Pill,
@@ -25,7 +25,7 @@ public class ThemeStateTests
         target.CopyFrom(source);
 
         Assert.Equal(ThemeMode.Light, target.Mode);
-        Assert.Equal(ThemePreset.Fluent, target.Preset);
+        Assert.Equal(ThemePreset.Default, target.Preset);
         Assert.Equal(AccentPreset.Emerald, target.Accent);
         Assert.Equal(SurfacePalette.Slate, target.Surface);
         Assert.Equal(Radius.Pill, target.Radius);
