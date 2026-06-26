@@ -479,6 +479,44 @@ internal static class ButtonsDemos
             )
         );
 
+        stack.Add(
+            Section(
+                "Swap content",
+                """
+                new Toggle
+                {
+                    Content = new Swap
+                    {
+                        Animation = SwapAnimation.Rotate,
+                        OnContent = new Icon { Kind = IconKind.Moon, IconSize = 18 },
+                        OffContent = new Icon { Kind = IconKind.Sun, IconSize = 18 },
+                    },
+                }
+                """,
+                WrapRow(
+                    new Toggle
+                    {
+                        Content = new Swap
+                        {
+                            Animation = SwapAnimation.Rotate,
+                            OnContent = new Icon { Kind = IconKind.Moon, IconSize = 18 },
+                            OffContent = new Icon { Kind = IconKind.Sun, IconSize = 18 },
+                        },
+                    },
+                    new Toggle
+                    {
+                        IsOn = true,
+                        Content = new Swap
+                        {
+                            Animation = SwapAnimation.Scale,
+                            OnContent = new Icon { Kind = IconKind.Eye, IconSize = 18 },
+                            OffContent = new Icon { Kind = IconKind.EyeOff, IconSize = 18 },
+                        },
+                    }
+                )
+            )
+        );
+
         return stack;
     }
 

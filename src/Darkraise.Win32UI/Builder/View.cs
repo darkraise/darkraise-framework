@@ -283,6 +283,9 @@ public static class View
 
     public static Controls.Toggle Toggle(string text, bool isOn = false) => new() { Text = text, IsOn = isOn };
 
+    /// <summary>A toggle button whose glyph is a <see cref="Controls.Swap"/> — clicking toggles and animates it.</summary>
+    public static Controls.Toggle Toggle(Controls.Swap swap, bool isOn = false) => new() { Content = swap, IsOn = isOn };
+
     public static Controls.Swap Swap(Control on, Control off, bool isOn = false) =>
         new()
         {
