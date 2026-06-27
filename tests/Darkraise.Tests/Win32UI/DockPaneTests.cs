@@ -261,6 +261,31 @@ public class DockPaneTests
         Assert.False(tab.Visible);
     }
 
+    [Fact]
+    public void Topology_ChangeWhileCollapsed_KeepsSingleVisibleFill()
+    {
+        var content = new Stub();
+        var pane = new DockPane
+        {
+            Edge = DockEdge.Right,
+            Extent = 200,
+            CollapsedExtent = 40,
+            Content = content,
+        };
+
+        pane.BeginToggleForTests(open: false);
+        for (int i = 0; i < 60; i++)
+            pane.TickForTests(); // settle collapsed — tab is showing
+
+        // Reassign content while already collapsed
+        var newContent = new Stub();
+        pane.Content = newContent;
+
+        var tab = pane.Children.OfType<DockPaneCollapsedTab>().Single();
+        Assert.True(tab.Visible);
+        Assert.False(newContent.Visible);
+    }
+
     private sealed class StubConductor : OneActiveConductor<DarkraiseScreen> { }
 
     [Fact]

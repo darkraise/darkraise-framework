@@ -20,7 +20,7 @@ internal sealed class DockPaneCollapsedTab : Control
 
     protected override BoxStyle ComputeBoxStyle() => BoxStyle.Default;
 
-    // Fill the collapsed strip the parent DockLayout hands us.
+    // Fill whatever strip we're arranged into (we are the Fill child).
     public override Size MeasureOverride(Size available) => available;
 
     protected internal override void OnMouseEnter()

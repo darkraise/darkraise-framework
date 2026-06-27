@@ -67,6 +67,7 @@ public class DockPane : Panel, IFrameTickable
                 _dock.SetDockPosition(value, DockPosition.Fill);
             }
             RequestHostLayout();
+            ApplyCollapsedVisibility();
         }
     }
 
@@ -102,6 +103,7 @@ public class DockPane : Panel, IFrameTickable
                 _grip = null;
             }
             RequestHostLayout();
+            ApplyCollapsedVisibility();
         }
     }
 
@@ -306,6 +308,8 @@ public class DockPane : Panel, IFrameTickable
         bool peek = !_isOpen && _collapsedExtent > 0;
         if (peek)
             EnsureTab();
+        // DockLayout skips invisible children, so whichever Fill child is visible is arranged last among
+        // visible children — toggling Visible (not reordering) is what keeps exactly one Fill last.
         if (_content is not null)
             _content.Visible = !peek;
         if (_grip is not null)
