@@ -278,7 +278,7 @@ public class DockPane : Panel, IFrameTickable
         if (_content is null)
             return _collapsedExtent;
         var c = _content.MeasureOverride(available);
-        return (Horizontal ? c.Width : c.Height) + _collapsedExtent; // content + rail
+        return (Horizontal ? c.Width : c.Height) + _collapsedExtent;
     }
 
     private void EnsureTrigger()
