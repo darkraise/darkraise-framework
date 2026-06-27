@@ -38,4 +38,36 @@ public class DockPaneTests
         Assert.Equal(400, size.Width);
         Assert.Equal(40, size.Height);
     }
+
+    [Fact]
+    public void FixedExtent_OverridesContentSize()
+    {
+        var pane = new DockPane
+        {
+            Edge = DockEdge.Right,
+            Extent = 260,
+            Content = new Fixed(120, 40),
+        };
+        Assert.Equal(260, pane.MeasureOverride(new Size(400, 300)).Width);
+    }
+
+    [Fact]
+    public void Extent_ClampedToMinMax()
+    {
+        var pane = new DockPane
+        {
+            Edge = DockEdge.Right,
+            Extent = 1000,
+            MaxExtent = 300,
+        };
+        Assert.Equal(300, pane.MeasureOverride(new Size(400, 300)).Width);
+
+        var pane2 = new DockPane
+        {
+            Edge = DockEdge.Right,
+            Extent = 50,
+            MinExtent = 120,
+        };
+        Assert.Equal(120, pane2.MeasureOverride(new Size(400, 300)).Width);
+    }
 }

@@ -47,6 +47,9 @@ public class DockPane : Panel
         }
     }
 
+    /// <summary>Fixed docked size in px (width for Right, height for Bottom). 0 (default) = content-sized.</summary>
+    public int Extent { get; set; }
+
     /// <summary>Lower clamp for the docked extent (px). Default 0.</summary>
     public int MinExtent { get; set; }
 
@@ -56,10 +59,11 @@ public class DockPane : Panel
     /// <summary>True when the docked axis is horizontal (Edge == Right) — the extent is the pane width.</summary>
     private bool Horizontal => Edge == DockEdge.Right;
 
-    /// <summary>The natural (un-animated) docked extent before <see cref="MinExtent"/>/<see cref="MaxExtent"/> clamp.
-    /// (Tasks 2/3 edit this body in place to add fixed-extent mode.)</summary>
-    private int NaturalExtent(Size available)
+    /// <summary>The natural (un-animated) docked extent before <see cref="MinExtent"/>/<see cref="MaxExtent"/> clamp.</summary>
+    private protected virtual int NaturalExtent(Size available)
     {
+        if (Extent > 0)
+            return Extent;
         if (_content is null)
             return 0;
         var c = _content.MeasureOverride(available);
