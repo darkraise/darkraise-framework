@@ -11,8 +11,6 @@ public sealed class OpenProxyProvider : HttpProxyProviderBase
 {
     private const string ApiUrl = "https://api.openproxy.space/lists/http";
 
-    private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
-
     /// <inheritdoc />
     public override string Name => "OpenProxy";
 
@@ -25,7 +23,7 @@ public sealed class OpenProxyProvider : HttpProxyProviderBase
             if (string.IsNullOrEmpty(content))
                 return GetProxiesResult.Failed("Empty response from API");
 
-            var response = JsonSerializer.Deserialize<OpenProxyResponse>(content, JsonOptions);
+            var response = JsonSerializer.Deserialize(content, ProxyJsonContext.Default.OpenProxyResponse);
             if (response?.Data is null || response.Data.Count == 0)
                 return GetProxiesResult.Failed("No data in response");
 
@@ -46,14 +44,14 @@ public sealed class OpenProxyProvider : HttpProxyProviderBase
             return GetProxiesResult.Failed(ex.Message);
         }
     }
+}
 
-    private sealed class OpenProxyResponse
-    {
-        public List<OpenProxyDataItem>? Data { get; set; }
-    }
+internal sealed class OpenProxyResponse
+{
+    public List<OpenProxyDataItem>? Data { get; set; }
+}
 
-    private sealed class OpenProxyDataItem
-    {
-        public List<string>? Items { get; set; }
-    }
+internal sealed class OpenProxyDataItem
+{
+    public List<string>? Items { get; set; }
 }

@@ -12,12 +12,6 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
     private readonly FileStorageOptions _options;
     private readonly SemaphoreSlim _lock = new(1, 1);
 
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        WriteIndented = true,
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-    };
-
     private string JobsFilePath => Path.Combine(_options.Directory, "jobs.json");
     private string RecurringFilePath => Path.Combine(_options.Directory, "recurring.json");
     private string HistoryDirectory => Path.Combine(_options.Directory, "history");
@@ -310,7 +304,7 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
         try
         {
             var content = await File.ReadAllTextAsync(JobsFilePath, Encoding.UTF8);
-            var list = JsonSerializer.Deserialize<List<JobRecord>>(content, JsonOptions);
+            var list = JsonSerializer.Deserialize(content, JobStorageJsonContext.Default.ListJobRecord);
             return list?.ToDictionary(j => j.Id) ?? new Dictionary<string, JobRecord>();
         }
         catch (JsonException ex)
@@ -329,7 +323,7 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
 
     private async Task WriteJobsAsync(Dictionary<string, JobRecord> jobs)
     {
-        var content = JsonSerializer.Serialize(jobs.Values.ToList(), JsonOptions);
+        var content = JsonSerializer.Serialize(jobs.Values.ToList(), JobStorageJsonContext.Default.ListJobRecord);
         var tempPath = JobsFilePath + ".tmp";
         await File.WriteAllTextAsync(tempPath, content, Encoding.UTF8);
         File.Move(tempPath, JobsFilePath, overwrite: true);
@@ -343,7 +337,7 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
         try
         {
             var content = await File.ReadAllTextAsync(RecurringFilePath, Encoding.UTF8);
-            var list = JsonSerializer.Deserialize<List<RecurringJobRecord>>(content, JsonOptions);
+            var list = JsonSerializer.Deserialize(content, JobStorageJsonContext.Default.ListRecurringJobRecord);
             return list?.ToDictionary(r => r.Id) ?? new Dictionary<string, RecurringJobRecord>();
         }
         catch (JsonException ex)
@@ -362,7 +356,7 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
 
     private async Task WriteRecurringAsync(Dictionary<string, RecurringJobRecord> recurring)
     {
-        var content = JsonSerializer.Serialize(recurring.Values.ToList(), JsonOptions);
+        var content = JsonSerializer.Serialize(recurring.Values.ToList(), JobStorageJsonContext.Default.ListRecurringJobRecord);
         var tempPath = RecurringFilePath + ".tmp";
         await File.WriteAllTextAsync(tempPath, content, Encoding.UTF8);
         File.Move(tempPath, RecurringFilePath, overwrite: true);
@@ -386,7 +380,7 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
         try
         {
             var content = await File.ReadAllTextAsync(path, Encoding.UTF8);
-            return JsonSerializer.Deserialize<List<JobHistoryEntry>>(content, JsonOptions) ?? [];
+            return JsonSerializer.Deserialize(content, JobStorageJsonContext.Default.ListJobHistoryEntry) ?? [];
         }
         catch (JsonException ex)
         {
@@ -405,7 +399,7 @@ public sealed class FileJobStorage : IJobStorage, IDisposable
     private async Task WriteHistoryAsync(string jobId, List<JobHistoryEntry> history)
     {
         var path = GetHistoryFilePath(jobId);
-        var content = JsonSerializer.Serialize(history, JsonOptions);
+        var content = JsonSerializer.Serialize(history, JobStorageJsonContext.Default.ListJobHistoryEntry);
         var tempPath = path + ".tmp";
         await File.WriteAllTextAsync(tempPath, content, Encoding.UTF8);
         File.Move(tempPath, path, overwrite: true);

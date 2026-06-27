@@ -11,8 +11,6 @@ public sealed class GimmeProxyProvider : HttpProxyProviderBase
 {
     private const string ApiUrl = "https://gimmeproxy.com/api/getProxy";
 
-    private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
-
     /// <inheritdoc />
     public override string Name => "GimmeProxy";
 
@@ -25,7 +23,7 @@ public sealed class GimmeProxyProvider : HttpProxyProviderBase
             if (string.IsNullOrEmpty(content))
                 return GetProxiesResult.Failed("Empty response from API");
 
-            var response = JsonSerializer.Deserialize<GimmeProxyResponse>(content, JsonOptions);
+            var response = JsonSerializer.Deserialize(content, ProxyJsonContext.Default.GimmeProxyResponse);
             if (response is null || string.IsNullOrEmpty(response.Ip))
                 return GetProxiesResult.Failed("Invalid JSON response");
 
@@ -42,10 +40,10 @@ public sealed class GimmeProxyProvider : HttpProxyProviderBase
             return GetProxiesResult.Failed(ex.Message);
         }
     }
+}
 
-    private sealed class GimmeProxyResponse
-    {
-        public string? Ip { get; set; }
-        public string? Port { get; set; }
-    }
+internal sealed class GimmeProxyResponse
+{
+    public string? Ip { get; set; }
+    public string? Port { get; set; }
 }

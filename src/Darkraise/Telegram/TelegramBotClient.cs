@@ -423,10 +423,11 @@ public sealed class TelegramBotClient : ITelegramBotClient
         CancellationToken cancellationToken
     )
     {
+        var body = JsonSerializer.Serialize(parameters, typeof(Dictionary<string, object>), TelegramJsonContext.Default);
         var response = await _client
             .Post(method)
             .AcceptJson()
-            .WithJsonBody(parameters, _jsonOptions)
+            .WithStringBody(body, ContentType.Json)
             .ExecuteAsync(cancellationToken);
 
         return HandleResponse<T>(response);
@@ -440,7 +441,8 @@ public sealed class TelegramBotClient : ITelegramBotClient
         if (response.Content is null)
             throw new TelegramException(0, "Empty response from Telegram API.");
 
-        var apiResponse = JsonSerializer.Deserialize<ApiResponse<T>>(response.Content, _jsonOptions);
+        var apiResponse = (ApiResponse<T>?)
+            JsonSerializer.Deserialize(response.Content, typeof(ApiResponse<T>), TelegramJsonContext.Default);
         if (apiResponse is null)
             throw new TelegramException(0, "Failed to deserialize Telegram API response.");
 
@@ -482,7 +484,12 @@ public sealed class TelegramBotClient : ITelegramBotClient
                 if (replyToMessageId.HasValue)
                     form.Add(new StringContent(replyToMessageId.Value.ToString()), "reply_to_message_id");
                 if (replyMarkup is not null)
-                    form.Add(new StringContent(JsonSerializer.Serialize(replyMarkup, _jsonOptions)), "reply_markup");
+                    form.Add(
+                        new StringContent(
+                            JsonSerializer.Serialize(replyMarkup, replyMarkup.GetType(), TelegramJsonContext.Default)
+                        ),
+                        "reply_markup"
+                    );
 
                 configureExtra?.Invoke(form);
             })

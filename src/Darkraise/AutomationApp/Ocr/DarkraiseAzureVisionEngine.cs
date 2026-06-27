@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using System.Text;
+using System.Text.Json.Serialization;
 using Darkraise.Automation;
 using Darkraise.Automation.Ocr;
 using Darkraise.Automation.Types;
@@ -35,7 +36,10 @@ public class DarkraiseAzureVisionEngine(
             throw new AutomationException($"Azure Vision API error: {response.StatusCode} - {errorText}");
         }
 
-        var ocrResponse = response.Content.ReadFromJsonAsync<AzureOcrResponse>().GetAwaiter().GetResult();
+        var ocrResponse = response
+            .Content.ReadFromJsonAsync(AzureOcrJsonContext.Default.AzureOcrResponse)
+            .GetAwaiter()
+            .GetResult();
         if (ocrResponse == null)
             return [];
 
@@ -116,3 +120,18 @@ public class AzurePoint
     public int x { get; set; }
     public int y { get; set; }
 }
+
+// Source-generated metadata for the Azure Vision response shapes so deserialization works under
+// trimming / NativeAOT. Mirrors the implicit System.Net.Http.Json web defaults (camelCase naming,
+// case-insensitive matching) previously used by the reflection-based ReadFromJsonAsync<T> overload.
+[JsonSourceGenerationOptions(
+    PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
+    PropertyNameCaseInsensitive = true,
+    NumberHandling = JsonNumberHandling.AllowReadingFromString
+)]
+[JsonSerializable(typeof(AzureOcrResponse))]
+[JsonSerializable(typeof(ReadResult))]
+[JsonSerializable(typeof(AzureOcrBlock))]
+[JsonSerializable(typeof(AzureOcrText))]
+[JsonSerializable(typeof(AzurePoint))]
+internal sealed partial class AzureOcrJsonContext : JsonSerializerContext;

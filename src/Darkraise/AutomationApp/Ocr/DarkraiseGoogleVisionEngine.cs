@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using System.Text;
+using System.Text.Json.Serialization;
 using Darkraise.Automation;
 using Darkraise.Automation.Ocr;
 using Darkraise.Automation.Types;
@@ -44,7 +45,10 @@ public class DarkraiseGoogleVisionEngine : IOcrEngine
             throw new AutomationException($"Google Vision API error: {response.StatusCode} - {errorText}");
         }
 
-        var ocrResponse = response.Content.ReadFromJsonAsync<GoogleOcrResponse>().GetAwaiter().GetResult();
+        var ocrResponse = response
+            .Content.ReadFromJsonAsync(GoogleOcrJsonContext.Default.GoogleOcrResponse)
+            .GetAwaiter()
+            .GetResult();
         return ParseResponse(ocrResponse, scale);
     }
 
@@ -98,3 +102,18 @@ public class DarkraiseGoogleVisionEngine : IOcrEngine
         );
     }
 }
+
+// Source-generated metadata for the Google Vision response shapes so deserialization works under
+// trimming / NativeAOT. Mirrors the implicit System.Net.Http.Json web defaults (camelCase naming,
+// case-insensitive matching) previously used by the reflection-based ReadFromJsonAsync<T> overload.
+[JsonSourceGenerationOptions(
+    PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase,
+    PropertyNameCaseInsensitive = true,
+    NumberHandling = JsonNumberHandling.AllowReadingFromString
+)]
+[JsonSerializable(typeof(GoogleOcrResponse))]
+[JsonSerializable(typeof(AnnotateImageResponse))]
+[JsonSerializable(typeof(EntityAnnotation))]
+[JsonSerializable(typeof(BoundingPoly))]
+[JsonSerializable(typeof(Vertex))]
+internal sealed partial class GoogleOcrJsonContext : JsonSerializerContext;

@@ -1,6 +1,5 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
-using System.Text.Json;
 using System.Text.RegularExpressions;
 using Darkraise.RateLimitation.Notion.Models;
 
@@ -8,12 +7,6 @@ namespace Darkraise.RateLimitation.Notion;
 
 public partial class NotionApiClient(HttpClient httpClient, NotionApiOptions options)
 {
-    private static readonly JsonSerializerOptions JsonSerializerOptions = new()
-    {
-        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
-        DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull,
-    };
-
     public void SetupHttpClient()
     {
         if (httpClient.BaseAddress == null)
@@ -37,9 +30,14 @@ public partial class NotionApiClient(HttpClient httpClient, NotionApiOptions opt
     public async Task<List<Page>> GetAllPages(CancellationToken cancellationToken = default)
     {
         var url = $"{ApiEndpoints.Database}/{options.DatabaseId}/query";
-        var response = await httpClient.PostAsJsonAsync(url, new { }, JsonSerializerOptions, cancellationToken);
+        var response = await httpClient.PostAsJsonAsync(
+            url,
+            new DatabaseQueryRequest(),
+            NotionJsonContext.Default.DatabaseQueryRequest,
+            cancellationToken
+        );
         response.EnsureSuccessStatusCode();
-        var queryResult = await response.Content.ReadFromJsonAsync<QueryResult>(JsonSerializerOptions, cancellationToken);
+        var queryResult = await response.Content.ReadFromJsonAsync(NotionJsonContext.Default.QueryResult, cancellationToken);
         var pages = queryResult?.Results ?? [];
 
         return pages;
@@ -52,7 +50,7 @@ public partial class NotionApiClient(HttpClient httpClient, NotionApiOptions opt
 
         var response = await httpClient.GetAsync(url, cancellationToken);
         response.EnsureSuccessStatusCode();
-        var page = await response.Content.ReadFromJsonAsync<Page>(JsonSerializerOptions, cancellationToken);
+        var page = await response.Content.ReadFromJsonAsync(NotionJsonContext.Default.Page, cancellationToken);
 
         return page;
     }
@@ -60,11 +58,23 @@ public partial class NotionApiClient(HttpClient httpClient, NotionApiOptions opt
     public async Task<Page?> GetPageByTitle(string pageTitle, CancellationToken cancellationToken = default)
     {
         var url = $"{ApiEndpoints.Database}/{options.DatabaseId}/query";
-        var filter = new { filter = new { property = "Service Name", title = new { equals = pageTitle } } };
+        var filter = new DatabaseQueryRequest
+        {
+            Filter = new NotionQueryFilter
+            {
+                Property = "Service Name",
+                Title = new TitleEqualsFilter { EqualsValue = pageTitle },
+            },
+        };
 
-        var queryResponse = await httpClient.PostAsJsonAsync(url, filter, JsonSerializerOptions, cancellationToken);
+        var queryResponse = await httpClient.PostAsJsonAsync(
+            url,
+            filter,
+            NotionJsonContext.Default.DatabaseQueryRequest,
+            cancellationToken
+        );
         queryResponse.EnsureSuccessStatusCode();
-        var queryResult = await queryResponse.Content.ReadFromJsonAsync<QueryResult>(JsonSerializerOptions, cancellationToken);
+        var queryResult = await queryResponse.Content.ReadFromJsonAsync(NotionJsonContext.Default.QueryResult, cancellationToken);
         var page = queryResult?.Results.FirstOrDefault();
 
         return page;
@@ -84,9 +94,9 @@ public partial class NotionApiClient(HttpClient httpClient, NotionApiOptions opt
             Properties = properties,
         };
 
-        var response = await httpClient.PostAsJsonAsync(url, newPage, JsonSerializerOptions, cancellationToken);
+        var response = await httpClient.PostAsJsonAsync(url, newPage, NotionJsonContext.Default.Page, cancellationToken);
         response.EnsureSuccessStatusCode();
-        var page = await response.Content.ReadFromJsonAsync<Page>(JsonSerializerOptions, cancellationToken);
+        var page = await response.Content.ReadFromJsonAsync(NotionJsonContext.Default.Page, cancellationToken);
 
         return page;
     }
@@ -100,9 +110,9 @@ public partial class NotionApiClient(HttpClient httpClient, NotionApiOptions opt
         ValidatePageId(pageId);
         var url = $"{ApiEndpoints.Page}/{Uri.EscapeDataString(pageId)}";
         var updatedPage = new Page { Properties = properties };
-        var response = await httpClient.PatchAsJsonAsync(url, updatedPage, JsonSerializerOptions, cancellationToken);
+        var response = await httpClient.PatchAsJsonAsync(url, updatedPage, NotionJsonContext.Default.Page, cancellationToken);
         response.EnsureSuccessStatusCode();
-        var page = await response.Content.ReadFromJsonAsync<Page>(JsonSerializerOptions, cancellationToken);
+        var page = await response.Content.ReadFromJsonAsync(NotionJsonContext.Default.Page, cancellationToken);
 
         return page;
     }

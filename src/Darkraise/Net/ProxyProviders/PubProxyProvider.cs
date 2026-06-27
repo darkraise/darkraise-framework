@@ -11,8 +11,6 @@ public sealed class PubProxyProvider : HttpProxyProviderBase
 {
     private const string ApiUrl = "https://pubproxy.com/api/proxy";
 
-    private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
-
     /// <inheritdoc />
     public override string Name => "PubProxy";
 
@@ -25,7 +23,7 @@ public sealed class PubProxyProvider : HttpProxyProviderBase
             if (string.IsNullOrEmpty(content))
                 return GetProxiesResult.Failed("Empty response from API");
 
-            var response = JsonSerializer.Deserialize<PubProxyResponse>(content, JsonOptions);
+            var response = JsonSerializer.Deserialize(content, ProxyJsonContext.Default.PubProxyResponse);
             if (response?.Data is null || response.Data.Count == 0)
                 return GetProxiesResult.Failed("No data in response");
 
@@ -45,15 +43,15 @@ public sealed class PubProxyProvider : HttpProxyProviderBase
             return GetProxiesResult.Failed(ex.Message);
         }
     }
+}
 
-    private sealed class PubProxyResponse
-    {
-        public List<PubProxyItem>? Data { get; set; }
-    }
+internal sealed class PubProxyResponse
+{
+    public List<PubProxyItem>? Data { get; set; }
+}
 
-    private sealed class PubProxyItem
-    {
-        public string? Ip { get; set; }
-        public string? Port { get; set; }
-    }
+internal sealed class PubProxyItem
+{
+    public string? Ip { get; set; }
+    public string? Port { get; set; }
 }
