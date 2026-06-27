@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 
 namespace Darkraise.Extensions;
@@ -17,6 +18,9 @@ public static class ObjectExtensions
         return type == typeof(string) || type == typeof(DateTime) || type.GetTypeInfo().IsPrimitive;
     }
 
+    [RequiresUnreferencedCode(
+        "Resolves properties by name via reflection over the runtime type, which cannot be statically analyzed for trimming."
+    )]
     public static object? GetPropertyValue(this object value, string path, string pathDelimiter = ":")
     {
         var props = path.Split(pathDelimiter);
@@ -29,6 +33,9 @@ public static class ObjectExtensions
         return currentValue;
     }
 
+    [RequiresUnreferencedCode(
+        "Resolves properties by name via reflection over the runtime type, which cannot be statically analyzed for trimming."
+    )]
     public static void SetPropertyValue(this object value, string path, object propertyValue, string pathDelimiter = ":")
     {
         var props = path.Split(pathDelimiter);

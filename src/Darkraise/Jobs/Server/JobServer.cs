@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Darkraise.DependencyInjection;
 using Darkraise.Jobs.Storage;
 using Darkraise.Logging;
@@ -41,6 +42,10 @@ public sealed class JobServer : IJobServer
     public bool IsRunning => _cts is not null && !_cts.IsCancellationRequested;
 
     /// <inheritdoc />
+    [RequiresUnreferencedCode(
+        "Starts workers that resolve job types from stored names and deserialize arguments via reflection; the job and argument types must be preserved for trimming."
+    )]
+    [RequiresDynamicCode("Starts workers that deserialize job arguments to runtime types and invoke typed jobs via reflection.")]
     public Task StartAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);

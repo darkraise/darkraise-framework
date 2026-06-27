@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Darkraise.DependencyInjection;
 using Darkraise.Jobs.Client;
 using Darkraise.Jobs.Server;
@@ -104,7 +105,9 @@ public static class JobsRegistration
     /// <typeparam name="TStorage">The storage implementation type.</typeparam>
     /// <param name="registry">The service registry.</param>
     /// <returns>A builder for further configuration.</returns>
-    public static JobsBuilder AddJobs<TStorage>(this IServiceRegistry registry)
+    public static JobsBuilder AddJobs<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TStorage>(
+        this IServiceRegistry registry
+    )
         where TStorage : class, IJobStorage
     {
         return registry.AddJobs<TStorage>(_ => { });
@@ -117,7 +120,10 @@ public static class JobsRegistration
     /// <param name="registry">The service registry.</param>
     /// <param name="configure">Action to configure job options.</param>
     /// <returns>A builder for further configuration.</returns>
-    public static JobsBuilder AddJobs<TStorage>(this IServiceRegistry registry, Action<JobsOptions> configure)
+    public static JobsBuilder AddJobs<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TStorage>(
+        this IServiceRegistry registry,
+        Action<JobsOptions> configure
+    )
         where TStorage : class, IJobStorage
     {
         registry.Register(typeof(IJobStorage), typeof(TStorage), ServiceLifetime.Singleton);

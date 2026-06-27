@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Darkraise.DataProvider;
@@ -18,6 +19,10 @@ public static class BusinessActionsRegistration
     /// <param name="assembly">The assembly to scan for business actions.</param>
     /// <param name="lifetime">The service lifetime (default is Scoped).</param>
     /// <returns>The registry for chaining.</returns>
+    [RequiresUnreferencedCode(
+        "Discovers business actions by scanning assembly types via reflection. Register actions explicitly with "
+            + "AddBusinessAction for trimming and AOT."
+    )]
     public static IServiceRegistry AddBusinessActions<TContext>(
         this IServiceRegistry registry,
         Assembly assembly,
@@ -63,6 +68,10 @@ public static class BusinessActionsRegistration
     /// <param name="registry">The service registry.</param>
     /// <param name="lifetime">The service lifetime (default is Scoped).</param>
     /// <returns>The registry for chaining.</returns>
+    [RequiresUnreferencedCode(
+        "Discovers business actions by scanning assembly types via reflection. Register actions explicitly with "
+            + "AddBusinessAction for trimming and AOT."
+    )]
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static IServiceRegistry AddBusinessActions<TContext>(
         this IServiceRegistry registry,
@@ -80,10 +89,12 @@ public static class BusinessActionsRegistration
     /// <param name="registry">The service registry.</param>
     /// <param name="lifetime">The service lifetime (default is Scoped).</param>
     /// <returns>The registry for chaining.</returns>
-    public static IServiceRegistry AddBusinessAction<TAction>(
-        this IServiceRegistry registry,
-        ServiceLifetime lifetime = ServiceLifetime.Scoped
-    )
+    public static IServiceRegistry AddBusinessAction<
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.Interfaces
+        )]
+            TAction
+    >(this IServiceRegistry registry, ServiceLifetime lifetime = ServiceLifetime.Scoped)
         where TAction : class, IBusinessAction
     {
         if (!registry.IsRegistered(typeof(TAction)))
@@ -107,6 +118,7 @@ public static class BusinessActionsRegistration
         return registry;
     }
 
+    [RequiresUnreferencedCode("Scans assemblies via reflection.")]
     private static Type[] GetLoadableTypes(Assembly assembly)
     {
         try

@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Linq;
 using System.Text;
@@ -25,7 +26,7 @@ public class IniFileSerializer(IniScheme? iniScheme = null)
         return builder.ToString();
     }
 
-    public string Serialize<T>(T instance)
+    public string Serialize<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] T>(T instance)
     {
         if (instance == null)
         {
@@ -33,7 +34,7 @@ public class IniFileSerializer(IniScheme? iniScheme = null)
         }
         var scheme = IniScheme.Default;
         var builder = new StringBuilder();
-        var properties = instance.GetType().GetProperties();
+        var properties = typeof(T).GetProperties();
         foreach (var property in properties)
         {
             var value = property.GetValue(instance);
@@ -48,7 +49,19 @@ public class IniFileSerializer(IniScheme? iniScheme = null)
         return builder.ToString();
     }
 
-    public T Deserialize<T>(IniFile iniFile)
+    [UnconditionalSuppressMessage(
+        "Trimming",
+        "IL2072",
+        Justification = "Section target types are obtained from PropertyInfo.PropertyType at runtime and cannot carry "
+            + "DynamicallyAccessedMembers annotations. Consumers of this reflection-based INI mapper must preserve their "
+            + "configuration model types under trimming."
+    )]
+    public T Deserialize<
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
+        )]
+            T
+    >(IniFile iniFile)
     {
         var targetType = typeof(T);
         var targetInstance = Activator.CreateInstance(targetType);
@@ -78,7 +91,13 @@ public class IniFileSerializer(IniScheme? iniScheme = null)
         return (T)targetInstance;
     }
 
-    private object DeserializeSection(IHasProperties section, Type targetType)
+    private object DeserializeSection(
+        IHasProperties section,
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
+        )]
+            Type targetType
+    )
     {
         var targetInstance = Activator.CreateInstance(targetType);
         var properties = targetType.GetProperties();

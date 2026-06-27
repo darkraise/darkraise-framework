@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using Darkraise.DependencyInjection;
 using Darkraise.Jobs.Storage;
@@ -21,7 +22,12 @@ public sealed class JobsBuilder
     /// </summary>
     /// <typeparam name="TJob">The job type to register.</typeparam>
     /// <returns>The builder for chaining.</returns>
-    public JobsBuilder AddJob<TJob>()
+    public JobsBuilder AddJob<
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.Interfaces
+        )]
+            TJob
+    >()
         where TJob : class, IJob
     {
         if (!_registry.IsRegistered(typeof(TJob)))
@@ -40,6 +46,9 @@ public sealed class JobsBuilder
     /// </summary>
     /// <param name="assembly">The assembly to scan.</param>
     /// <returns>The builder for chaining.</returns>
+    [RequiresUnreferencedCode(
+        "Scans the assembly for job types via reflection; the discovered types and their members may be trimmed."
+    )]
     public JobsBuilder AddJobs(Assembly assembly)
     {
         var jobTypes = assembly
@@ -93,7 +102,7 @@ public sealed class JobsBuilder
     /// </summary>
     /// <typeparam name="TStorage">The storage implementation type.</typeparam>
     /// <returns>The builder for chaining.</returns>
-    public JobsBuilder UseStorage<TStorage>()
+    public JobsBuilder UseStorage<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TStorage>()
         where TStorage : class, IJobStorage
     {
         _registry.Register(typeof(IJobStorage), typeof(TStorage), ServiceLifetime.Singleton);
@@ -111,7 +120,7 @@ public sealed class JobsBuilder
         return this;
     }
 
-    private void RegisterJobInterfaces(Type jobType)
+    private void RegisterJobInterfaces([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.Interfaces)] Type jobType)
     {
         foreach (
             var iface in jobType

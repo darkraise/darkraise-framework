@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Darkraise.DependencyInjection;
 using Darkraise.Telegram.Commands;
 using Darkraise.Telegram.Polling;
@@ -67,7 +68,9 @@ public static class TelegramRegistration
         return registry;
     }
 
-    public static IServiceRegistry AddTelegramCommand<THandler>(this IServiceRegistry registry)
+    public static IServiceRegistry AddTelegramCommand<
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] THandler
+    >(this IServiceRegistry registry)
         where THandler : class, ICommandHandler, new()
     {
         // Determine the command name without instantiating (use a temporary instance).

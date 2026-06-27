@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 using Darkraise.DependencyInjection;
@@ -17,6 +18,10 @@ public static class CqrsRegistration
     /// <param name="assembly">The assembly to scan for handlers.</param>
     /// <param name="lifetime">The service lifetime (default is Scoped).</param>
     /// <returns>The registry for chaining.</returns>
+    [RequiresUnreferencedCode(
+        "Discovers CQRS handlers by scanning assembly types via reflection. Register handlers explicitly with "
+            + "AddQueryHandler/AddCommandHandler for trimming and AOT."
+    )]
     public static IServiceRegistry AddCqrs(
         this IServiceRegistry registry,
         Assembly assembly,
@@ -57,6 +62,10 @@ public static class CqrsRegistration
     /// <param name="registry">The service registry.</param>
     /// <param name="lifetime">The service lifetime (default is Scoped).</param>
     /// <returns>The registry for chaining.</returns>
+    [RequiresUnreferencedCode(
+        "Discovers CQRS handlers by scanning assembly types via reflection. Register handlers explicitly with "
+            + "AddQueryHandler/AddCommandHandler for trimming and AOT."
+    )]
     [MethodImpl(MethodImplOptions.NoInlining)]
     public static IServiceRegistry AddCqrs(this IServiceRegistry registry, ServiceLifetime lifetime = ServiceLifetime.Scoped)
     {
@@ -70,10 +79,12 @@ public static class CqrsRegistration
     /// <param name="registry">The service registry.</param>
     /// <param name="lifetime">The service lifetime (default is Scoped).</param>
     /// <returns>The registry for chaining.</returns>
-    public static IServiceRegistry AddQueryHandler<THandler>(
-        this IServiceRegistry registry,
-        ServiceLifetime lifetime = ServiceLifetime.Scoped
-    )
+    public static IServiceRegistry AddQueryHandler<
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.Interfaces
+        )]
+            THandler
+    >(this IServiceRegistry registry, ServiceLifetime lifetime = ServiceLifetime.Scoped)
         where THandler : class
     {
         EnsureDispatcherRegistered(registry);
@@ -88,10 +99,12 @@ public static class CqrsRegistration
     /// <param name="registry">The service registry.</param>
     /// <param name="lifetime">The service lifetime (default is Scoped).</param>
     /// <returns>The registry for chaining.</returns>
-    public static IServiceRegistry AddCommandHandler<THandler>(
-        this IServiceRegistry registry,
-        ServiceLifetime lifetime = ServiceLifetime.Scoped
-    )
+    public static IServiceRegistry AddCommandHandler<
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.Interfaces
+        )]
+            THandler
+    >(this IServiceRegistry registry, ServiceLifetime lifetime = ServiceLifetime.Scoped)
         where THandler : class
     {
         EnsureDispatcherRegistered(registry);
@@ -116,6 +129,7 @@ public static class CqrsRegistration
         }
     }
 
+    [RequiresUnreferencedCode("Scans assemblies via reflection.")]
     private static Type[] GetLoadableTypes(Assembly assembly)
     {
         try
@@ -128,6 +142,7 @@ public static class CqrsRegistration
         }
     }
 
+    [RequiresUnreferencedCode("Scans assemblies via reflection to discover handler types.")]
     private static void RegisterHandlers(
         IServiceRegistry registry,
         Assembly assembly,
@@ -147,7 +162,10 @@ public static class CqrsRegistration
 
     private static void RegisterHandler(
         IServiceRegistry registry,
-        Type handlerType,
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicConstructors | DynamicallyAccessedMemberTypes.Interfaces
+        )]
+            Type handlerType,
         Type handlerInterfaceType,
         ServiceLifetime lifetime
     )

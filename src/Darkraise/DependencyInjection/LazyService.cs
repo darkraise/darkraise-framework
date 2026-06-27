@@ -1,10 +1,12 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Darkraise.DependencyInjection;
 
 /// <summary>
 /// A lazy resolver that defers service resolution until first access.
 /// </summary>
 /// <typeparam name="T">The service type to resolve.</typeparam>
-public class LazyService<T> : Lazy<T>
+public class LazyService<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] T> : Lazy<T>
     where T : class
 {
     /// <summary>
@@ -19,7 +21,8 @@ public class LazyService<T> : Lazy<T>
 /// A lazy resolver that defers keyed service resolution until first access.
 /// </summary>
 /// <typeparam name="T">The service type to resolve.</typeparam>
-public class KeyedLazyService<T> : Lazy<T>
+public class KeyedLazyService<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicParameterlessConstructor)] T>
+    : Lazy<T>
     where T : class
 {
     /// <summary>

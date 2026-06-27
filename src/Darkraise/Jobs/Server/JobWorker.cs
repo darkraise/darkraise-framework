@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Darkraise.Jobs.Storage;
 using Darkraise.Logging;
 
@@ -33,6 +34,10 @@ internal sealed class JobWorker
     /// Starts the worker background loop.
     /// </summary>
     /// <param name="cancellationToken">Cancellation token to stop the worker.</param>
+    [RequiresUnreferencedCode(
+        "Executes jobs which resolve their type from a stored name and deserialize arguments via reflection; the job and argument types must be preserved for trimming."
+    )]
+    [RequiresDynamicCode("Executes jobs which deserialize arguments to a runtime type and invoke the typed job via reflection.")]
     public void Start(CancellationToken cancellationToken)
     {
         _workerTask = RunAsync(cancellationToken);
@@ -56,6 +61,10 @@ internal sealed class JobWorker
         }
     }
 
+    [RequiresUnreferencedCode(
+        "Executes jobs which resolve their type from a stored name and deserialize arguments via reflection; the job and argument types must be preserved for trimming."
+    )]
+    [RequiresDynamicCode("Executes jobs which deserialize arguments to a runtime type and invoke the typed job via reflection.")]
     private async Task RunAsync(CancellationToken cancellationToken)
     {
         _logger?.Debug($"Worker {_workerId} started");

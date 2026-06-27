@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 
 namespace Darkraise.Jobs;
 
@@ -18,11 +19,17 @@ internal static class JobTypeResolver
     /// </summary>
     /// <param name="typeName">The stored type name.</param>
     /// <returns>The resolved type, or null if not found.</returns>
+    [RequiresUnreferencedCode(
+        "Resolves job types from stored names via Type.GetType, which requires the types to be preserved for trimming."
+    )]
     public static Type? ResolveType(string typeName)
     {
         return TypeCache.GetOrAdd(typeName, Resolve);
     }
 
+    [RequiresUnreferencedCode(
+        "Resolves job types from stored names via Type.GetType, which requires the types to be preserved for trimming."
+    )]
     private static Type? Resolve(string typeName)
     {
         // Try direct resolution first (handles both short and assembly-qualified names)
@@ -70,7 +77,7 @@ internal static class JobTypeResolver
     /// </summary>
     /// <typeparam name="TJob">The job type.</typeparam>
     /// <returns>The args type name, or null if the job takes no arguments.</returns>
-    public static string? GetArgsTypeName<TJob>()
+    public static string? GetArgsTypeName<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.Interfaces)] TJob>()
         where TJob : IJob
     {
         return GetArgsTypeName(typeof(TJob));
@@ -81,7 +88,7 @@ internal static class JobTypeResolver
     /// </summary>
     /// <param name="jobType">The job type.</param>
     /// <returns>The args type name, or null if the job takes no arguments.</returns>
-    public static string? GetArgsTypeName(Type jobType)
+    public static string? GetArgsTypeName([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.Interfaces)] Type jobType)
     {
         var jobInterface = jobType
             .GetInterfaces()

@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+
 namespace Darkraise.Jobs;
 
 /// <summary>
@@ -14,6 +16,10 @@ public interface IJobServer : IDisposable, IAsyncDisposable
     /// Starts the job server.
     /// </summary>
     /// <param name="cancellationToken">Cancellation token.</param>
+    [RequiresUnreferencedCode(
+        "Starts workers that resolve job types from stored names and deserialize arguments via reflection; the job and argument types must be preserved for trimming."
+    )]
+    [RequiresDynamicCode("Starts workers that deserialize job arguments to runtime types and invoke typed jobs via reflection.")]
     Task StartAsync(CancellationToken cancellationToken = default);
 
     /// <summary>

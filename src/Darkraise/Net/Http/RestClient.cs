@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Text;
 using System.Text.Json;
@@ -102,6 +103,10 @@ public sealed class RestClient : IRestClient
         }
     }
 
+    [RequiresUnreferencedCode(
+        "Deserializing the response uses reflection-based JSON; supply a source-generated JsonTypeInfo/JsonSerializerOptions for trimming/AOT."
+    )]
+    [RequiresDynamicCode("Deserializing the response uses reflection-based JSON which requires runtime code generation.")]
     public async Task<RestResponse<T>> ExecuteAsync<T>(RestRequest request, CancellationToken cancellationToken = default)
     {
         // Fix #3: Guard against use after disposal.

@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using Darkraise.AutomationApp.Attributes;
 
@@ -8,6 +9,9 @@ public static class ScriptScanner
 {
     private const string SCRIPT_NAME_FIELD = "SCRIPT_NAME";
 
+    [RequiresUnreferencedCode(
+        "Scans assemblies via reflection to discover IScript implementations and reflects over their members."
+    )]
     public static IEnumerable<ScriptDefinition> ScanForScripts(params Assembly[] assemblies)
     {
         var interfaceType = typeof(IScript);
@@ -23,7 +27,13 @@ public static class ScriptScanner
         }
     }
 
-    private static ScriptDefinition FromType(Type scriptType)
+    [RequiresUnreferencedCode("Reflects over the script type's constructors, fields and parameters.")]
+    private static ScriptDefinition FromType(
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.NonPublicFields | DynamicallyAccessedMemberTypes.PublicConstructors
+        )]
+            Type scriptType
+    )
     {
         var nameConst = scriptType.GetField(SCRIPT_NAME_FIELD, BindingFlags.Static | BindingFlags.NonPublic);
         var constructors = scriptType.GetConstructors();
@@ -40,6 +50,7 @@ public static class ScriptScanner
         };
     }
 
+    [RequiresUnreferencedCode("Reflects over the parameter type and, for enums, its members.")]
     private static ScriptConstructorParam FromParameterInfo(ParameterInfo parameterInfo)
     {
         var displayNameAttribute = parameterInfo.GetCustomAttribute<ParamDisplayNameAttribute>();
@@ -73,6 +84,7 @@ public static class ScriptScanner
         };
     }
 
+    [RequiresUnreferencedCode("Reflects over the enum's members to read names and descriptions.")]
     private static List<KeyValuePair<string, string>> GetEnumValues(Type enumType)
     {
         var members = enumType.GetMembers(BindingFlags.Public | BindingFlags.Static);

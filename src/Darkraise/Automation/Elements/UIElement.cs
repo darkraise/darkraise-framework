@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using Darkraise.Automation.Input;
 using Darkraise.Automation.Interop;
@@ -11,6 +12,11 @@ namespace Darkraise.Automation.Elements;
 /// </summary>
 public sealed class UIElement : IDisposable
 {
+    const string ComTrimMessage =
+        "Resolving MSAA accessible objects marshals COM interfaces through the oleacc P/Invokes, which is not compatible with trimming.";
+    const string ComAotMessage =
+        "Resolving MSAA accessible objects relies on built-in COM interop, which is not supported with full ahead-of-time compilation.";
+
     readonly IAccessible _acc;
     readonly object _childId;
     bool _disposed;
@@ -166,6 +172,8 @@ public sealed class UIElement : IDisposable
     /// <summary>Gets the window that contains this element.</summary>
     public WindowHandle WndContainer
     {
+        [RequiresUnreferencedCode(ComTrimMessage)]
+        [RequiresDynamicCode(ComAotMessage)]
         get
         {
             NativeMethods.WindowFromAccessibleObject(_acc, out var hwnd);
@@ -514,6 +522,8 @@ public sealed class UIElement : IDisposable
     }
 
     /// <summary>Gets the element from a window.</summary>
+    [RequiresUnreferencedCode(ComTrimMessage)]
+    [RequiresDynamicCode(ComAotMessage)]
     public static UIElement? FromWindow(WindowHandle window, int objectId = NativeConstants.OBJID_CLIENT)
     {
         var iid = NativeMethods.IID_IAccessible;
@@ -522,6 +532,8 @@ public sealed class UIElement : IDisposable
     }
 
     /// <summary>Gets the element at a screen point.</summary>
+    [RequiresUnreferencedCode(ComTrimMessage)]
+    [RequiresDynamicCode(ComAotMessage)]
     public static UIElement? FromPoint(int x, int y)
     {
         var hr = NativeMethods.AccessibleObjectFromPoint(new POINT(x, y), out var obj, out var childId);
@@ -529,6 +541,8 @@ public sealed class UIElement : IDisposable
     }
 
     /// <summary>Gets the element at a screen point.</summary>
+    [RequiresUnreferencedCode(ComTrimMessage)]
+    [RequiresDynamicCode(ComAotMessage)]
     public static UIElement? FromPoint(AutoPoint point) => FromPoint(point.X, point.Y);
 
     public void Dispose()

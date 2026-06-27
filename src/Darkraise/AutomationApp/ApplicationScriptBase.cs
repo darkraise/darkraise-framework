@@ -1,9 +1,11 @@
+using System.Diagnostics.CodeAnalysis;
 using Darkraise.Automation;
 using Darkraise.Automation.Windows;
 
 namespace Darkraise.AutomationApp;
 
-public abstract class ApplicationScriptBase<TApp> : ScriptBase
+public abstract class ApplicationScriptBase<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)] TApp>
+    : ScriptBase
     where TApp : AutomationApplicationBase
 {
     protected bool Initialized;

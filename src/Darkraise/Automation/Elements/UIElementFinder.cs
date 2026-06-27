@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Darkraise.Automation.Interop;
 using Darkraise.Automation.Windows;
 
@@ -66,6 +67,12 @@ public sealed class UIElementFinder
     }
 
     /// <summary>Finds the first matching element.</summary>
+    [RequiresUnreferencedCode(
+        "Resolving MSAA accessible objects marshals COM interfaces through the oleacc P/Invokes, which is not compatible with trimming."
+    )]
+    [RequiresDynamicCode(
+        "Resolving MSAA accessible objects relies on built-in COM interop, which is not supported with full ahead-of-time compilation."
+    )]
     public UIElement? Find()
     {
         var root = UIElement.FromWindow(_window);
@@ -80,6 +87,12 @@ public sealed class UIElementFinder
     }
 
     /// <summary>Finds all matching elements.</summary>
+    [RequiresUnreferencedCode(
+        "Resolving MSAA accessible objects marshals COM interfaces through the oleacc P/Invokes, which is not compatible with trimming."
+    )]
+    [RequiresDynamicCode(
+        "Resolving MSAA accessible objects relies on built-in COM interop, which is not supported with full ahead-of-time compilation."
+    )]
     public UIElement[] FindAll()
     {
         var results = new List<UIElement>();
@@ -98,6 +111,12 @@ public sealed class UIElementFinder
     }
 
     /// <summary>Waits for a matching element to appear.</summary>
+    [RequiresUnreferencedCode(
+        "Resolving MSAA accessible objects marshals COM interfaces through the oleacc P/Invokes, which is not compatible with trimming."
+    )]
+    [RequiresDynamicCode(
+        "Resolving MSAA accessible objects relies on built-in COM interop, which is not supported with full ahead-of-time compilation."
+    )]
     public UIElement Wait(double timeoutSeconds)
     {
         var result = AutomationWait.WaitFor<UIElement>(timeoutSeconds, Find);

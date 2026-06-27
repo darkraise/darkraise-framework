@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using Darkraise.DependencyInjection;
 using Darkraise.Jobs.Storage;
@@ -28,6 +29,13 @@ internal sealed class JobExecutor
     /// </summary>
     /// <param name="job">The job to execute.</param>
     /// <param name="cancellationToken">Cancellation token.</param>
+    [RequiresUnreferencedCode(
+        "Resolves the job type from its stored name and deserializes its arguments to a runtime type via reflection; "
+            + "the job and argument types must be preserved for trimming."
+    )]
+    [RequiresDynamicCode(
+        "Deserializes job arguments to a runtime type and invokes the typed job method via reflection, which requires runtime code generation."
+    )]
     public async Task ExecuteAsync(JobRecord job, CancellationToken cancellationToken)
     {
         var startedAt = DateTime.UtcNow;

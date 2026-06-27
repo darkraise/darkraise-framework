@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 
 namespace Darkraise.Net.Http.Serialization;
@@ -9,6 +10,10 @@ public sealed class FormUrlEncodedSerializer : IContentSerializer
 
     public string ContentType => Http.ContentType.FormUrlEncoded;
 
+    [RequiresUnreferencedCode(
+        "Form serialization reflects over the public properties of arbitrary types; supply source-generated metadata for trimming/AOT."
+    )]
+    [RequiresDynamicCode("Form serialization reflects over arbitrary types which may require runtime code generation.")]
     public string Serialize<T>(T value)
     {
         var properties = GetProperties(typeof(T))
@@ -18,11 +23,19 @@ public sealed class FormUrlEncodedSerializer : IContentSerializer
         return string.Join('&', properties);
     }
 
+    [RequiresUnreferencedCode(
+        "Form deserialization reflects over the public properties of arbitrary types; supply source-generated metadata for trimming/AOT."
+    )]
+    [RequiresDynamicCode("Form deserialization reflects over arbitrary types which may require runtime code generation.")]
     public T? Deserialize<T>(string content)
     {
         throw new NotSupportedException("Form URL encoded deserialization is not supported.");
     }
 
+    [RequiresUnreferencedCode(
+        "Form serialization reflects over the public properties of arbitrary types; supply source-generated metadata for trimming/AOT."
+    )]
+    [RequiresDynamicCode("Form serialization reflects over arbitrary types which may require runtime code generation.")]
     public HttpContent ToHttpContent<T>(T value)
     {
         if (value is IEnumerable<KeyValuePair<string, string>> pairs)
@@ -37,5 +50,15 @@ public sealed class FormUrlEncodedSerializer : IContentSerializer
         return new FormUrlEncodedContent(properties);
     }
 
-    private static PropertyInfo[] GetProperties(Type type) => _propertyCache.GetOrAdd(type, static t => t.GetProperties());
+    private static PropertyInfo[] GetProperties(
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] Type type
+    )
+    {
+        if (_propertyCache.TryGetValue(type, out var cached))
+        {
+            return cached;
+        }
+
+        return _propertyCache.GetOrAdd(type, type.GetProperties());
+    }
 }

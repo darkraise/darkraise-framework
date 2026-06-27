@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Darkraise.Jobs.Cron;
 using Darkraise.Jobs.Storage;
 using Darkraise.Logging;
@@ -25,6 +26,9 @@ internal sealed class RecurringJobScheduler
     /// Starts the recurring job scheduler background loop.
     /// </summary>
     /// <param name="cancellationToken">Cancellation token.</param>
+    [RequiresUnreferencedCode(
+        "Resolves recurring job types from their stored names via reflection; the job types must be preserved for trimming."
+    )]
     public void Start(CancellationToken cancellationToken)
     {
         _schedulerTask = RunAsync(cancellationToken);
@@ -45,6 +49,9 @@ internal sealed class RecurringJobScheduler
         }
     }
 
+    [RequiresUnreferencedCode(
+        "Resolves recurring job types from their stored names via reflection; the job types must be preserved for trimming."
+    )]
     private async Task RunAsync(CancellationToken cancellationToken)
     {
         _logger?.Debug("Recurring job scheduler started");
@@ -79,6 +86,9 @@ internal sealed class RecurringJobScheduler
         _logger?.Debug("Recurring job scheduler stopped");
     }
 
+    [RequiresUnreferencedCode(
+        "Resolves recurring job types from their stored names via reflection; the job types must be preserved for trimming."
+    )]
     private async Task EnqueueRecurringJobAsync(RecurringJobRecord recurring, DateTime now)
     {
         var jobType = JobTypeResolver.ResolveType(recurring.JobTypeName);

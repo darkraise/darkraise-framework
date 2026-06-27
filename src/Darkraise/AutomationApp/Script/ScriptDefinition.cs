@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Darkraise.Automation;
 using Darkraise.AutomationApp.Extensions;
 
@@ -7,6 +8,8 @@ public class ScriptDefinition
 {
     public string Group { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
+
+    [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicConstructors)]
     public Type ScriptType { get; set; } = null!;
     public List<ScriptConstructorParam> DefaultConstructorParams { get; set; } = [];
 

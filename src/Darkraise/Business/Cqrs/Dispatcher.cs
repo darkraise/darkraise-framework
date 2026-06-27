@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using Darkraise.DependencyInjection;
 using Darkraise.Logging;
@@ -23,6 +24,12 @@ public sealed class Dispatcher : IDispatcher
     }
 
     /// <inheritdoc />
+    [RequiresUnreferencedCode(
+        "Dispatching resolves the handler type via reflection over the runtime query type, which cannot be statically analyzed for trimming."
+    )]
+    [RequiresDynamicCode(
+        "Dispatching constructs the handler type with MakeGenericType and invokes it via reflection, which requires runtime code generation."
+    )]
     public async Task<TResult> Query<TResult>(IQuery<TResult> query, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(query);
@@ -76,6 +83,12 @@ public sealed class Dispatcher : IDispatcher
     }
 
     /// <inheritdoc />
+    [RequiresUnreferencedCode(
+        "Dispatching resolves the handler type via reflection over the runtime command type, which cannot be statically analyzed for trimming."
+    )]
+    [RequiresDynamicCode(
+        "Dispatching constructs the handler type with MakeGenericType and invokes it via reflection, which requires runtime code generation."
+    )]
     public async Task Execute(ICommand command, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(command);
@@ -126,6 +139,12 @@ public sealed class Dispatcher : IDispatcher
     }
 
     /// <inheritdoc />
+    [RequiresUnreferencedCode(
+        "Dispatching resolves the handler type via reflection over the runtime command type, which cannot be statically analyzed for trimming."
+    )]
+    [RequiresDynamicCode(
+        "Dispatching constructs the handler type with MakeGenericType and invokes it via reflection, which requires runtime code generation."
+    )]
     public async Task<TResult> Execute<TResult>(ICommand<TResult> command, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(command);

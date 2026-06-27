@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
 using Darkraise.Jobs.Cron;
 using Darkraise.Jobs.Storage;
@@ -31,6 +32,10 @@ public sealed class JobClient : IJobClient
     }
 
     /// <inheritdoc />
+    [RequiresUnreferencedCode(
+        "Serializing job arguments uses reflection-based JSON; supply a source-generated JsonTypeInfo/JsonSerializerOptions for trimming/AOT."
+    )]
+    [RequiresDynamicCode("Serializing job arguments uses reflection-based JSON which requires runtime code generation.")]
     public Task<string> EnqueueAsync<TJob, TArgs>(TArgs args)
         where TJob : IJob<TArgs>
     {
@@ -54,6 +59,10 @@ public sealed class JobClient : IJobClient
     }
 
     /// <inheritdoc />
+    [RequiresUnreferencedCode(
+        "Serializing job arguments uses reflection-based JSON; supply a source-generated JsonTypeInfo/JsonSerializerOptions for trimming/AOT."
+    )]
+    [RequiresDynamicCode("Serializing job arguments uses reflection-based JSON which requires runtime code generation.")]
     public Task<string> ScheduleAsync<TJob, TArgs>(TArgs args, TimeSpan delay)
         where TJob : IJob<TArgs>
     {
@@ -61,6 +70,10 @@ public sealed class JobClient : IJobClient
     }
 
     /// <inheritdoc />
+    [RequiresUnreferencedCode(
+        "Serializing job arguments uses reflection-based JSON; supply a source-generated JsonTypeInfo/JsonSerializerOptions for trimming/AOT."
+    )]
+    [RequiresDynamicCode("Serializing job arguments uses reflection-based JSON which requires runtime code generation.")]
     public Task<string> ScheduleAsync<TJob, TArgs>(TArgs args, DateTime scheduledAt)
         where TJob : IJob<TArgs>
     {
@@ -70,7 +83,10 @@ public sealed class JobClient : IJobClient
     }
 
     /// <inheritdoc />
-    public async Task AddRecurringAsync<TJob>(string recurringJobId, string cronExpression)
+    public async Task AddRecurringAsync<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.Interfaces)] TJob>(
+        string recurringJobId,
+        string cronExpression
+    )
         where TJob : IJob
     {
         var cron = CronExpression.Parse(cronExpression);
@@ -90,6 +106,10 @@ public sealed class JobClient : IJobClient
     }
 
     /// <inheritdoc />
+    [RequiresUnreferencedCode(
+        "Serializing job arguments uses reflection-based JSON; supply a source-generated JsonTypeInfo/JsonSerializerOptions for trimming/AOT."
+    )]
+    [RequiresDynamicCode("Serializing job arguments uses reflection-based JSON which requires runtime code generation.")]
     public async Task AddRecurringAsync<TJob, TArgs>(string recurringJobId, string cronExpression, TArgs args)
         where TJob : IJob<TArgs>
     {
@@ -118,6 +138,10 @@ public sealed class JobClient : IJobClient
     }
 
     /// <inheritdoc />
+    [RequiresUnreferencedCode(
+        "Serializing job arguments uses reflection-based JSON; supply a source-generated JsonTypeInfo/JsonSerializerOptions for trimming/AOT."
+    )]
+    [RequiresDynamicCode("Serializing job arguments uses reflection-based JSON which requires runtime code generation.")]
     public Task<string> ContinueWithAsync<TJob, TArgs>(string parentJobId, TArgs args)
         where TJob : IJob<TArgs>
     {
@@ -188,6 +212,9 @@ public sealed class JobClient : IJobClient
     }
 
     /// <inheritdoc />
+    [RequiresUnreferencedCode(
+        "Resolves the recurring job type from its stored name via reflection; the job type must be preserved for trimming."
+    )]
     public async Task<string> TriggerRecurringAsync(string recurringJobId)
     {
         var recurring =

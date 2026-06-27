@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
@@ -14,6 +15,11 @@ public static class Sound
     const uint SND_ASYNC = 0x00000001;
     const uint SND_ALIAS = 0x00010000;
     const uint SND_FILENAME = 0x00020000;
+
+    const string ComTrimMessage =
+        "Speech synthesis and volume control resolve SAPI/Core Audio COM objects and invoke them via late-bound reflection, which is not compatible with trimming.";
+    const string ComAotMessage =
+        "Speech synthesis and volume control activate and late-bind COM objects, which is not supported with full ahead-of-time compilation.";
 
     /// <summary>
     /// Plays a WAV file.
@@ -64,6 +70,8 @@ public static class Sound
     /// When <see langword="true"/>, the call returns immediately and speech continues in the background.
     /// When <see langword="false"/>, the call blocks until speech is complete (up to 10 seconds).
     /// </param>
+    [RequiresUnreferencedCode(ComTrimMessage)]
+    [RequiresDynamicCode(ComAotMessage)]
     public static void Speak(string text, bool async = false)
     {
         var voiceType = Type.GetTypeFromProgID("SAPI.SpVoice");
@@ -96,6 +104,8 @@ public static class Sound
     // -------------------------------------------------------------------------
 
     /// <summary>Gets the system master volume as a value between 0.0 and 1.0.</summary>
+    [RequiresUnreferencedCode(ComTrimMessage)]
+    [RequiresDynamicCode(ComAotMessage)]
     public static float GetVolume()
     {
         var (endpoint, volume) = GetAudioEndpoint();
@@ -115,6 +125,8 @@ public static class Sound
     }
 
     /// <summary>Sets the system master volume (0.0 to 1.0).</summary>
+    [RequiresUnreferencedCode(ComTrimMessage)]
+    [RequiresDynamicCode(ComAotMessage)]
     public static void SetVolume(float level)
     {
         level = Math.Clamp(level, 0f, 1f);
@@ -137,6 +149,8 @@ public static class Sound
     /// <summary>Gets or sets whether the system audio is muted.</summary>
     public static bool IsMuted
     {
+        [RequiresUnreferencedCode(ComTrimMessage)]
+        [RequiresDynamicCode(ComAotMessage)]
         get
         {
             var (endpoint, volume) = GetAudioEndpoint();
@@ -153,6 +167,8 @@ public static class Sound
                 ReleaseAudioEndpoint(endpoint, volume);
             }
         }
+        [RequiresUnreferencedCode(ComTrimMessage)]
+        [RequiresDynamicCode(ComAotMessage)]
         set
         {
             var (endpoint, volume) = GetAudioEndpoint();
@@ -170,6 +186,8 @@ public static class Sound
         }
     }
 
+    [RequiresUnreferencedCode(ComTrimMessage)]
+    [RequiresDynamicCode(ComAotMessage)]
     static (object? endpoint, object? volume) GetAudioEndpoint()
     {
         try

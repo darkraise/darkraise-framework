@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Linq.Expressions;
 
@@ -28,7 +29,10 @@ public static class GenericExtensions
             : value.ToString();
     }
 
-    public static string GetDescription<T, TProperty>(this T obj, Expression<Func<T, TProperty>> property)
+    public static string GetDescription<
+        [DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] T,
+        TProperty
+    >(this T obj, Expression<Func<T, TProperty>> property)
         where T : class
     {
         var fi = typeof(T).GetProperty(property.GetMemberInfo().Name);

@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using Darkraise.Automation.Elements;
 using Darkraise.Automation.Ocr;
 using Darkraise.Automation.Screen;
@@ -9,6 +10,12 @@ namespace Darkraise.AutomationApp.Extensions;
 
 public static class ElmExtensions
 {
+    [RequiresUnreferencedCode(
+        "Resolving the element's containing window marshals MSAA COM interfaces through the oleacc P/Invokes, which is not compatible with trimming."
+    )]
+    [RequiresDynamicCode(
+        "Resolving the element's containing window relies on built-in COM interop, which is not supported with full ahead-of-time compilation."
+    )]
     public static ImageMatch? FindImage(
         this UIElement clientArea,
         ImageDefinition imageDefinition,
@@ -31,6 +38,12 @@ public static class ElmExtensions
         );
     }
 
+    [RequiresUnreferencedCode(
+        "Resolving the element's containing window marshals MSAA COM interfaces through the oleacc P/Invokes, which is not compatible with trimming."
+    )]
+    [RequiresDynamicCode(
+        "Resolving the element's containing window relies on built-in COM interop, which is not supported with full ahead-of-time compilation."
+    )]
     public static ImageMatch? FindOneOfImages(
         this UIElement clientArea,
         IEnumerable<(ImageDefinition ImageDef, AutoRect? ImageArea)> images,
@@ -49,6 +62,12 @@ public static class ElmExtensions
         );
     }
 
+    [RequiresUnreferencedCode(
+        "Resolving the element's containing window marshals MSAA COM interfaces through the oleacc P/Invokes, which is not compatible with trimming."
+    )]
+    [RequiresDynamicCode(
+        "Resolving the element's containing window relies on built-in COM interop, which is not supported with full ahead-of-time compilation."
+    )]
     public static ImageMatch? FindOneOfImages(
         this UIElement clientArea,
         IEnumerable<ImageDefinition> images,
@@ -66,6 +85,12 @@ public static class ElmExtensions
         );
     }
 
+    [RequiresUnreferencedCode(
+        "Resolving the element's containing window marshals MSAA COM interfaces through the oleacc P/Invokes, which is not compatible with trimming."
+    )]
+    [RequiresDynamicCode(
+        "Resolving the element's containing window relies on built-in COM interop, which is not supported with full ahead-of-time compilation."
+    )]
     public static bool WaitForImageDisappear(
         this UIElement clientArea,
         ImageDefinition imageDefinition,
@@ -86,6 +111,12 @@ public static class ElmExtensions
         );
     }
 
+    [RequiresUnreferencedCode(
+        "Resolving the element's containing window marshals MSAA COM interfaces through the oleacc P/Invokes, which is not compatible with trimming."
+    )]
+    [RequiresDynamicCode(
+        "Resolving the element's containing window relies on built-in COM interop, which is not supported with full ahead-of-time compilation."
+    )]
     public static OcrResult? FindText(
         this UIElement clientArea,
         OcrText text,
