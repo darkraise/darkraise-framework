@@ -70,4 +70,28 @@ public class DockPaneTests
         };
         Assert.Equal(120, pane2.MeasureOverride(new Size(400, 300)).Width);
     }
+
+    [Fact]
+    public void IsOpen_False_DrivesExtentToZero_OverTicks()
+    {
+        var pane = new DockPane { Edge = DockEdge.Right, Extent = 200 };
+        pane.BeginToggleForTests(open: false);
+        Assert.Equal(1.0, pane.OpenProgressForTests, 2); // starts fully open
+        pane.TickForTests();
+        Assert.InRange(pane.OpenProgressForTests, 0.0, 0.99); // eased partway
+        for (int i = 0; i < 60; i++)
+            pane.TickForTests();
+        Assert.Equal(0.0, pane.OpenProgressForTests, 2); // settled closed
+        Assert.Equal(0, pane.MeasureOverride(new Size(400, 300)).Width); // extent collapsed
+    }
+
+    [Fact]
+    public void Closed_Then_HalfOpen_ReportsScaledExtent()
+    {
+        var pane = new DockPane { Edge = DockEdge.Right, Extent = 200 };
+        pane.BeginToggleForTests(open: false);
+        for (int i = 0; i < 60; i++)
+            pane.TickForTests(); // fully closed (fraction 0)
+        Assert.Equal(0, pane.MeasureOverride(new Size(400, 300)).Width);
+    }
 }

@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UI.Controls;
 
+using System;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -11,10 +12,17 @@ using Darkraise.Win32UI.Theming;
 /// with <see cref="IsOpen"/>. Placed in a parent <see cref="DockLayout"/> (e.g. the AppShell's) so it
 /// persists across page navigation.
 /// </summary>
-public class DockPane : Panel
+public class DockPane : Panel, IFrameTickable
 {
     private readonly DockLayout _dock = new();
     private Control? _content;
+
+    private bool _isOpen = true;
+    private float _openFraction = 1f; // 0 = collapsed, 1 = expanded
+    private float _animFrom;
+    private float _animTo;
+    private float _animElapsed;
+    private bool _animRegistered;
 
     public DockPane()
     {
@@ -56,6 +64,99 @@ public class DockPane : Panel
     /// <summary>Upper clamp for the docked extent (px). Default int.MaxValue.</summary>
     public int MaxExtent { get; set; } = int.MaxValue;
 
+    /// <summary>Open/close slide duration. Zero snaps instantly.</summary>
+    public TimeSpan TransitionDuration { get; set; } = TimeSpan.FromMilliseconds(200);
+
+    /// <summary>Raised on the logical <see cref="IsOpen"/> change (immediate, not when the slide settles).</summary>
+    public event Action<bool>? OpenChanged;
+
+    /// <summary>Show/hide the pane. Toggling animates the docked extent 0..target (the "fly in/out").</summary>
+    public bool IsOpen
+    {
+        get => _isOpen;
+        set
+        {
+            if (_isOpen == value)
+                return;
+            _isOpen = value;
+            OpenChanged?.Invoke(value);
+
+            float target = value ? 1f : 0f;
+            if (CanAnimate && _openFraction != target && TransitionDuration > TimeSpan.Zero)
+            {
+                _animFrom = _openFraction;
+                _animTo = target;
+                _animElapsed = 0f;
+                StartAnim();
+                Invalidate();
+                return;
+            }
+            StopAnim();
+            _openFraction = target;
+            RequestHostLayout();
+            Invalidate();
+        }
+    }
+
+    private bool CanAnimate => IsVisualNode && Width > 0 && Height > 0 && OwnerWindow?.FrameScheduler is not null;
+
+    private void StartAnim()
+    {
+        if (_animRegistered)
+            return;
+        OwnerWindow?.FrameScheduler?.RegisterContinuous(this);
+        _animRegistered = true;
+    }
+
+    private void StopAnim()
+    {
+        if (!_animRegistered)
+            return;
+        OwnerWindow?.FrameScheduler?.UnregisterContinuous(this);
+        _animRegistered = false;
+    }
+
+    void IFrameTickable.OnFrameTick(float deltaMs) => Advance(deltaMs);
+
+    private void Advance(float deltaMs)
+    {
+        _animElapsed += deltaMs;
+        float dur = (float)TransitionDuration.TotalMilliseconds;
+        float t = dur <= 0f ? 1f : System.Math.Clamp(_animElapsed / dur, 0f, 1f);
+        _openFraction = _animFrom + (_animTo - _animFrom) * OverlayMotion.EaseOut(t);
+        if (t >= 1f)
+        {
+            _openFraction = _animTo;
+            StopAnim();
+            RequestHostLayout();
+            return;
+        }
+        RequestHostLayout();
+    }
+
+    // Only clip while sliding so the resting pane keeps overflow:visible (Panel default).
+    protected override bool ClipsContent => _animRegistered;
+
+    protected override void OnDisposing()
+    {
+        StopAnim();
+        base.OnDisposing();
+    }
+
+    // ── Test seams (deterministic ticking without a live FrameScheduler) ──
+    internal void BeginToggleForTests(bool open)
+    {
+        _isOpen = open;
+        _animFrom = _openFraction;
+        _animTo = open ? 1f : 0f;
+        _animElapsed = 0f;
+        _animRegistered = true; // so ClipsContent / EffectiveExtent treat it as animating
+    }
+
+    internal void TickForTests(float deltaMs = 16f) => Advance(deltaMs);
+
+    internal double OpenProgressForTests => _openFraction;
+
     /// <summary>True when the docked axis is horizontal (Edge == Right) — the extent is the pane width.</summary>
     private bool Horizontal => Edge == DockEdge.Right;
 
@@ -70,8 +171,12 @@ public class DockPane : Panel
         return Horizontal ? c.Width : c.Height;
     }
 
-    /// <summary>The extent to report this layout pass, after clamp and (Task 3) open-fraction scaling.</summary>
-    private int EffectiveExtent(Size available) => System.Math.Clamp(NaturalExtent(available), MinExtent, ClampMax);
+    /// <summary>The extent to report this layout pass, after clamp and open-fraction scaling.</summary>
+    private protected virtual int EffectiveExtent(Size available)
+    {
+        int natural = System.Math.Clamp(NaturalExtent(available), MinExtent, ClampMax);
+        return (int)System.MathF.Round(natural * _openFraction);
+    }
 
     private int ClampMax => MaxExtent <= 0 ? int.MaxValue : MaxExtent;
 
