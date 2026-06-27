@@ -1,6 +1,7 @@
 using Darkraise.Mvvm.Attributes;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Mvvm;
+using Darkraise.Win32UIDemo;
 
 namespace Darkraise.Win32UIDemo.ViewModels;
 
@@ -18,11 +19,7 @@ public class ShellViewModel : AppShellViewModel
             AddControlPage(captured.Name, captured.Name, captured.Icon, captured.Build, captured.Category);
         }
 
-        BottomPanel = new DockPane
-        {
-            Edge = DockEdge.Bottom,
-            Extent = 40,
-            Content = new Label { Text = "  Persistent status bar — stays across page navigation.", Wrap = false },
-        };
+        RightPanel = DockPaneShowcases.BuildInspectorPane();
+        BottomPanel = DockPaneShowcases.BuildOutputPane();
     }
 }

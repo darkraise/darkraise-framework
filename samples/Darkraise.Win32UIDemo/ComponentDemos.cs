@@ -50,7 +50,6 @@ internal static class ComponentDemos
         .. InCategory("Layout", LayoutPrimitiveDemos.Entries()),
         .. InCategory("Layout", PanelLayoutDemos.Entries()),
         .. InCategory("Layout", BorderDemos.Entries()),
-        .. InCategory("Layout", DockPaneDemos.Entries()),
     ];
 
     // ─── Shared page helpers (used by every Demos/*.cs category class) ───────
