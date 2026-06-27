@@ -35,6 +35,9 @@ public class ImageView : Control
     /// <summary>Use nearest-neighbour-ish crisp scaling intent (currently informational).</summary>
     public bool PixelPerfect { get; set; }
 
+    /// <summary>When false, the transparency checkerboard is not drawn (e.g. a title-bar brand logo).</summary>
+    public bool ShowCheckerboard { get; set; } = true;
+
     /// <summary>Zoom factor relative to contain-fit (1 = fit the view). Clamped to [0.1, 16].</summary>
     public float Zoom
     {
@@ -186,7 +189,8 @@ public class ImageView : Control
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle area)
     {
-        DrawCheckerboard(ctx, area);
+        if (ShowCheckerboard)
+            DrawCheckerboard(ctx, area);
 
         if (_pixels is null || _imgW <= 0 || _imgH <= 0)
             return;
@@ -240,5 +244,6 @@ public class ImageView : Control
         }
     }
 
-    public override Size MeasureOverride(Size available) => available;
+    public override Size MeasureOverride(Size available) =>
+        HasExplicitWidth || HasExplicitHeight ? new Size(Width, Height) : available;
 }

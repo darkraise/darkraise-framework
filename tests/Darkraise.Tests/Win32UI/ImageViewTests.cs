@@ -38,4 +38,19 @@ public class ImageViewTests
             File.Delete(path);
         }
     }
+
+    [Fact]
+    public void ShowCheckerboard_DefaultsTrue()
+    {
+        Assert.True(new ImageView().ShowCheckerboard);
+    }
+
+    [Fact]
+    public void MeasureOverride_ExplicitSize_ReturnsThatSize_NotAvailable()
+    {
+        var iv = new ImageView { Width = 20, Height = 20 };
+        var measured = iv.MeasureOverride(new Darkraise.Win32UI.Layout.Size(200, 100));
+        Assert.Equal(20, measured.Width);
+        Assert.Equal(20, measured.Height);
+    }
 }
