@@ -101,6 +101,22 @@ public class ImageView : Control
         _alphaPixels = a;
     }
 
+    /// <summary>
+    /// Load an image FILE into this view, decoding it via GDI+. Supports the common raster formats —
+    /// PNG, JPEG, BMP, GIF, TIFF, and ICO. The image is downscaled to fit <paramref name="maxDimension"/>
+    /// (never upscaled). Returns <c>false</c> if the file is missing or cannot be decoded (the current
+    /// image is left unchanged). Mutates the control, so call it on the UI thread.
+    /// </summary>
+    public bool LoadFile(string path, int maxDimension = 4096)
+    {
+        if (maxDimension <= 0)
+            maxDimension = 4096;
+        if (ImageDecoder.Decode(path, maxDimension) is not { } decoded)
+            return false;
+        SetImage(decoded.Bgra, decoded.Width, decoded.Height);
+        return true;
+    }
+
     /// <summary>Set the image from premultiplied BGRA8 pixels. Preserves the current zoom/pan.</summary>
     public void SetImage(byte[] bgraPremultiplied, int width, int height)
     {
