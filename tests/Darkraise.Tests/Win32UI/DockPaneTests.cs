@@ -1,5 +1,6 @@
 namespace Darkraise.Tests.Win32UI;
 
+using System.Linq;
 using Darkraise.Mvvm;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
@@ -224,6 +225,40 @@ public class DockPaneTests
         var tab = new DockPaneCollapsedTab(pane);
         tab.OnMouseUp(MouseButton.Left, 5, 5);
         Assert.True(pane.IsOpen);
+    }
+
+    private sealed class Stub : Control
+    {
+        public override Size MeasureOverride(Size available) => new(120, 40);
+
+        public override void ArrangeOverride(Rectangle bounds) { }
+
+        protected override string GetWindowClassName() => "DockPaneStub";
+    }
+
+    [Fact]
+    public void Collapse_ShowsTab_HidesContent_ThenExpandReverses()
+    {
+        var content = new Stub();
+        var pane = new DockPane
+        {
+            Edge = DockEdge.Right,
+            Extent = 200,
+            CollapsedExtent = 40,
+            Content = content,
+        };
+
+        pane.BeginToggleForTests(open: false);
+        for (int i = 0; i < 60; i++)
+            pane.TickForTests(); // settle closed
+
+        var tab = pane.Children.OfType<DockPaneCollapsedTab>().Single();
+        Assert.True(tab.Visible);
+        Assert.False(content.Visible);
+
+        pane.IsOpen = true; // snaps open (no window)
+        Assert.True(content.Visible);
+        Assert.False(tab.Visible);
     }
 
     private sealed class StubConductor : OneActiveConductor<DarkraiseScreen> { }

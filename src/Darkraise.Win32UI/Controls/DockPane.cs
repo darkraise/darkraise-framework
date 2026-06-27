@@ -17,6 +17,7 @@ public class DockPane : Panel, IFrameTickable
     private readonly DockLayout _dock = new();
     private Control? _content;
     private DockPaneResizeGrip? _grip;
+    private DockPaneCollapsedTab? _collapsedTab;
 
     private bool _isOpen = true;
     private float _openFraction = 1f; // 0 = collapsed, 1 = expanded
@@ -188,6 +189,9 @@ public class DockPane : Panel, IFrameTickable
             _isOpen = value;
             OpenChanged?.Invoke(value);
 
+            if (value)
+                ApplyCollapsedVisibility(); // reveal content/grip before the slide-in
+
             float target = value ? 1f : 0f;
             if (CanAnimate && _openFraction != target && TransitionDuration > TimeSpan.Zero)
             {
@@ -200,6 +204,8 @@ public class DockPane : Panel, IFrameTickable
             }
             StopAnim();
             _openFraction = target;
+            if (!value)
+                ApplyCollapsedVisibility(); // snap-collapse: swap to the tab now
             RequestHostLayout();
             Invalidate();
         }
@@ -235,6 +241,8 @@ public class DockPane : Panel, IFrameTickable
         {
             _openFraction = _animTo;
             StopAnim();
+            if (!_isOpen)
+                ApplyCollapsedVisibility();
             RequestHostLayout();
             return;
         }
@@ -281,6 +289,29 @@ public class DockPane : Panel, IFrameTickable
             return 0;
         var c = _content.MeasureOverride(available);
         return Horizontal ? c.Width : c.Height;
+    }
+
+    private void EnsureTab()
+    {
+        if (_collapsedTab is not null || _collapsedExtent <= 0)
+            return;
+        _collapsedTab = new DockPaneCollapsedTab(this);
+        Add(_collapsedTab);
+        _dock.SetDockPosition(_collapsedTab, DockPosition.Fill);
+        _collapsedTab.Visible = false;
+    }
+
+    private void ApplyCollapsedVisibility()
+    {
+        bool peek = !_isOpen && _collapsedExtent > 0;
+        if (peek)
+            EnsureTab();
+        if (_content is not null)
+            _content.Visible = !peek;
+        if (_grip is not null)
+            _grip.Visible = _isOpen;
+        if (_collapsedTab is not null)
+            _collapsedTab.Visible = peek;
     }
 
     private int EffectiveExtent(Size available)
