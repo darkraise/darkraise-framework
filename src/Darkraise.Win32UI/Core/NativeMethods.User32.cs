@@ -275,4 +275,11 @@ internal static partial class NativeMethods
 
     [LibraryImport("user32.dll")]
     internal static partial int SetWindowRgn(IntPtr hWnd, IntPtr hRgn, [MarshalAs(UnmanagedType.Bool)] bool bRedraw);
+
+    [LibraryImport("user32.dll")]
+    internal static partial IntPtr CreateIconIndirect(ref ICONINFO piconinfo);
+
+    [LibraryImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool DestroyIcon(IntPtr hIcon);
 }

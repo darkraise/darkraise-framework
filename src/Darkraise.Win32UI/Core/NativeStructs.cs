@@ -210,3 +210,13 @@ internal struct MINMAXINFO
     public POINT ptMinTrackSize;
     public POINT ptMaxTrackSize;
 }
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct ICONINFO
+{
+    public int fIcon; // BOOL: 1 = icon, 0 = cursor
+    public int xHotspot;
+    public int yHotspot;
+    public IntPtr hbmMask;
+    public IntPtr hbmColor;
+}

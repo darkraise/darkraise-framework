@@ -3,6 +3,7 @@ namespace Darkraise.Win32UI.Core;
 internal static class NativeConstants
 {
     // Window messages
+    internal const uint WM_SETICON = 0x0080;
     internal const uint WM_CREATE = 0x0001;
     internal const uint WM_DESTROY = 0x0002;
     internal const uint WM_MOVE = 0x0003;
@@ -323,4 +324,8 @@ internal static class NativeConstants
 
     // Monitor flags
     internal const uint MONITOR_DEFAULTTONEAREST = 0x00000002;
+
+    // Icon size selectors (for WM_SETICON wParam)
+    internal const int ICON_SMALL = 0;
+    internal const int ICON_BIG = 1;
 }
