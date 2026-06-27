@@ -23,6 +23,8 @@ public sealed class AppShellView : ViewBase<AppShellViewModel>, ITitleBarProvide
         // Pass the logger DEFERRED: vm.ShellLogger resolves DarkraiseScreen.Logger via the DI
         // application context, which exists at runtime but NOT in unit tests. The shell only
         // invokes the factory when logging a navigation error, so BuildView never touches it.
+        shell.RightPanel = vm.RightPanel;
+        shell.BottomPanel = vm.BottomPanel;
         shell.Bind(vm, vm.Pages, () => vm.ShellLogger);
         vm.Navigator = shell.NavigateAsync;
         vm.PropertyChanged += OnVmPropertyChanged;

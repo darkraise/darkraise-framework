@@ -25,6 +25,8 @@ public class AppShell : ContainerControl
 
     public Sidebar Sidebar { get; } = new();
     public bool ShowSidebar { get; set; } = true;
+    public Control? RightPanel { get; set; }
+    public Control? BottomPanel { get; set; }
     public string? CurrentPageKey { get; private set; }
     public event Action<string>? Navigated;
 
@@ -137,10 +139,27 @@ public class AppShell : ContainerControl
         var rootLayout = new DockLayout();
         if (ShowSidebar)
             rootLayout.SetDockPosition(Sidebar, DockPosition.Left);
+        if (RightPanel is not null)
+        {
+            if (RightPanel is DockPane rp)
+                rp.Edge = DockEdge.Right;
+            rootLayout.SetDockPosition(RightPanel, DockPosition.Right);
+        }
+        if (BottomPanel is not null)
+        {
+            if (BottomPanel is DockPane bp)
+                bp.Edge = DockEdge.Bottom;
+            rootLayout.SetDockPosition(BottomPanel, DockPosition.Bottom);
+        }
         rootLayout.SetDockPosition(_content, DockPosition.Fill);
+
         Layout = rootLayout;
         if (ShowSidebar)
             Add(Sidebar);
+        if (RightPanel is not null)
+            Add(RightPanel);
+        if (BottomPanel is not null)
+            Add(BottomPanel);
         Add(_content);
     }
 

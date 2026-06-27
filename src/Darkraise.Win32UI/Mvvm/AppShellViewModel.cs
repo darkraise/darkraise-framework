@@ -38,6 +38,13 @@ public abstract class AppShellViewModel : OneActiveConductor<DarkraiseScreen>
     /// </summary>
     public Control? TitleIcon { get; set; }
 
+    /// <summary>Optional panel docked to the right edge, persisting across page navigation. Use a
+    /// <see cref="Darkraise.Win32UI.Controls.DockPane"/> for the slide/resize behaviour, or any control.</summary>
+    public Control? RightPanel { get; set; }
+
+    /// <summary>Optional panel docked to the bottom edge, persisting across page navigation.</summary>
+    public Control? BottomPanel { get; set; }
+
     /// <summary>Set by <see cref="AppShellView"/> to the bound AppShell's NavigateAsync.</summary>
     internal Func<string, Task>? Navigator { get; set; }
 

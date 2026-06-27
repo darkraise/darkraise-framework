@@ -1,5 +1,6 @@
 namespace Darkraise.Tests.Win32UI;
 
+using Darkraise.Mvvm;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
@@ -126,5 +127,21 @@ public class DockPaneTests
 
         var contentPane = new DockPane { Edge = DockEdge.Right, ShowResizeGrip = true }; // Extent 0 => content-sized
         Assert.DoesNotContain(contentPane.Children, c => c is DockPaneResizeGrip);
+    }
+
+    private sealed class StubConductor : OneActiveConductor<DarkraiseScreen> { }
+
+    [Fact]
+    public void AppShell_DocksRightAndBottomPanels_AsSiblingsOfContent()
+    {
+        var shell = new AppShell { ShowSidebar = false };
+        var right = new DockPane { Edge = DockEdge.Right, Extent = 100 };
+        var bottom = new DockPane { Edge = DockEdge.Bottom, Extent = 60 };
+        shell.RightPanel = right;
+        shell.BottomPanel = bottom;
+        shell.Bind(new StubConductor(), []);
+
+        Assert.Contains(right, shell.Children);
+        Assert.Contains(bottom, shell.Children);
     }
 }
