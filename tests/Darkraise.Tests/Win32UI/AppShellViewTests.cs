@@ -66,4 +66,33 @@ public class AppShellViewTests
     {
         Assert.Equal(expected, AppShellView.ComposeTitle(app, page, mode));
     }
+
+    [Fact]
+    public void TitleBar_UsesConfigAppIcon_WhenTitleIconNull()
+    {
+        var vm = new MyShell();
+        // Simulate the bootstrapper's pre-build default: TitleIcon is null, so apply config.AppIcon.
+        var configIcon = AppIcon.FromKind(IconKind.House);
+        if (vm.TitleIcon is null)
+            vm.TitleIcon = configIcon.CreateControl();
+
+        var bar = ((ITitleBarProvider)InitializedView(vm)).CreateTitleBar();
+
+        var icon = Assert.IsType<Icon>(bar.Icon);
+        Assert.Equal(IconKind.House, icon.Kind); // config-derived, not the default Sparkles
+    }
+
+    [Fact]
+    public void TitleBar_ExplicitTitleIcon_WinsOverConfig()
+    {
+        var explicitIcon = new Icon { Kind = IconKind.Rocket };
+        var vm = new MyShell { TitleIcon = explicitIcon };
+        // Bootstrapper default would skip because TitleIcon is non-null.
+        if (vm.TitleIcon is null)
+            vm.TitleIcon = AppIcon.FromKind(IconKind.House).CreateControl();
+
+        var bar = ((ITitleBarProvider)InitializedView(vm)).CreateTitleBar();
+
+        Assert.Same(explicitIcon, bar.Icon);
+    }
 }

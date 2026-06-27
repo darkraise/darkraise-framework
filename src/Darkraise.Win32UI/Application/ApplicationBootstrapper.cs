@@ -71,6 +71,11 @@ internal class ApplicationBootstrapper
         if (rootVm.DisplayName.Length == 0 && _config.ApplicationName.Length > 0)
             rootVm.DisplayName = _config.ApplicationName;
 
+        // Apply the configured AppIcon to the title-bar brand BEFORE the title bar is built
+        // (CreateTitleBar reads TitleIcon once, with no change notification). Explicit TitleIcon wins.
+        if (rootVm is AppShellViewModel shell && shell.TitleIcon is null && _config.AppIcon is not null)
+            shell.TitleIcon = _config.AppIcon.CreateControl();
+
         var window = new Window
         {
             Title = rootVm.DisplayName.Length > 0 ? rootVm.DisplayName : "Darkraise Win32UI",
@@ -113,6 +118,7 @@ internal class ApplicationBootstrapper
             window.Add(rootControl);
 
         window.Show();
+        window.SetAppIcon(_config.AppIcon);
         _ = rootVm.ActivateAsync();
         return window;
     }
