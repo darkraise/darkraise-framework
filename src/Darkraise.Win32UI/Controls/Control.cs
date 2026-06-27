@@ -188,8 +188,37 @@ public abstract class Control : IDisposable
 
     // ── Interaction State ──
 
-    public bool IsHovered { get; protected internal set; }
-    public bool IsPressed { get; protected internal set; }
+    private bool _isHovered;
+    private bool _isPressed;
+
+    // Repaint on change. Many controls paint their hover/pressed appearance directly from these flags
+    // (e.g. an indicator fill) rather than folding the state into the box style — and InvalidateBoxStyle
+    // short-circuits when the computed box style is unchanged. Without invalidating here, such a control's
+    // hover would not repaint until some unrelated control forced a full-window paint.
+    public bool IsHovered
+    {
+        get => _isHovered;
+        protected internal set
+        {
+            if (_isHovered == value)
+                return;
+            _isHovered = value;
+            Invalidate();
+        }
+    }
+
+    public bool IsPressed
+    {
+        get => _isPressed;
+        protected internal set
+        {
+            if (_isPressed == value)
+                return;
+            _isPressed = value;
+            Invalidate();
+        }
+    }
+
     public bool IsFocused { get; protected internal set; }
 
     /// <summary>
