@@ -175,6 +175,39 @@ public class DockPaneTests
         Assert.True(bottom.CrossExtentForTests > 0);
     }
 
+    [Fact]
+    public void CollapsedExtent_ClosedRestsAtCollapsed_NotZero()
+    {
+        var pane = new DockPane
+        {
+            Edge = DockEdge.Right,
+            Extent = 200,
+            CollapsedExtent = 40,
+        };
+        // Open (default fraction 1) measures the full extent.
+        Assert.Equal(200, pane.MeasureOverride(new Size(400, 300)).Width);
+
+        pane.BeginToggleForTests(open: false);
+        for (int i = 0; i < 60; i++)
+            pane.TickForTests(); // settle closed (fraction 0)
+        Assert.Equal(40, pane.MeasureOverride(new Size(400, 300)).Width);
+    }
+
+    [Fact]
+    public void CollapsedExtent_MidFlight_BetweenCollapsedAndOpen()
+    {
+        var pane = new DockPane
+        {
+            Edge = DockEdge.Right,
+            Extent = 200,
+            CollapsedExtent = 40,
+        };
+        pane.BeginToggleForTests(open: false);
+        pane.TickForTests(); // ~one frame in
+        int w = pane.MeasureOverride(new Size(400, 300)).Width;
+        Assert.InRange(w, 41, 199);
+    }
+
     private sealed class StubConductor : OneActiveConductor<DarkraiseScreen> { }
 
     [Fact]

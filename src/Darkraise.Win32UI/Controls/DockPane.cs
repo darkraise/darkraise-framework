@@ -123,6 +123,23 @@ public class DockPane : Panel, IFrameTickable
     /// <summary>Upper clamp for the docked extent (px). Default int.MaxValue.</summary>
     public int MaxExtent { get; set; } = int.MaxValue;
 
+    private int _collapsedExtent;
+
+    /// <summary>When &gt; 0, a closed pane shrinks to this px strip (showing the collapsed tab) instead of
+    /// fully hiding. Default 0 (fully hidden).</summary>
+    public int CollapsedExtent
+    {
+        get => _collapsedExtent;
+        set
+        {
+            if (_collapsedExtent == value)
+                return;
+            _collapsedExtent = value;
+            RequestHostLayout();
+            Invalidate();
+        }
+    }
+
     /// <summary>Open/close slide duration. Zero snaps instantly.</summary>
     public TimeSpan TransitionDuration { get; set; } = TimeSpan.FromMilliseconds(200);
 
@@ -237,8 +254,9 @@ public class DockPane : Panel, IFrameTickable
 
     private int EffectiveExtent(Size available)
     {
-        int natural = System.Math.Clamp(NaturalExtent(available), MinExtent, ClampMax);
-        return (int)System.MathF.Round(natural * _openFraction);
+        int open = System.Math.Clamp(NaturalExtent(available), MinExtent, ClampMax);
+        int collapsed = System.Math.Clamp(_collapsedExtent, 0, open);
+        return collapsed + (int)System.MathF.Round((open - collapsed) * _openFraction);
     }
 
     private int ClampMax => MaxExtent <= 0 ? int.MaxValue : MaxExtent;
