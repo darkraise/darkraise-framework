@@ -94,4 +94,37 @@ public class DockPaneTests
             pane.TickForTests(); // fully closed (fraction 0)
         Assert.Equal(0, pane.MeasureOverride(new Size(400, 300)).Width);
     }
+
+    [Fact]
+    public void SetExtentFromDrag_ClampsToBounds()
+    {
+        var pane = new DockPane
+        {
+            Edge = DockEdge.Right,
+            Extent = 200,
+            MinExtent = 120,
+            MaxExtent = 320,
+        };
+        pane.SetExtentFromDrag(400);
+        Assert.Equal(320, pane.Extent);
+        pane.SetExtentFromDrag(50);
+        Assert.Equal(120, pane.Extent);
+        pane.SetExtentFromDrag(260);
+        Assert.Equal(260, pane.Extent);
+    }
+
+    [Fact]
+    public void ShowResizeGrip_AddsGripChild_OnlyInFixedMode()
+    {
+        var fixedPane = new DockPane
+        {
+            Edge = DockEdge.Right,
+            Extent = 200,
+            ShowResizeGrip = true,
+        };
+        Assert.Contains(fixedPane.Children, c => c is DockPaneResizeGrip);
+
+        var contentPane = new DockPane { Edge = DockEdge.Right, ShowResizeGrip = true }; // Extent 0 => content-sized
+        Assert.DoesNotContain(contentPane.Children, c => c is DockPaneResizeGrip);
+    }
 }

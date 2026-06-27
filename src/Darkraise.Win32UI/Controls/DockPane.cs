@@ -16,6 +16,7 @@ public class DockPane : Panel, IFrameTickable
 {
     private readonly DockLayout _dock = new();
     private Control? _content;
+    private DockPaneResizeGrip? _grip;
 
     private bool _isOpen = true;
     private float _openFraction = 1f; // 0 = collapsed, 1 = expanded
@@ -53,6 +54,40 @@ public class DockPane : Panel, IFrameTickable
             }
             RequestHostLayout();
         }
+    }
+
+    /// <summary>When true AND in fixed-extent mode, shows a drag-to-resize grip on the inner edge.</summary>
+    public bool ShowResizeGrip
+    {
+        get => _grip is not null;
+        set
+        {
+            bool want = value && Extent > 0;
+            if (want == (_grip is not null))
+                return;
+            if (want)
+            {
+                _grip = new DockPaneResizeGrip(this);
+                Add(_grip);
+                _dock.SetDockPosition(_grip, Horizontal ? DockPosition.Left : DockPosition.Top);
+            }
+            else if (_grip is not null)
+            {
+                Remove(_grip);
+                _grip = null;
+            }
+            RequestHostLayout();
+        }
+    }
+
+    internal int CurrentExtentForGrip => Extent;
+
+    /// <summary>Set a new fixed extent from a drag, clamped to [MinExtent, MaxExtent], and reflow the host.</summary>
+    internal void SetExtentFromDrag(int extent)
+    {
+        Extent = System.Math.Clamp(extent, MinExtent, ClampMax);
+        RequestHostLayout();
+        Invalidate();
     }
 
     /// <summary>Fixed docked size in px (width for Right, height for Bottom). 0 (default) = content-sized.</summary>
