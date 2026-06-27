@@ -20,7 +20,7 @@ internal static class DockPaneShowcases
             ShowResizeGrip = true,
             CollapsedExtent = 36,
         };
-        pane.Content = BuildInspectorContent(pane);
+        pane.Content = BuildInspectorContent();
         return pane;
     }
 
@@ -37,38 +37,23 @@ internal static class DockPaneShowcases
             ShowResizeGrip = true,
             CollapsedExtent = 34,
         };
-        pane.Content = BuildOutputContent(pane);
+        pane.Content = BuildOutputContent();
         return pane;
     }
 
-    private static Control Header(string title, DockPane pane)
+    private static Control Header(string title)
     {
         var bar = new Panel
         {
             Surface = SurfaceLevel.None,
             Padding = new Padding(12, 8),
-            Layout = new DockLayout(),
+            Layout = new StackLayout(Orientation.Vertical, 0),
         };
-        var label = new Label { Text = title, FontWeight = 700 };
-        var chevron = pane.Edge == DockEdge.Right ? IconKind.ChevronRight : IconKind.ChevronDown;
-        var collapse = new Button
-        {
-            Icon = chevron,
-            Variant = ButtonVariant.Ghost,
-            Width = 28,
-            Height = 28,
-        };
-        collapse.Click += () => pane.IsOpen = false;
-        var dock = (DockLayout)bar.Layout!;
-        dock.SetDockPosition(collapse, DockPosition.Right);
-        dock.SetDockPosition(label, DockPosition.Fill);
-        // DockLayout insets a Fill child only when it is arranged last — add the Right-docked chevron first.
-        bar.Add(collapse);
-        bar.Add(label);
+        bar.Add(new Label { Text = title, FontWeight = 700 });
         return bar;
     }
 
-    private static Control BuildInspectorContent(DockPane pane)
+    private static Control BuildInspectorContent()
     {
         var inspector = new Panel
         {
@@ -76,7 +61,7 @@ internal static class DockPaneShowcases
             Padding = new Padding(0),
             Layout = new StackLayout(Orientation.Vertical, 8),
         };
-        inspector.Add(Header("Inspector", pane));
+        inspector.Add(Header("Inspector"));
         var body = new Panel
         {
             Surface = SurfaceLevel.None,
@@ -144,7 +129,7 @@ internal static class DockPaneShowcases
         return inspector;
     }
 
-    private static Control BuildOutputContent(DockPane pane)
+    private static Control BuildOutputContent()
     {
         var panel = new Panel
         {
@@ -152,7 +137,7 @@ internal static class DockPaneShowcases
             Padding = new Padding(0),
             Layout = new StackLayout(Orientation.Vertical, 0),
         };
-        panel.Add(Header("Output", pane));
+        panel.Add(Header("Output"));
         var tabs = new SegmentedControl { Width = 300 };
         tabs.Items.Add("Problems");
         tabs.Items.Add("Output");
