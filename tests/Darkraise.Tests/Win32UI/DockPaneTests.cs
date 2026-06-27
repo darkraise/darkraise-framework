@@ -160,6 +160,21 @@ public class DockPaneTests
         Assert.DoesNotContain(contentPane.Children, c => c is DockPaneResizeGrip);
     }
 
+    [Fact]
+    public void CrossExtent_NonZero_WhenDockedAxisCollapsed()
+    {
+        // A collapsed Right pane has Width 0 but Height > 0; the animation gate must use the cross axis.
+        var right = new DockPane { Edge = DockEdge.Right };
+        right.IsVisualNode = true;
+        right.ArrangeOverride(new Rectangle(0, 0, 0, 120));
+        Assert.True(right.CrossExtentForTests > 0);
+
+        var bottom = new DockPane { Edge = DockEdge.Bottom };
+        bottom.IsVisualNode = true;
+        bottom.ArrangeOverride(new Rectangle(0, 0, 200, 0));
+        Assert.True(bottom.CrossExtentForTests > 0);
+    }
+
     private sealed class StubConductor : OneActiveConductor<DarkraiseScreen> { }
 
     [Fact]

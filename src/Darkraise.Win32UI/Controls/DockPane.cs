@@ -157,7 +157,7 @@ public class DockPane : Panel, IFrameTickable
         }
     }
 
-    private bool CanAnimate => IsVisualNode && Width > 0 && Height > 0 && OwnerWindow?.FrameScheduler is not null;
+    private bool CanAnimate => IsVisualNode && CrossExtent > 0 && OwnerWindow?.FrameScheduler is not null;
 
     private void StartAnim()
     {
@@ -218,6 +218,12 @@ public class DockPane : Panel, IFrameTickable
 
     /// <summary>True when the docked axis is horizontal (Edge == Right) — the extent is the pane width.</summary>
     private bool Horizontal => _edge == DockEdge.Right;
+
+    // The axis perpendicular to the dock (Height for a Right pane, Width for a Bottom pane). It stays
+    // non-zero whenever the pane is laid out — unlike the docked axis, which is 0 while collapsed.
+    private int CrossExtent => Horizontal ? Height : Width;
+
+    internal int CrossExtentForTests => CrossExtent;
 
     private int NaturalExtent(Size available)
     {
