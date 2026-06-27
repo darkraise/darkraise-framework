@@ -38,6 +38,7 @@ public class Window : ContainerControl
     private static readonly Color DisabledDimScrim = new(0, 0, 0, 100);
 
     private bool _trackingNcMouse;
+    private bool _trackingMouse;
     private int _pressedNcButton = NativeConstants.HTNOWHERE;
 
     // Caret blink: one shared timer per window drives every focused TextBox so
@@ -607,6 +608,7 @@ public class Window : ContainerControl
             switch (msg)
             {
                 case NativeConstants.WM_MOUSEMOVE:
+                    EnsureClientMouseTracking();
                     _inputRouter.HandleMouseMove(LowWord(lParam), HighWord(lParam));
                     return IntPtr.Zero;
                 case NativeConstants.WM_LBUTTONDOWN:
@@ -623,6 +625,7 @@ public class Window : ContainerControl
                     _inputRouter.HandleMouseUp(MouseButton.Right, LowWord(lParam), HighWord(lParam));
                     return IntPtr.Zero;
                 case NativeConstants.WM_MOUSELEAVE:
+                    _trackingMouse = false;
                     _inputRouter.HandleMouseLeave();
                     return IntPtr.Zero;
                 case NativeConstants.WM_KEYDOWN:
@@ -912,6 +915,24 @@ public class Window : ContainerControl
             c = c.Parent;
         }
         return false;
+    }
+
+    // Ask the OS to post a single WM_MOUSELEAVE when the pointer next leaves the client area, so the
+    // retained hover state clears even when the cursor exits the window or moves onto an on-screen native
+    // child (which steals WM_MOUSEMOVE). Without this, the last-hovered control stays visually hovered.
+    private void EnsureClientMouseTracking()
+    {
+        if (_trackingMouse || Handle == IntPtr.Zero)
+            return;
+        var tme = new TRACKMOUSEEVENT
+        {
+            cbSize = (uint)System.Runtime.InteropServices.Marshal.SizeOf<TRACKMOUSEEVENT>(),
+            dwFlags = NativeConstants.TME_LEAVE,
+            hwndTrack = Handle,
+            dwHoverTime = 0,
+        };
+        NativeMethods.TrackMouseEvent(ref tme);
+        _trackingMouse = true;
     }
 
     private void HandleNcMouseMove(IntPtr wParam)
