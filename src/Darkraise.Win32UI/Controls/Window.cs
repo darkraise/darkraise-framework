@@ -212,6 +212,19 @@ public class Window : ContainerControl
             NativeMethods.SendMessage(Handle, NativeConstants.WM_SYSCOMMAND, (IntPtr)NativeConstants.SC_RESTORE, IntPtr.Zero);
     }
 
+    /// <summary>
+    /// Bring the window to the foreground, un-minimizing it first if needed (without dropping a maximized
+    /// state). Intended for "reactivate the app" entry points such as a tray-icon click. SetForegroundWindow
+    /// usually succeeds from a tray click because that click is the app's last input event.
+    /// </summary>
+    public void Activate()
+    {
+        if (Handle == IntPtr.Zero)
+            return;
+        NativeMethods.ShowWindow(Handle, NativeMethods.IsIconic(Handle) ? NativeConstants.SW_RESTORE : NativeConstants.SW_SHOW);
+        NativeMethods.SetForegroundWindow(Handle);
+    }
+
     /// <summary>Toggle between maximized and normal state.</summary>
     public void ToggleMaximize()
     {
