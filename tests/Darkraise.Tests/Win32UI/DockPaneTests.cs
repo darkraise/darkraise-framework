@@ -210,20 +210,42 @@ public class DockPaneTests
     }
 
     [Fact]
-    public void CollapsedTab_Click_Reopens()
+    public void Trigger_MeasuresToCollapsedExtent()
+    {
+        var right = new DockPane
+        {
+            Edge = DockEdge.Right,
+            Extent = 200,
+            CollapsedExtent = 36,
+        };
+        var rt = new DockPaneTrigger(right);
+        Assert.Equal(36, rt.MeasureOverride(new Size(400, 300)).Width);
+
+        var bottom = new DockPane
+        {
+            Edge = DockEdge.Bottom,
+            Extent = 180,
+            CollapsedExtent = 30,
+        };
+        var bt = new DockPaneTrigger(bottom);
+        Assert.Equal(30, bt.MeasureOverride(new Size(400, 300)).Height);
+    }
+
+    [Fact]
+    public void Trigger_Click_TogglesOpenBothWays()
     {
         var pane = new DockPane
         {
             Edge = DockEdge.Right,
             Extent = 200,
-            CollapsedExtent = 40,
+            CollapsedExtent = 36,
             Title = "Inspector",
         };
-        pane.IsOpen = false; // snaps (no window): closed
+        var trigger = new DockPaneTrigger(pane);
+        Assert.True(pane.IsOpen);
+        trigger.OnMouseUp(MouseButton.Left, 5, 5);
         Assert.False(pane.IsOpen);
-
-        var tab = new DockPaneCollapsedTab(pane);
-        tab.OnMouseUp(MouseButton.Left, 5, 5);
+        trigger.OnMouseUp(MouseButton.Left, 5, 5);
         Assert.True(pane.IsOpen);
     }
 
@@ -237,7 +259,7 @@ public class DockPaneTests
     }
 
     [Fact]
-    public void Collapse_ShowsTab_HidesContent_ThenExpandReverses()
+    public void Trigger_VisibleWhenOpen_AndWhenCollapsed()
     {
         var content = new Stub();
         var pane = new DockPane
@@ -247,43 +269,62 @@ public class DockPaneTests
             CollapsedExtent = 40,
             Content = content,
         };
+        var trigger = pane.Children.OfType<DockPaneTrigger>().Single();
+
+        // Open: trigger AND content both visible (the trigger is a persistent rail, not swapped).
+        Assert.True(trigger.Visible);
+        Assert.True(content.Visible);
 
         pane.BeginToggleForTests(open: false);
         for (int i = 0; i < 60; i++)
-            pane.TickForTests(); // settle closed
+            pane.TickForTests();
 
-        var tab = pane.Children.OfType<DockPaneCollapsedTab>().Single();
-        Assert.True(tab.Visible);
+        // Collapsed: trigger still visible, content hidden.
+        Assert.True(trigger.Visible);
         Assert.False(content.Visible);
 
         pane.IsOpen = true; // snaps open (no window)
         Assert.True(content.Visible);
-        Assert.False(tab.Visible);
+        Assert.True(trigger.Visible);
     }
 
     [Fact]
-    public void Topology_ChangeWhileCollapsed_KeepsSingleVisibleFill()
+    public void CollapsedExtent_Zero_CreatesNoTrigger()
     {
         var content = new Stub();
         var pane = new DockPane
         {
             Edge = DockEdge.Right,
             Extent = 200,
-            CollapsedExtent = 40,
             Content = content,
+        }; // CollapsedExtent default 0
+        Assert.Empty(pane.Children.OfType<DockPaneTrigger>());
+
+        pane.IsOpen = false; // fully hides, no trigger
+        Assert.Empty(pane.Children.OfType<DockPaneTrigger>());
+        Assert.False(content.Visible);
+    }
+
+    [Fact]
+    public void Topology_ChangeWhileCollapsed_KeepsContentHidden_TriggerVisible()
+    {
+        var pane = new DockPane
+        {
+            Edge = DockEdge.Right,
+            Extent = 200,
+            CollapsedExtent = 40,
+            Content = new Stub(),
         };
+        var trigger = pane.Children.OfType<DockPaneTrigger>().Single();
 
         pane.BeginToggleForTests(open: false);
         for (int i = 0; i < 60; i++)
-            pane.TickForTests(); // settle collapsed — tab is showing
+            pane.TickForTests();
 
-        // Reassign content while already collapsed
-        var newContent = new Stub();
-        pane.Content = newContent;
-
-        var tab = pane.Children.OfType<DockPaneCollapsedTab>().Single();
-        Assert.True(tab.Visible);
-        Assert.False(newContent.Visible);
+        var replacement = new Stub();
+        pane.Content = replacement; // mutate topology while collapsed
+        Assert.False(replacement.Visible); // collapsed → content hidden
+        Assert.True(trigger.Visible); // rail still visible
     }
 
     private sealed class StubConductor : OneActiveConductor<DarkraiseScreen> { }

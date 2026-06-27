@@ -17,7 +17,7 @@ public class DockPane : Panel, IFrameTickable
     private readonly DockLayout _dock = new();
     private Control? _content;
     private DockPaneResizeGrip? _grip;
-    private DockPaneCollapsedTab? _collapsedTab;
+    private DockPaneTrigger? _trigger;
 
     private bool _isOpen = true;
     private float _openFraction = 1f; // 0 = collapsed, 1 = expanded
@@ -62,10 +62,8 @@ public class DockPane : Panel, IFrameTickable
                 Remove(_content);
             _content = value;
             if (value is not null)
-            {
                 Add(value);
-                _dock.SetDockPosition(value, DockPosition.Fill);
-            }
+            EnsureChildOrder();
             RequestHostLayout();
             ApplyCollapsedVisibility();
         }
@@ -83,25 +81,14 @@ public class DockPane : Panel, IFrameTickable
             if (want)
             {
                 _grip = new DockPaneResizeGrip(this);
-                // DockLayout assigns Fill the remaining rect; grip (Left/Top) must precede content.
-                _dock.SetDockPosition(_grip, Horizontal ? DockPosition.Left : DockPosition.Top);
-                if (_content is not null)
-                {
-                    Detach(_content);
-                    Add(_grip);
-                    Add(_content);
-                    _dock.SetDockPosition(_content, DockPosition.Fill);
-                }
-                else
-                {
-                    Add(_grip);
-                }
+                Add(_grip);
             }
             else if (_grip is not null)
             {
                 Remove(_grip);
                 _grip = null;
             }
+            EnsureChildOrder();
             RequestHostLayout();
             ApplyCollapsedVisibility();
         }
@@ -171,6 +158,7 @@ public class DockPane : Panel, IFrameTickable
             _collapsedExtent = value;
             RequestHostLayout();
             Invalidate();
+            ApplyCollapsedVisibility();
         }
     }
 
@@ -286,36 +274,59 @@ public class DockPane : Panel, IFrameTickable
     private int NaturalExtent(Size available)
     {
         if (Extent > 0)
-            return Extent;
+            return Extent; // fixed total (already includes the trigger rail)
         if (_content is null)
-            return 0;
+            return _collapsedExtent;
         var c = _content.MeasureOverride(available);
-        return Horizontal ? c.Width : c.Height;
+        return (Horizontal ? c.Width : c.Height) + _collapsedExtent; // content + rail
     }
 
-    private void EnsureTab()
+    private void EnsureTrigger()
     {
-        if (_collapsedTab is not null || _collapsedExtent <= 0)
+        if (_trigger is not null || _collapsedExtent <= 0)
             return;
-        _collapsedTab = new DockPaneCollapsedTab(this);
-        Add(_collapsedTab);
-        _dock.SetDockPosition(_collapsedTab, DockPosition.Fill);
-        _collapsedTab.Visible = false;
+        _trigger = new DockPaneTrigger(this);
+        Add(_trigger);
+        EnsureChildOrder();
+    }
+
+    // Canonical child order: trigger (outer edge), grip (inner edge), content (Fill). DockLayout insets a Fill
+    // child only when it is the last visible child, so the docked trigger/grip must precede the content.
+    private void EnsureChildOrder()
+    {
+        var outer = Horizontal ? DockPosition.Right : DockPosition.Bottom;
+        var inner = Horizontal ? DockPosition.Left : DockPosition.Top;
+        if (_trigger is not null)
+        {
+            Detach(_trigger);
+            Add(_trigger);
+            _dock.SetDockPosition(_trigger, outer);
+        }
+        if (_grip is not null)
+        {
+            Detach(_grip);
+            Add(_grip);
+            _dock.SetDockPosition(_grip, inner);
+        }
+        if (_content is not null)
+        {
+            Detach(_content);
+            Add(_content);
+            _dock.SetDockPosition(_content, DockPosition.Fill);
+        }
     }
 
     private void ApplyCollapsedVisibility()
     {
-        bool peek = !_isOpen && _collapsedExtent > 0;
-        if (peek)
-            EnsureTab();
-        // DockLayout skips invisible children, so whichever Fill child is visible is arranged last among
-        // visible children — toggling Visible (not reordering) is what keeps exactly one Fill last.
+        bool hasTrigger = _collapsedExtent > 0;
+        if (hasTrigger)
+            EnsureTrigger();
+        if (_trigger is not null)
+            _trigger.Visible = hasTrigger; // persistent rail: visible in both states
         if (_content is not null)
-            _content.Visible = !peek;
+            _content.Visible = _isOpen; // hidden only when collapsed (settle-timed by the IsOpen setter)
         if (_grip is not null)
             _grip.Visible = _isOpen;
-        if (_collapsedTab is not null)
-            _collapsedTab.Visible = peek;
     }
 
     private int EffectiveExtent(Size available)

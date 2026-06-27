@@ -4,13 +4,14 @@ using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
-/// <summary>The thin clickable strip shown on a collapsed <see cref="DockPane"/>: an icon, the title
-/// (rotated for a right pane), and a chevron. Clicking it re-opens the pane.</summary>
-internal sealed class DockPaneCollapsedTab : Control
+/// <summary>The persistent thin rail on a <see cref="DockPane"/>'s outer edge: an icon, the title (rotated for a
+/// right pane), and a state chevron. Always visible in peek mode; clicking it toggles the pane and the content
+/// flies out from it.</summary>
+internal sealed class DockPaneTrigger : Control
 {
     private readonly DockPane _owner;
 
-    public DockPaneCollapsedTab(DockPane owner)
+    public DockPaneTrigger(DockPane owner)
     {
         _owner = owner;
         Focusable = true;
@@ -20,8 +21,11 @@ internal sealed class DockPaneCollapsedTab : Control
 
     protected override BoxStyle ComputeBoxStyle() => BoxStyle.Default;
 
-    // Fill whatever strip we're arranged into (we are the Fill child).
-    public override Size MeasureOverride(Size available) => available;
+    // Dock at the fixed rail size on the docked axis; fill the cross axis.
+    public override Size MeasureOverride(Size available) =>
+        _owner.Edge == DockEdge.Right
+            ? new Size(_owner.CollapsedExtent, available.Height)
+            : new Size(available.Width, _owner.CollapsedExtent);
 
     protected internal override void OnMouseEnter()
     {
@@ -38,7 +42,7 @@ internal sealed class DockPaneCollapsedTab : Control
     protected internal override void OnMouseUp(MouseButton button, int x, int y)
     {
         if (button == MouseButton.Left)
-            _owner.IsOpen = true;
+            _owner.IsOpen = !_owner.IsOpen;
     }
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle area)
@@ -53,9 +57,13 @@ internal sealed class DockPaneCollapsedTab : Control
 
         if (_owner.Edge == DockEdge.Bottom)
         {
+            // Inner-edge (top) divider so the rail reads as separate from the content.
+            ctx.DrawLine(area.X, area.Y + 0.5f, area.X + area.Width, area.Y + 0.5f, Tokens.Border, 1f);
+
             float x = area.X + 10f;
             float cy = area.Y + area.Height / 2f;
-            IconPainter.Stroke(ctx, IconKind.ChevronUp, x, cy - iconSize / 2f, iconSize, muted);
+            var chev = _owner.IsOpen ? IconKind.ChevronDown : IconKind.ChevronUp;
+            IconPainter.Stroke(ctx, chev, x, cy - iconSize / 2f, iconSize, muted);
             x += iconSize + 8f;
             if (_owner.Icon is { } ic)
             {
@@ -79,9 +87,13 @@ internal sealed class DockPaneCollapsedTab : Control
         }
         else
         {
+            // Inner-edge (left) divider.
+            ctx.DrawLine(area.X + 0.5f, area.Y, area.X + 0.5f, area.Y + area.Height, Tokens.Border, 1f);
+
             float cx = area.X + area.Width / 2f;
             float y = area.Y + 12f;
-            IconPainter.Stroke(ctx, IconKind.ChevronLeft, cx - iconSize / 2f, y, iconSize, muted);
+            var chev = _owner.IsOpen ? IconKind.ChevronRight : IconKind.ChevronLeft;
+            IconPainter.Stroke(ctx, chev, cx - iconSize / 2f, y, iconSize, muted);
             y += iconSize + 12f;
             if (_owner.Icon is { } ic)
             {
@@ -91,7 +103,7 @@ internal sealed class DockPaneCollapsedTab : Control
             if (!string.IsNullOrEmpty(title))
             {
                 // Rotate -90° about the title-region centre so a horizontal text box reads bottom-to-top.
-                float regionH = System.Math.Max(area.Bottom - y - 12f, 0f);
+                float regionH = System.Math.Max(area.Y + area.Height - y - 12f, 0f);
                 float pcx = cx;
                 float pcy = y + regionH / 2f;
                 var st = ctx.SaveState();
