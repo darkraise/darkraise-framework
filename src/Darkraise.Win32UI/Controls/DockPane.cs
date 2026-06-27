@@ -123,6 +123,37 @@ public class DockPane : Panel, IFrameTickable
     /// <summary>Upper clamp for the docked extent (px). Default int.MaxValue.</summary>
     public int MaxExtent { get; set; } = int.MaxValue;
 
+    private string? _title;
+    private IconKind? _icon;
+
+    /// <summary>Label shown on the collapsed tab (peek mode).</summary>
+    public string? Title
+    {
+        get => _title;
+        set
+        {
+            if (_title == value)
+                return;
+            _title = value;
+            RequestHostLayout();
+            Invalidate();
+        }
+    }
+
+    /// <summary>Glyph shown on the collapsed tab (peek mode).</summary>
+    public IconKind? Icon
+    {
+        get => _icon;
+        set
+        {
+            if (_icon == value)
+                return;
+            _icon = value;
+            RequestHostLayout();
+            Invalidate();
+        }
+    }
+
     private int _collapsedExtent;
 
     /// <summary>When &gt; 0, a closed pane shrinks to this px strip (showing the collapsed tab) instead of

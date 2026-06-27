@@ -208,6 +208,24 @@ public class DockPaneTests
         Assert.InRange(w, 41, 199);
     }
 
+    [Fact]
+    public void CollapsedTab_Click_Reopens()
+    {
+        var pane = new DockPane
+        {
+            Edge = DockEdge.Right,
+            Extent = 200,
+            CollapsedExtent = 40,
+            Title = "Inspector",
+        };
+        pane.IsOpen = false; // snaps (no window): closed
+        Assert.False(pane.IsOpen);
+
+        var tab = new DockPaneCollapsedTab(pane);
+        tab.OnMouseUp(MouseButton.Left, 5, 5);
+        Assert.True(pane.IsOpen);
+    }
+
     private sealed class StubConductor : OneActiveConductor<DarkraiseScreen> { }
 
     [Fact]
