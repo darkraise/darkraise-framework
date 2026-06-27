@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Application;
 
 using System.Reflection;
+using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Theming;
 
 public class ApplicationConfiguration
@@ -33,4 +34,7 @@ public class ApplicationConfiguration
 
     public bool SingleInstance { get; set; } = true;
     public Assembly[] Assemblies { get; set; } = [];
+
+    /// <summary>App icon used for both the title-bar brand and the native window icon (taskbar/alt-tab).</summary>
+    public AppIcon? AppIcon { get; set; }
 }

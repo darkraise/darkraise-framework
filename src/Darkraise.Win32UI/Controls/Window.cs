@@ -23,6 +23,12 @@ public class Window : ContainerControl
     private WindowTitleBar? _titleBar;
     private bool _isActive = true;
 
+    private IntPtr _appIconBig;
+    private IntPtr _appIconSmall;
+
+    internal IntPtr AppIconBigHandle => _appIconBig;
+    internal IntPtr AppIconSmallHandle => _appIconSmall;
+
     // True while the window is disabled (e.g. blocked by a modal WindowDialog over it).
     // Drives a dim scrim painted over the whole window so it reads as inactive.
     private bool _disabledDimmed;
@@ -461,6 +467,43 @@ public class Window : ContainerControl
             NativeMethods.PostMessage(Handle, NativeConstants.WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
     }
 
+    /// <summary>
+    /// Set (or clear with null) the native window icon. Rebuilds and stores the big/small HICONs,
+    /// destroying any previous pair. Sends WM_SETICON only when the handle exists — call after Show().
+    /// </summary>
+    public void SetAppIcon(AppIcon? icon)
+    {
+        DestroyAppIcons();
+
+        if (icon is not null)
+        {
+            if (icon.Rasterize(32) is { } big)
+                _appIconBig = HIconFactory.CreateHIcon(big.Bgra, big.Width, big.Height);
+            if (icon.Rasterize(16) is { } small)
+                _appIconSmall = HIconFactory.CreateHIcon(small.Bgra, small.Width, small.Height);
+        }
+
+        if (Handle == IntPtr.Zero)
+            return;
+
+        NativeMethods.SendMessage(Handle, NativeConstants.WM_SETICON, (IntPtr)NativeConstants.ICON_BIG, _appIconBig);
+        NativeMethods.SendMessage(Handle, NativeConstants.WM_SETICON, (IntPtr)NativeConstants.ICON_SMALL, _appIconSmall);
+    }
+
+    private void DestroyAppIcons()
+    {
+        if (_appIconBig != IntPtr.Zero)
+        {
+            NativeMethods.DestroyIcon(_appIconBig);
+            _appIconBig = IntPtr.Zero;
+        }
+        if (_appIconSmall != IntPtr.Zero)
+        {
+            NativeMethods.DestroyIcon(_appIconSmall);
+            _appIconSmall = IntPtr.Zero;
+        }
+    }
+
     protected internal override void OnPaint(PaintEventArgs e)
     {
         // Body fill — chrome.Background overrides the theme surface base.
@@ -680,6 +723,7 @@ public class Window : ContainerControl
             _d2dContext = null;
             _d2dManager?.Dispose();
             _d2dManager = null;
+            DestroyAppIcons();
             DestroyHandle();
             return IntPtr.Zero;
         }
