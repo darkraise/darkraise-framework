@@ -210,8 +210,10 @@ public class WindowTitleBar : ContainerControl
         var chrome = ResolveChrome();
         var fg = chrome.ResolveCaptionForeground(Tokens, _windowActive);
 
-        float iconWidth = _icon is null ? Tokens.SpacingMd : _icon.Width;
-        float left = area.X + iconWidth + Tokens.SpacingMd;
+        // Title starts after the icon's RIGHT edge (the icon itself is inset by SpacingMd) with a
+        // comfortable gap; with no icon it falls back to the same left inset.
+        float iconRight = _icon is null ? area.X : area.X + Tokens.SpacingMd + _icon.Width;
+        float left = iconRight + Tokens.SpacingMd;
         float right = area.Right - ReservedRightWidth();
         float width = MathF.Max(0, right - left - Tokens.SpacingSm);
 
@@ -291,9 +293,13 @@ public class WindowTitleBar : ContainerControl
         int leftEdge = 0;
         if (_icon is not null)
         {
-            int iconW = _icon.Width > 0 ? _icon.Width : h;
-            int iconY = (h - (_icon.Height > 0 ? _icon.Height : h)) / 2;
-            int iconH = _icon.Height > 0 ? _icon.Height : h;
+            // Measure first so the icon gets a TIGHT box. Without this its Width is 0 on the first
+            // layout and it balloons to the full title-bar height; since Icon centres its glyph, that
+            // pushes the glyph far from the left edge. A measured box keeps the glyph at the inset.
+            var desired = _icon.MeasureOverride(new Layout.Size(h, h));
+            int iconW = desired.Width > 0 ? desired.Width : h;
+            int iconH = desired.Height > 0 ? desired.Height : h;
+            int iconY = (h - iconH) / 2;
             _icon.ArrangeOverride(new Layout.Rectangle(leftEdge + Tokens.SpacingMd, iconY, iconW, iconH));
             leftEdge += Tokens.SpacingMd + iconW;
         }
@@ -302,7 +308,7 @@ public class WindowTitleBar : ContainerControl
         if (TitleVisible && !string.IsNullOrEmpty(_title))
         {
             int titleW = (int)Renderer.MeasureText(_title, Tokens.FontSizeMd).Width;
-            leftEdge += Tokens.SpacingSm + titleW + Tokens.SpacingMd;
+            leftEdge += Tokens.SpacingMd + titleW + Tokens.SpacingMd;
         }
 
         // Free-form content fills the gap, but an explicitly-sized child keeps its size.
