@@ -49,10 +49,29 @@ internal class MenuPopup : Control
 
     protected override uint GetExtraClassStyle() => NativeConstants.CS_DROPSHADOW;
 
-    public void Show(int screenX, int screenY, IDrawingContext? measureContext = null)
+    public void Show(int screenX, int screenY, IDrawingContext? measureContext = null) =>
+        Show(
+            new RECT
+            {
+                Left = screenX,
+                Top = screenY,
+                Right = screenX,
+                Bottom = screenY,
+            },
+            PopoverPlacement.BottomStart,
+            measureContext
+        );
+
+    /// <summary>
+    /// Show the popup anchored to <paramref name="anchorScreenRect"/> with the given placement, flipping and
+    /// clamping to the monitor work area so a menu near a screen edge (e.g. a tray menu at the bottom of the
+    /// screen) opens the other way instead of running off-screen.
+    /// </summary>
+    public void Show(RECT anchorScreenRect, PopoverPlacement placement, IDrawingContext? measureContext = null)
     {
         var (w, h) = CalculateSize(measureContext);
-        CreateHandleCore(IntPtr.Zero, screenX, screenY, w, h);
+        var pos = PopoverPositioner.Calculate(anchorScreenRect, w, h, placement, offset: 0, showArrow: false);
+        CreateHandleCore(IntPtr.Zero, pos.X, pos.Y, w, h);
 
         // DWM anti-aliased rounded corners + themed border (Windows 11+), like Popover.
         int cornerPref = NativeConstants.DWMWCP_ROUND;
@@ -351,7 +370,16 @@ internal class MenuPopup : Control
         int itemY = ItemYFromIndex(parentIndex);
 
         _subPopup = new MenuPopup(item.Children, _onDismiss) { _parent = this };
-        _subPopup.Show(popupRect.Right, popupRect.Top + itemY);
+        // Anchor to the parent item's screen rect so the submenu opens to its right, flipping to the left
+        // (and clamping vertically) when it would otherwise overflow the screen edge.
+        var anchor = new RECT
+        {
+            Left = popupRect.Left,
+            Top = popupRect.Top + itemY,
+            Right = popupRect.Right,
+            Bottom = popupRect.Top + itemY,
+        };
+        _subPopup.Show(anchor, PopoverPlacement.RightStart);
     }
 
     private int IndexFromY(int y) => MenuRendering.IndexFromY(_items, y, startY: 1);
