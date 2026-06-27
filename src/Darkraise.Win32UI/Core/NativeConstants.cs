@@ -328,4 +328,10 @@ internal static class NativeConstants
     // Icon size selectors (for WM_SETICON wParam)
     internal const int ICON_SMALL = 0;
     internal const int ICON_BIG = 1;
+
+    // Small-icon metric — the size the shell paints a tray/notification icon at.
+    internal const int SM_CXSMICON = 49;
+
+    // Parent handle for a message-only window (receives directed messages, never shown).
+    internal static readonly IntPtr HWND_MESSAGE = (IntPtr)(-3);
 }

@@ -39,6 +39,7 @@ internal static class ComponentDemos
         .. ModalDemos.Entries(),
         .. WindowDialogDemos.Entries(),
         .. FileDialogDemos.Entries(),
+        .. TrayIconDemos.Entries(),
         .. ContainerDemos.Entries(),
         .. NavigationDemos.Entries(),
         .. DataDemos.Entries(),
