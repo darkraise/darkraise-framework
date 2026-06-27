@@ -87,13 +87,44 @@ public class DockPaneTests
     }
 
     [Fact]
-    public void Closed_Then_HalfOpen_ReportsScaledExtent()
+    public void FullyClosed_ExtentIsZero()
     {
         var pane = new DockPane { Edge = DockEdge.Right, Extent = 200 };
         pane.BeginToggleForTests(open: false);
         for (int i = 0; i < 60; i++)
             pane.TickForTests(); // fully closed (fraction 0)
         Assert.Equal(0, pane.MeasureOverride(new Size(400, 300)).Width);
+    }
+
+    [Fact]
+    public void MidFlight_Animation_ExtentScalesWithProgress()
+    {
+        var pane = new DockPane { Edge = DockEdge.Right, Extent = 200 };
+        pane.BeginToggleForTests(open: false); // _openFraction starts at 1.0, heading to 0
+
+        for (int i = 0; i < 5; i++)
+            pane.TickForTests(16f); // 5 × 16 ms = 80 ms into a 200 ms transition
+
+        double progress = pane.OpenProgressForTests;
+        Assert.InRange(progress, 0.05, 0.95); // strictly mid-range
+
+        int w = pane.MeasureOverride(new Size(400, 300)).Width;
+        Assert.InRange(w, 1, 199); // not zero, not full extent
+    }
+
+    [Fact]
+    public void GripArrangedBeforeContent_WhenContentSetFirst()
+    {
+        var content = new Fixed(120, 300);
+        var pane = new DockPane { Edge = DockEdge.Right, Extent = 200 };
+        pane.Content = content; // content registered BEFORE grip
+        pane.ShowResizeGrip = true; // grip added second
+
+        var layout = (DockLayout)pane.Layout!;
+        layout.Arrange(pane.Children, new Rectangle(0, 0, 200, 300), pane.Padding);
+
+        // Grip (Left, 8 px) must consume first; content Fill must begin at offset 8.
+        Assert.Equal(DockPaneResizeGrip.Thickness, content.ArrangedBounds.X);
     }
 
     [Fact]

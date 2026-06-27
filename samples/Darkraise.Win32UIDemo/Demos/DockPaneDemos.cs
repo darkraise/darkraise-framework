@@ -58,6 +58,9 @@ internal static class DockPaneDemos
         );
         pane.Content = accordion;
 
+        var toggleBtn = new Button { Text = "Toggle panel", Width = 120 };
+        toggleBtn.Click += () => pane.IsOpen = !pane.IsOpen;
+
         var content = new Panel { Surface = SurfaceLevel.Surface1, Padding = new Padding(16) };
         content.Add(
             new Label
@@ -67,6 +70,7 @@ internal static class DockPaneDemos
                 Width = 440,
             }
         );
+        content.Add(toggleBtn);
 
         var dock = (DockLayout)host.Layout!;
         dock.SetDockPosition(pane, DockPosition.Right);

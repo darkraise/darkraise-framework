@@ -33,8 +33,21 @@ public class DockPane : Panel, IFrameTickable
         Layout = _dock;
     }
 
+    private DockEdge _edge = DockEdge.Right;
+
     /// <summary>Edge this pane anchors to. Drives the measured axis and the inner-edge divider/grip side.</summary>
-    public DockEdge Edge { get; set; } = DockEdge.Right;
+    public DockEdge Edge
+    {
+        get => _edge;
+        set
+        {
+            if (_edge == value)
+                return;
+            _edge = value;
+            RequestHostLayout();
+            Invalidate();
+        }
+    }
 
     /// <summary>Hosted content; in content-sized mode it determines the docked extent.</summary>
     public Control? Content
@@ -68,8 +81,19 @@ public class DockPane : Panel, IFrameTickable
             if (want)
             {
                 _grip = new DockPaneResizeGrip(this);
-                Add(_grip);
+                // DockLayout assigns Fill the remaining rect; grip (Left/Top) must precede content.
                 _dock.SetDockPosition(_grip, Horizontal ? DockPosition.Left : DockPosition.Top);
+                if (_content is not null)
+                {
+                    Detach(_content);
+                    Add(_grip);
+                    Add(_content);
+                    _dock.SetDockPosition(_content, DockPosition.Fill);
+                }
+                else
+                {
+                    Add(_grip);
+                }
             }
             else if (_grip is not null)
             {
@@ -185,7 +209,7 @@ public class DockPane : Panel, IFrameTickable
         _animFrom = _openFraction;
         _animTo = open ? 1f : 0f;
         _animElapsed = 0f;
-        _animRegistered = true; // so ClipsContent / EffectiveExtent treat it as animating
+        _animRegistered = true; // so ClipsContent treats it as animating
     }
 
     internal void TickForTests(float deltaMs = 16f) => Advance(deltaMs);
@@ -193,10 +217,9 @@ public class DockPane : Panel, IFrameTickable
     internal double OpenProgressForTests => _openFraction;
 
     /// <summary>True when the docked axis is horizontal (Edge == Right) — the extent is the pane width.</summary>
-    private bool Horizontal => Edge == DockEdge.Right;
+    private bool Horizontal => _edge == DockEdge.Right;
 
-    /// <summary>The natural (un-animated) docked extent before <see cref="MinExtent"/>/<see cref="MaxExtent"/> clamp.</summary>
-    private protected virtual int NaturalExtent(Size available)
+    private int NaturalExtent(Size available)
     {
         if (Extent > 0)
             return Extent;
@@ -206,8 +229,7 @@ public class DockPane : Panel, IFrameTickable
         return Horizontal ? c.Width : c.Height;
     }
 
-    /// <summary>The extent to report this layout pass, after clamp and open-fraction scaling.</summary>
-    private protected virtual int EffectiveExtent(Size available)
+    private int EffectiveExtent(Size available)
     {
         int natural = System.Math.Clamp(NaturalExtent(available), MinExtent, ClampMax);
         return (int)System.MathF.Round(natural * _openFraction);

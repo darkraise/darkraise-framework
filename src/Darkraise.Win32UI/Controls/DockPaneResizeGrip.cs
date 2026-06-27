@@ -60,11 +60,11 @@ internal sealed class DockPaneResizeGrip : Control
         float cy = area.Y + area.Height / 2f;
         const float r = 1.4f;
         const float spacing = 4f;
-        bool horizontal = _owner.Edge == DockEdge.Right;
+        bool isRightEdge = _owner.Edge == DockEdge.Right;
         for (int i = -1; i <= 1; i++)
         {
-            float dx = horizontal ? cx : cx + i * spacing;
-            float dy = horizontal ? cy + i * spacing : cy;
+            float dx = isRightEdge ? cx : cx + i * spacing;
+            float dy = isRightEdge ? cy + i * spacing : cy;
             ctx.FillEllipse(dx - r, dy - r, 2 * r, 2 * r, dot);
         }
     }
