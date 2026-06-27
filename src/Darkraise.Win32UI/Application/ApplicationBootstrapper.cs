@@ -12,12 +12,14 @@ using Darkraise.Win32UI.Mvvm;
 internal class ApplicationBootstrapper
 {
     private ServiceContainer _container = null!;
+    private ApplicationConfiguration _config = null!;
     private Type? _rootViewModelType;
 
     [RequiresUnreferencedCode("Scans assemblies for ViewModels and Views via reflection.")]
     public void Configure(ApplicationConfiguration config, ServiceContainer container)
     {
         _container = container;
+        _config = config;
 
         // Register core Win32UI services
         _container.AddSingleton<IDialogService>(r => new Dialogs.DialogService());
@@ -63,6 +65,11 @@ internal class ApplicationBootstrapper
             throw new InvalidOperationException("No [RootViewModel] found. Mark one ViewModel with [RootViewModel].");
 
         var rootVm = (DarkraiseScreen)_container.GetRequiredService(_rootViewModelType);
+
+        // The shell's DisplayName is the app title (used for the window caption + title bar). Default it
+        // from the configured ApplicationName so apps set the name once, in ApplicationConfiguration.
+        if (rootVm.DisplayName.Length == 0 && _config.ApplicationName.Length > 0)
+            rootVm.DisplayName = _config.ApplicationName;
 
         var window = new Window
         {

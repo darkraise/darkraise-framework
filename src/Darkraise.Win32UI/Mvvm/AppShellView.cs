@@ -29,16 +29,36 @@ public sealed class AppShellView : ViewBase<AppShellViewModel>, ITitleBarProvide
         return shell;
     }
 
+    /// <summary>
+    /// Compose the title-bar caption from the app name and current page per <paramref name="mode"/>.
+    /// Falls back gracefully when either part is empty so a shell with no DisplayName still shows the page,
+    /// and a page-less shell still shows the app name.
+    /// </summary>
+    internal static string ComposeTitle(string? appName, string? page, ShellTitleMode mode)
+    {
+        appName ??= string.Empty;
+        page ??= string.Empty;
+        if (mode == ShellTitleMode.AppOnly || page.Length == 0)
+            return appName.Length > 0 ? appName : page;
+        return appName.Length > 0 ? $"{appName} — {page}" : page;
+    }
+
+    private string CurrentTitle() =>
+        ComposeTitle(_vm?.DisplayName, _vm?.ActiveItem?.DisplayName, _vm?.TitleMode ?? ShellTitleMode.AppAndPage);
+
     public WindowTitleBar CreateTitleBar()
     {
-        var titleBar = new WindowTitleBar { Title = _vm?.ActiveItem?.DisplayName ?? string.Empty, TitleVisible = true };
+        var titleBar = new WindowTitleBar { Title = CurrentTitle(), TitleVisible = true };
 
-        titleBar.Icon = new Icon
-        {
-            Kind = IconKind.Sparkles,
-            IconSize = 18,
-            Color = ThemeColor.Primary,
-        };
+        // App-supplied brand icon (any control — a different IconKind, or an ImageView logo), else default.
+        titleBar.Icon =
+            _vm?.TitleIcon
+            ?? new Icon
+            {
+                Kind = IconKind.Sparkles,
+                IconSize = 18,
+                Color = ThemeColor.Primary,
+            };
 
         var rightContent = new Panel { Padding = new Padding(4, 0) };
         var rightLayout = new DockLayout();
@@ -55,7 +75,7 @@ public sealed class AppShellView : ViewBase<AppShellViewModel>, ITitleBarProvide
     private void OnVmPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(AppShellViewModel.ActiveItem) && _titleBar is not null && _vm is not null)
-            _titleBar.Title = _vm.ActiveItem?.DisplayName ?? _titleBar.Title;
+            _titleBar.Title = CurrentTitle();
     }
 
     internal override void OnCleanup()

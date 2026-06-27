@@ -15,6 +15,31 @@ public class AppShellViewTests
         public MyShell() => AddControlPage("home", "Home", IconKind.House, () => new Panel());
     }
 
+    private static AppShellView InitializedView(MyShell vm)
+    {
+        var view = new AppShellView();
+        typeof(AppShellView)
+            .GetMethod("Initialize", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .Invoke(view, [vm]);
+        return view;
+    }
+
+    [Fact]
+    public void CreateTitleBar_DefaultsToSparklesIcon_WhenNoTitleIcon()
+    {
+        var bar = ((ITitleBarProvider)InitializedView(new MyShell())).CreateTitleBar();
+        var icon = Assert.IsType<Icon>(bar.Icon);
+        Assert.Equal(IconKind.Sparkles, icon.Kind);
+    }
+
+    [Fact]
+    public void CreateTitleBar_UsesCustomTitleIcon_WhenSet()
+    {
+        var custom = new Icon { Kind = IconKind.House };
+        var bar = ((ITitleBarProvider)InitializedView(new MyShell { TitleIcon = custom })).CreateTitleBar();
+        Assert.Same(custom, bar.Icon);
+    }
+
     [Fact]
     public void BuildView_ReturnsAppShell_BoundToVm_AndProvidesTitleBar()
     {
@@ -28,5 +53,17 @@ public class AppShellViewTests
         Assert.NotNull(vm.Navigator); // wired to the shell
         Assert.IsAssignableFrom<ITitleBarProvider>(view);
         Assert.NotNull(((ITitleBarProvider)view).CreateTitleBar());
+    }
+
+    [Theory]
+    [InlineData("App", "Page", ShellTitleMode.AppAndPage, "App — Page")]
+    [InlineData("App", "", ShellTitleMode.AppAndPage, "App")]
+    [InlineData("App", null, ShellTitleMode.AppAndPage, "App")]
+    [InlineData("", "Page", ShellTitleMode.AppAndPage, "Page")] // no app name → page only
+    [InlineData("App", "Page", ShellTitleMode.AppOnly, "App")]
+    [InlineData("", "Page", ShellTitleMode.AppOnly, "Page")] // AppOnly but no app name → page fallback
+    public void ComposeTitle_FormatsPerMode(string? app, string? page, ShellTitleMode mode, string expected)
+    {
+        Assert.Equal(expected, AppShellView.ComposeTitle(app, page, mode));
     }
 }

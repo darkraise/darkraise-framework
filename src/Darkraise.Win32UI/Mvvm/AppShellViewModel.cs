@@ -4,6 +4,16 @@ using Darkraise.Logging;
 using Darkraise.Mvvm;
 using Darkraise.Win32UI.Controls;
 
+/// <summary>How <see cref="AppShellView"/> composes the title-bar caption.</summary>
+public enum ShellTitleMode
+{
+    /// <summary>"{App name} — {Current page}" (app name from <see cref="Darkraise.Mvvm.IScreen.DisplayName"/>).</summary>
+    AppAndPage,
+
+    /// <summary>"{App name}" only — the current page already appears as the page's content heading.</summary>
+    AppOnly,
+}
+
 /// <summary>
 /// Base for an application shell ViewModel. Subclass, mark the SUBCLASS [RootViewModel], and declare
 /// pages in the constructor. The framework <see cref="AppShellView"/> builds the shell UI; the app
@@ -13,6 +23,20 @@ public abstract class AppShellViewModel : OneActiveConductor<DarkraiseScreen>
 {
     private readonly List<ShellPage> _pages = [];
     public IReadOnlyList<ShellPage> Pages => _pages;
+
+    /// <summary>
+    /// Title-bar caption format. The app name is this shell's <see cref="Darkraise.Mvvm.IScreen.DisplayName"/>,
+    /// which the bootstrapper defaults from <c>ApplicationConfiguration.ApplicationName</c>.
+    /// </summary>
+    public ShellTitleMode TitleMode { get; set; } = ShellTitleMode.AppAndPage;
+
+    /// <summary>
+    /// Optional custom title-bar brand icon — any control: a themed <see cref="Icon"/> with a different
+    /// <see cref="IconKind"/>, or an <see cref="ImageView"/> showing a logo file (load it with
+    /// <see cref="ImageView.LoadFile"/>; PNG/JPEG/BMP/GIF/TIFF/ICO). Give it an explicit size to fit the
+    /// title bar. When null, the shell renders its default sparkles icon.
+    /// </summary>
+    public Control? TitleIcon { get; set; }
 
     /// <summary>Set by <see cref="AppShellView"/> to the bound AppShell's NavigateAsync.</summary>
     internal Func<string, Task>? Navigator { get; set; }
