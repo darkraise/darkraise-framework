@@ -1457,7 +1457,111 @@ internal static class ContainerDemos
                 CardScroller()
             )
         );
+        stack.Add(
+            Section(
+                "Overflow modes — Hidden / Vertical / Horizontal / Both",
+                """
+                // ScrollOverflow picks which axes scroll (content is always clipped to the viewport):
+                var sv = new ScrollViewer { Overflow = ScrollOverflow.Both };
+                sv.Add(content); // content is larger than the viewport on both axes
+                // Hidden = clip with no scrollbars; Vertical/Horizontal = one axis; Both = both.
+                """,
+                WrapRow(
+                    OverflowModeDemo("Hidden", ScrollOverflow.Hidden),
+                    OverflowModeDemo("Vertical", ScrollOverflow.Vertical),
+                    OverflowModeDemo("Horizontal", ScrollOverflow.Horizontal),
+                    OverflowModeDemo("Both", ScrollOverflow.Both)
+                )
+            )
+        );
+        stack.Add(
+            Section(
+                "Horizontal scroll — a wide row of cards",
+                """
+                var row = new LPC.Inline { Gap = LPC.StackGap.Md };
+                for (int i = 1; i <= 8; i++)
+                    row.Add(new Card { Width = 160, Height = 100 });
+                var sv = new ScrollViewer { Overflow = ScrollOverflow.Horizontal, Width = 520, Height = 130 };
+                sv.Add(row);
+                """,
+                WideRowScroller()
+            )
+        );
         return stack;
+    }
+
+    private static Control OverflowBlock()
+    {
+        // A block larger than the mini-viewport on BOTH axes so every overflow mode is visible.
+        var block = new Panel
+        {
+            Width = 360,
+            Surface = SurfaceLevel.Surface2,
+            ShowBorder = true,
+            CornerRadius = 6,
+            Padding = new Padding(12),
+            Layout = new StackLayout(Orientation.Vertical, 6),
+        };
+        block.Add(new Label { Text = "360-wide content", FontWeight = 700 });
+        for (int i = 1; i <= 8; i++)
+            block.Add(
+                new Label
+                {
+                    Text = $"Row {i}: scroll to read the end of this wide line →",
+                    Wrap = false,
+                    Width = 330,
+                }
+            );
+        return block;
+    }
+
+    private static Control OverflowModeDemo(string title, ScrollOverflow mode)
+    {
+        var card = new Card
+        {
+            Width = 220,
+            Height = 130,
+            Padding = new Padding(0),
+        };
+        var sv = new ScrollViewer { Overflow = mode };
+        sv.Add(OverflowBlock());
+        card.Add(sv);
+
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        stack.Add(
+            new Label
+            {
+                Text = title,
+                FontWeight = 600,
+                TextColor = ThemeColor.Muted,
+            }
+        );
+        stack.Add(card);
+        return stack;
+    }
+
+    private static ScrollViewer WideRowScroller()
+    {
+        var row = new LPC.Inline { Gap = LPC.StackGap.Md };
+        for (int i = 1; i <= 8; i++)
+        {
+            var card = new Card
+            {
+                Width = 160,
+                Height = 100,
+                Padding = new Padding(12),
+            };
+            card.Add(new Label { Text = $"Card {i}", FontWeight = 600 });
+            row.Add(card);
+        }
+        var sv = new ScrollViewer
+        {
+            Overflow = ScrollOverflow.Horizontal,
+            Width = 520,
+            Height = 130,
+        };
+        sv.Add(row);
+        return sv;
     }
 
     private static ScrollViewer LongScroller()
