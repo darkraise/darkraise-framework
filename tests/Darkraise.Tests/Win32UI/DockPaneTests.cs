@@ -124,8 +124,9 @@ public class DockPaneTests
         var layout = (DockLayout)pane.Layout!;
         layout.Arrange(pane.Children, new Rectangle(0, 0, 200, 300), pane.Padding);
 
-        // Grip (Left, 8 px) must consume first; content Fill must begin at offset 8.
-        Assert.Equal(DockPaneResizeGrip.Thickness, content.ArrangedBounds.X);
+        // Grip (Left, 8 px) must consume first; the scroll wrapper (Fill) must begin at offset 8.
+        var scroll = pane.Children.OfType<ScrollViewer>().Single();
+        Assert.Equal(DockPaneResizeGrip.Thickness, scroll.Bounds.X);
     }
 
     [Fact]
@@ -270,22 +271,69 @@ public class DockPaneTests
             Content = content,
         };
         var trigger = pane.Children.OfType<DockPaneTrigger>().Single();
+        var scroll = pane.Children.OfType<ScrollViewer>().Single();
+        Assert.Contains(content, scroll.Children);
 
-        // Open: trigger AND content both visible (the trigger is a persistent rail, not swapped).
+        // Open: trigger AND the content wrapper both visible.
         Assert.True(trigger.Visible);
-        Assert.True(content.Visible);
+        Assert.True(scroll.Visible);
 
         pane.BeginToggleForTests(open: false);
         for (int i = 0; i < 60; i++)
             pane.TickForTests();
 
-        // Collapsed: trigger still visible, content hidden.
+        // Collapsed: trigger still visible, content wrapper hidden.
         Assert.True(trigger.Visible);
-        Assert.False(content.Visible);
+        Assert.False(scroll.Visible);
 
-        pane.IsOpen = true; // snaps open (no window)
-        Assert.True(content.Visible);
+        pane.IsOpen = true; // snaps open
+        Assert.True(scroll.Visible);
         Assert.True(trigger.Visible);
+    }
+
+    [Fact]
+    public void Content_IsWrappedInScrollViewer()
+    {
+        var content = new Stub();
+        var pane = new DockPane
+        {
+            Edge = DockEdge.Right,
+            Extent = 200,
+            Content = content,
+        };
+        var scroll = pane.Children.OfType<ScrollViewer>().Single();
+        Assert.Contains(content, scroll.Children);
+        Assert.Same(content, pane.Content); // public API still returns the inner content
+    }
+
+    [Fact]
+    public void Content_Replaced_ReusesWrapper_SwapsInnerContent()
+    {
+        var pane = new DockPane
+        {
+            Edge = DockEdge.Right,
+            Extent = 200,
+            Content = new Stub(),
+        };
+        var replacement = new Stub();
+        pane.Content = replacement;
+        var scroll = pane.Children.OfType<ScrollViewer>().Single(); // exactly one wrapper, reused
+        Assert.Contains(replacement, scroll.Children);
+        Assert.Same(replacement, pane.Content);
+    }
+
+    [Fact]
+    public void ContentOverflow_ForwardsToWrapper()
+    {
+        var pane = new DockPane
+        {
+            Edge = DockEdge.Right,
+            Extent = 200,
+            Content = new Stub(),
+            ContentOverflow = ScrollOverflow.Both,
+        };
+        var scroll = pane.Children.OfType<ScrollViewer>().Single();
+        Assert.Equal(ScrollOverflow.Both, scroll.Overflow);
     }
 
     [Fact]
@@ -299,10 +347,11 @@ public class DockPaneTests
             Content = content,
         }; // CollapsedExtent default 0
         Assert.Empty(pane.Children.OfType<DockPaneTrigger>());
+        var scroll = pane.Children.OfType<ScrollViewer>().Single();
 
         pane.IsOpen = false; // fully hides, no trigger
         Assert.Empty(pane.Children.OfType<DockPaneTrigger>());
-        Assert.False(content.Visible);
+        Assert.False(scroll.Visible);
     }
 
     [Fact]
@@ -323,7 +372,9 @@ public class DockPaneTests
 
         var replacement = new Stub();
         pane.Content = replacement; // mutate topology while collapsed
-        Assert.False(replacement.Visible); // collapsed → content hidden
+        var scroll = pane.Children.OfType<ScrollViewer>().Single();
+        Assert.Contains(replacement, scroll.Children);
+        Assert.False(scroll.Visible); // collapsed → wrapper hidden
         Assert.True(trigger.Visible); // rail still visible
     }
 

@@ -15,7 +15,8 @@ using Darkraise.Win32UI.Theming;
 public class DockPane : Panel, IFrameTickable
 {
     private readonly DockLayout _dock = new();
-    private Control? _content;
+    private Control? _userContent;
+    private ScrollViewer? _scroll;
     private DockPaneResizeGrip? _grip;
     private DockPaneTrigger? _trigger;
 
@@ -50,19 +51,25 @@ public class DockPane : Panel, IFrameTickable
         }
     }
 
-    /// <summary>Hosted content; in content-sized mode it determines the docked extent.</summary>
+    /// <summary>Hosted content; wrapped in an internal ScrollViewer so it clips/scrolls within the pane
+    /// (see <see cref="ContentOverflow"/>). In content-sized mode the inner content drives the extent.</summary>
     public Control? Content
     {
-        get => _content;
+        get => _userContent;
         set
         {
-            if (ReferenceEquals(_content, value))
+            if (ReferenceEquals(_userContent, value))
                 return;
-            if (_content is not null)
-                Remove(_content);
-            _content = value;
+            if (_scroll is null)
+            {
+                _scroll = new ScrollViewer { Overflow = _contentOverflow };
+                Add(_scroll);
+            }
+            if (_userContent is not null)
+                _scroll.Remove(_userContent);
+            _userContent = value;
             if (value is not null)
-                Add(value);
+                _scroll.Add(value);
             EnsureChildOrder();
             RequestHostLayout();
             ApplyCollapsedVisibility();
@@ -149,6 +156,23 @@ public class DockPane : Panel, IFrameTickable
             _icon = value;
             RequestHostLayout();
             Invalidate();
+        }
+    }
+
+    private ScrollOverflow _contentOverflow = ScrollOverflow.Vertical;
+
+    /// <summary>Overflow mode of the internal ScrollViewer hosting <see cref="Content"/>. Default
+    /// <see cref="ScrollOverflow.Vertical"/>.</summary>
+    public ScrollOverflow ContentOverflow
+    {
+        get => _contentOverflow;
+        set
+        {
+            if (_contentOverflow == value)
+                return;
+            _contentOverflow = value;
+            if (_scroll is not null)
+                _scroll.Overflow = value;
         }
     }
 
@@ -282,10 +306,10 @@ public class DockPane : Panel, IFrameTickable
     private int NaturalExtent(Size available)
     {
         if (Extent > 0)
-            return Extent; // fixed total (already includes the trigger rail)
-        if (_content is null)
+            return Extent;
+        if (_userContent is null)
             return _collapsedExtent;
-        var c = _content.MeasureOverride(available);
+        var c = _userContent.MeasureOverride(available);
         return (Horizontal ? c.Width : c.Height) + _collapsedExtent;
     }
 
@@ -318,11 +342,11 @@ public class DockPane : Panel, IFrameTickable
             Add(_grip);
             _dock.SetDockPosition(_grip, inner);
         }
-        if (_content is not null)
+        if (_scroll is not null)
         {
-            Detach(_content);
-            Add(_content);
-            _dock.SetDockPosition(_content, DockPosition.Fill);
+            Detach(_scroll);
+            Add(_scroll);
+            _dock.SetDockPosition(_scroll, DockPosition.Fill);
         }
     }
 
@@ -333,8 +357,8 @@ public class DockPane : Panel, IFrameTickable
             EnsureTrigger();
         if (_trigger is not null)
             _trigger.Visible = hasTrigger; // persistent rail: visible in both states
-        if (_content is not null)
-            _content.Visible = _isOpen; // hidden only when collapsed (settle-timed by the IsOpen setter)
+        if (_scroll is not null)
+            _scroll.Visible = _isOpen;
         if (_grip is not null)
             _grip.Visible = _isOpen;
     }
