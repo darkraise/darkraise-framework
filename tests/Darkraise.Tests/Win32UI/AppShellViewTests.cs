@@ -41,6 +41,25 @@ public class AppShellViewTests
     }
 
     [Fact]
+    public void CreateTitleBar_HostsTitleBarTrailing_AlongsideThemeSwitcher_WhenSet()
+    {
+        var trailing = new Panel();
+        var bar = ((ITitleBarProvider)InitializedView(new MyShell { TitleBarTrailing = trailing })).CreateTitleBar();
+        var content = Assert.IsType<Panel>(bar.Content);
+        Assert.Contains(trailing, content.Children); // the custom control is hosted
+        Assert.Contains(content.Children, c => c is ThemeSwitcher); // the built-in switcher remains
+    }
+
+    [Fact]
+    public void CreateTitleBar_OnlyThemeSwitcher_WhenNoTrailing()
+    {
+        var bar = ((ITitleBarProvider)InitializedView(new MyShell())).CreateTitleBar();
+        var content = Assert.IsType<Panel>(bar.Content);
+        var only = Assert.Single(content.Children);
+        Assert.IsType<ThemeSwitcher>(only);
+    }
+
+    [Fact]
     public void BuildView_ReturnsAppShell_BoundToVm_AndProvidesTitleBar()
     {
         var vm = new MyShell();

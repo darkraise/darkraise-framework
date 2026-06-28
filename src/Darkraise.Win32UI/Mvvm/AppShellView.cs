@@ -68,6 +68,12 @@ public sealed class AppShellView : ViewBase<AppShellViewModel>, ITitleBarProvide
         rightLayout.SetDockPosition(themeSwitcher, DockPosition.Right);
         rightContent.Layout = rightLayout;
         rightContent.Add(themeSwitcher);
+        if (_vm?.TitleBarTrailing is { } trailing)
+        {
+            // Added after the switcher, so DockLayout places this Right child to the switcher's left.
+            rightLayout.SetDockPosition(trailing, DockPosition.Right);
+            rightContent.Add(trailing);
+        }
         titleBar.Content = rightContent;
 
         _titleBar = titleBar;

@@ -38,6 +38,11 @@ public abstract class AppShellViewModel : OneActiveConductor<DarkraiseScreen>
     /// </summary>
     public Control? TitleIcon { get; set; }
 
+    /// <summary>Optional control hosted in the title bar's trailing area, to the LEFT of the built-in theme
+    /// switcher (which remains). Any control — a button, a <see cref="Darkraise.Win32UI.Controls.Swap"/> toggle,
+    /// a status label. When null, only the theme switcher shows.</summary>
+    public Control? TitleBarTrailing { get; set; }
+
     /// <summary>Optional panel docked to the right edge, persisting across page navigation. Use a
     /// <see cref="Darkraise.Win32UI.Controls.DockPane"/> for the slide/resize behaviour, or any control.</summary>
     public Control? RightPanel { get; set; }
