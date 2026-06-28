@@ -306,7 +306,7 @@ public class DockPane : Panel, IFrameTickable
     private int NaturalExtent(Size available)
     {
         if (Extent > 0)
-            return Extent;
+            return Extent; // fixed total (already includes the trigger rail)
         if (_userContent is null)
             return _collapsedExtent;
         var c = _userContent.MeasureOverride(available);
