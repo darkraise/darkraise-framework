@@ -19,6 +19,7 @@ internal static class DockPaneShowcases
             MaxExtent = 400,
             ShowResizeGrip = true,
             CollapsedExtent = 36,
+            ContentOverflow = ScrollOverflow.Vertical,
         };
         pane.Content = BuildInspectorContent();
         return pane;
@@ -36,6 +37,7 @@ internal static class DockPaneShowcases
             MaxExtent = 320,
             ShowResizeGrip = true,
             CollapsedExtent = 34,
+            ContentOverflow = ScrollOverflow.Both,
         };
         pane.Content = BuildOutputContent();
         return pane;
