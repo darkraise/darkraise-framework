@@ -84,6 +84,28 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
     public bool VerticalScrollEnabled { get; set; } = true;
     public bool HorizontalScrollEnabled { get; set; }
 
+    /// <summary>Which axes scroll — a facade over <see cref="VerticalScrollEnabled"/> and
+    /// <see cref="HorizontalScrollEnabled"/>. Default <see cref="ScrollOverflow.Vertical"/>. Content is always
+    /// clipped; <see cref="ScrollOverflow.Hidden"/> clips with no scrollbars.</summary>
+    public ScrollOverflow Overflow
+    {
+        get =>
+            (VerticalScrollEnabled, HorizontalScrollEnabled) switch
+            {
+                (true, true) => ScrollOverflow.Both,
+                (true, false) => ScrollOverflow.Vertical,
+                (false, true) => ScrollOverflow.Horizontal,
+                _ => ScrollOverflow.Hidden,
+            };
+        set
+        {
+            VerticalScrollEnabled = value is ScrollOverflow.Vertical or ScrollOverflow.Both;
+            HorizontalScrollEnabled = value is ScrollOverflow.Horizontal or ScrollOverflow.Both;
+            RequestHostLayout();
+            Invalidate();
+        }
+    }
+
     public ScrollViewer()
     {
         UsesBoxModel = true;
