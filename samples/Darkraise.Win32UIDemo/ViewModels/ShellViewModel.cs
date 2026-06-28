@@ -46,6 +46,7 @@ public class ShellViewModel : AppShellViewModel
                 Color = ThemeColor.Default,
             },
             IsOn = ThemeManager.Theme == AppTheme.Dark,
+            Variant = SwapVariant.Outlined,
         };
         swap.IsOnChanged += on =>
         {

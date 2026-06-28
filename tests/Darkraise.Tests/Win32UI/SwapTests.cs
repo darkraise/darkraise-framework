@@ -224,7 +224,8 @@ public class SwapTests
         // Mirror the input router: it sets IsHovered, then calls OnMouseEnter (which invalidates).
         s.IsHovered = true;
         s.OnMouseEnter();
-        Assert.Equal(ThemeManager.Current.Surface2, s.CurrentBoxStyle.Background);
+        // Surface3 (not Surface2) so the wash reads against a Surface2 host such as the title-bar caption.
+        Assert.Equal(ThemeManager.Current.Surface3, s.CurrentBoxStyle.Background);
 
         s.IsHovered = false;
         s.OnMouseLeave();
