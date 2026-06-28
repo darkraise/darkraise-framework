@@ -99,9 +99,17 @@ public class DockPane : Panel, IFrameTickable
     /// <summary>Set a new fixed extent from a drag, clamped to [MinExtent, MaxExtent], and reflow the host.</summary>
     internal void SetExtentFromDrag(int extent)
     {
-        Extent = System.Math.Clamp(extent, MinExtent, ClampMax);
+        int clamped = System.Math.Clamp(extent, MinExtent, ClampMax);
+        // A move that resolves to the same extent (sub-pixel jitter, or sitting at a clamp) must do no
+        // work — a redundant host relayout each frame stutters the drag.
+        if (clamped == Extent)
+            return;
+        Extent = clamped;
         RequestHostLayout();
         Invalidate();
+        // WM_PAINT is the lowest-priority message, so the WM_MOUSEMOVE flood starves it during a drag and
+        // the pane lags the cursor; flush a synchronous repaint so the resize tracks the pointer.
+        UpdateRenderHostNow();
     }
 
     /// <summary>Fixed docked size in px (width for Right, height for Bottom). 0 (default) = content-sized.</summary>
@@ -285,7 +293,9 @@ public class DockPane : Panel, IFrameTickable
     {
         if (_trigger is not null || _collapsedExtent <= 0)
             return;
-        _trigger = new DockPaneTrigger(this);
+        // PaintOnTop so the rail composites above the content, which must be the last (Fill) child for
+        // layout — the content slides UNDER the trigger instead of over it.
+        _trigger = new DockPaneTrigger(this) { PaintOnTop = true };
         Add(_trigger);
         EnsureChildOrder();
     }

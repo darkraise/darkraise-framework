@@ -229,6 +229,24 @@ public abstract class Control : IDisposable
     /// </summary>
     public bool IsHitTestVisible { get; set; } = true;
 
+    private bool _paintOnTop;
+
+    /// <summary>When true, this child is painted AFTER its non-<see cref="PaintOnTop"/> siblings (a higher
+    /// z-layer within the same parent) while keeping its position in the child list for layout and
+    /// hit-testing. Lets a docked overlay (e.g. a persistent edge rail) stay on top of a <c>Fill</c> sibling
+    /// that must be arranged last.</summary>
+    public bool PaintOnTop
+    {
+        get => _paintOnTop;
+        set
+        {
+            if (_paintOnTop == value)
+                return;
+            _paintOnTop = value;
+            Invalidate();
+        }
+    }
+
     /// <summary>
     /// When true this control AND its entire subtree are skipped by hit-testing —
     /// unlike <see cref="IsHitTestVisible"/>, which still lets children capture.

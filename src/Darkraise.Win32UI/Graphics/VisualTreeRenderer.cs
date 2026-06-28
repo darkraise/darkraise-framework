@@ -160,10 +160,17 @@ internal static class VisualTreeRenderer
                 childEffectSpace = true;
             }
 
-            // Pass 2 (or only pass for non-Ping): render children with animation transform
+            // Pass 2 (or only pass for non-Ping): render children with animation transform.
+            // Two sub-passes within the same clip so PaintOnTop children composite ABOVE their normal
+            // siblings, while keeping their child-list position for layout and hit-testing.
             foreach (var child in container.Children)
             {
-                if (child.IsVisualNode)
+                if (child.IsVisualNode && !child.PaintOnTop)
+                    RenderNode(child, ctx, childEffectSpace);
+            }
+            foreach (var child in container.Children)
+            {
+                if (child.IsVisualNode && child.PaintOnTop)
                     RenderNode(child, ctx, childEffectSpace);
             }
 

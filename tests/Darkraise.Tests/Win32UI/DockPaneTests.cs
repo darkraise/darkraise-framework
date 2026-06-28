@@ -342,4 +342,76 @@ public class DockPaneTests
         Assert.Contains(right, shell.Children);
         Assert.Contains(bottom, shell.Children);
     }
+
+    [Fact]
+    public void Trigger_IsPaintedOnTop()
+    {
+        var pane = new DockPane
+        {
+            Edge = DockEdge.Right,
+            Extent = 200,
+            CollapsedExtent = 36,
+            Content = new Stub(),
+        };
+        var trigger = pane.Children.OfType<DockPaneTrigger>().Single();
+        Assert.True(trigger.PaintOnTop);
+    }
+
+    private sealed class OrderHost : ContainerControl
+    {
+        public override void PerformLayout() { } // keep manually-assigned child bounds
+    }
+
+    [Fact]
+    public void PaintOnTop_Child_RendersAfterNormalSiblings()
+    {
+        var host = new OrderHost { Visible = true };
+        host.IsVisualNode = true;
+        var top = new Marker { Fill = new Color(10, 20, 30, 255), PaintOnTop = true };
+        var normal = new Marker { Fill = new Color(40, 50, 60, 255) };
+        host.Add(top); // added FIRST → without PaintOnTop it would paint under
+        host.Add(normal); // added SECOND → would paint over
+        top.IsVisualNode = true;
+        normal.IsVisualNode = true;
+        top.ArrangeOverride(new Rectangle(0, 0, 50, 50));
+        normal.ArrangeOverride(new Rectangle(0, 0, 50, 50));
+        host.ArrangeOverride(new Rectangle(0, 0, 50, 50));
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(host, ctx, 50, 50);
+
+        var rects = ctx.Rects.ToList();
+        int topIdx = rects.FindIndex(r => r.Color.R == 10);
+        int normalIdx = rects.FindIndex(r => r.Color.R == 40);
+        Assert.True(topIdx >= 0 && normalIdx >= 0, "both markers must paint");
+        Assert.True(topIdx > normalIdx, "PaintOnTop child must render after (on top of) normal siblings");
+    }
+
+    private sealed class RelayoutSpyHost : Panel
+    {
+        public int LayoutCount { get; private set; }
+
+        public override void PerformLayout() => LayoutCount++;
+    }
+
+    [Fact]
+    public void SetExtentFromDrag_SameExtent_DoesNotRelayout()
+    {
+        var spy = new RelayoutSpyHost { IsVisualNode = false };
+        var pane = new DockPane
+        {
+            Edge = DockEdge.Right,
+            Extent = 200,
+            ShowResizeGrip = true,
+        };
+        spy.Add(pane);
+        pane.IsVisualNode = true;
+        int before = spy.LayoutCount;
+
+        pane.SetExtentFromDrag(200); // resolves to the same extent → guarded, no relayout
+        Assert.Equal(before, spy.LayoutCount);
+
+        pane.SetExtentFromDrag(160); // changes extent → relayouts
+        Assert.True(spy.LayoutCount > before, "a real size change must relayout the host");
+    }
 }
