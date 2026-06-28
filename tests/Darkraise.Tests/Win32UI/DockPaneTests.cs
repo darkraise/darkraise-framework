@@ -130,6 +130,27 @@ public class DockPaneTests
     }
 
     [Fact]
+    public void Trigger_ArrangesAtInnerEdge_WhenExpanded()
+    {
+        var pane = new DockPane
+        {
+            Edge = DockEdge.Right,
+            Extent = 200,
+            CollapsedExtent = 36,
+            Content = new Fixed(120, 300),
+        };
+        var trigger = pane.Children.OfType<DockPaneTrigger>().Single();
+        var scroll = pane.Children.OfType<ScrollViewer>().Single();
+
+        var layout = (DockLayout)pane.Layout!;
+        layout.Arrange(pane.Children, new Rectangle(0, 0, 200, 300), pane.Padding);
+
+        // Right pane: the trigger leads at the INNER (left) edge; content fills toward the screen (right) edge.
+        Assert.Equal(0, trigger.Bounds.X);
+        Assert.True(scroll.Bounds.X >= trigger.Bounds.X + trigger.Bounds.Width);
+    }
+
+    [Fact]
     public void SetExtentFromDrag_ClampsToBounds()
     {
         var pane = new DockPane

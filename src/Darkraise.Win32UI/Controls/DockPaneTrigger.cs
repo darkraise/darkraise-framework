@@ -4,9 +4,9 @@ using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
-/// <summary>The persistent thin rail on a <see cref="DockPane"/>'s outer edge: an icon, the title (rotated for a
-/// right pane), and a state chevron. Always visible in peek mode; clicking it toggles the pane and the content
-/// flies out from it.</summary>
+/// <summary>The persistent thin rail on a <see cref="DockPane"/>'s inner edge: an icon, the title (rotated for a
+/// right pane), and a state chevron. Always visible in peek mode; clicking it toggles the pane — the rail leads
+/// the motion, pulling the content out / pushing it in behind it.</summary>
 internal sealed class DockPaneTrigger : Control
 {
     private readonly DockPane _owner;
@@ -57,8 +57,15 @@ internal sealed class DockPaneTrigger : Control
 
         if (_owner.Edge == DockEdge.Bottom)
         {
-            // Inner-edge (top) divider so the rail reads as separate from the content.
-            ctx.DrawLine(area.X, area.Y + 0.5f, area.X + area.Width, area.Y + 0.5f, Tokens.Border, 1f);
+            // Content-facing (bottom) divider so the rail reads as separate from the content below it.
+            ctx.DrawLine(
+                area.X,
+                area.Y + area.Height - 0.5f,
+                area.X + area.Width,
+                area.Y + area.Height - 0.5f,
+                Tokens.Border,
+                1f
+            );
 
             float x = area.X + 10f;
             float cy = area.Y + area.Height / 2f;
@@ -87,8 +94,8 @@ internal sealed class DockPaneTrigger : Control
         }
         else
         {
-            // Inner-edge (left) divider.
-            ctx.DrawLine(area.X + 0.5f, area.Y, area.X + 0.5f, area.Y + area.Height, Tokens.Border, 1f);
+            // Content-facing (right) divider.
+            ctx.DrawLine(area.X + area.Width - 0.5f, area.Y, area.X + area.Width - 0.5f, area.Y + area.Height, Tokens.Border, 1f);
 
             float cx = area.X + area.Width / 2f;
             float y = area.Y + 12f;

@@ -324,17 +324,18 @@ public class DockPane : Panel, IFrameTickable
         EnsureChildOrder();
     }
 
-    // Canonical child order: trigger (outer edge), grip (inner edge), content (Fill). DockLayout insets a Fill
-    // child only when it is the last visible child, so the docked trigger/grip must precede the content.
+    // Canonical child order: trigger (inner edge), grip (inner edge), content (Fill). Both dock on the inner
+    // edge — the trigger first so it leads there and the content fills toward the screen edge behind it, so the
+    // trigger flies in/out and pulls/pushes the content. DockLayout insets a Fill child only when it is the last
+    // visible child, so the docked trigger/grip must precede the content.
     private void EnsureChildOrder()
     {
-        var outer = Horizontal ? DockPosition.Right : DockPosition.Bottom;
         var inner = Horizontal ? DockPosition.Left : DockPosition.Top;
         if (_trigger is not null)
         {
             Detach(_trigger);
             Add(_trigger);
-            _dock.SetDockPosition(_trigger, outer);
+            _dock.SetDockPosition(_trigger, inner);
         }
         if (_grip is not null)
         {
