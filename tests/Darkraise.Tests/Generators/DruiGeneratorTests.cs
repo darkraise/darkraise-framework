@@ -397,6 +397,56 @@ public class DruiGeneratorTests
     }
 
     [Fact]
+    public void BindOnInitOnlyVmProperty_EmitsOneWayOnly()
+    {
+        const string vmSource =
+            "public class TestVm : Darkraise.Mvvm.DarkraiseScreen { public string UserName { get; init; } = \"\"; }";
+        var (diagnostics, generated) = RunGenerator(
+            "InitOnlyView.draml",
+            """<View ViewModel="TestVm"><Stack><TextBox Text="{Bind UserName}" /></Stack></View>""",
+            extraSource: vmSource
+        );
+        Assert.Empty(diagnostics);
+        Assert.Contains("__c1.Text = vm.UserName;", generated);
+        Assert.DoesNotContain("TextChanged +=", generated); // init-only setter can't back a write-back lambda (CS8852)
+        AssertGeneratedCodeCompiles(generated, vmSource);
+    }
+
+    [Fact]
+    public void SegmentTextBind_ReportsDRUI010()
+    {
+        const string vmSource =
+            "public class TestVm : Darkraise.Mvvm.DarkraiseScreen { public string Label { get; set; } = \"\"; }";
+        var (diagnostics, generated) = RunGenerator(
+            "SegmentBindView.draml",
+            """<View ViewModel="TestVm"><SegmentedControl><Segment Text="{Bind Label}" /></SegmentedControl></View>""",
+            extraSource: vmSource
+        );
+        Assert.Empty(generated);
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("DRUI010", diagnostic.Id);
+        Assert.Contains("Text", diagnostic.GetMessage());
+        Assert.Contains("Segment", diagnostic.GetMessage());
+    }
+
+    [Fact]
+    public void TabHeaderBind_ReportsDRUI010()
+    {
+        const string vmSource =
+            "public class TestVm : Darkraise.Mvvm.DarkraiseScreen { public string Title { get; set; } = \"\"; }";
+        var (diagnostics, generated) = RunGenerator(
+            "TabBindView.draml",
+            """<View ViewModel="TestVm"><TabControl><Tab Header="{Bind Title}" /></TabControl></View>""",
+            extraSource: vmSource
+        );
+        Assert.Empty(generated);
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("DRUI010", diagnostic.Id);
+        Assert.Contains("Header", diagnostic.GetMessage());
+        Assert.Contains("Tab", diagnostic.GetMessage());
+    }
+
+    [Fact]
     public void BindMissingVmProperty_ReportsDRUI007()
     {
         const string vmSource = "public class TestVm : Darkraise.Mvvm.DarkraiseScreen { }";

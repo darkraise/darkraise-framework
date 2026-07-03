@@ -464,7 +464,11 @@ public class DruiGenerator : IIncrementalGenerator
     }
 
     private static bool HasAccessibleSetter(IPropertySymbol property) =>
-        property.SetMethod is { } set && IsAccessibleMember(set.DeclaredAccessibility);
+        // init-only setters are only assignable from an object initializer or the declaring type's own
+        // constructor (CS8852), so they can't back a two-way write-back lambda even though SetMethod is non-null.
+        property.SetMethod
+            is { IsInitOnly: false } set
+        && IsAccessibleMember(set.DeclaredAccessibility);
 
     private static bool IsAccessibleMember(Accessibility accessibility) =>
         accessibility is Accessibility.Public or Accessibility.Internal;
@@ -750,14 +754,25 @@ public class DruiGenerator : IIncrementalGenerator
             return;
         }
 
+        var hasBindError = false;
         foreach (var attribute in child.Attributes())
         {
             if (attribute.IsNamespaceDeclaration)
                 continue;
             var attrName = attribute.Name.LocalName;
             if (attrName is not ("Text" or "Icon"))
+            {
                 state.Report(UnknownAttribute, child, attribute, attrName, "Segment");
+                continue;
+            }
+            if (IsBindExpression(attribute.Value) && TryParseBindPath(attribute.Value, out _))
+            {
+                state.Report(BindNotSupported, child, attribute, attrName, "Segment");
+                hasBindError = true;
+            }
         }
+        if (hasBindError)
+            return;
 
         var textLiteral = SymbolDisplay.FormatLiteral(textAttr.Value, quote: true);
         var iconAttr = child.Attribute("Icon");
@@ -786,14 +801,25 @@ public class DruiGenerator : IIncrementalGenerator
             return;
         }
 
+        var hasBindError = false;
         foreach (var attribute in child.Attributes())
         {
             if (attribute.IsNamespaceDeclaration)
                 continue;
             var attrName = attribute.Name.LocalName;
             if (attrName != "Header")
+            {
                 state.Report(UnknownAttribute, child, attribute, attrName, "Tab");
+                continue;
+            }
+            if (IsBindExpression(attribute.Value) && TryParseBindPath(attribute.Value, out _))
+            {
+                state.Report(BindNotSupported, child, attribute, attrName, "Tab");
+                hasBindError = true;
+            }
         }
+        if (hasBindError)
+            return;
 
         var headerLiteral = SymbolDisplay.FormatLiteral(headerAttr.Value, quote: true);
         var contentChildren = child.Elements().ToList();
