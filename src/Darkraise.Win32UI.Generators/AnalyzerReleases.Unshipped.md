@@ -9,5 +9,8 @@ DRUI001 | Drui | Error | XML parse failure in a .drui file
 DRUI002 | Drui | Error | Unknown element in .drui markup
 DRUI003 | Drui | Error | Missing required attribute on a .drui element
 DRUI004 | Drui | Error | .drui view declares no root control element
+DRUI005 | Drui | Error | Unknown attribute on a .drui element
 DRUI006 | Drui | Error | ViewModel type was not found in the compilation
+DRUI009 | Drui | Error | Invalid value for a .drui attribute
 DRUI012 | Drui | Error | ViewModel type does not derive from Darkraise.Mvvm.DarkraiseScreen
+DRUI013 | Drui | Error | .drui element contains more than one control element where at most one is allowed

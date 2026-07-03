@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<View ViewModel="Darkraise.Win32UIDemo.ViewModels.DruiDemoViewModel">
+  <Stack Gap="Md">
+    <Label Text="Sign in" FontSize="Lg" Bold="true" />
+    <Label Text="This view is declared in DruiDemoView.drui and compiled by the Drui source generator." />
+    <TextBox Text="{Bind UserName}" Placeholder="User name" Width="240" />
+    <CheckBox Text="Remember me" IsChecked="{Bind RememberMe}" />
+    <Divider />
+    <Button Text="Sign in" Variant="Primary" Command="SignInCommand" />
+  </Stack>
+</View>
