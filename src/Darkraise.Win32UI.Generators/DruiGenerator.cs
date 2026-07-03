@@ -78,6 +78,15 @@ public class DruiGenerator : IIncrementalGenerator
         isEnabledByDefault: true
     );
 
+    public static readonly DiagnosticDescriptor RuntimeOnlyFeature = new(
+        id: "DRUI008",
+        title: "Feature not supported in compiled draml views",
+        messageFormat: "'{0}' is not supported in compiled views — load this view at runtime with DramlView.Parse/LoadFile",
+        category: "Drui",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     public static readonly DiagnosticDescriptor InvalidValue = new(
         id: "DRUI009",
         title: "Invalid .drui attribute value",
@@ -310,6 +319,24 @@ public class DruiGenerator : IIncrementalGenerator
     private static bool IsBindExpression(string value) =>
         value.StartsWith("{", StringComparison.Ordinal) && !value.StartsWith("{}", StringComparison.Ordinal);
 
+    /// <summary>
+    /// Extracts the extension name from a <c>{Name ...}</c> markup-extension-shaped value (mirrors the regex
+    /// <c>^\{(\w+)</c>), or <see langword="null"/> if <paramref name="value"/> isn't shaped like one.
+    /// </summary>
+    private static string? GetExtensionName(string value)
+    {
+        if (value.Length < 2 || value[0] != '{')
+            return null;
+        var i = 1;
+        while (i < value.Length && (char.IsLetterOrDigit(value[i]) || value[i] == '_'))
+            i++;
+        return i > 1 ? value.Substring(1, i - 1) : null;
+    }
+
+    /// <summary>Strips a leading <c>{}</c> escape (XAML convention for a literal value starting with a brace).</summary>
+    private static string StripEscape(string value) =>
+        value.StartsWith("{}", StringComparison.Ordinal) ? value.Substring(2) : value;
+
     private static void EmitElement(
         EmitState state,
         StringBuilder sb,
@@ -323,6 +350,12 @@ public class DruiGenerator : IIncrementalGenerator
     {
         local = $"__c{counter++}";
         var name = element.Name.LocalName;
+        if (name is "DataGrid" or "ImageView")
+        {
+            // Real runtime draml elements, deliberately kept out of the compiled schema.
+            state.Report(RuntimeOnlyFeature, element, name);
+            return;
+        }
         if (!DramlEmitSchema.Elements.TryGetValue(name, out var spec))
         {
             state.Report(UnknownElement, element, name);
@@ -336,23 +369,29 @@ public class DruiGenerator : IIncrementalGenerator
             var attrName = attribute.Name.LocalName;
             if (attribute.IsNamespaceDeclaration || attrName.IndexOf('.') >= 0)
                 continue; // dotted = attached, handled when the parent adds this child
+            if (attrName == "ItemsSource")
+            {
+                state.Report(RuntimeOnlyFeature, element, attribute, "ItemsSource");
+                continue;
+            }
             if (attrName is "Name" or "Command" or "CommandParameter")
                 continue; // Name has no compiled meaning; Command/CommandParameter are wired by EmitCommand below
             if (IsBindExpression(attribute.Value))
-                continue; // EmitBindings (below) consumes these
+                continue; // EmitBindings (below) consumes {Bind ...} and rejects other extensions as DRUI008
+            var value = StripEscape(attribute.Value); // "{}" escapes a leading brace for a literal value
             if (name == "GridPanel" && attrName is "Rows" or "Columns")
             {
-                EmitGridDefinitions(state, sb, element, attribute, local);
+                EmitGridDefinitions(state, sb, element, attribute, value, local);
                 continue;
             }
-            if (TryEmitCommonAttribute(state, sb, element, attribute, local))
+            if (TryEmitCommonAttribute(state, sb, element, attribute, value, local))
                 continue;
             if (!spec.Attrs.TryGetValue(attrName, out var attr))
             {
                 state.Report(UnknownAttribute, element, attribute, attrName, name);
                 continue;
             }
-            EmitTypedAssignment(state, sb, element, attribute, local, name, attr);
+            EmitTypedAssignment(state, sb, element, attribute, value, local, name, attr);
         }
 
         EmitBindings(state, sb, element, spec, local, vmVar, vmSymbol, ref guardCounter);
@@ -361,6 +400,11 @@ public class DruiGenerator : IIncrementalGenerator
         foreach (var child in element.Elements())
         {
             var childName = child.Name.LocalName;
+            if (childName == "ItemTemplate")
+            {
+                state.Report(RuntimeOnlyFeature, child, "ItemTemplate");
+                continue;
+            }
             if (name == "SegmentedControl" && childName == "Segment")
             {
                 EmitSegment(state, sb, local, child);
@@ -404,10 +448,18 @@ public class DruiGenerator : IIncrementalGenerator
             var attrName = attribute.Name.LocalName;
             if (attribute.IsNamespaceDeclaration || attrName.IndexOf('.') >= 0)
                 continue; // attached — not a bindable element attribute
-            if (attrName is "Name" or "Command" or "CommandParameter")
-                continue; // Command wiring (incl. CommandParameter's {Bind}) is handled by EmitCommand, not here
-            if (!IsBindExpression(attribute.Value) || !TryParseBindPath(attribute.Value, out var path))
-                continue; // literal value, or a non-Bind extension ({Token ...}) left for a later task
+            if (attrName is "Name" or "Command" or "CommandParameter" or "ItemsSource")
+                continue; // Command wiring is handled by EmitCommand; ItemsSource is already reported by the caller
+            if (!IsBindExpression(attribute.Value))
+                continue; // literal value
+
+            if (!TryParseBindPath(attribute.Value, out var path))
+            {
+                var extensionName = GetExtensionName(attribute.Value);
+                if (extensionName is not null && extensionName != "Bind")
+                    state.Report(RuntimeOnlyFeature, element, attribute, extensionName);
+                continue;
+            }
 
             var isCommonBindable = attrName is "Visible" or "Enabled" or "Width" or "Height";
             AttrSpec? schemaAttr = null;
@@ -543,21 +595,32 @@ public class DruiGenerator : IIncrementalGenerator
         var value = parameterAttr.Value;
         if (value.StartsWith("{}", StringComparison.Ordinal))
         {
-            expression = SymbolDisplay.FormatLiteral(value.Substring(2), quote: true);
+            expression = SymbolDisplay.FormatLiteral(StripEscape(value), quote: true);
             return true;
         }
 
-        if (IsBindExpression(value) && TryParseBindPath(value, out var path))
+        if (IsBindExpression(value))
         {
-            var property = FindBindableProperty(vmSymbol, path);
-            if (property is null)
+            if (TryParseBindPath(value, out var path))
             {
-                state.Report(PropertyNotFound, element, parameterAttr, vmSymbol.Name, path);
+                var property = FindBindableProperty(vmSymbol, path);
+                if (property is null)
+                {
+                    state.Report(PropertyNotFound, element, parameterAttr, vmSymbol.Name, path);
+                    expression = "";
+                    return false;
+                }
+                expression = $"{vmVar}.{path}";
+                return true;
+            }
+
+            var extensionName = GetExtensionName(value);
+            if (extensionName is not null && extensionName != "Bind")
+            {
+                state.Report(RuntimeOnlyFeature, element, parameterAttr, extensionName);
                 expression = "";
                 return false;
             }
-            expression = $"{vmVar}.{path}";
-            return true;
         }
 
         expression = SymbolDisplay.FormatLiteral(value, quote: true);
@@ -616,12 +679,12 @@ public class DruiGenerator : IIncrementalGenerator
         StringBuilder sb,
         XElement element,
         XAttribute attribute,
+        string value,
         string local
     )
     {
         var attrName = attribute.Name.LocalName;
         var elementName = element.Name.LocalName;
-        var value = attribute.Value;
 
         switch (attrName)
         {
@@ -689,12 +752,12 @@ public class DruiGenerator : IIncrementalGenerator
         StringBuilder sb,
         XElement element,
         XAttribute attribute,
+        string value,
         string local,
         string elementName,
         AttrSpec attr
     )
     {
-        var value = attribute.Value;
         var attrName = attribute.Name.LocalName;
 
         // Bold is declared as AttrKind.Bool in the schema (so the parity test can confirm the
@@ -772,11 +835,12 @@ public class DruiGenerator : IIncrementalGenerator
         StringBuilder sb,
         XElement element,
         XAttribute attribute,
+        string value,
         string local
     )
     {
         var method = attribute.Name.LocalName == "Rows" ? "AddRow" : "AddColumn";
-        foreach (var rawPart in attribute.Value.Split(new[] { ',' }, StringSplitOptions.None))
+        foreach (var rawPart in value.Split(new[] { ',' }, StringSplitOptions.None))
         {
             var part = rawPart.Trim();
             var definition = ParseGridDefinitionLiteral(part);
@@ -891,7 +955,7 @@ public class DruiGenerator : IIncrementalGenerator
             return;
         }
 
-        var hasBindError = false;
+        var hasError = false;
         foreach (var attribute in child.Attributes())
         {
             if (attribute.IsNamespaceDeclaration)
@@ -902,16 +966,23 @@ public class DruiGenerator : IIncrementalGenerator
                 state.Report(UnknownAttribute, child, attribute, attrName, "Segment");
                 continue;
             }
-            if (IsBindExpression(attribute.Value) && TryParseBindPath(attribute.Value, out _))
+            if (!IsBindExpression(attribute.Value))
+                continue;
+            if (TryParseBindPath(attribute.Value, out _))
             {
                 state.Report(BindNotSupported, child, attribute, attrName, "Segment");
-                hasBindError = true;
+                hasError = true;
+            }
+            else if (GetExtensionName(attribute.Value) is { } extensionName && extensionName != "Bind")
+            {
+                state.Report(RuntimeOnlyFeature, child, attribute, extensionName);
+                hasError = true;
             }
         }
-        if (hasBindError)
+        if (hasError)
             return;
 
-        var textLiteral = SymbolDisplay.FormatLiteral(textAttr.Value, quote: true);
+        var textLiteral = SymbolDisplay.FormatLiteral(StripEscape(textAttr.Value), quote: true);
         var iconAttr = child.Attribute("Icon");
         sb.AppendLine(
             iconAttr is null
@@ -938,7 +1009,7 @@ public class DruiGenerator : IIncrementalGenerator
             return;
         }
 
-        var hasBindError = false;
+        var hasError = false;
         foreach (var attribute in child.Attributes())
         {
             if (attribute.IsNamespaceDeclaration)
@@ -949,16 +1020,23 @@ public class DruiGenerator : IIncrementalGenerator
                 state.Report(UnknownAttribute, child, attribute, attrName, "Tab");
                 continue;
             }
-            if (IsBindExpression(attribute.Value) && TryParseBindPath(attribute.Value, out _))
+            if (!IsBindExpression(attribute.Value))
+                continue;
+            if (TryParseBindPath(attribute.Value, out _))
             {
                 state.Report(BindNotSupported, child, attribute, attrName, "Tab");
-                hasBindError = true;
+                hasError = true;
+            }
+            else if (GetExtensionName(attribute.Value) is { } extensionName && extensionName != "Bind")
+            {
+                state.Report(RuntimeOnlyFeature, child, attribute, extensionName);
+                hasError = true;
             }
         }
-        if (hasBindError)
+        if (hasError)
             return;
 
-        var headerLiteral = SymbolDisplay.FormatLiteral(headerAttr.Value, quote: true);
+        var headerLiteral = SymbolDisplay.FormatLiteral(StripEscape(headerAttr.Value), quote: true);
         var contentChildren = child.Elements().ToList();
         if (contentChildren.Count == 0)
         {

@@ -497,7 +497,7 @@ public class DruiGeneratorTests
     }
 
     [Fact]
-    public void TokenExtension_IsSkippedByEmitBindings()
+    public void TokenExtensionAttribute_ReportsDRUI008()
     {
         const string vmSource = "public class TestVm : Darkraise.Mvvm.DarkraiseScreen { }";
         var (diagnostics, generated) = RunGenerator(
@@ -505,10 +505,119 @@ public class DruiGeneratorTests
             """<View ViewModel="TestVm"><Stack><Label Text="hi" BorderColor="{Token Primary.Base}" /></Stack></View>""",
             extraSource: vmSource
         );
+        Assert.Empty(generated);
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("DRUI008", diagnostic.Id);
+        Assert.Contains("Token", diagnostic.GetMessage());
+    }
+
+    [Fact]
+    public void ItemsSourceAttribute_ReportsDRUI008()
+    {
+        var (diagnostics, generated) = RunGenerator(
+            "ItemsSourceView.draml",
+            """<View ViewModel="TestVm"><Stack><ComboBox ItemsSource="{Bind Items}" /></Stack></View>""",
+            extraSource: TestVmSource
+        );
+        Assert.Empty(generated);
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("DRUI008", diagnostic.Id);
+        Assert.Contains("ItemsSource", diagnostic.GetMessage());
+    }
+
+    [Fact]
+    public void ItemTemplateChild_ReportsDRUI008()
+    {
+        var (diagnostics, generated) = RunGenerator(
+            "ItemTemplateView.draml",
+            """
+            <View ViewModel="TestVm">
+              <Stack>
+                <ItemTemplate><Label Text="row" /></ItemTemplate>
+              </Stack>
+            </View>
+            """,
+            extraSource: TestVmSource
+        );
+        Assert.Empty(generated);
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("DRUI008", diagnostic.Id);
+        Assert.Contains("ItemTemplate", diagnostic.GetMessage());
+    }
+
+    [Fact]
+    public void DataGridElement_ReportsDRUI008()
+    {
+        var (diagnostics, generated) = RunGenerator(
+            "DataGridView.draml",
+            """<View ViewModel="TestVm"><Stack><DataGrid /></Stack></View>""",
+            extraSource: TestVmSource
+        );
+        Assert.Empty(generated);
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("DRUI008", diagnostic.Id);
+        Assert.Contains("DataGrid", diagnostic.GetMessage());
+    }
+
+    [Fact]
+    public void ImageViewElement_ReportsDRUI008()
+    {
+        var (diagnostics, generated) = RunGenerator(
+            "ImageViewView.draml",
+            """<View ViewModel="TestVm"><Stack><ImageView /></Stack></View>""",
+            extraSource: TestVmSource
+        );
+        Assert.Empty(generated);
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("DRUI008", diagnostic.Id);
+        Assert.Contains("ImageView", diagnostic.GetMessage());
+    }
+
+    [Fact]
+    public void CommandParameterTokenExtension_ReportsDRUI008()
+    {
+        const string vmSource = """
+            public class TestVm : Darkraise.Mvvm.DarkraiseScreen
+            {
+                public Darkraise.Mvvm.RelayCommand<object?> DoThing { get; } = new(_ => { });
+            }
+            """;
+        var (diagnostics, generated) = RunGenerator(
+            "CommandParamTokenView.draml",
+            """<View ViewModel="TestVm"><Stack><Button Text="Go" Command="DoThing" CommandParameter="{Token X}" /></Stack></View>""",
+            extraSource: vmSource
+        );
+        Assert.Empty(generated);
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("DRUI008", diagnostic.Id);
+        Assert.Contains("Token", diagnostic.GetMessage());
+    }
+
+    [Fact]
+    public void SegmentTextTokenExtension_ReportsDRUI008()
+    {
+        var (diagnostics, generated) = RunGenerator(
+            "SegmentTokenView.draml",
+            """<View ViewModel="TestVm"><SegmentedControl><Segment Text="{Token X}" /></SegmentedControl></View>""",
+            extraSource: TestVmSource
+        );
+        Assert.Empty(generated);
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("DRUI008", diagnostic.Id);
+        Assert.Contains("Token", diagnostic.GetMessage());
+    }
+
+    [Fact]
+    public void EscapedBraceValue_EmitsLiteralRemainderThroughConverter()
+    {
+        var (diagnostics, generated) = RunGenerator(
+            "EscapedBraceView.draml",
+            """<View ViewModel="TestVm"><Stack><Label Text="{}{Bind literal}" /></Stack></View>""",
+            extraSource: TestVmSource
+        );
         Assert.Empty(diagnostics);
-        Assert.DoesNotContain("BorderColor", generated);
-        Assert.DoesNotContain("Primary.Base", generated);
-        AssertGeneratedCodeCompiles(generated, vmSource);
+        Assert.Contains("\"{Bind literal}\"", generated);
+        AssertGeneratedCodeCompiles(generated, TestVmSource);
     }
 
     [Fact]
