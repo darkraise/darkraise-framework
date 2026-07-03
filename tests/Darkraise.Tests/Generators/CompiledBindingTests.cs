@@ -1,0 +1,42 @@
+namespace Darkraise.Tests.Generators;
+
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Theming;
+using Stack = Darkraise.Win32UI.Controls.LayoutPrimitives.Stack;
+
+[Collection("ThemeManager")]
+public class CompiledBindingTests
+{
+    public CompiledBindingTests() => ThemeManager.Initialize();
+
+    private static (CompiledLoginViewModel Vm, Stack Root) Arrange()
+    {
+        var vm = new CompiledLoginViewModel { UserName = "alice" };
+        var view = new CompiledLoginView();
+        view.Initialize(vm);
+        return (vm, (Stack)view.Root);
+    }
+
+    [Fact]
+    public void CompiledView_Builds_AndPushesInitialValues()
+    {
+        var (_, root) = Arrange();
+        Assert.Equal("alice", ((Label)root.Children[0]).Text);
+    }
+
+    [Fact]
+    public void CompiledBinding_OneWay_FollowsPropertyChanged()
+    {
+        var (vm, root) = Arrange();
+        vm.UserName = "bob";
+        Assert.Equal("bob", ((Label)root.Children[0]).Text);
+    }
+
+    [Fact]
+    public void CompiledBinding_TwoWay_WritesBack()
+    {
+        var (vm, root) = Arrange();
+        ((CheckBox)root.Children[2]).IsChecked = true;
+        Assert.True(vm.Remember);
+    }
+}

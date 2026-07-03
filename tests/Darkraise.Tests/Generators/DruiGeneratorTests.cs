@@ -327,19 +327,138 @@ public class DruiGeneratorTests
     }
 
     [Fact]
-    public void BindExpression_IsSkippedByEmitter()
+    public void BindExpression_EmitsCompiledTwoWayBinding()
     {
+        const string vmSource =
+            "public class TestVm : Darkraise.Mvvm.DarkraiseScreen { public string UserName { get; set; } = \"\"; }";
         var (diagnostics, generated) = RunGenerator(
             "BindView.draml",
             """<View ViewModel="TestVm"><Stack><TextBox Text="{Bind UserName}" /></Stack></View>""",
-            extraSource: "public class TestVm : Darkraise.Mvvm.DarkraiseScreen { public string UserName { get; set; } = \"\"; }"
+            extraSource: vmSource
         );
         Assert.Empty(diagnostics);
-        Assert.DoesNotContain("UserName", generated);
-        AssertGeneratedCodeCompiles(
-            generated,
-            "public class TestVm : Darkraise.Mvvm.DarkraiseScreen { public string UserName { get; set; } = \"\"; }"
+        Assert.DoesNotContain("\"{Bind UserName}\"", generated); // never emitted as a literal
+        Assert.Contains("__c1.Text = vm.UserName;", generated); // initial push
+        Assert.Contains("__e.PropertyName == \"UserName\"", generated); // INPC re-subscription
+        Assert.Contains("Darkraise.Win32UI.Draml.DramlRuntime.Marshal(", generated);
+        Assert.Contains(
+            "Darkraise.Win32UI.Draml.DramlRuntime.Track(__c1, new Darkraise.Win32UI.Draml.DramlRuntime.Subscription(",
+            generated
         );
+        Assert.Contains("__c1.TextChanged += __v =>", generated); // two-way write-back (TextChanged + accessible setter)
+        Assert.Contains("vm.UserName = __v;", generated);
+        AssertGeneratedCodeCompiles(generated, vmSource);
+    }
+
+    [Fact]
+    public void BindExpression_OnAttributeWithoutTwoWayEvent_EmitsOneWayOnly()
+    {
+        const string vmSource = "public class TestVm : Darkraise.Mvvm.DarkraiseScreen { public double P { get; set; } }";
+        var (diagnostics, generated) = RunGenerator(
+            "OneWayView.draml",
+            """<View ViewModel="TestVm"><Stack><ProgressBar Value="{Bind P}" /></Stack></View>""",
+            extraSource: vmSource
+        );
+        Assert.Empty(diagnostics);
+        Assert.Contains("__c1.Value = vm.P;", generated);
+        Assert.DoesNotContain("vm.P = __v", generated); // ProgressBar.Value has no TwoWayEvent
+        AssertGeneratedCodeCompiles(generated, vmSource);
+    }
+
+    [Fact]
+    public void BindExpression_OnCommonAttribute_EmitsOneWayBinding()
+    {
+        const string vmSource = "public class TestVm : Darkraise.Mvvm.DarkraiseScreen { public bool V { get; set; } }";
+        var (diagnostics, generated) = RunGenerator(
+            "CommonBindView.draml",
+            """<View ViewModel="TestVm"><Stack><Label Text="hi" Visible="{Bind V}" /></Stack></View>""",
+            extraSource: vmSource
+        );
+        Assert.Empty(diagnostics);
+        Assert.Contains("__c1.Visible = vm.V;", generated);
+        Assert.Contains("__e.PropertyName == \"V\"", generated);
+        AssertGeneratedCodeCompiles(generated, vmSource);
+    }
+
+    [Fact]
+    public void BindExpression_TwoWayEventButNoAccessibleSetter_EmitsOneWayOnly()
+    {
+        const string vmSource =
+            "public class TestVm : Darkraise.Mvvm.DarkraiseScreen { public string UserName { get; } = \"\"; }";
+        var (diagnostics, generated) = RunGenerator(
+            "ReadOnlyVmView.draml",
+            """<View ViewModel="TestVm"><Stack><TextBox Text="{Bind UserName}" /></Stack></View>""",
+            extraSource: vmSource
+        );
+        Assert.Empty(diagnostics);
+        Assert.Contains("__c1.Text = vm.UserName;", generated);
+        Assert.DoesNotContain("TextChanged +=", generated);
+        AssertGeneratedCodeCompiles(generated, vmSource);
+    }
+
+    [Fact]
+    public void BindMissingVmProperty_ReportsDRUI007()
+    {
+        const string vmSource = "public class TestVm : Darkraise.Mvvm.DarkraiseScreen { }";
+        var (diagnostics, generated) = RunGenerator(
+            "MissingPropView.draml",
+            """<View ViewModel="TestVm"><Stack><TextBox Text="{Bind Nope}" /></Stack></View>""",
+            extraSource: vmSource
+        );
+        Assert.Empty(generated);
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("DRUI007", diagnostic.Id);
+        Assert.Contains("Nope", diagnostic.GetMessage());
+        Assert.Contains("TestVm", diagnostic.GetMessage());
+    }
+
+    [Fact]
+    public void BindOnNonBindableAttribute_ReportsDRUI010()
+    {
+        const string vmSource =
+            "public class TestVm : Darkraise.Mvvm.DarkraiseScreen { public string UserName { get; set; } = \"\"; }";
+        var (diagnostics, generated) = RunGenerator(
+            "NonBindableAttrView.draml",
+            """<View ViewModel="TestVm"><Stack><TextBox Placeholder="{Bind UserName}" /></Stack></View>""",
+            extraSource: vmSource
+        );
+        Assert.Empty(generated);
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("DRUI010", diagnostic.Id);
+        Assert.Contains("Placeholder", diagnostic.GetMessage());
+        Assert.Contains("TextBox", diagnostic.GetMessage());
+    }
+
+    [Fact]
+    public void BindDot_ReportsDRUI010()
+    {
+        const string vmSource =
+            "public class TestVm : Darkraise.Mvvm.DarkraiseScreen { public string UserName { get; set; } = \"\"; }";
+        var (diagnostics, generated) = RunGenerator(
+            "BindDotView.draml",
+            """<View ViewModel="TestVm"><Stack><Label Text="{Bind .}" /></Stack></View>""",
+            extraSource: vmSource
+        );
+        Assert.Empty(generated);
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("DRUI010", diagnostic.Id);
+        Assert.Contains("Text", diagnostic.GetMessage());
+        Assert.Contains("Label", diagnostic.GetMessage());
+    }
+
+    [Fact]
+    public void TokenExtension_IsSkippedByEmitBindings()
+    {
+        const string vmSource = "public class TestVm : Darkraise.Mvvm.DarkraiseScreen { }";
+        var (diagnostics, generated) = RunGenerator(
+            "ExtensionSkipView.draml",
+            """<View ViewModel="TestVm"><Stack><Label Text="hi" BorderColor="{Token Primary.Base}" /></Stack></View>""",
+            extraSource: vmSource
+        );
+        Assert.Empty(diagnostics);
+        Assert.DoesNotContain("BorderColor", generated);
+        Assert.DoesNotContain("Primary.Base", generated);
+        AssertGeneratedCodeCompiles(generated, vmSource);
     }
 
     [Fact]
