@@ -1,0 +1,235 @@
+namespace Darkraise.Win32UI.Generators;
+
+using System.Collections.Generic;
+
+internal enum AttrKind
+{
+    String,
+    Int,
+    Double,
+    Bool,
+    Date,
+    Enum,
+    Items,
+}
+
+internal sealed record AttrSpec(
+    string Property,
+    AttrKind Kind,
+    string? EnumType = null,
+    string? TwoWayEvent = null,
+    bool Bindable = false
+);
+
+internal sealed record ElementSpec(string TypeName, bool Container, IReadOnlyDictionary<string, AttrSpec> Attrs);
+
+internal static class DramlEmitSchema
+{
+    private const string C = "Darkraise.Win32UI.Controls";
+    private const string LP = "Darkraise.Win32UI.Controls.LayoutPrimitives";
+    private const string TH = "Darkraise.Win32UI.Theming";
+    private const string LY = "Darkraise.Win32UI.Layout";
+
+    private static Dictionary<string, AttrSpec> StackAttrs() =>
+        new()
+        {
+            ["Gap"] = new("Gap", AttrKind.Enum, $"{LP}.StackGap"),
+            ["Align"] = new("Align", AttrKind.Enum, $"{LY}.StackAlign"),
+            ["Justify"] = new("Justify", AttrKind.Enum, $"{LY}.StackJustify"),
+        };
+
+    public static readonly IReadOnlyDictionary<string, ElementSpec> Elements = new Dictionary<string, ElementSpec>
+    {
+        // ── Containers ──
+        ["Stack"] = new($"{LP}.Stack", true, StackAttrs()),
+        ["Inline"] = new($"{LP}.Inline", true, StackAttrs()),
+        ["Panel"] = new($"{C}.Panel", true, new Dictionary<string, AttrSpec>()),
+        ["Center"] = new($"{LP}.Center", true, new Dictionary<string, AttrSpec>()),
+        ["WrapPanel"] = new($"{LP}.WrapPanel", true, new Dictionary<string, AttrSpec>()),
+        ["UniformGrid"] = new($"{LP}.UniformGrid", true, new Dictionary<string, AttrSpec>()),
+        ["ScrollViewer"] = new($"{C}.ScrollViewer", true, new Dictionary<string, AttrSpec>()),
+        ["Card"] = new($"{C}.Card", true, new Dictionary<string, AttrSpec>()),
+        // GridPanel/DockPanel definitions + attached placement are special-cased in the emitter (Task 4).
+        ["GridPanel"] = new($"{LP}.GridPanel", true, new Dictionary<string, AttrSpec>()),
+        ["DockPanel"] = new($"{LP}.DockPanel", true, new Dictionary<string, AttrSpec>()),
+        ["Field"] = new(
+            $"{C}.Field",
+            true,
+            new Dictionary<string, AttrSpec>
+            {
+                ["Label"] = new("Label", AttrKind.String),
+                ["Hint"] = new("Hint", AttrKind.String),
+                ["Error"] = new("Error", AttrKind.String, Bindable: true),
+                ["Required"] = new("Required", AttrKind.Bool),
+            }
+        ),
+
+        // ── Leaves ──
+        // "Bold" is a transform attribute (true → FontWeight = 700) special-cased in the emitter;
+        // Property records the real target so the parity test still checks the runtime has "Bold".
+        ["Label"] = new(
+            $"{C}.Label",
+            false,
+            new Dictionary<string, AttrSpec>
+            {
+                ["Text"] = new("Text", AttrKind.String, Bindable: true),
+                ["FontSize"] = new("FontSizeKind", AttrKind.Enum, $"{TH}.FontSize"),
+                ["Bold"] = new("FontWeight", AttrKind.Bool),
+            }
+        ),
+        ["Button"] = new(
+            $"{C}.Button",
+            false,
+            new Dictionary<string, AttrSpec>
+            {
+                ["Text"] = new("Text", AttrKind.String, Bindable: true),
+                ["Variant"] = new("Variant", AttrKind.Enum, $"{C}.ButtonVariant"),
+                ["Icon"] = new("Icon", AttrKind.Enum, $"{C}.IconKind"),
+            }
+        ),
+        ["TextBox"] = new(
+            $"{C}.TextBox",
+            false,
+            new Dictionary<string, AttrSpec>
+            {
+                ["Text"] = new("Text", AttrKind.String, TwoWayEvent: "TextChanged", Bindable: true),
+                ["Placeholder"] = new("Placeholder", AttrKind.String),
+            }
+        ),
+        ["CheckBox"] = new(
+            $"{C}.CheckBox",
+            false,
+            new Dictionary<string, AttrSpec>
+            {
+                ["Text"] = new("Text", AttrKind.String),
+                ["IsChecked"] = new("IsChecked", AttrKind.Bool, TwoWayEvent: "CheckedChanged", Bindable: true),
+            }
+        ),
+        ["RadioButton"] = new(
+            $"{C}.RadioButton",
+            false,
+            new Dictionary<string, AttrSpec>
+            {
+                ["Text"] = new("Text", AttrKind.String),
+                ["IsSelected"] = new("IsSelected", AttrKind.Bool),
+            }
+        ),
+        ["ToggleSwitch"] = new(
+            $"{C}.ToggleSwitch",
+            false,
+            new Dictionary<string, AttrSpec> { ["IsOn"] = new("IsOn", AttrKind.Bool, TwoWayEvent: "IsOnChanged", Bindable: true) }
+        ),
+        ["Slider"] = new(
+            $"{C}.Slider",
+            false,
+            new Dictionary<string, AttrSpec>
+            {
+                ["Value"] = new("Value", AttrKind.Double, TwoWayEvent: "ValueChanged", Bindable: true),
+            }
+        ),
+        ["ProgressBar"] = new(
+            $"{C}.ProgressBar",
+            false,
+            new Dictionary<string, AttrSpec> { ["Value"] = new("Value", AttrKind.Double, Bindable: true) }
+        ),
+        ["Icon"] = new(
+            $"{C}.Icon",
+            false,
+            new Dictionary<string, AttrSpec>
+            {
+                ["Kind"] = new("Kind", AttrKind.Enum, $"{C}.IconKind"),
+                ["IconSize"] = new("IconSize", AttrKind.Int),
+            }
+        ),
+        ["Divider"] = new($"{C}.Divider", false, new Dictionary<string, AttrSpec>()),
+        ["Badge"] = new(
+            $"{C}.Badge",
+            false,
+            new Dictionary<string, AttrSpec> { ["Text"] = new("Text", AttrKind.String, Bindable: true) }
+        ),
+        ["ComboBox"] = new(
+            $"{C}.ComboBox",
+            false,
+            new Dictionary<string, AttrSpec>
+            {
+                ["Items"] = new("Items", AttrKind.Items),
+                ["Placeholder"] = new("Placeholder", AttrKind.String),
+                ["SelectedIndex"] = new("SelectedIndex", AttrKind.Int, TwoWayEvent: "SelectionChanged", Bindable: true),
+            }
+        ),
+        ["PasswordInput"] = new(
+            $"{C}.PasswordInput",
+            false,
+            new Dictionary<string, AttrSpec>
+            {
+                ["Text"] = new("Text", AttrKind.String, TwoWayEvent: "TextChanged", Bindable: true),
+                ["Placeholder"] = new("Placeholder", AttrKind.String),
+                ["Revealed"] = new("Revealed", AttrKind.Bool),
+            }
+        ),
+        ["NumberInput"] = new(
+            $"{C}.NumberInput",
+            false,
+            new Dictionary<string, AttrSpec> { ["Value"] = new("Value", AttrKind.Double, Bindable: true) }
+        ),
+        ["Textarea"] = new(
+            $"{C}.Textarea",
+            false,
+            new Dictionary<string, AttrSpec>
+            {
+                ["Text"] = new("Text", AttrKind.String, TwoWayEvent: "TextChanged", Bindable: true),
+                ["Placeholder"] = new("Placeholder", AttrKind.String),
+            }
+        ),
+        ["DatePicker"] = new(
+            $"{C}.DatePicker",
+            false,
+            new Dictionary<string, AttrSpec>
+            {
+                ["SelectedDate"] = new("SelectedDate", AttrKind.Date, TwoWayEvent: "DateChanged", Bindable: true),
+                ["Format"] = new("Format", AttrKind.String),
+                ["Placeholder"] = new("Placeholder", AttrKind.String),
+            }
+        ),
+        ["Alert"] = new(
+            $"{C}.Alert",
+            false,
+            new Dictionary<string, AttrSpec>
+            {
+                ["Variant"] = new("Variant", AttrKind.Enum, $"{C}.SemanticVariant"),
+                ["Title"] = new("Title", AttrKind.String),
+                ["Description"] = new("Description", AttrKind.String, Bindable: true),
+            }
+        ),
+        ["Avatar"] = new(
+            $"{C}.Avatar",
+            false,
+            new Dictionary<string, AttrSpec>
+            {
+                ["Initials"] = new("Initials", AttrKind.String, Bindable: true),
+                ["Size"] = new("Size", AttrKind.Enum, $"{C}.Avatar.AvatarSize"),
+            }
+        ),
+        ["Spinner"] = new($"{C}.Spinner", false, new Dictionary<string, AttrSpec>()),
+        ["Skeleton"] = new($"{C}.Skeleton", false, new Dictionary<string, AttrSpec>()),
+        // SegmentedControl/TabControl item children are special-cased in the emitter (Task 4).
+        ["SegmentedControl"] = new(
+            $"{C}.SegmentedControl",
+            false,
+            new Dictionary<string, AttrSpec>
+            {
+                ["SelectedIndex"] = new("SelectedIndex", AttrKind.Int, TwoWayEvent: "SelectionChanged", Bindable: true),
+                ["Variant"] = new("Variant", AttrKind.Enum, $"{C}.SegmentedVariant"),
+                ["Orientation"] = new("Orientation", AttrKind.Enum, $"{LY}.Orientation"),
+            }
+        ),
+        ["TabControl"] = new(
+            $"{C}.Tabs.TabControl",
+            false,
+            new Dictionary<string, AttrSpec>
+            {
+                ["ActiveTabIndex"] = new("ActiveTabIndex", AttrKind.Int, TwoWayEvent: "ActiveTabChanged", Bindable: true),
+            }
+        ),
+    };
+}
