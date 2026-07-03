@@ -39,4 +39,23 @@ public class CompiledBindingTests
         ((CheckBox)root.Children[2]).IsChecked = true;
         Assert.True(vm.Remember);
     }
+
+    [Fact]
+    public void CompiledCommand_Click_ExecutesWithLiveParameter()
+    {
+        var (vm, root) = Arrange();
+        ((Button)root.Children[3]).OnClick();
+        Assert.Equal("alice", vm.Received);
+    }
+
+    [Fact]
+    public void CompiledCommand_CanExecuteFalse_DisablesButtonUpFront()
+    {
+        var vm = new CompiledLoginViewModel { UserName = "alice", CanSignIn = false };
+        var view = new CompiledLoginView();
+        view.Initialize(vm);
+        var root = (Stack)view.Root;
+
+        Assert.False(((Button)root.Children[3]).Enabled);
+    }
 }

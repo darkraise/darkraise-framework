@@ -512,16 +512,136 @@ public class DruiGeneratorTests
     }
 
     [Fact]
-    public void CommandAttribute_IsSkippedByEmitter()
+    public void CommandAttribute_EmitsClickEnabledAndCanExecuteChangedWiring()
     {
+        const string vmSource = """
+            public class TestVm : Darkraise.Mvvm.DarkraiseScreen
+            {
+                public Darkraise.Mvvm.RelayCommand DoThing { get; } = new(() => { });
+            }
+            """;
         var (diagnostics, generated) = RunGenerator(
             "CommandView.draml",
             """<View ViewModel="TestVm"><Stack><Button Text="Go" Command="DoThing" /></Stack></View>""",
-            extraSource: TestVmSource
+            extraSource: vmSource
         );
         Assert.Empty(diagnostics);
-        Assert.DoesNotContain("DoThing", generated);
-        AssertGeneratedCodeCompiles(generated, TestVmSource);
+        Assert.Contains("var __cmd1 = vm.DoThing;", generated);
+        Assert.Contains("System.Func<object?> __p1 = () => null;", generated);
+        Assert.Contains("__c1.Click += () => { if (__cmd1.CanExecute(__p1())) __cmd1.Execute(__p1()); };", generated);
+        Assert.Contains("__c1.Enabled = __cmd1.CanExecute(__p1());", generated);
+        Assert.Contains("System.EventHandler __ce1 = (__s, __e) => __c1.Enabled = __cmd1.CanExecute(__p1());", generated);
+        Assert.Contains("__cmd1.CanExecuteChanged += __ce1;", generated);
+        Assert.Contains(
+            "Darkraise.Win32UI.Draml.DramlRuntime.Track(__c1, new Darkraise.Win32UI.Draml.DramlRuntime.Subscription(() => __cmd1.CanExecuteChanged -= __ce1));",
+            generated
+        );
+        AssertGeneratedCodeCompiles(generated, vmSource);
+    }
+
+    [Fact]
+    public void CommandParameterBindExpression_EmitsLiveReadFuncAndCompiles()
+    {
+        const string vmSource = """
+            public class TestVm : Darkraise.Mvvm.DarkraiseScreen
+            {
+                public string UserName { get; set; } = "";
+                public Darkraise.Mvvm.RelayCommand<object?> DoThing { get; } = new(_ => { });
+            }
+            """;
+        var (diagnostics, generated) = RunGenerator(
+            "CommandParamView.draml",
+            """<View ViewModel="TestVm"><Stack><Button Text="Go" Command="DoThing" CommandParameter="{Bind UserName}" /></Stack></View>""",
+            extraSource: vmSource
+        );
+        Assert.Empty(diagnostics);
+        Assert.Contains("System.Func<object?> __p1 = () => vm.UserName;", generated);
+        AssertGeneratedCodeCompiles(generated, vmSource);
+    }
+
+    [Fact]
+    public void CommandParameterLiteral_EmitsStringLiteralFunc()
+    {
+        const string vmSource = """
+            public class TestVm : Darkraise.Mvvm.DarkraiseScreen
+            {
+                public Darkraise.Mvvm.RelayCommand<object?> DoThing { get; } = new(_ => { });
+            }
+            """;
+        var (diagnostics, generated) = RunGenerator(
+            "CommandParamLiteralView.draml",
+            """<View ViewModel="TestVm"><Stack><Button Text="Go" Command="DoThing" CommandParameter="{}literal" /></Stack></View>""",
+            extraSource: vmSource
+        );
+        Assert.Empty(diagnostics);
+        Assert.Contains("System.Func<object?> __p1 = () => \"literal\";", generated);
+        AssertGeneratedCodeCompiles(generated, vmSource);
+    }
+
+    [Fact]
+    public void CommandParameterWithoutCommand_ReportsDRUI011()
+    {
+        var (diagnostics, generated) = RunGenerator(
+            "OrphanParamView.draml",
+            """<View ViewModel="TestVm"><Stack><Button Text="Go" CommandParameter="{Bind UserName}" /></Stack></View>""",
+            extraSource: TestVmSource
+        );
+        Assert.Empty(generated);
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("DRUI011", diagnostic.Id);
+        Assert.Contains("CommandParameter", diagnostic.GetMessage());
+        Assert.Contains("Command", diagnostic.GetMessage());
+    }
+
+    [Fact]
+    public void CommandMissingVmProperty_ReportsDRUI007()
+    {
+        var (diagnostics, generated) = RunGenerator(
+            "MissingCommandView.draml",
+            """<View ViewModel="TestVm"><Stack><Button Text="Go" Command="DoThing" /></Stack></View>""",
+            extraSource: TestVmSource
+        );
+        Assert.Empty(generated);
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("DRUI007", diagnostic.Id);
+        Assert.Contains("DoThing", diagnostic.GetMessage());
+        Assert.Contains("TestVm", diagnostic.GetMessage());
+    }
+
+    [Fact]
+    public void CommandPropertyNotICommand_ReportsDRUI007()
+    {
+        const string vmSource = "public class TestVm : Darkraise.Mvvm.DarkraiseScreen { public string DoThing => \"\"; }";
+        var (diagnostics, generated) = RunGenerator(
+            "NonCommandView.draml",
+            """<View ViewModel="TestVm"><Stack><Button Text="Go" Command="DoThing" /></Stack></View>""",
+            extraSource: vmSource
+        );
+        Assert.Empty(generated);
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("DRUI007", diagnostic.Id);
+        Assert.Contains("DoThing", diagnostic.GetMessage());
+    }
+
+    [Fact]
+    public void CommandParameterBindMissingVmProperty_ReportsDRUI007()
+    {
+        const string vmSource = """
+            public class TestVm : Darkraise.Mvvm.DarkraiseScreen
+            {
+                public Darkraise.Mvvm.RelayCommand<object?> DoThing { get; } = new(_ => { });
+            }
+            """;
+        var (diagnostics, generated) = RunGenerator(
+            "CommandParamMissingView.draml",
+            """<View ViewModel="TestVm"><Stack><Button Text="Go" Command="DoThing" CommandParameter="{Bind Nope}" /></Stack></View>""",
+            extraSource: vmSource
+        );
+        Assert.Empty(generated);
+        var diagnostic = Assert.Single(diagnostics);
+        Assert.Equal("DRUI007", diagnostic.Id);
+        Assert.Contains("Nope", diagnostic.GetMessage());
+        Assert.Contains("TestVm", diagnostic.GetMessage());
     }
 
     [Fact]

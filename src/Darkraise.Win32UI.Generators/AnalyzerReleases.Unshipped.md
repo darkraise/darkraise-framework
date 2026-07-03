@@ -14,5 +14,6 @@ DRUI006 | Drui | Error | ViewModel type was not found in the compilation
 DRUI007 | Drui | Error | {Bind} target has no accessible ViewModel property
 DRUI009 | Drui | Error | Invalid value for a .drui attribute
 DRUI010 | Drui | Error | Attribute does not support {Bind}
+DRUI011 | Drui | Error | CommandParameter attribute present without a Command attribute
 DRUI012 | Drui | Error | ViewModel type does not derive from Darkraise.Mvvm.DarkraiseScreen
 DRUI013 | Drui | Error | .drui element contains more than one control element where at most one is allowed
