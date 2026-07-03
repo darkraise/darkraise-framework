@@ -44,8 +44,9 @@ public class CompiledBindingTests
     public void CompiledCommand_Click_ExecutesWithLiveParameter()
     {
         var (vm, root) = Arrange();
+        vm.UserName = "bob"; // mutate after Initialize: an eager capture would still deliver "alice"
         ((Button)root.Children[3]).OnClick();
-        Assert.Equal("alice", vm.Received);
+        Assert.Equal("bob", vm.Received);
     }
 
     [Fact]

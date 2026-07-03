@@ -123,6 +123,15 @@ public class DruiGenerator : IIncrementalGenerator
         isEnabledByDefault: true
     );
 
+    public static readonly DiagnosticDescriptor CommandPropertyNotICommand = new(
+        id: "DRUI014",
+        title: "Command property is not an ICommand",
+        messageFormat: "Property '{1}' on '{0}' does not implement System.Windows.Input.ICommand",
+        category: "Drui",
+        defaultSeverity: DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
     /// <summary>Attached-attribute names each attach-capable container recognizes on its children.</summary>
     private static readonly Dictionary<string, string[]> AttachedNames = new(StringComparer.Ordinal)
     {
@@ -471,9 +480,14 @@ public class DruiGenerator : IIncrementalGenerator
 
         var commandName = commandAttr.Value;
         var commandProperty = FindBindableProperty(vmSymbol, commandName);
-        if (commandProperty is null || !ImplementsICommand(state.CommandSymbol, commandProperty.Type))
+        if (commandProperty is null)
         {
             state.Report(PropertyNotFound, element, commandAttr, vmSymbol.Name, commandName);
+            return;
+        }
+        if (!ImplementsICommand(state.CommandSymbol, commandProperty.Type))
+        {
+            state.Report(CommandPropertyNotICommand, element, commandAttr, vmSymbol.Name, commandName);
             return;
         }
 

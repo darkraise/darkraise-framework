@@ -17,3 +17,4 @@ DRUI010 | Drui | Error | Attribute does not support {Bind}
 DRUI011 | Drui | Error | CommandParameter attribute present without a Command attribute
 DRUI012 | Drui | Error | ViewModel type does not derive from Darkraise.Mvvm.DarkraiseScreen
 DRUI013 | Drui | Error | .drui element contains more than one control element where at most one is allowed
+DRUI014 | Drui | Error | Command property does not implement System.Windows.Input.ICommand

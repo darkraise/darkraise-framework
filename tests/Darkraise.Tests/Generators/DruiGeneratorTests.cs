@@ -609,7 +609,7 @@ public class DruiGeneratorTests
     }
 
     [Fact]
-    public void CommandPropertyNotICommand_ReportsDRUI007()
+    public void CommandPropertyNotICommand_ReportsDRUI014()
     {
         const string vmSource = "public class TestVm : Darkraise.Mvvm.DarkraiseScreen { public string DoThing => \"\"; }";
         var (diagnostics, generated) = RunGenerator(
@@ -619,8 +619,9 @@ public class DruiGeneratorTests
         );
         Assert.Empty(generated);
         var diagnostic = Assert.Single(diagnostics);
-        Assert.Equal("DRUI007", diagnostic.Id);
+        Assert.Equal("DRUI014", diagnostic.Id);
         Assert.Contains("DoThing", diagnostic.GetMessage());
+        Assert.Contains("does not implement", diagnostic.GetMessage());
     }
 
     [Fact]
