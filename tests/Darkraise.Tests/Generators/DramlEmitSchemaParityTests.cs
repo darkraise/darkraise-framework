@@ -22,6 +22,10 @@ public class DramlEmitSchemaParityTests
                     attr.Bindable == (setter!.ApplyValue is not null),
                     $"bindability mismatch for '{attrName}' on <{name}>: schema={attr.Bindable}, runtime={setter.ApplyValue is not null}"
                 );
+                Assert.True(
+                    (attr.TwoWayEvent is not null) == (setter!.SubscribeChanged is not null),
+                    $"two-way mismatch for '{attrName}' on <{name}>: schema TwoWayEvent={attr.TwoWayEvent is not null}, runtime SubscribeChanged={setter.SubscribeChanged is not null}"
+                );
             }
         }
     }

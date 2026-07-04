@@ -18,7 +18,10 @@ internal sealed record AttrSpec(
     AttrKind Kind,
     string? EnumType = null,
     string? TwoWayEvent = null,
-    bool Bindable = false
+    bool Bindable = false,
+    // True when TwoWayEvent is parameterless and the new value must be read back from the
+    // control property instead of an event argument (e.g. NumberInput.Submitted).
+    bool TwoWayReadsControlProperty = false
 );
 
 internal sealed record ElementSpec(string TypeName, bool Container, IReadOnlyDictionary<string, AttrSpec> Attrs);
@@ -170,7 +173,16 @@ internal static class DramlEmitSchema
         ["NumberInput"] = new(
             $"{C}.NumberInput",
             false,
-            new Dictionary<string, AttrSpec> { ["Value"] = new("Value", AttrKind.Double, Bindable: true) }
+            new Dictionary<string, AttrSpec>
+            {
+                ["Value"] = new(
+                    "Value",
+                    AttrKind.Double,
+                    TwoWayEvent: "Submitted",
+                    Bindable: true,
+                    TwoWayReadsControlProperty: true
+                ),
+            }
         ),
         ["Textarea"] = new(
             $"{C}.Textarea",

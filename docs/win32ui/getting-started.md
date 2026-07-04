@@ -443,6 +443,9 @@ DRUI001–DRUI014 with the exact line and column in the `.draml` file), not runt
 Because the generated code contains no reflection, compiled views need no `TrimmerRootAssembly` for NativeAOT —
 verified by publishing and running a native binary with no rooting at all (see §9).
 
+A two-way `{Bind}` on `DatePicker.SelectedDate` writes back a `DateTime?`, so the bound ViewModel property must be
+declared `DateTime?` (nullable) — a non-nullable `DateTime` property fails to compile against the generated code.
+
 Some draml features stay runtime-only by design; using one in a compiled view is a DRUI008 error pointing you to
 `DramlView.Parse`/`LoadFile` instead:
 

@@ -497,7 +497,11 @@ public class DruiGenerator : IIncrementalGenerator
             sb.AppendLine(
                 $"            Darkraise.Win32UI.Draml.DramlRuntime.Track({local}, new Darkraise.Win32UI.Draml.DramlRuntime.Subscription(() => {vmVar}.PropertyChanged -= __h{g}));"
             );
-            if (twoWay)
+            if (twoWay && schemaAttr!.TwoWayReadsControlProperty)
+                sb.AppendLine(
+                    $"            {local}.{twoWayEvent} += () => {{ if (!__g{g}) {{ __g{g} = true; try {{ {vmVar}.{path} = {local}.{targetProperty}; }} finally {{ __g{g} = false; }} }} }};"
+                );
+            else if (twoWay)
                 sb.AppendLine(
                     $"            {local}.{twoWayEvent} += __v => {{ if (!__g{g}) {{ __g{g} = true; try {{ {vmVar}.{path} = __v; }} finally {{ __g{g} = false; }} }} }};"
                 );

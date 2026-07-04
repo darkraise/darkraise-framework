@@ -351,6 +351,24 @@ public class DruiGeneratorTests
     }
 
     [Fact]
+    public void NumberInputBind_EmitsControlPropertyReadTwoWayBinding()
+    {
+        // NumberInput.Submitted is parameterless (unlike TextBox.TextChanged etc.), so the write-back
+        // must read the new value from the control property (Value) instead of an event argument.
+        const string vmSource = "public class TestVm : Darkraise.Mvvm.DarkraiseScreen { public double Amount { get; set; } }";
+        var (diagnostics, generated) = RunGenerator(
+            "NumberInputView.draml",
+            """<View ViewModel="TestVm"><Stack><NumberInput Value="{Bind Amount}" /></Stack></View>""",
+            extraSource: vmSource
+        );
+        Assert.Empty(diagnostics);
+        Assert.Contains("__c1.Value = vm.Amount;", generated); // initial push
+        Assert.Contains("__c1.Submitted += () =>", generated); // parameterless — no lambda argument
+        Assert.Contains("vm.Amount = __c1.Value;", generated); // read back from the control property
+        AssertGeneratedCodeCompiles(generated, vmSource);
+    }
+
+    [Fact]
     public void BindExpression_OnAttributeWithoutTwoWayEvent_EmitsOneWayOnly()
     {
         const string vmSource = "public class TestVm : Darkraise.Mvvm.DarkraiseScreen { public double P { get; set; } }";
