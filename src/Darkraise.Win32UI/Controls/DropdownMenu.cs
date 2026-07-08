@@ -57,6 +57,22 @@ public class DropdownMenu : Popover
         return this;
     }
 
+    /// <summary>Add a menu item with a leading icon, a click handler, and a semantic color (e.g. Destructive for Delete).</summary>
+    public DropdownMenu AddItem(string text, IconKind? icon, System.Action onClick, SemanticVariant variant, bool enabled = true)
+    {
+        _items.Add(
+            new MenuItem
+            {
+                Text = text,
+                Icon = icon,
+                Variant = variant,
+                IsEnabled = enabled,
+                Command = new Darkraise.Mvvm.RelayCommand(onClick),
+            }
+        );
+        return this;
+    }
+
     /// <summary>Add a pre-built <see cref="MenuItem"/> (e.g. with a shortcut or command).</summary>
     public DropdownMenu AddItem(MenuItem item)
     {

@@ -13,6 +13,9 @@ public class MenuItem
     public bool IsSeparator { get; set; }
     public bool IsEnabled { get; set; } = true;
 
+    /// <summary>Semantic color intent for the row (e.g. <see cref="SemanticVariant.Destructive"/> for Delete). Default is neutral.</summary>
+    public SemanticVariant Variant { get; set; } = SemanticVariant.Default;
+
     public bool HasChildren => Children.Count > 0;
 
     public static MenuItem Separator() => new() { IsSeparator = true };

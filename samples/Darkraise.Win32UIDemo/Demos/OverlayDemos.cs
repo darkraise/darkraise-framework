@@ -688,6 +688,7 @@ internal static class OverlayDemos
                 dm.AddItem("Settings", IconKind.Settings, () => { });
                 dm.AddSeparator();
                 dm.AddItem(new MenuItem { Text = "Sign out", Icon = IconKind.LogOut, ShortcutText = "Ctrl+Q" });
+                dm.AddItem("Delete", IconKind.Trash2, () => { }, SemanticVariant.Destructive);
                 """,
                 BuildRichDropdown(new Button { Text = "Account ▾", Variant = ButtonVariant.Secondary })
             )
@@ -722,6 +723,7 @@ internal static class OverlayDemos
                 ShortcutText = "Ctrl+Q",
             }
         );
+        dm.AddItem("Delete", IconKind.Trash2, () => { }, SemanticVariant.Destructive);
         return target;
     }
 
@@ -816,6 +818,7 @@ internal static class OverlayDemos
                         Text = "Delete",
                         Icon = IconKind.Trash2,
                         ShortcutText = "Del",
+                        Variant = SemanticVariant.Destructive,
                     }
                 );
                 // Show via menu.Show() from the region's right-click handler.
@@ -885,6 +888,7 @@ internal static class OverlayDemos
                 Text = "Delete",
                 Icon = IconKind.Trash2,
                 ShortcutText = "Del",
+                Variant = SemanticVariant.Destructive,
                 Command = new RelayCommand(() => { }),
             }
         );

@@ -24,6 +24,18 @@ internal static class MenuRendering
     private static ThemeTokens Tokens => ThemeManager.Current;
     private static ThemeRenderer Renderer => ThemeRenderer.Instance;
 
+    /// <summary>Row foreground: the variant's base color when enabled (neutral for Default/Custom), subtle when disabled.</summary>
+    internal static Color ResolveForeground(MenuItem item, ThemeTokens tokens) =>
+        item.IsEnabled ? (item.Variant.Colors(tokens)?.Base ?? tokens.Foreground) : tokens.ForegroundSubtle;
+
+    /// <summary>Highlighted-row fill: the neutral hover step, tinted 14% toward the variant color for non-Default items.</summary>
+    internal static Color HighlightFill(MenuItem item, ThemeTokens tokens)
+    {
+        var accent = item.Variant.Colors(tokens)?.Base;
+        // Surface3 is opaque, so a 14% lerp equals compositing the accent at 14% alpha over it (design-system.md §3.4).
+        return accent is { } a ? Color.Lerp(tokens.Surface3, a, 0.14f) : tokens.Surface3;
+    }
+
     /// <summary>Total pixel height of the item rows (the caller adds its own chrome, e.g. a border).</summary>
     public static int ItemsHeight(IReadOnlyList<MenuItem> items)
     {
@@ -134,7 +146,7 @@ internal static class MenuRendering
             }
 
             bool isHighlighted = i == highlightedIndex;
-            var fgColor = item.IsEnabled ? Tokens.Foreground : Tokens.ForegroundSubtle;
+            var fgColor = ResolveForeground(item, Tokens);
 
             // Hover/highlight: an inset, rounded, non-accent fill (Surface3 reads against the
             // SurfaceOverlay menu background in both light and dark) — not a full-width accent bar.
@@ -145,7 +157,7 @@ internal static class MenuRendering
                     width - HighlightMarginX * 2,
                     itemHeight - HighlightInsetY * 2,
                     Tokens.RadiusSm,
-                    Tokens.Surface3
+                    HighlightFill(item, Tokens)
                 );
 
             if (item.Icon.HasValue)
