@@ -45,7 +45,7 @@ public class AdornedInputTests
     }
 
     [Fact]
-    public void ReplacingAffix_DoesNotDetachTheReplacementAndReDocksFieldLast()
+    public void ReplacingAffix_DetachesOldWithoutDisposing_AndReDocksFieldLast()
     {
         var adorned = new AdornedInput();
         var first = new Panel { Width = 10, Height = 10 };

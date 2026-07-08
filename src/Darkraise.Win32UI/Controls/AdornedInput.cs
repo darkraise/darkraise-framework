@@ -94,7 +94,10 @@ public class AdornedInput : Panel
         if (ReferenceEquals(slot, value))
             return;
         if (slot is not null)
+        {
             Detach(slot); // caller keeps ownership of the replaced affix (not disposed)
+            _dock.RemoveDockPosition(slot); // Detach skips the layout's OnChildRemoved hook, so prune the stale entry
+        }
         slot = value;
         if (slot is not null)
         {
