@@ -185,6 +185,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
         EnsureSortStateInitialized();
+        EnsureSelectionColumn();
         _scroller.ClampTo(MaxScroll);
         var w = contentArea.Width;
         var h = contentArea.Height;

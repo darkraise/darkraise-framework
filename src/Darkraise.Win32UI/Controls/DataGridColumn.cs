@@ -9,6 +9,13 @@ public class DataGridColumn
     public int Width { get; set; } = 100;
     public int Flex { get; set; }
     public bool Sortable { get; set; } = true;
+
+    /// <summary>
+    /// True for the grid-managed checkbox selection column (see <see cref="DataGrid.ShowSelectionColumn"/>).
+    /// It reflects and toggles row selection — not a bound-bool data editor. Set only by the grid.
+    /// </summary>
+    internal bool IsSelectionColumn { get; set; }
+
     public Func<object, string>? ValueGetter { get; set; }
 
     /// <summary>Horizontal alignment of this column's cell content. Defaults to <see cref="DataGridColumnAlignment.Left"/>.</summary>
