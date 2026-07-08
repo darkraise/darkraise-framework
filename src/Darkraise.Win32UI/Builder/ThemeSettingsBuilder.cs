@@ -36,4 +36,18 @@ public class ThemeSettingsBuilder : ViewBuilder<ThemeSettings, ThemeSettingsBuil
         Control.ShowAxis(axes);
         return this;
     }
+
+    /// <summary>Sets the default editor (Slider or Segmented) for the discrete axes (Density / Radius).</summary>
+    public ThemeSettingsBuilder DiscreteEditor(AxisEditor editor)
+    {
+        Control.DiscreteEditor = editor;
+        return this;
+    }
+
+    /// <summary>Overrides the editor for a single discrete axis, taking precedence over the global default.</summary>
+    public ThemeSettingsBuilder DiscreteEditor(ThemeAxis axis, AxisEditor editor)
+    {
+        Control.SetAxisEditor(axis, editor);
+        return this;
+    }
 }

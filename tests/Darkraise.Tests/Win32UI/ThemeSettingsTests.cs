@@ -167,4 +167,66 @@ public class ThemeSettingsTests
         var settings = new ThemeSettings { Size = ThemeSettingsSize.Lg, Width = 500 };
         Assert.Equal(500, settings.Width);
     }
+
+    [Fact]
+    public void DiscreteEditor_DefaultsToSlider()
+    {
+        // Show only Radius: with the default editor it is a Slider, not a SegmentedControl.
+        var settings = new ThemeSettings { VisibleAxes = ThemeAxis.Radius };
+        Assert.NotNull(FindDescendant<Slider>(settings));
+        Assert.Null(FindDescendant<SegmentedControl>(settings));
+    }
+
+    [Fact]
+    public void SegmentedRadius_ReflectsAndAppliesTheAxis()
+    {
+        var initial = ThemeManager.RadiusAxis;
+        var settings = new ThemeSettings { VisibleAxes = ThemeAxis.Radius, DiscreteEditor = AxisEditor.Segmented };
+        try
+        {
+            var seg = Assert.IsType<SegmentedControl>(FindDescendant<SegmentedControl>(settings));
+            Assert.Equal((int)ThemeManager.RadiusAxis, seg.SelectedIndex);
+
+            seg.SelectedIndex = (int)Radius.Sharp;
+            Assert.Equal(Radius.Sharp, ThemeManager.RadiusAxis);
+        }
+        finally
+        {
+            ThemeManager.SetRadius(initial);
+        }
+    }
+
+    [Fact]
+    public void SegmentedRow_ResyncsOnExternalChange_NoEcho()
+    {
+        var initial = ThemeManager.RadiusAxis;
+        var settings = new ThemeSettings { VisibleAxes = ThemeAxis.Radius, DiscreteEditor = AxisEditor.Segmented };
+        try
+        {
+            var seg = Assert.IsType<SegmentedControl>(FindDescendant<SegmentedControl>(settings));
+            var target = ThemeManager.RadiusAxis == Radius.Sharp ? Radius.Pill : Radius.Sharp;
+            ThemeManager.SetRadius(target);
+            Assert.Equal((int)target, seg.SelectedIndex);
+        }
+        finally
+        {
+            ThemeManager.SetRadius(initial);
+        }
+    }
+
+    [Fact]
+    public void PerAxisOverride_SelectsEditorPerAxis()
+    {
+        // Radius overridden to Segmented (global default Slider): a SegmentedControl, no Slider.
+        var radiusSeg = new ThemeSettings { VisibleAxes = ThemeAxis.Radius };
+        radiusSeg.SetAxisEditor(ThemeAxis.Radius, AxisEditor.Segmented);
+        Assert.NotNull(FindDescendant<SegmentedControl>(radiusSeg));
+        Assert.Null(FindDescendant<Slider>(radiusSeg));
+
+        // Density overridden to Slider (global default Segmented): a Slider, no SegmentedControl.
+        var densitySlider = new ThemeSettings { VisibleAxes = ThemeAxis.Density, DiscreteEditor = AxisEditor.Segmented };
+        densitySlider.SetAxisEditor(ThemeAxis.Density, AxisEditor.Slider);
+        Assert.NotNull(FindDescendant<Slider>(densitySlider));
+        Assert.Null(FindDescendant<SegmentedControl>(densitySlider));
+    }
 }

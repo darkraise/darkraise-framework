@@ -127,6 +127,20 @@ internal static class ThemeDemos
 
         stack.Add(
             Section(
+                "Discrete editor — segmented",
+                """
+                View.ThemeSettings()
+                    .Size(ThemeSettingsSize.Lg)
+                    .DiscreteEditor(AxisEditor.Segmented)
+                    .Build()
+                """,
+                View.ThemeSettings().Size(ThemeSettingsSize.Lg).DiscreteEditor(AxisEditor.Segmented).Build(),
+                Muted("DiscreteEditor(AxisEditor.Segmented) swaps Radius and Density from sliders to segmented button groups.")
+            )
+        );
+
+        stack.Add(
+            Section(
                 "Axis reference",
                 AxisLine("Mode", "Segmented control, three options (Light / Dark / System)."),
                 AxisLine("Background", "Segmented control, two options (Solid / Gradient)."),

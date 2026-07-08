@@ -19,6 +19,16 @@ public enum ThemeSettingsSize
     Lg,
 }
 
+/// <summary>Editor widget for a discrete theme axis (Density / Radius) in <see cref="ThemeSettings"/>.</summary>
+public enum AxisEditor
+{
+    /// <summary>A continuous slider with a value label (the default).</summary>
+    Slider,
+
+    /// <summary>A segmented button group, one segment per enum value.</summary>
+    Segmented,
+}
+
 /// <summary>
 /// Reusable theme-axis form. Mirrors the web template's <c>ThemeSwitcher</c>
 /// popover body: each axis is a horizontal row with a fixed-width muted
@@ -42,6 +52,8 @@ public class ThemeSettings : Panel
     private bool _builtCompact;
     private readonly List<Action> _syncs = [];
     private bool _syncing;
+    private AxisEditor _discreteEditor = AxisEditor.Slider;
+    private readonly Dictionary<ThemeAxis, AxisEditor> _axisEditors = [];
 
     /// <summary>Stack rows vertically (label above control) when too narrow for the side-by-side form.</summary>
     private bool IsCompact => Width is > 0 and < CompactWidth;
@@ -123,6 +135,30 @@ public class ThemeSettings : Panel
         }
     }
 
+    /// <summary>Default editor for the discrete axes (Density / Radius). Defaults to <see cref="AxisEditor.Slider"/>.</summary>
+    public AxisEditor DiscreteEditor
+    {
+        get => _discreteEditor;
+        set
+        {
+            if (_discreteEditor == value)
+                return;
+            _discreteEditor = value;
+            RebuildRows();
+            Invalidate();
+        }
+    }
+
+    /// <summary>Override the editor for a single discrete axis, taking precedence over <see cref="DiscreteEditor"/>.</summary>
+    public void SetAxisEditor(ThemeAxis axis, AxisEditor editor)
+    {
+        _axisEditors[axis] = editor;
+        RebuildRows();
+        Invalidate();
+    }
+
+    private AxisEditor ResolveEditor(ThemeAxis axis) => _axisEditors.TryGetValue(axis, out var e) ? e : _discreteEditor;
+
     protected internal override void OnResize()
     {
         // A raw Width change (rather than via Size) can also cross the compact threshold.
@@ -172,9 +208,9 @@ public class ThemeSettings : Panel
         if (IsAxisVisible(ThemeAxis.Accent))
             Add(BuildAccentRow());
         if (IsAxisVisible(ThemeAxis.Radius))
-            Add(BuildDiscreteSliderRow<Radius>("Radius", () => ThemeManager.RadiusAxis, ThemeManager.SetRadius));
+            Add(BuildDiscreteRow<Radius>(ThemeAxis.Radius, "Radius", () => ThemeManager.RadiusAxis, ThemeManager.SetRadius));
         if (IsAxisVisible(ThemeAxis.Density))
-            Add(BuildDiscreteSliderRow<Density>("Density", () => ThemeManager.Density, ThemeManager.SetDensity));
+            Add(BuildDiscreteRow<Density>(ThemeAxis.Density, "Density", () => ThemeManager.Density, ThemeManager.SetDensity));
 
         bool anyWindow = IsAxisVisible(ThemeAxis.WindowBorderIntensity) || IsAxisVisible(ThemeAxis.AccentTitleBar);
         if (anyWindow)
@@ -469,6 +505,32 @@ public class ThemeSettings : Panel
             idx => names[idx],
             idx => setCurrent(values[idx])
         );
+    }
+
+    private Panel BuildDiscreteRow<TEnum>(ThemeAxis axis, string label, Func<TEnum> getCurrent, Action<TEnum> setCurrent)
+        where TEnum : struct, Enum =>
+        ResolveEditor(axis) == AxisEditor.Segmented
+            ? BuildDiscreteSegmentedRow(label, getCurrent, setCurrent)
+            : BuildDiscreteSliderRow(label, getCurrent, setCurrent);
+
+    // ── Discrete axis segmented row (mirrors BuildModeRow / BuildBackgroundRow) ──
+
+    private Panel BuildDiscreteSegmentedRow<TEnum>(string label, Func<TEnum> getCurrent, Action<TEnum> setCurrent)
+        where TEnum : struct, Enum
+    {
+        var names = Enum.GetNames<TEnum>();
+        var values = Enum.GetValues<TEnum>();
+        var seg = new SegmentedControl { Variant = SegmentedVariant.Outlined, SizeVariant = FontSize.Sm };
+        foreach (var name in names)
+            seg.AddItem(name);
+        seg.SelectedIndex = Math.Max(0, Array.IndexOf(values, getCurrent())); // set before subscribing → no init echo
+        seg.SelectionChanged += idx =>
+        {
+            if (idx >= 0 && !_syncing)
+                setCurrent(values[idx]);
+        };
+        _syncs.Add(() => seg.SelectedIndex = Math.Max(0, Array.IndexOf(values, getCurrent())));
+        return LabeledRow(label, seg);
     }
 }
 
