@@ -145,6 +145,13 @@ public class TextBox : Control
     private const int ClearButtonSize = 16;
     private bool _clearHovered;
 
+    /// <summary>
+    /// Horizontal inset of the field's text from its content edge. Exposed so a wrapper (e.g.
+    /// <see cref="AdornedInput"/>) can inset an affix by the same amount, keeping the affix aligned
+    /// with where the text sits. Density-tracked via <see cref="Control.Tokens"/>.
+    /// </summary>
+    internal int InnerTextPadding => Tokens.SpacingSm + 1;
+
     /// <summary>The clear button is shown only when enabled, editable, and the field has text.</summary>
     internal bool ClearButtonVisible => ShowClearButton && !IsReadOnly && _text.Length > 0;
 
@@ -451,7 +458,7 @@ public class TextBox : Control
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
-        var padding = Tokens.SpacingSm + 1;
+        var padding = InnerTextPadding;
         float textX = contentArea.X + padding;
         float textW = contentArea.Width - padding * 2 - ClearReserve;
         var fontSize = Tokens.FontSizeMd;
@@ -821,7 +828,7 @@ public class TextBox : Control
     /// <summary>Hit-test the clear button: a forgiving strip on the right edge spanning its reserve.</summary>
     private bool ClearButtonHit(int x, int y)
     {
-        int padding = Tokens.SpacingSm + 1;
+        int padding = InnerTextPadding;
         int zoneLeft = Width - padding - ClearButtonSize - Tokens.SpacingXs;
         return x >= zoneLeft && x <= Width && y >= 0 && y <= Height;
     }

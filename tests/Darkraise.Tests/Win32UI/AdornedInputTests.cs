@@ -93,7 +93,7 @@ public class AdornedInputTests
     }
 
     [Fact]
-    public void Affixes_InsetFromBorder_ForBreathingRoom()
+    public void Affixes_InsetByTextboxInnerPadding()
     {
         var prefix = new Panel { Width = 16, Height = 16 };
         var suffix = new Panel { Width = 16, Height = 16 };
@@ -102,9 +102,31 @@ public class AdornedInputTests
         adorned.IsVisualNode = true; // drive layout headlessly (no HWND)
         adorned.ArrangeOverride(new Darkraise.Win32UI.Layout.Rectangle(0, 0, 240, ThemeManager.Current.ControlHeight));
 
-        var inset = ThemeManager.Current.SpacingSm;
-        Assert.Equal(inset, prefix.X); // leading glyph does not sit against the rounded corner
+        var inset = adorned.InputBox.InnerTextPadding; // affix sits exactly where the text sits
+        Assert.Equal(inset, prefix.X); // leading glyph inset from the rounded corner
         Assert.Equal(240 - inset - suffix.Width, suffix.X); // trailing glyph inset symmetrically
+    }
+
+    [Fact]
+    public void NoAffix_KeepsSingleTextboxInnerPadding()
+    {
+        var adorned = new AdornedInput();
+        // With no affix the wrapper adds no surface padding, so the field keeps its own single inner
+        // padding rather than being double-inset.
+        Assert.Equal(0, adorned.Padding.Left);
+        Assert.Equal(0, adorned.Padding.Right);
+    }
+
+    [Fact]
+    public void Affix_PadsOnlyItsOwnSide()
+    {
+        var adorned = new AdornedInput
+        {
+            Prefix = new Panel { Width = 10, Height = 10 },
+        };
+        var inset = adorned.InputBox.InnerTextPadding;
+        Assert.Equal(inset, adorned.Padding.Left); // leading side inset by the textbox inner padding
+        Assert.Equal(0, adorned.Padding.Right); // trailing side untouched (no suffix)
     }
 
     [Fact]

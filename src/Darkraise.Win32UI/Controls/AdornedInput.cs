@@ -25,7 +25,6 @@ public class AdornedInput : Panel
     public AdornedInput(TextBox input)
     {
         UsesBoxModel = true;
-        ApplyAffixInset();
         Layout = _dock;
 
         _input = input;
@@ -34,6 +33,7 @@ public class AdornedInput : Panel
         _input.FocusLost += OnFieldFocusChanged;
         Add(_input);
         _dock.SetDockPosition(_input, DockPosition.Fill);
+        ApplyAffixInset(); // no affixes yet → zero inset
     }
 
     /// <summary>The inner text field — lets a host wire the caret, selection, or a context menu.</summary>
@@ -109,14 +109,20 @@ public class AdornedInput : Panel
         Detach(_input);
         Add(_input);
         _dock.SetDockPosition(_input, DockPosition.Fill);
+        ApplyAffixInset(); // pad only the sides that now carry an affix
         RequestHostLayout();
         Invalidate();
     }
 
-    // Affixes share the field's horizontal leading zone: inset them from the rounded border by
-    // the same amount the flat field insets its own text, so a prefix glyph doesn't sit against
-    // the corner. The field-to-text gap is already handled by the flat field's own text padding.
-    private void ApplyAffixInset() => Padding = new Padding(Tokens.SpacingSm, 0);
+    // Inset an affix from the rounded border by the field's own inner text padding, so the affix
+    // sits exactly where the text sits (respecting the textbox's inner padding). Only the side that
+    // actually carries an affix is padded, so a field without one keeps its normal single padding
+    // (no double inset). The field-to-text gap is handled by the flat field's own text padding.
+    private void ApplyAffixInset()
+    {
+        int inset = _input.InnerTextPadding;
+        Padding = new Padding(_prefix is null ? 0 : inset, 0, _suffix is null ? 0 : inset, 0);
+    }
 
     private void OnFieldFocusChanged()
     {
