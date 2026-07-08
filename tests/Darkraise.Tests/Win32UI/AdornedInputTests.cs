@@ -91,4 +91,20 @@ public class AdornedInputTests
         var adorned = Assert.IsType<AdornedInput>((Control)View.TextBox().Suffix(new Panel()).Placeholder("Go"));
         Assert.Equal("Go", adorned.InputBox.Placeholder);
     }
+
+    [Fact]
+    public void Builder_TwoAffixesOnSameBuilder_ReuseSingleWrapper()
+    {
+        var tb = View.TextBox();
+        Control viaPrefix = tb.Prefix(new Panel { Width = 10, Height = 10 });
+        Control viaSuffix = tb.Suffix(new Panel { Width = 12, Height = 10 });
+
+        // Both affix calls on the same TextBoxBuilder must upgrade to ONE AdornedInput,
+        // not two wrappers each re-parenting the same field.
+        Assert.Same(viaPrefix, viaSuffix);
+        var adorned = Assert.IsType<AdornedInput>(viaPrefix);
+        Assert.NotNull(adorned.Prefix);
+        Assert.NotNull(adorned.Suffix);
+        Assert.Same(adorned.InputBox, adorned.Children[^1]);
+    }
 }

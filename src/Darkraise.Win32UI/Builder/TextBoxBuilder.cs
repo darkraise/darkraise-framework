@@ -60,5 +60,7 @@ public class TextBoxBuilder : ViewBuilder<TextBox, TextBoxBuilder>
     /// <summary>Adds a muted 16px trailing glyph, upgrading to an <see cref="AdornedInput"/>.</summary>
     public AdornedInputBuilder TrailingIcon(IconKind kind) => Adorn().TrailingIcon(kind);
 
-    private AdornedInputBuilder Adorn() => new(new AdornedInput(Control));
+    private AdornedInputBuilder? _adorned;
+
+    private AdornedInputBuilder Adorn() => _adorned ??= new(new AdornedInput(Control));
 }
