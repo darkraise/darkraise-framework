@@ -396,20 +396,32 @@ public class BadgeTests
     }
 
     [Fact]
-    public void IconPlusText_WidensByIconAndGap_HeightTracksTheTallerOfTheTwo()
+    public void IconPlusText_WidensByIconAndGap_HeightUnchangedWhenTextTaller()
     {
-        // Text-only "New" at Md goes through real DWrite (no ctx overload), not the
-        // ctx-fake formula — Segoe UI Semibold 12pt measures tw=26, th=16 here;
-        // w = 26+20 = 46, h = 16+4 = 20.
-        var textOnly = new Badge { Text = "New" };
-        Assert.Equal(new Size(46, 20), textOnly.MeasureOverride(new Size(500, 500)));
+        // Real DWrite measures the text (no ctx-fake here), so assert font-independent
+        // invariants rather than pinning absolute pixels (brittle on rolling CI images).
+        var textOnly = new Badge { Text = "New" }.MeasureOverride(new Size(500, 500));
+        var withIcon = new Badge { Text = "New", Icon = IconKind.Check }.MeasureOverride(new Size(500, 500));
 
-        // Icon(14) + gap(6) added to width: w = 14+6+26 + 20 = 66. Height is
-        // max(textHeight, iconHeight) — real text height (16) already exceeds the
-        // Md icon (14), so height is unchanged from the text-only pill; the
-        // reverse case (icon taller than text) is covered by IconOnly_Sm above.
-        var withIcon = new Badge { Text = "New", Icon = IconKind.Check };
-        Assert.Equal(new Size(66, 20), withIcon.MeasureOverride(new Size(500, 500)));
+        // Md icon 14 + gap 6 add exactly to the width, regardless of the measured text width.
+        Assert.Equal(textOnly.Width + 14 + 6, withIcon.Width);
+        // The Md icon (14) is shorter than the real text height, so the pill height is unchanged.
+        Assert.Equal(textOnly.Height, withIcon.Height);
+    }
+
+    [Fact]
+    public void IconTallerThanText_WithText_PillHeightTracksTheIcon()
+    {
+        // Both text and icon present, icon taller: proves MeasureOverride uses
+        // max(textHeight, iconHeight). 40px icon dominates any real text height,
+        // so height = 40 + padY(2)*2 = 44 — independent of the measured font.
+        var badge = new Badge
+        {
+            Text = "New",
+            Icon = IconKind.Check,
+            IconSize = 40f,
+        };
+        Assert.Equal(44, badge.MeasureOverride(new Size(500, 500)).Height);
     }
 
     [Fact]
