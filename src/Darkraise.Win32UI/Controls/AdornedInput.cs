@@ -25,7 +25,7 @@ public class AdornedInput : Panel
     public AdornedInput(TextBox input)
     {
         UsesBoxModel = true;
-        Padding = new Padding(0);
+        ApplyAffixInset();
         Layout = _dock;
 
         _input = input;
@@ -113,6 +113,11 @@ public class AdornedInput : Panel
         Invalidate();
     }
 
+    // Affixes share the field's horizontal leading zone: inset them from the rounded border by
+    // the same amount the flat field insets its own text, so a prefix glyph doesn't sit against
+    // the corner. The field-to-text gap is already handled by the flat field's own text padding.
+    private void ApplyAffixInset() => Padding = new Padding(Tokens.SpacingSm, 0);
+
     private void OnFieldFocusChanged()
     {
         _fieldFocused = _input.IsFocused;
@@ -160,6 +165,8 @@ public class AdornedInput : Panel
     protected internal override void OnThemeChanged()
     {
         base.OnThemeChanged();
+        ApplyAffixInset(); // density switch changes SpacingSm — keep the affix inset in step
         InvalidateBoxStyle();
+        RequestHostLayout();
     }
 }

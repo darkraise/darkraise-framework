@@ -93,6 +93,39 @@ public class AdornedInputTests
     }
 
     [Fact]
+    public void Affixes_InsetFromBorder_ForBreathingRoom()
+    {
+        var prefix = new Panel { Width = 16, Height = 16 };
+        var suffix = new Panel { Width = 16, Height = 16 };
+        var adorned = new AdornedInput { Prefix = prefix, Suffix = suffix };
+
+        adorned.IsVisualNode = true; // drive layout headlessly (no HWND)
+        adorned.ArrangeOverride(new Darkraise.Win32UI.Layout.Rectangle(0, 0, 240, ThemeManager.Current.ControlHeight));
+
+        var inset = ThemeManager.Current.SpacingSm;
+        Assert.Equal(inset, prefix.X); // leading glyph does not sit against the rounded corner
+        Assert.Equal(240 - inset - suffix.Width, suffix.X); // trailing glyph inset symmetrically
+    }
+
+    [Fact]
+    public void ClearButtonZone_DoesNotOverlapSuffix()
+    {
+        var suffix = new Panel { Width = 24, Height = 20 };
+        var adorned = new AdornedInput { Suffix = suffix, Text = "typed" };
+        adorned.InputBox.ShowClearButton = true;
+
+        adorned.IsVisualNode = true; // drive layout headlessly (no HWND)
+        adorned.ArrangeOverride(new Darkraise.Win32UI.Layout.Rectangle(0, 0, 240, ThemeManager.Current.ControlHeight));
+
+        Assert.True(adorned.InputBox.ClearButtonVisible); // the "X" is actually active for this case
+        // The clear "X" is owner-drawn inside the field's own right edge and the suffix docks to the
+        // field's right; the field ending at or before the suffix starts guarantees the clear-button
+        // hit-zone (a subset of the field bounds) cannot overlap the suffix.
+        int fieldRight = adorned.InputBox.X + adorned.InputBox.Width;
+        Assert.True(fieldRight <= suffix.X, $"field right {fieldRight} overlaps suffix left {suffix.X}");
+    }
+
+    [Fact]
     public void Builder_TwoAffixesOnSameBuilder_ReuseSingleWrapper()
     {
         var tb = View.TextBox();
