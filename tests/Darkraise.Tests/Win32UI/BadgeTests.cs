@@ -376,6 +376,50 @@ public class BadgeTests
         Assert.Same(child, Darkraise.Win32UI.Core.HitTestEngine.HitTest(host, 20, 20));
     }
 
+    // ── Leading icon: measurement ──
+
+    [Fact]
+    public void IconOnly_Md_MeasuresSquarePillFittingGlyph()
+    {
+        // Md default icon 14, padX 10 → w = 14 + 20 = 34; padY 2 → h = 14 + 4 = 18.
+        var badge = new Badge { Icon = IconKind.Check };
+        Assert.Equal(new Size(34, 18), badge.MeasureOverride(new Size(500, 500)));
+    }
+
+    [Fact]
+    public void IconOnly_Sm_GrowsHeightSoGlyphDoesNotClip()
+    {
+        // Sm padY is 0: an empty text pill is only 10px tall (font 10), but a 12px
+        // Sm icon must not clip — height tracks the glyph (12), width 12 + 16 = 28.
+        var badge = new Badge { Icon = IconKind.Check, Size = Badge.BadgeSize.Sm };
+        Assert.Equal(new Size(28, 12), badge.MeasureOverride(new Size(500, 500)));
+    }
+
+    [Fact]
+    public void IconPlusText_WidensByIconAndGap_HeightTracksTheTallerOfTheTwo()
+    {
+        // Text-only "New" at Md goes through real DWrite (no ctx overload), not the
+        // ctx-fake formula — Segoe UI Semibold 12pt measures tw=26, th=16 here;
+        // w = 26+20 = 46, h = 16+4 = 20.
+        var textOnly = new Badge { Text = "New" };
+        Assert.Equal(new Size(46, 20), textOnly.MeasureOverride(new Size(500, 500)));
+
+        // Icon(14) + gap(6) added to width: w = 14+6+26 + 20 = 66. Height is
+        // max(textHeight, iconHeight) — real text height (16) already exceeds the
+        // Md icon (14), so height is unchanged from the text-only pill; the
+        // reverse case (icon taller than text) is covered by IconOnly_Sm above.
+        var withIcon = new Badge { Text = "New", Icon = IconKind.Check };
+        Assert.Equal(new Size(66, 20), withIcon.MeasureOverride(new Size(500, 500)));
+    }
+
+    [Fact]
+    public void CustomIconSize_OverridesPerSizeDefault()
+    {
+        // Icon 20 only: w = 20 + 20 = 40; h = 20 + 4 = 24.
+        var badge = new Badge { Icon = IconKind.Check, IconSize = 20f };
+        Assert.Equal(new Size(40, 24), badge.MeasureOverride(new Size(500, 500)));
+    }
+
     // ── Builder ──
 
     [Fact]

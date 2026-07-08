@@ -78,6 +78,10 @@ public class Badge : ContainerControl
     private int _offsetY;
     private bool _dot;
     private bool _badgeVisible = true;
+    private IconKind? _icon;
+    private Button.IconPlacement _iconPosition = Button.IconPlacement.Leading;
+    private float? _iconSize;
+    private const int IconTextGap = 6;
 
     public Badge()
     {
@@ -209,6 +213,60 @@ public class Badge : ContainerControl
             Invalidate();
         }
     }
+
+    /// <summary>Optional glyph painted alongside the text (inline pills only). Null keeps the text-only pill.</summary>
+    public IconKind? Icon
+    {
+        get => _icon;
+        set
+        {
+            if (_icon == value)
+                return;
+            _icon = value;
+            Invalidate();
+            // Presence changes both the width and the pill height, so relayout unless both axes are pinned.
+            if (Child is null && !(HasExplicitWidth && HasExplicitHeight))
+                RequestHostLayout();
+        }
+    }
+
+    /// <summary>Whether <see cref="Icon"/> sits before (Leading) or after (Trailing) the text. Defaults to Leading.</summary>
+    public Button.IconPlacement IconPosition
+    {
+        get => _iconPosition;
+        set
+        {
+            if (_iconPosition == value)
+                return;
+            _iconPosition = value;
+            Invalidate(); // reorder only — no size change
+        }
+    }
+
+    /// <summary>Glyph size in pixels; null tracks the badge size (Sm 12 / Md 14 / Lg 16).</summary>
+    public float? IconSize
+    {
+        get => _iconSize;
+        set
+        {
+            if (_iconSize == value)
+                return;
+            _iconSize = value;
+            Invalidate();
+            if (Child is null && !(HasExplicitWidth && HasExplicitHeight))
+                RequestHostLayout();
+        }
+    }
+
+    private float EffectiveIconSize => _iconSize ?? IconSizeFor(Size);
+
+    private static float IconSizeFor(BadgeSize size) =>
+        size switch
+        {
+            BadgeSize.Sm => 12f,
+            BadgeSize.Lg => 16f,
+            _ => 14f,
+        };
 
     protected override BoxStyle ComputeBoxStyle()
     {
@@ -361,13 +419,25 @@ public class Badge : ContainerControl
         var fontSize = FontSizeFor(Size);
         var (padX, padY) = PaddingFor(Size);
 
-        if (string.IsNullOrEmpty(Text))
+        bool hasText = !string.IsNullOrEmpty(Text);
+        bool hasIcon = Icon.HasValue;
+        if (!hasText && !hasIcon)
             return new Layout.Size(padX * 2, (int)fontSize + padY * 2);
 
-        var (tw, th) = Renderer.MeasureText(Text, fontSize, fontWeight: 600);
+        float iconSize = EffectiveIconSize;
+        float tw = 0f,
+            th = 0f;
+        if (hasText)
+            (tw, th) = Renderer.MeasureText(Text, fontSize, fontWeight: 600);
+
+        float iconW = hasIcon ? iconSize : 0f;
+        float gap = hasIcon && hasText ? IconTextGap : 0f;
+        float contentW = iconW + gap + tw;
+        float contentH = System.Math.Max(hasText ? th : 0f, hasIcon ? iconSize : 0f);
+
         return new Layout.Size(
-            HasExplicitWidth ? Width : (int)System.Math.Ceiling(tw) + padX * 2,
-            HasExplicitHeight ? Height : (int)System.Math.Ceiling(th) + padY * 2
+            HasExplicitWidth ? Width : (int)System.Math.Ceiling(contentW) + padX * 2,
+            HasExplicitHeight ? Height : (int)System.Math.Ceiling(contentH) + padY * 2
         );
     }
 
