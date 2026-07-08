@@ -155,17 +155,19 @@ public static class View
 
     // ── Phase 5a small visual primitives ──
 
-    /// <summary>Creates a standalone badge pill with the given text.</summary>
+    /// <summary>Creates a standalone badge pill with the given text and an optional leading glyph.</summary>
     public static Controls.Badge Badge(
         string text,
         Controls.Badge.BadgeVariant variant = Controls.Badge.BadgeVariant.Default,
-        Controls.Badge.BadgeSize size = Controls.Badge.BadgeSize.Md
+        Controls.Badge.BadgeSize size = Controls.Badge.BadgeSize.Md,
+        IconKind? icon = null
     ) =>
         new()
         {
             Text = text,
             Variant = variant,
             Size = size,
+            Icon = icon,
         };
 
     /// <summary>Wraps a child with a paint-only badge (pill, or status dot when <paramref name="dot"/> is set)

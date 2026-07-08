@@ -445,4 +445,59 @@ public class BadgeTests
         Assert.Equal(Badge.BadgeVariant.Destructive, badge.Variant);
         Assert.False(badge.Dot);
     }
+
+    // ── Leading icon: painting ──
+
+    private static RecordingDrawingContext RenderInline(Action<Badge> configure)
+    {
+        var badge = new Badge();
+        configure(badge);
+        var size = badge.MeasureOverride(new Size(500, 500));
+        badge.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(badge);
+        badge.ArrangeOverride(new Rectangle(0, 0, size.Width, size.Height));
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(badge, ctx, size.Width, size.Height);
+        return ctx;
+    }
+
+    [Fact]
+    public void LeadingIcon_PaintsGlyphToTheLeftOfText()
+    {
+        var ctx = RenderInline(b =>
+        {
+            b.Text = "AB";
+            b.Icon = IconKind.Check;
+        });
+
+        var text = Assert.Single(ctx.Texts);
+        Assert.Equal("AB", text.Text);
+        Assert.Contains(ctx.Rects, r => r.Op == "StrokePath");
+        var icon = ctx.Rects.First(r => r.Op == "StrokePath");
+        Assert.True(icon.X < text.X, "leading icon must be left of the text");
+    }
+
+    [Fact]
+    public void TrailingIcon_PaintsGlyphToTheRightOfText()
+    {
+        var ctx = RenderInline(b =>
+        {
+            b.Text = "AB";
+            b.Icon = IconKind.Check;
+            b.IconPosition = Button.IconPlacement.Trailing;
+        });
+
+        var text = Assert.Single(ctx.Texts);
+        Assert.Contains(ctx.Rects, r => r.Op == "StrokePath");
+        var icon = ctx.Rects.First(r => r.Op == "StrokePath");
+        Assert.True(icon.X > text.X, "trailing icon must be right of the text");
+    }
+
+    [Fact]
+    public void ViewBadge_StandaloneOverload_SetsIcon()
+    {
+        var badge = View.Badge("Online", Badge.BadgeVariant.Green, Badge.BadgeSize.Md, IconKind.Check);
+        Assert.Equal(IconKind.Check, badge.Icon);
+        Assert.Equal("Online", badge.Text);
+    }
 }

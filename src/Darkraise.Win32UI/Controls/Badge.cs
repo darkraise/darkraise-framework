@@ -291,24 +291,41 @@ public class Badge : ContainerControl
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
-        if (Child is not null || string.IsNullOrEmpty(Text))
+        if (Child is not null)
             return;
+        bool hasText = !string.IsNullOrEmpty(Text);
+        bool hasIcon = Icon.HasValue;
+        if (!hasText && !hasIcon)
+            return;
+
         var (_, fg, _) = GetColors();
         var fontSize = FontSizeFor(Size);
-        // SemiBold matches font-semibold in the web spec.
-        ctx.DrawText(
-            Text,
-            Tokens.FontFamily,
-            fontSize,
-            fontStyle: 1,
-            fg,
-            contentArea.X,
-            contentArea.Y,
-            contentArea.Width,
-            contentArea.Height,
-            hAlign: 1,
-            vAlign: 1
-        );
+        float iconSize = EffectiveIconSize;
+
+        float tw = 0f,
+            th = 0f;
+        if (hasText)
+            (tw, th) = Renderer.MeasureText(ctx, Text, fontSize, fontWeight: 600);
+
+        // Lay out icon + text as one centred group (mirrors Button.OnPaintContent).
+        float iconW = hasIcon ? iconSize : 0f;
+        float gap = hasIcon && hasText ? IconTextGap : 0f;
+        float groupW = iconW + gap + tw;
+        float startX = contentArea.X + (contentArea.Width - groupW) / 2f;
+        float iconX = IconPosition == Button.IconPlacement.Leading ? startX : startX + tw + gap;
+        float textX = IconPosition == Button.IconPlacement.Leading ? startX + iconW + gap : startX;
+
+        if (hasIcon)
+        {
+            float iconY = contentArea.Y + (contentArea.Height - iconSize) / 2f;
+            IconPainter.Stroke(ctx, Icon.Value, iconX, iconY, iconSize, fg);
+        }
+        if (hasText)
+        {
+            float textY = contentArea.Y + (contentArea.Height - th) / 2f;
+            // SemiBold matches font-semibold in the web spec.
+            ctx.DrawText(Text, Tokens.FontFamily, fontSize, fontStyle: 1, fg, textX, textY, tw + 1, th + 1, hAlign: 0, vAlign: 0);
+        }
     }
 
     protected internal override void OnPaintForeground(IDrawingContext ctx, Rectangle contentArea)

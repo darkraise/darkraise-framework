@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UIDemo.Demos;
 
+using Darkraise.Win32UI.Builder;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
@@ -249,6 +250,27 @@ internal static class StatusDemos
                         Position = Badge.BadgePosition.BottomRight,
                         OffsetX = -4,
                         OffsetY = -4,
+                    }
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Leading icon",
+                """
+                View.Badge("Verified", Badge.BadgeVariant.Green, Badge.BadgeSize.Md, IconKind.Check)
+                View.Badge("Pending", Badge.BadgeVariant.Amber, Badge.BadgeSize.Md, IconKind.Clock)
+                new Badge { Text = "Error", Variant = Badge.BadgeVariant.Destructive, Icon = IconKind.TriangleAlert }
+                """,
+                WrapRow(
+                    View.Badge("Verified", Badge.BadgeVariant.Green, Badge.BadgeSize.Md, IconKind.Check),
+                    View.Badge("Pending", Badge.BadgeVariant.Amber, Badge.BadgeSize.Md, IconKind.Clock),
+                    new Badge
+                    {
+                        Text = "Error",
+                        Variant = Badge.BadgeVariant.Destructive,
+                        Icon = IconKind.TriangleAlert,
                     }
                 )
             )
