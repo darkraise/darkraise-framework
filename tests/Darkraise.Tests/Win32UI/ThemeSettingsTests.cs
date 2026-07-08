@@ -264,6 +264,7 @@ public class ThemeSettingsTests
         var seg = Assert.IsType<SegmentedControl>(FindDescendant<SegmentedControl>(settings));
 
         Assert.True(seg.HasExplicitWidth, "the segmented row must be given a concrete width");
-        Assert.Equal(settings.Width - 32, seg.Width);
+        const int formPaddingBothSides = 32; // 2 × ThemeSettings FormPadding (16)
+        Assert.Equal(settings.Width - formPaddingBothSides, seg.Width);
     }
 }

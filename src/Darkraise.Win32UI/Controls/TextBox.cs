@@ -929,7 +929,7 @@ public class TextBox : Control
     /// TextBox ignores <paramref name="y"/>; <see cref="Textarea"/> overrides this to resolve the
     /// clicked line before measuring the column.
     /// </summary>
-    protected virtual int CharIndexFromPoint(int x, int y) => GetCharIndexFromX(x - (Tokens.SpacingSm + 1) + _scrollX);
+    protected virtual int CharIndexFromPoint(int x, int y) => GetCharIndexFromX(x - InnerTextPadding + _scrollX);
 
     private int GetCharIndexFromX(float clickX)
     {
