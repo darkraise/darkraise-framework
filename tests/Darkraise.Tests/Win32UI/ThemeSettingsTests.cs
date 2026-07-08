@@ -229,4 +229,41 @@ public class ThemeSettingsTests
         Assert.NotNull(FindDescendant<Slider>(densitySlider));
         Assert.Null(FindDescendant<SegmentedControl>(densitySlider));
     }
+
+    [Fact]
+    public void SegmentedVariant_PropagatesToSegmentedControls()
+    {
+        var settings = new ThemeSettings { SegmentedVariant = SegmentedVariant.Filled };
+        var seg = Assert.IsType<SegmentedControl>(FindDescendant<SegmentedControl>(settings));
+        Assert.Equal(SegmentedVariant.Filled, seg.Variant);
+    }
+
+    [Fact]
+    public void SegmentedVariant_DefaultsToOutlined()
+    {
+        var settings = new ThemeSettings();
+        var seg = Assert.IsType<SegmentedControl>(FindDescendant<SegmentedControl>(settings));
+        Assert.Equal(SegmentedVariant.Outlined, seg.Variant);
+    }
+
+    [Fact]
+    public void Builder_SegmentedVariant_SetsVariant()
+    {
+        var settings = new Darkraise.Win32UI.Builder.ThemeSettingsBuilder().SegmentedVariant(SegmentedVariant.Filled).Build();
+        var seg = Assert.IsType<SegmentedControl>(FindDescendant<SegmentedControl>(settings));
+        Assert.Equal(SegmentedVariant.Filled, seg.Variant);
+    }
+
+    [Fact]
+    public void SegmentedControl_FillsContentWidth_ToCoverLabels()
+    {
+        // The old bug clamped the segmented narrower than its labels. It must now be given a concrete
+        // width that fills its slot: at the default Md preset the row stacks and the segmented spans
+        // the panel's content width (panel width minus the 16px form padding on each side).
+        var settings = new ThemeSettings { VisibleAxes = ThemeAxis.Density, DiscreteEditor = AxisEditor.Segmented };
+        var seg = Assert.IsType<SegmentedControl>(FindDescendant<SegmentedControl>(settings));
+
+        Assert.True(seg.HasExplicitWidth, "the segmented row must be given a concrete width");
+        Assert.Equal(settings.Width - 32, seg.Width);
+    }
 }

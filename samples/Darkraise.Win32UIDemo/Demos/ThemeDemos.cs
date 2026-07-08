@@ -141,6 +141,28 @@ internal static class ThemeDemos
 
         stack.Add(
             Section(
+                "Segmented variant",
+                """
+                View.ThemeSettings()
+                    .Size(ThemeSettingsSize.Md)
+                    .DiscreteEditor(AxisEditor.Segmented)
+                    .SegmentedVariant(SegmentedVariant.Filled)
+                    .Build()
+                """,
+                View.ThemeSettings()
+                    .Size(ThemeSettingsSize.Md)
+                    .DiscreteEditor(AxisEditor.Segmented)
+                    .SegmentedVariant(SegmentedVariant.Filled)
+                    .Build(),
+                Muted(
+                    "SegmentedVariant(...) restyles every segmented control in the form (Mode, Background, "
+                        + "and the segmented axes). Each group is sized to cover its labels even in a narrow panel."
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
                 "Axis reference",
                 AxisLine("Mode", "Segmented control, three options (Light / Dark / System)."),
                 AxisLine("Background", "Segmented control, two options (Solid / Gradient)."),

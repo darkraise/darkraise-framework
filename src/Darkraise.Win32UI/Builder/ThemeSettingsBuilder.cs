@@ -50,4 +50,11 @@ public class ThemeSettingsBuilder : ViewBuilder<ThemeSettings, ThemeSettingsBuil
         Control.SetAxisEditor(axis, editor);
         return this;
     }
+
+    /// <summary>Sets the visual variant for the form's segmented controls (Mode, Background, segmented axes).</summary>
+    public ThemeSettingsBuilder SegmentedVariant(SegmentedVariant variant)
+    {
+        Control.SegmentedVariant = variant;
+        return this;
+    }
 }

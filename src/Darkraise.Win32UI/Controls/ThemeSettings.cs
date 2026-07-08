@@ -54,6 +54,7 @@ public class ThemeSettings : Panel
     private bool _syncing;
     private AxisEditor _discreteEditor = AxisEditor.Slider;
     private readonly Dictionary<ThemeAxis, AxisEditor> _axisEditors = [];
+    private SegmentedVariant _segmentedVariant = SegmentedVariant.Outlined;
 
     /// <summary>Stack rows vertically (label above control) when too narrow for the side-by-side form.</summary>
     private bool IsCompact => Width is > 0 and < CompactWidth;
@@ -144,6 +145,23 @@ public class ThemeSettings : Panel
             if (_discreteEditor == value)
                 return;
             _discreteEditor = value;
+            RebuildRows();
+            Invalidate();
+        }
+    }
+
+    /// <summary>
+    /// Visual variant for every segmented control in the form (Mode, Background, and any segmented
+    /// discrete axis). Defaults to <see cref="SegmentedVariant.Outlined"/>.
+    /// </summary>
+    public SegmentedVariant SegmentedVariant
+    {
+        get => _segmentedVariant;
+        set
+        {
+            if (_segmentedVariant == value)
+                return;
+            _segmentedVariant = value;
             RebuildRows();
             Invalidate();
         }
@@ -273,9 +291,14 @@ public class ThemeSettings : Panel
     /// Lay out an axis label and its control: side-by-side (label column left) when wide, or
     /// stacked (label above a full-width control) when <see cref="IsCompact"/>.
     /// </summary>
-    private Panel LabeledRow(string label, Control control)
+    private Panel LabeledRow(string label, Control control) => LabeledRow(label, control, IsCompact);
+
+    /// <summary>As <see cref="LabeledRow(string, Control)"/> but with an explicit stack decision,
+    /// so a row can stack independently of the global compact threshold (e.g. a wide control that
+    /// does not fit beside the label column).</summary>
+    private Panel LabeledRow(string label, Control control, bool stack)
     {
-        if (IsCompact)
+        if (stack)
         {
             var col = new Panel
             {
@@ -292,6 +315,27 @@ public class ThemeSettings : Panel
         row.Add(NewSectionLabel(label));
         row.Add(control);
         return row;
+    }
+
+    /// <summary>A segmented control preconfigured with the form's shared <see cref="SegmentedVariant"/>.</summary>
+    private SegmentedControl NewSegmented() => new() { Variant = _segmentedVariant, SizeVariant = FontSize.Sm };
+
+    /// <summary>
+    /// Lay out a segmented control so it always covers its labels: size it to fill the available
+    /// slot but never below its own min-content width, and stack (label above) when it does not fit
+    /// beside the fixed label column.
+    /// </summary>
+    private Panel SegmentedRow(string label, SegmentedControl seg)
+    {
+        // Stack (label above) when the control's min-content doesn't fit beside the label column, so
+        // it gets the full content width; otherwise keep it side-by-side. Either way it fills its slot
+        // — the widest label then fits in slot/count (the measured padding is breathing room, not a
+        // hard floor), so labels stay visible without overflowing the fixed-width panel.
+        int content = seg.MeasureOverride(new Size(int.MaxValue, int.MaxValue)).Width;
+        int sideBudget = Math.Max(0, ContentWidth - LabelWidth - RowGap);
+        bool stack = IsCompact || content > sideBudget;
+        seg.Width = stack ? ContentWidth : sideBudget;
+        return LabeledRow(label, seg, stack);
     }
 
     private static Label NewHeading(string text)
@@ -415,7 +459,7 @@ public class ThemeSettings : Panel
 
     private Panel BuildModeRow()
     {
-        var seg = new SegmentedControl { Variant = SegmentedVariant.Outlined, SizeVariant = FontSize.Sm };
+        var seg = NewSegmented();
         seg.AddItem("Light", IconKind.Sun);
         seg.AddItem("Dark", IconKind.Moon);
         seg.AddItem("System", IconKind.Monitor);
@@ -426,14 +470,14 @@ public class ThemeSettings : Panel
                 ThemeManager.SetMode((ThemeMode)idx);
         };
         _syncs.Add(() => seg.SelectedIndex = (int)ThemeManager.Mode);
-        return LabeledRow("Mode", seg);
+        return SegmentedRow("Mode", seg);
     }
 
     // ── Background (Solid/Gradient) ──
 
     private Panel BuildBackgroundRow()
     {
-        var seg = new SegmentedControl { Variant = SegmentedVariant.Outlined, SizeVariant = FontSize.Sm };
+        var seg = NewSegmented();
         seg.AddItem("Solid", IconKind.Square);
         seg.AddItem("Gradient", IconKind.Blend);
         seg.SelectedIndex = (int)ThemeManager.BackgroundStyle;
@@ -443,7 +487,7 @@ public class ThemeSettings : Panel
                 ThemeManager.SetBackgroundStyle((BackgroundStyle)idx);
         };
         _syncs.Add(() => seg.SelectedIndex = (int)ThemeManager.BackgroundStyle);
-        return LabeledRow("Background", seg);
+        return SegmentedRow("Background", seg);
     }
 
     // ── Accent Color (two-row swatch grid) ──
@@ -520,7 +564,7 @@ public class ThemeSettings : Panel
     {
         var names = Enum.GetNames<TEnum>();
         var values = Enum.GetValues<TEnum>();
-        var seg = new SegmentedControl { Variant = SegmentedVariant.Outlined, SizeVariant = FontSize.Sm };
+        var seg = NewSegmented();
         foreach (var name in names)
             seg.AddItem(name);
         seg.SelectedIndex = Math.Max(0, Array.IndexOf(values, getCurrent())); // set before subscribing → no init echo
@@ -530,7 +574,7 @@ public class ThemeSettings : Panel
                 setCurrent(values[idx]);
         };
         _syncs.Add(() => seg.SelectedIndex = Math.Max(0, Array.IndexOf(values, getCurrent())));
-        return LabeledRow(label, seg);
+        return SegmentedRow(label, seg);
     }
 }
 
