@@ -73,6 +73,15 @@ public class DataGridSelectionColumnTests
     }
 
     [Fact]
+    public void Enabling_ForcesRowSelectionUnit()
+    {
+        var g = MakeGrid();
+        g.SelectionUnit = DataGridSelectionUnit.Cell;
+        g.ShowSelectionColumn = true;
+        Assert.Equal(DataGridSelectionUnit.Row, g.SelectionUnit);
+    }
+
+    [Fact]
     public void Reconcile_IsIdempotent_AcrossRepaints()
     {
         var g = MakeGrid();

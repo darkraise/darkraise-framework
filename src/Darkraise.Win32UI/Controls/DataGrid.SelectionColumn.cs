@@ -11,10 +11,10 @@ public partial class DataGrid
 
     /// <summary>
     /// Adds a built-in leftmost checkbox column for row selection: per-row checkboxes plus a three-state
-    /// select-all header. Enabling forces <see cref="SelectionMode"/> to Multiple and suppresses the
-    /// full-row highlight, so the checkbox is the sole indicator. Read the result through
-    /// <see cref="SelectedRows"/> / <see cref="SelectedItems"/> / <see cref="SelectionChanged"/>.
-    /// Distinct from a bound-bool editor column.
+    /// select-all header. Enabling forces <see cref="SelectionMode"/> to Multiple and <see cref="SelectionUnit"/>
+    /// to Row (the feature is row-selection only), and suppresses the full-row highlight, so the checkbox is
+    /// the sole indicator. Read the result through <see cref="SelectedRows"/> / <see cref="SelectedItems"/> /
+    /// <see cref="SelectionChanged"/>. Distinct from a bound-bool editor column.
     /// </summary>
     public bool ShowSelectionColumn
     {
@@ -25,7 +25,12 @@ public partial class DataGrid
                 return;
             _showSelectionColumn = value;
             if (value)
+            {
+                // The checkboxes reflect row selection (IsRowSelected requires SelectionUnit == Row); pinning
+                // both here keeps the feature self-consistent and the marker's column-index state coherent.
                 SelectionMode = DataGridSelectionMode.Multiple;
+                SelectionUnit = DataGridSelectionUnit.Row;
+            }
             EnsureSelectionColumn();
             Invalidate();
         }
