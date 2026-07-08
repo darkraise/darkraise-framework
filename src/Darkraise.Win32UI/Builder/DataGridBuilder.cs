@@ -44,6 +44,20 @@ public class DataGridBuilder : ViewBuilder<DataGrid, DataGridBuilder>
         return this;
     }
 
+    /// <summary>Adds the built-in checkbox selection column (per-row checkboxes + three-state select-all header).</summary>
+    public DataGridBuilder SelectionColumn(bool enabled = true)
+    {
+        Control.ShowSelectionColumn = enabled;
+        return this;
+    }
+
+    /// <summary>Shows or hides the selection column's three-state select-all header checkbox.</summary>
+    public DataGridBuilder SelectAllHeader(bool enabled = true)
+    {
+        Control.ShowSelectAllHeader = enabled;
+        return this;
+    }
+
     /// <summary>Sets the row height in pixels.</summary>
     public DataGridBuilder RowHeight(int h)
     {

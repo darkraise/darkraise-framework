@@ -250,4 +250,29 @@ public class DataGridSelectionColumnTests
         g.ShowSelectionColumn = true; // marker at 0 → focus shifts to column 2
         Assert.Equal((0, 2), g.FocusedCellForTest!.Value);
     }
+
+    [Fact]
+    public void Builder_SelectionColumn_EnablesBuiltInColumn()
+    {
+        var g = new DataGridBuilder()
+            .Columns(
+                new DataGridColumn
+                {
+                    Header = "Name",
+                    Flex = 1,
+                    ValueGetter = o => (string)o,
+                }
+            )
+            .SelectionColumn()
+            .Build();
+        Assert.True(g.ShowSelectionColumn);
+        Assert.True(g.Columns[0].IsSelectionColumn);
+    }
+
+    [Fact]
+    public void Builder_SelectAllHeader_TogglesFlag()
+    {
+        var g = new DataGridBuilder().SelectAllHeader(false).Build();
+        Assert.False(g.ShowSelectAllHeader);
+    }
 }

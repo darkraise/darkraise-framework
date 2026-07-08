@@ -321,73 +321,17 @@ internal static class DataDemos
         return grid;
     }
 
-    // Gmail-style selection: a header select-all checkbox + per-row selection checkboxes, with the
-    // full-row highlight suppressed (ShowSelectionHighlight = false) so the checkboxes — not a row
-    // highlight — are the selection indicator. The per-row checkbox reflects c.IsSelected (still the
-    // logical selection even with the highlight off) and toggles that row's selection on click.
+    // Built-in selection column: enabling it inserts a grid-managed leftmost checkbox column (per-row
+    // checkboxes + a three-state select-all header) and suppresses the full-row highlight, so the
+    // checkboxes are the sole selection indicator. Read selection back via SelectedRows / SelectionChanged.
     private static DataGrid BuildSelectionCheckboxGrid()
     {
         var grid = new DataGrid
         {
             Width = 560,
             Height = 240,
-            ShowSelectionHighlight = false,
-            SelectionMode = DataGridSelectionMode.Multiple,
+            ShowSelectionColumn = true,
         };
-
-        var selectAll = new CheckBox();
-        bool syncingSelectAll = false; // guards the header↔selection two-way sync against re-entrancy
-        selectAll.CheckedChanged += on =>
-        {
-            if (syncingSelectAll)
-                return;
-            if (on)
-            {
-                var all = new int[grid.ItemsSource?.Count ?? 0];
-                for (int i = 0; i < all.Length; i++)
-                    all[i] = i;
-                grid.SelectRows(all);
-            }
-            else
-            {
-                grid.SelectRows();
-            }
-        };
-        // Keep the header checkbox in sync as rows are (de)selected: a true three-state reflection —
-        // unchecked (none), indeterminate (some), checked (all). The guard stops the programmatic state
-        // set from re-entering SelectRows.
-        grid.SelectionChanged += _ =>
-        {
-            if (syncingSelectAll)
-                return;
-            syncingSelectAll = true;
-            int total = grid.ItemsSource?.Count ?? 0;
-            int selected = grid.SelectedRows.Count;
-            if (selected == 0)
-                selectAll.IsChecked = false;
-            else if (selected == total)
-                selectAll.IsChecked = true;
-            else
-                selectAll.IsIndeterminate = true; // some-but-not-all → indeterminate dash
-            syncingSelectAll = false;
-        };
-
-        grid.Columns.Add(
-            new DataGridColumn
-            {
-                Header = "",
-                Width = 44,
-                Sortable = false,
-                Alignment = DataGridColumnAlignment.Center, // center the hosted header checkbox
-                HeaderContent = selectAll,
-                CustomPaint = PaintRowCheckbox, // reflects c.IsSelected
-                CustomClick = c =>
-                {
-                    ToggleRowSelection(c.Grid, c.RowIndex);
-                    c.Handled = true; // the checkbox owns the click — no extra row gesture
-                },
-            }
-        );
         grid.Columns.Add(
             new DataGridColumn
             {
@@ -406,38 +350,6 @@ internal static class DataDemos
         );
         grid.ItemsSource = SampleUsers();
         return grid;
-    }
-
-    // Draws a centered checkbox glyph reflecting the row's (logical) selection.
-    private static void PaintRowCheckbox(DataGridCellPaintContext c)
-    {
-        const int s = 16;
-        int x = c.Bounds.X + (c.Bounds.Width - s) / 2;
-        int y = c.Bounds.Y + (c.Bounds.Height - s) / 2;
-        if (c.IsSelected)
-        {
-            c.Context.FillRoundedRect(x, y, s, s, c.Tokens.RadiusSm, c.Tokens.Primary.Base);
-            var white = Color.FromArgb(255, 255, 255, 255);
-            float sc = s / 18f;
-            c.Context.DrawLine(x + 4 * sc, y + 9 * sc, x + 7 * sc, y + 12 * sc, white, 2f);
-            c.Context.DrawLine(x + 7 * sc, y + 12 * sc, x + 13 * sc, y + 6 * sc, white, 2f);
-        }
-        else
-        {
-            // On a hovered row (Surface2) recede the box to SurfaceBase + BorderHover so it stays
-            // distinct from the row highlight instead of blending into it.
-            var fill = c.IsRowHovered ? c.Tokens.SurfaceBase : c.Tokens.Surface1;
-            var stroke = c.IsRowHovered ? c.Tokens.BorderHover : c.Tokens.Border;
-            c.Context.FillRoundedRectWithBorder(x, y, s, s, c.Tokens.RadiusSm, fill, stroke);
-        }
-    }
-
-    private static void ToggleRowSelection(DataGrid grid, int sourceRow)
-    {
-        var sel = new List<int>(grid.SelectedRows);
-        if (!sel.Remove(sourceRow))
-            sel.Add(sourceRow);
-        grid.SelectRows(sel.ToArray());
     }
 
     // ── Models + sample data for the extra alignment / hosted-control showcases ──
@@ -1549,38 +1461,20 @@ internal static class DataDemos
 
         stack.Add(
             Section(
-                "Selection without row highlight + three-state select-all header",
+                "Built-in checkbox selection column",
                 """
-                // Selection still works (state + events), but no full-row highlight is painted — so a
-                // centered three-state select-all header checkbox + per-row checkboxes read as
-                // "checked"/"some"/"all", not highlighted.
+                // One flag adds a grid-managed leftmost checkbox column: per-row checkboxes plus a
+                // three-state select-all header. It forces SelectionMode = Multiple and hides the full-row
+                // highlight, so the checkboxes are the only selection indicator. Read selection back
+                // through SelectedRows / SelectionChanged. Fluent equivalent on the DataGrid builder:
+                // .SelectionColumn().SelectAllHeader(false)
                 var grid = new DataGrid
                 {
-                    ShowSelectionHighlight = false,
-                    SelectionMode = DataGridSelectionMode.Multiple,
+                    ShowSelectionColumn = true,
                 };
-
-                // Header select-all checkbox, CENTERED in the header (column Alignment = Center) and kept
-                // in three-state sync with the selection (guarded against re-entrancy):
-                var selectAll = new CheckBox();
-                selectAll.CheckedChanged += on => grid.SelectRows(on ? allRowIndices : System.Array.Empty<int>());
-                grid.SelectionChanged += _ =>
-                {
-                    int sel = grid.SelectedRows.Count;
-                    if (sel == 0) selectAll.IsChecked = false;          // none
-                    else if (sel == rowCount) selectAll.IsChecked = true; // all
-                    else selectAll.IsIndeterminate = true;              // some → indeterminate
-                };
-                grid.Columns.Add(new DataGridColumn { Width = 44, HeaderContent = selectAll,
-                    Alignment = DataGridColumnAlignment.Center, /* ...CustomPaint/CustomClick... */ });
-
-                // Per-row checkbox column: paint from c.IsSelected, toggle that row's selection on click.
-                grid.Columns.Add(new DataGridColumn
-                {
-                    Width = 44, Sortable = false, HeaderContent = selectAll,
-                    CustomPaint = PaintRowCheckbox,                       // reflects c.IsSelected
-                    CustomClick = c => { ToggleRowSelection(c.Grid, c.RowIndex); c.Handled = true; },
-                });
+                grid.Columns.Add(new DataGridColumn { Header = "Name",  Flex = 2, ValueGetter = o => ((User)o).Name });
+                grid.Columns.Add(new DataGridColumn { Header = "Email", Flex = 2, ValueGetter = o => ((User)o).Email });
+                grid.ItemsSource = users;
                 """,
                 BuildSelectionCheckboxGrid()
             )
