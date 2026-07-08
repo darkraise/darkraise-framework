@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Linq.Expressions;
 using Darkraise.Win32UI.Binding;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Theming;
 
 /// <summary>Fluent builder for <see cref="TextBox"/>.</summary>
 public class TextBoxBuilder : ViewBuilder<TextBox, TextBoxBuilder>
@@ -46,4 +47,18 @@ public class TextBoxBuilder : ViewBuilder<TextBox, TextBoxBuilder>
         Control.Bind(source, prop);
         return this;
     }
+
+    /// <summary>Adds a leading control, upgrading this into an <see cref="AdornedInput"/>.</summary>
+    public AdornedInputBuilder Prefix(Control control) => Adorn().Prefix(control);
+
+    /// <summary>Adds a trailing control, upgrading this into an <see cref="AdornedInput"/>.</summary>
+    public AdornedInputBuilder Suffix(Control control) => Adorn().Suffix(control);
+
+    /// <summary>Adds a muted 16px leading glyph (the search-icon affordance), upgrading to an <see cref="AdornedInput"/>.</summary>
+    public AdornedInputBuilder LeadingIcon(IconKind kind) => Adorn().LeadingIcon(kind);
+
+    /// <summary>Adds a muted 16px trailing glyph, upgrading to an <see cref="AdornedInput"/>.</summary>
+    public AdornedInputBuilder TrailingIcon(IconKind kind) => Adorn().TrailingIcon(kind);
+
+    private AdornedInputBuilder Adorn() => new(new AdornedInput(Control));
 }

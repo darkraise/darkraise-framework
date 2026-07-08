@@ -1,5 +1,6 @@
 namespace Darkraise.Tests.Win32UI;
 
+using Darkraise.Win32UI.Builder;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Theming;
 using Xunit;
@@ -58,5 +59,36 @@ public class AdornedInputTests
         Assert.DoesNotContain(first, adorned.Children);
         Assert.Contains(second, adorned.Children);
         Assert.Same(adorned.InputBox, adorned.Children[^1]);
+    }
+
+    [Fact]
+    public void Builder_Prefix_MaterializesAdornedInput()
+    {
+        Control c = View.TextBox().Prefix(View.Icon(IconKind.Search));
+        Assert.IsType<AdornedInput>(c);
+    }
+
+    [Fact]
+    public void Builder_Plain_MaterializesBareTextBox()
+    {
+        Control c = View.TextBox();
+        Assert.IsType<TextBox>(c);
+    }
+
+    [Fact]
+    public void Builder_LeadingIcon_AddsMutedSearchIconPrefix()
+    {
+        var adorned = Assert.IsType<AdornedInput>((Control)View.TextBox().LeadingIcon(IconKind.Search));
+        var icon = Assert.IsType<Icon>(adorned.Prefix);
+        Assert.Equal(IconKind.Search, icon.Kind);
+        Assert.Equal(16f, icon.IconSize);
+        Assert.Equal(ThemeColor.Muted, icon.Color);
+    }
+
+    [Fact]
+    public void Builder_SuffixThenPlaceholder_ChainsToInnerField()
+    {
+        var adorned = Assert.IsType<AdornedInput>((Control)View.TextBox().Suffix(new Panel()).Placeholder("Go"));
+        Assert.Equal("Go", adorned.InputBox.Placeholder);
     }
 }

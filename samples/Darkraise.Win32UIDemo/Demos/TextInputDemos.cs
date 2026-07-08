@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UIDemo.Demos;
 
+using Darkraise.Win32UI.Builder;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -254,6 +255,52 @@ internal static class TextInputDemos
         );
 
         stack.Add(BorderOptionsShowcase(() => new TextBox { Width = 240, Placeholder = "Enter text…" }));
+
+        stack.Add(
+            Section(
+                "Affixes (fluent builder)",
+                """
+                // The first Prefix/Suffix/LeadingIcon/TrailingIcon call upgrades the builder chain
+                // from TextBoxBuilder to AdornedInputBuilder, wrapping the field in one bordered surface.
+                View.TextBox().LeadingIcon(IconKind.Search).Placeholder("Search products…").Width(260)
+                View.TextBox()
+                    .Prefix(View.Icon(IconKind.AtSign))
+                    .Suffix(new Button
+                    {
+                        Icon = IconKind.ArrowRight,
+                        Variant = ButtonVariant.Ghost,
+                        IconSize = 16f,
+                        Width = 32,
+                        Height = 32,
+                    })
+                    .Placeholder("Username")
+                    .Width(260)
+                """,
+                WrapRow(
+                    LabelOver(
+                        "LeadingIcon",
+                        View.TextBox().LeadingIcon(IconKind.Search).Placeholder("Search products…").Width(260)
+                    ),
+                    LabelOver(
+                        "Prefix + Suffix",
+                        View.TextBox()
+                            .Prefix(View.Icon(IconKind.AtSign))
+                            .Suffix(
+                                new Button
+                                {
+                                    Icon = IconKind.ArrowRight,
+                                    Variant = ButtonVariant.Ghost,
+                                    IconSize = 16f,
+                                    Width = 32,
+                                    Height = 32,
+                                }
+                            )
+                            .Placeholder("Username")
+                            .Width(260)
+                    )
+                )
+            )
+        );
 
         return stack;
     }
