@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Controls;
 
 using System.Collections.Generic;
+using Darkraise.Win32UI.Graphics;
 
 public partial class DataGrid
 {
@@ -131,5 +132,36 @@ public partial class DataGrid
         for (int i = 0; i < all.Length; i++)
             all[i] = i;
         SelectRows(all);
+    }
+
+    /// <summary>Draws the per-row selection checkbox, centered in the cell, reflecting the row's selection.</summary>
+    internal void PaintSelectionCell(IDrawingContext ctx, int sourceRow, int cellX, int rowY, int cellWidth, bool rowHovered)
+    {
+        int gx = cellX + (cellWidth - CheckboxGlyphSize) / 2;
+        int gy = rowY + (RowHeight - CheckboxGlyphSize) / 2;
+        CheckGlyphPainter.Paint(ctx, gx, gy, CheckboxGlyphSize, IsRowSelected(sourceRow), false, Tokens, Enabled, rowHovered);
+    }
+
+    /// <summary>
+    /// Draws the three-state select-all header checkbox (none = unchecked, some = indeterminate, all =
+    /// checked), or nothing when <see cref="ShowSelectAllHeader"/> is false.
+    /// </summary>
+    internal void PaintSelectAllHeader(IDrawingContext ctx, int cellX, int originY, int cellWidth)
+    {
+        if (!_showSelectAllHeader)
+            return;
+        int gx = cellX + (cellWidth - CheckboxGlyphSize) / 2;
+        int gy = originY + (HeaderHeight - CheckboxGlyphSize) / 2;
+        CheckGlyphPainter.Paint(
+            ctx,
+            gx,
+            gy,
+            CheckboxGlyphSize,
+            AllRowsSelected,
+            !NoRowsSelected && !AllRowsSelected,
+            Tokens,
+            Enabled,
+            false
+        );
     }
 }

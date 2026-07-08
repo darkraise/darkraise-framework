@@ -251,7 +251,11 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             var col = Columns[c];
             int cw = colWidths[c];
 
-            if (col.HeaderContent is { } headerControl)
+            if (col.IsSelectionColumn)
+            {
+                PaintSelectAllHeader(ctx, x, originY, cw);
+            }
+            else if (col.HeaderContent is { } headerControl)
             {
                 RenderHeaderControl(ctx, headerControl, col, x, originY, cw);
             }
@@ -409,7 +413,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             bool rowSelected = IsRowSelected(srcIdx);
             // ShowSelectionHighlight gates the VISUAL only; rowSelected stays logical so a row that is
             // selected-but-not-highlighted still hovers and is reported to custom cell painters.
-            bool showRowSel = rowSelected && ShowSelectionHighlight;
+            bool showRowSel = rowSelected && EffectiveShowSelectionHighlight;
             bool isHovered = i == _hoveredRow && !showRowSel;
             bool isAlternate = AlternativeMode && i % 2 == 1;
 
@@ -437,7 +441,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                 int cw = colWidths[c];
 
                 // Cell / column selection paints just the affected cell (rounded on the run's ends).
-                if (ShowSelectionHighlight && IsCellSelected(srcIdx, c))
+                if (EffectiveShowSelectionHighlight && IsCellSelected(srcIdx, c))
                     PaintSelectionFill(
                         ctx,
                         x,
@@ -446,10 +450,15 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                         roundTop: !(i > 0 && IsCellSelected(SourceIndex(i - 1), c)),
                         roundBottom: !(i + 1 < RowCount && IsCellSelected(SourceIndex(i + 1), c))
                     );
-                else if (ShowSelectionHighlight && IsColumnSelected(c))
+                else if (EffectiveShowSelectionHighlight && IsColumnSelected(c))
                     PaintSelectionFill(ctx, x, rowY, cw, roundTop: i == 0, roundBottom: i == RowCount - 1);
 
-                if (item is not null && col.CellControl is not null)
+                if (col.IsSelectionColumn)
+                {
+                    // Grid-managed checkbox column: reflects row selection, independent of the row item.
+                    PaintSelectionCell(ctx, srcIdx, x, rowY, cw, isHovered);
+                }
+                else if (item is not null && col.CellControl is not null)
                 {
                     // A live control hosted in the cell owns the whole rendering (default text/checkbox
                     // skipped); rendered through the box-model pipeline, clipped to the cell.

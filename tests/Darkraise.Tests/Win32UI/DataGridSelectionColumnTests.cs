@@ -131,4 +131,56 @@ public class DataGridSelectionColumnTests
         g.ToggleSelectAll();
         Assert.Empty(g.SelectedRows);
     }
+
+    [Fact]
+    public void SelectionGlyphCount_TracksSelection()
+    {
+        var g = MakeGrid(3);
+        g.ShowSelectionColumn = true;
+        var primary = ThemeManager.Current.Primary.Base;
+
+        var ctx0 = new RecordingDrawingContext();
+        g.PaintContentForTest(ctx0, new Rectangle(1, 1, 298, 398));
+        Assert.Equal(0, ctx0.Rects.Count(r => r.Op == "FillRoundedRect" && SameRgb(r.Color, primary)));
+
+        g.SelectRows(1);
+        var ctx1 = new RecordingDrawingContext();
+        g.PaintContentForTest(ctx1, new Rectangle(1, 1, 298, 398));
+        // Header indeterminate glyph (1 of 3 selected) + row 1 checked glyph = 2 filled primary rounded rects.
+        Assert.Equal(2, ctx1.Rects.Count(r => r.Op == "FillRoundedRect" && SameRgb(r.Color, primary)));
+    }
+
+    [Fact]
+    public void RowFill_NotPaintedWhenColumnOn()
+    {
+        var g = MakeGrid(3);
+        g.ShowSelectionColumn = true;
+
+        var none = new RecordingDrawingContext();
+        g.PaintContentForTest(none, new Rectangle(1, 1, 298, 398));
+        int baseline = none.Rects.Count(r => r.Op == "FillRoundedRectTopBottom");
+
+        g.SelectRows(1);
+        var sel = new RecordingDrawingContext();
+        g.PaintContentForTest(sel, new Rectangle(1, 1, 298, 398));
+        // Selecting a row adds NO row-selection fill (only the header background uses this op).
+        Assert.Equal(baseline, sel.Rects.Count(r => r.Op == "FillRoundedRectTopBottom"));
+    }
+
+    [Fact]
+    public void SelectionOutline_SuppressedWhenColumnOn()
+    {
+        var withColumn = MakeGrid(3);
+        withColumn.ShowSelectionColumn = true;
+        withColumn.SelectRows(1);
+        var a = new RecordingDrawingContext();
+        withColumn.PaintForegroundForTest(a, new Rectangle(1, 1, 298, 398));
+        Assert.Equal(0, a.Rects.Count(r => r.Op == "DrawRoundedRect"));
+
+        var plain = MakeGrid(3); // highlight on, no selection column → outline shows
+        plain.SelectRows(1);
+        var b = new RecordingDrawingContext();
+        plain.PaintForegroundForTest(b, new Rectangle(1, 1, 298, 398));
+        Assert.True(b.Rects.Count(r => r.Op == "DrawRoundedRect") > 0);
+    }
 }

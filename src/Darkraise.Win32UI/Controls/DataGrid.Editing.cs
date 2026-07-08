@@ -187,9 +187,9 @@ public partial class DataGrid
     {
         base.OnPaintForeground(ctx, contentArea);
 
-        // ShowSelectionHighlight = false suppresses the whole selection/focus outline layer (the grid's
-        // own focus ring still shows); selection state is unaffected.
-        if (!ShowSelectionHighlight)
+        // ShowSelectionHighlight = false — or an active selection column — suppresses the whole
+        // selection/focus outline layer (the grid's own focus ring still shows); selection state is unaffected.
+        if (!EffectiveShowSelectionHighlight)
             return;
 
         // Outline every selected unit AND the focused unit (so a multi-selection borders all of its
