@@ -183,4 +183,71 @@ public class DataGridSelectionColumnTests
         plain.PaintForegroundForTest(b, new Rectangle(1, 1, 298, 398));
         Assert.True(b.Rects.Count(r => r.Op == "DrawRoundedRect") > 0);
     }
+
+    [Fact]
+    public void ClickSelectionCell_TogglesRow()
+    {
+        var g = MakeGrid(3);
+        g.ShowSelectionColumn = true;
+        g.RouteLeftClickForTest(23, 55); // selection cell of display row 0
+        Assert.Contains(0, g.SelectedRows);
+        g.RouteLeftClickForTest(23, 55);
+        Assert.DoesNotContain(0, g.SelectedRows);
+    }
+
+    [Fact]
+    public void ClickSelectAllHeader_CyclesAllThenNone()
+    {
+        var g = MakeGrid(3);
+        g.ShowSelectionColumn = true;
+        g.RouteLeftClickForTest(23, 19); // select-all header cell
+        Assert.Equal(3, g.SelectedRows.Count);
+        g.RouteLeftClickForTest(23, 19);
+        Assert.Empty(g.SelectedRows);
+    }
+
+    [Fact]
+    public void SpaceOnFocusedSelectionCell_TogglesRow()
+    {
+        var g = MakeGrid(3);
+        g.ShowSelectionColumn = true;
+        g.SetFocusedCellForTest(0, 0); // display row 0, selection column
+        g.RouteKeyDownForTest(0x20); // VK_SPACE
+        Assert.Contains(0, g.SelectedRows);
+        g.RouteKeyDownForTest(0x20);
+        Assert.DoesNotContain(0, g.SelectedRows);
+    }
+
+    [Fact]
+    public void EnablingColumn_ShiftsEstablishedSortColumnIndex()
+    {
+        var g = MakeGrid(3);
+        g.SortColumnForTest(1, SortDirection.Ascending); // sort "Role" (index 1) before the column exists
+        Assert.Equal(1, g.SortColumnIndexForTest);
+
+        g.ShowSelectionColumn = true; // marker inserted at 0 → Role shifts to index 2
+        Assert.Equal(2, g.SortColumnIndexForTest);
+        Assert.Equal(SortDirection.Ascending, g.Columns[2].SortDirection);
+    }
+
+    [Fact]
+    public void DisablingColumn_UnshiftsSortColumnIndex()
+    {
+        var g = MakeGrid(3);
+        g.ShowSelectionColumn = true;
+        g.SortColumnForTest(2, SortDirection.Ascending); // "Role" now at index 2
+        Assert.Equal(2, g.SortColumnIndexForTest);
+
+        g.ShowSelectionColumn = false; // marker removed → Role back to index 1
+        Assert.Equal(1, g.SortColumnIndexForTest);
+    }
+
+    [Fact]
+    public void EnablingColumn_ShiftsFocusedColumnIndex()
+    {
+        var g = MakeGrid(3);
+        g.SetFocusedCellForTest(0, 1); // focus data column 1
+        g.ShowSelectionColumn = true; // marker at 0 → focus shifts to column 2
+        Assert.Equal((0, 2), g.FocusedCellForTest!.Value);
+    }
 }

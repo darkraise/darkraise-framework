@@ -83,6 +83,7 @@ public partial class DataGrid
         if (_showSelectionColumn)
         {
             if (existing < 0)
+            {
                 Columns.Insert(
                     0,
                     new DataGridColumn
@@ -94,6 +95,8 @@ public partial class DataGrid
                         IsSelectionColumn = true,
                     }
                 );
+                OnColumnInsertedAt(0);
+            }
             else
             {
                 if (existing != 0)
@@ -101,6 +104,8 @@ public partial class DataGrid
                     var marker = Columns[existing];
                     Columns.RemoveAt(existing);
                     Columns.Insert(0, marker);
+                    OnColumnRemovedAt(existing);
+                    OnColumnInsertedAt(0);
                 }
                 Columns[0].Width = _selectionColumnWidth;
             }
@@ -108,7 +113,30 @@ public partial class DataGrid
         else if (existing >= 0)
         {
             Columns.RemoveAt(existing);
+            OnColumnRemovedAt(existing);
         }
+    }
+
+    // Keep the grid's column-index state (sort column, focused column) pointing at the same logical
+    // columns when the marker column is inserted/removed and shifts everything after it.
+    private void OnColumnInsertedAt(int index)
+    {
+        if (_sortColumn >= index)
+            _sortColumn++;
+        if (_focusCol >= index)
+            _focusCol++;
+    }
+
+    private void OnColumnRemovedAt(int index)
+    {
+        if (_sortColumn == index)
+            _sortColumn = -1;
+        else if (_sortColumn > index)
+            _sortColumn--;
+        if (_focusCol == index)
+            _focusCol = -1;
+        else if (_focusCol > index)
+            _focusCol--;
     }
 
     /// <summary>Adds or removes <paramref name="sourceRow"/> from the current selection (multi-select).</summary>
@@ -164,4 +192,6 @@ public partial class DataGrid
             false
         );
     }
+
+    internal void RouteKeyDownForTest(int keyCode) => OnKeyDown(keyCode);
 }

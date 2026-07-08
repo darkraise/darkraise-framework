@@ -971,6 +971,8 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             return;
         }
 
+        EnsureSelectionColumn();
+
         int bw = BorderWidth;
         int clickReserve = ContentHeight > DataAreaHeight ? ScrollbarPainter.StripWidth : 0;
         var colWidths = CalculateColumnWidths(ContentWidth - clickReserve);
@@ -982,6 +984,14 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                 return;
 
             var column = Columns[col];
+
+            if (column.IsSelectionColumn)
+            {
+                if (ShowSelectAllHeader)
+                    ToggleSelectAll();
+                Invalidate();
+                return;
+            }
 
             // A hosted header control owns the cell: route the press to it and return (no HeaderClick, no sort).
             if (column.HeaderContent is { } downHost)
@@ -1054,6 +1064,14 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                 int col = ColumnFromX(x, bw, colWidths);
                 if (col < 0 || col >= Columns.Count)
                     col = Math.Clamp(_focusCol, 0, Columns.Count - 1);
+
+                if (col >= 0 && col < Columns.Count && Columns[col].IsSelectionColumn)
+                {
+                    ToggleRowSelection(SourceIndex(row));
+                    SetFocusedCell(row, col);
+                    Invalidate();
+                    return;
+                }
 
                 // A hosted cell control receives the press. An interactive control (focusable like a
                 // Button/Slider, or mouse-driven like a RatingGroup that shows a Hand cursor) owns the
@@ -1218,8 +1236,10 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                     BeginEdit(_focusRow, _focusCol);
                 break;
 
-            case 0x20: // VK_SPACE — toggle a focused checkbox cell (no-op for other kinds)
-                if (
+            case 0x20: // VK_SPACE — toggle a focused selection or checkbox cell (no-op for other kinds)
+                if (_focusRow >= 0 && _focusCol >= 0 && Columns[_focusCol].IsSelectionColumn)
+                    ToggleRowSelection(SourceIndex(_focusRow));
+                else if (
                     _focusRow >= 0
                     && _focusCol >= 0
                     && Columns[_focusCol].Editor == EditorKind.Checkbox
