@@ -1,0 +1,139 @@
+# Darkraise Framework
+
+A modular .NET 10 application framework with **zero third-party dependencies in its core**. It ships a general-purpose
+core library, a hardware-accelerated Win32/Direct2D desktop UI framework, a WPF extension layer, and opt-in data
+provider packages.
+
+## What's inside
+
+| Project | Description |
+| --- | --- |
+| `Darkraise` | Core library (BCL only): dependency injection, repository pattern, CQRS, logging, background jobs, REST client, SMTP, Telegram bot, HTML/XPath parsing, Windows automation, shared MVVM (`DarkraiseScreen`, conductors, `RelayCommand`), dialogs abstraction. |
+| `Darkraise.Win32UI` | Pure Win32/Direct2D desktop UI framework — 90+ themed controls, fluent builder API, draml runtime XML markup views, MVVM with convention-based View resolution, data binding, theming (light/dark, accents, surfaces, density), NativeAOT compatible. No WPF, no WinForms. |
+| `Darkraise.WpfEx` | WPF framework: custom MVVM, runtime light/dark theming with 15 accent presets, ~1900 Lucide icons, themed control styles, dialogs. |
+| `Darkraise.DataProvider.EFCore` (+ `SqlServer` / `Postgresql` / `Sqlite` / `MySql`) | EF Core bounded-context implementation of the core repository abstractions, one package per database provider. |
+| `Darkraise.Jobs.EFCore`, `Darkraise.Logging.Serilog`, `Darkraise.Logging.OpenTelemetry`, `Darkraise.Api` | Optional integrations for job storage, logging sinks, and ASP.NET Core. |
+
+## Referencing the framework
+
+Consumer projects currently reference the framework by `ProjectReference`. Referencing `Darkraise.Win32UI` pulls in the
+core `Darkraise` library transitively:
+
+```xml
+<ItemGroup>
+  <ProjectReference Include="path/to/darkraise-framework/src/Darkraise.Win32UI/Darkraise.Win32UI.csproj" />
+</ItemGroup>
+```
+
+NuGet packaging is supported — the core and UI projects are packable (MIT-licensed, XML docs and symbol packages
+included):
+
+```bash
+dotnet pack src/Darkraise/Darkraise.csproj -c Release
+dotnet pack src/Darkraise.Win32UI/Darkraise.Win32UI.csproj -c Release
+```
+
+`Darkraise.Win32UI` targets `net10.0-windows`; the core `Darkraise` library targets `net10.0`.
+
+## Quickstart: a Win32UI app
+
+```csharp
+// Program.cs
+using Darkraise.Win32UI.Application;
+
+public static class Program
+{
+    [STAThread]
+    public static void Main() => new App().Run();
+}
+
+// App.cs
+using Darkraise.DependencyInjection;
+using Darkraise.Win32UI.Application;
+using Darkraise.Win32UI.Theming;
+
+public class App : DarkraiseApplication
+{
+    protected override void ConfigureServices(IServiceRegistry services)
+    {
+        // Register your own services; AddWin32UI() runs afterwards and respects overrides.
+    }
+
+    protected override void Configure(ApplicationConfiguration config)
+    {
+        config.ApplicationName = "Hello Win32UI";
+        config.Theme = AppTheme.Dark;
+        config.Accent = AccentPreset.Blue;
+        config.Assemblies = [typeof(App).Assembly];
+    }
+}
+
+// ViewModels/ShellViewModel.cs
+using Darkraise.Mvvm;
+using Darkraise.Mvvm.Attributes;
+
+namespace HelloApp.ViewModels;
+
+[RootViewModel]
+public class ShellViewModel : DarkraiseScreen
+{
+    private string _status = "Ready";
+
+    public string Status
+    {
+        get => _status;
+        set => Set(ref _status, value);
+    }
+
+    public void Greet() => Status = $"Hello from Win32UI at {DateTime.Now:T}";
+}
+
+// Views/ShellView.cs — resolved by convention: ShellViewModel → ShellView
+using Darkraise.Win32UI.Builder;
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Mvvm;
+using Darkraise.Win32UI.Theming;
+using HelloApp.ViewModels;
+
+namespace HelloApp.Views;
+
+public class ShellView : ViewBase<ShellViewModel>
+{
+    protected override Control BuildView(ShellViewModel vm) =>
+        View.Stack(
+                Orientation.Vertical,
+                16,
+                View.Label("Hello, Win32UI").FontSize(FontSize.Xl).Bold(),
+                View.Label().Bind(vm, x => x.Status).Muted(),
+                View.Button("Greet").OnClick(vm.Greet)
+            )
+            .Padding(24);
+}
+```
+
+`DarkraiseApplication.Run()` sets up the DI container, scans the configured assemblies for `[ViewModel]`-attributed
+classes, locates the `[RootViewModel]`, resolves its View, and pumps the message loop until the app shuts down.
+See [docs/win32ui/getting-started.md](docs/win32ui/getting-started.md) for the full walkthrough, and
+`samples/Darkraise.Win32UIDemo` for a complete showcase of every control.
+
+## Building the repository
+
+```bash
+dotnet build "Darkraise Framework.slnx"                    # build the entire solution
+dotnet test tests/Darkraise.Tests/Darkraise.Tests.csproj   # run the test suite
+csharpier format .                                         # format (printWidth 130)
+```
+
+Requires the .NET 10 SDK. The Win32UI framework and its demo/tests run on Windows.
+
+## Documentation
+
+- [Win32UI getting started](docs/win32ui/getting-started.md) — full application walkthrough: lifecycle, theming,
+  dialogs, multi-window, shutdown modes, exception handling, single instance, NativeAOT.
+- [Win32UI known limitations](docs/win32ui/known-limitations.md) — current gaps and platform constraints.
+
+## License
+
+MIT — see [LICENSE](LICENSE). Embedded icon geometry is derived from the [Lucide](https://lucide.dev) icon set
+(ISC license); see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

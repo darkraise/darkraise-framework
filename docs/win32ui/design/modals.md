@@ -1,0 +1,428 @@
+# Modals & dialogs - design spec
+
+Modals interrupt: they claim the user's full attention until a decision is made, so every control in this category
+must earn that interruption and end it cleanly. Shared rules for the whole family: exactly one in-tree modal layer is
+active per window at a time (a `WindowDialog` may stack on top as a separate owned window); every modal surface sits at
+elevation **Raise 3** with a 1px `Border` outline and `RadiusXl` corners on its exposed edges — except `WindowDialog`, a
+real owned OS window that uses its native themed frame and DWM drop shadow instead of the elevation ramp, and its native
+window corners instead of `RadiusXl` (see its spec); the shared **scrim** is
+a full-window fill of `SurfaceBase` at 60% alpha over an 8px Gaussian-blurred snapshot of the window content (blur is
+the §11 budgeted modal-backdrop exception — captured once at open, opacity-ramped with progress, never re-blurred per
+frame; when the snapshot is unavailable, fall back to the flat tint alone). Dismissal follows a strict hierarchy —
+Esc, then scrim click, then the close X — and each control below states which of the three it honors. Focus is
+trapped inside the open modal and restored to the trigger on close, per §10. All copy is sentence case; confirm
+buttons are verb-named per §9.
+
+## ModalDialog
+
+### Purpose & when to use
+The default in-tree modal: a centered overlay panel for a focused task that must complete or cancel before the user
+returns to the page — short forms, pickers, detail views, and settings that do not deserve a whole page. Do NOT use it
+for destructive confirmation (use `AlertDialog`), for non-blocking status (use `Toast` or `Banner`), for long forms or
+contextual side work the user may want to compare against the page (use `Drawer`), or when the modal must survive as a
+real OS window — movable outside the app, stackable, taskbar-aware (use `WindowDialog`).
+
+### Anatomy
+- **Scrim** — the shared recipe above; covers the entire host window including chrome-adjacent regions.
+- **Panel** — `SurfaceRaised` fill, 1px `Border`, `RadiusXl`, Raise 3 shadow. Horizontally centered; vertically placed
+  so the panel's center sits at 45% of host height (slight upward bias reads as "presented", not "dropped"). Panel
+  keeps ≥ `SpacingXl` clearance from every window edge; max height 80% of the host.
+- **Header** — `SpacingLg` inset on all sides. Title in Title type (16px / 600, `Foreground`) left-aligned; optional
+  20px leading semantic icon (see Variants) with `SpacingSm` gap to the title. Close X at top-right: `CellSm` (24×24) hit
+  target, 16px stroke glyph, vertically centered on the title line.
+- **Body** — `SpacingLg` horizontal inset, `SpacingMd` gap below the header. Body type (13px, `ForegroundMuted` for
+  descriptive text, `Foreground` for content the user acts on). When content exceeds the max height, the body alone
+  scrolls; header and footer stay pinned.
+- **Footer** — `SpacingLg` inset, buttons right-aligned at `Cell` height with `SpacingSm` gaps; the primary action is
+  rightmost. A 1px `BorderSubtle` hairline separates footer from body only while the body is scrollable (it doubles as
+  the "more content" cue).
+
+### Variants & sizes
+- **Small (360px)** — single-question prompts, short pickers.
+- **Medium (480px, default)** — forms up to ~6 fields.
+- **Large (640px)** — rich content: previews, two-column forms, embedded lists.
+- **Auto** — content-sized, clamped between 360px and 80% of host width; for images and code where the content
+  dictates the frame.
+- **Semantic variant** (`Default`/`Destructive`/`Warning`/`Success`/`Info`) — expressed solely as the 20px leading
+  title icon tinted with the semantic base color. The panel border and title text stay neutral: a tinted border would
+  dilute the accent-means-interactive rule and make every warning dialog shout.
+
+### States
+| Part | State | Recipe |
+|---|---|---|
+| Panel | rest | `SurfaceRaised` + `Border` + Raise 3. Not interactive; no hover/pressed. |
+| Close X | rest | Glyph `ForegroundMuted`, transparent fill. |
+| Close X | hover | Fill `Surface2` (one visible step above `SurfaceRaised`), glyph `Foreground`; 90ms in / 140ms out. |
+| Close X | pressed | Fill `Surface3`, instant in / 90ms out. |
+| Close X | focus-visible | 1px `BorderFocus` + 3px accent halo at 25% alpha outside the `CellSm` (24px) hit rect; `RadiusSm` corners. |
+| Scrim | rest | Shared recipe; cursor stays default over it. |
+| ModalDialog | busy | Footer primary button swaps its label for a 16px `Spinner` and keeps its width; all dialog input is ignored; Esc/scrim dismissal suspended; focus preserved. |
+| ModalDialog | disabled / selected / invalid | n/a at the container level — fields inside carry their own §6 states. |
+
+### Motion
+**Pop at expressive tempo**: enter 240ms ease-out, panel fades 0→1 and scales 0.96→1 about its own center; scrim tint
+and blur ramp over the same 240ms on their own curve. Exit is the reverse at 150ms ease-in (≈60% of entrance). Reduced
+motion: both apply instantly; the blur snapshot still appears (it is state, not motion).
+
+### Content & copy
+Title ≤ 48 characters, sentence case, no trailing period ("Rename project", not "Rename Project."). Body ≤ 3 short
+paragraphs; put the decision-relevant fact first. Buttons name the result: "Save changes" / "Cancel" — never "OK" /
+"Yes". "Cancel" is always literally "Cancel". Use … in a button only when it opens another dialog needing input.
+
+### Keyboard & accessibility
+Tab/Shift+Tab cycle within the dialog only (focus trap). Initial focus: first focusable control in the body, else the
+default footer button. Enter activates the default action (the visually primary button); Esc closes when
+`Dismissible`. Closing returns focus to the trigger. Title `Foreground` on `SurfaceRaised` and button labels must hold
+≥ 4.5:1; the hairline footer separator is decorative and exempt.
+
+### Do / Don't
+- **Do** keep one primary action per dialog. **Don't** offer two solid accent buttons side by side.
+- **Do** let the body scroll under a pinned footer. **Don't** let the dialog grow past 80% host height.
+- **Do** disable scrim dismissal while a form has unsaved edits. **Don't** silently discard input on scrim click.
+- **Do** open follow-up steps in the same dialog frame. **Don't** chain a second centered dialog on top of the first.
+
+### D2D notes
+Blur is the one sanctioned Gaussian: snapshot once at open with clipping suspended, then animate scrim/panel opacity
+only — never the blur radius. Clamp `RadiusXl` to `min(w,h)/2` before D2D. The Raise 3 shadow animates via opacity
+tied to open progress, not blur size. Pixel-snap the footer hairline. Scale about the panel's world-space center via
+`TransformPoint` (D2D post-multiplies).
+
+## AlertDialog
+
+### Purpose & when to use
+A `ModalDialog` specialization for confirming a destructive or irreversible action: delete, revoke, overwrite, discard. It
+exists to make the user read one sentence and choose between a safe exit and a clearly named dangerous verb. Do NOT
+use it for reversible choices ("Switch workspace?" — just do it and offer undo via `Toast`), for information-only
+messages (use `WindowDialog.ShowMessageAsync` or `Banner`), or for anything with form fields (use `ModalDialog`).
+
+### Anatomy
+- **Panel** — as `ModalDialog`, fixed **Small (360px)** width. No close X: the user must pick a button.
+- **Icon badge** — 40×40px circle at the top of the body, `Destructive` at 14% alpha fill, 20px `Destructive`-base
+  stroke glyph (`TriangleAlert` for destruction, `CircleAlert` for irreversible-but-not-deleting). `SpacingLg` above,
+  `SpacingMd` below.
+- **Title** — Title type (16px / 600, `Foreground`), left-aligned under the badge (badge and text share the left
+  inset; centered layouts read as consumer-app, not tool).
+- **Consequences copy** — 13px `ForegroundMuted`, `SpacingXs` below the title: exactly what happens and what cannot be
+  undone, naming the object ("This permanently deletes **quarterly-report.xlsx** and its 3 revisions.").
+- **Footer** — "Cancel" (outline/neutral button) then the destructive verb button (solid `Destructive` fill, on-color
+  text), right-aligned, `SpacingSm` gap.
+
+### Variants & sizes
+- **Destructive (default)** — recipe above.
+- **Warning** — same geometry with the `Warning` ColorSet for badge and confirm button; for risky-but-recoverable
+  actions ("Restart the service").
+- **Type-to-confirm** — adds a single `Cell`-height input under the copy; the destructive button stays disabled until
+  the typed value matches the named object. Reserve for bulk or cascade deletions.
+- No size variants: if the explanation doesn't fit Small, the action needs a full `ModalDialog` with real content.
+
+### States
+| Part | State | Recipe |
+|---|---|---|
+| Confirm button | rest | Solid `Destructive` base, on-color text. |
+| Confirm button | hover / pressed | `Destructive.Hover` / `Destructive.Pressed` at §6 timings. |
+| Confirm button | focus-visible | 1px `BorderFocus` swapped to `Destructive` base + 3px destructive halo at 25% alpha (the invalid-state halo rule generalizes: danger context turns the halo red). |
+| Confirm button | disabled | 45% opacity (type-to-confirm not yet satisfied); no hover response. |
+| Confirm button | busy | Label swaps to 16px on-color `Spinner`, width held; both buttons ignore input. |
+| Cancel button | all | Standard outline-button matrix from the Buttons spec. |
+| Panel / scrim | — | As `ModalDialog`, except scrim click does NOT dismiss (see below). |
+
+### Motion
+Identical to `ModalDialog` (pop, 240ms in / 150ms out). No extra emphasis motion — no shake, no pulse; the red verb is the
+emphasis.
+
+### Content & copy
+Title asks or states the action with the object: "Delete 3 files?" — never a bare "Are you sure?". Copy ≤ 2 sentences,
+consequence first, remedy second if one exists. The confirm button restates the verb and count: "Delete 3 files";
+never "Yes", "OK", or "Confirm". Cancel is "Cancel". No exclamation marks.
+
+### Keyboard & accessibility
+Initial focus lands on **Cancel**, so a reflexive Enter is safe; Tab reaches the destructive button deliberately. Esc
+always cancels. Scrim click does nothing (an irreversible choice must be explicit — this is the one modal where
+`Dismissible` defaults off). Space/Enter activate the focused button. The destructive fill must hold ≥ 4.5:1 with its
+on-color text; the badge glyph vs its 14% tint must hold ≥ 3:1 (the token palette does).
+
+### Do / Don't
+- **Do** name the object and count in title and button. **Don't** write generic "Delete item?" when you know the name.
+- **Do** default focus to Cancel. **Don't** make the destructive button the Enter default.
+- **Do** use type-to-confirm for cascade deletes. **Don't** add a second "Are you really sure?" dialog.
+- **Do** keep the danger color on exactly one element pair (badge + button). **Don't** tint the title or border red.
+
+### D2D notes
+Everything from `ModalDialog` applies. The badge circle is a plain filled ellipse — no gradient, no glow. Destructive halo
+uses the same 25%-alpha outer stroke as the accent halo; only the color changes, so no new render path.
+
+## Drawer
+
+### Purpose & when to use
+An edge-docked modal panel (left or right, right by default) for contextual side work: filters, item detail, quick
+edit, multi-step config — anything where the user benefits from seeing the page it relates to behind the scrim. Do
+NOT use it for a centered decision (use `ModalDialog`), for destructive confirmation (`AlertDialog`), for bottom-anchored
+transient pickers (`Sheet`), or for persistent navigation (that is `Sidebar`, which is not modal).
+
+### Anatomy
+- **Scrim** — shared recipe.
+- **Panel** — `SurfaceRaised`, 1px `Border` on the inner (exposed) edge, Raise 3 shadow cast toward the page. Full
+  host height. `RadiusXl` on the two exposed corners only; the docked edge stays square and borderless (it *is* the
+  window edge).
+- **Header** — `SpacingLg` inset; Title (16px / 600, `Foreground`) left, close X (`CellSm` 24px hit / 16px glyph) right.
+- **Body** — `SpacingLg` horizontal inset; scrolls independently; `SpacingMd` gap under the header.
+- **Footer (optional)** — pinned, `SpacingLg` inset, 1px `BorderSubtle` hairline above, primary action rightmost.
+- **Resize handle** — a 5px-wide hit zone straddling the inner edge, full height. Invisible at rest (the 1px `Border`
+  is the only line); interactive per States.
+
+### Variants & sizes
+- **Right (default)** — detail and edit panels; width 360px default.
+- **Left** — filters and scoping panels that conceptually precede the content.
+- Width is user-resizable between 280px and 60% of host width; apps may set a different default `Extent`. Persist the
+  user's width per drawer purpose across openings.
+
+### States
+| Part | State | Recipe |
+|---|---|---|
+| Panel | rest | Recipe above; container itself not interactive. |
+| Resize handle | hover | Inner edge line thickens to 2px `BorderHover`; cursor becomes horizontal-resize; 90ms in / 140ms out. |
+| Resize handle | pressed (dragging) | 2px `Primary` base line, applied instantly; live width tracking. |
+| Resize handle | focus-visible | Handle is not tab-focusable; keyboard resize is out of scope for 1.0 (document in known-limitations). |
+| Close X | all | Same matrix as `ModalDialog`'s close X, hover fill `Surface2`. |
+| Drawer | busy | Body swaps to skeleton rows (containers use skeleton per §6); footer buttons disabled at 45%. |
+| Drawer | disabled / selected / invalid | n/a at container level. |
+
+### Motion
+**Slide at expressive tempo**: enter 240ms ease-out translating from the docked edge (panel starts fully offscreen)
+while the scrim fades on its own 240ms curve; exit 150ms ease-in back out the same edge. The shadow rides the panel;
+its opacity ramps with progress. Resize is direct manipulation — zero animation, the panel tracks the pointer.
+
+### Content & copy
+Title names the object or task, not the control: "Filter results", "Edit customer", never "Drawer". Empty body state
+(e.g. nothing selected): one 13px `ForegroundMuted` line plus a 20px `ForegroundMuted` glyph, centered — "Select an
+item to see its details." Footer verbs per §9 ("Apply filters", not "OK").
+
+### Keyboard & accessibility
+Focus trap while open; initial focus to the first focusable body control. Esc closes (when `Dismissible`), scrim click
+closes, close X always closes. Focus returns to the trigger. Tab order: header close X last, so the body is reached
+first. Resize handle changes are pointer-only in 1.0; ensure the default width never truncates the footer's buttons.
+
+### Do / Don't
+- **Do** persist the user's chosen width. **Don't** reset to `Extent` every open.
+- **Do** round only the exposed corners. **Don't** apply `RadiusXl` to the docked edge (it leaks background).
+- **Do** cast the shadow toward the page. **Don't** draw a shadow off the docked edge into the window frame.
+- **Do** use a footer for commit/cancel of drawer edits. **Don't** auto-commit on scrim dismiss when edits exist —
+  block dismissal instead.
+
+### D2D notes
+Rounded-one-side geometry: build a path with two rounded and two square corners rather than clipping a full rounded
+rect (clip would antialias the docked edge). During slide, translate the finished panel layer — do not re-layout per
+frame. Handle hover line is a pixel-snapped 2px fill, not a stroked border swap, so the 1px rest border never
+"jumps". Blur snapshot rules identical to `ModalDialog`.
+
+## Sheet
+
+### Purpose & when to use
+A bottom-docked modal panel for transient, coarse interactions: bulk-action bars on selections, quick pickers,
+share/export flows — content the user glances at and dismisses. Prefer a `Sheet` when the trigger lives near the
+bottom of the window or when the content is wide and shallow. Do NOT use it for deep forms (use `Drawer` — vertical
+space is the scarce axis in a sheet), for centered decisions (`ModalDialog`), or as a status area (that is `StatusBar`).
+
+### Anatomy
+- **Scrim** — shared recipe.
+- **Panel** — `SurfaceRaised`, full host width, docked to the bottom edge; 1px `Border` along the top edge only;
+  `RadiusXl` on the two top corners; Raise 3 shadow cast upward.
+- **Grab handle** — a 36×4px pill (radius = half height), horizontally centered, `SpacingSm` from the top edge, fill
+  `ForegroundSubtle`. It is the sheet's drag affordance and a visual signature; always shown.
+- **Header (optional)** — Title (16px / 600) left, close X right, `SpacingLg` inset, starting `SpacingSm` below the
+  handle.
+- **Body** — `SpacingLg` inset; scrolls when taller than the panel.
+- Default height 480px; user-draggable via the handle between 240px and 90% of host height.
+
+### Variants & sizes
+- **Standard (480px, default)** — pickers, action grids.
+- **Compact (240px)** — single-row action bars over a selection.
+- **Tall (90%)** — near-fullscreen browsing (e.g. an emoji/asset gallery); still visibly a sheet because the top
+  corners and handle remain.
+
+### States
+| Part | State | Recipe |
+|---|---|---|
+| Grab handle | rest | `ForegroundSubtle` pill. |
+| Grab handle | hover | `ForegroundMuted`, cursor vertical-resize; 90ms in / 140ms out. |
+| Grab handle | pressed (dragging) | `Foreground`; sheet height tracks the pointer live. |
+| Close X | all | Same matrix as `ModalDialog`'s close X. |
+| Sheet | busy | Body swaps to skeleton; handle stays interactive so the user can still dismiss. |
+| Sheet | disabled / selected / invalid / focus-visible | n/a at container level; handle is pointer-only. |
+
+### Motion
+**Slide at large-surface tempo**: enter 320ms ease-out translating up from the bottom edge, scrim fading in parallel;
+exit ~190ms ease-in downward. Drag-to-dismiss: releasing after dragging the sheet below 60% of its opened height (or
+with downward velocity) dismisses; otherwise it springs back over 150ms ease-in-out. Reduced motion: instant show/hide
+but drag still tracks (it is manipulation, not animation).
+
+### Content & copy
+Title optional; when the content is self-evident (an action grid), omit the header entirely — handle plus content is
+the minimum anatomy. Action labels sentence case, ≤ 24 characters. Empty state as `Drawer`.
+
+### Keyboard & accessibility
+Esc closes; scrim click closes; close X (when the header exists) closes. Focus trap and trigger-restore as the rest of
+the family. Initial focus: first focusable body control; a header-less action sheet focuses its first action. The
+handle is pointer-only — every outcome reachable by drag (dismiss) must also exist as a key (Esc). Contrast: handle at
+`ForegroundSubtle` is an affordance, not information, and is exempt from the 4.5:1 text rule but must stay ≥ 3:1
+against `SurfaceRaised`.
+
+### Do / Don't
+- **Do** keep the handle even with a header. **Don't** treat the handle row as dead space — it drags.
+- **Do** use Compact for selection action bars. **Don't** stack a sheet on top of a drawer or dialog.
+- **Do** spring back from an incomplete dismiss drag. **Don't** snap heights discretely during drag.
+- **Do** cast the shadow upward. **Don't** put critical commit buttons in a sheet the user may flick away — use a
+  `ModalDialog` footer instead.
+
+### D2D notes
+Top-corners-only rounding via a mixed-corner path (same rule as `Drawer`). Drag tracking must translate the composed
+layer per frame through `FrameScheduler` and stop ticking when idle. Spring-back is a 150ms position tween, not a
+physics sim. Blur snapshot per the shared rule; do not re-snapshot during drag.
+
+## WindowDialog
+
+### Purpose & when to use
+A real owned, modal, top-level window with its own chrome: for system-style messages, flows a user might drag aside to
+read the app underneath, dialogs that outlive layout changes of the main window, and dialog stacks (a dialog opened
+from a dialog). Modality is native — the owner is input-disabled while it is open. Do NOT use it for quick in-context
+tasks that belong visually inside the app (use `ModalDialog` — an extra OS window is heavier in every way), and never for
+destructive confirmation without the `AlertDialog` content recipe applied to its body.
+
+### Anatomy
+- **Window** — themed frame: `SurfaceRaised` client background, 1px `Border` window outline, native DWM shadow (the
+  elevation ramp does not apply to real windows — DWM owns their depth).
+- **Title bar** — standard `WindowTitleBar`: 13px title text, close button only (no minimize/maximize — modals are
+  decisions, not workspaces).
+- **Body** — `SpacingXl` (24px) content inset. Message preset: 24px semantic stroke glyph top-left, message text
+  (13px, `Foreground`) beside it with `SpacingMd` gap, wrapping to the dialog width.
+- **Footer** — buttons right-aligned at `Cell` height, `SpacingSm` gaps, 80px minimum button width, `SpacingXl` from
+  body content.
+- Placement: `CenterOwner` default; `CenterScreen` for pre-window startup errors.
+
+### Variants & sizes
+- **Small (360px)** — one-liner messages. **Medium (480px, default)** — most messages and prompts. **Large (640px)**
+  — detailed reports, license text. **Auto** — sized to explicit content.
+- **Semantic variant** — tints the body glyph with the semantic base color; `TintedCaption` additionally fills the
+  title bar with the semantic subtle recipe (14% alpha) — reserve TintedCaption for errors that must be unmissable.
+- **Button presets** — OK / OK-Cancel / Yes-No / Yes-No-Cancel exist for system parity, but custom verb-named footers
+  are the house style; presets are the fallback, not the default choice.
+- **Resizable** — off by default; enable only for Large content the user may want to expand.
+
+### States
+| Part | State | Recipe |
+|---|---|---|
+| Footer buttons | full matrix | Per the Buttons spec: rest/hover/pressed/focus-visible/disabled/busy all apply. |
+| Title-bar close | rest / hover / pressed | Glyph `ForegroundMuted`; hover fill `Surface2` + `Foreground`; pressed `Surface3`. |
+| Owner window | while open | Input-disabled via `EnableWindow`; visually untouched — no scrim on the owner (native modality has no scrim; the separate window boundary carries the "blocked" signal). |
+| WindowDialog | busy | Default button swaps to a 16px `Spinner`, close button disabled at 45%. |
+| WindowDialog | disabled / selected / invalid | n/a at window level. |
+
+### Motion
+None beyond the OS: the window appears and disappears with stock DWM behavior. The motion budget in this family is
+spent on in-tree overlays; a real window animating its own frame reads as broken. Internal content follows normal
+control motion.
+
+### Content & copy
+Title = the subject, ≤ 32 characters ("Update available", not "Information"). Message states fact then next step:
+"The file could not be saved. Check that the folder still exists and try again." Verb-named buttons preferred over
+presets; when presets are unavoidable, pair Yes/No with a question-form message. Never both a titlebar title and a
+repeated bold heading in the body.
+
+### Keyboard & accessibility
+Enter activates the default (visually primary) button; Esc triggers Cancel/No/close (maps to `DialogResult.Cancel`).
+Tab cycles the dialog's controls; initial focus on the safest button (Cancel where present, else the default). Focus
+returns to the owner's previously focused control on close. Stacked dialogs: only the topmost accepts input; closing
+returns control to the one below. Alt+F4 equals the close button.
+
+### Do / Don't
+- **Do** stack a `WindowDialog` above another when a dialog must spawn a dialog. **Don't** stack two in-tree `ModalDialog`s.
+- **Do** use `ShowAsync` and await the result. **Don't** spin a nested message loop.
+- **Do** reserve `TintedCaption` for unmissable errors. **Don't** tint every informational dialog's caption.
+- **Do** keep minimum button width 80px so "Cancel" and "Retry" match. **Don't** let preset buttons shrink to text.
+
+### D2D notes
+The dialog owns its render target; theme changes must reach it via the theme-refresh walk (owned windows are not in
+the main visual tree). No scrim/blur here at all — the owner keeps rendering untouched. DWM provides the drop shadow;
+do not also draw a Raise 3 shadow inside the window bounds.
+
+## File dialogs
+
+### Purpose & when to use
+The framework's own open / save / folder pickers: a two-pane browser presented in a `WindowDialog` (default) or as an
+in-tree modal overlay for kiosk-style apps. Use them whenever the app needs a themed, consistent file pick. Do NOT
+build ad-hoc file lists in a generic `ModalDialog`, and do not use the save dialog for naming non-file objects (a plain
+`ModalDialog` with one input is lighter).
+
+### Anatomy
+Edge-to-edge inside its host (regions carry their own padding):
+- **Toolbar row** — `Cell` height + `SpacingSm` vertical inset, on `SurfaceHeader` with a 1px `BorderSubtle` bottom
+  hairline. Left: back / forward / up icon buttons (`CellSm` 24px square, 16px glyphs). Center: breadcrumb bar fills
+  remaining width — each segment a text button (13px), 16px chevron separators in `ForegroundSubtle`, current segment
+  in Emphasis (14px / 600, `Foreground`), overflow collapsing head segments into a "…" menu button. Right: search
+  well, 200px, `SurfaceSunken` fill, `RadiusMd`. Plus a "New folder" icon button in save/folder modes.
+- **Nav rail** — left pane, 200px wide, `SurfaceSidebar`, 1px `BorderSubtle` right hairline. Items are `Cell`-height
+  rows: 16px glyph + 13px label, grouped (Quick access, This PC, Drives) with Small (12px / 600, `ForegroundMuted`)
+  group headers; drives show a 4px capacity bar in `Primary` on a `SurfaceSunken` track under the label. Active item
+  carries the §2 current-item marker.
+- **File list** — fills the center on `SurfaceRaised`. Rows `Cell` height, `SpacingMd` horizontal inset: 16px type
+  glyph, name (13px `Foreground`, middle-truncated), then right-aligned columns for size and modified date (12px,
+  `ForegroundMuted`). Column headers Small (12px / 600, `ForegroundMuted`) with sort chevrons. Folders sort first.
+- **Preview pane** — right, 240px, collapsible; image thumbnail fitted within `RadiusLg` bounds plus a metadata stack
+  (name, type, size, dates) in 12px `ForegroundMuted`. Hidden automatically below 720px dialog width.
+- **Footer** — `SpacingLg` inset, 1px `BorderSubtle` top hairline: "File name" labelled input (fills), type filter
+  `ComboBox` (200px), then Cancel and the primary verb button.
+
+### Variants & sizes
+- **Open file** — footer input read-only reflecting selection; primary "Open"; double-click a file accepts.
+- **Save file** — editable name input (pre-selected sans extension on open), "New folder" enabled; primary "Save";
+  picking an existing file fills the name and confirming raises an overwrite `AlertDialog` ("Replace report.pdf?" /
+  button "Replace file").
+- **Open folder** — list shows folders only; primary "Select folder" acts on the current directory when nothing is
+  selected.
+- Default dialog size Large (grows to fit); minimum 640×420 with the preview pane auto-hidden.
+
+### States
+| Part | State | Recipe |
+|---|---|---|
+| File row | rest | Transparent on `SurfaceRaised`. |
+| File row | hover | `Surface2` fill; 90ms in / 140ms out. |
+| File row | pressed | `Surface3`, instant. |
+| File row | selected | `SelectionFill` (`Primary.Base` at 14% α=36, composited source-over) + `Foreground` text; multi-select in open mode extends it. |
+| File row | focus-visible | Selection recipe + 1px `BorderFocus` inset ring on the row (keyboard navigation must be traceable without hover). |
+| File row | disabled | Filtered-out types at 45% opacity, not hidden, in open mode; hidden-attribute files render name and glyph in `ForegroundSubtle`. |
+| Nav item | matrix | As Sidebar: hover `Surface1` on `SurfaceSidebar`, active = 1px `Primary` border + `Primary` 14% `SelectionFill`. |
+| List | busy | Directory loading swaps rows for skeleton rows; breadcrumb and nav stay interactive. |
+| List | empty | Centered 20px `ForegroundMuted` folder glyph + "This folder is empty." |
+| Name input | invalid | `Destructive` border + 12px message below ("A file name can't contain \\ / : * ? \" < > |."); primary disabled while invalid. |
+
+### Motion
+The dialog itself follows its host (`WindowDialog`: none; overlay: `ModalDialog` pop). Directory changes cross-fade the
+list content over 150ms ease-out — no sliding, direction is ambiguous in a tree. Preview pane collapse/expand is an
+unfold at 180ms. Sort re-orders instantly.
+
+### Content & copy
+Primary button is always the mode verb: "Open", "Save", "Select folder" — never "OK". Breadcrumb segments show real
+folder names untruncated up to 160px, then middle-truncate. Search placeholder: "Search this folder". Type filter
+entries: "PNG images (*.png)". Error copy states the remedy, per §9.
+
+### Keyboard & accessibility
+Arrow keys move row focus; Enter opens folders / accepts files; Backspace goes up one level; F2 renames (save/folder
+modes); Ctrl+A selects all (multi-open); typing performs prefix jump in the list; Ctrl+F focuses search. Tab order:
+toolbar → nav rail → list → preview → footer. Esc cancels the whole dialog. Focus is never lost on navigation: entering
+a folder focuses its first row; an emptied selection moves focus to the nearest row. Row text at 13px `Foreground` on
+`SelectionFill` must hold ≥ 4.5:1 (the 14% recipe does).
+
+### Do / Don't
+- **Do** keep type glyphs monochrome `ForegroundMuted` (folders included) — color belongs to selection and thumbnails.
+  **Don't** rainbow-tint file types.
+- **Do** middle-truncate long names (extension stays visible). **Don't** end-truncate "…".
+- **Do** confirm overwrites with an `AlertDialog`. **Don't** rely on the row highlight as the only overwrite warning.
+- **Do** auto-hide the preview pane below 720px and re-run layout. **Don't** just toggle visibility without a layout
+  pass (the pane leaves a hole).
+- **Do** show filtered-out files at 45% in open mode. **Don't** silently hide them — users doubt the folder contents.
+
+### D2D notes
+Thumbnails decode on a background thread and marshal to the UI loop before drawing; draw premultiplied bitmaps, cache
+per path+size, and evict on navigation. Virtualize rows — paint only the viewport slice; skeleton rows reuse one
+geometry. Capacity bars and hairlines pixel-snap. Sort chevrons and type glyphs come from the shared `IconKind` path
+cache; never rebuild path geometry per frame.

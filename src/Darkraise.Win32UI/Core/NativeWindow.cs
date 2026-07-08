@@ -72,6 +72,11 @@ internal class NativeWindow : IDisposable
 
         if (msg == NativeConstants.WM_DESTROY)
         {
+            // Clear GWLP_USERDATA before freeing the GCHandle: WM_NCDESTROY (and any other
+            // trailing message) still routes through SharedWndProc, which would otherwise
+            // dereference the freed — possibly reused — handle slot.
+            if (Handle != IntPtr.Zero)
+                NativeMethods.SetWindowLongPtrW(Handle, GWLP_USERDATA, IntPtr.Zero);
             Handle = IntPtr.Zero;
             if (_gcHandle.IsAllocated)
                 _gcHandle.Free();
@@ -79,6 +84,8 @@ internal class NativeWindow : IDisposable
 
         return result;
     }
+
+    private const int GWLP_USERDATA = -21;
 
     /// <summary>
     /// Override in derived classes (Control) to handle messages.

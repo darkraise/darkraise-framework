@@ -13,7 +13,7 @@
   MinHeight="550"
   MinWidth="900"
   WindowStartupLocation="CenterScreen"
-  Style="{StaticResource DarkraiseMaterialDesignWindow}"
+  Style="{StaticResource MaterialDesignWindow}"
 >
   <Window.Resources>
     <converters:NavIconConverter x:Key="NavIconConverter" />

@@ -25,6 +25,7 @@ public sealed class AppShellView : ViewBase<AppShellViewModel>, ITitleBarProvide
         // invokes the factory when logging a navigation error, so BuildView never touches it.
         shell.RightPanel = vm.RightPanel;
         shell.BottomPanel = vm.BottomPanel;
+        shell.TopBar = vm.AppBar;
         shell.Bind(vm, vm.Pages, () => vm.ShellLogger);
         vm.Navigator = shell.NavigateAsync;
         vm.PropertyChanged += OnVmPropertyChanged;

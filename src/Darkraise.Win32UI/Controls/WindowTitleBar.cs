@@ -26,6 +26,7 @@ public class WindowTitleBar : ContainerControl
     private Control? _icon;
     private Control? _content;
     private string _title = "";
+    private bool _titleVisible = true;
     private bool _showMinimize = true;
     private bool _showMaximize = true;
     private bool _showClose = true;
@@ -73,7 +74,18 @@ public class WindowTitleBar : ContainerControl
     }
 
     /// <summary>When false the title text is omitted. Useful for icon-only or fully custom titlebars.</summary>
-    public bool TitleVisible { get; set; } = true;
+    public bool TitleVisible
+    {
+        get => _titleVisible;
+        set
+        {
+            if (_titleVisible == value)
+                return;
+            _titleVisible = value;
+            PerformLayout();
+            Invalidate();
+        }
+    }
 
     /// <summary>
     /// Optional free-form content filling the space between the title and the
@@ -168,6 +180,8 @@ public class WindowTitleBar : ContainerControl
             MinimizeButton.WindowActive = value;
             MaximizeButton.WindowActive = value;
             CloseButton.WindowActive = value;
+            // The caption fill lives in the computed box style; the title text color is content paint.
+            InvalidateBoxStyle(animate: false);
             Invalidate();
         }
     }

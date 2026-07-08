@@ -183,7 +183,9 @@ internal sealed class RecordingDrawingContext : IDrawingContext
     {
         var (x0, y0) = TransformPoint(x, y);
         var (x1, y1) = TransformPoint(x + w, y + h);
-        Clips.Add(new RecordedRect("SetClip", MathF.Min(x0, x1), MathF.Min(y0, y1), MathF.Abs(x1 - x0), MathF.Abs(y1 - y0), default));
+        Clips.Add(
+            new RecordedRect("SetClip", MathF.Min(x0, x1), MathF.Min(y0, y1), MathF.Abs(x1 - x0), MathF.Abs(y1 - y0), default)
+        );
     }
 
     public void SetClipRoundedRect(float x, float y, float w, float h, CornerRadius radius)

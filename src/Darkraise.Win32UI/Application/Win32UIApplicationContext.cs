@@ -4,14 +4,14 @@ using Darkraise.DependencyInjection;
 using Darkraise.Mvvm;
 using Darkraise.Win32UI.Core;
 
-internal sealed class Win32UIApplicationContext(ServiceContainer container) : IApplicationContext
+internal sealed class Win32UIApplicationContext(IServiceResolver resolver) : IApplicationContext
 {
     public T Resolve<T>()
-        where T : class => container.GetRequiredService<T>();
+        where T : class => resolver.GetRequiredService<T>();
 
-    public object Resolve(Type serviceType) => container.GetRequiredService(serviceType);
+    public object Resolve(Type serviceType) => resolver.GetRequiredService(serviceType);
 
-    public IUIDispatcher Dispatcher { get; } = new Win32UIDispatcher();
+    public IUIDispatcher Dispatcher => resolver.GetRequiredService<IUIDispatcher>();
 }
 
 internal sealed class Win32UIDispatcher : IUIDispatcher

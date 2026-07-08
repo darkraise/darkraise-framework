@@ -76,29 +76,39 @@ public class DockPane : Panel, IFrameTickable
         }
     }
 
+    private bool _showResizeGrip;
+
     /// <summary>When true AND in fixed-extent mode, shows a drag-to-resize grip on the inner edge.</summary>
     public bool ShowResizeGrip
     {
-        get => _grip is not null;
+        get => _showResizeGrip;
         set
         {
-            bool want = value && Extent > 0;
-            if (want == (_grip is not null))
+            if (_showResizeGrip == value)
                 return;
-            if (want)
-            {
-                _grip = new DockPaneResizeGrip(this);
-                Add(_grip);
-            }
-            else if (_grip is not null)
-            {
-                Remove(_grip);
-                _grip = null;
-            }
-            EnsureChildOrder();
-            RequestHostLayout();
-            ApplyCollapsedVisibility();
+            _showResizeGrip = value;
+            UpdateGrip();
         }
+    }
+
+    private void UpdateGrip()
+    {
+        bool want = _showResizeGrip && _extent > 0;
+        if (want == (_grip is not null))
+            return;
+        if (want)
+        {
+            _grip = new DockPaneResizeGrip(this);
+            Add(_grip);
+        }
+        else if (_grip is not null)
+        {
+            Remove(_grip);
+            _grip = null;
+        }
+        EnsureChildOrder();
+        RequestHostLayout();
+        ApplyCollapsedVisibility();
     }
 
     internal int CurrentExtentForGrip => Extent;
@@ -112,15 +122,27 @@ public class DockPane : Panel, IFrameTickable
         if (clamped == Extent)
             return;
         Extent = clamped;
-        RequestHostLayout();
-        Invalidate();
         // WM_PAINT is the lowest-priority message, so the WM_MOUSEMOVE flood starves it during a drag and
         // the pane lags the cursor; flush a synchronous repaint so the resize tracks the pointer.
         UpdateRenderHostNow();
     }
 
+    private int _extent;
+
     /// <summary>Fixed docked size in px (width for Right, height for Bottom). 0 (default) = content-sized.</summary>
-    public int Extent { get; set; }
+    public int Extent
+    {
+        get => _extent;
+        set
+        {
+            if (_extent == value)
+                return;
+            _extent = value;
+            UpdateGrip();
+            RequestHostLayout();
+            Invalidate();
+        }
+    }
 
     /// <summary>Lower clamp for the docked extent (px). Default 0.</summary>
     public int MinExtent { get; set; }

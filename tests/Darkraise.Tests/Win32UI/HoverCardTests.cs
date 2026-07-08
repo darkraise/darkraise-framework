@@ -22,7 +22,11 @@ public class HoverCardTests
         stack.Add(label);
         stack.ArrangeOverride(new Rectangle(0, 0, 600, 200));
 
-        var card = new HoverCard { Target = label, Content = new Label { Text = "profile" } };
+        var card = new HoverCard
+        {
+            Target = label,
+            Content = new Label { Text = "profile" },
+        };
         var rect = card.GetTriggerScreenRectForTest();
 
         Assert.Equal(600, rect.Width); // full-width box -> centre is the window centre
@@ -39,7 +43,11 @@ public class HoverCardTests
         row.Add(label);
         row.ArrangeOverride(new Rectangle(0, 0, 600, 200));
 
-        var card = new HoverCard { Target = label, Content = new Label { Text = "profile" } };
+        var card = new HoverCard
+        {
+            Target = label,
+            Content = new Label { Text = "profile" },
+        };
         var rect = card.GetTriggerScreenRectForTest();
 
         Assert.True(rect.Width > 0 && rect.Width < 600, $"expected a content-sized trigger, got width {rect.Width}");

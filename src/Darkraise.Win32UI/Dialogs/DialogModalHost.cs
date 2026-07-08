@@ -27,16 +27,22 @@ internal static class DialogModalHost
         }
 
         int getMessageResult = 1; // >0 = normal; 0 = WM_QUIT pulled out of the queue
+        int swallowedQuitCode = 0;
         try
         {
             dialog.Show();
             Center(dialog, ownerHandle);
 
-            while (
-                NativeMethods.IsWindow(dialog.Handle)
-                && (getMessageResult = NativeMethods.GetMessage(out var msg, IntPtr.Zero, 0, 0)) > 0
-            )
+            while (NativeMethods.IsWindow(dialog.Handle))
             {
+                getMessageResult = NativeMethods.GetMessage(out var msg, IntPtr.Zero, 0, 0);
+                if (getMessageResult <= 0)
+                {
+                    if (getMessageResult == 0)
+                        swallowedQuitCode = (int)msg.wParam;
+                    break;
+                }
+
                 if (msg.message == NativeConstants.WM_KEYDOWN)
                 {
                     int vk = (int)msg.wParam;
@@ -70,11 +76,20 @@ internal static class DialogModalHost
         // If the nested loop swallowed a WM_QUIT (GetMessage returned 0), re-post it so the
         // app's outer message pump still sees the quit and can exit. (Raymond Chen's pattern.)
         if (getMessageResult == 0)
-            NativeMethods.PostQuitMessage(0);
+            NativeMethods.PostQuitMessage(swallowedQuitCode);
     }
 
     private static void Center(ModalHostWindow dialog, IntPtr ownerHandle)
     {
+        // Centering happens in physical screen px, so measure the dialog's actual window
+        // rect (Show() already grew the logical Width/Height by the monitor's DPI scale).
+        int w = dialog.Width,
+            h = dialog.Height;
+        if (NativeMethods.GetWindowRect(dialog.Handle, out var self))
+        {
+            w = self.Width;
+            h = self.Height;
+        }
         int cx,
             cy;
         if (
@@ -83,15 +98,15 @@ internal static class DialogModalHost
             && NativeMethods.GetWindowRect(ownerHandle, out var ownerRect)
         )
         {
-            cx = ownerRect.Left + (ownerRect.Width - dialog.Width) / 2;
-            cy = ownerRect.Top + (ownerRect.Height - dialog.Height) / 2;
+            cx = ownerRect.Left + (ownerRect.Width - w) / 2;
+            cy = ownerRect.Top + (ownerRect.Height - h) / 2;
         }
         else
         {
             int screenW = NativeMethods.GetSystemMetrics(NativeConstants.SM_CXSCREEN);
             int screenH = NativeMethods.GetSystemMetrics(NativeConstants.SM_CYSCREEN);
-            cx = (screenW - dialog.Width) / 2;
-            cy = (screenH - dialog.Height) / 2;
+            cx = (screenW - w) / 2;
+            cy = (screenH - h) / 2;
         }
 
         NativeMethods.SetWindowPos(

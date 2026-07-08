@@ -97,8 +97,7 @@ public class InputOTP : Control
         return sb.ToString();
     }
 
-    private bool IsAcceptable(char c) =>
-        !char.IsControl(c) && !char.IsWhiteSpace(c) && (!_numericOnly || char.IsAsciiDigit(c));
+    private bool IsAcceptable(char c) => !char.IsControl(c) && !char.IsWhiteSpace(c) && (!_numericOnly || char.IsAsciiDigit(c));
 
     private void SetValue(string next)
     {
@@ -170,7 +169,8 @@ public class InputOTP : Control
             bool slotActive = showActive && i == active;
 
             // Disabled reads as a faded version: same fill, fainter border + glyph.
-            var border = slotActive ? Tokens.Primary.Base
+            var border =
+                slotActive ? Tokens.Primary.Base
                 : Enabled ? Tokens.Border
                 : Tokens.BorderSubtle;
             float bw = slotActive ? 1.5f : 1f;

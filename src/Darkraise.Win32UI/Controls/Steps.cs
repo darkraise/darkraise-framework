@@ -17,8 +17,32 @@ public class Steps : Control
         UsesBoxModel = true;
     }
 
-    public string[] Labels { get; set; } = [];
-    public int CurrentStep { get; set; }
+    private string[] _labels = [];
+    private int _currentStep;
+
+    public string[] Labels
+    {
+        get => _labels;
+        set
+        {
+            if (_labels == value)
+                return;
+            _labels = value;
+            Invalidate();
+        }
+    }
+
+    public int CurrentStep
+    {
+        get => _currentStep;
+        set
+        {
+            if (_currentStep == value)
+                return;
+            _currentStep = value;
+            Invalidate();
+        }
+    }
 
     protected override BoxStyle ComputeBoxStyle() => BoxStyle.Default;
 

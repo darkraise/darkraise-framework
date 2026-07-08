@@ -33,8 +33,8 @@ public class GridLayout : ILayoutManager
     {
         var area = new Size(available.Width - padding.Horizontal, available.Height - padding.Vertical);
 
-        var rowHeights = CalculateSizes(RowDefinitions, area.Height, children, isRow: true);
-        var colWidths = CalculateSizes(ColumnDefinitions, area.Width, children, isRow: false);
+        var colWidths = CalculateSizes(ColumnDefinitions, area.Width, area.Height, children, isRow: false);
+        var rowHeights = CalculateSizes(RowDefinitions, area.Height, area.Width, children, isRow: true, colWidths);
 
         int totalWidth = (int)colWidths.Sum() + padding.Horizontal;
         int totalHeight = (int)rowHeights.Sum() + padding.Vertical;
@@ -51,8 +51,8 @@ public class GridLayout : ILayoutManager
             bounds.Height - padding.Vertical
         );
 
-        var rowHeights = CalculateSizes(RowDefinitions, area.Height, children, isRow: true);
-        var colWidths = CalculateSizes(ColumnDefinitions, area.Width, children, isRow: false);
+        var colWidths = CalculateSizes(ColumnDefinitions, area.Width, area.Height, children, isRow: false);
+        var rowHeights = CalculateSizes(RowDefinitions, area.Height, area.Width, children, isRow: true, colWidths);
 
         foreach (var child in children)
         {
@@ -73,8 +73,10 @@ public class GridLayout : ILayoutManager
     private float[] CalculateSizes(
         List<GridDefinition> definitions,
         int totalSize,
+        int crossBudget,
         IReadOnlyList<Controls.Control> children,
-        bool isRow
+        bool isRow,
+        float[]? crossSizes = null
     )
     {
         if (definitions.Count == 0)
@@ -105,7 +107,9 @@ public class GridLayout : ILayoutManager
                         var idx = isRow ? pos.Row : pos.Col;
                         if (idx == i)
                         {
-                            var desired = child.MeasureOverride(new Size((int)remaining, (int)remaining));
+                            float cross = crossSizes is null ? crossBudget : crossSizes.Skip(pos.Col).Take(pos.ColSpan).Sum();
+                            var constraint = isRow ? new Size((int)cross, (int)remaining) : new Size((int)remaining, (int)cross);
+                            var desired = child.MeasureOverride(constraint);
                             maxSize = Math.Max(maxSize, isRow ? desired.Height : desired.Width);
                         }
                     }

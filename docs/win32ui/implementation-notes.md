@@ -14,7 +14,7 @@ User direction: "implement all components and resolve all remaining first" befor
 
 ### Controls added (44 new types)
 
-- **P5b wave 1**: `AspectRatio`, `Highlight`, `Toggle`, `ToggleGroup`, `SegmentGroup` (alias), `Clipboard`, `Swap`, `Timer`
+- **P5b wave 1**: `AspectRatio`, `Highlight`, `Toggle`, `ToggleGroup`, `SegmentGroup` (alias), `Clipboard`, `Swap`, `CountdownTimer`
 - **P5b wave 2**: `DateInput`, `TimePicker`, `TagsInput`, `Editable`, `InputOTP`
 - **P5b wave 3**: `FloatingPanel`, `Resizable`, `Carousel`, `AngleSlider`
 - **P5b wave 4**: `FileUpload`, `Tour`, `Menubar` (alias), `NavigationMenu`, `Sonner`, `Select` (alias)
@@ -25,7 +25,7 @@ User direction: "implement all components and resolve all remaining first" befor
 ### Infrastructure landed
 
 - **`Window.SetFocus(Control?, bool focusVisible)`** — public API delegating to the internal `InputRouter.SetFocus`. Modal controls call this on open.
-- **`Dialog` z-order + focus** on open: re-attaches to the end of `Parent.Children` so `HitTestEngine`'s reverse-z-order walk routes input to the modal first; calls `OwnerWindow.SetFocus(this)` so Escape and arrow keys flow to it.
+- **`ModalDialog` z-order + focus** on open: re-attaches to the end of `Parent.Children` so `HitTestEngine`'s reverse-z-order walk routes input to the modal first; calls `OwnerWindow.SetFocus(this)` so Escape and arrow keys flow to it.
 - **Native `ID2D1LinearGradientBrush`** via vtable dispatch. `Direct2DDrawingContext.FillRoundedRectGradient` now creates a real gradient stop collection + linear gradient brush and calls `FillRoundedRectangle` on the render target via vtable slot 19. Stripe fallback retained as a defensive path if any COM step fails.
 - **`IDrawingContext.FillRoundedRectBackdropBlur`** API hook — the primitive Phase 4 glass controls call. Default impl paints a translucent tinted fill (good enough on uniform backgrounds); the real `CLSID_D2D1GaussianBlur` effect path is documented and remains the next significant Direct2D commitment.
 
@@ -72,7 +72,7 @@ Ten further phases/slices landed in one continuous batch covering the remaining 
 
 ### Controls added in this batch (37 new types)
 
-- **Phase 5a remaining**: `Alert`, `Banner`, `EmptyState`, `Stat`, `Dialog`, `AlertDialog`, `DropdownMenu`, `Field`, `Fieldset`, `HoverCard`, `Avatar`, `Switch`, `ButtonGroup`, `Accordion`, `Collapsible`, `Steps`, `Textarea`, `NumberInput`, `PasswordInput`
+- **Phase 5a remaining**: `Alert`, `Banner`, `EmptyState`, `Stat`, `ModalDialog`, `AlertDialog`, `DropdownMenu`, `Field`, `Fieldset`, `HoverCard`, `Avatar`, `Switch`, `ButtonGroup`, `Accordion`, `Collapsible`, `Steps`, `Textarea`, `NumberInput`, `PasswordInput`
 - **Phase 5b (slimmed)**: `Drawer`, `Sheet`, `Command`
 - **Phase 5c (subset)**: `RadioGroup`, `Marquee`, `RatingGroup`
 - **Phase 6**: `PageHeader`, `BrandLogo`, `SidebarLayout`, `TopNavLayout`

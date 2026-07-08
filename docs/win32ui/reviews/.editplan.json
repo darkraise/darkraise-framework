@@ -1,0 +1,261 @@
+{
+  "editPlan": [
+    {
+      "file": "design-system.md",
+      "anchorQuote": "**Selection recipe:** selected rows/items = `Primary` at 14% alpha fill + `Foreground` text (+ spine where the control",
+      "proposed": "Name and pin the primitive `SelectionFill`. Replace the paragraph with: `SelectionFill` — selected rows/items, the current menu/dropdown item, and an *open* menu/dropdown item paint `Primary.Base` composited at 14% alpha (α = 36/255) straight over the host surface (source-over, never a pre-blended lerp) + `Foreground` text. Hover/press = a single neutral surface step (`Surface1`/`Surface2`/`Surface3` per host) painted *beneath* the constant fill; the accent alpha never deepens. Carve-outs: (1) binary/committed single values — checkbox, radio, ToggleSwitch, the icon `Toggle` at toolbar sizes, the SegmentedControl chip, the Calendar selected day — use solid `Primary` + on-color glyph, not the tint; (2) the accent spine (§2) is navigation-only — on top/underline Tabs it is the *sole* marker with no fill, while `Sidebar` items and left-docked tab rows pair spine + `SelectionFill`; (3) 'open' is scoped to menu/dropdown items only — disclosure-open (Accordion/Collapsible), a trigger while its popover/dropdown is open (neutral `Surface3`), Steps 'current' and Pagination Outlined 'current' (both bordered, not filled) are NOT `SelectionFill`. The solid CTA `Primary` fill stays separate.",
+      "why": "The load-bearing selection primitive: names it, pins the source-over math, and corrects three over-broad clauses (spine-vs-top-tabs, 'open' scope, toggle) the raw finding had wrong.",
+      "severity": "major"
+    },
+    {
+      "file": "design-system.md",
+      "anchorQuote": "§3.4 selection recipe (subtle fill for items, solid fill for binary controls, spine for navigation).",
+      "proposed": "`SelectionFill` (§3.4) for items, with the neutral hover/press step painted beneath it; solid `Primary` fill for binary/committed single values; the accent spine (§2) added on top for navigation.",
+      "why": "Aligns the §6 state-matrix row with the named primitive and the single-level-hover rule.",
+      "severity": "minor"
+    },
+    {
+      "file": "design-system.md",
+      "anchorQuote": "| `Border` / `BorderDefault` | Structural outlines: inputs, cards, popovers | `#2E3138` | `#D8DCE2` |",
+      "proposed": "Two token-canon edits in §3.3/§5. (a) This row → `| `Border` | Structural outlines: inputs, cards, popovers | `#2E3138` | `#D8DCE2` |` (drop the code-only `BorderDefault` synonym). (b) The `Cell*`/`ControlHeight*` rows → keep only `CellSm`/`Cell`/`CellLg` in the size cells and append one line: '`ControlHeightSm`/`ControlHeight`/`ControlHeightLg` are code-level synonyms of `CellSm`/`Cell`/`CellLg` (ThemeTokens.cs); specs use the `Cell*` names.' Do not fully delete `ControlHeight` — implementation-notes.md still references it.",
+      "why": "Canonicalizes structural-border and control-height vocabulary while keeping the still-referenced ControlHeight alias from being orphaned.",
+      "severity": "minor"
+    },
+    {
+      "file": "design-system.md",
+      "anchorQuote": "entrances decelerate, exits accelerate and run ~60% of the entrance duration.",
+      "proposed": "entrances decelerate, exits accelerate and run ~60% of the entrance duration. This 60% law governs the entrance patterns below (Pop, Slide, Unfold, and expressive/large-surface reveals). Hover and press state fades are the deliberate exception: hover fades 90ms in / 140ms out (the slower out-fade absorbs transient pointer passes without flicker) and press applies at 0ms, releasing over 90ms, per the §6 state matrix.",
+      "why": "Reconciles §7's universal 60% claim with the §6 hover/press-fade contract the whole spec set relies on.",
+      "severity": "major"
+    },
+    {
+      "file": "design-system.md",
+      "anchorQuote": "**Unfold** (accordion, collapsible, tree expand): height eases with content clipped; chevron rotates in sync (150ms).",
+      "proposed": "**Unfold** (accordion, collapsible, tree expand): height eases with content clipped; the chevron rotates in sync with the height fraction. Row/inline disclosures (tree expand, inline code fold) use the 150ms state tempo; standalone container disclosures (Accordion, Collapsible, dynamically inserted Alerts and Notification rows, file-dialog preview panes) use 180ms open with the exit following the 60% rule. NOTE (owner decision): the exit must be a SINGLE value — containers.md currently says 120ms close for Accordion/Collapsible while feedback.md says ~110ms for Alert/NotificationBanner; pick one 60% value (recommend ~110ms = 61% of 180) and align all four specs plus this line.",
+      "why": "The row-vs-container tempo split is real, but the exit number must not silently pick a side; flags the 110-vs-120 reconciliation instead of asserting one.",
+      "severity": "major"
+    },
+    {
+      "file": "design-system.md",
+      "anchorQuote": "`ChartColors[0..4]`: teal `#14B8A6`, blue `#4C9AFF`, violet `#8B7CF6`, amber `#F5A623`, rose `#F06292` — stepped around",
+      "proposed": "Recolor slots 1 and 3 off the semantic bases and rename the color-words: `ChartColors[0..4]`: teal `#14B8A6`, indigo (offset off `Info`), violet `#8B7CF6`, gold (offset off `Warning`, pushed toward yellow ~50° hue so it clears a visible gap from Warning's ~44°), rose `#F06292`. Add: slot 0 intentionally equals `Primary` and tracks the active preset; no chart slot may equal a semantic hue value, mirroring how `Syntax.Function` is already offset off `Info` in design/code.md. Keep 'Never use chart colors for UI states.' Both replacement hexes are PROVISIONAL pending §10 contrast re-verification before sign-off.",
+      "why": "Two of five decorative chart slots are literal copies of the Info and Warning semantic bases, breaking §1.3's no-leakage rule; fix leaves the exact gold hex for owner sign-off.",
+      "severity": "major"
+    },
+    {
+      "file": "design-system.md",
+      "anchorQuote": "- Left-docked tab strips: spine on the right edge (always the edge facing the content it controls).",
+      "proposed": "- Left-docked tab strips: spine on the **right edge** — the edge facing the content it controls. This content-facing rule governs tab strips only; navigation rails above deliberately mark the item's **leading** edge, so a left `Sidebar` and a left-docked tab strip place their spines on opposite edges by design, not by accident.",
+      "why": "'Always the edge facing the content' is contradicted by the Sidebar left-edge rule; the split is intentional and needs stating.",
+      "severity": "minor"
+    },
+    {
+      "file": "design-system.md",
+      "anchorQuote": "Empty-state glyphs use `ForegroundSubtle` at minimum.",
+      "proposed": "Functional empty-state glyphs (16–20px) and empty-state invitation text use `ForegroundMuted` — meant to be read, they must clear the UI-glyph / tertiary-text floor (§10). `ForegroundSubtle` stays for placeholders, disabled hints, decorative marks, and large (32–48px) illustrative empty-state art, whose reduced salience is intentional (Media & Motion · Icon).",
+      "why": "§3.2 and §10 gave opposite rules for the same element; resolves to the a11y floor while preserving the deliberate 32/48px illustrative-art carve-out.",
+      "severity": "major"
+    },
+    {
+      "file": "extending-controls.md",
+      "anchorQuote": "Selected items = `Primary` at 14% alpha fill + `Foreground` text (+ spine for navigation). Checked binary controls = solid `Primary` fill + on-color glyph (`Primary.Foreground`).",
+      "proposed": "Selected/current/open items = `SelectionFill` — `Primary.Base` composited at 14% alpha (α=36) straight over the host, never a pre-blended lerp; `Foreground` text; hover/press = the host's neutral surface step painted beneath the constant fill. Committed single values (checkbox/radio/switch/toggle, the SegmentedControl chip, the Calendar selected day) = solid `Primary` fill + on-color glyph (`Primary.Foreground`). The accent spine (§2) is an additional navigation-only marker, not a fill.",
+      "why": "The contributor checklist is where authors copy the recipe; naming the primitive and the source-over math here prevents hand-rolled blends.",
+      "severity": "minor"
+    },
+    {
+      "file": "design/controls-catalog.md",
+      "anchorQuote": "**MenuBar** | The persistent horizontal menubar",
+      "proposed": "Move this MenuBar row out of the `## Overlays` table into the `## Navigation` table, after ToolBar/AppBar. (Its own guidance already notes it was 'previously mis-scoped as an overlay Menu'.)",
+      "why": "MenuBar is persistent full-width chrome with no trigger; the catalog category must match the spec relocation.",
+      "severity": "major"
+    },
+    {
+      "file": "design/controls-catalog.md",
+      "anchorQuote": "**Steps** | A numbered progress indicator",
+      "proposed": "Move this Steps row out of the `## Containers` table into the `## Status & indicators` table, after CircularProgressBar (before NotificationBell).",
+      "why": "Steps hosts no content — it is a numbered progress indicator; catalog category must match the spec relocation.",
+      "severity": "major"
+    },
+    {
+      "file": "design/controls-catalog.md",
+      "anchorQuote": "the framework's only doorway to repeating motion",
+      "proposed": "Three catalog nits. (a) This phrase → 'the general-purpose wrapper for looping motion (Spinner and the progress indicators own their own continuous motion)'. (b) 'yet no control encodes the pattern.' → 'yet no single control packages it — `Center` hosts the empty-state composition but callers hand-assemble the icon, copy, and action every time.' (c) 'Toggle already hosts a Swap internally for its pill' → 'Toggle already hosts a Swap internally as its checked-state glyph' (the pill is ToggleSwitch's shape).",
+      "why": "Three absolute/wrong claims each contradicted by a peer control's own catalog row.",
+      "severity": "minor"
+    },
+    {
+      "file": "design/README.md",
+      "anchorQuote": "Tooltip, HoverCard, Popover, DropdownMenu, ContextMenu, Menu, VirtualizedDropdownMenu",
+      "proposed": "Batch of category-list parity fixes (apply all): (1) Overlays line (this anchor) → 'Tooltip, HoverCard, Popover, DropdownMenu, ContextMenu, VirtualizedDropdownMenu' — drops the stale 'Menu' token AND removes MenuBar (which relocates to Navigation). (2) Actions line → add SplitButton after ButtonGroup. (3) Layout line → add GridPanel after Grid. (4) Navigation line → 'Sidebar, MenuBar, TabControl, ToolBar, AppBar, Pagination'. (5) Containers line → remove Steps. (6) Status line → add Steps after CircularProgressBar. (7) Modals line → 'ModalDialog, AlertDialog, Drawer, Sheet, WindowDialog, file dialogs'.",
+      "why": "Restores one-heading = one-catalog-row = one-README-token parity for shipping controls and keeps README in sync with the MenuBar/Steps relocations and the Menu→MenuBar / Dialog→ModalDialog renames. Resolves the axis-6-vs-axis-8 conflict on the Overlays line in favor of removal.",
+      "severity": "minor"
+    },
+    {
+      "file": "design/actions.md",
+      "anchorQuote": "Solid `Primary` fill, `Primary.OnColor` label, no border",
+      "proposed": "Token canonicalization across actions.md — apply all occurrences. (A) `.OnColor` → `.Foreground` at: this line; 'Solid `Destructive` fill, `Destructive.OnColor` label'; '`Primary` fill, `Primary.OnColor` glyph+label'; '`Primary.OnColor` on `Primary` and `ForegroundMuted` on'; the Toggle Rest row thumb '`Primary.OnColor`'. (B) `BorderDefault` → `Border` at: the Secondary button row; the Toggle Rest track row; the Swap Outlined row; the Swap Filled row; the SegmentedControl 'single 1px `BorderDefault` divider'; and the Subtle-column Rest cell (`SurfaceRaised` + `Border`). (C) In that same Subtle Rest cell, the bare 'subtle-fg' → `Primary.SubtleForeground` (the fill there is `Primary` 14%).",
+      "why": "`OnColor` is not a ColorSet member (the member is `Foreground`); `BorderDefault` is a code-only synonym of `Border`; `subtle-fg` must be ColorSet-qualified like every other spec.",
+      "severity": "major"
+    },
+    {
+      "file": "design/actions.md",
+      "anchorQuote": "stays visible on the shared accent (`BorderStrong` on a Primary fill, `BorderDefault` on Secondary).",
+      "proposed": "Replace the invented `BorderStrong` divider with an on-color hairline, and reword its lead-in prose so both agree. (1) The full sentence → describe the divider as 'a translucent on-color hairline — `Primary.Foreground` at 25% alpha — so it stays visible on the shared accent (`Border` on Secondary)'; drop the 'one shade stronger than the fill's own border' framing at :182-183. (2) The Do/Don't bullet '- Do use `BorderStrong` for the divider on a Primary fill.' → '- **Do** use an on-color hairline (`Primary.Foreground` at 25% alpha) for the divider on a Primary fill.' (3) The SplitButton D2D note at :241 ('one shade above the fill's border token so it survives on the solid accent') → reword to the same on-color-hairline recipe. Use 25% (not 24%) to match the §6 focus-halo / feedback.md on-color convention.",
+      "why": "`BorderStrong` is undefined in §3.3 and absent from code (§12 violation); all three references and the lead-in prose must move to the defined on-color-hairline recipe at the canonical 25% alpha.",
+      "severity": "major"
+    },
+    {
+      "file": "design/feedback.md",
+      "anchorQuote": "the variant's `OnColor`; inline action is an underlined `OnColor` link; no hairline needed (the fill is the edge).",
+      "proposed": "Canonicalize every `OnColor` → `Foreground` in feedback.md (Banner/Notification emphasis): this line (both occurrences); '- Inline action (solid emphasis) — rest: `OnColor` text…'; 'one tint layer of `OnColor` at the §6 surface-step equivalent…'; 'the halo rendered in `OnColor` at 25% alpha…'; '- Dismiss button … the glyph is `OnColor`.'; 'uses only `OnColor` on `Base`…'.",
+      "why": "`OnColor` is not a ColorSet member; the canonical on-fill text member is `Foreground`.",
+      "severity": "major"
+    },
+    {
+      "file": "design/feedback.md",
+      "anchorQuote": "### States (full §6 matrix)",
+      "proposed": "Two feedback.md fixes. (1) Convert the NotificationBanner States bullets into a §6 table under a normalized '### States' heading, preserving every row IN §6 ORDER and RESTORING the source's final bullet as a data-state row: '| Unread (data state) | 6px `Primary.Base` dot + title at weight 600. Read: dot hidden, title at weight 400. |' (do not drop it — it is the second unread signal cited under Keyboard & accessibility). (2) In the Toast section, change the Anatomy clamp 'up to 3 lines then ellipsis' → '2 lines then ellipsis' to match Toast's own ≤2-line copy cap and sibling NotificationBanner.",
+      "why": "NotificationBanner States are bullets under a nonstandard heading (convert like the other specs, without losing the Unread row); Toast's Anatomy self-contradicts its copy cap.",
+      "severity": "major"
+    },
+    {
+      "file": "design/navigation.md",
+      "anchorQuote": "Item rows implement the full §6 matrix:",
+      "proposed": "Convert four bullet State lists in navigation.md into §6 tables, lossless and in §6 order (Rest/Hover/Pressed/Focus-visible/Selected/Disabled/Invalid/Busy, non-state notes moved to trailing prose): Sidebar item (this anchor), TabControl (anchor '- **Rest (inactive)**: label `ForegroundMuted`…'), ToolBar item (anchor 'Per item (all inherit §6 exactly):'), Pagination (anchor '- **Rest (page cell)**: transparent, label `ForegroundMuted`.'). Keep the variant-aware Selected wording verbatim: top tabs = spine alone / left-docked = spine + `Primary` 14%; Pagination current = `Primary` 14% (Outlined = `Primary` border).",
+      "why": "Four full-§6 interactive controls are documented as bullets while the majority of specs use the state table.",
+      "severity": "minor"
+    },
+    {
+      "file": "design/navigation.md",
+      "anchorQuote": "Contents: 20px icon, 10px gap, label Small 12px",
+      "proposed": "Two off-ladder gaps → `SpacingSm` (8). (1) This Sidebar-item line: '10px gap' → '`SpacingSm` (8) gap'. (2) The Tab line 'optional 16px leading icon, 6px gap, label Small 12px' → 'optional 16px leading icon, `SpacingSm` (8) gap, label Small 12px'. (Both are inline single-line icon-label pairings; the block-gutter `SpacingMd` used by Alert/Toast does not apply here.)",
+      "why": "10px and 6px map to no §8 spacing token and contradict the SpacingSm gap used by the Sidebar's own footer row and every inline icon-label control.",
+      "severity": "major"
+    },
+    {
+      "file": "design/overlays.md",
+      "anchorQuote": "- Rest: transparent row, `Foreground` label, `ForegroundMuted` shortcut.",
+      "proposed": "Convert two bullet State lists in overlays.md into §6 tables (lossless, §6 order, non-state behaviors like 'Trigger while open' and 'Hover-slide' moved to trailing notes): DropdownMenu rows (this anchor) and MenuBar top-level items (anchor '- Rest: `Foreground` label on `SurfaceHeader`.'). The MenuBar table travels with the section when it relocates to navigation.md (next edit) — apply the conversion first, then relocate, or apply it in the new home.",
+      "why": "Two full-§6 interactive controls in overlays.md are documented as bullets.",
+      "severity": "minor"
+    },
+    {
+      "file": "design/overlays.md",
+      "anchorQuote": "## MenuBar",
+      "proposed": "Relocate the entire `## MenuBar` section out of overlays.md into navigation.md, placed beside ToolBar/AppBar. MenuBar is persistent full-width window chrome with no trigger and no floating surface, so it does not fit the 'light floating surfaces anchored to a trigger' category. (Owner: confirm Navigation vs Window & shell — StatusBar is an equally strong structural twin.)",
+      "why": "MenuBar is persistent chrome, not a trigger-anchored overlay; the catalog and README moves depend on this.",
+      "severity": "major"
+    },
+    {
+      "file": "design/containers.md",
+      "anchorQuote": "## Steps",
+      "proposed": "Relocate the entire `## Steps` section out of containers.md into status.md, placed beside ProgressBar/CircularProgressBar. Steps hosts no content — it is a numbered progress indicator — so it does not fit the Containers 'grouping and structuring content' charter. (Owner: confirm Status vs Navigation — Steps renders the accent spine and has back-navigation.)",
+      "why": "Steps groups no content; catalog and README moves depend on this relocation.",
+      "severity": "major"
+    },
+    {
+      "file": "design/status.md",
+      "anchorQuote": "badge for removable selections — that is `Tag`/`TagsInput`.",
+      "proposed": "Four status.md corrections. (1) This phrase → 'badge for removable selections — that is a chip in `TagsInput`' (no `Tag` control exists). (2) '`HotKeyTextBox`. Do NOT use it to style arbitrary code tokens' → '`HotkeyInput`. …' (HotKeyTextBox is the WpfEx precedent). (3) Spinner 'one revolution per 900ms' → 'per 1000ms' (match CircularProgress + Animate Spin). (4) NotificationBell count badge 'solid `Destructive` pill, 14px tall, min-width 14px' → '16px tall, min-width 16px' (Badge Sm geometry, which the bell cites). Plus convert the NotificationBell States bullets (anchor '- Rest: transparent fill, `Foreground` glyph, badge as configured.') into a §6 table, and change its empty-state 'a `ForegroundSubtle` bell-off glyph' → '`ForegroundMuted`'.",
+      "why": "Batches status.md's terminology (phantom Tag control, wrong framework's HotKeyTextBox), motion-speed drift, badge-size drift, bullet-to-table conversion, and the empty-state glyph floor.",
+      "severity": "major"
+    },
+    {
+      "file": "design/text-input.md",
+      "anchorQuote": "- **Rest**: `SurfaceSunken` fill, `Border`, `Foreground` text, `ForegroundSubtle` placeholder.",
+      "proposed": "Convert eight bullet State lists in text-input.md into §6 tables (lossless, §6 order, by-reference intros and non-state notes like counter thresholds kept as trailing prose): TextBox (this anchor), Textarea, InputGroup, NumberInput, PasswordInput, TagsInput, InputOTP, and Field. Preserve the deliberate any-pointer-focus-vs-keyboard-halo distinction inside each Focus-visible cell.",
+      "why": "TextBox is the canonical text input yet uses bullets while HotkeyInput in the same file is a table; all eight interactive controls should match.",
+      "severity": "minor"
+    },
+    {
+      "file": "design/code.md",
+      "anchorQuote": "| Disabled | Not applicable — omit the block instead of disabling it. |",
+      "proposed": "Add an Invalid row to the CodeDisplay States table: '| Invalid | Not applicable — a read-only snippet has nothing to validate; content-level errors belong to `CodeEditor` diagnostics. |'. (Also flip the CodeDisplay empty-state line at :88, 'centered `ForegroundSubtle` line', to `ForegroundMuted` under the empty-state sweep.)",
+      "why": "CodeDisplay skips the one §6 state (Invalid) that its twin CodeEditor and sibling Calendar both carry as an explicit N/A row.",
+      "severity": "minor"
+    },
+    {
+      "file": "design/range-pickers.md",
+      "anchorQuote": "(`SurfaceOverlay`, 1px `Border`, `RadiusSm`, Raise 2 shadow, Small 12px `Foreground` text",
+      "proposed": "(`SurfaceOverlay`, 1px `Border`, `RadiusMd`, Raise 2 shadow, Small 12px `Foreground` text",
+      "why": "The bubble self-identifies as 'a standard tooltip surface', and the standard Tooltip body is fixed at RadiusMd; RadiusSm is drift.",
+      "severity": "major"
+    },
+    {
+      "file": "design/media-motion.md",
+      "anchorQuote": "Color is never the only signal: warning/elapsed changes pair with the caption text change (§10).",
+      "proposed": "Two media-motion.md fixes. (1) This line → append: 'On the **Ring Sm** size the Warning and Elapsed states keep the 12px digits at `Foreground` and let only the arc take the semantic hue — 12px digits cannot clear the 3:1 large-text floor a recolor needs (see Keyboard & accessibility).' Also update the a11y prose (lines ~338-339) to say 'warning/destructive hue' (or 'the semantic hue'), not 'warning hue' alone, so both halves cover Elapsed. (2) The Animate line 'the framework's only doorway to repeating motion, kept' → 'the general-purpose wrapper for looping motion — Spinner and the progress indicators own their own continuous motion — kept' (self-contradicted two lines later).",
+      "why": "The States table recolors Ring-Sm digits unconditionally while a11y carves them out; and 'only doorway to repeating motion' is contradicted within the same paragraph.",
+      "severity": "major"
+    },
+    {
+      "file": "design/modals.md",
+      "anchorQuote": "Close X at top-right: 28×28px hit",
+      "proposed": "Three modals.md fixes. (1) Close-X hit rect off the Cell ladder → `CellSm` (24×24): this line 'Close X at top-right: `CellSm` (24×24) hit'; the focus-ring line 'outside the 28px hit rect' → 'outside the `CellSm` (24px) hit rect'; the Drawer header 'close X (28px hit / 16px glyph)' → 'close X (`CellSm` 24px hit / 16px glyph)' (Drawer/Sheet reference the same matrix). (2) The blanket 'elevation **Raise 3** … `RadiusXl` corners' → add a carve-out: '— except `WindowDialog`, a real owned OS window that uses its native themed frame and DWM drop shadow instead of the elevation ramp, and its native window corners instead of `RadiusXl` (see its spec);'. (3) Under the empty-state sweep, flip the two file-dialog/Drawer empty-state glyphs at :393 and :195 from `ForegroundSubtle` → `ForegroundMuted`.",
+      "why": "28px is off the Cell ladder while the glyph is already the CellSm 16px; the Raise-3/RadiusXl blanket contradicts WindowDialog's native frame.",
+      "severity": "major"
+    },
+    {
+      "file": "design/layout.md",
+      "anchorQuote": "Two members, one section. **`Grid`** is the equal-column grid:",
+      "proposed": "Split this shared section into two peer headings — `## Grid` (equal-column grid) and `## GridPanel` (WPF-style track grid) — each carrying the standard Purpose/Anatomy/Variants/States/Motion/Content/Keyboard/Do-Don't/D2D skeleton; partition the existing already-separated prose losslessly and leave the category-intro picker rule intact. Also (empty-state sweep) flip the canonical `Center` empty-state at :252 and :275-276 from `ForegroundSubtle` → `ForegroundMuted` so the canonical container matches its consumers.",
+      "why": "GridPanel is the only shipping control documented under another control's heading; and layout.md's Center is the canonical empty-state source that must lead, not lag, the ForegroundMuted sweep.",
+      "severity": "major"
+    },
+    {
+      "file": "design/selection.md",
+      "anchorQuote": "Hovering a selected chip deepens toward `Primary` 20%.",
+      "proposed": "A hovered selected chip paints its neutral hover step (`Surface2`/`Surface3` per host) *beneath* the constant `SelectionFill`; the accent alpha stays 14% and never deepens to 20%. (Also, empty-state sweep: change 'Use `ForegroundSubtle` at minimum for any empty-state glyph.' → 'Use `ForegroundMuted` for any empty-state glyph (§10 — `ForegroundSubtle` is below the UI-glyph contrast floor).')",
+      "why": "FilterChip is the sole item-selection control that deepens the accent on hover; every sibling keeps a constant 14% fill with a neutral step beneath.",
+      "severity": "major"
+    },
+    {
+      "file": "design/*.md",
+      "anchorQuote": "- Do keep exactly one Primary button per view region. / Don't line up two solid-accent buttons and make the user guess.",
+      "proposed": "CROSS-FILE Do/Don't voice normalization: convert the minority unbolded-slash form to the canonical `**Do** … **Don't** …` bold-lead form throughout actions.md (25 bullets, this anchor), overlays.md (31 bullets, e.g. '- Do keep one tooltip visible at a time…'), and status.md (46 bullets, e.g. '- Do default to subtle variants…'). Purely typographic; no semantic change. While in overlays.md, also tighten 'render the shortcut as a `Kbd` chip inside a tooltip' → 'Kbd cap' to match the Kbd spec's vocabulary.",
+      "why": "13 of 16 specs use the bold-lead Do/Don't form; these three are the outliers.",
+      "severity": "minor"
+    },
+    {
+      "file": "design/*.md",
+      "anchorQuote": "20px icon `ForegroundSubtle`, one Body line `ForegroundMuted`",
+      "proposed": "CROSS-FILE empty-state sweep — flip every FUNCTIONAL (16–20px) empty-state glyph and every empty-state invitation LINE from `ForegroundSubtle` → `ForegroundMuted` (§10 floor): data.md 'DataGrid' (this anchor → '20px icon `ForegroundMuted`'); containers.md Card ':66', Accordion ':197', Carousel image glyph ':403'; plus the already-noted status.md bell-off, modals.md :393/:195, code.md :88, selection.md, and layout.md Center :252/:275-276 (listed in their own edits). Do NOT touch large 32/48px illustrative art (media-motion.md :48/:80, QrCode :146) — that stays `ForegroundSubtle` by design.",
+      "why": "§10 says functional empty-state glyphs/text must clear the UI-glyph tertiary floor; consumers currently restate the below-floor §3.2 value, and the canonical rule (edit 8) needs matching consumers.",
+      "severity": "major"
+    }
+  ],
+  "ownerDecisions": [
+    {
+      "decision": "SelectionFill alpha value (currently 14% / α=36 source-over).",
+      "recommendation": "Keep 14% (α=36/255). It is already the dominant value across data.md, selection.md, navigation.md, and extending-controls.md; the primitive should pin it rather than reopen it. This is the one number that is genuinely your aesthetic call."
+    },
+    {
+      "decision": "Icon Toggle at toolbar sizes: solid Primary fill vs 14% SelectionFill. actions.md specs solid (rationale: a 14% wash at toolbar sizes reads as hover, not state), but navigation.md:245 and window-shell.md:329 spec ToolBar/StatusBar toggle CELLS at 14%.",
+      "recommendation": "State the split explicitly: the icon `Toggle` control at toolbar sizes = solid `Primary` (keep actions.md), while a wide text/mode toggle CELL in a ToolBar/StatusBar = 14% `SelectionFill`. Then reconcile navigation.md:245 and window-shell.md:329 to name that they are the wide-cell case, so the checklist and the primitive stop contradicting each other."
+    },
+    {
+      "decision": "Unfold container-disclosure EXIT duration: Accordion/Collapsible say 120ms close (labelled '60% rule', but 120/180=67%), while Alert/NotificationBanner say ~110ms (110/180=61%).",
+      "recommendation": "Pick ~110ms as the single 60% value (arithmetically faithful) and align Accordion, Collapsible, Alert, NotificationBanner, and the §7 Unfold line. Otherwise the 120ms container closes visibly violate the very 60% rule they cite once §7 names it."
+    },
+    {
+      "decision": "ChartColors gold/indigo replacement hexes (slots 1 and 3).",
+      "recommendation": "Treat both as provisional. Push the warm slot toward yellow (~50° hue) so it clears a visible gap from Warning (~44°) rather than settling near amber, and re-verify both new hexes against the §10 contrast floors before sign-off. The proposed ~#E9BC3F sat only ~7° off Warning — too close to satisfy its own 'never mistaken for semantic' goal."
+    },
+    {
+      "decision": "MenuBar destination (Navigation vs Window & shell) and Steps destination (Status vs Navigation).",
+      "recommendation": "Lock both deliberately. MenuBar's closest structural twin is StatusBar (both full-width edge-docked SurfaceHeader chrome with no trigger) in Window & shell, though Navigation (beside ToolBar/AppBar) is defensible. Steps renders the accent spine and has back-navigation (Navigation traits) but is framed as a progress indicator (Status). The plan currently routes MenuBar→Navigation and Steps→Status; either is fine as long as all three surfaces (catalog, README, spec) stay in sync, which the batched edits ensure."
+    },
+    {
+      "decision": "Remaining interactive controls still in bullet-State form, not in the verified edit set: overlays.md VirtualizedDropdownMenu (:447) and feedback.md Marquee (:468).",
+      "recommendation": "Convert both to §6 tables in the same pass. Leaving them bulleted keeps overlays.md and feedback.md internally mixed right after DropdownMenu/MenuBar/NotificationBanner become tables — a fresh inconsistency. Low risk, mechanical."
+    }
+  ],
+  "conflicts": [
+    "README.md Overlays list (line 19): axis 6 removes both the stale 'Menu' token AND MenuBar (MenuBar relocates to Navigation) → 'Tooltip, HoverCard, Popover, DropdownMenu, ContextMenu, VirtualizedDropdownMenu'; axis 8 only renames Menu→MenuBar and keeps it in Overlays. RESOLVED in favor of axis 6 — MenuBar is being relocated out of Overlays, so keeping it there contradicts the catalog/spec move. The axis-8 Menu→MenuBar intent is still satisfied by adding MenuBar to the Navigation README line.",
+    "Toggle fill (content conflict surfaced by the SelectionFill primitive): actions.md specs the icon Toggle as SOLID Primary while navigation.md:245 / window-shell.md:329 spec toolbar/statusbar toggle cells at 14%. The primitive text as written would break the Toggle control. RESOLVED by an explicit split (icon Toggle = solid; wide text/mode cell = 14%) — see owner decision; must be reflected wherever both are referenced.",
+    "Unfold exit duration (120ms vs 110ms across containers.md and feedback.md) — the §7 Unfold edit intentionally does NOT pick a side; flagged as an owner decision rather than silently resolved, to avoid manufacturing a new §7-vs-containers contradiction.",
+    "Sequencing (not a true conflict): the overlays.md MenuBar States→table conversion and the MenuBar section relocation touch the same section. Apply the table conversion first, then relocate the section (or apply the conversion in its new navigation.md home). Same for the empty-state sweep vs the per-file empty-state edits — the sweep is the cross-cutting rule; the per-file entries (status.md, modals.md, code.md, selection.md, layout.md) list the same anchors and must not be double-applied."
+  ],
+  "coherenceSummary": "\"Applied together, these edits make the system read as one voice along five axes. (1) One named selection primitive — `SelectionFill`: `Primary.Base` at 14% (α=36) source-over, never a pre-blended lerp, with a single neutral hover/press step painted beneath it, and clean carve-outs for solid binary controls, the navigation-only spine (spine-alone on top tabs), and menu/dropdown 'open' only (not disclosure-open or bordered-current). (2) One canonical token vocabulary — `Border` not `BorderDefault`, `Cell*` not `ControlHeight*`, `ColorSet.Foreground` not the non-existent `.OnColor`, the invented `BorderStrong` replaced everywhere by a defined on-color hairline (`Primary.Foreground` at 25%), and `SubtleForeground` always ColorSet-qualified. (3) One state grammar — every interactive control renders the full §6 matrix as a table, ending the bullet-vs-table split across navigation, overlays, feedback, status, and text-input. (4) One motion law — the 60% exit ratio stated explicitly with its deliberate hover/press-fade exception, a single 1000ms loop speed, and a clear row-vs-container unfold tempo (the one open number, 110 vs 120ms, escalated to you). (5) A semantic/decorative color firewall — chart slots offset off the Info/Warning bases so a categorical series can never be mistaken for a state, and empty-state color split by role (functional 16–20px glyphs and invitation text meet the §10 `ForegroundMuted` floor, while large 32/48px illustrative art stays intentionally `ForegroundSubtle`). Underpinning all of it, structural parity — one control = one spec heading = one catalog row = one README token, filed by charter (MenuBar as chrome, Steps as a progress indicator, GridPanel as its own control).\""
+}

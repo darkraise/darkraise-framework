@@ -106,9 +106,12 @@ public class Box : Panel
         get => _padding;
         set
         {
+            if (_padding == value)
+                return;
             _padding = value;
             Padding = new LayoutPadding(ResolveSpacing(value));
             InvalidateBoxStyle();
+            RequestHostLayout();
         }
     }
 

@@ -27,6 +27,10 @@ public class AppShell : ContainerControl
     public bool ShowSidebar { get; set; } = true;
     public Control? RightPanel { get; set; }
     public Control? BottomPanel { get; set; }
+
+    /// <summary>Optional bar docked across the top of the content region (right of the sidebar), above the
+    /// navigation host — typically an <see cref="AppBar"/>. Persists across page navigation.</summary>
+    public Control? TopBar { get; set; }
     public string? CurrentPageKey { get; private set; }
     public event Action<string>? Navigated;
 
@@ -139,6 +143,8 @@ public class AppShell : ContainerControl
         var rootLayout = new DockLayout();
         if (ShowSidebar)
             rootLayout.SetDockPosition(Sidebar, DockPosition.Left);
+        if (TopBar is not null)
+            rootLayout.SetDockPosition(TopBar, DockPosition.Top);
         if (RightPanel is not null)
         {
             if (RightPanel is DockPane rp)
@@ -156,6 +162,8 @@ public class AppShell : ContainerControl
         Layout = rootLayout;
         if (ShowSidebar)
             Add(Sidebar);
+        if (TopBar is not null)
+            Add(TopBar);
         if (RightPanel is not null)
             Add(RightPanel);
         if (BottomPanel is not null)

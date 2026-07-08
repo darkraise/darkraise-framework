@@ -221,12 +221,12 @@ public class ImageView : Control
         ctx.DrawImageData(buffer, _imgW, _imgH, dx, dy, dw, dh);
     }
 
-    private static void DrawCheckerboard(IDrawingContext ctx, Rectangle area)
+    private void DrawCheckerboard(IDrawingContext ctx, Rectangle area)
     {
         const int cell = 12;
-        var dark = new Color(36, 36, 40);
-        var light = new Color(52, 52, 58);
-        ctx.FillRectangle(area.X, area.Y, area.Width, area.Height, dark);
+        var baseCell = Tokens.Surface1;
+        var altCell = Tokens.Surface3;
+        ctx.FillRectangle(area.X, area.Y, area.Width, area.Height, baseCell);
         int cols = (area.Width + cell - 1) / cell;
         int rows = (area.Height + cell - 1) / cell;
         for (int row = 0; row < rows; row++)
@@ -239,11 +239,19 @@ public class ImageView : Control
                 float cy = area.Y + row * cell;
                 float cw = MathF.Min(cell, area.X + area.Width - cx);
                 float ch = MathF.Min(cell, area.Y + area.Height - cy);
-                ctx.FillRectangle(cx, cy, cw, ch, light);
+                ctx.FillRectangle(cx, cy, cw, ch, altCell);
             }
         }
     }
 
-    public override Size MeasureOverride(Size available) =>
-        HasExplicitWidth || HasExplicitHeight ? new Size(Width, Height) : available;
+    public override Size MeasureOverride(Size available)
+    {
+        if (HasExplicitWidth && HasExplicitHeight)
+            return new Size(Width, Height);
+        if (HasExplicitWidth)
+            return new Size(Width, HasImage ? (int)MathF.Round(Width * _imgH / (float)_imgW) : Width);
+        if (HasExplicitHeight)
+            return new Size(HasImage ? (int)MathF.Round(Height * _imgW / (float)_imgH) : Height, Height);
+        return available;
+    }
 }

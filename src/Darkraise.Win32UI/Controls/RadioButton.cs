@@ -118,15 +118,23 @@ public class RadioButton : Control, IFrameTickable
         {
             ctx.FillEllipse(x, y, s, s, Tokens.Border);
             ctx.FillEllipse(x + 1f, y + 1f, s - 2f, s - 2f, Tokens.Surface2);
+            if (_isSelected)
+            {
+                float disabledDot = InnerDotDiameter;
+                float disabledDotOffset = (s - disabledDot) / 2f;
+                ctx.FillEllipse(x + disabledDotOffset, y + disabledDotOffset, disabledDot, disabledDot, Tokens.ForegroundSubtle);
+            }
             return;
         }
 
         // Unselected ring base — always painted; the selected look fades in over it.
-        var unselFill =
-            IsPressed ? Tokens.Surface3
-            : IsHovered ? Tokens.Surface2
-            : Tokens.Surface1;
-        var border = IsPressed ? Tokens.BorderFocus : Tokens.Border;
+        // Hover lifts to Surface3 (not Surface2) so the circle stays distinct when the radio is
+        // hosted on a Surface2/SurfaceOverlay background such as a popover or menu.
+        var unselFill = IsPressed || IsHovered ? Tokens.Surface3 : Tokens.Surface1;
+        var border =
+            IsPressed ? Tokens.BorderFocus
+            : IsHovered ? Tokens.BorderHover
+            : Tokens.Border;
         ctx.FillEllipse(x, y, s, s, border);
         ctx.FillEllipse(x + 1f, y + 1f, s - 2f, s - 2f, unselFill);
 
@@ -144,7 +152,7 @@ public class RadioButton : Control, IFrameTickable
 
         float dot = InnerDotDiameter * t;
         float dotOffset = (s - dot) / 2f;
-        ctx.FillEllipse(x + dotOffset, y + dotOffset, dot, dot, Color.FromArgb(255, 255, 255, 255));
+        ctx.FillEllipse(x + dotOffset, y + dotOffset, dot, dot, Tokens.Primary.Foreground);
     }
 
     protected internal override void OnClick()

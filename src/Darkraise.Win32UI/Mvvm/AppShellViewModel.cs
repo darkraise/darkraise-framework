@@ -47,6 +47,11 @@ public abstract class AppShellViewModel : OneActiveConductor<DarkraiseScreen>
     /// <see cref="Darkraise.Win32UI.Controls.DockPane"/> for the slide/resize behaviour, or any control.</summary>
     public Control? RightPanel { get; set; }
 
+    /// <summary>Optional application bar hosted across the top of the content region (above the navigation
+    /// host, right of the sidebar), persisting across page navigation. Typically an
+    /// <see cref="Darkraise.Win32UI.Controls.AppBar"/>, but any control works.</summary>
+    public Control? AppBar { get; set; }
+
     /// <summary>Optional panel docked to the bottom edge, persisting across page navigation.</summary>
     public Control? BottomPanel { get; set; }
 

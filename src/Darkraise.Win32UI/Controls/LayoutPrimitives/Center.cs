@@ -44,14 +44,16 @@ public class Center : Panel
         get => _inline;
         set
         {
+            if (_inline == value)
+                return;
             _inline = value;
             Layout = new StackLayout(value ? Orientation.Horizontal : Orientation.Vertical)
             {
                 Align = StackAlign.Center,
                 Justify = StackJustify.Center,
             };
-            if (IsVisualNode)
-                PerformLayout();
+            RequestHostLayout();
+            Invalidate();
         }
     }
 
@@ -65,8 +67,11 @@ public class Center : Panel
         get => _minHeight;
         set
         {
+            if (_minHeight == value)
+                return;
             _minHeight = value;
             InvalidateBoxStyle();
+            RequestHostLayout();
         }
     }
 }

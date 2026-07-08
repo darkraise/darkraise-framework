@@ -24,13 +24,27 @@ public class WindowChromeResolverTests
         var t = ThemeManager.Current;
         var chrome = new WindowChrome();
         Assert.Equal(t.Primary.Base, chrome.ResolveCaptionBackground(t, active: true));
-        Assert.Equal(Color.Lerp(t.Primary.Base, t.Surface1, 0.5f), chrome.ResolveCaptionBackground(t, active: false));
+        var inactiveFill = Color.Lerp(t.Primary.Base, t.Surface1, 0.5f);
+        Assert.Equal(inactiveFill, chrome.ResolveCaptionBackground(t, active: false));
         Assert.Equal(t.Primary.Foreground, chrome.ResolveCaptionForeground(t, active: true));
         Assert.Equal(t.Primary.Foreground, chrome.ResolveSystemButtonForeground(t, active: true));
-        var dimmed = ColorHelper.ShiftLightness(t.Primary.Foreground, -0.25f);
-        Assert.Equal(dimmed, chrome.ResolveCaptionForeground(t, active: false));
-        Assert.Equal(dimmed, chrome.ResolveSystemButtonForeground(t, active: false));
+        // The inactive ink is derived from the inactive fill's luminance; assert the readability
+        // contract (dimmed but clearly legible) rather than a hardcoded color.
+        var inactiveInk = chrome.ResolveCaptionForeground(t, active: false);
+        Assert.Equal(inactiveInk, chrome.ResolveSystemButtonForeground(t, active: false));
+        Assert.NotEqual(t.Primary.Foreground, inactiveInk);
+        Assert.True(
+            ContrastRatio(inactiveInk, inactiveFill) >= 3.0,
+            $"inactive caption ink {inactiveInk} unreadable on {inactiveFill}"
+        );
         ThemeManager.Initialize();
+    }
+
+    private static double ContrastRatio(Color a, Color b)
+    {
+        double la = ColorHelper.GetLuminance(a);
+        double lb = ColorHelper.GetLuminance(b);
+        return (Math.Max(la, lb) + 0.05) / (Math.Min(la, lb) + 0.05);
     }
 
     [Fact]

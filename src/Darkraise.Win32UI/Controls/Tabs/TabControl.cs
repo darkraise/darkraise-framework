@@ -128,12 +128,91 @@ public class TabControl : ContainerControl, IScrollable
 
     public TabItem? ActiveTab => _activeTabIndex >= 0 && _activeTabIndex < _tabs.Count ? _tabs[_activeTabIndex] : null;
 
-    public TabPosition Position { get; set; } = TabPosition.Top;
-    public TabVariant Variant { get; set; } = TabVariant.Elevated;
-    public TabSizing Sizing { get; set; } = TabSizing.AutoWithMinMax;
-    public int MinTabWidth { get; set; } = 80;
-    public int MaxTabWidth { get; set; } = 240;
-    public int FixedTabWidth { get; set; } = 160;
+    private TabPosition _position = TabPosition.Top;
+    private TabVariant _variant = TabVariant.Elevated;
+    private TabSizing _sizing = TabSizing.AutoWithMinMax;
+    private int _minTabWidth = 80;
+    private int _maxTabWidth = 240;
+    private int _fixedTabWidth = 160;
+
+    public TabPosition Position
+    {
+        get => _position;
+        set
+        {
+            if (_position == value)
+                return;
+            _position = value;
+            InvalidateStripLayout();
+        }
+    }
+
+    public TabVariant Variant
+    {
+        get => _variant;
+        set
+        {
+            if (_variant == value)
+                return;
+            _variant = value;
+            InvalidateStripLayout();
+        }
+    }
+
+    public TabSizing Sizing
+    {
+        get => _sizing;
+        set
+        {
+            if (_sizing == value)
+                return;
+            _sizing = value;
+            InvalidateStripLayout();
+        }
+    }
+
+    public int MinTabWidth
+    {
+        get => _minTabWidth;
+        set
+        {
+            if (_minTabWidth == value)
+                return;
+            _minTabWidth = value;
+            InvalidateStripLayout();
+        }
+    }
+
+    public int MaxTabWidth
+    {
+        get => _maxTabWidth;
+        set
+        {
+            if (_maxTabWidth == value)
+                return;
+            _maxTabWidth = value;
+            InvalidateStripLayout();
+        }
+    }
+
+    public int FixedTabWidth
+    {
+        get => _fixedTabWidth;
+        set
+        {
+            if (_fixedTabWidth == value)
+                return;
+            _fixedTabWidth = value;
+            InvalidateStripLayout();
+        }
+    }
+
+    private void InvalidateStripLayout()
+    {
+        _layoutDirty = true;
+        Invalidate();
+        RequestHostLayout();
+    }
 
     private int _tabHeight;
 
@@ -176,7 +255,19 @@ public class TabControl : ContainerControl, IScrollable
         }
     }
 
-    public TabOverflowMode OverflowMode { get; set; } = TabOverflowMode.Scroll;
+    private TabOverflowMode _overflowMode = TabOverflowMode.Scroll;
+
+    public TabOverflowMode OverflowMode
+    {
+        get => _overflowMode;
+        set
+        {
+            if (_overflowMode == value)
+                return;
+            _overflowMode = value;
+            InvalidateStripLayout();
+        }
+    }
     public bool CanAddTabs { get; set; } = true;
     public bool CanRemoveTabs { get; set; } = true;
     public bool CanReorderTabs { get; set; } = true;
@@ -819,18 +910,18 @@ public class TabControl : ContainerControl, IScrollable
 
         // Chevron screen rect: a mouse-up here is the tail of the opening click and must NOT dismiss the
         // menu, otherwise a plain click closes it the instant the button is released.
-        var triggerTopLeft = new POINT { X = ax, Y = ay };
+        var triggerTopLeft = new POINT { X = ownerWindow.ToPhysical(ax), Y = ownerWindow.ToPhysical(ay) };
         NativeMethods.ClientToScreen(wh, ref triggerTopLeft);
         var triggerRect = new RECT
         {
             Left = triggerTopLeft.X,
             Top = triggerTopLeft.Y,
-            Right = triggerTopLeft.X + chevronRect.Width,
-            Bottom = triggerTopLeft.Y + chevronRect.Height,
+            Right = triggerTopLeft.X + ownerWindow.ToPhysical(chevronRect.Width),
+            Bottom = triggerTopLeft.Y + ownerWindow.ToPhysical(chevronRect.Height),
         };
 
         // Drop the popup just below the chevron.
-        var pt = new POINT { X = ax, Y = ay + chevronRect.Height };
+        var pt = new POINT { X = ownerWindow.ToPhysical(ax), Y = ownerWindow.ToPhysical(ay + chevronRect.Height) };
         NativeMethods.ClientToScreen(wh, ref pt);
 
         var items = new List<MenuItem>(hidden.Count);
@@ -853,7 +944,7 @@ public class TabControl : ContainerControl, IScrollable
         }
 
         MenuPopup? popup = null;
-        popup = new MenuPopup(items, onDismiss: () => popup?.CloseAll()) { TriggerScreenRect = triggerRect };
+        popup = new MenuPopup(items, onDismiss: () => popup?.CloseAll()) { TriggerScreenRect = triggerRect, OwnerHandle = wh };
         popup.Show(pt.X, pt.Y);
     }
 

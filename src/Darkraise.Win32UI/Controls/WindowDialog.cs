@@ -51,6 +51,8 @@ public enum DialogStartPosition
 /// </remarks>
 public class WindowDialog : Window
 {
+    internal override bool ParticipatesInShutdown => false;
+
     private const int ContentPad = 24;
     private const int ButtonWidth = 80;
     private const int ButtonSpacing = 8;
@@ -512,6 +514,15 @@ public class WindowDialog : Window
     {
         if (Handle == IntPtr.Zero)
             return;
+        // Centering happens in physical screen px, so measure the dialog's actual window
+        // rect (Show() already grew the logical Width/Height by the monitor's DPI scale).
+        int w = Width,
+            h = Height;
+        if (NativeMethods.GetWindowRect(Handle, out var self))
+        {
+            w = self.Width;
+            h = self.Height;
+        }
         int cx,
             cy;
         if (
@@ -521,15 +532,15 @@ public class WindowDialog : Window
             && NativeMethods.GetWindowRect(OwnerHandle, out var o)
         )
         {
-            cx = o.Left + (o.Width - Width) / 2;
-            cy = o.Top + (o.Height - Height) / 2;
+            cx = o.Left + (o.Width - w) / 2;
+            cy = o.Top + (o.Height - h) / 2;
         }
         else
         {
             int sw = NativeMethods.GetSystemMetrics(NativeConstants.SM_CXSCREEN);
             int sh = NativeMethods.GetSystemMetrics(NativeConstants.SM_CYSCREEN);
-            cx = (sw - Width) / 2;
-            cy = (sh - Height) / 2;
+            cx = (sw - w) / 2;
+            cy = (sh - h) / 2;
         }
         NativeMethods.SetWindowPos(Handle, IntPtr.Zero, cx, cy, 0, 0, NativeConstants.SWP_NOSIZE | NativeConstants.SWP_NOZORDER);
     }
@@ -592,7 +603,9 @@ public class WindowDialog : Window
         if (msg == NativeConstants.WM_DESTROY)
         {
             CompleteClose(Result); // owner-cascade path also lands here
-            return IntPtr.Zero; // SUPPRESS PostQuitMessage so the app loop survives
+            // Base teardown disposes the content tree and render resources; with
+            // ParticipatesInShutdown=false it never posts WM_QUIT, so the app loop survives.
+            return base.HandleMessage(msg, wParam, lParam);
         }
 
         return base.HandleMessage(msg, wParam, lParam);

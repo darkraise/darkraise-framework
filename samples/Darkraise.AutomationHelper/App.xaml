@@ -17,7 +17,6 @@
           SecondaryColor="Amber"
         />
         <ResourceDictionary Source="pack://application:,,,/MaterialDesignThemes.Wpf;component/Themes/MaterialDesign3.Defaults.xaml" />
-        <ResourceDictionary Source="pack://application:,,,/Darkraise.WpfEx.MaterialDesign;component/Styles/MaterialDesignWindowStyle.xaml" />
       </ResourceDictionary.MergedDictionaries>
     </ResourceDictionary>
   </Application.Resources>

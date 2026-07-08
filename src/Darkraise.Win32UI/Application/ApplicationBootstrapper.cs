@@ -3,10 +3,10 @@ namespace Darkraise.Win32UI.Application;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using Darkraise.DependencyInjection;
-using Darkraise.Dialogs;
 using Darkraise.Mvvm;
 using Darkraise.Mvvm.Attributes;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Mvvm;
 
 internal class ApplicationBootstrapper
@@ -20,9 +20,6 @@ internal class ApplicationBootstrapper
     {
         _container = container;
         _config = config;
-
-        // Register core Win32UI services
-        _container.AddSingleton<IDialogService>(r => new Dialogs.DialogService());
 
         // Scan assemblies for ViewModels
         var assemblies =
@@ -79,8 +76,8 @@ internal class ApplicationBootstrapper
         var window = new Window
         {
             Title = rootVm.DisplayName.Length > 0 ? rootVm.DisplayName : "Darkraise Win32UI",
-            Width = 1200,
-            Height = 800,
+            Width = _config.WindowWidth,
+            Height = _config.WindowHeight,
         };
 
         Control? rootControl = null;
@@ -119,9 +116,26 @@ internal class ApplicationBootstrapper
 
         window.Show();
         window.SetAppIcon(_config.AppIcon);
-        _ = rootVm.ActivateAsync();
+        rootVm.CloseAction = _ => window.Close();
+        _ = ObserveActivation(rootVm.ActivateAsync());
         return window;
     }
+
+    /// <summary>
+    /// Routes a fire-and-forget activation's failure to the UI thread's dispatch-exception
+    /// boundary instead of silently discarding it.
+    /// </summary>
+    internal static Task ObserveActivation(Task activation) =>
+        activation.ContinueWith(
+            t =>
+            {
+                if (t.Exception?.GetBaseException() is { } ex)
+                    MessageLoop.BeginInvoke(() => System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex).Throw());
+            },
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously,
+            TaskScheduler.Default
+        );
 
     private static ITitleBarProvider? FindTitleBarProvider(object? viewInstance, DarkraiseScreen viewModel)
     {

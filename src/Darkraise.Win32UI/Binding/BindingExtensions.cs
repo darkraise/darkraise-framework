@@ -137,6 +137,8 @@ public static class BindingExtensions
     /// <summary>
     /// Dispose all bindings for a control (called on control disposal).
     /// </summary>
+    internal static int TrackedControlCountForTest => _bindings.Count;
+
     public static void DisposeBindings(Control control)
     {
         if (_bindings.Remove(control, out var list))
@@ -145,6 +147,9 @@ public static class BindingExtensions
                 binding.Dispose();
         }
     }
+
+    /// <summary>Ties an externally created binding's lifetime to a control (disposed with the tree).</summary>
+    internal static void Track(Control control, IDisposable binding) => TrackBinding(control, binding);
 
     private static void TrackBinding(Control control, IDisposable binding)
     {

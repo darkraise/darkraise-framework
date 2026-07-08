@@ -58,7 +58,7 @@ public class ProgressBar : Control, IFrameTickable
         var radius = Tokens.RadiusSm;
 
         // Track background
-        ctx.FillRoundedRect(ox, oy, w, h, radius, Tokens.Surface2);
+        ctx.FillRoundedRect(ox, oy, w, h, radius, Tokens.Surface3);
 
         // Shared clip path for filling within rounded track
         using var clipPath = ctx.CreatePath();

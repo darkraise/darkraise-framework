@@ -20,17 +20,21 @@ public class DockPanel : Panel
         get => _dock.LastChildFill;
         set
         {
+            if (_dock.LastChildFill == value)
+                return;
             _dock.LastChildFill = value;
-            if (IsVisualNode)
-                PerformLayout();
+            RequestHostLayout();
+            Invalidate();
         }
     }
 
     public void SetDock(Control child, DockPosition position)
     {
+        if (_dock.GetDockPosition(child) == position)
+            return;
         _dock.SetDockPosition(child, position);
-        if (IsVisualNode)
-            PerformLayout();
+        RequestHostLayout();
+        Invalidate();
     }
 
     public DockPosition GetDock(Control child) => _dock.GetDockPosition(child);

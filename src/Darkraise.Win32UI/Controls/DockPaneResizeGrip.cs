@@ -43,7 +43,9 @@ internal sealed class DockPaneResizeGrip : Control
             return;
         NativeMethods.GetCursorPos(out var p);
         int now = _owner.Edge == DockEdge.Right ? p.X : p.Y;
-        _owner.SetExtentFromDrag(_startExtent - (now - _startScreen));
+        // The cursor delta is physical screen px; the pane extent is logical.
+        float scale = (OwnerWindow ?? FindOwnerWindow())?.DpiScale ?? 1f;
+        _owner.SetExtentFromDrag(_startExtent - DpiUtil.ToLogical(now - _startScreen, scale));
     }
 
     protected internal override void OnMouseUp(MouseButton button, int x, int y)

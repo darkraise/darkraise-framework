@@ -87,10 +87,10 @@ public class CheckBoxRadioTransitionTests
         rb.IsVisualNode = true;
         rb.ArrangeOverride(new Rectangle(0, 0, 24, 24));
 
-        var white = Color.FromArgb(255, 255, 255, 255);
+        var dotColor = ThemeManager.Current.Primary.Foreground;
         var full = new RecordingDrawingContext();
         VisualTreeRenderer.Render(rb, full, 24, 24);
-        var fullDot = Assert.Single(full.Rects, r => r.Op == "FillEllipse" && r.Color == white);
+        var fullDot = Assert.Single(full.Rects, r => r.Op == "FillEllipse" && r.Color == dotColor);
         Assert.InRange(fullDot.W, rb.InnerDotDiameter - 0.5f, rb.InnerDotDiameter + 0.5f); // full dot when selected
 
         // Mid-transition: half progress -> half-diameter dot.
@@ -102,7 +102,7 @@ public class CheckBoxRadioTransitionTests
         rb.TickForTests(); // ~0.25
         var partial = new RecordingDrawingContext();
         VisualTreeRenderer.Render(rb, partial, 24, 24);
-        var partialDot = Assert.Single(partial.Rects, r => r.Op == "FillEllipse" && r.Color == white);
+        var partialDot = Assert.Single(partial.Rects, r => r.Op == "FillEllipse" && r.Color == dotColor);
         Assert.True(partialDot.W < fullDot.W, "growing dot is smaller than the full dot mid-transition");
     }
 }

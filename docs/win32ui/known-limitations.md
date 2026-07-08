@@ -1,0 +1,81 @@
+# Win32UI 1.0 — Known Limitations
+
+An honest accounting of what `Darkraise.Win32UI` 1.0 does not do, so you can decide up front whether it fits your
+application. Each item states the current behavior as implemented in the code, not aspirations.
+
+## 1. Accessibility: no UI Automation / screen-reader support
+
+Win32UI controls are custom-drawn visual nodes rendered by Direct2D inside a single top-level window HWND. They are not
+HWND-backed child windows, and the framework implements no accessibility provider of any kind: there is no `WM_GETOBJECT`
+handling and no `IRawElementProviderSimple` / `IAccessible` implementation anywhere in the project. Assistive technology
+(Narrator, NVDA, JAWS, UI Automation test tooling) sees one opaque window with no children. The only elements a screen
+reader can find are the native `EDIT` controls hosted by `TextBox` (and, offscreen, `Textarea`).
+
+Keyboard navigation itself does work: `InputRouter.HandleKeyDown` routes Tab / Shift+Tab through
+`FocusManager.GetNextFocusable` to move focus across the control tree, Ctrl+Tab is forwarded to the focused control
+(`TabControl` uses it for tab cycling), a focused editor can claim Tab for indentation via `WantsTabKey`, keyboard-driven
+focus shows a focus-visible ring, and individual controls handle arrows / Enter / Space in their own `OnKeyDown`. What is
+missing is the programmatic accessibility tree on top of that.
+
+Do not choose Win32UI 1.0 for applications with accessibility-compliance requirements (Section 508, EN 301 549, WCAG-based
+procurement rules).
+
+## 2. IME / CJK text input
+
+Support depends on how a control takes text input:
+
+- **`TextBox`** hosts a real, visible, in-place Win32 `EDIT` child control and therefore inherits standard IME behavior —
+  CJK composition works as in any native edit field.
+- **`Textarea`** also hosts a real `EDIT`, but keeps it moved offscreen (at −9999,−9999) as a text/layout model while
+  Direct2D paints the visible lines. Committed text arrives correctly, but the IME composition UI anchors to the offscreen
+  `EDIT` caret, so the composition window does not appear at the visible caret position.
+- **`CodeDisplay`** (the code editor) and **`InputOTP`** are fully custom-drawn and receive text only as translated
+  `WM_CHAR` characters through `InputRouter.HandleChar`. The framework contains no `WM_IME_*` message handling and never
+  calls `ImmSetCompositionWindow`, so at best the IME shows its default floating composition window somewhere other than
+  the caret, and only the final committed characters reach the control. Any custom control that reads text via `OnChar`
+  shares this limitation.
+
+If your application needs first-class CJK input, restrict text entry to `TextBox` in 1.0.
+
+## 3. Process architecture: x64 / ARM64 only
+
+32-bit (x86) processes are not supported. `NativeMethods.User32.cs` (lines 191–195) declares direct imports of
+`SetWindowLongPtrW` / `GetWindowLongPtrW`; the 32-bit `user32.dll` does not export these entry points (they are header
+macros in 32-bit SDK builds), so the first call in an x86 process throws `EntryPointNotFoundException` deep inside window
+setup. The runtime guard fails fast at application startup with a descriptive error when the process is 32-bit instead of
+letting that crash happen. Build for `x64` or `ARM64` (or AnyCPU without Prefer32Bit).
+
+## 4. Windows version floor
+
+The framework is designed and tested on Windows 11. The Windows 11-only DWM polish attributes it uses —
+`DWMWA_WINDOW_CORNER_PREFERENCE` (33), `DWMWA_BORDER_COLOR` (34), `DWMWA_CAPTION_COLOR` (35), `DWMWA_TEXT_COLOR` (36),
+all introduced in build 22000 — are guarded to no-op on Windows 10, where windows and popups fall back to system-default
+square corners and default frame colors. The per-monitor-V2 DPI awareness context requires Windows 10 1703 or later. In
+practice the floor is a recent Windows 10 build, but Windows 10 has not been visually validated; expect the fallback
+chrome there.
+
+## 5. Localization
+
+- **Calendar / date controls** are culture-aware: day and month names come from `CultureInfo.CurrentCulture` by default,
+  with a per-control `Culture` property to override.
+- **Built-in chrome strings are English literals** with no resource-based localization pipeline: dialog button captions
+  (`OK`, `Cancel`, `Yes`, `No` in `MessageDialog` / `InputDialog`) and the file-browser UI text in `FileBrowserView` are
+  hardcoded.
+- **No RTL layout support.** There is no `WS_EX_LAYOUTRTL` usage and no flow-direction concept; layout is left-to-right
+  only.
+- **Invariant-culture formatting in places.** `NumberInput` parses and formats its value with
+  `CultureInfo.InvariantCulture`, as do the DataGrid inline number editor (`DataGrid.Editing.cs`), the default
+  `DataGridColumn.Number` / `DataGridColumn.Date` formatters, chart tick labels (`ChartScale`), and the file-browser size
+  and date strings (`FileBrowserLogic`). Locales that use a decimal comma will see (and must type) `.` decimals in these
+  spots.
+
+## 6. DPI
+
+Per-monitor-V2 DPI scaling is implemented at the window boundary: the process declares
+`DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2` at message-loop startup; the visual tree, layout, and input all run in
+logical units while render targets, window sizing, mouse input, native EDIT children, and overlay windows
+(popovers, menus, tooltips, banners, dialogs) convert at the boundary; `WM_DPICHANGED` rescales a live window.
+Known gaps: the offscreen-EDIT measuring sandbox used by TextBox/Textarea stays logical by design; a tray-icon
+context menu on a non-primary monitor with a different DPI sizes by the system scale; fractional scales render
+1px hairlines antialiased rather than pixel-snapped. Automated tests run at 96 DPI, so high-DPI behavior is
+verified manually — report scaling artifacts on mixed-DPI monitor setups as bugs.

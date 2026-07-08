@@ -240,7 +240,7 @@ internal sealed class ColorSwatchButton : Control
     public int Diameter { get; set; } = 32;
     public int Radius { get; set; } = 6;
 
-    /// <summary>When true (preset items), draw no border unless active — matches the web swatch items.</summary>
+    /// <summary>When true (preset items), the inactive border stays a thin subtle outline instead of the trigger border.</summary>
     public bool BorderlessWhenInactive { get; set; }
 
     public Color SwatchColor
@@ -269,16 +269,21 @@ internal sealed class ColorSwatchButton : Control
 
     protected override BoxStyle ComputeBoxStyle()
     {
-        bool showBorder = _active || !BorderlessWhenInactive;
+        // In dark mode Border ≈ SurfaceOverlay (Δ≤4), so an outline that must stay visible on the
+        // popover needs BorderHover there; light mode Border already contrasts with the overlay.
+        var outline = IsNear(Tokens.Border, Tokens.SurfaceOverlay) ? Tokens.BorderHover : Tokens.Border;
         return new()
         {
             Background = _color,
             Radius = new CornerRadius(Radius),
-            BorderColor = _active ? Tokens.Primary.Base : Tokens.Border,
-            BorderWidth = !showBorder ? 0f : (_active ? 2f : 1f),
+            BorderColor = _active ? Tokens.Primary.Base : outline,
+            BorderWidth = _active ? 2f : 1f,
             FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null,
         };
     }
+
+    private static bool IsNear(Color a, Color b) =>
+        System.Math.Abs(a.R - b.R) <= 8 && System.Math.Abs(a.G - b.G) <= 8 && System.Math.Abs(a.B - b.B) <= 8;
 
     protected internal override void OnMouseEnter()
     {

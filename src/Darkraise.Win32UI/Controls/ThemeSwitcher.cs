@@ -100,4 +100,14 @@ public class ThemeSwitcher : ContainerControl
         base.OnMouseLeave();
         InvalidateBoxStyle();
     }
+
+    protected override void OnDisposing()
+    {
+        // Popover disposal only detaches its Content, so dispose the settings
+        // explicitly — its OnDisposing unhooks the ThemeManager.TokensChanged
+        // subscription that would otherwise pin it for the app lifetime.
+        _popover.Dispose();
+        _settings.Dispose();
+        base.OnDisposing();
+    }
 }

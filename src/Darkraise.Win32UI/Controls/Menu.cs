@@ -151,7 +151,11 @@ public class Menu : Control
         var (px, py) = ToScreen(itemX, Height);
 
         _openIndex = index;
-        _openPopup = new MenuPopup(item.Children, CloseDropdown) { TriggerScreenRect = ItemScreenRect(index) };
+        _openPopup = new MenuPopup(item.Children, CloseDropdown)
+        {
+            TriggerScreenRect = ItemScreenRect(index),
+            OwnerHandle = HostClientPoint(0, 0).Host,
+        };
         _openPopup.Show(px, py);
 
         Invalidate();
@@ -164,13 +168,21 @@ public class Menu : Control
     /// </summary>
     private (int X, int Y) ToScreen(int localX, int localY)
     {
+        var (host, ax, ay) = HostClientPoint(localX, localY);
+        if (host == IntPtr.Zero)
+            return (ax, ay);
+        float scale = DpiUtil.ScaleFor(host);
+        var pt = new POINT { X = DpiUtil.ToPhysical(ax, scale), Y = DpiUtil.ToPhysical(ay, scale) };
+        NativeMethods.ClientToScreen(host, ref pt);
+        return (pt.X, pt.Y);
+    }
+
+    /// <summary>The Menu's HWND host together with the point mapped into that host's logical client space.</summary>
+    private (IntPtr Host, int X, int Y) HostClientPoint(int localX, int localY)
+    {
         // HWND-backed menu: map directly through its own client area.
         if (!IsVisualNode && Handle != IntPtr.Zero)
-        {
-            var p0 = new POINT { X = localX, Y = localY };
-            NativeMethods.ClientToScreen(Handle, ref p0);
-            return (p0.X, p0.Y);
-        }
+            return (Handle, localX, localY);
 
         // Visual-node menu: accumulate offsets up to the host Window/Popover (skipping any
         // intermediate control that happens to own an HWND), then map through its client area.
@@ -179,15 +191,11 @@ public class Menu : Control
         for (Control? c = this; c is not null; c = c.Parent)
         {
             if ((c is Window || c is Popover) && c.Handle != IntPtr.Zero)
-            {
-                var pt = new POINT { X = ax, Y = ay };
-                NativeMethods.ClientToScreen(c.Handle, ref pt);
-                return (pt.X, pt.Y);
-            }
+                return (c.Handle, ax, ay);
             ax += c.X;
             ay += c.Y;
         }
-        return (ax, ay);
+        return (IntPtr.Zero, ax, ay);
     }
 
     internal (int X, int Y) DropdownPointForTest(int index) => ToScreen(GetItemX(index), Height);
@@ -197,12 +205,15 @@ public class Menu : Control
         int itemX = GetItemX(index);
         int itemW = GetItemWidth(Items[index].Text);
         var (sx, sy) = ToScreen(itemX, 0);
+        // Map the bottom-right corner through the same conversion so the rect edges land on
+        // the same physical pixels the dropdown-point mapping produces.
+        var (ex, ey) = ToScreen(itemX + itemW, Height);
         return new RECT
         {
             Left = sx,
             Top = sy,
-            Right = sx + itemW,
-            Bottom = sy + Height,
+            Right = ex,
+            Bottom = ey,
         };
     }
 

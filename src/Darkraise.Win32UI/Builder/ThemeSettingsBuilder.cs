@@ -3,11 +3,13 @@ namespace Darkraise.Win32UI.Builder;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Theming;
 
+/// <summary>Fluent builder for <see cref="ThemeSettings"/> — the theme-axis form wired to the ThemeManager.</summary>
 public class ThemeSettingsBuilder : ViewBuilder<ThemeSettings, ThemeSettingsBuilder>
 {
     public ThemeSettingsBuilder()
         : base(new ThemeSettings()) { }
 
+    /// <summary>Sets exactly which theme axes are shown.</summary>
     public ThemeSettingsBuilder VisibleAxes(ThemeAxis axes)
     {
         Control.VisibleAxes = axes;
@@ -21,12 +23,14 @@ public class ThemeSettingsBuilder : ViewBuilder<ThemeSettings, ThemeSettingsBuil
         return this;
     }
 
+    /// <summary>Removes the given axes from the form.</summary>
     public ThemeSettingsBuilder HideAxis(params ThemeAxis[] axes)
     {
         Control.HideAxis(axes);
         return this;
     }
 
+    /// <summary>Adds the given axes back to the form.</summary>
     public ThemeSettingsBuilder ShowAxis(params ThemeAxis[] axes)
     {
         Control.ShowAxis(axes);

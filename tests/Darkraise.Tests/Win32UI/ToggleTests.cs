@@ -55,7 +55,7 @@ public class ToggleTests
         var swap = SunMoon();
         var toggle = new Toggle { Content = swap };
         bool? toggled = null;
-        toggle.Toggled += v => toggled = v;
+        toggle.IsOnChanged += v => toggled = v;
 
         toggle.OnClick();
         Assert.True(toggle.IsOn);

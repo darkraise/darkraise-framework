@@ -36,7 +36,7 @@ public class Skeleton : Control, IFrameTickable
         float alpha = 0.75f + 0.25f * System.MathF.Cos(_progress * System.MathF.PI * 2f);
         return new BoxStyle
         {
-            Background = Tokens.Surface2,
+            Background = Tokens.Surface3,
             // Default 4px radius; the universal Control.CornerRadius knob overrides it (applied centrally).
             Radius = new CornerRadius(4),
             Opacity = alpha,

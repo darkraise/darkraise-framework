@@ -611,6 +611,32 @@ internal static class StatusDemos
 
         stack.Add(
             Section(
+                "With icon and caption",
+                """
+                new Stat
+                {
+                    Icon = IconKind.DollarSign,
+                    Label = "Revenue",
+                    Value = "$48,290",
+                    Trend = "+12.5%",
+                    TrendIsPositive = true,
+                    Caption = "vs last month",
+                }
+                """,
+                new Stat
+                {
+                    Icon = IconKind.DollarSign,
+                    Label = "Revenue",
+                    Value = "$48,290",
+                    Trend = "+12.5%",
+                    TrendIsPositive = true,
+                    Caption = "vs last month",
+                }
+            )
+        );
+
+        stack.Add(
+            Section(
                 "Positive trend",
                 """
                 new Stat

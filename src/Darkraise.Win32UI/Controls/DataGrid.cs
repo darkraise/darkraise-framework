@@ -219,7 +219,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         ApplySort(Columns[columnIndex], direction);
     }
 
-    internal void TickSortForTest(float deltaMs) => OnFrameTick(deltaMs);
+    internal void TickSortForTest(float deltaMs) => ((IFrameTickable)this).OnFrameTick(deltaMs);
 
     internal float SortIconAngleForTest => _sortAngle.Current;
     internal float SortIconOpacityForTest => _sortOpacity;
@@ -514,7 +514,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
 
     // ── Sort icon animation ──
 
-    public void OnFrameTick(float deltaMs)
+    void IFrameTickable.OnFrameTick(float deltaMs)
     {
         bool scrolling = _scroller.Tick(deltaMs, MaxScroll);
         bool angleAnimating = _sortAngle.Tick(deltaMs);

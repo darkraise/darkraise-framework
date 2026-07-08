@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UI.Controls;
 
+using System.Globalization;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -20,27 +21,20 @@ public class Calendar : Control
     private const int YearCols = 4;
     private const int YearRows = 3;
 
-    private static readonly string[] DayNames = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
-    private static readonly string[] MonthAbbreviations =
-    [
-        "Jan",
-        "Feb",
-        "Mar",
-        "Apr",
-        "May",
-        "Jun",
-        "Jul",
-        "Aug",
-        "Sep",
-        "Oct",
-        "Nov",
-        "Dec",
-    ];
-
     // ── State ──
 
     private DateTime? _selectedDate;
     private DateTime _displayDate = new(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private CultureInfo? _culture;
+
+    // Two-character headers derived from AbbreviatedDayNames ("Sun" → "Su"): en-US then matches
+    // the legacy hardcoded "Su Mo ..." headers the fixed 36px cells were sized for, while
+    // ShortestDayNames collapses to single letters on many cultures (en-US: "S").
+    private string[] _dayNames = DeriveDayHeaders(CultureInfo.CurrentCulture.DateTimeFormat);
+    private string[] _monthNames = CultureInfo.CurrentCulture.DateTimeFormat.AbbreviatedMonthNames;
+
+    private static string[] DeriveDayHeaders(DateTimeFormatInfo format) =>
+        [.. format.AbbreviatedDayNames.Select(n => n.Length <= 2 ? n : n[..2])];
 
     // Hover tracking: day index (1-based) for Month, 0-based flat index for Year/Decade
     private int _hoveredDay = -1;
@@ -115,10 +109,27 @@ public class Calendar : Control
         }
     }
 
+    public CultureInfo? Culture
+    {
+        get => _culture;
+        set
+        {
+            if (Equals(_culture, value))
+                return;
+            _culture = value;
+            var format = EffectiveCulture.DateTimeFormat;
+            _dayNames = DeriveDayHeaders(format);
+            _monthNames = format.AbbreviatedMonthNames;
+            Invalidate();
+        }
+    }
+
+    private CultureInfo EffectiveCulture => _culture ?? CultureInfo.CurrentCulture;
+
     // ── Events ──
 
-    public Action<DateTime?>? SelectedDateChanged;
-    public Action<DateTime>? DisplayDateChanged;
+    public event Action<DateTime?>? SelectedDateChanged;
+    public event Action<DateTime>? DisplayDateChanged;
 
     // ── Construction ──
 
@@ -268,7 +279,7 @@ public class Calendar : Control
         {
             CalendarDisplayMode.Year => _displayDate.Year.ToString(),
             CalendarDisplayMode.Decade => DecadeTitle(),
-            _ => new DateTime(_displayDate.Year, _displayDate.Month, 1).ToString("MMMM yyyy"),
+            _ => new DateTime(_displayDate.Year, _displayDate.Month, 1).ToString("MMMM yyyy", EffectiveCulture),
         };
 
     private string DecadeTitle()
@@ -285,7 +296,7 @@ public class Calendar : Control
             float cellX = gridLeft + col * CellSize;
             Renderer.DrawText(
                 ctx,
-                DayNames[dayIndex],
+                _dayNames[dayIndex],
                 tokens.ForegroundMuted,
                 cellX,
                 dayHeaderY,
@@ -474,7 +485,7 @@ public class Calendar : Control
             var textColor = isSelectedMonth ? tokens.Primary.Foreground : tokens.Foreground;
             Renderer.DrawText(
                 ctx,
-                MonthAbbreviations[i],
+                _monthNames[i],
                 textColor,
                 cellX,
                 cellY,

@@ -18,7 +18,7 @@ public class ContextMenu
         if (Items.Count == 0)
             return;
 
-        _popup = new MenuPopup(Items, Close);
+        _popup = new MenuPopup(Items, Close) { OwnerHandle = parentHwnd };
         _popup.Show(screenX, screenY);
     }
 

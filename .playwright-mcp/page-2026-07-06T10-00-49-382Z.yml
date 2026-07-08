@@ -1,0 +1,257 @@
+- generic [ref=e2]:
+  - heading "Automation dashboard" [level=2] [ref=e3]
+  - paragraph [ref=e4]: One shippable screen combining window chrome, sidebar navigation with the accent spine, an app bar with search and account, stat cards with deltas, an area chart with a hover tooltip, a segmented range picker, a DataGrid with row selection, status badges and inline progress, filter and date inputs, a status bar, and a bottom-right toast.
+  - generic [ref=e5]:
+    - generic [ref=e6]:
+      - img [ref=e7]
+      - generic [ref=e9]: Darkraise Jobs
+      - generic [ref=e10]:
+        - generic "Minimize" [ref=e11]:
+          - img [ref=e12]
+        - generic "Maximize" [ref=e13]:
+          - img [ref=e14]
+        - generic "Close" [ref=e16]:
+          - img [ref=e17]
+    - generic [ref=e20]:
+      - navigation [ref=e21]:
+        - generic [ref=e22]: Monitor
+        - generic [ref=e23] [cursor=pointer]:
+          - img [ref=e24]
+          - text: Overview
+        - generic [ref=e29] [cursor=pointer]:
+          - img [ref=e30]
+          - text: Jobs
+          - generic [ref=e32]: "3"
+        - generic [ref=e33] [cursor=pointer]:
+          - img [ref=e34]
+          - text: Schedules
+        - generic [ref=e36]: System
+        - generic [ref=e37] [cursor=pointer]:
+          - img [ref=e38]
+          - text: Storage
+        - generic [ref=e42] [cursor=pointer]:
+          - img [ref=e43]
+          - text: Logs
+        - generic [ref=e46] [cursor=pointer]:
+          - img [ref=e47]
+          - text: Settings
+        - generic [ref=e51]:
+          - generic [ref=e52]: Job server
+          - generic [ref=e55]: Running · 4 workers
+      - generic [ref=e56]:
+        - generic [ref=e57]:
+          - generic [ref=e58]: Overview
+          - generic [ref=e59]:
+            - img [ref=e60]
+            - generic [ref=e63]: Search jobs, runs, schedules
+            - generic [ref=e64]: Ctrl K
+          - button "New job…" [ref=e65] [cursor=pointer]:
+            - img [ref=e66]
+            - text: New job…
+          - button "Notifications" [ref=e67] [cursor=pointer]:
+            - img [ref=e68]
+          - generic [ref=e72] [cursor=pointer]:
+            - generic [ref=e73]: QD
+            - generic [ref=e74]:
+              - generic [ref=e75]: Quang Duong
+              - generic [ref=e76]: Administrator
+            - img [ref=e77]
+        - generic [ref=e79]:
+          - generic [ref=e80]:
+            - generic [ref=e81]:
+              - generic [ref=e82]:
+                - generic [ref=e83]: Runs today
+                - img [ref=e84]
+              - generic [ref=e86]: 1,284
+              - generic [ref=e87]:
+                - generic [ref=e88]:
+                  - img [ref=e89]
+                  - text: 12.4%
+                - generic [ref=e92]: vs yesterday
+            - generic [ref=e93]:
+              - generic [ref=e94]:
+                - generic [ref=e95]: Running now
+                - img [ref=e96]
+              - generic [ref=e99]: "3"
+              - generic [ref=e100]:
+                - generic [ref=e101]: In progress
+                - generic [ref=e103]: across 4 workers
+            - generic [ref=e104]:
+              - generic [ref=e105]:
+                - generic [ref=e106]: Failed (24 h)
+                - img [ref=e107]
+              - generic [ref=e111]: "7"
+              - generic [ref=e112]:
+                - generic [ref=e113]:
+                  - img [ref=e114]
+                  - text: "+3"
+                - generic [ref=e117]: vs previous 24 h
+            - generic [ref=e118]:
+              - generic [ref=e119]:
+                - generic [ref=e120]: Queue depth
+                - img [ref=e121]
+              - generic [ref=e124]: "42"
+              - generic [ref=e125]:
+                - generic [ref=e126]:
+                  - img [ref=e127]
+                  - text: 18%
+                - generic [ref=e130]: vs an hour ago
+          - generic [ref=e131]:
+            - generic [ref=e132]:
+              - generic [ref=e133]:
+                - generic [ref=e134]: Jobs per hour
+                - generic [ref=e135]: Completed and failed runs over the selected range
+              - generic [ref=e136]:
+                - generic [ref=e137]: Completed
+                - generic [ref=e139]: Failed
+              - generic [ref=e141]:
+                - generic [ref=e142] [cursor=pointer]: 24 hours
+                - generic [ref=e143] [cursor=pointer]: 7 days
+                - generic [ref=e144] [cursor=pointer]: 30 days
+            - generic [ref=e145]:
+              - generic [ref=e146]:
+                - generic [ref=e147]: "160"
+                - generic [ref=e148]: "120"
+                - generic [ref=e149]: "80"
+                - generic [ref=e150]: "40"
+                - generic [ref=e151]: "0"
+              - generic [ref=e152]:
+                - img [ref=e153]
+                - generic [ref=e158]:
+                  - generic [ref=e159]: 14:00
+                  - generic [ref=e160]:
+                    - text: Completed
+                    - generic [ref=e162]: "144"
+                  - generic [ref=e163]:
+                    - text: Failed
+                    - generic [ref=e165]: "12"
+              - generic [ref=e166]:
+                - generic [ref=e167]: 00:00
+                - generic [ref=e168]: 04:00
+                - generic [ref=e169]: 08:00
+                - generic [ref=e170]: 12:00
+                - generic [ref=e171]: 16:00
+                - generic [ref=e172]: 20:00
+                - generic [ref=e173]: 24:00
+          - generic [ref=e174]:
+            - generic [ref=e175]:
+              - generic [ref=e176]: Recent runs
+              - generic [ref=e177]: "128"
+              - generic [ref=e178]: 1 selected
+              - button "Retry run" [ref=e179] [cursor=pointer]:
+                - img [ref=e180]
+                - text: Retry run
+              - generic [ref=e183] [cursor=pointer]:
+                - img [ref=e184]
+                - text: "Status: all"
+                - img [ref=e186]
+              - generic [ref=e188] [cursor=pointer]:
+                - img [ref=e189]
+                - text: Jul 6, 2026
+              - button "Refresh" [ref=e191] [cursor=pointer]:
+                - img [ref=e192]
+            - table [ref=e199]:
+              - rowgroup [ref=e200]:
+                - row "Job Trigger Status Duration Started" [ref=e201]:
+                  - columnheader [ref=e202]:
+                    - img [ref=e205] [cursor=pointer]
+                  - columnheader "Job" [ref=e206]
+                  - columnheader "Trigger" [ref=e207]
+                  - columnheader "Status" [ref=e208]
+                  - columnheader "Duration" [ref=e209]
+                  - columnheader "Started" [ref=e210]
+                  - columnheader [ref=e211]
+              - rowgroup [ref=e212]:
+                - row "Nightly index rebuild 0 2 * * * Running 64% 02:00" [ref=e213]:
+                  - cell [ref=e214]
+                  - cell "Nightly index rebuild" [ref=e217]
+                  - cell "0 2 * * *" [ref=e218]
+                  - cell "Running" [ref=e219]:
+                    - generic [ref=e220]: Running
+                  - cell "64%" [ref=e222]:
+                    - generic [ref=e226]: 64%
+                  - cell "02:00" [ref=e227]
+                  - cell [ref=e228]:
+                    - button "Run actions" [ref=e229] [cursor=pointer]:
+                      - img [ref=e230]
+                - row "Sync product catalog Manual Completed 2 m 14 s 01:47" [ref=e234]:
+                  - cell [ref=e235]
+                  - cell "Sync product catalog" [ref=e238]
+                  - cell "Manual" [ref=e239]
+                  - cell "Completed" [ref=e240]:
+                    - generic [ref=e241]: Completed
+                  - cell "2 m 14 s" [ref=e242]
+                  - cell "01:47" [ref=e243]
+                  - cell [ref=e244]:
+                    - button "Run actions" [ref=e245] [cursor=pointer]:
+                      - img [ref=e246]
+                - row "Send digest emails 30 1 * * * Completed 48 s 01:30" [ref=e250]:
+                  - cell [ref=e251]
+                  - cell "Send digest emails" [ref=e254]
+                  - cell "30 1 * * *" [ref=e255]
+                  - cell "Completed" [ref=e256]:
+                    - generic [ref=e257]: Completed
+                  - cell "48 s" [ref=e258]
+                  - cell "01:30" [ref=e259]
+                  - cell [ref=e260]:
+                    - button "Run actions" [ref=e261] [cursor=pointer]:
+                      - img [ref=e262]
+                - row "Retry failed webhooks Continuation Failed 12 s 01:12" [ref=e266]:
+                  - cell [ref=e267]:
+                    - img [ref=e270] [cursor=pointer]
+                  - cell "Retry failed webhooks" [ref=e272]
+                  - cell "Continuation" [ref=e273]
+                  - cell "Failed" [ref=e274]:
+                    - generic [ref=e275]: Failed
+                  - cell "12 s" [ref=e276]
+                  - cell "01:12" [ref=e277]
+                  - cell [ref=e278]:
+                    - button "Run actions" [ref=e279] [cursor=pointer]:
+                      - img [ref=e280]
+                - row "Clean temp storage 0 3 * * 0 Queued — Starts 03:00" [ref=e284]:
+                  - cell [ref=e285]
+                  - cell "Clean temp storage" [ref=e288]
+                  - cell "0 3 * * 0" [ref=e289]
+                  - cell "Queued" [ref=e290]:
+                    - generic [ref=e291]: Queued
+                  - cell "—" [ref=e292]
+                  - cell "Starts 03:00" [ref=e293]
+                  - cell [ref=e294]:
+                    - button "Run actions" [ref=e295] [cursor=pointer]:
+                      - img [ref=e296]
+                - row "Import exchange rates 0 1 * * * Completed 1 m 03 s 01:00" [ref=e300]:
+                  - cell [ref=e301]
+                  - cell "Import exchange rates" [ref=e304]
+                  - cell "0 1 * * *" [ref=e305]
+                  - cell "Completed" [ref=e306]:
+                    - generic [ref=e307]: Completed
+                  - cell "1 m 03 s" [ref=e308]
+                  - cell "01:00" [ref=e309]
+                  - cell [ref=e310]:
+                    - button "Run actions" [ref=e311] [cursor=pointer]:
+                      - img [ref=e312]
+                - row "Generate usage report Manual Completed 3 m 40 s 00:45" [ref=e316]:
+                  - cell [ref=e317]
+                  - cell "Generate usage report" [ref=e320]
+                  - cell "Manual" [ref=e321]
+                  - cell "Completed" [ref=e322]:
+                    - generic [ref=e323]: Completed
+                  - cell "3 m 40 s" [ref=e324]
+                  - cell "00:45" [ref=e325]
+                  - cell [ref=e326]:
+                    - button "Run actions" [ref=e327] [cursor=pointer]:
+                      - img [ref=e328]
+        - generic [ref=e332]:
+          - img [ref=e333]
+          - generic [ref=e336]:
+            - generic [ref=e337]: Run queued
+            - generic [ref=e338]: Retry failed webhooks was added to the queue and will start within a few seconds.
+            - button "View run" [ref=e340] [cursor=pointer]
+          - button "Dismiss" [ref=e341] [cursor=pointer]:
+            - img [ref=e342]
+    - generic [ref=e345]:
+      - generic [ref=e346]: Connected to job server
+      - generic [ref=e348]: 4 workers · 1 busy
+      - generic [ref=e349]: Queue 42
+      - generic [ref=e350]: "Storage: EF Core (SQLite)"
+      - generic [ref=e351]: Refreshed 09:41:22

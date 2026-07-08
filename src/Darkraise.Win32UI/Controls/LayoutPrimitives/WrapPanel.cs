@@ -20,6 +20,8 @@ public class WrapPanel : Panel
         get => _orientation;
         set
         {
+            if (_orientation == value)
+                return;
             _orientation = value;
             Rebuild();
         }
@@ -31,6 +33,8 @@ public class WrapPanel : Panel
         get => _hSpacing;
         set
         {
+            if (_hSpacing == value)
+                return;
             _hSpacing = value;
             Rebuild();
         }
@@ -42,6 +46,8 @@ public class WrapPanel : Panel
         get => _vSpacing;
         set
         {
+            if (_vSpacing == value)
+                return;
             _vSpacing = value;
             Rebuild();
         }
@@ -52,7 +58,7 @@ public class WrapPanel : Panel
     private void Rebuild()
     {
         Layout = BuildLayout();
-        if (IsVisualNode)
-            PerformLayout();
+        RequestHostLayout();
+        Invalidate();
     }
 }

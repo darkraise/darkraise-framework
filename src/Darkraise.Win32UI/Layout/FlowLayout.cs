@@ -85,7 +85,9 @@ public class FlowLayout(int hSpacing = 4, int vSpacing = 4) : ILayoutManager
                 rowHeight = 0;
             }
 
-            child.ArrangeOverride(new Rectangle(padding.Left + x + m.Left, padding.Top + y + m.Top, size.Width, size.Height));
+            child.ArrangeOverride(
+                new Rectangle(bounds.X + padding.Left + x + m.Left, bounds.Y + padding.Top + y + m.Top, size.Width, size.Height)
+            );
 
             x += itemW + HSpacing;
             rowHeight = Math.Max(rowHeight, size.Height + m.Vertical);
@@ -147,7 +149,9 @@ public class FlowLayout(int hSpacing = 4, int vSpacing = 4) : ILayoutManager
                 colWidth = 0;
             }
 
-            child.ArrangeOverride(new Rectangle(padding.Left + x + m.Left, padding.Top + y + m.Top, size.Width, size.Height));
+            child.ArrangeOverride(
+                new Rectangle(bounds.X + padding.Left + x + m.Left, bounds.Y + padding.Top + y + m.Top, size.Width, size.Height)
+            );
 
             y += itemH + VSpacing;
             colWidth = Math.Max(colWidth, size.Width + m.Horizontal);

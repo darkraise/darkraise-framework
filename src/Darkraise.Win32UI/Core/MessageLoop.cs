@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Runtime.ExceptionServices;
 
 namespace Darkraise.Win32UI.Core;
 
@@ -10,15 +11,44 @@ public static class MessageLoop
     private static readonly ConcurrentQueue<Action> _invokeQueue = new();
     private static IntPtr _dispatcherHwnd;
     private static int _uiThreadId;
+    private static volatile bool _stopped;
+    private static volatile bool _pumping;
+    private static ExceptionDispatchInfo? _pendingDispatchException;
 
     internal const uint WM_INVOKE = NativeConstants.WM_APP + 1;
 
     /// <summary>
+    /// Raised when an exception escapes UI-thread dispatch (window message handlers, paint,
+    /// layout, or marshaled callbacks). Set <see cref="DispatchExceptionEventArgs.Handled"/>
+    /// to swallow it and continue; otherwise the loop exits and <see cref="Run"/> rethrows.
+    /// </summary>
+    public static event EventHandler<DispatchExceptionEventArgs>? UnhandledDispatchException;
+
+    /// <summary>
     /// Initialize the message loop's dispatcher window (called during app startup).
+    /// Idempotent; a second call on the same thread is a no-op, and calling again after the
+    /// pump stopped re-arms marshaling for the calling thread.
     /// </summary>
     internal static void Initialize()
     {
+        // 32-bit user32.dll does not export SetWindowLongPtrW/GetWindowLongPtrW (they are
+        // macros over SetWindowLongW on x86), so the first window would crash deep in
+        // marshaling. Fail fast with an actionable message instead.
+        if (IntPtr.Size == 4)
+            throw new PlatformNotSupportedException(
+                "Darkraise.Win32UI requires a 64-bit process (x64 or ARM64). Remove PlatformTarget=x86 / Prefer32Bit from the application project."
+            );
+
+        if (IsInitialized && !_stopped)
+            return;
+
         _uiThreadId = Environment.CurrentManagedThreadId;
+        _stopped = false;
+
+        SynchronizationContext.SetSynchronizationContext(new Win32UISynchronizationContext());
+
+        if (_dispatcherHwnd != IntPtr.Zero)
+            return;
 
         NativeMethods.SetProcessDpiAwarenessContext(NativeConstants.DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
 
@@ -41,41 +71,61 @@ public static class MessageLoop
     }
 
     /// <summary>
-    /// Run the message pump (blocks until WM_QUIT).
+    /// Run the message pump (blocks until WM_QUIT). Returns the exit code passed to
+    /// <see cref="Exit(int)"/> / carried by WM_QUIT.
     /// </summary>
-    public static void Run()
+    public static int Run()
     {
-        while (NativeMethods.GetMessage(out var msg, IntPtr.Zero, 0, 0) > 0)
+        _pumping = true;
+        int exitCode = 0;
+        while (true)
         {
-            // Ctrl+A "Select All" for EDIT controls — the single-line EDIT doesn't
-            // handle this natively. Intercept before dispatch and send EM_SETSEL.
-            if (
-                msg.message == NativeConstants.WM_KEYDOWN
-                && (int)msg.wParam == 0x41 // VK_A
-                && (NativeMethods.GetKeyState(0x11) & 0x8000) != 0
-            ) // VK_CONTROL held
+            var result = NativeMethods.GetMessage(out var msg, IntPtr.Zero, 0, 0);
+            if (result <= 0)
             {
-                // Check if the target is an EDIT control
-                var className = new char[8];
-                unsafe
+                if (result == 0)
+                    exitCode = (int)msg.wParam;
+                break;
+            }
+
+            HandleMessageInline(in msg);
+        }
+
+        NotifyStopped();
+        RethrowPendingDispatchException();
+        return exitCode;
+    }
+
+    private static void HandleMessageInline(in MSG msg)
+    {
+        // Ctrl+A "Select All" for EDIT controls — the single-line EDIT doesn't
+        // handle this natively. Intercept before dispatch and send EM_SETSEL.
+        if (
+            msg.message == NativeConstants.WM_KEYDOWN
+            && (int)msg.wParam == 0x41 // VK_A
+            && (NativeMethods.GetKeyState(0x11) & 0x8000) != 0
+        ) // VK_CONTROL held
+        {
+            // Check if the target is an EDIT control
+            var className = new char[8];
+            unsafe
+            {
+                fixed (char* p = className)
                 {
-                    fixed (char* p = className)
+                    if (
+                        NativeMethods.GetClassNameW(msg.hwnd, (IntPtr)p, 8) > 0
+                        && new string(p).StartsWith("Edit", StringComparison.OrdinalIgnoreCase)
+                    )
                     {
-                        if (
-                            NativeMethods.GetClassNameW(msg.hwnd, (IntPtr)p, 8) > 0
-                            && new string(p).StartsWith("Edit", StringComparison.OrdinalIgnoreCase)
-                        )
-                        {
-                            NativeMethods.SendMessage(msg.hwnd, NativeConstants.EM_SETSEL, IntPtr.Zero, (IntPtr)(-1));
-                            continue; // consumed — don't dispatch
-                        }
+                        NativeMethods.SendMessage(msg.hwnd, NativeConstants.EM_SETSEL, IntPtr.Zero, (IntPtr)(-1));
+                        return; // consumed — don't dispatch
                     }
                 }
             }
-
-            NativeMethods.TranslateMessage(in msg);
-            NativeMethods.DispatchMessageW(in msg);
         }
+
+        NativeMethods.TranslateMessage(in msg);
+        NativeMethods.DispatchMessageW(in msg);
     }
 
     /// <summary>
@@ -98,6 +148,11 @@ public static class MessageLoop
             action();
             return;
         }
+
+        if (!IsInitialized || _stopped)
+            throw new InvalidOperationException(
+                "MessageLoop is not running: cross-thread Invoke would deadlock because no UI thread is pumping messages."
+            );
 
         using var done = new ManualResetEventSlim(false);
         Exception? captured = null;
@@ -127,6 +182,13 @@ public static class MessageLoop
     public static bool IsInitialized => _uiThreadId != 0;
 
     /// <summary>
+    /// Returns true while the message pump is actually running. Marshaling helpers should
+    /// queue work only when this is true — before <see cref="Run"/> (and after it exits)
+    /// queued work would never drain.
+    /// </summary>
+    public static bool IsRunning => _pumping && !_stopped;
+
+    /// <summary>
     /// Returns true if called from the UI thread.
     /// </summary>
     public static bool CheckAccess() => Environment.CurrentManagedThreadId == _uiThreadId;
@@ -144,13 +206,66 @@ public static class MessageLoop
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"MessageLoop invoke error: {ex}");
+                if (!HandleDispatchException(ex))
+                    return; // fatal: the loop is exiting, drop the rest of the queue
             }
         }
     }
 
     /// <summary>
+    /// Routes an exception that escaped UI-thread dispatch through
+    /// <see cref="UnhandledDispatchException"/>. Returns true if a subscriber handled it.
+    /// Unhandled exceptions are stored for rethrow out of <see cref="Run"/> and the loop
+    /// is asked to exit — never unwound through the native WndProc boundary, which would
+    /// be a process abort under NativeAOT.
+    /// </summary>
+    internal static bool HandleDispatchException(Exception exception)
+    {
+        var args = new DispatchExceptionEventArgs(exception);
+        try
+        {
+            UnhandledDispatchException?.Invoke(null, args);
+        }
+        catch
+        {
+            // A throwing handler must not mask the original exception.
+        }
+
+        if (args.Handled)
+            return true;
+
+        _pendingDispatchException ??= ExceptionDispatchInfo.Capture(exception);
+        Exit();
+        return false;
+    }
+
+    /// <summary>
+    /// Rethrows (once) the exception that shut the loop down. Called by <see cref="Run"/>.
+    /// </summary>
+    internal static void RethrowPendingDispatchException()
+    {
+        var pending = _pendingDispatchException;
+        _pendingDispatchException = null;
+        pending?.Throw();
+    }
+
+    /// <summary>
+    /// Marks the pump as stopped so later cross-thread marshaling fails fast instead of
+    /// deadlocking. Called when <see cref="Run"/> returns.
+    /// </summary>
+    internal static void NotifyStopped()
+    {
+        _stopped = true;
+        _pumping = false;
+    }
+
+    /// <summary>
     /// Exit the message loop.
     /// </summary>
-    public static void Exit() => NativeMethods.PostQuitMessage(0);
+    public static void Exit() => Exit(0);
+
+    /// <summary>
+    /// Exit the message loop with an exit code, returned by <see cref="Run"/>.
+    /// </summary>
+    public static void Exit(int exitCode) => NativeMethods.PostQuitMessage(exitCode);
 }

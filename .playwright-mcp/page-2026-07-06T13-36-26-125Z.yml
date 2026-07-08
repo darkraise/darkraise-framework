@@ -1,0 +1,387 @@
+- generic [ref=e2]:
+  - heading "Media & motion" [level=2] [ref=e3]
+  - paragraph [ref=e4]: Imagery, generated graphics, and the two sanctioned motion wrappers. Every loop here is either a progress signal or a live event source, and generated pixels (icons, QR modules, ink, digits) follow the same foreground and semantic tokens as text.
+  - generic [ref=e5]:
+    - heading "Icon" [level=3] [ref=e6]
+    - paragraph [ref=e7]: Variants — color resolution
+    - generic [ref=e8]:
+      - generic [ref=e9]:
+        - button "Download report" [ref=e10] [cursor=pointer]:
+          - img [ref=e11]
+          - text: Download report
+        - generic [ref=e14]: inherits host text color
+      - generic [ref=e15]:
+        - img [ref=e16]
+        - generic [ref=e19]: standalone — Foreground
+      - generic [ref=e20]:
+        - img [ref=e22]
+        - generic [ref=e24]: secondary — ForegroundMuted
+      - generic [ref=e25]:
+        - generic [ref=e26]:
+          - img [ref=e28]
+          - generic [ref=e31]: All changes saved
+        - generic [ref=e32]: semantic — always paired with text
+      - generic [ref=e33]:
+        - generic [ref=e34]:
+          - img [ref=e36]
+          - generic [ref=e38]: Sync failed
+        - generic [ref=e39]: semantic — Destructive base
+      - generic [ref=e40]:
+        - generic [ref=e41]:
+          - img [ref=e42]
+          - text: Darkraise Studio
+        - generic [ref=e44]: ColorOverride — accent title bar caption
+    - paragraph [ref=e45]: Sizes — stroke scales with size, clamped at 2px for illustration
+    - generic [ref=e46]:
+      - generic [ref=e47]:
+        - img [ref=e48]
+        - generic [ref=e51]: 16 — 2px stroke, inside controls
+      - generic [ref=e52]:
+        - img [ref=e53]
+        - generic [ref=e56]: 20 — 2.5px stroke, navigation
+      - generic [ref=e57]:
+        - img [ref=e59]
+        - generic [ref=e62]: 32 — stroke clamped at 2px, ForegroundSubtle
+      - generic [ref=e63]:
+        - img [ref=e65]
+        - generic [ref=e68]: 48 — empty-state illustration
+    - paragraph [ref=e69]: States — non-interactive; hover and focus belong to the host
+    - generic [ref=e70]:
+      - generic [ref=e71]:
+        - img [ref=e72]
+        - generic [ref=e75]: rest — resolved color
+      - generic [ref=e76]:
+        - generic:
+          - img
+        - generic [ref=e77]: disabled — 45% with host content
+      - generic [ref=e80]: busy — swap for Spinner, never animate in place
+      - generic [ref=e81]:
+        - generic [ref=e82]:
+          - generic [ref=e83] [cursor=pointer]:
+            - img [ref=e84]
+            - text: Copy link
+          - generic [ref=e87] [cursor=pointer]:
+            - img [ref=e88]
+            - text: Download
+          - generic:
+            - img
+            - text: Rename
+        - generic [ref=e91]: follows host state — rest / hover / disabled
+    - paragraph [ref=e92]: In context
+    - generic [ref=e93]:
+      - generic [ref=e94]:
+        - generic [ref=e95]: Recent files
+        - generic [ref=e96]:
+          - img [ref=e97]
+          - generic [ref=e100]: Q3 revenue report.pdf
+          - generic [ref=e101]: 2 hours ago
+        - generic [ref=e102]:
+          - img [ref=e103]
+          - generic [ref=e107]: Launch banner.png
+          - generic [ref=e108]: yesterday
+        - generic [ref=e109]:
+          - img [ref=e110]
+          - generic [ref=e112]: Design reviews
+          - generic [ref=e113]: 12 files
+      - generic [ref=e115]:
+        - img [ref=e117]
+        - generic [ref=e120]: No notifications yet
+        - generic [ref=e121]: Mentions and replies from your team will show up here.
+        - button "Browse channels" [ref=e122] [cursor=pointer]
+  - generic [ref=e123]:
+    - heading "QrCode" [level=3] [ref=e124]
+    - paragraph [ref=e125]: Variants — module shape, palette, embedded logo (patch stays light in both themes)
+    - generic [ref=e126]:
+      - generic [ref=e127]:
+        - img [ref=e128]
+        - generic [ref=e131]: Classic + Square — default, safest
+      - generic [ref=e132]:
+        - img [ref=e133]
+        - generic [ref=e136]: Rounded modules + rounded eyes
+      - generic [ref=e137]:
+        - img [ref=e138]
+        - generic [ref=e141]: Dots — requires ECC Q or better
+      - generic [ref=e142]:
+        - img [ref=e143]
+        - generic [ref=e146]: Accent — only if ≥ 4:1 on the patch, else Classic
+      - generic [ref=e147]:
+        - img [ref=e148]
+        - generic [ref=e154]: Embedded logo — ratio ≤ 0.25, ECC H
+    - paragraph [ref=e155]: Sizes — patch side includes the 4-module quiet zone
+    - generic [ref=e156]:
+      - generic [ref=e157]:
+        - img [ref=e158]
+        - generic [ref=e161]: Sm 96 — inline confirmation
+      - generic [ref=e162]:
+        - img [ref=e163]
+        - generic [ref=e166]: Md 160 — default, cards and dialogs
+      - generic [ref=e167]:
+        - img [ref=e168]
+        - generic [ref=e171]: Lg 240 — pairing screens, arm's length
+    - paragraph [ref=e172]: States — non-interactive; pointer states do not apply
+    - generic [ref=e173]:
+      - generic [ref=e174]:
+        - img [ref=e175]
+        - generic [ref=e178]: rest
+      - generic [ref=e179]:
+        - generic:
+          - img
+        - generic [ref=e180]: disabled — 45%, prefer hiding it
+      - generic [ref=e181]:
+        - img [ref=e182]:
+          - generic [ref=e190]: Nothing to encode yet
+        - generic [ref=e191]: empty — footprint kept
+      - generic [ref=e192]:
+        - generic [ref=e193]:
+          - img [ref=e194]
+          - generic [ref=e198]:
+            - img [ref=e199]
+            - text: Content is too long to encode
+        - generic [ref=e201]: invalid — never render a partial matrix
+      - generic [ref=e204]: busy — Skeleton sized like the patch
+    - paragraph [ref=e205]: In context
+    - generic [ref=e207]:
+      - generic [ref=e208]: Open on your phone
+      - generic [ref=e209]:
+        - img [ref=e210]
+        - generic [ref=e213]: Scan to open on your phone
+      - generic [ref=e214]:
+        - generic [ref=e215]: darkraise.app/pair/8KT3
+        - button [ref=e216] [cursor=pointer]:
+          - img [ref=e217]
+  - generic [ref=e220]:
+    - heading "SignaturePad" [level=3] [ref=e221]
+    - paragraph [ref=e222]: Variants — pad stays light in both themes for export parity
+    - generic [ref=e223]:
+      - generic [ref=e224]:
+        - generic [ref=e225]:
+          - img [ref=e227]
+          - generic [ref=e230]:
+            - button "Undo" [ref=e231] [cursor=pointer]:
+              - img [ref=e232]
+              - text: Undo
+            - button "Clear" [ref=e235] [cursor=pointer]:
+              - img [ref=e236]
+              - text: Clear
+        - generic [ref=e239]: default — pad + baseline + action row
+      - generic [ref=e240]:
+        - img [ref=e242]
+        - generic [ref=e245]: compact 280×96 — host supplies actions
+      - generic [ref=e246]:
+        - generic [ref=e247]:
+          - img [ref=e249]
+          - generic [ref=e252]: Signed 12 May 2026
+        - generic [ref=e253]: read-only — BorderSubtle, no placeholder
+    - paragraph [ref=e254]: States
+    - generic [ref=e255]:
+      - generic [ref=e256]:
+        - generic [ref=e257]:
+          - img [ref=e259]
+          - generic [ref=e262]:
+            - button "Undo":
+              - img
+              - text: Undo
+            - button "Clear":
+              - img
+              - text: Clear
+        - generic [ref=e263]: rest — crosshair; Undo/Clear disabled while empty
+      - generic [ref=e264]:
+        - img [ref=e266]
+        - generic [ref=e269]: hover — BorderHover, fill never changes
+      - generic [ref=e270]:
+        - img [ref=e272]
+        - generic [ref=e275]: pressed (drawing) — the appearing ink is the feedback
+      - generic [ref=e276]:
+        - img [ref=e278]
+        - generic [ref=e281]: focus-visible — accent ring + halo
+      - generic [ref=e282]:
+        - generic:
+          - img
+        - generic [ref=e283]: disabled — pad and ink at 45%
+      - generic [ref=e284]:
+        - generic [ref=e285]:
+          - img [ref=e287]
+          - generic [ref=e290]:
+            - img [ref=e291]
+            - text: Add your signature to continue
+        - generic [ref=e293]: invalid — clears on first stroke
+      - generic [ref=e294]:
+        - generic [ref=e295]:
+          - img [ref=e297]
+          - generic [ref=e302]: Saving…
+        - generic [ref=e303]: busy — input ignored, focus preserved
+    - paragraph [ref=e304]: In context
+    - generic [ref=e306]:
+      - generic [ref=e307]: Delivery confirmation
+      - generic [ref=e308]:
+        - generic [ref=e309]: Signature
+        - generic [ref=e310]:
+          - img [ref=e312]
+          - generic [ref=e315]:
+            - button "Undo" [ref=e316] [cursor=pointer]:
+              - img [ref=e317]
+              - text: Undo
+            - button "Clear" [ref=e320] [cursor=pointer]:
+              - img [ref=e321]
+              - text: Clear
+        - generic [ref=e324]: Sign to confirm you received 2 packages.
+  - generic [ref=e325]:
+    - heading "CountdownTimer" [level=3] [ref=e326]
+    - paragraph [ref=e327]: Variants & sizes — mono digits so the block never jitters
+    - generic [ref=e328]:
+      - generic [ref=e329]:
+        - generic [ref=e330]: 04:32
+        - generic [ref=e331]: Digits Sm — Title 16/600, toolbars
+      - generic [ref=e332]:
+        - generic [ref=e333]:
+          - text: 04:32
+          - generic [ref=e334]: Time remaining
+        - generic [ref=e335]: Digits Md — Display 28/700, cards and dialogs
+      - generic [ref=e336]:
+        - generic [ref=e337]: 01:24:09
+        - generic [ref=e338]: HH:MM:SS from one hour
+      - generic [ref=e339]:
+        - generic [ref=e340]:
+          - img [ref=e341]
+          - generic [ref=e344]: 00:42
+        - generic [ref=e345]: Ring Sm 48 — Small 12/600 digits
+      - generic [ref=e346]:
+        - generic [ref=e347]:
+          - img [ref=e348]
+          - generic [ref=e351]: 04:32
+        - generic [ref=e352]: Ring Md 96 — depletes clockwise from 12
+      - generic [ref=e353]:
+        - generic [ref=e354]:
+          - text: 12:07
+          - generic [ref=e355]: Recording
+        - generic [ref=e356]: count-up — digits only, no ring
+    - paragraph [ref=e357]: States — every color threshold pairs with a caption change
+    - generic [ref=e358]:
+      - generic [ref=e359]:
+        - generic [ref=e360]:
+          - text: 04:32
+          - generic [ref=e361]: Time remaining
+        - generic [ref=e362]: rest (running)
+      - generic [ref=e363]:
+        - generic [ref=e364]:
+          - text: 04:32
+          - generic [ref=e365]: Time remaining — paused
+        - generic [ref=e366]: paused — muted, scheduler unregistered
+      - generic [ref=e367]:
+        - generic [ref=e368]:
+          - text: 00:09
+          - generic [ref=e369]: Time remaining
+        - generic [ref=e370]: warning — ≤ 20% or ≤ 10s, no blinking
+      - generic [ref=e371]:
+        - generic [ref=e372]:
+          - text: 00:00
+          - generic [ref=e373]: Time's up
+        - generic [ref=e374]: elapsed — Destructive + caption change
+      - generic [ref=e375]:
+        - generic:
+          - text: 04:32
+          - generic: Time remaining
+        - generic [ref=e376]: disabled — 45%, frozen
+      - generic [ref=e377]:
+        - generic [ref=e378]:
+          - img [ref=e379]
+          - generic [ref=e382]: 00:09
+        - generic [ref=e383]: Ring Sm warning — arc only, 12px digits stay Foreground
+    - paragraph [ref=e384]: In context
+    - generic [ref=e386]:
+      - generic [ref=e387]: Two-factor code
+      - generic [ref=e388]:
+        - generic [ref=e389]:
+          - generic [ref=e390]: 741 306
+          - generic [ref=e391]: Enter this code on your phone
+        - generic [ref=e392]:
+          - generic [ref=e393]:
+            - img [ref=e394]
+            - generic [ref=e397]: 00:42
+          - generic [ref=e398]: Code expires in
+  - generic [ref=e399]:
+    - heading "Animate" [level=3] [ref=e400]
+    - paragraph [ref=e401]: Variants — one sanctioned meaning per preset (Ping and Bounce shown as frozen frames)
+    - generic [ref=e402]:
+      - generic [ref=e403]:
+        - img [ref=e405]
+        - generic [ref=e407]: Spin — indeterminate activity, 1000ms linear
+      - generic [ref=e410]: Pulse — custom placeholder shapes, 2000ms; prefer Skeleton
+      - generic [ref=e416]: Ping — live event source only, echo fades outward
+      - generic [ref=e417]:
+        - generic [ref=e418]:
+          - img [ref=e420]
+          - img [ref=e423]
+        - generic [ref=e425]: Bounce — onboarding cue, −6px peak, one per screen
+    - paragraph [ref=e426]: States — the wrapper's IsActive lifecycle; the child keeps its own state matrix
+    - generic [ref=e427]:
+      - generic [ref=e428]:
+        - img [ref=e430]
+        - generic [ref=e432]: active — registered continuous with FrameScheduler
+      - generic [ref=e433]:
+        - img [ref=e434]
+        - generic [ref=e439]: inactive — identity transform, unregistered
+      - generic [ref=e440]:
+        - generic:
+          - img
+        - generic [ref=e441]: disabled child — wrapper set inactive too
+    - paragraph [ref=e442]: In context — motion is never the only status channel
+    - generic [ref=e444]:
+      - generic [ref=e445]: Workspace sync
+      - generic [ref=e446]:
+        - img [ref=e448]
+        - generic [ref=e450]: Syncing 3 changes…
+      - generic [ref=e451]:
+        - img [ref=e452]
+        - generic [ref=e455]: Live activity
+        - generic [ref=e460]: "12"
+  - generic [ref=e461]:
+    - heading "Transition" [level=3] [ref=e462]
+    - paragraph [ref=e463]: Variants — frozen mid-enter frames; direction always points toward rest
+    - generic [ref=e464]:
+      - generic [ref=e465]:
+        - generic [ref=e467]:
+          - img [ref=e468]
+          - text: Draft saved
+        - generic [ref=e470]: Fade — default, opacity 0 → 1
+      - generic [ref=e471]:
+        - generic [ref=e473]:
+          - img [ref=e474]
+          - text: Inline editor
+        - generic [ref=e476]: Scale — 0.96 → 1, trigger at the content
+      - generic [ref=e477]:
+        - generic [ref=e479]:
+          - img [ref=e480]
+          - text: New task added
+        - generic [ref=e481]: Fly Up — enters from 16px below its trigger
+      - generic [ref=e482]:
+        - generic [ref=e484]:
+          - img [ref=e485]
+          - text: Filters
+        - generic [ref=e487]: Slide — clip reveal from the owning edge, no fade
+    - paragraph [ref=e488]: States — animation phases of the wrapper
+    - generic [ref=e489]:
+      - generic [ref=e492]: hidden — out of layout and hit-testing
+      - generic [ref=e493]:
+        - generic [ref=e495]:
+          - img [ref=e496]
+          - text: Draft saved
+        - generic [ref=e498]: entering — 180ms ease-out, interactive immediately
+      - generic [ref=e499]:
+        - generic [ref=e501]:
+          - img [ref=e502]
+          - text: Draft saved
+        - generic [ref=e504]: shown — identity, full opacity
+      - generic [ref=e505]:
+        - generic [ref=e507]:
+          - img [ref=e508]
+          - text: Draft saved
+        - generic [ref=e510]: leaving — 110ms ease-in, input off at leave start
+    - paragraph [ref=e511]: In context
+    - generic [ref=e513]:
+      - generic [ref=e516]: Attach a delivery note
+      - generic [ref=e517]:
+        - generic [ref=e518]: Note for the courier
+        - generic [ref=e520]: Leave with the front desk
+        - generic [ref=e521]: Revealed with Fly Up, 180ms ease-out — the trigger sits above, so the content flies up into place.
+  - generic [ref=e522]: "Choosing in this category: Icon renders a passive glyph — wrap it in a Button when it should be clickable, and in Animate when it must move. QrCode is for values a phone camera consumes; always pair it with the plain text or a copy action. SignaturePad is for a drawn mark that is legally or emotionally meaningful — typed names belong in a TextBox. CountdownTimer shows wall-clock time the user must watch; progress bars measure work done, not time. Animate is the only doorway to looping motion — Spin for indeterminate activity, Pulse for placeholders (prefer Skeleton), Ping for live event sources, Bounce for onboarding only. Transition plays one-shot enter/leave for in-place content — overlays own their own entrances, and Collapsible owns layout reflow."

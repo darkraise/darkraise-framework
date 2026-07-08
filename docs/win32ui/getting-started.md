@@ -455,6 +455,20 @@ Some draml features stay runtime-only by design; using one in a compiled view is
 
 (`Name` is accepted but has no compiled meaning — there is no `Find<T>` scope on a compiled view.)
 
+## Design system
+
+Every control in the framework follows one visual baseline: the [design system](design-system.md). It defines the
+surface ladder, the token vocabulary, the interaction-state contract, the motion rules, and the accent "spine" that
+marks the current item everywhere. Per-control design specs live in [`design/`](design/README.md), one file per
+category (actions, text input, selection, overlays, ...), and each spec states exactly how its controls apply the
+baseline.
+
+You rarely need these documents to *use* the controls — the defaults *are* the design system — but they are the
+reference when you style an app, pick tokens for custom drawing, or wonder why a control looks the way it does. The
+theming entry points are the ones from §4: initial axes in `Configure` via `ApplicationConfiguration` (`config.Theme =
+AppTheme.Dark`, `config.Accent = AccentPreset.Blue`, ...) and runtime switching through the static `ThemeManager`
+(`ThemeManager.SetTheme(...)`, `ThemeManager.SetAccent(...)`).
+
 ## Where to go next
 
 - `samples/Darkraise.Win32UIDemo` — every control, all variants and states, plus theming and shell navigation.

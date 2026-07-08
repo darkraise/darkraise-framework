@@ -25,7 +25,10 @@ public class SegmentedControl : Control
 
     public IList<string> Items => _items;
 
-    /// <summary>Filled: Surface1 track with Primary accent fill. Outlined: transparent track with border only.</summary>
+    /// <summary>
+    /// Filled: Surface1 track with Primary accent fill. Outlined: transparent track with border only.
+    /// Elevated: Surface1 track with an accent-filled floating selected chip and muted labels.
+    /// </summary>
     public SegmentedVariant Variant { get; set; } = SegmentedVariant.Filled;
 
     /// <summary>Size: Sm (28px), Md (36px), Lg (44px).</summary>
@@ -92,7 +95,8 @@ public class SegmentedControl : Control
         var radius = (float)Tokens.RadiusMd;
         var fontSize = GetFontSize();
         bool isFilled = Variant == SegmentedVariant.Filled;
-        var trackBg = isFilled ? Tokens.Surface1 : GetInheritedBackground();
+        bool isElevated = Variant == SegmentedVariant.Elevated;
+        var trackBg = isFilled || isElevated ? Tokens.Surface1 : GetInheritedBackground();
 
         float segW = isVertical ? fw : fw / _items.Count;
         float segH = isVertical ? fh / _items.Count : fh;
@@ -110,6 +114,8 @@ public class SegmentedControl : Control
             bool isHov = i == _hoveredIndex && !isSel;
             if (!isSel && !isHov)
                 continue;
+            if (isElevated)
+                continue; // elevated selection/hover is drawn as a floating chip below
 
             var fillColor = isFilled
                 ? (isSel ? Tokens.Primary.Base : Tokens.Surface3)
@@ -157,7 +163,7 @@ public class SegmentedControl : Control
         ctx.DrawRoundedRect(0, 0, fw, fh, radius, Tokens.Border);
 
         // 3b) Outlined variant: accent border around selected segment
-        if (!isFilled && _selectedIndex >= 0 && _selectedIndex < _items.Count)
+        if (Variant == SegmentedVariant.Outlined && _selectedIndex >= 0 && _selectedIndex < _items.Count)
         {
             bool isFirst = _selectedIndex == 0;
             bool isLast = _selectedIndex == _items.Count - 1;
@@ -243,13 +249,38 @@ public class SegmentedControl : Control
             }
         }
 
+        // 3c) Elevated variant: a floating accent chip inset within the selected cell (and a subtle
+        // floating fill under a hovered, unselected segment) for the raised look of the design.
+        if (isElevated)
+        {
+            void DrawFloatingChip(int index, Color fill)
+            {
+                if (index < 0 || index >= _items.Count)
+                    return;
+                const float m = 2f; // small inset so the chip floats on the track
+                float cellX = isVertical ? 0f : index * segW;
+                float cellY = isVertical ? index * segH : 0f;
+                float cw = segW - m * 2;
+                float ch = segH - m * 2;
+                if (cw <= 0 || ch <= 0)
+                    return;
+                // Concentric with the track's rounded corners so the chip tracks the theme Radius axis.
+                float cr = Math.Min(Math.Max(radius - m, 0), Math.Min(cw, ch) / 2f);
+                ctx.FillRoundedRect(cellX + m, cellY + m, cw, ch, cr, fill);
+            }
+
+            if (_hoveredIndex >= 0 && _hoveredIndex != _selectedIndex)
+                DrawFloatingChip(_hoveredIndex, Tokens.Surface3);
+            DrawFloatingChip(_selectedIndex, Tokens.Primary.Base);
+        }
+
         // 4) Separators and content
         for (int i = 0; i < _items.Count; i++)
         {
             bool isSelected = i == _selectedIndex;
 
-            // Separator (skip adjacent to selected)
-            if (i > 0 && i != _selectedIndex && i - 1 != _selectedIndex)
+            // Separator (skip adjacent to selected; Elevated has none — its selection is a floating chip)
+            if (!isElevated && i > 0 && i != _selectedIndex && i - 1 != _selectedIndex)
             {
                 if (isVertical)
                     ctx.FillRectangle(2, i * segH, segW - 4, 1, Tokens.Border);
@@ -257,7 +288,9 @@ public class SegmentedControl : Control
                     ctx.FillRectangle(i * segW, 2, 1, segH - 4, Tokens.Border);
             }
 
-            var textColor = isSelected ? (isFilled ? Tokens.Primary.Foreground : Tokens.Primary.Base) : Tokens.Foreground;
+            var textColor = isSelected
+                ? (isFilled || isElevated ? Tokens.Primary.Foreground : Tokens.Primary.Base)
+                : (isElevated ? Tokens.ForegroundMuted : Tokens.Foreground);
 
             float cellX = isVertical ? 0 : i * segW;
             float cellY = isVertical ? i * segH : 0;

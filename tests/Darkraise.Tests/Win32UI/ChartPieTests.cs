@@ -123,4 +123,126 @@ public class ChartPieTests
         var hov = ChartRenderTests.Render(chart, 300, 220);
         Assert.Contains(hov.Rects, r => r.Op == "StrokePath" && r.Color == ThemeManager.Current.Foreground);
     }
+
+    [Fact]
+    public void Donut_ShowLegendValues_AppendsValueToLegendLabel()
+    {
+        var chart = Pie(Chart.ChartKind.Donut);
+        chart.ShowLegend = true;
+        chart.ShowLegendValues = true;
+        var ctx = ChartRenderTests.Render(chart, 300, 220);
+        Assert.Contains(ctx.Texts, t => t.Text.StartsWith("A") && t.Text.Contains("50"));
+        Assert.DoesNotContain(ctx.Texts, t => t.Text == "A");
+    }
+
+    [Fact]
+    public void Donut_WithoutShowLegendValues_LegendLabelIsPlain()
+    {
+        var chart = Pie(Chart.ChartKind.Donut);
+        chart.ShowLegend = true;
+        chart.ShowLegendValues = false;
+        var ctx = ChartRenderTests.Render(chart, 300, 220);
+        Assert.Contains(ctx.Texts, t => t.Text == "A");
+        Assert.DoesNotContain(ctx.Texts, t => t.Text.Contains("50"));
+    }
+
+    [Fact]
+    public void ShowLegendValues_WidensLegendItemRect()
+    {
+        var withValues = Pie(Chart.ChartKind.Donut);
+        withValues.ShowLegend = true;
+        withValues.ShowLegendValues = true;
+
+        var withoutValues = Pie(Chart.ChartKind.Donut);
+        withoutValues.ShowLegend = true;
+        withoutValues.ShowLegendValues = false;
+
+        Assert.True(withValues.LegendItemRectsForTests()[0].Width > withoutValues.LegendItemRectsForTests()[0].Width);
+    }
+
+    [Fact]
+    public void Bars_ShowLegendValues_LeavesSeriesLegendPlain()
+    {
+        var chart = new Chart
+        {
+            Kind = Chart.ChartKind.Bar,
+            Labels = ["A", "B", "C"],
+            Width = 300,
+            Height = 220,
+            Animate = false,
+            ShowLegendValues = true,
+        };
+        chart.AddSeries(new ChartSeries("one", [10, 20, 30]));
+        chart.AddSeries(new ChartSeries("two", [5, 15, 25]));
+        var ctx = ChartRenderTests.Render(chart, 300, 220);
+        Assert.Contains(ctx.Texts, t => t.Text == "one");
+    }
+
+    [Fact]
+    public void Donut_ShowCenterTotal_DrawsSumInHole()
+    {
+        var chart = Pie(Chart.ChartKind.Donut);
+        chart.ShowCenterTotal = true;
+        var ctx = ChartRenderTests.Render(chart, 300, 220);
+        Assert.Contains(ctx.Texts, t => t.Text == "100");
+    }
+
+    [Fact]
+    public void Donut_CenterTotal_IgnoresNonFiniteSlices()
+    {
+        var chart = Pie(Chart.ChartKind.Donut);
+        chart.ClearSeries();
+        chart.AddSeries(new ChartSeries("", [50, double.NaN, 30]));
+        chart.ShowCenterTotal = true;
+        var ctx = ChartRenderTests.Render(chart, 300, 220);
+        Assert.Contains(ctx.Texts, t => t.Text == "80");
+    }
+
+    [Fact]
+    public void Donut_CenterCaption_DrawnBelowTotal()
+    {
+        var chart = Pie(Chart.ChartKind.Donut);
+        chart.ShowCenterTotal = true;
+        chart.CenterCaption = "Total";
+        var ctx = ChartRenderTests.Render(chart, 300, 220);
+        var total = Assert.Single(ctx.Texts, t => t.Text == "100");
+        var caption = Assert.Single(ctx.Texts, t => t.Text == "Total");
+        Assert.True(caption.Y > total.Y);
+    }
+
+    [Fact]
+    public void Pie_ShowCenterTotal_DrawsNothing()
+    {
+        var chart = Pie(Chart.ChartKind.Pie);
+        chart.ShowCenterTotal = true;
+        var ctx = ChartRenderTests.Render(chart, 300, 220);
+        Assert.DoesNotContain(ctx.Texts, t => t.Text == "100");
+    }
+
+    [Fact]
+    public void Donut_CenterTotal_ExcludesHiddenSlice()
+    {
+        var chart = Pie(Chart.ChartKind.Donut);
+        chart.ShowLegend = true;
+        chart.ShowCenterTotal = true;
+        // Hide slice "C" (value 20) via its legend entry: the total must drop to 80.
+        var item = chart.LegendItemRectsForTests()[2];
+        chart.OnMouseDown(MouseButton.Left, item.X + 2, item.Y + 2);
+        var ctx = ChartRenderTests.Render(chart, 300, 220);
+        Assert.Contains(ctx.Texts, t => t.Text == "80");
+        Assert.DoesNotContain(ctx.Texts, t => t.Text == "100");
+    }
+
+    [Fact]
+    public void Donut_CenterTotal_UnaffectedByHover()
+    {
+        var chart = Pie(Chart.ChartKind.Donut);
+        chart.ShowCenterTotal = true;
+        ChartRenderTests.Render(chart, 300, 220); // arrange + first paint
+        var plot = chart.PlotRectForTests();
+        chart.OnMouseMove(plot.X + plot.Width * 3 / 4, plot.Y + plot.Height / 2);
+        Assert.True(chart.HoveredSliceForTests >= 0, "a slice must be hovered for this to prove independence");
+        var ctx = ChartRenderTests.Render(chart, 300, 220);
+        Assert.Contains(ctx.Texts, t => t.Text == "100"); // still the full total, not the hovered slice
+    }
 }

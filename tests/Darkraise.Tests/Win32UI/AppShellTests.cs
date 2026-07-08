@@ -73,4 +73,24 @@ public class AppShellTests
         await c.ActivateAsync(); // bootstrapper equivalent
         Assert.Equal("home", shell.CurrentPageKey);
     }
+
+    [Fact]
+    public void TopBar_DocksAboveContent_SpanningContentWidth_SidebarStaysFullHeight()
+    {
+        var pages = new[] { ShellPage.ForControl("home", "Home", IconKind.House, () => new Panel(), "Main") };
+        var shell = new AppShell();
+        var topBar = new AppBar { Title = "Bar" };
+        shell.TopBar = topBar; // must be set before Bind (Bind runs BuildLayout)
+        shell.Bind(new Conductor(), pages);
+
+        shell.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(shell);
+        shell.ArrangeOverride(new Darkraise.Win32UI.Layout.Rectangle(0, 0, 800, 600));
+
+        Assert.Equal(600, shell.Sidebar.Height); // sidebar spans the full height on the left
+        Assert.Equal(0, topBar.Y); // bar sits at the very top
+        Assert.Equal(shell.Sidebar.Width, topBar.X); // starts right of the sidebar
+        Assert.Equal(800 - shell.Sidebar.Width, topBar.Width); // spans the remaining content width
+        Assert.Equal(48, topBar.Height);
+    }
 }

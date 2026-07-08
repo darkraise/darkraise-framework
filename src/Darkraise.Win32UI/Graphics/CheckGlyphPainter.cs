@@ -8,7 +8,7 @@ using Darkraise.Win32UI.Theming;
 /// controls that render many checkboxes per frame (e.g. <see cref="Controls.TreeView"/>), where
 /// per-box check animation would need per-item state.
 /// </summary>
-public static class CheckGlyphPainter
+internal static class CheckGlyphPainter
 {
     /// <summary>
     /// Paint a checkbox glyph whose top-left corner is at (<paramref name="x"/>, <paramref name="y"/>).
@@ -30,6 +30,11 @@ public static class CheckGlyphPainter
         if (!enabled)
         {
             ctx.FillRoundedRectWithBorder(x, y, size, size, radius, tokens.Surface2, tokens.Border);
+            float disabledScale = size / 18f;
+            if (isIndeterminate)
+                DrawDash(ctx, x, y, disabledScale, tokens.ForegroundSubtle);
+            else if (isChecked)
+                DrawCheckmark(ctx, x, y, disabledScale, tokens.ForegroundSubtle);
             return;
         }
 
@@ -44,7 +49,7 @@ public static class CheckGlyphPainter
         var checkedFill = hovered ? tokens.Primary.Hover : tokens.Primary.Base;
         ctx.FillRoundedRect(x, y, size, size, radius, checkedFill);
 
-        var mark = Color.FromArgb(255, 255, 255, 255);
+        var mark = tokens.Primary.Foreground;
         float scale = size / 18f;
         if (isIndeterminate)
             DrawDash(ctx, x, y, scale, mark);

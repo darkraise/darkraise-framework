@@ -132,11 +132,16 @@ public abstract class Control : IDisposable
         get => _visible;
         set
         {
+            if (_visible == value)
+                return;
             _visible = value;
             if (IsVisualNode)
                 InvalidateRenderHost();
             else if (Handle != IntPtr.Zero)
                 NativeMethods.ShowWindow(Handle, value ? NativeConstants.SW_SHOW : NativeConstants.SW_HIDE);
+            // Layout managers skip invisible children, so a visibility flip changes the
+            // arrangement — a repaint alone would leave a stale gap or overlap siblings.
+            RequestHostLayout();
         }
     }
 
@@ -219,7 +224,23 @@ public abstract class Control : IDisposable
         }
     }
 
-    public bool IsFocused { get; protected internal set; }
+    // Focus rings are usually baked into the computed box style, so the cached style must be
+    // rebuilt (not just repainted) when focus changes; the extra Invalidate covers controls
+    // that paint from the flag directly. animate:false — focus feedback must snap, not fade.
+    public bool IsFocused
+    {
+        get => _isFocused;
+        protected internal set
+        {
+            if (_isFocused == value)
+                return;
+            _isFocused = value;
+            InvalidateBoxStyle(animate: false);
+            Invalidate();
+        }
+    }
+
+    private bool _isFocused;
 
     /// <summary>
     /// When false, this control is transparent to hit-testing — mouse events
@@ -269,7 +290,20 @@ public abstract class Control : IDisposable
     /// True when focus was gained via keyboard (Tab) — mirrors CSS :focus-visible.
     /// Controls should use this instead of IsFocused for focus ring rendering.
     /// </summary>
-    public bool IsFocusVisible { get; protected internal set; }
+    public bool IsFocusVisible
+    {
+        get => _isFocusVisible;
+        protected internal set
+        {
+            if (_isFocusVisible == value)
+                return;
+            _isFocusVisible = value;
+            InvalidateBoxStyle(animate: false);
+            Invalidate();
+        }
+    }
+
+    private bool _isFocusVisible;
 
     /// <summary>
     /// Cursor to show when the mouse is over this control.

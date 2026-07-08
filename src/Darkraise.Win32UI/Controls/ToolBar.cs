@@ -86,7 +86,7 @@ public class ToolBar : ContainerControl
     {
         var toggle = new Toggle { Text = text, IsOn = isOn };
         if (onToggled is not null)
-            toggle.Toggled += onToggled;
+            toggle.IsOnChanged += onToggled;
         Add(toggle);
         return toggle;
     }
@@ -100,7 +100,7 @@ public class ToolBar : ContainerControl
             IsOn = isOn,
         };
         if (onToggled is not null)
-            toggle.Toggled += onToggled;
+            toggle.IsOnChanged += onToggled;
         Add(toggle);
         return toggle;
     }

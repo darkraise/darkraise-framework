@@ -36,7 +36,13 @@ internal sealed class InputRouter
 
     public void HandleMouseMove(int windowX, int windowY)
     {
-        var target = _capturedControl ?? HitTestEngine.HitTest(_window, windowX, windowY);
+        var hit = HitTestEngine.HitTest(_window, windowX, windowY);
+        var target = _capturedControl ?? hit;
+
+        // Press follows hover — except under explicit capture, where the control owns the
+        // whole drag: a resize grip must stay pressed while the cursor runs ahead of it.
+        if (_pressedControl is not null)
+            _pressedControl.IsPressed = _capturedControl == _pressedControl || hit == _pressedControl;
 
         // Handle hover enter/leave
         if (target != _hoveredControl)
@@ -75,8 +81,17 @@ internal sealed class InputRouter
         if (!target.Enabled)
             return;
 
+        // A stale armed control (capture stolen by a popup, so its mouse-up never reached us)
+        // must un-press before a new press arms.
+        if (_pressedControl is not null && _pressedControl != target)
+            _pressedControl.IsPressed = false;
+
         _pressedControl = target;
         target.IsPressed = true;
+
+        // Capture so the matching mouse-up reaches this window even when released outside it;
+        // otherwise the armed control's pressed state would be stuck.
+        NativeMethods.SetCapture(_window.Handle);
         var focusBefore = FocusedControl;
         var (localX, localY) = ToLocal(target, windowX, windowY);
         target.OnMouseDown(button, localX, localY);
@@ -90,23 +105,38 @@ internal sealed class InputRouter
 
     public void HandleMouseUp(MouseButton button, int windowX, int windowY)
     {
-        var target = _capturedControl ?? _pressedControl;
+        var hit = HitTestEngine.HitTest(_window, windowX, windowY);
+        var armed = _pressedControl;
+        var target = _capturedControl ?? armed;
+
+        // Release the implicit press capture before routing the up, so a handler that opens a
+        // capture-holding popup (menu, popover) isn't immediately un-captured by us.
+        if (armed is not null && _capturedControl is null)
+            NativeMethods.ReleaseCapture();
+
+        if (armed is not null)
+        {
+            armed.IsPressed = false;
+            _pressedControl = null;
+        }
+
         if (target is null)
             return;
 
-        bool wasPressed = target.IsPressed;
-        target.IsPressed = false;
         var (localX, localY) = ToLocal(target, windowX, windowY);
         target.OnMouseUp(button, localX, localY);
 
-        if (wasPressed && button == MouseButton.Left)
-            target.OnClick();
-
-        _pressedControl = null;
+        if (button == MouseButton.Left && armed is not null && hit == armed)
+            armed.OnClick();
     }
 
     public void HandleMouseLeave()
     {
+        // Keep the armed reference so dragging back over the control re-presses it. A captured
+        // drag keeps its press even outside the window — SetCapture keeps mouse-moves flowing.
+        if (_pressedControl is not null && _capturedControl != _pressedControl)
+            _pressedControl.IsPressed = false;
+
         if (_hoveredControl is not null)
         {
             _hoveredControl.IsHovered = false;

@@ -97,7 +97,14 @@ public class DropdownMenuTests
     public void DisabledItem_DoesNotInvoke()
     {
         bool clicked = false;
-        var v = View(new MenuItem { Text = "Off", IsEnabled = false, Command = new Darkraise.Mvvm.RelayCommand(() => clicked = true) });
+        var v = View(
+            new MenuItem
+            {
+                Text = "Off",
+                IsEnabled = false,
+                Command = new Darkraise.Mvvm.RelayCommand(() => clicked = true),
+            }
+        );
 
         v.OnMouseDown(MouseButton.Left, 10, MenuItemsView.VerticalPad + 4);
         v.OnMouseUp(MouseButton.Left, 10, MenuItemsView.VerticalPad + 4);

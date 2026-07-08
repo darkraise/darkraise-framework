@@ -194,11 +194,12 @@ public class Swap : Control, IFrameTickable
 
     protected override BoxStyle ComputeBoxStyle()
     {
-        // Filled fills at rest and deepens on hover; Default/Outlined are transparent at rest with a subtle
-        // Surface3 hover wash — Surface2 would vanish into a Surface2 host (e.g. the title-bar caption).
+        // Filled rests on Surface3 and lifts to BorderHover on hover; Default/Outlined are transparent at
+        // rest with a subtle Surface3 hover wash — Surface2 would vanish into a Surface2 host (e.g. the
+        // title-bar caption).
         Color? background = _variant switch
         {
-            SwapVariant.Filled => IsHovered ? Tokens.Surface3 : Tokens.Surface2,
+            SwapVariant.Filled => IsHovered ? Tokens.BorderHover : Tokens.Surface3,
             _ => IsHovered ? Tokens.Surface3 : null,
         };
         Color? border = _variant == SwapVariant.Outlined ? Tokens.Border : null;

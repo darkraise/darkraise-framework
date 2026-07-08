@@ -1,0 +1,149 @@
+namespace Darkraise.Tests.Win32UI;
+
+using System.ComponentModel;
+using Darkraise.Win32UI.Core;
+
+[Collection("MessageLoop")]
+public class MessageLoopTests
+{
+    [Fact]
+    public void Binding_PushesSynchronously_WhenLoopInitializedButNotPumping()
+    {
+        MessageLoop.Initialize();
+
+        var vm = new BindableSource { Value = "initial" };
+        string? received = null;
+        using var binding = new Darkraise.Win32UI.Binding.Binding<BindableSource, string>(vm, v => v.Value, v => received = v);
+
+        // A source change from a non-UI thread: without a running pump, the binding must
+        // push synchronously instead of queueing to a pump that will never drain.
+        var thread = new Thread(() => vm.Value = "updated");
+        thread.Start();
+        thread.Join();
+
+        Assert.Equal("updated", received);
+    }
+
+    private sealed class BindableSource : INotifyPropertyChanged
+    {
+        private string _value = "";
+
+        public string Value
+        {
+            get => _value;
+            set
+            {
+                _value = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Value)));
+            }
+        }
+
+        public event PropertyChangedEventHandler? PropertyChanged;
+    }
+
+    [Fact]
+    public void SyncContext_Post_QueuesWork_ExecutedOnDrain()
+    {
+        var ctx = new Win32UISynchronizationContext();
+        var ran = false;
+
+        ctx.Post(_ => ran = true, null);
+
+        Assert.False(ran);
+        MessageLoop.ProcessInvokeQueue();
+        Assert.True(ran);
+    }
+
+    [Fact]
+    public void SyncContext_CreateCopy_ReturnsWin32UIContext()
+    {
+        var ctx = new Win32UISynchronizationContext();
+
+        Assert.IsType<Win32UISynchronizationContext>(ctx.CreateCopy());
+    }
+
+    // MessageLoop is static process state, so the initialize/stop lifecycle is exercised
+    // as one sequenced test — separate [Fact]s could observe each other's thread affinity.
+    [Fact]
+    public void Lifecycle_InitializeInstallsContext_StopRejectsMarshaling_ReinitializeRecovers()
+    {
+        // Before Initialize: cross-thread marshaling has nobody to pump it — must throw, not deadlock.
+        Assert.False(MessageLoop.IsInitialized);
+        Assert.IsType<InvalidOperationException>(InvokeFromBackgroundThread());
+
+        // Initialize marks this thread as the UI thread and installs the SynchronizationContext.
+        MessageLoop.Initialize();
+        Assert.True(MessageLoop.IsInitialized);
+        Assert.True(MessageLoop.CheckAccess());
+        Assert.IsType<Win32UISynchronizationContext>(SynchronizationContext.Current);
+
+        // Idempotent: a second Initialize must not throw or steal thread affinity.
+        MessageLoop.Initialize();
+        Assert.True(MessageLoop.CheckAccess());
+
+        // Send on the UI thread runs inline.
+        var sent = false;
+        SynchronizationContext.Current!.Send(_ => sent = true, null);
+        Assert.True(sent);
+
+        // After the pump stops, cross-thread marshaling must throw, not deadlock.
+        MessageLoop.NotifyStopped();
+        Assert.IsType<InvalidOperationException>(InvokeFromBackgroundThread());
+
+        // Re-initialize recovers (and leaves the loop usable for any later test).
+        MessageLoop.Initialize();
+        Assert.True(MessageLoop.CheckAccess());
+    }
+
+    [Fact]
+    public void InvokeQueue_HandledException_RoutesToHandler_AndKeepsDraining()
+    {
+        var seen = new List<Exception>();
+        EventHandler<DispatchExceptionEventArgs> handler = (_, e) =>
+        {
+            seen.Add(e.Exception);
+            e.Handled = true;
+        };
+        MessageLoop.UnhandledDispatchException += handler;
+        try
+        {
+            var secondRan = false;
+            MessageLoop.BeginInvoke(() => throw new InvalidOperationException("boom"));
+            MessageLoop.BeginInvoke(() => secondRan = true);
+
+            MessageLoop.ProcessInvokeQueue();
+
+            Assert.Single(seen);
+            Assert.True(secondRan);
+            MessageLoop.RethrowPendingDispatchException(); // handled — nothing pending
+        }
+        finally
+        {
+            MessageLoop.UnhandledDispatchException -= handler;
+        }
+    }
+
+    [Fact]
+    public void InvokeQueue_UnhandledException_IsStored_AndRethrownOnce()
+    {
+        MessageLoop.BeginInvoke(() => throw new InvalidOperationException("fatal"));
+
+        MessageLoop.ProcessInvokeQueue();
+
+        var ex = Record.Exception(MessageLoop.RethrowPendingDispatchException);
+        Assert.IsType<InvalidOperationException>(ex);
+        Assert.Equal("fatal", ex.Message);
+        MessageLoop.RethrowPendingDispatchException(); // cleared after rethrow — must not throw again
+    }
+
+    // A dedicated thread, not Task.Run: blocking on an unstarted task can inline it onto the
+    // blocking (UI) thread, where Invoke legitimately runs the action instead of throwing.
+    private static Exception? InvokeFromBackgroundThread()
+    {
+        Exception? captured = null;
+        var thread = new Thread(() => captured = Record.Exception(() => MessageLoop.Invoke(() => { })));
+        thread.Start();
+        thread.Join();
+        return captured;
+    }
+}

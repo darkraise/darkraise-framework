@@ -274,7 +274,7 @@ public class ThemeSettings : Panel
         var row = NewRow();
         row.Add(NewSectionLabel(label));
         var toggle = new ToggleSwitch { IsOn = getCurrent() };
-        toggle.Toggled += on =>
+        toggle.IsOnChanged += on =>
         {
             if (!_syncing)
                 setCurrent(on);

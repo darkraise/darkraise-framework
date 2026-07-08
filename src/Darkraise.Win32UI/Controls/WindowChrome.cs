@@ -135,7 +135,7 @@ public sealed class WindowChrome
             return CaptionForeground ?? (t.AccentTitleBar ? t.Primary.Foreground : t.Foreground);
         return CaptionInactiveForeground
             ?? CaptionForeground
-            ?? (t.AccentTitleBar ? ColorHelper.ShiftLightness(t.Primary.Foreground, -0.25f) : t.ForegroundMuted);
+            ?? (t.AccentTitleBar ? InactiveAccentForeground(t) : t.ForegroundMuted);
     }
 
     internal Color ResolveSystemButtonForeground(ThemeTokens t, bool active)
@@ -144,7 +144,18 @@ public sealed class WindowChrome
             return SystemButtonForeground ?? (t.AccentTitleBar ? t.Primary.Foreground : t.Foreground);
         return SystemButtonInactiveForeground
             ?? SystemButtonForeground
-            ?? (t.AccentTitleBar ? ColorHelper.ShiftLightness(t.Primary.Foreground, -0.25f) : t.ForegroundMuted);
+            ?? (t.AccentTitleBar ? InactiveAccentForeground(t) : t.ForegroundMuted);
+    }
+
+    // The inactive accent caption fill lerps halfway toward Surface1, which is LIGHT in light
+    // mode — a dimmed near-white Primary.Foreground lands at ~1.05:1 contrast there (invisible).
+    // Derive the ink from the actual fill's luminance instead: dark ink dimmed toward the fill
+    // on a light caption (~6.3:1), the original dimmed white on a dark one (~3.8:1).
+    private static Color InactiveAccentForeground(ThemeTokens t)
+    {
+        var fill = Color.Lerp(t.Primary.Base, t.Surface1, 0.5f);
+        bool lightFill = ColorHelper.GetLuminance(fill) > 0.40;
+        return ColorHelper.ShiftLightness(ColorHelper.GetContrastForeground(fill), lightFill ? 0.18f : -0.25f);
     }
 
     internal Color ResolveSystemButtonHoverBackground(ThemeTokens t) =>

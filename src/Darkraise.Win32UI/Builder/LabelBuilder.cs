@@ -6,47 +6,55 @@ using Darkraise.Win32UI.Binding;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Theming;
 
+/// <summary>Fluent builder for <see cref="Label"/>.</summary>
 public class LabelBuilder : ViewBuilder<Label, LabelBuilder>
 {
     public LabelBuilder(string text = "")
         : base(new Label { Text = text }) { }
 
+    /// <summary>Sets the semantic font size (theme token, not raw pixels).</summary>
     public LabelBuilder FontSize(FontSize size)
     {
         Control.FontSizeKind = size;
         return this;
     }
 
+    /// <summary>Sets bold weight (700).</summary>
     public LabelBuilder Bold()
     {
         Control.FontWeight = 700;
         return this;
     }
 
+    /// <summary>Sets medium weight (500).</summary>
     public LabelBuilder Medium()
     {
         Control.FontWeight = 500;
         return this;
     }
 
+    /// <summary>Renders the text in the muted foreground color.</summary>
     public LabelBuilder Muted()
     {
         Control.TextColor = ThemeColor.Muted;
         return this;
     }
 
+    /// <summary>Sets the text color from the theme palette.</summary>
     public LabelBuilder Color(ThemeColor c)
     {
         Control.TextColor = c;
         return this;
     }
 
+    /// <summary>Enables word wrapping across multiple lines.</summary>
     public LabelBuilder Wrap(bool w = true)
     {
         Control.Wrap = w;
         return this;
     }
 
+    /// <summary>Centers the text horizontally.</summary>
     public LabelBuilder Center()
     {
         Control.HAlign = 1;

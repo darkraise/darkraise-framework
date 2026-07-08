@@ -51,7 +51,7 @@ public sealed class Binding<TSource, TProp> : IDisposable
         if (e.PropertyName != _propertyName || _isUpdating)
             return;
 
-        if (!MessageLoop.IsInitialized || MessageLoop.CheckAccess())
+        if (!MessageLoop.IsRunning || MessageLoop.CheckAccess())
             PushToTarget();
         else
             MessageLoop.BeginInvoke(PushToTarget);

@@ -18,7 +18,19 @@ public class NotificationBell : Control
         Focusable = true;
     }
 
-    public int UnreadCount { get; set; }
+    private int _unreadCount;
+
+    public int UnreadCount
+    {
+        get => _unreadCount;
+        set
+        {
+            if (_unreadCount == value)
+                return;
+            _unreadCount = value;
+            Invalidate();
+        }
+    }
 
     protected override BoxStyle ComputeBoxStyle() =>
         new() { Radius = new CornerRadius(9999), Background = IsHovered ? Tokens.Surface2 : Color.Transparent };

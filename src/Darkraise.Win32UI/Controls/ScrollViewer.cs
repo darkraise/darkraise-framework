@@ -211,7 +211,7 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
 
     // ── Frame-rate independent smooth scroll (IFrameTickable) ──
 
-    public void OnFrameTick(float deltaMs)
+    void IFrameTickable.OnFrameTick(float deltaMs)
     {
         bool v = _vScroller.Tick(deltaMs, Math.Max(0, _contentHeight - Height));
         bool h = _hScroller.Tick(deltaMs, Math.Max(0, _contentWidth - Width));

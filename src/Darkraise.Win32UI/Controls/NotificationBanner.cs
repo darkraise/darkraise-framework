@@ -48,6 +48,11 @@ public class NotificationBanner : ContainerControl
     private int _targetX;
     private int _targetY;
 
+    // The banner has no owner window; it lands on the primary monitor (the GetSystemMetrics
+    // screen), so its own HWND's DPI — known once the handle exists — scales the logically
+    // measured card size and screen placement to physical pixels.
+    private float _dpiScale = 1f;
+
     private NotificationBanner()
     {
         UsesBoxModel = true;
@@ -165,7 +170,6 @@ public class NotificationBanner : ContainerControl
         banner.Width = banner._card.Width;
         banner.Height = banner._card.MeasureOverride(new Size(banner._card.Width, int.MaxValue)).Height;
         _active.Add(banner);
-        PositionBanners();
         banner.ShowPopup();
         return banner;
     }
@@ -187,8 +191,8 @@ public class NotificationBanner : ContainerControl
     {
         NativeMethods.BeginPaint(Handle, out var ps);
         NativeMethods.GetClientRect(Handle, out var clientRect);
-        int w = clientRect.Width,
-            h = clientRect.Height;
+        int w = DpiUtil.ToLogical(clientRect.Width, _dpiScale),
+            h = DpiUtil.ToLogical(clientRect.Height, _dpiScale);
 
         if (w > 0 && h > 0 && _d2dManager is not null && _d2dManager.IsCreated && _d2dContext is not null)
         {
@@ -258,8 +262,8 @@ public class NotificationBanner : ContainerControl
                 // The popup has no InputRouter, so route mouse input to the deepest hit control
                 // ourselves (mirrors Popover) — this is what makes rich content interactive (hover +
                 // correct cursor) and the card's own close button respond.
-                int mx = LowWord(lParam),
-                    my = HighWord(lParam);
+                int mx = DpiUtil.ToLogical(LowWord(lParam), _dpiScale),
+                    my = DpiUtil.ToLogical(HighWord(lParam), _dpiScale);
                 if (!_trackingMouse)
                 {
                     var tme = new TRACKMOUSEEVENT
@@ -316,12 +320,14 @@ public class NotificationBanner : ContainerControl
 
             case NativeConstants.WM_LBUTTONDOWN:
             {
-                var hit = HitTestEngine.HitTest(this, LowWord(lParam), HighWord(lParam));
+                int mx = DpiUtil.ToLogical(LowWord(lParam), _dpiScale),
+                    my = DpiUtil.ToLogical(HighWord(lParam), _dpiScale);
+                var hit = HitTestEngine.HitTest(this, mx, my);
                 if (hit is not null)
                 {
                     _pressedChild = hit;
                     hit.IsPressed = true;
-                    var (lx, ly) = ToLocal(hit, LowWord(lParam), HighWord(lParam));
+                    var (lx, ly) = ToLocal(hit, mx, my);
                     hit.OnMouseDown(MouseButton.Left, lx, ly);
                     NativeMethods.InvalidateRect(Handle, IntPtr.Zero, false);
                 }
@@ -335,7 +341,11 @@ public class NotificationBanner : ContainerControl
                 {
                     bool wasPressed = target.IsPressed;
                     target.IsPressed = false;
-                    var (lx, ly) = ToLocal(target, LowWord(lParam), HighWord(lParam));
+                    var (lx, ly) = ToLocal(
+                        target,
+                        DpiUtil.ToLogical(LowWord(lParam), _dpiScale),
+                        DpiUtil.ToLogical(HighWord(lParam), _dpiScale)
+                    );
                     target.OnMouseUp(MouseButton.Left, lx, ly);
                     if (wasPressed)
                         target.OnClick();
@@ -368,13 +378,47 @@ public class NotificationBanner : ContainerControl
         return base.HandleMessage(msg, wParam, lParam);
     }
 
+    // ── Theme change ──
+
+    /// <summary>
+    /// The banner is a free-standing popup that renders the card as a retained visual-node subtree,
+    /// so the base <see cref="Control.OnThemeChanged"/> (subscribed per-HWND in <c>CreateHandleCore</c>)
+    /// only refreshes the popup shell — the card's visual nodes never self-subscribed to
+    /// <see cref="ThemeManager.TokensChanged"/> and the DWM frame attributes were pushed once in
+    /// <see cref="ShowPopup"/>. Drive both here (mirrors <see cref="Popover"/>) so a visible banner
+    /// follows theme changes immediately.
+    /// </summary>
+    protected internal override void OnThemeChanged()
+    {
+        base.OnThemeChanged();
+        if (Handle == IntPtr.Zero)
+            return;
+
+        _d2dContext?.ClearBrushCache();
+
+        RefreshThemeTree(_card);
+
+        int cornerPref = CornerPrefForCard(_card, Tokens);
+        DwmSafe.SetWindowAttribute(Handle, NativeConstants.DWMWA_WINDOW_CORNER_PREFERENCE, ref cornerPref, sizeof(int));
+
+        var border = ResolveBorderColor(_card, Tokens);
+        uint borderColor = (uint)(border.R | (border.G << 8) | (border.B << 16));
+        DwmSafe.SetWindowAttribute(Handle, NativeConstants.DWMWA_BORDER_COLOR, ref borderColor, sizeof(uint));
+
+        NativeMethods.InvalidateRect(Handle, IntPtr.Zero, false);
+    }
+
     // Slide in from the left for left-anchored corners, from the right otherwise.
     private int SlideDirection => NotificationLayout.IsLeft(_position) ? -1 : 1;
 
     private void ShowPopup()
     {
-        // Width/Height were measured in ShowCore (before positioning).
+        // Width/Height were measured in ShowCore.
         CreateHandle(IntPtr.Zero);
+        // The monitor's DPI is only known once the window exists; position every banner
+        // (including this one) with the physical size before the first placement below.
+        _dpiScale = DpiUtil.ScaleFor(Handle);
+        PositionBanners();
 
         // Host the card as a visual-node child rendered into our D2D target (Popover pattern):
         // set IsVisualNode BEFORE Add so Add does NOT spawn a child HWND.
@@ -387,7 +431,7 @@ public class NotificationBanner : ContainerControl
         // so map the card's effective radius (a universal CornerRadius override if set, else the theme
         // RadiusLg) onto the closest one (notably 0 → square), tracking the radius as far as DWM allows.
         int cornerPref = CornerPrefForCard(_card, Tokens);
-        NativeMethods.DwmSetWindowAttribute(Handle, NativeConstants.DWMWA_WINDOW_CORNER_PREFERENCE, ref cornerPref, sizeof(int));
+        DwmSafe.SetWindowAttribute(Handle, NativeConstants.DWMWA_WINDOW_CORNER_PREFERENCE, ref cornerPref, sizeof(int));
 
         // The real panel border: the OS draws it on the popup's window frame (the card suppresses its own,
         // which this exact-fit popup would clip). Colour honours a universal BorderColor override first,
@@ -396,7 +440,7 @@ public class NotificationBanner : ContainerControl
         // be honoured here (it is on the box-model Toast).
         var border = ResolveBorderColor(_card, Tokens);
         uint borderColor = (uint)(border.R | (border.G << 8) | (border.B << 16));
-        NativeMethods.DwmSetWindowAttribute(Handle, NativeConstants.DWMWA_BORDER_COLOR, ref borderColor, sizeof(uint));
+        DwmSafe.SetWindowAttribute(Handle, NativeConstants.DWMWA_BORDER_COLOR, ref borderColor, sizeof(uint));
 
         _d2dManager = new D2DRenderTargetManager(Handle);
         _d2dManager.Create();
@@ -406,10 +450,10 @@ public class NotificationBanner : ContainerControl
         NativeMethods.SetWindowPos(
             Handle,
             IntPtr.Zero,
-            _targetX + SlideDirection * (int)SlideDistance,
+            _targetX + SlideDirection * DpiUtil.ToPhysical((int)SlideDistance, _dpiScale),
             _targetY,
-            Width,
-            Height,
+            DpiUtil.ToPhysical(Width, _dpiScale),
+            DpiUtil.ToPhysical(Height, _dpiScale),
             NativeConstants.SWP_NOZORDER | NativeConstants.SWP_NOACTIVATE
         );
         // SW_SHOWNOACTIVATE (not SW_SHOWNORMAL) so showing the banner never steals focus/activation
@@ -510,7 +554,7 @@ public class NotificationBanner : ContainerControl
             _animProgress = MathF.Max(target, _animProgress - step);
 
         float e = OverlayMotion.EaseOut(_animProgress);
-        int x = _targetX + SlideDirection * (int)((1f - e) * SlideDistance);
+        int x = _targetX + SlideDirection * DpiUtil.ToPhysical((int)((1f - e) * SlideDistance), _dpiScale);
         if (Handle != IntPtr.Zero)
         {
             NativeMethods.SetWindowPos(
@@ -543,11 +587,21 @@ public class NotificationBanner : ContainerControl
         foreach (var banner in _active)
         {
             var pos = banner._position;
-            int off = offsets.TryGetValue(pos, out var o) ? o : ScreenPadding;
-            var (x, y) = NotificationLayout.Place(pos, screenW, screenH, banner.Width, banner.Height, ScreenPadding, off);
+            float s = banner._dpiScale;
+            int pad = DpiUtil.ToPhysical(ScreenPadding, s);
+            int off = offsets.TryGetValue(pos, out var o) ? o : pad;
+            var (x, y) = NotificationLayout.Place(
+                pos,
+                screenW,
+                screenH,
+                DpiUtil.ToPhysical(banner.Width, s),
+                DpiUtil.ToPhysical(banner.Height, s),
+                pad,
+                off
+            );
             banner._targetX = x;
             banner._targetY = y;
-            offsets[pos] = off + banner.Height + Gap;
+            offsets[pos] = off + DpiUtil.ToPhysical(banner.Height + Gap, s);
 
             if (banner.Handle != IntPtr.Zero)
             {

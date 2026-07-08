@@ -41,8 +41,8 @@ public class Kbd : Control
         );
         return new BoxStyle
         {
-            Background = Tokens.Surface2,
-            BorderColor = Tokens.Border,
+            Background = Tokens.Surface3,
+            BorderColor = Tokens.BorderHover,
             BorderWidth = 1f,
             Radius = new CornerRadius(Tokens.RadiusSm),
             Shadows = new System.ReadOnlyMemory<BoxShadow>(new[] { inset }),

@@ -18,6 +18,15 @@ internal static class FeedbackDemos
         ("Info", SemanticVariant.Info),
     ];
 
+    private static readonly (string Text, SemanticVariant Variant, IconKind Icon)[] IconBanners =
+    [
+        ("What's new — a fresh set of components just landed.", SemanticVariant.Accent, IconKind.Sparkles),
+        ("Payment failed — update your card to avoid interruption.", SemanticVariant.Destructive, IconKind.CircleX),
+        ("Your trial ends in 3 days.", SemanticVariant.Warning, IconKind.TriangleAlert),
+        ("Your changes have been saved.", SemanticVariant.Success, IconKind.CircleCheck),
+        ("A new version is available. Refresh to update.", SemanticVariant.Info, IconKind.Info),
+    ];
+
     public static IEnumerable<Entry> Entries()
     {
         yield return new Entry(
@@ -277,6 +286,83 @@ internal static class FeedbackDemos
                 }
                 """,
                 dismissibles
+            )
+        );
+
+        var icons = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        foreach (var (text, variant, icon) in IconBanners)
+            icons.Add(
+                new Banner
+                {
+                    Text = text,
+                    Variant = variant,
+                    Icon = icon,
+                    Width = 540,
+                }
+            );
+        stack.Add(
+            Section(
+                "Icon",
+                """
+                new Banner
+                {
+                    Text = "Your changes have been saved.",
+                    Variant = SemanticVariant.Success,
+                    Icon = IconKind.CircleCheck,
+                    Width = 540,
+                }
+                """,
+                icons
+            )
+        );
+
+        var actions = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        actions.Add(
+            new Banner
+            {
+                Text = "A new version is available.",
+                Variant = SemanticVariant.Info,
+                Icon = IconKind.Info,
+                Action = new Button { Text = "Refresh", Variant = ButtonVariant.Outline },
+                Width = 540,
+            }
+        );
+        actions.Add(
+            new Banner
+            {
+                Text = "Your trial ends in 3 days.",
+                Variant = SemanticVariant.Warning,
+                Icon = IconKind.TriangleAlert,
+                Action = new Button { Text = "Upgrade", Variant = ButtonVariant.Primary },
+                Dismissible = true,
+                Width = 540,
+            }
+        );
+        stack.Add(
+            Section(
+                "Action",
+                """
+                // Any control renders as the trailing action; a Button is the common case.
+                new Banner
+                {
+                    Text = "A new version is available.",
+                    Variant = SemanticVariant.Info,
+                    Icon = IconKind.Info,
+                    Action = new Button { Text = "Refresh", Variant = ButtonVariant.Outline },
+                    Width = 540,
+                }
+                // Action + Dismissible coexist: the action sits left of the close (×) button.
+                new Banner
+                {
+                    Text = "Your trial ends in 3 days.",
+                    Variant = SemanticVariant.Warning,
+                    Icon = IconKind.TriangleAlert,
+                    Action = new Button { Text = "Upgrade", Variant = ButtonVariant.Primary },
+                    Dismissible = true,
+                    Width = 540,
+                }
+                """,
+                actions
             )
         );
 

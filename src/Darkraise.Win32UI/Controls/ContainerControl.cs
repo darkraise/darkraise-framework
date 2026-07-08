@@ -74,6 +74,18 @@ public class ContainerControl : Control
         child.Parent = null;
     }
 
+    /// <summary>
+    /// Disposes every child tree and empties the children list. Used by window teardown so a
+    /// closed window's content graph releases bindings, COM caches, and static-registry entries.
+    /// </summary>
+    internal void DisposeChildren()
+    {
+        var children = _children.ToArray();
+        _children.Clear();
+        foreach (var child in children)
+            DisposeTree(child);
+    }
+
     private static void DisposeTree(Control control)
     {
         if (control is ContainerControl cc)

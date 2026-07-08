@@ -269,10 +269,17 @@ public class Badge : ContainerControl
         float y = ay - h / 2f + OffsetY;
 
         var (bg, fg, border) = GetColors();
+        // Separating ring in the surrounding background so the overlay reads on
+        // a same-color child (default Primary badge on a Primary button/avatar).
+        const float ring = 2f;
+        var ringColor = GetInheritedBackground();
         if (Dot)
         {
             if (bg.A > 0)
+            {
+                ctx.FillEllipse(x - ring, y - ring, w + ring * 2, h + ring * 2, ringColor);
                 ctx.FillEllipse(x, y, w, h, bg);
+            }
             if (border is { } dotBorder)
                 ctx.DrawEllipse(x, y, w, h, dotBorder, 1f);
             return;
@@ -280,7 +287,10 @@ public class Badge : ContainerControl
 
         float radius = h / 2f; // capsule
         if (bg.A > 0)
+        {
+            ctx.FillRoundedRect(x - ring, y - ring, w + ring * 2, h + ring * 2, radius + ring, ringColor);
             ctx.FillRoundedRect(x, y, w, h, radius, bg);
+        }
         if (border is { } pillBorder)
             ctx.DrawRoundedRect(x, y, w, h, radius, pillBorder, 1f);
         ctx.DrawText(Text, Tokens.FontFamily, FontSizeFor(Size), fontStyle: 1, fg, x, y, w, h, hAlign: 1, vAlign: 1);
@@ -408,7 +418,8 @@ public class Badge : ContainerControl
         Variant switch
         {
             BadgeVariant.Default => (Tokens.Primary.Base, Tokens.Primary.Foreground, null),
-            BadgeVariant.Secondary => (Tokens.Surface2, Tokens.Foreground, null),
+            // Surface3, not Surface2 — Surface2 == SurfaceOverlay in dark, so the pill vanishes inside popovers/menus.
+            BadgeVariant.Secondary => (Tokens.Surface3, Tokens.Foreground, null),
             BadgeVariant.Destructive => (Tokens.Destructive.Base, Tokens.Destructive.Foreground, null),
             BadgeVariant.Outline => (Color.Transparent, Tokens.Foreground, Tokens.Border),
             _ => AccentBadgeColors(Variant),

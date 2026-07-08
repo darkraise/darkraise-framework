@@ -73,14 +73,35 @@ public static class ColorHelper
         return 0.2126 * r + 0.7152 * g + 0.0722 * b;
     }
 
+    // Above this background luminance, white barely clears the 2:1 floor yet still reads as
+    // washed-out near-white text (Amber-500 at 0.442 scores only 2.04:1). Deny white here and
+    // fall through to the max-contrast pick so such bright fills take dark text instead.
+    private const double LightForegroundLuminanceCeiling = 0.42;
+
     /// <summary>
-    /// Auto-compute foreground for readability on the given background.
-    /// Luminance > 0.40 returns dark foreground, else white foreground.
+    /// Auto-compute foreground for readability on the given background: white whenever it
+    /// clears WCAG's 2:1 floor AND the background isn't so luminous that white reads as washed
+    /// out, otherwise whichever candidate contrasts more. Pure ratio maximization is
+    /// deliberately avoided — at mid luminance (Blue/Red/Violet 500) dark text edges out white
+    /// numerically while every design convention uses white.
     /// </summary>
     public static Color GetContrastForeground(Color background)
     {
-        var luminance = GetLuminance(background);
-        return luminance > 0.40 ? new Color(10, 10, 10) : new Color(250, 250, 250);
+        var dark = new Color(10, 10, 10);
+        var light = new Color(250, 250, 250);
+        var backgroundLuminance = GetLuminance(background);
+        var lightRatio = GetContrastRatio(backgroundLuminance, GetLuminance(light));
+        if (lightRatio >= 2.0 && backgroundLuminance < LightForegroundLuminanceCeiling)
+            return light;
+        var darkRatio = GetContrastRatio(backgroundLuminance, GetLuminance(dark));
+        return darkRatio >= lightRatio ? dark : light;
+    }
+
+    private static double GetContrastRatio(double luminance1, double luminance2)
+    {
+        var lighter = Math.Max(luminance1, luminance2);
+        var darker = Math.Min(luminance1, luminance2);
+        return (lighter + 0.05) / (darker + 0.05);
     }
 
     private static float HueToRgb(float p, float q, float t)

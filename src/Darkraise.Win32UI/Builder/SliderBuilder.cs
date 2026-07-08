@@ -5,17 +5,20 @@ using System.Linq.Expressions;
 using Darkraise.Win32UI.Binding;
 using Darkraise.Win32UI.Controls;
 
+/// <summary>Fluent builder for <see cref="Slider"/>.</summary>
 public class SliderBuilder : ViewBuilder<Slider, SliderBuilder>
 {
     public SliderBuilder()
         : base(new Slider()) { }
 
+    /// <summary>Sets the current value.</summary>
     public SliderBuilder Value(double v)
     {
         Control.Value = v;
         return this;
     }
 
+    /// <summary>Sets the minimum and maximum of the value range.</summary>
     public SliderBuilder Range(double min, double max)
     {
         Control.Min = min;
@@ -23,12 +26,14 @@ public class SliderBuilder : ViewBuilder<Slider, SliderBuilder>
         return this;
     }
 
+    /// <summary>Snaps the value to increments of the given step.</summary>
     public SliderBuilder Step(double s)
     {
         Control.Step = s;
         return this;
     }
 
+    /// <summary>Sets the thumb shape.</summary>
     public SliderBuilder ThumbShape(SliderThumbShape shape)
     {
         Control.ThumbShape = shape;

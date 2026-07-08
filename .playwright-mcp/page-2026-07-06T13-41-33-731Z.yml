@@ -1,0 +1,452 @@
+- generic [ref=e2]:
+  - heading "Window & shell" [level=2] [ref=e3]
+  - paragraph [ref=e4]: "The outermost frame of every application: custom window chrome with caption buttons, title-bar content slots, the tray presence, and the status strip that closes the frame at the bottom."
+  - generic [ref=e5]:
+    - heading "Window chrome" [level=3] [ref=e6]
+    - generic [ref=e7]: Variants
+    - generic [ref=e8]:
+      - generic [ref=e9]:
+        - generic [ref=e11]:
+          - img [ref=e13]
+          - generic [ref=e17]: Notepane
+          - generic [ref=e18]:
+            - img [ref=e20]
+            - img [ref=e22]
+            - img [ref=e25]
+        - generic [ref=e29]: standard — DWM frame, 36px strip
+      - generic [ref=e30]:
+        - generic [ref=e32]:
+          - img [ref=e34]
+          - generic [ref=e38]: Notepane
+          - generic [ref=e39]:
+            - img [ref=e41]
+            - img [ref=e43]
+            - img [ref=e46]
+        - generic [ref=e50]: accent title bar — Primary 14% over SurfaceHeader
+      - generic [ref=e51]:
+        - generic [ref=e53]:
+          - generic [ref=e54]: Inspector
+          - generic [ref=e55]:
+            - img [ref=e57]
+            - img [ref=e59]
+        - generic [ref=e63]: tool window — 32px strip, no maximize
+      - generic [ref=e64]:
+        - generic [ref=e66]:
+          - img [ref=e67]
+          - generic [ref=e71]: Darkraise Studio
+          - generic [ref=e72]: Starting services…
+        - generic [ref=e73]: borderless host — painted border, RadiusXl, Raise 3
+    - generic [ref=e74]: Sizes — title-bar strip heights
+    - generic [ref=e75]:
+      - generic [ref=e76]:
+        - generic [ref=e77]:
+          - generic [ref=e78]: Inspector
+          - generic [ref=e79]:
+            - img [ref=e81]
+            - img [ref=e83]
+        - generic [ref=e86]: compact — 32px (tool windows)
+      - generic [ref=e87]:
+        - generic [ref=e88]:
+          - img [ref=e90]
+          - generic [ref=e94]: Notepane
+          - generic [ref=e95]:
+            - img [ref=e97]
+            - img [ref=e99]
+            - img [ref=e102]
+        - generic [ref=e105]: standard — 36px (default)
+      - generic [ref=e106]:
+        - generic [ref=e107]:
+          - img [ref=e109]
+          - generic [ref=e113]: Notepane
+          - generic [ref=e114]:
+            - img [ref=e116]
+            - img [ref=e118]
+            - img [ref=e121]
+        - generic [ref=e124]: tall — 48px (tab title bar)
+    - generic [ref=e125]: States
+    - generic [ref=e126]:
+      - generic [ref=e127]:
+        - generic [ref=e128]:
+          - generic [ref=e129]: Notepane
+          - generic [ref=e130]:
+            - img [ref=e132]
+            - img [ref=e134]
+            - img [ref=e137]
+        - generic [ref=e140]: active (rest)
+      - generic [ref=e141]:
+        - generic [ref=e142]:
+          - generic [ref=e143]: Notepane
+          - generic [ref=e144]:
+            - img [ref=e146]
+            - img [ref=e148]
+            - img [ref=e151]
+        - generic [ref=e154]: inactive — fill, text and border all mute
+      - generic [ref=e155]:
+        - generic [ref=e156]:
+          - generic [ref=e157]: Notepane
+          - generic [ref=e158]:
+            - img [ref=e160]
+            - img [ref=e162]
+            - img [ref=e165]
+        - generic [ref=e168]: hover (min/max) — Surface2
+      - generic [ref=e169]:
+        - generic [ref=e170]:
+          - generic [ref=e171]: Notepane
+          - generic [ref=e172]:
+            - img [ref=e174]
+            - img [ref=e176]
+            - img [ref=e179]
+        - generic [ref=e182]: hover (close) — Destructive solid
+      - generic [ref=e183]:
+        - generic [ref=e184]:
+          - generic [ref=e185]: Notepane
+          - generic [ref=e186]:
+            - img [ref=e188]
+            - img [ref=e190]
+            - img [ref=e194]
+        - generic [ref=e197]: pressed — Surface3; glyph swaps to restore
+      - generic [ref=e198]:
+        - generic [ref=e199]:
+          - generic [ref=e200]: Notepane
+          - generic [ref=e201]:
+            - img [ref=e203]
+            - generic:
+              - img
+            - img [ref=e205]
+        - generic [ref=e208]: disabled — glyph at 45%, ignores input
+      - generic [ref=e209]:
+        - generic [ref=e210]:
+          - generic [ref=e211]: Sign in
+          - img [ref=e214]
+        - generic [ref=e217]: hidden buttons collapse — close stays flush right
+      - generic [ref=e218]:
+        - generic [ref=e219]: "focus-visible: not applicable — caption buttons are not Tab stops (Alt+Space opens the system menu)"
+        - generic [ref=e220]: focus-visible
+      - generic [ref=e221]:
+        - generic [ref=e222]: "busy: not applicable — busy belongs to content (Spinner or skeleton), never to the frame"
+        - generic [ref=e223]: busy
+    - generic [ref=e224]: In context
+    - generic [ref=e226]:
+      - generic [ref=e227]:
+        - img [ref=e229]
+        - generic [ref=e232]: • quarterly-report.md — Notepane
+        - generic [ref=e233]:
+          - img [ref=e235]
+          - img [ref=e237]
+          - img [ref=e240]
+      - generic [ref=e243]:
+        - generic [ref=e244]: Quarterly report
+        - paragraph [ref=e245]: Revenue grew 12% quarter over quarter, driven by the new sync tier. Churn held steady at 2.1% while the support backlog dropped below one day for the first time this year.
+      - generic [ref=e246]:
+        - generic [ref=e247]: Saved 2 minutes ago
+        - generic [ref=e248]:
+          - generic [ref=e249]: Ln 12, Col 48
+          - generic [ref=e251]: Markdown
+  - generic [ref=e252]:
+    - heading "WindowTitleBar content slots" [level=3] [ref=e253]
+    - generic [ref=e254]: Variants
+    - generic [ref=e255]:
+      - generic [ref=e256]:
+        - generic [ref=e257]:
+          - img [ref=e259]
+          - generic [ref=e263]: Darkraise Studio
+          - generic [ref=e264]:
+            - img [ref=e266]
+            - img [ref=e268]
+            - img [ref=e271]
+        - generic [ref=e274]: title-only (default)
+      - generic [ref=e275]:
+        - generic [ref=e276]:
+          - img [ref=e278]
+          - generic [ref=e282]:
+            - generic [ref=e283] [cursor=pointer]: File
+            - generic [ref=e284] [cursor=pointer]: Edit
+            - generic [ref=e285] [cursor=pointer]: View
+            - generic [ref=e286] [cursor=pointer]: Help
+          - generic [ref=e287]:
+            - img [ref=e289]
+            - img [ref=e291]
+            - img [ref=e294]
+        - generic [ref=e297]: menu title bar — title hidden for room
+      - generic [ref=e298]:
+        - generic [ref=e299]:
+          - img [ref=e301]
+          - generic [ref=e305]: Darkraise Studio
+          - generic [ref=e306]:
+            - img [ref=e307]
+            - generic [ref=e310]: Search projects
+          - generic [ref=e311]:
+            - img [ref=e313]
+            - img [ref=e315]
+            - img [ref=e318]
+        - generic [ref=e321]: search title bar — field centered in the window
+      - generic [ref=e322]:
+        - generic [ref=e323]:
+          - img [ref=e325]
+          - generic [ref=e329]:
+            - generic [ref=e330] [cursor=pointer]: Overview
+            - generic [ref=e331] [cursor=pointer]: Data sources
+            - generic [ref=e332] [cursor=pointer]: Settings
+          - generic [ref=e333]:
+            - img [ref=e335]
+            - img [ref=e337]
+            - img [ref=e340]
+        - generic [ref=e343]: tab title bar — 48px strip, spine on the active tab
+    - generic [ref=e344]: Sizes — strip pairings for slot content
+    - generic [ref=e345]:
+      - generic [ref=e346]:
+        - generic [ref=e347]:
+          - img [ref=e349]
+          - generic [ref=e353]:
+            - img [ref=e354]
+            - generic [ref=e357]: Search projects
+          - img [ref=e360]
+        - generic [ref=e363]: 36px — menus, search, actions
+      - generic [ref=e364]:
+        - generic [ref=e365]:
+          - img [ref=e367]
+          - generic [ref=e371]:
+            - generic [ref=e372] [cursor=pointer]: Overview
+            - generic [ref=e373] [cursor=pointer]: Settings
+          - img [ref=e376]
+        - generic [ref=e379]: 48px — tabs get full Cell height; never pair tabs or search with the 32px strip
+    - generic [ref=e380]: States — hosted controls on the SurfaceHeader host
+    - generic [ref=e381]:
+      - generic [ref=e382]:
+        - generic [ref=e383]:
+          - generic [ref=e384]:
+            - generic [ref=e385] [cursor=pointer]: File
+            - generic [ref=e386] [cursor=pointer]: Edit
+            - generic [ref=e387] [cursor=pointer]: View
+          - img [ref=e390]
+        - generic [ref=e393]: rest
+      - generic [ref=e394]:
+        - generic [ref=e395]:
+          - generic [ref=e396]:
+            - generic [ref=e397] [cursor=pointer]: File
+            - generic [ref=e398] [cursor=pointer]: Edit
+            - generic [ref=e399] [cursor=pointer]: View
+          - img [ref=e402]
+        - generic [ref=e405]: hover — Surface2 minimum on the header
+      - generic [ref=e406]:
+        - generic [ref=e407]:
+          - generic [ref=e408]:
+            - generic [ref=e409] [cursor=pointer]: File
+            - generic [ref=e410] [cursor=pointer]: Edit
+            - generic [ref=e411] [cursor=pointer]: View
+          - img [ref=e414]
+        - generic [ref=e417]: window inactive — slot foregrounds drop one level
+      - generic [ref=e418]:
+        - generic [ref=e419]:
+          - generic [ref=e420]:
+            - img [ref=e421]
+            - generic [ref=e424]: Search projects
+          - img [ref=e427]
+        - generic [ref=e430]: focus-visible — halo may extend into the drag region
+      - generic [ref=e431]:
+        - generic [ref=e432]:
+          - generic [ref=e433]:
+            - generic [ref=e434] [cursor=pointer]: Overview
+            - generic [ref=e435] [cursor=pointer]: Settings
+          - img [ref=e438]
+        - generic [ref=e441]: "selected — active tab: spine + Primary 14% fill"
+      - generic [ref=e442]:
+        - generic [ref=e443]:
+          - generic [ref=e444]: Darkraise Studio
+          - generic [ref=e445]:
+            - generic:
+              - img
+          - img [ref=e448]
+        - generic [ref=e451]: disabled — hosted action at 45%
+    - generic [ref=e452]: In context
+    - generic [ref=e454]:
+      - generic [ref=e456]:
+        - img [ref=e458]
+        - generic [ref=e462]:
+          - generic [ref=e463] [cursor=pointer]: File
+          - generic [ref=e464] [cursor=pointer]: Edit
+          - generic [ref=e465] [cursor=pointer]: View
+        - generic [ref=e466]:
+          - img [ref=e467]
+          - generic [ref=e470]: Search projects
+        - generic [ref=e471]:
+          - img [ref=e473] [cursor=pointer]
+          - img [ref=e477] [cursor=pointer]
+        - generic [ref=e480]:
+          - img [ref=e482]
+          - img [ref=e484]
+          - img [ref=e487]
+      - generic [ref=e491]:
+        - generic [ref=e492]: Check for updates
+        - generic [ref=e493]: icon-only title-bar actions always carry a tooltip
+  - generic [ref=e494]:
+    - heading "TrayIcon" [level=3] [ref=e495]
+    - generic [ref=e496]: Variants
+    - generic [ref=e497]:
+      - generic [ref=e498]:
+        - img [ref=e501]
+        - generic [ref=e505]: Darkraise sync — up to date
+        - generic [ref=e506]: passive — icon, tooltip, menu
+      - generic [ref=e507]:
+        - img [ref=e510]
+        - generic [ref=e515]: Darkraise sync — 3 of 38 files uploading
+        - generic [ref=e516]: status-bearing — dot badge, tooltip restates it in words
+      - generic [ref=e517]:
+        - generic [ref=e518]:
+          - img [ref=e519]
+          - generic [ref=e522]:
+            - generic [ref=e523]: Sync complete
+            - generic [ref=e524]: 38 files updated. Click to review changes.
+            - generic [ref=e525]: Darkraise sync
+          - img [ref=e527] [cursor=pointer]
+        - generic [ref=e530]: notifier — shell balloon for events the user asked about
+    - generic [ref=e531]: Sizes — rasterized vector frames per DPI
+    - generic [ref=e532]:
+      - generic [ref=e533]:
+        - img [ref=e535]
+        - generic [ref=e539]: 16px — 100% scale
+      - generic [ref=e540]:
+        - img [ref=e542]
+        - generic [ref=e546]: 20px — 125% scale
+      - generic [ref=e547]:
+        - img [ref=e549]
+        - generic [ref=e553]: 24px — 150% scale; each frame authored, never downscaled
+    - generic [ref=e554]: States
+    - generic [ref=e555]:
+      - generic [ref=e556]:
+        - img [ref=e559]
+        - generic [ref=e563]: rest — shell-rendered, no framework painting
+      - generic [ref=e564]:
+        - img [ref=e567]
+        - generic [ref=e571]: Darkraise sync — up to date
+        - generic [ref=e572]: hover — shell shows the tooltip
+      - generic [ref=e573]:
+        - img [ref=e576]
+        - generic [ref=e580]: focus-visible — system rect via Win+B (shell-owned)
+      - generic [ref=e581]:
+        - img [ref=e584]
+        - generic [ref=e589]: Darkraise sync — reconnect required
+        - generic [ref=e590]: invalid / error — Destructive dot + tooltip states the problem
+      - generic [ref=e591]:
+        - img [ref=e594]
+        - generic [ref=e597]: busy — static working glyph; never animated
+      - generic [ref=e598]:
+        - generic [ref=e600] [cursor=pointer]:
+          - img [ref=e601]
+          - text: Start with Windows
+        - generic [ref=e603]: checked — menu items only; the icon is never selected
+      - generic [ref=e604]:
+        - generic [ref=e605]: "disabled: never shown — hide the icon instead (Visible = false); a dead icon erodes trust"
+        - generic [ref=e606]: disabled
+    - generic [ref=e607]: In context
+    - generic [ref=e609]:
+      - generic [ref=e610]:
+        - img [ref=e611]
+        - generic [ref=e614]:
+          - generic [ref=e615]: Sync complete
+          - generic [ref=e616]: 38 files updated. Click to review changes.
+          - generic [ref=e617]: Darkraise sync
+        - img [ref=e619] [cursor=pointer]
+      - generic [ref=e622]:
+        - generic [ref=e623] [cursor=pointer]:
+          - img [ref=e624]
+          - text: Open dashboard
+        - generic [ref=e629] [cursor=pointer]:
+          - img [ref=e630]
+          - text: Pause syncing
+        - generic [ref=e633] [cursor=pointer]:
+          - img [ref=e634]
+          - text: Settings…
+        - generic [ref=e641] [cursor=pointer]:
+          - img [ref=e642]
+          - text: Exit
+      - generic [ref=e644]:
+        - img [ref=e646]
+        - img [ref=e649]
+        - img [ref=e655]
+        - img [ref=e659]
+        - img [ref=e663]
+        - generic [ref=e665]:
+          - text: 14:32
+          - text: 7/6/2026
+  - generic [ref=e666]:
+    - heading "StatusBar pattern" [level=3] [ref=e667]
+    - generic [ref=e668]: Variants — one height only (CellSm, 24px); never a double-decker bar
+    - generic [ref=e669]:
+      - generic [ref=e670]:
+        - generic [ref=e673]:
+          - generic [ref=e674]: Ready
+          - generic [ref=e675]:
+            - generic [ref=e676]: Ln 42, Col 8
+            - generic [ref=e678]: UTF-8
+            - generic [ref=e679]: 120%
+        - generic [ref=e680]: read-only — message + indicator cells, nothing clickable
+      - generic [ref=e681]:
+        - generic [ref=e684]:
+          - generic [ref=e685]: Ready
+          - generic [ref=e686]:
+            - generic [ref=e687]:
+              - img [ref=e688]
+              - text: main
+            - generic [ref=e693]: UTF-8
+            - generic [ref=e694]: 120%
+        - generic [ref=e695]: interactive — identical at rest; hover and tooltip carry affordance
+      - generic [ref=e696]:
+        - generic [ref=e699]:
+          - generic [ref=e700]: Indexing 3,204 files…
+          - generic [ref=e701]:
+            - generic [ref=e706]: 42%
+            - generic [ref=e708]: UTF-8
+        - generic [ref=e709]: progress-bearing — 120px inline cell, appears with the work
+    - generic [ref=e710]: States
+    - generic [ref=e711]:
+      - generic [ref=e712]:
+        - generic [ref=e714]: UTF-8
+        - generic [ref=e715]: rest — ForegroundMuted on the bar fill
+      - generic [ref=e716]:
+        - generic [ref=e718]: UTF-8
+        - generic [ref=e719]: hover — Surface2 (interactive cells only)
+      - generic [ref=e720]:
+        - generic [ref=e722]: UTF-8
+        - generic [ref=e723]: pressed — Surface3
+      - generic [ref=e724]:
+        - generic [ref=e726]: UTF-8
+        - generic [ref=e727]: focus-visible — ring + halo; the bar never clips it
+      - generic [ref=e728]:
+        - generic [ref=e730]: Overwrite
+        - generic [ref=e731]: selected — Primary 14% fill, no spine
+      - generic [ref=e732]:
+        - generic [ref=e733]:
+          - generic: UTF-8
+        - generic [ref=e734]: disabled — 45% opacity, no hover
+      - generic [ref=e735]:
+        - generic [ref=e737]:
+          - img [ref=e738]
+          - text: 2 conflicts need review
+        - generic [ref=e740]: attention — semantic glyph + text, never color alone
+      - generic [ref=e741]:
+        - generic [ref=e747]: 63%
+        - generic [ref=e748]: busy — determinate preferred; stops the moment work ends
+    - generic [ref=e749]: In context
+    - generic [ref=e751]:
+      - generic [ref=e752]:
+        - img [ref=e754]
+        - generic [ref=e758]: main.rs — Darkraise Studio
+        - generic [ref=e759]:
+          - img [ref=e761]
+          - img [ref=e763]
+          - img [ref=e766]
+      - generic [ref=e769]:
+        - generic [ref=e770]: "fn main() {"
+        - generic [ref=e771]: println!("Ready");
+        - generic [ref=e772]: "}"
+      - generic [ref=e773]:
+        - generic [ref=e774]: Ready
+        - generic [ref=e775]:
+          - generic [ref=e776]:
+            - img [ref=e777]
+            - text: main
+          - generic [ref=e782]: Ln 42, Col 8
+          - generic [ref=e783]: UTF-8
+          - generic [ref=e784]: 120%
+  - generic [ref=e785]: Window chrome frames every top-level window — let DWM own corners, shadow, and snap; reserve the borderless host for dialog-style and splash surfaces. Put app-level, always-visible content (menus, a centered search, one or two actions, or a tab strip) in the WindowTitleBar slots and keep at least an 80px drag region; page commands belong in a ToolBar below the hairline. Reach for TrayIcon only when the app works with no window open — dot badges must be restated in the tooltip, and balloons are for events the user asked about. Close the frame with the StatusBar for ambient, glanceable state (message, indicators, inline progress); anything needing acknowledgment escalates to a Banner, Alert, or dialog, and the bar never grows past its single 24px height.

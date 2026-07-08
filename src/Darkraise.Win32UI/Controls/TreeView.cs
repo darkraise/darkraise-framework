@@ -292,7 +292,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
             else if (ItemTemplate is not null)
                 ItemTemplate(ctx, BuildItemContext(node, bounds, isSelected, isHovered));
             else
-                PaintStructuredContent(ctx, node, bounds, isHovered);
+                PaintStructuredContent(ctx, node, bounds, i == _hoveredIndex, isSelected);
         }
 
         // Keep the loading spinner animating while any visible node loads.
@@ -380,7 +380,13 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
 
     // Paints the default node layout: leading icon, label, and a right-aligned trailing zone that
     // shows hover actions when the row is hovered, else the node's decorations.
-    private void PaintStructuredContent(IDrawingContext ctx, TreeNode node, Layout.Rectangle content, bool isHovered)
+    private void PaintStructuredContent(
+        IDrawingContext ctx,
+        TreeNode node,
+        Layout.Rectangle content,
+        bool isHovered,
+        bool isSelected
+    )
     {
         int cx = content.X;
         float cy = content.Y + content.Height / 2f;
@@ -395,7 +401,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
 
         int trailingLeft = content.X + content.Width;
         if (isHovered && node.Actions.Count > 0)
-            trailingLeft = PaintActions(ctx, node, content);
+            trailingLeft = PaintActions(ctx, node, content, isSelected);
         else if (node.TrailingDecorations.Count > 0)
             trailingLeft = PaintDecorations(ctx, node, content);
 
@@ -490,11 +496,13 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
     }
 
     // Draws hover actions right-to-left as icon chips, recording each hit zone; returns the left edge.
-    private int PaintActions(IDrawingContext ctx, TreeNode node, Layout.Rectangle content)
+    private int PaintActions(IDrawingContext ctx, TreeNode node, Layout.Rectangle content, bool isSelected)
     {
         int right = content.X + content.Width;
         int chip = IconSize + 6;
         float cy = content.Y + content.Height / 2f;
+        // The selected row's fill is Surface3-based, so the chip wash must step above it to stay visible.
+        var chipHover = isSelected ? Tokens.BorderHover : Tokens.Surface3;
         for (int i = node.Actions.Count - 1; i >= 0; i--)
         {
             var a = node.Actions[i];
@@ -504,7 +512,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
 
             bool over = _mouseX >= x && _mouseX < x + chip && _mouseY >= content.Y && _mouseY < content.Y + content.Height;
             if (over)
-                ctx.FillRoundedRect(x, content.Y + (content.Height - chip) / 2f, chip, chip, Tokens.RadiusSm, Tokens.Surface3);
+                ctx.FillRoundedRect(x, content.Y + (content.Height - chip) / 2f, chip, chip, Tokens.RadiusSm, chipHover);
 
             IconPainter.Stroke(ctx, a.Icon, x + (chip - IconSize) / 2f, cy - IconSize / 2f, IconSize, Tokens.ForegroundMuted);
             right = x - 2;

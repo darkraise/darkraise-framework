@@ -14,8 +14,16 @@ public class Banner : Panel
 {
     private const int CloseHit = 26;
     private const int CloseGlyph = 11;
+    private const int IconGlyph = 16;
+    private const int IconTextGap = 10;
+    private const int ActionGap = 10;
+    private const int ActionVMargin = 4;
 
     private SemanticVariant _variant = SemanticVariant.Default;
+    private IconKind? _icon;
+    private Control? _action;
+    private int _actionWidth;
+    private bool _dismissible;
     private bool _closeHover;
 
     public Banner()
@@ -35,8 +43,56 @@ public class Banner : Panel
 
     public string Text { get; set; } = "";
 
+    /// <summary>Optional leading icon rendered before the text, colour-matched to the variant.</summary>
+    public IconKind? Icon
+    {
+        get => _icon;
+        set
+        {
+            if (_icon == value)
+                return;
+            _icon = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>
+    /// Optional trailing action control (e.g. a <see cref="Button"/>, or any custom control), rendered at
+    /// the right edge — before the close button when <see cref="Dismissible"/> is also set. Its clicks route
+    /// through the normal input pipeline. Reassigning or clearing this disposes the previous control.
+    /// </summary>
+    public Control? Action
+    {
+        get => _action;
+        set
+        {
+            if (ReferenceEquals(_action, value))
+                return;
+            if (_action is { } old)
+            {
+                _action = null;
+                Remove(old);
+            }
+            _action = value;
+            if (value is not null)
+                Add(value);
+            RequestHostLayout();
+        }
+    }
+
     /// <summary>Show a close (×) button on the right that hides the banner and raises <see cref="Dismissed"/>.</summary>
-    public bool Dismissible { get; set; }
+    public bool Dismissible
+    {
+        get => _dismissible;
+        set
+        {
+            if (_dismissible == value)
+                return;
+            _dismissible = value;
+            RequestHostLayout(); // the close button changes where the action is arranged
+            Invalidate();
+        }
+    }
 
     public event System.Action? Dismissed;
 
@@ -72,7 +128,16 @@ public class Banner : Panel
     {
         var (_, _, text) = VariantColors();
 
-        int textW = contentArea.Width - (Dismissible ? CloseHit : 0);
+        int lead = 0;
+        if (_icon is { } icon)
+        {
+            lead = IconGlyph + IconTextGap;
+            float iconY = contentArea.Y + (contentArea.Height - IconGlyph) / 2f;
+            IconPainter.Stroke(ctx, icon, contentArea.X, iconY, IconGlyph, text);
+        }
+
+        int actionReserve = _action is not null ? _actionWidth + ActionGap : 0;
+        int textW = contentArea.Width - lead - actionReserve - (Dismissible ? CloseHit : 0);
         if (!string.IsNullOrEmpty(Text))
             ctx.DrawText(
                 Text,
@@ -80,7 +145,7 @@ public class Banner : Panel
                 Tokens.FontSizeSm,
                 fontStyle: 0,
                 text,
-                contentArea.X,
+                contentArea.X + lead,
                 contentArea.Y,
                 System.Math.Max(textW, 0),
                 contentArea.Height,
@@ -143,8 +208,43 @@ public class Banner : Panel
         }
     }
 
+    // Position the trailing action (if any) at the right edge, vertically centred, to the left of the
+    // close button when the banner is also dismissible. The self-painted text/icon and close glyph are
+    // laid out in OnPaintContent; only the hosted action control needs arranging here.
+    public override void PerformLayout()
+    {
+        _actionWidth = 0;
+        if (_action is not { } action || Width <= 0 || Height <= 0)
+            return;
+
+        // The action's right edge; when dismissible it must clear the close (×) button.
+        int actionRight = Dismissible ? Width - CloseHit - 8 - ActionGap : Width - Padding.Right;
+        // Cap the width so the action never starves the text (half the row) nor overruns its own right
+        // edge into the close button / left padding on a narrow banner.
+        int maxWidth = System.Math.Min(Width / 2, System.Math.Max(0, actionRight));
+
+        var sz = action.MeasureOverride(new Layout.Size(Width, Height));
+        int aw = System.Math.Min(sz.Width, maxWidth);
+        int ah = System.Math.Min(sz.Height, Height);
+        _actionWidth = aw;
+
+        int ax = System.Math.Max(0, actionRight - aw);
+        int ay = (Height - ah) / 2;
+        action.ArrangeOverride(new Rectangle(ax, ay, aw, ah));
+    }
+
     public override Layout.Size MeasureOverride(Layout.Size available)
     {
-        return new Layout.Size(HasExplicitWidth ? Width : available.Width, HasExplicitHeight ? Height : 40);
+        int width = HasExplicitWidth ? Width : available.Width;
+        if (HasExplicitHeight)
+            return new Layout.Size(width, Height);
+
+        int height = 40;
+        if (_action is { } action)
+        {
+            int actionHeight = action.MeasureOverride(new Layout.Size(width, available.Height)).Height + 2 * ActionVMargin;
+            height = System.Math.Max(height, actionHeight);
+        }
+        return new Layout.Size(width, height);
     }
 }

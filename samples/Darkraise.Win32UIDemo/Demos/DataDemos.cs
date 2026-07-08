@@ -606,7 +606,7 @@ internal static class DataDemos
                     build: r =>
                     {
                         var sw = new ToggleSwitch { IsOn = r.Active };
-                        sw.Toggled += on => r.Active = on; // writes back to the same row field
+                        sw.IsOnChanged += on => r.Active = on; // writes back to the same row field
                         return sw;
                     },
                     text: r => r.Active ? "On" : "Off",
@@ -1462,7 +1462,7 @@ internal static class DataDemos
                 // A hosted ToggleSwitch writes back to the same field; being Focusable it consumes the
                 // click (the row does NOT select when you toggle it):
                 grid.Columns.Add(DataGridColumn.Hosted<EditableRow>("Enabled",
-                    build: r => { var sw = new ToggleSwitch { IsOn = r.Active }; sw.Toggled += on => r.Active = on; return sw; },
+                    build: r => { var sw = new ToggleSwitch { IsOn = r.Active }; sw.IsOnChanged += on => r.Active = on; return sw; },
                     text: r => r.Active ? "On" : "Off", width: 110).Aligned(DataGridColumnAlignment.Center));
                 """,
                 BuildCenteredBooleanGrid()
@@ -1588,7 +1588,7 @@ internal static class DataDemos
 
         var toggleable = EditableGrid();
         var readOnlyToggle = new ToggleSwitch { Label = "Read-only", IsOn = false };
-        readOnlyToggle.Toggled += on => toggleable.IsReadOnly = on;
+        readOnlyToggle.IsOnChanged += on => toggleable.IsReadOnly = on;
         var toggleArea = new LPC.Stack { Gap = LPC.StackGap.Sm };
         toggleArea.Add(readOnlyToggle);
         toggleArea.Add(toggleable);
@@ -1598,7 +1598,7 @@ internal static class DataDemos
                 """
                 var grid = EditableGrid();
                 var toggle = new ToggleSwitch { Label = "Read-only" };
-                toggle.Toggled += on => grid.IsReadOnly = on;
+                toggle.IsOnChanged += on => grid.IsReadOnly = on;
                 """,
                 toggleArea
             )
@@ -2613,6 +2613,38 @@ internal static class DataDemos
                         300,
                         220
                     )
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Donut with legend values and center total",
+                """
+                var c = new Chart
+                {
+                    Kind = Chart.ChartKind.Donut,
+                    Labels = ["Desktop", "Mobile", "Tablet", "Other"],
+                    ShowLegend = true,
+                    ShowLegendValues = true,
+                    ShowCenterTotal = true,
+                    CenterCaption = "Total",
+                };
+                c.AddSeries(new ChartSeries("", [44, 32, 15, 9]));
+                """,
+                MakeChart(
+                    c =>
+                    {
+                        c.Kind = Chart.ChartKind.Donut;
+                        c.Labels = ["Desktop", "Mobile", "Tablet", "Other"];
+                        c.ShowLegend = true;
+                        c.ShowLegendValues = true;
+                        c.ShowCenterTotal = true;
+                        c.CenterCaption = "Total";
+                        c.AddSeries(new ChartSeries("", [44, 32, 15, 9]));
+                    },
+                    300,
+                    220
                 )
             )
         );

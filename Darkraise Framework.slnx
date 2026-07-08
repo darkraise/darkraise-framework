@@ -6,6 +6,9 @@
     <File Path=".csharpierrc" />
     <File Path=".editorconfig" />
     <File Path=".gitignore" />
+    <File Path="Directory.Build.props" />
+    <File Path="LICENSE" />
+    <File Path="THIRD-PARTY-NOTICES.md" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/Darkraise.Api/Darkraise.Api.csproj" />

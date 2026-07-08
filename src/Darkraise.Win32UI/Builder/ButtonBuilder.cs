@@ -5,29 +5,34 @@ using Darkraise.Mvvm;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Theming;
 
+/// <summary>Fluent builder for <see cref="Button"/>.</summary>
 public class ButtonBuilder : ViewBuilder<Button, ButtonBuilder>
 {
     public ButtonBuilder(string text = "")
         : base(new Button { Text = text }) { }
 
+    /// <summary>Sets the visual variant (Primary, Secondary, Outline, Ghost, ...).</summary>
     public ButtonBuilder Variant(ButtonVariant v)
     {
         Control.Variant = v;
         return this;
     }
 
+    /// <summary>Sets the ICommand executed on click.</summary>
     public ButtonBuilder Command(ICommand cmd)
     {
         Control.Command = cmd;
         return this;
     }
 
+    /// <summary>Wraps the action in a RelayCommand executed on click.</summary>
     public ButtonBuilder OnClick(Action action)
     {
         Control.Command = new RelayCommand(action);
         return this;
     }
 
+    /// <summary>Overrides the theme colors with a custom set.</summary>
     public ButtonBuilder Colors(ColorSet colors)
     {
         Control.CustomColors = colors;

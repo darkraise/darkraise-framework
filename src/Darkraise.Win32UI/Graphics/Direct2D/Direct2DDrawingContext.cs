@@ -805,6 +805,8 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
                 case ClipKind.GeometryLayer:
                     if (TryPushLayerWithMask(e.GeomPtr))
                         _clipStack.Push(e);
+                    else if (e.GeomPtr != IntPtr.Zero)
+                        Marshal.Release(e.GeomPtr); // dropped entry — nothing will pop/release it later
                     break;
                 case ClipKind.OpacityLayer:
                     RawPushOpacityLayer(e.Opacity);

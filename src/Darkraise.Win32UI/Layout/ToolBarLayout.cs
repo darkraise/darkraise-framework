@@ -53,9 +53,9 @@ internal sealed class ToolBarLayout(Orientation orientation, int spacing) : ILay
     public void Arrange(IReadOnlyList<Controls.Control> children, Rectangle bounds, Padding padding)
     {
         bool horiz = Orientation == Orientation.Horizontal;
-        int crossStart = horiz ? padding.Top : padding.Left;
+        int crossStart = horiz ? bounds.Y + padding.Top : bounds.X + padding.Left;
         int crossSize = horiz ? bounds.Height - padding.Vertical : bounds.Width - padding.Horizontal;
-        int mainStart = horiz ? padding.Left : padding.Top;
+        int mainStart = horiz ? bounds.X + padding.Left : bounds.Y + padding.Top;
         int mainTotal = horiz ? bounds.Width - padding.Horizontal : bounds.Height - padding.Vertical;
 
         // Measure pass: accumulate the fixed main extent and count flexible spacers.

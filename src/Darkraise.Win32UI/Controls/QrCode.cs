@@ -225,7 +225,7 @@ public class QrCode : Control
         Foreground
         ?? Palette switch
         {
-            QrPalette.Inverted => new Color(255, 255, 255),
+            QrPalette.Inverted => Tokens.Background,
             QrPalette.Accent => Tokens.Primary.Base,
             _ => new Color(0, 0, 0),
         };
@@ -234,7 +234,7 @@ public class QrCode : Control
         Background
         ?? Palette switch
         {
-            QrPalette.Inverted => Tokens.Surface1,
+            QrPalette.Inverted => Tokens.Foreground,
             _ => new Color(255, 255, 255),
         };
 

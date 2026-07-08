@@ -17,8 +17,33 @@ public class Highlight : Control
         UsesBoxModel = true;
     }
 
-    public string Text { get; set; } = "";
-    public string Query { get; set; } = "";
+    private string _text = "";
+    private string _query = "";
+
+    public string Text
+    {
+        get => _text;
+        set
+        {
+            if (_text == value)
+                return;
+            _text = value;
+            RequestHostLayout();
+            Invalidate();
+        }
+    }
+
+    public string Query
+    {
+        get => _query;
+        set
+        {
+            if (_query == value)
+                return;
+            _query = value;
+            Invalidate();
+        }
+    }
 
     protected override BoxStyle ComputeBoxStyle() => BoxStyle.Default;
 

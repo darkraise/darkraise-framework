@@ -10,7 +10,10 @@ internal sealed class DWriteTextMeasurer
 {
     internal static readonly DWriteTextMeasurer Instance = new();
 
-    private readonly Dictionary<(string Family, float Size, int Style, bool Wrap), IDWriteTextFormat> _formatCache = [];
+    private readonly Dictionary<
+        (string Family, float Size, int Style, bool Wrap, IntPtr Collection),
+        IDWriteTextFormat
+    > _formatCache = [];
 
     public (float Width, float Height) MeasureText(
         string text,
@@ -105,7 +108,10 @@ internal sealed class DWriteTextMeasurer
 
     private IDWriteTextFormat GetOrCreateFormat(string fontFamily, float fontSize, int fontStyle, bool wordWrap)
     {
-        var key = (fontFamily, fontSize, fontStyle, wordWrap);
+        // Key on the resolved collection so a font registered after a cache entry exists
+        // stops serving the stale system-collection fallback format.
+        var collection = FontRegistry.CollectionFor(fontFamily);
+        var key = (fontFamily, fontSize, fontStyle, wordWrap, collection);
         if (_formatCache.TryGetValue(key, out var cached))
             return cached;
 
@@ -119,7 +125,7 @@ internal sealed class DWriteTextMeasurer
 
         int hr = D2DFactoryManager.DWriteFactory.CreateTextFormat(
             fontFamily,
-            IntPtr.Zero,
+            collection,
             (int)weight,
             (int)style,
             (int)DWRITE_FONT_STRETCH.Normal,

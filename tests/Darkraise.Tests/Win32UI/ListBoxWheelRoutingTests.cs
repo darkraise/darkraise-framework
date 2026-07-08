@@ -2,11 +2,11 @@ namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.Scrolling;
-using LP = Darkraise.Win32UI.Controls.LayoutPrimitives;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
+using LP = Darkraise.Win32UI.Controls.LayoutPrimitives;
 
 [Collection("ThemeManager")]
 public class ListBoxWheelRoutingTests
@@ -58,7 +58,12 @@ public class ListBoxWheelRoutingTests
     public void ListBox_NestedInPageLayout_StaysScrollable()
     {
         // Mirror the demo's page nesting: ScrollViewer > Box > Stack > ListBox.
-        var list = new ListBox { Width = 280, Height = 200, ItemHeight = 40 };
+        var list = new ListBox
+        {
+            Width = 280,
+            Height = 200,
+            ItemHeight = 40,
+        };
         list.Items.AddRange(["Profile", "Account", "Appearance", "Notifications", "Privacy", "Security", "Advanced"]);
 
         var stack = new LP.Stack { Gap = LP.StackGap.Lg };
@@ -85,7 +90,12 @@ public class ListBoxWheelRoutingTests
     {
         using var clock = new SmoothScrollerClock();
 
-        var list = new ListBox { Width = 280, Height = 200, ItemHeight = 40 };
+        var list = new ListBox
+        {
+            Width = 280,
+            Height = 200,
+            ItemHeight = 40,
+        };
         for (int i = 0; i < 19; i++)
             list.Items.Add($"Item {i}");
 
@@ -146,7 +156,12 @@ public class ListBoxWheelRoutingTests
     {
         using var clock = new SmoothScrollerClock();
 
-        var list = new ListBox { Width = 280, Height = 200, ItemHeight = 28 };
+        var list = new ListBox
+        {
+            Width = 280,
+            Height = 200,
+            ItemHeight = 28,
+        };
         for (int i = 0; i < 30; i++)
             list.Items.Add($"Item {i}");
 
@@ -178,7 +193,12 @@ public class ListBoxWheelRoutingTests
     {
         using var clock = new SmoothScrollerClock();
 
-        var list = new ListBox { Width = 200, Height = 120, ItemHeight = 28 };
+        var list = new ListBox
+        {
+            Width = 200,
+            Height = 120,
+            ItemHeight = 28,
+        };
         for (int i = 0; i < 30; i++)
             list.Items.Add($"Item {i}");
 
@@ -199,7 +219,12 @@ public class ListBoxWheelRoutingTests
     {
         using var clock = new SmoothScrollerClock();
 
-        var list = new ListBox { Width = 200, Height = 160, ItemHeight = 28 };
+        var list = new ListBox
+        {
+            Width = 200,
+            Height = 160,
+            ItemHeight = 28,
+        };
         for (int i = 0; i < 30; i++)
             list.Items.Add($"Item {i}");
 

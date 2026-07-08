@@ -5,7 +5,6 @@ using System.Windows.Interop;
 using Darkraise.AutomationHelper.Commands;
 using Darkraise.AutomationHelper.ViewModels;
 using Darkraise.AutomationHelper.Windows;
-using Darkraise.WpfEx;
 
 namespace Darkraise.AutomationHelper.Views;
 
@@ -27,7 +26,6 @@ public partial class ShellView : Window
 
     public ShellView()
     {
-        MaterialDesignWindowHelper.RegisterCommands(this);
         InitializeComponent();
         RegisterHotkeyCommands();
         PreviewKeyDown += OnPreviewKeyDown;

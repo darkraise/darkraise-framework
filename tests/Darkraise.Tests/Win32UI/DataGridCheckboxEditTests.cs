@@ -112,14 +112,12 @@ public class DataGridCheckboxEditTests
             ctx.Rects,
             r => r.Op == "FillRoundedRect" && r.Color.R == accent.R && r.Color.G == accent.G && r.Color.B == accent.B
         );
-        // The checkmark is a WHITE stroke. Column/header separators are also DrawLine but use
-        // Tokens.Border (gray), so filtering on white is what proves the checkmark actually drew
-        // (a bare r.Op == "DrawLine" check is a false positive — the separators satisfy it).
-        var white = Color.FromArgb(255, 255, 255, 255);
-        Assert.Contains(
-            ctx.Rects,
-            r => r.Op == "DrawLine" && r.Color.R == white.R && r.Color.G == white.G && r.Color.B == white.B
-        );
+        // The checkmark strokes with the accent contrast foreground. Column/header separators are
+        // also DrawLine but use Tokens.Border (gray), so filtering on the mark color is what proves
+        // the checkmark actually drew (a bare r.Op == "DrawLine" check is a false positive — the
+        // separators satisfy it).
+        var mark = ThemeManager.Current.Primary.Foreground;
+        Assert.Contains(ctx.Rects, r => r.Op == "DrawLine" && r.Color.R == mark.R && r.Color.G == mark.G && r.Color.B == mark.B);
         // Unchecked row draws the bordered empty box.
         Assert.Contains(ctx.Rects, r => r.Op == "FillRoundedRectWithBorder");
     }

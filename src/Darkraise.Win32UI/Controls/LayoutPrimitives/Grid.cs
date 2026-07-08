@@ -53,9 +53,11 @@ public class Grid : Panel
         get => _cols;
         set
         {
+            if (_cols == value)
+                return;
             _cols = value;
-            if (IsVisualNode)
-                PerformLayout();
+            RequestHostLayout();
+            Invalidate();
         }
     }
 
@@ -64,9 +66,11 @@ public class Grid : Panel
         get => _gap;
         set
         {
+            if (_gap == value)
+                return;
             _gap = value;
-            if (IsVisualNode)
-                PerformLayout();
+            RequestHostLayout();
+            Invalidate();
         }
     }
 

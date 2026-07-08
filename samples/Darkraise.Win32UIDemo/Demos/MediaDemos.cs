@@ -27,9 +27,9 @@ internal static class MediaDemos
                 )
         );
         yield return new Entry(
-            "Timer",
+            "CountdownTimer",
             IconKind.Timer,
-            () => Page("Timer", "Live countdown and count-up display.", BuildTimer())
+            () => Page("CountdownTimer", "Live countdown and count-up display.", BuildTimer())
         );
         yield return new Entry("Icon", IconKind.Sparkles, () => Page("Icon", "Lucide-style icon glyphs.", BuildIcon()));
         yield return new Entry(
@@ -581,13 +581,13 @@ internal static class MediaDemos
     {
         var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
 
-        var countdown = new Timer { Initial = System.TimeSpan.FromMinutes(2), CountingDown = true };
+        var countdown = new CountdownTimer { Initial = System.TimeSpan.FromMinutes(2), CountingDown = true };
         countdown.Start();
         stack.Add(
             Section(
                 "Countdown (running)",
                 """
-                var countdown = new Timer
+                var countdown = new CountdownTimer
                 {
                     Initial = TimeSpan.FromMinutes(2),
                     CountingDown = true,
@@ -598,13 +598,13 @@ internal static class MediaDemos
             )
         );
 
-        var countup = new Timer { Initial = System.TimeSpan.Zero, CountingDown = false };
+        var countup = new CountdownTimer { Initial = System.TimeSpan.Zero, CountingDown = false };
         countup.Start();
         stack.Add(
             Section(
                 "Count-up (running)",
                 """
-                var countup = new Timer
+                var countup = new CountdownTimer
                 {
                     Initial = TimeSpan.Zero,
                     CountingDown = false,
@@ -615,13 +615,13 @@ internal static class MediaDemos
             )
         );
 
-        var withHours = new Timer { Initial = System.TimeSpan.FromHours(1.5), CountingDown = true };
+        var withHours = new CountdownTimer { Initial = System.TimeSpan.FromHours(1.5), CountingDown = true };
         withHours.Start();
         stack.Add(
             Section(
                 "Long duration (HH:MM:SS)",
                 """
-                var withHours = new Timer
+                var withHours = new CountdownTimer
                 {
                     Initial = TimeSpan.FromHours(1.5),
                     CountingDown = true,
@@ -632,7 +632,7 @@ internal static class MediaDemos
             )
         );
 
-        var controllable = new Timer { Initial = System.TimeSpan.FromMinutes(5), CountingDown = true };
+        var controllable = new CountdownTimer { Initial = System.TimeSpan.FromMinutes(5), CountingDown = true };
         controllable.Start();
         var start = new Button { Text = "Start", Variant = ButtonVariant.Primary };
         start.Click += controllable.Start;
@@ -653,7 +653,7 @@ internal static class MediaDemos
             Section(
                 "With controls",
                 """
-                var timer = new Timer
+                var timer = new CountdownTimer
                 {
                     Initial = TimeSpan.FromMinutes(5),
                     CountingDown = true,

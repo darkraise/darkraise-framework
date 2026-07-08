@@ -8,6 +8,7 @@ using Darkraise.Mvvm;
 using Darkraise.Settings;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics.Direct2D;
+using Darkraise.Win32UI.Registration;
 using Darkraise.Win32UI.Theming;
 
 public abstract class DarkraiseApplication
@@ -19,6 +20,7 @@ public abstract class DarkraiseApplication
     private IApplicationSettings<ThemeState>? _themeSection;
     private DebounceDispatcher? _themeSaveDebounce;
     private CancellationTokenSource? _themeSaveCts;
+    private EventHandler<DispatchExceptionEventArgs>? _dispatchExceptionHandler;
 
     [RequiresUnreferencedCode("Application bootstrapping uses reflection for ViewModel/View scanning.")]
     public void Run()
@@ -31,17 +33,31 @@ public abstract class DarkraiseApplication
 
         // Initialize message loop (includes DPI awareness)
         MessageLoop.Initialize();
+        WireExceptionHandling();
 
         // Create DI container
         Container = new ServiceContainer();
         Container.AddLogging(b => b.MinimumLevel(LogLevel.Debug).AddDebugSink());
 
-        // User services
+        // User services first, so AddWin32UI's idempotent registrations respect consumer overrides.
         ConfigureServices(Container);
+        Container.AddWin32UI();
 
         // Configuration
         var config = new ApplicationConfiguration();
         Configure(config);
+        Controls.Window.ShutdownMode = config.ShutdownMode;
+
+        SingleInstanceGuard? instanceGuard = null;
+        if (config.SingleInstance)
+        {
+            instanceGuard = SingleInstanceGuard.TryAcquire($"Darkraise:{config.ApplicationName}");
+            if (instanceGuard is null)
+            {
+                UnwireExceptionHandling();
+                return; // another instance is already running
+            }
+        }
 
         // Initialize Direct2D factories
         D2DFactoryManager.Initialize();
@@ -99,8 +115,7 @@ public abstract class DarkraiseApplication
         Core.NativeMethods.FlushMenuThemes();
 
         // Set up application context for DarkraiseScreen.Resolve<T>()
-        var appContext = new Win32UIApplicationContext(Container);
-        DarkraiseScreen.SetApplicationContext(appContext);
+        DarkraiseScreen.SetApplicationContext(Container.GetRequiredService<IApplicationContext>());
 
         // Bootstrap (scan VMs, register views)
         var bootstrapper = new ApplicationBootstrapper();
@@ -112,23 +127,31 @@ public abstract class DarkraiseApplication
         // Post-show hook (capture harnesses, automation, etc.)
         OnStarted(rootWindow);
 
-        // Run message loop (blocks until WM_QUIT)
-        MessageLoop.Run();
-
-        // Persistence teardown — framework-controlled (NOT in the overridable OnExit, which a
-        // subclass could override without calling base).
-        if (_settingsStore is not null)
+        // Run message loop (blocks until WM_QUIT). An unhandled dispatch exception rethrows out
+        // of Run() — the finally still tears the application down cleanly before it propagates.
+        try
         {
-            ThemeManager.TokensChanged -= OnThemeChanged;
-            _themeSaveCts?.Cancel();
-            _settingsStore.Save();
+            Environment.ExitCode = MessageLoop.Run();
         }
+        finally
+        {
+            // Persistence teardown — framework-controlled (NOT in the overridable OnExit, which a
+            // subclass could override without calling base).
+            if (_settingsStore is not null)
+            {
+                ThemeManager.TokensChanged -= OnThemeChanged;
+                _themeSaveCts?.Cancel();
+                _settingsStore.Save();
+            }
 
-        // Cleanup
-        OnExit();
-        Container.Dispose();
+            // Cleanup
+            OnExit();
+            UnwireExceptionHandling();
+            Container.Dispose();
 
-        D2DFactoryManager.Shutdown();
+            D2DFactoryManager.Shutdown();
+            instanceGuard?.Dispose();
+        }
     }
 
     private void OnThemeChanged()
@@ -142,6 +165,33 @@ public abstract class DarkraiseApplication
         // (2) Debounced save. The store self-marshals serialize+write onto the UI thread.
         _themeSaveDebounce.Debounce(() => _settingsStore.Save(), _themeSaveCts!.Token);
     }
+
+    internal void WireExceptionHandling()
+    {
+        _dispatchExceptionHandler = (_, e) => e.Handled = OnUnhandledException(e.Exception);
+        MessageLoop.UnhandledDispatchException += _dispatchExceptionHandler;
+    }
+
+    internal void UnwireExceptionHandling()
+    {
+        if (_dispatchExceptionHandler is null)
+            return;
+        MessageLoop.UnhandledDispatchException -= _dispatchExceptionHandler;
+        _dispatchExceptionHandler = null;
+    }
+
+    /// <summary>
+    /// Called when an exception escapes an event handler, paint, layout, or marshaled callback
+    /// on the UI thread. Return true to swallow the exception and keep running; the default
+    /// (false) shuts the application down and rethrows the exception out of <see cref="Run"/>.
+    /// </summary>
+    protected virtual bool OnUnhandledException(Exception exception) => false;
+
+    /// <summary>
+    /// Requests an orderly application shutdown: the message loop exits with
+    /// <paramref name="exitCode"/> and <see cref="Run"/> completes its teardown.
+    /// </summary>
+    public static void Shutdown(int exitCode = 0) => MessageLoop.Exit(exitCode);
 
     protected abstract void ConfigureServices(IServiceRegistry services);
 

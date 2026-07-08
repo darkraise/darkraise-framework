@@ -54,7 +54,15 @@ public class PasswordInput : Panel
     public bool HasError
     {
         get => _input.HasError;
-        set => _input.HasError = value;
+        set
+        {
+            if (_input.HasError == value)
+                return;
+            _input.HasError = value;
+            // The wrapper owns the visible chrome (the inner TextBox is Flat), so the error
+            // border lives in this control's box style, not the input's.
+            InvalidateBoxStyle(animate: false);
+        }
     }
 
     /// <summary>The glyph used to mask the value (default <c>●</c>).</summary>

@@ -38,8 +38,11 @@ public class Chart : Control, IFrameTickable
     private bool _smooth;
     private bool _showPoints;
     private bool _showLegend = true;
+    private bool _showLegendValues;
     private bool _showGrid = true;
     private bool _showAxes = true;
+    private bool _showCenterTotal;
+    private string _centerCaption = "";
     private double? _yMin;
     private double? _yMax;
     private Func<double, string>? _valueFormatter;
@@ -184,6 +187,19 @@ public class Chart : Control, IFrameTickable
         }
     }
 
+    /// <summary>Pie/Donut only: append each slice's value to its legend label.</summary>
+    public bool ShowLegendValues
+    {
+        get => _showLegendValues;
+        set
+        {
+            if (_showLegendValues == value)
+                return;
+            _showLegendValues = value;
+            OnDataChanged();
+        }
+    }
+
     public bool ShowGrid
     {
         get => _showGrid;
@@ -255,6 +271,32 @@ public class Chart : Control, IFrameTickable
             if (_donutRatio == value)
                 return;
             _donutRatio = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>Donut only: draw the sum of the visible slice values in the hole.</summary>
+    public bool ShowCenterTotal
+    {
+        get => _showCenterTotal;
+        set
+        {
+            if (_showCenterTotal == value)
+                return;
+            _showCenterTotal = value;
+            Invalidate();
+        }
+    }
+
+    /// <summary>Donut center caption rendered in muted text beneath the total (e.g. "Total").</summary>
+    public string CenterCaption
+    {
+        get => _centerCaption;
+        set
+        {
+            if (_centerCaption == value)
+                return;
+            _centerCaption = value;
             Invalidate();
         }
     }
@@ -600,6 +642,25 @@ public class Chart : Control, IFrameTickable
 
     private string FormatValue(double v, double step) => ChartScale.FormatTick(v, step, _valueFormatter);
 
+    private string FormatCount(double v) =>
+        _valueFormatter is not null
+            ? _valueFormatter(v)
+            : v.ToString("#,##0.###", System.Globalization.CultureInfo.InvariantCulture);
+
+    // Pie/Donut legend labels with the slice value appended (e.g. "Desktop  44"),
+    // widening the legend item rects so ComputeLayout's wrapping stays in sync.
+    private (string Name, int Index)[] DisplayLegendEntries()
+    {
+        var entries = LegendEntries;
+        if (!ShowLegendValues || !IsPieKind(Kind) || _series.Count == 0)
+            return entries;
+        var values = _series[0].Values;
+        for (int i = 0; i < entries.Length; i++)
+            if (entries[i].Index < values.Length)
+                entries[i] = ($"{entries[i].Name}  {FormatCount(values[entries[i].Index])}", entries[i].Index);
+        return entries;
+    }
+
     internal ChartLayoutEngine.Result ComputeLayout(Rectangle content, ChartScale.Ticks ticks)
     {
         bool cartesianAxes = ShowAxes && !IsPieKind(Kind);
@@ -624,7 +685,7 @@ public class Chart : Control, IFrameTickable
         bool legendVisible = LegendVisible;
         return ChartLayoutEngine.Compute(
             content,
-            legendVisible ? LegendEntries : [],
+            legendVisible ? DisplayLegendEntries() : [],
             legendVisible,
             cartesianAxes,
             yLabelMax,
@@ -875,6 +936,7 @@ public class Chart : Control, IFrameTickable
                 i => i >= 0 && i < _sliceHover.Length ? _sliceHover[i] : 0f,
                 Tokens
             );
+            PaintDonutCenter(ctx, layout.PlotRect);
             return;
         }
 
@@ -906,6 +968,71 @@ public class Chart : Control, IFrameTickable
             Tokens = Tokens,
         };
         CartesianChartRenderer.Render(ctx, frame);
+    }
+
+    // Donut-only: the sum of the visible slices, drawn in the hole. Follows the
+    // total, not hover state, so it stays put while slices pop out on hover.
+    private void PaintDonutCenter(IDrawingContext ctx, Rectangle plot)
+    {
+        if (!ShowCenterTotal || Kind != ChartKind.Donut)
+            return;
+        var (cx, cy, _, inner) = PieChartRenderer.Geometry(plot, DonutRatio);
+        if (inner <= 0.5f)
+            return;
+        double total = 0;
+        foreach (var s in VisibleSlices())
+            total += PieChartRenderer.Sanitize(s.Value);
+        if (total <= 0)
+            return;
+
+        string totalText = FormatCount(total);
+        float boxW = inner * 1.7f; // keep the text inside the hole
+        float bx = cx - boxW / 2f;
+        if (!string.IsNullOrEmpty(CenterCaption))
+        {
+            ctx.DrawText(
+                totalText,
+                Tokens.FontFamily,
+                Tokens.FontSizeXl,
+                1,
+                Tokens.Foreground,
+                bx,
+                cy - 32,
+                boxW,
+                32,
+                hAlign: 1,
+                vAlign: 2
+            );
+            ctx.DrawText(
+                CenterCaption,
+                Tokens.FontFamily,
+                Tokens.FontSizeSm,
+                0,
+                Tokens.ForegroundMuted,
+                bx,
+                cy + 2,
+                boxW,
+                18,
+                hAlign: 1,
+                vAlign: 0
+            );
+        }
+        else
+        {
+            ctx.DrawText(
+                totalText,
+                Tokens.FontFamily,
+                Tokens.FontSizeXl,
+                1,
+                Tokens.Foreground,
+                bx,
+                cy - 18,
+                boxW,
+                36,
+                hAlign: 1,
+                vAlign: 1
+            );
+        }
     }
 
     private void PaintLegend(IDrawingContext ctx, ChartLayoutEngine.Result layout)

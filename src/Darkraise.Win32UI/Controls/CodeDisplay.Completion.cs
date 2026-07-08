@@ -212,16 +212,16 @@ public partial class CodeDisplay
         int boxW = Math.Clamp(glyphW + textW + 16, (int)(_charWidth * 12), 460);
         int boxH = shown * itemH + 4;
 
-        int caretVis = VisualColumn(_document.GetLine(_completionLine), _completionStartCol);
-        int px = (int)(_textX - _scrollX + caretVis * _charWidth);
-        int py = _textTop - _scrollY + (_completionLine + 1) * _lineHeight;
+        int px = (int)ColX(_completionLine, _completionStartCol);
+        int lineY = LineYCol(_completionLine, _completionStartCol);
+        int py = lineY + _lineHeight;
         if (py + boxH > _contentRect.Y + _contentRect.Height)
-            py = _textTop - _scrollY + _completionLine * _lineHeight - boxH; // flip above when no room below
+            py = lineY - boxH; // flip above when no room below
         ClampPopup(ref px, ref py, ref boxW, boxH);
 
         int labelX = px + 6 + glyphW;
         int labelW = Math.Max(0, boxW - glyphW - 12 - detailReserveW);
-        ctx.FillRoundedRectWithBorder(px, py, boxW, boxH, Tokens.RadiusSm, Tokens.Surface3, Tokens.Border, 1f);
+        ctx.FillRoundedRectWithBorder(px, py, boxW, boxH, Tokens.RadiusSm, Tokens.Surface3, Tokens.BorderHover, 1f);
         for (int i = 0; i < shown; i++)
         {
             int idx = start + i;
@@ -319,7 +319,7 @@ public partial class CodeDisplay
     {
         _hoverPointerX = x;
         _hoverPointerY = y;
-        if (!MessageLoop.IsInitialized)
+        if (!MessageLoop.IsRunning)
             return;
         _hoverTimer ??= new System.Threading.Timer(
             _ =>
@@ -448,7 +448,7 @@ public partial class CodeDisplay
             py = wy - boxH - 2; // flip above the word when no room below
         ClampPopup(ref px, ref py, ref boxW, boxH);
 
-        ctx.FillRoundedRectWithBorder(px, py, boxW, boxH, Tokens.RadiusSm, Tokens.Surface3, Tokens.Border, 1f);
+        ctx.FillRoundedRectWithBorder(px, py, boxW, boxH, Tokens.RadiusSm, Tokens.Surface3, Tokens.BorderHover, 1f);
         int ty = py + 4;
         foreach (var (t, strong) in rows)
         {
@@ -702,7 +702,7 @@ public partial class CodeDisplay
             py = caretY + _lineHeight + 2; // flip below when no room above
         ClampPopup(ref px, ref py, ref boxW, boxH);
 
-        ctx.FillRoundedRectWithBorder(px, py, boxW, boxH, Tokens.RadiusSm, Tokens.Surface3, Tokens.Border, 1f);
+        ctx.FillRoundedRectWithBorder(px, py, boxW, boxH, Tokens.RadiusSm, Tokens.Surface3, Tokens.BorderHover, 1f);
         ctx.DrawText(label, _fontFamily, _fontSize, 0, Tokens.ForegroundMuted, px + 8, py + 4, boxW - 16, _lineHeight, 0, 1);
 
         var (aStart, aLen) = ActiveParamSpan(label, _signatureActiveParam);

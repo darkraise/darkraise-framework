@@ -16,6 +16,16 @@ internal static class PieChartRenderer
     // Non-finite values are data gaps; treat as zero-sweep (matches ChartScale.Domain gap rule).
     internal static double Sanitize(double v) => double.IsFinite(v) ? Math.Max(v, 0) : 0;
 
+    /// <summary>Center, outer radius, and inner (hole) radius — the single source of pie/donut geometry.</summary>
+    public static (float Cx, float Cy, float Radius, float Inner) Geometry(Rectangle plot, float donutRatio)
+    {
+        float cx = plot.X + plot.Width / 2f;
+        float cy = plot.Y + plot.Height / 2f;
+        float radius = Math.Min(plot.Width, plot.Height) / 2f - 4f;
+        float inner = radius * Math.Clamp(donutRatio, 0f, 0.9f);
+        return (cx, cy, radius, inner);
+    }
+
     public static void Render(
         IDrawingContext ctx,
         Rectangle plot,
@@ -32,10 +42,7 @@ internal static class PieChartRenderer
         if (total <= 0)
             return;
 
-        float cx = plot.X + plot.Width / 2f;
-        float cy = plot.Y + plot.Height / 2f;
-        float radius = Math.Min(plot.Width, plot.Height) / 2f - 4f;
-        float inner = radius * Math.Clamp(donutRatio, 0f, 0.9f);
+        var (cx, cy, radius, inner) = Geometry(plot, donutRatio);
 
         float angle = StartAngle;
         for (int i = 0; i < slices.Count; i++)
@@ -125,10 +132,7 @@ internal static class PieChartRenderer
         if (total <= 0)
             return -1;
 
-        float cx = plot.X + plot.Width / 2f;
-        float cy = plot.Y + plot.Height / 2f;
-        float radius = Math.Min(plot.Width, plot.Height) / 2f - 4f;
-        float inner = radius * Math.Clamp(donutRatio, 0f, 0.9f);
+        var (cx, cy, radius, inner) = Geometry(plot, donutRatio);
 
         float dx = x - cx,
             dy = y - cy;

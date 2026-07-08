@@ -138,7 +138,7 @@ public sealed class SyntaxTheme
         Gutter = new(133, 133, 133),
         GutterActive = new(198, 198, 198),
         Selection = new(38, 79, 120),
-        CurrentLine = new(42, 45, 46),
+        CurrentLine = new(52, 52, 56),
         MatchHighlight = new(95, 79, 38),
         MatchCurrent = new(156, 122, 48),
         BracketMatch = new(122, 138, 153),

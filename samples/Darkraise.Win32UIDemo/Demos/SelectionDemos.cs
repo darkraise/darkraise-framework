@@ -678,6 +678,29 @@ internal static class SelectionDemos
             )
         );
 
+        var elevated = new SegmentedControl { Width = 320, Variant = SegmentedVariant.Elevated };
+        elevated.Items.Add("Compact");
+        elevated.Items.Add("Comfortable");
+        elevated.Items.Add("Spacious");
+        elevated.SelectedIndex = 1;
+        stack.Add(
+            Section(
+                "Elevated variant",
+                """
+                var segmented = new SegmentedControl
+                {
+                    Width = 320,
+                    Variant = SegmentedVariant.Elevated,
+                };
+                segmented.Items.Add("Compact");
+                segmented.Items.Add("Comfortable");
+                segmented.Items.Add("Spacious");
+                segmented.SelectedIndex = 1;
+                """,
+                elevated
+            )
+        );
+
         stack.Add(
             Section(
                 "Sizes",

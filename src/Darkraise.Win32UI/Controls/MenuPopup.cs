@@ -24,6 +24,13 @@ internal class MenuPopup : Control
     /// close the instant the button is released.
     /// </summary>
     internal RECT? TriggerScreenRect { get; init; }
+
+    /// <summary>
+    /// HWND the menu was opened from (root popup only) — the popup opens on that window's monitor,
+    /// so its DPI scales the logically measured menu size to physical window pixels.
+    /// </summary>
+    internal IntPtr OwnerHandle { get; init; }
+    private float _dpiScale = 1f;
     private bool _dismissing; // re-entrancy guard on the root, set while tearing the chain down
     private D2DRenderTargetManager? _d2dManager;
     private Direct2DDrawingContext? _d2dContext;
@@ -69,15 +76,18 @@ internal class MenuPopup : Control
     /// </summary>
     public void Show(RECT anchorScreenRect, PopoverPlacement placement, IDrawingContext? measureContext = null)
     {
+        _dpiScale = DpiUtil.ScaleFor(_parent?.Handle ?? OwnerHandle);
         var (w, h) = CalculateSize(measureContext);
-        var pos = PopoverPositioner.Calculate(anchorScreenRect, w, h, placement, offset: 0, showArrow: false);
-        CreateHandleCore(IntPtr.Zero, pos.X, pos.Y, w, h);
+        int pw = DpiUtil.ToPhysical(w, _dpiScale),
+            ph = DpiUtil.ToPhysical(h, _dpiScale);
+        var pos = PopoverPositioner.Calculate(anchorScreenRect, pw, ph, placement, offset: 0, showArrow: false);
+        CreateHandleCore(IntPtr.Zero, pos.X, pos.Y, pw, ph);
 
         // DWM anti-aliased rounded corners + themed border (Windows 11+), like Popover.
         int cornerPref = NativeConstants.DWMWCP_ROUND;
-        NativeMethods.DwmSetWindowAttribute(Handle, NativeConstants.DWMWA_WINDOW_CORNER_PREFERENCE, ref cornerPref, sizeof(int));
+        DwmSafe.SetWindowAttribute(Handle, NativeConstants.DWMWA_WINDOW_CORNER_PREFERENCE, ref cornerPref, sizeof(int));
         uint borderColor = (uint)(Tokens.Border.R | (Tokens.Border.G << 8) | (Tokens.Border.B << 16));
-        NativeMethods.DwmSetWindowAttribute(Handle, NativeConstants.DWMWA_BORDER_COLOR, ref borderColor, sizeof(uint));
+        DwmSafe.SetWindowAttribute(Handle, NativeConstants.DWMWA_BORDER_COLOR, ref borderColor, sizeof(uint));
 
         // A popup HWND needs its OWN D2D render target. Without it WM_PAINT falls through to
         // DefWindowProc and the menu never draws — the "right-click shows nothing" bug. Created
@@ -125,8 +135,8 @@ internal class MenuPopup : Control
     {
         NativeMethods.BeginPaint(Handle, out var ps);
         NativeMethods.GetClientRect(Handle, out var clientRect);
-        int w = clientRect.Width,
-            h = clientRect.Height;
+        int w = DpiUtil.ToLogical(clientRect.Width, _dpiScale),
+            h = DpiUtil.ToLogical(clientRect.Height, _dpiScale);
 
         if (w > 0 && h > 0 && _d2dManager is not null && _d2dManager.IsCreated && _d2dContext is not null)
         {
@@ -277,7 +287,7 @@ internal class MenuPopup : Control
                 continue;
             NativeMethods.GetWindowRect(p.Handle, out var r);
             if (pt.X >= r.Left && pt.X < r.Right && pt.Y >= r.Top && pt.Y < r.Bottom)
-                result = (p, pt.Y - r.Top);
+                result = (p, DpiUtil.ToLogical(pt.Y - r.Top, p._dpiScale));
         }
         return result;
     }
@@ -367,7 +377,7 @@ internal class MenuPopup : Control
             return;
 
         NativeMethods.GetWindowRect(Handle, out var popupRect);
-        int itemY = ItemYFromIndex(parentIndex);
+        int itemY = DpiUtil.ToPhysical(ItemYFromIndex(parentIndex), _dpiScale);
 
         _subPopup = new MenuPopup(item.Children, _onDismiss) { _parent = this };
         // Anchor to the parent item's screen rect so the submenu opens to its right, flipping to the left

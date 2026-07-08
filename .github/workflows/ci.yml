@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - master
+      - "feat/**"
+    tags:
+      - "v*"
+  pull_request:
+    branches:
+      - master
+
+jobs:
+  build-test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore
+        run: dotnet restore "Darkraise Framework.slnx"
+
+      - name: Build
+        run: dotnet build "Darkraise Framework.slnx" --no-restore -c Release
+
+      - name: Test
+        run: dotnet test tests/Darkraise.Tests/Darkraise.Tests.csproj --no-build -c Release --logger "trx"
+
+      - name: Upload test results
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: tests/Darkraise.Tests/TestResults
+          if-no-files-found: ignore
+
+  pack:
+    needs: build-test
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Pack Darkraise
+        run: dotnet pack src/Darkraise/Darkraise.csproj -c Release -o packages -p:ContinuousIntegrationBuild=true
+
+      - name: Pack Darkraise.Win32UI
+        run: dotnet pack src/Darkraise.Win32UI/Darkraise.Win32UI.csproj -c Release -o packages -p:ContinuousIntegrationBuild=true
+
+      - name: Pack Darkraise.Win32UI.Generators
+        run: dotnet pack src/Darkraise.Win32UI.Generators/Darkraise.Win32UI.Generators.csproj -c Release -o packages -p:ContinuousIntegrationBuild=true
+
+      - name: Upload packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: packages

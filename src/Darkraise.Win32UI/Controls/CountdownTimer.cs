@@ -9,9 +9,9 @@ using Darkraise.Win32UI.Theming;
 /// <c>&lt;Timer&gt;</c>. Drives off the FrameScheduler so it ticks every
 /// frame; displays HH:MM:SS or MM:SS depending on remaining duration.
 /// </summary>
-public class Timer : Control, IFrameTickable
+public class CountdownTimer : Control, IFrameTickable
 {
-    public Timer()
+    public CountdownTimer()
     {
         UsesBoxModel = true;
     }

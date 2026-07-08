@@ -41,20 +41,56 @@ public class Panel : ContainerControl
     /// Explicit static background color. Takes precedence over SurfaceLevel.
     /// Note: does NOT update when theme changes — use SurfaceLevel for dynamic theming.
     /// </summary>
-    public Color? BackgroundColor { get; set; }
+    public Color? BackgroundColor
+    {
+        get => _backgroundColor;
+        set
+        {
+            if (_backgroundColor == value)
+                return;
+            _backgroundColor = value;
+            InvalidateBoxStyle();
+        }
+    }
+
+    private Color? _backgroundColor;
 
     /// <summary>
     /// Dynamic theme-aware background. Reads from ThemeTokens on each paint.
     /// Set to Surface1 for card-like panels. Default: None (transparent/inherited).
     /// </summary>
-    public SurfaceLevel Surface { get; set; } = SurfaceLevel.None;
+    public SurfaceLevel Surface
+    {
+        get => _surface;
+        set
+        {
+            if (_surface == value)
+                return;
+            _surface = value;
+            InvalidateBoxStyle();
+        }
+    }
+
+    private SurfaceLevel _surface = SurfaceLevel.None;
 
     /// <summary>
     /// When true, draws a 1px theme-aware border (<c>Tokens.Border</c>). Colour, per-edge thickness, and
     /// corner radius can be further set through the universal <see cref="Control.BorderColor"/>,
     /// <see cref="Control.BorderThickness"/>, and <see cref="Control.CornerRadius"/> knobs on the base.
     /// </summary>
-    public bool ShowBorder { get; set; }
+    public bool ShowBorder
+    {
+        get => _showBorder;
+        set
+        {
+            if (_showBorder == value)
+                return;
+            _showBorder = value;
+            InvalidateBoxStyle();
+        }
+    }
+
+    private bool _showBorder;
 
     public override Color GetPaintedBackground()
     {
@@ -120,11 +156,6 @@ public class Panel : ContainerControl
     /// must keep edge-to-edge content within rounded corners override this.
     /// </summary>
     protected virtual bool ClipsContent => false;
-
-    protected internal override void OnThemeChanged()
-    {
-        InvalidateBoxStyle();
-    }
 
     public override Size MeasureOverride(Size available)
     {

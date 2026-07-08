@@ -607,7 +607,9 @@ public class Textarea : TextBox, IScrollable
         {
             NativeMethods.GetCursorPos(out var pt);
             int min = (int)(2 * LineHeight) + 2 * Border + 2 * PadTop + CounterStripHeight;
-            int newHeight = Math.Max(min, _resizeStartHeight + (pt.Y - _resizeStartCursorY));
+            // The cursor delta is physical screen px; Height is logical.
+            float scale = OwnerWindow?.DpiScale ?? 1f;
+            int newHeight = Math.Max(min, _resizeStartHeight + DpiUtil.ToLogical(pt.Y - _resizeStartCursorY, scale));
             if (newHeight == Height)
                 return; // same clamped height (sub-pixel/horizontal/at-min move) — skip the relayout
             Height = newHeight;

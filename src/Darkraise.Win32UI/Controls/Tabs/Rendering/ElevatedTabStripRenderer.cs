@@ -175,7 +175,9 @@ public sealed class ElevatedTabStripRenderer : ITabStripRenderer
         if (tab.HeaderTemplate is not null)
             return;
 
-        var textColor = tab.IsEnabled ? (isActive ? rc.Tokens.Foreground : rc.Tokens.ForegroundMuted) : rc.Tokens.ForegroundMuted;
+        var textColor = tab.IsEnabled
+            ? (isActive ? rc.Tokens.Foreground : rc.Tokens.ForegroundMuted)
+            : rc.Tokens.ForegroundSubtle;
         var weight = isActive ? rc.Tokens.FontWeightBold : rc.Tokens.FontWeightNormal;
 
         TabGlyphLayout.PaintHeaderContent(

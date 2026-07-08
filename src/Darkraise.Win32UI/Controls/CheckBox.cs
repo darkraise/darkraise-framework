@@ -140,6 +140,11 @@ public class CheckBox : Control, IFrameTickable
         if (!Enabled)
         {
             ctx.FillRoundedRectWithBorder(x, y, s, s, radius, Tokens.Surface2, Tokens.Border);
+            float disabledScale = s / 18f;
+            if (_isIndeterminate)
+                DrawDash(ctx, x, y, disabledScale, Tokens.ForegroundSubtle, 1f);
+            else if (_isChecked)
+                DrawCheckmark(ctx, x, y, disabledScale, Tokens.ForegroundSubtle, 1f);
             return;
         }
 
@@ -169,12 +174,12 @@ public class CheckBox : Control, IFrameTickable
         if (t < 1f)
             ctx.DrawRoundedRect(x, y, s, s, radius, border.WithAlpha((byte)((1f - t) * 255f)), 1f);
 
-        var white = Color.FromArgb(255, 255, 255, 255);
+        var mark = Tokens.Primary.Foreground;
         float scale = s / 18f;
         if (_markIsCheck)
-            DrawCheckmark(ctx, x, y, scale, white, t);
+            DrawCheckmark(ctx, x, y, scale, mark, t);
         else
-            DrawDash(ctx, x, y, scale, white, t);
+            DrawDash(ctx, x, y, scale, mark, t);
     }
 
     // Checkmark V (p0 -> p1 -> p2) revealed up to fraction t of its total length.

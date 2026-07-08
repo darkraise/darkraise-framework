@@ -29,11 +29,47 @@ public class Avatar : Control
         UsesBoxModel = true;
     }
 
-    public string Initials { get; set; } = "";
-    public AvatarSize Size { get; set; } = AvatarSize.Md;
+    private string _initials = "";
+    private AvatarSize _size = AvatarSize.Md;
+    private Color? _customBackground;
+
+    public string Initials
+    {
+        get => _initials;
+        set
+        {
+            if (_initials == value)
+                return;
+            _initials = value;
+            Invalidate();
+        }
+    }
+
+    public AvatarSize Size
+    {
+        get => _size;
+        set
+        {
+            if (_size == value)
+                return;
+            _size = value;
+            Invalidate();
+            RequestHostLayout();
+        }
+    }
 
     /// <summary>Background accent. Defaults to the active <see cref="ThemeTokens.Primary"/>.</summary>
-    public Color? CustomBackground { get; set; }
+    public Color? CustomBackground
+    {
+        get => _customBackground;
+        set
+        {
+            if (_customBackground == value)
+                return;
+            _customBackground = value;
+            InvalidateBoxStyle(animate: false);
+        }
+    }
 
     protected override BoxStyle ComputeBoxStyle()
     {

@@ -40,6 +40,8 @@ public class Stack : Panel
         get => _gap;
         set
         {
+            if (_gap == value)
+                return;
             _gap = value;
             RebuildLayout();
         }
@@ -50,6 +52,8 @@ public class Stack : Panel
         get => _align;
         set
         {
+            if (_align == value)
+                return;
             _align = value;
             RebuildLayout();
         }
@@ -60,6 +64,8 @@ public class Stack : Panel
         get => _justify;
         set
         {
+            if (_justify == value)
+                return;
             _justify = value;
             RebuildLayout();
         }
@@ -80,8 +86,8 @@ public class Stack : Panel
     private void RebuildLayout()
     {
         Layout = BuildLayout();
-        if (IsVisualNode)
-            PerformLayout();
+        RequestHostLayout();
+        Invalidate();
     }
 
     private int ResolveGap(StackGap g) =>

@@ -47,17 +47,39 @@ public static class DataTemplateBinder
     }
 
     /// <summary>
-    /// Registers an explicit ViewModel → View binding.
+    /// Registers an explicit ViewModel → View binding. This is the NativeAOT-safe path:
+    /// the annotation preserves everything <see cref="CreateViewWithInstance"/> reflects on
+    /// (parameterless constructor, the non-public Initialize method, and the Root property).
     /// </summary>
-    public static void Register<TViewModel, TView>()
+    public static void Register<
+        TViewModel,
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
+                | DynamicallyAccessedMemberTypes.NonPublicMethods
+                | DynamicallyAccessedMemberTypes.PublicProperties
+        )]
+            TView
+    >()
         where TViewModel : DarkraiseScreen
         where TView : ViewBase<TViewModel>
     {
         _bindings[typeof(TViewModel)] = typeof(TView);
     }
 
-    /// <summary>Non-generic registration for runtime-discovered bindings (e.g. AppShellViewModel subclasses).</summary>
-    internal static void Register(Type viewModelType, Type viewType)
+    /// <summary>
+    /// Non-generic registration for runtime-discovered bindings (e.g. AppShellViewModel subclasses).
+    /// The view-type annotation preserves what <see cref="CreateViewWithInstance"/> reflects on, so
+    /// framework views passed as <c>typeof(...)</c> literals survive NativeAOT trimming.
+    /// </summary>
+    internal static void Register(
+        Type viewModelType,
+        [DynamicallyAccessedMembers(
+            DynamicallyAccessedMemberTypes.PublicParameterlessConstructor
+                | DynamicallyAccessedMemberTypes.NonPublicMethods
+                | DynamicallyAccessedMemberTypes.PublicProperties
+        )]
+            Type viewType
+    )
     {
         ArgumentNullException.ThrowIfNull(viewModelType);
         ArgumentNullException.ThrowIfNull(viewType);
@@ -76,7 +98,8 @@ public static class DataTemplateBinder
     /// <summary>
     /// Creates and initializes a View for a ViewModel, returning the <see cref="Control"/> root.
     /// Falls back to <see cref="ViewLocator"/> convention resolution if no explicit binding exists.
-    /// Returns null if no View can be resolved.
+    /// Throws a descriptive <see cref="InvalidOperationException"/> when no View can be resolved —
+    /// a silent null here used to surface as an inexplicably blank window.
     /// </summary>
     [RequiresUnreferencedCode("View creation uses reflection. Use Register<TViewModel, TView>() for NativeAOT compatibility.")]
     public static Control? CreateViewForModel(DarkraiseScreen viewModel) => CreateViewWithInstance(viewModel).Root;
@@ -92,14 +115,24 @@ public static class DataTemplateBinder
     {
         ArgumentNullException.ThrowIfNull(viewModel);
 
-        var viewType = GetViewType(viewModel.GetType()) ?? ViewLocator.ResolveViewType(viewModel.GetType());
+        var vmType = viewModel.GetType();
+        var viewType = GetViewType(vmType) ?? ViewLocator.ResolveViewType(vmType);
 
         if (viewType is null)
-            return (null, null);
+        {
+            var expectedName = vmType.Name.EndsWith("ViewModel", StringComparison.Ordinal)
+                ? string.Concat(vmType.Name.AsSpan(0, vmType.Name.Length - "ViewModel".Length), "View")
+                : vmType.Name + "View";
+            throw new InvalidOperationException(
+                $"No View found for ViewModel '{vmType.Name}'. Expected a class named '{expectedName}' "
+                    + "(convention: FooViewModel in a '.ViewModels' namespace resolves to FooView in the sibling '.Views' namespace) "
+                    + $"or an explicit DataTemplateBinder.Register<{vmType.Name}, TView>() call during startup."
+            );
+        }
 
-        var view = Activator.CreateInstance(viewType);
-        if (view is null)
-            return (null, null);
+        var view =
+            Activator.CreateInstance(viewType)
+            ?? throw new InvalidOperationException($"Failed to instantiate View '{viewType.Name}' for ViewModel '{vmType.Name}'.");
 
         var initMethod = viewType.GetMethod("Initialize", BindingFlags.Instance | BindingFlags.NonPublic);
         initMethod?.Invoke(view, [viewModel]);

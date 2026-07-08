@@ -185,6 +185,28 @@ public class BadgeTests
         return ctx;
     }
 
+    // Overlay shapes paint as a pair: the separating ring (inherited background) first,
+    // then the badge shape on top of it.
+    private static RecordingDrawingContext.RecordedRect OverlayShape(RecordingDrawingContext ctx, string op)
+    {
+        var shapes = ctx.Rects.Where(r => r.Op == op).ToList();
+        Assert.Equal(2, shapes.Count);
+        return shapes[1];
+    }
+
+    [Fact]
+    public void OverlayShapes_PaintSeparatingRing_UnderTheBadge()
+    {
+        var ctx = RenderOverlay(b => b.Dot = true);
+        var shapes = ctx.Rects.Where(r => r.Op == "FillEllipse").ToList();
+        Assert.Equal(2, shapes.Count);
+        var (ring, dot) = (shapes[0], shapes[1]);
+        Assert.Equal(ThemeManager.Current.Background, ring.Color);
+        Assert.Equal(dot.W + 4, ring.W); // 2px ring on every side
+        Assert.Equal(dot.X - 2, ring.X);
+        Assert.Equal(dot.Y - 2, ring.Y);
+    }
+
     [Theory]
     [InlineData(Badge.BadgePosition.TopLeft, 0, 0)]
     [InlineData(Badge.BadgePosition.Top, 20, 0)]
@@ -202,7 +224,7 @@ public class BadgeTests
             b.Position = position;
         });
 
-        var dot = Assert.Single(ctx.Rects, r => r.Op == "FillEllipse");
+        var dot = OverlayShape(ctx, "FillEllipse");
         Assert.Equal(10, dot.W); // Md dot diameter
         Assert.Equal(anchorX, dot.X + dot.W / 2);
         Assert.Equal(anchorY, dot.Y + dot.H / 2);
@@ -219,7 +241,7 @@ public class BadgeTests
             b.Dot = true;
             b.Size = size;
         });
-        var dot = Assert.Single(ctx.Rects, r => r.Op == "FillEllipse");
+        var dot = OverlayShape(ctx, "FillEllipse");
         Assert.Equal(diameter, dot.W);
         Assert.Equal(diameter, dot.H);
     }
@@ -232,7 +254,7 @@ public class BadgeTests
             b.Dot = true;
             b.Variant = Badge.BadgeVariant.Green;
         });
-        var dot = Assert.Single(ctx.Rects, r => r.Op == "FillEllipse");
+        var dot = OverlayShape(ctx, "FillEllipse");
         Assert.Equal(AccentPalette.Shade(AccentPreset.Green, 500), dot.Color);
     }
 
@@ -245,7 +267,7 @@ public class BadgeTests
             b.OffsetX = -4;
             b.OffsetY = 3;
         });
-        var dot = Assert.Single(ctx.Rects, r => r.Op == "FillEllipse");
+        var dot = OverlayShape(ctx, "FillEllipse");
         Assert.Equal(36, dot.X + dot.W / 2);
         Assert.Equal(3, dot.Y + dot.H / 2);
     }
@@ -254,7 +276,7 @@ public class BadgeTests
     public void CountPill_PaintsCapsule_CenteredOnAnchor()
     {
         var ctx = RenderOverlay(b => b.Text = "5"); // default TopRight → anchor (40, 0)
-        var pill = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRect");
+        var pill = OverlayShape(ctx, "FillRoundedRect");
         Assert.Equal(ThemeManager.Current.Primary.Base, pill.Color);
         Assert.Equal(40, pill.X + pill.W / 2);
         Assert.Equal(0, pill.Y + pill.H / 2);
@@ -270,12 +292,12 @@ public class BadgeTests
             b.Text = "5";
             b.Size = Badge.BadgeSize.Lg;
         });
-        var pill = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRect");
+        var pill = OverlayShape(ctx, "FillRoundedRect");
         Assert.Equal(pill.H, pill.W);
 
         // Md "42" → w = 15 + 10 = 25 > h = 16.
         var ctx2 = RenderOverlay(b => b.Text = "42");
-        var pill2 = Assert.Single(ctx2.Rects, r => r.Op == "FillRoundedRect");
+        var pill2 = OverlayShape(ctx2, "FillRoundedRect");
         Assert.True(pill2.W > pill2.H);
     }
 
@@ -316,7 +338,7 @@ public class BadgeTests
         var ctx = new RecordingDrawingContext();
         VisualTreeRenderer.Render(badge, ctx, 100, 40);
 
-        var dot = Assert.Single(ctx.Rects, r => r.Op == "FillEllipse");
+        var dot = OverlayShape(ctx, "FillEllipse");
         Assert.Equal(40, dot.X + dot.W / 2);
         Assert.Equal(0, dot.Y + dot.H / 2);
     }

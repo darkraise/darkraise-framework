@@ -48,32 +48,43 @@ internal static class WindowClass
     /// </summary>
     private static IntPtr SharedWndProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam)
     {
-        // Handle MessageLoop invoke dispatch before NativeWindow routing.
-        // The dispatcher window is created without a NativeWindow, so GWLP_USERDATA is zero.
-        if (msg == MessageLoop.WM_INVOKE)
+        // Exception boundary: this is the only managed entry point from native message dispatch.
+        // An exception unwinding through the native frame is undefined behavior (a hard process
+        // abort under NativeAOT), so route it to the MessageLoop's handler instead and let
+        // DefWindowProc supply default handling for the failed message.
+        try
         {
-            MessageLoop.ProcessInvokeQueue();
-            return IntPtr.Zero;
-        }
-
-        // During WM_CREATE, extract the NativeWindow GCHandle from CREATESTRUCT.lpCreateParams
-        if (msg == NativeConstants.WM_CREATE)
-        {
-            unsafe
+            // Handle MessageLoop invoke dispatch before NativeWindow routing.
+            // The dispatcher window is created without a NativeWindow, so GWLP_USERDATA is zero.
+            if (msg == MessageLoop.WM_INVOKE)
             {
-                var cs = (CREATESTRUCT*)lParam;
-                if (cs->lpCreateParams != IntPtr.Zero)
-                    NativeMethods.SetWindowLongPtrW(hWnd, GWLP_USERDATA, cs->lpCreateParams);
+                MessageLoop.ProcessInvokeQueue();
+                return IntPtr.Zero;
+            }
+
+            // During WM_CREATE, extract the NativeWindow GCHandle from CREATESTRUCT.lpCreateParams
+            if (msg == NativeConstants.WM_CREATE)
+            {
+                unsafe
+                {
+                    var cs = (CREATESTRUCT*)lParam;
+                    if (cs->lpCreateParams != IntPtr.Zero)
+                        NativeMethods.SetWindowLongPtrW(hWnd, GWLP_USERDATA, cs->lpCreateParams);
+                }
+            }
+
+            // Retrieve NativeWindow from GWLP_USERDATA
+            var userData = NativeMethods.GetWindowLongPtrW(hWnd, GWLP_USERDATA);
+            if (userData != IntPtr.Zero)
+            {
+                var handle = GCHandle.FromIntPtr(userData);
+                if (handle.IsAllocated && handle.Target is NativeWindow window)
+                    return window.ProcessMessage(msg, wParam, lParam);
             }
         }
-
-        // Retrieve NativeWindow from GWLP_USERDATA
-        var userData = NativeMethods.GetWindowLongPtrW(hWnd, GWLP_USERDATA);
-        if (userData != IntPtr.Zero)
+        catch (Exception ex)
         {
-            var handle = GCHandle.FromIntPtr(userData);
-            if (handle.IsAllocated && handle.Target is NativeWindow window)
-                return window.ProcessMessage(msg, wParam, lParam);
+            MessageLoop.HandleDispatchException(ex);
         }
 
         return NativeMethods.DefWindowProcW(hWnd, msg, wParam, lParam);

@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UI.Controls;
 
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -80,13 +81,32 @@ public class AngleSlider : Control
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
     {
         base.OnMouseDown(button, x, y);
-        UpdateAngle(x, y);
+        if (button == MouseButton.Left && Enabled)
+        {
+            if (IsVisualNode)
+                (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.Capture(this);
+            else
+                NativeMethods.SetCapture(Handle);
+            UpdateAngle(x, y);
+        }
+    }
+
+    protected internal override void OnMouseUp(MouseButton button, int x, int y)
+    {
+        base.OnMouseUp(button, x, y);
+        if (button == MouseButton.Left)
+        {
+            if (IsVisualNode)
+                (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.ReleaseCapture();
+            else
+                NativeMethods.ReleaseCapture();
+        }
     }
 
     protected internal override void OnMouseMove(int x, int y)
     {
         base.OnMouseMove(x, y);
-        if (IsPressed)
+        if (IsPressed && Enabled)
             UpdateAngle(x, y);
     }
 

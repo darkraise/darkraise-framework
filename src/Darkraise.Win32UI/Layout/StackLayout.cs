@@ -75,10 +75,10 @@ public class StackLayout(Orientation orientation, int spacing = 0) : ILayoutMana
 
     public void Arrange(IReadOnlyList<Controls.Control> children, Rectangle bounds, Padding padding)
     {
-        int crossStart = Orientation == Orientation.Vertical ? padding.Left : padding.Top;
+        int crossStart = Orientation == Orientation.Vertical ? bounds.X + padding.Left : bounds.Y + padding.Top;
         int crossSize =
             Orientation == Orientation.Vertical ? bounds.Width - padding.Horizontal : bounds.Height - padding.Vertical;
-        int mainStart = Orientation == Orientation.Vertical ? padding.Top : padding.Left;
+        int mainStart = Orientation == Orientation.Vertical ? bounds.Y + padding.Top : bounds.X + padding.Left;
         int mainTotal =
             Orientation == Orientation.Vertical ? bounds.Height - padding.Vertical : bounds.Width - padding.Horizontal;
 

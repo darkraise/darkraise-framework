@@ -573,7 +573,9 @@ public class MultiSelect : Control, IFrameTickable
                         checkSize,
                         checkRadius,
                         tokens.Surface1,
-                        tokens.Border,
+                        // BorderHover, not Border: the dropdown sits on SurfaceOverlay, and Border is
+                        // within a few steps of it in dark mode (invisible outline).
+                        tokens.BorderHover,
                         1f
                     );
                 }

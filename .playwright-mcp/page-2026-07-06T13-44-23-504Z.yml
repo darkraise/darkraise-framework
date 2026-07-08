@@ -1,0 +1,726 @@
+- generic [ref=f1e2]:
+  - heading "Containers" [level=2] [ref=f1e3]
+  - paragraph [ref=f1e4]: Structural surfaces that group, separate, disclose, and partition content — hairline-bordered, shadow-free except Card, with the accent reserved for "current" and "actively dragging".
+  - generic [ref=f1e5]:
+    - heading "Card" [level=3] [ref=f1e6]
+    - generic [ref=f1e7]: Variants
+    - generic [ref=f1e8]:
+      - generic [ref=f1e9]:
+        - generic [ref=f1e10]:
+          - generic [ref=f1e11]:
+            - generic [ref=f1e12]:
+              - generic [ref=f1e13]: Notifications
+              - generic [ref=f1e14]: Choose how alerts reach you.
+            - button [ref=f1e15] [cursor=pointer]:
+              - img [ref=f1e16]
+          - generic [ref=f1e21]:
+            - generic [ref=f1e22]: Email digest
+            - generic [ref=f1e23]: A summary every morning.
+          - generic [ref=f1e26]:
+            - generic [ref=f1e27]: Desktop toasts
+            - generic [ref=f1e28]: Pop up on this device.
+          - generic [ref=f1e30]:
+            - button "Cancel" [ref=f1e31] [cursor=pointer]
+            - button "Save changes" [ref=f1e32] [cursor=pointer]
+        - generic [ref=f1e33]: header / body / footer
+      - generic [ref=f1e34]:
+        - generic [ref=f1e35]:
+          - img [ref=f1e37]
+          - generic [ref=f1e41]:
+            - generic [ref=f1e42]: Quarterly report
+            - generic [ref=f1e43]: Media bleeds to the card edges and clips to the top corners.
+        - generic [ref=f1e44]: media card
+      - generic [ref=f1e45]:
+        - generic [ref=f1e47] [cursor=pointer]:
+          - generic [ref=f1e48]: Production database
+          - generic [ref=f1e49]: One click target, hand cursor, hover-raise to Raise 2.
+        - generic [ref=f1e50]: interactive (hover-raise shown)
+    - generic [ref=f1e51]: Semantic border — always paired with an icon or status text
+    - generic [ref=f1e52]:
+      - generic [ref=f1e53]:
+        - generic [ref=f1e54]:
+          - generic [ref=f1e55]:
+            - img [ref=f1e56]
+            - text: Sync failed
+          - generic [ref=f1e58]: Two devices could not be reached.
+        - generic [ref=f1e59]: destructive
+      - generic [ref=f1e60]:
+        - generic [ref=f1e61]:
+          - generic [ref=f1e62]:
+            - img [ref=f1e63]
+            - text: Certificate expiring
+          - generic [ref=f1e65]: Renew before 14 August.
+        - generic [ref=f1e66]: warning
+      - generic [ref=f1e67]:
+        - generic [ref=f1e68]:
+          - generic [ref=f1e69]:
+            - img [ref=f1e70]
+            - text: Backup complete
+          - generic [ref=f1e73]: Last run finished at 03:00.
+        - generic [ref=f1e74]: success
+      - generic [ref=f1e75]:
+        - generic [ref=f1e76]:
+          - generic [ref=f1e77]:
+            - img [ref=f1e78]
+            - text: Update available
+          - generic [ref=f1e80]: Version 2.4 is ready to install.
+        - generic [ref=f1e81]: info
+    - generic [ref=f1e82]: States
+    - generic [ref=f1e83]:
+      - generic [ref=f1e84]:
+        - generic [ref=f1e85]:
+          - generic [ref=f1e86]: Rest
+          - generic [ref=f1e87]: Raised, 1px border, Raise 1.
+        - generic [ref=f1e88]: rest
+      - generic [ref=f1e89]:
+        - generic [ref=f1e90] [cursor=pointer]:
+          - generic [ref=f1e91]: Hover
+          - generic [ref=f1e92]: BorderHover, shadow to Raise 2.
+        - generic [ref=f1e93]: hover (interactive)
+      - generic [ref=f1e94]:
+        - generic [ref=f1e95] [cursor=pointer]:
+          - generic [ref=f1e96]: Pressed
+          - generic [ref=f1e97]: Surface2 fill, Raise 1.
+        - generic [ref=f1e98]: pressed
+      - generic [ref=f1e99]:
+        - generic [ref=f1e100] [cursor=pointer]:
+          - generic [ref=f1e101]: Focused
+          - generic [ref=f1e102]: Accent ring with halo.
+        - generic [ref=f1e103]: focus-visible
+      - generic [ref=f1e104]:
+        - generic [ref=f1e105]:
+          - generic [ref=f1e106]: Selected
+          - generic [ref=f1e107]: 14% wash + accent border.
+        - generic [ref=f1e108]: selected
+      - generic [ref=f1e109]:
+        - generic:
+          - generic: Disabled
+          - generic: Content dimmed, no shadow.
+        - generic [ref=f1e110]: disabled
+      - generic [ref=f1e111]:
+        - generic [ref=f1e113]: Weekly summary
+        - generic [ref=f1e117]: busy (header stays live)
+    - generic [ref=f1e118]: In context — dashboard summary
+    - generic [ref=f1e120]:
+      - generic [ref=f1e121]:
+        - generic [ref=f1e122]: Active users
+        - generic [ref=f1e123]: 1,284
+        - generic [ref=f1e124]:
+          - img [ref=f1e125]
+          - text: +12% this week
+      - generic [ref=f1e127]:
+        - generic [ref=f1e129]:
+          - generic [ref=f1e130]: Team members
+          - generic [ref=f1e131]: 3 of 5 seats used.
+        - generic [ref=f1e132]:
+          - generic [ref=f1e133]: AN
+          - generic [ref=f1e134]: An Nguyen
+          - generic [ref=f1e135]: Owner
+        - generic [ref=f1e136]:
+          - generic [ref=f1e137]: MT
+          - generic [ref=f1e138]: Minh Tran
+          - generic [ref=f1e139]: Editor
+        - button "Invite member" [ref=f1e141] [cursor=pointer]
+  - generic [ref=f1e142]:
+    - heading "Collapsible" [level=3] [ref=f1e143]
+    - generic [ref=f1e144]: Variants
+    - generic [ref=f1e145]:
+      - generic [ref=f1e146]:
+        - generic [ref=f1e148] [cursor=pointer]:
+          - text: Advanced options
+          - img [ref=f1e149]
+        - generic [ref=f1e151]: closed
+      - generic [ref=f1e152]:
+        - generic [ref=f1e153]:
+          - generic [ref=f1e154] [cursor=pointer]:
+            - text: Advanced options
+            - img [ref=f1e155]
+          - generic [ref=f1e157]:
+            - generic [ref=f1e158] [cursor=pointer]:
+              - img [ref=f1e160]
+              - text: Skip empty rows
+            - generic [ref=f1e162] [cursor=pointer]: Include hidden columns
+        - generic [ref=f1e164]: open (chevron rotated 90°)
+      - generic [ref=f1e165]:
+        - generic [ref=f1e167] [cursor=pointer]:
+          - text: Filters
+          - generic [ref=f1e168]: · 3
+          - img [ref=f1e169]
+        - generic [ref=f1e171]: with count badge
+    - generic [ref=f1e172]: Sizes
+    - generic [ref=f1e173]:
+      - generic [ref=f1e174]:
+        - generic [ref=f1e176] [cursor=pointer]:
+          - text: Export settings
+          - img [ref=f1e177]
+        - generic [ref=f1e179]: default — 32px header
+      - generic [ref=f1e180]:
+        - generic [ref=f1e182] [cursor=pointer]:
+          - text: Layer properties
+          - img [ref=f1e183]
+        - generic [ref=f1e185]: compact — 24px header
+    - generic [ref=f1e186]: States (header row only)
+    - generic [ref=f1e187]:
+      - generic [ref=f1e188]:
+        - generic [ref=f1e190] [cursor=pointer]:
+          - text: Rest
+          - img [ref=f1e191]
+        - generic [ref=f1e193]: rest
+      - generic [ref=f1e194]:
+        - generic [ref=f1e196] [cursor=pointer]:
+          - text: Hover
+          - img [ref=f1e197]
+        - generic [ref=f1e199]: hover — Surface1 on base
+      - generic [ref=f1e200]:
+        - generic [ref=f1e202] [cursor=pointer]:
+          - text: Pressed
+          - img [ref=f1e203]
+        - generic [ref=f1e205]: pressed — one further step
+      - generic [ref=f1e206]:
+        - generic [ref=f1e208] [cursor=pointer]:
+          - text: Focused
+          - img [ref=f1e209]
+        - generic [ref=f1e211]: focus-visible (ring on header only)
+      - generic [ref=f1e212]:
+        - generic [ref=f1e213]:
+          - generic:
+            - text: Disabled open
+            - img
+          - generic [ref=f1e214]: Content stays visible.
+        - generic [ref=f1e215]: disabled (open pane stays open)
+    - generic [ref=f1e216]: In context — export form
+    - generic [ref=f1e219]:
+      - generic [ref=f1e220]:
+        - generic [ref=f1e221]: File name
+        - textbox [ref=f1e223]: report-2026-q2
+      - generic [ref=f1e224]:
+        - generic [ref=f1e225] [cursor=pointer]:
+          - text: Advanced options
+          - img [ref=f1e226]
+        - generic [ref=f1e228]:
+          - generic [ref=f1e229] [cursor=pointer]:
+            - img [ref=f1e231]
+            - text: Compress output
+          - generic [ref=f1e233] [cursor=pointer]: Include change history
+      - button "Export file" [ref=f1e236] [cursor=pointer]:
+        - img [ref=f1e237]
+        - text: Export file
+  - generic [ref=f1e239]:
+    - heading "Accordion" [level=3] [ref=f1e240]
+    - generic [ref=f1e241]: Variants
+    - generic [ref=f1e242]:
+      - generic [ref=f1e243]:
+        - generic [ref=f1e244]:
+          - generic [ref=f1e246] [cursor=pointer]:
+            - text: General
+            - img [ref=f1e247]
+          - generic [ref=f1e249]:
+            - generic [ref=f1e250] [cursor=pointer]:
+              - text: Appearance
+              - img [ref=f1e251]
+            - generic [ref=f1e253]: Theme, accent color, and font size apply to every window immediately.
+          - generic [ref=f1e255] [cursor=pointer]:
+            - text: Shortcuts
+            - img [ref=f1e256]
+        - generic [ref=f1e258]: contained · exclusive (one open)
+      - generic [ref=f1e259]:
+        - generic [ref=f1e260]:
+          - generic [ref=f1e261]: Storage
+          - generic [ref=f1e262]:
+            - generic [ref=f1e263]:
+              - generic [ref=f1e264] [cursor=pointer]:
+                - text: Local cache
+                - img [ref=f1e265]
+              - generic [ref=f1e267]: 1.2 GB used. Cleared automatically after 30 days.
+            - generic [ref=f1e268]:
+              - generic [ref=f1e269] [cursor=pointer]:
+                - text: Cloud sync
+                - img [ref=f1e270]
+              - generic [ref=f1e272]: Synced 4 minutes ago across 2 devices.
+        - generic [ref=f1e273]: plain (inside a card) · multi (two open)
+    - generic [ref=f1e274]: Sizes
+    - generic [ref=f1e275]:
+      - generic [ref=f1e276]:
+        - generic [ref=f1e277]:
+          - generic [ref=f1e279] [cursor=pointer]:
+            - text: Billing address
+            - img [ref=f1e280]
+          - generic [ref=f1e283] [cursor=pointer]:
+            - text: Payment method
+            - img [ref=f1e284]
+        - generic [ref=f1e286]: default — 40px headers
+      - generic [ref=f1e287]:
+        - generic [ref=f1e288]:
+          - generic [ref=f1e290] [cursor=pointer]:
+            - text: Position
+            - img [ref=f1e291]
+          - generic [ref=f1e294] [cursor=pointer]:
+            - text: Constraints
+            - img [ref=f1e295]
+        - generic [ref=f1e297]: compact — 32px headers
+    - generic [ref=f1e298]: States (per pane header)
+    - generic [ref=f1e300]:
+      - generic [ref=f1e301]:
+        - generic [ref=f1e303] [cursor=pointer]:
+          - text: Rest
+          - img [ref=f1e304]
+        - generic [ref=f1e307] [cursor=pointer]:
+          - text: Hover
+          - img [ref=f1e308]
+        - generic [ref=f1e311] [cursor=pointer]:
+          - text: Pressed
+          - img [ref=f1e312]
+        - generic [ref=f1e315] [cursor=pointer]:
+          - text: Focus-visible
+          - img [ref=f1e316]
+        - generic [ref=f1e318]:
+          - generic [ref=f1e319] [cursor=pointer]:
+            - text: Open (spatial, no accent)
+            - img [ref=f1e320]
+          - generic [ref=f1e322]: The rotated chevron and content are the state.
+        - generic [ref=f1e323]:
+          - generic:
+            - text: Disabled pane
+            - img
+      - generic [ref=f1e324]: state ladder, top to bottom
+    - generic [ref=f1e325]: In context — billing FAQ
+    - generic [ref=f1e327]:
+      - generic [ref=f1e329] [cursor=pointer]:
+        - text: When am I charged?
+        - img [ref=f1e330]
+      - generic [ref=f1e332]:
+        - generic [ref=f1e333] [cursor=pointer]:
+          - text: Can I change plans mid-cycle?
+          - img [ref=f1e334]
+        - generic [ref=f1e336]: Yes. Upgrades apply immediately and are prorated; downgrades take effect at the next renewal date.
+      - generic [ref=f1e338] [cursor=pointer]:
+        - text: How do refunds work?
+        - img [ref=f1e339]
+  - generic [ref=f1e341]:
+    - heading "Steps" [level=3] [ref=f1e342]
+    - generic [ref=f1e343]: Variants
+    - generic [ref=f1e344]:
+      - generic [ref=f1e345]:
+        - generic [ref=f1e346]:
+          - generic [ref=f1e347]:
+            - img [ref=f1e349]
+            - generic [ref=f1e351]: Account
+          - generic [ref=f1e353]:
+            - img [ref=f1e355]
+            - generic [ref=f1e357]: Shipping
+          - generic [ref=f1e359]:
+            - generic [ref=f1e360]: "3"
+            - generic [ref=f1e361]: Payment
+          - generic [ref=f1e363]:
+            - generic [ref=f1e364]: "4"
+            - generic [ref=f1e365]: Review
+        - generic [ref=f1e366]: horizontal — spine enters the current step
+      - generic [ref=f1e367]:
+        - generic [ref=f1e368]:
+          - img [ref=f1e370]
+          - generic [ref=f1e372]:
+            - generic [ref=f1e373]: Create workspace
+            - generic [ref=f1e374]: Name and region set
+          - generic [ref=f1e377]: "2"
+          - generic [ref=f1e378]:
+            - generic [ref=f1e379]: Invite your team
+            - generic [ref=f1e380]: Members join by email
+          - generic [ref=f1e383]: "3"
+          - generic [ref=f1e384]:
+            - generic [ref=f1e385]: Import data
+            - generic [ref=f1e386]: CSV or connector
+        - generic [ref=f1e387]: vertical — with descriptions
+    - generic [ref=f1e388]: Sizes
+    - generic [ref=f1e389]:
+      - generic [ref=f1e390]:
+        - generic [ref=f1e391]:
+          - generic [ref=f1e392]:
+            - img [ref=f1e394]
+            - generic [ref=f1e396]: Plan
+          - generic [ref=f1e398]:
+            - generic [ref=f1e399]: "2"
+            - generic [ref=f1e400]: Details
+          - generic [ref=f1e402]:
+            - generic [ref=f1e403]: "3"
+            - generic [ref=f1e404]: Confirm
+        - generic [ref=f1e405]: default — 24px discs
+      - generic [ref=f1e406]:
+        - generic [ref=f1e407]:
+          - generic [ref=f1e408]:
+            - img [ref=f1e410]
+            - generic [ref=f1e412]: Plan
+          - generic [ref=f1e414]:
+            - generic [ref=f1e415]: "2"
+            - generic [ref=f1e416]: Details
+          - generic [ref=f1e418]:
+            - generic [ref=f1e419]: "3"
+            - generic [ref=f1e420]: Confirm
+        - generic [ref=f1e421]: large — 32px discs
+    - generic [ref=f1e422]: States (disc recipes; pointer states apply to clickable done steps only)
+    - generic [ref=f1e423]:
+      - generic [ref=f1e424]:
+        - generic [ref=f1e425]: "1"
+        - generic [ref=f1e426]: todo
+      - generic [ref=f1e427]:
+        - generic [ref=f1e428]: "2"
+        - generic [ref=f1e429]: current
+      - generic [ref=f1e430]:
+        - img [ref=f1e432]
+        - generic [ref=f1e434]: done
+      - generic [ref=f1e435]:
+        - img [ref=f1e437] [cursor=pointer]
+        - generic [ref=f1e439]: hover (clickable done)
+      - generic [ref=f1e440]:
+        - img [ref=f1e442]
+        - generic [ref=f1e444]: pressed
+      - generic [ref=f1e445]:
+        - img [ref=f1e447]
+        - generic [ref=f1e449]: focus-visible
+      - generic [ref=f1e450]:
+        - img [ref=f1e452]
+        - generic [ref=f1e453]: error step (glyph + color)
+      - generic [ref=f1e454]:
+        - generic:
+          - generic:
+            - generic:
+              - img
+            - generic: Plan
+          - generic:
+            - generic: "2"
+            - generic: Details
+        - generic [ref=f1e455]: disabled (whole control at 45%)
+    - generic [ref=f1e456]: In context — checkout wizard
+    - generic [ref=f1e458]:
+      - generic [ref=f1e459]:
+        - generic [ref=f1e460]:
+          - img [ref=f1e462]
+          - generic [ref=f1e464]: Cart
+        - generic [ref=f1e466]:
+          - generic [ref=f1e467]: "2"
+          - generic [ref=f1e468]: Payment
+        - generic [ref=f1e470]:
+          - generic [ref=f1e471]: "3"
+          - generic [ref=f1e472]: Review
+      - generic [ref=f1e474]:
+        - generic [ref=f1e475]:
+          - generic [ref=f1e476]: Cardholder name
+          - textbox [ref=f1e478]: An Nguyen
+        - generic [ref=f1e479]:
+          - generic [ref=f1e480]: Card number
+          - generic [ref=f1e482]: 1234 5678 9012 3456
+        - generic [ref=f1e483]:
+          - button "Back" [ref=f1e484] [cursor=pointer]
+          - button "Continue to review" [ref=f1e485] [cursor=pointer]
+  - generic [ref=f1e486]:
+    - heading "Resizable" [level=3] [ref=f1e487]
+    - generic [ref=f1e488]: Variants
+    - generic [ref=f1e489]:
+      - generic [ref=f1e490]:
+        - generic [ref=f1e491]:
+          - generic [ref=f1e492]: Navigator · 40%
+          - generic [ref=f1e498]: Detail · 60%
+        - generic [ref=f1e499]: horizontal split — 8px band, hairline + grip
+      - generic [ref=f1e500]:
+        - generic [ref=f1e501]:
+          - generic [ref=f1e502]: Editor
+          - generic [ref=f1e508]: Console
+        - generic [ref=f1e509]: vertical split
+      - generic [ref=f1e510]:
+        - generic [ref=f1e511]:
+          - generic [ref=f1e512]: 30%
+          - generic [ref=f1e518]: 40%
+          - generic [ref=f1e524]: 30%
+        - generic [ref=f1e525]: n-pane — a band between each pair
+    - generic [ref=f1e526]: States (per handle)
+    - generic [ref=f1e527]:
+      - generic [ref=f1e537]: rest
+      - generic [ref=f1e547]: hover — BorderHover, no band fill
+      - generic [ref=f1e557]: dragging — accent hairline + grip
+      - generic [ref=f1e567]: focus-visible (ring on band)
+      - generic [ref=f1e572]: disabled — grip hidden, subtle line
+      - generic [ref=f1e582]: at limit — holds accent, stops following
+    - generic [ref=f1e583]: In context — data inspector window
+    - generic [ref=f1e585]:
+      - generic [ref=f1e586]:
+        - text: Data inspector
+        - generic [ref=f1e587]:
+          - img [ref=f1e589]
+          - img [ref=f1e591]
+          - img [ref=f1e594]
+      - generic [ref=f1e597]:
+        - generic [ref=f1e598]:
+          - generic [ref=f1e599] [cursor=pointer]:
+            - img [ref=f1e600]
+            - text: Orders
+          - generic [ref=f1e602] [cursor=pointer]:
+            - img [ref=f1e603]
+            - text: Customers
+        - code [ref=f1e611]:
+          - text: SELECT id, total FROM orders
+          - text: WHERE created > '2026-06-01'
+  - generic [ref=f1e612]:
+    - heading "Carousel" [level=3] [ref=f1e613]
+    - generic [ref=f1e614]: Variants
+    - generic [ref=f1e615]:
+      - generic [ref=f1e616]:
+        - generic [ref=f1e618]:
+          - img [ref=f1e620]
+          - img [ref=f1e625] [cursor=pointer]
+          - img [ref=f1e628] [cursor=pointer]
+        - generic [ref=f1e635]: default — arrows + dots (active pill is the accent)
+      - generic [ref=f1e636]:
+        - generic [ref=f1e637]:
+          - generic [ref=f1e639]: Slide 2 of 5
+          - generic [ref=f1e646]: 2 of 5
+        - generic [ref=f1e647]: chromeless — dots + counter, no arrows
+      - generic [ref=f1e648]:
+        - generic [ref=f1e651]:
+          - img [ref=f1e652]
+          - text: No images yet
+        - generic [ref=f1e656]: empty — chrome hidden entirely
+    - generic [ref=f1e657]: States (arrows and dots are the interactive parts)
+    - generic [ref=f1e658]:
+      - generic [ref=f1e659]:
+        - img [ref=f1e661] [cursor=pointer]
+        - generic [ref=f1e663]: arrow rest
+      - generic [ref=f1e664]:
+        - img [ref=f1e666] [cursor=pointer]
+        - generic [ref=f1e668]: arrow hover — Surface3
+      - generic [ref=f1e669]:
+        - img [ref=f1e671] [cursor=pointer]
+        - generic [ref=f1e673]: arrow pressed
+      - generic [ref=f1e674]:
+        - img [ref=f1e676] [cursor=pointer]
+        - generic [ref=f1e678]: arrow focus-visible
+      - generic [ref=f1e679]:
+        - generic:
+          - img
+        - generic [ref=f1e680]: arrow disabled (at end, no loop)
+      - generic [ref=f1e687]: "dots: rest / hover / active pill / focus"
+      - generic [ref=f1e688]:
+        - generic [ref=f1e690]:
+          - img [ref=f1e693] [cursor=pointer]
+          - img [ref=f1e696] [cursor=pointer]
+        - generic [ref=f1e698]: busy — skeleton slide, chrome live
+    - generic [ref=f1e699]: In context — release notes gallery
+    - generic [ref=f1e701]:
+      - generic [ref=f1e703]: What's new in 2.4
+      - generic [ref=f1e704]:
+        - generic [ref=f1e705]:
+          - img [ref=f1e707]
+          - img [ref=f1e712] [cursor=pointer]
+          - img [ref=f1e715] [cursor=pointer]
+        - generic [ref=f1e721]: Redesigned command palette with fuzzy search
+  - generic [ref=f1e722]:
+    - heading "Divider" [level=3] [ref=f1e723]
+    - generic [ref=f1e724]: Variants
+    - generic [ref=f1e725]:
+      - generic [ref=f1e726]:
+        - generic [ref=f1e727]:
+          - paragraph [ref=f1e728]: Profile details
+          - paragraph [ref=f1e730]: Security settings
+        - generic [ref=f1e731]: plain horizontal — BorderSubtle
+      - generic [ref=f1e732]:
+        - generic [ref=f1e733]:
+          - paragraph [ref=f1e734]: Overview
+          - paragraph [ref=f1e736]: Raw output
+        - generic [ref=f1e737]: strong — 1px Border, major regions
+      - generic [ref=f1e738]:
+        - generic [ref=f1e739]: Or
+        - generic [ref=f1e740]: labeled — centered
+      - generic [ref=f1e741]:
+        - generic [ref=f1e743]:
+          - img [ref=f1e744]
+          - text: Recent files
+        - generic [ref=f1e747]: labeled with icon — leading
+      - generic [ref=f1e748]:
+        - generic [ref=f1e749]:
+          - generic [ref=f1e750]: Copy
+          - generic [ref=f1e752]: Paste
+        - generic [ref=f1e753]: plain vertical — bounded height
+    - generic [ref=f1e754]: States — static; inherits 45% opacity inside a disabled group
+    - generic [ref=f1e755]:
+      - generic [ref=f1e758]: rest (only state of its own)
+      - generic [ref=f1e759]:
+        - generic:
+          - paragraph: Legacy exports
+          - paragraph: Deprecated tools
+        - generic [ref=f1e760]: inside a disabled group
+    - generic [ref=f1e761]: In context — sign-in card and a toolbar cluster
+    - generic [ref=f1e762]:
+      - generic [ref=f1e763]:
+        - generic [ref=f1e764]: Sign in
+        - generic [ref=f1e765]:
+          - generic [ref=f1e766]: Email
+          - generic [ref=f1e768]: you@company.com
+        - button "Continue" [ref=f1e769] [cursor=pointer]
+        - generic [ref=f1e770]: Or continue with
+        - generic [ref=f1e771]:
+          - button "Single sign-on" [ref=f1e772] [cursor=pointer]:
+            - img [ref=f1e773]
+            - text: Single sign-on
+          - button "Email link" [ref=f1e777] [cursor=pointer]:
+            - img [ref=f1e778]
+            - text: Email link
+      - generic [ref=f1e781]:
+        - button [ref=f1e782] [cursor=pointer]:
+          - img [ref=f1e783]
+        - button [ref=f1e786] [cursor=pointer]:
+          - img [ref=f1e787]
+        - button [ref=f1e789] [cursor=pointer]:
+          - img [ref=f1e790]
+        - button [ref=f1e793] [cursor=pointer]:
+          - img [ref=f1e794]
+        - button [ref=f1e796] [cursor=pointer]:
+          - img [ref=f1e797]
+  - generic [ref=f1e800]:
+    - heading "Panel" [level=3] [ref=f1e801]
+    - generic [ref=f1e802]: Variants — surface roles, chosen by role
+    - generic [ref=f1e803]:
+      - generic [ref=f1e804]:
+        - generic [ref=f1e805]: Base
+        - generic [ref=f1e806]: base — page regions
+      - generic [ref=f1e807]:
+        - generic [ref=f1e808]: Raised
+        - generic [ref=f1e809]: raised — grouping, no shadow
+      - generic [ref=f1e810]:
+        - generic [ref=f1e811]: Sunken
+        - generic [ref=f1e812]: sunken — wells
+      - generic [ref=f1e813]:
+        - generic [ref=f1e814]: Sidebar
+        - generic [ref=f1e815]: sidebar — nav rails
+      - generic [ref=f1e816]:
+        - generic [ref=f1e817]: Header
+        - generic [ref=f1e818]: header — chrome strips
+      - generic [ref=f1e819]:
+        - generic [ref=f1e820]: Layout only
+        - generic [ref=f1e821]: undecorated (dashed = annotation)
+      - generic [ref=f1e822]:
+        - generic [ref=f1e823]: Inline group
+        - generic [ref=f1e824]: inline — 12px padding, RadiusMd
+    - generic [ref=f1e825]: States
+    - generic [ref=f1e826]:
+      - generic [ref=f1e827]:
+        - generic [ref=f1e829]:
+          - generic [ref=f1e830]: Proxy settings
+          - generic [ref=f1e831] [cursor=pointer]:
+            - img [ref=f1e833]
+            - text: Use system proxy
+        - generic [ref=f1e835]: rest — role surface + 1px Border
+      - generic [ref=f1e836]:
+        - generic:
+          - generic:
+            - generic: Proxy settings
+            - generic:
+              - generic:
+                - img
+              - text: Use system proxy
+        - generic [ref=f1e837]: disabled group — children 45%, border subtle
+      - generic [ref=f1e844]: busy — skeleton matches layout
+    - generic [ref=f1e845]: In context — titled region with a sunken well (one raise step per nesting)
+    - generic [ref=f1e847]:
+      - generic [ref=f1e848]: Appearance
+      - generic [ref=f1e850]:
+        - generic [ref=f1e852]:
+          - img [ref=f1e853]
+          - generic [ref=f1e856]: Search themes
+        - generic [ref=f1e857] [cursor=pointer]: Follow system theme
+        - generic [ref=f1e859] [cursor=pointer]: Always dark
+        - generic [ref=f1e861] [cursor=pointer]: Always light
+  - generic [ref=f1e863]:
+    - heading "ScrollViewer" [level=3] [ref=f1e864]
+    - generic [ref=f1e865]: Variants — one system-wide scrollbar design (metrics are constants)
+    - generic [ref=f1e866]:
+      - generic [ref=f1e867]:
+        - generic [ref=f1e869]:
+          - paragraph [ref=f1e870]: Every scrolling host shares
+          - paragraph [ref=f1e871]: "this exact scrollbar chrome:"
+          - paragraph [ref=f1e872]: DataGrid, ListBox, TreeView,
+          - paragraph [ref=f1e873]: CodeDisplay, and dropdown
+          - paragraph [ref=f1e874]: lists all render the same
+          - paragraph [ref=f1e875]: 4px accent capsule thumb.
+        - generic [ref=f1e877]: vertical (default) — overlay gutter, no reserved width
+      - generic [ref=f1e878]:
+        - paragraph [ref=f1e881]: Wide content scrolls sideways without wrapping, so the bar runs along the bottom edge.
+        - generic [ref=f1e883]: horizontal
+      - generic [ref=f1e884]:
+        - generic [ref=f1e886]:
+          - paragraph [ref=f1e887]: Both axes overflow here, so
+          - paragraph [ref=f1e888]: both tracks are shown expanded with the shared corner square filling the meeting point.
+        - generic [ref=f1e894]: both — corner never shows a hole
+      - generic [ref=f1e895]:
+        - generic [ref=f1e897]:
+          - paragraph [ref=f1e898]: Everything fits, so no
+          - paragraph [ref=f1e899]: chrome exists at all.
+        - generic [ref=f1e900]: no overflow — bars absent
+    - generic [ref=f1e901]: States
+    - generic [ref=f1e902]:
+      - generic [ref=f1e903]:
+        - generic [ref=f1e905]:
+          - paragraph [ref=f1e906]: Rest thumb stays visible
+          - paragraph [ref=f1e907]: at 35% alpha — position
+          - paragraph [ref=f1e908]: awareness beats hiding.
+        - generic [ref=f1e910]: rest — 4px capsule, Primary @ 35%
+      - generic [ref=f1e911]:
+        - generic [ref=f1e912]:
+          - generic [ref=f1e913]:
+            - paragraph [ref=f1e914]: "Pointer in the gutter:"
+            - paragraph [ref=f1e915]: track fades in, thumb
+            - paragraph [ref=f1e916]: widens to 8px in place.
+          - generic [ref=f1e917]:
+            - img [ref=f1e919]
+            - img [ref=f1e923]
+        - generic [ref=f1e925]: gutter hover — chrome + steppers, thumb @ 60%
+      - generic [ref=f1e926]:
+        - generic [ref=f1e927]:
+          - generic [ref=f1e928]:
+            - paragraph [ref=f1e929]: Pointer over the thumb
+            - paragraph [ref=f1e930]: itself raises it to 80%.
+          - generic [ref=f1e931]:
+            - img [ref=f1e933]
+            - img [ref=f1e937]
+        - generic [ref=f1e939]: thumb hover — @ 80%
+      - generic [ref=f1e940]:
+        - generic [ref=f1e941]:
+          - generic [ref=f1e942]:
+            - paragraph [ref=f1e943]: "Dragging: solid accent,"
+            - paragraph [ref=f1e944]: chrome held expanded
+            - paragraph [ref=f1e945]: for the whole drag.
+          - generic [ref=f1e946]:
+            - img [ref=f1e948]
+            - img [ref=f1e952]
+        - generic [ref=f1e954]: thumb dragging — solid Primary
+      - generic [ref=f1e955]:
+        - generic [ref=f1e956]:
+          - generic [ref=f1e957]:
+            - paragraph [ref=f1e958]: "Stepper states: hover fills"
+            - paragraph [ref=f1e959]: Surface3; pressed holds a
+            - paragraph [ref=f1e960]: repeat scroll, accent glyph.
+          - generic [ref=f1e961]:
+            - img [ref=f1e963]
+            - img [ref=f1e967]
+        - generic [ref=f1e969]: stepper hover (top) / pressed (bottom)
+      - generic [ref=f1e970]:
+        - generic [ref=f1e972]:
+          - paragraph [ref=f1e973]: The viewport is the single
+          - paragraph [ref=f1e974]: tab stop; bars are never
+          - paragraph [ref=f1e975]: focusable.
+        - generic [ref=f1e977]: focus-visible — ring on viewport
+      - generic [ref=f1e978]:
+        - generic [ref=f1e980]:
+          - paragraph [ref=f1e981]: "Disabled host: content is"
+          - paragraph [ref=f1e982]: clipped and frozen; the
+          - paragraph [ref=f1e983]: bars are hidden entirely.
+        - generic [ref=f1e984]: disabled — bars hidden, content 45%
+    - generic [ref=f1e985]: In context — activity log
+    - generic [ref=f1e987]:
+      - generic [ref=f1e988]: Recent activity
+      - generic [ref=f1e990]:
+        - paragraph [ref=f1e991]: 09:41 Deploy finished on production
+        - paragraph [ref=f1e992]: 09:38 An Nguyen merged “fix/login”
+        - paragraph [ref=f1e993]: 09:32 Build 2214 passed all checks
+        - paragraph [ref=f1e994]: 09:20 Minh Tran opened a review
+        - paragraph [ref=f1e995]: 09:12 Nightly backup completed
+        - paragraph [ref=f1e996]: 08:55 Cache invalidated for /api
+        - paragraph [ref=f1e997]: 08:41 Deploy started on staging
+  - generic [ref=f1e999]: "Choosing a container: reach for Panel for plain structure (role surface, hairline, never a shadow) and Card only when a group should read as one lifted object — Card is the only container that casts a shadow. Disclose one secondary region with Collapsible; coordinate two or more sibling sections with Accordion (exclusive by default). Show linear progress through 2–7 stages with Steps — the accent spine always marks the current segment. Let users trade space between regions with Resizable (accent hairline only while dragging), and page through peer slides with Carousel (dots below the viewport, never autoplay). Separate in-flow groups with Divider only where spacing alone blurs, and wrap anything that overflows in ScrollViewer — one subtle-accent scrollbar design shared by every scrolling host."

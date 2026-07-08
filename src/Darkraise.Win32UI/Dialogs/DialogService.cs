@@ -1,7 +1,11 @@
 namespace Darkraise.Win32UI.Dialogs;
 
 using Darkraise.Dialogs;
+using Darkraise.Mvvm;
+using Darkraise.Win32UI.Application;
+using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Mvvm;
 
 internal sealed class DialogService : IDialogService
 {
@@ -40,10 +44,58 @@ internal sealed class DialogService : IDialogService
         return Task.FromResult(result);
     }
 
-    public Task<bool?> ShowCustomAsync(object viewModel, DialogSettings? settings = null)
+    // CreateViewForModel is [RequiresUnreferencedCode]; this mirrors NavigationHost's single
+    // reflection boundary. AOT consumers pre-register views via DataTemplateBinder.Register<,>().
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage(
+        "Trimming",
+        "IL2026",
+        Justification = "MVVM view resolution uses reflection by design; AOT consumers pre-register via DataTemplateBinder."
+    )]
+    public async Task<bool?> ShowCustomAsync(object viewModel, DialogSettings? settings = null)
     {
-        // Future: use ViewLocator to create view for viewModel, show in modal window
-        return Task.FromResult<bool?>(null);
+        ArgumentNullException.ThrowIfNull(viewModel);
+        if (viewModel is not DarkraiseScreen screen)
+            throw new ArgumentException(
+                $"ShowCustomAsync requires a DarkraiseScreen ViewModel; got '{viewModel.GetType().Name}'.",
+                nameof(viewModel)
+            );
+
+        var content = DataTemplateBinder.CreateViewForModel(screen);
+
+        var dialog = new WindowDialog
+        {
+            Title = settings?.Title ?? (screen.DisplayName.Length > 0 ? screen.DisplayName : "Dialog"),
+            Content = content,
+        };
+        if (settings?.WindowSettings is { } overrides)
+        {
+            if (overrides.TryGetValue("Width", out var w) && w is int width)
+                dialog.Width = width;
+            if (overrides.TryGetValue("Height", out var h) && h is int height)
+                dialog.Height = height;
+        }
+
+        screen.CloseAction = result =>
+            dialog.Close(
+                result switch
+                {
+                    true => DialogResult.OK,
+                    false => DialogResult.Cancel,
+                    null => DialogResult.None,
+                }
+            );
+
+        _ = ApplicationBootstrapper.ObserveActivation(screen.ActivateAsync());
+        var dialogResult = await dialog.ShowAsync(GetActiveOwner());
+        screen.CloseAction = null;
+        _ = ApplicationBootstrapper.ObserveActivation(screen.DeactivateAsync(close: true));
+
+        return dialogResult switch
+        {
+            DialogResult.OK or DialogResult.Yes => true,
+            DialogResult.Cancel or DialogResult.No => false,
+            _ => null,
+        };
     }
 
     private static IntPtr GetActiveOwner() => NativeMethods.GetForegroundWindow();

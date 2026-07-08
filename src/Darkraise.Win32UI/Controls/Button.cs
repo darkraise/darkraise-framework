@@ -22,9 +22,12 @@ public class Button : Control
         get => _text;
         set
         {
+            if (_text == value)
+                return;
             _text = value;
             _measuredForText = null;
             Invalidate();
+            RequestHostLayout();
         }
     }
 
@@ -169,9 +172,11 @@ public class Button : Control
             ),
             // Ghost mirrors the web template's `text-muted-foreground` at rest;
             // hover swaps to the full foreground over a low-contrast surface fill.
+            // Hover washes use Surface3 (pressed steps up to BorderHover) so they stay
+            // visible on Surface2/SurfaceOverlay hosts, where a Surface2 wash vanishes.
             ButtonVariant.Ghost => (
-                IsPressed ? Tokens.Surface3
-                : IsHovered ? Tokens.Surface2
+                IsPressed ? Tokens.BorderHover
+                : IsHovered ? Tokens.Surface3
                 : Color.Transparent,
                 IsHovered ? Tokens.Foreground : Tokens.ForegroundMuted,
                 null
@@ -180,15 +185,15 @@ public class Button : Control
             // border that signals the variant's brand tone without filling the
             // surface. Hover saturates the border (90%) and adds a subtle accent wash.
             ButtonVariant.Outline => (
-                IsPressed ? Tokens.Surface3
-                : IsHovered ? Tokens.Surface2
+                IsPressed ? Tokens.BorderHover
+                : IsHovered ? Tokens.Surface3
                 : Color.Transparent,
                 Tokens.Foreground,
                 (Color?)(IsHovered ? Tokens.Primary.Base.WithAlpha(230) : Tokens.Primary.Base.WithAlpha(153))
             ),
             _ => ( // Secondary (default)
-                IsPressed ? Tokens.Surface3
-                : IsHovered ? Tokens.Surface2
+                IsPressed ? Tokens.BorderHover
+                : IsHovered ? Tokens.Surface3
                 : Tokens.Surface1,
                 Tokens.Foreground,
                 (Color?)Tokens.Border

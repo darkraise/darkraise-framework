@@ -113,12 +113,18 @@ namespace Darkraise.Tests.Win32UI
         }
 
         [Fact]
-        public void CreateViewForModel_UnknownViewModel_ReturnsNull()
+        public void CreateViewForModel_UnknownViewModel_ThrowsDescriptiveError()
         {
             ViewLocator.SetAssemblies(typeof(DataTemplateBinderTests).Assembly);
             var vm = new UnknownViewModel();
-            var root = DataTemplateBinder.CreateViewForModel(vm);
-            Assert.Null(root);
+
+            var ex = Assert.Throws<InvalidOperationException>(() => DataTemplateBinder.CreateViewForModel(vm));
+
+            // The message must tell the consumer what was looked for and how to fix it —
+            // a missing View previously produced a silently blank window.
+            Assert.Contains(nameof(UnknownViewModel), ex.Message);
+            Assert.Contains("UnknownView", ex.Message);
+            Assert.Contains("Register", ex.Message);
         }
     }
 }

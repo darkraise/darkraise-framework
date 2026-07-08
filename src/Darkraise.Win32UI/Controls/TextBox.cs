@@ -185,7 +185,20 @@ public class TextBox : Control
     }
 
     public char PasswordChar { get; set; } = '●';
-    public bool HasError { get; set; }
+
+    private bool _hasError;
+
+    public bool HasError
+    {
+        get => _hasError;
+        set
+        {
+            if (_hasError == value)
+                return;
+            _hasError = value;
+            InvalidateBoxStyle(animate: false);
+        }
+    }
 
     public event Action<string>? TextChanged;
 
@@ -432,6 +445,10 @@ public class TextBox : Control
         };
     }
 
+    // Pixels of preceding text revealed when the caret scrolls back toward the left edge.
+    private const float ScrollLeadMargin = 8f;
+    private float _scrollX;
+
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
         var padding = Tokens.SpacingSm + 1;
@@ -485,6 +502,34 @@ public class TextBox : Control
         float lineH = ctx.MeasureText("M", Tokens.FontFamily, fontSize, 0, textW).Height;
         float textY = contentArea.Y + (contentArea.Height - lineH) / 2f;
 
+        const float caretW = 1.5f;
+        float caretOffset = 0f;
+        if (_editHasFocus && !string.IsNullOrEmpty(displayText) && caretPos > 0)
+        {
+            string beforeCaret = displayText[..Math.Min(caretPos, displayText.Length)];
+            caretOffset = ctx.MeasureText(beforeCaret, Tokens.FontFamily, fontSize, 0, textW).Width;
+        }
+
+        // Horizontal scroll keeps the caret inside the visible content area; the offset shifts
+        // text, selection, and caret together and CharIndexFromPoint adds it back when hit-testing.
+        // An unfocused field snaps back to the start of the text, like a native ES_AUTOHSCROLL EDIT.
+        if (!_editHasFocus || string.IsNullOrEmpty(displayText))
+        {
+            _scrollX = 0f;
+        }
+        else
+        {
+            float fullW = ctx.MeasureText(displayText, Tokens.FontFamily, fontSize, 0, textW).Width;
+            if (caretOffset - _scrollX > textW - caretW)
+                _scrollX = caretOffset - (textW - caretW);
+            else if (caretOffset < _scrollX)
+                _scrollX = Math.Max(0f, caretOffset - ScrollLeadMargin);
+            _scrollX = Math.Clamp(_scrollX, 0f, Math.Max(0f, fullW + caretW - textW));
+        }
+
+        float drawX = textX - _scrollX;
+        ctx.SetClip((int)textX, contentArea.Y, (int)textW, contentArea.Height);
+
         if (!string.IsNullOrEmpty(displayText))
         {
             // Always render the full string in the foreground color first. The
@@ -497,9 +542,9 @@ public class TextBox : Control
                 fontSize,
                 0,
                 Tokens.Foreground,
-                textX,
+                drawX,
                 contentArea.Y,
-                textW,
+                textW + _scrollX,
                 contentArea.Height,
                 hAlign: 0,
                 vAlign: 1
@@ -514,7 +559,7 @@ public class TextBox : Control
                 float selectedW = ctx.MeasureText(selected, Tokens.FontFamily, fontSize, 0, textW).Width;
 
                 // Selection background fills under the selected glyphs only.
-                ctx.FillRoundedRect(textX + beforeW, textY, selectedW, lineH, 2f, Tokens.Primary.Base);
+                ctx.FillRoundedRect(drawX + beforeW, textY, selectedW, lineH, 2f, Tokens.Primary.Base);
 
                 // Repaint just the selected substring in the selection foreground
                 // colour so the highlight reads correctly against accent surfaces.
@@ -524,7 +569,7 @@ public class TextBox : Control
                     fontSize,
                     0,
                     Tokens.Primary.Foreground,
-                    textX + beforeW,
+                    drawX + beforeW,
                     contentArea.Y,
                     selectedW + 1,
                     contentArea.Height,
@@ -539,15 +584,9 @@ public class TextBox : Control
         // the current state. The earlier code self-invalidated each paint,
         // which produced a render-driven CPU loop.
         if (_editHasFocus && !hasSelection && (OwnerWindow?.CaretBlinkVisible ?? true))
-        {
-            float caretX = textX;
-            if (!string.IsNullOrEmpty(displayText) && caretPos > 0)
-            {
-                string beforeCaret = displayText[..Math.Min(caretPos, displayText.Length)];
-                caretX += ctx.MeasureText(beforeCaret, Tokens.FontFamily, fontSize, 0, textW).Width;
-            }
-            ctx.FillRectangle(caretX, textY, 1.5f, lineH, Tokens.Foreground);
-        }
+            ctx.FillRectangle(drawX + caretOffset, textY, caretW, lineH, Tokens.Foreground);
+
+        ctx.ResetClip();
 
         if (ClearButtonVisible)
         {
@@ -599,11 +638,22 @@ public class TextBox : Control
             return;
 
         // Inline-host mode: show the native EDIT in place at the control's absolute window
-        // position so the user interacts with the real native field.
+        // position so the user interacts with the real native field. Native children live in
+        // physical pixels, so convert from the logical tree coordinates.
         if (InlineHost)
         {
             var (ax, ay) = GetAbsolutePosition();
-            NativeMethods.MoveWindow(_editHandle, ax, ay, Width, Height, true);
+            if (OwnerWindow is { } win)
+                NativeMethods.MoveWindow(
+                    _editHandle,
+                    win.ToPhysical(ax),
+                    win.ToPhysical(ay),
+                    win.ToPhysical(Width),
+                    win.ToPhysical(Height),
+                    true
+                );
+            else
+                NativeMethods.MoveWindow(_editHandle, ax, ay, Width, Height, true);
             return;
         }
 
@@ -872,7 +922,7 @@ public class TextBox : Control
     /// TextBox ignores <paramref name="y"/>; <see cref="Textarea"/> overrides this to resolve the
     /// clicked line before measuring the column.
     /// </summary>
-    protected virtual int CharIndexFromPoint(int x, int y) => GetCharIndexFromX(x - (Tokens.SpacingSm + 1));
+    protected virtual int CharIndexFromPoint(int x, int y) => GetCharIndexFromX(x - (Tokens.SpacingSm + 1) + _scrollX);
 
     private int GetCharIndexFromX(float clickX)
     {

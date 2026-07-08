@@ -75,12 +75,12 @@ public class Toggle : Control
             _isOn = value;
             if (_content is Swap swap)
                 swap.IsOn = value; // drive the hosted swap one-way so it animates with the toggle
-            Toggled?.Invoke(value);
+            IsOnChanged?.Invoke(value);
             InvalidateBoxStyle();
         }
     }
 
-    public event System.Action<bool>? Toggled;
+    public event System.Action<bool>? IsOnChanged;
 
     protected override BoxStyle ComputeBoxStyle()
     {

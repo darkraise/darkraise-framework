@@ -19,6 +19,16 @@ internal static class NavigationDemos
         yield return new Entry("TabControl", IconKind.Layers, () => Page("TabControl", "Tabbed page navigation.", BuildTabs()));
         yield return new Entry("ToolBar", IconKind.Wrench, () => Page("ToolBar", "Horizontal action toolbar.", BuildToolBar()));
         yield return new Entry(
+            "AppBar",
+            IconKind.PanelTop,
+            () =>
+                Page(
+                    "AppBar",
+                    "In-content header bar: leading slot, title/subtitle, optional center, and trailing slot.",
+                    BuildAppBar()
+                )
+        );
+        yield return new Entry(
             "Pagination",
             IconKind.ChartBar,
             () => Page("Pagination", "Page-number control.", BuildPagination())
@@ -710,6 +720,51 @@ internal static class NavigationDemos
         card.Add(tb);
         card.Add(new Label { Text = "Document body goes here.", TextColor = ThemeColor.Muted });
         return card;
+    }
+
+    private static Control BuildAppBar()
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+
+        stack.Add(
+            Section(
+                "Leading icon, title + subtitle, trailing actions",
+                """
+                var bar = new AppBar
+                {
+                    Width = 520,
+                    Title = "Dashboard",
+                    Subtitle = "Acme workspace",
+                };
+                bar.Leading = new Icon { Kind = IconKind.LayoutDashboard, Color = ThemeColor.Primary };
+
+                var actions = new LPC.Inline { Gap = LPC.StackGap.Sm, Align = StackAlign.Center };
+                actions.Add(new Button { Variant = ButtonVariant.Ghost, Icon = IconKind.Bell });
+                actions.Add(new Button { Variant = ButtonVariant.Ghost, Icon = IconKind.Settings });
+                bar.Trailing = actions;
+                """,
+                MakeAppBar()
+            )
+        );
+
+        return stack;
+    }
+
+    private static AppBar MakeAppBar()
+    {
+        var bar = new AppBar
+        {
+            Width = 520,
+            Title = "Dashboard",
+            Subtitle = "Acme workspace",
+        };
+        bar.Leading = new Icon { Kind = IconKind.LayoutDashboard, Color = ThemeColor.Primary };
+
+        var actions = new LPC.Inline { Gap = LPC.StackGap.Sm, Align = StackAlign.Center };
+        actions.Add(new Button { Variant = ButtonVariant.Ghost, Icon = IconKind.Bell });
+        actions.Add(new Button { Variant = ButtonVariant.Ghost, Icon = IconKind.Settings });
+        bar.Trailing = actions;
+        return bar;
     }
 
     private static Control BuildPagination()

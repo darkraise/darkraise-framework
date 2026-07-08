@@ -10,6 +10,7 @@ using Darkraise.Win32UI.Layout;
 // children at construction and exposes setter-style chain methods for the
 // primitive's prop surface.
 
+/// <summary>Fluent builder for <see cref="Box"/> — a padded surface block with token-driven presets.</summary>
 public class BoxBuilder : ViewBuilder<Box, BoxBuilder>
 {
     public BoxBuilder(params Control[] children)
@@ -19,24 +20,28 @@ public class BoxBuilder : ViewBuilder<Box, BoxBuilder>
             Control.Add(c);
     }
 
+    /// <summary>Sets the padding preset.</summary>
     public BoxBuilder Spacing(Box.BoxPadding p)
     {
         Control.Spacing = p;
         return this;
     }
 
+    /// <summary>Sets the surface variant.</summary>
     public BoxBuilder Variant(Box.BoxSurfaceVariant v)
     {
         Control.Variant = v;
         return this;
     }
 
+    /// <summary>Toggles the 1px border.</summary>
     public BoxBuilder Bordered(bool b = true)
     {
         Control.Bordered = b;
         return this;
     }
 
+    /// <summary>Sets the corner-radius preset (resolved through theme tokens).</summary>
     public BoxBuilder Rounded(Box.BoxRounded r)
     {
         Control.Rounded = r;
@@ -59,6 +64,7 @@ public class BoxBuilder : ViewBuilder<Box, BoxBuilder>
     }
 }
 
+/// <summary>Fluent builder for the vertical <see cref="Stack"/> primitive.</summary>
 public class StackPrimitiveBuilder : ViewBuilder<Stack, StackPrimitiveBuilder>
 {
     public StackPrimitiveBuilder(params Control[] children)
@@ -68,24 +74,28 @@ public class StackPrimitiveBuilder : ViewBuilder<Stack, StackPrimitiveBuilder>
             Control.Add(c);
     }
 
+    /// <summary>Sets the gap preset between children.</summary>
     public StackPrimitiveBuilder Gap(StackGap g)
     {
         Control.Gap = g;
         return this;
     }
 
+    /// <summary>Sets cross-axis alignment of children.</summary>
     public StackPrimitiveBuilder Align(StackAlign a)
     {
         Control.Align = a;
         return this;
     }
 
+    /// <summary>Sets main-axis distribution of children.</summary>
     public StackPrimitiveBuilder Justify(StackJustify j)
     {
         Control.Justify = j;
         return this;
     }
 
+    /// <summary>Allows children to wrap onto additional lines.</summary>
     public StackPrimitiveBuilder Wrap(bool w = true)
     {
         Control.Wrap = w;
@@ -93,6 +103,7 @@ public class StackPrimitiveBuilder : ViewBuilder<Stack, StackPrimitiveBuilder>
     }
 }
 
+/// <summary>Fluent builder for the horizontal <see cref="Inline"/> primitive.</summary>
 public class InlineBuilder : ViewBuilder<Inline, InlineBuilder>
 {
     public InlineBuilder(params Control[] children)
@@ -102,24 +113,28 @@ public class InlineBuilder : ViewBuilder<Inline, InlineBuilder>
             Control.Add(c);
     }
 
+    /// <summary>Sets the gap preset between children.</summary>
     public InlineBuilder Gap(StackGap g)
     {
         Control.Gap = g;
         return this;
     }
 
+    /// <summary>Sets cross-axis alignment of children.</summary>
     public InlineBuilder Align(StackAlign a)
     {
         Control.Align = a;
         return this;
     }
 
+    /// <summary>Sets main-axis distribution of children.</summary>
     public InlineBuilder Justify(StackJustify j)
     {
         Control.Justify = j;
         return this;
     }
 
+    /// <summary>Allows children to wrap onto additional lines.</summary>
     public InlineBuilder Wrap(bool w = true)
     {
         Control.Wrap = w;
@@ -127,6 +142,7 @@ public class InlineBuilder : ViewBuilder<Inline, InlineBuilder>
     }
 }
 
+/// <summary>Fluent builder for <see cref="Center"/> — centers its single child.</summary>
 public class CenterBuilder : ViewBuilder<Center, CenterBuilder>
 {
     public CenterBuilder(Control child)
@@ -135,12 +151,14 @@ public class CenterBuilder : ViewBuilder<Center, CenterBuilder>
         Control.Add(child);
     }
 
+    /// <summary>Switches centering to the horizontal orientation.</summary>
     public CenterBuilder Inline(bool inline = true)
     {
         Control.Inline = inline;
         return this;
     }
 
+    /// <summary>Sets the min-height hint (None = content size; Screen/Full = expand to the parent).</summary>
     public CenterBuilder MinHeight(Center.CenterMinHeight m)
     {
         Control.MinHeight = m;
@@ -148,6 +166,7 @@ public class CenterBuilder : ViewBuilder<Center, CenterBuilder>
     }
 }
 
+/// <summary>Fluent builder for the equal-column <see cref="Grid"/> primitive.</summary>
 public class GridBuilder : ViewBuilder<Grid, GridBuilder>
 {
     public GridBuilder(params Control[] children)
@@ -157,18 +176,21 @@ public class GridBuilder : ViewBuilder<Grid, GridBuilder>
             Control.Add(c);
     }
 
+    /// <summary>Sets the column count preset.</summary>
     public GridBuilder Cols(Grid.GridCols c)
     {
         Control.Cols = c;
         return this;
     }
 
+    /// <summary>Sets the gap preset between cells.</summary>
     public GridBuilder Gap(Grid.GridGap g)
     {
         Control.Gap = g;
         return this;
     }
 
+    /// <summary>Accepted for web-API parity; column count is currently honoured verbatim.</summary>
     public GridBuilder Responsive(bool r = true)
     {
         Control.Responsive = r;
@@ -178,11 +200,13 @@ public class GridBuilder : ViewBuilder<Grid, GridBuilder>
 
 // ── WPF-style layout panels ──
 
+/// <summary>Fluent builder for <see cref="GridPanel"/> — explicit row/column tracks with star sizing and spans.</summary>
 public class GridPanelBuilder : ViewBuilder<GridPanel, GridPanelBuilder>
 {
     public GridPanelBuilder()
         : base(new GridPanel()) { }
 
+    /// <summary>Appends row track definitions (see <see cref="GridRow"/> for Auto/Star/Pixel).</summary>
     public GridPanelBuilder Rows(params GridDefinition[] defs)
     {
         foreach (var d in defs)
@@ -190,6 +214,7 @@ public class GridPanelBuilder : ViewBuilder<GridPanel, GridPanelBuilder>
         return this;
     }
 
+    /// <summary>Appends column track definitions.</summary>
     public GridPanelBuilder Columns(params GridDefinition[] defs)
     {
         foreach (var d in defs)
@@ -197,6 +222,7 @@ public class GridPanelBuilder : ViewBuilder<GridPanel, GridPanelBuilder>
         return this;
     }
 
+    /// <summary>Adds a child at the given cell, optionally spanning multiple rows or columns.</summary>
     public GridPanelBuilder Cell(Control child, int row, int col, int rowSpan = 1, int colSpan = 1)
     {
         Control.Add(child);
@@ -205,17 +231,20 @@ public class GridPanelBuilder : ViewBuilder<GridPanel, GridPanelBuilder>
     }
 }
 
+/// <summary>Fluent builder for <see cref="DockPanel"/> — children dock to edges in declaration order.</summary>
 public class DockPanelBuilder : ViewBuilder<DockPanel, DockPanelBuilder>
 {
     public DockPanelBuilder()
         : base(new DockPanel()) { }
 
+    /// <summary>Sets whether the final child fills the remaining space.</summary>
     public DockPanelBuilder LastChildFill(bool fill = true)
     {
         Control.LastChildFill = fill;
         return this;
     }
 
+    /// <summary>Adds a child docked to the given edge.</summary>
     public DockPanelBuilder Dock(Control child, DockPosition position)
     {
         Control.Add(child);
@@ -231,6 +260,7 @@ public class DockPanelBuilder : ViewBuilder<DockPanel, DockPanelBuilder>
     }
 }
 
+/// <summary>Fluent builder for <see cref="WrapPanel"/> — children flow and wrap to new lines or columns.</summary>
 public class WrapPanelBuilder : ViewBuilder<WrapPanel, WrapPanelBuilder>
 {
     public WrapPanelBuilder(params Control[] children)
@@ -240,12 +270,14 @@ public class WrapPanelBuilder : ViewBuilder<WrapPanel, WrapPanelBuilder>
             Control.Add(c);
     }
 
+    /// <summary>Sets the flow axis.</summary>
     public WrapPanelBuilder Orientation(Orientation o)
     {
         Control.Orientation = o;
         return this;
     }
 
+    /// <summary>Sets the horizontal and vertical spacing between children.</summary>
     public WrapPanelBuilder Spacing(int h, int v)
     {
         Control.HSpacing = h;
@@ -254,6 +286,7 @@ public class WrapPanelBuilder : ViewBuilder<WrapPanel, WrapPanelBuilder>
     }
 }
 
+/// <summary>Fluent builder for <see cref="UniformGrid"/> — equally sized cells, filled row-major.</summary>
 public class UniformGridBuilder : ViewBuilder<UniformGrid, UniformGridBuilder>
 {
     public UniformGridBuilder(params Control[] children)
@@ -263,24 +296,28 @@ public class UniformGridBuilder : ViewBuilder<UniformGrid, UniformGridBuilder>
             Control.Add(c);
     }
 
+    /// <summary>Sets the row count (0 derives it from the child count).</summary>
     public UniformGridBuilder Rows(int rows)
     {
         Control.Rows = rows;
         return this;
     }
 
+    /// <summary>Sets the column count (0 derives it from the child count).</summary>
     public UniformGridBuilder Columns(int cols)
     {
         Control.Columns = cols;
         return this;
     }
 
+    /// <summary>Leaves the first n cells of the first row empty.</summary>
     public UniformGridBuilder FirstColumn(int n)
     {
         Control.FirstColumn = n;
         return this;
     }
 
+    /// <summary>Sets the horizontal and vertical spacing between cells.</summary>
     public UniformGridBuilder Spacing(int h, int v)
     {
         Control.HSpacing = h;

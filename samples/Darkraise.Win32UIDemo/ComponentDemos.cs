@@ -46,6 +46,8 @@ internal static class ComponentDemos
         .. CodeDisplayDemos.Entries(),
         .. CodeEditorDemos.Entries(),
         .. MediaDemos.Entries(),
+        .. MvvmDemos.Entries(),
+        .. DramlDemos.Entries(),
         // Layout primitives + WPF-style panels share one "Layout" sidebar group.
         .. InCategory("Layout", LayoutPrimitiveDemos.Entries()),
         .. InCategory("Layout", PanelLayoutDemos.Entries()),

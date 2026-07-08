@@ -32,7 +32,21 @@ public class ApplicationConfiguration
     /// <summary>Optional settings file path. Null = next to the executable (AppContext.BaseDirectory/settings.json).</summary>
     public string? SettingsFilePath { get; set; }
 
-    public bool SingleInstance { get; set; } = true;
+    /// <summary>When the application exits in response to windows closing.</summary>
+    public ShutdownMode ShutdownMode { get; set; } = ShutdownMode.OnLastWindowClose;
+
+    /// <summary>Initial root window width in pixels.</summary>
+    public int WindowWidth { get; set; } = 1200;
+
+    /// <summary>Initial root window height in pixels.</summary>
+    public int WindowHeight { get; set; } = 800;
+
+    /// <summary>
+    /// When true, a second launch of the application exits immediately instead of opening
+    /// another instance (enforced with a named cross-process guard keyed on <see cref="ApplicationName"/>).
+    /// </summary>
+    public bool SingleInstance { get; set; }
+
     public Assembly[] Assemblies { get; set; } = [];
 
     /// <summary>App icon used for both the title-bar brand and the native window icon (taskbar/alt-tab).</summary>

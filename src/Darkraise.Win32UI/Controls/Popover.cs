@@ -30,6 +30,11 @@ public class Popover : ContainerControl
     private int _popupWidth;
     private int _popupHeight;
 
+    // Content/layout stay in logical units; the popup window itself lives in physical
+    // pixels on the owner's monitor. Captured from the owner at open (the popup opens
+    // on the owner's monitor) and used at every window/screen boundary below.
+    private float _dpiScale = 1f;
+
     // ── Enter/leave animation (driven by this popup HWND's own WM_TIMER) ──
     private const int AnimTimerId = 0x5041; // 'PA'
     private float _animProgress; // 0 = hidden, 1 = fully shown
@@ -215,8 +220,8 @@ public class Popover : ContainerControl
     {
         NativeMethods.BeginPaint(Handle, out var ps);
         NativeMethods.GetClientRect(Handle, out var clientRect);
-        int w = clientRect.Width,
-            h = clientRect.Height;
+        int w = DpiUtil.ToLogical(clientRect.Width, _dpiScale),
+            h = DpiUtil.ToLogical(clientRect.Height, _dpiScale);
 
         if (w > 0 && h > 0 && _d2dManager is not null && _d2dManager.IsCreated && _d2dContext is not null)
         {
@@ -299,7 +304,7 @@ public class Popover : ContainerControl
         _d2dContext?.ClearBrushCache();
 
         uint borderColor = (uint)(Tokens.Border.R | (Tokens.Border.G << 8) | (Tokens.Border.B << 16));
-        NativeMethods.DwmSetWindowAttribute(Handle, NativeConstants.DWMWA_BORDER_COLOR, ref borderColor, sizeof(uint));
+        DwmSafe.SetWindowAttribute(Handle, NativeConstants.DWMWA_BORDER_COLOR, ref borderColor, sizeof(uint));
 
         if (Content is null)
             return;
@@ -320,8 +325,8 @@ public class Popover : ContainerControl
                 IntPtr.Zero,
                 0,
                 0,
-                pw,
-                ph,
+                DpiUtil.ToPhysical(pw, _dpiScale),
+                DpiUtil.ToPhysical(ph, _dpiScale),
                 NativeConstants.SWP_NOMOVE | NativeConstants.SWP_NOACTIVATE | NativeConstants.SWP_NOZORDER
             );
         }
@@ -401,21 +406,29 @@ public class Popover : ContainerControl
         _isOpening = true;
         _openPopovers.Add(this);
 
+        _dpiScale = DpiUtil.ScaleFor(TriggerHostHandle());
         var (pw, ph) = MeasurePopupContent();
         _popupWidth = pw;
         _popupHeight = ph;
         var triggerRect = GetTriggerScreenRect();
-        var pos = PopoverPositioner.Calculate(triggerRect, pw, ph, Placement, Offset, false);
+        var pos = PopoverPositioner.Calculate(
+            triggerRect,
+            DpiUtil.ToPhysical(pw, _dpiScale),
+            DpiUtil.ToPhysical(ph, _dpiScale),
+            Placement,
+            DpiUtil.ToPhysical(Offset, _dpiScale),
+            false
+        );
         _resolvedPlacement = pos.ResolvedPlacement; // may differ from Placement after an auto-flip
 
-        CreateHandleCore(IntPtr.Zero, pos.X, pos.Y, pw, ph);
+        CreateHandleCore(IntPtr.Zero, pos.X, pos.Y, DpiUtil.ToPhysical(pw, _dpiScale), DpiUtil.ToPhysical(ph, _dpiScale));
 
         // DWM anti-aliased rounded corners + themed border (Windows 11+)
         int cornerPref = NativeConstants.DWMWCP_ROUND;
-        NativeMethods.DwmSetWindowAttribute(Handle, NativeConstants.DWMWA_WINDOW_CORNER_PREFERENCE, ref cornerPref, sizeof(int));
+        DwmSafe.SetWindowAttribute(Handle, NativeConstants.DWMWA_WINDOW_CORNER_PREFERENCE, ref cornerPref, sizeof(int));
 
         uint borderColor = (uint)(Tokens.Border.R | (Tokens.Border.G << 8) | (Tokens.Border.B << 16));
-        NativeMethods.DwmSetWindowAttribute(Handle, NativeConstants.DWMWA_BORDER_COLOR, ref borderColor, sizeof(uint));
+        DwmSafe.SetWindowAttribute(Handle, NativeConstants.DWMWA_BORDER_COLOR, ref borderColor, sizeof(uint));
 
         // Create D2D render target for this popup HWND
         _d2dManager = new D2DRenderTargetManager(Handle);
@@ -712,12 +725,13 @@ public class Popover : ContainerControl
             NativeMethods.GetWindowRect(_target.Handle, out var rect);
             if (AnchorRect is null)
                 return rect; // whole HWND target: preserve the exact native window rect
+            float ts = DpiUtil.ScaleFor(_target.Handle);
             return new RECT
             {
-                Left = rect.Left + localX,
-                Top = rect.Top + localY,
-                Right = rect.Left + localX + w,
-                Bottom = rect.Top + localY + h,
+                Left = rect.Left + DpiUtil.ToPhysical(localX, ts),
+                Top = rect.Top + DpiUtil.ToPhysical(localY, ts),
+                Right = rect.Left + DpiUtil.ToPhysical(localX + w, ts),
+                Bottom = rect.Top + DpiUtil.ToPhysical(localY + h, ts),
             };
         }
 
@@ -731,16 +745,27 @@ public class Popover : ContainerControl
                 Bottom = _target.Y + localY + h,
             };
 
-        var pt = new POINT { X = ax + localX, Y = ay + localY };
+        float hs = DpiUtil.ScaleFor(hostHandle);
+        var pt = new POINT { X = DpiUtil.ToPhysical(ax + localX, hs), Y = DpiUtil.ToPhysical(ay + localY, hs) };
         NativeMethods.ClientToScreen(hostHandle, ref pt);
 
         return new RECT
         {
             Left = pt.X,
             Top = pt.Y,
-            Right = pt.X + w,
-            Bottom = pt.Y + h,
+            Right = pt.X + DpiUtil.ToPhysical(w, hs),
+            Bottom = pt.Y + DpiUtil.ToPhysical(h, hs),
         };
+    }
+
+    /// <summary>The HWND whose monitor the popup opens on — the trigger's own HWND or its nearest HWND ancestor.</summary>
+    private IntPtr TriggerHostHandle()
+    {
+        if (_target is null)
+            return IntPtr.Zero;
+        if (!_target.IsVisualNode && _target.Handle != IntPtr.Zero)
+            return _target.Handle;
+        return FindHwndAncestor(_target).Host;
     }
 
     internal RECT GetTriggerScreenRectForTest() => GetTriggerScreenRect();
@@ -777,7 +802,10 @@ public class Popover : ContainerControl
     private bool IsInsidePopup(int clientX, int clientY)
     {
         NativeMethods.GetClientRect(Handle, out var rc);
-        return clientX >= 0 && clientY >= 0 && clientX < rc.Width && clientY < rc.Height;
+        return clientX >= 0
+            && clientY >= 0
+            && clientX < DpiUtil.ToLogical(rc.Width, _dpiScale)
+            && clientY < DpiUtil.ToLogical(rc.Height, _dpiScale);
     }
 
     internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
@@ -818,8 +846,8 @@ public class Popover : ContainerControl
 
             case NativeConstants.WM_MOUSEMOVE:
             {
-                int mx = LowWord(lParam),
-                    my = HighWord(lParam);
+                int mx = DpiUtil.ToLogical(LowWord(lParam), _dpiScale),
+                    my = DpiUtil.ToLogical(HighWord(lParam), _dpiScale);
                 // Mirror InputRouter's captured-control semantics: while a child is
                 // pressed the popup HWND holds Win32 capture, so keep routing moves
                 // to that child even when the pointer leaves the popup bounds —
@@ -882,8 +910,8 @@ public class Popover : ContainerControl
             case NativeConstants.WM_LBUTTONDOWN:
             case NativeConstants.WM_LBUTTONDBLCLK: // route the 2nd press so hosted controls can detect double/triple-click
             {
-                int mx = LowWord(lParam),
-                    my = HighWord(lParam);
+                int mx = DpiUtil.ToLogical(LowWord(lParam), _dpiScale),
+                    my = DpiUtil.ToLogical(HighWord(lParam), _dpiScale);
                 if (!IsInsidePopup(mx, my))
                 {
                     bool isOnTrigger = false;
@@ -929,8 +957,8 @@ public class Popover : ContainerControl
 
             case NativeConstants.WM_LBUTTONUP:
             {
-                int mx = LowWord(lParam),
-                    my = HighWord(lParam);
+                int mx = DpiUtil.ToLogical(LowWord(lParam), _dpiScale),
+                    my = DpiUtil.ToLogical(HighWord(lParam), _dpiScale);
                 var target = _pressedChild;
                 if (target is not null)
                 {
@@ -948,8 +976,8 @@ public class Popover : ContainerControl
 
             case NativeConstants.WM_RBUTTONDOWN:
             {
-                int mx = LowWord(lParam),
-                    my = HighWord(lParam);
+                int mx = DpiUtil.ToLogical(LowWord(lParam), _dpiScale),
+                    my = DpiUtil.ToLogical(HighWord(lParam), _dpiScale);
                 if (!IsInsidePopup(mx, my))
                 {
                     Close();
@@ -1043,7 +1071,7 @@ public class Popover : ContainerControl
         int delta = HighWord(wParam);
         bool horizontal = msg == NativeConstants.WM_MOUSEHWHEEL || (LowWord(wParam) & NativeConstants.MK_SHIFT) != 0;
 
-        Control? current = HitTestEngine.HitTest(this, pt.X, pt.Y);
+        Control? current = HitTestEngine.HitTest(this, DpiUtil.ToLogical(pt.X, _dpiScale), DpiUtil.ToLogical(pt.Y, _dpiScale));
         while (current is not null)
         {
             if (current is IScrollable scrollable && scrollable.HandleScroll(delta, horizontal))
@@ -1149,7 +1177,14 @@ public class Popover : ContainerControl
         if (!_isOpen || Handle == IntPtr.Zero)
             return;
         var triggerRect = GetTriggerScreenRect();
-        var pos = PopoverPositioner.Calculate(triggerRect, _popupWidth, _popupHeight, Placement, Offset, false);
+        var pos = PopoverPositioner.Calculate(
+            triggerRect,
+            DpiUtil.ToPhysical(_popupWidth, _dpiScale),
+            DpiUtil.ToPhysical(_popupHeight, _dpiScale),
+            Placement,
+            DpiUtil.ToPhysical(Offset, _dpiScale),
+            false
+        );
         NativeMethods.SetWindowPos(
             Handle,
             IntPtr.Zero,
@@ -1173,14 +1208,15 @@ public class Popover : ContainerControl
                 Bottom = control.Y + control.Height,
             };
 
-        var pt = new POINT { X = ax, Y = ay };
+        float hs = DpiUtil.ScaleFor(hostHandle);
+        var pt = new POINT { X = DpiUtil.ToPhysical(ax, hs), Y = DpiUtil.ToPhysical(ay, hs) };
         NativeMethods.ClientToScreen(hostHandle, ref pt);
         return new RECT
         {
             Left = pt.X,
             Top = pt.Y,
-            Right = pt.X + control.Width,
-            Bottom = pt.Y + control.Height,
+            Right = pt.X + DpiUtil.ToPhysical(control.Width, hs),
+            Bottom = pt.Y + DpiUtil.ToPhysical(control.Height, hs),
         };
     }
 

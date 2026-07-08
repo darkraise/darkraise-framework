@@ -1,0 +1,599 @@
+- generic [ref=e2]:
+  - heading "Code" [level=2] [ref=e3]
+  - paragraph [ref=e4]:
+    - text: "Source code as first-class content: both controls sit on a recessed"
+    - code [ref=e5]: SurfaceSunken
+    - text: well, use Cascadia Mono 13px on 20px rows, and share one eight-hue syntax palette — the accent always means
+    - emphasis [ref=e6]: current
+    - text: (caret, selection, match), never a token kind.
+  - generic [ref=e7]:
+    - heading "Syntax token palette — SyntaxTokens group" [level=3] [ref=e8]
+    - generic [ref=e10]:
+      - code [ref=e12]: Syntax.Comment
+      - generic [ref=e13]: // waits for the next frame
+      - generic [ref=e14]: "dark #8B949E · light #67707C"
+      - code [ref=e16]: Syntax.Keyword
+      - generic [ref=e17]: await using static return
+      - generic [ref=e18]: "dark #C792EA · light #7C3AED"
+      - code [ref=e20]: Syntax.String
+      - generic [ref=e21]: "\"orders/pending\""
+      - generic [ref=e22]: "dark #9ECE6A · light #2E7D32"
+      - code [ref=e24]: Syntax.Number
+      - generic [ref=e25]: 1_000 0x2A 3.14
+      - generic [ref=e26]: "dark #E5C07B · light #8A5D00"
+      - code [ref=e28]: Syntax.Type
+      - generic [ref=e29]: IRestClient TimeSpan
+      - generic [ref=e30]: "dark #4DD0E1 · light #0E7490"
+      - code [ref=e32]: Syntax.Function
+      - generic [ref=e33]: ExecuteAsync() Get()
+      - generic [ref=e34]: "dark #82AAFF · light #1D4ED8"
+      - code [ref=e36]: Syntax.Variable
+      - generic [ref=e37]: container response id
+      - generic [ref=e38]: = Foreground in both themes
+      - code [ref=e40]: Syntax.Operator
+      - generic [ref=e41]: => == ?. += !
+      - generic [ref=e42]: "dark #B8C0CC · light #57606E"
+    - paragraph [ref=e43]: "Eight hues, hard cap — every other TokenKind maps onto these: ControlKeyword, Tag, Preprocessor, Annotation → Keyword · DocComment → Comment · StringEscape, Regex, Constant → Number · Property → Function · Punctuation → Operator · Attribute → Type · Invalid → Destructive base. Weight is 400 for every token and comments are never italic — hierarchy comes from hue only. Every value holds ≥ 4.5:1 on SurfaceSunken and SurfaceBase in its theme, and accent presets never alter them."
+    - paragraph [ref=e44]:
+      - text: "Non-token editor colors reuse system tokens: selection Primary at 25% alpha · current line Surface1 · gutter numbers ForegroundSubtle (active line Foreground) · indent guides BorderSubtle · bracket-match Primary at 14% behind the pair. Primary marks"
+      - emphasis [ref=e45]: current
+      - text: — caret, selection, current find match, selected completion row — and is never assigned to a syntax kind.
+  - generic [ref=e46]:
+    - heading "CodeDisplay — read-only snippet" [level=3] [ref=e47]
+    - paragraph [ref=e48]: Variants
+    - generic [ref=e49]:
+      - generic [ref=e50]:
+        - generic [ref=e51]:
+          - generic [ref=e52]:
+            - generic [ref=e53]: C#
+            - generic "Copy code" [ref=e54] [cursor=pointer]:
+              - img [ref=e55]
+          - generic [ref=e59]:
+            - generic [ref=e60]:
+              - generic [ref=e61]: "1"
+              - generic [ref=e62]: // Register the client once at startup
+            - generic [ref=e63]:
+              - generic [ref=e64]: "2"
+              - generic [ref=e65]: var container = new ServiceContainer();
+            - generic [ref=e66]:
+              - generic [ref=e67]: "3"
+              - generic [ref=e68]: container.AddRestClient(options =>
+            - generic [ref=e69]:
+              - generic [ref=e70]: "4"
+              - generic [ref=e71]: "{"
+            - generic [ref=e72]:
+              - generic [ref=e73]: "5"
+              - generic [ref=e74]: options.BaseUrl = new Uri("https://api.example.com");
+            - generic [ref=e75]:
+              - generic [ref=e76]: "6"
+              - generic [ref=e77]: options.Timeout = TimeSpan.FromSeconds(30);
+            - generic [ref=e78]:
+              - generic [ref=e79]: "7"
+              - generic [ref=e80]: "});"
+            - generic [ref=e81]:
+              - generic [ref=e82]: "8"
+              - generic [ref=e83]: var client = container.GetRequiredService<IRestClient>();
+        - generic [ref=e84]: default — header, gutter, fold column
+      - generic [ref=e85]:
+        - generic [ref=e88]:
+          - generic [ref=e90]: "import { createTheme } from \"@darkraise/theme\";"
+          - generic [ref=e92]: "const theme = createTheme({ accent: \"teal\" });"
+        - generic [ref=e93]: bare — no header; copy floats on hover
+      - generic [ref=e94]:
+        - generic [ref=e95]:
+          - generic [ref=e96]:
+            - generic [ref=e97]: JSON
+            - generic "Copy code" [ref=e98] [cursor=pointer]:
+              - img [ref=e99]
+          - generic [ref=e103]:
+            - generic [ref=e104]:
+              - generic [ref=e105]: "1"
+              - generic [ref=e106]: "{"
+            - generic [ref=e107]:
+              - generic [ref=e108]: "2"
+              - generic [ref=e109]: "\"accent\": \"teal\","
+            - generic [ref=e110]:
+              - generic [ref=e111]: "3"
+              - generic [ref=e112]: "\"cornerRadius\": 6"
+            - generic [ref=e113]:
+              - generic [ref=e114]: "4"
+              - generic [ref=e115]: "}"
+        - generic [ref=e116]: compact — 12px mono, tight padding
+      - generic [ref=e117]:
+        - generic [ref=e118]:
+          - generic [ref=e119]:
+            - generic [ref=e120]: Shell
+            - generic "Copy code" [ref=e121] [cursor=pointer]:
+              - img [ref=e122]
+          - generic [ref=e127]: dotnet publish src/App/App.csproj -c Release -r win-x64 -p:PublishAot=true --self-contained
+        - generic [ref=e128]: wrapped — word wrap on, no horizontal scrollbar
+    - paragraph [ref=e129]: States
+    - generic [ref=e130]:
+      - generic [ref=e131]:
+        - generic [ref=e134]:
+          - generic [ref=e135]:
+            - generic [ref=e136]: "1"
+            - generic [ref=e137]: // Retry with backoff
+          - generic [ref=e138]:
+            - generic [ref=e139]: "2"
+            - generic [ref=e140]: var policy = RetryPolicy.Exponential(3);
+          - generic [ref=e141]:
+            - generic [ref=e142]: "3"
+            - generic [ref=e143]: await client.SendAsync(policy);
+        - generic [ref=e144]: rest — copy and fold hidden
+      - generic [ref=e145]:
+        - generic [ref=e146]:
+          - generic [ref=e148]:
+            - generic [ref=e149]:
+              - generic [ref=e150]: "1"
+              - generic [ref=e151]: // Retry with backoff
+            - generic [ref=e152]:
+              - generic [ref=e153]: "2"
+              - img [ref=e155]
+              - generic [ref=e157]: var policy = RetryPolicy.Exponential(3);
+            - generic [ref=e158]:
+              - generic [ref=e159]: "3"
+              - generic [ref=e160]: await client.SendAsync(policy);
+          - generic "Copy code" [ref=e161] [cursor=pointer]:
+            - img [ref=e162]
+        - generic [ref=e165]: hover — copy + fold revealed (90ms in / 140ms out)
+      - generic [ref=e166]:
+        - generic [ref=e167]:
+          - generic [ref=e168]:
+            - generic [ref=e169]: C#
+            - generic "Copy code" [ref=e170] [cursor=pointer]:
+              - img [ref=e171]
+          - generic [ref=e176]:
+            - generic [ref=e177]: "1"
+            - generic [ref=e178]: await client.SendAsync(policy);
+        - generic [ref=e179]: copy hover — Surface2, icon → Foreground
+      - generic [ref=e180]:
+        - generic [ref=e181]:
+          - generic [ref=e182]:
+            - generic [ref=e183]: C#
+            - generic "Copy code" [ref=e184] [cursor=pointer]:
+              - img [ref=e185]
+          - generic [ref=e190]:
+            - generic [ref=e191]: "1"
+            - generic [ref=e192]: await client.SendAsync(policy);
+        - generic [ref=e193]: copy pressed — Surface3, instant in
+      - generic [ref=e194]:
+        - generic [ref=e195]:
+          - generic [ref=e196]:
+            - generic [ref=e197]: C#
+            - generic "Copied" [ref=e198] [cursor=pointer]:
+              - img [ref=e199]
+          - generic [ref=e203]:
+            - generic [ref=e204]: "1"
+            - generic [ref=e205]: await client.SendAsync(policy);
+        - generic [ref=e206]: copied — Success check, holds 2s, reverts
+      - generic [ref=e207]:
+        - generic [ref=e208]:
+          - generic [ref=e210]:
+            - generic [ref=e211]:
+              - generic [ref=e212]: "1"
+              - generic [ref=e213]: // Retry with backoff
+            - generic [ref=e214]:
+              - generic [ref=e215]: "2"
+              - generic [ref=e216]: var policy = RetryPolicy.Exponential(3);
+            - generic [ref=e217]:
+              - generic [ref=e218]: "3"
+              - generic [ref=e219]: await client.SendAsync(policy);
+          - generic "Copy code" [ref=e220] [cursor=pointer]:
+            - img [ref=e221]
+        - generic [ref=e224]: focus-visible — BorderFocus + 3px halo (scrollable blocks are tabbable)
+      - generic [ref=e225]:
+        - generic [ref=e228]:
+          - generic [ref=e229]:
+            - generic [ref=e230]: "1"
+            - generic [ref=e231]: // Retry with backoff
+          - generic [ref=e232]:
+            - generic [ref=e233]: "2"
+            - generic [ref=e235]: var policy = RetryPolicy.Exponential(3);
+          - generic [ref=e236]:
+            - generic [ref=e237]: "3"
+            - generic [ref=e238]:
+              - generic [ref=e239]: await client
+              - text: .SendAsync(policy);
+        - generic [ref=e240]: selected — Primary 25% behind the run, token colors unchanged
+      - generic [ref=e241]:
+        - generic [ref=e244]:
+          - generic [ref=e245]:
+            - generic [ref=e246]: "1"
+            - generic [ref=e247]: // Retry with backoff
+          - generic [ref=e248]:
+            - generic [ref=e249]: "2"
+            - img [ref=e251]
+            - generic [ref=e253]:
+              - text: RetryPolicy.Configure(o =>
+              - generic [ref=e254]: …
+              - text: );
+          - generic [ref=e255]:
+            - generic [ref=e256]: "7"
+            - generic [ref=e257]: await client.SendAsync(policy);
+        - generic [ref=e258]: collapsed fold — marker stays visible, … pill inline
+      - generic [ref=e267]: busy — static skeleton bars, no pulse
+      - generic [ref=e268]:
+        - generic [ref=e269]: Block omitted
+        - generic [ref=e270]: disabled — not applicable; omit the block instead
+    - paragraph [ref=e271]: In context — documentation card
+    - generic [ref=e273]:
+      - generic [ref=e274]: Add the REST client
+      - generic [ref=e275]:
+        - text: Register the client once at startup, then resolve
+        - code [ref=e276]: IRestClient
+        - text: anywhere in the module.
+      - generic [ref=e277]:
+        - generic [ref=e278]:
+          - generic [ref=e279]: C#
+          - generic "Copy code" [ref=e280] [cursor=pointer]:
+            - img [ref=e281]
+        - generic [ref=e285]:
+          - generic [ref=e286]:
+            - generic [ref=e287]: "1"
+            - generic [ref=e288]: container.AddRestClient(o =>
+          - generic [ref=e289]:
+            - generic [ref=e290]: "2"
+            - generic [ref=e291]: "{"
+          - generic [ref=e292]:
+            - generic [ref=e293]: "3"
+            - generic [ref=e294]: o.BaseUrl = new Uri("https://api.example.com");
+          - generic [ref=e295]:
+            - generic [ref=e296]: "4"
+            - generic [ref=e297]: "});"
+      - generic [ref=e298]: Requires Darkraise 2.3 or later.
+  - generic [ref=e299]:
+    - heading "CodeEditor — full editing surface" [level=3] [ref=e300]
+    - paragraph [ref=e301]: Variants — two mountings plus Lean
+    - generic [ref=e302]:
+      - generic [ref=e303]:
+        - generic [ref=e306]:
+          - generic [ref=e307]:
+            - generic [ref=e308]: "1"
+            - generic [ref=e309]: public bool CanRun(JobContext context)
+          - generic [ref=e310]:
+            - generic [ref=e311]: "2"
+            - generic [ref=e312]: "{"
+          - generic [ref=e313]:
+            - generic [ref=e314]: "3"
+            - generic [ref=e315]: return context.Queue == "default"
+          - generic [ref=e316]:
+            - generic [ref=e317]: "4"
+            - generic [ref=e318]: "&& context.Attempt < 3;"
+          - generic [ref=e319]:
+            - generic [ref=e320]: "5"
+            - generic [ref=e321]: "}"
+        - generic [ref=e322]: embedded — 1px Border, RadiusMd; forms and dialogs
+      - generic [ref=e323]:
+        - generic [ref=e324]:
+          - generic [ref=e325]:
+            - img [ref=e326]
+            - text: worker.csx
+          - generic [ref=e329]:
+            - generic [ref=e331]: public class OrderSyncJob
+            - generic [ref=e333]:
+              - generic [ref=e334]:
+                - generic [ref=e335]: "24"
+                - generic [ref=e336]: var pending = await _client.Get("orders/pending")
+              - generic [ref=e337]:
+                - generic [ref=e338]: "25"
+                - generic [ref=e339]: .ExecuteAsync<List<Order>>();
+              - generic [ref=e340]:
+                - generic [ref=e341]: "26"
+                - generic [ref=e342]: foreach (var order in pending.Data)
+              - generic [ref=e344]:
+                - generic [ref=e345]: "27"
+                - generic [ref=e346]: "{"
+              - generic [ref=e347]:
+                - generic [ref=e348]: "28"
+                - generic [ref=e349]: await ProcessAsync(order, ct);
+              - generic [ref=e350]:
+                - generic [ref=e351]: "29"
+                - generic [ref=e352]: "}"
+        - generic [ref=e366]: full-bleed — no border or radius; sticky scroll + minimap on by default
+      - generic [ref=e367]:
+        - generic [ref=e371]:
+          - generic [ref=e372]: "1"
+          - generic [ref=e373]: price * (1 - discount / 100)
+        - generic [ref=e374]: lean — highlighting only; completion, lens, inlay, minimap off
+    - paragraph [ref=e375]: States — embedded mounting
+    - generic [ref=e376]:
+      - generic [ref=e377]:
+        - generic [ref=e380]:
+          - generic [ref=e381]:
+            - generic [ref=e382]: "1"
+            - generic [ref=e383]: let total = 0;
+          - generic [ref=e384]:
+            - generic [ref=e385]: "2"
+            - generic [ref=e386]: for (const item of cart)
+          - generic [ref=e387]:
+            - generic [ref=e388]: "3"
+            - generic [ref=e389]: total += item.price;
+        - generic [ref=e390]: rest — caret hidden until focused
+      - generic [ref=e391]:
+        - generic [ref=e394]:
+          - generic [ref=e395]:
+            - generic [ref=e396]: "1"
+            - generic [ref=e397]: let total = 0;
+          - generic [ref=e398]:
+            - generic [ref=e399]: "2"
+            - generic [ref=e400]: for (const item of cart)
+          - generic [ref=e401]:
+            - generic [ref=e402]: "3"
+            - generic [ref=e403]: total += item.price;
+        - generic [ref=e404]: hover — BorderHover
+      - generic [ref=e405]:
+        - generic [ref=e408]:
+          - generic [ref=e409]:
+            - generic [ref=e410]: "1"
+            - generic [ref=e411]: let total = 0;
+          - generic [ref=e412]:
+            - generic [ref=e413]: "2"
+            - generic [ref=e414]: for (const item of cart)
+          - generic [ref=e415]:
+            - generic [ref=e416]: "3"
+            - generic [ref=e417]:
+              - text: total += item.price
+              - text: ;
+        - generic [ref=e419]: focus-visible — ring on keyboard focus; caret + Surface1 current line
+      - generic [ref=e420]:
+        - generic:
+          - generic:
+            - generic:
+              - generic:
+                - generic: "1"
+                - generic: let total = 0;
+              - generic:
+                - generic: "2"
+                - generic: for (const item of cart)
+              - generic:
+                - generic: "3"
+                - generic: total += item.price;
+        - generic [ref=e421]: disabled — content 45%, BorderSubtle, caret hidden
+      - generic [ref=e422]:
+        - generic [ref=e423]:
+          - generic [ref=e426]:
+            - generic [ref=e427]:
+              - generic [ref=e430]: "1"
+              - generic [ref=e431]: let total = 0;
+            - generic [ref=e432]:
+              - generic [ref=e433]: "2"
+              - generic [ref=e434]: for (const item of crt)
+            - generic [ref=e435]:
+              - generic [ref=e436]: "3"
+              - generic [ref=e437]: total += item.price;
+          - generic [ref=e438]:
+            - img [ref=e439]
+            - text: Name 'crt' is not defined. Declare it or correct the spelling.
+        - generic [ref=e441]: invalid — Destructive border + message; content errors stay squiggles
+      - generic [ref=e442]:
+        - generic [ref=e445]:
+          - generic [ref=e446]:
+            - generic [ref=e447]: "1"
+            - generic [ref=e448]: let total = 0;
+          - generic [ref=e449]:
+            - generic [ref=e450]: "2"
+            - generic [ref=e451]:
+              - text: for (
+              - generic [ref=e452]: const item of cart
+              - text: )
+          - generic [ref=e453]:
+            - generic [ref=e454]: "3"
+            - generic [ref=e455]: total += item.price;
+        - generic [ref=e456]: selection when unfocused — drops to neutral Surface3
+      - generic [ref=e464]: busy — document loading skeleton; language-service latency is silent
+    - paragraph [ref=e465]: Selection, multi-caret, occurrences
+    - generic [ref=e467]:
+      - generic [ref=e470]:
+        - generic [ref=e471]:
+          - generic [ref=e472]: "1"
+          - generic [ref=e473]:
+            - generic [ref=e474]: item
+            - text: .Name = "Alpha";
+        - generic [ref=e476]:
+          - generic [ref=e477]: "2"
+          - generic [ref=e478]:
+            - generic [ref=e479]: item
+            - text: .Code = "A-100";
+        - generic [ref=e481]:
+          - generic [ref=e482]: "3"
+          - generic [ref=e483]:
+            - generic [ref=e484]: item
+            - text: .Sort = 1;
+      - generic [ref=e485]: Ctrl+D selected two occurrences (Primary 25% + caret each); the third shows the neutral Surface3 occurrence highlight
+    - paragraph [ref=e486]: Find and replace
+    - generic [ref=e487]:
+      - generic [ref=e488]:
+        - generic [ref=e489]:
+          - generic [ref=e490]:
+            - generic [ref=e491]:
+              - generic "Toggle replace" [ref=e492] [cursor=pointer]:
+                - img [ref=e493]
+              - generic [ref=e495]: client
+              - generic [ref=e496]: 3 of 3
+              - generic "Match case" [ref=e497] [cursor=pointer]: Aa
+              - generic "Whole word" [ref=e498] [cursor=pointer]: ab
+              - generic "Use regular expression" [ref=e499] [cursor=pointer]: .*
+              - generic "Previous match" [ref=e500] [cursor=pointer]:
+                - img [ref=e501]
+              - generic "Next match" [ref=e503] [cursor=pointer]:
+                - img [ref=e504]
+              - generic "Close" [ref=e506] [cursor=pointer]:
+                - img [ref=e507]
+            - generic [ref=e510]:
+              - generic [ref=e512]: Replace
+              - generic [ref=e513] [cursor=pointer]: Replace
+              - generic [ref=e514] [cursor=pointer]: All
+          - generic [ref=e516]:
+            - generic [ref=e517]:
+              - generic [ref=e518]: "14"
+              - generic [ref=e519]: var client = CreateClient();
+            - generic [ref=e520]:
+              - generic [ref=e521]: "15"
+              - generic [ref=e522]: client.Timeout = TimeSpan.FromSeconds(30);
+            - generic [ref=e523]:
+              - generic [ref=e524]: "16"
+              - generic [ref=e525]: var result = await client.SendAsync(request);
+            - generic [ref=e526]:
+              - generic [ref=e527]: "17"
+              - generic [ref=e528]: return result;
+            - generic [ref=e530]: "18"
+        - generic [ref=e535]: find bar floats top-right (SurfaceOverlay, Raise 2); matches Primary 14%, current match Primary 25% + 1px outline; Primary ticks on the overview strip; Match case toggle checked
+      - generic [ref=e536]:
+        - generic [ref=e538]:
+          - generic "Toggle replace" [ref=e539] [cursor=pointer]:
+            - img [ref=e540]
+          - generic [ref=e542]: tiemout
+          - generic [ref=e543]: No results
+          - generic "Match case" [ref=e544] [cursor=pointer]: Aa
+          - generic "Whole word" [ref=e545] [cursor=pointer]: ab
+          - generic "Use regular expression" [ref=e546] [cursor=pointer]: .*
+          - generic "Previous match" [ref=e547] [cursor=pointer]:
+            - img [ref=e548]
+          - generic "Next match" [ref=e550] [cursor=pointer]:
+            - img [ref=e551]
+          - generic "Close" [ref=e553] [cursor=pointer]:
+            - img [ref=e554]
+        - generic [ref=e557]: zero matches — counter reads "No results"; the input never turns destructive
+    - paragraph [ref=e558]: Completion and signature help
+    - generic [ref=e559]:
+      - generic [ref=e560]:
+        - generic [ref=e564]:
+          - generic [ref=e565]: "41"
+          - generic [ref=e566]: var users = await cli
+        - generic [ref=e568]:
+          - generic [ref=e569]:
+            - generic [ref=e570]:
+              - img [ref=e571]
+              - generic [ref=e573]: client
+              - generic [ref=e574]: IRestClient
+            - generic [ref=e575]:
+              - img [ref=e576]
+              - generic [ref=e578]: clientId
+              - generic [ref=e579]: string
+            - generic [ref=e580]:
+              - img [ref=e581]
+              - generic [ref=e584]: ClientFactory
+              - generic [ref=e585]: class
+            - generic [ref=e586]:
+              - img [ref=e587]
+              - generic [ref=e590]: ClientOptions
+              - generic [ref=e591]: class
+            - generic [ref=e592]:
+              - img [ref=e593]
+              - generic [ref=e596]: CreateClientAsync
+              - generic [ref=e597]: Task<IRestClient>
+          - generic [ref=e598]:
+            - generic [ref=e599]: IRestClient client
+            - text: The configured REST client for this module. Registered as a singleton when the application starts.
+        - generic [ref=e600]: completion — Pop 150ms from the caret; matched characters Primary (never bolded); selected row Primary 14%; docs flyout on the outer edge
+      - generic [ref=e601]:
+        - generic [ref=e602]:
+          - generic [ref=e603]:
+            - img [ref=e604]
+            - text: 1 of 3
+            - img [ref=e606]
+          - generic [ref=e608]: SendAsync(RestRequest request, CancellationToken cancellationToken = default)
+        - generic [ref=e612]:
+          - generic [ref=e613]: "52"
+          - generic [ref=e614]: var result = await client.SendAsync(
+        - generic [ref=e616]: signature help — single row above the caret line; active parameter on a Primary 14% pill; overload pager left
+    - paragraph [ref=e617]: Diagnostics — squiggles, gutter markers, overview ticks
+    - generic [ref=e619]:
+      - generic [ref=e622]:
+        - generic [ref=e623]:
+          - generic [ref=e624]: "7"
+          - generic [ref=e625]: var user = repo.FindUser(userId);
+        - generic [ref=e626]:
+          - generic [ref=e629]: "8"
+          - generic [ref=e630]: Console.WriteLine(usr.Name);
+        - generic [ref=e631]:
+          - generic [ref=e634]: "9"
+          - generic [ref=e635]: var total = ComputeTotal(cart);
+        - generic [ref=e636]:
+          - generic [ref=e639]: "10"
+          - generic [ref=e640]: client.Send(payload);
+        - generic [ref=e641]:
+          - generic [ref=e642]: "11"
+          - generic [ref=e643]: var n = items.Count();
+      - generic [ref=e648]: Name 'usr' is not defined. Declare it or correct the spelling.
+      - generic [ref=e649]: 2px squiggle under the exact span + 6px gutter dot (highest severity wins) + overview tick; hints use a dotted ForegroundSubtle underline and no dot; hover shows the message
+    - paragraph [ref=e650]: Inlay hints and code lens
+    - generic [ref=e652]:
+      - generic [ref=e655]:
+        - generic [ref=e658]:
+          - generic [ref=e659] [cursor=pointer]: 2 references
+          - generic [ref=e660]: ·
+          - generic [ref=e661] [cursor=pointer]: Run test
+        - generic [ref=e662]:
+          - generic [ref=e663]: "23"
+          - generic [ref=e664]: public decimal ApplyDiscount(decimal price, decimal rate)
+        - generic [ref=e665]:
+          - generic [ref=e666]: "24"
+          - generic [ref=e667]: "{"
+        - generic [ref=e668]:
+          - generic [ref=e669]: "25"
+          - generic [ref=e670]: return price - price * rate;
+        - generic [ref=e671]:
+          - generic [ref=e672]: "26"
+          - generic [ref=e673]: "}"
+        - generic [ref=e674]:
+          - generic [ref=e675]: "27"
+          - generic [ref=e676]:
+            - text: var final = ApplyDiscount(
+            - generic [ref=e677]: "price:"
+            - text: 120m,
+            - generic [ref=e678]: "rate:"
+            - text: 0.25m);
+      - generic [ref=e679]: code lens — one 20px Caption row above the symbol, hovered link turns Primary; inlay hints — mono 11px ForegroundSubtle pills on Surface1, never squiggled or selected
+    - paragraph [ref=e680]: In context — full-bleed script editor pane
+    - generic [ref=e682]:
+      - generic [ref=e683]:
+        - img [ref=e684]
+        - text: Automation script editor — worker.csx
+        - generic [ref=e688]:
+          - img [ref=e690]
+          - img [ref=e692]
+          - img [ref=e695]
+      - generic [ref=e698]:
+        - generic [ref=e700]: "public class OrderSyncJob : IJob"
+        - generic [ref=e702]:
+          - generic [ref=e703]:
+            - generic [ref=e704]: "12"
+            - generic [ref=e705]: private readonly IRestClient _client;
+          - generic [ref=e707]: "13"
+          - generic [ref=e710]:
+            - generic [ref=e711] [cursor=pointer]: Run job
+            - generic [ref=e712]: ·
+            - generic [ref=e713] [cursor=pointer]: 3 references
+          - generic [ref=e714]:
+            - generic [ref=e715]: "14"
+            - generic [ref=e716]: public async Task ExecuteAsync(JobContext context, CancellationToken ct)
+          - generic [ref=e717]:
+            - generic [ref=e718]: "15"
+            - generic [ref=e719]: "{"
+          - generic [ref=e720]:
+            - generic [ref=e721]: "16"
+            - generic [ref=e722]:
+              - text: var orders = await _client.Get(
+              - generic [ref=e723]: "url:"
+              - text: "\"orders/pending\")"
+          - generic [ref=e724]:
+            - generic [ref=e725]: "17"
+            - generic [ref=e726]: .ExecuteAsync<List<Order>>();
+          - generic [ref=e727]:
+            - generic [ref=e728]: "18"
+            - generic [ref=e729]:
+              - text: Logger.Information(
+              - generic [ref=e730]: "$\"Synced {orders.Count} orders\""
+              - text: );
+          - generic [ref=e732]:
+            - generic [ref=e735]: "19"
+            - generic [ref=e736]: "foreach (var order in ordrs) { }"
+          - generic [ref=e737]:
+            - generic [ref=e738]: "20"
+            - generic [ref=e739]: "}"
+  - generic [ref=e755]:
+    - text: "CodeDisplay is for code that is shown but never edited — docs pages, \"view source\" popovers, config previews: Bare for 1–5 line fragments inside cards, Compact for dense reference panes, Wrapped beside prose. CodeEditor is for the moment the user types: Embedded inside forms and dialogs, Full-bleed for IDE-like panes (minimap and sticky scroll on by default), Lean when completion, lenses, and hints would be noise. A single identifier in a sentence is a mono Label, a one-line expression is a mono TextBox, and streaming logs belong in a read-only Textarea — never the tokenizer. Both controls draw only the eight SyntaxTokens hues; the accent always means"
+    - emphasis [ref=e756]: current
+    - text: (caret, selection, find match, selected completion row), never a token kind.

@@ -10,6 +10,57 @@ public class Window : ContainerControl
 {
     private const int CW_USEDEFAULT = unchecked((int)0x80000000);
 
+    // ── Application lifetime (UI-thread state, like all window bookkeeping) ──
+    private static readonly List<Window> _openWindows = [];
+
+    /// <summary>When the application exits in response to windows closing.</summary>
+    public static ShutdownMode ShutdownMode { get; set; } = ShutdownMode.OnLastWindowClose;
+
+    /// <summary>
+    /// The application's main window. Defaults to the first window shown; drives
+    /// <see cref="ShutdownMode.OnMainWindowClose"/>.
+    /// </summary>
+    public static Window? MainWindow { get; set; }
+
+    /// <summary>Number of open windows participating in application lifetime.</summary>
+    public static int OpenWindowCount => _openWindows.Count;
+
+    /// <summary>
+    /// Whether this window counts toward application lifetime. Modal dialogs and other
+    /// transient owned windows override this to false so closing them never exits the app.
+    /// </summary>
+    internal virtual bool ParticipatesInShutdown => true;
+
+    internal void RegisterShown()
+    {
+        if (!ParticipatesInShutdown || _openWindows.Contains(this))
+            return;
+        _openWindows.Add(this);
+        MainWindow ??= this;
+    }
+
+    /// <summary>
+    /// Removes a destroyed window from the registry and reports whether the application
+    /// should exit under the active <see cref="ShutdownMode"/>.
+    /// </summary>
+    internal static bool NotifyWindowDestroyed(Window window)
+    {
+        if (!_openWindows.Remove(window))
+            return false;
+        var wasMain = ReferenceEquals(MainWindow, window);
+        if (wasMain)
+            MainWindow = null;
+        return ShouldExitAfterClose(ShutdownMode, wasMain, _openWindows.Count);
+    }
+
+    internal static bool ShouldExitAfterClose(ShutdownMode mode, bool wasMainWindow, int remainingWindows) =>
+        mode switch
+        {
+            ShutdownMode.OnLastWindowClose => remainingWindows == 0,
+            ShutdownMode.OnMainWindowClose => wasMainWindow,
+            _ => false,
+        };
+
     // ── Retained-mode rendering ──
     private InputRouter? _inputRouter;
     private D2DRenderTargetManager? _d2dManager;
@@ -21,6 +72,7 @@ public class Window : ContainerControl
 
     private WindowChrome _chrome = new();
     private WindowTitleBar? _titleBar;
+    private string _title = "";
     private bool _isActive = true;
 
     private IntPtr _appIconBig;
@@ -40,6 +92,20 @@ public class Window : ContainerControl
     private bool _trackingNcMouse;
     private bool _trackingMouse;
     private int _pressedNcButton = NativeConstants.HTNOWHERE;
+
+    // Per-monitor-V2 DPI: the visual tree, layout, and input all run in logical units
+    // (1 unit == 1 px at 96 DPI). The render target maps logical to physical via its DPI,
+    // and these helpers convert at the window boundary (client rect, mouse, native children).
+    private float _dpiScale = 1f;
+
+    /// <summary>Current DPI scale of this window (1.0 at 96 DPI, 1.5 at 144, ...).</summary>
+    public float DpiScale => _dpiScale;
+
+    private void UpdateDpiScale() => _dpiScale = DpiUtil.ScaleFor(Handle);
+
+    internal int ToLogical(int physical) => DpiUtil.ToLogical(physical, _dpiScale);
+
+    internal int ToPhysical(int logical) => DpiUtil.ToPhysical(logical, _dpiScale);
 
     // Caret blink: one shared timer per window drives every focused TextBox so
     // all carets in the window blink in unison (matching native OS behaviour) and
@@ -96,7 +162,19 @@ public class Window : ContainerControl
 
     // ── Public configuration ──
 
-    public string Title { get; set; } = "";
+    public string Title
+    {
+        get => _title;
+        set
+        {
+            if (_title == value)
+                return;
+            _title = value ?? "";
+            if (Handle != IntPtr.Zero)
+                NativeMethods.SendMessageString(Handle, NativeConstants.WM_SETTEXT, IntPtr.Zero, _title);
+        }
+    }
+
     public int MinWidth { get; set; }
     public int MinHeight { get; set; }
 
@@ -286,6 +364,20 @@ public class Window : ContainerControl
             int w = Width != 0 ? Width : CW_USEDEFAULT;
             int h = Height != 0 ? Height : CW_USEDEFAULT;
             CreateHandleCore(OwnerHandle, x, y, w, h);
+
+            // The monitor's DPI is only known once the window exists; grow an explicitly
+            // sized window so its logical size renders at the intended physical size.
+            UpdateDpiScale();
+            if (_dpiScale != 1f && Width != 0 && Height != 0)
+                NativeMethods.SetWindowPos(
+                    Handle,
+                    IntPtr.Zero,
+                    0,
+                    0,
+                    ToPhysical(Width),
+                    ToPhysical(Height),
+                    NativeConstants.SWP_NOMOVE | NativeConstants.SWP_NOZORDER | NativeConstants.SWP_NOACTIVATE
+                );
         }
 
         FrameScheduler = new FrameScheduler(this);
@@ -323,6 +415,7 @@ public class Window : ContainerControl
         NativeMethods.UpdateWindow(Handle);
 
         FillChildren();
+        RegisterShown();
     }
 
     /// <summary>
@@ -339,7 +432,7 @@ public class Window : ContainerControl
         NativeMethods.DwmSetWindowAttribute(Handle, NativeConstants.DWMWA_USE_IMMERSIVE_DARK_MODE, ref useDarkMode, sizeof(int));
 
         int cornerPref = NativeConstants.DWMWCP_ROUND;
-        NativeMethods.DwmSetWindowAttribute(Handle, NativeConstants.DWMWA_WINDOW_CORNER_PREFERENCE, ref cornerPref, sizeof(int));
+        DwmSafe.SetWindowAttribute(Handle, NativeConstants.DWMWA_WINDOW_CORNER_PREFERENCE, ref cornerPref, sizeof(int));
 
         // When a custom TitleBar is installed the OS caption is hidden via
         // WM_NCCALCSIZE, so DWM caption attributes are irrelevant. We only
@@ -362,7 +455,7 @@ public class Window : ContainerControl
                     ? ColorToColorRef(BlendColors(accent, Tokens.Surface1, ratio + 0.05f))
                     : ColorToColorRef(BlendColors(accent, new Color(255, 255, 255), ratio));
             }
-            NativeMethods.DwmSetWindowAttribute(Handle, NativeConstants.DWMWA_CAPTION_COLOR, ref captionColor, sizeof(uint));
+            DwmSafe.SetWindowAttribute(Handle, NativeConstants.DWMWA_CAPTION_COLOR, ref captionColor, sizeof(uint));
         }
 
         // Border line color comes from the resolved chrome color (theme
@@ -370,10 +463,10 @@ public class Window : ContainerControl
         // BorderColor override). DWMWA_BORDER_COLOR sets only the frame line's
         // color; the painted client-area border carries the thickness.
         var borderColor = ColorToColorRef(_chrome.ResolveBorderColor(Tokens));
-        NativeMethods.DwmSetWindowAttribute(Handle, NativeConstants.DWMWA_BORDER_COLOR, ref borderColor, sizeof(uint));
+        DwmSafe.SetWindowAttribute(Handle, NativeConstants.DWMWA_BORDER_COLOR, ref borderColor, sizeof(uint));
 
         var textColor = ColorToColorRef(_chrome.ResolveCaptionForeground(Tokens, _isActive));
-        NativeMethods.DwmSetWindowAttribute(Handle, NativeConstants.DWMWA_TEXT_COLOR, ref textColor, sizeof(uint));
+        DwmSafe.SetWindowAttribute(Handle, NativeConstants.DWMWA_TEXT_COLOR, ref textColor, sizeof(uint));
     }
 
     private static uint ColorToColorRef(Color c) => (uint)(c.R | (c.G << 8) | (c.B << 16));
@@ -436,8 +529,8 @@ public class Window : ContainerControl
             return;
 
         NativeMethods.GetClientRect(Handle, out var rect);
-        int clientW = rect.Width,
-            clientH = rect.Height;
+        int clientW = ToLogical(rect.Width),
+            clientH = ToLogical(rect.Height);
 
         // When the window is maximized, our WM_NCCALCSIZE leaves a small
         // top padding so the title bar isn't flush with the offscreen edge.
@@ -515,6 +608,41 @@ public class Window : ContainerControl
         {
             NativeMethods.DestroyIcon(_appIconSmall);
             _appIconSmall = IntPtr.Zero;
+        }
+    }
+
+    /// <summary>
+    /// Releases the window's native/render resources: frame timer, Direct2D targets, and app
+    /// icons. Idempotent — runs on WM_CLOSE and again on WM_DESTROY so owner-cascade
+    /// destruction (which never sees WM_CLOSE) is covered too.
+    /// </summary>
+    private void TeardownWindowResources()
+    {
+        // Release the frame timer (and its multimedia-timer period) while the HWND is still
+        // valid — KillTimer/timeEndPeriod would no-op after DestroyHandle, leaking the period.
+        FrameScheduler?.ForceStop();
+        FrameScheduler = null;
+        _d2dContext?.Dispose();
+        _d2dContext = null;
+        _d2dManager?.Dispose();
+        _d2dManager = null;
+        DestroyAppIcons();
+    }
+
+    /// <summary>
+    /// Disposes the managed control tree (content children and the title bar). Without this a
+    /// closed window's content graph stays rooted through static registries (binding registry,
+    /// EDIT instance map, ThemeManager subscriptions, active toasts) for the process lifetime.
+    /// </summary>
+    internal void DisposeContentTree()
+    {
+        DisposeChildren();
+        _caretBlinkers.Clear();
+        if (_titleBar is not null)
+        {
+            _titleBar.DisposeChildren();
+            _titleBar.Dispose();
+            _titleBar = null;
         }
     }
 
@@ -609,20 +737,20 @@ public class Window : ContainerControl
             {
                 case NativeConstants.WM_MOUSEMOVE:
                     EnsureClientMouseTracking();
-                    _inputRouter.HandleMouseMove(LowWord(lParam), HighWord(lParam));
+                    _inputRouter.HandleMouseMove(ToLogical(LowWord(lParam)), ToLogical(HighWord(lParam)));
                     return IntPtr.Zero;
                 case NativeConstants.WM_LBUTTONDOWN:
                 case NativeConstants.WM_LBUTTONDBLCLK:
-                    _inputRouter.HandleMouseDown(MouseButton.Left, LowWord(lParam), HighWord(lParam));
+                    _inputRouter.HandleMouseDown(MouseButton.Left, ToLogical(LowWord(lParam)), ToLogical(HighWord(lParam)));
                     return IntPtr.Zero;
                 case NativeConstants.WM_LBUTTONUP:
-                    _inputRouter.HandleMouseUp(MouseButton.Left, LowWord(lParam), HighWord(lParam));
+                    _inputRouter.HandleMouseUp(MouseButton.Left, ToLogical(LowWord(lParam)), ToLogical(HighWord(lParam)));
                     return IntPtr.Zero;
                 case NativeConstants.WM_RBUTTONDOWN:
-                    _inputRouter.HandleMouseDown(MouseButton.Right, LowWord(lParam), HighWord(lParam));
+                    _inputRouter.HandleMouseDown(MouseButton.Right, ToLogical(LowWord(lParam)), ToLogical(HighWord(lParam)));
                     return IntPtr.Zero;
                 case NativeConstants.WM_RBUTTONUP:
-                    _inputRouter.HandleMouseUp(MouseButton.Right, LowWord(lParam), HighWord(lParam));
+                    _inputRouter.HandleMouseUp(MouseButton.Right, ToLogical(LowWord(lParam)), ToLogical(HighWord(lParam)));
                     return IntPtr.Zero;
                 case NativeConstants.WM_MOUSELEAVE:
                     _trackingMouse = false;
@@ -731,22 +859,23 @@ public class Window : ContainerControl
 
         if (msg == NativeConstants.WM_CLOSE)
         {
-            // Release the frame timer (and its multimedia-timer period) while the HWND is still
-            // valid — KillTimer/timeEndPeriod would no-op after DestroyHandle, leaking the period.
-            FrameScheduler?.ForceStop();
-            FrameScheduler = null;
-            _d2dContext?.Dispose();
-            _d2dContext = null;
-            _d2dManager?.Dispose();
-            _d2dManager = null;
-            DestroyAppIcons();
+            // Also unsubscribed by Close(); the native close path (Alt+F4, taskbar) reaches only
+            // here, and without this the static event keeps the whole window graph alive.
+            ThemeManager.TokensChanged -= ApplyWindowTheme;
+            TeardownWindowResources();
             DestroyHandle();
             return IntPtr.Zero;
         }
 
         if (msg == NativeConstants.WM_DESTROY)
         {
-            NativeMethods.PostQuitMessage(0);
+            // Covers destruction that bypasses WM_CLOSE (e.g. an owner destroying owned windows),
+            // so the teardown here must be idempotent with the WM_CLOSE path above.
+            ThemeManager.TokensChanged -= ApplyWindowTheme;
+            TeardownWindowResources();
+            DisposeContentTree();
+            if (NotifyWindowDestroyed(this))
+                MessageLoop.Exit();
             return IntPtr.Zero;
         }
 
@@ -776,6 +905,10 @@ public class Window : ContainerControl
 
         if (msg == NativeConstants.WM_DPICHANGED)
         {
+            // LOWORD(wParam) carries the new DPI; adopt it before resizing so the WM_SIZE
+            // triggered by SetWindowPos lays out and renders at the new scale.
+            _dpiScale = LowWord(wParam) / 96f;
+            _d2dManager?.SetDpi((uint)LowWord(wParam));
             unsafe
             {
                 var suggestedRect = (RECT*)lParam;
@@ -789,6 +922,7 @@ public class Window : ContainerControl
                     NativeConstants.SWP_NOZORDER | NativeConstants.SWP_NOACTIVATE
                 );
             }
+            InvalidateVisual();
             return base.HandleMessage(msg, wParam, lParam);
         }
 
@@ -833,10 +967,13 @@ public class Window : ContainerControl
         int sy = unchecked((short)((long)lParam >> 16));
         var pt = new POINT { X = sx, Y = sy };
         NativeMethods.ScreenToClient(Handle, ref pt);
-        int cx = pt.X,
-            cy = pt.Y;
+        // Convert once to logical units: everything below (chrome thicknesses, title-bar
+        // bounds, hit-testing) lives in the logical coordinate space.
+        int cx = ToLogical(pt.X),
+            cy = ToLogical(pt.Y);
 
-        NativeMethods.GetClientRect(Handle, out var rect);
+        NativeMethods.GetClientRect(Handle, out var physRect);
+        var rect = new Rectangle(0, 0, ToLogical(physRect.Width), ToLogical(physRect.Height));
 
         // Resize borders: only meaningful when the window is restorable AND resizable.
         if (CanResize && !NativeMethods.IsZoomed(Handle))
@@ -1077,9 +1214,9 @@ public class Window : ContainerControl
             mmi->ptMaxTrackSize.X = info.rcWork.Width;
             mmi->ptMaxTrackSize.Y = info.rcWork.Height;
             if (MinWidth > 0)
-                mmi->ptMinTrackSize.X = MinWidth;
+                mmi->ptMinTrackSize.X = ToPhysical(MinWidth);
             if (MinHeight > 0)
-                mmi->ptMinTrackSize.Y = MinHeight;
+                mmi->ptMinTrackSize.Y = ToPhysical(MinHeight);
         }
         return IntPtr.Zero;
     }
@@ -1091,6 +1228,10 @@ public class Window : ContainerControl
         _isActive = active;
         if (_titleBar is not null)
             _titleBar.WindowActive = active;
+        else
+            // The native caption's DWM text color is resolved from _isActive, so it must be
+            // re-pushed on every activation change — Show/theme-change alone leaves it stale.
+            ApplyWindowTheme();
         InvalidateVisual();
     }
 
@@ -1110,8 +1251,9 @@ public class Window : ContainerControl
     {
         NativeMethods.BeginPaint(Handle, out var ps);
         NativeMethods.GetClientRect(Handle, out var clientRect);
-        int w = clientRect.Width,
-            h = clientRect.Height;
+        // Logical dimensions: the render target's DPI maps them back to physical pixels.
+        int w = ToLogical(clientRect.Width),
+            h = ToLogical(clientRect.Height);
 
         if (w > 0 && h > 0 && _d2dManager is not null && _d2dManager.IsCreated && _d2dContext is not null)
         {
@@ -1163,8 +1305,9 @@ public class Window : ContainerControl
             return null;
 
         NativeMethods.GetClientRect(Handle, out var rc);
-        int w = rc.Width,
-            h = rc.Height;
+        // Capture in logical units at 96 DPI so harness output is scale-invariant.
+        int w = ToLogical(rc.Width),
+            h = ToLogical(rc.Height);
         if (w <= 0 || h <= 0)
             return null;
 
@@ -1274,7 +1417,7 @@ public class Window : ContainerControl
         int screenY = HighWord(lParam);
         var pt = new POINT { X = screenX, Y = screenY };
         NativeMethods.ScreenToClient(Handle, ref pt);
-        var target = HitTestEngine.HitTest(this, pt.X, pt.Y);
+        var target = HitTestEngine.HitTest(this, ToLogical(pt.X), ToLogical(pt.Y));
         int delta = HighWord(wParam);
         bool horizontal = msg == NativeConstants.WM_MOUSEHWHEEL || (LowWord(wParam) & NativeConstants.MK_SHIFT) != 0;
 

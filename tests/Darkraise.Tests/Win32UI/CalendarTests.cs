@@ -1,9 +1,11 @@
 namespace Darkraise.Tests.Win32UI;
 
+using System.Globalization;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
+using Calendar = Darkraise.Win32UI.Controls.Calendar;
 
 [Collection("ThemeManager")]
 public class CalendarTests
@@ -17,6 +19,9 @@ public class CalendarTests
     private const int HeaderMidY = 1 + 18; // 19
     private const int FooterMidY = FooterTop + 18; // 309
     private const int CenterX = W / 2; // 138
+    private const int DayHeaderTop = 1 + 36; // 37
+
+    private static readonly CultureInfo EnUs = CultureInfo.GetCultureInfo("en-US");
 
     private static Calendar Arrange(Action<Calendar>? configure = null)
     {
@@ -72,7 +77,11 @@ public class CalendarTests
     [Fact]
     public void HeaderDeadZone_ClickDoesNotSwitchModeOrNavigate()
     {
-        var cal = Arrange(c => c.DisplayDate = new DateTime(2026, 6, 1)); // "June 2026"
+        var cal = Arrange(c =>
+        {
+            c.Culture = EnUs;
+            c.DisplayDate = new DateTime(2026, 6, 1); // "June 2026"
+        });
         // Between the prev-arrow plate (ends x=36) and the title text rect.
         cal.OnMouseDown(MouseButton.Left, 48, HeaderMidY);
         Assert.Equal(CalendarDisplayMode.Month, cal.DisplayMode);
@@ -108,7 +117,11 @@ public class CalendarTests
     [Fact]
     public void Title_HoverShowsPlateSizedToTitleText()
     {
-        var cal = Arrange(c => c.DisplayDate = new DateTime(2026, 6, 1));
+        var cal = Arrange(c =>
+        {
+            c.Culture = EnUs;
+            c.DisplayDate = new DateTime(2026, 6, 1);
+        });
         cal.OnMouseMove(CenterX, HeaderMidY);
         var ctx = Render(cal);
         var plate = Assert.Single(
@@ -119,5 +132,85 @@ public class CalendarTests
         // old arrow-to-arrow strip (204px), and centred in the header.
         Assert.InRange(plate.W, 40, 160);
         Assert.Equal(1 + (36 - 24) / 2, plate.Y); // header band, vertically centred
+    }
+
+    [Fact]
+    public void DayHeaders_EnUs_MatchLegacyTwoLetterNames()
+    {
+        var cal = Arrange(c => c.Culture = EnUs);
+        var ctx = Render(cal);
+        var headers = ctx.Texts.Where(t => t.Y == DayHeaderTop).Select(t => t.Text).ToArray();
+        Assert.Equal(new[] { "Su", "Mo", "Tu", "We", "Th", "Fr", "Sa" }, headers);
+    }
+
+    [Fact]
+    public void DayHeaders_RotateByFirstDayOfWeek()
+    {
+        var cal = Arrange(c =>
+        {
+            c.Culture = EnUs;
+            c.FirstDayOfWeek = DayOfWeek.Monday;
+        });
+        var ctx = Render(cal);
+        var headers = ctx.Texts.Where(t => t.Y == DayHeaderTop).Select(t => t.Text).ToArray();
+        Assert.Equal(new[] { "Mo", "Tu", "We", "Th", "Fr", "Sa", "Su" }, headers);
+    }
+
+    [Fact]
+    public void Culture_LocalizesDayHeaders()
+    {
+        var de = CultureInfo.GetCultureInfo("de-DE");
+        var cal = Arrange(c => c.Culture = de);
+        var ctx = Render(cal);
+        var headers = ctx.Texts.Where(t => t.Y == DayHeaderTop).Select(t => t.Text).ToArray();
+        var expected = de.DateTimeFormat.AbbreviatedDayNames.Select(n => n.Length <= 2 ? n : n[..2]).ToArray();
+        Assert.Equal(expected, headers);
+    }
+
+    [Fact]
+    public void Culture_LocalizesMonthTitle()
+    {
+        var fr = CultureInfo.GetCultureInfo("fr-FR");
+        var cal = Arrange(c =>
+        {
+            c.Culture = fr;
+            c.DisplayDate = new DateTime(2026, 6, 1);
+        });
+        var ctx = Render(cal);
+        Assert.Contains(ctx.Texts, t => t.Text == new DateTime(2026, 6, 1).ToString("MMMM yyyy", fr));
+    }
+
+    [Fact]
+    public void Culture_YearView_UsesCultureMonthAbbreviations()
+    {
+        var de = CultureInfo.GetCultureInfo("de-DE");
+        var cal = Arrange(c =>
+        {
+            c.Culture = de;
+            c.DisplayMode = CalendarDisplayMode.Year;
+        });
+        var ctx = Render(cal);
+        var months = ctx.Texts.Where(t => t.Y > DayHeaderTop && t.Y < FooterTop).Select(t => t.Text).ToArray();
+        Assert.Equal(de.DateTimeFormat.AbbreviatedMonthNames.Take(12).ToArray(), months);
+    }
+
+    [Fact]
+    public void SelectedDateChanged_EventRaised()
+    {
+        var cal = Arrange();
+        DateTime? received = null;
+        cal.SelectedDateChanged += d => received = d;
+        cal.SelectedDate = new DateTime(2026, 6, 15);
+        Assert.Equal(new DateTime(2026, 6, 15), received);
+    }
+
+    [Fact]
+    public void DisplayDateChanged_EventRaised_ClampedToFirstOfMonth()
+    {
+        var cal = Arrange();
+        DateTime received = default;
+        cal.DisplayDateChanged += d => received = d;
+        cal.DisplayDate = new DateTime(2024, 3, 15);
+        Assert.Equal(new DateTime(2024, 3, 1), received);
     }
 }

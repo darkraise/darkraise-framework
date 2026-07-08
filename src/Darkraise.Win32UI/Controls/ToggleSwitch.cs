@@ -51,7 +51,7 @@ public class ToggleSwitch : Control, IFrameTickable
             else
                 _thumbPosition = value ? 1.0 : 0.0;
 
-            Toggled?.Invoke(value);
+            IsOnChanged?.Invoke(value);
             Invalidate();
         }
     }
@@ -75,7 +75,7 @@ public class ToggleSwitch : Control, IFrameTickable
 
     public string? Label { get; set; }
 
-    public event Action<bool>? Toggled;
+    public event Action<bool>? IsOnChanged;
 
     // The switch graphic occupies the left TrackWidth column at the content origin (no border/padding,
     // so a control-local x maps straight through). Only this column is interactive.

@@ -398,7 +398,7 @@ public partial class CodeDisplay
     private void RestartBlink()
     {
         _caretBlinkOn = true;
-        if (!_caretBlink || !IsFocused || !MessageLoop.IsInitialized)
+        if (!_caretBlink || !IsFocused || !MessageLoop.IsRunning)
             return;
         _blinkTimer ??= new System.Threading.Timer(
             _ => MessageLoop.BeginInvoke(BlinkTick),

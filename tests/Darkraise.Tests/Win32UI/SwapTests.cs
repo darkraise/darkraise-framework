@@ -211,7 +211,9 @@ public class SwapTests
     public void FilledVariant_FillsWithSurfaceAtRest()
     {
         var box = new Swap { Variant = SwapVariant.Filled }.CurrentBoxStyle;
-        Assert.Equal(ThemeManager.Current.Surface2, box.Background);
+        // Surface3, not Surface2 — Surface2 == SurfaceOverlay in dark, so the fill would
+        // vanish on a Surface2 host such as the title-bar caption.
+        Assert.Equal(ThemeManager.Current.Surface3, box.Background);
         Assert.Null(box.BorderColor);
     }
 
@@ -236,11 +238,11 @@ public class SwapTests
     public void Hover_DeepensFill_OnFilled()
     {
         var s = new Swap { Variant = SwapVariant.Filled };
-        Assert.Equal(ThemeManager.Current.Surface2, s.CurrentBoxStyle.Background); // rest
+        Assert.Equal(ThemeManager.Current.Surface3, s.CurrentBoxStyle.Background); // rest
 
         s.IsHovered = true;
         s.OnMouseEnter();
-        Assert.Equal(ThemeManager.Current.Surface3, s.CurrentBoxStyle.Background); // hover deepens
+        Assert.Equal(ThemeManager.Current.BorderHover, s.CurrentBoxStyle.Background); // hover deepens
     }
 
     [Theory]

@@ -138,10 +138,10 @@ public partial class DataGrid
         }
 
         ctx.FillRoundedRect(x, y, s, s, radius, Tokens.Primary.Base);
-        var white = Color.FromArgb(255, 255, 255, 255);
+        var mark = Tokens.Primary.Foreground;
         float scale = s / 18f;
-        ctx.DrawLine(x + 4 * scale, y + 9 * scale, x + 7 * scale, y + 12 * scale, white, 2f);
-        ctx.DrawLine(x + 7 * scale, y + 12 * scale, x + 13 * scale, y + 6 * scale, white, 2f);
+        ctx.DrawLine(x + 4 * scale, y + 9 * scale, x + 7 * scale, y + 12 * scale, mark, 2f);
+        ctx.DrawLine(x + 7 * scale, y + 12 * scale, x + 13 * scale, y + 6 * scale, mark, 2f);
     }
 
     /// <summary>True if a click at (clickX, clickY) lands on the checkbox glyph of a display cell.</summary>

@@ -18,10 +18,60 @@ public class Field : Panel
         Layout = new StackLayout(Orientation.Vertical, 6);
     }
 
-    public string Label { get; set; } = "";
-    public string Hint { get; set; } = "";
-    public string Error { get; set; } = "";
-    public bool Required { get; set; }
+    private string _label = "";
+    public string Label
+    {
+        get => _label;
+        set
+        {
+            if (_label == value)
+                return;
+            _label = value;
+            UpdateReservedStrips();
+            Invalidate();
+        }
+    }
+
+    private string _hint = "";
+    public string Hint
+    {
+        get => _hint;
+        set
+        {
+            if (_hint == value)
+                return;
+            _hint = value;
+            UpdateReservedStrips();
+            Invalidate();
+        }
+    }
+
+    private string _error = "";
+    public string Error
+    {
+        get => _error;
+        set
+        {
+            if (_error == value)
+                return;
+            _error = value;
+            UpdateReservedStrips();
+            Invalidate();
+        }
+    }
+
+    private bool _required;
+    public bool Required
+    {
+        get => _required;
+        set
+        {
+            if (_required == value)
+                return;
+            _required = value;
+            Invalidate();
+        }
+    }
 
     // Height of the painted label strip reserved above the input.
     private const int LabelStrip = 22;
@@ -45,10 +95,19 @@ public class Field : Panel
             _input = value;
             if (value is not null)
                 Add(value);
-            int top = string.IsNullOrEmpty(Label) ? 0 : LabelStrip;
-            int bottom = (string.IsNullOrEmpty(Hint) && string.IsNullOrEmpty(Error)) ? 0 : FooterStrip;
-            Padding = new Padding(0, top, 0, bottom);
+            UpdateReservedStrips();
         }
+    }
+
+    private void UpdateReservedStrips()
+    {
+        int top = string.IsNullOrEmpty(Label) ? 0 : LabelStrip;
+        int bottom = (string.IsNullOrEmpty(Hint) && string.IsNullOrEmpty(Error)) ? 0 : FooterStrip;
+        var padding = new Padding(0, top, 0, bottom);
+        if (Padding == padding)
+            return;
+        Padding = padding;
+        RequestHostLayout();
     }
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)

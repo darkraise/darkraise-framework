@@ -18,6 +18,8 @@ public class UniformGrid : Panel
         get => _grid.Rows;
         set
         {
+            if (_grid.Rows == value)
+                return;
             _grid.Rows = value;
             Relayout();
         }
@@ -28,6 +30,8 @@ public class UniformGrid : Panel
         get => _grid.Columns;
         set
         {
+            if (_grid.Columns == value)
+                return;
             _grid.Columns = value;
             Relayout();
         }
@@ -39,6 +43,8 @@ public class UniformGrid : Panel
         get => _grid.FirstColumn;
         set
         {
+            if (_grid.FirstColumn == value)
+                return;
             _grid.FirstColumn = value;
             Relayout();
         }
@@ -49,6 +55,8 @@ public class UniformGrid : Panel
         get => _grid.HSpacing;
         set
         {
+            if (_grid.HSpacing == value)
+                return;
             _grid.HSpacing = value;
             Relayout();
         }
@@ -59,6 +67,8 @@ public class UniformGrid : Panel
         get => _grid.VSpacing;
         set
         {
+            if (_grid.VSpacing == value)
+                return;
             _grid.VSpacing = value;
             Relayout();
         }
@@ -66,7 +76,7 @@ public class UniformGrid : Panel
 
     private void Relayout()
     {
-        if (IsVisualNode)
-            PerformLayout();
+        RequestHostLayout();
+        Invalidate();
     }
 }

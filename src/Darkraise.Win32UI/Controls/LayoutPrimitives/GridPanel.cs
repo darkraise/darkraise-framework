@@ -36,13 +36,15 @@ public class GridPanel : Panel
 
     public void SetCell(Control child, int row, int column, int rowSpan = 1, int columnSpan = 1)
     {
+        if (_grid.GetPosition(child) == (row, column, rowSpan, columnSpan))
+            return;
         _grid.SetPosition(child, row, column, rowSpan, columnSpan);
         Relayout();
     }
 
     private void Relayout()
     {
-        if (IsVisualNode)
-            PerformLayout();
+        RequestHostLayout();
+        Invalidate();
     }
 }

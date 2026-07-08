@@ -8,7 +8,6 @@ public partial class App : DarkraiseApplication
 {
     protected override void ConfigureServices(IServiceRegistry services)
     {
-        services.UseThemes();
         services.AddSingleton<ICodeGenerator, CodeGenerator>();
     }
 }

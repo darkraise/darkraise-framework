@@ -1,0 +1,17 @@
+<Project>
+  <PropertyGroup>
+    <VersionPrefix>1.0.0</VersionPrefix>
+    <Authors>Darkraise</Authors>
+    <Company>Darkraise</Company>
+    <Product>Darkraise Framework</Product>
+    <Copyright>Copyright (c) 2026 Darkraise</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <RepositoryUrl>https://github.com/darkraise/darkraise-framework</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <!-- Packable projects opt in explicitly; everything else (samples, tests, legacy) must never pack. -->
+    <IsPackable>false</IsPackable>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+</Project>

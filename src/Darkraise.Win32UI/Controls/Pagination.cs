@@ -19,6 +19,9 @@ public class Pagination : Control
     private int _currentPage = 1;
     private int _visiblePageCount = 5;
     private int _hoveredIndex = -1;
+    private PaginationVariant _variant = PaginationVariant.Default;
+    private FontSize _sizeVariant = FontSize.Md;
+    private bool _showFirstLast;
 
     public int TotalPages
     {
@@ -59,9 +62,44 @@ public class Pagination : Control
         }
     }
 
-    public PaginationVariant Variant { get; set; } = PaginationVariant.Default;
-    public FontSize SizeVariant { get; set; } = FontSize.Md;
-    public bool ShowFirstLast { get; set; }
+    public PaginationVariant Variant
+    {
+        get => _variant;
+        set
+        {
+            if (_variant == value)
+                return;
+            _variant = value;
+            Invalidate();
+            RequestHostLayout();
+        }
+    }
+
+    public FontSize SizeVariant
+    {
+        get => _sizeVariant;
+        set
+        {
+            if (_sizeVariant == value)
+                return;
+            _sizeVariant = value;
+            Invalidate();
+            RequestHostLayout();
+        }
+    }
+
+    public bool ShowFirstLast
+    {
+        get => _showFirstLast;
+        set
+        {
+            if (_showFirstLast == value)
+                return;
+            _showFirstLast = value;
+            RebuildCells();
+            RequestHostLayout();
+        }
+    }
 
     public event Action<int>? PageChanged;
 

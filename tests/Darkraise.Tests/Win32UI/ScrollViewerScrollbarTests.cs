@@ -179,7 +179,7 @@ public class ScrollViewerScrollbarTests
         for (int i = 0; i < 8; i++)
         {
             clock.Advance(16);
-            viewer.OnFrameTick(16);
+            ((IFrameTickable)viewer).OnFrameTick(16);
         }
 
         Assert.True(viewer.ScrollY > 0, $"offset should advance, was {viewer.ScrollY}");

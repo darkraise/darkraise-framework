@@ -34,8 +34,14 @@ public class Divider : Control
             );
     }
 
-    public override Size MeasureOverride(Size available) =>
-        Orientation == Orientation.Horizontal
-            ? new Size(HasExplicitWidth ? Width : available.Width, Height > 0 ? Height : 1)
-            : new Size(Width > 0 ? Width : 1, HasExplicitHeight ? Height : available.Height);
+    public override Size MeasureOverride(Size available)
+    {
+        // Under an unbounded constraint (e.g. inside a ScrollViewer) stretching would return int.MaxValue
+        // and overflow the host's extent accumulation; fall back to a small finite length instead.
+        int stretchW = available.Width < int.MaxValue / 2 ? available.Width : 24;
+        int stretchH = available.Height < int.MaxValue / 2 ? available.Height : 24;
+        return Orientation == Orientation.Horizontal
+            ? new Size(HasExplicitWidth ? Width : stretchW, Height > 0 ? Height : 1)
+            : new Size(Width > 0 ? Width : 1, HasExplicitHeight ? Height : stretchH);
+    }
 }

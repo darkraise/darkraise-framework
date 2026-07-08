@@ -33,7 +33,10 @@ public class CascadeSelect : Panel
             var capturedLevels = levels;
             cbx.SelectionChanged += idx =>
             {
-                path.RemoveRange(capturedLevel, path.Count - capturedLevel);
+                // Clearing downstream combos re-fires their SelectionChanged with idx=-1 after
+                // the path was already truncated, so the path may be shorter than this level.
+                if (path.Count > capturedLevel)
+                    path.RemoveRange(capturedLevel, path.Count - capturedLevel);
                 if (idx >= 0)
                     path.Add(cbx.Items[idx]);
                 // Repopulate downstream levels.

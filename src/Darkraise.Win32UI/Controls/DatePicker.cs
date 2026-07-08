@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UI.Controls;
 
+using System.Globalization;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
@@ -35,6 +36,22 @@ public class DatePicker : Control
     public DateTime MaxDate { get; set; } = DateTime.MaxValue;
     public string Format { get; set; } = "yyyy-MM-dd";
     public string Placeholder { get; set; } = "Select date";
+
+    private CultureInfo? _culture;
+
+    public CultureInfo? Culture
+    {
+        get => _culture;
+        set
+        {
+            if (Equals(_culture, value))
+                return;
+            _culture = value;
+            if (_calendar is not null)
+                _calendar.Culture = value;
+            Invalidate();
+        }
+    }
 
     private DateTimeFormat _displayFormat = DateTimeFormat.IsoDate;
 
@@ -103,7 +120,7 @@ public class DatePicker : Control
 
         if (_selectedDate.HasValue)
         {
-            var text = _selectedDate.Value.ToString(Format);
+            var text = _selectedDate.Value.ToString(Format, _culture ?? CultureInfo.CurrentCulture);
             Renderer.DrawText(
                 ctx,
                 text,
@@ -218,7 +235,7 @@ public class DatePicker : Control
         if (_popover is not null)
             return;
 
-        _calendar = new Calendar();
+        _calendar = new Calendar { Culture = _culture };
         _calendar.SelectedDateChanged += OnCalendarDateSelected;
 
         _popover = new Popover
