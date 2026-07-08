@@ -135,4 +135,64 @@ public class SegmentedControlTests
         var seg = new SegmentedControlBuilder().Items("A", "B").Elevated().Build();
         Assert.Equal(SegmentedVariant.Elevated, seg.Variant);
     }
+
+    [Fact]
+    public void Measure_CoversContent_NotClampedToAvailable()
+    {
+        var seg = new SegmentedControl();
+        seg.AddItem("Comfortable");
+        seg.AddItem("Spacious");
+        seg.AddItem("Compact");
+        // A container must report its full content width even when the parent offers far less; it
+        // overflows rather than clipping its labels.
+        var measured = seg.MeasureOverride(new Size(20, 200));
+        Assert.True(measured.Width > 20, $"measured {measured.Width} must exceed the tiny available 20");
+    }
+
+    [Fact]
+    public void Measure_WidthIsWidestSegmentTimesCount()
+    {
+        // Every segment is equal width, so min-content is the widest item's width times the count —
+        // otherwise the widest label clips. Two configs with the same widest item measure equal.
+        var mixed = new SegmentedControl();
+        mixed.AddItem("A");
+        mixed.AddItem("Comfortable");
+
+        var uniform = new SegmentedControl();
+        uniform.AddItem("Comfortable");
+        uniform.AddItem("Comfortable");
+
+        Assert.Equal(
+            uniform.MeasureOverride(new Size(int.MaxValue, 200)).Width,
+            mixed.MeasureOverride(new Size(int.MaxValue, 200)).Width
+        );
+    }
+
+    [Fact]
+    public void Measure_ScalesLinearlyWithItemCount()
+    {
+        var one = new SegmentedControl();
+        one.AddItem("Comfortable");
+        var three = new SegmentedControl();
+        three.AddItem("Comfortable");
+        three.AddItem("Comfortable");
+        three.AddItem("Comfortable");
+
+        int w1 = one.MeasureOverride(new Size(int.MaxValue, 200)).Width;
+        int w3 = three.MeasureOverride(new Size(int.MaxValue, 200)).Width;
+        Assert.Equal(w1 * 3, w3); // font-independent: same item, 3× the count
+    }
+
+    [Fact]
+    public void Measure_IconAddsWidth()
+    {
+        var plain = new SegmentedControl();
+        plain.AddItem("Light");
+        var withIcon = new SegmentedControl();
+        withIcon.AddItem("Light", IconKind.Sun);
+
+        int plainW = plain.MeasureOverride(new Size(int.MaxValue, 200)).Width;
+        int iconW = withIcon.MeasureOverride(new Size(int.MaxValue, 200)).Width;
+        Assert.True(iconW > plainW, $"icon variant {iconW} must be wider than text-only {plainW}");
+    }
 }

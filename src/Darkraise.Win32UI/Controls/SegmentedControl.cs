@@ -406,6 +406,32 @@ public class SegmentedControl : Control
         InvalidateBoxStyle();
     }
 
+    /// <summary>
+    /// Min-content width of one segment: icon + gap + the item's real text width, plus symmetric
+    /// horizontal padding. Uses the same non-context text measurement as the paint pass so the
+    /// reported size matches what is drawn.
+    /// </summary>
+    private int MeasuredItemWidth(int i, float fontSize)
+    {
+        float w = 0;
+        bool hasText = !string.IsNullOrEmpty(_items[i]);
+        var icon = i < _icons.Count ? _icons[i] : null;
+        if (icon.HasValue)
+            w += (fontSize + 2) + (hasText ? 4 : 0);
+        if (hasText)
+            w += Renderer.MeasureText(_items[i], fontSize).Width;
+        return (int)MathF.Ceiling(w) + Tokens.SpacingMd * 2;
+    }
+
+    /// <summary>Widest single item — every equal-sized segment must be at least this to avoid clipping.</summary>
+    private int MaxItemWidth(float fontSize)
+    {
+        int max = 0;
+        for (int i = 0; i < _items.Count; i++)
+            max = Math.Max(max, MeasuredItemWidth(i, fontSize));
+        return max;
+    }
+
     public override Size MeasureOverride(Size available)
     {
         var segSize = GetSegmentHeight();
@@ -413,22 +439,20 @@ public class SegmentedControl : Control
 
         if (Orientation == Orientation.Vertical)
         {
-            int totalH = segSize * _items.Count;
-            int measuredW = 0;
-            foreach (var item in _items)
-                measuredW = Math.Max(measuredW, (int)(item.Length * fontSize * 0.7f) + Tokens.SpacingLg * 2);
-
-            return new Size(HasExplicitWidth ? Width : measuredW, HasExplicitHeight ? Height : totalH);
+            int totalH = HasExplicitHeight ? Height : segSize * _items.Count;
+            // Segments stack vertically at equal height and full width, so the control must be at
+            // least as wide as the widest item.
+            return new Size(HasExplicitWidth ? Width : MaxItemWidth(fontSize), totalH);
         }
 
         if (HasExplicitWidth)
             return new Size(Width, HasExplicitHeight ? Height : segSize);
 
-        int totalW = 0;
-        foreach (var item in _items)
-            totalW += (int)(item.Length * fontSize * 0.7f) + Tokens.SpacingLg * 2;
-
-        return new Size(Math.Min(totalW, available.Width), HasExplicitHeight ? Height : segSize);
+        // Segments share the width equally, so each is width/count; to keep the widest label from
+        // clipping, min-content is maxItemWidth * count. Report that unclamped — a container must
+        // cover its content even when the parent offers less (it overflows rather than clips).
+        int totalW = MaxItemWidth(fontSize) * _items.Count;
+        return new Size(totalW, HasExplicitHeight ? Height : segSize);
     }
 
     private static void DrawIconAt(
