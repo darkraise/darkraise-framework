@@ -89,7 +89,7 @@ public class DataGridSelectionColumnTests
         var ctx = new RecordingDrawingContext();
         g.PaintContentForTest(ctx, new Rectangle(1, 1, 298, 398));
         g.PaintContentForTest(ctx, new Rectangle(1, 1, 298, 398));
-        Assert.Single(g.Columns.Where(c => c.IsSelectionColumn));
+        Assert.Single(g.Columns, c => c.IsSelectionColumn);
         Assert.True(g.Columns[0].IsSelectionColumn);
     }
 
