@@ -14,7 +14,7 @@ public sealed class ThemeState
 
     [JsonConverter(typeof(ThemePresetJsonConverter))]
     public ThemePreset Preset { get; set; } = ThemePreset.Default;
-    public AccentPreset Accent { get; set; } = AccentPreset.Blue;
+    public AccentPreset Accent { get; set; } = AccentPreset.Default;
     public SurfacePalette Surface { get; set; } = SurfacePalette.Neutral;
     public Radius Radius { get; set; } = Radius.Rounded;
     public BackgroundStyle BackgroundStyle { get; set; } = BackgroundStyle.Solid;

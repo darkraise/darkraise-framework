@@ -41,7 +41,7 @@ public static class ThemeManager
 
     public static void Initialize(
         AppTheme theme = AppTheme.Dark,
-        AccentPreset accent = AccentPreset.Blue,
+        AccentPreset accent = AccentPreset.Default,
         SurfacePalette surface = SurfacePalette.Neutral,
         Radius radius = Radius.Rounded,
         BackgroundStyle backgroundStyle = BackgroundStyle.Solid,

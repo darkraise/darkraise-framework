@@ -41,6 +41,28 @@ public class ThemeManagerTests
         }
     }
 
+    // ── Default accent (§1 semantic leakage — T-4) ──
+
+    [Theory]
+    [InlineData(AppTheme.Dark)]
+    [InlineData(AppTheme.Light)]
+    public void Initialize_DefaultAccent_PrimaryDiffersFromInfo(AppTheme theme)
+    {
+        ThemeManager.Initialize(theme);
+
+        // Info is always Blue-derived (design-system.md §3.4); Primary must read as a distinct
+        // hue under the unset/default accent too, not just once a user explicitly picks a preset.
+        Assert.NotEqual(ThemeManager.Current.Info.Base, ThemeManager.Current.Primary.Base);
+
+        ThemeManager.Initialize();
+    }
+
+    [Fact]
+    public void AccentColor_Default_ResolvesToTealFamily()
+    {
+        Assert.Equal(AccentPalette.Shade(AccentPreset.Teal, 500), AccentColor.GetBaseColor(AccentPreset.Default));
+    }
+
     // ── SetTheme ──
 
     [Fact]

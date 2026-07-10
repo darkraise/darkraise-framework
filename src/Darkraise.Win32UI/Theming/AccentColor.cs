@@ -34,7 +34,7 @@ public static class AccentColor
     public static Color GetBaseColor(AccentPreset preset)
     {
         if (preset == AccentPreset.Default)
-            preset = AccentPreset.Blue;
+            preset = AccentPreset.Teal;
         return AccentPalette.Shade(preset, 500);
     }
 

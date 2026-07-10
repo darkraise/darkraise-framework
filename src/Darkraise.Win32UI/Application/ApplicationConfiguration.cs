@@ -8,7 +8,7 @@ public class ApplicationConfiguration
 {
     public string ApplicationName { get; set; } = "Darkraise Application";
     public AppTheme Theme { get; set; } = AppTheme.Dark;
-    public AccentPreset Accent { get; set; } = AccentPreset.Blue;
+    public AccentPreset Accent { get; set; } = AccentPreset.Default;
     public SurfacePalette Surface { get; set; } = SurfacePalette.Neutral;
 
     /// <summary>Initial radius axis — controls global corner rounding.</summary>

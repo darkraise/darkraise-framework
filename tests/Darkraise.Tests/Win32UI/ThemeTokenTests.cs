@@ -21,7 +21,9 @@ public class ThemeTokenTests
     {
         ThemeManager.Initialize();
         Assert.Equal(AppTheme.Dark, ThemeManager.Theme);
-        Assert.Equal(AccentPreset.Blue, ThemeManager.Accent);
+        // AccentPreset.Default is the sentinel — AccentColor.GetBaseColor resolves it to
+        // Raise Teal (design-system.md §1/§3.4), not a concrete preset (§1 semantic leakage fix).
+        Assert.Equal(AccentPreset.Default, ThemeManager.Accent);
         Assert.Equal(SurfacePalette.Neutral, ThemeManager.Surface);
     }
 
