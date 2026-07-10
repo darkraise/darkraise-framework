@@ -1393,8 +1393,8 @@ public class Window : ContainerControl
     /// Paint a vertical accent-tinted gradient over the body when the
     /// <see cref="BackgroundStyle"/> axis is <see cref="BackgroundStyle.Gradient"/>.
     /// The top stop blends the active accent into the chrome background; the
-    /// bottom stop is pure surface base. A second softer band at 40% mixes a
-    /// secondary chart color so the wash reads as multi-tone rather than a
+    /// bottom stop is pure surface base. A second softer band at 40% blends the
+    /// same accent at a lower ratio so the wash reads as multi-tone rather than a
     /// flat top-to-bottom fade, approximating the web template's
     /// radial-blob look without needing radial gradient support.
     /// </summary>
@@ -1403,9 +1403,7 @@ public class Window : ContainerControl
         var accent = Tokens.Primary.Base;
         var bg = _chrome.ResolveBackground(Tokens);
         var topTint = BlendColors(accent, bg, 0.22f);
-        Color midTint = bg;
-        if (Tokens.ChartColors.Length >= 3)
-            midTint = BlendColors(Tokens.ChartColors[2], bg, 0.10f);
+        var midTint = BlendColors(accent, bg, 0.10f);
         var stops = new[] { new GradientStop(0f, topTint), new GradientStop(0.45f, midTint), new GradientStop(1f, bg) };
         var gradient = new LinearGradient(Start: (0.5f, 0f), End: (0.5f, 1f), Stops: stops);
         ctx.FillRoundedRectGradient(0, 0, w, h, default(CornerRadius), gradient);

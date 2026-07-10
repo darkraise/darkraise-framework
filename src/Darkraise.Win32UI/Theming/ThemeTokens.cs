@@ -69,8 +69,9 @@ public record ThemeTokens
     public ColorSet Info { get; init; } = null!;
 
     /// <summary>
-    /// Five chart colors derived by stepping through the accent ring; matches
-    /// the web template's <c>--chart-1..5</c> tokens. Always populated.
+    /// Five chart colors (design-system.md §3.5): slot 0 tracks the live accent
+    /// (<c>Primary.Base</c>), slots 1-4 are fixed authored hexes offset off the
+    /// semantic hues. Matches the web template's <c>--chart-1..5</c> tokens. Always populated.
     /// </summary>
     public Color[] ChartColors { get; init; } = [];
 

@@ -3,7 +3,6 @@ namespace Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.Charting;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
-using Darkraise.Win32UI.Theming;
 
 public class Chart : Control, IFrameTickable
 {
@@ -561,7 +560,7 @@ public class Chart : Control, IFrameTickable
     // applies to cartesian kinds (the pie dispatch filters slices).
     private List<(ChartSeries Series, Color Color, ChartKind Kind)> ResolveVisible()
     {
-        var palette = ChartColors.Get(ThemeManager.Accent, ThemeManager.Theme);
+        var palette = Tokens.ChartColors;
         bool filterHidden = !IsPieKind(Kind);
         bool lerping = _animating && _lerpFrom is { } from && LerpSourceMatches(from);
         var result = new List<(ChartSeries, Color, ChartKind)>();
@@ -609,7 +608,7 @@ public class Chart : Control, IFrameTickable
         var slices = new List<(int, string, double, Color)>();
         if (_series.Count == 0)
             return slices;
-        var palette = ChartColors.Get(ThemeManager.Accent, ThemeManager.Theme);
+        var palette = Tokens.ChartColors;
         var values = _series[0].Values;
         for (int i = 0; i < values.Length; i++)
         {
@@ -1039,7 +1038,7 @@ public class Chart : Control, IFrameTickable
     {
         if (layout.LegendItems.Length == 0)
             return;
-        var palette = ChartColors.Get(ThemeManager.Accent, ThemeManager.Theme);
+        var palette = Tokens.ChartColors;
         bool pie = IsPieKind(Kind);
         foreach (var item in layout.LegendItems)
         {

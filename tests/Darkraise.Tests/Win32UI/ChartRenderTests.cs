@@ -39,7 +39,7 @@ public class ChartRenderTests
     public void GroupedBars_PaintSixBars_WithPaletteColors()
     {
         var ctx = Render(GroupedBars());
-        var palette = ChartColors.Get(ThemeManager.Accent, ThemeManager.Theme);
+        var palette = ThemeManager.Current.ChartColors;
         var bars = ctx.Rects.Where(r => r.Op == "FillRoundedRectTopBottom").ToList();
         Assert.Equal(6, bars.Count);
         Assert.Equal(3, bars.Count(b => b.Color == palette[0]));
@@ -59,7 +59,7 @@ public class ChartRenderTests
             Animate = false,
         };
         var ctx = Render(chart);
-        var palette = ChartColors.Get(ThemeManager.Accent, ThemeManager.Theme);
+        var palette = ThemeManager.Current.ChartColors;
         var bars = ctx.Rects.Where(r => r.Op == "FillRoundedRectTopBottom").ToList();
         Assert.Equal(3, bars.Count);
         Assert.All(bars, b => Assert.Equal(palette[0], b.Color));

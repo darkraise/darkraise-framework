@@ -318,7 +318,7 @@ public static class ThemeManager
             Success = success,
             Warning = warning,
             Info = info,
-            ChartColors = ChartColors.Get(Accent, Theme),
+            ChartColors = ChartColors.Get(primary.Base),
 
             // Derived state tokens (design-system.md §3.6) — computed once here from the
             // primary/surface locals already built above.

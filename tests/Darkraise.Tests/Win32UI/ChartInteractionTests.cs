@@ -48,7 +48,7 @@ public class ChartInteractionTests
     public void LegendClick_TogglesSeries_RecomputesTicks_LastOneIsNoOp()
     {
         var chart = TwoSeriesBars();
-        var palette = ChartColors.Get(ThemeManager.Accent, ThemeManager.Theme);
+        var palette = ThemeManager.Current.ChartColors;
         var before = new RecordingDrawingContext();
         VisualTreeRenderer.Render(chart, before, 400, 220);
         float tallestTwoBefore = before

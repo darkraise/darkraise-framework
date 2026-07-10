@@ -3,50 +3,21 @@ namespace Darkraise.Win32UI.Theming;
 using Darkraise.Win32UI.Graphics;
 
 /// <summary>
-/// Derives a deterministic 5-color chart palette from the active accent.
-/// Mirrors the web template's <c>getChartColors()</c>
-/// (generateTokens.ts:21-35): step through the accent ring at evenly-spaced
-/// indices and pick shade 500 in light mode / 400 in dark so each series
-/// stays distinguishable while reading as a tonal family.
+/// Builds the 5-color chart palette (design-system.md §3.5). Slot 0 is the
+/// live accent (<c>Primary.Base</c>, passed in by <see cref="ThemeManager"/>)
+/// so charts restyle with every accent preset and custom accent color; slots
+/// 1-4 are fixed authored hexes — offset off <c>Info</c> (indigo) and
+/// <c>Warning</c> (gold) so no chart slot ever equals a semantic hue — and
+/// stay identical in both theme modes. Replaces a prior accent-ring walk that
+/// could land a slot on a semantic color and mis-anchored
+/// <see cref="AccentPreset.Default"/> to Red.
 /// </summary>
 internal static class ChartColors
 {
-    private static readonly AccentPreset[] _ring =
-    [
-        AccentPreset.Red,
-        AccentPreset.Orange,
-        AccentPreset.Amber,
-        AccentPreset.Yellow,
-        AccentPreset.Lime,
-        AccentPreset.Green,
-        AccentPreset.Emerald,
-        AccentPreset.Teal,
-        AccentPreset.Cyan,
-        AccentPreset.Sky,
-        AccentPreset.Blue,
-        AccentPreset.Indigo,
-        AccentPreset.Violet,
-        AccentPreset.Purple,
-        AccentPreset.Fuchsia,
-        AccentPreset.Pink,
-        AccentPreset.Rose,
-    ];
+    private static readonly Color _indigo = Color.FromArgb(0x5B, 0x6E, 0xF0);
+    private static readonly Color _violet = Color.FromArgb(0x8B, 0x7C, 0xF6);
+    private static readonly Color _gold = Color.FromArgb(0xD2, 0xA8, 0x28);
+    private static readonly Color _rose = Color.FromArgb(0xF0, 0x62, 0x92);
 
-    public static Color[] Get(AccentPreset accent, AppTheme mode)
-    {
-        int startIndex = System.Array.IndexOf(_ring, accent);
-        if (startIndex < 0)
-            startIndex = 0;
-        int step = _ring.Length / 5; // 3 for the 17-entry ring
-
-        int shade = mode == AppTheme.Dark ? 400 : 500;
-
-        var result = new Color[5];
-        for (int i = 0; i < 5; i++)
-        {
-            int idx = (startIndex + i * step) % _ring.Length;
-            result[i] = AccentPalette.Shade(_ring[idx], shade);
-        }
-        return result;
-    }
+    public static Color[] Get(Color primaryBase) => [primaryBase, _indigo, _violet, _gold, _rose];
 }
