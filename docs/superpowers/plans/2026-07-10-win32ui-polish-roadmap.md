@@ -112,65 +112,65 @@ noted. Full current-state evidence: review §A (T-1…T-18).
 **Files:** Modify `Theming/ThemeTokens.cs`, `Theming/ThemeManager.cs` (`RebuildTokens`, after `primary` is built
 ~line 267). Test: `tests/Darkraise.Tests/Win32UI/ThemeTokenTests.cs`.
 
-- [ ] Write failing tests: `SelectionFill == Primary.Base.WithAlpha(36)`, `SubtleHoverFill == Foreground.WithAlpha(26)`,
+- [x] Write failing tests: `SelectionFill == Primary.Base.WithAlpha(36)`, `SubtleHoverFill == Foreground.WithAlpha(26)`,
   `OnColorHoverOverlay == Foreground.WithAlpha(48)`, `OnColorPressedOverlay == Foreground.WithAlpha(72)`,
   `HighlightFill == Primary.Base.WithAlpha(36)` (14% per code.md/feedback.md — deliberately NOT today's α60 literal),
   `AccentBorderFor(set) == Color.Lerp(Border, set.Base, 0.5f)` — for both themes and a non-default accent.
-- [ ] Add to `ThemeTokens`: `Color SelectionFill`, `Color SubtleHoverFill`, `Color OnColorHoverOverlay`,
+- [x] Add to `ThemeTokens`: `Color SelectionFill`, `Color SubtleHoverFill`, `Color OnColorHoverOverlay`,
   `Color OnColorPressedOverlay`, `Color HighlightFill`, and `Color AccentBorderFor(ColorSet variant)` (instance
   helper — variant-parameterized per §3.6). Compute the five colors in `RebuildTokens`.
-- [ ] Rename the unrelated `MenuRendering.HighlightFill` helper → `MenuRowFill` first (T-16) so greps stay clean.
-- [ ] Commit `feat(win32ui): add Tier-2 state tokens to ThemeTokens`.
+- [x] Rename the unrelated `MenuRendering.HighlightFill` helper → `MenuRowFill` first (T-16) so greps stay clean.
+- [x] Commit `feat(win32ui): add Tier-2 state tokens to ThemeTokens`.
 
 **Task 1.2 — System constants + focus halo (T-1, T-7, A-4)**
 
 **Files:** Modify `Theming/ThemeTokens.cs`, `Graphics/FocusRing.cs`.
 
-- [ ] Add constants: `float DisabledOpacity => 0.45f`, `float FocusHaloAlpha => 0.25f`, `float FocusHaloWidth => 3f`,
+- [x] Add constants: `float DisabledOpacity => 0.45f`, `float FocusHaloAlpha => 0.25f`, `float FocusHaloWidth => 3f`,
   and the §7 duration scale as named constants (`MotionMicroMs 90`, `MotionStateMs 150`, `MotionOpenMs 180`,
   `MotionExpressiveMs 240`, `MotionLargeMs 320`, `HoverOutMs 140`, exit factor 0.6) — consumed by Phase 5. Also add
   `string FontFamilyMono => "Cascadia Mono"` with the renderer-side Consolas fallback (DWrite format creation tries
   Cascadia Mono first), so Task 2.1 is a pure site swap.
-- [ ] `FocusRing.Default` → 1px `BorderFocus` outline + halo `Primary.Base.WithAlpha(255 * FocusHaloAlpha)` at
+- [x] `FocusRing.Default` → 1px `BorderFocus` outline + halo `Primary.Base.WithAlpha(255 * FocusHaloAlpha)` at
   `FocusHaloWidth`, drawn **outside** bounds; delete the `Inset` variant (Button switches to Default — A-4); keep
   `Input` as §6's plain `BorderFocus` outline for text wells.
-- [ ] Commit `feat(win32ui): tokenize focus halo + system constants per §3.6`.
+- [x] Commit `feat(win32ui): tokenize focus halo + system constants per §3.6`.
 
 **Task 1.3 — Type ramp + weights (T-2, T-3, A-8, G2, G5)**
 
 **Files:** Modify `Theming/ThemeTokens.cs`, `Theming/DensityMetrics.cs`, `Theming/FontSize.cs`,
 `Controls/Control.cs` (`ResolveFontSize`), `Theming/ThemeManager.cs`.
 
-- [ ] Add the 7 ramp tokens (`FontSizeCaption` 11 … `FontSizeDisplay` 28), density-scaled in `DensityMetrics`; legacy
+- [x] Add the 7 ramp tokens (`FontSizeCaption` 11 … `FontSizeDisplay` 28), density-scaled in `DensityMetrics`; legacy
   aliases map to explicit steps — `FontSizeSm = FontSizeSmall` (12), `FontSizeMd = FontSizeBody` (13 — the G2
   change), `FontSizeLg = FontSizeTitle` (16, was 18), `FontSizeXl = FontSizeHeading` (20, was 24). The Lg/Xl
   step-downs are acknowledged visible shifts (InputOTP digits, ModalDialog title measure); any test pinning Lg/Xl
   moves in the same commit.
-- [ ] Delete `FontWeightMedium`; add `FontWeightDisplay = 700` (G5). Swap the ~21 consumer sites (list: review T-3) to
+- [x] Delete `FontWeightMedium`; add `FontWeightDisplay = 700` (G5). Swap the ~21 consumer sites (list: review T-3) to
   `FontWeightBold`; rewrite the three `Tokens.FontWeightMedium >= 600 ? 1 : 0` conditionals (Button.cs:98,
   AppBar.cs:129, WindowTitleBar.cs:238) to intent, not threshold.
-- [ ] Update pinned tests in the same commit. Commit `feat(win32ui): 7-step FontSize ramp; retire weight 500`.
+- [x] Update pinned tests in the same commit. Commit `feat(win32ui): 7-step FontSize ramp; retire weight 500`.
 
 **Task 1.4 — Default accent Teal (T-4)**
 
 **Files:** Modify `Theming/AccentColor.cs:36-38`, `Theming/ThemeManager.cs:44` (+ `ThemeState` default).
 
-- [ ] Failing test: default-initialized tokens ⇒ `Primary.Base != Info.Base` in both themes; default accent resolves
+- [x] Failing test: default-initialized tokens ⇒ `Primary.Base != Info.Base` in both themes; default accent resolves
   Teal `#14B8A6`-family.
-- [ ] Map `AccentPreset.Default` → `AccentPreset.Teal`; change `Initialize`/persisted-state defaults.
-- [ ] Commit `fix(win32ui): default accent is Raise Teal, not Blue (§1 semantic leakage)`.
+- [x] Map `AccentPreset.Default` → `AccentPreset.Teal`; change `Initialize`/persisted-state defaults.
+- [x] Commit `fix(win32ui): default accent is Raise Teal, not Blue (§1 semantic leakage)`.
 
 **Task 1.5 — Chart palette (T-5, D-4, review §M low #38)**
 
 **Files:** Modify `Theming/ChartColors.cs`, `Theming/ThemeManager.cs`; `Controls/Chart.cs:564/612/1042`;
 `Controls/Window.cs:1407-1409` (T-11).
 
-- [ ] Failing test: `ChartColors[0] == Primary.Base` (live accent); slots 1–4 equal the §3.5 hexes
+- [x] Failing test: `ChartColors[0] == Primary.Base` (live accent); slots 1–4 equal the §3.5 hexes
   (`#5B6EF0`, `#8B7CF6`, `#D2A828`, `#F06292`); no slot equals any semantic `.Base`.
-- [ ] Replace the ring-walk with slot 0 := live `Primary.Base` + a fixed 4-hex table (deletes the Default→Red anchor
+- [x] Replace the ring-walk with slot 0 := live `Primary.Base` + a fixed 4-hex table (deletes the Default→Red anchor
   bug too); Chart reads `Tokens.ChartColors` (3 lines) instead of calling the static; Window gradient midTint blends
   from `Tokens.Primary.Base`, not `ChartColors[2]`.
-- [ ] Commit `feat(win32ui): §3.5 chart palette — fixed offsets, slot 0 tracks accent`.
+- [x] Commit `feat(win32ui): §3.5 chart palette — fixed offsets, slot 0 tracks accent`.
 
 **Task 1.6 — Raise palette + surface roles + metrics (G1; T-6, T-10; §M lows #36, #37)**
 
@@ -178,33 +178,33 @@ noted. Full current-state evidence: review §A (T-1…T-18).
 builders :659-691), `Theming/SurfaceStyles.cs`, `Theming/SurfaceTokens.cs`, `Theming/RadiusTokens.cs`,
 `Theming/DensityMetrics.cs`.
 
-- [ ] Failing invariant test first (this is the sign-off T7 test), **mode-aware**: dark — ladder strictly ordered
+- [x] Failing invariant test first (this is the sign-off T7 test), **mode-aware**: dark — ladder strictly ordered
   `SurfaceSunken < SurfaceBase < SurfaceRaised < SurfaceOverlay` (by luminance) and all six §3.1 roles pairwise
   distinct; light — `SurfaceSunken < SurfaceBase`, and roles assert the authored §3.1 values (the table itself sets
   `SurfaceRaised == SurfaceOverlay == #FFFFFF`, so assert authored equality there, never blanket distinctness);
   `BorderSubtle != Border != BorderHover` in both modes.
-- [ ] Extend `SurfaceTokens` with authored per-role steps (sunken/sidebar **below** base in dark; light base off-white
+- [x] Extend `SurfaceTokens` with authored per-role steps (sunken/sidebar **below** base in dark; light base off-white
   `#F7F8FA` with raised/overlay `#FFFFFF`, header `#FAFBFC`); update `SurfaceStyles` recipes; adopt §3.1–§3.4
   reference hexes for the default palette; semantic bases per §3.4 (Destructive `#F0564A`/`#DC2626`, Warning, Success,
   Info); accent light-mode rule stated for ALL presets — base = shade 500 dark / shade 600 light (mirrors §3.4's
   teal `#14B8A6`/`#0D9488` pair), so `AccentColor.GetBaseColor` gains a theme parameter; extend the 5 HSL-scale
   builders with the new steps (fixes BorderSubtle==Border collisions, §M #36/#37).
-- [ ] Metrics: radii 4/6/8/12 + `RadiusButton = RadiusMd` (code today 6/8/10/14, Button 8); `CellSm 24` (today 28);
+- [x] Metrics: radii 4/6/8/12 + `RadiusButton = RadiusMd` (code today 6/8/10/14, Button 8); `CellSm 24` (today 28);
   `StackGap 12` (today 8 — CL-4). Update pinned tests same commit.
-- [ ] Commit `feat(win32ui): adopt §3 Raise reference palette + §5 metrics`.
+- [x] Commit `feat(win32ui): adopt §3 Raise reference palette + §5 metrics`.
 
 **Task 1.7 — Contrast verification + remaining token hygiene (T-10, T-12, T-14, T-17)**
 
-- [ ] Add the §10 floor test: `Foreground`/`ForegroundMuted` ≥ 4.5:1 against every role surface, both modes, all 12
+- [x] Add the §10 floor test: `Foreground`/`ForegroundMuted` ≥ 4.5:1 against every role surface, both modes, all 12
   palettes + 17 accents (programmatic — promote the private `ColorHelper.GetContrastRatio` to `internal` so the test
   can call it); chart slots ≥ 3:1 against
   `SurfaceRaised` (clears the §3.5 PROVISIONAL flag; if a hex fails, adjust per §10 and update design-system.md).
-- [ ] Prune dead tokens: `ElevationFlat/Low/Medium/High`, `CardElevationLow/High`, `BorderDefault` (zero consumers —
+- [x] Prune dead tokens: `ElevationFlat/Low/Medium/High`, `CardElevationLow/High`, `BorderDefault` (zero consumers —
   T-12/T-14); collapse to `Raise1/2/3` aligned to the §5 shadow table; delete `ShadowButton` + `Button.cs:84`
   consumer + `ElevationRamps.GetButtonShadow` (A-1).
-- [ ] Footguns (T-17): `Presets.For` switches explicitly; `ThemeManager.Current` getter throws "call Initialize
+- [x] Footguns (T-17): `Presets.For` switches explicitly; `ThemeManager.Current` getter throws "call Initialize
   first"; decide `Apply(notify:)` default → `true` (or add `ApplyAndNotify`).
-- [ ] Both-themes capture pass over the demo (the restyle lands here — expect diffs everywhere; review them once,
+- [x] Both-themes capture pass over the demo (the restyle lands here — expect diffs everywhere; review them once,
   deliberately). Commit `feat(win32ui): elevation cleanup, contrast floor tests, token hygiene`.
 
 ---
