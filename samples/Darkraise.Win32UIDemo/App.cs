@@ -13,7 +13,6 @@ public class App : DarkraiseApplication
         config.ApplicationName = "Darkraise Win32UI Demo";
         config.AppIcon = AppIcon.FromKind(IconKind.Sparkles);
         config.Theme = AppTheme.Dark;
-        config.Accent = AccentPreset.Blue;
         config.Surface = SurfacePalette.Neutral;
         config.PersistTheme = true;
         config.Assemblies = [typeof(App).Assembly];
