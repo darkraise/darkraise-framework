@@ -71,12 +71,12 @@ public sealed record DensityMetrics
         InputPaddingY = 8,
 
         Cell = 32,
-        CellSm = 28,
+        CellSm = 24,
         CellLg = 40,
 
         ContainerPadding = 16,
         RowPaddingY = 6,
-        StackGap = 8,
+        StackGap = 12,
 
         FontSizeCaption = 11f,
         FontSizeSmall = 12f,

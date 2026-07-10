@@ -263,18 +263,23 @@ public static class ThemeManager
         var surface = _customSurface ?? GetSurfaceTokens(Theme, Surface);
         var style = Style;
 
-        var accentBase = _customAccentBase ?? AccentColor.GetBaseColor(Accent);
+        var accentBase = _customAccentBase ?? AccentColor.GetBaseColor(Accent, Theme);
         var primary = AccentColor.BuildColorSet(accentBase, _customAccentForeground);
 
-        // Status colors derive from canonical accents — emerald for success,
-        // amber for warning, red for destructive, blue for info — independent of
-        // the active primary accent. Destructive stays red even when the primary
-        // is itself a red/rose/pink accent (so the window close button, which
-        // follows Destructive, is always red).
-        var destructive = AccentColor.BuildColorSet(AccentPalette.Shade(AccentPreset.Red, Theme == AppTheme.Dark ? 600 : 500));
-        var success = AccentColor.BuildColorSet(AccentPalette.Shade(AccentPreset.Emerald, Theme == AppTheme.Dark ? 400 : 500));
-        var warning = AccentColor.BuildColorSet(AccentPalette.Shade(AccentPreset.Amber, Theme == AppTheme.Dark ? 400 : 500));
-        var info = AccentColor.BuildColorSet(AccentPalette.Shade(AccentPreset.Blue, Theme == AppTheme.Dark ? 400 : 500));
+        // Semantic hues are the fixed design-system.md §3.4 bases — independent of the active primary
+        // accent, so Destructive stays red even when the primary is itself a red/rose/pink accent (the
+        // window close button follows Destructive). Only the base is authored; hover/pressed derive off
+        // it and the on-color foreground resolves via the ColorHelper 2:1 / 0.42-luminance rule.
+        var destructive = AccentColor.BuildColorSet(
+            Theme == AppTheme.Dark ? new Color(0xF0, 0x56, 0x4A) : new Color(0xDC, 0x26, 0x26)
+        );
+        var success = AccentColor.BuildColorSet(
+            Theme == AppTheme.Dark ? new Color(0x3F, 0xB9, 0x50) : new Color(0x15, 0x80, 0x3D)
+        );
+        var warning = AccentColor.BuildColorSet(
+            Theme == AppTheme.Dark ? new Color(0xF5, 0xA6, 0x23) : new Color(0xB4, 0x53, 0x09)
+        );
+        var info = AccentColor.BuildColorSet(Theme == AppTheme.Dark ? new Color(0x4C, 0x9A, 0xFF) : new Color(0x25, 0x63, 0xEB));
 
         var borderDefault = style.BorderDefault(surface, Theme);
         var windowBorderColor = Color.Lerp(borderDefault, primary.Base, IntensityRatio(WindowBorderIntensity));
@@ -403,17 +408,26 @@ public static class ThemeManager
     private static SurfaceTokens BuildDarkSurface(SurfacePalette palette) =>
         palette switch
         {
+            // Neutral is the reference palette: it authors the §3.1–§3.3 Raise values byte-exact (hex
+            // literals mirror the doc's tables 1:1). The six role steps are its own finer ladder, so
+            // they are authored rather than reused from Surface1/2/3.
             SurfacePalette.Neutral => new SurfaceTokens
             {
-                Background = new(24, 24, 27),
-                Surface1 = new(39, 39, 42),
-                Surface2 = new(52, 52, 56),
-                Surface3 = new(63, 63, 70),
-                Foreground = new(250, 250, 250),
-                ForegroundMuted = new(161, 161, 170),
-                ForegroundSubtle = new(113, 113, 122),
-                Border = new(55, 55, 60),
-                BorderHover = new(75, 75, 82),
+                Background = new(0x14, 0x15, 0x18), // SurfaceBase — page / window background
+                Surface1 = new(0x1F, 0x21, 0x26),
+                Surface2 = new(0x26, 0x28, 0x2E),
+                Surface3 = new(0x2D, 0x30, 0x37),
+                Foreground = new(0xE8, 0xEA, 0xED),
+                ForegroundMuted = new(0xA5, 0xAB, 0xB5),
+                ForegroundSubtle = new(0x6B, 0x72, 0x80),
+                Border = new(0x2E, 0x31, 0x38),
+                BorderHover = new(0x3D, 0x41, 0x49),
+                SurfaceSunken = new(0x0E, 0x0F, 0x11),
+                SurfaceSidebar = new(0x10, 0x11, 0x14),
+                SurfaceHeader = new(0x17, 0x18, 0x1C),
+                SurfaceRaised = new(0x1B, 0x1D, 0x21),
+                SurfaceOverlay = new(0x21, 0x24, 0x29),
+                BorderSubtle = new(0x23, 0x25, 0x2B),
             },
             SurfacePalette.Slate => new SurfaceTokens
             {
@@ -500,15 +514,21 @@ public static class ThemeManager
         {
             SurfacePalette.Neutral => new SurfaceTokens
             {
-                Background = new(255, 255, 255),
-                Surface1 = new(250, 250, 250),
-                Surface2 = new(245, 245, 245),
-                Surface3 = new(229, 229, 229),
-                Foreground = new(10, 10, 10),
-                ForegroundMuted = new(115, 115, 115),
-                ForegroundSubtle = new(163, 163, 163),
-                Border = new(229, 229, 229),
-                BorderHover = new(212, 212, 212),
+                Background = new(0xF7, 0xF8, 0xFA), // SurfaceBase
+                Surface1 = new(0xEC, 0xEE, 0xF2),
+                Surface2 = new(0xE3, 0xE6, 0xEB),
+                Surface3 = new(0xD9, 0xDD, 0xE3),
+                Foreground = new(0x1A, 0x1D, 0x21),
+                ForegroundMuted = new(0x5B, 0x64, 0x70),
+                ForegroundSubtle = new(0x8B, 0x93, 0xA0),
+                Border = new(0xD8, 0xDC, 0xE2),
+                BorderHover = new(0xC2, 0xC8, 0xD1),
+                SurfaceSunken = new(0xEE, 0xF0, 0xF3),
+                SurfaceSidebar = new(0xF2, 0xF3, 0xF6),
+                SurfaceHeader = new(0xFA, 0xFB, 0xFC),
+                SurfaceRaised = new(0xFF, 0xFF, 0xFF),
+                SurfaceOverlay = new(0xFF, 0xFF, 0xFF),
+                BorderSubtle = new(0xE6, 0xE9, 0xEE),
             },
             SurfacePalette.Slate => new SurfaceTokens
             {
@@ -700,7 +720,10 @@ public static class ThemeManager
             Foreground = At(0), // [50]
             ForegroundMuted = At(4), // [400]
             ForegroundSubtle = At(5), // [500]
-            Border = At(7), // [700]
+            // Structural border sits between [700] and [600] so it stays distinct from Surface3 (=[700])
+            // — previously Border == Surface3 collided (prior-audit #37). The per-role steps and
+            // BorderSubtle are left unauthored here and derived from the scale by SurfaceStyles.
+            Border = Color.Lerp(At(7), At(6), 0.5f),
             BorderHover = At(6), // [600]
         };
     }

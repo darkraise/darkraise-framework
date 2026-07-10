@@ -365,7 +365,7 @@ public class NotificationBannerTests
     [InlineData(0, NativeConstants.DWMWCP_DONOTROUND)] // Sharp
     [InlineData(5, NativeConstants.DWMWCP_ROUNDSMALL)] // Subtle (RadiusLg = 5)
     [InlineData(6, NativeConstants.DWMWCP_ROUNDSMALL)]
-    [InlineData(10, NativeConstants.DWMWCP_ROUND)] // Rounded (RadiusLg = 10)
+    [InlineData(8, NativeConstants.DWMWCP_ROUND)] // Rounded (RadiusLg = 8)
     [InlineData(14, NativeConstants.DWMWCP_ROUND)] // Pill (RadiusLg = 14)
     public void CornerPref_TracksThemeRadius(int radiusLg, int expectedPref)
     {

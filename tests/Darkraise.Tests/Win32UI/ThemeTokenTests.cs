@@ -11,7 +11,7 @@ public class ThemeTokenTests
     {
         ThemeManager.Initialize(AppTheme.Dark, AccentPreset.Blue, SurfacePalette.Neutral);
         Assert.NotNull(ThemeManager.Current);
-        Assert.Equal(8, ThemeManager.Current.RadiusMd);
+        Assert.Equal(6, ThemeManager.Current.RadiusMd); // §5: RadiusMd 8 -> 6 (Rounded axis)
         Assert.Equal(13f, ThemeManager.Current.FontSizeMd); // G2: body size 14 -> 13 (design-system.md §4)
         Assert.Equal("Segoe UI", ThemeManager.Current.FontFamily);
     }

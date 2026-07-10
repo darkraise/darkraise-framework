@@ -19,11 +19,11 @@ public class DensityTests
         Assert.Equal(16, m.SpacingLg);
         Assert.Equal(24, m.SpacingXl);
         Assert.Equal(32, m.Cell);
-        Assert.Equal(28, m.CellSm);
+        Assert.Equal(24, m.CellSm); // §5: CellSm 28 -> 24
         Assert.Equal(40, m.CellLg);
         Assert.Equal(16, m.ContainerPadding);
         Assert.Equal(6, m.RowPaddingY);
-        Assert.Equal(8, m.StackGap);
+        Assert.Equal(12, m.StackGap); // §5: StackGap 8 -> 12
         Assert.Equal(13f, m.FontSizeMd); // G2: body size 14 -> 13 (design-system.md §4)
     }
 
