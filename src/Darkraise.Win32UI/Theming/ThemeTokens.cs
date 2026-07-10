@@ -46,13 +46,11 @@ public record ThemeTokens
     public Color ForegroundSubtle { get; init; }
 
     // Structural border for control outlines (inputs, popovers, cards).
-    // BorderDefault is a synonym (same value) provided so renderer code can
-    // express semantic intent. BorderSubtle is for low-contrast separators
-    // (row dividers, chrome separator lines) that should read as "barely
-    // there" against the surrounding surface.
+    // BorderSubtle is for low-contrast separators (row dividers, chrome
+    // separator lines) that should read as "barely there" against the
+    // surrounding surface.
     public Color Border { get; init; }
     public Color BorderSubtle { get; init; }
-    public Color BorderDefault { get; init; }
     public Color BorderHover { get; init; }
     public Color BorderFocus { get; init; }
 
@@ -186,23 +184,14 @@ public record ThemeTokens
     /// <summary>Framework default gap between Stack children (the <c>StackGap.Density</c> value).</summary>
     public int StackGap { get; init; }
 
-    // ── Elevation ramps (theme-tracking) ──
-    /// <summary>
-    /// Outer shadow ramp following the Elevation axis. <c>ElevationFlat</c> is
-    /// always empty; <c>Medium</c> is the typical card/popover drop shadow.
-    /// </summary>
-    public System.ReadOnlyMemory<BoxShadow> ElevationFlat { get; init; }
-    public System.ReadOnlyMemory<BoxShadow> ElevationLow { get; init; }
-    public System.ReadOnlyMemory<BoxShadow> ElevationMedium { get; init; }
-    public System.ReadOnlyMemory<BoxShadow> ElevationHigh { get; init; }
-
-    // ── Card-elevation ramp (reserved for a future explicit per-card level) ──
-    public System.ReadOnlyMemory<BoxShadow> CardElevationLow { get; init; }
-    public System.ReadOnlyMemory<BoxShadow> CardElevationMedium { get; init; }
-    public System.ReadOnlyMemory<BoxShadow> CardElevationHigh { get; init; }
-
-    // ── Independent button shadow (ButtonElevation axis) ──
-    public System.ReadOnlyMemory<BoxShadow> ShadowButton { get; init; }
+    // ── Shadow ramp (design-system.md §5) ──
+    // The only shadows in the system: cards (Raise1), popovers/menus/tooltips (Raise2), and
+    // dialogs/drawers/toasts (Raise3). Buttons and everything else stay flat (§1.2) — there is no
+    // button shadow token; the prior ElevationFlat/Low/Medium/High + CardElevationLow/High ramps were
+    // vestiges of removed axes with zero consumers and were deleted.
+    public System.ReadOnlyMemory<BoxShadow> Raise1 { get; init; }
+    public System.ReadOnlyMemory<BoxShadow> Raise2 { get; init; }
+    public System.ReadOnlyMemory<BoxShadow> Raise3 { get; init; }
 
     // ── Typography ──
     public string FontFamily { get; init; } = "Segoe UI";

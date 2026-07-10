@@ -45,12 +45,13 @@ public class ElevationClippingTests
     }
 
     [Fact]
-    public void Button_HasDefaultDropShadow()
+    public void Button_HasNoDropShadow()
     {
+        // design-system.md §1.2: hairlines define structure, shadows define float — buttons sit
+        // flat and cast no shadow (A-1; the prior ShadowButton token has been retired).
         var shadows = new Button { Text = "OK" }
             .CurrentBoxStyle
             .Shadows;
-        Assert.True(shadows.Length > 0, "Buttons must carry a subtle default drop shadow.");
-        Assert.False(shadows.Span[0].IsNone);
+        Assert.True(shadows.Length == 0 || shadows.Span[0].IsNone, "Buttons must never carry a drop shadow.");
     }
 }

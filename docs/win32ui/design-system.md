@@ -79,7 +79,7 @@ surface in dark and reads as no feedback at all.
 | Token              | Role                                             | Dark      | Light     |
 |--------------------|--------------------------------------------------|-----------|-----------|
 | `Foreground`       | Primary text, meant-to-be-seen glyphs            | `#E8EAED` | `#1A1D21` |
-| `ForegroundMuted`  | Secondary text, descriptions, inactive tab text  | `#A5ABB5` | `#5B6470` |
+| `ForegroundMuted`  | Secondary text, descriptions, inactive tab text  | `#A5ABB5` | `#565F6A` |
 | `ForegroundSubtle` | Placeholders, disabled hints, tertiary metadata  | `#6B7280` | `#8B93A0` |
 
 **Contrast rule:** anything meant to be seen uses a `Foreground*` token — never `Border*` or `Surface*` colors, which
@@ -142,12 +142,12 @@ rows, or *instead of* it on top tabs) and a 1px `Primary` bordered disc to the c
 ### 3.5 Chart colors
 
 `ChartColors[0..4]`: teal `#14B8A6` (equals `Primary` by design — slot 0 tracks the active accent preset), indigo
-`#5B6EF0` (offset off `Info`, ≈18° hue gap), violet `#8B7CF6`, gold `#D2A828` (offset off `Warning` — a muted gold
+`#5B6EF0` (offset off `Info`, ≈18° hue gap), violet `#8B7CF6`, gold `#AB8921` (offset off `Warning` — a muted gold
 that clears Warning's saturated amber by both hue and tone), rose `#F06292` — stepped around the ring so series stay
 distinguishable under any preset. **No chart slot may equal a semantic hue value** (this is why the former blue and
 amber, which were literal copies of `Info` and `Warning`, were replaced — mirroring how `Syntax.Function` is offset off
-`Info` in design/code.md). The two replacement hexes are PROVISIONAL pending §10 contrast re-verification before
-sign-off. Never use chart colors for UI states.
+`Info` in design/code.md). Slots 1-4 are §10-verified at ≥ 3:1 against `SurfaceRaised` in both modes; gold was
+darkened from the original `#D2A828`, which cleared only 2.24:1 in light mode. Never use chart colors for UI states.
 
 ### 3.6 Derived state and system tokens
 

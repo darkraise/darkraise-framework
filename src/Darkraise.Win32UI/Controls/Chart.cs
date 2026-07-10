@@ -1176,14 +1176,7 @@ public class Chart : Control, IFrameTickable
         // degrade to the top edge, not throw (Clamp requires min <= max).
         float by = MathF.Max(contentArea.Y + 4, MathF.Min(anchorY, contentArea.Y + contentArea.Height - h - 4));
 
-        ctx.DrawBoxShadow(
-            bx,
-            by,
-            w,
-            h,
-            Tokens.RadiusMd,
-            Tokens.CardElevationMedium.Span.Length > 0 ? Tokens.CardElevationMedium.Span[0] : default
-        );
+        ctx.DrawBoxShadow(bx, by, w, h, Tokens.RadiusMd, Tokens.Raise1.Span.Length > 0 ? Tokens.Raise1.Span[0] : default);
         ctx.FillRoundedRect(bx, by, w, h, Tokens.RadiusMd, Tokens.SurfaceRaised);
         ctx.DrawRoundedRect(bx, by, w, h, Tokens.RadiusMd, Tokens.Border, 1f);
 

@@ -97,7 +97,10 @@ public static class ColorHelper
         return darkRatio >= lightRatio ? dark : light;
     }
 
-    private static double GetContrastRatio(double luminance1, double luminance2)
+    /// <summary>WCAG 2.1 contrast ratio (1..21) between two relative luminances. Promoted to
+    /// <c>internal</c> (design-system.md §10) so tests can verify the palette clears the documented
+    /// contrast floors directly, rather than re-deriving the formula.</summary>
+    internal static double GetContrastRatio(double luminance1, double luminance2)
     {
         var lighter = Math.Max(luminance1, luminance2);
         var darker = Math.Min(luminance1, luminance2);

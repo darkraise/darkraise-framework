@@ -37,7 +37,7 @@ public class WindowThemeAxisTests
     public void WindowBorderColor_BlendsAccentByIntensity(int level)
     {
         ThemeManager.Initialize();
-        var border = ThemeManager.Current.BorderDefault;
+        var border = ThemeManager.Current.Border;
         var accent = ThemeManager.Current.Primary.Base;
         ThemeManager.SetWindowBorderIntensity(level);
         float ratio = (level - 1) / 3f; // 0 / 1⁄3 / 2⁄3 / 1 → 0/33/66/100%
@@ -49,7 +49,7 @@ public class WindowThemeAxisTests
     public void WindowBorderColor_Level1Neutral_Level4FullAccent()
     {
         ThemeManager.Initialize();
-        var border = ThemeManager.Current.BorderDefault;
+        var border = ThemeManager.Current.Border;
         var accent = ThemeManager.Current.Primary.Base;
         ThemeManager.SetWindowBorderIntensity(1);
         Assert.Equal(border, ThemeManager.Current.WindowBorderColor);

@@ -102,7 +102,6 @@ public static class DramlRegistry
             ["ForegroundSubtle"] = t => t.ForegroundSubtle,
             ["Border"] = t => t.Border,
             ["BorderSubtle"] = t => t.BorderSubtle,
-            ["BorderDefault"] = t => t.BorderDefault,
             ["BorderHover"] = t => t.BorderHover,
             ["BorderFocus"] = t => t.BorderFocus,
         };

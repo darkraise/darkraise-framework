@@ -43,7 +43,7 @@ public class ChartColorsTests
         var chart = ThemeManager.Current.ChartColors;
         Assert.Equal(Color.FromArgb(0x5B, 0x6E, 0xF0), chart[1]); // indigo
         Assert.Equal(Color.FromArgb(0x8B, 0x7C, 0xF6), chart[2]); // violet
-        Assert.Equal(Color.FromArgb(0xD2, 0xA8, 0x28), chart[3]); // gold
+        Assert.Equal(Color.FromArgb(0xAB, 0x89, 0x21), chart[3]); // gold (darkened to clear the §10 3:1 light floor)
         Assert.Equal(Color.FromArgb(0xF0, 0x62, 0x92), chart[4]); // rose
     }
 

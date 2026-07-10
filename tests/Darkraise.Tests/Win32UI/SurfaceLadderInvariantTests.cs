@@ -128,7 +128,7 @@ public class SurfaceLadderInvariantTests
         Assert.Equal(Hex(0xD9, 0xDD, 0xE3), t.Surface3);
 
         Assert.Equal(Hex(0x1A, 0x1D, 0x21), t.Foreground);
-        Assert.Equal(Hex(0x5B, 0x64, 0x70), t.ForegroundMuted);
+        Assert.Equal(Hex(0x56, 0x5F, 0x6A), t.ForegroundMuted); // darkened to clear the §10 4.5:1 floor vs Surface3
         Assert.Equal(Hex(0x8B, 0x93, 0xA0), t.ForegroundSubtle);
 
         Assert.Equal(Hex(0xE6, 0xE9, 0xEE), t.BorderSubtle);

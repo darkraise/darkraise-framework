@@ -16,7 +16,11 @@ internal static class ChartColors
 {
     private static readonly Color _indigo = Color.FromArgb(0x5B, 0x6E, 0xF0);
     private static readonly Color _violet = Color.FromArgb(0x8B, 0x7C, 0xF6);
-    private static readonly Color _gold = Color.FromArgb(0xD2, 0xA8, 0x28);
+
+    // §10 floor: the original #D2A828 cleared only 2.24:1 against a light SurfaceRaised (#FFFFFF) —
+    // under the §3.5/§10 3:1 UI-glyph floor. Darkened in place (same hue ~45°/saturation ~68%,
+    // lightness 49%->40%) to #AB8921, which clears 3.3:1 light / 5.1:1 dark.
+    private static readonly Color _gold = Color.FromArgb(0xAB, 0x89, 0x21);
     private static readonly Color _rose = Color.FromArgb(0xF0, 0x62, 0x92);
 
     public static Color[] Get(Color primaryBase) => [primaryBase, _indigo, _violet, _gold, _rose];

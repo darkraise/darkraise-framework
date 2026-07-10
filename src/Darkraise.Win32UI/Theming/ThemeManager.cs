@@ -4,7 +4,16 @@ using Darkraise.Win32UI.Graphics;
 
 public static class ThemeManager
 {
-    public static ThemeTokens Current { get; private set; } = null!;
+    private static ThemeTokens? _current;
+
+    /// <summary>The active token set. Throws until <see cref="Initialize"/> (or <see cref="Apply"/>)
+    /// has run once — reading it any earlier is a caller bug, not a silent null.</summary>
+    public static ThemeTokens Current
+    {
+        get => _current ?? throw new InvalidOperationException("ThemeManager.Initialize must be called first");
+        private set => _current = value;
+    }
+
     public static AppTheme Theme { get; private set; }
 
     /// <summary>
@@ -86,9 +95,11 @@ public static class ThemeManager
     /// <summary>Apply a persisted <see cref="ThemeState"/> to all eight axes in one shot. Mirrors
     /// <see cref="Initialize"/> (sets Style from the preset, clears custom overrides, clamps intensity),
     /// resolves <see cref="ThemeMode.System"/> to the OS theme, and rebuilds tokens. Raises
-    /// <see cref="TokensChanged"/> only when <paramref name="notify"/> is true.</summary>
+    /// <see cref="TokensChanged"/> unless <paramref name="notify"/> is explicitly false — a runtime
+    /// caller applying persisted state over a live UI wants that UI to repaint by default; pass
+    /// <c>notify: false</c> for a pre-subscription bootstrap call where nothing is listening yet.</summary>
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-    public static void Apply(ThemeState state, bool notify = false)
+    public static void Apply(ThemeState state, bool notify = true)
     {
         ArgumentNullException.ThrowIfNull(state);
         Mode = state.Mode;
@@ -314,7 +325,6 @@ public static class ThemeManager
             ForegroundSubtle = surface.ForegroundSubtle,
             Border = borderDefault,
             BorderSubtle = style.BorderSubtle(surface, Theme),
-            BorderDefault = borderDefault,
             BorderHover = surface.BorderHover,
             BorderFocus = primary.Base,
 
@@ -366,14 +376,9 @@ public static class ThemeManager
             RowPaddingY = metrics.RowPaddingY,
             StackGap = metrics.StackGap,
 
-            ElevationFlat = ramps.Flat,
-            ElevationLow = ramps.Low,
-            ElevationMedium = ramps.Medium,
-            ElevationHigh = ramps.High,
-            CardElevationLow = ramps.CardLow,
-            CardElevationMedium = ramps.CardMedium,
-            CardElevationHigh = ramps.CardHigh,
-            ShadowButton = ElevationRamps.GetButtonShadow(Theme),
+            Raise1 = ramps.Raise1,
+            Raise2 = ramps.Raise2,
+            Raise3 = ramps.Raise3,
 
             FontFamily = def.FontFamily ?? "Segoe UI",
             FontSizeCaption = metrics.FontSizeCaption,
@@ -519,7 +524,10 @@ public static class ThemeManager
                 Surface2 = new(0xE3, 0xE6, 0xEB),
                 Surface3 = new(0xD9, 0xDD, 0xE3),
                 Foreground = new(0x1A, 0x1D, 0x21),
-                ForegroundMuted = new(0x5B, 0x64, 0x70),
+                // §10 floor: #5B6470 cleared only 4.40:1 against Surface3 (#D9DDE3) — under the 4.5:1
+                // body-text floor. Darkened minimally (same hue/saturation, ~1pt HSL lightness) to
+                // #565F6A, which clears 4.75:1.
+                ForegroundMuted = new(0x56, 0x5F, 0x6A),
                 ForegroundSubtle = new(0x8B, 0x93, 0xA0),
                 Border = new(0xD8, 0xDC, 0xE2),
                 BorderHover = new(0xC2, 0xC8, 0xD1),
@@ -701,7 +709,10 @@ public static class ThemeManager
             Surface2 = At(2), // [200]
             Surface3 = At(3), // [300]
             Foreground = At(9), // [900]
-            ForegroundMuted = At(6), // [600]
+            // §10 floor: [600] cleared Sepia's Surface3 at only 4.36:1 (under the 4.5:1 floor); [700]
+            // clears every ramp with margin (5.79-7.07:1) without inverting the Foreground/Muted/Subtle
+            // brightness order.
+            ForegroundMuted = At(7), // [700]
             ForegroundSubtle = At(4), // [400]
             Border = At(2), // [200]
             BorderHover = At(3), // [300]
@@ -718,7 +729,9 @@ public static class ThemeManager
             Surface2 = At(8), // [800]
             Surface3 = At(7), // [700]
             Foreground = At(0), // [50]
-            ForegroundMuted = At(4), // [400]
+            // §10 floor: [400] cleared Surface3 at only 3.46-4.07:1 across the 5 HSL ramps (under the
+            // 4.5:1 floor); [300] clears every ramp with margin (6.31-7.07:1).
+            ForegroundMuted = At(3), // [300]
             ForegroundSubtle = At(5), // [500]
             // Structural border sits between [700] and [600] so it stays distinct from Surface3 (=[700])
             // — previously Border == Surface3 collided (prior-audit #37). The per-role steps and

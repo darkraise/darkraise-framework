@@ -65,11 +65,10 @@ public class Card : Panel
     protected override BoxStyle ComputeBoxStyle()
     {
         // Cards carry a fixed, gentle drop shadow so they read as lifted off the
-        // page — a softer lift than a floating overlay (its own CardElevation
-        // token, not the overlay Medium ramp). The shadow ramp follows the active
-        // preset's elevation tokens.
+        // page — the §5 Raise1 level (a softer lift than the Raise2 popover/menu
+        // ramp).
         var baseStyle = base.ComputeBoxStyle();
-        return baseStyle with { Radius = new CornerRadius(Tokens.RadiusLg), Shadows = Tokens.CardElevationMedium };
+        return baseStyle with { Radius = new CornerRadius(Tokens.RadiusLg), Shadows = Tokens.Raise1 };
     }
 
     protected internal override void OnThemeChanged()

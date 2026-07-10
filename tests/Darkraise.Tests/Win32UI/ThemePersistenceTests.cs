@@ -44,15 +44,35 @@ public class ThemePersistenceTests
     }
 
     [Fact]
-    public void Apply_DoesNotFireTokensChanged_WhenNotNotifying()
+    public void Apply_DoesNotFireTokensChanged_WhenExplicitlyNotNotifying()
     {
         var fired = false;
         void Handler() => fired = true;
         ThemeManager.TokensChanged += Handler;
         try
         {
-            ThemeManager.Apply(new ThemeState { Mode = ThemeMode.Light });
+            ThemeManager.Apply(new ThemeState { Mode = ThemeMode.Light }, notify: false);
             Assert.False(fired);
+        }
+        finally
+        {
+            ThemeManager.TokensChanged -= Handler;
+            ThemeManager.Initialize();
+        }
+    }
+
+    [Fact]
+    public void Apply_FiresTokensChanged_ByDefault()
+    {
+        // The notify default flipped false -> true — a runtime caller applying persisted state over
+        // a live UI expects that UI to repaint without opting in.
+        var fired = false;
+        void Handler() => fired = true;
+        ThemeManager.TokensChanged += Handler;
+        try
+        {
+            ThemeManager.Apply(new ThemeState { Mode = ThemeMode.Light });
+            Assert.True(fired);
         }
         finally
         {

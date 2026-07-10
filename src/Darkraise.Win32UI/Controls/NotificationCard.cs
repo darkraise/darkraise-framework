@@ -149,7 +149,7 @@ public class NotificationCard : ContainerControl
                 : Tokens.Border,
             BorderWidth = 1f,
             Radius = new CornerRadius(Tokens.RadiusLg),
-            Shadows = Tokens.CardElevationMedium,
+            Shadows = Tokens.Raise1,
         };
 
     public override Size MeasureOverride(Size available)

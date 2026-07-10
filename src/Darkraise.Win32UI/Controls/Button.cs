@@ -71,17 +71,16 @@ public class Button : Control
     protected override BoxStyle ComputeBoxStyle()
     {
         var (bg, _, border) = GetColors();
-        // Buttons carry a subtle fixed drop shadow (Tokens.ShadowButton) and the
-        // Radius axis via RadiusButton (so Pill ramps up to 9999 for a true
-        // capsule shape). Height comes from the fixed cell-size token that
-        // MeasureOverride consumes.
+        // Buttons sit flat — no shadow ever (design-system.md §1.2: hairlines define structure,
+        // shadows are reserved for things that float). Fill + hairline border are the only depth
+        // cue. Radius follows RadiusButton (so Pill ramps up to 9999 for a true capsule shape).
+        // Height comes from the fixed cell-size token that MeasureOverride consumes.
         return new BoxStyle
         {
             Background = bg.A > 0 ? bg : null,
             BorderColor = border,
             BorderWidth = border.HasValue ? 1f : 0f,
             Radius = new CornerRadius(Tokens.RadiusButton),
-            Shadows = Tokens.ShadowButton,
             FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null,
         };
     }
