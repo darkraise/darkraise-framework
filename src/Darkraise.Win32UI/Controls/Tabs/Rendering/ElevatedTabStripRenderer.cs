@@ -159,7 +159,7 @@ public sealed class ElevatedTabStripRenderer : ITabStripRenderer
 
     /// <summary>
     /// design-system.md §6 two-part treatment, adapted to this renderer's existing inset-by-1 focus outline
-    /// (unchanged position/rounding — see design/2026-07-10 focus-ring follow-up): the 1px opaque
+    /// (unchanged position/rounding — see design-system.md §6's focus-visible recipe): the 1px opaque
     /// <see cref="FocusRing.InnerColor"/> ring stays exactly where the single-stroke ring used to sit, and the
     /// translucent halo grows outward from it by <see cref="FocusRing.Offset"/> — the same relationship
     /// <c>VisualTreeRenderer.PaintFocusRing</c> uses to keep the two strokes flush with no gap or overlap.

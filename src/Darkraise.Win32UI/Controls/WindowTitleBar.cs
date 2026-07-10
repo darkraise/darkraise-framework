@@ -231,11 +231,15 @@ public class WindowTitleBar : ContainerControl
         float right = area.Right - ReservedRightWidth();
         float width = MathF.Max(0, right - left - Tokens.SpacingSm);
 
+        // Bold by intent, not a >= 600 threshold check — must stay equal to the weight this
+        // draw call actually renders (measure and draw share one style flag), or the reserved
+        // caption span clips the glyph tail.
+        const int titleStyle = 1;
         ctx.DrawText(
             _title,
             Tokens.FontFamily,
             Tokens.FontSizeMd,
-            Tokens.FontWeightBold >= 600 ? 1 : 0,
+            titleStyle,
             fg,
             left,
             area.Y,

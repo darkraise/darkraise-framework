@@ -94,7 +94,10 @@ public class Button : Control
             return;
 
         var fontSize = Tokens.FontSizeMd;
-        var fontStyle = Tokens.FontWeightBold >= 600 ? 1 : 0;
+        // Bold by intent, not a >= 600 threshold check — must stay equal to the weight
+        // DrawText below actually renders (measure and draw share one style flag), or the
+        // cached MeasureText width above undershoots and the glyph tail clips.
+        const int fontStyle = 1;
 
         float tw = 0f,
             th = 0f;

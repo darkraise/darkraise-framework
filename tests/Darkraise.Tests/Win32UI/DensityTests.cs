@@ -9,7 +9,7 @@ public class DensityTests
     public DensityTests() => ThemeManager.Initialize();
 
     [Fact]
-    public void Comfortable_ReproducesHistoricalLiterals()
+    public void Comfortable_MatchesContractValues()
     {
         var m = DensityMetrics.For(Density.Comfortable);
 

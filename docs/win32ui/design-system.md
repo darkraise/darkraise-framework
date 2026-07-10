@@ -158,7 +158,7 @@ These sit beside the primitives above and restyle centrally with the accent / mo
 |-------|------------|------------|
 | `SelectionFill` | `Primary.Base` @ 14%, source-over (see §3.4) | selected / current / open non-solid items |
 | `SubtleHoverFill` | `Foreground` @ 10% (α ≈ 26), paired with `RadiusSm` | ghost / close-button hover chips |
-| `AccentBorder` | `lerp(Border, variant.Base, 0.5)`, taking the variant `ColorSet` | accent-tinted dialog / window borders |
+| `AccentBorder` (code: `AccentBorderFor(ColorSet)`) | `lerp(Border, variant.Base, 0.5)`, taking the variant `ColorSet` | accent-tinted dialog / window borders |
 | `OnColorHoverOverlay` | `Foreground` @ 19% (α ≈ 48) | hover wash on on-color surfaces (caption strip, active-tab labels) |
 | `OnColorPressedOverlay` | `Foreground` @ 28% (α ≈ 72) — one step past hover | pressed wash on on-color surfaces |
 | `HighlightFill` | `Primary.Base` @ 14% (α = 36); the current match steps to 25% + a 1px `Primary` outline | `Highlight`, code editor find-matches |

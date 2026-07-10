@@ -126,7 +126,10 @@ public class AppBar : ContainerControl
         if (availW <= 0)
             return;
 
-        int titleStyle = Tokens.FontWeightBold >= 600 ? 1 : 0;
+        // Bold by intent, not a >= 600 threshold check — must stay equal to the weight this
+        // draw call actually renders (measure and draw share one style flag), or the title's
+        // reserved span clips the glyph tail.
+        const int titleStyle = 1;
         if (string.IsNullOrEmpty(_subtitle))
         {
             if (!string.IsNullOrEmpty(_title))

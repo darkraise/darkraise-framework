@@ -8,13 +8,13 @@ namespace Darkraise.Win32UI.Theming;
 /// </summary>
 public static class Presets
 {
-    // Explicit switch (rather than an unconditional => DefaultDef) so a second preset can't
-    // silently no-op — adding one forces a deliberate arm here instead of being ignored.
+    // Explicit switch with a throwing discard — so a second preset can't silently resolve to
+    // Default; adding one forces a deliberate arm here instead of being ignored.
     public static PresetDefinition For(ThemePreset preset) =>
         preset switch
         {
             ThemePreset.Default => DefaultDef,
-            _ => DefaultDef,
+            _ => throw new ArgumentOutOfRangeException(nameof(preset)),
         };
 
     // ── Default ────────────────────────────────────────────────────────────

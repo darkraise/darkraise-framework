@@ -521,14 +521,14 @@ public class ThemeSettings : Panel
         {
             if (preset == AccentPreset.Default)
                 continue;
-            grid.Add(new ThemeAccentSwatch(preset) { IsActive = ThemeManager.Accent == preset });
+            grid.Add(new ThemeAccentSwatch(preset) { IsActive = preset == AccentColor.Resolve(ThemeManager.Accent) });
         }
         _syncs.Add(() =>
         {
             foreach (var c in grid.Children)
             {
                 if (c is ThemeAccentSwatch s)
-                    s.IsActive = s.Preset == ThemeManager.Accent;
+                    s.IsActive = s.Preset == AccentColor.Resolve(ThemeManager.Accent);
             }
         });
         return LabeledRow("Accent Color", grid);
