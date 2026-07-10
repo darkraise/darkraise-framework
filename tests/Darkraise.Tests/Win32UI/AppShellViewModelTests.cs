@@ -2,9 +2,13 @@ namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Mvvm;
+using Darkraise.Win32UI.Theming;
 
+[Collection("ThemeManager")]
 public class AppShellViewModelTests
 {
+    public AppShellViewModelTests() => ThemeManager.Initialize();
+
     private sealed class MyShell : AppShellViewModel
     {
         public MyShell()

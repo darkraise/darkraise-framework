@@ -10,6 +10,11 @@ internal sealed class DWriteTextMeasurer
 {
     internal static readonly DWriteTextMeasurer Instance = new();
 
+    // Instance is a process-wide singleton reached from every thread that measures text
+    // (paint, layout, and offscreen capture can all run concurrently in tests), so the cache
+    // needs the same lock-around-check-then-create discipline as FontRegistry's COM caches.
+    private readonly object _cacheLock = new();
+
     private readonly Dictionary<
         (string Family, float Size, int Style, bool Wrap, IntPtr Collection),
         IDWriteTextFormat
@@ -116,32 +121,36 @@ internal sealed class DWriteTextMeasurer
         // stops serving the stale system-collection fallback format.
         var collection = FontRegistry.CollectionFor(fontFamily);
         var key = (fontFamily, fontSize, fontStyle, wordWrap, collection);
-        if (_formatCache.TryGetValue(key, out var cached))
-            return cached;
 
-        // fontStyle: bit 0 = bold, bit 1 = italic, bits 16+ = an explicit DWRITE weight (100-900).
-        int wbits = (fontStyle >> 16) & 0x3FF;
-        var weight =
-            wbits >= 100 ? (DWRITE_FONT_WEIGHT)wbits
-            : (fontStyle & 1) != 0 ? DWRITE_FONT_WEIGHT.Bold
-            : DWRITE_FONT_WEIGHT.Normal;
-        var style = (fontStyle & 2) != 0 ? DWRITE_FONT_STYLE.Italic : DWRITE_FONT_STYLE.Normal;
+        lock (_cacheLock)
+        {
+            if (_formatCache.TryGetValue(key, out var cached))
+                return cached;
 
-        int hr = D2DFactoryManager.DWriteFactory.CreateTextFormat(
-            fontFamily,
-            collection,
-            (int)weight,
-            (int)style,
-            (int)DWRITE_FONT_STRETCH.Normal,
-            fontSize,
-            "en-us",
-            out var format
-        );
-        Marshal.ThrowExceptionForHR(hr);
+            // fontStyle: bit 0 = bold, bit 1 = italic, bits 16+ = an explicit DWRITE weight (100-900).
+            int wbits = (fontStyle >> 16) & 0x3FF;
+            var weight =
+                wbits >= 100 ? (DWRITE_FONT_WEIGHT)wbits
+                : (fontStyle & 1) != 0 ? DWRITE_FONT_WEIGHT.Bold
+                : DWRITE_FONT_WEIGHT.Normal;
+            var style = (fontStyle & 2) != 0 ? DWRITE_FONT_STYLE.Italic : DWRITE_FONT_STYLE.Normal;
 
-        format.SetWordWrapping(wordWrap ? DWRITE_WORD_WRAPPING.Wrap : DWRITE_WORD_WRAPPING.NoWrap);
+            int hr = D2DFactoryManager.DWriteFactory.CreateTextFormat(
+                fontFamily,
+                collection,
+                (int)weight,
+                (int)style,
+                (int)DWRITE_FONT_STRETCH.Normal,
+                fontSize,
+                "en-us",
+                out var format
+            );
+            Marshal.ThrowExceptionForHR(hr);
 
-        _formatCache[key] = format;
-        return format;
+            format.SetWordWrapping(wordWrap ? DWRITE_WORD_WRAPPING.Wrap : DWRITE_WORD_WRAPPING.NoWrap);
+
+            _formatCache[key] = format;
+            return format;
+        }
     }
 }

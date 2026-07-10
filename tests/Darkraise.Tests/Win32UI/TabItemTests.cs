@@ -2,9 +2,13 @@ namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.Tabs;
+using Darkraise.Win32UI.Theming;
 
+[Collection("ThemeManager")]
 public class TabItemTests
 {
+    public TabItemTests() => ThemeManager.Initialize();
+
     [Fact]
     public void DefaultConstructor_EmptyHeader_EnabledNotClosable()
     {

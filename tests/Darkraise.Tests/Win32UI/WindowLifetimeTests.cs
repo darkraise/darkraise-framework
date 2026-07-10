@@ -3,7 +3,7 @@ namespace Darkraise.Tests.Win32UI;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Theming;
 
-[Collection("MessageLoop")]
+[Collection("ThemeManager")]
 public class WindowLifetimeTests
 {
     public WindowLifetimeTests() => ThemeManager.Initialize();

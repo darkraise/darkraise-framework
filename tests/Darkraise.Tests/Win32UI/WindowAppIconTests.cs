@@ -3,9 +3,13 @@ namespace Darkraise.Tests.Win32UI;
 using System;
 using System.IO;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Theming;
 
+[Collection("ThemeManager")]
 public class WindowAppIconTests
 {
+    public WindowAppIconTests() => ThemeManager.Initialize();
+
     private static readonly byte[] OnePixelPng = Convert.FromBase64String(
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
     );
