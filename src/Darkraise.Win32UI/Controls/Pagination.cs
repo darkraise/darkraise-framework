@@ -292,7 +292,7 @@ public class Pagination : Control
                 else
                     textColor = Tokens.Foreground;
 
-                var weight = isCurrentPage ? Tokens.FontWeightMedium : Tokens.FontWeightNormal;
+                var weight = isCurrentPage ? Tokens.FontWeightBold : Tokens.FontWeightNormal;
                 Renderer.DrawText(ctx, cell.Page.ToString(), textColor, x, y, size, size, fontSize, weight, hAlign: 1, vAlign: 1);
             }
 

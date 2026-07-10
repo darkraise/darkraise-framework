@@ -24,7 +24,35 @@ public class DensityTests
         Assert.Equal(16, m.ContainerPadding);
         Assert.Equal(6, m.RowPaddingY);
         Assert.Equal(8, m.StackGap);
-        Assert.Equal(14f, m.FontSizeMd);
+        Assert.Equal(13f, m.FontSizeMd); // G2: body size 14 -> 13 (design-system.md §4)
+    }
+
+    [Fact]
+    public void Comfortable_TypeRamp_MatchesSevenStepScale()
+    {
+        var m = DensityMetrics.For(Density.Comfortable);
+
+        Assert.Equal(11f, m.FontSizeCaption);
+        Assert.Equal(12f, m.FontSizeSmall);
+        Assert.Equal(13f, m.FontSizeBody);
+        Assert.Equal(14f, m.FontSizeEmphasis);
+        Assert.Equal(16f, m.FontSizeTitle);
+        Assert.Equal(20f, m.FontSizeHeading);
+        Assert.Equal(28f, m.FontSizeDisplay);
+    }
+
+    [Theory]
+    [InlineData(Density.Compact)]
+    [InlineData(Density.Comfortable)]
+    [InlineData(Density.Spacious)]
+    public void LegacyFontSizeAliases_PointAtRampSteps(Density density)
+    {
+        var m = DensityMetrics.For(density);
+
+        Assert.Equal(m.FontSizeSmall, m.FontSizeSm);
+        Assert.Equal(m.FontSizeBody, m.FontSizeMd);
+        Assert.Equal(m.FontSizeTitle, m.FontSizeLg);
+        Assert.Equal(m.FontSizeHeading, m.FontSizeXl);
     }
 
     [Theory]

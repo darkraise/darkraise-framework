@@ -459,7 +459,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
                     w,
                     h,
                     Tokens.FontSizeSm,
-                    Tokens.FontWeightMedium,
+                    Tokens.FontWeightBold,
                     hAlign: 1,
                     vAlign: 1
                 );

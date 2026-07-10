@@ -188,7 +188,7 @@ public class InputOTP : Control
                     SlotW,
                     SlotH,
                     Tokens.FontSizeLg,
-                    Tokens.FontWeightMedium,
+                    Tokens.FontWeightBold,
                     hAlign: 1, // centre the glyph in its slot
                     vAlign: 1
                 );

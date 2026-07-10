@@ -396,7 +396,7 @@ public class TabRendererTests
     }
 
     [Fact]
-    public void ActiveTabBadge_StaysMediumWeight_NotBold()
+    public void ActiveTabBadge_MatchesBoldWeight()
     {
         var tabs = new[]
         {
@@ -406,9 +406,10 @@ public class TabRendererTests
         var ctx = new RecordingDrawingContext();
         new UnderlineTabStripRenderer().PaintStrip(ctx, MakeRc(tabs, TwoBounds(), activeIndex: 0, hoverIndex: -1));
 
-        // The active label is bold, but its badge keeps the fixed medium weight (not bold).
+        // The active label and its badge both draw at FontWeightBold (design-system.md §4 retires
+        // weight 500 — the badge no longer has a separate "medium" weight to fall back to).
         Assert.Contains(ctx.Texts, t => t.Text == "Inbox" && t.FontStyle == 1);
-        Assert.Contains(ctx.Texts, t => t.Text == "12" && t.FontStyle == 0);
+        Assert.Contains(ctx.Texts, t => t.Text == "12" && t.FontStyle == 1);
     }
 
     [Fact]

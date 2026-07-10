@@ -225,7 +225,7 @@ public class MultiSelect : Control, IFrameTickable
                         overflowW,
                         tagH,
                         tagFontSize,
-                        Tokens.FontWeightMedium,
+                        Tokens.FontWeightBold,
                         hAlign: 1,
                         vAlign: 1
                     );
@@ -246,7 +246,7 @@ public class MultiSelect : Control, IFrameTickable
                     overflowW,
                     tagH,
                     tagFontSize,
-                    Tokens.FontWeightMedium,
+                    Tokens.FontWeightBold,
                     hAlign: 1,
                     vAlign: 1
                 );

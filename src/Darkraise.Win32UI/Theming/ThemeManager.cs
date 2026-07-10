@@ -371,13 +371,20 @@ public static class ThemeManager
             ShadowButton = ElevationRamps.GetButtonShadow(Theme),
 
             FontFamily = def.FontFamily ?? "Segoe UI",
+            FontSizeCaption = metrics.FontSizeCaption,
+            FontSizeSmall = metrics.FontSizeSmall,
+            FontSizeBody = metrics.FontSizeBody,
+            FontSizeEmphasis = metrics.FontSizeEmphasis,
+            FontSizeTitle = metrics.FontSizeTitle,
+            FontSizeHeading = metrics.FontSizeHeading,
+            FontSizeDisplay = metrics.FontSizeDisplay,
             FontSizeSm = metrics.FontSizeSm,
             FontSizeMd = metrics.FontSizeMd,
             FontSizeLg = metrics.FontSizeLg,
             FontSizeXl = metrics.FontSizeXl,
             FontWeightNormal = 400,
-            FontWeightMedium = 500,
             FontWeightBold = 600,
+            FontWeightDisplay = 700,
 
             // ControlHeight aliases of Cell/CellSm/CellLg.
             ControlHeight = metrics.Cell,

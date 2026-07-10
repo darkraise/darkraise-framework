@@ -35,7 +35,18 @@ public sealed record DensityMetrics
     public required int RowPaddingY { get; init; }
     public required int StackGap { get; init; }
 
-    // Typography sizes (weights are density-independent).
+    // Typography sizes — the 7-step type ramp (design-system.md §4). Weights are density-independent
+    // (see ThemeTokens.FontWeightNormal/Bold/Display).
+    public required float FontSizeCaption { get; init; }
+    public required float FontSizeSmall { get; init; }
+    public required float FontSizeBody { get; init; }
+    public required float FontSizeEmphasis { get; init; }
+    public required float FontSizeTitle { get; init; }
+    public required float FontSizeHeading { get; init; }
+    public required float FontSizeDisplay { get; init; }
+
+    // Legacy aliases — assigned-from the ramp steps above (Sm=Small, Md=Body, Lg=Title, Xl=Heading) so
+    // pre-ramp call sites keep resolving without a rename pass.
     public required float FontSizeSm { get; init; }
     public required float FontSizeMd { get; init; }
     public required float FontSizeLg { get; init; }
@@ -67,10 +78,18 @@ public sealed record DensityMetrics
         RowPaddingY = 6,
         StackGap = 8,
 
-        FontSizeSm = 12f,
-        FontSizeMd = 14f,
-        FontSizeLg = 18f,
-        FontSizeXl = 24f,
+        FontSizeCaption = 11f,
+        FontSizeSmall = 12f,
+        FontSizeBody = 13f,
+        FontSizeEmphasis = 14f,
+        FontSizeTitle = 16f,
+        FontSizeHeading = 20f,
+        FontSizeDisplay = 28f,
+
+        FontSizeSm = 12f, // = FontSizeSmall
+        FontSizeMd = 13f, // = FontSizeBody — the G2 body-size change (was 14)
+        FontSizeLg = 16f, // = FontSizeTitle (was 18)
+        FontSizeXl = 20f, // = FontSizeHeading (was 24)
     };
 
     /// <summary>Resolve the metric set for a density level.</summary>
@@ -87,6 +106,11 @@ public sealed record DensityMetrics
     {
         static int G(int v, float f) => (int)System.MathF.Round(v * f);
         static float F(float v, float f) => System.MathF.Round(v * f * 2f) / 2f; // nearest 0.5pt
+
+        float small = F(b.FontSizeSmall, font);
+        float body = F(b.FontSizeBody, font);
+        float title = F(b.FontSizeTitle, font);
+        float heading = F(b.FontSizeHeading, font);
 
         return new DensityMetrics
         {
@@ -113,10 +137,19 @@ public sealed record DensityMetrics
             RowPaddingY = G(b.RowPaddingY, geometry),
             StackGap = G(b.StackGap, geometry),
 
-            FontSizeSm = F(b.FontSizeSm, font),
-            FontSizeMd = F(b.FontSizeMd, font),
-            FontSizeLg = F(b.FontSizeLg, font),
-            FontSizeXl = F(b.FontSizeXl, font),
+            FontSizeCaption = F(b.FontSizeCaption, font),
+            FontSizeSmall = small,
+            FontSizeBody = body,
+            FontSizeEmphasis = F(b.FontSizeEmphasis, font),
+            FontSizeTitle = title,
+            FontSizeHeading = heading,
+            FontSizeDisplay = F(b.FontSizeDisplay, font),
+
+            // Legacy aliases point at the same scaled step value — never independently re-rounded.
+            FontSizeSm = small,
+            FontSizeMd = body,
+            FontSizeLg = title,
+            FontSizeXl = heading,
         };
     }
 }

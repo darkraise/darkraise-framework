@@ -313,7 +313,7 @@ public class SegmentedControl : Control
                     (int)cellW,
                     (int)cellH,
                     fontSize,
-                    Tokens.FontWeightMedium,
+                    Tokens.FontWeightBold,
                     hAlign: 0,
                     vAlign: 1
                 );
@@ -342,7 +342,7 @@ public class SegmentedControl : Control
                     (int)cellW,
                     (int)cellH,
                     fontSize,
-                    isSelected ? Tokens.FontWeightMedium : Tokens.FontWeightNormal,
+                    isSelected ? Tokens.FontWeightBold : Tokens.FontWeightNormal,
                     hAlign: 1,
                     vAlign: 1
                 );

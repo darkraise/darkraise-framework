@@ -12,7 +12,7 @@ public class ThemeTokenTests
         ThemeManager.Initialize(AppTheme.Dark, AccentPreset.Blue, SurfacePalette.Neutral);
         Assert.NotNull(ThemeManager.Current);
         Assert.Equal(8, ThemeManager.Current.RadiusMd);
-        Assert.Equal(14f, ThemeManager.Current.FontSizeMd);
+        Assert.Equal(13f, ThemeManager.Current.FontSizeMd); // G2: body size 14 -> 13 (design-system.md §4)
         Assert.Equal("Segoe UI", ThemeManager.Current.FontFamily);
     }
 
@@ -304,5 +304,37 @@ public class ThemeTokenTests
         Assert.Equal(320f, t.MotionLargeMs);
         Assert.Equal(140f, t.HoverOutMs);
         Assert.Equal(0.6f, t.MotionExitFactor);
+    }
+
+    [Fact]
+    public void TypeRamp_ProjectsSevenStepsOntoTokens()
+    {
+        ThemeManager.Initialize();
+        var t = ThemeManager.Current;
+        Assert.Equal(11f, t.FontSizeCaption);
+        Assert.Equal(12f, t.FontSizeSmall);
+        Assert.Equal(13f, t.FontSizeBody);
+        Assert.Equal(14f, t.FontSizeEmphasis);
+        Assert.Equal(16f, t.FontSizeTitle);
+        Assert.Equal(20f, t.FontSizeHeading);
+        Assert.Equal(28f, t.FontSizeDisplay);
+    }
+
+    [Fact]
+    public void LegacyFontSizeAliases_PointAtRampSteps()
+    {
+        ThemeManager.Initialize();
+        var t = ThemeManager.Current;
+        Assert.Equal(t.FontSizeSmall, t.FontSizeSm);
+        Assert.Equal(t.FontSizeBody, t.FontSizeMd);
+        Assert.Equal(t.FontSizeTitle, t.FontSizeLg);
+        Assert.Equal(t.FontSizeHeading, t.FontSizeXl);
+    }
+
+    [Fact]
+    public void FontWeightDisplay_Is700()
+    {
+        ThemeManager.Initialize();
+        Assert.Equal(700, ThemeManager.Current.FontWeightDisplay);
     }
 }

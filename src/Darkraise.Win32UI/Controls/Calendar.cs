@@ -268,7 +268,7 @@ public class Calendar : Control
             area.Width,
             HeaderHeight,
             tokens.FontSizeMd,
-            tokens.FontWeightMedium,
+            tokens.FontWeightBold,
             hAlign: 1,
             vAlign: 1
         );
@@ -303,7 +303,7 @@ public class Calendar : Control
                 CellSize,
                 DayHeaderHeight,
                 tokens.FontSizeSm,
-                tokens.FontWeightMedium,
+                tokens.FontWeightBold,
                 hAlign: 1,
                 vAlign: 1
             );
@@ -589,7 +589,7 @@ public class Calendar : Control
             contentArea.Width,
             FooterHeight,
             tokens.FontSizeSm,
-            tokens.FontWeightMedium,
+            tokens.FontWeightBold,
             hAlign: 1,
             vAlign: 1
         );
@@ -660,7 +660,7 @@ public class Calendar : Control
 
     private Layout.Rectangle GetTitleRect(Layout.Rectangle area)
     {
-        var (tw, _) = Renderer.MeasureText(CurrentTitle(), Tokens.FontSizeMd, Tokens.FontWeightMedium);
+        var (tw, _) = Renderer.MeasureText(CurrentTitle(), Tokens.FontSizeMd, Tokens.FontWeightBold);
         int w = (int)MathF.Ceiling(tw) + 16;
         int h = 24;
         int x = area.X + (area.Width - w) / 2;

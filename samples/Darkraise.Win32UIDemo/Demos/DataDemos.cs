@@ -176,7 +176,7 @@ internal static class DataDemos
                     w,
                     h,
                     c.Tokens.FontSizeSm,
-                    c.Tokens.FontWeightMedium,
+                    c.Tokens.FontWeightBold,
                     hAlign: 1,
                     vAlign: 1
                 );
@@ -245,7 +245,7 @@ internal static class DataDemos
                         w,
                         h,
                         c.Tokens.FontSizeSm,
-                        c.Tokens.FontWeightMedium,
+                        c.Tokens.FontWeightBold,
                         hAlign: 1,
                         vAlign: 1
                     );
@@ -300,7 +300,7 @@ internal static class DataDemos
                         w,
                         h,
                         c.Tokens.FontSizeSm,
-                        c.Tokens.FontWeightMedium,
+                        c.Tokens.FontWeightBold,
                         hAlign: 1,
                         vAlign: 1
                     );

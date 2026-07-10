@@ -951,6 +951,13 @@ public abstract class Control : IDisposable
             FontSize.Sm => Tokens.FontSizeSm,
             FontSize.Lg => Tokens.FontSizeLg,
             FontSize.Xl => Tokens.FontSizeXl,
+            FontSize.Caption => Tokens.FontSizeCaption,
+            FontSize.Small => Tokens.FontSizeSmall,
+            FontSize.Body => Tokens.FontSizeBody,
+            FontSize.Emphasis => Tokens.FontSizeEmphasis,
+            FontSize.Title => Tokens.FontSizeTitle,
+            FontSize.Heading => Tokens.FontSizeHeading,
+            FontSize.Display => Tokens.FontSizeDisplay,
             _ => Tokens.FontSizeMd,
         };
 

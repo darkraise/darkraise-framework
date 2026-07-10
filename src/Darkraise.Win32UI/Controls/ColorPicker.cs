@@ -186,7 +186,7 @@ public class ColorPicker : Panel
             _labelControl = new Label
             {
                 Text = _label!,
-                FontWeight = Tokens.FontWeightMedium,
+                FontWeight = Tokens.FontWeightBold,
                 TextColor = ThemeColor.Default,
             };
             Add(_labelControl);

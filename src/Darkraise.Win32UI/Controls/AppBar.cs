@@ -126,7 +126,7 @@ public class AppBar : ContainerControl
         if (availW <= 0)
             return;
 
-        int titleStyle = Tokens.FontWeightMedium >= 600 ? 1 : 0;
+        int titleStyle = Tokens.FontWeightBold >= 600 ? 1 : 0;
         if (string.IsNullOrEmpty(_subtitle))
         {
             if (!string.IsNullOrEmpty(_title))

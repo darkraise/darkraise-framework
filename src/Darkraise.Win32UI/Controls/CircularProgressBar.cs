@@ -222,7 +222,7 @@ public class CircularProgressBar : Control, IFrameTickable
             boxW,
             boxH,
             LabelFontSize,
-            Tokens.FontWeightMedium,
+            Tokens.FontWeightBold,
             hAlign: 1,
             vAlign: 1
         );

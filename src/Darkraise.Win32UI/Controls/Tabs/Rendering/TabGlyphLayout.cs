@@ -187,7 +187,7 @@ public static class TabGlyphLayout
         int badgeTextWidth = 0;
         if (item.Badge is not null)
         {
-            var (bw, _) = renderer.MeasureText(ctx, item.Badge, tokens.FontSizeSm, tokens.FontWeightMedium);
+            var (bw, _) = renderer.MeasureText(ctx, item.Badge, tokens.FontSizeSm, tokens.FontWeightBold);
             badgeTextWidth = (int)MathF.Ceiling(bw);
         }
 
@@ -232,7 +232,7 @@ public static class TabGlyphLayout
                 parts.BadgeRect.Width,
                 parts.BadgeRect.Height,
                 tokens.FontSizeSm,
-                tokens.FontWeightMedium,
+                tokens.FontWeightBold,
                 hAlign: 1,
                 vAlign: 1
             );

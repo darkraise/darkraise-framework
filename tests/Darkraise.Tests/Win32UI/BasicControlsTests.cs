@@ -47,6 +47,21 @@ public class BasicControlsTests
         Assert.True(boldWidth > regularWidth, $"bold width ({boldWidth}) must exceed regular width ({regularWidth})");
     }
 
+    [Theory]
+    [InlineData(FontSize.Caption, 11f)]
+    [InlineData(FontSize.Small, 12f)]
+    [InlineData(FontSize.Body, 13f)]
+    [InlineData(FontSize.Emphasis, 14f)]
+    [InlineData(FontSize.Title, 16f)]
+    [InlineData(FontSize.Heading, 20f)]
+    [InlineData(FontSize.Display, 28f)]
+    public void Label_ResolvesTypeRampStepToMatchingToken(FontSize step, float expectedSize)
+    {
+        var label = new Label { FontSizeKind = step };
+        var size = label.MeasureOverride(new Size(int.MaxValue, int.MaxValue));
+        Assert.Equal((int)(expectedSize + 4), size.Height);
+    }
+
     // ── Divider ──
 
     [Fact]

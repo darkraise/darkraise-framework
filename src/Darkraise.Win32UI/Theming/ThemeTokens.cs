@@ -213,13 +213,27 @@ public record ThemeTokens
     /// </summary>
     public string FontFamilyMono => "Cascadia Mono";
 
+    // 7-step type ramp (design-system.md §4).
+    public float FontSizeCaption { get; init; }
+    public float FontSizeSmall { get; init; }
+    public float FontSizeBody { get; init; }
+    public float FontSizeEmphasis { get; init; }
+    public float FontSizeTitle { get; init; }
+    public float FontSizeHeading { get; init; }
+    public float FontSizeDisplay { get; init; }
+
+    // Legacy aliases (assigned-from the ramp above: Sm=Small, Md=Body, Lg=Title, Xl=Heading) — kept so
+    // pre-ramp call sites keep resolving without a rename pass.
     public float FontSizeSm { get; init; }
     public float FontSizeMd { get; init; }
     public float FontSizeLg { get; init; }
     public float FontSizeXl { get; init; }
+
     public int FontWeightNormal { get; init; }
-    public int FontWeightMedium { get; init; }
     public int FontWeightBold { get; init; }
+
+    /// <summary>700 — paired exclusively with <see cref="FontSizeDisplay"/> (stats, empty-state numerals). Never 500 (design-system.md §4: renders inconsistently in GDI/DirectWrite fallback).</summary>
+    public int FontWeightDisplay { get; init; }
 
     // ── Control heights (synonyms of Cell/CellSm/CellLg) ──
     public int ControlHeight { get; init; }

@@ -235,7 +235,7 @@ public class WindowTitleBar : ContainerControl
             _title,
             Tokens.FontFamily,
             Tokens.FontSizeMd,
-            Tokens.FontWeightMedium >= 600 ? 1 : 0,
+            Tokens.FontWeightBold >= 600 ? 1 : 0,
             fg,
             left,
             area.Y,

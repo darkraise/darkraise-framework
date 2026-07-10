@@ -95,7 +95,7 @@ public class Button : Control
             return;
 
         var fontSize = Tokens.FontSizeMd;
-        var fontStyle = Tokens.FontWeightMedium >= 600 ? 1 : 0;
+        var fontStyle = Tokens.FontWeightBold >= 600 ? 1 : 0;
 
         float tw = 0f,
             th = 0f;
@@ -256,7 +256,7 @@ public class Button : Control
             return new Size(Width > 0 ? Width : h, h);
         var textW = string.IsNullOrEmpty(Text)
             ? 0
-            : (int)Renderer.MeasureText(Text, Tokens.FontSizeMd, Tokens.FontWeightMedium).Width;
+            : (int)Renderer.MeasureText(Text, Tokens.FontSizeMd, Tokens.FontWeightBold).Width;
         int iconW = Icon.HasValue ? (int)MathF.Ceiling(IconSize) : 0;
         int gap = Icon.HasValue && !string.IsNullOrEmpty(Text) ? IconTextGap : 0;
         var w = Width > 0 ? Width : textW + iconW + gap + Tokens.ButtonPaddingX * 2;
