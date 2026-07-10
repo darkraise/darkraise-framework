@@ -730,7 +730,7 @@ public static class ThemeManager
             Surface3 = At(7), // [700]
             Foreground = At(0), // [50]
             // §10 floor: [400] cleared Surface3 at only 3.46-4.07:1 across the 5 HSL ramps (under the
-            // 4.5:1 floor); [300] clears every ramp with margin (6.31-7.07:1).
+            // 4.5:1 floor); [300] clears every ramp with margin (5.79-7.07:1).
             ForegroundMuted = At(3), // [300]
             ForegroundSubtle = At(5), // [500]
             // Structural border sits between [700] and [600] so it stays distinct from Surface3 (=[700])

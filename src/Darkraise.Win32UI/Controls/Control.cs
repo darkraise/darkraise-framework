@@ -182,7 +182,7 @@ public abstract class Control : IDisposable
     /// Override in containers that paint a specific background.
     /// Children use Parent.GetPaintedBackground() for back-buffer pre-fill.
     /// </summary>
-    public virtual Color GetPaintedBackground() => ThemeManager.Current?.Background ?? new Color(24, 24, 27);
+    public virtual Color GetPaintedBackground() => ThemeManager.Current.Background;
 
     /// <summary>
     /// Resolves the background color that appears behind this control (from parent).
