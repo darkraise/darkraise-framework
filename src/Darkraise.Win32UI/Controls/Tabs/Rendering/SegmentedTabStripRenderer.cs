@@ -79,6 +79,15 @@ public sealed class SegmentedTabStripRenderer : ITabStripRenderer
             if (isFocused)
             {
                 var ring = FocusRing.Default(rc.Tokens);
+
+                // §6 two-part treatment: the 1px opaque InnerColor ring sits flush at the segment's own
+                // (pill) bounds — the same ix/iy/iw/ih rect the active/hover fill above uses — and the
+                // translucent halo keeps its existing Offset-grown position outside it (already lands on the
+                // tab's outer bounds `b`, unchanged from before this fix), mirroring how
+                // VisualTreeRenderer.PaintFocusRing composes the two strokes.
+                if (ring.InnerColor is { } innerColor)
+                    ctx.DrawRoundedRect(ix, iy, iw, ih, innerRadius, innerColor, ring.InnerWidth);
+
                 float ringInset = -ring.Offset;
                 ctx.DrawRoundedRect(
                     ix + ringInset,

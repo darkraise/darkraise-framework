@@ -230,7 +230,8 @@ public class TabRendererTests
         Rectangle[] bounds,
         int activeIndex,
         int hoverIndex,
-        int closeHoverIndex = -1
+        int closeHoverIndex = -1,
+        int focusIndex = -1
     ) =>
         new()
         {
@@ -240,10 +241,10 @@ public class TabRendererTests
             TabBounds = bounds,
             ActiveIndex = activeIndex,
             HoverIndex = hoverIndex,
-            FocusIndex = -1,
+            FocusIndex = focusIndex,
             PressedCloseIndex = -1,
             CloseHoverIndex = closeHoverIndex,
-            HasKeyboardFocus = false,
+            HasKeyboardFocus = focusIndex >= 0,
             Tokens = ThemeManager.Current,
             Renderer = ThemeRenderer.Instance,
         };
@@ -433,5 +434,57 @@ public class TabRendererTests
 
         var surface2 = ThemeManager.Current.Surface2;
         Assert.DoesNotContain(ctx.Rects, r => r.Color.Equals(surface2));
+    }
+
+    // Regression coverage for the design-system.md §6 two-part focus treatment (design/2026-07-10 focus-ring
+    // follow-up): all three tab-strip renderers hand-roll their own focus paint outside the central
+    // VisualTreeRenderer.PaintFocusRing pipeline, so tokenizing FocusRing.Default's halo down to 25% alpha
+    // silently regressed keyboard-focus visibility here unless each renderer also paints the compensating
+    // 1px opaque BorderFocus inner ring. Assert both strokes are present, distinguished by thickness
+    // (InnerWidth=1f vs Width=3f) since that's stable regardless of which CornerRadius/path branch a given
+    // renderer's rounding takes.
+    [Fact]
+    public void Elevated_Focused_PaintsInnerOpaqueRingAndTranslucentHalo()
+    {
+        var tokens = ThemeManager.Current;
+        var ctx = new RecordingDrawingContext();
+        new ElevatedTabStripRenderer().PaintStrip(
+            ctx,
+            MakeRc(TwoTabs(), TwoBounds(), activeIndex: 0, hoverIndex: -1, focusIndex: 1)
+        );
+
+        var halo = tokens.Primary.Base.WithAlpha((byte)(255 * tokens.FocusHaloAlpha));
+        Assert.Contains(ctx.Rects, r => r.Color.Equals(tokens.BorderFocus) && r.Thickness == 1f);
+        Assert.Contains(ctx.Rects, r => r.Color.Equals(halo) && r.Thickness == 3f);
+    }
+
+    [Fact]
+    public void Underline_Focused_PaintsInnerOpaqueRingAndTranslucentHalo()
+    {
+        var tokens = ThemeManager.Current;
+        var ctx = new RecordingDrawingContext();
+        new UnderlineTabStripRenderer().PaintStrip(
+            ctx,
+            MakeRc(TwoTabs(), TwoBounds(), activeIndex: 0, hoverIndex: -1, focusIndex: 1)
+        );
+
+        var halo = tokens.Primary.Base.WithAlpha((byte)(255 * tokens.FocusHaloAlpha));
+        Assert.Contains(ctx.Rects, r => r.Op == "DrawRectangle" && r.Color.Equals(tokens.BorderFocus) && r.Thickness == 1f);
+        Assert.Contains(ctx.Rects, r => r.Op == "DrawRectangle" && r.Color.Equals(halo) && r.Thickness == 3f);
+    }
+
+    [Fact]
+    public void Segmented_Focused_PaintsInnerOpaqueRingAndTranslucentHalo()
+    {
+        var tokens = ThemeManager.Current;
+        var ctx = new RecordingDrawingContext();
+        new SegmentedTabStripRenderer().PaintStrip(
+            ctx,
+            MakeRc(TwoTabs(), TwoBounds(), activeIndex: 0, hoverIndex: -1, focusIndex: 1)
+        );
+
+        var halo = tokens.Primary.Base.WithAlpha((byte)(255 * tokens.FocusHaloAlpha));
+        Assert.Contains(ctx.Rects, r => r.Op == "DrawRoundedRect" && r.Color.Equals(tokens.BorderFocus) && r.Thickness == 1f);
+        Assert.Contains(ctx.Rects, r => r.Op == "DrawRoundedRect" && r.Color.Equals(halo) && r.Thickness == 3f);
     }
 }

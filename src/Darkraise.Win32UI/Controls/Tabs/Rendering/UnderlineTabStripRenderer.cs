@@ -2,6 +2,7 @@ namespace Darkraise.Win32UI.Controls.Tabs.Rendering;
 
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
 
 public sealed class UnderlineTabStripRenderer : ITabStripRenderer
 {
@@ -77,10 +78,7 @@ public sealed class UnderlineTabStripRenderer : ITabStripRenderer
                 ctx.FillRectangle(b.X, b.Y + b.Height - 2, b.Width, 2, accent);
 
             if (isFocused)
-            {
-                var ring = FocusRing.Default(rc.Tokens);
-                ctx.DrawRectangle(b.X + 1, b.Y + 1, b.Width - 2, b.Height - 2, ring.Color, thickness: 2f);
-            }
+                PaintFocusRing(ctx, b, rc.Tokens);
         }
     }
 
@@ -142,10 +140,33 @@ public sealed class UnderlineTabStripRenderer : ITabStripRenderer
                 ctx.FillRectangle(b.X + b.Width - 2, b.Y, 2, b.Height, accent);
 
             if (isFocused)
-            {
-                var ring = FocusRing.Default(rc.Tokens);
-                ctx.DrawRectangle(b.X + 1, b.Y + 1, b.Width - 2, b.Height - 2, ring.Color, thickness: 2f);
-            }
+                PaintFocusRing(ctx, b, rc.Tokens);
         }
+    }
+
+    /// <summary>
+    /// design-system.md §6 two-part treatment, adapted to this renderer's existing inset-by-1 focus outline
+    /// (unchanged position — see design/2026-07-10 focus-ring follow-up): the 1px opaque
+    /// <see cref="FocusRing.InnerColor"/> ring stays exactly where the single-stroke ring used to sit, and the
+    /// translucent halo grows outward from it by <see cref="FocusRing.Offset"/> — the same relationship
+    /// <c>VisualTreeRenderer.PaintFocusRing</c> uses to keep the two strokes flush with no gap or overlap.
+    /// </summary>
+    private static void PaintFocusRing(IDrawingContext ctx, Rectangle b, ThemeTokens tokens)
+    {
+        var ring = FocusRing.Default(tokens);
+        float innerX = b.X + 1,
+            innerY = b.Y + 1,
+            innerW = b.Width - 2,
+            innerH = b.Height - 2;
+        if (ring.InnerColor is { } innerColor)
+            ctx.DrawRectangle(innerX, innerY, innerW, innerH, innerColor, ring.InnerWidth);
+        ctx.DrawRectangle(
+            innerX - ring.Offset,
+            innerY - ring.Offset,
+            innerW + ring.Offset * 2,
+            innerH + ring.Offset * 2,
+            ring.Color,
+            ring.Width
+        );
     }
 }

@@ -2,6 +2,7 @@ namespace Darkraise.Win32UI.Controls.Tabs.Rendering;
 
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
 
 /// <summary>
 /// Visual-Studio-style tabs: the selected tab is framed with an accent border on every edge except the
@@ -89,10 +90,7 @@ public sealed class ElevatedTabStripRenderer : ITabStripRenderer
             PaintHeader(ctx, tab, vb, horizontalPad, isActive, closeHovered: i == rc.CloseHoverIndex, rc);
 
             if (isFocused)
-            {
-                var ring = FocusRing.Default(rc.Tokens);
-                ctx.DrawRoundedRect(vb.X + 1, vb.Y + 1, vb.Width - 2, vb.Height - 2, corners, ring.Color, thickness: 2f);
-            }
+                PaintFocusRing(ctx, vb, corners, rc.Tokens);
         }
     }
 
@@ -155,11 +153,35 @@ public sealed class ElevatedTabStripRenderer : ITabStripRenderer
             PaintHeader(ctx, tab, vb, horizontalPad, isActive, closeHovered: i == rc.CloseHoverIndex, rc);
 
             if (isFocused)
-            {
-                var ring = FocusRing.Default(rc.Tokens);
-                ctx.DrawRoundedRect(vb.X + 1, vb.Y + 1, vb.Width - 2, vb.Height - 2, corners, ring.Color, thickness: 2f);
-            }
+                PaintFocusRing(ctx, vb, corners, rc.Tokens);
         }
+    }
+
+    /// <summary>
+    /// design-system.md §6 two-part treatment, adapted to this renderer's existing inset-by-1 focus outline
+    /// (unchanged position/rounding — see design/2026-07-10 focus-ring follow-up): the 1px opaque
+    /// <see cref="FocusRing.InnerColor"/> ring stays exactly where the single-stroke ring used to sit, and the
+    /// translucent halo grows outward from it by <see cref="FocusRing.Offset"/> — the same relationship
+    /// <c>VisualTreeRenderer.PaintFocusRing</c> uses to keep the two strokes flush with no gap or overlap.
+    /// </summary>
+    private static void PaintFocusRing(IDrawingContext ctx, Rectangle vb, CornerRadius corners, ThemeTokens tokens)
+    {
+        var ring = FocusRing.Default(tokens);
+        float innerX = vb.X + 1,
+            innerY = vb.Y + 1,
+            innerW = vb.Width - 2,
+            innerH = vb.Height - 2;
+        if (ring.InnerColor is { } innerColor)
+            ctx.DrawRoundedRect(innerX, innerY, innerW, innerH, corners, innerColor, ring.InnerWidth);
+        ctx.DrawRoundedRect(
+            innerX - ring.Offset,
+            innerY - ring.Offset,
+            innerW + ring.Offset * 2,
+            innerH + ring.Offset * 2,
+            corners,
+            ring.Color,
+            ring.Width
+        );
     }
 
     private static void PaintHeader(
