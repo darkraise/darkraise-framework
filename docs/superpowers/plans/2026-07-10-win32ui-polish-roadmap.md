@@ -72,33 +72,33 @@ this file (edit the Decision column) before dependent work starts. Recommendatio
 
 | # | Decision | Findings | Recommendation | Decision |
 |---|---|---|---|---|
-| G1 | Adopt the §3.1–§3.4 reference palette (Raise values) wholesale — a deliberate, visible restyle of every app | T-6, T-10 | **Yes.** The docs were hand-ratified 07-08/07-10; code adopts them. §10 contrast re-verification is Task 1.7. | |
-| G2 | Default body size 13px (today 14) — every default-size control visibly shrinks 1px | T-2 | **Yes**, per §4; flag in release notes. | |
-| G3 | Disabled mechanism: §6's 45% opacity dim vs the shipped color-swap recipe | T-8, A-5 | **Implement the pure dim.** The renderer opacity seam (`VisualTreeRenderer.cs:60-66`, currently 0.5) wraps border + fills + content, so a separate border swap would be double-dimmed to invisibility. Dim everything at `DisabledOpacity` 0.45, drop per-control recolor branches, and drop the border swap — `Border` × 0.45 composites within ~2/channel of `BorderSubtle`; amend §6's Disabled row accordingly (Task 0.1). | |
-| G4 | Press-above-`Surface3`: add a `Surface4` step vs ratify "at Surface3, press = `BorderHover`-as-fill" | T-15 | **Ratify the rule** in §3.6 (existing precedent: TreeView, Button ghost); no new palette values. | |
-| G5 | Display-700: no token carries weight 700 once `FontWeightMedium` dies | T-3 | Add `FontWeightDisplay = 700`, documented as paired exclusively with `FontSizeDisplay`. | |
-| G6 | Vertical Slider: build or trim the spec | DR-1 | **Build** (spec is unhedged); RangeSlider stays proposed (Appendix B). | |
-| G7 | `Stack.Wrap` / `Grid.Responsive` inert stubs | CL-6 | Mark `[Obsolete("No-op — use WrapPanel / not implemented")]`, default `Responsive` to `false`; real implementations deferred (§13.5: wrapping is WrapPanel-only). | |
-| G8 | Marquee: catalog names it a removal candidate | M-26, catalog | Keep in 1.0, fix its idle 120fps tick (Task 5.5); removal is a future-major decision. | |
-| G9 | DataGrid selection column couples "checked" to row selection and suppresses the selection fill (`EffectiveShowSelectionHighlight`, DataGrid.SelectionColumn.cs:67) — data.md forbids both | D-3 | **Decouple** the checked set from row selection and stop suppressing `SelectionFill` (data.md is newer and explicit); amending data.md is the fallback. Selection-column tests move with the decision. | |
+| G1 | Adopt the §3.1–§3.4 reference palette (Raise values) wholesale — a deliberate, visible restyle of every app | T-6, T-10 | **Yes.** The docs were hand-ratified 07-08/07-10; code adopts them. §10 contrast re-verification is Task 1.7. | **Accepted 2026-07-10** |
+| G2 | Default body size 13px (today 14) — every default-size control visibly shrinks 1px | T-2 | **Yes**, per §4; flag in release notes. | **Accepted 2026-07-10** |
+| G3 | Disabled mechanism: §6's 45% opacity dim vs the shipped color-swap recipe | T-8, A-5 | **Implement the pure dim.** The renderer opacity seam (`VisualTreeRenderer.cs:60-66`, currently 0.5) wraps border + fills + content, so a separate border swap would be double-dimmed to invisibility. Dim everything at `DisabledOpacity` 0.45, drop per-control recolor branches, and drop the border swap — `Border` × 0.45 composites within ~2/channel of `BorderSubtle`; amend §6's Disabled row accordingly (Task 0.1). | **Accepted 2026-07-10** |
+| G4 | Press-above-`Surface3`: add a `Surface4` step vs ratify "at Surface3, press = `BorderHover`-as-fill" | T-15 | **Ratify the rule** in §3.6 (existing precedent: TreeView, Button ghost); no new palette values. | **Accepted 2026-07-10** |
+| G5 | Display-700: no token carries weight 700 once `FontWeightMedium` dies | T-3 | Add `FontWeightDisplay = 700`, documented as paired exclusively with `FontSizeDisplay`. | **Accepted 2026-07-10** |
+| G6 | Vertical Slider: build or trim the spec | DR-1 | **Build** (spec is unhedged); RangeSlider stays proposed (Appendix B). | **Accepted 2026-07-10** |
+| G7 | `Stack.Wrap` / `Grid.Responsive` inert stubs | CL-6 | Mark `[Obsolete("No-op — use WrapPanel / not implemented")]`, default `Responsive` to `false`; real implementations deferred (§13.5: wrapping is WrapPanel-only). | **Accepted 2026-07-10** |
+| G8 | Marquee: catalog names it a removal candidate | M-26, catalog | Keep in 1.0, fix its idle 120fps tick (Task 5.5); removal is a future-major decision. | **Accepted 2026-07-10** |
+| G9 | DataGrid selection column couples "checked" to row selection and suppresses the selection fill (`EffectiveShowSelectionHighlight`, DataGrid.SelectionColumn.cs:67) — data.md forbids both | D-3 | **Decouple** the checked set from row selection and stop suppressing `SelectionFill` (data.md is newer and explicit); amending data.md is the fallback. Selection-column tests move with the decision. | **Accepted 2026-07-10** |
 
 **Task 0.1 — Doc corrections (docs only, one commit)**
 
 **Files:** `docs/win32ui/design-system.md`, `docs/win32ui/design/modals.md` or `design/window-shell.md`,
 `docs/win32ui/known-limitations.md`.
 
-- [ ] §3.4 on-color table vs algorithm conflict (T-13): regenerate the table's on-color hexes from the stated
+- [x] §3.4 on-color table vs algorithm conflict (T-13): regenerate the table's on-color hexes from the stated
   2:1-floor/0.42-ceiling rule (dark teal `#14B8A6` → near-white, not `#06211D`), or mark the tinted hexes
   illustrative; one source of truth.
-- [ ] Blocked-owner scrim contradiction (MS-4): modals.md says "no scrim on the owner", window-shell.md + code say
+- [x] Blocked-owner scrim contradiction (MS-4): modals.md says "no scrim on the owner", window-shell.md + code say
   ~40% black dim. Pick window-shell.md's dim (matches shipped behavior + Win32 convention), fix modals.md.
-- [ ] §3.6: add the G4 top-of-ladder press rule; pin `HighlightFill` = `Primary` @ 14% (α=36) and note code.md's
+- [x] §3.6: add the G4 top-of-ladder press rule; pin `HighlightFill` = `Primary` @ 14% (α=36) and note code.md's
   current-match derivation (25% + 1px `Primary` outline); name the pressed on-color wash `OnColorPressedOverlay` =
   `Foreground` @ ~28% (α≈72, one step past the 19% hover); reword §6's Disabled row per G3 ("borders read as
   `BorderSubtle` via the 45% dim").
-- [ ] known-limitations.md: add the §13 layout-contract [gap] section (per §13 preamble, gaps "belong in
+- [x] known-limitations.md: add the §13 layout-contract [gap] section (per §13 preamble, gaps "belong in
   known-limitations") — no-shrink, all-or-nothing clip until Phase 6 lands, no min-content, no measure cache.
-- [ ] Record G1–G8 resolutions in this plan; commit `docs(win32ui): resolve polish decision gates + spec corrections`.
+- [x] Record G1–G9 resolutions in this plan; commit `docs(win32ui): resolve polish decision gates + spec corrections`.
 
 ---
 

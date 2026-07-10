@@ -79,3 +79,23 @@ Known gaps: the offscreen-EDIT measuring sandbox used by TextBox/Textarea stays 
 context menu on a non-primary monitor with a different DPI sizes by the system scale; fractional scales render
 1px hairlines antialiased rather than pixel-snapped. Automated tests run at 96 DPI, so high-DPI behavior is
 verified manually — report scaling artifacts on mixed-DPI monitor setups as bugs.
+
+## 7. Layout & render contract gaps (design-system §13)
+
+The §13 layout & render contract marks several rules as **[gap]** — stated as the contract but not yet enforced by
+the framework. Until the polish roadmap's layout phase lands, expect:
+
+- **No shrink.** No layout manager compresses children when space is tight (there is no flexbox `flex-shrink`
+  equivalent); content overflows past the container edge instead. `Stack.Wrap` and `Grid.Responsive` are
+  accepted-but-inert stubs.
+- **All-or-nothing clipping.** `Panel.ClipsContent` is a single subclass-only boolean; containers default to no-clip
+  so child shadows survive, which lets layout overflow bleed until the first clipping ancestor. The per-container
+  `Overflow` property with §13.2's ink-vs-layout split is not implemented yet.
+- **No universal `Min`/`Max`.** Only bespoke members exist (`Popover.MaxWidth`/`MaxHeight`, `Center.MinHeight`); base
+  controls cannot be clamped.
+- **`max-content` only.** Hug measurement reports the unwrapped extent; there is no `min-content`, so containers
+  cannot shrink children honestly.
+- **No ellipsis.** The DirectWrite trimming plumbing exists but is never invoked; truncated single-line text
+  hard-clips at the trailing edge.
+- **No shared responsive helper, no measure cache.** Component-local reflow thresholds are hand-rolled per control,
+  and every layout pass re-measures the subtree from scratch.

@@ -109,11 +109,14 @@ near-black on bright bases such as amber. The **subtle** treatment (below) is a 
 
 | Token         | Meaning                     | Dark base | Light base | On-color text |
 |---------------|-----------------------------|-----------|------------|---------------|
-| `Primary`     | Interactive, selected, current (default preset: Raise Teal) | `#14B8A6` | `#0D9488` | `#06211D` dark / `#FFFFFF` light |
-| `Destructive` | Irreversible / dangerous    | `#F0564A` | `#DC2626`  | `#FFFFFF` |
-| `Warning`     | Caution, at-risk            | `#F5A623` | `#B45309`  | `#231A02` dark / `#FFFFFF` light |
-| `Success`     | Completed, valid            | `#3FB950` | `#15803D`  | `#04200B` dark / `#FFFFFF` light |
-| `Info`        | Neutral information         | `#4C9AFF` | `#2563EB`  | `#FFFFFF` |
+| `Primary`     | Interactive, selected, current (default preset: Raise Teal) | `#14B8A6` | `#0D9488` | `#FAFAFA` |
+| `Destructive` | Irreversible / dangerous    | `#F0564A` | `#DC2626`  | `#FAFAFA` |
+| `Warning`     | Caution, at-risk            | `#F5A623` | `#B45309`  | `#0A0A0A` dark / `#FAFAFA` light |
+| `Success`     | Completed, valid            | `#3FB950` | `#15803D`  | `#FAFAFA` |
+| `Info`        | Neutral information         | `#4C9AFF` | `#2563EB`  | `#FAFAFA` |
+
+The on-color cells are this rule's outputs — the two fixed candidates near-white `#FAFAFA` and near-black `#0A0A0A` —
+never authored hues; regenerate them whenever a base changes.
 
 Subtle variants (for badges, alerts, selected rows): base color at 14% alpha over the host surface for fills, and the
 base color itself (dark) / a 20% darkened base (light) for text on that fill.
@@ -157,13 +160,16 @@ These sit beside the primitives above and restyle centrally with the accent / mo
 | `SubtleHoverFill` | `Foreground` @ 10% (α ≈ 26), paired with `RadiusSm` | ghost / close-button hover chips |
 | `AccentBorder` | `lerp(Border, variant.Base, 0.5)`, taking the variant `ColorSet` | accent-tinted dialog / window borders |
 | `OnColorHoverOverlay` | `Foreground` @ 19% (α ≈ 48) | hover wash on on-color surfaces (caption strip, active-tab labels) |
-| `HighlightFill` | translucent `Primary` search-match mark | `Highlight`, code editor find-matches |
+| `OnColorPressedOverlay` | `Foreground` @ 28% (α ≈ 72) — one step past hover | pressed wash on on-color surfaces |
+| `HighlightFill` | `Primary.Base` @ 14% (α = 36); the current match steps to 25% + a 1px `Primary` outline | `Highlight`, code editor find-matches |
 
 **System constants** — fixed in every theme (they do not vary by accent / mode), but still named so no control writes
-the literal: `DisabledOpacity` **0.45** (the disabled dim on content and fills), and the §6 focus halo
+the literal: `DisabledOpacity` **0.45** (the disabled dim on content, fills, and borders — a dimmed `Border` reads as
+`BorderSubtle`, so there is no separate border swap), and the §6 focus halo
 `FocusHaloAlpha` **0.25** / `FocusHaloWidth` **3px**. The neutral hover / press treatment is likewise a fixed *rule*,
 not a per-control value: **hover = one visible surface step up** from the host surface, **press = one further step**
-(the §3.1 overlay-hover rule decides the step on overlay hosts).
+(the §3.1 overlay-hover rule decides the step on overlay hosts). At the top of the ladder — hover already at
+`Surface3` — the further press step is **`BorderHover` used as a fill**, the named top-of-ladder rule.
 
 **Which axis a token rides.** The model varies along four axes, and a theme author knows what a switch touches by which
 axis a token sits on:
@@ -258,7 +264,7 @@ Every interactive control implements this matrix. A control that skips a state i
 | Pressed        | One further surface step (or `Primary.Pressed`), applied instantly (0ms in, 90ms out).              |
 | Focus-visible  | Keyboard focus only: 1px `BorderFocus` outline plus a 3px accent halo at 25% alpha outside the control bounds. Mouse/pointer focus shows no ring. |
 | Selected / checked | §3.4 `SelectionFill` for items (with the neutral hover/press step painted beneath it); solid `Primary` fill for binary/committed single values; the §2 current-item marker (1px `Primary` border on nav rows, 2px `Primary` underline on top tabs, 1px `Primary` bordered disc on the current Step) — never a sliding bar. |
-| Disabled       | Content and fills at 45% opacity; borders drop to `BorderSubtle`; no hover/press response; cursor stays default. |
+| Disabled       | Everything — content, fills, and border — dims at `DisabledOpacity` 0.45; the dimmed `Border` reads as `BorderSubtle` (no separate border swap); no hover/press response; cursor stays default. |
 | Invalid        | `Destructive` 1px border + 12px destructive message below with an icon; focus halo turns destructive while invalid. |
 | Busy / loading | Control keeps its footprint; content swaps to a `Spinner` (or skeleton for containers); input is ignored but focus is preserved. |
 | Drag (where supported) | Dragged item at 90% opacity with Raise 2 shadow; drop target shows a 2px accent insertion line. |
