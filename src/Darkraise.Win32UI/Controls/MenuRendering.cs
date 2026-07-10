@@ -29,7 +29,7 @@ internal static class MenuRendering
         item.IsEnabled ? (item.Variant.Colors(tokens)?.Base ?? tokens.Foreground) : tokens.ForegroundSubtle;
 
     /// <summary>Highlighted-row fill: the neutral hover step, tinted 14% toward the variant color for non-Default items.</summary>
-    internal static Color HighlightFill(MenuItem item, ThemeTokens tokens)
+    internal static Color MenuRowFill(MenuItem item, ThemeTokens tokens)
     {
         var accent = item.Variant.Colors(tokens)?.Base;
         // Surface3 is opaque, so a 14% lerp equals compositing the accent at 14% alpha over it (design-system.md §3.4).
@@ -157,7 +157,7 @@ internal static class MenuRendering
                     width - HighlightMarginX * 2,
                     itemHeight - HighlightInsetY * 2,
                     Tokens.RadiusSm,
-                    HighlightFill(item, Tokens)
+                    MenuRowFill(item, Tokens)
                 );
 
             if (item.Icon.HasValue)

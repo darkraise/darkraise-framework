@@ -212,4 +212,68 @@ public class ThemeTokenTests
         Assert.True(t.SpacingMd < t.SpacingLg);
         Assert.True(t.SpacingLg < t.SpacingXl);
     }
+
+    [Fact]
+    public void SelectionFill_Is14PercentPrimaryBase()
+    {
+        ThemeManager.Initialize();
+        var expected = ThemeManager.Current.Primary.Base.WithAlpha(36);
+        Assert.Equal(expected, ThemeManager.Current.SelectionFill);
+    }
+
+    [Fact]
+    public void SubtleHoverFill_Is10PercentForeground()
+    {
+        ThemeManager.Initialize();
+        var expected = ThemeManager.Current.Foreground.WithAlpha(26);
+        Assert.Equal(expected, ThemeManager.Current.SubtleHoverFill);
+    }
+
+    [Fact]
+    public void OnColorHoverOverlay_Is19PercentForeground()
+    {
+        ThemeManager.Initialize();
+        var expected = ThemeManager.Current.Foreground.WithAlpha(48);
+        Assert.Equal(expected, ThemeManager.Current.OnColorHoverOverlay);
+    }
+
+    [Fact]
+    public void OnColorPressedOverlay_Is28PercentForeground()
+    {
+        ThemeManager.Initialize();
+        var expected = ThemeManager.Current.Foreground.WithAlpha(72);
+        Assert.Equal(expected, ThemeManager.Current.OnColorPressedOverlay);
+    }
+
+    [Fact]
+    public void HighlightFill_Is14PercentPrimaryBase()
+    {
+        // 14% (alpha 36) per design-system.md §3.6 — not the alpha-60 literal Highlight.cs still
+        // hand-rolls today; that consumer site swaps to this token in a later phase.
+        ThemeManager.Initialize();
+        var expected = ThemeManager.Current.Primary.Base.WithAlpha(36);
+        Assert.Equal(expected, ThemeManager.Current.HighlightFill);
+    }
+
+    [Theory]
+    [InlineData(AppTheme.Dark, AccentPreset.Blue)]
+    [InlineData(AppTheme.Light, AccentPreset.Blue)]
+    [InlineData(AppTheme.Dark, AccentPreset.Rose)]
+    [InlineData(AppTheme.Light, AccentPreset.Rose)]
+    public void AccentBorderFor_LerpsBorderHalfwayTowardVariantBase(AppTheme theme, AccentPreset accent)
+    {
+        ThemeManager.Initialize(theme, accent);
+        var tokens = ThemeManager.Current;
+        var expected = Color.Lerp(tokens.Border, tokens.Primary.Base, 0.5f);
+        Assert.Equal(expected, tokens.AccentBorderFor(tokens.Primary));
+    }
+
+    [Fact]
+    public void AccentBorderFor_UsesThePassedVariantNotPrimary()
+    {
+        ThemeManager.Initialize(accent: AccentPreset.Blue);
+        var tokens = ThemeManager.Current;
+        var expected = Color.Lerp(tokens.Border, tokens.Destructive.Base, 0.5f);
+        Assert.Equal(expected, tokens.AccentBorderFor(tokens.Destructive));
+    }
 }

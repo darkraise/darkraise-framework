@@ -320,6 +320,14 @@ public static class ThemeManager
             Info = info,
             ChartColors = ChartColors.Get(Accent, Theme),
 
+            // Derived state tokens (design-system.md §3.6) — computed once here from the
+            // primary/surface locals already built above.
+            SelectionFill = primary.Base.WithAlpha(36),
+            SubtleHoverFill = surface.Foreground.WithAlpha(26),
+            OnColorHoverOverlay = surface.Foreground.WithAlpha(48),
+            OnColorPressedOverlay = surface.Foreground.WithAlpha(72),
+            HighlightFill = primary.Base.WithAlpha(36),
+
             // Radii follow the Radius axis. Win32UI preserves the original
             // Sm < Md < Lg < Xl progression (rather than Tailwind's
             // decreasing-from-base scheme) so existing controls keep their

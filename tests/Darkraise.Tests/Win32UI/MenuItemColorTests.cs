@@ -40,14 +40,14 @@ public class MenuItemColorTests
     {
         var item = new MenuItem { Variant = SemanticVariant.Destructive };
         var expected = Color.Lerp(ThemeManager.Current.Surface3, ThemeManager.Current.Destructive.Base, 0.14f);
-        Assert.Equal(expected, MenuRendering.HighlightFill(item, ThemeManager.Current));
+        Assert.Equal(expected, MenuRendering.MenuRowFill(item, ThemeManager.Current));
     }
 
     [Fact]
     public void DefaultHighlight_StaysNeutralSurface3()
     {
         var item = new MenuItem { Variant = SemanticVariant.Default };
-        Assert.Equal(ThemeManager.Current.Surface3, MenuRendering.HighlightFill(item, ThemeManager.Current));
+        Assert.Equal(ThemeManager.Current.Surface3, MenuRendering.MenuRowFill(item, ThemeManager.Current));
     }
 
     [Fact]

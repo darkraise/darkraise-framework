@@ -74,6 +74,32 @@ public record ThemeTokens
     /// </summary>
     public Color[] ChartColors { get; init; } = [];
 
+    // ── Derived state tokens (design-system.md §3.6) ──
+    // Every state treatment a control applies is computed once here so no
+    // control hand-rolls the alpha/lerp factor.
+
+    /// <summary><c>Primary.Base</c> @ 14% (α = 36), source-over the host surface. Selected / current / open non-solid items.</summary>
+    public Color SelectionFill { get; init; }
+
+    /// <summary><c>Foreground</c> @ 10% (α ≈ 26), paired with <see cref="RadiusSm"/>. Ghost / close-button hover chips.</summary>
+    public Color SubtleHoverFill { get; init; }
+
+    /// <summary><c>Foreground</c> @ 19% (α ≈ 48). Hover wash on on-color surfaces (caption strip, active-tab labels).</summary>
+    public Color OnColorHoverOverlay { get; init; }
+
+    /// <summary><c>Foreground</c> @ 28% (α ≈ 72) — one step past hover. Pressed wash on on-color surfaces.</summary>
+    public Color OnColorPressedOverlay { get; init; }
+
+    /// <summary><c>Primary.Base</c> @ 14% (α = 36). Search-match mark shared by <c>Highlight</c> and the code editor find-matches.</summary>
+    public Color HighlightFill { get; init; }
+
+    /// <summary>
+    /// Accent-tinted border for the given semantic variant: <c>lerp(Border, variant.Base, 0.5)</c>.
+    /// A method rather than a stored color because the variant (Primary, Destructive, ...) is
+    /// chosen per call site — accent-tinted dialog / window borders.
+    /// </summary>
+    public Color AccentBorderFor(ColorSet variant) => Color.Lerp(Border, variant.Base, 0.5f);
+
     // ── Radii (Radius axis-driven; RadiusButton lets pill go fully circular) ──
     public int RadiusSm { get; init; }
     public int RadiusMd { get; init; }
