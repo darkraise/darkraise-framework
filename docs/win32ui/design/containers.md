@@ -302,10 +302,15 @@ feature tours. Use it when slides are peers and glanceable one at a time. Do NOT
   `SpacingSm` (8).
 
 ### Variants & sizes
-- **Slide transition** (default): horizontal translate, direction follows navigation.
-- **Fade transition**: cross-fade for unrelated slides (dashboard rotators).
-- **No-loop**: ends clamp; the arrow at an end shows the disabled recipe.
-- **Chromeless**: dots only (`ShowArrows` off) for small in-card carousels; requires the keyboard/swipe path intact.
+The navigation animation is the `Transition` axis (`CarouselTransition` enum), and the viewport corner is the `Rounded`
+axis (`CarouselRounded` enum); `Loop` and `ShowArrows` are booleans.
+- **Slide transition** (`CarouselTransition.Slide`, default): horizontal translate, direction follows navigation.
+- **Fade transition** (`CarouselTransition.Fade`): cross-fade for unrelated slides (dashboard rotators).
+- **Instant** (`CarouselTransition.None`): the new slide appears with no animation.
+- **Rounded** (`CarouselRounded`: `None`/`Sm`/`Md`/`Lg`/`Full`, default `Lg`): viewport corner radius, resolved from
+  the theme radius axis so the global radius reshapes every carousel.
+- **No-loop** (`Loop` off): ends clamp; the arrow at an end shows the disabled recipe.
+- **Chromeless** (`ShowArrows` off): dots only, for small in-card carousels; requires the keyboard/swipe path intact.
 - Viewport size is app-defined; keep ≥ 200×120 so arrows do not overlap the whole slide. **No autoplay variant** —
   ambient looping motion is banned by identity (§1); rotation happens only on user input.
 
@@ -471,6 +476,84 @@ guaranteed on all roles; custom child colors must be re-checked when the host ro
 A decorated Panel is one rounded-rect fill + one 1px rounded-rect stroke — clamp the radius before D2D. Panels default
 to clipping children; a Panel that hosts Card children must disable clipping (or pad by the shadow extent) so Raise 1
 shadows are not sheared off. No shadows, no scheduler registration, ever.
+
+---
+
+## DockPane
+
+### Purpose & when to use
+`DockPane` is an inline, edge-docked panel that takes real layout space and **pushes its siblings aside** rather than
+floating over them — a right-hand inspector, a bottom console/output pane, a left properties rail. Reach for it when the
+side content is a persistent part of the workspace the user works *alongside* the main content, not a transient overlay.
+Do NOT use it for modal side tasks that should dim the page (use **Drawer**), for bottom-anchored transient pickers (use
+**Sheet**), for the primary destination switcher (use **Sidebar**), or for a user-draggable split between two peer
+regions (use **Resizable**). The defining contrast: `Drawer`/`Sheet` overlay the page under a scrim and trap focus;
+`DockPane` is non-modal, claims layout, and leaves the rest of the page fully live.
+
+### Anatomy
+- **Pane**: `SurfaceSidebar` fill (it is chrome around the content, like a rail), no outer border; a single 1px
+  `Border` divider on the **inner edge** — the one facing the content (left for a right pane, top for a bottom pane).
+- **Content**: one hosted control, wrapped in an internal `ScrollViewer` (`ContentOverflow`, default vertical) so it
+  clips and scrolls within the pane. In content-sized mode the content's measured extent drives the pane size.
+- **Resize grip (optional)**: a drag band straddling the inner edge, shown only with `ShowResizeGrip` on and a fixed
+  `Extent` set; it follows the Drawer resize-handle recipe (hover → `BorderHover`, drag → `Primary.Base`, resize
+  cursor) and clamps the new extent to `[MinExtent, MaxExtent]`.
+- **Collapsed tab (peek)**: when `CollapsedExtent` > 0, a closed pane shrinks to that strip instead of vanishing,
+  showing a persistent rail with the pane's `Icon` and `Title`; clicking it reopens. `CollapsedExtent` 0 (default)
+  hides the pane entirely when closed.
+
+### Variants & sizes
+- **Edge** (`DockEdge`, default `Right`): `Right` docks a vertical pane whose `Extent` is its width; `Bottom` docks a
+  horizontal pane whose `Extent` is its height. (An `AppShell` sets its `RightPanel`/`BottomPanel` edges automatically.)
+- **Content-sized** (default, `Extent` 0): the pane hugs its content's measured extent.
+- **Fixed** (`Extent` > 0): a pinned px size, clamped to `[MinExtent, MaxExtent]`; only fixed panes show the resize grip.
+- **Peek** (`CollapsedExtent` > 0): keeps a labelled tab visible when closed; otherwise the pane fully hides.
+- No surface/size enum beyond these; the pane spans the region it docks into on its cross axis.
+
+### States
+The pane is a container; interactivity lives in its grip and collapsed tab.
+| State | Recipe |
+|---|---|
+| Rest | `SurfaceSidebar` + inner-edge 1px `Border` divider; content live. |
+| Open ↔ closed | `IsOpen` toggles; the docked extent animates 0 ↔ target and the host reflows (see Motion). `OpenChanged` fires on the logical change, not when the slide settles. |
+| Resize grip hover / drag | Fixed-extent mode only: `BorderHover` then `Primary.Base` on the inner edge, resize cursor, live extent clamped to Min/Max (the Drawer/Resizable handle recipe). |
+| Collapsed tab | Persistent rail with `Icon` + `Title`; hover/press per §6 on the tab; click reopens. |
+| Disabled | Hosted content at 45% per §6; the pane keeps its fill, divider drops to `BorderSubtle`. |
+| Busy | Content swaps to `Skeleton`; the pane footprint holds. |
+| Focus-visible / selected / invalid | n/a at the container; the grip and tab carry their own §6 treatment. |
+
+### Motion
+Open/close is an edge **Slide** expressed as a *layout* animation: the docked extent eases 0 ↔ target over
+`TransitionDuration` (default 200ms, ease-out) and the host relayouts each frame, so siblings are pushed/pulled with the
+pane instead of being overlaid. This is bounded and event-driven (not ambient), so it stays within the §11 budget; the
+frame tick unregisters the moment the slide settles. The pane clips its content only while sliding, keeping
+`overflow: visible` at rest. Resize tracks the pointer 1:1 with no smoothing. Reduced motion / zero duration: snap.
+
+### Content & copy
+No text of its own beyond the collapsed tab's `Title` (a noun naming the pane — "Inspector", "Output" — sentence case,
+per §9) and `Icon`. The hosted content owns its own copy and empty state.
+
+### Keyboard & accessibility
+Not a focus stop itself; the hosted content, the resize grip, and the collapsed tab are the tab stops, in declaration
+order. Because the pane is non-modal it never traps focus — Tab flows through the pane and back into the page. A pane
+the user can collapse must expose a keyboard toggle at the app level (there is no built-in hotkey). Icon-only collapsed
+tabs need a tooltip; the `Title` supplies it. The divider `Border` is structure and exempt from the glyph floor.
+
+### Do / Don't
+- **Do** use `DockPane` for a persistent inspector/console the user works beside the page. **Don't** use it for a modal
+  side task — that dims and traps, which is a `Drawer`.
+- **Do** place it in the shell's `DockLayout` (or an `AppShell` `RightPanel`/`BottomPanel`) so it survives page
+  navigation. **Don't** rebuild it per page.
+- **Do** set `CollapsedExtent` when the user should still see the pane exists when closed. **Don't** fully hide a pane
+  the user then has to rediscover.
+- **Do** give fixed panes sensible `MinExtent`/`MaxExtent`. **Don't** let a drag collapse the content to unusable width.
+
+### D2D notes
+The inner-edge divider is a single pixel-snapped 1px `Border` line (left edge for a right pane, top for a bottom pane)
+— no shadow (the pane is in-flow, not floating). The slide reflows the host each frame; a redundant relayout at the
+same extent must no-op so a resize drag doesn't stutter, and a synchronous repaint keeps the pane tracking the cursor
+under the `WM_MOUSEMOVE` flood. Enable the child clip only while animating so the resting pane never shears a child
+shadow.
 
 ---
 

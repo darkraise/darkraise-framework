@@ -41,7 +41,7 @@ height = the size token) with the glyph centered.
 | Secondary   | `SurfaceRaised` fill, 1px `Border`, `Foreground` label | The default button; peer actions, dialog "Cancel" |
 | Ghost       | No fill, no border; `Foreground` label (`ForegroundMuted` glyph when icon-only) | Low-emphasis actions inside toolbars, cards, rows |
 | Destructive | Solid `Destructive` fill, `Destructive.Foreground` label      | Irreversible acts (delete, revoke); pair with a confirm dialog; one per region |
-| Subtle      | `Primary` at 14% alpha fill (`Primary.Subtle`), `Primary.SubtleForeground` label, no border | Accented but quiet: promoted secondary actions, "new" affordances |
+| Outline     | No fill; a 1px `Primary`-tinted border (the §3.6 `AccentBorder` idiom), `Foreground` label | Accented but quiet: signals the accent tone without a solid fill — a step between Secondary and Primary |
 
 Sizes (icon stays 16px at every size per §8):
 
@@ -53,11 +53,11 @@ Sizes (icon stays 16px at every size per §8):
 
 ### States
 
-| State | Primary | Secondary | Ghost | Destructive | Subtle |
+| State | Primary | Secondary | Ghost | Destructive | Outline |
 |-------|---------|-----------|-------|-------------|--------|
-| Rest | `Primary` / on-color | `SurfaceRaised` + `Border` | transparent | `Destructive` / on-color | `Primary` 14% / `Primary.SubtleForeground` |
-| Hover | `Primary.Hover` | `Surface2` + `BorderHover` | `Surface1` (one visible step above host; `Surface3` on `SurfaceOverlay` hosts per §3.1) | `Destructive.Hover` | `Primary` 20% alpha |
-| Pressed | `Primary.Pressed` | `Surface3` + `BorderHover` | `Surface2` (`Surface3`+1 on overlay hosts) | `Destructive.Pressed` | `Primary` 26% alpha |
+| Rest | `Primary` / on-color | `SurfaceRaised` + `Border` | transparent | `Destructive` / on-color | transparent + 1px `Primary`-tinted border / `Foreground` |
+| Hover | `Primary.Hover` | `Surface2` + `BorderHover` | `Surface1` (one visible step above host; `Surface3` on `SurfaceOverlay` hosts per §3.1) | `Destructive.Hover` | `Surface3` wash; border saturates toward `Primary.Base` |
+| Pressed | `Primary.Pressed` | `Surface3` + `BorderHover` | `Surface2` (`Surface3`+1 on overlay hosts) | `Destructive.Pressed` | `BorderHover` fill |
 | Focus-visible | ring + halo per §6 on top of the current fill state (all variants) | | | | |
 | Disabled | fill + label at 45% opacity; borders drop to `BorderSubtle`; no hover/press; default cursor | | | | |
 | Invalid | N/A — buttons are never invalid; validation belongs to the input that failed | | | | |
@@ -79,9 +79,9 @@ busy there is no label — the spinner is the message.
 
 Tab reaches every enabled button in visual order; Space activates on key-up, Enter on key-down; Esc while pressed
 cancels the press without firing. Focus ring appears only for keyboard focus, never on click. Contrast: every
-label/fill pairing in the table above meets ≥ 4.5:1 from the token palette; the Subtle pairing
-(`Primary.SubtleForeground` over the 14% wash) is the tightest and must be re-checked whenever an accent preset is
-added.
+label/fill pairing in the table above meets ≥ 4.5:1 from the token palette; the Outline variant keeps its label on
+`Foreground` (not the accent) so its text contrast is preset-independent, while its `Primary`-tinted border must still
+clear the 3:1 non-text floor against every host surface whenever an accent preset is added.
 
 ### Do / Don't
 
@@ -107,8 +107,8 @@ parent must not clip the 3px overdraw. Hover/press fades run through `Transition
 A horizontal row of related, independent buttons fused into one bar: pagination clusters (`◀ 1 2 3 ▶`), compact
 toolbars of peer commands. Every segment fires its own command. Do NOT use it for mutually exclusive selection — that
 is `SegmentedControl` (which keeps a selected fill); do NOT use it for persistent pressed states — attach `Toggle`s in
-a plain Stack instead; and do NOT use it for a default action paired with a menu of alternates — that is its own
-`SplitButton` control, not a hand-mixed group.
+a plain Stack instead; and do NOT use it for a default action paired with a menu of alternates — compose a `Button`
+with a `DropdownMenu` (a split-button pattern), not a hand-mixed group.
 
 ### Anatomy
 
@@ -123,8 +123,8 @@ Group height = the shared size token (`CellSm`/`Cell`/`CellLg`); segment padding
 ### Variants & sizes
 
 All segments share one variant and one size — Secondary is the default and the only generally recommended variant.
-Ghost groups are allowed inside toolbars on `SurfaceHeader`. Destructive and Subtle segments never appear inside
-groups. A default-action-plus-menu is not a ButtonGroup variant; reach for `SplitButton`.
+Ghost groups are allowed inside toolbars on `SurfaceHeader`. Destructive segments never appear inside groups. A
+default-action-plus-menu is not a ButtonGroup variant; compose a `Button` with a `DropdownMenu` instead.
 
 ### States
 
@@ -165,83 +165,6 @@ geometry or per-corner rounded rects; a uniform-radius shortcut is not acceptabl
 by 1px (or suppress leading borders) so dividers are single hairlines, pixel-snapped. The focused segment's halo needs
 3px of unclipped overdraw above its siblings.
 
-## SplitButton
-
-### Purpose & when to use
-
-One default action fused to a menu of related alternates: **Save** with **Save As…** / **Save All** behind a chevron;
-**Run** with **Run Without Debugging** / **Profile**. Use it when a command has one obvious primary path plus a small
-set of variants that would clutter the surface as separate buttons. NOT a ButtonGroup (whose segments are independent
-peers), NOT a plain Button-with-menu where the button only opens the menu (that is a DropdownMenu trigger — a
-SplitButton's main segment *acts* on click, it does not open the menu).
-
-### Anatomy
-
-1. **Action segment** — a full Button (label, optional leading icon) that runs the default command on click. Rounds
-   only its left corners at `RadiusButton`; right corners 0.
-2. **Divider** — a single 1px translucent on-color hairline — `Primary.Foreground` at 25% alpha — so it
-   stays visible on the shared accent (`Border` on Secondary).
-3. **Chevron segment** — a narrow icon-only segment (chevron-down, 16px, `CellSm`/`Cell`/`CellLg` wide to match height)
-   that opens a `DropdownMenu`. Rounds only its right corners; left corners 0.
-
-The two segments read as one fused silhouette with a seam, exactly like a two-segment ButtonGroup, but the roles are
-fixed (act / reveal) rather than peer.
-
-### Variants & sizes
-
-- **Primary** (default) — the action segment carries the solid accent fill; the most common form, since a split button
-  usually fronts a page's main verb.
-- **Secondary** — bordered/tonal, for a split action that is prominent but not the page's primary CTA.
-- Sizes `sm` / `md` / `lg` map to `CellSm` / `Cell` / `CellLg`, both segments sharing the token. No Ghost, Subtle, or
-  Destructive SplitButton — a destructive default action paired with a menu is a trap; use a plain Button plus a
-  separate menu.
-
-### States
-
-The action segment runs the full Button state matrix (rest / hover / pressed / disabled / busy). The chevron segment
-runs its own hover and pressed independently, so hovering the chevron does not light the action segment and vice
-versa; the divider never recolors. **Open**: while the DropdownMenu is open the chevron segment holds its pressed fill
-so the pair reads as active. **Busy**: the action segment swaps its content to a Spinner while the chevron stays live
-(you can still pick an alternate mid-run) unless the operation must lock the whole control. **Disabled**: usually
-whole-control; a live chevron over a disabled action is allowed only when the alternates remain valid. Focus-visible:
-each segment draws its own ring + halo and bumps z-order so the halo is not clipped by its neighbor.
-
-### Motion
-
-Segment hover/press identical to Button (90ms in / 140ms out, instant press). The chevron's DropdownMenu uses the
-standard menu Pop (180ms in / 110ms out) placed `BottomEnd` of the whole control so the panel's right edge aligns with
-the chevron. Reduced motion: instant.
-
-### Content & copy
-
-The action segment names the default action as a plain Button would ("Save", "Run", "Export"). The chevron has no
-label; its tooltip names the reveal ("More save options"). Menu rows follow DropdownMenu copy rules — verb phrases,
-ellipsis for dialog-openers — and the first row is *not* a duplicate of the default action (the main segment already
-is that action).
-
-### Keyboard & accessibility
-
-Two tab stops in reading order: action segment first, then chevron. Space/Enter on the action fires the default;
-Space/Enter or Down/Alt+Down on the chevron opens the menu with its first row highlighted; inside, DropdownMenu's key
-map applies; Esc closes the menu and returns focus to the chevron. The 0-gap seam is exempt from the ≥ 4px
-target-separation rule (1px divider + distinct hover fills carry the cue); each segment still meets the 24×24px
-minimum target, so the chevron segment is never narrower than `CellSm`.
-
-### Do / Don't
-
-- **Do** make the main segment *act* on click. **Don't** ship a "split button" whose main segment only opens the menu.
-- **Do** keep the default action out of the dropdown. **Don't** repeat "Save" as the first menu row under a "Save" segment.
-- **Do** use an on-color hairline (`Primary.Foreground` at 25% alpha) for the divider on a Primary fill. **Don't** let the seam vanish into the accent.
-- **Do** reserve SplitButton for one-primary-plus-variants. **Don't** use it for a row of peer commands (that is ButtonGroup).
-
-### D2D notes
-
-Per-corner radii as ButtonGroup (action left-rounded, chevron right-rounded, inner corners 0) — path geometry or
-per-corner rounded rects, no uniform-radius shortcut. The divider is a single pixel-snapped hairline drawn once, a
-translucent on-color hairline (`Primary.Foreground` at 25% alpha) so it survives on the solid accent. Anchor the DropdownMenu to the whole-control
-rect's `BottomEnd`, not the chevron alone, so the panel does not drift left of the action segment. Each segment's
-focus halo needs 3px of unclipped overdraw above its neighbor.
-
 ## Toggle
 
 ### Purpose & when to use
@@ -265,7 +188,7 @@ Sizes: **sm** `CellSm` (24) for toolbar rows, **md** `Cell` (32) default. No lg 
 
 ### States
 
-Checked follows the §3.4 binary rule: **solid `Primary` fill + on-color glyph** — not the 14% selection wash, which is
+Checked follows the §3.4 binary rule: **solid `Primary` fill + on-color glyph** — not `SelectionFill`, which is
 reserved for list items.
 
 | State | Unchecked | Checked |
@@ -297,7 +220,7 @@ On-color glyph contrast over `Primary` is guaranteed by the palette across accen
 
 ### Do / Don't
 
-- **Do** use solid `Primary` for checked. **Don't** use the 14% subtle wash — at toolbar sizes it reads as hover, not state.
+- **Do** use solid `Primary` for checked. **Don't** use `SelectionFill` — at toolbar sizes the 14% wash reads as hover, not state.
 - **Do** keep the tooltip constant. **Don't** flip the tooltip verb with the state.
 - **Do** group related toggles with `SpacingXs` (4) gaps in toolbars. **Don't** fuse toggles into a ButtonGroup — fused
   segments imply exclusivity.
@@ -405,7 +328,7 @@ Faces are display-only visual nodes: not hit-testable, not focusable; the Swap o
 |---------|-------------|----------|
 | Default | none — bare glyph | inside a `Toggle` host, or in dense chrome where a wash would add noise |
 | Outlined | 1px `Border` | standalone in headers/toolbars needing a visible affordance |
-| Filled | `SurfaceRaised` fill + 1px `Border` | standalone on `SurfaceBase` where it must read as a button |
+| Filled | `Surface3` fill, no border (deepens on hover) | standalone on `SurfaceBase` where it must read as a button |
 
 Face content larger than an icon (short labels like "Follow"/"Following") is allowed; the container then sizes to the
 larger face plus Button md padding, and both faces reserve that footprint so the flip never resizes the control.
@@ -418,7 +341,7 @@ accent fill** in either state — if the design needs the accent, wrap it in a T
 | State | Recipe |
 |-------|--------|
 | Rest | per-variant chrome; face glyph `ForegroundMuted` (icon) / `Foreground` (text face) |
-| Hover | Default/Outlined: `Surface1` wash (`Surface3` on overlay hosts); Filled: `Surface2`; Outlined/Filled border → `BorderHover`; glyph rises to `Foreground` |
+| Hover | Default/Outlined: one visible surface step up (`Surface1` on base, `Surface3` on overlay hosts, §3.1); Filled: fill deepens one step to `BorderHover`; the Outlined variant keeps its 1px `Border`; glyph rises to `Foreground` |
 | Pressed | one further surface step, instant |
 | Focus-visible | §6 ring + halo |
 | Checked (`IsOn`) | expressed only by which face shows — no fill change |

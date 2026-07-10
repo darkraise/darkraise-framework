@@ -80,6 +80,93 @@ values (use `TagsInput`), or picking from a known set (use `ComboBox`/`Select`).
 - The selection fill is drawn as run rectangles *behind* the text in one pass — never redraw recolored substrings on top
   (offset double-draw ghosts).
 
+## AdornedInput
+
+### Purpose & when to use
+A single-line field with inner **prefix** and **suffix** slots that hold arbitrary controls — a search icon, a clear
+button, a unit label, a small action button, a nested picker — laid out inside one bordered, focus-within surface. It
+is the general "input with adornments" primitive: a Flat `TextBox` fills the middle while the prefix docks left and the
+suffix docks right, and the wrapper owns the border, fill, and focus ring. It generalizes `NumberInput` (whose stepper
+column is simply a suffix). Use it whenever an affordance must sit *inside* the well beside the text. Do NOT use it for
+a plain single-line value with no adornment (use `TextBox` — its own decorative prefix/clear slots cover the light
+cases), for footer actions below a multi-line composer (use `InputGroup`), or for multiple discrete values (use
+`TagsInput`).
+
+### Anatomy
+- **Shell**: the standard `TextBox` well recipe — 1px `Border`, `RadiusMd`, `Cell` height — but the *wrapper* owns the
+  border, background, and focus ring; the inner field is Flat so nothing paints a second edge inside.
+- **Inner field**: a Flat `TextBox` docked `Fill`, carrying the value text (Body 13px `Foreground`), placeholder
+  (`ForegroundSubtle`), caret, and selection — all per the `TextBox` spec.
+- **Prefix slot** (optional): a control docked left, inset from the rounded border by the field's own inner text
+  padding so the affix sits exactly where the text does. The `LeadingIcon` helper drops a 16px `ForegroundMuted` glyph
+  here (the search-box affordance).
+- **Suffix slot** (optional): a control docked right, inset the same way. Unlike a `TextBox`'s decorative suffix, this
+  slot holds *interactive* controls — a clear button, a unit `Select`, a reveal toggle — each keeping its own hit test.
+- Only the side that actually carries an affix is padded, so a prefix-only field never double-insets the trailing edge.
+
+### Variants & sizes
+- **Adorned** (default) — prefix and/or suffix present; either slot may be empty.
+- The affix content is the variant axis, not a fixed enum: an icon, a button, a label, or a nested control all compose.
+- Sizes follow `TextBox` (`CellSm`/`Cell`/`CellLg`); the inner Flat field tracks the shell height, and the affix inset
+  re-derives on a theme/density switch so it stays on the text.
+
+### Builder / fluent affix
+The ergonomic path lives on `TextBox` itself: `View.TextBox().Prefix(control)`, `.Suffix(control)`,
+`.LeadingIcon(kind)`, or `.TrailingIcon(kind)` each **upgrade the TextBox into an `AdornedInput` in place** — the
+builder swaps in the wrapper and re-hosts the flat field, so callers never construct the composite by hand.
+`LeadingIcon`/`TrailingIcon` drop a 16px `ForegroundMuted` `Icon` into the prefix/suffix slot, making
+`View.TextBox().LeadingIcon(IconKind.Search)` the one-line search field. Starting from the wrapper, `AdornedInput`'s
+own builder exposes the same `Prefix`/`Suffix`/`LeadingIcon`/`TrailingIcon` chain.
+
+### States
+Border and focus follow the input recipe on the *wrapper* — the inner field's focus drives the shell (focus-within):
+
+| State | Recipe |
+|---|---|
+| Rest | Shell `Border`; inner field and affixes transparent over the well fill. |
+| Hover | Shell border → `BorderHover` (90ms in / 140ms out); fill unchanged (bordered control per §6). |
+| Focus-within | Shell border → `BorderFocus` whenever the inner field holds focus (any focus, mouse or keyboard); the keyboard-only 3px accent halo draws around the **shell**, not the inner field. Clicking anywhere on the shell focuses the field. |
+| Selected | Inline text selection per the category recipe — `SelectionFill` behind the run, text stays `Foreground`. |
+| Disabled | Whole control at 45% opacity; shell border `BorderSubtle`; affixes disabled with it. |
+| Invalid | `HasError` turns the shell border `Destructive`; the message renders in the wrapping `Field`, never inside the box. |
+| Busy | An affix control may swap to a 16px `Spinner`; the field stays editable. |
+
+### Motion
+- Shell border transitions 90ms in / 140ms out (§7 micro); the focus-within border change rides the same 90ms fade.
+- Affixes appearing/disappearing (e.g. a clear button shown only when there is text) fade 90ms — no slide, no layout
+  jump beyond the affix's own width.
+
+### Content & copy
+- Placeholder is a format example, sentence case, no terminal period — as `TextBox`.
+- A prefix icon is decorative and names nothing; if the adornment carries meaning (a unit, a currency), make it a suffix
+  label the user reads, not a prefix glyph they must decode.
+- Interactive affixes name their action via tooltip when icon-only (§8).
+
+### Keyboard & accessibility
+- Tab focuses the field; interactive affixes are their own tab stops in visual order (prefix → field → suffix), matching
+  `InputGroup`'s focus-within model. A purely decorative prefix icon is not a tab stop.
+- The wrapper carries the focus-within border and halo, so the "you are editing here" signal is the shell, not the inner
+  field.
+- Contrast follows `TextBox`: value `Foreground` ≥ 4.5:1, placeholder `ForegroundSubtle` ≥ 3:1; never signal validity by
+  border color alone — pair with the `Field` message.
+
+### Do / Don't
+- **Do** let the shell own the only border and keep the inner field Flat. **Don't** give the inner `TextBox` its own
+  border or fill — the double edge is the tell of a mis-composed adorned input.
+- **Do** put actionable affixes (clear, reveal, unit picker) in the suffix. **Don't** make a prefix glyph clickable —
+  leading adornments orient, trailing adornments act.
+- **Do** reach for `NumberInput` when the suffix is a stepper. **Don't** hand-roll a stepper suffix when the specialized
+  control exists.
+- **Do** keep affix insets in step with density. **Don't** hardcode a gap — the inset derives from the field's inner
+  text padding so the affix lands on the text.
+
+### D2D notes
+- The shell clips its children to the rounded rect (`RadiusMd`, clamped to `min(w,h)/2`) so affix corners follow the
+  border radius; pixel-snap the 1px shell border.
+- The keyboard halo draws outside the shell bounds — the host must not clip the group's 3px overflow.
+- Affix controls render on the shell's surface; their hover fills step one visible surface above the well, exactly as
+  `InputGroup` footer controls do.
+
 ## Textarea
 
 ### Purpose & when to use

@@ -119,9 +119,10 @@ entirely rather than showing a label with nothing under it. Footer secondary lin
 ## MenuBar
 
 ### Purpose & when to use
-The horizontal menubar: an application's full command surface in the window chrome ("File Edit View Help"). Use it
-for document-style or pro apps whose command count outgrows toolbars. NOT for navigation between app sections (that
-is TabControl or Sidebar), NOT for a single button's commands (DropdownMenu).
+The horizontal menubar (implemented by the `Menu` class, `Controls/Menu.cs`): an application's full command surface in
+the window chrome ("File Edit View Help"). Use it for document-style or pro apps whose command count outgrows toolbars.
+NOT for navigation between app sections (that is TabControl or Sidebar), NOT for a single button's commands
+(DropdownMenu).
 
 ### Anatomy
 - Bar: `SurfaceHeader` strip, `Cell` (32px) tall, full window width, 1px `BorderSubtle` bottom hairline. Bar content
@@ -193,57 +194,64 @@ fill is a solid computed once per theme change, not per frame.
 Switches between peer views *within* a page or region — settings categories, editor documents, detail panes. Exactly
 one tab is active; inactive content unloads or hides but keeps its state. Use the closable style only for
 user-created working sets (documents, terminals). Do NOT use tabs for the app's top-level destinations (use
-`Sidebar`), for exclusive value selection inside a form (use `SegmentedControl`, which uses a solid fill chip, not a
-tab underline), or for progressive disclosure of one region (use `Accordion`/`Collapsible`).
+`Sidebar`), for exclusive value selection inside a form (use `SegmentedControl` — the `Segmented` tab variant looks
+similar but switches views, not form values), or for progressive disclosure of one region (use
+`Accordion`/`Collapsible`).
 
 ### Anatomy
 
-- **Strip (top, default)**: height 40px = `Cell` tab rows + `SpacingXs` top and bottom breathing room; sits on the
-  page surface with a 1px `BorderSubtle` baseline hairline along its bottom edge, full width. Tabs left-aligned,
-  gap `SpacingXs` (4).
-- **Tab**: height `Cell` (32), horizontal padding `SpacingMd` (12), corner radius `RadiusSm` on the hover fill only —
-  the tab itself has no border at rest. Contents: optional 16px leading icon, `SpacingSm` (8) gap, label Small 12px,
-  optional count badge, optional close button.
-- **Active marker**: a static 2px `Primary` underline along the active tab's bottom edge, inset `SpacingXs` from each
-  side, overlaying the baseline hairline — the §2 current-item marker for top tab strips; it cross-fades in and out,
-  it does not travel between tabs.
+- **Strip** (`TabPosition`, default `Top`): the `Top` strip is 40px = `Cell` tab rows + `SpacingXs` top/bottom
+  breathing room, full width, tabs left-aligned with gap `SpacingXs` (4); the `Left` strip is a vertical rail (~160px,
+  clamped to the longest tab) of full-width `Cell` (32) rows. All three variants support both positions.
+- **Tab**: height `Cell` (32), horizontal padding `SpacingMd` (12). Contents: optional 16px leading icon, `SpacingSm`
+  (8) gap, label Small 12px, optional count badge, optional close button. The rest fill and the active marker are the
+  variant's (below).
+- **Active marker** (varies by variant): **Underline** paints a static 2px `Primary` underline along the active tab's
+  content edge, inset `SpacingXs`, overlaying the baseline hairline (the §2 top-tab marker); **Elevated** frames the
+  active tab with a 1px `Primary` border that opens into a matching `Primary`-bordered content area (a folder-tab that
+  is part of the frame); **Segmented** lifts the active tab to an accent-bordered chip inside the sunken track. All
+  cross-fade in place at the 90ms micro tempo — none travels between tabs.
 - **Close button**: 12px x glyph in a 16px visual square (`RadiusSm` hover fill), 24×24 hit target, placed 6px after
   the label.
-- **Overflow button**: `CellSm` (24) square icon button with a 16px chevron-down glyph, pinned at the strip's right
-  end, separated by a 1px `BorderSubtle` vertical hairline with `SpacingSm` margin.
-- **Left-docked strip**: width fits the longest tab, clamped to 240px max; rows are `Cell` (32) tall, full-width,
-  text left-aligned, `RadiusMd` hover fill; the active row carries the rectangular-nav marker — a 1px `Primary`
-  border + `Primary` 14% `SelectionFill` — and the strip's right edge carries the 1px `BorderSubtle` hairline.
+- **Overflow button**: `CellSm` (24) square icon button with a 16px chevron-down glyph, pinned at the strip's trailing
+  end, separated by a 1px `BorderSubtle` hairline with `SpacingSm` margin.
 
 ### Variants & sizes
 
-- **Underline (default)**: transparent strip + baseline + 2px `Primary` underline, as above. The standard for
-  settings and detail views.
-- **Sunken**: the strip is a `SurfaceSunken` well (`RadiusMd`, 1px `Border`), inner padding `SpacingXs`; the active
-  tab raises to `SurfaceRaised` with a 1px `Border` and `RadiusSm`, and still shows the bottom 2px `Primary`
-  underline. Use for
-  document/terminal working sets where tabs are closable and the well signals "container of things you opened".
-- **Left-docked**: vertical variant per the anatomy above; for 6+ long-labeled categories (settings pages).
-- One size only (`Cell` rows). Density is not achieved by shrinking tabs.
+The visual style is the `Variant` axis (`TabVariant`); the docking edge is the orthogonal `Position` axis
+(`TabPosition`).
+- **Elevated (`TabVariant.Elevated`, default)**: Visual-Studio-style tabs on a `SurfaceSunken` strip (rounded to the
+  theme radius). The active tab is a `RadiusMd` card framed with a 1px `Primary` border on every edge except the one
+  opening into the content, and the content area carries the same 1px `Primary` frame — one continuous accent outline.
+  Active interior `SurfaceBase`, label `Foreground` 600; inactive tabs `SurfaceSunken` / `ForegroundMuted`, hover
+  `Surface3`. The workhorse default for document panes and detail views.
+- **Underline (`TabVariant.Underline`)**: transparent strip + a 1px `BorderSubtle` baseline + a static 2px `Primary`
+  underline on the active tab (the §2 top-tab marker). The lightest treatment, for settings pages.
+- **Segmented (`TabVariant.Segmented`)**: the tabs sit inside a `SurfaceSunken` rounded track (`RadiusLg`); the active
+  tab is an accent-bordered chip (`Primary` border + interior at `RadiusMd`) with a `Primary` 600 label, hover
+  `Surface2`. Reads like a `SegmentedControl` — for inline exclusive view switches and closable working sets.
+- **Position** (`TabPosition`, default `Top`): `Top` runs the strip along the top edge; `Left` docks it as a vertical
+  rail with full-width rows. Every variant supports both.
+- One row height (`Cell`). Density is not achieved by shrinking tabs.
 
 ### States
 
 | State | Recipe |
 |---|---|
 | Rest (inactive) | Label `ForegroundMuted` weight 400, icon `ForegroundMuted`, no fill. |
-| Hover | `Surface1` fill (`Surface2` inside the Sunken well), label lifts to `Foreground`; 90ms in / 140ms out. |
-| Pressed | One further step (`Surface2`, or `Surface3` in the well), 0ms in / 90ms out. |
+| Hover | Underline: `Surface1` on the page surface. Elevated / Segmented: one visible step above the `SurfaceSunken` strip (`Surface3` / `Surface2`). Label lifts to `Foreground`; 90ms in / 140ms out. |
+| Pressed | One further surface step, 0ms in / 90ms out. |
 | Focus-visible | 1px `BorderFocus` + 3px `Primary` 25% halo around the tab; keyboard only. |
-| Selected (active) | Label `Foreground` weight 600, icon `Foreground`, active marker present; Sunken adds the raised fill. Top tabs carry the 2px `Primary` underline alone with no fill — the underline is the whole marker; the left-docked variant, being a nav list, adds the 1px `Primary` border + `Primary` 14% `SelectionFill` like a sidebar item. |
+| Selected (active) | Label weight 600, icon lifts; the active marker is the variant's — Underline = the 2px `Primary` underline alone (no fill); Elevated = the 1px `Primary` frame + `SurfaceBase` interior; Segmented = the accent-bordered chip with a `Primary` label. Each pairs the marker with the 600 weight, never color alone. |
 | Disabled | Tab at 45% opacity, skipped by arrow navigation, no tooltip pretending it works. |
 | Invalid | Validation-carrying tabs (e.g. a form section with errors) show a 6px `Destructive` dot after the label — never a red tab label alone. |
 | Busy | A loading tab swaps its leading icon for a 16px `Spinner`; label stays; activation is allowed. |
 
 ### Motion
 
-- Activation: the underline does not slide between tabs — it clears on the old tab and paints in on the new over a
-  90ms micro-fade, together with the label weight/color change. Content swaps with a 90ms crossfade — no sliding
-  pages in 1.0.
+- Activation: the active marker (underline, accent frame, or chip) does not slide between tabs — it clears on the old
+  tab and cross-fades in on the new over a 90ms micro-fade, together with the label weight/color change. Content swaps
+  with a 90ms crossfade — no sliding pages in 1.0.
 - Close: the closing tab collapses its width to 0 over 150ms ease-in-out while fading; siblings slide left in the
   same layout pass. Focus and activation move to the right neighbor, else the left.
 - Overflow menu: Pop pattern, 180ms, anchored to the overflow button. Scroll-mode strips animate scroll 150ms.
@@ -258,28 +266,29 @@ empty-state invitation, e.g. "Open a file to start editing", Body 13px `Foregrou
 ### Keyboard & accessibility
 
 - The strip is one composite tab stop; Tab then moves into the active tab's content, not the next tab.
-- Left/Right (Up/Down when left-docked) move focus between tabs; activation follows focus after a 150ms settle
-  (automatic activation) except in the Sunken/closable variant, where Enter/Space activates (manual — documents may
+- Left/Right (Up/Down in the `Left` position) move focus between tabs; activation follows focus after a 150ms settle
+  (automatic activation) except in the Segmented/closable variant, where Enter/Space activates (manual — documents may
   be expensive to load). Home/End jump to first/last. Ctrl+Tab / Ctrl+Shift+Tab cycle; Delete or Ctrl+W closes a
   closable tab; Esc inside the overflow menu returns focus to the overflow button.
 - Closing the focused tab moves focus to its neighbor — focus is never dropped.
-- Active state pairs the 2px `Primary` underline (a 1px `Primary` border on left-docked rows) + weight 600; inactive
-  `ForegroundMuted` must hold ≥4.5:1 on its strip surface.
+- Active state always pairs the variant's marker (underline, accent frame, or accent chip) with weight 600 — never
+  color alone; inactive `ForegroundMuted` must hold ≥4.5:1 on its strip surface.
 
 ### Do / Don't
 
 - **Do** keep one row of tabs and overflow the rest. **Don't** wrap tabs to a second row.
 - **Do** put the close affordance on hover and on the active tab. **Don't** render 12 close buttons at rest.
-- **Do** use the left-docked variant when labels are long. **Don't** truncate every top tab to make them fit.
+- **Do** use the `Left` position when labels are long. **Don't** truncate every top tab to make them fit.
 - **Do** confirm before closing a tab with unsaved changes (dialog: "Close without saving?"). **Don't** close silently.
 - **Do** keep tab order stable. **Don't** re-sort tabs on activation (no MRU reordering of the visible strip).
 
 ### D2D notes
 
-- The underline cross-fades between tabs rather than sliding: fade the old tab's 2px `Primary` underline out and the
-  new tab's in over 90ms, each pixel-snapped; there is no x/width interpolation.
-- Baseline hairline and underline overlap: draw the baseline first, the 2px `Primary` underline second, both
-  pixel-snapped, so no seam shows.
+- The active marker cross-fades between tabs rather than sliding — fade the old out and the new in over 90ms, each
+  pixel-snapped; there is no x/width interpolation. For Underline, that marker is the 2px `Primary` underline: draw
+  the baseline hairline first and the underline second (both pixel-snapped) so no seam shows.
+- Elevated and Segmented draw the active accent border as two aligned rounded-rect fills (accent base, then the
+  interior surface inset 1px) rather than a stroked rect, so the 1px frame stays crisp instead of anti-aliasing to ~2px.
 - The width-collapse close animation changes layout every frame — batch it through the strip's own layout pass and
   cap it to the strip (do not relayout the content region per frame).
 - Overflow menu is a `SurfaceOverlay` popup with Raise 2; the strip itself never casts a shadow.
@@ -488,13 +497,17 @@ users need random access to pages and a sense of total size. Do NOT use it for f
 
 ### Variants & sizes
 
-- **Default**: bordered prev/next, ghost page cells, subtle-fill current page. For table footers and search results.
-- **Outlined**: 1px `Border` on every cell, current page swaps to a 1px `Primary` border + `Primary` text. For dense
-  data pages where the row needs firmer structure against busy content.
-- **Compact**: prev/next buttons flanking a static label "3 of 24" (Small 12px, `ForegroundMuted`, current page
-  number in `Foreground` 600), no page cells, no ellipsis. For card footers, toolbars, and widths under ~320px.
-- **Small size**: `CellSm` (24) cells with Caption 11px labels for embedding inside dense grids; gap stays
-  `SpacingXs` (the minimum target separation).
+The variant is the `Variant` property (`PaginationVariant`); the size is a separate, orthogonal `SizeVariant` axis.
+- **Default** (`PaginationVariant.Default`): bordered prev/next, ghost page cells, `SelectionFill` current page. For
+  table footers and search results.
+- **Outlined** (`PaginationVariant.Outlined`): 1px `Border` on every cell; the current page swaps to a 1px `Primary`
+  border + `Primary` 600 text. For dense data pages where the row needs firmer structure against busy content.
+- **Filled** (`PaginationVariant.Filled`): a rounded track fill behind all cells; the current page is a solid `Primary`
+  fill with on-color text — the §3.4 committed-value idiom, not `SelectionFill`, so a Filled row reads as one connected
+  control. For prominent standalone pagers.
+- **Size** (`SizeVariant`, a `FontSize`): `Sm` = `CellSm` (24) cells with Caption 11px labels for dense grids · `Md` =
+  `Cell` (32), the default · `Lg` = `CellLg` (40); the gap stays `SpacingXs` (the minimum target separation). Size is
+  orthogonal to the three variants — there is no separate "compact" variant.
 
 ### States
 
@@ -504,7 +517,7 @@ users need random access to pages and a sense of total size. Do NOT use it for f
 | Hover | `Surface1` fill on base surfaces (step up per host), label `Foreground`; 90ms in / 140ms out. Prev/next: `BorderHover` plus the same fill step. |
 | Pressed | `Surface2` (0ms in / 90ms out). |
 | Focus-visible | 1px `BorderFocus` + 3px `Primary` 25% halo on the focused cell; keyboard only. |
-| Selected (current page) | `Primary` 14% `SelectionFill` + label `Foreground` weight 600 — the `SelectionFill` recipe (§3.4), not a solid accent block; the Outlined variant expresses it as a 1px `Primary` border + `Primary` 600 text instead. The current cell stays interactive-looking but re-clicking is a no-op. |
+| Selected (current page) | Default: `Primary` 14% `SelectionFill` + label `Foreground` weight 600 — the `SelectionFill` recipe (§3.4), not a solid accent block. Outlined: a 1px `Primary` border + `Primary` 600 text. Filled: a solid `Primary` fill + on-color text (the §3.4 committed-value idiom). The current cell stays interactive-looking but re-clicking is a no-op. |
 | Disabled | Prev at page 1 and next at the last page render at 45% opacity with `BorderSubtle`, no hover, and are skipped by arrow navigation. The whole control disabled: everything 45%, no response. |
 | Invalid | N/A. |
 | Busy | While a page loads, the row stays enabled-looking but ignores input; the host view shows the loading state (skeleton rows) — pagination itself shows no spinner. |
@@ -517,9 +530,8 @@ element is each cell's own fill fade. The current-page fill fades in over 90ms o
 ### Content & copy
 
 Numbers only in cells — never "Page 3". Prev/next are icon-only and carry tooltips "Previous page" / "Next page"
-(first/last: "First page" / "Last page"). Compact label format: "{current} of {total}", sentence case, no "page"
-prefix when space is tight; with room, "Page 3 of 24" is acceptable in surrounding copy but not inside the control.
-Zero or one page: hide the control entirely — never render a lone disabled "1".
+(first/last: "First page" / "Last page"). A running "{current} of {total}" or "Page 3 of 24" belongs in surrounding
+copy, not inside the control. Zero or one page: hide the control entirely — never render a lone disabled "1".
 
 ### Keyboard & accessibility
 
@@ -536,7 +548,7 @@ Zero or one page: hide the control entirely — never render a lone disabled "1"
 
 - **Do** keep the visible window odd-sized and centered on the current page. **Don't** let the row change width as
   the user pages (reserve the ellipsis slots).
-- **Do** switch to Compact below ~320px of available width. **Don't** wrap cells to a second line.
+- **Do** drop to the `Sm` size (or fewer visible pages) when width is tight. **Don't** wrap cells to a second line.
 - **Do** hide the control at ≤1 page. **Don't** show it disabled as decoration.
 - **Do** keep page size changes outside this control (a `ComboBox` beside it). **Don't** bolt a rows-per-page menu
   onto the pagination row itself.
@@ -550,3 +562,135 @@ Zero or one page: hide the control entirely — never render a lone disabled "1"
   outside the 90/140ms hover fades.
 - `RadiusMd` (6) on `CellSm` (24) cells is well under the min(w,h)/2 clamp but still snap the rects to whole pixels so
   the 1px outlines of adjacent bordered cells do not blur together.
+
+---
+
+## AppShell
+
+### Purpose & when to use
+
+`AppShell` (`Controls/AppShell.cs`) is the full-window navigation scaffold: it composes a `Sidebar` with a
+`NavigationHost` (and optional top/side/bottom panels) and binds them to a `OneActiveConductor<DarkraiseScreen>`, so
+declaring a list of pages yields a working shell — the rail, the content region, the active-page sync, and navigation
+by key, index, or sidebar click. Use it as the root of an MVVM app whose screens are peer destinations. Do NOT use it
+for a single-screen tool (host the one view), for within-page view switching (use `TabControl`), or when you need a
+bespoke chrome layout the DockPanel scaffold can't express (compose `Sidebar` + `NavigationHost` yourself).
+
+### Anatomy
+
+A `DockLayout` scaffold around the shared nav surfaces:
+- **Sidebar** (`DockPosition.Left`, when `ShowSidebar`): the destination rail (the Sidebar spec). Its sections and
+  items are built from each page's `Category` and `Icon`/`Label`, and clicking an item navigates.
+- **Content** (`DockPosition.Fill`): a `NavigationHost` (below) that swaps in the conductor's active screen's view.
+- **TopBar** (`DockPosition.Top`, optional): a bar across the content region, right of the rail and above the host —
+  typically an `AppBar`; persists across page navigation.
+- **RightPanel / BottomPanel** (`DockPosition.Right` / `Bottom`, optional): usually `DockPane`s (their `Edge` is set
+  automatically) for a persistent inspector or console.
+
+### Variants & sizes
+
+One scaffold; the knobs are which regions are present:
+- **With / without sidebar** (`ShowSidebar`, default on).
+- **Pages** are declared as `ShellPage`s (`Key`, `Label`, `Icon`, optional `Category` for section grouping, and a
+  `ScreenFactory` or `ControlFactory`). Categories become the Sidebar's labelled sections.
+- **Optional TopBar / RightPanel / BottomPanel** as above.
+- Size fills the host window; the rail and panels take their own widths per their specs.
+
+### States
+
+The shell itself is structural; state lives in its hosted surfaces.
+| State | Recipe |
+|---|---|
+| Rest | Rail + content (+ optional bars) laid out; the active page's sidebar item carries the §2 current-item marker. |
+| Navigating | `Navigate` / `NavigateAsync` activates the page's screen on the conductor; the host swaps views and the active sidebar item syncs. `Navigated` fires with the page key. |
+| Busy / disabled / invalid | n/a at the shell; the active screen and rail own their states (a page loading shows its own busy scaffold; a nav item loading swaps its icon for a `Spinner` per the Sidebar spec). |
+
+### Motion
+
+None of its own beyond its parts: the Sidebar collapse animates per its spec, view swaps follow the `NavigationHost`
+(instant in 1.0), and a `DockPane` slides per its spec. The shell just relayouts when a region's size changes.
+
+### Content & copy
+
+No copy of its own; page labels (Sidebar items and, mirrored, an AppBar title) follow the Sidebar/AppBar voice — one
+name per destination across the whole flow (§9). Section labels come from each page's `Category`.
+
+### Keyboard & accessibility
+
+The shell delegates: the Sidebar is one composite tab stop, the content region and any bars are ordinary stops in
+declaration order, and initial focus lands in the content, not the rail (§10). Exactly one page is active at a time —
+the conductor guarantees it, and the shell reflects it in the rail marker.
+
+### Do / Don't
+
+- **Do** declare peer destinations as `ShellPage`s and let `AppShell` build the rail. **Don't** hand-add Sidebar items
+  and wire navigation separately — they drift out of sync with the conductor.
+- **Do** group pages with `Category` for labelled sidebar sections. **Don't** flatten unrelated pages into one list.
+- **Do** put a persistent inspector/console in `RightPanel` / `BottomPanel` as a `DockPane`. **Don't** rebuild it per page.
+- **Do** mirror the active page's label in a `TopBar` `AppBar`. **Don't** invent a second name for the same destination.
+
+### D2D notes
+
+Pure composition — the shell paints nothing itself; its `DockLayout` arranges the rail, bars, panels, and host, each of
+which owns its rendering. Keep region measures on whole pixels so the content fill starts on a pixel boundary and the
+chrome hairlines stay crisp.
+
+---
+
+## NavigationHost
+
+### Purpose & when to use
+
+`NavigationHost` (`Controls/NavigationHost.cs`) is Win32UI's content host — the equivalent of a WPF `ContentControl`:
+it shows exactly one child and swaps it on navigation. Bound to a `OneActiveConductor<DarkraiseScreen>`, it resolves
+and displays the conductor's active screen's view; unbound, it hosts an imperative control via `SetContent`. Use it
+wherever a region must swap its whole content by view-model (the content region of an `AppShell`, a master-detail
+detail pane, a wizard body). Do NOT use it for switching between peer tabs with a visible strip (use `TabControl`), for
+a list of items (use `ListBox` / `DataGrid`), or as a layout container (it holds one child, not a stack).
+
+### Anatomy
+
+Invisible host, one child:
+- **Active child**: the current screen's view (resolved once via `DataTemplateBinder`, the MVVM `FooViewModel` →
+  `FooView` convention) or the control passed to `SetContent`, filling the host bounds.
+- **View cache**: each screen's resolved view is cached and **detached** (not disposed) on swap, so returning to a
+  screen preserves its view state; a view is cleaned up and disposed only when its screen leaves the conductor's
+  `Items` (or the host itself is disposed).
+- No fill, border, or padding of its own — the host is a swap point, not a surface.
+
+### Variants & sizes
+
+- **Conductor-bound** (`Bind(conductor)`): tracks `ActiveItem`, swapping the view on change and evicting views for
+  removed screens.
+- **Imperative** (`SetContent(control)`): a plain single-child host that swaps and disposes the previous child like a
+  normal control.
+- Size is content-driven / fills its allotted region; `Current` exposes the shown child.
+
+### States
+
+| State | Recipe |
+|---|---|
+| Rest | The active child fills the host. |
+| Swap | On `ActiveItem` change the outgoing view detaches (state kept) and the incoming one attaches; on removal from the conductor the leaving view is cleaned up and disposed. |
+| Empty | No active item / no content → the host is empty (the region's own empty state, if any, is the host layout's job). |
+| Disabled / busy / invalid / focus / selected | n/a — the host is transparent; the hosted screen owns every state. |
+
+### Motion
+
+None in 1.0 — view swaps are instant (no cross-fade). A caller wanting an animated swap wraps the incoming view in a
+`Transition` (media-motion.md), not the host.
+
+### Content & copy
+
+None of its own — all copy belongs to the hosted screen.
+
+### Keyboard & accessibility
+
+Not focusable itself; focus flows into the active child, which owns the tab order. On a swap, focus follows the new
+content; the detached (cached) view holds no focus. Focus is never stranded on a removed screen (§10).
+
+### D2D notes
+
+Zero draw calls — a pure host. The cache holds detached view roots that are NOT in `Children`, so it disposes them
+itself on cleanup/dispose (they would otherwise leak). View resolution crosses the one reflection boundary of the MVVM
+path (`DataTemplateBinder`), suppressed for the AOT gate.

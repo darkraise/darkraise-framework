@@ -301,8 +301,8 @@ display one known date (render the date as text).
 | Focus-visible | 1px `BorderFocus` outline + 3px accent halo at 25% alpha around the **day face** (keyboard only); exactly one cell holds grid focus at a time. |
 | Selected (single) | Solid `Primary` fill, on-color numeral (`Primary.Foreground`) — the calendar's selected day is a committed value, so it uses the solid binary recipe, not the subtle item recipe. |
 | Range endpoints | Solid `Primary` fill + on-color numeral, `RadiusMd` on the outer corners only. |
-| Range interior | `Primary` at 14% alpha band + `Foreground` numerals; the band runs edge-to-edge through the gutters as one strip per row, with `RadiusMd` caps only where a row's run starts/ends. |
-| Range preview (start picked, hovering end) | Same band at 14% alpha from start to hovered day; hovered day face gets a 1px `BorderFocus` outline. |
+| Range interior | `SelectionFill` (`Primary` 14%) band + `Foreground` numerals; the band runs edge-to-edge through the gutters as one strip per row, with `RadiusMd` caps only where a row's run starts/ends. |
+| Range preview (start picked, hovering end) | Same `SelectionFill` band from start to hovered day; hovered day face gets a 1px `BorderFocus` outline. |
 | Disabled day (outside Min/Max) | Numeral at 45% opacity, no hover, default cursor. |
 | Header buttons | Icon-button states: rest `ForegroundMuted`; hover `Surface2`/`Surface3` fill (per host) + `Foreground`; pressed one step further; disabled 45% when nav would pass Min/Max. |
 | Busy | Grid swaps to a static skeleton (rows of `Surface2` `RadiusSm` blocks); header stays interactive. |
@@ -342,7 +342,7 @@ display one known date (render the date as text).
 ### Do / Don't
 
 - **Do** keep 6 rows always — **don't** let February collapse to 5 rows and reflow everything below.
-- **Do** render the range band as one strip per row; **don't** paint 14% alpha per-cell (gutter gaps + overdraw seams).
+- **Do** render the range band as one strip per row; **don't** paint `SelectionFill` per-cell (gutter gaps + overdraw seams).
 - **Do** disable, never hide, out-of-range days.
 - **Do** move the header title through zoom levels as the single "where am I" label; **don't** add breadcrumbs.
 - **Do** keep event data out of cells; **don't** add badges/dots for content — the only dot means "today".

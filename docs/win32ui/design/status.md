@@ -20,24 +20,32 @@ badge for removable selections — that is a chip in `TagsInput`. Do NOT use it 
 - Container: rounded rect, `RadiusSm`, height derived from the type step (Sm 16px, Md 20px), horizontal padding
   `SpacingXs` (Sm) / 6px (Md), vertical padding 0 (text is centered in the fixed height).
 - Text: `Small` 12px weight 600 (Md), `Caption` 11px weight 600 (Sm), single line, vertically centered.
-- Optional leading icon: 12px, 2px gap to text, same color as text.
+- Optional icon (`Icon`): size-scaled — Sm 12px / Md 14px / Lg 16px, overridable via `IconSize` — with a 6px gap to
+  the text and the label's own color. `IconPosition` places it Leading (default) or Trailing.
 - Overlay mode: the badge (or an 8px dot when the `Dot` flag is set) straddles the child's edge at one of 8 anchor
   positions (default top-right), centered on the corner, with a 2px ring painted in the host surface token (default
   `SurfaceRaised`) so it separates cleanly from the child. Overlay count badges use pill radius (clamped) so a single
   digit reads as a circle; min-width equals the badge height. The overlay is paint-only and never hit-testable.
 
 ### Variants & sizes
-- **Neutral subtle** (default): status without semantics — "draft", "archived".
-- **Accent** (`Primary`): "current" or "new" relative to the app's accent — "current plan", "new".
-- **Destructive / Warning / Success / Info**: exactly their §3.4 meanings — "failed" / "expiring" / "active" / "synced".
-- Each variant ships **solid** (base fill + on-color text) and **subtle** (14% alpha fill + base text). Default to
-  subtle; reserve solid for counts and for the one badge per view that must dominate (an unread count, a live "error").
-- Sizes: **Sm** for dense grids and tab labels; **Md** everywhere else. Overlay count badges are always Sm geometry.
+`BadgeVariant` has four base variants plus a fixed-hue palette:
+- **Default** (`Primary`): the accent badge — solid `Primary` fill + `Primary.Foreground` text. "current", "new".
+- **Secondary**: the neutral classifier — `Surface3` fill + `Foreground` text, no border. "draft", "archived".
+  (`Surface3`, not `Surface2`, so the pill stays visible inside popovers/menus, §3.1.)
+- **Destructive**: solid `Destructive` fill + on-color text — "failed". The one built-in §3.4 semantic variant.
+- **Outline**: transparent fill + 1px `Border` + `Foreground` text — a quiet classifier that adds no fill weight.
+- **17 fixed-accent hues** — `Red, Orange, Amber, Yellow, Lime, Green, Emerald, Teal, Cyan, Sky, Blue, Indigo, Violet,
+  Purple, Fuchsia, Pink, Rose` — each a solid palette fill that stays constant regardless of the app's active accent (a
+  green badge stays green under a Blue accent). Light hues (Amber, Yellow, Lime) take dark on-color text; the rest take
+  white. Use these to encode a fixed taxonomy (labels, categories) or a semantic that has no built-in variant —
+  `Green`/`Amber`/`Sky` stand in for success/warning/info — never a UI *state* the accent owns.
+- Sizes (`BadgeSize`): **Sm** for dense grids and tab labels; **Md** (default) everywhere else; **Lg** for prominent
+  standalone tags. Overlay count badges use Sm geometry.
 
 ### States
-- Rest: subtle = semantic base at 14% alpha fill, semantic base text, no border. Solid = semantic base fill, on-color
-  text. Neutral subtle = `Surface3` fill + `ForegroundMuted` text; neutral solid = `Surface3` fill + `Foreground` text
-  with a 1px `Border` outline (neutrals need the hairline; colored fills do not).
+- Rest: **Default** = solid `Primary` fill + `Primary.Foreground` text. **Secondary** = `Surface3` fill + `Foreground`
+  text, no border. **Destructive** = solid `Destructive` fill + on-color text. **Outline** = transparent + 1px `Border`
+  + `Foreground` text. **Fixed hues** = solid palette fill + white (or dark, for Amber/Yellow/Lime) text, no border.
 - Hover / pressed / focus-visible / selected: not applicable — badges are never interactive.
 - Disabled: inherited from a disabled ancestor only (whole badge at 45% opacity).
 - Busy / invalid: not applicable; a "failed" state is just the Destructive variant.
@@ -53,13 +61,13 @@ punctuation. Never restate what the adjacent text says ("Error: failed" next to 
 Empty overlay state: count 0 hides the badge entirely — never render "0".
 
 ### Keyboard & accessibility
-Not focusable, not in tab order. Text contrast: subtle variants rely on the §3.4 recipe (base color on 14% fill ≥ 4.5:1
-in the reference palette); solid Warning/Success use their dark on-color text per §3.4. Because color is not a signal by
-itself, every semantic badge must carry a word or icon — a bare colored pill with no text is only legal as an overlay
-`Dot`, and then the host control owns the explanation (tooltip or adjacent text).
+Not focusable, not in tab order. Text contrast: each solid fill pairs with its on-color text from the token/palette (the
+light hues — Amber, Yellow, Lime — switch to dark on-color text so they clear 4.5:1). Because color is not a signal by
+itself, every semantic or hue-coded badge must carry a word or icon — a bare colored pill with no text is only legal as
+an overlay `Dot`, and then the host control owns the explanation (tooltip or adjacent text).
 
 ### Do / Don't
-- Do default to subtle variants; a screen of solid badges has no hierarchy left.
+- Do lead with **Secondary** (neutral) for plain status and reserve the accent, Destructive, and hue fills for badges that carry real meaning; a screen of solid colored badges has no hierarchy left.
 - Don't put two badges on one row item; pick the single most important classification.
 - Do use the Dot flag for "something changed" and a count for "how many" — they answer different questions.
 - Don't badge interactive verbs ("retry") — that is a small Button.
@@ -134,17 +142,16 @@ change. Do NOT use it for determinate progress or anything with a percentage —
 
 ### Anatomy
 - A single stroked arc spanning 270° (90° gap) of a circle, rotating about its center. No track ring, no fill, no text.
-- Sizes: Sm 12px / stroke 1.5px, Md 16px / stroke 2px, Lg 24px / stroke 2.5px — Md matches the in-control icon size
+- Sizes: Sm 12px / stroke 2px, Md 16px / stroke 2.5px, Lg 24px / stroke 3px — Md matches the in-control icon size
   (§8) so a Spinner can substitute 1:1 for a 16px icon slot without relayout.
 - Gap to adjacent text: `SpacingSm`, matching the icon-to-label gap in buttons.
 
 ### Variants & sizes
-- **Default** (`ForegroundMuted`): standalone or next to muted text.
-- **Primary** (`Primary` base): inside content the accent already owns, e.g. next to an accent link.
-- **On-color** (`Primary.Foreground`): inside solid accent/semantic fills — a busy primary button swaps its icon for an
-  on-color Md spinner.
-- Sm rides inside `CellSm` rows and menu items; Md is the default; Lg is the ceiling — anything larger should be a
-  `CircularProgressBar` in indeterminate mode.
+- **Default** (`Foreground`): the standard spinner — full-strength on the host surface.
+- **Primary** (`Primary.Base`): inside content the accent already owns, e.g. next to an accent link.
+- **Muted** (`ForegroundMuted`): a quieter cue next to secondary or muted text.
+- Sm rides inside `CellSm` rows and menu items; Md is the default (matches the 16px in-control icon size, §8); Lg is the
+  ceiling — anything larger should be a `CircularProgressBar` in indeterminate mode.
 
 ### States
 - Rest (spinning) is the only visual state; a stopped Spinner is removed, never frozen.

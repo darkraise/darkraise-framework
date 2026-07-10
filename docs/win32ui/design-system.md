@@ -104,7 +104,7 @@ All structural borders are 1px. The only thicker strokes are the 2px active-tab 
 Each accent/semantic is a `ColorSet` with four stored members — **base**, **hover**, **pressed**, and
 **foreground-on-color** (the text/glyph color on a solid fill of the base). Hover and pressed are *derived* from the
 base, not authored: **hover = base lightened 8% in HSL lightness**, **pressed = base darkened 15%** (each clamped to
-`[0,1]`). The on-color foreground is chosen by luminance so it clears contrast on the fill — white on mid/dark bases,
+`[0,1]`). The on-color foreground follows the fixed `ColorHelper` rule — pick the candidate that clears a **2:1 contrast floor**, switching to near-black once the base's relative luminance exceeds **0.42** — so white lands on mid/dark bases,
 near-black on bright bases such as amber. The **subtle** treatment (below) is a *derived recipe*, not a stored member.
 
 | Token         | Meaning                     | Dark base | Light base | On-color text |
@@ -118,7 +118,7 @@ near-black on bright bases such as amber. The **subtle** treatment (below) is a 
 Subtle variants (for badges, alerts, selected rows): base color at 14% alpha over the host surface for fills, and the
 base color itself (dark) / a 20% darkened base (light) for text on that fill.
 
-**`SelectionFill` — the one selected / current / open item recipe.** A *derived* fill, not a stored token:
+**`SelectionFill` — the one selected / current / open item token.** A **named theme token**, computed once so every accent / mode switch restyles it centrally:
 `Primary.Base` composited at **14% alpha (α = 36/255), straight source-over the surface the item rests on** —
 never a pre-blended `lerp(surface, accent, 0.14)` constant, or accent presets and light/dark switches miss it — with
 `Foreground` text. The 14% figure is fixed for both themes and is the value the `Foreground`-on-fill ≥ 4.5:1 floor
@@ -146,10 +146,43 @@ amber, which were literal copies of `Info` and `Warning`, were replaced — mirr
 `Info` in design/code.md). The two replacement hexes are PROVISIONAL pending §10 contrast re-verification before
 sign-off. Never use chart colors for UI states.
 
+### 3.6 Derived state and system tokens
+
+Every state treatment a control applies is a token, computed once in the theme — no control hand-rolls the factor.
+These sit beside the primitives above and restyle centrally with the accent / mode / palette.
+
+| Token | Definition | Applies to |
+|-------|------------|------------|
+| `SelectionFill` | `Primary.Base` @ 14%, source-over (see §3.4) | selected / current / open non-solid items |
+| `SubtleHoverFill` | `Foreground` @ 10% (α ≈ 26), paired with `RadiusSm` | ghost / close-button hover chips |
+| `AccentBorder` | `lerp(Border, variant.Base, 0.5)`, taking the variant `ColorSet` | accent-tinted dialog / window borders |
+| `OnColorHoverOverlay` | `Foreground` @ 19% (α ≈ 48) | hover wash on on-color surfaces (caption strip, active-tab labels) |
+| `HighlightFill` | translucent `Primary` search-match mark | `Highlight`, code editor find-matches |
+
+**System constants** — fixed in every theme (they do not vary by accent / mode), but still named so no control writes
+the literal: `DisabledOpacity` **0.45** (the disabled dim on content and fills), and the §6 focus halo
+`FocusHaloAlpha` **0.25** / `FocusHaloWidth` **3px**. The neutral hover / press treatment is likewise a fixed *rule*,
+not a per-control value: **hover = one visible surface step up** from the host surface, **press = one further step**
+(the §3.1 overlay-hover rule decides the step on overlay hosts).
+
+**Which axis a token rides.** The model varies along four axes, and a theme author knows what a switch touches by which
+axis a token sits on:
+
+- **Theme / accent / mode / palette** — every colour token: surfaces (§3.1), foreground (§3.2), borders (§3.3), the
+  accent + semantic `ColorSet`s (§3.4), and the derived colour tokens above.
+- **Radius axis** — `RadiusSm…Xl`, `RadiusButton`.
+- **Density axis** — spacing, control heights (`Cell*`), input / button padding, the type-ramp sizes.
+- **Fixed constants** — `DisabledOpacity`, the focus halo, the 14% `SelectionFill` factor, and the hover / press step
+  rule (identical in every theme, still centrally named — never a per-control literal).
+
+"Universal" means: every rendering aspect of every control resolves from exactly one of these — a token or a named
+rule — and nothing is computed control-by-control.
+
 ## 4. Typography
 
 Windows-native, zero-dependency: **Segoe UI Variable** (fallback **Segoe UI**) for UI text, **Cascadia Mono** (fallback
-**Consolas**) for code and tabular data.
+**Consolas**) for code and tabular data. These two families are the `FontFamily` and `FontFamilyMono` tokens; every
+control resolves the mono face by token — none hardcodes `"Consolas"`.
 
 | Step      | Size | Weight | Usage                                          |
 |-----------|------|--------|------------------------------------------------|
@@ -161,7 +194,9 @@ Windows-native, zero-dependency: **Segoe UI Variable** (fallback **Segoe UI**) f
 | Heading   | 20px | 600    | Page titles                                    |
 | Display   | 28px | 700    | Stats, empty-state numerals                    |
 
-Weights: 400 regular, 600 semibold, 700 bold (display only). Never use 500 (renders inconsistently in GDI/DirectWrite
+Each of the seven steps is a size token — `FontSizeCaption` 11 · `FontSizeSmall` 12 · `FontSizeBody` 13 ·
+`FontSizeEmphasis` 14 · `FontSizeTitle` 16 · `FontSizeHeading` 20 · `FontSizeDisplay` 28 — so no control reaches for a
+raw point size, and there is no sub-Caption step (Badge/Kbd `Sm` conform to Caption 11). Weights: 400 regular, 600 semibold, 700 bold (display only). Never use 500 (renders inconsistently in GDI/DirectWrite
 fallback) and never fake bold. Line height ≈ 1.4× for body text, 1.2× for headings. All UI copy is sentence case —
 including buttons, tabs, and menu items. ALL-CAPS is banned except `Kbd` key faces.
 
@@ -314,5 +349,146 @@ letter-spacing animation; ambient looping decoration; skeuomorphic textures/nois
 
 Any new or revised control must: (1) use only tokens from this document — no literal colors, sizes, or durations in
 control code; (2) implement the applicable §6 states for its interactivity level (a non-interactive control implements only Rest, Disabled, and Busy where relevant); (3) pick motion from §7's patterns; (4) pass the §11 feasibility
-check; (5) ship a demo page and spec update per the [extending guide](extending-controls.md). Design-system changes
+check; (5) ship a demo page and spec update per the [extending guide](extending-controls.md); (6) honor the **§13 layout & render contract** (sizing, overflow, clipping, alignment). Design-system changes
 (new token, new pattern, new state) are made here first, then consumed by controls — never the other way around.
+Because §3.6 makes the token set **exhaustive of state treatments** (selection, ghost-hover, accent-border, on-color
+hover, highlight, disabled, focus, and the hover / press steps), a control has nothing left to compute: every colour,
+size, radius, weight, and duration it paints resolves from a token or a §3.6 rule. This is enforced at compile time by
+the `DRUI020` analyzer (in `Darkraise.Win32UI.Generators`, scoped to `Controls/**` + `Builder/**`), which flags
+integer-literal colours, string font-families, and numeric literals in radius / padding / gap / weight / size /
+duration positions, with a `[ThemeExempt("reason")]` escape hatch for the legitimate exceptions (1px hairline, 0.5px
+snap, focus geometry, gradient / premultiply math, transparent endpoints).
+
+## 13. Layout & render contract
+
+The web platform hands every element a box model for free — intrinsic vs. available sizing, overflow clipping, min/max,
+and alignment. Win32UI implements all of it from scratch, so the rules must be stated and uniform, or controls overflow
+their bounds, clip their own shadows, or collapse at small sizes. This section is that contract. It is grounded in the
+framework's single measure-then-arrange pass (`Control.MeasureOverride(available) → Size`, then
+`ArrangeOverride(bounds)`) and its layout managers (`StackLayout`, `DockLayout`, `GridLayout`, `FlowLayout` plus the
+`LayoutPrimitives` panels). Where the framework does not yet enforce a rule it is marked **[gap]** and belongs in
+[known-limitations](known-limitations.md); the rule still stands as the contract.
+
+### 13.1 Sizing — how a control decides its box
+
+Available space flows *down* from the parent; content size flows *up* from children. Treat "unbounded available space"
+as a **first-class state**, not a magic number — a control measured at unbounded size reports its content size, one
+measured at a definite size may fill it. Per axis a control is sized one of three ways, in priority:
+
+1. **Explicit** — a set `Width`/`Height` (`HasExplicitWidth`/`HasExplicitHeight`) always wins over hug and stretch; the
+   control renders at that size and is pinned to its slot's start, never stretched.
+2. **Stretch** — with no explicit size, a control fills the space its parent offers on an axis the parent stretches
+   (a vertical Stack's cross axis, a Grid `Star` track, a Dock `Fill`).
+3. **Hug** — otherwise the control is only as large as its content (measured with unbounded space on the hug axis =
+   **`max-content`**).
+
+**[gap] Only `max-content`, and no universal `Min`/`Max`.** The hug axis is measured at `int.MaxValue` (= `max-content`,
+no wrapping); there is no `min-content` (smallest unbreakable extent) and no base `MinWidth`/`MaxWidth`/`MinHeight`/
+`MaxHeight`. The contract: explicit beats stretch beats hug; `Min`/`Max` clamp the result **with min winning over max**;
+and a control must be able to report both its `min-content` and `max-content` size so a container can shrink it honestly
+(the enabling fix for §13.5).
+
+### 13.2 Overflow & clipping
+
+Default is **visible** — content paints where it is laid out, even past its container's box (the web default too). A
+container clips its children only when it opts in.
+
+**The ink-vs-layout rule (load-bearing).** Two kinds of overflow are handled separately:
+
+- **Layout overflow** — a child's *content* extending past the parent's box. A container that clips removes this.
+- **Ink overflow** — a control's own **shadow, focus halo, and outline**, which render *outside* its box by design. A
+  control's own ink is **never** clipped by its own clip; only an *ancestor's* clip removes a descendant's ink.
+
+This resolves the shadow-versus-clip tension: a container may clip its children to its content box **while its own drop
+shadow still renders**, because the shadow is the container's ink, drawn outside the children's clip. **[gap]** Today
+`Panel.ClipsContent` is one boolean that clips everything or nothing, so containers default to no-clip to keep child
+shadows alive (a `Card` inside a `Stack` would otherwise be shorn). The contract is a per-container **`Overflow`**
+property — `Visible` (default for shadow-hosting containers) · `Hidden`/`Clip` (clip children, keep own ink) ·
+`Scroll`/`Auto` (§13.4) — clipping to the padding box inset by the border (as `VisualTreeRenderer` already does), with
+ink drawn after and outside it. Content is never left to bleed past a boundary silently: it either clips or scrolls.
+
+### 13.3 Text overflow
+
+Single-line text **clips at the trailing edge** by default (never bleeds), matching `text-overflow: clip`. Two opt-ins:
+
+- **Ellipsis** — a truncated single-line label trims with an ellipsis (`…`) rather than a hard cut; fixed-width labels
+  default to ellipsis. **[gap]** the DirectWrite trimming sign is wired but never called — enabling it is the fix.
+- **Wrap** — `Label.Wrap` (off by default) reflows onto multiple lines on the natural line advance; `Textarea` is the
+  multi-line input. Editable single-line `TextBox` horizontally scrolls to keep the caret visible instead of truncating.
+
+### 13.4 Scroll — the only escape valve for legitimate overflow
+
+When content is genuinely larger than its region, a `ScrollViewer` is the sole sanctioned answer: it measures content
+at unbounded size, shows a bar when `content > viewport`, reserves the gutter so content lays out beside (not under) the
+bar, always clips the viewport, and scrolls through the shared `SmoothScroller`. Its `Overflow` is `Vertical` (default)
+/ `Horizontal` / `Both` / `Hidden` (clip, no bars). Overflow is never resolved by "let it paint beyond."
+
+### 13.5 Distribution — how a container splits space among children
+
+Each layout manager has one defined rule for dividing available space and one defined behavior when children don't fit:
+
+| Manager | Main axis | Cross axis | Doesn't fit |
+|---|---|---|---|
+| `StackLayout` (Stack, Inline) | hug (sum of children); `Justify` distributes *positive* free space | `Align` (Stretch default) | overflows past the edge — **[gap] no shrink** |
+| `DockLayout` (DockPanel) | each child hugs its dock edge; last child / `Fill` takes the remainder | stretch to the cross extent | remainder goes negative → overlap |
+| `GridLayout` (GridPanel) | `Auto` hugs · `Star` fills leftover (collapses to 0 when none) · `Pixel` fixed | fill the cell | `Star`→0; `Auto`/`Pixel` overflow |
+| `FlowLayout` (WrapPanel) | flow then **wrap** to a new line | line height = tallest item | wraps — the one manager that does |
+| `UniformGridLayout` (UniformGrid) | equal cells | fill the cell | cells shrink with count |
+
+**[gap] No shrink.** Unlike flexbox (`flex-shrink`, default 1), no manager compresses children when space is tight —
+they overflow, which is why §13.2 clipping is the load-bearing backstop. The web's own lesson reinforces this: even a
+shrink implementation bottoms out at each child's `min-content`, so **clipping is required regardless**. `Stack.Wrap`
+and `Grid.Responsive` are accepted-but-inert stubs; wrapping is `WrapPanel` only.
+
+### 13.6 Content alignment — horizontal and vertical
+
+Alignment runs on the same two axes as distribution, named by role because they swap with orientation: the **main axis**
+is the direction the container lays out; the **cross axis** is perpendicular. A vertical Stack's main axis is vertical;
+a horizontal Inline's main axis is horizontal.
+
+- **Cross-axis — `Align`:** `Start` · `Center` · `End` · **`Stretch` (default)**. Stretch fills the cross extent unless
+  the child has an explicit cross size; the others place the child at its content size.
+- **Main-axis — `Justify`:** **`Start` (default)** · `Center` · `End` · `Between` · `Around`. Distributes only
+  *positive* free space; on overflow it collapses to `Start`.
+- **Per-container defaults:** `Stack` cross = `Stretch` (so inputs share a column width), main = `Start`; `Inline`
+  cross = **`Center`** (mixed-height rows align on their centers), main = `Start`; `Center` = both axes `Center`;
+  `Grid`/`UniformGrid` cells fill; `Dock` fills the cross axis. Children never re-align on a state change (§6).
+- **Text alignment — `Label.HAlign`:** `leading` · `center` · `trailing` places a text run within its own box on the
+  inline axis, independent of the container's `Align`/`Justify`.
+- **Per-cell alignment (data surfaces):** align by content type — text leading, numbers **trailing in mono** so digit
+  columns line up, checkbox / badge / avatar centered (`DataGridColumnAlignment`).
+
+**Vertical centering is OPTICAL, not geometric (load-bearing).** Single-line text inside a fixed-height control is
+centered on its **cap-height-to-baseline block**, not the font's line box — the UI/mono line box is top-heavy
+(ascent ≫ descent), so geometric centering leaves the text ~1–2px high, obvious on compact rows and filled selected
+states. Center the cap-height extent and let descenders hang below the midpoint. **Scope: single-line control labels
+only** (buttons, badges, `Kbd`, tabs, list/menu rows, table cells, pagination, calendar days, step markers, segments).
+Multi-line and stacked text (a title over a subtitle) lays out on the natural line advance — trimming the leading there
+would collapse the gap between lines. (See §4.)
+
+**Safe alignment.** When centered or end-aligned content is *larger* than its container (centering would clip it on both
+edges), fall back to `Start` so only the trailing edge is lost, never the leading edge of the content. **[gap]** — adopt
+as the alignment-under-overflow rule.
+
+### 13.7 Constraints & responsive reflow
+
+- **`Min`/`Max`** clamp a resolved size, **min winning over max** (§13.1 [gap]).
+- **Responsive reflow is component-local.** A control adapts to *its own* width, rebuilding its layout below a
+  threshold (e.g. `ThemeSettings` restacks a labeled row from side-by-side to label-over-control below 380px). This is
+  the container-query model, and because Win32 layout is a single top-down pass a control may safely read its own
+  `Width` — which CSS forbids, since there it would feed back. **[gap]** No reusable mechanism yet; each control
+  hand-rolls the threshold, and `Grid.Responsive` is an inert stub. The contract is a shared width-breakpoint helper so
+  reflow is declared, not copy-pasted.
+
+### 13.8 Relayout vs. repaint
+
+Two distinct invalidations; using the wrong one is a bug:
+
+- **`RequestHostLayout()`** — a *size-affecting* change (text, explicit size, border thickness, visibility, a
+  layout-primitive property) walks up to the nearest render host and re-measures + arranges that subtree.
+- **`Invalidate()`** — an *appearance-only* change (color, fill, state) schedules a `WM_PAINT`; geometry is untouched.
+- **`InvalidateBoxStyle()`** — recomputes the cached box style and animates the change over the §7 state tempo.
+
+A size-and-appearance change calls both. **[gap]** There is no `DesiredSize` cache or measure/arrange dirty-flag, so
+each pass re-measures the subtree from scratch and `RequestHostLayout` runs synchronously — fine for typical trees, a
+candidate for a measure cache under large animated or virtualized surfaces.

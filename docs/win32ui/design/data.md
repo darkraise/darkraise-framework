@@ -58,7 +58,7 @@ compare fields across many items or edit values in place. Do NOT use it for a ha
 | Row rest | Transparent over host surface |
 | Row hover | One visible step above host: `Surface1` on `SurfaceBase` hosts, `Surface2` inside cards; 90ms in / 140ms out |
 | Row pressed | Next surface step, instant in / 90ms out |
-| Row selected | `Primary` 14% alpha full-row fill + `Foreground` text; hover paints its step beneath the selection fill |
+| Row selected | `SelectionFill` (`Primary` 14%, §3.4) full-row fill + `Foreground` text; hover paints its neutral surface step beneath the constant selection fill |
 | Checkbox checked | Solid `Primary` fill, `Primary.Foreground` check glyph (binary-control recipe) |
 | Focus-visible | Grid gets the §6 ring (1px `BorderFocus` + 3px halo); the current row additionally gets a 1px `BorderFocus` inset outline |
 | Disabled | Grid content at 45% opacity, frame drops to `BorderSubtle`, no hover response |
@@ -139,7 +139,7 @@ two-level pick lists (use `CascadeSelect`).
 | Rest | Transparent row, `Foreground` label, `ForegroundMuted` icon and chevron |
 | Hover | Inset pill fills one visible step above host (`Surface1` on base, `Surface2` on raised); 90ms in / 140ms out |
 | Pressed | Next surface step, instant |
-| Selected | Pill = `Primary` 14% alpha + `Foreground` label; icon stays `ForegroundMuted`; multi-select paints every member |
+| Selected | Pill = `SelectionFill` (`Primary` 14%, §3.4) + `Foreground` label; icon stays `ForegroundMuted`; multi-select paints every member |
 | Focus-visible | Tree gets the §6 ring; the current node's pill gets a 1px `BorderFocus` inset outline (current ≠ selected in multi-select) |
 | Disabled node | Row content at 45% opacity, no hover, chevron inert |
 | Invalid (rename) | Editor border `Destructive` + 12px destructive message below ("Name can't contain /") |
@@ -184,8 +184,10 @@ Pixel-snap indent guides or they shimmer during scroll. Rotate chevrons around t
 ## Chart
 
 ### Purpose & when to use
-The Chart visualizes series data: line, area, bar, stacked bar, pie, donut, and scatter. Use it when the shape of the
-data — trend, distribution, share — matters more than exact values. Do NOT use it for a single number (use a stat
+The Chart visualizes series data across the six `ChartKind` values — line, bar, area, scatter, pie, and donut. Bars
+additionally take two boolean modifiers (`Stacked`, `Horizontal`); those are flags on the bar kind, not kinds of their
+own, and there is no sparkline kind. Use it when the shape of the data — trend, distribution, share — matters more than
+exact values. Do NOT use it for a single number (use a stat
 `Card` with a Display numeral), for task completion (use `ProgressBar`/`CircularProgressBar`), or for values users
 must read precisely (use a `DataGrid` with mono numerals — or pair the two).
 
@@ -210,12 +212,15 @@ must read precisely (use a `DataGrid` with mono numerals — or pair the two).
   series shows a 5px-radius point in its series color with a 2px ring in the host surface color.
 
 ### Variants & sizes
-- **Line / area:** trends over ordered categories or time; area only when the magnitude-under-the-curve reading helps.
-- **Bar / stacked bar:** category comparison; stacked for part-of-whole across categories; horizontal bars when
-  category labels are long.
-- **Pie / donut:** single part-of-whole snapshot, ≤ 6 slices; prefer donut (the center total adds information).
-- **Scatter:** correlation between two numeric axes.
-- **Sparkline:** a line chart with axes, gridlines, legend, and tooltip all off; fits inside grid cells and stat cards.
+The kind is the `Kind` property (`ChartKind`: `Line`, `Bar`, `Area`, `Scatter`, `Pie`, `Donut`); `Stacked` and
+`Horizontal` are boolean modifiers on `Bar`.
+- **Line / area** (`Line` / `Area`): trends over ordered categories or time; area only when the
+  magnitude-under-the-curve reading helps.
+- **Bar** (`Bar`): category comparison. `Stacked` makes it part-of-whole across categories; `Horizontal` turns it on
+  its side when category labels are long — both are flags on the bar kind, not separate kinds.
+- **Pie / donut** (`Pie` / `Donut`): single part-of-whole snapshot, ≤ 6 slices; prefer donut (the center total adds
+  information).
+- **Scatter** (`Scatter`): correlation between two numeric axes.
 
 ### States
 | State | Recipe |

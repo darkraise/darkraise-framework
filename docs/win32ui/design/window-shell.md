@@ -9,13 +9,89 @@ window border (via the `WindowBorderIntensity` theme axis, which lerps `Border` 
 title-bar tint, and focus rings on chrome-hosted controls. Everything interactive inside the chrome obeys the full
 section-6 state matrix; window activation (active vs inactive) is an additional axis layered on top of it.
 
+## Window
+
+### Purpose & when to use
+
+`Window` (`Controls/Window.cs`) is the host primitive of the framework: a top-level `ContainerControl` that owns a
+native HWND, the retained-mode Direct2D render target, input routing, per-monitor DPI, and the root of one visual tree.
+Everything else in this category decorates it — "Window chrome" is a `WindowChrome` object it applies, the title bar is
+a `WindowTitleBar` it hosts, the caption buttons are `SystemCaptionButton`s it routes in the non-client area. Create a
+`Window` for every top-level surface: the main shell, tool windows, detached document windows. Modal `WindowDialog` and
+the file-dialog hosts are `Window` subclasses that opt out of application lifetime. Do NOT instantiate a `Window` for
+in-tree surfaces (dialogs, popovers, drawers) — those live inside an existing window's tree.
+
+### Anatomy
+
+The window is plumbing plus one content child; its visible surface is the chrome (see Window chrome) over a
+`SurfaceBase` client area.
+- **Native HWND + render target**: the window owns its `Direct2DDrawingContext` and render-target manager and paints
+  its whole tree; overlay/owned windows (menus, tooltips, `WindowDialog`) own separate render targets and must be
+  reached by the theme-refresh walk on a theme change.
+- **Input router**: hit-testing, focus, capture, and keyboard routing for the tree; `SetFocus(control)` moves focus
+  programmatically (modal `Drawer`/`ModalDialog` call it on open).
+- **DPI**: per-monitor-V2; the tree, layout, and input run in logical units and the window converts at its boundary
+  (`DpiScale`, `ToLogical` / `ToPhysical`). Chrome, glyphs, and hairlines re-snap on a DPI change.
+- **Native-child routing**: native child HWNDs (the EDIT inside a `TextBox`) register with the window so it can route
+  `WM_CTLCOLOREDIT` / `WM_COMMAND` back to the owning control.
+- **Shared caret blink**: one per-window timer blinks every focused `TextBox`'s caret in unison; only the blinking
+  controls invalidate, not the whole window.
+- **Content**: the single root control (an `AppShell`, a `DockPanel` scaffold, a page) filling the client area under
+  the title-bar strip.
+
+### Variants & sizes
+
+- **Application window** (default): counts toward app lifetime under `ShutdownMode` (`OnLastWindowClose` default, or
+  `OnMainWindowClose`); the first shown becomes `MainWindow`.
+- **Owned / transient** (`WindowDialog` and file-dialog hosts): `ParticipatesInShutdown` is false, so closing one never
+  exits the app; while a modal one is open it disables and dims its owner with a ~40% black scrim over the blocked
+  window.
+- Chrome variants (Standard / Accent title bar / Tool / Borderless) live on `WindowChrome` — see Window chrome.
+
+### States
+
+Window activation is the axis layered on §6 (per the category intro); the frame's per-state recipe lives in Window
+chrome.
+| State | Recipe |
+|---|---|
+| Active | Full chrome + content; the tree renders live. |
+| Inactive | Chrome mutes fill and foreground (Window chrome States); content is untouched. |
+| Blocked (owner of an open modal) | Input-disabled via `EnableWindow`, dimmed by the ~40% scrim; no chrome interaction until the modal closes. |
+| Disabled / busy / invalid / selected | n/a at the window level — busy and validation belong to content (`Spinner`/skeleton, field states). |
+
+### Motion
+
+Open, close, minimize, maximize, and snap are DWM's; the window must not fight them. Framework-owned motion is confined
+to the chrome (activation crossfade 90ms, caption-button hover, borderless enter) — see Window chrome. Nothing at the
+window level loops.
+
+### Content & copy
+
+The window's only text is its `Title`, which follows the Window chrome copy rules ("<document> — <app name>", unsaved
+marker "• ", middle-truncate the document segment). All other copy belongs to the hosted content.
+
+### Keyboard & accessibility
+
+The window brokers the tree's keyboard contract: Tab order, focus-visible rings, Esc-dismiss routing, and
+focus-never-lost all resolve through its input router (§10). System shortcuts (Alt+F4, Alt+Space, Win+arrow) reach the
+OS via the non-client hit codes the chrome returns. Initial focus lands in the content, never on the chrome.
+
+### D2D notes
+
+One render target per window; owned/overlay windows each need their own and their own theme-refresh. Activation
+crossfades run through the `TransitionEngine` and must go idle when settled — no per-frame work while the window sits
+still. Everything about the painted frame (hairlines, corners, shadow, caption fills) is in Window chrome's D2D notes.
+
 ## Window chrome
 
 ### Purpose & when to use
 
 Window chrome is the frame of a top-level `Window`: body background, window border, DWM integration (rounded frame,
-outer shadow, snap layouts), the title-bar strip, and the three system caption buttons. Use it for every top-level
-window — main shells, tool windows, and detached document windows. Do NOT use a full window for transient in-app
+outer shadow, snap layouts), the title-bar strip, and the three system caption buttons. In code it maps to the sealed
+`WindowChrome` object (every color, geometry, and system-button style — each property nullable, falling back to a
+theme-derived default — mutated then repainted via `Window.RefreshChrome`) plus the `SystemCaptionButton` controls that
+draw min/max-restore/close; both are hosted and non-client-routed by the `Window` primitive above. Use it for every
+top-level window — main shells, tool windows, and detached document windows. Do NOT use a full window for transient in-app
 surfaces: modal confirmation belongs to `ModalDialog`/`WindowDialog`, anchored transient UI to `Popover`, and
 edge-docked tasks to `Drawer`/`Sheet`.
 
@@ -196,6 +272,154 @@ hit-test-visible to receive input (the hit test resolves the deepest hit-visible
 the strip needs `IsHitTestVisible = false` so it stays draggable). Focus halos drawn outside a control's bounds
 require the strip not to clip children (`ClipChildren` off for the halo band). Text uses a single measurement API
 per control (§11) — mixing bold-by-weight and bold-by-style clips tab labels.
+
+## ThemeSwitcher
+
+### Purpose & when to use
+
+`ThemeSwitcher` (`Controls/ThemeSwitcher.cs`) is the compact chrome affordance for changing the app's appearance: a
+palette icon-button, sized for a title bar or app-bar trailing slot, that opens a `Popover` holding the full
+`ThemeSettings` form. Use it as the always-reachable "appearance" control in the window chrome or page header. Do NOT
+build a bespoke theme menu — the switcher already wires every axis — and do NOT use it as the settings surface itself
+when a whole page is warranted (embed `ThemeSettings` directly there instead).
+
+### Anatomy
+
+- **Trigger**: a `Cell` (32×32) icon-button hosting an 18px `Palette` glyph, `RadiusMd`, on the chrome surface. The
+  glyph is a hit-test-transparent child so click/hover resolve to the button (the NavRow pattern).
+- **Popover**: anchored `BottomEnd` of the trigger, zero content padding, bounded (max 480×560) so it auto-sizes to the
+  form without running off-screen; dismisses on a second trigger click.
+- **Body**: a `ThemeSettings` panel at `Lg` width — the reusable axis form (below), exposed via the `Settings` property
+  so a host can hide axes before the popover first opens.
+
+### Variants & sizes
+
+One form: the icon trigger + the `ThemeSettings` popover. The trigger is `Cell` (32×32); the popover sizes to the
+hosted `ThemeSettings` (`Lg`, capped 480×560). Swap the icon or reconfigure the form via the `Settings` property rather
+than adding trigger variants.
+
+### States
+
+The trigger implements §6 as an icon-button on the chrome surface:
+| State | Recipe |
+|---|---|
+| Rest | Transparent (the hover fill held at α 0 so the fade animates alpha only), 18px `Palette` glyph in the resolved foreground. |
+| Hover | `Surface3` fill (a visible step above a `Surface2` caption when hosted in a title bar), `RadiusMd`; 90ms in / 140ms out. |
+| Pressed / open | Holds the `Surface3` fill while the popover shows. |
+| Focus-visible | §6 ring on the 32px button. |
+| Disabled | 45%, no popover. |
+
+### Motion
+
+The popover uses the Pop pattern (fade + scale from the `BottomEnd` anchor, 180ms) per §7; the trigger's hover is the
+standard alpha fade. Nothing loops.
+
+### Content & copy
+
+Icon-only, so it carries a tooltip naming the result ("Appearance" / "Theme settings"), sentence case per §8/§9. The
+form's own copy is `ThemeSettings`'s.
+
+### Keyboard & accessibility
+
+A single tab stop; Enter/Space opens the popover, which traps arrows and returns focus to the trigger on Esc/close
+(§10). The `Palette` glyph at the resolved foreground on the chrome surface holds ≥ 3:1.
+
+### Do / Don't
+
+- **Do** dock the switcher in the title bar or app-bar trailing slot. **Don't** scatter theme toggles across the app —
+  keep one entry point.
+- **Do** reuse the exposed `Settings` panel to hide axes an app doesn't expose. **Don't** fork the axis wiring.
+- **Do** embed `ThemeSettings` directly on a settings page when a page is right. **Don't** cram a whole settings page
+  into the popover.
+
+### D2D notes
+
+The trigger is one rounded-rect hover fill + one cached `Palette` path — free-tier. The popover is a `SurfaceOverlay`
+Raise 2 surface owning its own render target and theme-refresh (overlay windows do not inherit the main tree's
+repaints); the hosted `ThemeSettings` is disposed with the switcher so its `ThemeManager.TokensChanged` subscription is
+released, not pinned for the app lifetime.
+
+## ThemeSettings
+
+### Purpose & when to use
+
+`ThemeSettings` (`Controls/ThemeSettings.cs`, builder `Builder/ThemeSettingsBuilder.cs`) is the reusable appearance
+form: one labelled row per theme axis, wired straight to `ThemeManager`, that a host drops into a `Popover` (the
+`ThemeSwitcher`), a `ModalDialog`, or directly onto a settings page. Use it whenever the user should control the theme;
+its rows stay in sync with the live tokens (it resubscribes to `ThemeManager.TokensChanged`, so two instances never
+drift). Do NOT reimplement axis wiring by hand, and do NOT scatter individual axis controls across a page — this form is
+the one place they belong.
+
+### Anatomy
+
+A `SurfaceRaised`, 1px `Border`, `RadiusMd` panel, `ContainerPadding` (16) inset, rows at `SpacingMd` (12). Each row is
+a fixed-width (110px) `ForegroundMuted` Small/12 label plus its control:
+- **Mode** — a `SegmentedControl`: Light (`Sun`) / Dark (`Moon`) / System (`Monitor`).
+- **Background** — a `SegmentedControl`: Solid (`Square`) / Gradient (`Blend`).
+- **Accent color** — a wrapping grid of 24px circular swatches (each accent preset's base color; the active swatch
+  carries a 2px `Foreground` ring, the §3.4 solid-selection idiom).
+- **Radius** and **Density** — a discrete axis on either a value-labelled `Slider` or a `SegmentedControl`
+  (`DiscreteEditor`).
+- **Window group** (when those axes are visible) — a `Divider` + "Window" heading, then Border intensity (1–4 `Slider`)
+  and an Accent title bar `ToggleSwitch`.
+Below ~380px the rows stack (label above a full-width control) so the segmented groups keep their labels.
+
+### Variants & sizes
+
+- **Size** (`ThemeSettingsSize`): `Sm` 280px · `Md` 340px (default) · `Lg` 420px — a semantic width preset (set `Width`
+  directly only for a custom pixel width).
+- **Visible axes** (`VisibleAxes`, a `ThemeAxis` flag set, default `All`): `HideAxis` / `ShowAxis` trim the form (e.g.
+  hide the Window axes in a popover).
+- **Discrete editor** (`AxisEditor`): `Slider` (default) or `Segmented` for Density/Radius — global via `DiscreteEditor`
+  or per-axis via `SetAxisEditor`.
+- **Segmented variant** (`SegmentedVariant`, default `Outlined`): the visual variant of every segmented control in the
+  form.
+- The fluent `ThemeSettingsBuilder` exposes all of these (`VisibleAxes`, `Size`, `HideAxis`/`ShowAxis`, `DiscreteEditor`
+  global and per-axis, `SegmentedVariant`).
+
+### States
+
+The panel is a container; each hosted row-control carries its own §6 matrix (segmented chip, slider thumb, swatch
+selection, toggle). The form has no pointer state of its own.
+| State | Recipe |
+|---|---|
+| Rest | `SurfaceRaised` panel; rows reflect the live `ThemeManager` values. |
+| Value change | The edited control writes through to `ThemeManager`; every other `ThemeSettings` resyncs on `TokensChanged` (echo-suppressed so a programmatic resync never writes back). |
+| Disabled / busy / invalid / focus / selected | n/a at the panel; the row-controls own them. |
+
+### Motion
+
+None of its own; a theme change restyles the whole app instantly (the panel re-resolves its own radius/tokens on
+`TokensChanged`). Hosted controls animate per their specs (segmented chip, slider, toggle).
+
+### Content & copy
+
+Axis labels are sentence-case nouns ("Mode", "Background", "Accent color", "Radius", "Density", "Border intensity",
+"Accent title bar"). The "Window" heading groups the window axes. No help text — the control names are the copy.
+
+### Keyboard & accessibility
+
+Rows are ordinary tab stops in declaration order; each control (segmented, slider, swatch grid, toggle) brings its own
+keyboard map. Swatch selection is never color-alone — the active swatch adds the 2px ring (§10). Labels at
+`ForegroundMuted` on `SurfaceRaised` hold ≥ 4.5:1.
+
+### Do / Don't
+
+- **Do** host one `ThemeSettings` in a `ThemeSwitcher` popover, a dialog, or a settings page. **Don't** hand-wire axis
+  controls to `ThemeManager` yourself.
+- **Do** `HideAxis` the axes an app doesn't expose (e.g. the Window axes in a compact popover). **Don't** ship a form
+  with axes the app ignores.
+- **Do** pick `Segmented` editors for a short tappable feel and `Slider` for fine control. **Don't** mix editors
+  arbitrarily within one form.
+- **Do** let the form resync on `TokensChanged`. **Don't** cache axis values in the host — the form is the UI source of
+  truth.
+
+### D2D notes
+
+A `SurfaceRaised` rounded-rect panel + rows of standard controls — free-tier. It must unsubscribe from
+`ThemeManager.TokensChanged` on dispose (a long-lived popover form otherwise pins itself for the app lifetime). The
+accent swatches are filled ellipses (hover = a lightness-shifted fill, active = a 2px `Foreground` ring) — cheap, no
+per-frame work.
 
 ## TrayIcon
 

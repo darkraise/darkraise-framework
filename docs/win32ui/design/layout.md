@@ -38,11 +38,14 @@ One rounded rectangle drawn behind the children:
 - **Radius** — per `Rounded` preset; content clips to the rounded inner edge when a fill or border is present.
 - **Padding** — uniform, per `Spacing` preset; content area = bounds − 1px border (if any) − padding.
 
-`Spacing` presets map 1:1 to the token ladder: `None` 0 · `Sm` `SpacingSm` (8) · `Md` `SpacingMd` (12) · `Lg`
-`SpacingLg` (16) · `Xl` `SpacingXl` (24) · `Density` `ContainerPadding` (16, the default for page-level regions).
-Children lay out via the Box's own layout manager (default: vertical `Stack` behavior with `StackGap`).
+The `Spacing` presets (the `BoxPadding` enum: `None`/`Sm`/`Md`/`Lg`/`Xl`/`Density`) map to the token ladder: `None` 0 ·
+`Sm` `SpacingSm` (8) · `Md` `SpacingMd` (12) · `Lg` `SpacingLg` (16) · `Xl` `SpacingXl` (24) · `Density`
+`ContainerPadding` (16, the default for page-level regions). Children lay out via the Box's own layout manager
+(default: vertical `Stack` behavior with `StackGap`).
 
 ### Variants & sizes
+
+The surface `Variant` (the `BoxSurfaceVariant` enum) chooses the fill by role:
 
 | Variant  | Fill                                | Use case                                                         |
 |----------|-------------------------------------|------------------------------------------------------------------|
@@ -51,7 +54,7 @@ Children lay out via the Box's own layout manager (default: vertical `Stack` beh
 | `Card`   | `SurfaceRaised`                     | A raised block **without** card semantics (no shadow, no header)  |
 | `Accent` | `Primary` at 14% alpha (§3.4 subtle)| Callouts tied to the current selection or an interactive context  |
 
-`Rounded` presets: `None` 0 · `Sm` `RadiusSm` (4) · `Md` `RadiusMd` (6) · `Lg` `RadiusLg` (8, default for filled
+`Rounded` presets (the `BoxRounded` enum): `None` 0 · `Sm` `RadiusSm` (4) · `Md` `RadiusMd` (6) · `Lg` `RadiusLg` (8, default for filled
 boxes) · `Full` pill (radius clamped to `min(w,h)/2`). Rule of the hairline: **any Box with a fill is bordered** —
 `Muted` and `Card` variants default `Bordered` on with `Border`; `Accent` defaults to a `Primary` at 25% alpha
 (the §6 halo alpha) hairline so the callout still has a defined edge. A `None` Box is never bordered (use `Border` when you want a frame
@@ -404,9 +407,9 @@ distribute `Star` track rounding remainders deterministically to the trailing tr
 
 ### Purpose & when to use
 
-`Spacer` is an invisible fixed-size block used to add one deliberate exception to a parent's gap rhythm — extra air
-before a dangerous action, a visual pause between a header and its first group when no `Stack(Gap.Xl)` boundary
-exists. It is the layout tool of last resort. Do NOT use it as the primary spacing mechanism (that is the parent
+`Spacer` (the `SpacerControl` class in `Controls/SpacerControl.cs`) is an invisible fixed-size block used to add one
+deliberate exception to a parent's gap rhythm — extra air before a dangerous action, a visual pause between a header
+and its first group when no `Stack(Gap.Xl)` boundary exists. It is the layout tool of last resort. Do NOT use it as the primary spacing mechanism (that is the parent
 gap), do not chain Spacers to build large distances (change the container structure), and do not use it to push
 groups apart (`Justify.Between`; in toolbars, `ToolBarSpacer` is the grow element).
 

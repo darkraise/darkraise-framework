@@ -96,6 +96,89 @@ don't land on half-pixels and blur. Icon paint is free-tier (§11): no shadows, 
 
 ---
 
+## ImageView
+
+### Purpose & when to use
+
+`ImageView` displays a decoded raster image — a photo, a texture, an exported asset, a generated bitmap — scaled to fit
+its box and centered, over a transparency checkerboard so alpha reads honestly. Use it wherever the app must show pixels
+it already holds or can decode: preview panes in a file browser, asset inspectors, large avatars, a title-bar brand
+logo. Do NOT use it for icons (use `Icon` — vector glyphs stay crisp at every DPI), for scannable codes (use `QrCode`),
+or for charts (use `Chart`). It is a viewer, not an editor: no drawing, cropping, or annotation.
+
+### Anatomy
+
+1. **Checkerboard** — the backing well, drawn first: 12px cells alternating `Surface1` and `Surface3`, so transparent
+   regions of the image read as transparent rather than as a solid fill. Suppressed by `ShowCheckerboard = false` for
+   images known to be opaque (a logo on the chrome surface).
+2. **Image** — premultiplied BGRA8 pixels, blitted via `IDrawingContext.DrawImageData`, scaled by the contain-fit
+   factor (`min(boxW/imgW, boxH/imgH)`) times the current `Zoom`, centered in the content box plus any pan offset.
+3. No border, header, or padding of its own — frame it in a `Border`/`Box` (layout.md media-clip recipe) when an
+   outline is wanted.
+
+Pixels arrive two ways: `SetImage(bgra, width, height)` for callers that decode their own formats (PNG, DDS/BC, Klei
+KTEX, SR GI, …) into premultiplied BGRA first, or `LoadFile(path, maxDimension)`, which decodes the common raster
+formats (PNG, JPEG, BMP, GIF, TIFF, ICO) via GDI+ and downscales to fit (never upscales). `ClearImage` drops the buffer.
+
+### Variants & sizes
+
+No enum variants; the display is configured by properties:
+- **Fit (default)** — `Zoom` 1 fits the whole image in the box, letterboxed over the checkerboard.
+- **Zoomed** — `Zoom` scales relative to fit, clamped to `[0.1, 16]`; `ZoomBy(factor)` multiplies it, `ResetView`
+  returns to fit and clears pan. Above fit, left-drag pans; at or below fit the image recenters and pan is disabled.
+- **Alpha inspection** — `AlphaOnly` renders the alpha channel as opaque grayscale, for checking transparency masks.
+- **Checkerboard off** — `ShowCheckerboard = false` for opaque images or logos on chrome.
+- Sizing: honors an explicit `Width`/`Height`; with one axis fixed it derives the other from the image aspect ratio;
+  with neither, it fills the space its parent grants.
+
+### States
+
+`ImageView` is display content; the only pointer interaction is pan-drag while zoomed in.
+
+| State    | Recipe                                                                                              |
+|----------|-----------------------------------------------------------------------------------------------------|
+| Rest     | Checkerboard + fitted image (or checkerboard alone when empty).                                       |
+| Pan (drag, zoom > 1) | Left-drag translates the image; the pointer is captured so a release outside the control still ends the drag. No cursor/fill change on the control itself. |
+| Empty (no image) | The checkerboard well alone (or nothing when the checkerboard is off) — a labelled empty-state invitation is the host's job (§9). |
+| Disabled | Follows the host: the image dims to 45% with its disabled subtree (§6).                               |
+| Hover / pressed / focus / selected / invalid / busy | Not applicable — not a control surface; a "decoding" placeholder is a host `Skeleton` sized to the view. |
+
+### Motion
+
+None of its own. Setting, clearing, zooming, or panning repaints immediately — no cross-fade, no zoom-tween (a viewer
+tracks input 1:1). This honours §1.4: nothing here loops or animates ambiently.
+
+### Content & copy
+
+The image carries no text. Captions ("1920 × 1080 · PNG") sit below the view in a `ForegroundMuted` Small/12 `Label`,
+never baked onto the pixels. The empty-state line ("Drop an image to preview") is the host's, per §9.
+
+### Keyboard & accessibility
+
+Not focusable in 1.0; pan is pointer-only, so any zoom/pan a keyboard user needs is driven from host buttons (`ZoomBy`,
+`ResetView`). The image is content pixels the token system does not govern; meaning that lives only in an image must
+also be available as text (§10). The checkerboard uses `Surface1`/`Surface3` — structure, not information — and is
+exempt from the contrast floors.
+
+### Do / Don't
+
+- **Do** use `LoadFile` for the common formats and `SetImage` for pixels you decoded yourself; **don't** hand it a
+  compressed byte stream — it draws raw BGRA only.
+- **Do** keep the checkerboard on for anything that may carry alpha; **don't** disable it and let transparency read as a
+  solid block.
+- **Do** frame previews in a `Border` (media-clip recipe) when an outline is wanted; **don't** look for a border
+  property on `ImageView` — it has none.
+- **Do** downscale large sources via `maxDimension`; **don't** feed an 8000px image at full size into a 200px box.
+
+### D2D notes
+
+`DrawImageData` blits a premultiplied BGRA bitmap — cache the decoded buffer on the control (it does) and never decode
+per frame. Contain-fit math floors to whole device pixels so the image edge stays crisp; `PixelPerfect` signals
+nearest-neighbour intent for crisp upscaling. The checkerboard is a grid of solid `FillRectangle` cells — free-tier,
+zero per-frame cost at rest. Release the (potentially multi-megabyte) pixel buffer on dispose.
+
+---
+
 ## QrCode
 
 ### Purpose & when to use

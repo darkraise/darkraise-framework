@@ -345,6 +345,73 @@ The dialog owns its render target; theme changes must reach it via the theme-ref
 the main visual tree). No scrim/blur here at all — the owner keeps rendering untouched. DWM provides the drop shadow;
 do not also draw a Raise 3 shadow inside the window bounds.
 
+## ThemedDialogs
+
+### Purpose & when to use
+`ThemedDialogs` (`Dialogs/ThemedDialogs.cs`) is the framework's **synchronous, blocking-modal convenience API** over
+the everyday dialogs — a message box, a one-line text prompt, and the open/save/folder pickers — all rendered with
+Win32UI controls on the current theme and modal to the foreground window. It is a static facade that drops into the
+same call sites as the native `MessageBox` / `GetOpenFileName` helpers, so porting code keeps its shape:
+`ThemedDialogs.Confirm(…)` returns a `bool`, `ThemedDialogs.Prompt(…)` returns the entered `string?`,
+`ThemedDialogs.OpenFile(…)` returns the chosen path. Use it for quick imperative "ask and wait" flows where an `await`
+would be awkward (a menu handler, a console-style tool). Do NOT use it when you need the async, presentation-aware
+pickers (separate OS window vs in-window overlay) — that is `FileDialogs` — or when the surrounding code is already
+async and can `await` a `WindowDialog` / `ModalDialog` result. **Its message methods overlap `WindowDialog`'s message
+presets**: both raise a themed, button-preset message box; `ThemedDialogs` is the terse synchronous front door,
+`WindowDialog.ShowMessageAsync` the awaitable one — pick by whether the call site can `await`.
+
+### Anatomy
+No surface of its own — each call constructs and shows the matching themed dialog and returns its result, centered on
+and modal to `DialogModalHost.ActiveOwner()` (the active foreground window):
+- **Message** (`Info`, `Warning`, `Error`, `Confirm`) → a themed message box: title, a leading semantic glyph
+  (`Information` / `Warning` / `Error` / `Question`), the message body, and a button preset (`OK`, or `YesNo` for
+  `Confirm`) — the same message-preset recipe `WindowDialog` uses.
+- **Prompt** → an input dialog: the message as a field label above a single `TextBox` seeded with an optional default,
+  `OK` / `Cancel`.
+- **OpenFile / SaveFile / SelectFolder** → the two-pane file browser (File dialogs, below) in the matching mode, with
+  an optional filter, initial directory, and default name.
+
+### Variants & sizes
+The variant is the method, not an enum:
+| Call | Dialog | Returns |
+|---|---|---|
+| `Info` / `Warning` / `Error` | Message box, `OK` preset | void |
+| `Confirm` | Message box, `Yes` / `No`, `Question` glyph | `bool` (true = Yes) |
+| `Prompt` | Single-line input | `string?` (null = cancelled) |
+| `OpenFile` / `SaveFile` / `SelectFolder` | File browser (Open / Save / Folder) | `string?` path (null = cancelled) |
+
+Sizes are the underlying dialogs': message boxes follow `DialogSize`; the file browser opens at its Large default.
+
+### States
+n/a at the API level — every state (button hover/press/focus, invalid input, busy) belongs to the hosted message /
+input / file-browser dialog and follows its own spec. The call blocks until the dialog closes.
+
+### Motion
+None of its own — the presented dialog animates per its own spec.
+
+### Content & copy
+When the caller passes no title, each method defaults to the semantic word ("Information", "Warning", "Error",
+"Confirm", "Input", "Open file", "Save file", "Select folder"); real apps should pass a specific subject and verb per
+§9 ("Delete project?", not "Confirm"). `Confirm`'s buttons are the standard Yes / No — for a destructive choice prefer
+an `AlertDialog` with a named verb button. `Prompt`'s message is the field's question, sentence case, no trailing colon.
+
+### Keyboard & accessibility
+Inherited from the hosted dialog: Enter activates the default button, Esc cancels, Tab traps within the modal, focus
+returns to the owner on close (§10). Because the API is synchronous it must be called on the UI thread; it presents the
+modal on the active window and returns the result inline.
+
+### Do / Don't
+- **Do** use `ThemedDialogs` for terse imperative prompts in synchronous code. **Don't** reach for it inside an async
+  flow that can `await` a `WindowDialog` — the awaitable path never blocks the message loop.
+- **Do** use `FileDialogs` when you need the async pickers or to choose the presentation. **Don't** hand-roll that
+  around `ThemedDialogs`.
+- **Do** pass a real title and message per §9. **Don't** ship the bare "Confirm" / "Are you sure?" defaults.
+- **Do** use `AlertDialog` for destructive confirmation. **Don't** gate a delete behind a plain `Confirm` Yes / No.
+
+### D2D notes
+None of its own — rendering, scrim/blur, and shadows all belong to the hosted message / input / file-browser dialog and
+its host (`WindowDialog` or the in-tree modal overlay). See those specs.
+
 ## File dialogs
 
 ### Purpose & when to use

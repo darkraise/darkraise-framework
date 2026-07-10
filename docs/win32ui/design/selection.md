@@ -228,7 +228,7 @@ drops horizontal padding to `SpacingSm` and is for toolbars and grid inline edit
 | Hover | `BorderHover`. 90ms/140ms. |
 | Pressed | `BorderHover` + `Surface1` fill flash. Instant in, 90ms out. |
 | Focus-visible | 1px `BorderFocus` + 3px accent halo (25%). Open state keeps `BorderFocus` regardless of focus origin. |
-| Selected (row) | `Primary` 14% fill + `Foreground` text + 16px `Primary` check. Hovered rows `Surface3` (§3.1). |
+| Selected (row) | `SelectionFill` (`Primary` 14%) + `Foreground` text + 16px `Primary` check. Hovered rows `Surface3` (§3.1). |
 | Disabled | 45% opacity, `BorderSubtle`, chevron included. |
 | Invalid | `Destructive` 1px border + 12px destructive message with icon below; halo destructive while invalid. |
 | Busy | Chevron swaps to a 16px `Spinner`; if open, the list shows 3 skeleton rows at `Cell` height. Trigger keeps focus. |
@@ -294,7 +294,7 @@ toolbars.
 |---|---|
 | Rest / hover / pressed / focus-visible / disabled / invalid | As ComboBox trigger. Disabled dims chips with the rest. |
 | Chip hover | X glyph gains a `Surface3` circular fill (16px) and goes `Foreground`. Chip body is not a button. |
-| Row states | Full CheckBox matrix on the indicator; row hover `Surface3`; checked rows also take `Primary` 14% fill. |
+| Row states | Full CheckBox matrix on the indicator; row hover `Surface3`; checked rows also take `SelectionFill` (`Primary` 14%). |
 | Busy | Chevron → 16px `Spinner`; skeleton rows if open. |
 
 ### Motion
@@ -355,7 +355,7 @@ Row height is `Cell`; a dense 24px row mode exists for utility panes but drops t
 | Hover | Row fill one visible step above the host: `Surface1` on `SurfaceBase`, `Surface2` on `SurfaceRaised`. 90ms/140ms. |
 | Pressed | One further step. Instant in, 90ms out. |
 | Focus-visible | Container gets the standard `BorderFocus` + halo; the active row inside shows a 1px `BorderFocus` rounded outline (no halo — halos are for control bounds). |
-| Selected | `Primary` 14% fill + `Foreground` text; checkbox variant also checks the indicator. Selected + hover: `Primary` 14% over the hover step. |
+| Selected | `SelectionFill` (`Primary` 14%) + `Foreground` text; checkbox variant also checks the indicator. Selected + hover: `SelectionFill` painted over the hover step. |
 | Disabled (control) | 45% opacity, `BorderSubtle` container. Disabled single rows dim and are skipped by arrows. |
 | Invalid | Container border `Destructive` + message below (e.g. "Choose at least one item"). |
 | Busy | Rows replaced by skeleton rows at `Cell` height; container keeps size; focus preserved. |
@@ -374,7 +374,7 @@ container: one Body 13 `ForegroundMuted` line plus the action that fills it: "No
 Up/Down move focus (single: selection follows focus; multi: focus moves, Space toggles). Shift+Up/Down and
 Shift+Click extend a range; Ctrl+Click toggles one; Ctrl+A selects all (multi). Home/End, PageUp/PageDown scroll by
 page; type-ahead jumps by prefix. Deleting a selected row moves selection to its neighbor. Selected rows must keep
-≥ 4.5:1 text contrast over the 14% accent fill — `Foreground` on the token palette passes; the checkbox variant adds
+≥ 4.5:1 text contrast over `SelectionFill` — `Foreground` on the token palette passes; the checkbox variant adds
 the redundant non-color cue for multi-selection.
 
 ### Do / Don't
@@ -408,10 +408,15 @@ options — `ComboBox`. NOT for non-exclusive toggles — a toggle-button group.
 - Vertical orientation mirrors all of this top-to-bottom.
 
 ### Variants & sizes
-**Filled** (default, as above) and **outlined** (transparent track, chip becomes a `Primary` 14% fill + 1px
-`BorderFocus`-colored outline — for placement on already-sunken surfaces where a second well would over-nest). Sizes
-`CellSm` (toolbars), `Cell` (default), `CellLg` (page-level mode switches). The chip is the segmented counterpart of
-the §2 current-item marker — no underline or dot variants exist.
+Three variants (`SegmentedVariant`): **Filled** (default), **Outlined**, and **Elevated**. **Filled** — a `Surface1`
+track with the selected segment painted as a solid `Primary` chip filling the cell (`Primary.Foreground` label);
+unselected labels `Foreground`, a hovered-unselected segment `Surface3`. **Outlined** — a transparent track (the host
+surface shows through) with a 1px `Primary` outline around the selected segment over a `Surface2` inner fill and a
+`Primary` label; for placement on already-sunken surfaces where a second well would over-nest. **Elevated** — a
+`Surface1` track with the selection rendered as a *floating* inset `Primary` chip (the raised look), `ForegroundMuted`
+unselected labels, and no inter-segment separators. Sizes `CellSm` (toolbars), `Cell` (default), `CellLg` (page-level
+mode switches). The chip is the segmented counterpart of the §2 current-item marker — no underline or dot variants
+exist.
 
 ### States
 | State | Recipe |
@@ -485,7 +490,7 @@ only leaves commit) and **any-node** (branch rows gain a separate "Select" affor
 | Trigger states | Identical to ComboBox (rest/hover/pressed/focus/disabled/invalid/busy). |
 | Row hover | `Surface3` (overlay surface). Branch and leaf alike. 90ms/140ms. |
 | Row pressed | `Surface3` held; instant in. |
-| Selected (leaf) | `Primary` 14% + `Foreground` + 16px `Primary` check. On reopen, the overlay deep-opens to the committed leaf's level with it scrolled into view. |
+| Selected (leaf) | `SelectionFill` (`Primary` 14%) + `Foreground` + 16px `Primary` check. On reopen, the overlay deep-opens to the committed leaf's level with it scrolled into view. |
 | On-path branch | When reopened, ancestors of the current value show `Primary` colored text (no fill) so the trail reads at each level. |
 | Busy (async children) | Drilling into a loading branch shows 3 skeleton rows; header stays interactive so the user can back out. |
 

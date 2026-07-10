@@ -319,8 +319,8 @@ shortcut column, separators, submenus, destructive treatment). Differences:
 ### States
 Full row matrix identical to DropdownMenu (rest / hover `Surface3` pill / pressed holds `Surface3` / keyboard
 highlight = the pill / checked `Primary` glyph / disabled 45% no-pill / busy loading row). Additional rule: the
-right-clicked object itself shows its *selected* recipe (`Primary` 14% fill) while its menu is open, so the target of
-the pending command stays visible.
+right-clicked object itself shows its *selected* recipe (`SelectionFill`, `Primary` 14%) while its menu is open, so the
+target of the pending command stays visible.
 
 ### Motion
 Pop from the cursor point (scale origin at the anchor corner), 180ms ease-out; exit 110ms. Submenus as DropdownMenu.

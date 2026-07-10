@@ -274,6 +274,61 @@ must not keep a per-frame tick alive. Clamp `RadiusLg` before D2D.
 
 ---
 
+## NotificationCard
+
+_Not a separately marketed control — the **shared render body** for floating notifications. `Toast` (window-scoped) and
+`NotificationBanner` (screen-scoped) each host one so the two read identically. It is documented here so the pair stays
+in lockstep; application code reaches for `Toast` / `NotificationBanner`, never `NotificationCard` directly._
+
+### Purpose & when to use
+
+A rounded raised card that carries a leading variant icon, a title/message body (or arbitrary rich content), and an
+optional close button. It owns the notification *look*; the two host controls own placement, entrance/exit motion, dwell,
+and lifecycle. Because it is the single source of the look, a change here restyles both hosts at once. Never drop a bare
+`NotificationCard` into a layout — it has no dwell timer, no slide, and no light-dismiss of its own.
+
+### Anatomy
+
+- **Card**: `SurfaceRaised` fill, 1px `Border`, `RadiusLg`, a card shadow (`CardElevationMedium`). Default width 360px
+  (`DefaultWidth`), min height 56px, compact vertical padding.
+- **Leading variant icon**: an 18px stroke glyph in the variant accent, top-aligned for tall multi-line cards.
+- **Body**: a built-in **title** (Body 13px / 600, `Foreground`) over a **message** (Small 12px, `ForegroundMuted`); or
+  arbitrary rich **`Content`** that replaces the built-in body entirely.
+- **Close button** (`ShowClose`, on by default): a 24×24 hit target with an 11px `X` glyph, `ForegroundMuted` rising to
+  `Foreground` on hover, its hover chip painting `SubtleHoverFill` (§3.6 — `Foreground` @ 10%). Raises `CloseRequested`
+  so the host can begin its leave animation.
+- **Border seams (host-driven)**: `VariantBorder` (opt-in per message) repaints the outer border in the variant accent
+  instead of the neutral `Border`; a host that supplies its own window edge (the `NotificationBanner`'s DWM frame)
+  suppresses the card's own border so it is not drawn twice.
+
+### Variants & sizes
+
+The variant axis is the shared `SemanticVariant` set — **Default, Accent, Destructive, Warning, Success, Info** — which
+selects the leading icon glyph and its accent color (and, with `VariantBorder`, the border color). One width band (360px
+default); height grows with the body. There is no size ramp — the hosts, not the card, decide scale.
+
+### States
+
+The card body is inert (no hover / pressed / selected / focus on the card itself); only the close button runs an
+interaction state (hover `SubtleHoverFill` + `Foreground` glyph). Disabled / invalid / busy live on the host, never the
+card. Motion — entrance, exit, dwell, stacking — is entirely the host's (`Toast` Slide, `NotificationBanner` Unfold); the
+card paints a static frame.
+
+### Set rationalization — forward direction
+
+The shared body still paints a 4px left accent stripe in the variant color, predating the §2 spine removal. The design
+direction retires that stripe in favor of the leading variant icon plus the opt-in `VariantBorder` — which is why the
+`Toast` spec above already declares "no left accent stripe." Treat the icon (and, when needed, the accent border) as the
+semantic carrier; the stripe is on its way out, not a pattern to reproduce on new surfaces.
+
+### D2D notes
+
+One card shadow only (the host's stack budget governs how many cards float at once — see `Toast`); no per-child shadows.
+Clamp `RadiusLg` before D2D. The left stripe (while it remains) is clipped to the card's rounded inner shape so its
+top/bottom follow the corner radius. The close-button hover chip is a `SubtleHoverFill` rounded rect behind the glyph.
+
+---
+
 ## NotificationBanner
 
 ### Purpose & when to use

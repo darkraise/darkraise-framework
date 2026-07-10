@@ -45,6 +45,10 @@ options) or `ComboBox`.
 - **With ticks (`CellLg` row)** — stepped ranges where the detents are meaningful (font size steps, quality presets).
 - **Small (`CellSm` row, 12px thumb, 3px rail)** — dense inspector panes and DataGrid inline editors only; never in
   primary forms (hit target shrinks to the 24px minimum).
+- **Thumb shape** (`SliderThumbShape`) — the grab handle is a `Circle` by default; `RoundedRect`, `Square`, `Diamond`,
+  and `Line` restyle the handle for specialized tracks (a `Line` handle reads as a fine scrubber, a `Square`/`Diamond`
+  as a detented control). Shape is an orthogonal styling axis, independent of orientation and size; the handle fill
+  stays `Primary.Base` with the 1px `Border` cut-out in every shape.
 
 ### States
 
