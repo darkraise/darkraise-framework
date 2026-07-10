@@ -90,12 +90,33 @@ public class BoxStyleTests
     // ── FocusRing ──
 
     [Fact]
-    public void FocusRing_Default_Uses3pxWidth()
+    public void FocusRing_Default_HaloUsesFocusHaloWidthAndAlpha()
     {
-        var ring = FocusRing.Default(ThemeManager.Current);
-        Assert.Equal(3f, ring.Width);
+        var tokens = ThemeManager.Current;
+        var ring = FocusRing.Default(tokens);
+        Assert.Equal(tokens.FocusHaloWidth, ring.Width);
         Assert.Equal(2f, ring.Offset);
-        Assert.True(ring.Color.A > 0);
+        Assert.Equal((byte)(255 * tokens.FocusHaloAlpha), ring.Color.A);
+        Assert.Equal(tokens.Primary.Base.R, ring.Color.R);
+        Assert.Equal(tokens.Primary.Base.G, ring.Color.G);
+        Assert.Equal(tokens.Primary.Base.B, ring.Color.B);
+    }
+
+    [Fact]
+    public void FocusRing_Default_CarriesAnOpaque1pxBorderFocusInnerRing()
+    {
+        var tokens = ThemeManager.Current;
+        var ring = FocusRing.Default(tokens);
+        Assert.Equal(tokens.BorderFocus, ring.InnerColor);
+        Assert.Equal(1f, ring.InnerWidth);
+    }
+
+    [Fact]
+    public void FocusRing_Input_HasNoInnerRing()
+    {
+        // Input keeps §6's plain single-stroke BorderFocus outline — no separate halo/inner-ring split.
+        var ring = FocusRing.Input(ThemeManager.Current);
+        Assert.Null(ring.InnerColor);
     }
 
     // ── BoxStyle ──

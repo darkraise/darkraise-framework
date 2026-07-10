@@ -420,9 +420,11 @@ internal static class VisualTreeRenderer
     /// control's painted border. A PER-EDGE border has no single ring — the indicator mirrors its per-edge
     /// geometry exactly (only edges that carry a border are focused, each at its own thickness), so the
     /// focused border respects <see cref="BoxStyle.BorderThickness"/> (a bottom-only border focuses only the
-    /// bottom edge). A UNIFORM (or absent) border uses a single ring: radius from
-    /// <see cref="BoxStyle.EffectiveRadius"/>, width from <see cref="BoxStyle.EffectiveFocusRingWidth"/>
-    /// (grows to the border, never collapses below the designed width).
+    /// bottom edge). A UNIFORM (or absent) border paints up to two strokes: an optional flush ring at
+    /// <see cref="FocusRing.InnerColor"/>/<see cref="FocusRing.InnerWidth"/> (the §6 two-part treatment's
+    /// 1px <c>BorderFocus</c> outline), then the halo — radius from <see cref="BoxStyle.EffectiveRadius"/>,
+    /// width from <see cref="BoxStyle.EffectiveFocusRingWidth"/> (grows to the border, never collapses
+    /// below the designed width).
     /// </summary>
     internal static void PaintFocusRing(IDrawingContext ctx, float w, float h, BoxStyle style)
     {
@@ -430,23 +432,38 @@ internal static class VisualTreeRenderer
             return;
 
         // Per-edge border: focus only the bordered edges, each at its own thickness, overlaying the painted
-        // border edge in the ring colour (so on focus that edge reads as the focus colour). The ring offset
-        // is a uniform-ring concept (rounded expansion); per-edge edges are square, so the strokes sit flush.
+        // border edge in the ring colour (so on focus that edge reads as the focus colour). InnerColor (the
+        // §6 two-part treatment's opaque BorderFocus ring) takes priority over the translucent halo colour
+        // here — a 25%-alpha edge would barely read as focused. The ring offset is a uniform-ring concept
+        // (rounded expansion); per-edge edges are square, so the strokes sit flush.
         var bt = style.PaintedBorderThickness;
         if (bt.HasBorder && !bt.IsUniform)
         {
+            var edgeColor = ring.InnerColor ?? ring.Color;
             if (bt.Top > 0)
-                ctx.FillRectangle(0, 0, w, bt.Top, ring.Color);
+                ctx.FillRectangle(0, 0, w, bt.Top, edgeColor);
             if (bt.Bottom > 0)
-                ctx.FillRectangle(0, h - bt.Bottom, w, bt.Bottom, ring.Color);
+                ctx.FillRectangle(0, h - bt.Bottom, w, bt.Bottom, edgeColor);
             if (bt.Left > 0)
-                ctx.FillRectangle(0, 0, bt.Left, h, ring.Color);
+                ctx.FillRectangle(0, 0, bt.Left, h, edgeColor);
             if (bt.Right > 0)
-                ctx.FillRectangle(w - bt.Right, 0, bt.Right, h, ring.Color);
+                ctx.FillRectangle(w - bt.Right, 0, bt.Right, h, edgeColor);
             return;
         }
 
         var radius = style.EffectiveRadius;
+
+        // Two-part treatment (design-system.md §6): a flush ring at the control bounds, painted before
+        // the halo below. Single-stroke recipes (Input, per-field error) leave InnerColor null and paint
+        // only the halo, exactly as before this struct grew a second color/width pair.
+        if (ring.InnerColor is { } innerColor)
+        {
+            if (!radius.HasRounding)
+                ctx.DrawRectangle(0, 0, w, h, innerColor, ring.InnerWidth);
+            else
+                ctx.DrawRoundedRect(0, 0, w, h, radius, innerColor, ring.InnerWidth);
+        }
+
         float width = style.EffectiveFocusRingWidth;
         float rx = -ring.Offset;
         float ry = -ring.Offset;

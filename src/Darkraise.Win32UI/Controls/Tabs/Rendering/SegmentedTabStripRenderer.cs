@@ -78,7 +78,7 @@ public sealed class SegmentedTabStripRenderer : ITabStripRenderer
 
             if (isFocused)
             {
-                var ring = FocusRing.Inset(rc.Tokens);
+                var ring = FocusRing.Default(rc.Tokens);
                 float ringInset = -ring.Offset;
                 ctx.DrawRoundedRect(
                     ix + ringInset,

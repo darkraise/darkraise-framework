@@ -108,6 +108,10 @@ internal sealed class DWriteTextMeasurer
 
     private IDWriteTextFormat GetOrCreateFormat(string fontFamily, float fontSize, int fontStyle, bool wordWrap)
     {
+        // Cascadia Mono -> Consolas when the former isn't installed (design-system.md §4); every
+        // other family passes through unchanged.
+        fontFamily = FontRegistry.ResolveMonoFallback(fontFamily);
+
         // Key on the resolved collection so a font registered after a cache entry exists
         // stops serving the stale system-collection fallback format.
         var collection = FontRegistry.CollectionFor(fontFamily);

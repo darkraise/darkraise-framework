@@ -432,10 +432,46 @@ internal partial interface IDWriteTextLayout : IDWriteTextFormat
 }
 
 // ────────────────────────────────────────────────────────────────
+// IDWriteFontCollection — an enumerable set of font families. Used here only to probe whether a
+// family (the mono token's preferred "Cascadia Mono" face) is installed on the system collection.
+// Vtable after IUnknown(3): 4 methods in exact dwrite.h order
+//
+// 1 GetFontFamilyCount
+// 2 GetFontFamily
+// 3 FindFamilyName ← NEED
+// 4 GetFontFromFontFace
+// ────────────────────────────────────────────────────────────────
+
+[GeneratedComInterface]
+[Guid("a84cee02-3eea-4eee-a827-87c1a02a0fcc")]
+internal partial interface IDWriteFontCollection
+{
+    // 1. GetFontFamilyCount
+    [PreserveSig]
+    uint GetFontFamilyCount();
+
+    // 2. GetFontFamily(index, fontFamily)
+    [PreserveSig]
+    int GetFontFamily(uint index, out IntPtr fontFamily);
+
+    // 3. FindFamilyName(familyName, index, exists)
+    [PreserveSig]
+    int FindFamilyName(
+        [MarshalAs(UnmanagedType.LPWStr)] string familyName,
+        out uint index,
+        [MarshalAs(UnmanagedType.Bool)] out bool exists
+    );
+
+    // 4. GetFontFromFontFace(fontFace, font)
+    [PreserveSig]
+    int GetFontFromFontFace(IntPtr fontFace, out IntPtr font);
+}
+
+// ────────────────────────────────────────────────────────────────
 // IDWriteFactory — root factory for all DirectWrite objects
 // Vtable after IUnknown(3): 21 methods in exact dwrite.h order
 //
-//  1 GetSystemFontCollection     12 UnregisterFontFileLoader
+//  1 GetSystemFontCollection ← NEED 12 UnregisterFontFileLoader
 //  2 CreateCustomFontCollection  13 CreateTextFormat ← NEED
 //  3 RegisterFontCollectionLoader 14 CreateTypography
 //  4 UnregisterFontCollectionLoader 15 GetGdiInterop
@@ -454,7 +490,7 @@ internal partial interface IDWriteFactory
 {
     // 1. GetSystemFontCollection(fontCollection, checkForUpdates)
     [PreserveSig]
-    int GetSystemFontCollection(out IntPtr fontCollection, [MarshalAs(UnmanagedType.Bool)] bool checkForUpdates);
+    int GetSystemFontCollection(out IDWriteFontCollection fontCollection, [MarshalAs(UnmanagedType.Bool)] bool checkForUpdates);
 
     // 2. CreateCustomFontCollection(collectionLoader, collectionKey, collectionKeySize, fontCollection)
     [PreserveSig]

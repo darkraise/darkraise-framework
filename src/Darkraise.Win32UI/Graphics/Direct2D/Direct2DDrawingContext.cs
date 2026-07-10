@@ -377,6 +377,10 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
         bool wordWrap = false
     )
     {
+        // Cascadia Mono -> Consolas when the former isn't installed (design-system.md §4); every
+        // other family passes through unchanged.
+        fontFamily = FontRegistry.ResolveMonoFallback(fontFamily);
+
         var key = (fontFamily, fontSize, fontStyle, hAlign, vAlign, wordWrap);
         if (_textFormatCache.TryGetValue(key, out var cached))
             return cached;

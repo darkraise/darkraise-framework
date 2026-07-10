@@ -276,4 +276,33 @@ public class ThemeTokenTests
         var expected = Color.Lerp(tokens.Border, tokens.Destructive.Base, 0.5f);
         Assert.Equal(expected, tokens.AccentBorderFor(tokens.Destructive));
     }
+
+    [Theory]
+    [InlineData(AppTheme.Dark)]
+    [InlineData(AppTheme.Light)]
+    public void SystemConstants_AreFixedAcrossThemes(AppTheme theme)
+    {
+        ThemeManager.Initialize(theme);
+        var t = ThemeManager.Current;
+        Assert.Equal(0.45f, t.DisabledOpacity);
+        Assert.Equal(0.25f, t.FocusHaloAlpha);
+        Assert.Equal(3f, t.FocusHaloWidth);
+        Assert.Equal("Cascadia Mono", t.FontFamilyMono);
+    }
+
+    [Theory]
+    [InlineData(AppTheme.Dark)]
+    [InlineData(AppTheme.Light)]
+    public void MotionDurations_AreFixedAcrossThemes(AppTheme theme)
+    {
+        ThemeManager.Initialize(theme);
+        var t = ThemeManager.Current;
+        Assert.Equal(90f, t.MotionMicroMs);
+        Assert.Equal(150f, t.MotionStateMs);
+        Assert.Equal(180f, t.MotionOpenMs);
+        Assert.Equal(240f, t.MotionExpressiveMs);
+        Assert.Equal(320f, t.MotionLargeMs);
+        Assert.Equal(140f, t.HoverOutMs);
+        Assert.Equal(0.6f, t.MotionExitFactor);
+    }
 }

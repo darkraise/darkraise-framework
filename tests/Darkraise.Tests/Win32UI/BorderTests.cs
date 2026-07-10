@@ -453,9 +453,9 @@ public class FocusRingBorderMatchTests
     [Fact]
     public void Focus_ring_keeps_its_width_when_the_border_is_thinner()
     {
-        // A 1px border is thinner than the button's 2px inset ring → the ring is unchanged.
+        // A 1px border is thinner than the button's 3px default halo → the halo width is unchanged.
         var btn = new Button { IsFocusVisible = true, BorderThickness = new BorderThickness(1) };
-        Assert.Equal(2f, btn.CurrentBoxStyle.EffectiveFocusRingWidth);
+        Assert.Equal(3f, btn.CurrentBoxStyle.EffectiveFocusRingWidth);
     }
 
     [Fact]
@@ -497,7 +497,9 @@ public class FocusRingBorderMatchTests
         btn.IsVisualNode = true;
         var ctx = new RecordingDrawingContext();
         VisualTreeRenderer.Render(btn, ctx, 120, 40);
-        var ringColor = FocusRing.Inset(ThemeManager.Current).Color;
+        // Per-edge focus recolors the painted edge with the opaque inner-ring colour (BorderFocus), not the
+        // translucent outer halo — a 25%-alpha edge would barely read as focused.
+        var ringColor = FocusRing.Default(ThemeManager.Current).InnerColor!.Value;
         bool SameRgb(Color a, Color b) => a.R == b.R && a.G == b.G && a.B == b.B;
         // Bottom edge focused: a full-width 3px band at the bottom, in the ring colour.
         Assert.Contains(

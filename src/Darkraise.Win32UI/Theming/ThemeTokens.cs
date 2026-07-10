@@ -100,6 +100,44 @@ public record ThemeTokens
     /// </summary>
     public Color AccentBorderFor(ColorSet variant) => Color.Lerp(Border, variant.Base, 0.5f);
 
+    // ── System constants (design-system.md §3.6) ──
+    // Fixed in every theme — they do not vary by accent / mode / palette — but still named so no
+    // control writes the literal. Expression-bodied (not init) since nothing ever overrides them.
+
+    /// <summary>Disabled dim applied to content, fills, and borders — a dimmed <see cref="Border"/> reads as <see cref="BorderSubtle"/>.</summary>
+    public float DisabledOpacity => 0.45f;
+
+    /// <summary>Alpha factor (0..1) of the §6 focus-visible halo.</summary>
+    public float FocusHaloAlpha => 0.25f;
+
+    /// <summary>Width in pixels of the §6 focus-visible halo, drawn outside the control bounds.</summary>
+    public float FocusHaloWidth => 3f;
+
+    // ── Motion durations (design-system.md §7) ──
+    // The fixed duration scale. Consumed by a later motion phase — no animation call site reads
+    // these yet — but named centrally now so that phase has no literals to invent.
+
+    /// <summary>90ms — hover fades, glyph color, current-item marker cross-fade.</summary>
+    public float MotionMicroMs => 90f;
+
+    /// <summary>150ms — check marks, switch thumb.</summary>
+    public float MotionStateMs => 150f;
+
+    /// <summary>180ms — popovers, menus, tooltips.</summary>
+    public float MotionOpenMs => 180f;
+
+    /// <summary>240ms — dialogs, drawers, toasts.</summary>
+    public float MotionExpressiveMs => 240f;
+
+    /// <summary>320ms — sheet and page transitions.</summary>
+    public float MotionLargeMs => 320f;
+
+    /// <summary>140ms hover fade-out — slower than the 90ms fade-in so it absorbs transient pointer passes.</summary>
+    public float HoverOutMs => 140f;
+
+    /// <summary>Exit/close durations run this fraction of their matching entrance duration (the "60% law").</summary>
+    public float MotionExitFactor => 0.6f;
+
     // ── Radii (Radius axis-driven; RadiusButton lets pill go fully circular) ──
     public int RadiusSm { get; init; }
     public int RadiusMd { get; init; }
@@ -167,6 +205,14 @@ public record ThemeTokens
 
     // ── Typography ──
     public string FontFamily { get; init; } = "Segoe UI";
+
+    /// <summary>
+    /// Monospace face for code and tabular data (design-system.md §4): "Cascadia Mono", fixed in
+    /// every theme. The DirectWrite text-format layer substitutes Consolas when Cascadia Mono isn't
+    /// installed — this token's value never changes at runtime.
+    /// </summary>
+    public string FontFamilyMono => "Cascadia Mono";
+
     public float FontSizeSm { get; init; }
     public float FontSizeMd { get; init; }
     public float FontSizeLg { get; init; }

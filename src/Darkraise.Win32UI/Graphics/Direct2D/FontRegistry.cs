@@ -82,6 +82,7 @@ public static class FontRegistry
     private static readonly object s_lock = new();
     private static FontCollectionLoader? s_loader;
     private static IntPtr s_loaderPtr;
+    private static bool? s_cascadiaMonoInstalled;
 
     /// <summary>The native IDWriteFontCollection for a registered family, or IntPtr.Zero (use the system collection).</summary>
     internal static IntPtr CollectionFor(string? family)
@@ -90,6 +91,44 @@ public static class FontRegistry
             return IntPtr.Zero;
         lock (s_lock)
             return s_collections.TryGetValue(family, out var c) ? c : IntPtr.Zero;
+    }
+
+    /// <summary>
+    /// Resolves the framework's mono font token (design-system.md §4: <c>FontFamilyMono</c>, "Cascadia
+    /// Mono" — fallback Consolas) to the family DirectWrite should actually be asked to create a text
+    /// format for. Checked once against the system font collection and cached — installed fonts don't
+    /// change during process lifetime. Every other family name passes through unchanged; the token
+    /// itself (<see cref="Theming.ThemeTokens.FontFamilyMono"/>) never changes at runtime.
+    /// </summary>
+    internal static string ResolveMonoFallback(string family)
+    {
+        if (family != "Cascadia Mono")
+            return family;
+        s_cascadiaMonoInstalled ??= IsSystemFamilyInstalled(family);
+        return s_cascadiaMonoInstalled.Value ? family : "Consolas";
+    }
+
+    private static bool IsSystemFamilyInstalled(string family)
+    {
+        IDWriteFontCollection? collection = null;
+        try
+        {
+            int hr = D2DFactoryManager.DWriteFactory.GetSystemFontCollection(out collection, checkForUpdates: false);
+            if (hr < 0 || collection is null)
+                return false;
+            hr = collection.FindFamilyName(family, out _, out bool exists);
+            return hr >= 0 && exists;
+        }
+        catch
+        {
+            // Best-effort probe — any interop failure just means "not confirmed installed", which
+            // routes to the guaranteed-present Consolas fallback rather than throwing.
+            return false;
+        }
+        finally
+        {
+            ComHelper.Release(ref collection);
+        }
     }
 
     /// <summary>

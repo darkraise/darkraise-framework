@@ -82,7 +82,7 @@ public class Button : Control
             BorderWidth = border.HasValue ? 1f : 0f,
             Radius = new CornerRadius(Tokens.RadiusButton),
             Shadows = Tokens.ShadowButton,
-            FocusRing = IsFocusVisible ? FocusRing.Inset(Tokens) : null,
+            FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null,
         };
     }
 
