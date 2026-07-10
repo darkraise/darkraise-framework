@@ -289,7 +289,7 @@ and lifecycle. Because it is the single source of the look, a change here restyl
 
 ### Anatomy
 
-- **Card**: `SurfaceRaised` fill, 1px `Border`, `RadiusLg`, a card shadow (`CardElevationMedium`). Default width 360px
+- **Card**: `SurfaceRaised` fill, 1px `Border`, `RadiusLg`, a card shadow (`Raise1`). Default width 360px
   (`DefaultWidth`), min height 56px, compact vertical padding.
 - **Leading variant icon**: an 18px stroke glyph in the variant accent, top-aligned for tall multi-line cards.
 - **Body**: a built-in **title** (Body 13px / 600, `Foreground`) over a **message** (Small 12px, `ForegroundMuted`); or

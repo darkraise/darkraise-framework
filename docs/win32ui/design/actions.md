@@ -95,7 +95,7 @@ clear the 3:1 non-text floor against every host surface whenever an accent prese
 
 ### D2D notes
 
-No shadow — remove any `ShadowButton` usage; the fill/hairline defines the button. Clamp `RadiusButton` to
+Buttons cast no shadow — the fill/hairline alone defines the button. Clamp `RadiusButton` to
 `min(w,h)/2` before D2D (pill axis). Cache the label measurement per text+size (one measurement API only — weight-600
 text must be measured with the same style flag it is drawn with, §11). The focus halo draws outside bounds, so the
 parent must not clip the 3px overdraw. Hover/press fades run through `TransitionEngine` and must stop when settled.
