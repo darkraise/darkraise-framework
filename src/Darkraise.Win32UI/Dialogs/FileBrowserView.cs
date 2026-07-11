@@ -626,12 +626,12 @@ internal sealed class FileBrowserView : ContainerControl
             icon = FileIconMap.IconFor(cat);
             iconColor = FileIconMap.ColorFor(cat, t);
         }
-        if (ictx.IsSelected)
-            iconColor = t.Primary.Foreground;
+        // Selected rows paint the translucent SelectionFill tint, not a solid on-color fill, so
+        // icon/name/meta keep their rest-state colors regardless of ictx.IsSelected.
         ictx.DrawIcon(ctx, icon, b.X + pad, iconY, iconSize, iconColor, 1.8f);
 
-        var nameColor = ictx.IsSelected ? t.Primary.Foreground : t.Foreground;
-        var metaColor = ictx.IsSelected ? t.Primary.Foreground : t.ForegroundMuted;
+        var nameColor = ictx.Foreground;
+        var metaColor = t.ForegroundMuted;
 
         // Trailing metadata (files only): size + modified date, drawn flush-right.
         float metaW = 0f;

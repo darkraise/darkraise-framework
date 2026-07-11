@@ -549,8 +549,11 @@ public class MultiSelect : Control, IFrameTickable
 
                 if (isHighlighted)
                     // Surface3, not Surface2: the dropdown sits on SurfaceOverlay (== Surface2 in dark
-                    // mode), so a Surface2 hover fill would be invisible against it.
+                    // mode), so a Surface2 hover fill would be invisible against it. Painted first so a
+                    // checked+highlighted row shows the hover step BENEATH the translucent selection fill.
                     ctx.FillRectangle(contentArea.X, itemY, w - reserve, itemHeight, tokens.Surface3);
+                if (isSelected)
+                    ctx.FillRectangle(contentArea.X, itemY, w - reserve, itemHeight, tokens.SelectionFill);
 
                 // Check indicator
                 float checkX = contentArea.X + padding;
@@ -559,10 +562,19 @@ public class MultiSelect : Control, IFrameTickable
                 if (isSelected)
                 {
                     ctx.FillRoundedRect(checkX, checkY, checkSize, checkSize, checkRadius, tokens.Primary.Base);
-                    var white = Color.FromArgb(255, 255, 255, 255);
+                    // Primary.Foreground, not a raw white literal: bright accents (Amber, Lime) resolve a
+                    // near-black on-color, so a hardcoded white glyph would vanish against them (§M H1).
+                    var glyphColor = tokens.Primary.Foreground;
                     float scale = checkSize / 18f;
-                    ctx.DrawLine(checkX + 4 * scale, checkY + 9 * scale, checkX + 7 * scale, checkY + 12 * scale, white, 2f);
-                    ctx.DrawLine(checkX + 7 * scale, checkY + 12 * scale, checkX + 13 * scale, checkY + 6 * scale, white, 2f);
+                    ctx.DrawLine(checkX + 4 * scale, checkY + 9 * scale, checkX + 7 * scale, checkY + 12 * scale, glyphColor, 2f);
+                    ctx.DrawLine(
+                        checkX + 7 * scale,
+                        checkY + 12 * scale,
+                        checkX + 13 * scale,
+                        checkY + 6 * scale,
+                        glyphColor,
+                        2f
+                    );
                 }
                 else
                 {

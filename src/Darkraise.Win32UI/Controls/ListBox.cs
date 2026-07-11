@@ -17,6 +17,14 @@ public record struct ListBoxItemContext
     internal ListBox Owner { get; init; }
 
     /// <summary>
+    /// The row's resolved foreground color. Selected rows paint the translucent <c>SelectionFill</c>
+    /// tint rather than a solid on-color fill (design-system.md §3.6, selection.md's ListBox recipe),
+    /// so this is <see cref="ThemeTokens.Foreground"/> regardless of <see cref="IsSelected"/> — item
+    /// templates should read it instead of branching on selection themselves.
+    /// </summary>
+    public Color Foreground => Tokens.Foreground;
+
+    /// <summary>
     /// Register a clickable action region within this item.
     /// When clicked, <see cref="ListBox.ItemAction"/> fires with the actionId.
     /// </summary>
@@ -24,11 +32,8 @@ public record struct ListBoxItemContext
         Owner.RegisterAction(Index, actionId, x, y, w, h);
 
     /// <summary>Draw an icon at the given position using theme stroke style.</summary>
-    public void DrawIcon(IDrawingContext ctx, IconKind kind, float x, float y, float size, float strokeWidth = 2f)
-    {
-        var color = IsSelected ? Tokens.Primary.Foreground : Tokens.Foreground;
-        DrawIcon(ctx, kind, x, y, size, color, strokeWidth);
-    }
+    public void DrawIcon(IDrawingContext ctx, IconKind kind, float x, float y, float size, float strokeWidth = 2f) =>
+        DrawIcon(ctx, kind, x, y, size, Foreground, strokeWidth);
 
     /// <summary>Draw an icon at the given position with explicit color.</summary>
     public void DrawIcon(IDrawingContext ctx, IconKind kind, float x, float y, float size, Color color, float strokeWidth = 2f)
@@ -234,18 +239,9 @@ public class ListBox : Control, IScrollable, IFrameTickable
         {
             var itemY = contentArea.Y + topPad + i * itemStride - _scroller.Offset;
             var isSelected = _selectedIndices.Contains(i);
-            var isHovered = i == _hoveredIndex && !isSelected;
+            var isHovered = i == _hoveredIndex;
 
-            if (isSelected)
-                ctx.FillRoundedRect(
-                    contentArea.X + fillInset,
-                    itemY,
-                    w - fillInset * 2 - reserve,
-                    itemHeight,
-                    fillRadius,
-                    Tokens.Primary.Base
-                );
-            else if (isHovered)
+            if (isHovered)
                 ctx.FillRoundedRect(
                     contentArea.X + fillInset,
                     itemY,
@@ -253,8 +249,18 @@ public class ListBox : Control, IScrollable, IFrameTickable
                     itemHeight,
                     fillRadius,
                     // Surface3, not Surface2: borderless lists sit on SurfaceOverlay popups where a
-                    // Surface2 wash is invisible in dark mode (Surface2 == SurfaceOverlay).
+                    // Surface2 wash is invisible in dark mode (Surface2 == SurfaceOverlay). Painted
+                    // first so a selected+hovered row shows the hover step BENEATH the selection fill.
                     Tokens.Surface3
+                );
+            if (isSelected)
+                ctx.FillRoundedRect(
+                    contentArea.X + fillInset,
+                    itemY,
+                    w - fillInset * 2 - reserve,
+                    itemHeight,
+                    fillRadius,
+                    Tokens.SelectionFill
                 );
 
             if (ItemTemplate is not null)
@@ -278,11 +284,10 @@ public class ListBox : Control, IScrollable, IFrameTickable
             }
             else
             {
-                var textColor = isSelected ? Tokens.Primary.Foreground : Tokens.Foreground;
                 Renderer.DrawText(
                     ctx,
                     _items[i],
-                    textColor,
+                    Tokens.Foreground,
                     contentArea.X + padding,
                     itemY,
                     w - padding * 2 - reserve,

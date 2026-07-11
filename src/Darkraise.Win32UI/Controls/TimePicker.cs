@@ -46,6 +46,10 @@ public class TimePicker : TextBox
 
     public bool IsOpen => _popover?.IsOpen ?? false;
 
+    internal ListBox? HourListForTest => _hourList;
+
+    internal void EnsurePopoverForTest() => EnsurePopover();
+
     // ── Trigger glyph + hit-testing ──
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)

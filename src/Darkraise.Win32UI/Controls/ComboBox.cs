@@ -273,6 +273,10 @@ public class ComboBox : Control, IFrameTickable
     internal class ComboBoxList : Control, IScrollable, IFrameTickable
     {
         private const int MaxVisibleRows = 8;
+
+        // 16px per design-system.md §8 (icon size inside controls); inset SpacingSm from the
+        // row's right edge per selection.md's ComboBox option-row anatomy.
+        private const float CheckGlyphSize = 16f;
         private readonly ComboBox _owner;
         private int _highlightedIndex;
         private readonly SmoothScroller _scroller = new();
@@ -383,28 +387,39 @@ public class ComboBox : Control, IFrameTickable
                 var isSelected = i == _owner._selectedIndex;
                 var isHighlighted = i == _highlightedIndex;
 
-                if (isSelected)
-                    ctx.FillRectangle(contentArea.X, itemY, w - reserve, itemHeight, tokens.Primary.Base);
-                else if (isHighlighted)
+                if (isHighlighted)
                     // Surface3, not Surface2: the dropdown sits on SurfaceOverlay (== Surface2 in dark
-                    // mode), so a Surface2 hover fill would be invisible against it.
+                    // mode), so a Surface2 hover fill would be invisible against it. Painted first so a
+                    // selected+highlighted row shows the hover step BENEATH the translucent selection fill.
                     ctx.FillRectangle(contentArea.X, itemY, w - reserve, itemHeight, tokens.Surface3);
+                if (isSelected)
+                    ctx.FillRectangle(contentArea.X, itemY, w - reserve, itemHeight, tokens.SelectionFill);
 
-                var textColor = isSelected ? tokens.Primary.Foreground : tokens.Foreground;
+                // Reserve room for the trailing check glyph so a long selected label never runs under it.
+                float checkReserve = isSelected ? CheckGlyphSize + tokens.SpacingSm : 0f;
 
                 ThemeRenderer.Instance.DrawText(
                     ctx,
                     items[i],
-                    textColor,
+                    tokens.Foreground,
                     contentArea.X + padding,
                     itemY,
-                    w - padding * 2 - reserve,
+                    w - padding * 2 - reserve - checkReserve,
                     itemHeight,
                     tokens.FontSizeMd,
                     tokens.FontWeightNormal,
                     hAlign: 0,
                     vAlign: 1
                 );
+
+                if (isSelected)
+                {
+                    // Selection is never encoded by fill alone (selection.md §3.4): a right-aligned
+                    // check glyph is the redundant non-color cue.
+                    float checkX = contentArea.X + w - reserve - tokens.SpacingSm - CheckGlyphSize;
+                    float checkY = itemY + (itemHeight - CheckGlyphSize) / 2f;
+                    IconPainter.Stroke(ctx, IconKind.Check, checkX, checkY, CheckGlyphSize, tokens.Primary.Base);
+                }
             }
 
             if (MaxScroll > 0)
