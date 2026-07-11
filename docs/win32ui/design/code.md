@@ -20,9 +20,9 @@ diagnostics never blend into code.
 
 | Token             | Kind      | Dark      | Light     | Notes                                        |
 |-------------------|-----------|-----------|-----------|----------------------------------------------|
-| `Syntax.Comment`  | Comment   | `#8B949E` | `#67707C` | Quiet gray; regular weight, never italic (§11 measurement-mixing) |
+| `Syntax.Comment`  | Comment   | `#8B949E` | `#646C78` | Quiet gray; regular weight, never italic (§11 measurement-mixing) |
 | `Syntax.Keyword`  | Keyword   | `#C792EA` | `#7C3AED` | Violet — farthest hue from the teal accent   |
-| `Syntax.String`   | String    | `#9ECE6A` | `#2E7D32` | Yellow-green, offset from `Success`          |
+| `Syntax.String`   | String    | `#9ECE6A` | `#2D7B31` | Yellow-green, offset from `Success`          |
 | `Syntax.Number`   | Number    | `#E5C07B` | `#8A5D00` | Sand, offset from `Warning`                  |
 | `Syntax.Type`     | Type      | `#4DD0E1` | `#0E7490` | Cyan — adjacent to, never equal to, `Primary`|
 | `Syntax.Function` | Function  | `#82AAFF` | `#1D4ED8` | Blue, offset from `Info`                     |

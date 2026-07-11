@@ -28,9 +28,13 @@ internal static class SyntaxColors
 
     private static SyntaxTokens Light(Color foreground) =>
         new(
-            Comment: new(0x67, 0x70, 0x7C),
+            // §10 floor: #67707C cleared only 4.3947:1 against SurfaceSunken (#EEF0F3) — under the
+            // 4.5:1 floor. Darkened minimally (same hue/saturation) to #646C78, which clears 4.6471:1.
+            Comment: new(0x64, 0x6C, 0x78),
             Keyword: new(0x7C, 0x3A, 0xED),
-            String: new(0x2E, 0x7D, 0x32),
+            // §10 floor: #2E7D32 cleared only 4.4910:1 against SurfaceSunken — under the 4.5:1 floor.
+            // Darkened minimally (same hue/saturation) to #2D7B31, which clears 4.6110:1.
+            String: new(0x2D, 0x7B, 0x31),
             Number: new(0x8A, 0x5D, 0x00),
             Type: new(0x0E, 0x74, 0x90),
             Function: new(0x1D, 0x4E, 0xD8),

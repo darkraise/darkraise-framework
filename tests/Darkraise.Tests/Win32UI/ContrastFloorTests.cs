@@ -153,22 +153,6 @@ public class ContrastFloorTests
         foreach (var (tokenName, value) in syntaxTokens)
         foreach (var (surfaceName, surface) in surfaces)
         {
-            // KNOWN GAP (Task 3.8, 2026-07-11): two of code.md's own Syntax hexes fail its own 4.5:1
-            // floor against SurfaceSunken (#EEF0F3, Neutral palette) in Light mode — Comment (#67707C)
-            // clears only 4.3947:1, String (#2E7D32) only 4.4910:1. Every other cell in this 8x2x2
-            // matrix clears with margin (next-closest: Syntax.Type/Light/SurfaceSunken at 4.6928:1).
-            // Per the task brief this is a STOP-and-report case: both hexes are kept exactly as
-            // documented — code.md's table IS the contract, not silently darkened by this change — and
-            // the gap is pinned here (not asserted at the 4.5 floor) so the suite stays green while the
-            // violation stays visible and reported for code.md's owner to amend.
-            bool isKnownGap = mode == AppTheme.Light && surfaceName == "SurfaceSunken" && tokenName is "Comment" or "String";
-            if (isKnownGap)
-            {
-                var ratio = ColorHelper.GetContrastRatio(ColorHelper.GetLuminance(value), ColorHelper.GetLuminance(surface));
-                var expected = tokenName == "Comment" ? 4.3947 : 4.4910;
-                Assert.InRange(ratio, expected - 0.001, expected + 0.001); // pinned; tightens if the hex/surface drifts
-                continue;
-            }
             AssertContrastAtLeast(value, surface, 4.5, $"{mode}: Syntax.{tokenName} vs {surfaceName}");
         }
     }

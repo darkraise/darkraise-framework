@@ -36,9 +36,9 @@ public class SyntaxTokensTests
     {
         ThemeManager.Initialize(AppTheme.Light, AccentPreset.Blue, SurfacePalette.Neutral);
         var s = ThemeManager.Current.SyntaxTokens;
-        Assert.Equal(Color.FromArgb(0x67, 0x70, 0x7C), s.Comment);
+        Assert.Equal(Color.FromArgb(0x64, 0x6C, 0x78), s.Comment);
         Assert.Equal(Color.FromArgb(0x7C, 0x3A, 0xED), s.Keyword);
-        Assert.Equal(Color.FromArgb(0x2E, 0x7D, 0x32), s.String);
+        Assert.Equal(Color.FromArgb(0x2D, 0x7B, 0x31), s.String);
         Assert.Equal(Color.FromArgb(0x8A, 0x5D, 0x00), s.Number);
         Assert.Equal(Color.FromArgb(0x0E, 0x74, 0x90), s.Type);
         Assert.Equal(Color.FromArgb(0x1D, 0x4E, 0xD8), s.Function);
