@@ -16,8 +16,11 @@ public class TitleBarContentTests
         var titleBar = new WindowTitleBar();
         Assert.Null(titleBar.AccentContentForeground());
 
+        // Fix round 3: the active caption ink no longer branches on AccentTitleBar (WindowChrome.
+        // ResolveCaptionForeground) — it's the same plain Foreground neutral non-accent captions get,
+        // not the on-color Primary.Foreground tuned for a solid fill that no longer exists.
         ThemeManager.SetAccentTitleBar(true);
-        Assert.Equal(ThemeManager.Current.Primary.Foreground, titleBar.AccentContentForeground());
+        Assert.Equal(ThemeManager.Current.Foreground, titleBar.AccentContentForeground());
 
         ThemeManager.Initialize();
     }

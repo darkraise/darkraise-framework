@@ -21,8 +21,8 @@ public class WindowChromeResolverTests
     // kept 50% of the accent. window-shell.md requires the §3.4 subtle recipe (14% alpha) for
     // active, and "the tint is removed" (not merely dimmed) for inactive — a solid accent caption
     // would swallow the destructive close-hover signal (Do/Don't). Split from the combined
-    // fill+foreground pin below: only the fill formula changes here (MS-11); foreground/ink
-    // coherence with the new fill is MS-12's caption-state-ladder territory, out of this task's scope.
+    // fill+foreground pin below: only the fill formula changes here — foreground/ink coherence
+    // with the new fill is covered separately (rounds 2 and 3, below).
     [Fact]
     public void AccentTitleBar_ActiveCaption_IsSubtleCompositeOverSurface2()
     {
@@ -48,35 +48,35 @@ public class WindowChromeResolverTests
     [Fact]
     public void AccentTitleBar_CaptionForeground_BothStates()
     {
-        // Fix round 2 (MS-11 follow-up): inactive ink no longer branches on AccentTitleBar — it
-        // always resolves to the same ForegroundMuted neutral non-accent windows get, matching the
-        // plain Surface1 fill ResolveCaptionBackground(active:false) returns regardless of the axis
-        // ("accent tint (if any) is removed" — window-shell.md — covers ink, not just fill).
+        // Fix round 3 (MS-11 active-path follow-up): active ink no longer branches on
+        // AccentTitleBar either — it resolves to the same plain Foreground neutral the
+        // non-accent caption gets, matching WindowDialog's TintedCaption (MS-9), which
+        // keeps plain Foreground text over its own subtle fill. AccentTitleBar now affects
+        // ONLY the fill wash (ResolveCaptionBackground), never the ink.
         ThemeManager.SetAccentTitleBar(true);
         var t = ThemeManager.Current;
         var chrome = new WindowChrome();
-        Assert.Equal(t.Primary.Foreground, chrome.ResolveCaptionForeground(t, active: true));
-        Assert.Equal(t.Primary.Foreground, chrome.ResolveSystemButtonForeground(t, active: true));
+        Assert.Equal(t.Foreground, chrome.ResolveCaptionForeground(t, active: true));
+        Assert.Equal(t.Foreground, chrome.ResolveSystemButtonForeground(t, active: true));
         var inactiveInk = chrome.ResolveCaptionForeground(t, active: false);
         Assert.Equal(t.ForegroundMuted, inactiveInk);
         Assert.Equal(inactiveInk, chrome.ResolveSystemButtonForeground(t, active: false));
-        Assert.NotEqual(t.Primary.Foreground, inactiveInk);
+        Assert.NotEqual(t.Foreground, inactiveInk);
         ThemeManager.Initialize();
     }
 
     /// <summary>
     /// Restores Task 3.6 Fix-round-1 Finding 1 (BLOCKED there against the pre-fix ink) against REAL
     /// resolved values — no locally-recomputed fill. Covers every accent preset in both themes: the
-    /// review measured 1.67:1 for Red/Blue/Rose/Violet in Light before the ink fix.
+    /// review measured 1.67:1 for Red/Blue/Rose/Violet in Light before the inactive-ink fix (round 2).
     ///
-    /// Scoped to the INACTIVE branch only, matching this fix's scope (ResolveCaptionForeground's
-    /// active branch is untouched). A matching active-path check was attempted too but dropped: the
-    /// active fill is a genuinely near-neutral composite only for accents whose 600-shade base is
-    /// itself light — for darker bases (Yellow/Orange/Sky/Emerald/Green/Rose/Purple/Pink/Blue/Fuchsia
-    /// in Light theme, measured 1.35:1-1.49:1) <c>Primary.Foreground</c> is white/on-color tuned for
-    /// the *solid* base, not the 14%-composite actually painted — a separate, pre-existing defect
-    /// this task does not own (fixing it means touching the active branch, out of MS-11's declared
-    /// scope). Flagged for follow-up rather than silently fixed or silently asserted away.
+    /// Fix round 3 extends the same real-values approach to the ACTIVE branch, which fix round 2
+    /// deliberately left untouched: <c>Primary.Foreground</c> is an on-color tuned for a *solid*
+    /// accent fill, but the active fill has been the §3.4 14%-composite over Surface2 since MS-11 —
+    /// near-neutral for most accents. For 10/17 accents in Light theme (Orange, Yellow, Lime, Green,
+    /// Emerald, Sky, Blue, Purple, Fuchsia, Pink, Rose) that produced 1.35:1-1.49:1. Round 3 makes the
+    /// active ink plain <c>Foreground</c> too (see <see cref="WindowChrome.ResolveCaptionForeground"/>),
+    /// so both branches now measure against the real resolved fill below.
     /// </summary>
     public static TheoryData<AccentPreset> AllAccents =>
         new()
@@ -124,6 +124,41 @@ public class WindowChromeResolverTests
                 chrome.ResolveCaptionBackground(t, active: false),
                 3.0,
                 $"{accent}/{theme}: inactive caption ink vs fill"
+            );
+        }
+        finally
+        {
+            ThemeManager.Initialize();
+        }
+    }
+
+    // Fix round 3: restores the active-path assertion round 2 dropped (see AllAccents doc). Floor
+    // is 4.5:1, not the 3.0:1 used for the inactive check above — the active caption carries the
+    // window TITLE, which is normal-size text (WCAG 1.4.3), while the inactive floor covers large
+    // glyphs/UI-text-only chrome.
+    [Theory]
+    [MemberData(nameof(AllAccents))]
+    public void AccentTitleBar_ActiveCaptionInkAndFill_ClearContrastFloor_Dark(AccentPreset accent) =>
+        AssertActiveCaptionContrastFloor(AppTheme.Dark, accent);
+
+    [Theory]
+    [MemberData(nameof(AllAccents))]
+    public void AccentTitleBar_ActiveCaptionInkAndFill_ClearContrastFloor_Light(AccentPreset accent) =>
+        AssertActiveCaptionContrastFloor(AppTheme.Light, accent);
+
+    private static void AssertActiveCaptionContrastFloor(AppTheme theme, AccentPreset accent)
+    {
+        try
+        {
+            ThemeManager.Initialize(theme, accent, accentTitleBar: true);
+            var t = ThemeManager.Current;
+            var chrome = new WindowChrome();
+
+            AssertContrastAtLeast(
+                chrome.ResolveCaptionForeground(t, active: true),
+                chrome.ResolveCaptionBackground(t, active: true),
+                4.5,
+                $"{accent}/{theme}: active caption ink vs fill"
             );
         }
         finally

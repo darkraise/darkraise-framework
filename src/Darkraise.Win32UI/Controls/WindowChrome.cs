@@ -131,10 +131,16 @@ public sealed class WindowChrome
         return CaptionInactiveBackground ?? CaptionBackground ?? t.Surface1;
     }
 
+    // Fix round 3 (MS-11 active-path follow-up): the active branch no longer branches on
+    // AccentTitleBar at all. Primary.Foreground was tuned as an on-color for a SOLID accent fill;
+    // since the active fill is now the §3.4 14%-composite over Surface2 (near-neutral for most
+    // accents), that on-color read at 1.35-1.49:1 for 10/17 accents in Light theme. AccentTitleBar
+    // now affects only the fill wash, matching WindowDialog's TintedCaption (MS-9), which keeps
+    // plain Foreground text over its own subtle fill.
     internal Color ResolveCaptionForeground(ThemeTokens t, bool active)
     {
         if (active)
-            return CaptionForeground ?? (t.AccentTitleBar ? t.Primary.Foreground : t.Foreground);
+            return CaptionForeground ?? t.Foreground;
         // Inactive never carries the accent, matching ResolveCaptionBackground's plain Surface1 fill —
         // window-shell.md States: "accent tint (if any) is removed" covers ink as well as fill.
         return CaptionInactiveForeground ?? CaptionForeground ?? t.ForegroundMuted;
@@ -143,7 +149,7 @@ public sealed class WindowChrome
     internal Color ResolveSystemButtonForeground(ThemeTokens t, bool active)
     {
         if (active)
-            return SystemButtonForeground ?? (t.AccentTitleBar ? t.Primary.Foreground : t.Foreground);
+            return SystemButtonForeground ?? t.Foreground;
         return SystemButtonInactiveForeground ?? SystemButtonForeground ?? t.ForegroundMuted;
     }
 
