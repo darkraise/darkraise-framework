@@ -225,14 +225,14 @@ public class BadgeTests
         });
 
         var dot = OverlayShape(ctx, "FillEllipse");
-        Assert.Equal(ThemeManager.Current.FontSizeCaption, dot.W); // Md dot diameter (Tokens.FontSizeCaption = 11)
+        Assert.Equal(10, dot.W); // Md dot diameter
         Assert.Equal(anchorX, dot.X + dot.W / 2);
         Assert.Equal(anchorY, dot.Y + dot.H / 2);
     }
 
     [Theory]
     [InlineData(Badge.BadgeSize.Sm, 8)]
-    [InlineData(Badge.BadgeSize.Md, 11)] // Tokens.FontSizeCaption
+    [InlineData(Badge.BadgeSize.Md, 10)]
     [InlineData(Badge.BadgeSize.Lg, 12)]
     public void DotDiameter_ScalesWithSize(Badge.BadgeSize size, float diameter)
     {
@@ -354,7 +354,7 @@ public class BadgeTests
 
         Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillEllipse");
         var ring = Assert.Single(ctx.Rects, r => r.Op == "DrawEllipse");
-        Assert.Equal(ThemeManager.Current.FontSizeCaption, ring.W); // Md dot diameter (Tokens.FontSizeCaption = 11)
+        Assert.Equal(10, ring.W); // Md dot diameter
         Assert.Equal(ThemeManager.Current.Border, ring.Color);
     }
 

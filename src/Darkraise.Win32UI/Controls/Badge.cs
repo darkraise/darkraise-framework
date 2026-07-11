@@ -379,7 +379,7 @@ public class Badge : ContainerControl
             {
                 BadgeSize.Sm => 8f,
                 BadgeSize.Lg => 12f,
-                _ => Tokens.FontSizeCaption,
+                _ => 10f,
             };
             return (d, d);
         }
