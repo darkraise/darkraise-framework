@@ -169,4 +169,33 @@ public class ColorPickerTests
         cp.Disabled = false;
         Assert.True(Math.Abs(cp.Opacity - 1f) < 0.001f);
     }
+
+    [Fact]
+    public void SwatchRadii_ReResolveLiveOnRadiusAxisSwitch()
+    {
+        try
+        {
+            var cp = new ColorPicker { Value = new Color(0x3B, 0x82, 0xF6) };
+            cp.EnsureBuiltForTests();
+
+            // Constructed under the default (Rounded) axis — the swatch/preset radii snapshot
+            // whatever RadiusMd/RadiusSm were at build time.
+            int roundedMd = cp.SwatchForTests!.Radius;
+            Assert.NotEmpty(cp.PresetItemsForTests);
+
+            ThemeManager.SetRadius(Radius.Sharp);
+            int sharpMd = ThemeManager.Current.RadiusMd;
+            int sharpSm = ThemeManager.Current.RadiusSm;
+            Assert.NotEqual(roundedMd, sharpMd); // axis switch must actually move the token
+
+            cp.OnThemeChanged(); // simulates Window.RefreshThemeTree driving the live switch
+
+            Assert.Equal(sharpMd, cp.SwatchForTests!.Radius);
+            Assert.All(cp.PresetItemsForTests, item => Assert.Equal(sharpSm, item.Radius));
+        }
+        finally
+        {
+            ThemeManager.Initialize();
+        }
+    }
 }

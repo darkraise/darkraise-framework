@@ -400,11 +400,39 @@ public class ColorPicker : Panel
         return base.MeasureOverride(available);
     }
 
+    // ── Theme change ──
+
+    /// <summary>
+    /// <see cref="ColorSwatchButton.Radius"/> has no token knowledge of its own and is snapshotted
+    /// once from <see cref="Control.Tokens"/> at construction (the trigger swatch and each preset
+    /// item), so a live Radius-axis switch must re-push the current tokens here. Explicitly drives
+    /// each child's own <see cref="Control.OnThemeChanged"/> rather than relying solely on the
+    /// ambient tree walk, since preset items built for the popover live in <see cref="Popover.Content"/>
+    /// — outside this control's own <see cref="ContainerControl.Children"/> — and are only reached by
+    /// that walk once the popover has its own handle.
+    /// </summary>
+    protected internal override void OnThemeChanged()
+    {
+        base.OnThemeChanged();
+        if (_swatch is not null)
+        {
+            _swatch.Radius = Tokens.RadiusMd;
+            _swatch.OnThemeChanged();
+        }
+        foreach (var item in _presetItems)
+        {
+            item.Radius = Tokens.RadiusSm;
+            item.OnThemeChanged();
+        }
+    }
+
     // ── Test seams ──
 
     internal double HueForTests => _h;
     internal double SaturationForTests => _s;
     internal double ValueChannelForTests => _v;
+    internal ColorSwatchButton? SwatchForTests => _swatch;
+    internal IReadOnlyList<ColorSwatchButton> PresetItemsForTests => _presetItems;
 
     internal void EnsureBuiltForTests() => EnsureBuilt();
 

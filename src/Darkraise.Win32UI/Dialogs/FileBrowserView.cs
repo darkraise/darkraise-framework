@@ -155,7 +155,7 @@ internal sealed class FileBrowserView : ContainerControl
         {
             Kind = IconKind.FolderPlus,
             IconSize = 16,
-            ColorOverride = Tokens.Primary.Base,
+            Color = ThemeColor.Primary,
             IsHitTestVisible = false,
             Width = 22,
             Height = 30,
@@ -271,7 +271,7 @@ internal sealed class FileBrowserView : ContainerControl
         {
             Kind = IconKind.Inbox,
             IconSize = 40,
-            ColorOverride = Tokens.ForegroundSubtle,
+            Color = ThemeColor.Subtle,
             IsHitTestVisible = false,
         };
         _emptyLabel = new Label
@@ -446,7 +446,8 @@ internal sealed class FileBrowserView : ContainerControl
         {
             _pvName.Text = _pvType.Text = _pvSize.Text = _pvDate.Text = "";
             _previewIcon.Kind = IconKind.File;
-            _previewIcon.ColorOverride = Tokens.ForegroundMuted;
+            _previewIcon.ColorOverride = null; // let the Muted role win over any raw override left by the type branch below
+            _previewIcon.Color = ThemeColor.Muted;
             return;
         }
 

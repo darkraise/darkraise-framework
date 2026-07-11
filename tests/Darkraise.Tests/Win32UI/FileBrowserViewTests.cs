@@ -151,4 +151,75 @@ public class FileBrowserViewTests
             Directory.Delete(dir, recursive: true);
         }
     }
+
+    [Fact]
+    public void NewFolderAndEmptyIcons_ColorTracksLiveThemeSwitch_NotSnapshotAtConstruction()
+    {
+        var view = new FileBrowserView(FileBrowserMode.Open, null, null, null);
+        var folderIcon = Descendants(view).OfType<Icon>().Single(i => i.Kind == IconKind.FolderPlus);
+        var emptyIcon = Descendants(view).OfType<Icon>().Single(i => i.Kind == IconKind.Inbox);
+
+        try
+        {
+            // Swapping the theme moves Primary.Base and ForegroundSubtle — a raw ColorOverride
+            // snapshotted at construction (the Dark default) would keep the old value.
+            ThemeManager.SetTheme(AppTheme.Light);
+
+            Assert.Equal(ThemeManager.Current.Primary.Base, folderIcon.ResolveIconColor());
+            Assert.Equal(ThemeManager.Current.ForegroundSubtle, emptyIcon.ResolveIconColor());
+        }
+        finally
+        {
+            ThemeManager.Initialize();
+        }
+    }
+
+    [Fact]
+    public void PreviewIcon_MutedBranch_HasNoRawOverride_AndTracksLiveThemeSwitch()
+    {
+        var view = new FileBrowserView(FileBrowserMode.Open, null, null, null);
+        // The constructor's Refresh() already calls UpdatePreview(null) — the muted early-return branch.
+        var icon = Descendants(view).OfType<Icon>().Single(i => i.IconSize == 72);
+
+        Assert.Null(icon.ColorOverride);
+        Assert.Equal(ThemeColor.Muted, icon.Color);
+
+        try
+        {
+            ThemeManager.SetTheme(AppTheme.Light);
+            Assert.Equal(ThemeManager.Current.ForegroundMuted, icon.ResolveIconColor());
+        }
+        finally
+        {
+            ThemeManager.Initialize();
+        }
+    }
+
+    [Fact]
+    public void PreviewIcon_TypeBranchThenMutedBranch_OverrideStaysConsistent()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "drui_fbv_" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            File.WriteAllText(Path.Combine(dir, "doc.txt"), "x");
+
+            var view = new FileBrowserView(FileBrowserMode.Open, null, dir, null);
+            var icon = Descendants(view).OfType<Icon>().Single(i => i.IconSize == 72);
+
+            // Select the file: the type branch (FileIconMap) sets a raw, sanctioned ColorOverride.
+            int idx = view.EntriesForTest.ToList().FindIndex(e => e.Name == "doc.txt");
+            view.SeedForTest(dir, selectedIndex: idx, typedName: "");
+            Assert.NotNull(icon.ColorOverride);
+
+            // Back to the drives view: the muted branch must null the override so the role wins again.
+            view.SeedForTest(null, selectedIndex: -1, typedName: "");
+            Assert.Null(icon.ColorOverride);
+            Assert.Equal(ThemeColor.Muted, icon.Color);
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
 }
