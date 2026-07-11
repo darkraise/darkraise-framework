@@ -1176,9 +1176,14 @@ public class Chart : Control, IFrameTickable
         // degrade to the top edge, not throw (Clamp requires min <= max).
         float by = MathF.Max(contentArea.Y + 4, MathF.Min(anchorY, contentArea.Y + contentArea.Height - h - 4));
 
-        ctx.DrawBoxShadow(bx, by, w, h, Tokens.RadiusMd, Tokens.Raise1.Span.Length > 0 ? Tokens.Raise1.Span[0] : default);
-        ctx.FillRoundedRect(bx, by, w, h, Tokens.RadiusMd, Tokens.SurfaceRaised);
-        ctx.DrawRoundedRect(bx, by, w, h, Tokens.RadiusMd, Tokens.Border, 1f);
+        // data.md:208's tooltip row (SurfaceOverlay body, 1px Border, Raise2 shadow) — the same
+        // recipe as CodeDisplay's PaintPopupChrome, replicated here since that helper is a private
+        // instance method on CodeDisplay with no shared base to hang a common seam off.
+        var shadows = Tokens.Raise2.Span;
+        for (int i = shadows.Length - 1; i >= 0; i--)
+            if (!shadows[i].Inset)
+                ctx.DrawBoxShadow(bx, by, w, h, Tokens.RadiusMd, shadows[i]);
+        ctx.FillRoundedRectWithBorder(bx, by, w, h, Tokens.RadiusMd, Tokens.SurfaceOverlay, Tokens.Border, 1f);
 
         float ty = by + 6;
         if (title.Length > 0)

@@ -157,6 +157,101 @@ public class ContrastFloorTests
         }
     }
 
+    // ── §M #9: Divider.OnOverlay strokes ForegroundSubtle, not Border, on SurfaceOverlay-family
+    // hosts (popovers, menus). Measured floor: Border tops out at 1.91:1 and BorderHover at 2.26:1
+    // against SurfaceOverlay across the 12 palettes x 2 modes -- BOTH fail §10's 2:1 hairline floor in
+    // every light-mode combination (BorderHover's light ceiling is 1.80:1, Dark/Iron). ForegroundSubtle
+    // clears 2:1 everywhere (min 2.4295:1 at Light/Sand) -- the doc's own low-contrast "decorative
+    // mark" token (§10), pinned here so a future palette edit cannot silently reopen the gap. ──
+
+    [Theory]
+    [MemberData(nameof(AllPalettes))]
+    public void DividerOnOverlay_StrokeClearsHairlineFloor_Dark(SurfacePalette palette) =>
+        AssertDividerOverlayStroke(AppTheme.Dark, palette);
+
+    [Theory]
+    [MemberData(nameof(AllPalettes))]
+    public void DividerOnOverlay_StrokeClearsHairlineFloor_Light(SurfacePalette palette) =>
+        AssertDividerOverlayStroke(AppTheme.Light, palette);
+
+    private static void AssertDividerOverlayStroke(AppTheme mode, SurfacePalette palette)
+    {
+        ThemeManager.Initialize(mode, surface: palette);
+        var t = ThemeManager.Current;
+        AssertContrastAtLeast(
+            t.ForegroundSubtle,
+            t.SurfaceOverlay,
+            2.0,
+            $"{palette}/{mode}: Divider.OnOverlay stroke vs SurfaceOverlay"
+        );
+    }
+
+    // ── §M #8: scrollbar hover-track fill (Surface2 -> Surface3) and hairline-vs-track pairs.
+    // Measured: neither pair clears §10's 2:1 hairline floor against SurfaceOverlay in every palette
+    // (Surface3 tops out at 1.80:1 vs SurfaceOverlay; Border-vs-Surface3 tops out at 1.29:1) -- the
+    // raise ladder keeps Surface2/Surface3/SurfaceOverlay deliberately close, and no existing
+    // non-text token clears 2:1 without a palette edit (out of scope here; REPORTED, not fixed). The
+    // swap is still a real improvement, pinned two ways: (1) Surface3 reads more distinctly against
+    // SurfaceOverlay than the old Surface2 fill in every combination; (2) the hairline is never
+    // exactly invisible against the new track fill, unlike the light-HSL Border==Surface2 collision
+    // it replaces (ratio was precisely 1.0 in 11 of 12 light palettes; ContrastFloorTests reconfirms
+    // that known Phase-8 residual below). ──
+
+    [Theory]
+    [MemberData(nameof(AllPalettes))]
+    public void ScrollbarHoverTrack_ImprovesOverPriorFill_Dark(SurfacePalette palette) =>
+        AssertScrollbarHoverTrack(AppTheme.Dark, palette);
+
+    [Theory]
+    [MemberData(nameof(AllPalettes))]
+    public void ScrollbarHoverTrack_ImprovesOverPriorFill_Light(SurfacePalette palette) =>
+        AssertScrollbarHoverTrack(AppTheme.Light, palette);
+
+    private static void AssertScrollbarHoverTrack(AppTheme mode, SurfacePalette palette)
+    {
+        ThemeManager.Initialize(mode, surface: palette);
+        var t = ThemeManager.Current;
+        double trackVsHost = ColorHelper.GetContrastRatio(
+            ColorHelper.GetLuminance(t.Surface3),
+            ColorHelper.GetLuminance(t.SurfaceOverlay)
+        );
+        double priorTrackVsHost = ColorHelper.GetContrastRatio(
+            ColorHelper.GetLuminance(t.Surface2),
+            ColorHelper.GetLuminance(t.SurfaceOverlay)
+        );
+        double hairlineVsTrack = ColorHelper.GetContrastRatio(
+            ColorHelper.GetLuminance(t.Border),
+            ColorHelper.GetLuminance(t.Surface3)
+        );
+
+        Assert.True(
+            trackVsHost > priorTrackVsHost,
+            $"{palette}/{mode}: Surface3 ({trackVsHost:F4}) vs SurfaceOverlay <= old Surface2 ({priorTrackVsHost:F4})"
+        );
+        Assert.True(
+            hairlineVsTrack > 1.0,
+            $"{palette}/{mode}: Border == Surface3 (still-invisible hairline), {hairlineVsTrack:F4}"
+        );
+    }
+
+    // Re-confirms the known light-HSL residual (documented, out of scope to fix here): Border
+    // literally equals Surface2 (ratio == 1.0, a dead-invisible hairline) in every light palette
+    // except Neutral. This is why the Surface2->Surface3 track-fill swap above matters even though it
+    // doesn't clear the aspirational floor -- Border-vs-Surface3 is never exactly 1.0.
+    [Theory]
+    [MemberData(nameof(AllPalettes))]
+    public void KnownResidual_BorderEqualsSurface2_LightHsl(SurfacePalette palette)
+    {
+        ThemeManager.Initialize(AppTheme.Light, surface: palette);
+        var t = ThemeManager.Current;
+        bool exactCollision = t.Border == t.Surface2;
+        bool expected = palette != SurfacePalette.Neutral;
+        Assert.True(
+            exactCollision == expected,
+            $"{palette}: Border==Surface2 was {exactCollision}, expected {expected} (Phase 8 residual pin)"
+        );
+    }
+
     private static void AssertContrastAtLeast(Color foreground, Color background, double floor, string what)
     {
         var ratio = ColorHelper.GetContrastRatio(ColorHelper.GetLuminance(foreground), ColorHelper.GetLuminance(background));

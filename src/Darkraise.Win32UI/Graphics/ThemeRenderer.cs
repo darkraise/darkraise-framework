@@ -125,6 +125,8 @@ public sealed class ThemeRenderer
 
     // ── Dividers ──
 
-    public void DrawDivider(IDrawingContext ctx, float x1, float y1, float x2, float y2) =>
-        ctx.DrawLine(x1, y1, x2, y2, Tokens.Border);
+    // onOverlay: Border sinks below the §10 2:1 hairline floor against SurfaceOverlay in every
+    // palette/mode (measured, see ContrastFloorTests) — ForegroundSubtle clears it everywhere.
+    public void DrawDivider(IDrawingContext ctx, float x1, float y1, float x2, float y2, bool onOverlay = false) =>
+        ctx.DrawLine(x1, y1, x2, y2, onOverlay ? Tokens.ForegroundSubtle : Tokens.Border);
 }

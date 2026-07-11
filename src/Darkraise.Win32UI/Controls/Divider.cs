@@ -12,6 +12,27 @@ public class Divider : Control
 
     public Orientation Orientation { get; set; } = Orientation.Horizontal;
 
+    private bool _onOverlay;
+
+    /// <summary>
+    /// True when this divider is hosted on a <c>SurfaceOverlay</c>-family surface (popover, menu,
+    /// dropdown list) — <c>Border</c> sinks below the §10 2:1 hairline floor there in every palette
+    /// and mode, so the stroke escalates to <c>ForegroundSubtle</c> instead (design-system.md §10's own
+    /// "decorative mark" token, verified ≥ 2:1 against <c>SurfaceOverlay</c> everywhere). Divider has
+    /// no ambient signal for its host surface, so consumers opt in explicitly.
+    /// </summary>
+    public bool OnOverlay
+    {
+        get => _onOverlay;
+        set
+        {
+            if (_onOverlay == value)
+                return;
+            _onOverlay = value;
+            Invalidate();
+        }
+    }
+
     protected override BoxStyle ComputeBoxStyle() => BoxStyle.Default;
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
@@ -22,7 +43,8 @@ public class Divider : Control
                 contentArea.X,
                 contentArea.Y + contentArea.Height / 2f,
                 contentArea.X + contentArea.Width,
-                contentArea.Y + contentArea.Height / 2f
+                contentArea.Y + contentArea.Height / 2f,
+                _onOverlay
             );
         else
             Renderer.DrawDivider(
@@ -30,7 +52,8 @@ public class Divider : Control
                 contentArea.X + contentArea.Width / 2f,
                 contentArea.Y,
                 contentArea.X + contentArea.Width / 2f,
-                contentArea.Y + contentArea.Height
+                contentArea.Y + contentArea.Height,
+                _onOverlay
             );
     }
 

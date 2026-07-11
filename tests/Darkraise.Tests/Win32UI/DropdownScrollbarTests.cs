@@ -324,12 +324,13 @@ public class DropdownScrollbarTests
         var hovered = new RecordingDrawingContext();
         VisualTreeRenderer.Render(cd, hovered, 300, 200);
 
-        var surface2 = ThemeManager.Current.Surface2;
+        // Surface3, not Surface2 (§M #8): the hover track fill collides low-contrast against
+        // SurfaceOverlay-family hosts, so it now matches the stepper background's Surface3.
+        var surface3 = ThemeManager.Current.Surface3;
         Assert.Contains(
             hovered.Rects,
-            r => r.Op == "FillRectangle" && (int)r.X == trackX && r.W == ScrollbarPainter.StripWidth && SameRgb(r.Color, surface2)
+            r => r.Op == "FillRectangle" && (int)r.X == trackX && r.W == ScrollbarPainter.StripWidth && SameRgb(r.Color, surface3)
         ); // track panel spans the lane
-        var surface3 = ThemeManager.Current.Surface3;
         Assert.Contains(
             hovered.Rects,
             r =>

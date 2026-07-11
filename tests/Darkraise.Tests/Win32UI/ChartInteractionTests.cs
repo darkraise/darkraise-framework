@@ -101,16 +101,24 @@ public class ChartInteractionTests
             ctx.Rects,
             r => r.Op == "DrawLine" && r.W == 0 && r.H > 100 && r.X > 100 && r.Color == ThemeManager.Current.ForegroundMuted
         );
-        // tooltip = the chart's only DrawRoundedRect (its 1px Border outline) —
-        // the SurfaceRaised fill is NOT assertable: SurfaceRaised == Surface1
-        // (the chart's own background) in the default dark theme
-        Assert.Contains(ctx.Rects, r => r.Op == "DrawRoundedRect" && r.Thickness == 1f && r.Color == ThemeManager.Current.Border);
+        // tooltip = SurfaceOverlay body + 1px Border, painted via FillRoundedRectWithBorder
+        // (data.md:208's tooltip row) plus a Raise2 shadow — matches the chart's own background
+        // (SurfaceRaised) no longer, so the fill is directly assertable.
+        Assert.Contains(
+            ctx.Rects,
+            r =>
+                r.Op == "FillRoundedRectWithBorder"
+                && r.Thickness == 1f
+                && r.Color == ThemeManager.Current.SurfaceOverlay
+                && r.BorderColor == ThemeManager.Current.Border
+        );
+        Assert.Contains(ctx.Shadows, s => s.Shadow == ThemeManager.Current.Raise2.Span[0]);
 
         chart.OnMouseLeave();
         var ctx2 = new RecordingDrawingContext();
         VisualTreeRenderer.Render(chart, ctx2, 400, 220);
         Assert.DoesNotContain(ctx2.Rects, r => r.Op == "DrawLine" && r.W == 0 && r.H > 100 && r.X > 100);
-        Assert.DoesNotContain(ctx2.Rects, r => r.Op == "DrawRoundedRect");
+        Assert.DoesNotContain(ctx2.Rects, r => r.Op == "FillRoundedRectWithBorder");
     }
 
     [Fact]
@@ -138,7 +146,7 @@ public class ChartInteractionTests
                 && r.Color == ThemeManager.Current.ForegroundMuted
         );
         // tooltip sits beside the row: its vertical span contains the band center
-        var tip = Assert.Single(ctx.Rects, r => r.Op == "DrawRoundedRect" && r.Thickness == 1f);
+        var tip = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRectWithBorder" && r.Thickness == 1f);
         Assert.True(tip.Y <= center && center <= tip.Y + tip.H + 1f);
     }
 

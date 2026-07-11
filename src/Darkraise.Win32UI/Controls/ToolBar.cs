@@ -144,7 +144,7 @@ public class ToolBar : ContainerControl
             Background = Tokens.SurfaceHeader,
             // A hairline on the trailing cross edge, drawn by the renderer as a real per-edge box-model
             // border: the bottom for a horizontal bar, the right for a vertical one.
-            BorderColor = Tokens.BorderSubtle,
+            BorderColor = Tokens.Border,
             BorderThickness =
                 _orientation == Orientation.Horizontal ? new BorderThickness(0, 0, 0, 1) : new BorderThickness(0, 0, 1, 0),
         };

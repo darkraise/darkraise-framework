@@ -196,7 +196,10 @@ internal sealed class ScrollbarPainter(bool horizontal = false, bool showButtons
     // arrows at the ends; idle stays a bare pill on a transparent track.
     private void PaintTrackChrome(IDrawingContext ctx, Rectangle track, ThemeTokens tokens, float progress)
     {
-        var panel = tokens.Surface2;
+        // Surface3, not Surface2 (§M #8): scrollbars are shared across SurfaceOverlay-family hosts
+        // (dropdown/menu lists), where Surface2 sinks to a near-invisible ~1.1-1.4:1 against the
+        // panel behind it. Surface3 is the framework's established overlay-hover step.
+        var panel = tokens.Surface3;
         ctx.FillRectangle(track.X, track.Y, track.Width, track.Height, panel.WithAlpha((byte)(panel.A * progress)));
         // Hairline on the inner edge so the track reads as a panel, not a smear.
         var hairline = tokens.Border.WithAlpha((byte)(tokens.Border.A * progress));

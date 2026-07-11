@@ -91,23 +91,25 @@ public class ScrollbarPainterTests
         p.UpdateHover(Track, 95, 50);
 
         clock.Advance(24); // mid-fade: progress 0.488
-        var surface2 = ThemeManager.Current.Surface2;
+        // Surface3, not Surface2: the hover track sits on SurfaceOverlay-family hosts (dropdown/menu
+        // scrollbars), where Surface2 collides low-contrast against SurfaceOverlay (§M #8).
+        var surface3 = ThemeManager.Current.Surface3;
         var mid = new RecordingDrawingContext();
         p.Paint(mid, Track, 0, 400, 200, ThemeManager.Current);
         var midPanel = Assert.Single(
             mid.Rects,
-            r => r.Op == "FillRectangle" && r.X == 86 && r.W == 14 && r.H == 200 && SameRgb(r.Color, surface2)
+            r => r.Op == "FillRectangle" && r.X == 86 && r.W == 14 && r.H == 200 && SameRgb(r.Color, surface3)
         );
-        Assert.InRange((int)midPanel.Color.A, 1, surface2.A - 1);
+        Assert.InRange((int)midPanel.Color.A, 1, surface3.A - 1);
 
         clock.Advance(1_000); // settled: full-alpha track panel
         var full = new RecordingDrawingContext();
         p.Paint(full, Track, 0, 400, 200, ThemeManager.Current);
         var fullPanel = Assert.Single(
             full.Rects,
-            r => r.Op == "FillRectangle" && r.X == 86 && r.W == 14 && r.H == 200 && SameRgb(r.Color, surface2)
+            r => r.Op == "FillRectangle" && r.X == 86 && r.W == 14 && r.H == 200 && SameRgb(r.Color, surface3)
         );
-        Assert.Equal(surface2.A, fullPanel.Color.A);
+        Assert.Equal(surface3.A, fullPanel.Color.A);
     }
 
     [Fact]
@@ -200,12 +202,14 @@ public class ScrollbarPainterTests
         var ctx = new RecordingDrawingContext();
         p.Paint(ctx, Track, 0, 400, 200, ThemeManager.Current);
 
-        var surface2 = ThemeManager.Current.Surface2;
+        // Track panel and the hovered stepper background are both Surface3 post-§M-#8 (the panel used
+        // to be Surface2, distinct from the stepper's Surface3); the two rects stay geometrically
+        // distinguishable (full-strip vs. one 14px button) even though their fill color now matches.
+        var surface3 = ThemeManager.Current.Surface3;
         Assert.Contains(
             ctx.Rects,
-            r => r.Op == "FillRectangle" && r.X == 86 && r.W == 14 && r.H == 200 && SameRgb(r.Color, surface2)
+            r => r.Op == "FillRectangle" && r.X == 86 && r.W == 14 && r.H == 200 && SameRgb(r.Color, surface3)
         ); // track panel
-        var surface3 = ThemeManager.Current.Surface3;
         Assert.Contains(ctx.Rects, r => r.Op == "FillRectangle" && r.Y == 0 && r.H == 14 && SameRgb(r.Color, surface3)); // hovered stepper background
         Assert.Contains(ctx.Rects, r => r.Op == "FillRoundedRect" && r.W == 8); // widened thumb
     }

@@ -94,6 +94,13 @@ public class ToolBarTests
     }
 
     [Fact]
+    public void TrailingHairline_UsesBorder_NotBorderSubtle()
+    {
+        var tb = new ToolBar();
+        Assert.Equal(ThemeManager.Current.Border, tb.CurrentBoxStyle.BorderColor);
+    }
+
+    [Fact]
     public void Orientation_flips_separators_and_the_border_edge()
     {
         var tb = new ToolBar();
