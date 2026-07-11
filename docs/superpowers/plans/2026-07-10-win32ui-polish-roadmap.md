@@ -214,36 +214,36 @@ builders :659-691), `Theming/SurfaceStyles.cs`, `Theming/SurfaceTokens.cs`, `The
 Every site is enumerated with a current `file:line` in review §M (High/Medium/Low tables) + §A. One recipe per token;
 sweep, then grep-verify zero stragglers. Deps: Phase 1.
 
-- [ ] **Task 2.1 — `FontFamilyMono` swap:** the token + renderer fallback land in Task 1.2; here swap the 6
+- [x] **Task 2.1 — `FontFamilyMono` swap:** the token + renderer fallback land in Task 1.2; here swap the 6
   "Consolas" literals (CodeDisplay.cs:60/559, CountdownTimer.cs:55/72, Kbd.cs:61/87 — §M H4–H9; C-1, M-1). Grep
   gate: `rg '"Consolas"' src/Darkraise.Win32UI` → 0.
-- [ ] **Task 2.2 — `SubtleHoverFill` + chip radius:** replace the 4 verbatim ghost-chip fills + `6f` radii
+- [x] **Task 2.2 — `SubtleHoverFill` + chip radius:** replace the 4 verbatim ghost-chip fills + `6f` radii
   (Banner.cs:165, Drawer.cs:296, NotificationCard.cs:269, ModalDialog.cs:421 — §M L1–L4/L6) with
   `Tokens.SubtleHoverFill` + `Tokens.RadiusSm`. Also the two stray radius literals: Skeleton.cs:41 `CornerRadius(4)`
   and TabGlyphLayout.cs:155 `4f` → `Tokens.RadiusSm` (§M M21/L7).
-- [ ] **Task 2.3 — `AccentBorderFor`:** WindowDialog.cs:332/342, ModalDialog.cs:307 (§M M1–M3).
-- [ ] **Task 2.4 — `OnColorHoverOverlay` / `OnColorPressedOverlay`:** the tab renderers + WindowDialog/Window
+- [x] **Task 2.3 — `AccentBorderFor`:** WindowDialog.cs:332/342, ModalDialog.cs:307 (§M M1–M3).
+- [x] **Task 2.4 — `OnColorHoverOverlay` / `OnColorPressedOverlay`:** the tab renderers + WindowDialog/Window
   caption overlays, hover AND pressed washes (e.g. WindowDialog.cs:333 `.WithAlpha(26)` hover / :334 `.WithAlpha(46)`
   pressed, WindowChrome.cs:161-175 `CaptionButtonOverlay(t, 0.18f)`; §M token row 6; MS-8).
-- [ ] **Task 2.5 — `HighlightFill`:** Highlight.cs:90 (Primary@60 literal) + CodeDisplay find-match plumbing
+- [x] **Task 2.5 — `HighlightFill`:** Highlight.cs:90 (Primary@60 literal) + CodeDisplay find-match plumbing
   (Rendering.cs:862 minimap lens; actual match ambers live in `SyntaxTheme.cs:142-143` — swap those to
   `HighlightFill`-derived values; C-2 finishes the rest in Phase 3).
-- [ ] **Task 2.6 — weights/sizes/gaps:** the §M Medium/Low weight literals (LabelBuilder.cs:25/32 — `Bold()` maps to
+- [x] **Task 2.6 — weights/sizes/gaps:** the §M Medium/Low weight literals (LabelBuilder.cs:25/32 — `Bold()` maps to
   `FontWeightBold`; Badge/Chart/SidebarSection/ThemeSettings/TimePicker/Toggle/ModalDialog/NotificationCard sites);
   Badge/Kbd `Sm` 10f → `FontSizeCaption` (§M L14/L15); frozen 32px rows → `Tokens.Cell`
   (Collapsible.cs:17, TabControl.cs:18, ColorPicker.cs:228, SidebarCollapseButton.cs:22, FileBrowserView.cs:130);
   named gap literals → `Spacing*` (Accordion.cs:16, ColorPicker.cs:262, Alert.cs:20-21, Button.cs:45 IconTextGap →
   `SpacingSm`; begin the "~40 constructor gaps" class — finish under Phase 8's analyzer).
-- [ ] **Task 2.7 — token snapshots → live resolution:** ColorPicker swatch radius (§M L16/L17) and FileBrowserView
+- [x] **Task 2.7 — token snapshots → live resolution:** ColorPicker swatch radius (§M L16/L17) and FileBrowserView
   `Icon.ColorOverride` (§M L18–L20, 07-02 #28) re-resolve on `TokensChanged` (or resolve at paint).
-- [ ] **Task 2.8 — disabled dim (G3):** `VisualTreeRenderer.cs:60-66` 0.5 → `Tokens.DisabledOpacity`; delete the
+- [x] **Task 2.8 — disabled dim (G3):** `VisualTreeRenderer.cs:60-66` 0.5 → `Tokens.DisabledOpacity`; delete the
   per-control disabled recolor branches — Button.cs:136-142, ToggleSwitch.cs:156-178, NumberInput.cs:137-141,
   PasswordInput.cs:134-139, InputOTP.cs:175 (TI-7), TreeView disabled `Surface2` + DataGrid `Enabled ? … : Surface3`
   (D-1), RatingGroup (DR-19) — with **no border swap** (G3: the dim already reads as `BorderSubtle`); fixes A-23
   (disabled ON switch keeps its accent under the dim). Gate: `rg -n "!Enabled|Enabled \?"
   src/Darkraise.Win32UI/Controls` reviewed to zero recolor-branch hits (hit-blocking guards stay). Visual check both
   themes.
-- [ ] Phase gate: suite green; grep gates per token; capture pass. One commit per task.
+- [x] Phase gate: suite green; grep gates per token; capture pass. One commit per task.
 
 ---
 
