@@ -2,6 +2,7 @@ namespace Darkraise.Win32UI.Graphics;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
 
 /// <summary>
 /// Walks a control tree and paints each visual node using the CSS box model pipeline.
@@ -60,7 +61,7 @@ internal static class VisualTreeRenderer
         // Step 0: Opacity layer
         float effectiveOpacity = node.Opacity * style.Opacity;
         if (!node.Enabled)
-            effectiveOpacity *= 0.5f;
+            effectiveOpacity *= ThemeManager.Current.DisabledOpacity;
         bool hasOpacity = effectiveOpacity < 0.999f;
         if (hasOpacity)
             ctx.PushOpacity(effectiveOpacity);

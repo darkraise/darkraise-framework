@@ -135,8 +135,7 @@ public class NumberInput : Panel
     protected override BoxStyle ComputeBoxStyle()
     {
         var border =
-            !Enabled ? Tokens.Border
-            : _fieldFocused ? Tokens.Primary.Base
+            _fieldFocused ? Tokens.Primary.Base
             : IsHovered ? Tokens.BorderHover
             : Tokens.Border;
         return new BoxStyle

@@ -168,17 +168,13 @@ public class InputOTP : Control
             float x = startX + i * (SlotW + Gap);
             bool slotActive = showActive && i == active;
 
-            // Disabled reads as a faded version: same fill, fainter border + glyph.
-            var border =
-                slotActive ? Tokens.Primary.Base
-                : Enabled ? Tokens.Border
-                : Tokens.BorderSubtle;
+            var border = slotActive ? Tokens.Primary.Base : Tokens.Border;
             float bw = slotActive ? 1.5f : 1f;
             ctx.FillRoundedRectWithBorder(x, top, SlotW, SlotH, Tokens.RadiusMd, Tokens.Background, border, bw);
 
             if (i < _value.Length)
             {
-                var fg = Enabled ? Tokens.Foreground : Tokens.ForegroundMuted;
+                var fg = Tokens.Foreground;
                 Renderer.DrawText(
                     ctx,
                     _value[i].ToString(),

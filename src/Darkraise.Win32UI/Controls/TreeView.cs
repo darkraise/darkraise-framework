@@ -240,15 +240,12 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
 
             // Row background by state (subtle, theme-respecting): focused+selected paints an
             // accent-tinted surface; unfocused+selected recedes to a flat Surface3; a hovered
-            // (non-selected) row steps one surface up. Disabled selection stays neutral. Fills are
-            // rounded with SelectionRadius so they match the cursor outline (no square corners
-            // poking out behind the rounded selection emphasis).
+            // (non-selected) row steps one surface up. Fills are rounded with SelectionRadius so
+            // they match the cursor outline (no square corners poking out behind the rounded
+            // selection emphasis).
             if (isSelected)
             {
-                var fill =
-                    !Enabled ? Tokens.Surface2
-                    : IsFocused ? Color.Lerp(Tokens.Surface3, Tokens.Primary.Base, 0.20f)
-                    : Tokens.Surface3;
+                var fill = IsFocused ? Color.Lerp(Tokens.Surface3, Tokens.Primary.Base, 0.20f) : Tokens.Surface3;
                 ctx.FillRoundedRect(contentArea.X, nodeY, w - reserve, itemHeight, SelectionRadius, fill);
             }
             else if (isHovered && Enabled)
@@ -394,7 +391,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         IconKind? icon = (node.IsExpanded ? node.ExpandedIcon : null) ?? node.Icon;
         if (icon is { } kind)
         {
-            var iconColor = node.IconColor ?? node.Foreground ?? (Enabled ? Tokens.Foreground : Tokens.ForegroundSubtle);
+            var iconColor = node.IconColor ?? node.Foreground ?? Tokens.Foreground;
             IconPainter.Stroke(ctx, kind, cx, cy - IconSize / 2f, IconSize, iconColor);
             cx += IconSize + IconGap;
         }
@@ -407,7 +404,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
 
         bool hasTrailing = trailingLeft < content.X + content.Width;
         int labelW = Math.Max(0, trailingLeft - cx - (hasTrailing ? DecorationGap : 0));
-        var textColor = !Enabled ? Tokens.ForegroundSubtle : node.Foreground ?? Tokens.Foreground;
+        var textColor = node.Foreground ?? Tokens.Foreground;
         Renderer.DrawText(
             ctx,
             node.Text,

@@ -132,8 +132,7 @@ public class PasswordInput : Panel
     protected override BoxStyle ComputeBoxStyle()
     {
         var border =
-            !Enabled ? Tokens.Border
-            : _fieldFocused ? Tokens.Primary.Base
+            _fieldFocused ? Tokens.Primary.Base
             : HasError ? Tokens.Destructive.Base
             : IsHovered ? Tokens.BorderHover
             : Tokens.Border;
@@ -193,10 +192,7 @@ internal sealed class PasswordVisibilityToggle : Control
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle area)
     {
         const float icon = 16f; // web [&_svg]:size-4
-        var color =
-            !Enabled ? Tokens.ForegroundSubtle
-            : _hovered ? Tokens.Foreground
-            : Tokens.ForegroundMuted;
+        var color = _hovered ? Tokens.Foreground : Tokens.ForegroundMuted;
         IconPainter.Stroke(
             ctx,
             _revealed ? IconKind.EyeOff : IconKind.Eye,

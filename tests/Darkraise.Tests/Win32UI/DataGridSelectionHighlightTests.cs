@@ -1,6 +1,7 @@
 namespace Darkraise.Tests.Win32UI;
 
 using System.Collections.Generic;
+using System.Linq;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -107,5 +108,22 @@ public class DataGridSelectionHighlightTests
         grid.ShowSelectionHighlight = false;
         grid.SelectCell(0, 0);
         Assert.DoesNotContain(PaintContent(grid).Rects, r => r.Op == "FillRoundedRectTopBottom" && r.Y >= 36);
+    }
+
+    [Fact]
+    public void SelectionFill_IsIdentical_EnabledVsDisabled()
+    {
+        // G3: disabled is the renderer's opacity dim, not a per-control recolor — the
+        // selection fill itself must not swap to a neutral color when Enabled is false.
+        var enabledGrid = MakeGrid();
+        enabledGrid.SelectRows(0);
+        var enabledFill = PaintContent(enabledGrid).Rects.First(r => r.Op == "FillRoundedRectTopBottom" && r.Y >= 36);
+
+        var disabledGrid = MakeGrid();
+        disabledGrid.Enabled = false;
+        disabledGrid.SelectRows(0);
+        var disabledFill = PaintContent(disabledGrid).Rects.First(r => r.Op == "FillRoundedRectTopBottom" && r.Y >= 36);
+
+        Assert.Equal(enabledFill.Color, disabledFill.Color);
     }
 }

@@ -233,6 +233,15 @@ public class RatingGroup : Control, IFrameTickable
     protected internal override void OnMouseMove(int x, int y)
     {
         base.OnMouseMove(x, y);
+        if (!Enabled)
+        {
+            // No Enabled-change hook to react to (Control.Enabled isn't virtual), so the cursor is
+            // resynced opportunistically here, matching how IsReadOnly's setter drives it.
+            Cursor = CursorType.Arrow;
+            ClearHoverPreview();
+            return;
+        }
+        Cursor = IsReadOnly ? CursorType.Arrow : CursorType.Hand;
         if (IsReadOnly)
             return;
         double newHover = ValueFromPointer(x);
@@ -248,6 +257,11 @@ public class RatingGroup : Control, IFrameTickable
     protected internal override void OnMouseLeave()
     {
         base.OnMouseLeave();
+        ClearHoverPreview();
+    }
+
+    private void ClearHoverPreview()
+    {
         if (_hoverValue is not null || _hoverIndex != -1)
         {
             _hoverValue = null;

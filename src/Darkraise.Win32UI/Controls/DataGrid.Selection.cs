@@ -160,7 +160,7 @@ public partial class DataGrid
     internal const float SelectionRadius = 4f;
 
     /// <summary>The fill behind a selected row/cell/column — a subtle primary tint (see also DrawRows).</summary>
-    private Color SelectionFill() => Enabled ? Color.Lerp(Tokens.Surface3, Tokens.Primary.Base, 0.28f) : Tokens.Surface3;
+    private Color SelectionFill() => Color.Lerp(Tokens.Surface3, Tokens.Primary.Base, 0.28f);
 
     /// <summary>
     /// Paints a selection fill rounded only on the edges that border unselected space — so a single

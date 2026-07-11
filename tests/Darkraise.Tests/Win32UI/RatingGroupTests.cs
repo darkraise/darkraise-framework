@@ -241,4 +241,44 @@ public class RatingGroupTests
         r2.Max = 2;
         Assert.Equal(2.0, r2.Value);
     }
+
+    // ── DR-19: disabled must block hover previews too, not just IsReadOnly ──
+
+    [Fact]
+    public void Disabled_BlocksHoverPreview()
+    {
+        var r = new RatingGroup
+        {
+            Max = 5,
+            Value = 2,
+            Enabled = false,
+        };
+
+        r.OnMouseMove(110, 12); // would preview the 5th star if enabled
+        Assert.Equal(0f, r.FillForTest(4), 3);
+    }
+
+    [Fact]
+    public void Disabled_MouseMove_ClearsAnAlreadyActivePreview()
+    {
+        var r = new RatingGroup { Max = 5, Value = 1 };
+        r.OnMouseMove(70, 12); // hover the 3rd star while enabled → preview 3
+        Assert.Equal(1f, r.FillForTest(2), 3);
+
+        r.Enabled = false;
+        r.OnMouseMove(70, 12); // same position, now disabled → preview must clear
+        Assert.Equal(0f, r.FillForTest(2), 3);
+        Assert.Equal(1f, r.FillForTest(0), 3); // reverts to the committed Value
+    }
+
+    [Fact]
+    public void Disabled_CursorDefaultsToArrow()
+    {
+        var r = new RatingGroup { Max = 5 };
+        Assert.Equal(CursorType.Hand, r.Cursor); // sanity: enabled default is Hand
+
+        r.Enabled = false;
+        r.OnMouseMove(12, 12);
+        Assert.Equal(CursorType.Arrow, r.Cursor);
+    }
 }

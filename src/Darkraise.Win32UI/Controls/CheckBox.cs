@@ -114,7 +114,7 @@ public class CheckBox : Control, IFrameTickable
         // Label text — vertically centered, left-aligned, to the right of the indicator
         if (!string.IsNullOrEmpty(_text))
         {
-            var fg = Enabled ? Tokens.Foreground : Tokens.ForegroundSubtle;
+            var fg = Tokens.Foreground;
             float textX = contentArea.X + IndicatorSize + IndicatorGap;
             Renderer.DrawText(
                 ctx,
@@ -136,17 +136,6 @@ public class CheckBox : Control, IFrameTickable
     {
         float s = IndicatorSize;
         float radius = Tokens.RadiusSm;
-
-        if (!Enabled)
-        {
-            ctx.FillRoundedRectWithBorder(x, y, s, s, radius, Tokens.Surface2, Tokens.Border);
-            float disabledScale = s / 18f;
-            if (_isIndeterminate)
-                DrawDash(ctx, x, y, disabledScale, Tokens.ForegroundSubtle, 1f);
-            else if (_isChecked)
-                DrawCheckmark(ctx, x, y, disabledScale, Tokens.ForegroundSubtle, 1f);
-            return;
-        }
 
         // Hover/pressed lift to Surface3 (not Surface2) so the box stays distinct when the checkbox is
         // hosted on a Surface2 background such as the DataGrid header; the border also emphasizes on hover.

@@ -153,9 +153,6 @@ public class ToggleSwitch : Control, IFrameTickable
         // Track background — hover lifts only when the pointer is over the switch column.
         var trackColor = _isOn ? Tokens.Primary.Base : (_overSwitch ? Tokens.Surface3 : Tokens.Surface2);
 
-        if (!Enabled)
-            trackColor = Tokens.Surface2;
-
         ctx.FillRoundedRect(ox, trackY, TrackWidth, TrackHeight, TrackHeight / 2f, trackColor);
 
         // Thumb position (animated)
@@ -166,8 +163,6 @@ public class ToggleSwitch : Control, IFrameTickable
 
         // Thumb color
         var thumbColor = _isOn ? Tokens.Primary.Foreground : Tokens.Foreground;
-        if (!Enabled)
-            thumbColor = Tokens.ForegroundSubtle;
 
         ctx.FillEllipse(thumbX, thumbY, ThumbSize, ThumbSize, thumbColor);
 
@@ -175,7 +170,7 @@ public class ToggleSwitch : Control, IFrameTickable
         if (!string.IsNullOrEmpty(Label))
         {
             var labelX = ox + TrackWidth + Tokens.SpacingSm;
-            var labelColor = Enabled ? Tokens.Foreground : Tokens.ForegroundSubtle;
+            var labelColor = Tokens.Foreground;
             Renderer.DrawText(
                 ctx,
                 Label,

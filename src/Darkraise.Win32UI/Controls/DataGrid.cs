@@ -482,7 +482,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                     var text = col.ValueGetter(item);
                     // Normal foreground on the muted selection tint (Primary.Foreground was for the
                     // old solid-accent fill and would be unreadable on the lighter tint).
-                    var textColor = !Enabled ? Tokens.ForegroundSubtle : Tokens.Foreground;
+                    var textColor = Tokens.Foreground;
                     Renderer.DrawText(
                         ctx,
                         text,

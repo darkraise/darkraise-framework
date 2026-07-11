@@ -132,15 +132,6 @@ public class Button : Control
 
     private (Color bg, Color fg, Color? border) GetColors()
     {
-        if (!Enabled)
-        {
-            return Variant switch
-            {
-                ButtonVariant.Primary or ButtonVariant.Destructive => (Tokens.Surface2, Tokens.ForegroundSubtle, null),
-                _ => (Tokens.Surface1, Tokens.ForegroundSubtle, (Color?)Tokens.Border),
-            };
-        }
-
         // Custom color override (e.g., for accent/surface preview buttons)
         if (CustomColors is { } custom)
         {

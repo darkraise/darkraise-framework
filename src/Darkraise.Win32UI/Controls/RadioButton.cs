@@ -92,7 +92,7 @@ public class RadioButton : Control, IFrameTickable
         // Label text — vertically centered, left-aligned
         if (!string.IsNullOrEmpty(_text))
         {
-            var fg = Enabled ? Tokens.Foreground : Tokens.ForegroundSubtle;
+            var fg = Tokens.Foreground;
             float textX = contentArea.X + IndicatorSize + IndicatorGap;
             Renderer.DrawText(
                 ctx,
@@ -113,19 +113,6 @@ public class RadioButton : Control, IFrameTickable
     private void DrawIndicator(IDrawingContext ctx, float x, float y)
     {
         float s = IndicatorSize;
-
-        if (!Enabled)
-        {
-            ctx.FillEllipse(x, y, s, s, Tokens.Border);
-            ctx.FillEllipse(x + 1f, y + 1f, s - 2f, s - 2f, Tokens.Surface2);
-            if (_isSelected)
-            {
-                float disabledDot = InnerDotDiameter;
-                float disabledDotOffset = (s - disabledDot) / 2f;
-                ctx.FillEllipse(x + disabledDotOffset, y + disabledDotOffset, disabledDot, disabledDot, Tokens.ForegroundSubtle);
-            }
-            return;
-        }
 
         // Unselected ring base — always painted; the selected look fades in over it.
         // Hover lifts to Surface3 (not Surface2) so the circle stays distinct when the radio is

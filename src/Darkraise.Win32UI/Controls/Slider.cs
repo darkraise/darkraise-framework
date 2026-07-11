@@ -87,12 +87,7 @@ public class Slider : Control
 
         Color thumbFill;
         Color thumbBorder;
-        if (!Enabled)
-        {
-            thumbFill = Tokens.Surface2;
-            thumbBorder = Tokens.Border;
-        }
-        else if (IsPressed)
+        if (IsPressed)
         {
             thumbFill = Tokens.Primary.Pressed;
             thumbBorder = Tokens.Surface3;
