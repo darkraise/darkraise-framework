@@ -83,6 +83,38 @@ public class ToggleTests
         Assert.Equal(ThemeManager.Current.Primary.Base, t.CurrentBoxStyle.Background);
     }
 
+    // ── actions.md Toggle States table, "Rest | Unchecked": "transparent fill, no border".
+    // Hover/Pressed | Unchecked are silent on border (fill-only recipes), so borderless carries
+    // forward from Rest rather than reintroducing one. ──
+
+    [Fact]
+    public void ComputeBoxStyle_Unchecked_Rest_NoBorder()
+    {
+        var t = new Toggle();
+        Assert.Null(t.CurrentBoxStyle.BorderColor);
+        Assert.Equal(0f, t.CurrentBoxStyle.BorderWidth);
+    }
+
+    [Fact]
+    public void ComputeBoxStyle_Unchecked_Hover_NoBorder()
+    {
+        var t = new Toggle();
+        t.IsHovered = true;
+        t.OnMouseEnter();
+        Assert.Null(t.CurrentBoxStyle.BorderColor);
+        Assert.Equal(0f, t.CurrentBoxStyle.BorderWidth);
+    }
+
+    [Fact]
+    public void ComputeBoxStyle_Unchecked_Pressed_NoBorder()
+    {
+        var t = new Toggle();
+        t.IsPressed = true;
+        t.OnMouseDown(MouseButton.Left, 0, 0);
+        Assert.Null(t.CurrentBoxStyle.BorderColor);
+        Assert.Equal(0f, t.CurrentBoxStyle.BorderWidth);
+    }
+
     // ── A-19: glyph colors — icon-only climbs from ForegroundMuted, a label stays full-strength,
     // checked always reads Primary.Foreground regardless of hover/press ──
 

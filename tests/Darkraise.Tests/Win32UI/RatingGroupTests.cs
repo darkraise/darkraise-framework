@@ -105,6 +105,21 @@ public class RatingGroupTests
         Assert.All(fills, f => Assert.Equal(ThemeManager.Current.Primary.Pressed, f.Color));
     }
 
+    // ── range-pickers.md RatingGroup Anatomy, "Empty glyph": "stroke-drawn outline ... in
+    // ForegroundSubtle (the empty-state minimum — never Border*)"; States row "Rest": "remainder
+    // outlined ForegroundSubtle". ──
+
+    [Fact]
+    public void Paint_EmptyGlyph_UsesForegroundSubtle_NotMuted()
+    {
+        var r = new RatingGroup { Max = 5, Value = 3 };
+        var strokes = Paint(r).Rects.Where(x => x.Op == "StrokePath").ToList();
+
+        Assert.NotEmpty(strokes);
+        Assert.All(strokes, s => Assert.Equal(ThemeManager.Current.ForegroundSubtle, s.Color));
+        Assert.DoesNotContain(strokes, s => s.Color == ThemeManager.Current.ForegroundMuted);
+    }
+
     [Fact]
     public void Paint_CustomIcon_IsHonored()
     {

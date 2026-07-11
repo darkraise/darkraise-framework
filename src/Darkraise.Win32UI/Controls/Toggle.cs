@@ -102,8 +102,11 @@ public class Toggle : Control
         return new BoxStyle
         {
             Background = background,
-            BorderColor = IsOn ? null : Tokens.Border,
-            BorderWidth = IsOn ? 0f : 1f,
+            // Every state — checked and unchecked — is fill-only: the States table's Unchecked/Rest
+            // row is the only one to spell out "no border", and the rest of the table stays silent
+            // rather than reintroducing one for hover/pressed or the checked column.
+            BorderColor = null,
+            BorderWidth = 0f,
             Radius = new CornerRadius(Tokens.RadiusButton),
             FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null,
         };

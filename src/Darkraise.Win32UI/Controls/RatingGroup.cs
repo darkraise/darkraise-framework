@@ -179,7 +179,7 @@ public class RatingGroup : Control, IFrameTickable
             IsPressed ? Tokens.Primary.Pressed
             : _hoverValue.HasValue ? Tokens.Primary.Hover
             : Tokens.Primary.Base;
-        var empty = Tokens.ForegroundMuted;
+        var empty = Tokens.ForegroundSubtle;
         for (int i = 0; i < _max; i++)
         {
             // The hover "pop" grows the glyph about its own centre by drawing it larger and
