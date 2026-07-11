@@ -253,48 +253,48 @@ Converts every selected/current/open treatment to §2/§3.4 (`SelectionFill` + h
 committed binary values; marker = border/underline/bordered-disc, cross-fade only). Deps: Phase 1. Full recipes in
 each finding.
 
-- [ ] **Task 3.1 — list/option rows:** ComboBox.cs:387 (S-1: SelectionFill + `Foreground` text + trailing
+- [x] **Task 3.1 — list/option rows:** ComboBox.cs:387 (S-1: SelectionFill + `Foreground` text + trailing
   right-aligned 16px `Primary` check glyph at `SpacingSm` inset + hover paints neutral step *beneath*),
   ListBox.cs:246 (S-2 — and un-bake the on-color
   assumption from its item-template API), MultiSelect (S-3: checked rows get SelectionFill; S-4: check glyph
   `Primary.Foreground` not raw white — §M H1), TimePicker dropdown rows (DR-25), CascadeSelect columns inherit via
   ComboBox until the Phase 7 rebuild.
-- [ ] **Task 3.2 — data surfaces:** `DataGrid.Selection.cs:163` + `TreeView.cs:250` lerps → `SelectionFill` with
+- [x] **Task 3.2 — data surfaces:** `DataGrid.Selection.cs:163` + `TreeView.cs:250` lerps → `SelectionFill` with
   hover-beneath (D-1, §M H2/H3); fix TreeView multi-select painting only the primary node (D-2, TreeView.cs:238 —
   paint every `SelectedNodes` member); apply the **G9** decision to the selection column — today it suppresses the
   row fill and hijacks selection-as-checked (D-3), so without G9 the new `SelectionFill` never paints while the
   column is enabled and the keyboard cursor is invisible.
-- [ ] **Task 3.3 — navigation markers (§2):** SidebarItem active = SelectionFill + 1px `Primary` border +
+- [x] **Task 3.3 — navigation markers (§2):** SidebarItem active = SelectionFill + 1px `Primary` border +
   `Foreground`-600 label + `Primary` icon (ON-2 — today Surface2 + Primary label); MenuBar open item → SelectionFill
   (ON-1, Menu.cs:58); Pagination current page → SelectionFill (ON-3 + weight fix); TabPosition.Left → delete the 2px
   side-rail, use border+fill nav-row recipe (ON-4); top-tab underline stays 2px `Primary` static, verify cross-fade
   only.
-- [ ] **Task 3.4 — Steps marker (SF-2):** current = 1px `Primary` bordered disc + `Primary` number; done = solid
+- [x] **Task 3.4 — Steps marker (SF-2):** current = 1px `Primary` bordered disc + `Primary` number; done = solid
   `Primary` disc + check; connectors `Primary`/`Border`; 1px strokes; cross-fade.
-- [ ] **Task 3.5 — feedback recipes:** NotificationCard — remove the 4px stripe (SF-1); Alert — leading semantic icon
+- [x] **Task 3.5 — feedback recipes:** NotificationCard — remove the 4px stripe (SF-1); Alert — leading semantic icon
   + subtle fill (base@14%) + neutral title (SF-3); Banner — square docked strip, subtle fill, neutral text (SF-5);
   Avatar default → `Surface3` fill + `Foreground` initials + 1px `Border`, identity variant = hash →
   `ChartColors[i]` subtle recipe (SF-4); Highlight/attention-flash uses `HighlightFill`.
-- [ ] **Task 3.6 — shell tint recipes:** ModalDialog variant = icon-only tint (MS-5); WindowDialog TintedCaption =
+- [x] **Task 3.6 — shell tint recipes:** ModalDialog variant = icon-only tint (MS-5); WindowDialog TintedCaption =
   14% subtle over `SurfaceHeader`, opt-in not auto (MS-9); AccentTitleBar = `Primary`@14% over `SurfaceHeader`,
   inactive drops the tint (MS-11); Window.cs:456 light-caption blend stops using raw white (§M M23).
-- [ ] **Task 3.7 — input wells:** all text-input/date/search wells fill `SurfaceSunken` (TI-2) — with the Phase 1
+- [x] **Task 3.7 — input wells:** all text-input/date/search wells fill `SurfaceSunken` (TI-2) — with the Phase 1
   ladder fix this now reads recessed in both themes.
-- [ ] **Task 3.8 — CodeDisplay chrome + syntax onto tokens (C-2, C-3, C-5 visual half):** define the code.md
+- [x] **Task 3.8 — CodeDisplay chrome + syntax onto tokens (C-2, C-3, C-5 visual half):** define the code.md
   `SyntaxTokens` group as the **fixed per-mode reference table** (8 hues; `Variable = Foreground`;
   `Invalid = Destructive.Base`; accent presets do NOT alter them — code.md gives hexes, not a derivation formula),
   assigned in `RebuildTokens` by theme mode; editor chrome (gutter/current-line/selection@25%/occurrence/guides)
   resolves from existing system tokens per code.md, not new members; swap `SyntaxTheme` to consume it; intelligence
   popups adopt `SurfaceOverlay` + `Border` + Raise 2 + `RadiusLg`; gutter separator visible (07-02 #32,
   `BorderSubtle` → `Border`).
-- [ ] **Task 3.9 — contrast stragglers from §M:** Divider stroke on overlay parents (#9), ToolBar hairline (#44),
+- [x] **Task 3.9 — contrast stragglers from §M:** Divider stroke on overlay parents (#9), ToolBar hairline (#44),
   Chart tooltip fill == chart bg (#21), scrollbar hover-track collision (#8).
-- [ ] **Task 3.10 — binary + misc accent recipes:** Toggle checked hover/pressed + rest glyph color per actions.md
+- [x] **Task 3.10 — binary + misc accent recipes:** Toggle checked hover/pressed + rest glyph color per actions.md
   (A-19); ToggleSwitch track/thumb/on-hover recipe (A-22); RatingGroup stars fill `Primary`, not Warning amber
   (DR-17); `Box.Accent` resolves the §3.4 Primary-14% treatment instead of neutral `Surface2` (CL-1, 07-10 spec
   backlog); Carousel dots move below the viewport on tokens instead of hardcoded scrim/white overlays (CL-18 — the
   cross-fade half is Task 5.6).
-- [ ] Phase gate: RecordingDrawingContext tests per converted control asserting the exact fill
+- [x] Phase gate: RecordingDrawingContext tests per converted control asserting the exact fill
   (`Tokens.SelectionFill`) + marker geometry; capture pass both themes; per-task commits.
 
 ---
@@ -470,7 +470,7 @@ acceptance. Order chosen so shared seams land first. All depend on Phases 1/3/4.
 
 ## Phase 8 — Enforcement, cleanup sweeps, and demo/test completion
 
-- [ ] **Task 8.1 — baseline grep test now (T-9 stopgap, S):** frozen-count test over `Controls/**`+`Builder/**` for
+- [x] **Task 8.1 — baseline grep test now (T-9 stopgap, S):** frozen-count test over `Controls/**`+`Builder/**` for
   literal patterns (colors, `"Consolas"`-class font strings, duration ints, weight ints, 10f sizes) — count can only
   go down. Land this the same week Phase 2 starts; it prevents regression while the analyzer is built.
 - [ ] **Task 8.2 — DRUI020 analyzer (T-9, L):** `DiagnosticAnalyzer` in `Darkraise.Win32UI.Generators` scoped to
