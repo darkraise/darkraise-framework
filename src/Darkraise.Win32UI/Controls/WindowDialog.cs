@@ -330,6 +330,9 @@ public class WindowDialog : Window
             chrome.CaptionBackground = a.Base;
             chrome.CaptionForeground = a.Foreground;
             chrome.BorderColor = t.AccentBorderFor(a);
+            // Explicit, not redundant with WindowChrome's own fallback: ApplyVariant() re-runs on
+            // every OnDialogTokensChanged theme change, so this must clobber a stale caller-set
+            // SystemButton*Background override rather than leave it in place.
             chrome.SystemButtonHoverBackground = t.OnColorHoverOverlay;
             chrome.SystemButtonPressedBackground = t.OnColorPressedOverlay;
         }

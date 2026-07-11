@@ -158,9 +158,9 @@ public sealed class WindowChrome
         return ColorHelper.ShiftLightness(ColorHelper.GetContrastForeground(fill), lightFill ? 0.18f : -0.25f);
     }
 
-    // A solid Surface2 hover was invisible because the active caption is itself
-    // Surface2; an alpha overlay of the theme foreground always reads against
-    // the caption background.
+    // Hover/pressed washes: a solid Surface2 hover was invisible because the active caption is
+    // itself Surface2; an alpha overlay of the theme foreground always reads against the caption
+    // background, whatever that background is.
     internal Color ResolveSystemButtonHoverBackground(ThemeTokens t) => SystemButtonHoverBackground ?? t.OnColorHoverOverlay;
 
     internal Color ResolveSystemButtonPressedBackground(ThemeTokens t) =>

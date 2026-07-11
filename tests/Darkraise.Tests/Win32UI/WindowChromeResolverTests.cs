@@ -85,13 +85,25 @@ public class WindowChromeResolverTests
     public void AccentTitleBar_SystemButtonBackgrounds_StillResolveToThemeForegroundToken()
     {
         // The overlay tokens derive from the theme Foreground (design-system.md §3.6)
-        // regardless of AccentTitleBar — the caption tint does not carry into the wash.
-        ThemeManager.SetAccentTitleBar(true);
-        var t = ThemeManager.Current;
-        var chrome = new WindowChrome();
-        Assert.Equal(t.OnColorHoverOverlay, chrome.ResolveSystemButtonHoverBackground(t));
-        Assert.Equal(t.OnColorPressedOverlay, chrome.ResolveSystemButtonPressedBackground(t));
-        ThemeManager.Initialize();
+        // regardless of AccentTitleBar — the caption tint does not carry into the wash. Snapshot
+        // the wash BEFORE toggling so the assertions below actually pin that invariant, rather
+        // than comparing the resolved value against a token read after the same toggle.
+        var hoverBeforeToggle = ThemeManager.Current.OnColorHoverOverlay;
+        var pressedBeforeToggle = ThemeManager.Current.OnColorPressedOverlay;
+        try
+        {
+            ThemeManager.SetAccentTitleBar(true);
+            var t = ThemeManager.Current;
+            var chrome = new WindowChrome();
+            Assert.Equal(hoverBeforeToggle, t.OnColorHoverOverlay);
+            Assert.Equal(pressedBeforeToggle, t.OnColorPressedOverlay);
+            Assert.Equal(hoverBeforeToggle, chrome.ResolveSystemButtonHoverBackground(t));
+            Assert.Equal(pressedBeforeToggle, chrome.ResolveSystemButtonPressedBackground(t));
+        }
+        finally
+        {
+            ThemeManager.Initialize();
+        }
     }
 
     [Fact]
