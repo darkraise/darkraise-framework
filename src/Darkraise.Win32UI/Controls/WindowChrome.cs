@@ -135,29 +135,16 @@ public sealed class WindowChrome
     {
         if (active)
             return CaptionForeground ?? (t.AccentTitleBar ? t.Primary.Foreground : t.Foreground);
-        return CaptionInactiveForeground
-            ?? CaptionForeground
-            ?? (t.AccentTitleBar ? InactiveAccentForeground(t) : t.ForegroundMuted);
+        // Inactive never carries the accent, matching ResolveCaptionBackground's plain Surface1 fill —
+        // window-shell.md States: "accent tint (if any) is removed" covers ink as well as fill.
+        return CaptionInactiveForeground ?? CaptionForeground ?? t.ForegroundMuted;
     }
 
     internal Color ResolveSystemButtonForeground(ThemeTokens t, bool active)
     {
         if (active)
             return SystemButtonForeground ?? (t.AccentTitleBar ? t.Primary.Foreground : t.Foreground);
-        return SystemButtonInactiveForeground
-            ?? SystemButtonForeground
-            ?? (t.AccentTitleBar ? InactiveAccentForeground(t) : t.ForegroundMuted);
-    }
-
-    // The inactive accent caption fill lerps halfway toward Surface1, which is LIGHT in light
-    // mode — a dimmed near-white Primary.Foreground lands at ~1.05:1 contrast there (invisible).
-    // Derive the ink from the actual fill's luminance instead: dark ink dimmed toward the fill
-    // on a light caption (~6.3:1), the original dimmed white on a dark one (~3.8:1).
-    private static Color InactiveAccentForeground(ThemeTokens t)
-    {
-        var fill = Color.Lerp(t.Primary.Base, t.Surface1, 0.5f);
-        bool lightFill = ColorHelper.GetLuminance(fill) > 0.40;
-        return ColorHelper.ShiftLightness(ColorHelper.GetContrastForeground(fill), lightFill ? 0.18f : -0.25f);
+        return SystemButtonInactiveForeground ?? SystemButtonForeground ?? t.ForegroundMuted;
     }
 
     // Hover/pressed washes: a solid Surface2 hover was invisible because the active caption is

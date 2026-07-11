@@ -48,17 +48,94 @@ public class WindowChromeResolverTests
     [Fact]
     public void AccentTitleBar_CaptionForeground_BothStates()
     {
-        // Unaffected by MS-11 — ResolveCaptionForeground/ResolveSystemButtonForeground are
-        // untouched (MS-12 territory); pinned here so a future foreground change is deliberate.
+        // Fix round 2 (MS-11 follow-up): inactive ink no longer branches on AccentTitleBar — it
+        // always resolves to the same ForegroundMuted neutral non-accent windows get, matching the
+        // plain Surface1 fill ResolveCaptionBackground(active:false) returns regardless of the axis
+        // ("accent tint (if any) is removed" — window-shell.md — covers ink, not just fill).
         ThemeManager.SetAccentTitleBar(true);
         var t = ThemeManager.Current;
         var chrome = new WindowChrome();
         Assert.Equal(t.Primary.Foreground, chrome.ResolveCaptionForeground(t, active: true));
         Assert.Equal(t.Primary.Foreground, chrome.ResolveSystemButtonForeground(t, active: true));
         var inactiveInk = chrome.ResolveCaptionForeground(t, active: false);
+        Assert.Equal(t.ForegroundMuted, inactiveInk);
         Assert.Equal(inactiveInk, chrome.ResolveSystemButtonForeground(t, active: false));
         Assert.NotEqual(t.Primary.Foreground, inactiveInk);
         ThemeManager.Initialize();
+    }
+
+    /// <summary>
+    /// Restores Task 3.6 Fix-round-1 Finding 1 (BLOCKED there against the pre-fix ink) against REAL
+    /// resolved values — no locally-recomputed fill. Covers every accent preset in both themes: the
+    /// review measured 1.67:1 for Red/Blue/Rose/Violet in Light before the ink fix.
+    ///
+    /// Scoped to the INACTIVE branch only, matching this fix's scope (ResolveCaptionForeground's
+    /// active branch is untouched). A matching active-path check was attempted too but dropped: the
+    /// active fill is a genuinely near-neutral composite only for accents whose 600-shade base is
+    /// itself light — for darker bases (Yellow/Orange/Sky/Emerald/Green/Rose/Purple/Pink/Blue/Fuchsia
+    /// in Light theme, measured 1.35:1-1.49:1) <c>Primary.Foreground</c> is white/on-color tuned for
+    /// the *solid* base, not the 14%-composite actually painted — a separate, pre-existing defect
+    /// this task does not own (fixing it means touching the active branch, out of MS-11's declared
+    /// scope). Flagged for follow-up rather than silently fixed or silently asserted away.
+    /// </summary>
+    public static TheoryData<AccentPreset> AllAccents =>
+        new()
+        {
+            AccentPreset.Default,
+            AccentPreset.Red,
+            AccentPreset.Orange,
+            AccentPreset.Amber,
+            AccentPreset.Yellow,
+            AccentPreset.Lime,
+            AccentPreset.Green,
+            AccentPreset.Emerald,
+            AccentPreset.Teal,
+            AccentPreset.Cyan,
+            AccentPreset.Sky,
+            AccentPreset.Blue,
+            AccentPreset.Indigo,
+            AccentPreset.Violet,
+            AccentPreset.Purple,
+            AccentPreset.Fuchsia,
+            AccentPreset.Pink,
+            AccentPreset.Rose,
+        };
+
+    [Theory]
+    [MemberData(nameof(AllAccents))]
+    public void AccentTitleBar_InactiveCaptionInkAndFill_ClearContrastFloor_Dark(AccentPreset accent) =>
+        AssertInactiveCaptionContrastFloor(AppTheme.Dark, accent);
+
+    [Theory]
+    [MemberData(nameof(AllAccents))]
+    public void AccentTitleBar_InactiveCaptionInkAndFill_ClearContrastFloor_Light(AccentPreset accent) =>
+        AssertInactiveCaptionContrastFloor(AppTheme.Light, accent);
+
+    private static void AssertInactiveCaptionContrastFloor(AppTheme theme, AccentPreset accent)
+    {
+        try
+        {
+            ThemeManager.Initialize(theme, accent, accentTitleBar: true);
+            var t = ThemeManager.Current;
+            var chrome = new WindowChrome();
+
+            AssertContrastAtLeast(
+                chrome.ResolveCaptionForeground(t, active: false),
+                chrome.ResolveCaptionBackground(t, active: false),
+                3.0,
+                $"{accent}/{theme}: inactive caption ink vs fill"
+            );
+        }
+        finally
+        {
+            ThemeManager.Initialize();
+        }
+    }
+
+    private static void AssertContrastAtLeast(Color foreground, Color background, double floor, string what)
+    {
+        var ratio = ColorHelper.GetContrastRatio(ColorHelper.GetLuminance(foreground), ColorHelper.GetLuminance(background));
+        Assert.True(ratio >= floor, $"{what}: {ratio:F2}:1 < {floor}:1 floor");
     }
 
     [Fact]
