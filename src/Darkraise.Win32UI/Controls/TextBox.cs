@@ -94,6 +94,10 @@ public class TextBox : Control
     /// <summary>Native EDIT control handle for keyboard forwarding.</summary>
     internal IntPtr NativeEditHandle => _editHandle;
 
+    /// <summary>Overrides the live EM_GETSEL query in <see cref="OnPaintContent"/> — selection-fill
+    /// rendering can't be exercised in unit tests without a real native EDIT handle and message loop.</summary>
+    internal (int Start, int End)? SelectionOverrideForTest { get; set; }
+
     /// <summary>Sync text from EDIT and repaint. Called after forwarding keyboard messages.</summary>
     internal void SyncAndInvalidate()
     {
@@ -488,7 +492,11 @@ public class TextBox : Control
         // Get selection range from the offscreen EDIT
         int selStart = 0,
             selEnd = 0;
-        if (_editHandle != IntPtr.Zero)
+        if (SelectionOverrideForTest is { } selOverride)
+        {
+            (selStart, selEnd) = selOverride;
+        }
+        else if (_editHandle != IntPtr.Zero)
         {
             unsafe
             {
@@ -539,10 +547,24 @@ public class TextBox : Control
 
         if (!string.IsNullOrEmpty(displayText))
         {
-            // Always render the full string in the foreground color first. The
-            // earlier 3-segment renderer left a 1px overlap at each boundary
-            // because every segment was drawn with width = measured + 1 to keep
-            // DirectWrite from clipping the trailing glyph.
+            if (hasSelection)
+            {
+                // Selection fill is a translucent rectangle drawn BEHIND the text in one pass —
+                // never redraw a recolored substring on top (that double-draws the glyphs and
+                // ghosts, per text-input.md's D2D notes).
+                string before = displayText[..Math.Min(selStart, displayText.Length)];
+                string selected = displayText[Math.Min(selStart, displayText.Length)..Math.Min(selEnd, displayText.Length)];
+
+                float beforeW = before.Length > 0 ? ctx.MeasureText(before, Tokens.FontFamily, fontSize, 0, textW).Width : 0;
+                float selectedW = ctx.MeasureText(selected, Tokens.FontFamily, fontSize, 0, textW).Width;
+
+                ctx.FillRectangle(drawX + beforeW, textY, selectedW, lineH, Tokens.SelectionFill);
+            }
+
+            // Render the full string once in the foreground color, on top of any selection fill.
+            // The earlier 3-segment renderer left a 1px overlap at each boundary because every
+            // segment was drawn with width = measured + 1 to keep DirectWrite from clipping the
+            // trailing glyph.
             ctx.DrawText(
                 displayText,
                 Tokens.FontFamily,
@@ -556,34 +578,6 @@ public class TextBox : Control
                 hAlign: 0,
                 vAlign: 1
             );
-
-            if (hasSelection)
-            {
-                string before = displayText[..Math.Min(selStart, displayText.Length)];
-                string selected = displayText[Math.Min(selStart, displayText.Length)..Math.Min(selEnd, displayText.Length)];
-
-                float beforeW = before.Length > 0 ? ctx.MeasureText(before, Tokens.FontFamily, fontSize, 0, textW).Width : 0;
-                float selectedW = ctx.MeasureText(selected, Tokens.FontFamily, fontSize, 0, textW).Width;
-
-                // Selection background fills under the selected glyphs only.
-                ctx.FillRoundedRect(drawX + beforeW, textY, selectedW, lineH, 2f, Tokens.Primary.Base);
-
-                // Repaint just the selected substring in the selection foreground
-                // colour so the highlight reads correctly against accent surfaces.
-                ctx.DrawText(
-                    selected,
-                    Tokens.FontFamily,
-                    fontSize,
-                    0,
-                    Tokens.Primary.Foreground,
-                    drawX + beforeW,
-                    contentArea.Y,
-                    selectedW + 1,
-                    contentArea.Height,
-                    hAlign: 0,
-                    vAlign: 1
-                );
-            }
         }
 
         // Blinking caret. Visibility is driven by the Window-managed shared

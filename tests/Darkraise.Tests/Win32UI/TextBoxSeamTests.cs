@@ -2,6 +2,7 @@ namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 using Xunit;
 
@@ -98,5 +99,58 @@ public class TextBoxSeamTests
         {
             NativeMethods.DeleteDC(hdc);
         }
+    }
+
+    // ── TI-5: selection paints SelectionFill behind a single text-run (no substring redraw) ──
+
+    private static TextBox MakeFocusedSelection(string text, int start, int end)
+    {
+        var box = new TextBox
+        {
+            Text = text,
+            Width = 200,
+            Height = 32,
+        };
+        box.OnGotFocus();
+        box.SelectionOverrideForTest = (start, end);
+        return box;
+    }
+
+    [Fact]
+    public void Selection_PaintsSelectionFill_NotSolidPrimary()
+    {
+        var box = MakeFocusedSelection("Hello World", 2, 5);
+
+        var ctx = new RecordingDrawingContext();
+        box.OnPaintContent(ctx, new Rectangle(0, 0, 200, 32));
+
+        var tokens = ThemeManager.Current;
+        Assert.Contains(ctx.Rects, r => r.Op == "FillRectangle" && r.Color == tokens.SelectionFill);
+        Assert.DoesNotContain(ctx.Rects, r => r.Color == tokens.Primary.Base);
+    }
+
+    [Fact]
+    public void Selection_FillIsAPlainRectangle_NoRoundedCornerLiteral()
+    {
+        var box = MakeFocusedSelection("Hello World", 2, 5);
+
+        var ctx = new RecordingDrawingContext();
+        box.OnPaintContent(ctx, new Rectangle(0, 0, 200, 32));
+
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRoundedRect");
+    }
+
+    [Fact]
+    public void Selection_DrawsTextExactlyOnce_NoSubstringRedraw()
+    {
+        var box = MakeFocusedSelection("Hello World", 2, 5);
+
+        var ctx = new RecordingDrawingContext();
+        box.OnPaintContent(ctx, new Rectangle(0, 0, 200, 32));
+
+        var text = Assert.Single(ctx.Texts); // one text-run for the whole field, not text+redrawn-substring
+        Assert.Equal("Hello World", text.Text);
+        Assert.Equal(ThemeManager.Current.Foreground, text.Color);
+        Assert.DoesNotContain(ctx.Texts, t => t.Color == ThemeManager.Current.Primary.Foreground);
     }
 }

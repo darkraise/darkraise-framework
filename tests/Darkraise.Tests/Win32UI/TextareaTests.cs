@@ -166,4 +166,56 @@ public class TextareaTests
         var ta = new Textarea();
         Assert.Equal(ThemeManager.Current.SurfaceSunken, ta.CurrentBoxStyle.Background);
     }
+
+    // ── TI-5: PaintLineSelection paints SelectionFill only — the caller draws the line's text once ──
+
+    [Fact]
+    public void PaintLineSelection_PaintsSelectionFill_NotSolidPrimary()
+    {
+        var ta = new Textarea();
+        var ctx = new RecordingDrawingContext();
+
+        ta.PaintLineSelection(
+            ctx,
+            "Hello World",
+            lineStart: 0,
+            lineLen: 11,
+            lo: 2,
+            hi: 5,
+            tx: 10f,
+            ly: 10f,
+            lineH: 20f,
+            fontSize: 13f
+        );
+
+        var tokens = ThemeManager.Current;
+        var fill = Assert.Single(ctx.Rects);
+        Assert.Equal("FillRectangle", fill.Op);
+        Assert.Equal(tokens.SelectionFill, fill.Color);
+        Assert.NotEqual(tokens.Primary.Base, fill.Color);
+    }
+
+    [Fact]
+    public void PaintLineSelection_DrawsNoText_NoSubstringRedraw()
+    {
+        // The line's text is drawn exactly once, by the caller (OnPaintContent's loop), before or
+        // after this fill — never a second, recolored draw of the selected substring here.
+        var ta = new Textarea();
+        var ctx = new RecordingDrawingContext();
+
+        ta.PaintLineSelection(
+            ctx,
+            "Hello World",
+            lineStart: 0,
+            lineLen: 11,
+            lo: 2,
+            hi: 5,
+            tx: 10f,
+            ly: 10f,
+            lineH: 20f,
+            fontSize: 13f
+        );
+
+        Assert.Empty(ctx.Texts);
+    }
 }

@@ -381,10 +381,12 @@ public class Textarea : TextBox, IScrollable
             int lineLen = (int)NativeMethods.SendMessage(edit, NativeConstants.EM_LINELENGTH, (IntPtr)lineStart, IntPtr.Zero);
             string line = GetEditLine(row, lineLen);
 
-            ctx.DrawText(line, Tokens.FontFamily, fontSize, 0, Tokens.Foreground, tx, ly, tw, lineH, 0, 0);
-
+            // Selection fill is a translucent rectangle drawn BEHIND the text in one pass — never
+            // redraw a recolored substring on top (that double-draws the glyphs and ghosts).
             if (hasSel)
                 PaintLineSelection(ctx, line, lineStart, lineLen, lo, hi, tx, ly, lineH, fontSize);
+
+            ctx.DrawText(line, Tokens.FontFamily, fontSize, 0, Tokens.Foreground, tx, ly, tw, lineH, 0, 0);
         }
 
         // Caret.
@@ -396,7 +398,11 @@ public class Textarea : TextBox, IScrollable
         PaintResizeGrip(ctx, area);
     }
 
-    private void PaintLineSelection(
+    /// <summary>
+    /// Paints the translucent <see cref="Darkraise.Win32UI.Theming.ThemeTokens.SelectionFill"/> rectangle for one visual line's
+    /// selected run, behind the glyphs — the caller draws the line's text exactly once, on top.
+    /// </summary>
+    internal void PaintLineSelection(
         IDrawingContext ctx,
         string line,
         int lineStart,
@@ -422,22 +428,7 @@ public class Textarea : TextBox, IScrollable
         // the wrap/newline is included.
         float extra = hi > lineEnd ? fontSize * 0.4f : 0f;
 
-        ctx.FillRoundedRect(tx + xs, ly, xe - xs + extra, lineH, 2f, Tokens.Primary.Base);
-
-        if (e > s)
-            ctx.DrawText(
-                line[s..e],
-                Tokens.FontFamily,
-                fontSize,
-                0,
-                Tokens.Primary.Foreground,
-                tx + xs,
-                ly,
-                xe - xs + 1,
-                lineH,
-                0,
-                0
-            );
+        ctx.FillRectangle(tx + xs, ly, xe - xs + extra, lineH, Tokens.SelectionFill);
     }
 
     private void PaintCaret(
