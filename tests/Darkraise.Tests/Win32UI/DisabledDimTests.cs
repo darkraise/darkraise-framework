@@ -2,7 +2,9 @@ namespace Darkraise.Tests.Win32UI;
 
 using System.Linq;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
 /// <summary>
@@ -101,6 +103,39 @@ public class DisabledDimTests
 
         var track = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRect");
         Assert.Equal(ThemeManager.Current.Primary.Base, track.Color);
+        Assert.Contains(ctx.OpacityPushes, o => MathF.Abs(o - ThemeManager.Current.DisabledOpacity) < 0.001f);
+    }
+
+    [Fact]
+    public void DisabledButton_UnderRouterHover_StaysRestColors_AndNeverHovers()
+    {
+        // Task 2.8 deleted the per-control !Enabled recolor branches, which had silently
+        // doubled as hover suppression. InputRouter must now withhold IsHovered from a
+        // disabled control itself, or a mouse-move over it would paint Primary.Hover
+        // under the dim instead of the REST Primary.Base (G3 violation).
+        var window = new Window { Width = 200, Height = 100 };
+        var button = new Button
+        {
+            Text = "Save",
+            Variant = ButtonVariant.Primary,
+            Width = 100,
+            Height = 32,
+            Enabled = false,
+        };
+        window.Add(button);
+        button.IsVisualNode = true;
+        button.ArrangeOverride(new Rectangle(0, 0, 100, 32));
+
+        var router = new InputRouter(window);
+        router.HandleMouseMove(50, 16); // inside the disabled button's bounds
+
+        Assert.False(button.IsHovered);
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(button, ctx, 100, 32);
+
+        var fill = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRect");
+        Assert.Equal(ThemeManager.Current.Primary.Base, fill.Color); // rest color, not Primary.Hover
         Assert.Contains(ctx.OpacityPushes, o => MathF.Abs(o - ThemeManager.Current.DisabledOpacity) < 0.001f);
     }
 }

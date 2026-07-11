@@ -47,7 +47,9 @@ internal sealed class InputRouter
         // Handle hover enter/leave
         if (target != _hoveredControl)
         {
-            if (_hoveredControl is not null)
+            // Only fire leave on a control that actually received IsHovered — a disabled
+            // control never does (below), so it must not get a spurious OnMouseLeave either.
+            if (_hoveredControl is { IsHovered: true })
             {
                 _hoveredControl.IsHovered = false;
                 _hoveredControl.OnMouseLeave();
@@ -55,7 +57,10 @@ internal sealed class InputRouter
 
             _hoveredControl = target;
 
-            if (_hoveredControl is not null)
+            // G3: disabled paints its REST colors, dimmed — never the hover variant. Track the
+            // control as "current" above (so re-entering it below is a no-op) but withhold
+            // IsHovered/OnMouseEnter while it's disabled.
+            if (_hoveredControl is { Enabled: true })
             {
                 _hoveredControl.IsHovered = true;
                 _hoveredControl.OnMouseEnter();
@@ -139,8 +144,11 @@ internal sealed class InputRouter
 
         if (_hoveredControl is not null)
         {
-            _hoveredControl.IsHovered = false;
-            _hoveredControl.OnMouseLeave();
+            if (_hoveredControl.IsHovered)
+            {
+                _hoveredControl.IsHovered = false;
+                _hoveredControl.OnMouseLeave();
+            }
             _hoveredControl = null;
         }
     }
