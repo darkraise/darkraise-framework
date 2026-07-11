@@ -50,7 +50,7 @@ public class DataGridSelectionColumnTests
         g.ShowSelectionColumn = true;
         Assert.Equal(3, g.Columns.Count);
         Assert.True(g.Columns[0].IsSelectionColumn);
-        Assert.Equal(44, g.Columns[0].Width);
+        Assert.Equal(ThemeManager.Current.Cell, g.Columns[0].Width); // data.md: fixed 32px (Cell)
     }
 
     [Fact]
@@ -94,56 +94,52 @@ public class DataGridSelectionColumnTests
     }
 
     [Fact]
-    public void EffectiveHighlight_FalseWhenColumnOn()
+    public void AllRowsChecked_And_NoRowsChecked_TrackCheckedSet()
     {
-        var g = MakeGrid();
-        Assert.True(g.EffectiveShowSelectionHighlight); // default: highlight on, no column
+        // G9: the tri-state header reads its OWN checked set, not row selection.
+        var g = MakeGrid(3);
         g.ShowSelectionColumn = true;
-        Assert.False(g.EffectiveShowSelectionHighlight);
+        Assert.False(g.AllRowsChecked);
+        Assert.True(g.NoRowsChecked);
+
+        g.ToggleRowCheck(0);
+        g.ToggleRowCheck(1);
+        g.ToggleRowCheck(2);
+        Assert.True(g.AllRowsChecked);
+        Assert.False(g.NoRowsChecked);
+
+        g.ToggleRowCheck(1);
+        g.ToggleRowCheck(2);
+        Assert.False(g.AllRowsChecked);
+        Assert.False(g.NoRowsChecked);
     }
 
     [Fact]
-    public void AllRowsSelected_And_NoRowsSelected_TrackSelection()
+    public void ToggleRowCheck_AddsThenRemoves()
     {
         var g = MakeGrid(3);
         g.ShowSelectionColumn = true;
-        Assert.False(g.AllRowsSelected);
-        Assert.True(g.NoRowsSelected);
-
-        g.SelectRows(0, 1, 2);
-        Assert.True(g.AllRowsSelected);
-        Assert.False(g.NoRowsSelected);
-
-        g.SelectRows(0);
-        Assert.False(g.AllRowsSelected);
-        Assert.False(g.NoRowsSelected);
+        g.ToggleRowCheck(1);
+        Assert.True(g.IsChecked(1));
+        g.ToggleRowCheck(1);
+        Assert.False(g.IsChecked(1));
     }
 
     [Fact]
-    public void ToggleRowSelection_AddsThenRemoves()
+    public void ToggleCheckAll_CyclesAllThenNone()
     {
         var g = MakeGrid(3);
         g.ShowSelectionColumn = true;
-        g.ToggleRowSelection(1);
-        Assert.Contains(1, g.SelectedRows);
-        g.ToggleRowSelection(1);
-        Assert.DoesNotContain(1, g.SelectedRows);
+        g.ToggleCheckAll();
+        Assert.Equal(3, g.CheckedItems.Count);
+        g.ToggleCheckAll();
+        Assert.Empty(g.CheckedItems);
     }
 
     [Fact]
-    public void ToggleSelectAll_CyclesAllThenNone()
+    public void SelectionGlyphCount_TracksCheckedSet()
     {
-        var g = MakeGrid(3);
-        g.ShowSelectionColumn = true;
-        g.ToggleSelectAll();
-        Assert.Equal(3, g.SelectedRows.Count);
-        g.ToggleSelectAll();
-        Assert.Empty(g.SelectedRows);
-    }
-
-    [Fact]
-    public void SelectionGlyphCount_TracksSelection()
-    {
+        // G9: the checkbox glyphs read the checked set, not row selection — SelectRows must NOT move them.
         var g = MakeGrid(3);
         g.ShowSelectionColumn = true;
         var primary = ThemeManager.Current.Primary.Base;
@@ -152,56 +148,64 @@ public class DataGridSelectionColumnTests
         g.PaintContentForTest(ctx0, new Rectangle(1, 1, 298, 398));
         Assert.Equal(0, ctx0.Rects.Count(r => r.Op == "FillRoundedRect" && SameRgb(r.Color, primary)));
 
-        g.SelectRows(1);
+        g.ToggleRowCheck(1);
         var ctx1 = new RecordingDrawingContext();
         g.PaintContentForTest(ctx1, new Rectangle(1, 1, 298, 398));
-        // Header indeterminate glyph (1 of 3 selected) + row 1 checked glyph = 2 filled primary rounded rects.
+        // Header indeterminate glyph (1 of 3 checked) + row 1 checked glyph = 2 filled primary rounded rects.
         Assert.Equal(2, ctx1.Rects.Count(r => r.Op == "FillRoundedRect" && SameRgb(r.Color, primary)));
     }
 
     [Fact]
-    public void RowFill_NotPaintedWhenColumnOn()
+    public void RowFill_PaintsWhenColumnOn_OnSelectedRow()
     {
+        // G9: SelectionFill and the current-row focus outline paint regardless of the column.
         var g = MakeGrid(3);
         g.ShowSelectionColumn = true;
+        var tokens = ThemeManager.Current;
 
         var none = new RecordingDrawingContext();
         g.PaintContentForTest(none, new Rectangle(1, 1, 298, 398));
-        int baseline = none.Rects.Count(r => r.Op == "FillRoundedRectTopBottom");
+        Assert.DoesNotContain(none.Rects, r => r.Op == "FillRectangle" && SameRgb(r.Color, tokens.SelectionFill));
 
         g.SelectRows(1);
         var sel = new RecordingDrawingContext();
         g.PaintContentForTest(sel, new Rectangle(1, 1, 298, 398));
-        // Selecting a row adds NO row-selection fill (only the header background uses this op).
-        Assert.Equal(baseline, sel.Rects.Count(r => r.Op == "FillRoundedRectTopBottom"));
+        Assert.Contains(sel.Rects, r => r.Op == "FillRectangle" && SameRgb(r.Color, tokens.SelectionFill));
     }
 
     [Fact]
-    public void SelectionOutline_SuppressedWhenColumnOn()
+    public void SelectionOutline_PaintsWhenColumnOn()
     {
+        // G9: the checkbox column no longer suppresses the current-row focus outline — without it the
+        // keyboard cursor would be invisible while the column is showing.
         var withColumn = MakeGrid(3);
         withColumn.ShowSelectionColumn = true;
         withColumn.SelectRows(1);
         var a = new RecordingDrawingContext();
         withColumn.PaintForegroundForTest(a, new Rectangle(1, 1, 298, 398));
-        Assert.Equal(0, a.Rects.Count(r => r.Op == "DrawRoundedRect"));
 
-        var plain = MakeGrid(3); // highlight on, no selection column → outline shows
+        var plain = MakeGrid(3); // no selection column, for comparison
         plain.SelectRows(1);
         var b = new RecordingDrawingContext();
         plain.PaintForegroundForTest(b, new Rectangle(1, 1, 298, 398));
-        Assert.True(b.Rects.Count(r => r.Op == "DrawRoundedRect") > 0);
+
+        int withColumnOutlines = a.Rects.Count(r => r.Op == "DrawRectangle");
+        int plainOutlines = b.Rects.Count(r => r.Op == "DrawRectangle");
+        Assert.True(withColumnOutlines > 0);
+        Assert.Equal(plainOutlines, withColumnOutlines);
     }
 
     [Fact]
-    public void ClickSelectionCell_TogglesRow()
+    public void ClickSelectionCell_TogglesChecked_NotRowSelection()
     {
         var g = MakeGrid(3);
         g.ShowSelectionColumn = true;
-        g.RouteLeftClickForTest(23, 55); // selection cell of display row 0
-        Assert.Contains(0, g.SelectedRows);
-        g.RouteLeftClickForTest(23, 55);
-        Assert.DoesNotContain(0, g.SelectedRows);
+        g.RouteLeftClickForTest(16, 55); // checkbox cell of display row 0 (column width = Tokens.Cell, 32px)
+        Assert.True(g.IsChecked(0));
+        Assert.Empty(g.SelectedRows); // a checkbox click never touches row selection
+
+        g.RouteLeftClickForTest(16, 55);
+        Assert.False(g.IsChecked(0));
     }
 
     [Fact]
@@ -209,22 +213,54 @@ public class DataGridSelectionColumnTests
     {
         var g = MakeGrid(3);
         g.ShowSelectionColumn = true;
-        g.RouteLeftClickForTest(23, 19); // select-all header cell
-        Assert.Equal(3, g.SelectedRows.Count);
-        g.RouteLeftClickForTest(23, 19);
+        g.RouteLeftClickForTest(16, 19); // select-all header cell
+        Assert.Equal(3, g.CheckedItems.Count);
         Assert.Empty(g.SelectedRows);
+
+        g.RouteLeftClickForTest(16, 19);
+        Assert.Empty(g.CheckedItems);
     }
 
     [Fact]
-    public void SpaceOnFocusedSelectionCell_TogglesRow()
+    public void SpaceOnFocusedSelectionCell_TogglesChecked()
     {
         var g = MakeGrid(3);
         g.ShowSelectionColumn = true;
         g.SetFocusedCellForTest(0, 0); // display row 0, selection column
         g.RouteKeyDownForTest(0x20); // VK_SPACE
-        Assert.Contains(0, g.SelectedRows);
+        Assert.True(g.IsChecked(0));
         g.RouteKeyDownForTest(0x20);
-        Assert.DoesNotContain(0, g.SelectedRows);
+        Assert.False(g.IsChecked(0));
+    }
+
+    [Fact]
+    public void SelectionUnit_RejectsNonRowValue_WhileColumnActive()
+    {
+        var g = MakeGrid();
+        g.ShowSelectionColumn = true;
+        g.SelectionUnit = DataGridSelectionUnit.Cell;
+        Assert.Equal(DataGridSelectionUnit.Row, g.SelectionUnit); // rejected — the column requires Row
+    }
+
+    [Fact]
+    public void SelectionMode_RejectsNonMultipleValue_WhileColumnActive()
+    {
+        var g = MakeGrid();
+        g.ShowSelectionColumn = true;
+        g.SelectionMode = DataGridSelectionMode.Single;
+        Assert.Equal(DataGridSelectionMode.Multiple, g.SelectionMode); // rejected — the column requires Multiple
+    }
+
+    [Fact]
+    public void SelectionUnitAndMode_AcceptAnyValue_AfterColumnDisabled()
+    {
+        var g = MakeGrid();
+        g.ShowSelectionColumn = true;
+        g.ShowSelectionColumn = false;
+        g.SelectionUnit = DataGridSelectionUnit.Cell;
+        g.SelectionMode = DataGridSelectionMode.Single;
+        Assert.Equal(DataGridSelectionUnit.Cell, g.SelectionUnit);
+        Assert.Equal(DataGridSelectionMode.Single, g.SelectionMode);
     }
 
     [Fact]

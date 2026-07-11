@@ -235,21 +235,20 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
             var node = _flatNodes[i];
             int nodeY = contentArea.Y + i * itemHeight - _scroller.Offset;
             int indent = node.Level * IndentSize;
-            bool isSelected = node == _selectedNode;
-            bool isHovered = i == _hoveredIndex && !isSelected;
+            // Every member of the selected set paints the fill (multi-select shows them all), not just
+            // the primary/current node — that additionally gets the focus outline in OnPaintForeground.
+            bool isSelected = node.IsSelected;
+            bool isHovered = i == _hoveredIndex;
 
-            // Row background by state (subtle, theme-respecting): focused+selected paints an
-            // accent-tinted surface; unfocused+selected recedes to a flat Surface3; a hovered
-            // (non-selected) row steps one surface up. Fills are rounded with SelectionRadius so
-            // they match the cursor outline (no square corners poking out behind the rounded
-            // selection emphasis).
-            if (isSelected)
-            {
-                var fill = IsFocused ? Color.Lerp(Tokens.Surface3, Tokens.Primary.Base, 0.20f) : Tokens.Surface3;
-                ctx.FillRoundedRect(contentArea.X, nodeY, w - reserve, itemHeight, SelectionRadius, fill);
-            }
-            else if (isHovered && Enabled)
+            // Row background: the hover step paints first (beneath), then the constant SelectionFill
+            // composites on top — hover is no longer mutually exclusive with selection (data.md: "hover
+            // paints its neutral surface step beneath the constant fill"). The pill stays SelectionFill
+            // regardless of focus (TreeView keeps its accent when unfocused). Fills are rounded with
+            // SelectionRadius so they match the cursor outline.
+            if (isHovered && Enabled)
                 ctx.FillRoundedRect(contentArea.X, nodeY, w - reserve, itemHeight, SelectionRadius, Tokens.Surface2);
+            if (isSelected)
+                ctx.FillRoundedRect(contentArea.X, nodeY, w - reserve, itemHeight, SelectionRadius, Tokens.SelectionFill);
 
             // Indent guides: a vertical line per ancestor depth; the selected branch is highlighted.
             if (ShowIndentGuides && node.Level > 0)
@@ -317,9 +316,10 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
 
     private float SelectionRadius => Tokens.RadiusSm;
 
-    // Keyboard-cursor outline: a 1px primary rounded border around the primary selected row,
-    // shown only while the tree has focus. Painted in the foreground pass so it sits above the
-    // row fill and content. Mirrors DataGrid's focus outline.
+    // Keyboard-cursor outline: a 1px BorderFocus rounded border around the primary (current) selected
+    // row, shown only while the tree has focus — other selected members (multi-select) show the fill
+    // only, never their own outline (data.md: current ≠ selected in multi-select). Painted in the
+    // foreground pass so it sits above the row fill and content. Mirrors DataGrid's focus outline.
     protected internal override void OnPaintForeground(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
         base.OnPaintForeground(ctx, contentArea);
@@ -355,7 +355,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
             contentArea.Width - reserve,
             itemHeight,
             SelectionRadius,
-            Tokens.Primary.Base,
+            Tokens.BorderFocus,
             1f
         );
         ctx.RestoreState(state);

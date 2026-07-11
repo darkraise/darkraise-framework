@@ -66,8 +66,8 @@ public class DataGridSelectionTests
         g.SelectedIndex = 1;
         var ctx = new RecordingDrawingContext();
         g.PaintForegroundForTest(ctx, new Rectangle(1, 1, 298, 398));
-        var primary = ThemeManager.Current.Primary.Base;
-        Assert.Contains(ctx.Rects, r => r.Op == "DrawRoundedRect" && SameRgb(r.Color, primary));
+        var focus = ThemeManager.Current.BorderFocus;
+        Assert.Contains(ctx.Rects, r => r.Op == "DrawRectangle" && SameRgb(r.Color, focus));
     }
 
     [Fact]
@@ -93,25 +93,19 @@ public class DataGridSelectionTests
     {
         var ctx = new RecordingDrawingContext();
         g.PaintForegroundForTest(ctx, new Rectangle(1, 1, 298, 398));
-        var primary = ThemeManager.Current.Primary.Base;
-        return ctx.Rects.Count(r => r.Op == "DrawRoundedRect" && SameRgb(r.Color, primary));
+        var focus = ThemeManager.Current.BorderFocus;
+        return ctx.Rects.Count(r => r.Op == "DrawRectangle" && SameRgb(r.Color, focus));
     }
 
     [Fact]
-    public void MultipleSelection_OutlinesEverySelectedRow()
+    public void MultipleSelection_OutlinesOnlyTheCurrentRow()
     {
+        // Non-contiguous multi-selection (run [1,2] + [4]) — old code merged runs into one outline per
+        // run (two here); now only the current (last-focused) row gets an outline at all, so exactly
+        // one regardless of how many rows are selected or whether they're contiguous.
         var g = MakeGrid(); // 5 rows
         g.SelectionMode = DataGridSelectionMode.Multiple;
-        g.SelectRows(1, 2, 4); // run [1,2] + [4] → two outlines, not one (and not zero)
-        Assert.Equal(2, CountSelectionOutlines(g));
-    }
-
-    [Fact]
-    public void MultipleSelection_ContiguousRows_MergeIntoOneOutline()
-    {
-        var g = MakeGrid();
-        g.SelectionMode = DataGridSelectionMode.Multiple;
-        g.SelectRows(1, 2, 3); // contiguous → ONE continuous outline (no internal lines)
+        g.SelectRows(1, 2, 4);
         Assert.Equal(1, CountSelectionOutlines(g));
     }
 
@@ -256,8 +250,8 @@ public class DataGridSelectionTests
         g.SelectRows(0, 2, 4);
         var ctx = new RecordingDrawingContext();
         g.PaintContentForTest(ctx, new Rectangle(1, 1, 298, 398));
-        var sel = Color.Lerp(ThemeManager.Current.Surface3, ThemeManager.Current.Primary.Base, 0.28f);
-        int fills = ctx.Rects.Count(r => r.Op == "FillRoundedRectTopBottom" && SameRgb(r.Color, sel));
+        var sel = ThemeManager.Current.SelectionFill;
+        int fills = ctx.Rects.Count(r => r.Op == "FillRectangle" && SameRgb(r.Color, sel));
         Assert.Equal(3, fills);
     }
 
@@ -269,8 +263,8 @@ public class DataGridSelectionTests
         g.SelectColumn(1);
         var ctx = new RecordingDrawingContext();
         g.PaintContentForTest(ctx, new Rectangle(1, 1, 298, 398));
-        var sel = Color.Lerp(ThemeManager.Current.Surface3, ThemeManager.Current.Primary.Base, 0.28f);
-        int fills = ctx.Rects.Count(r => r.Op == "FillRoundedRectTopBottom" && SameRgb(r.Color, sel));
+        var sel = ThemeManager.Current.SelectionFill;
+        int fills = ctx.Rects.Count(r => r.Op == "FillRectangle" && SameRgb(r.Color, sel));
         Assert.Equal(5, fills); // one cell fill per visible row in the selected column
     }
 
@@ -292,7 +286,7 @@ public class DataGridSelectionTests
         var ctx = new RecordingDrawingContext();
         g.PaintForegroundForTest(ctx, new Rectangle(1, 1, 298, 398));
         // Row outline spans the whole grid width (~296), not a single ~149px column.
-        Assert.Contains(ctx.Rects, r => r.Op == "DrawRoundedRect" && r.Thickness == 1f && r.W > 250);
+        Assert.Contains(ctx.Rects, r => r.Op == "DrawRectangle" && r.Thickness == 1f && r.W > 250);
     }
 
     [Fact]
@@ -303,8 +297,8 @@ public class DataGridSelectionTests
         g.SetFocusedCellForTest(1, 0);
         var ctx = new RecordingDrawingContext();
         g.PaintForegroundForTest(ctx, new Rectangle(1, 1, 298, 398));
-        Assert.Contains(ctx.Rects, r => r.Op == "DrawRoundedRect" && r.Thickness == 1f && r.W < 200);
-        Assert.DoesNotContain(ctx.Rects, r => r.Op == "DrawRoundedRect" && r.Thickness == 1f && r.W > 250);
+        Assert.Contains(ctx.Rects, r => r.Op == "DrawRectangle" && r.Thickness == 1f && r.W < 200);
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "DrawRectangle" && r.Thickness == 1f && r.W > 250);
     }
 
     [Fact]
@@ -316,6 +310,6 @@ public class DataGridSelectionTests
         var ctx = new RecordingDrawingContext();
         g.PaintForegroundForTest(ctx, new Rectangle(1, 1, 298, 398));
         // Column outline is tall (5 rows × 36 ≈ 180), spanning the data rows, not one 36px cell.
-        Assert.Contains(ctx.Rects, r => r.Op == "DrawRoundedRect" && r.Thickness == 1f && r.H > 100);
+        Assert.Contains(ctx.Rects, r => r.Op == "DrawRectangle" && r.Thickness == 1f && r.H > 100);
     }
 }

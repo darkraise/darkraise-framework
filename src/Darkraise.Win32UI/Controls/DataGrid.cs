@@ -55,6 +55,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             _itemsSource = value;
             _selectedIndex = -1;
             ClearSelectionSets();
+            _checkedRows.Clear(); // the checked set is independent of row selection but still keyed to source indices
             _hoveredRow = -1;
             _hoverCol = -1;
             _scroller.SnapTo(0);
@@ -412,27 +413,23 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             var item = _itemsSource[srcIdx];
             bool rowSelected = IsRowSelected(srcIdx);
             // ShowSelectionHighlight gates the VISUAL only; rowSelected stays logical so a row that is
-            // selected-but-not-highlighted still hovers and is reported to custom cell painters.
-            bool showRowSel = rowSelected && EffectiveShowSelectionHighlight;
-            bool isHovered = i == _hoveredRow && !showRowSel;
+            // selected-but-not-highlighted still hovers and is reported to custom cell painters. The
+            // checkbox selection column no longer suppresses this (G9) — SelectionFill paints
+            // regardless of whether the column is showing.
+            bool showRowSel = rowSelected && ShowSelectionHighlight;
+            bool isHovered = i == _hoveredRow;
             bool isAlternate = AlternativeMode && i % 2 == 1;
 
-            // Row-level background: whole-row selection (Row unit), hover, then the striped row.
-            // The selection fill is rounded (only on edges bordering unselected rows) so it matches
-            // the rounded focus outline; a subtle primary tint keeps a checked checkbox visible.
-            if (showRowSel)
-                PaintSelectionFill(
-                    ctx,
-                    originX,
-                    rowY,
-                    totalWidth,
-                    roundTop: !(i > 0 && IsRowSelected(SourceIndex(i - 1))),
-                    roundBottom: !(i + 1 < RowCount && IsRowSelected(SourceIndex(i + 1)))
-                );
-            else if (isHovered && Enabled)
+            // Row-level background: the neutral hover/stripe step paints first (beneath), then the
+            // constant SelectionFill composites on top — hover is no longer mutually exclusive with
+            // selection (data.md: "hover paints its neutral surface step beneath the constant fill").
+            if (isHovered && Enabled)
                 ctx.FillRectangle(originX, rowY, totalWidth, RowHeight, Tokens.Surface2);
             else if (isAlternate)
                 ctx.FillRectangle(originX, rowY, totalWidth, RowHeight, Tokens.Surface1);
+
+            if (showRowSel)
+                PaintSelectionFill(ctx, originX, rowY, totalWidth);
 
             int x = originX;
             for (int c = 0; c < Columns.Count && c < colWidths.Length; c++)
@@ -440,18 +437,11 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                 var col = Columns[c];
                 int cw = colWidths[c];
 
-                // Cell / column selection paints just the affected cell (rounded on the run's ends).
-                if (EffectiveShowSelectionHighlight && IsCellSelected(srcIdx, c))
-                    PaintSelectionFill(
-                        ctx,
-                        x,
-                        rowY,
-                        cw,
-                        roundTop: !(i > 0 && IsCellSelected(SourceIndex(i - 1), c)),
-                        roundBottom: !(i + 1 < RowCount && IsCellSelected(SourceIndex(i + 1), c))
-                    );
-                else if (EffectiveShowSelectionHighlight && IsColumnSelected(c))
-                    PaintSelectionFill(ctx, x, rowY, cw, roundTop: i == 0, roundBottom: i == RowCount - 1);
+                // Cell / column selection paints just the affected cell.
+                if (ShowSelectionHighlight && IsCellSelected(srcIdx, c))
+                    PaintSelectionFill(ctx, x, rowY, cw);
+                else if (ShowSelectionHighlight && IsColumnSelected(c))
+                    PaintSelectionFill(ctx, x, rowY, cw);
 
                 if (col.IsSelectionColumn)
                 {
@@ -988,7 +978,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             if (column.IsSelectionColumn)
             {
                 if (ShowSelectAllHeader)
-                    ToggleSelectAll();
+                    ToggleCheckAll();
                 Invalidate();
                 return;
             }
@@ -1067,7 +1057,9 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
 
                 if (col >= 0 && col < Columns.Count && Columns[col].IsSelectionColumn)
                 {
-                    ToggleRowSelection(SourceIndex(row));
+                    // Toggles the CHECKED set only (G9) — the click moves the keyboard cursor to the
+                    // checkbox cell but never touches row selection (_selectedRows).
+                    ToggleRowCheck(SourceIndex(row));
                     SetFocusedCell(row, col);
                     Invalidate();
                     return;
@@ -1236,9 +1228,9 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                     BeginEdit(_focusRow, _focusCol);
                 break;
 
-            case 0x20: // VK_SPACE — toggle a focused selection or checkbox cell (no-op for other kinds)
+            case 0x20: // VK_SPACE — toggle a focused checked-set or checkbox cell (no-op for other kinds)
                 if (_focusRow >= 0 && _focusCol >= 0 && Columns[_focusCol].IsSelectionColumn)
-                    ToggleRowSelection(SourceIndex(_focusRow));
+                    ToggleRowCheck(SourceIndex(_focusRow));
                 else if (
                     _focusRow >= 0
                     && _focusCol >= 0

@@ -75,13 +75,13 @@ public class TreeDataGridScrollbarTests
     public void Tree_Rows_InsetByStripWidth_WhenOverflowing()
     {
         // Selected-row fill spans the content width minus the reserved scrollbar gutter:
-        // X = contentX = 1, W = contentW - StripWidth = 298 - 14 = 284. The tree is not
-        // focused here, so the selected row uses the flat Surface3 tint (not the accent fill).
+        // X = contentX = 1, W = contentW - StripWidth = 298 - 14 = 284. The tree keeps its accent
+        // SelectionFill regardless of focus (deliberate visible change — no more flat Surface3 tint).
         var tree = CreateTree(12);
         var ctx = Render(tree, TreeW, TreeH);
 
-        var surface3 = ThemeManager.Current.Surface3;
-        var fill = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRect" && SameRgb(r.Color, surface3));
+        var selectionFill = ThemeManager.Current.SelectionFill;
+        var fill = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRect" && SameRgb(r.Color, selectionFill));
         Assert.Equal(TreeContentX, fill.X);
         Assert.Equal(TreeContentW - ScrollbarPainter.StripWidth, fill.W);
     }
@@ -94,8 +94,8 @@ public class TreeDataGridScrollbarTests
         var tree = CreateTree(3);
         var ctx = Render(tree, TreeW, TreeH);
 
-        var surface3 = ThemeManager.Current.Surface3;
-        var fill = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRect" && SameRgb(r.Color, surface3));
+        var selectionFill = ThemeManager.Current.SelectionFill;
+        var fill = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRect" && SameRgb(r.Color, selectionFill));
         Assert.Equal(TreeContentW, fill.W);
         Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRoundedRect" && (r.W == 4 || r.W == 6 || r.W == 8 || r.W == 12));
     }
@@ -122,9 +122,9 @@ public class TreeDataGridScrollbarTests
         var thumbAfter = Assert.Single(after.Rects, r => r.Op == "FillRoundedRect" && r.W == 4);
         Assert.True(thumbAfter.Y > thumbBefore.Y, $"thumb should move down, was at Y={thumbAfter.Y}");
 
-        // The selected root (row 0) scrolled out of view, so its Surface3 fill is gone.
-        var surface3 = ThemeManager.Current.Surface3;
-        Assert.DoesNotContain(after.Rects, r => r.Op == "FillRoundedRect" && SameRgb(r.Color, surface3));
+        // The selected root (row 0) scrolled out of view, so its SelectionFill fill is gone.
+        var selectionFill = ThemeManager.Current.SelectionFill;
+        Assert.DoesNotContain(after.Rects, r => r.Op == "FillRoundedRect" && SameRgb(r.Color, selectionFill));
     }
 
     // ════ DataGrid ════
@@ -197,8 +197,8 @@ public class TreeDataGridScrollbarTests
         var grid = CreateGrid(12);
         var ctx = Render(grid, GridW, GridH);
 
-        var selected = Color.Lerp(ThemeManager.Current.Surface3, ThemeManager.Current.Primary.Base, 0.28f);
-        var fill = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRectTopBottom" && SameRgb(r.Color, selected));
+        var selected = ThemeManager.Current.SelectionFill;
+        var fill = Assert.Single(ctx.Rects, r => r.Op == "FillRectangle" && SameRgb(r.Color, selected));
         Assert.Equal(GridContentX, fill.X);
         Assert.Equal(GridDataTop, fill.Y);
         Assert.Equal(GridContentW - ScrollbarPainter.StripWidth, fill.W);
@@ -211,8 +211,8 @@ public class TreeDataGridScrollbarTests
         var grid = CreateGrid(4);
         var ctx = Render(grid, GridW, GridH);
 
-        var selected = Color.Lerp(ThemeManager.Current.Surface3, ThemeManager.Current.Primary.Base, 0.28f);
-        var fill = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRectTopBottom" && SameRgb(r.Color, selected));
+        var selected = ThemeManager.Current.SelectionFill;
+        var fill = Assert.Single(ctx.Rects, r => r.Op == "FillRectangle" && SameRgb(r.Color, selected));
         Assert.Equal(GridContentW, fill.W);
         Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRoundedRect" && (r.W == 4 || r.W == 6 || r.W == 8 || r.W == 12));
     }
@@ -241,8 +241,8 @@ public class TreeDataGridScrollbarTests
         var thumbAfter = Assert.Single(after.Rects, r => r.Op == "FillRoundedRect" && r.W == 4);
         Assert.True(thumbAfter.Y > thumbBefore.Y, $"thumb should move down, was at Y={thumbAfter.Y}");
 
-        var selected = Color.Lerp(ThemeManager.Current.Surface3, ThemeManager.Current.Primary.Base, 0.28f);
-        Assert.DoesNotContain(after.Rects, r => r.Op == "FillRoundedRectTopBottom" && SameRgb(r.Color, selected));
+        var selected = ThemeManager.Current.SelectionFill;
+        Assert.DoesNotContain(after.Rects, r => r.Op == "FillRectangle" && SameRgb(r.Color, selected));
     }
 
     [Fact]

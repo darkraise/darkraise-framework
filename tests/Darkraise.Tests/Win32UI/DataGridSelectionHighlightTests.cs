@@ -3,6 +3,7 @@ namespace Darkraise.Tests.Win32UI;
 using System.Collections.Generic;
 using System.Linq;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 using Xunit;
@@ -11,6 +12,8 @@ using Xunit;
 public class DataGridSelectionHighlightTests
 {
     public DataGridSelectionHighlightTests() => ThemeManager.Initialize();
+
+    private static bool SameRgb(Color a, Color b) => a.R == b.R && a.G == b.G && a.B == b.B;
 
     private static DataGrid MakeGrid()
     {
@@ -55,8 +58,13 @@ public class DataGridSelectionHighlightTests
     {
         var grid = MakeGrid();
         grid.SelectRows(0);
-        // The selection fill is a FillRoundedRectTopBottom in the DATA band (the header fill is above y=36).
-        Assert.Contains(PaintContent(grid).Rects, r => r.Op == "FillRoundedRectTopBottom" && r.Y >= 36);
+        var tokens = ThemeManager.Current;
+        // The selection fill is a plain FillRectangle in the DATA band (the header fill is above y=36;
+        // AlternativeMode also paints FillRectangle stripes, so the SelectionFill color disambiguates).
+        Assert.Contains(
+            PaintContent(grid).Rects,
+            r => r.Op == "FillRectangle" && SameRgb(r.Color, tokens.SelectionFill) && r.Y >= 36
+        );
     }
 
     [Fact]
@@ -65,7 +73,11 @@ public class DataGridSelectionHighlightTests
         var grid = MakeGrid();
         grid.ShowSelectionHighlight = false;
         grid.SelectRows(0);
-        Assert.DoesNotContain(PaintContent(grid).Rects, r => r.Op == "FillRoundedRectTopBottom" && r.Y >= 36);
+        var tokens = ThemeManager.Current;
+        Assert.DoesNotContain(
+            PaintContent(grid).Rects,
+            r => r.Op == "FillRectangle" && SameRgb(r.Color, tokens.SelectionFill) && r.Y >= 36
+        );
     }
 
     [Fact]
@@ -73,7 +85,7 @@ public class DataGridSelectionHighlightTests
     {
         var grid = MakeGrid();
         grid.SelectRows(0);
-        Assert.Contains(PaintForeground(grid).Rects, r => r.Op == "DrawRoundedRect");
+        Assert.Contains(PaintForeground(grid).Rects, r => r.Op == "DrawRectangle");
     }
 
     [Fact]
@@ -82,7 +94,7 @@ public class DataGridSelectionHighlightTests
         var grid = MakeGrid();
         grid.ShowSelectionHighlight = false;
         grid.SelectRows(0);
-        Assert.DoesNotContain(PaintForeground(grid).Rects, r => r.Op == "DrawRoundedRect");
+        Assert.DoesNotContain(PaintForeground(grid).Rects, r => r.Op == "DrawRectangle");
     }
 
     [Fact]
@@ -107,7 +119,11 @@ public class DataGridSelectionHighlightTests
         grid.SelectionUnit = DataGridSelectionUnit.Cell;
         grid.ShowSelectionHighlight = false;
         grid.SelectCell(0, 0);
-        Assert.DoesNotContain(PaintContent(grid).Rects, r => r.Op == "FillRoundedRectTopBottom" && r.Y >= 36);
+        var tokens = ThemeManager.Current;
+        Assert.DoesNotContain(
+            PaintContent(grid).Rects,
+            r => r.Op == "FillRectangle" && SameRgb(r.Color, tokens.SelectionFill) && r.Y >= 36
+        );
     }
 
     [Fact]
@@ -115,14 +131,18 @@ public class DataGridSelectionHighlightTests
     {
         // G3: disabled is the renderer's opacity dim, not a per-control recolor — the
         // selection fill itself must not swap to a neutral color when Enabled is false.
+        // AlternativeMode is turned off so the sole data-band FillRectangle is unambiguously the
+        // selection fill (striped rows would otherwise also match op+Y).
         var enabledGrid = MakeGrid();
+        enabledGrid.AlternativeMode = false;
         enabledGrid.SelectRows(0);
-        var enabledFill = PaintContent(enabledGrid).Rects.First(r => r.Op == "FillRoundedRectTopBottom" && r.Y >= 36);
+        var enabledFill = PaintContent(enabledGrid).Rects.First(r => r.Op == "FillRectangle" && r.Y >= 36);
 
         var disabledGrid = MakeGrid();
+        disabledGrid.AlternativeMode = false;
         disabledGrid.Enabled = false;
         disabledGrid.SelectRows(0);
-        var disabledFill = PaintContent(disabledGrid).Rects.First(r => r.Op == "FillRoundedRectTopBottom" && r.Y >= 36);
+        var disabledFill = PaintContent(disabledGrid).Rects.First(r => r.Op == "FillRectangle" && r.Y >= 36);
 
         Assert.Equal(enabledFill.Color, disabledFill.Color);
     }

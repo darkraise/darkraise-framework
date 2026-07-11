@@ -12,7 +12,8 @@ public class DataGridColumn
 
     /// <summary>
     /// True for the grid-managed checkbox selection column (see <see cref="DataGrid.ShowSelectionColumn"/>).
-    /// It reflects and toggles row selection — not a bound-bool data editor. Set only by the grid.
+    /// Drives its own checked set (<see cref="DataGrid.CheckedItems"/>) for bulk-action selection —
+    /// independent of row selection, and not a bound-bool data editor. Set only by the grid.
     /// </summary>
     internal bool IsSelectionColumn { get; set; }
 

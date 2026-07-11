@@ -29,8 +29,40 @@ public partial class DataGrid
     private int _anchorDisplayRow = -1;
     private int _anchorCol = -1;
 
-    public DataGridSelectionMode SelectionMode { get; set; } = DataGridSelectionMode.Single;
-    public DataGridSelectionUnit SelectionUnit { get; set; } = DataGridSelectionUnit.Row;
+    private DataGridSelectionMode _selectionMode = DataGridSelectionMode.Single;
+    private DataGridSelectionUnit _selectionUnit = DataGridSelectionUnit.Row;
+
+    /// <summary>
+    /// One selected unit at a time, or several. While <see cref="ShowSelectionColumn"/> is active the
+    /// checkbox column requires row-based multiple selection to keep the surrounding row-click UX
+    /// coherent (G9), so this setter rejects (no-ops) any value other than Multiple until the column
+    /// is turned off again.
+    /// </summary>
+    public DataGridSelectionMode SelectionMode
+    {
+        get => _selectionMode;
+        set
+        {
+            if (_showSelectionColumn && value != DataGridSelectionMode.Multiple)
+                return;
+            _selectionMode = value;
+        }
+    }
+
+    /// <summary>
+    /// What a click selects. While <see cref="ShowSelectionColumn"/> is active this setter rejects
+    /// (no-ops) any value other than Row, for the same reason as <see cref="SelectionMode"/>.
+    /// </summary>
+    public DataGridSelectionUnit SelectionUnit
+    {
+        get => _selectionUnit;
+        set
+        {
+            if (_showSelectionColumn && value != DataGridSelectionUnit.Row)
+                return;
+            _selectionUnit = value;
+        }
+    }
 
     /// <summary>When true (default), every other data row paints a subtle striped background.</summary>
     public bool AlternativeMode { get; set; } = true;
@@ -156,19 +188,13 @@ public partial class DataGrid
         return sourceRow;
     }
 
-    /// <summary>Corner radius shared by the selection fill and the focus outline so they nest cleanly.</summary>
-    internal const float SelectionRadius = 4f;
-
-    /// <summary>The fill behind a selected row/cell/column — a subtle primary tint (see also DrawRows).</summary>
-    private Color SelectionFill() => Color.Lerp(Tokens.Surface3, Tokens.Primary.Base, 0.28f);
-
     /// <summary>
-    /// Paints a selection fill rounded only on the edges that border unselected space — so a single
-    /// unit reads as a rounded chip while a contiguous range/column stays one continuous rounded block
-    /// (matching the focus outline instead of poking out as square corners).
+    /// Paints the constant <see cref="ThemeTokens.SelectionFill"/> (design-system.md §3.4: Primary.Base
+    /// @ 14%, straight source-over) behind a selected row/cell/column. A plain rectangle, never rounded
+    /// — data.md's DataGrid recipe is "full-row fill", unlike TreeView's inset pill.
     /// </summary>
-    private void PaintSelectionFill(IDrawingContext ctx, int x, int y, int width, bool roundTop, bool roundBottom) =>
-        ctx.FillRoundedRectTopBottom(x, y, width, RowHeight, SelectionRadius, SelectionFill(), roundTop, roundBottom);
+    private void PaintSelectionFill(IDrawingContext ctx, int x, int y, int width) =>
+        ctx.FillRectangle(x, y, width, RowHeight, Tokens.SelectionFill);
 
     private bool IsRowSelected(int sourceRow) => SelectionUnit == DataGridSelectionUnit.Row && _selectedRows.Contains(sourceRow);
 

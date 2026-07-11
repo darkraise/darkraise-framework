@@ -322,8 +322,8 @@ internal static class DataDemos
     }
 
     // Built-in selection column: enabling it inserts a grid-managed leftmost checkbox column (per-row
-    // checkboxes + a three-state select-all header) and suppresses the full-row highlight, so the
-    // checkboxes are the sole selection indicator. Read selection back via SelectedRows / SelectionChanged.
+    // checkboxes + a three-state select-all header) driving its own checked set for bulk actions,
+    // fully independent of row selection/highlight. Read it back via CheckedItems / IsChecked / CheckedChanged.
     private static DataGrid BuildSelectionCheckboxGrid()
     {
         var grid = new DataGrid
@@ -1464,9 +1464,9 @@ internal static class DataDemos
                 "Built-in checkbox selection column",
                 """
                 // One flag adds a grid-managed leftmost checkbox column: per-row checkboxes plus a
-                // three-state select-all header. It forces SelectionMode = Multiple and hides the full-row
-                // highlight, so the checkboxes are the only selection indicator. Read selection back
-                // through SelectedRows / SelectionChanged. Fluent equivalent on the DataGrid builder:
+                // three-state select-all header, driving its own checked set for bulk actions — fully
+                // independent of row selection/highlight. Read it back through CheckedItems / IsChecked
+                // / CheckedChanged. Fluent equivalent on the DataGrid builder:
                 // .SelectionColumn().SelectAllHeader(false)
                 var grid = new DataGrid
                 {

@@ -187,16 +187,10 @@ public partial class DataGrid
     {
         base.OnPaintForeground(ctx, contentArea);
 
-        // ShowSelectionHighlight = false — or an active selection column — suppresses the whole
-        // selection/focus outline layer (the grid's own focus ring still shows); selection state is unaffected.
-        if (!EffectiveShowSelectionHighlight)
-            return;
-
-        // Outline every selected unit AND the focused unit (so a multi-selection borders all of its
-        // rows/cells/columns, matching the fill, while a focused-but-unselected nav cell still shows
-        // its outline). Shaped to SelectionUnit; contiguous rows merge into one continuous border.
-        bool nothing = _selectedRows.Count == 0 && _selectedCells.Count == 0 && _selectedColumns.Count == 0 && _focusRow < 0;
-        if (nothing)
+        // ShowSelectionHighlight = false suppresses the whole selection/focus outline layer (the
+        // grid's own focus ring still shows); selection state is unaffected. The checkbox selection
+        // column no longer suppresses this (G9) — the current row's outline paints regardless of it.
+        if (!ShowSelectionHighlight || _focusRow < 0)
             return;
 
         var state = ctx.SaveState();
@@ -206,78 +200,45 @@ public partial class DataGrid
     }
 
     /// <summary>
-    /// Strokes a 1px primary outline around every selected unit and the focused unit, shaped to
-    /// <see cref="SelectionUnit"/>. For rows, the selected display rows (plus the focused row) are
-    /// merged into a single rounded outline per contiguous run so a multi-row selection reads as
-    /// continuous blocks (matching the fill) rather than per-row boxes with internal lines. Integer
-    /// coords + a 1px stroke land on exactly one device pixel — crisp, not fuzzy.
+    /// Strokes a 1px <see cref="ThemeTokens.BorderFocus"/> outline around the current (focused) unit
+    /// only, shaped to <see cref="SelectionUnit"/> — data.md: "the current row additionally gets a 1px
+    /// BorderFocus outline". Other selected units show <see cref="ThemeTokens.SelectionFill"/> alone;
+    /// no data control invents its own per-unit current-item marker. A plain rectangle, never rounded
+    /// (matches the fill — see <see cref="PaintSelectionFill"/>). Integer coords + a 1px stroke land on
+    /// exactly one device pixel — crisp, not fuzzy.
     /// </summary>
     private void DrawSelectionOutlines(IDrawingContext ctx, Rectangle contentArea)
     {
-        var primary = Tokens.Primary.Base;
+        var focusColor = Tokens.BorderFocus;
         int reserve = ContentHeight > DataAreaHeight ? ScrollbarPainter.StripWidth : 0;
         int dataTop = contentArea.Y + HeaderHeight;
 
         switch (SelectionUnit)
         {
             case DataGridSelectionUnit.Row:
-            {
-                // Outlined display rows = selected rows ∪ the focused row, ascending and de-duplicated.
-                var rowSet = new SortedSet<int>();
-                foreach (var src in _selectedRows)
-                    rowSet.Add(DisplayRowForSource(src));
-                if (_focusRow >= 0)
-                    rowSet.Add(_focusRow);
-                if (rowSet.Count == 0)
-                    break;
-
-                int x = contentArea.X;
-                int width = contentArea.Width - reserve;
-                int runStart = -1,
-                    prev = -1;
-                foreach (int row in rowSet) // ascending
-                {
-                    if (runStart < 0)
-                        runStart = prev = row;
-                    else if (row == prev + 1)
-                        prev = row;
-                    else
-                    {
-                        int top = dataTop + runStart * RowHeight - _scroller.Offset;
-                        ctx.DrawRoundedRect(x, top, width, (prev - runStart + 1) * RowHeight, SelectionRadius, primary, 1f);
-                        runStart = prev = row;
-                    }
-                }
-                int lastTop = dataTop + runStart * RowHeight - _scroller.Offset;
-                ctx.DrawRoundedRect(x, lastTop, width, (prev - runStart + 1) * RowHeight, SelectionRadius, primary, 1f);
+                ctx.DrawRectangle(
+                    contentArea.X,
+                    dataTop + _focusRow * RowHeight - _scroller.Offset,
+                    contentArea.Width - reserve,
+                    RowHeight,
+                    focusColor,
+                    1f
+                );
                 break;
-            }
 
             case DataGridSelectionUnit.Cell:
-            {
-                var cells = new HashSet<(int Row, int Col)>();
-                foreach (var (srcRow, col) in _selectedCells)
-                    cells.Add((DisplayRowForSource(srcRow), col));
-                if (_focusRow >= 0 && _focusCol >= 0)
-                    cells.Add((_focusRow, _focusCol));
-                foreach (var (displayRow, col) in cells)
-                    if (CellRect(displayRow, col, contentArea) is { } cell)
-                        ctx.DrawRoundedRect(cell.X, cell.Y, cell.Width, RowHeight, SelectionRadius, primary, 1f);
+                if (_focusCol >= 0 && CellRect(_focusRow, _focusCol, contentArea) is { } cell)
+                    ctx.DrawRectangle(cell.X, cell.Y, cell.Width, RowHeight, focusColor, 1f);
                 break;
-            }
 
             case DataGridSelectionUnit.Column:
-            {
-                int rowsBottom = dataTop + RowCount * RowHeight - _scroller.Offset;
-                int height = Math.Max(0, Math.Min(dataTop + DataAreaHeight, rowsBottom) - dataTop);
-                var cols = new SortedSet<int>(_selectedColumns);
-                if (_focusRow >= 0 && _focusCol >= 0)
-                    cols.Add(_focusCol);
-                foreach (var col in cols)
-                    if (CellRect(0, col, contentArea) is { } c0)
-                        ctx.DrawRoundedRect(c0.X, dataTop, c0.Width, height, SelectionRadius, primary, 1f);
+                if (_focusCol >= 0 && CellRect(0, _focusCol, contentArea) is { } c0)
+                {
+                    int rowsBottom = dataTop + RowCount * RowHeight - _scroller.Offset;
+                    int height = Math.Max(0, Math.Min(dataTop + DataAreaHeight, rowsBottom) - dataTop);
+                    ctx.DrawRectangle(c0.X, dataTop, c0.Width, height, focusColor, 1f);
+                }
                 break;
-            }
         }
     }
 

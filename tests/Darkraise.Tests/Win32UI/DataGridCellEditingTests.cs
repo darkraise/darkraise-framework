@@ -155,7 +155,7 @@ public class DataGridCellEditingTests
 
         Assert.Contains(
             ctx.Rects,
-            r => r.Op == "DrawRoundedRect" && r.Thickness == 1f && r.Y > 1 + grid.HeaderHeight && r.Y < 1 + 198
+            r => r.Op == "DrawRectangle" && r.Thickness == 1f && r.Y > 1 + grid.HeaderHeight && r.Y < 1 + 198
         );
     }
 

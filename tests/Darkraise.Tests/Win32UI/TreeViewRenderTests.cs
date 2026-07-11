@@ -50,31 +50,27 @@ public class TreeViewRenderTests
     }
 
     [Fact]
-    public void Selected_Focused_UsesTintedFill()
+    public void Selected_Focused_UsesSelectionFill()
     {
         var tree = Tree(focused: true, out _);
         var ctx = Render(tree);
 
-        var expected = Color.Lerp(ThemeManager.Current.Surface3, ThemeManager.Current.Primary.Base, 0.20f);
+        var expected = ThemeManager.Current.SelectionFill;
         // Row fills are rounded (matching the cursor outline) — never a square FillRectangle.
         Assert.Contains(ctx.Rects, r => r.Op == "FillRoundedRect" && SameRgb(r.Color, expected));
         Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRectangle" && SameRgb(r.Color, expected));
     }
 
     [Fact]
-    public void Selected_Unfocused_UsesSurface3()
+    public void Selected_Unfocused_KeepsSelectionFill()
     {
+        // Deliberate visible change: TreeView no longer drops the accent when unfocused — the constant
+        // SelectionFill paints regardless of focus (only the current-node cursor outline is focus-gated).
         var tree = Tree(focused: false, out _);
         var ctx = Render(tree);
 
-        var surface3 = ThemeManager.Current.Surface3;
-        var tinted = Color.Lerp(surface3, ThemeManager.Current.Primary.Base, 0.20f);
-        Assert.Contains(ctx.Rects, r => r.Op == "FillRoundedRect" && SameRgb(r.Color, surface3));
-        // The accent-tinted fill must NOT appear when unfocused.
-        Assert.DoesNotContain(
-            ctx.Rects,
-            r => r.Op == "FillRoundedRect" && SameRgb(r.Color, tinted) && !SameRgb(tinted, surface3)
-        );
+        var expected = ThemeManager.Current.SelectionFill;
+        Assert.Contains(ctx.Rects, r => r.Op == "FillRoundedRect" && SameRgb(r.Color, expected));
     }
 
     [Fact]
@@ -108,11 +104,13 @@ public class TreeViewRenderTests
         var tree = Tree(focused: true, out _);
         var ctx = Render(tree);
 
-        var tint = Color.Lerp(ThemeManager.Current.Surface3, ThemeManager.Current.Primary.Base, 0.20f);
-        var fill = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRect" && SameRgb(r.Color, tint));
+        // Exact Color equality (not SameRgb) — SelectionFill and BorderFocus share Primary.Base's RGB,
+        // differing only in alpha, and the focused control's own accent-colored chrome (full alpha)
+        // would otherwise collide with an RGB-only match.
+        var fill = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRect" && r.Color == ThemeManager.Current.SelectionFill);
         var outline = Assert.Single(
             ctx.Rects,
-            r => r.Op == "DrawRoundedRect" && SameRgb(r.Color, ThemeManager.Current.Primary.Base) && r.Thickness == 1f
+            r => r.Op == "DrawRoundedRect" && r.Color == ThemeManager.Current.BorderFocus && r.Thickness == 1f
         );
         Assert.Equal(fill.X, outline.X);
         Assert.Equal(fill.Y, outline.Y);
@@ -142,8 +140,8 @@ public class TreeViewRenderTests
         var tree = Tree(focused: true, out _);
         var ctx = Render(tree);
 
-        var primary = ThemeManager.Current.Primary.Base;
-        Assert.Contains(ctx.Rects, r => r.Op == "DrawRoundedRect" && SameRgb(r.Color, primary) && r.Thickness == 1f);
+        var focus = ThemeManager.Current.BorderFocus;
+        Assert.Contains(ctx.Rects, r => r.Op == "DrawRoundedRect" && SameRgb(r.Color, focus) && r.Thickness == 1f);
     }
 
     [Fact]
@@ -152,8 +150,8 @@ public class TreeViewRenderTests
         var tree = Tree(focused: false, out _);
         var ctx = Render(tree);
 
-        var primary = ThemeManager.Current.Primary.Base;
-        Assert.DoesNotContain(ctx.Rects, r => r.Op == "DrawRoundedRect" && SameRgb(r.Color, primary) && r.Thickness == 1f);
+        var focus = ThemeManager.Current.BorderFocus;
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "DrawRoundedRect" && SameRgb(r.Color, focus) && r.Thickness == 1f);
     }
 
     [Fact]
