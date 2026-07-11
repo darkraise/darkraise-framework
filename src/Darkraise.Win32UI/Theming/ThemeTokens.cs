@@ -99,6 +99,17 @@ public record ThemeTokens
     /// </summary>
     public Color AccentBorderFor(ColorSet variant) => Color.Lerp(Border, variant.Base, 0.5f);
 
+    /// <summary>
+    /// design-system.md §3.4 "subtle" on-fill color for the given semantic variant: the base color
+    /// itself in dark mode, or the base darkened 20% (HSL lightness) in light mode — the icon/text
+    /// color that reads on that variant's subtle (14%-alpha) fill. A method rather than a stored
+    /// color because it depends on both the active <see cref="ThemeManager.Theme"/> mode and the
+    /// caller-chosen variant, mirroring <see cref="AccentBorderFor"/>. Used by Alert/Banner's
+    /// leading variant glyph.
+    /// </summary>
+    public Color SubtleForegroundFor(ColorSet variant) =>
+        ThemeManager.Theme == AppTheme.Dark ? variant.Base : ColorHelper.ShiftLightness(variant.Base, -0.20f);
+
     // ── System constants (design-system.md §3.6) ──
     // Fixed in every theme — they do not vary by accent / mode / palette — but still named so no
     // control writes the literal. Expression-bodied (not init) since nothing ever overrides them.

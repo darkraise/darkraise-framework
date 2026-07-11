@@ -9,6 +9,14 @@ using Darkraise.Win32UI.Theming;
 [Collection("ThemeManager")]
 public class BannerTests
 {
+    // Mirrors Banner's own private layout constants (SF-5 recipe) — duplicated here with a citing
+    // comment rather than exposed, matching this file's pre-existing convention (see
+    // WideAction_WithDismissible_StaysClearOfCloseButton, which already did this for CloseHit).
+    private const int CloseHit = 26; // Banner.CloseHit
+    private const int IconGlyph = 16; // Banner.IconGlyph
+    private const int IconTextGap = 10; // Banner.IconTextGap
+    private const int ActionGap = 10; // Banner.ActionGap
+
     public BannerTests() => ThemeManager.Initialize();
 
     private static RecordingDrawingContext Render(Banner banner, int w = 400, int h = 40)
@@ -21,69 +29,140 @@ public class BannerTests
         return ctx;
     }
 
-    [Fact]
-    public void NoIcon_StrokesNoIconPath()
+    // ── Fill / border / shape (§3.4 subtle recipe, square docked strip) ──
+
+    [Theory]
+    [InlineData(SemanticVariant.Accent)]
+    [InlineData(SemanticVariant.Info)]
+    [InlineData(SemanticVariant.Success)]
+    [InlineData(SemanticVariant.Warning)]
+    [InlineData(SemanticVariant.Destructive)]
+    public void SemanticVariant_PaintsSubtleFill_AndVariantBottomHairline(SemanticVariant variant)
     {
-        // A plain, non-dismissible banner draws text only — no stroked icon path.
-        var ctx = Render(new Banner { Text = "Heads up", Variant = SemanticVariant.Info });
+        var tokens = ThemeManager.Current;
+        var set = variant.Colors(tokens)!;
+        var banner = new Banner { Variant = variant };
+        // §3.4 subtle fill: variant Base @14% (α36) — never a pre-blended lerp constant.
+        Assert.Equal(set.Base.WithAlpha(36), banner.CurrentBoxStyle.Background);
+        Assert.Equal(set.Base, banner.CurrentBoxStyle.BorderColor);
+    }
+
+    [Fact]
+    public void Default_UsesNeutralFill_AndBorderHairline()
+    {
+        var tokens = ThemeManager.Current;
+        var banner = new Banner();
+        Assert.Equal(tokens.Surface1, banner.CurrentBoxStyle.Background);
+        Assert.Equal(tokens.Border, banner.CurrentBoxStyle.BorderColor);
+    }
+
+    [Fact]
+    public void Strip_IsSquare_WithASingleBottomHairline_NoTopOrSideBorders()
+    {
+        var banner = new Banner { Variant = SemanticVariant.Destructive };
+        var style = banner.CurrentBoxStyle;
+        Assert.False(style.Radius.HasRounding, "the docked strip must be square — no radius");
+        var bt = style.EffectiveBorderThickness;
+        Assert.Equal(0f, bt.Left);
+        Assert.Equal(0f, bt.Top);
+        Assert.Equal(0f, bt.Right);
+        Assert.Equal(1f, bt.Bottom);
+    }
+
+    [Fact]
+    public void MessageText_IsAlwaysForeground_NeverTintedByVariant_RegressionForDestructive()
+    {
+        var tokens = ThemeManager.Current;
+        var banner = new Banner { Variant = SemanticVariant.Destructive, Text = "Data at risk" };
+        var text = Render(banner).Texts.Single(t => t.Text == "Data at risk");
+        Assert.Equal(tokens.Foreground, text.Color);
+        Assert.NotEqual(tokens.Destructive.Base, text.Color);
+    }
+
+    [Fact]
+    public void Constructor_UsesSpacingTokens_ForPadding()
+    {
+        var tokens = ThemeManager.Current;
+        var banner = new Banner();
+        Assert.Equal(tokens.SpacingLg, banner.Padding.Left);
+        Assert.Equal(tokens.SpacingLg, banner.Padding.Right);
+        Assert.Equal(tokens.SpacingSm, banner.Padding.Top);
+        Assert.Equal(tokens.SpacingSm, banner.Padding.Bottom);
+    }
+
+    [Fact]
+    public void MinHeight_TracksCellLgToken()
+    {
+        var tokens = ThemeManager.Current;
+        Assert.Equal(
+            tokens.CellLg,
+            new Banner { Text = "x" }
+                .MeasureOverride(new Size(400, 400))
+                .Height
+        );
+    }
+
+    // ── Icon (mandatory fixed glyph per semantic variant; optional override otherwise) ──
+
+    [Fact]
+    public void NoFixedGlyph_Default_StrokesNoIconPath()
+    {
+        // Default carries no mandatory glyph (feedback.md's variants table: optional, left to the caller).
+        var ctx = Render(new Banner { Text = "Heads up", Variant = SemanticVariant.Default });
         Assert.DoesNotContain(ctx.Rects, r => r.Op == "StrokePath");
     }
 
     [Fact]
-    public void Icon_WhenSet_StrokesAnIconPath()
+    public void SemanticVariant_PaintsMandatoryFixedGlyph_EvenWithoutExplicitIcon()
+    {
+        // SF-5: "semantic variants carry the mandatory fixed glyph" — Info now shows an icon with no
+        // caller-set Icon property at all (the old recipe required an explicit Icon to show anything).
+        var ctx = Render(new Banner { Text = "Heads up", Variant = SemanticVariant.Info });
+        Assert.Contains(ctx.Rects, r => r.Op == "StrokePath");
+    }
+
+    [Fact]
+    public void Icon_WhenExplicitlySet_StrokesAnIconPath()
     {
         var ctx = Render(
             new Banner
             {
                 Text = "Heads up",
-                Variant = SemanticVariant.Info,
+                Variant = SemanticVariant.Default,
                 Icon = IconKind.Info,
             }
         );
         Assert.Contains(ctx.Rects, r => r.Op == "StrokePath");
     }
 
-    [Fact]
-    public void Icon_ShiftsMessageTextToTheRight()
+    [Theory]
+    [InlineData(SemanticVariant.Info)]
+    [InlineData(SemanticVariant.Success)]
+    [InlineData(SemanticVariant.Warning)]
+    [InlineData(SemanticVariant.Destructive)]
+    public void SemanticVariant_IconUsesSubtleForeground(SemanticVariant variant)
     {
-        float withoutIcon = MessageTextX(new Banner { Text = "Heads up", Variant = SemanticVariant.Info });
-        float withIcon = MessageTextX(
-            new Banner
-            {
-                Text = "Heads up",
-                Variant = SemanticVariant.Info,
-                Icon = IconKind.Info,
-            }
-        );
-        Assert.True(withIcon > withoutIcon, $"expected the icon to push the text right ({withIcon} > {withoutIcon})");
+        var tokens = ThemeManager.Current;
+        var set = variant.Colors(tokens)!;
+        var ctx = Render(new Banner { Text = "Heads up", Variant = variant });
+        var stroke = Assert.Single(ctx.Rects, r => r.Op == "StrokePath");
+        Assert.Equal(tokens.SubtleForegroundFor(set), stroke.Color);
     }
 
     [Fact]
-    public void Icon_WithDismissible_ReservesBothIconLeadAndCloseArea()
+    public void Default_ExplicitIcon_UsesForegroundMuted()
     {
-        // The message must clear the leading icon on the left AND the close
-        // button on the right: its X shifts by the icon lead (same as icon-only)
-        // while its available width shrinks by the close-button hit area.
-        var iconOnly = MessageText(
+        var tokens = ThemeManager.Current;
+        var ctx = Render(
             new Banner
             {
                 Text = "Heads up",
-                Variant = SemanticVariant.Info,
-                Icon = IconKind.Info,
+                Variant = SemanticVariant.Default,
+                Icon = IconKind.Bell,
             }
         );
-        var both = MessageText(
-            new Banner
-            {
-                Text = "Heads up",
-                Variant = SemanticVariant.Info,
-                Icon = IconKind.Info,
-                Dismissible = true,
-            }
-        );
-
-        Assert.Equal(iconOnly.X, both.X); // same left lead
-        Assert.True(both.W < iconOnly.W, $"close button must narrow the text width ({both.W} < {iconOnly.W})");
+        var stroke = Assert.Single(ctx.Rects, r => r.Op == "StrokePath");
+        Assert.Equal(tokens.ForegroundMuted, stroke.Color);
     }
 
     [Fact]
@@ -94,6 +173,75 @@ public class BannerTests
         Assert.Equal(40, banner.MeasureOverride(new Size(400, 400)).Height);
         banner.Icon = IconKind.Info;
         Assert.Equal(40, banner.MeasureOverride(new Size(400, 400)).Height);
+    }
+
+    // ── Centering (icon + message + action as one group) ──
+
+    [Fact]
+    public void Icon_ShiftsMessageTextRight_ByHalfTheIconLead()
+    {
+        // Centering absorbs half of any width the group gains, so a leading icon shifts the (still
+        // centered) message right by exactly half of IconGlyph + IconTextGap, not the full lead.
+        float withoutIcon = MessageTextX(new Banner { Text = "Heads up", Variant = SemanticVariant.Default });
+        float withIcon = MessageTextX(
+            new Banner
+            {
+                Text = "Heads up",
+                Variant = SemanticVariant.Default,
+                Icon = IconKind.Info,
+            }
+        );
+        Assert.Equal(withoutIcon + (IconGlyph + IconTextGap) / 2f, withIcon, 2);
+    }
+
+    [Fact]
+    public void Group_IsHorizontallyCentered_WithinTheContentWidth()
+    {
+        var tokens = ThemeManager.Current;
+        var text = MessageText(new Banner { Text = "Heads up", Variant = SemanticVariant.Default });
+        // contentArea spans [Padding.Left, 400-Padding.Right] — the left margin to the (icon-less,
+        // action-less) text must equal the right margin from the text's end to the content's right edge.
+        float leftMargin = text.X - tokens.SpacingLg;
+        float rightMargin = (400 - tokens.SpacingLg) - (text.X + text.W);
+        Assert.Equal(leftMargin, rightMargin, 2);
+    }
+
+    [Fact]
+    public void Dismissible_ShiftsTheGroupLeft_BySafeZoneReduction()
+    {
+        // Dismissible narrows the "safe" centering zone on the right by (CloseHit + 8 + ActionGap) minus
+        // the ordinary Padding.Right it replaces — an exact, text-width-independent shift (the same
+        // message text appears on both sides of the subtraction, so DirectWrite's actual measured width
+        // never enters the assertion).
+        var tokens = ThemeManager.Current;
+        float iconOnlyX = MessageTextX(new Banner { Text = "Heads up", Variant = SemanticVariant.Info });
+        float bothX = MessageTextX(
+            new Banner
+            {
+                Text = "Heads up",
+                Variant = SemanticVariant.Info,
+                Dismissible = true,
+            }
+        );
+        float reduction = (CloseHit + 8 + ActionGap) - tokens.SpacingLg; // Padding.Right == SpacingLg
+        Assert.Equal(iconOnlyX - reduction / 2f, bothX, 2);
+    }
+
+    [Fact]
+    public void Dismissible_LongMessage_NeverOverlapsTheCloseButton()
+    {
+        // The real safety property behind the old "reserves the close area" behavior: even when the
+        // message is long enough to want the full row, its drawn right edge never runs into the close
+        // button's hit area.
+        var text = MessageText(
+            new Banner
+            {
+                Text = "This is a fairly long status message that could threaten to overlap the close button",
+                Dismissible = true,
+            }
+        );
+        float closeLeft = 400 - CloseHit - 8;
+        Assert.True(text.X + text.W <= closeLeft, $"message right edge {text.X + text.W} must stay left of {closeLeft}");
     }
 
     // ── Action slot (custom trailing control) ──
@@ -131,13 +279,13 @@ public class BannerTests
     }
 
     [Fact]
-    public void Action_ArrangedAtTrailingEdge()
+    public void Action_ArrangedAsLastMemberOfCenteredGroup_ImmediatelyAfterText()
     {
         var action = new Panel { Width = 80, Height = 24 };
         var banner = new Banner { Text = "Update ready", Action = action };
-        Render(banner);
-        // Sits in the right half and clears the right padding.
-        Assert.True(action.X >= 200, $"action should sit in the right half (X={action.X})");
+        var ctx = Render(banner);
+        var text = ctx.Texts.Single(t => t.Text == "Update ready");
+        Assert.Equal(text.X + text.W + ActionGap, action.X, 1);
         Assert.True(
             action.X + action.Width <= 400 - 16,
             $"action must clear the right padding (right={action.X + action.Width})"
@@ -145,8 +293,24 @@ public class BannerTests
     }
 
     [Fact]
-    public void Action_WithDismissible_SitsLeftOfCloseButton()
+    public void Action_ShiftsMessageTextLeft_ByHalfItsReservedWidth()
     {
+        // Adding a trailing action widens the centered group, pulling its (still centered) start —
+        // including the message — left by exactly half of what the action + its gap added.
+        float noActionX = MessageTextX(new Banner { Text = "Update ready" });
+
+        var action = new Panel { Width = 80, Height = 24 };
+        var banner = new Banner { Text = "Update ready", Action = action };
+        var ctx = Render(banner);
+        float withActionX = ctx.Texts.Single(t => t.Text == "Update ready").X;
+
+        Assert.Equal(noActionX - (ActionGap + action.Width) / 2f, withActionX, 1);
+    }
+
+    [Fact]
+    public void Action_WithDismissible_ShiftsLeft_BySafeZoneReduction()
+    {
+        var tokens = ThemeManager.Current;
         var withoutClose = new Panel { Width = 80, Height = 24 };
         var withClose = new Panel { Width = 80, Height = 24 };
         Render(new Banner { Text = "Update ready", Action = withoutClose });
@@ -158,25 +322,8 @@ public class BannerTests
                 Dismissible = true,
             }
         );
-        // The close button pushes the action further left to make room.
-        Assert.True(
-            withClose.X + withClose.Width < withoutClose.X + withoutClose.Width,
-            $"close button must push the action left ({withClose.X + withClose.Width} < {withoutClose.X + withoutClose.Width})"
-        );
-    }
-
-    [Fact]
-    public void Action_ShrinksMessageTextWidth()
-    {
-        float noAction = MessageText(new Banner { Text = "Update ready" }).W;
-        float withAction = MessageText(
-            new Banner
-            {
-                Text = "Update ready",
-                Action = new Panel { Width = 80, Height = 24 },
-            }
-        ).W;
-        Assert.True(withAction < noAction, $"the action must reserve text width ({withAction} < {noAction})");
+        float reduction = (CloseHit + 8 + ActionGap) - tokens.SpacingLg;
+        Assert.Equal(withoutClose.X - reduction / 2f, withClose.X, 1);
     }
 
     [Fact]

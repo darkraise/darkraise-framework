@@ -409,7 +409,7 @@ internal static class FeedbackDemos
         {
             var btn = new Button { Text = label, Variant = ButtonVariant.Outline };
             var captured = variant;
-            // variantBorder: true paints the card's border in the variant colour (matching the stripe).
+            // variantBorder: true paints the card's border in the variant colour (matching the leading icon).
             btn.Click += () => Toast.Show(btn, $"{label} notification.", captured, variantBorder: true);
             borderTriggers.Add(btn);
         }
@@ -544,7 +544,7 @@ internal static class FeedbackDemos
         {
             var btn = new Button { Text = label, Variant = ButtonVariant.Outline };
             var captured = variant;
-            // variantBorder: true paints the card's border in the variant colour (matching the stripe).
+            // variantBorder: true paints the card's border in the variant colour (matching the leading icon).
             btn.Click += () => NotificationBanner.Show($"{label} notification.", captured, variantBorder: true);
             borderTriggers.Add(btn);
         }

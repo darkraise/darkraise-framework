@@ -73,4 +73,19 @@ internal static class SemanticVariantExtensions
             SemanticVariant.Custom => custom.A == 0 ? tokens.Primary.Base : custom,
             _ => variant.Colors(tokens)?.Base ?? tokens.Border,
         };
+
+    /// <summary>
+    /// The mandatory leading glyph for Alert/Banner's §3.4 subtle recipe — <c>null</c> for
+    /// <see cref="SemanticVariant.Default"/> and <see cref="SemanticVariant.Accent"/>, which carry no
+    /// fixed icon (feedback.md's Alert variants table: both are "optional", left to the caller).
+    /// </summary>
+    public static IconKind? FixedGlyph(this SemanticVariant variant) =>
+        variant switch
+        {
+            SemanticVariant.Info => IconKind.Info,
+            SemanticVariant.Success => IconKind.CircleCheck,
+            SemanticVariant.Warning => IconKind.TriangleAlert,
+            SemanticVariant.Destructive => IconKind.CircleX,
+            _ => null,
+        };
 }

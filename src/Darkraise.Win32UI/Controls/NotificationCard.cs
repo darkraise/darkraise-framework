@@ -7,16 +7,14 @@ using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
 /// <summary>
-/// The shared visual for floating notifications — a rounded raised card with a left accent stripe,
-/// a variant icon, a built-in title/message body OR arbitrary rich <see cref="Content"/>, and an
+/// The shared visual for floating notifications — a rounded raised card with a variant icon,
+/// a built-in title/message body OR arbitrary rich <see cref="Content"/>, and an
 /// optional close button. Hosted by both <see cref="Toast"/> (window-scoped) and
 /// <see cref="NotificationBanner"/> (screen-scoped); it owns the look so the two read identically.
 /// </summary>
 public class NotificationCard : ContainerControl
 {
     public const int DefaultWidth = 360;
-    private const int StripeWidth = 4;
-    private const int ContentLeft = 44; // stripe + icon + gap
     private const int PadV = 14;
     private const int CloseSize = 24;
     private const int CloseGlyph = 11;
@@ -134,6 +132,10 @@ public class NotificationCard : ContainerControl
 
     private int RightInset => ShowClose ? CloseSize + CloseInset + 4 : 12;
 
+    // No accent stripe (removed — semantics carry via the variant icon + opt-in VariantBorder, per
+    // feedback.md's "Set rationalization"): icon inset (SpacingLg) + icon (IconSize) + gap (SpacingMd).
+    private int ContentLeft => Tokens.SpacingLg + IconSize + Tokens.SpacingMd;
+
     private int ContentWidthFor(int width) => Math.Max(0, width - ContentLeft - RightInset);
 
     protected override BoxStyle ComputeBoxStyle() =>
@@ -193,23 +195,11 @@ public class NotificationCard : ContainerControl
         float x = area.X;
         float h = area.Height;
 
-        // Left accent stripe — clipped to the card's rounded inner shape so its top/bottom corners follow
-        // the card's corner radius instead of poking out past the rounded corners. The renderer does NOT
-        // clip OnPaintContent to the box, and a 4px-wide bar can't carry the card's larger corner radius
-        // on its own, so the clip is what makes the stripe hug the rounded corners.
-        var style = CurrentBoxStyle;
-        var bt = style.PaintedBorderThickness;
-        var innerRadius = style.EffectiveRadius.Inner(bt.IsUniform ? bt.Uniform : 0f);
-        bool clipStripe = innerRadius.HasRounding;
-        if (clipStripe)
-            ctx.SetClipRoundedRect(bt.Left, bt.Top, Width - bt.Horizontal, Height - bt.Vertical, innerRadius);
-        ctx.FillRoundedRectSides(x, area.Y, StripeWidth, h, 2, accent, roundLeft: true, roundRight: false);
-        if (clipStripe)
-            ctx.ResetClip();
-
-        // Variant icon, vertically centred near the top for tall (multi-line) cards.
+        // Variant icon, vertically centred near the top for tall (multi-line) cards. The icon (plus the
+        // opt-in VariantBorder) is the sole semantic carrier — no left accent stripe (feedback.md's
+        // "Set rationalization": the stripe predates the §2 spine removal and is retired here).
         float iconY = area.Y + (Math.Min((int)h, MinHeight) - IconSize) / 2f;
-        DrawIcon(ctx, icon, accent, x + 16, iconY);
+        DrawIcon(ctx, icon, accent, x + Tokens.SpacingLg, iconY);
 
         // Built-in title/message body (skipped when rich Content is hosted).
         if (_content is null)

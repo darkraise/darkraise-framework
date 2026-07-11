@@ -12,6 +12,10 @@ using Darkraise.Win32UI.Theming;
 /// </summary>
 public class Alert : Panel
 {
+    // design-system.md §8 / feedback.md Alert anatomy: 16px leading variant glyph.
+    private const float IconSize = 16f;
+    private const float TitleRowHeight = 20f; // pre-existing title row box height (unchanged by this recipe)
+
     private SemanticVariant _variant = SemanticVariant.Default;
 
     public Alert()
@@ -48,10 +52,21 @@ public class Alert : Panel
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
-        var (_, border) = VariantColors();
-        // Neutral Default uses the normal foreground for the title (the neutral
-        // border colour would be too low-contrast); variants tint it.
-        var titleColor = _variant == SemanticVariant.Default ? Tokens.Foreground : border;
+        float textX = contentArea.X;
+        float textW = contentArea.Width;
+
+        // §3.4: the fixed glyph (Info/Success/Warning/Destructive only — Default and Accent stay
+        // icon-free per feedback.md's variants table) leads the text column; title/body stay neutral
+        // regardless, so hue never depends on text contrast.
+        if (_variant.FixedGlyph() is { } icon && _variant.Colors(Tokens) is { } set)
+        {
+            float iconY = contentArea.Y + (TitleRowHeight - IconSize) / 2f;
+            IconPainter.Stroke(ctx, icon, contentArea.X, iconY, IconSize, Tokens.SubtleForegroundFor(set));
+            float reserve = IconSize + Tokens.SpacingMd;
+            textX += reserve;
+            textW -= reserve;
+        }
+
         float y = contentArea.Y;
         if (!string.IsNullOrEmpty(Title))
         {
@@ -60,11 +75,11 @@ public class Alert : Panel
                 Tokens.FontFamily,
                 Tokens.FontSizeMd,
                 fontStyle: 1,
-                titleColor,
-                contentArea.X,
+                Tokens.Foreground,
+                textX,
                 y,
-                contentArea.Width,
-                20,
+                textW,
+                TitleRowHeight,
                 hAlign: 0,
                 vAlign: 1
             );
@@ -78,9 +93,9 @@ public class Alert : Panel
                 Tokens.FontSizeSm,
                 fontStyle: 0,
                 Tokens.ForegroundMuted,
-                contentArea.X,
+                textX,
                 y,
-                contentArea.Width,
+                textW,
                 contentArea.Height - (y - contentArea.Y),
                 hAlign: 0,
                 wordWrap: true
@@ -95,13 +110,15 @@ public class Alert : Panel
 
         int effectiveWidth = HasExplicitWidth ? Width : System.Math.Max(available.Width, 240);
         int titleH = string.IsNullOrEmpty(Title) ? 0 : 22;
+        int iconReserve = _variant.FixedGlyph() is not null ? (int)System.MathF.Ceiling(IconSize + Tokens.SpacingMd) : 0;
         int descH = 0;
         if (!string.IsNullOrEmpty(Description))
         {
             // The description wraps, so reserve its true wrapped height at the
             // content width rather than a fixed single line — otherwise a
-            // multi-line description is clipped at the bottom.
-            float wrapWidth = System.Math.Max(effectiveWidth - Padding.Horizontal, 1);
+            // multi-line description is clipped at the bottom. The leading icon (when present)
+            // narrows the wrap column exactly as it narrows the paint column above.
+            float wrapWidth = System.Math.Max(effectiveWidth - Padding.Horizontal - iconReserve, 1);
             var (_, dh) = Renderer.MeasureText(
                 Description,
                 Tokens.FontSizeSm,
@@ -115,7 +132,11 @@ public class Alert : Panel
         return new Layout.Size(effectiveWidth, HasExplicitHeight ? Height : h);
     }
 
-    // Surface background with a variant-tinted border. Default is neutral (Border);
-    // Accent tracks the active accent; the rest use their semantic colour set.
-    private (Color Background, Color Border) VariantColors() => (Tokens.Surface1, _variant.Colors(Tokens)?.Base ?? Tokens.Border);
+    // §3.4 subtle fill: variant Base @14% (α36), a single translucent BoxStyle.Background that the
+    // renderer paints straight source-over whatever sits beneath the box — algebraically
+    // Color.Lerp(host, variant.Base, 36/255f) (Task 3.3's equivalence), just expressed directly since
+    // Alert's box needs only the one fill layer. Border (unchanged from before this task) is the
+    // variant's own Base. Default (no ColorSet) stays fully neutral.
+    private (Color Background, Color Border) VariantColors() =>
+        _variant.Colors(Tokens) is { } set ? (set.Base.WithAlpha(36), set.Base) : (Tokens.Surface1, Tokens.Border);
 }

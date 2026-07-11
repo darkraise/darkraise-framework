@@ -198,11 +198,13 @@ public class NotificationCardTests
     }
 
     [Fact]
-    public void Accent_stripe_is_clipped_to_the_cards_rounded_corners()
+    public void No_accent_stripe_is_painted_or_clipped()
     {
-        // Regression (toast border bug): the left accent stripe is painted in OnPaintContent, which the
-        // renderer does NOT clip to the rounded box. Without a clip the stripe's square top/bottom corners
-        // poke out past the card's larger rounded corners. It must be clipped to the card's rounded shape.
+        // SF-1: the left accent stripe (formerly clipped to the card's rounded corners here) is retired —
+        // the 18px variant icon plus the opt-in VariantBorder now carry the semantic alone. Regression
+        // guard: no FillRoundedRectSides op (the stripe's exact shape) and no rounded clip at all (the
+        // card has no child here, so the renderer's own children-clip never runs — any rounded clip left
+        // over would have to be the stripe's, which no longer exists).
         var initial = ThemeManager.RadiusAxis;
         try
         {
@@ -214,14 +216,30 @@ public class NotificationCardTests
                 Message = "hi",
             };
             var ctx = RenderCard(card);
-            // A rounded clip matching the card's corner radius is active around the stripe (the card has no
-            // child here, so the renderer's own children-clip never runs — this clip is the stripe's).
-            Assert.Contains(ctx.RoundedClips, c => c.Radius > 1f && c.W >= card.Width - 3f);
+            Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRoundedRectSides");
+            Assert.Empty(ctx.RoundedClips);
         }
         finally
         {
             ThemeManager.SetRadius(initial);
         }
+    }
+
+    [Fact]
+    public void ContentLeft_IsIconInset_PlusIconSize_PlusGap_NoStripeOffset()
+    {
+        // SF-1: ContentLeft used to be "stripe + icon + gap" (44). With the stripe gone it recomputes as
+        // icon inset (SpacingLg) + icon (18px, spec'd) + gap (SpacingMd) — both the icon's own x and the
+        // title/message text column start move together. The card still reserves 1px of border-box inset
+        // (BorderWidth stays 1f even with SuppressBorder — only BorderColor goes null), so the expected X
+        // reads that inset from CurrentBoxStyle instead of assuming it away.
+        var tokens = ThemeManager.Current;
+        var card = new NotificationCard { SuppressBorder = true, Message = "hi" };
+        var ctx = RenderCard(card);
+        float borderInset = MathF.Ceiling(card.CurrentBoxStyle.EffectiveBorderThickness.Left);
+        float expected = borderInset + tokens.SpacingLg + 18 + tokens.SpacingMd; // 18px = the spec'd card icon size
+        var message = ctx.Texts.Single(t => t.Text == "hi");
+        Assert.Equal(expected, message.X);
     }
 
     [Fact]

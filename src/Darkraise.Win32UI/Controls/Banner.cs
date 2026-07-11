@@ -5,10 +5,10 @@ using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
 /// <summary>
-/// Full-width inline status row — mirrors the web template's <c>&lt;Banner&gt;</c>:
-/// rounded, with a variant-coloured 1px border, a subtle tinted background, and
-/// colour-matched text. Supports the shared <see cref="SemanticVariant"/> set and
-/// an optional <see cref="Dismissible"/> close button.
+/// Full-width, square-docked status strip — mirrors the web template's <c>&lt;Banner&gt;</c>:
+/// a single 1px bottom hairline in the variant colour, a §3.4 subtle tinted background, and
+/// neutral text. Supports the shared <see cref="SemanticVariant"/> set and an optional
+/// <see cref="Dismissible"/> close button.
 /// </summary>
 public class Banner : Panel
 {
@@ -28,7 +28,7 @@ public class Banner : Panel
 
     public Banner()
     {
-        Padding = new Padding(16, 10);
+        Padding = new Padding(Tokens.SpacingLg, Tokens.SpacingSm);
     }
 
     public SemanticVariant Variant
@@ -98,63 +98,86 @@ public class Banner : Panel
 
     protected override BoxStyle ComputeBoxStyle()
     {
-        var (bg, border, _) = VariantColors();
+        var (bg, border) = VariantColors();
         return new BoxStyle
         {
             Background = bg,
             BorderColor = border,
-            BorderWidth = 1f,
-            Radius = new CornerRadius(Tokens.RadiusMd),
+            // Square docked strip: no radius (default CornerRadius is already zero). A single 1px
+            // BOTTOM hairline only — the strip meets the window chrome on the other three edges, so
+            // BorderWidth (uniform) is unused once BorderThickness is set; it takes precedence.
+            BorderThickness = new BorderThickness(0, 0, 0, 1),
         };
     }
 
-    // (tint background, border, text) per variant — derived from the live token
-    // colour set so Accent tracks a custom accent and stays consistent with
-    // Alert/Dialog. Default is neutral. The background is a subtle tint of the
-    // surface toward the variant colour; the text is a readable shade of it.
-    private (Color Background, Color Border, Color Text) VariantColors()
-    {
-        bool dark = ThemeManager.Theme == AppTheme.Dark;
-        if (_variant.Colors(Tokens) is not { } set)
-            return (Tokens.Surface1, Tokens.Border, Tokens.Foreground);
+    /// <summary>
+    /// The mandatory leading glyph for semantic variants (same set as Alert), or the caller's explicit
+    /// <see cref="Icon"/> override. Default/Accent carry no fixed glyph — only an explicit <see cref="Icon"/>
+    /// shows for those, matching feedback.md's variants table.
+    /// </summary>
+    private IconKind? EffectiveIcon => _icon ?? _variant.FixedGlyph();
 
-        var c = set.Base;
-        var bg = Color.Lerp(Tokens.Surface1, c, dark ? 0.18f : 0.10f);
-        var text = Color.Lerp(c, dark ? new Color(255, 255, 255) : new Color(0, 0, 0), dark ? 0.35f : 0.30f);
-        return (bg, c, text);
-    }
+    private float GroupLeadWidth => EffectiveIcon is not null ? IconGlyph + IconTextGap : 0f;
+
+    private float MeasuredTextWidth() =>
+        string.IsNullOrEmpty(Text)
+            ? 0f
+            : System.MathF.Ceiling(Renderer.MeasureText(Text, Tokens.FontSizeSm, fontWeight: Tokens.FontWeightNormal).Width);
+
+    // §3.4 subtle fill: variant Base @14% (α36), a single translucent BoxStyle.Background painted
+    // straight source-over Surface1 by the renderer — algebraically Color.Lerp(Surface1, variant.Base,
+    // 36/255f) (Task 3.3's equivalence). Border is the variant's own Base (the bottom hairline colour).
+    // Default (no ColorSet) stays fully neutral: Surface1 fill, Border hairline.
+    private (Color Background, Color Border) VariantColors() =>
+        _variant.Colors(Tokens) is { } set ? (set.Base.WithAlpha(36), set.Base) : (Tokens.Surface1, Tokens.Border);
+
+    // The right edge the centered group (and the trailing action) must clear: the close button's left
+    // edge (minus a gap) when Dismissible, else the padded content edge.
+    private int RightBound => Dismissible ? Width - CloseHit - 8 - ActionGap : Width - Padding.Right;
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
-        var (_, _, text) = VariantColors();
+        var icon = EffectiveIcon;
+        float lead = GroupLeadWidth;
+        float textW = MeasuredTextWidth();
+        float actionTrail = _action is not null && _actionWidth > 0 ? ActionGap + _actionWidth : 0f;
+        float groupW = lead + textW + actionTrail;
 
-        int lead = 0;
-        if (_icon is { } icon)
+        // Icon + message + action centre as one unit within the space left of the close button (when
+        // Dismissible) rather than the full strip — so the group never has to fight the close button
+        // for room, and both this paint pass and PerformLayout's action placement agree on RightBound.
+        float rightBound = RightBound;
+        float safeWidth = System.Math.Max(0f, rightBound - contentArea.X);
+        float groupX = contentArea.X + System.Math.Max(0f, (safeWidth - groupW) / 2f);
+
+        if (icon is { } kind)
         {
-            lead = IconGlyph + IconTextGap;
+            var iconColor = _variant.Colors(Tokens) is { } set ? Tokens.SubtleForegroundFor(set) : Tokens.ForegroundMuted;
             float iconY = contentArea.Y + (contentArea.Height - IconGlyph) / 2f;
-            IconPainter.Stroke(ctx, icon, contentArea.X, iconY, IconGlyph, text);
+            IconPainter.Stroke(ctx, kind, groupX, iconY, IconGlyph, iconColor);
         }
 
-        int actionReserve = _action is not null ? _actionWidth + ActionGap : 0;
-        int textW = contentArea.Width - lead - actionReserve - (Dismissible ? CloseHit : 0);
         if (!string.IsNullOrEmpty(Text))
+        {
+            float textX = groupX + lead;
+            float drawnW = System.Math.Min(textW, System.Math.Max(0f, rightBound - textX));
             ctx.DrawText(
                 Text,
                 Tokens.FontFamily,
                 Tokens.FontSizeSm,
                 fontStyle: 0,
-                text,
-                contentArea.X + lead,
+                Tokens.Foreground,
+                textX,
                 contentArea.Y,
-                System.Math.Max(textW, 0),
+                drawnW,
                 contentArea.Height,
                 hAlign: 0,
                 vAlign: 1
             );
+        }
 
         if (Dismissible)
-            PaintClose(ctx, CloseRect(), text);
+            PaintClose(ctx, CloseRect(), Tokens.Foreground);
     }
 
     private void PaintClose(IDrawingContext ctx, Rectangle r, Color glyph)
@@ -205,27 +228,35 @@ public class Banner : Panel
         }
     }
 
-    // Position the trailing action (if any) at the right edge, vertically centred, to the left of the
-    // close button when the banner is also dismissible. The self-painted text/icon and close glyph are
-    // laid out in OnPaintContent; only the hosted action control needs arranging here.
+    // Position the trailing action (if any) as the last member of the centered icon+message+action
+    // group (design-system.md Banner anatomy). The self-painted icon/text/close glyph are laid out in
+    // OnPaintContent using the identical RightBound/GroupLeadWidth/MeasuredTextWidth formulas; only the
+    // hosted action control needs arranging here.
     public override void PerformLayout()
     {
         _actionWidth = 0;
         if (_action is not { } action || Width <= 0 || Height <= 0)
             return;
 
-        // The action's right edge; when dismissible it must clear the close (×) button.
-        int actionRight = Dismissible ? Width - CloseHit - 8 - ActionGap : Width - Padding.Right;
-        // Cap the width so the action never starves the text (half the row) nor overruns its own right
-        // edge into the close button / left padding on a narrow banner.
-        int maxWidth = System.Math.Min(Width / 2, System.Math.Max(0, actionRight));
+        int rightBound = RightBound;
+        int leftBound = Padding.Left;
+        // Cap the width so the action never starves the text (half the row) nor overruns the safe zone
+        // (left padding, or the close button, on a narrow/dismissible banner).
+        int maxWidth = System.Math.Min(Width / 2, System.Math.Max(0, rightBound - leftBound));
 
         var sz = action.MeasureOverride(new Layout.Size(Width, Height));
         int aw = System.Math.Min(sz.Width, maxWidth);
         int ah = System.Math.Min(sz.Height, Height);
         _actionWidth = aw;
 
-        int ax = System.Math.Max(0, actionRight - aw);
+        float lead = GroupLeadWidth;
+        float textW = MeasuredTextWidth();
+        float groupW = lead + textW + (aw > 0 ? ActionGap + aw : 0);
+        float safeWidth = System.Math.Max(0f, rightBound - leftBound);
+        float groupX = leftBound + System.Math.Max(0f, (safeWidth - groupW) / 2f);
+
+        int ax = (int)System.MathF.Round(groupX + lead + textW + ActionGap);
+        ax = System.Math.Clamp(ax, leftBound, System.Math.Max(leftBound, rightBound - aw));
         int ay = (Height - ah) / 2;
         action.ArrangeOverride(new Rectangle(ax, ay, aw, ah));
     }
@@ -236,7 +267,7 @@ public class Banner : Panel
         if (HasExplicitHeight)
             return new Layout.Size(width, Height);
 
-        int height = 40;
+        int height = Tokens.CellLg;
         if (_action is { } action)
         {
             int actionHeight = action.MeasureOverride(new Layout.Size(width, available.Height)).Height + 2 * ActionVMargin;
