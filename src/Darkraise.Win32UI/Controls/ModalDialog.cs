@@ -10,7 +10,8 @@ using Darkraise.Win32UI.Theming;
 /// Mirrors the web template's <c>&lt;Dialog&gt;</c>: a topmost visual-node child of
 /// the Window covering the client area with a blurred, dimmed backdrop. Dismissible
 /// via Escape, the close button, or clicking outside the card when
-/// <see cref="Dismissible"/> is true. <see cref="Variant"/> tints the border + title.
+/// <see cref="Dismissible"/> is true. <see cref="Variant"/> tints only the leading
+/// <see cref="TitleIcon"/> — the border and title text stay neutral.
 /// </summary>
 /// <remarks>
 /// Usage:
@@ -65,7 +66,8 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect
     /// <summary>Show the close (×) button in the top-right of the header.</summary>
     public bool ShowCloseButton { get; set; } = true;
 
-    /// <summary>Semantic colour applied to the card border and title.</summary>
+    /// <summary>Semantic colour applied to the leading <see cref="TitleIcon"/> only — the card
+    /// border and title text stay neutral (modals.md).</summary>
     public SemanticVariant Variant { get; set; } = SemanticVariant.Default;
 
     /// <summary>Backdrop blur radius in DIPs applied behind the card. Set 0 to disable (flat scrim only).</summary>
@@ -201,6 +203,10 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect
 
     internal Color CardBorderColorForTests => CardBorderColor;
 
+    internal Color TitleTextColorForTests => TitleTextColor;
+
+    internal Color TitleIconColorForTests => AccentColor;
+
     void IFrameTickable.OnFrameTick(float deltaMs)
     {
         var duration = _animTarget > 0f ? OpenDuration : CloseDuration;
@@ -300,14 +306,19 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect
     public event System.Action? Opened;
     public event System.Action? Closed;
 
-    /// <summary>Variant accent colour — used for the title text/icon (neutral border for Default).</summary>
+    /// <summary>Variant accent colour — used for the <see cref="TitleIcon"/> stroke only (neutral
+    /// border for Default). modals.md: the variant is expressed SOLELY as the leading title icon;
+    /// the border and title text stay neutral so a tinted frame never dilutes the
+    /// accent-means-interactive rule.</summary>
     protected Color AccentColor => Variant.Colors(Tokens)?.Base ?? Tokens.Border;
 
-    /// <summary>Card outline colour — the variant accent at 50% intensity (blended halfway toward the
-    /// neutral border) so the frame reads softer than the title; neutral border for Default.</summary>
-    private Color CardBorderColor => Variant.Colors(Tokens) is { } set ? Tokens.AccentBorderFor(set) : Tokens.Border;
+    /// <summary>Card outline colour — always the neutral border, regardless of variant (modals.md
+    /// Variants: "a tinted border would dilute the accent-means-interactive rule").</summary>
+    private Color CardBorderColor => Tokens.Border;
 
-    private Color TitleColor => Variant == SemanticVariant.Default ? Tokens.Foreground : AccentColor;
+    /// <summary>Title text colour — always neutral foreground; only <see cref="TitleIcon"/> carries
+    /// the variant tint (see <see cref="AccentColor"/>).</summary>
+    private Color TitleTextColor => Tokens.Foreground;
 
     protected override BoxStyle ComputeBoxStyle() =>
         new()
@@ -370,7 +381,7 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect
         int titleX = card.X + Pad;
         if (TitleIcon is { } icon)
         {
-            IconPainter.Stroke(ctx, icon, titleX, card.Y + (HeaderH - TitleIconSize) / 2f, TitleIconSize, TitleColor);
+            IconPainter.Stroke(ctx, icon, titleX, card.Y + (HeaderH - TitleIconSize) / 2f, TitleIconSize, AccentColor);
             titleX += TitleIconSize + TitleIconGap;
         }
         if (!string.IsNullOrEmpty(Title))
@@ -380,7 +391,7 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect
                 Tokens.FontFamily,
                 Tokens.FontSizeLg,
                 fontStyle: 1,
-                TitleColor,
+                TitleTextColor,
                 titleX,
                 card.Y,
                 System.Math.Max(titleRight - titleX, 0),
@@ -560,7 +571,7 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect
 /// <summary>
 /// <see cref="ModalDialog"/> pre-styled for destructive confirmation (e.g. "Delete this
 /// item?") — defaults <see cref="ModalDialog.Variant"/> to
-/// <see cref="SemanticVariant.Destructive"/> so the border and title render in the
+/// <see cref="SemanticVariant.Destructive"/> so the leading title icon renders in the
 /// destructive accent. Body content and the action footer are up to the caller.
 /// </summary>
 public class AlertDialog : ModalDialog

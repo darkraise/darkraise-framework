@@ -132,7 +132,6 @@ public class WindowDialog : Window
         set
         {
             _variant = value;
-            TintedCaption = value != SemanticVariant.Default;
             BuildContent();
         }
     }
@@ -153,6 +152,10 @@ public class WindowDialog : Window
     /// <summary>When true the window is user-resizable, with the minimum size pinned to its
     /// measured (default) size and a maximize box added. Default false (fixed-size dialog).</summary>
     public bool Resizable { get; set; }
+
+    /// <summary>Explicit opt-in only — setting <see cref="Variant"/> never enables this. Fills the
+    /// title bar with the variant's subtle (14% alpha) recipe; reserve it for errors that must be
+    /// unmissable (modals.md: "Don't tint every informational dialog's caption").</summary>
     public bool TintedCaption { get; set; }
 
     /// <summary>Padding between the dialog chrome and its body/footer. Defaults to 24px on every
@@ -327,8 +330,13 @@ public class WindowDialog : Window
 
         if (accent is { } a && TintedCaption)
         {
-            chrome.CaptionBackground = a.Base;
-            chrome.CaptionForeground = a.Foreground;
+            // §3.4 subtle recipe (Task 3.3's Color.Lerp pre-composite form): variant base @14%
+            // (α36) source-over the dialog's own neutral caption fill (WindowChrome's Surface2,
+            // not ResolveCaptionBackground's AccentTitleBar-resolved one — this stays independent
+            // of the global axis per the comment above, or the two tints would compound). Caption
+            // text stays plain Foreground; a solid on-color fill is reserved for a spec change.
+            chrome.CaptionBackground = Color.Lerp(t.Surface2, a.Base, 36 / 255f);
+            chrome.CaptionForeground = t.Foreground;
             chrome.BorderColor = t.AccentBorderFor(a);
             // Explicit, not redundant with WindowChrome's own fallback: ApplyVariant() re-runs on
             // every OnDialogTokensChanged theme change, so this must clobber a stale caller-set
@@ -345,16 +353,10 @@ public class WindowDialog : Window
             chrome.BorderColor = accent is { } a2 ? t.AccentBorderFor(a2) : null;
         }
 
-        // Title-bar icon: legible on the (possibly accent) caption.
+        // Title-bar icon: the caption fill is neutral-to-subtle either way now (never solid), so
+        // both tinted and untinted captions read the same accent-base icon tint.
         if (_bar.Icon is Icon titleIcon)
-        {
-            if (accent is { } a3 && TintedCaption)
-                titleIcon.ColorOverride = a3.Foreground;
-            else if (accent is { } a4)
-                titleIcon.ColorOverride = a4.Base;
-            else
-                titleIcon.ColorOverride = t.ForegroundMuted;
-        }
+            titleIcon.ColorOverride = accent?.Base ?? t.ForegroundMuted;
 
         // Body icon sits on the normal surface — always the accent base.
         if (_bodyIcon is not null)

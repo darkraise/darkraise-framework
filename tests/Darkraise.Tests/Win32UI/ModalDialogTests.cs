@@ -29,19 +29,51 @@ public class ModalDialogTests
         Assert.Equal(tokens.RadiusSm, chip.Radius);
     }
 
-    [Fact]
-    public void AccentedVariant_CardBorderMatchesAccentBorderForToken()
+    // MS-5 (2026-07-10 review): variant used to tint the card border via Tokens.AccentBorderFor
+    // (Task 2.3's interim swap) and the title text. modals.md is explicit that the variant is
+    // expressed SOLELY as the leading title icon — a tinted border/title would dilute the
+    // accent-means-interactive rule. These replace the superseded Task 2.3 border-tint pin.
+    [Theory]
+    [InlineData(SemanticVariant.Default)]
+    [InlineData(SemanticVariant.Accent)]
+    [InlineData(SemanticVariant.Destructive)]
+    [InlineData(SemanticVariant.Warning)]
+    [InlineData(SemanticVariant.Success)]
+    [InlineData(SemanticVariant.Info)]
+    public void CardBorder_IsAlwaysTokensBorder_RegardlessOfVariant(SemanticVariant variant)
     {
-        var dialog = new ModalDialog { Variant = SemanticVariant.Destructive };
+        var dialog = new ModalDialog { Variant = variant };
         var t = ThemeManager.Current;
-        Assert.Equal(t.AccentBorderFor(t.Destructive), dialog.CardBorderColorForTests);
+        Assert.Equal(t.Border, dialog.CardBorderColorForTests);
+    }
+
+    [Theory]
+    [InlineData(SemanticVariant.Default)]
+    [InlineData(SemanticVariant.Accent)]
+    [InlineData(SemanticVariant.Destructive)]
+    [InlineData(SemanticVariant.Warning)]
+    [InlineData(SemanticVariant.Success)]
+    [InlineData(SemanticVariant.Info)]
+    public void TitleTextColor_IsAlwaysForeground_RegardlessOfVariant(SemanticVariant variant)
+    {
+        var dialog = new ModalDialog { Variant = variant };
+        var t = ThemeManager.Current;
+        Assert.Equal(t.Foreground, dialog.TitleTextColorForTests);
     }
 
     [Fact]
-    public void DefaultVariant_CardBorderFallsBackToTokensBorder()
+    public void TitleIconColor_TracksVariantAccent()
+    {
+        var dialog = new ModalDialog { Variant = SemanticVariant.Destructive };
+        var t = ThemeManager.Current;
+        Assert.Equal(t.Destructive.Base, dialog.TitleIconColorForTests);
+    }
+
+    [Fact]
+    public void TitleIconColor_DefaultVariant_FallsBackToNeutralBorder()
     {
         var dialog = new ModalDialog { Variant = SemanticVariant.Default };
         var t = ThemeManager.Current;
-        Assert.Equal(t.Border, dialog.CardBorderColorForTests);
+        Assert.Equal(t.Border, dialog.TitleIconColorForTests);
     }
 }

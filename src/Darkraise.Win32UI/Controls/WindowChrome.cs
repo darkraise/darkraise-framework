@@ -123,10 +123,12 @@ public sealed class WindowChrome
     internal Color ResolveCaptionBackground(ThemeTokens t, bool active)
     {
         if (active)
-            return CaptionBackground ?? (t.AccentTitleBar ? t.Primary.Base : t.Surface2);
-        return CaptionInactiveBackground
-            ?? CaptionBackground
-            ?? (t.AccentTitleBar ? Color.Lerp(t.Primary.Base, t.Surface1, 0.5f) : t.Surface1);
+            // §3.4 subtle recipe (Task 3.3's Color.Lerp pre-composite form): Primary @14% (α36)
+            // source-over Surface2 — window-shell.md's Do/Don't forbids a near-solid accent
+            // caption, which would swallow the destructive close-hover signal.
+            return CaptionBackground ?? (t.AccentTitleBar ? Color.Lerp(t.Surface2, t.Primary.Base, 36 / 255f) : t.Surface2);
+        // Inactive never carries the accent tint — window-shell.md States: "removed", not dimmed.
+        return CaptionInactiveBackground ?? CaptionBackground ?? t.Surface1;
     }
 
     internal Color ResolveCaptionForeground(ThemeTokens t, bool active)

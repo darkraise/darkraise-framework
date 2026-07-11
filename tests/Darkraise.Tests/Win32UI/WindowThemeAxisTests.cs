@@ -1,5 +1,6 @@
 namespace Darkraise.Tests.Win32UI;
 
+using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Theming;
 using Xunit;
@@ -85,5 +86,69 @@ public class WindowThemeAxisTests
             ThemeManager.TokensChanged -= Handler;
             ThemeManager.Initialize();
         }
+    }
+
+    // ── MS-11 / §M M23: native (DWM) caption path, extracted to Window.ResolveNativeCaptionColor
+    // since DwmSetWindowAttribute itself needs a live HWND and isn't testable. ──
+
+    [Fact]
+    public void AccentTitleBar_NativeCaptionColor_MatchesManagedCompositeBothStates()
+    {
+        ThemeManager.SetAccentTitleBar(true);
+        var t = ThemeManager.Current;
+        var window = new Window();
+        try
+        {
+            // Same composited subtle recipe as WindowChrome.ResolveCaptionBackground — the DWM
+            // path must never receive a near-solid accent (window-shell.md Do/Don't).
+            var expectedActive = Color.Lerp(t.Surface2, t.Primary.Base, 36 / 255f);
+            Assert.Equal(expectedActive, window.ResolveNativeCaptionColor(isDark: false, isActive: true));
+            Assert.Equal(t.Surface1, window.ResolveNativeCaptionColor(isDark: false, isActive: false));
+        }
+        finally
+        {
+            ThemeManager.Initialize();
+        }
+    }
+
+    [Fact]
+    public void NoAccentTitleBar_NativeCaptionColor_LightBranchBlendsTowardSurface1NotWhite()
+    {
+        var t = ThemeManager.Current;
+        var window = new Window();
+        float ratio = window.Chrome.DwmCaptionAccentRatio;
+
+        // §M M23: the light branch used to blend toward a raw new Color(255, 255, 255) literal;
+        // it must blend toward Tokens.Surface1 like the dark branch already does.
+        var actual = window.ResolveNativeCaptionColor(isDark: false, isActive: true);
+        var expected = BlendColorsLikeWindow(t.Primary.Base, t.Surface1, ratio);
+        var stillWhiteLiteral = BlendColorsLikeWindow(t.Primary.Base, new Color(255, 255, 255), ratio);
+
+        Assert.Equal(expected, actual);
+        Assert.NotEqual(stillWhiteLiteral, actual); // proves the literal is actually gone, not coincidentally equal
+    }
+
+    [Fact]
+    public void NoAccentTitleBar_NativeCaptionColor_DarkBranchUnaffected()
+    {
+        // The dark branch already used Tokens.Surface1 — M23 must not touch its +0.05f ratio bump.
+        var t = ThemeManager.Current;
+        var window = new Window();
+        float ratio = window.Chrome.DwmCaptionAccentRatio;
+        var expected = BlendColorsLikeWindow(t.Primary.Base, t.Surface1, ratio + 0.05f);
+        Assert.Equal(expected, window.ResolveNativeCaptionColor(isDark: true, isActive: true));
+    }
+
+    // Mirrors Window's private BlendColors exactly (a*ratio + b*(1-ratio), clamped) rather than
+    // reusing Color.Lerp, which computes the algebraically-equal-but-not-necessarily-bit-identical
+    // b + (a-b)*ratio — the two can round differently at the ULP level.
+    private static Color BlendColorsLikeWindow(Color a, Color b, float ratio)
+    {
+        var inv = 1f - ratio;
+        return new Color(
+            (byte)Math.Clamp(a.R * ratio + b.R * inv, 0, 255),
+            (byte)Math.Clamp(a.G * ratio + b.G * inv, 0, 255),
+            (byte)Math.Clamp(a.B * ratio + b.B * inv, 0, 255)
+        );
     }
 }

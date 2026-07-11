@@ -439,22 +439,7 @@ public class Window : ContainerControl
         // push them when relying on the native caption.
         if (_titleBar is null)
         {
-            var accent = Tokens.Primary.Base;
-            uint captionColor;
-            if (Tokens.AccentTitleBar)
-            {
-                // Full accent caption — set the color directly. Do NOT push the
-                // ratio to 1f: the dark branch blends with ratio + 0.05f toward
-                // Surface1, so 1f overshoots to 1.05f instead of pure accent.
-                captionColor = ColorToColorRef(accent);
-            }
-            else
-            {
-                float ratio = MathF.Max(0, MathF.Min(1, _chrome.DwmCaptionAccentRatio));
-                captionColor = isDark
-                    ? ColorToColorRef(BlendColors(accent, Tokens.Surface1, ratio + 0.05f))
-                    : ColorToColorRef(BlendColors(accent, new Color(255, 255, 255), ratio));
-            }
+            uint captionColor = ColorToColorRef(ResolveNativeCaptionColor(isDark, _isActive));
             DwmSafe.SetWindowAttribute(Handle, NativeConstants.DWMWA_CAPTION_COLOR, ref captionColor, sizeof(uint));
         }
 
@@ -467,6 +452,24 @@ public class Window : ContainerControl
 
         var textColor = ColorToColorRef(_chrome.ResolveCaptionForeground(Tokens, _isActive));
         DwmSafe.SetWindowAttribute(Handle, NativeConstants.DWMWA_TEXT_COLOR, ref textColor, sizeof(uint));
+    }
+
+    /// <summary>
+    /// Native (DWM) caption color when no custom <see cref="TitleBar"/> is installed. Extracted
+    /// from <see cref="ApplyWindowTheme"/> — the DWM attribute call needs a live HWND and isn't
+    /// testable, but this pure computation of the color itself is.
+    /// </summary>
+    internal Color ResolveNativeCaptionColor(bool isDark, bool isActive)
+    {
+        if (Tokens.AccentTitleBar)
+            // Same composited subtle recipe as the managed caption strip (WindowChrome.
+            // ResolveCaptionBackground) — DWM must never receive a near-solid accent;
+            // window-shell.md's Do/Don't calls that out by name (close-hover signal).
+            return _chrome.ResolveCaptionBackground(Tokens, isActive);
+
+        var accent = Tokens.Primary.Base;
+        float ratio = MathF.Max(0, MathF.Min(1, _chrome.DwmCaptionAccentRatio));
+        return isDark ? BlendColors(accent, Tokens.Surface1, ratio + 0.05f) : BlendColors(accent, Tokens.Surface1, ratio); // was a raw-white literal (§M M23)
     }
 
     private static uint ColorToColorRef(Color c) => (uint)(c.R | (c.G << 8) | (c.B << 16));

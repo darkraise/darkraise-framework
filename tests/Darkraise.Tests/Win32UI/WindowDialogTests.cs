@@ -1,5 +1,6 @@
 using Darkraise.Dialogs;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
@@ -196,14 +197,43 @@ public class WindowDialogTests
 
     // ── Variant → chrome ──
 
+    // MS-9 (2026-07-10 review): the Variant setter used to auto-enable TintedCaption for every
+    // non-Default variant. modals.md reserves TintedCaption for "errors that must be unmissable" —
+    // it is now an explicit opt-in only.
     [Fact]
-    public void TintedDestructive_SetsAccentCaptionOverrides()
+    public void SettingVariant_DoesNotAutoEnableTintedCaption()
     {
         var d = new WindowDialog { Title = "Delete", Variant = SemanticVariant.Destructive };
+        Assert.False(d.TintedCaption);
+    }
+
+    [Fact]
+    public void UntintedVariant_LeavesCaptionOverridesNull()
+    {
+        // Same setup as the superseded auto-tint pin, minus the (now-removed) auto opt-in:
+        // Variant alone, with no explicit TintedCaption, must leave the caption untouched.
+        var d = new WindowDialog { Title = "Delete", Variant = SemanticVariant.Destructive };
+        d.ApplyVariant();
+        Assert.Null(d.ChromeForTest.CaptionBackground);
+        Assert.Null(d.ChromeForTest.CaptionForeground);
+    }
+
+    [Fact]
+    public void TintedDestructive_CaptionIsSubtleCompositeOverSurface2_TextStaysForeground()
+    {
+        var d = new WindowDialog
+        {
+            Title = "Delete",
+            Variant = SemanticVariant.Destructive,
+            TintedCaption = true,
+        };
         d.ApplyVariant();
         var t = ThemeManager.Current;
-        Assert.Equal(t.Destructive.Base, d.ChromeForTest.CaptionBackground);
-        Assert.Equal(t.Destructive.Foreground, d.ChromeForTest.CaptionForeground);
+        // §3.4 subtle recipe (Task 3.3's Color.Lerp pre-composite form): variant base @14% (α36)
+        // source-over Surface2 — never the solid `a.Base` a "SOLID semantic fill" review flagged.
+        var expected = Color.Lerp(t.Surface2, t.Destructive.Base, 36 / 255f);
+        Assert.Equal(expected, d.ChromeForTest.CaptionBackground);
+        Assert.Equal(t.Foreground, d.ChromeForTest.CaptionForeground);
     }
 
     [Fact]
@@ -218,7 +248,12 @@ public class WindowDialogTests
     [Fact]
     public void TintedCaption_SystemButtonWashes_ResolveToOnColorOverlayTokens()
     {
-        var d = new WindowDialog { Title = "Delete", Variant = SemanticVariant.Destructive };
+        var d = new WindowDialog
+        {
+            Title = "Delete",
+            Variant = SemanticVariant.Destructive,
+            TintedCaption = true,
+        };
         d.ApplyVariant();
         var t = ThemeManager.Current;
         Assert.Equal(t.OnColorHoverOverlay, d.ChromeForTest.ResolveSystemButtonHoverBackground(t));
@@ -258,7 +293,14 @@ public class WindowDialogTests
     [Fact]
     public void TintedDestructive_BorderMatchesAccentBorderForToken()
     {
-        var d = new WindowDialog { Title = "Delete", Variant = SemanticVariant.Destructive };
+        // MS-10 territory (deferred, P2 → Phase 8): the border tint is left exactly as it was —
+        // identical for the tinted and untinted caption branches (see the Untinted twin below).
+        var d = new WindowDialog
+        {
+            Title = "Delete",
+            Variant = SemanticVariant.Destructive,
+            TintedCaption = true,
+        };
         d.ApplyVariant();
         var t = ThemeManager.Current;
         Assert.Equal(t.AccentBorderFor(t.Destructive), d.ChromeForTest.BorderColor);

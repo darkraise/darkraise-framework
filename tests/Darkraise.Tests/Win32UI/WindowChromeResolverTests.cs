@@ -17,34 +17,48 @@ public class WindowChromeResolverTests
         Assert.Equal(ThemeManager.Current.WindowBorderColor, chrome.ResolveBorderColor(ThemeManager.Current));
     }
 
+    // MS-11 (2026-07-10 review): active caption used to be a SOLID Primary.Base fill and inactive
+    // kept 50% of the accent. window-shell.md requires the §3.4 subtle recipe (14% alpha) for
+    // active, and "the tint is removed" (not merely dimmed) for inactive — a solid accent caption
+    // would swallow the destructive close-hover signal (Do/Don't). Split from the combined
+    // fill+foreground pin below: only the fill formula changes here (MS-11); foreground/ink
+    // coherence with the new fill is MS-12's caption-state-ladder territory, out of this task's scope.
     [Fact]
-    public void AccentTitleBar_CaptionUsesAccent_BothStates()
+    public void AccentTitleBar_ActiveCaption_IsSubtleCompositeOverSurface2()
     {
         ThemeManager.SetAccentTitleBar(true);
         var t = ThemeManager.Current;
         var chrome = new WindowChrome();
-        Assert.Equal(t.Primary.Base, chrome.ResolveCaptionBackground(t, active: true));
-        var inactiveFill = Color.Lerp(t.Primary.Base, t.Surface1, 0.5f);
-        Assert.Equal(inactiveFill, chrome.ResolveCaptionBackground(t, active: false));
-        Assert.Equal(t.Primary.Foreground, chrome.ResolveCaptionForeground(t, active: true));
-        Assert.Equal(t.Primary.Foreground, chrome.ResolveSystemButtonForeground(t, active: true));
-        // The inactive ink is derived from the inactive fill's luminance; assert the readability
-        // contract (dimmed but clearly legible) rather than a hardcoded color.
-        var inactiveInk = chrome.ResolveCaptionForeground(t, active: false);
-        Assert.Equal(inactiveInk, chrome.ResolveSystemButtonForeground(t, active: false));
-        Assert.NotEqual(t.Primary.Foreground, inactiveInk);
-        Assert.True(
-            ContrastRatio(inactiveInk, inactiveFill) >= 3.0,
-            $"inactive caption ink {inactiveInk} unreadable on {inactiveFill}"
-        );
+        var expected = Color.Lerp(t.Surface2, t.Primary.Base, 36 / 255f);
+        Assert.Equal(expected, chrome.ResolveCaptionBackground(t, active: true));
         ThemeManager.Initialize();
     }
 
-    private static double ContrastRatio(Color a, Color b)
+    [Fact]
+    public void AccentTitleBar_InactiveCaption_DropsTheTintEntirely()
     {
-        double la = ColorHelper.GetLuminance(a);
-        double lb = ColorHelper.GetLuminance(b);
-        return (Math.Max(la, lb) + 0.05) / (Math.Min(la, lb) + 0.05);
+        ThemeManager.SetAccentTitleBar(true);
+        var t = ThemeManager.Current;
+        var chrome = new WindowChrome();
+        // Matches the plain no-accent fill exactly — "removed", not reduced.
+        Assert.Equal(t.Surface1, chrome.ResolveCaptionBackground(t, active: false));
+        ThemeManager.Initialize();
+    }
+
+    [Fact]
+    public void AccentTitleBar_CaptionForeground_BothStates()
+    {
+        // Unaffected by MS-11 — ResolveCaptionForeground/ResolveSystemButtonForeground are
+        // untouched (MS-12 territory); pinned here so a future foreground change is deliberate.
+        ThemeManager.SetAccentTitleBar(true);
+        var t = ThemeManager.Current;
+        var chrome = new WindowChrome();
+        Assert.Equal(t.Primary.Foreground, chrome.ResolveCaptionForeground(t, active: true));
+        Assert.Equal(t.Primary.Foreground, chrome.ResolveSystemButtonForeground(t, active: true));
+        var inactiveInk = chrome.ResolveCaptionForeground(t, active: false);
+        Assert.Equal(inactiveInk, chrome.ResolveSystemButtonForeground(t, active: false));
+        Assert.NotEqual(t.Primary.Foreground, inactiveInk);
+        ThemeManager.Initialize();
     }
 
     [Fact]

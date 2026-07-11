@@ -23,7 +23,7 @@ internal static class ModalDemos
         yield return new Entry(
             "AlertDialog",
             IconKind.AlertOctagon,
-            () => Page("AlertDialog", "Destructive-confirmation modal — destructive accent border.", BuildAlert())
+            () => Page("AlertDialog", "Destructive-confirmation modal — destructive accent title icon.", BuildAlert())
         );
         yield return new Entry(
             "Drawer",
@@ -771,7 +771,7 @@ internal static class ModalDemos
         {
             SemanticVariant.Accent => (
                 "Accent dialog",
-                "Uses the active accent colour for the border and title.",
+                "Uses the active accent colour for the leading title icon only.",
                 IconKind.Sparkles
             ),
             SemanticVariant.Success => ("Changes saved", "Your changes were saved successfully.", IconKind.CircleCheck),
