@@ -329,7 +329,7 @@ public class WindowDialog : Window
         {
             chrome.CaptionBackground = a.Base;
             chrome.CaptionForeground = a.Foreground;
-            chrome.BorderColor = Color.Lerp(t.Border, a.Base, 0.5f);
+            chrome.BorderColor = t.AccentBorderFor(a);
             chrome.SystemButtonHoverBackground = a.Foreground.WithAlpha(26);
             chrome.SystemButtonPressedBackground = a.Foreground.WithAlpha(46);
         }
@@ -339,7 +339,7 @@ public class WindowDialog : Window
             chrome.CaptionForeground = null;
             chrome.SystemButtonHoverBackground = null;
             chrome.SystemButtonPressedBackground = null;
-            chrome.BorderColor = accent is { } a2 ? Color.Lerp(t.Border, a2.Base, 0.5f) : null;
+            chrome.BorderColor = accent is { } a2 ? t.AccentBorderFor(a2) : null;
         }
 
         // Title-bar icon: legible on the (possibly accent) caption.

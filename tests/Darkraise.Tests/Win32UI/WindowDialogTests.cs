@@ -228,6 +228,37 @@ public class WindowDialogTests
         Assert.Null(d.ChromeForTest.CaptionBackground);
     }
 
+    [Fact]
+    public void TintedDestructive_BorderMatchesAccentBorderForToken()
+    {
+        var d = new WindowDialog { Title = "Delete", Variant = SemanticVariant.Destructive };
+        d.ApplyVariant();
+        var t = ThemeManager.Current;
+        Assert.Equal(t.AccentBorderFor(t.Destructive), d.ChromeForTest.BorderColor);
+    }
+
+    [Fact]
+    public void UntintedDestructive_BorderMatchesAccentBorderForToken()
+    {
+        var d = new WindowDialog
+        {
+            Title = "Delete",
+            Variant = SemanticVariant.Destructive,
+            TintedCaption = false,
+        };
+        d.ApplyVariant();
+        var t = ThemeManager.Current;
+        Assert.Equal(t.AccentBorderFor(t.Destructive), d.ChromeForTest.BorderColor);
+    }
+
+    [Fact]
+    public void DefaultVariant_BorderFallsBackToNull()
+    {
+        var d = new WindowDialog { Title = "Plain", Variant = SemanticVariant.Default };
+        d.ApplyVariant();
+        Assert.Null(d.ChromeForTest.BorderColor);
+    }
+
     // ── Result delivery / idempotency ──
 
     [Fact]

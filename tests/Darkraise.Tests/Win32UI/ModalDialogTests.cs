@@ -28,4 +28,20 @@ public class ModalDialogTests
         var chip = ctx.Rects.Single(r => r.Op == "FillRoundedRect" && r.Color == tokens.SubtleHoverFill);
         Assert.Equal(tokens.RadiusSm, chip.Radius);
     }
+
+    [Fact]
+    public void AccentedVariant_CardBorderMatchesAccentBorderForToken()
+    {
+        var dialog = new ModalDialog { Variant = SemanticVariant.Destructive };
+        var t = ThemeManager.Current;
+        Assert.Equal(t.AccentBorderFor(t.Destructive), dialog.CardBorderColorForTests);
+    }
+
+    [Fact]
+    public void DefaultVariant_CardBorderFallsBackToTokensBorder()
+    {
+        var dialog = new ModalDialog { Variant = SemanticVariant.Default };
+        var t = ThemeManager.Current;
+        Assert.Equal(t.Border, dialog.CardBorderColorForTests);
+    }
 }

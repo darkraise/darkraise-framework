@@ -199,6 +199,8 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect
 
     internal void SetAnimTargetForTests(float target) => _animTarget = target;
 
+    internal Color CardBorderColorForTests => CardBorderColor;
+
     void IFrameTickable.OnFrameTick(float deltaMs)
     {
         var duration = _animTarget > 0f ? OpenDuration : CloseDuration;
@@ -303,8 +305,7 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect
 
     /// <summary>Card outline colour — the variant accent at 50% intensity (blended halfway toward the
     /// neutral border) so the frame reads softer than the title; neutral border for Default.</summary>
-    private Color CardBorderColor =>
-        Variant.Colors(Tokens)?.Base is { } accent ? Color.Lerp(Tokens.Border, accent, 0.5f) : Tokens.Border;
+    private Color CardBorderColor => Variant.Colors(Tokens) is { } set ? Tokens.AccentBorderFor(set) : Tokens.Border;
 
     private Color TitleColor => Variant == SemanticVariant.Default ? Tokens.Foreground : AccentColor;
 
