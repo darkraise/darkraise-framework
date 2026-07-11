@@ -140,7 +140,11 @@ internal static class MenuRendering
             if (item.IsSeparator)
             {
                 int sepY = y + SeparatorHeight / 2;
-                ctx.DrawLine(ItemPaddingH, sepY, width - ItemPaddingH, sepY, Tokens.BorderSubtle);
+                // ForegroundSubtle, not BorderSubtle/Border: menus render on SurfaceOverlay, where
+                // Border tops out at 1.91:1 and BorderHover at 2.26:1 across every palette x mode
+                // combination (both fail the §10 2:1 hairline floor). ForegroundSubtle is the same
+                // measured-passing recipe Divider.OnOverlay uses for the identical host surface (§M #9).
+                ctx.DrawLine(ItemPaddingH, sepY, width - ItemPaddingH, sepY, Tokens.ForegroundSubtle);
                 y += SeparatorHeight;
                 continue;
             }

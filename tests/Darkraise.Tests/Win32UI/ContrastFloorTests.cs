@@ -252,6 +252,68 @@ public class ContrastFloorTests
         );
     }
 
+    // ── §M #2 follow-up: hovered scrollbar stepper fill (Surface3 -> SubtleHoverFill composited on
+    // the track). The hovered stepper used to paint the same flat Surface3 as the track panel behind
+    // it (§M #8), an exact collision that made the stepper vanish at full hover. SubtleHoverFill
+    // (§3.6: Foreground @10%) composited on top is the framework's ghost-hover recipe for a hover
+    // chip on a surface it doesn't own; measured against the track, it never collides exactly (min
+    // ratio 1.2043:1 at Light/Graphite, max 1.3500:1 at Dark/Graphite, across all 24 palette x mode
+    // combinations). The alternative -- BorderHover used flat as the fill, the §3.6 top-of-ladder
+    // press rule -- was measured and rejected: BorderHover == Surface3 exactly (the identical
+    // dead-invisible collision) in 11 of the 12 light palettes, reconfirmed below. Neither recipe
+    // clears the aspirational 2:1 hairline floor at the default Neutral palette (composited
+    // SubtleHoverFill: 1.3336:1 dark / 1.2169:1 light) -- REPORTED, not chased with a palette edit,
+    // same as the §M #8 track-fill pair above -- but SubtleHoverFill is the only one of the two that
+    // is never an exact, invisible collision. ──
+
+    [Theory]
+    [MemberData(nameof(AllPalettes))]
+    public void StepperHoverFill_NeverCollidesWithTrack_Dark(SurfacePalette palette) =>
+        AssertStepperHoverFillDistinctFromTrack(AppTheme.Dark, palette);
+
+    [Theory]
+    [MemberData(nameof(AllPalettes))]
+    public void StepperHoverFill_NeverCollidesWithTrack_Light(SurfacePalette palette) =>
+        AssertStepperHoverFillDistinctFromTrack(AppTheme.Light, palette);
+
+    private static void AssertStepperHoverFillDistinctFromTrack(AppTheme mode, SurfacePalette palette)
+    {
+        ThemeManager.Initialize(mode, surface: palette);
+        var t = ThemeManager.Current;
+        var composited = CompositeOver(t.SubtleHoverFill, t.Surface3);
+        double ratio = ColorHelper.GetContrastRatio(ColorHelper.GetLuminance(composited), ColorHelper.GetLuminance(t.Surface3));
+        Assert.True(ratio > 1.0, $"{palette}/{mode}: SubtleHoverFill-on-Surface3 collided with the track ({ratio:F4}:1)");
+    }
+
+    // Reconfirms the rejected alternative would NOT have fixed the collision: BorderHover used flat
+    // as the stepper fill equals Surface3 exactly (ratio == 1.0, still-invisible) in every light
+    // palette except Neutral -- the reason SubtleHoverFill was picked over the top-of-ladder rule.
+    [Theory]
+    [MemberData(nameof(AllPalettes))]
+    public void KnownResidual_BorderHoverEqualsSurface3_LightHsl(SurfacePalette palette)
+    {
+        ThemeManager.Initialize(AppTheme.Light, surface: palette);
+        var t = ThemeManager.Current;
+        bool exactCollision = t.BorderHover == t.Surface3;
+        bool expected = palette != SurfacePalette.Neutral;
+        Assert.True(
+            exactCollision == expected,
+            $"{palette}: BorderHover==Surface3 was {exactCollision}, expected {expected} (rejected top-of-ladder recipe)"
+        );
+    }
+
+    // Straight alpha source-over: fg (its own alpha) painted onto an opaque bg, matching what the
+    // renderer actually composites when SubtleHoverFill is filled on top of the track panel.
+    private static Color CompositeOver(Color fg, Color bg)
+    {
+        double a = fg.A / 255.0;
+        return new Color(
+            (byte)Math.Round(fg.R * a + bg.R * (1 - a)),
+            (byte)Math.Round(fg.G * a + bg.G * (1 - a)),
+            (byte)Math.Round(fg.B * a + bg.B * (1 - a))
+        );
+    }
+
     private static void AssertContrastAtLeast(Color foreground, Color background, double floor, string what)
     {
         var ratio = ColorHelper.GetContrastRatio(ColorHelper.GetLuminance(foreground), ColorHelper.GetLuminance(background));

@@ -202,15 +202,17 @@ public class ScrollbarPainterTests
         var ctx = new RecordingDrawingContext();
         p.Paint(ctx, Track, 0, 400, 200, ThemeManager.Current);
 
-        // Track panel and the hovered stepper background are both Surface3 post-§M-#8 (the panel used
-        // to be Surface2, distinct from the stepper's Surface3); the two rects stay geometrically
-        // distinguishable (full-strip vs. one 14px button) even though their fill color now matches.
+        // Track panel is Surface3 (§M #8); the hovered stepper paints SubtleHoverFill on top of it
+        // (§M #2 follow-up) instead of a second flat Surface3 fill, which used to collide exactly with
+        // the panel underneath and made the hovered stepper vanish.
         var surface3 = ThemeManager.Current.Surface3;
+        var subtleHoverFill = ThemeManager.Current.SubtleHoverFill;
         Assert.Contains(
             ctx.Rects,
             r => r.Op == "FillRectangle" && r.X == 86 && r.W == 14 && r.H == 200 && SameRgb(r.Color, surface3)
         ); // track panel
-        Assert.Contains(ctx.Rects, r => r.Op == "FillRectangle" && r.Y == 0 && r.H == 14 && SameRgb(r.Color, surface3)); // hovered stepper background
+        Assert.Contains(ctx.Rects, r => r.Op == "FillRectangle" && r.Y == 0 && r.H == 14 && SameRgb(r.Color, subtleHoverFill)); // hovered stepper background
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRectangle" && r.Y == 0 && r.H == 14 && SameRgb(r.Color, surface3));
         Assert.Contains(ctx.Rects, r => r.Op == "FillRoundedRect" && r.W == 8); // widened thumb
     }
 

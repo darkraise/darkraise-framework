@@ -55,6 +55,7 @@ public class ThemeSettings : Panel
     private AxisEditor _discreteEditor = AxisEditor.Slider;
     private readonly Dictionary<ThemeAxis, AxisEditor> _axisEditors = [];
     private SegmentedVariant _segmentedVariant = SegmentedVariant.Outlined;
+    private bool _onOverlay;
 
     /// <summary>Stack rows vertically (label above control) when too narrow for the side-by-side form.</summary>
     private bool IsCompact => Width is > 0 and < CompactWidth;
@@ -167,6 +168,26 @@ public class ThemeSettings : Panel
         }
     }
 
+    /// <summary>
+    /// True when this panel is hosted on a <c>SurfaceOverlay</c>-family surface (e.g. the
+    /// <see cref="ThemeSwitcher"/> popover) — propagates to the "Window" section's <see cref="Divider"/>
+    /// so its stroke escalates the same way a directly-opted-in <see cref="Divider.OnOverlay"/> does.
+    /// ThemeSettings has no ambient signal for its host surface (it is also embedded standalone on a
+    /// page or in a Dialog), so callers that place it on an overlay opt in explicitly.
+    /// </summary>
+    public bool OnOverlay
+    {
+        get => _onOverlay;
+        set
+        {
+            if (_onOverlay == value)
+                return;
+            _onOverlay = value;
+            RebuildRows();
+            Invalidate();
+        }
+    }
+
     /// <summary>Override the editor for a single discrete axis, taking precedence over <see cref="DiscreteEditor"/>.</summary>
     public void SetAxisEditor(ThemeAxis axis, AxisEditor editor)
     {
@@ -233,7 +254,7 @@ public class ThemeSettings : Panel
         bool anyWindow = IsAxisVisible(ThemeAxis.WindowBorderIntensity) || IsAxisVisible(ThemeAxis.AccentTitleBar);
         if (anyWindow)
         {
-            Add(new Divider());
+            Add(new Divider { OnOverlay = _onOverlay });
             Add(NewHeading("Window"));
         }
         if (IsAxisVisible(ThemeAxis.WindowBorderIntensity))

@@ -32,8 +32,9 @@ public class ThemeSwitcher : ContainerControl
         Add(_icon);
 
         // Reusable settings form. A semantic size fixes the width so the form doesn't stretch
-        // with the trigger's container.
-        _settings = new ThemeSettings { Size = ThemeSettingsSize.Lg };
+        // with the trigger's container. OnOverlay = true: this instance always lives inside the
+        // Popover below, so its "Window" section Divider needs the SurfaceOverlay-safe stroke.
+        _settings = new ThemeSettings { Size = ThemeSettingsSize.Lg, OnOverlay = true };
         _popover = new Popover
         {
             Target = this,

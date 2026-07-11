@@ -225,8 +225,14 @@ internal sealed class ScrollbarPainter(bool horizontal = false, bool showButtons
     {
         if (hovered)
         {
-            var bg = tokens.Surface3;
-            ctx.FillRectangle(rect.X, rect.Y, rect.Width, rect.Height, bg.WithAlpha((byte)(bg.A * progress)));
+            // A flat Surface3 fill here collided with the track panel behind it (also Surface3, §M
+            // #8), so the hovered stepper vanished at full hover. SubtleHoverFill (§3.6: Foreground
+            // @10%) painted on top instead -- the framework's ghost-hover recipe for a chip on a
+            // surface it doesn't own. BorderHover-as-fill (the alternative top-of-ladder press step)
+            // was measured and rejected: it equals Surface3 exactly (a dead-invisible collision, the
+            // very bug being fixed) in 11 of 12 light palettes, where SubtleHoverFill never collides.
+            var fill = tokens.SubtleHoverFill;
+            ctx.FillRectangle(rect.X, rect.Y, rect.Width, rect.Height, fill.WithAlpha((byte)(fill.A * progress)));
         }
         var kind = horizontal
             ? (increment ? IconKind.ChevronRight : IconKind.ChevronLeft)

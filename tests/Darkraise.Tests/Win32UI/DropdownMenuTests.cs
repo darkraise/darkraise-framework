@@ -64,16 +64,21 @@ public class DropdownMenuTests
         Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRoundedRect" && SameRgb(r.Color, surface3));
     }
 
-    // ── Separator: a BorderSubtle line like the context menu (not a Divider control) ──
+    // ── Separator: a ForegroundSubtle line like the context menu (not a Divider control) ──
 
     [Fact]
-    public void Separator_DrawsBorderSubtleLine()
+    public void Separator_DrawsForegroundSubtleLine()
     {
+        // ForegroundSubtle, not BorderSubtle/Border (§M #9 follow-up): the list renders on
+        // SurfaceOverlay, where Border tops out at 1.91:1 and BorderHover at 2.26:1 across every
+        // palette x mode combination — both fail the §10 2:1 hairline floor. ForegroundSubtle is
+        // the same measured-passing recipe Divider.OnOverlay uses for the identical host surface.
         var v = View(new MenuItem { Text = "A" }, MenuItem.Separator(), new MenuItem { Text = "B" });
         var ctx = Render(v);
 
-        var subtle = ThemeManager.Current.BorderSubtle;
+        var subtle = ThemeManager.Current.ForegroundSubtle;
         Assert.Contains(ctx.Rects, r => r.Op == "DrawLine" && SameRgb(r.Color, subtle));
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "DrawLine" && SameRgb(r.Color, ThemeManager.Current.BorderSubtle));
     }
 
     // ── Click: invokes the item command and asks the owner to dismiss ──

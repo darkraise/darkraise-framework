@@ -325,8 +325,10 @@ public class DropdownScrollbarTests
         VisualTreeRenderer.Render(cd, hovered, 300, 200);
 
         // Surface3, not Surface2 (§M #8): the hover track fill collides low-contrast against
-        // SurfaceOverlay-family hosts, so it now matches the stepper background's Surface3.
+        // SurfaceOverlay-family hosts. The hovered stepper paints SubtleHoverFill on top of that
+        // Surface3 panel (§M #2 follow-up), not a second flat Surface3 fill.
         var surface3 = ThemeManager.Current.Surface3;
+        var subtleHoverFill = ThemeManager.Current.SubtleHoverFill;
         Assert.Contains(
             hovered.Rects,
             r => r.Op == "FillRectangle" && (int)r.X == trackX && r.W == ScrollbarPainter.StripWidth && SameRgb(r.Color, surface3)
@@ -338,7 +340,7 @@ public class DropdownScrollbarTests
                 && (int)r.X == trackX
                 && (int)r.Y == trackTop
                 && r.H == ScrollbarPainter.StripWidth
-                && SameRgb(r.Color, surface3)
+                && SameRgb(r.Color, subtleHoverFill)
         ); // hovered TOP stepper background — the buttons render in the editor too
     }
 }

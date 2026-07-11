@@ -331,7 +331,7 @@ internal static class OverlayDemos
                         TextColor = ThemeColor.Muted,
                     }
                 );
-                card.Add(new Divider());
+                card.Add(new Divider { OnOverlay = true });
                 card.Add(
                     new Label { Text = "Updated 2 hours ago", TextColor = ThemeColor.Subtle }
                 );
@@ -421,7 +421,8 @@ internal static class OverlayDemos
                 TextColor = ThemeColor.Muted,
             }
         );
-        stack.Add(new Divider());
+        // OnOverlay: this card is always HoverCard.Content, an overlay host on SurfaceOverlay.
+        stack.Add(new Divider { OnOverlay = true });
         stack.Add(new Label { Text = "Updated 2 hours ago", TextColor = ThemeColor.Subtle });
         return stack;
     }
