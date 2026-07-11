@@ -50,7 +50,7 @@ public class NotificationCard : ContainerControl
 
     /// <summary>
     /// When true, the card's outer border is painted in the <see cref="Variant"/> colour
-    /// (matching the left accent stripe) instead of the neutral surface border. Opt-in per message.
+    /// (matching the variant icon) instead of the neutral surface border. Opt-in per message.
     /// </summary>
     public bool VariantBorder
     {
