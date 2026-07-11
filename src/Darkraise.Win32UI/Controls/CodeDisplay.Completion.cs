@@ -221,14 +221,14 @@ public partial class CodeDisplay
 
         int labelX = px + 6 + glyphW;
         int labelW = Math.Max(0, boxW - glyphW - 12 - detailReserveW);
-        ctx.FillRoundedRectWithBorder(px, py, boxW, boxH, Tokens.RadiusSm, Tokens.Surface3, Tokens.BorderHover, 1f);
+        PaintPopupChrome(ctx, px, py, boxW, boxH, Tokens.RadiusLg);
         for (int i = 0; i < shown; i++)
         {
             int idx = start + i;
             var item = _completionItems[idx];
             int iy = py + 2 + i * itemH;
             if (idx == _completionIndex)
-                ctx.FillRectangle(px + 2, iy, boxW - 4, itemH, Palette.Selection);
+                ctx.FillRectangle(px + 2, iy, boxW - 4, itemH, Tokens.SelectionFill);
             var (glyph, glyphColor) = CompletionGlyph(item.Kind);
             ctx.DrawText(glyph, FontFamily, _fontSize, 0, glyphColor, px + 6, iy, glyphW, itemH, 0, 1);
             ctx.DrawText(item.Label, FontFamily, _fontSize, 0, Tokens.Foreground, labelX, iy, labelW, itemH, 0, 1);
@@ -264,10 +264,10 @@ public partial class CodeDisplay
             CompletionItemKind.Method => ("M", p.Function),
             CompletionItemKind.Variable => ("V", p.Variable),
             CompletionItemKind.Field => ("F", p.Variable),
-            CompletionItemKind.Property => ("P", p.Property),
+            CompletionItemKind.Property => ("P", p.Function), // code.md eight-hue collapse: Property -> Function
             CompletionItemKind.Class => ("C", p.Type),
             CompletionItemKind.Type => ("T", p.Type),
-            CompletionItemKind.Constant => ("#", p.Constant),
+            CompletionItemKind.Constant => ("#", p.Number), // code.md eight-hue collapse: Constant -> Number
             CompletionItemKind.Module => ("M", p.Type),
             _ => ("·", Tokens.ForegroundMuted),
         };
@@ -448,7 +448,7 @@ public partial class CodeDisplay
             py = wy - boxH - 2; // flip above the word when no room below
         ClampPopup(ref px, ref py, ref boxW, boxH);
 
-        ctx.FillRoundedRectWithBorder(px, py, boxW, boxH, Tokens.RadiusSm, Tokens.Surface3, Tokens.BorderHover, 1f);
+        PaintPopupChrome(ctx, px, py, boxW, boxH, Tokens.RadiusMd);
         int ty = py + 4;
         foreach (var (t, strong) in rows)
         {
@@ -702,7 +702,7 @@ public partial class CodeDisplay
             py = caretY + _lineHeight + 2; // flip below when no room above
         ClampPopup(ref px, ref py, ref boxW, boxH);
 
-        ctx.FillRoundedRectWithBorder(px, py, boxW, boxH, Tokens.RadiusSm, Tokens.Surface3, Tokens.BorderHover, 1f);
+        PaintPopupChrome(ctx, px, py, boxW, boxH, Tokens.RadiusMd);
         ctx.DrawText(label, FontFamily, _fontSize, 0, Tokens.ForegroundMuted, px + 8, py + 4, boxW - 16, _lineHeight, 0, 1);
 
         var (aStart, aLen) = ActiveParamSpan(label, _signatureActiveParam);

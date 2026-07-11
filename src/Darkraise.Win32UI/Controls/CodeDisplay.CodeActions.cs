@@ -260,7 +260,9 @@ public partial class CodeDisplay
             py = LineYCol(_codeActionLine, _codeActionCol) - boxH;
         ClampPopup(ref px, ref py, ref boxW, boxH);
 
-        ctx.FillRoundedRectWithBorder(px, py, boxW, boxH, Tokens.RadiusSm, Tokens.Surface3, Tokens.Border, 1f);
+        // code.md is silent on the code-action menu's own radius; RadiusMd matches signature help /
+        // hover / diff peek, the other popups without an explicit code.md radius row.
+        PaintPopupChrome(ctx, px, py, boxW, boxH, Tokens.RadiusMd);
         int labelX = px + 6 + glyphW;
         int labelW = Math.Max(0, boxW - glyphW - 14);
         for (int i = 0; i < shown; i++)
@@ -269,7 +271,7 @@ public partial class CodeDisplay
             var item = _codeActionItems[idx];
             int iy = py + 2 + i * itemH;
             if (idx == _codeActionIndex)
-                ctx.FillRectangle(px + 2, iy, boxW - 4, itemH, Palette.Selection);
+                ctx.FillRectangle(px + 2, iy, boxW - 4, itemH, Tokens.SelectionFill);
             ctx.DrawText("○", FontFamily, _fontSize, 0, CodeActionGlyphColor(item.Kind), px + 6, iy, glyphW, itemH, 0, 1);
             ctx.DrawText(item.Title, FontFamily, _fontSize, 0, Tokens.Foreground, labelX, iy, labelW, itemH, 0, 1);
         }

@@ -234,7 +234,9 @@ public partial class CodeDisplay
         int py = LineYCol(_renameLine, _renameStart) - 3;
         ClampPopup(ref px, ref py, ref boxW, boxH);
 
-        ctx.FillRoundedRectWithBorder(px, py, boxW, boxH, Tokens.RadiusSm, Tokens.Surface2, Tokens.Primary.Base, 1.5f);
+        // code.md is silent on the inline rename box's own radius; RadiusMd matches signature help /
+        // hover / diff peek, the other popups without an explicit code.md radius row.
+        PaintPopupChrome(ctx, px, py, boxW, boxH, Tokens.RadiusMd);
         int tx = px + 6;
         int ty = py + 3;
         ctx.DrawText(_renameText, FontFamily, _fontSize, 0, Tokens.Foreground, tx, ty, boxW - 12, _lineHeight, 0, 1);

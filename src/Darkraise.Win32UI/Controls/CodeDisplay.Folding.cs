@@ -457,7 +457,7 @@ public partial class CodeDisplay
                     FontFamily,
                     _fontSize,
                     0,
-                    palette.Gutter,
+                    Tokens.ForegroundSubtle,
                     contentArea.X + GutterLeftPad,
                     y,
                     _gutterW - GutterLeftPad - GutterRightPad,
@@ -476,14 +476,14 @@ public partial class CodeDisplay
     }
 
     // A faint "⋯" after a collapsed region's header line, marking the hidden content.
-    private void PaintFoldIndicator(IDrawingContext ctx, int line, int y, SyntaxTheme palette)
+    private void PaintFoldIndicator(IDrawingContext ctx, int line, int y)
     {
         string s = _document.GetLine(line);
         int vc = VisualColumn(s, s.Length);
         float x = _textX - _scrollX + (vc + 1) * _charWidth;
         if (x > _textX + _viewTextW)
             return;
-        ctx.DrawText("⋯", FontFamily, _fontSize, 0, palette.Gutter, x, y, _charWidth * 2, _lineHeight, 0, 1);
+        ctx.DrawText("⋯", FontFamily, _fontSize, 0, Tokens.ForegroundSubtle, x, y, _charWidth * 2, _lineHeight, 0, 1);
     }
 
     /// <summary>The document line shown at each visual row (test hook for folding).</summary>

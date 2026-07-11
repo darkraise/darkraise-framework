@@ -230,9 +230,9 @@ public partial class CodeDisplay
         {
             ThemeColorRole.Type => p.Type,
             ThemeColorRole.Function => p.Function,
-            ThemeColorRole.Property => p.Property,
+            ThemeColorRole.Property => p.Function, // code.md eight-hue collapse: Property -> Function
             ThemeColorRole.Variable => p.Variable,
-            ThemeColorRole.Constant => p.Constant,
+            ThemeColorRole.Constant => p.Number, // code.md eight-hue collapse: Constant -> Number
             _ => Tokens.ForegroundMuted,
         };
     }
@@ -247,7 +247,7 @@ public partial class CodeDisplay
         int px = _contentRect.X + (_contentRect.Width - boxW) / 2;
         int py = _contentRect.Y + 8;
 
-        ctx.FillRoundedRectWithBorder(px, py, boxW, boxH, Tokens.RadiusSm, Tokens.Surface3, Tokens.Border, 1f);
+        PaintPopupChrome(ctx, px, py, boxW, boxH, Tokens.RadiusLg);
         string filterText = _symbolPickerFilter.Length == 0 ? "Go to symbol…" : _symbolPickerFilter;
         ctx.DrawText(
             filterText,
@@ -289,7 +289,7 @@ public partial class CodeDisplay
             var (sym, depth) = _symbolPickerItems[idx];
             int iy = py + _lineHeight + 4 + i * _lineHeight;
             if (idx == _symbolPickerIndex)
-                ctx.FillRectangle(px + 2, iy, boxW - 4, _lineHeight, Palette.Selection);
+                ctx.FillRectangle(px + 2, iy, boxW - 4, _lineHeight, Tokens.SelectionFill);
             int gx = px + 8 + depth * (int)(_charWidth * 1.5f);
             var (glyph, role) = SymbolGlyphRole(sym.Kind);
             ctx.DrawText(glyph, FontFamily, _fontSize, 0, SymbolColor(role), gx, iy, (int)(_charWidth * 1.8f), _lineHeight, 0, 1);

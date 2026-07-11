@@ -63,13 +63,21 @@ public partial class CodeDisplay
             )
             {
                 int hy = LineYCol(_caretLine, _caretCol);
-                ctx.FillRectangle(_textX, hy, _viewTextW, _lineHeight, palette.CurrentLine);
+                ctx.FillRectangle(_textX, hy, _viewTextW, _lineHeight, Tokens.Surface1);
             }
 
             if (IsFocused && !HasMultipleCarets && GetOccurrences().Count > 0)
                 PaintOccurrences(ctx, firstLine, lastLine, palette);
 
             PaintMatches(ctx, firstLine, lastLine);
+
+            // code.md: bracket-match is a Primary @ 14% fill BEHIND the pair — painted before the
+            // glyph loop below, like the current-line/occurrence highlights above.
+            if (IsFocused && !_hasSelection && !HasMultipleCarets && GetBracketMatch(out var bracketA, out var bracketB))
+            {
+                PaintBracketMatchFill(ctx, bracketA, firstLine, lastLine);
+                PaintBracketMatchFill(ctx, bracketB, firstLine, lastLine);
+            }
 
             for (int row = firstRow; row <= lastRow; row++)
             {
@@ -109,15 +117,10 @@ public partial class CodeDisplay
                 if (_diagnostics.Count > 0)
                     PaintDiagnosticSquiggles(ctx, line, y, segStart, _rowEnd[row]);
                 if (IsFolded(line))
-                    PaintFoldIndicator(ctx, line, y, palette);
+                    PaintFoldIndicator(ctx, line, y);
             }
             if (_rulers.Length > 0)
                 PaintRulers(ctx, palette);
-            if (IsFocused && !_hasSelection && !HasMultipleCarets && GetBracketMatch(out var bracketA, out var bracketB))
-            {
-                DrawBracketOutline(ctx, bracketA, firstLine, lastLine, palette);
-                DrawBracketOutline(ctx, bracketB, firstLine, lastLine, palette);
-            }
             if (IsFocused && _caretBlinkOn)
             {
                 if (multiCarets is null)
@@ -171,7 +174,7 @@ public partial class CodeDisplay
                         fx,
                         fy,
                         chev,
-                        palette.Gutter,
+                        Tokens.ForegroundSubtle,
                         2.0f
                     );
                 }
@@ -180,7 +183,7 @@ public partial class CodeDisplay
                     FontFamily,
                     _fontSize,
                     0,
-                    active ? palette.GutterActive : palette.Gutter,
+                    active ? Tokens.Foreground : Tokens.ForegroundSubtle,
                     numLeft,
                     y,
                     numRight - numLeft,
@@ -191,8 +194,8 @@ public partial class CodeDisplay
             }
             ctx.ResetClip();
 
-            // Subtle separator between gutter and text.
-            ctx.FillRectangle(contentArea.X + _gutterW, contentArea.Y, 1, contentArea.Height, Tokens.BorderSubtle);
+            // Separator between gutter and text (07-02 #32: BorderSubtle read as invisible in dark mode).
+            ctx.FillRectangle(contentArea.X + _gutterW, contentArea.Y, 1, contentArea.Height, Tokens.Border);
         }
 
         if (_stickyScroll)
@@ -363,7 +366,9 @@ public partial class CodeDisplay
         float w = (vEnd - vStart) * _charWidth + (InlayShift(lineIndex, endCol) - shiftStart);
         if (lineIndex < eL)
             w += _charWidth * 0.4f; // hint that the trailing newline is part of the selection
-        ctx.FillRectangle(x, y, w, _lineHeight, palette.Selection);
+        // code.md: selection is Primary @ 25% (α = 64) — translucent and accent-reactive, replacing
+        // the old opaque VS Code blue.
+        ctx.FillRectangle(x, y, w, _lineHeight, Tokens.Primary.Base.WithAlpha(64));
     }
 
     private void DrawCaret(IDrawingContext ctx, int caretLine, int caretCol, int firstLine, int lastLine, SyntaxTheme palette)
@@ -390,14 +395,38 @@ public partial class CodeDisplay
             {
                 float x = _textX - _scrollX + (visCol - segBase) * _charWidth + InlayShift(lineIndex, i);
                 if (x + _charWidth >= _textX && x <= right)
-                    ctx.DrawText("→", FontFamily, _fontSize, 0, palette.Whitespace, x, y, _charWidth, _lineHeight, 0, 1);
+                    ctx.DrawText(
+                        "→",
+                        FontFamily,
+                        _fontSize,
+                        0,
+                        Tokens.ForegroundSubtle.WithAlpha(128),
+                        x,
+                        y,
+                        _charWidth,
+                        _lineHeight,
+                        0,
+                        1
+                    );
                 visCol += _tabSize - visCol % _tabSize;
             }
             else if (c == ' ')
             {
                 float x = _textX - _scrollX + (visCol - segBase) * _charWidth + InlayShift(lineIndex, i);
                 if (x + _charWidth >= _textX && x <= right)
-                    ctx.DrawText("·", FontFamily, _fontSize, 0, palette.Whitespace, x, y, _charWidth, _lineHeight, 1, 1);
+                    ctx.DrawText(
+                        "·",
+                        FontFamily,
+                        _fontSize,
+                        0,
+                        Tokens.ForegroundSubtle.WithAlpha(128),
+                        x,
+                        y,
+                        _charWidth,
+                        _lineHeight,
+                        1,
+                        1
+                    );
                 visCol++;
             }
             else
@@ -418,7 +447,7 @@ public partial class CodeDisplay
         {
             float x = _textX - _scrollX + col * _charWidth;
             if (x >= left && x <= right)
-                ctx.FillRectangle(x, y, 1f, _lineHeight, palette.IndentGuide);
+                ctx.FillRectangle(x, y, 1f, _lineHeight, Tokens.BorderSubtle);
         }
     }
 
@@ -617,7 +646,7 @@ public partial class CodeDisplay
             int my = LineYCol(m.Line, m.Col);
             float mx = ColX(m.Line, m.Col);
             float mw = (vEnd - vStart) * _charWidth;
-            ctx.FillRectangle(mx, my, mw, _lineHeight, palette.OccurrenceHighlight);
+            ctx.FillRectangle(mx, my, mw, _lineHeight, Tokens.Surface3);
         }
     }
 
@@ -643,19 +672,15 @@ public partial class CodeDisplay
         return GetOccurrences();
     }
 
-    private void DrawBracketOutline(
-        IDrawingContext ctx,
-        (int Line, int Col) pos,
-        int firstLine,
-        int lastLine,
-        SyntaxTheme palette
-    )
+    // code.md: bracket-match is a Primary @ 14% (α = 36) fill behind the pair — reuses the same
+    // SelectionFill token as every other "current / selected" item (design-system.md §3.6).
+    private void PaintBracketMatchFill(IDrawingContext ctx, (int Line, int Col) pos, int firstLine, int lastLine)
     {
         if (pos.Line < firstLine || pos.Line > lastLine || !IsLineVisible(pos.Line))
             return;
         float x = ColX(pos.Line, pos.Col);
         int by = LineYCol(pos.Line, pos.Col);
-        ctx.DrawRectangle(x, by, _charWidth, _lineHeight, palette.BracketMatch, 1f);
+        ctx.FillRectangle(x, by, _charWidth, _lineHeight, Tokens.SelectionFill);
     }
 
     // ── Bracket matching ──
@@ -798,6 +823,24 @@ public partial class CodeDisplay
                     );
         }
         return true;
+    }
+
+    // ── Intelligence popup chrome (code.md popup anatomy) ──
+
+    /// <summary>
+    /// Paints the shared chrome behind every intelligence popup — completion, hover tooltip,
+    /// signature help, code-action menu, Go-to-Symbol picker, diff peek, and the inline rename box:
+    /// <c>SurfaceOverlay</c> fill, 1px <c>Border</c>, and a Raise 2 shadow, at the caller's radius (each
+    /// popup's own code.md anatomy row, or <c>RadiusMd</c> where code.md is silent). One helper keeps
+    /// all seven visually identical apart from size/radius — no Pop motion here, that is Phase 5's.
+    /// </summary>
+    private void PaintPopupChrome(IDrawingContext ctx, float x, float y, float w, float h, float radius)
+    {
+        var shadows = Tokens.Raise2.Span;
+        for (int i = shadows.Length - 1; i >= 0; i--)
+            if (!shadows[i].Inset)
+                ctx.DrawBoxShadow(x, y, w, h, radius, shadows[i]);
+        ctx.FillRoundedRectWithBorder(x, y, w, h, radius, Tokens.SurfaceOverlay, Tokens.Border, 1f);
     }
 
     protected internal override void OnPaintForeground(IDrawingContext ctx, Rectangle contentArea)

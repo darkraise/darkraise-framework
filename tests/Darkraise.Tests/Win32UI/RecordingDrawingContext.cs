@@ -17,8 +17,11 @@ internal sealed class RecordingDrawingContext : IDrawingContext
         float H,
         Color Color,
         float Thickness = 0f,
-        float Radius = 0f
+        float Radius = 0f,
+        Color BorderColor = default
     );
+
+    internal readonly record struct RecordedShadow(float X, float Y, float W, float H, float Radius, BoxShadow Shadow);
 
     internal readonly record struct RecordedText(
         string Text,
@@ -40,6 +43,7 @@ internal sealed class RecordingDrawingContext : IDrawingContext
     public List<float> OpacityPushes { get; } = [];
     public List<int> PathPointCounts { get; } = [];
     public List<RecordedText> Texts { get; } = [];
+    public List<RecordedShadow> Shadows { get; } = [];
 
     private (float M11, float M12, float M21, float M22, float M31, float M32) _m = (1, 0, 0, 1, 0, 0);
     private readonly List<(float, float, float, float, float, float)> _saved = [];
@@ -85,7 +89,17 @@ internal sealed class RecordingDrawingContext : IDrawingContext
         _saved.RemoveRange((int)state, _saved.Count - (int)state);
     }
 
-    private void Record(string op, float x, float y, float w, float h, Color color, float thickness = 0f, float radius = 0f)
+    private void Record(
+        string op,
+        float x,
+        float y,
+        float w,
+        float h,
+        Color color,
+        float thickness = 0f,
+        float radius = 0f,
+        Color borderColor = default
+    )
     {
         var (x0, y0) = TransformPoint(x, y);
         var (x1, y1) = TransformPoint(x + w, y + h);
@@ -98,7 +112,8 @@ internal sealed class RecordingDrawingContext : IDrawingContext
                 MathF.Abs(y1 - y0),
                 color,
                 thickness,
-                radius
+                radius,
+                borderColor
             )
         );
     }
@@ -117,7 +132,7 @@ internal sealed class RecordingDrawingContext : IDrawingContext
         Color background,
         Color border,
         float borderWidth = 1f
-    ) => Record("FillRoundedRectWithBorder", x, y, w, h, background);
+    ) => Record("FillRoundedRectWithBorder", x, y, w, h, background, borderWidth, radius, border);
 
     public void FillEllipse(float x, float y, float w, float h, Color color) => Record("FillEllipse", x, y, w, h, color);
 
@@ -245,7 +260,14 @@ internal sealed class RecordingDrawingContext : IDrawingContext
 
     public void PopOpacity() { }
 
-    public void DrawBoxShadow(float x, float y, float w, float h, float radius, BoxShadow shadow) { }
+    public void DrawBoxShadow(float x, float y, float w, float h, float radius, BoxShadow shadow)
+    {
+        var (x0, y0) = TransformPoint(x, y);
+        var (x1, y1) = TransformPoint(x + w, y + h);
+        Shadows.Add(
+            new RecordedShadow(MathF.Min(x0, x1), MathF.Min(y0, y1), MathF.Abs(x1 - x0), MathF.Abs(y1 - y0), radius, shadow)
+        );
+    }
 
     public void Dispose() { }
 

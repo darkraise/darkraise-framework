@@ -73,6 +73,14 @@ public record ThemeTokens
     /// </summary>
     public Color[] ChartColors { get; init; } = [];
 
+    /// <summary>
+    /// The code.md eight-hue syntax-token palette: seven fixed hexes per theme mode (never altered
+    /// by accent or surface-palette presets) plus the live <c>Variable</c> member, which tracks
+    /// <see cref="Foreground"/>. <see cref="Darkraise.Win32UI.Controls.CodeHighlighting.SyntaxTheme"/>
+    /// is a thin view over this group.
+    /// </summary>
+    public SyntaxTokens SyntaxTokens { get; init; } = null!;
+
     // ── Derived state tokens (design-system.md §3.6) ──
     // Every state treatment a control applies is computed once here so no
     // control hand-rolls the alpha/lerp factor.

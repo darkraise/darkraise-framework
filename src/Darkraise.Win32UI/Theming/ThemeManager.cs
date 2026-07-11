@@ -334,6 +334,7 @@ public static class ThemeManager
             Warning = warning,
             Info = info,
             ChartColors = ChartColors.Get(primary.Base),
+            SyntaxTokens = SyntaxColors.Get(Theme, surface.Foreground),
 
             // Derived state tokens (design-system.md §3.6) — computed once here from the
             // primary/surface locals already built above.

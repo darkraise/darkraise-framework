@@ -443,7 +443,7 @@ public partial class CodeDisplay
         if (py + boxH > _contentRect.Y + _contentRect.Height)
             py = _textTop - _scrollY + row * _lineHeight - boxH - 2;
         ClampPopup(ref px, ref py, ref boxW, boxH);
-        ctx.FillRoundedRectWithBorder(px, py, boxW, boxH, Tokens.RadiusSm, Tokens.Surface3, Tokens.Border, 1f);
+        PaintPopupChrome(ctx, px, py, boxW, boxH, Tokens.RadiusMd);
         int ty = py + 4;
         for (int i = 0; i < count; i++)
         {
