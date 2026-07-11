@@ -177,7 +177,7 @@ public partial class CodeDisplay
                 }
                 ctx.DrawText(
                     (line + 1).ToString(),
-                    _fontFamily,
+                    FontFamily,
                     _fontSize,
                     0,
                     active ? palette.GutterActive : palette.Gutter,
@@ -272,7 +272,7 @@ public partial class CodeDisplay
                 if (x + _charWidth >= _textX && x <= right)
                     ctx.DrawText(
                         c.ToString(),
-                        _fontFamily,
+                        FontFamily,
                         _fontSize,
                         0,
                         colors[colorIdx % colors.Length],
@@ -322,7 +322,7 @@ public partial class CodeDisplay
                 string text = line.Substring(t.Start, t.Length);
                 int style = FontStyleBits(t.Kind is TokenKind.Comment or TokenKind.DocComment ? 2 : 0); // italic comments + weight
                 var color = t.Color ?? palette.Resolve(t.Kind); // per-token override (e.g. SR colour tags)
-                ctx.DrawText(text, _fontFamily, _fontSize, style, color, x, y, right - x, _lineHeight, 0, 1);
+                ctx.DrawText(text, FontFamily, _fontSize, style, color, x, y, right - x, _lineHeight, 0, 1);
             }
 
             rawPos = t.End;
@@ -390,14 +390,14 @@ public partial class CodeDisplay
             {
                 float x = _textX - _scrollX + (visCol - segBase) * _charWidth + InlayShift(lineIndex, i);
                 if (x + _charWidth >= _textX && x <= right)
-                    ctx.DrawText("→", _fontFamily, _fontSize, 0, palette.Whitespace, x, y, _charWidth, _lineHeight, 0, 1);
+                    ctx.DrawText("→", FontFamily, _fontSize, 0, palette.Whitespace, x, y, _charWidth, _lineHeight, 0, 1);
                 visCol += _tabSize - visCol % _tabSize;
             }
             else if (c == ' ')
             {
                 float x = _textX - _scrollX + (visCol - segBase) * _charWidth + InlayShift(lineIndex, i);
                 if (x + _charWidth >= _textX && x <= right)
-                    ctx.DrawText("·", _fontFamily, _fontSize, 0, palette.Whitespace, x, y, _charWidth, _lineHeight, 1, 1);
+                    ctx.DrawText("·", FontFamily, _fontSize, 0, palette.Whitespace, x, y, _charWidth, _lineHeight, 1, 1);
                 visCol++;
             }
             else

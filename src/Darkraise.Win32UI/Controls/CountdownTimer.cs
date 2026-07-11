@@ -52,7 +52,7 @@ public class CountdownTimer : Control, IFrameTickable
                 : $"{span.Minutes:D2}:{span.Seconds:D2}";
         ctx.DrawText(
             text,
-            "Consolas",
+            Tokens.FontFamilyMono,
             Tokens.FontSizeXl,
             fontStyle: 1,
             Tokens.Foreground,
@@ -68,8 +68,8 @@ public class CountdownTimer : Control, IFrameTickable
     public override Layout.Size MeasureOverride(Layout.Size available)
     {
         // Measure with the same family/size/bold weight OnPaintContent draws with
-        // (Consolas, FontSizeXl, bold); the widest format is HH:MM:SS.
-        var (tw, th) = Renderer.MeasureText("00:00:00", "Consolas", Tokens.FontSizeXl, fontWeight: 700);
+        // (FontFamilyMono, FontSizeXl, bold); the widest format is HH:MM:SS.
+        var (tw, th) = Renderer.MeasureText("00:00:00", Tokens.FontFamilyMono, Tokens.FontSizeXl, fontWeight: 700);
         return new(
             HasExplicitWidth ? Width : System.Math.Max(120, (int)System.Math.Ceiling(tw) + 4),
             HasExplicitHeight ? Height : System.Math.Max(40, (int)System.Math.Ceiling(th) + 4)

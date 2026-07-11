@@ -230,14 +230,14 @@ public partial class CodeDisplay
             if (idx == _completionIndex)
                 ctx.FillRectangle(px + 2, iy, boxW - 4, itemH, Palette.Selection);
             var (glyph, glyphColor) = CompletionGlyph(item.Kind);
-            ctx.DrawText(glyph, _fontFamily, _fontSize, 0, glyphColor, px + 6, iy, glyphW, itemH, 0, 1);
-            ctx.DrawText(item.Label, _fontFamily, _fontSize, 0, Tokens.Foreground, labelX, iy, labelW, itemH, 0, 1);
+            ctx.DrawText(glyph, FontFamily, _fontSize, 0, glyphColor, px + 6, iy, glyphW, itemH, 0, 1);
+            ctx.DrawText(item.Label, FontFamily, _fontSize, 0, Tokens.Foreground, labelX, iy, labelW, itemH, 0, 1);
             if (!string.IsNullOrEmpty(item.Detail) && detailReserveW > 0)
             {
                 int dW = Math.Min((int)(item.Detail.Length * _charWidth), detailReserveW - 8);
                 ctx.DrawText(
                     item.Detail,
-                    _fontFamily,
+                    FontFamily,
                     _fontSize,
                     0,
                     Tokens.ForegroundMuted,
@@ -454,7 +454,7 @@ public partial class CodeDisplay
         {
             ctx.DrawText(
                 t,
-                _fontFamily,
+                FontFamily,
                 _fontSize,
                 0,
                 strong ? Tokens.Foreground : Tokens.ForegroundMuted,
@@ -703,7 +703,7 @@ public partial class CodeDisplay
         ClampPopup(ref px, ref py, ref boxW, boxH);
 
         ctx.FillRoundedRectWithBorder(px, py, boxW, boxH, Tokens.RadiusSm, Tokens.Surface3, Tokens.BorderHover, 1f);
-        ctx.DrawText(label, _fontFamily, _fontSize, 0, Tokens.ForegroundMuted, px + 8, py + 4, boxW - 16, _lineHeight, 0, 1);
+        ctx.DrawText(label, FontFamily, _fontSize, 0, Tokens.ForegroundMuted, px + 8, py + 4, boxW - 16, _lineHeight, 0, 1);
 
         var (aStart, aLen) = ActiveParamSpan(label, _signatureActiveParam);
         if (aLen > 0)
@@ -711,7 +711,7 @@ public partial class CodeDisplay
             float ax = px + 8 + aStart * _charWidth;
             ctx.DrawText(
                 label.Substring(aStart, aLen),
-                _fontFamily,
+                FontFamily,
                 _fontSize,
                 0,
                 Palette.Keyword,

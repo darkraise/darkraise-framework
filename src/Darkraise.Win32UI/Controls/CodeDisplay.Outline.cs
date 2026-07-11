@@ -251,7 +251,7 @@ public partial class CodeDisplay
         string filterText = _symbolPickerFilter.Length == 0 ? "Go to symbol…" : _symbolPickerFilter;
         ctx.DrawText(
             filterText,
-            _fontFamily,
+            FontFamily,
             _fontSize,
             0,
             _symbolPickerFilter.Length == 0 ? Tokens.ForegroundMuted : Tokens.Foreground,
@@ -268,7 +268,7 @@ public partial class CodeDisplay
         {
             ctx.DrawText(
                 "No symbols",
-                _fontFamily,
+                FontFamily,
                 _fontSize,
                 0,
                 Tokens.ForegroundMuted,
@@ -292,23 +292,11 @@ public partial class CodeDisplay
                 ctx.FillRectangle(px + 2, iy, boxW - 4, _lineHeight, Palette.Selection);
             int gx = px + 8 + depth * (int)(_charWidth * 1.5f);
             var (glyph, role) = SymbolGlyphRole(sym.Kind);
-            ctx.DrawText(
-                glyph,
-                _fontFamily,
-                _fontSize,
-                0,
-                SymbolColor(role),
-                gx,
-                iy,
-                (int)(_charWidth * 1.8f),
-                _lineHeight,
-                0,
-                1
-            );
+            ctx.DrawText(glyph, FontFamily, _fontSize, 0, SymbolColor(role), gx, iy, (int)(_charWidth * 1.8f), _lineHeight, 0, 1);
             int nameX = gx + (int)(_charWidth * 2);
             ctx.DrawText(
                 sym.Name,
-                _fontFamily,
+                FontFamily,
                 _fontSize,
                 0,
                 Tokens.Foreground,
@@ -332,22 +320,22 @@ public partial class CodeDisplay
         int ty = barY + (BreadcrumbHeight - _lineHeight) / 2;
         if (chain.Count == 0)
         {
-            ctx.DrawText("—", _fontFamily, _fontSize, 0, Tokens.ForegroundMuted, x, ty, 40, _lineHeight, 0, 1);
+            ctx.DrawText("—", FontFamily, _fontSize, 0, Tokens.ForegroundMuted, x, ty, 40, _lineHeight, 0, 1);
             return;
         }
         for (int i = 0; i < chain.Count; i++)
         {
             var (glyph, role) = SymbolGlyphRole(chain[i].Kind);
-            ctx.DrawText(glyph, _fontFamily, _fontSize, 0, SymbolColor(role), x, ty, (int)(_charWidth * 1.6f), _lineHeight, 0, 1);
+            ctx.DrawText(glyph, FontFamily, _fontSize, 0, SymbolColor(role), x, ty, (int)(_charWidth * 1.6f), _lineHeight, 0, 1);
             x += (int)(_charWidth * 1.8f);
             int nameW = (int)(chain[i].Name.Length * _charWidth);
-            ctx.DrawText(chain[i].Name, _fontFamily, _fontSize, 0, Tokens.Foreground, x, ty, nameW, _lineHeight, 0, 1);
+            ctx.DrawText(chain[i].Name, FontFamily, _fontSize, 0, Tokens.Foreground, x, ty, nameW, _lineHeight, 0, 1);
             x += nameW + 4;
             if (i < chain.Count - 1)
             {
                 ctx.DrawText(
                     "›",
-                    _fontFamily,
+                    FontFamily,
                     _fontSize,
                     0,
                     Tokens.ForegroundMuted,

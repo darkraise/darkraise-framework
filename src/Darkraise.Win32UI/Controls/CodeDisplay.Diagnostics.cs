@@ -449,7 +449,7 @@ public partial class CodeDisplay
         {
             int bi = h.BaseStart + i;
             string text = (uint)bi < (uint)_baseline.Length ? _baseline[bi] : "";
-            ctx.DrawText(text, _fontFamily, _fontSize, 0, Tokens.ForegroundMuted, px + 8, ty, boxW - 16, _lineHeight, 0, 1);
+            ctx.DrawText(text, FontFamily, _fontSize, 0, Tokens.ForegroundMuted, px + 8, ty, boxW - 16, _lineHeight, 0, 1);
             ty += _lineHeight;
         }
     }

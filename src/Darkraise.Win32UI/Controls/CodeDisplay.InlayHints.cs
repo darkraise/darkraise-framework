@@ -118,7 +118,7 @@ public partial class CodeDisplay
                 if (x + w >= _textX && x <= right)
                 {
                     ctx.FillRoundedRect(x + padL * 0.4f, y + 2.5f, w - padL * 0.6f, _lineHeight - 5, 3f, Tokens.Surface3);
-                    ctx.DrawText(h.Text, _fontFamily, _fontSize, 0, Tokens.ForegroundMuted, x + padL, y, w, _lineHeight, 0, 1);
+                    ctx.DrawText(h.Text, FontFamily, _fontSize, 0, Tokens.ForegroundMuted, x + padL, y, w, _lineHeight, 0, 1);
                 }
             }
             cum += w;
@@ -206,13 +206,13 @@ public partial class CodeDisplay
         {
             if (i > 0)
             {
-                ctx.DrawText("·", _fontFamily, _fontSize, 0, Tokens.ForegroundMuted, x, y, _charWidth * 2, _lineHeight, 1, 1);
+                ctx.DrawText("·", FontFamily, _fontSize, 0, Tokens.ForegroundMuted, x, y, _charWidth * 2, _lineHeight, 1, 1);
                 x += _charWidth * 2;
             }
             string text = lenses[i].Text;
             var color = lenses[i].Command is not null ? Tokens.Primary.Base : Tokens.ForegroundMuted;
             if (x <= right)
-                ctx.DrawText(text, _fontFamily, _fontSize, 2, color, x, y, right - x, _lineHeight, 0, 1);
+                ctx.DrawText(text, FontFamily, _fontSize, 2, color, x, y, right - x, _lineHeight, 0, 1);
             x += (text.Length + 1) * _charWidth;
         }
     }

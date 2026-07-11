@@ -270,8 +270,8 @@ public partial class CodeDisplay
             int iy = py + 2 + i * itemH;
             if (idx == _codeActionIndex)
                 ctx.FillRectangle(px + 2, iy, boxW - 4, itemH, Palette.Selection);
-            ctx.DrawText("○", _fontFamily, _fontSize, 0, CodeActionGlyphColor(item.Kind), px + 6, iy, glyphW, itemH, 0, 1);
-            ctx.DrawText(item.Title, _fontFamily, _fontSize, 0, Tokens.Foreground, labelX, iy, labelW, itemH, 0, 1);
+            ctx.DrawText("○", FontFamily, _fontSize, 0, CodeActionGlyphColor(item.Kind), px + 6, iy, glyphW, itemH, 0, 1);
+            ctx.DrawText(item.Title, FontFamily, _fontSize, 0, Tokens.Foreground, labelX, iy, labelW, itemH, 0, 1);
         }
     }
 

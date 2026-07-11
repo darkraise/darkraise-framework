@@ -54,11 +54,11 @@ public class Kbd : Control
         if (string.IsNullOrEmpty(Text))
             return;
         var fontSize = FontSizeFor(Size);
-        // Monospace font — JetBrains Mono falls back to Consolas/Menlo via
-        // DirectWrite's fallback chain. Web uses font-mono = JetBrains Mono.
+        // Monospace font — the framework's FontFamilyMono token (Cascadia Mono, falling
+        // back to Consolas via FontRegistry). Web uses font-mono = JetBrains Mono.
         ctx.DrawText(
             Text,
-            "Consolas",
+            Tokens.FontFamilyMono,
             fontSize,
             fontStyle: 1,
             Tokens.Foreground,
@@ -84,7 +84,7 @@ public class Kbd : Control
         // Measure with the same monospace family and bold weight used in
         // OnPaintContent; the proportional UI font would under-measure the
         // wider monospace glyphs and clip the keycap text.
-        var (tw, th) = Renderer.MeasureText(Text, "Consolas", fontSize, fontWeight: 700);
+        var (tw, th) = Renderer.MeasureText(Text, Tokens.FontFamilyMono, fontSize, fontWeight: 700);
         return new Layout.Size(
             HasExplicitWidth ? Width : (int)System.Math.Ceiling(tw) + padX * 2,
             HasExplicitHeight ? Height : (int)System.Math.Ceiling(th) + padY * 2

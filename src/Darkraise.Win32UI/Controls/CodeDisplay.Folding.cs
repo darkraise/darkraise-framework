@@ -454,7 +454,7 @@ public partial class CodeDisplay
             if (_showLineNumbers && _gutterW > 0)
                 ctx.DrawText(
                     (headers[k] + 1).ToString(),
-                    _fontFamily,
+                    FontFamily,
                     _fontSize,
                     0,
                     palette.Gutter,
@@ -483,7 +483,7 @@ public partial class CodeDisplay
         float x = _textX - _scrollX + (vc + 1) * _charWidth;
         if (x > _textX + _viewTextW)
             return;
-        ctx.DrawText("⋯", _fontFamily, _fontSize, 0, palette.Gutter, x, y, _charWidth * 2, _lineHeight, 0, 1);
+        ctx.DrawText("⋯", FontFamily, _fontSize, 0, palette.Gutter, x, y, _charWidth * 2, _lineHeight, 0, 1);
     }
 
     /// <summary>The document line shown at each visual row (test hook for folding).</summary>

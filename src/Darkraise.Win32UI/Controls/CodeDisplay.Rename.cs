@@ -237,7 +237,7 @@ public partial class CodeDisplay
         ctx.FillRoundedRectWithBorder(px, py, boxW, boxH, Tokens.RadiusSm, Tokens.Surface2, Tokens.Primary.Base, 1.5f);
         int tx = px + 6;
         int ty = py + 3;
-        ctx.DrawText(_renameText, _fontFamily, _fontSize, 0, Tokens.Foreground, tx, ty, boxW - 12, _lineHeight, 0, 1);
+        ctx.DrawText(_renameText, FontFamily, _fontSize, 0, Tokens.Foreground, tx, ty, boxW - 12, _lineHeight, 0, 1);
         if (IsFocused && _caretBlinkOn)
         {
             float cx = tx + _renameCaret * _charWidth;

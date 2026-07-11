@@ -57,7 +57,7 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
     private readonly CodeDocument _document = new();
     private CodeLanguage _language = CodeLanguage.PlainText;
     private SyntaxTheme? _customTheme;
-    private string _fontFamily = "Consolas";
+    private string? _fontFamily;
     private float _fontSize = 13f;
     private int _fontWeight = 400;
     private int _tabSize = 4;
@@ -550,13 +550,13 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
         }
     }
 
-    /// <summary>Monospace font family (default <c>Consolas</c>).</summary>
+    /// <summary>Monospace font family (default <see cref="ThemeTokens.FontFamilyMono"/>).</summary>
     public string FontFamily
     {
-        get => _fontFamily;
+        get => _fontFamily ?? Tokens.FontFamilyMono;
         set
         {
-            value = string.IsNullOrWhiteSpace(value) ? "Consolas" : value;
+            value = string.IsNullOrWhiteSpace(value) ? Tokens.FontFamilyMono : value;
             if (_fontFamily == value)
                 return;
             _fontFamily = value;
@@ -737,7 +737,7 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
     {
         if (!_metricsDirty && _charWidth > 0)
             return;
-        var (w, h) = DWriteTextMeasurer.Instance.MeasureText("0", _fontFamily, _fontSize, FontStyleBits(0));
+        var (w, h) = DWriteTextMeasurer.Instance.MeasureText("0", FontFamily, _fontSize, FontStyleBits(0));
         _charWidth = w > 0 ? w : _fontSize * 0.6f;
         _lineHeight = Math.Max((int)Math.Ceiling(h), (int)Math.Ceiling(_fontSize * 1.3f));
         _metricsDirty = false;
