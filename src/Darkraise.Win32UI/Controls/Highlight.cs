@@ -81,14 +81,7 @@ public class Highlight : Control
 
         var (matchW, matchH) = Renderer.MeasureText(ctx, match, Tokens.FontSizeMd);
         float midY = contentArea.Y + (contentArea.Height - matchH) / 2f;
-        ctx.FillRoundedRect(
-            x - 2,
-            midY,
-            matchW + 4,
-            matchH,
-            Tokens.RadiusSm,
-            new Color(Tokens.Primary.Base.R, Tokens.Primary.Base.G, Tokens.Primary.Base.B, 60)
-        );
+        ctx.FillRoundedRect(x - 2, midY, matchW + 4, matchH, Tokens.RadiusSm, Tokens.HighlightFill);
         DrawRun(ctx, match, Tokens.Primary.Base, x, contentArea);
         x += matchW;
 

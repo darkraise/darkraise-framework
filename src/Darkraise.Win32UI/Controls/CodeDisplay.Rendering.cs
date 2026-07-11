@@ -69,7 +69,7 @@ public partial class CodeDisplay
             if (IsFocused && !HasMultipleCarets && GetOccurrences().Count > 0)
                 PaintOccurrences(ctx, firstLine, lastLine, palette);
 
-            PaintMatches(ctx, firstLine, lastLine, palette);
+            PaintMatches(ctx, firstLine, lastLine);
 
             for (int row = firstRow; row <= lastRow; row++)
             {
@@ -469,7 +469,7 @@ public partial class CodeDisplay
         }
     }
 
-    private void PaintMatches(IDrawingContext ctx, int firstLine, int lastLine, SyntaxTheme palette)
+    private void PaintMatches(IDrawingContext ctx, int firstLine, int lastLine)
     {
         if (_matches.Count == 0)
             return;
@@ -488,7 +488,16 @@ public partial class CodeDisplay
             int my = LineYCol(m.Line, m.Col);
             float mx = ColX(m.Line, m.Col);
             float mw = (vEnd - vStart) * _charWidth;
-            ctx.FillRectangle(mx, my, mw, _lineHeight, i == _currentMatch ? palette.MatchCurrent : palette.MatchHighlight);
+            if (i == _currentMatch)
+            {
+                // code.md find/replace: current match = Primary @ 25% (α = 64) fill + 1px Primary outline.
+                ctx.FillRectangle(mx, my, mw, _lineHeight, Tokens.Primary.Base.WithAlpha(64));
+                ctx.DrawRectangle(mx, my, mw, _lineHeight, Tokens.Primary.Base, 1f);
+            }
+            else
+            {
+                ctx.FillRectangle(mx, my, mw, _lineHeight, Tokens.HighlightFill);
+            }
         }
     }
 
@@ -858,8 +867,8 @@ public partial class CodeDisplay
         int botLine = RowToLine(Math.Min(VisibleRowCount() - 1, topRow + _viewTextH / Math.Max(1, _lineHeight)));
         float vy = r.Y + topLine * scale;
         float vh = Math.Max(6f, (botLine - topLine + 1) * scale);
-        var fg = Tokens.Foreground;
-        ctx.FillRectangle(r.X, vy, r.Width, vh, new Color(fg.R, fg.G, fg.B, 32));
+        // code.md minimap: viewport lens = Surface3 @ 50% (α = 128).
+        ctx.FillRectangle(r.X, vy, r.Width, vh, Tokens.Surface3.WithAlpha(128));
     }
 
     private void MinimapScrollTo(int y)

@@ -41,12 +41,6 @@ public sealed class SyntaxTheme
     public Color Selection { get; init; }
     public Color CurrentLine { get; init; }
 
-    /// <summary>Background behind every search match.</summary>
-    public Color MatchHighlight { get; init; }
-
-    /// <summary>Background behind the active search match (when it is not also the selection).</summary>
-    public Color MatchCurrent { get; init; }
-
     /// <summary>Outline drawn around a bracket and its match when the caret is adjacent to one.</summary>
     public Color BracketMatch { get; init; }
 
@@ -139,8 +133,6 @@ public sealed class SyntaxTheme
         GutterActive = new(198, 198, 198),
         Selection = new(38, 79, 120),
         CurrentLine = new(52, 52, 56),
-        MatchHighlight = new(95, 79, 38),
-        MatchCurrent = new(156, 122, 48),
         BracketMatch = new(122, 138, 153),
         Whitespace = new(88, 88, 92),
         IndentGuide = new(64, 64, 64),
@@ -184,8 +176,6 @@ public sealed class SyntaxTheme
         GutterActive = new(36, 41, 47),
         Selection = new(173, 214, 255),
         CurrentLine = new(240, 240, 240),
-        MatchHighlight = new(255, 223, 146),
-        MatchCurrent = new(255, 188, 84),
         BracketMatch = new(150, 150, 150),
         Whitespace = new(179, 179, 179),
         IndentGuide = new(211, 211, 211),

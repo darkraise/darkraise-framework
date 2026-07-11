@@ -92,4 +92,14 @@ public class HighlightTests
         Assert.Single(ctx.Texts, t => t.Text == "Hello" && SameRgb(t.Color, fg));
         Assert.DoesNotContain(ctx.Texts, t => SameRgb(t.Color, accent));
     }
+
+    // §3.6: the match pill shares the HighlightFill recipe (Primary @ 14%) with the code editor's
+    // find-matches, not a locally-chosen alpha.
+    [Fact]
+    public void MatchPill_UsesHighlightFillToken()
+    {
+        var ctx = Render("Hello", "ell");
+        var highlightFill = ThemeManager.Current.HighlightFill;
+        Assert.Contains(ctx.Rects, r => r.Op == "FillRoundedRect" && r.Color == highlightFill);
+    }
 }
