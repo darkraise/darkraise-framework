@@ -69,4 +69,11 @@ public class DatePickerTests
         picker.SelectedDate = new DateTime(2026, 1, 2);
         Assert.Equal(new DateTime(2026, 1, 2), received);
     }
+
+    [Fact]
+    public void Well_FillsSurfaceSunken_NotSurface1()
+    {
+        var picker = new DatePicker();
+        Assert.Equal(ThemeManager.Current.SurfaceSunken, picker.CurrentBoxStyle.Background);
+    }
 }

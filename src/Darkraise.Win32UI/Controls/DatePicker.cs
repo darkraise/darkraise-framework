@@ -93,7 +93,7 @@ public class DatePicker : Control
             : Tokens.Border;
         return new BoxStyle
         {
-            Background = Tokens.Surface1,
+            Background = Tokens.SurfaceSunken,
             BorderColor = borderColor,
             BorderWidth = 1f,
             Radius = new CornerRadius(Tokens.RadiusMd),
