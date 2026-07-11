@@ -167,7 +167,7 @@ public class SidebarItem : Panel
         else if (IsActive)
             bg = Tokens.SelectionFill; // composites over SurfaceSidebar for free via paint order
         else if (IsHovered)
-            bg = Tokens.Surface2;
+            bg = Tokens.Surface1; // navigation.md's Hover recipe: one visible step above SurfaceSidebar
         else
             bg = Color.Transparent;
 

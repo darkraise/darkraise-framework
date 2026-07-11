@@ -117,8 +117,11 @@ public class NavigationMarkerRecipeTests
     }
 
     [Fact]
-    public void SidebarItem_PlainHover_NotActive_StaysSurface2()
+    public void SidebarItem_PlainHover_NotActive_UsesSurface1()
     {
+        // navigation.md's Hover recipe: Surface1 (one visible step above SurfaceSidebar) — the
+        // active+hovered composite beneath the SelectionFill accent already uses Surface1, so plain
+        // hover must match it rather than stepping to Surface2.
         var item = new SidebarItem(IconKind.House, "Home");
         item.IsHovered = true;
         item.OnMouseEnter();
@@ -126,7 +129,8 @@ public class NavigationMarkerRecipeTests
         var style = item.CurrentBoxStyle;
         var tokens = ThemeManager.Current;
 
-        Assert.Equal(tokens.Surface2, style.Background);
+        Assert.Equal(tokens.Surface1, style.Background);
+        Assert.NotEqual(tokens.Surface2, style.Background);
         Assert.Null(style.BorderColor);
     }
 
