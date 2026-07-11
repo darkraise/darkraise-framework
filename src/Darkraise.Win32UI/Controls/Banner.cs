@@ -160,10 +160,7 @@ public class Banner : Panel
     private void PaintClose(IDrawingContext ctx, Rectangle r, Color glyph)
     {
         if (_closeHover)
-        {
-            var fg = Tokens.Foreground;
-            ctx.FillRoundedRect(r.X, r.Y, r.Width, r.Height, 6f, new Color(fg.R, fg.G, fg.B, 26));
-        }
+            ctx.FillRoundedRect(r.X, r.Y, r.Width, r.Height, Tokens.RadiusSm, Tokens.SubtleHoverFill);
         float cx = r.X + r.Width / 2f;
         float cy = r.Y + r.Height / 2f;
         float g = CloseGlyph / 2f;

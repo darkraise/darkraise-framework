@@ -369,6 +369,36 @@ public class TabRendererTests
     }
 
     [Fact]
+    public void Close_Hovered_ChipUsesRadiusSm()
+    {
+        // A hardcoded literal wouldn't move with the axis — assert at a non-default
+        // setting so the test only passes when the radius genuinely tracks the token.
+        var initial = ThemeManager.RadiusAxis;
+        try
+        {
+            ThemeManager.SetRadius(Radius.Pill);
+            var tabs = new[]
+            {
+                new TabItem("Overview") { IsClosable = true },
+                new TabItem("Details") { IsClosable = true },
+            };
+            var ctx = new RecordingDrawingContext();
+            new UnderlineTabStripRenderer().PaintStrip(
+                ctx,
+                MakeRc(tabs, TwoBounds(), activeIndex: 0, hoverIndex: -1, closeHoverIndex: 0)
+            );
+
+            var hoverFill = ThemeManager.Current.Foreground.WithAlpha(48);
+            var chip = ctx.Rects.Single(r => r.Op == "FillRoundedRect" && r.Color.Equals(hoverFill));
+            Assert.Equal(ThemeManager.Current.RadiusSm, chip.Radius);
+        }
+        finally
+        {
+            ThemeManager.SetRadius(initial);
+        }
+    }
+
+    [Fact]
     public void Close_NotHovered_NoHoverBackground()
     {
         var tabs = new[]

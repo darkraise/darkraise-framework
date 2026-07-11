@@ -85,19 +85,28 @@ internal sealed class RecordingDrawingContext : IDrawingContext
         _saved.RemoveRange((int)state, _saved.Count - (int)state);
     }
 
-    private void Record(string op, float x, float y, float w, float h, Color color, float thickness = 0f)
+    private void Record(string op, float x, float y, float w, float h, Color color, float thickness = 0f, float radius = 0f)
     {
         var (x0, y0) = TransformPoint(x, y);
         var (x1, y1) = TransformPoint(x + w, y + h);
         Rects.Add(
-            new RecordedRect(op, MathF.Min(x0, x1), MathF.Min(y0, y1), MathF.Abs(x1 - x0), MathF.Abs(y1 - y0), color, thickness)
+            new RecordedRect(
+                op,
+                MathF.Min(x0, x1),
+                MathF.Min(y0, y1),
+                MathF.Abs(x1 - x0),
+                MathF.Abs(y1 - y0),
+                color,
+                thickness,
+                radius
+            )
         );
     }
 
     public void FillRectangle(float x, float y, float w, float h, Color color) => Record("FillRectangle", x, y, w, h, color);
 
     public void FillRoundedRect(float x, float y, float w, float h, float radius, Color color) =>
-        Record("FillRoundedRect", x, y, w, h, color);
+        Record("FillRoundedRect", x, y, w, h, color, radius: radius);
 
     public void FillRoundedRectWithBorder(
         float x,

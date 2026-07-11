@@ -149,10 +149,16 @@ public static class TabGlyphLayout
     }
 
     /// <summary>Paint a close "X" glyph inside <paramref name="rect"/>.</summary>
-    public static void PaintCloseGlyph(IDrawingContext ctx, Rectangle rect, Color color, Color? hoverFill = null)
+    public static void PaintCloseGlyph(
+        IDrawingContext ctx,
+        Rectangle rect,
+        Color color,
+        ThemeTokens tokens,
+        Color? hoverFill = null
+    )
     {
         if (hoverFill is { } fill)
-            ctx.FillRoundedRect(rect.X, rect.Y, rect.Width, rect.Height, 4f, fill);
+            ctx.FillRoundedRect(rect.X, rect.Y, rect.Width, rect.Height, tokens.RadiusSm, fill);
 
         const int pad = 4;
         float x1 = rect.X + pad;
@@ -239,6 +245,6 @@ public static class TabGlyphLayout
         }
 
         if (parts.HasClose)
-            PaintCloseGlyph(ctx, parts.CloseRect, closeColor, closeHoverFill);
+            PaintCloseGlyph(ctx, parts.CloseRect, closeColor, tokens, closeHoverFill);
     }
 }

@@ -289,6 +289,21 @@ public class NotificationCardTests
     }
 
     [Fact]
+    public void CloseButton_Hover_PaintsSubtleHoverFillAtRadiusSm()
+    {
+        // CloseRect = (360-8-24, 8, 24, 24) -> center (340, 20).
+        var card = new NotificationCard();
+        card.Width = 360;
+        card.Height = card.MeasureOverride(new Size(360, 1000)).Height;
+        card.OnMouseMove(340, 20);
+        var ctx = RenderCard(card);
+
+        var tokens = ThemeManager.Current;
+        var chip = ctx.Rects.Single(r => r.Op == "FillRoundedRect" && r.Color == tokens.SubtleHoverFill);
+        Assert.Equal(tokens.RadiusSm, chip.Radius);
+    }
+
+    [Fact]
     public void Card_honours_universal_border_overrides()
     {
         // The card (the in-tree Toast's surface) is box-model, so the universal border knobs flow through

@@ -121,6 +121,18 @@ public class DrawerAnimationTests
     }
 
     [Fact]
+    public void CloseButton_Hover_PaintsSubtleHoverFillAtRadiusSm()
+    {
+        var drawer = OpenDrawer(); // sheet (440,0,360,600) -> close glyph centred near (770, 30)
+        drawer.OnMouseMove(770, 30);
+        var ctx = Render(drawer);
+
+        var tokens = ThemeManager.Current;
+        var chip = ctx.Rects.Single(r => r.Op == "FillRoundedRect" && r.Color == tokens.SubtleHoverFill);
+        Assert.Equal(tokens.RadiusSm, chip.Radius);
+    }
+
+    [Fact]
     public void Content_IsPushedBelowHeader_WhenCloseButtonShown()
     {
         var marker = new Marker { Width = 100, Height = 40 };

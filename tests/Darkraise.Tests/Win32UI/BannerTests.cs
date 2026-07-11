@@ -230,6 +230,20 @@ public class BannerTests
         );
     }
 
+    [Fact]
+    public void CloseButton_Hover_PaintsSubtleHoverFillAtRadiusSm()
+    {
+        // CloseRect = (400-26-8, (40-26)/2, 26, 26) -> center (379, 20).
+        var banner = new Banner { Text = "Heads up", Dismissible = true };
+        Render(banner);
+        banner.OnMouseMove(379, 20);
+        var ctx = Render(banner);
+
+        var tokens = ThemeManager.Current;
+        var chip = ctx.Rects.Single(r => r.Op == "FillRoundedRect" && r.Color == tokens.SubtleHoverFill);
+        Assert.Equal(tokens.RadiusSm, chip.Radius);
+    }
+
     private static float MessageTextX(Banner banner) => MessageText(banner).X;
 
     private static RecordingDrawingContext.RecordedText MessageText(Banner banner)

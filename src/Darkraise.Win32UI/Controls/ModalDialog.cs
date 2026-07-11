@@ -414,12 +414,7 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect
     private void PaintCloseButton(IDrawingContext ctx, Rectangle close)
     {
         if (_closeHover)
-        {
-            // Faint foreground tint as the hover highlight — flips correctly
-            // between light/dark since it tracks the theme foreground.
-            var fg = Tokens.Foreground;
-            ctx.FillRoundedRect(close.X, close.Y, close.Width, close.Height, 6f, new Color(fg.R, fg.G, fg.B, 26));
-        }
+            ctx.FillRoundedRect(close.X, close.Y, close.Width, close.Height, Tokens.RadiusSm, Tokens.SubtleHoverFill);
 
         var glyph = _closeHover ? Tokens.Foreground : Tokens.ForegroundMuted;
         float cx = close.X + close.Width / 2f;

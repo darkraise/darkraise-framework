@@ -38,7 +38,7 @@ public class Skeleton : Control, IFrameTickable
         {
             Background = Tokens.Surface3,
             // Default 4px radius; the universal Control.CornerRadius knob overrides it (applied centrally).
-            Radius = new CornerRadius(4),
+            Radius = new CornerRadius(Tokens.RadiusSm),
             Opacity = alpha,
         };
     }
