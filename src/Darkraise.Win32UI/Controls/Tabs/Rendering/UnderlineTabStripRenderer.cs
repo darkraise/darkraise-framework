@@ -99,8 +99,29 @@ public sealed class UnderlineTabStripRenderer : ITabStripRenderer
             bool isFocused = rc.HasKeyboardFocus && i == rc.FocusIndex;
             bool closeHovered = i == rc.CloseHoverIndex;
 
-            // Left strip: round the outer (left) corners, square the inner edge where the indicator sits.
-            if (isHovered)
+            // Active rows carry the nav-row recipe — SelectionFill fill + 1px Primary border, uniform
+            // rounding like the Sidebar recipe — instead of the banned accent side rail (design-system.md
+            // §2). The fill uses the inset-fill-plus-centred-stroke pattern VisualTreeRenderer.PaintBoxChrome
+            // uses for translucent bordered boxes (not FillRoundedRectWithBorder's concentric-fill trick,
+            // which paints the full rect in border colour first and would tint a translucent interior with
+            // border colour instead of letting the real backdrop show through).
+            if (isActive)
+            {
+                const float borderWidth = 1f;
+                float radius = rc.Tokens.RadiusMd;
+                float innerRadius = MathF.Max(0, radius - borderWidth);
+                ctx.FillRoundedRect(
+                    b.X + borderWidth,
+                    b.Y + borderWidth,
+                    b.Width - borderWidth * 2,
+                    b.Height - borderWidth * 2,
+                    innerRadius,
+                    rc.Tokens.SelectionFill
+                );
+                ctx.DrawRoundedRect(b.X, b.Y, b.Width, b.Height, radius, rc.Tokens.Primary.Base, borderWidth);
+            }
+            else if (isHovered)
+                // Left strip: round the outer (left) corners, square the inner edge where the indicator sits.
                 ctx.FillRoundedRectSides(
                     b.X,
                     b.Y,
@@ -115,7 +136,7 @@ public sealed class UnderlineTabStripRenderer : ITabStripRenderer
             if (tab.HeaderTemplate is null)
             {
                 var textColor = tab.IsEnabled
-                    ? (isActive ? rc.Tokens.Primary.Base : rc.Tokens.ForegroundMuted)
+                    ? (isActive ? rc.Tokens.Foreground : rc.Tokens.ForegroundMuted)
                     : rc.Tokens.ForegroundSubtle;
                 var weight = isActive ? rc.Tokens.FontWeightBold : rc.Tokens.FontWeightNormal;
 
@@ -135,9 +156,6 @@ public sealed class UnderlineTabStripRenderer : ITabStripRenderer
                     fontWeight: weight
                 );
             }
-
-            if (isActive)
-                ctx.FillRectangle(b.X + b.Width - 2, b.Y, 2, b.Height, accent);
 
             if (isFocused)
                 PaintFocusRing(ctx, b, rc.Tokens);

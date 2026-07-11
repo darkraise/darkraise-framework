@@ -243,10 +243,14 @@ public class Pagination : Control
             // coincide use the combined call so the border has a single AA edge.
             if (isCurrentPage)
             {
-                if (isOutlined)
-                    ctx.FillRoundedRectWithBorder(x, y, size, size, radius, Tokens.Surface2, Tokens.Primary.Base);
-                else
+                // Filled is the sanctioned solid-Primary variant (design-system.md §2); Default and
+                // Outlined use the SelectionFill/border-only nav-row recipe instead of a solid accent block.
+                if (isFilled)
                     ctx.FillRoundedRect(x, y, size, size, radius, Tokens.Primary.Base);
+                else if (isOutlined)
+                    ctx.DrawRoundedRect(x, y, size, size, radius, Tokens.Primary.Base);
+                else
+                    ctx.FillRoundedRect(x, y, size, size, radius, Tokens.SelectionFill);
             }
             else if (isHovered && cell.Kind != CellKind.Ellipsis && !isDisabled)
             {
@@ -288,7 +292,13 @@ public class Pagination : Control
             {
                 Color textColor;
                 if (isCurrentPage)
-                    textColor = isOutlined ? Tokens.Primary.Base : Tokens.Primary.Foreground;
+                    // Filled is on-color (it sits on a solid Primary fill); Outlined keeps its accent
+                    // text (part of the border+text marker); Default reads plain Foreground like every
+                    // other SelectionFill-marked control.
+                    textColor =
+                        isFilled ? Tokens.Primary.Foreground
+                        : isOutlined ? Tokens.Primary.Base
+                        : Tokens.Foreground;
                 else
                     textColor = Tokens.Foreground;
 

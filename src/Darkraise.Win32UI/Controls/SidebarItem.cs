@@ -76,7 +76,8 @@ public class SidebarItem : Panel
                 return;
             _isActive = value;
             _icon.Color = value ? ThemeColor.Primary : ThemeColor.Muted;
-            _label.TextColor = value ? ThemeColor.Primary : ThemeColor.Default;
+            // The label stays Foreground/Default even when active — design-system.md §2 reserves accent
+            // for icons/borders, not nav-row text; the border + icon + weight already mark the row current.
             _label.FontWeight = value ? 600 : 400;
             InvalidateBoxStyle();
         }
@@ -151,7 +152,25 @@ public class SidebarItem : Panel
 
     protected override BoxStyle ComputeBoxStyle()
     {
-        var bg = IsActive || IsHovered ? Tokens.Surface2 : Color.Transparent;
+        Color bg;
+        if (IsActive && IsHovered)
+        {
+            // BoxStyle carries a single Background layer, so the neutral hover step (Surface1) and the
+            // translucent SelectionFill accent — which the S-1/S-2 sites (Task 3.1/3.2) painted as two
+            // sequential fills, hover beneath selection — are pre-composited here into one opaque color
+            // instead: straight alpha-over, interpolating RGB toward SelectionFill by SelectionFill's own
+            // alpha and then pinning alpha back to opaque. This keeps the evidence assertable (a single
+            // deterministic Background value computed from live tokens) without adding a second paint call
+            // to a control that renders entirely through the shared box-chrome pipeline.
+            bg = Color.Lerp(Tokens.Surface1, Tokens.SelectionFill, Tokens.SelectionFill.A / 255f).WithAlpha(255);
+        }
+        else if (IsActive)
+            bg = Tokens.SelectionFill; // composites over SurfaceSidebar for free via paint order
+        else if (IsHovered)
+            bg = Tokens.Surface2;
+        else
+            bg = Color.Transparent;
+
         return new BoxStyle
         {
             Background = bg,

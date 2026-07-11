@@ -54,16 +54,17 @@ public class Menu : Control
             if (isHighlighted)
             {
                 // Fill the full content height (already inset by the 1px bottom border) so the highlight
-                // sits flush against the separator with no gap.
-                var fillColor = i == _openIndex ? Tokens.Primary.Base : Tokens.Surface3;
+                // sits flush against the separator with no gap. The open item uses the same translucent
+                // SelectionFill recipe as every other "current" marker (design-system.md §2) — never a
+                // solid accent block — so its label stays Foreground below rather than switching on-color.
+                var fillColor = i == _openIndex ? Tokens.SelectionFill : Tokens.Surface3;
                 ctx.FillRectangle(x, 0, itemWidth, h, fillColor);
             }
 
-            var textColor = i == _openIndex ? Tokens.Primary.Foreground : Tokens.Foreground;
             Renderer.DrawText(
                 ctx,
                 item.Text,
-                textColor,
+                Tokens.Foreground,
                 x + ItemPaddingH,
                 0,
                 itemWidth - ItemPaddingH * 2,
@@ -199,6 +200,10 @@ public class Menu : Control
     }
 
     internal (int X, int Y) DropdownPointForTest(int index) => ToScreen(GetItemX(index), Height);
+
+    /// <summary>Sets the open-item index directly, bypassing <see cref="OpenDropdown"/>'s real popup HWND
+    /// so tests can exercise the open-item paint state without creating a native window.</summary>
+    internal void SetOpenIndexForTest(int index) => _openIndex = index;
 
     private RECT ItemScreenRect(int index)
     {
