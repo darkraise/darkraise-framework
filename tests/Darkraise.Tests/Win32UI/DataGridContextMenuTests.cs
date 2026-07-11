@@ -2,6 +2,7 @@ namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
 [Collection("ThemeManager")]
@@ -100,6 +101,28 @@ public class DataGridContextMenuTests
         grid.SelectRows(0, 1, 2);
         grid.OnMouseDown(MouseButton.Right, 50, 1 + grid.HeaderHeight + grid.RowHeight + 5); // row 1, already selected
         Assert.Equal(3, grid.SelectedRows.Count); // selection preserved
+    }
+
+    [Fact]
+    public void RightClick_MovesFocusOutline_ToClickedRow()
+    {
+        var grid = MakeGrid();
+        grid.SelectRows(0); // establishes focus/outline on row 0
+
+        grid.OnMouseDown(MouseButton.Right, 50, 1 + grid.HeaderHeight + 2 * grid.RowHeight + 5); // row 2, unselected
+        Assert.Equal(new[] { 2 }, grid.SelectedRows);
+
+        var ctx = new RecordingDrawingContext();
+        grid.PaintForegroundForTest(ctx, new Rectangle(1, 1, 298, 398));
+
+        int dataTop = 1 + grid.HeaderHeight;
+        int row0Y = dataTop + (0 * grid.RowHeight);
+        int row2Y = dataTop + (2 * grid.RowHeight);
+
+        // The BorderFocus outline must follow the right-clicked row, not linger on the row that was
+        // focused before the click (the SelectionFill already moves — see the bug this test guards).
+        Assert.Contains(ctx.Rects, r => r.Op == "DrawRectangle" && (int)r.Y == row2Y);
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "DrawRectangle" && (int)r.Y == row0Y);
     }
 
     [Fact]

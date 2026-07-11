@@ -934,7 +934,10 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                 // Right-click selects the unit under the cursor — unless it's already part of the
                 // selection, so right-clicking inside a multi-selection keeps it (e.g. "delete selected").
                 if (!IsUnitSelected(SourceIndex(row), rcol))
+                {
+                    SetFocusedCell(row, rcol);
                     ApplySelection(row, rcol, ctrl: false, shift: false);
+                }
 
                 RowRightClicked?.Invoke(SelectedIndex); // backward compat
                 ShowCellContextMenu(row, rcol);
