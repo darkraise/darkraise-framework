@@ -4,12 +4,11 @@ using System.Text.RegularExpressions;
 namespace Darkraise.Tests.Win32UI;
 
 /// <summary>
-/// Task 8.1 (T-9 stopgap): freezes the count of known hardcoded-literal patterns that
-/// survived the Phase 1-2 token sweep over Controls/** and Builder/**. Each pinned count is a
-/// ceiling, not a target — nonzero pins are expected and correct, and this test must NOT be
-/// used to "fix" any matched site. It exists only to stop the count from silently growing
-/// again while Task 8.2's DRUI020 analyzer is built; once that analyzer lands, this file is
-/// retired.
+/// Ratchet stopgap: freezes the count of known hardcoded-literal patterns that survived the
+/// token sweep over Controls/** and Builder/**. Each pinned count is a ceiling, not a target —
+/// nonzero pins are expected and correct, and this test must NOT be used to "fix" any matched
+/// site. It exists only to stop the count from silently growing again while the DRUI020
+/// analyzer is built; once that analyzer lands, this file is retired.
 ///
 /// Ratchet direction is enforced both ways: <c>actual &gt; pinned</c> fails as a regression,
 /// and <c>actual &lt; pinned</c> also fails (with a distinct message) so a genuine cleanup
@@ -47,6 +46,9 @@ public class LiteralBaselineTests
             .Select(f => (RelativePath: Path.GetRelativePath(RepoRoot, f), Lines: File.ReadAllLines(f)))
             .ToList();
 
+    // Counts occurrences, not lines: a line carrying two violations (e.g. both branches of a
+    // ternary calling `new Color(<digit>…)`) must count as two, or a second violation added to
+    // an already-flagged line would slip past the ratchet unnoticed.
     private static List<(string RelativePath, int LineNumber, string Text)> FindMatches(Regex pattern)
     {
         var matches = new List<(string, int, string)>();
@@ -54,8 +56,8 @@ public class LiteralBaselineTests
         {
             for (var i = 0; i < lines.Length; i++)
             {
-                if (pattern.IsMatch(lines[i]))
-                    matches.Add((relativePath, i + 1, lines[i].Trim()));
+                foreach (Match match in pattern.Matches(lines[i]))
+                    matches.Add((relativePath, i + 1, $"{lines[i].Trim()}  [match: \"{match.Value}\"]"));
             }
         }
         return matches;
@@ -93,7 +95,7 @@ public class LiteralBaselineTests
     private static readonly Regex InlineColorPattern = new(@"new Color\(\s*\d", RegexOptions.Compiled);
 
     [Fact]
-    public void InlineColors_MatchPinnedBaseline() => AssertRatchet("inline colors: new Color(<digit>…)", InlineColorPattern, 20);
+    public void InlineColors_MatchPinnedBaseline() => AssertRatchet("inline colors: new Color(<digit>…)", InlineColorPattern, 23);
 
     // ── Pattern 2: hardcoded font-family strings ────────────────────────────
     // Any string literal opening with a known family name. Phases 1-2 already routed every
@@ -123,15 +125,18 @@ public class LiteralBaselineTests
     public void WeightInts_MatchPinnedBaseline() =>
         AssertRatchet("weight ints: fontWeight:/FontWeight= <digit>", WeightPattern, 1);
 
-    // ── Pattern 5: 10f-class font sizes ──────────────────────────────────────
-    // Two narrow shapes: a switch-expression arm resolving to the literal `10f` (the
-    // Badge/Avatar/HoverCard dot-size and slide-distance survivors), and a numeric literal fed
-    // to a `fontSize:` argument. This intentionally does NOT catch every hardcoded float in
-    // Controls/Builder — sibling switch arms like `8f`/`12f` and unrelated geometry/premultiply
-    // floats (padding, radii, opacity ramps, blur radii, etc.) are out of scope; a regex that
-    // flagged every bare float would explode with noise unrelated to font sizing.
+    // ── Pattern 5: 10f-class switch-arm/param literals ──────────────────────
+    // Two narrow shapes: a switch-expression arm resolving to the literal `10f`, and a numeric
+    // literal fed to a `fontSize:` argument. Despite the `fontSize:` half of the regex, only one
+    // of the three pinned hits is an actual font size (Avatar.cs) — the other two are the
+    // Badge dot-diameter and HoverCard slide-distance survivors, both brief-sanctioned. This
+    // intentionally does NOT catch every hardcoded float in Controls/Builder — sibling switch
+    // arms like `8f`/`12f` and unrelated geometry/premultiply floats (padding, radii, opacity
+    // ramps, blur radii, etc.) are out of scope; a regex that flagged every bare float would
+    // explode with noise unrelated to this narrow shape.
     private static readonly Regex FontSizePattern = new(@"=>\s*10f|fontSize:\s*\d", RegexOptions.Compiled);
 
     [Fact]
-    public void FontSizeLiterals_MatchPinnedBaseline() => AssertRatchet("10f-class font sizes", FontSizePattern, 3);
+    public void TenFClassLiterals_MatchPinnedBaseline() =>
+        AssertRatchet("10f-class literals: switch-arm/fontSize params", FontSizePattern, 3);
 }
