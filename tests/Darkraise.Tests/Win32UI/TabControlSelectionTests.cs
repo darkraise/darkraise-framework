@@ -372,6 +372,32 @@ public class TabControlSelectionTests
 
             Assert.Equal(ThemeManager.Current.Cell, spaciousStrip);
             Assert.True(spaciousStrip > defaultStrip, $"spacious strip {spaciousStrip} must exceed default {defaultStrip}");
+
+            // Live switch on an ALREADY-CONSTRUCTED control, not a fresh instance: _currentStripHeight
+            // is a cached field only reassigned inside OnPaintContent's needsLayout branch, while the
+            // strip itself is painted from that same cached field. If a density switch didn't mark
+            // layout dirty, the strip and the active content's arranged position would stay pinned to
+            // the pre-switch height even though Tokens.Cell already reports the new one.
+            ThemeManager.SetDensity(Density.Compact);
+            var live = new TabControl { Width = 400, Height = 200 };
+            live.IsVisualNode = true;
+            live.AddTab(new TabItem("A", new Label()));
+            live.PaintContentForTest(new RecordingDrawingContext(), new Rectangle(0, 0, 400, 200));
+            int compactStrip = live.GetStripHeightForTests();
+
+            ThemeManager.SetDensity(Density.Spacious);
+            live.OnThemeChanged(); // simulates Window.RefreshThemeTree driving the live density switch
+            live.PaintContentForTest(new RecordingDrawingContext(), new Rectangle(0, 0, 400, 200));
+
+            int liveSpaciousStrip = live.GetStripHeightForTests();
+            int liveContentY = live.GetActiveContentForTests()!.Y;
+
+            Assert.NotEqual(compactStrip, liveSpaciousStrip);
+            Assert.Equal(ThemeManager.Current.Cell, liveSpaciousStrip);
+            // The active content's arranged top must track the refreshed strip height, not the
+            // pre-switch snapshot, or the strip paints taller while the content stays positioned
+            // under the old (shorter) strip, causing overlap.
+            Assert.Equal(liveSpaciousStrip + live.ContentPadding.Top, liveContentY);
         }
         finally
         {

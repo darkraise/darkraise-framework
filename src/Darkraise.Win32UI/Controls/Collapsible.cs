@@ -258,6 +258,17 @@ public class Collapsible : Panel, IFrameTickable
         return 1f - inv * inv * inv;
     }
 
+    protected internal override void OnThemeChanged()
+    {
+        base.OnThemeChanged();
+        // Padding.Top reserves the header strip and is otherwise only set once, in the
+        // constructor — a density switch must re-snapshot it or the header (which reads
+        // Tokens.Cell live in ReportedHeight/MeasureOverride/OnPaintContent) desyncs from
+        // where StackLayout starts the content, causing the two to visually overlap.
+        Padding = new Padding(0, Tokens.Cell, 0, 0);
+        RequestHostLayout();
+    }
+
     protected override void OnDisposing()
     {
         _registeredScheduler?.UnregisterContinuous(this);

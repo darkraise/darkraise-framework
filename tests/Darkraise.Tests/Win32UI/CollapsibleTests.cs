@@ -171,6 +171,19 @@ public class CollapsibleTests
             Assert.Equal(spaciousCell, spaciousPane.MeasureOverride(new Size(300, int.MaxValue)).Height);
 
             Assert.NotEqual(compactCell, spaciousCell);
+
+            // Live switch on an ALREADY-CONSTRUCTED pane, not a fresh instance: Padding.Top
+            // (the layout input StackLayout uses to reserve the header strip) is snapshotted
+            // once in the constructor, while ReportedHeight()/MeasureOverride() re-read
+            // Tokens.Cell live on every call. A live density switch must resync Padding too,
+            // or the header paints at the new height while the content area still starts at
+            // the stale padding offset.
+            var livePane = spaciousPane; // constructed under Spacious; still holds spaciousCell padding
+            ThemeManager.SetDensity(Density.Compact);
+            livePane.OnThemeChanged(); // simulates Window.RefreshThemeTree driving the live switch
+
+            Assert.Equal(compactCell, livePane.Padding.Top);
+            Assert.Equal(compactCell, livePane.MeasureOverride(new Size(300, int.MaxValue)).Height);
         }
         finally
         {
