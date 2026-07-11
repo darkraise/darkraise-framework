@@ -328,6 +328,35 @@ public class WindowDialogTests
         Assert.Null(d.ChromeForTest.BorderColor);
     }
 
+    // WindowDialog.cs:358-359 collapsed the title-bar icon tint to `accent?.Base ?? t.ForegroundMuted`
+    // regardless of TintedCaption — pinning both branches so a future edit is deliberate.
+    [Fact]
+    public void DestructiveVariant_TitleBarIconTintsWithVariantBase()
+    {
+        var d = new WindowDialog { Title = "Delete", Variant = SemanticVariant.Destructive };
+        d.ApplyVariant();
+        var t = ThemeManager.Current;
+        var icon = Assert.IsType<Icon>(d.TitleBar!.Icon);
+        Assert.Equal(t.Destructive.Base, icon.ColorOverride);
+    }
+
+    [Fact]
+    public void DefaultVariant_TitleBarIconTintsWithForegroundMuted()
+    {
+        // IconForVariant(Default) is null, so TitleIcon must be set explicitly for the title bar
+        // to carry an icon at all — otherwise there is nothing to pin the tint on.
+        var d = new WindowDialog
+        {
+            Title = "Info",
+            Variant = SemanticVariant.Default,
+            TitleIcon = IconKind.Info,
+        };
+        d.ApplyVariant();
+        var t = ThemeManager.Current;
+        var icon = Assert.IsType<Icon>(d.TitleBar!.Icon);
+        Assert.Equal(t.ForegroundMuted, icon.ColorOverride);
+    }
+
     // ── Result delivery / idempotency ──
 
     [Fact]
