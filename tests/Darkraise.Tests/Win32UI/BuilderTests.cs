@@ -18,7 +18,7 @@ public class BuilderTests
         var label = (Label)ctrl;
         Assert.Equal("Hello", label.Text);
         Assert.Equal(FontSize.Lg, label.FontSizeKind);
-        Assert.Equal(700, label.FontWeight);
+        Assert.Equal(ThemeManager.Current.FontWeightBold, label.FontWeight);
         Assert.Equal(ThemeColor.Muted, label.TextColor);
     }
 
@@ -136,9 +136,9 @@ public class BuilderTests
             View.Stack(
                 Orientation.Vertical,
                 8,
-                View.Label("Email").FontSize(FontSize.Sm).Medium(),
+                View.Label("Email").FontSize(FontSize.Sm),
                 View.TextBox().Placeholder("user@example.com"),
-                View.Label("Password").FontSize(FontSize.Sm).Medium(),
+                View.Label("Password").FontSize(FontSize.Sm),
                 View.TextBox().Password()
             ),
             View.CheckBox("Remember me"),

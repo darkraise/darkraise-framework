@@ -483,7 +483,9 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect
 
         int footerW = Footer is not null ? Footer.MeasureOverride(new Size(innerMaxW, FooterH)).Width : 0;
 
-        float titleTextW = string.IsNullOrEmpty(Title) ? 0f : Renderer.MeasureText(Title, Tokens.FontSizeLg, 700).Width;
+        float titleTextW = string.IsNullOrEmpty(Title)
+            ? 0f
+            : Renderer.MeasureText(Title, Tokens.FontSizeLg, Tokens.FontWeightBold).Width;
         int titleW =
             (TitleIcon is not null ? TitleIconSize + TitleIconGap : 0)
             + (int)System.MathF.Ceiling(titleTextW)

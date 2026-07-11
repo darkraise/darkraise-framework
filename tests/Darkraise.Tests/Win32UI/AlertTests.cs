@@ -1,0 +1,52 @@
+namespace Darkraise.Tests.Win32UI;
+
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+
+[Collection("ThemeManager")]
+public class AlertTests
+{
+    public AlertTests() => ThemeManager.Initialize();
+
+    [Fact]
+    public void Constructor_UsesSpacingTokens_ForPaddingAndLayoutGap()
+    {
+        var alert = new Alert();
+
+        var stack = Assert.IsType<StackLayout>(alert.Layout);
+        Assert.Equal(ThemeManager.Current.SpacingXs, stack.Spacing);
+        Assert.Equal(ThemeManager.Current.SpacingLg, alert.Padding.Left);
+        Assert.Equal(ThemeManager.Current.SpacingLg, alert.Padding.Right);
+        Assert.Equal(ThemeManager.Current.SpacingMd, alert.Padding.Top);
+        Assert.Equal(ThemeManager.Current.SpacingMd, alert.Padding.Bottom);
+    }
+
+    [Fact]
+    public void Constructor_ReadsSpacingTokens_NotHardcodedLiterals()
+    {
+        // Regression: Padding(16, 12) and the StackLayout gap of 4 used to be raw literals that
+        // happen to equal the Comfortable-density token values — so a default-density assertion
+        // alone can't prove the source is Tokens.Spacing* rather than a coincidence. Switching
+        // density before construction is the only way to distinguish "reads the token" from
+        // "hardcoded to the token's Comfortable value".
+        try
+        {
+            ThemeManager.SetDensity(Density.Compact);
+            var compact = new Alert();
+            var compactStack = Assert.IsType<StackLayout>(compact.Layout);
+            Assert.Equal(ThemeManager.Current.SpacingLg, compact.Padding.Left);
+            Assert.Equal(ThemeManager.Current.SpacingMd, compact.Padding.Top);
+            Assert.Equal(ThemeManager.Current.SpacingXs, compactStack.Spacing);
+
+            ThemeManager.SetDensity(Density.Spacious);
+            var spacious = new Alert();
+
+            Assert.NotEqual(compact.Padding.Left, spacious.Padding.Left);
+        }
+        finally
+        {
+            ThemeManager.Initialize();
+        }
+    }
+}

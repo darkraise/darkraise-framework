@@ -1129,7 +1129,7 @@ public class Chart : Control, IFrameTickable
                     + Renderer.MeasureText(ctx, value, Tokens.FontSizeSm).Width
             );
         if (title.Length > 0)
-            w = MathF.Max(w, Renderer.MeasureText(ctx, title, Tokens.FontSizeSm, fontWeight: 600).Width);
+            w = MathF.Max(w, Renderer.MeasureText(ctx, title, Tokens.FontSizeSm, fontWeight: Tokens.FontWeightBold).Width);
         w += 20;
         float h = (title.Length > 0 ? rowH : 0) + rows.Count * rowH + 12;
 

@@ -225,14 +225,14 @@ public class BadgeTests
         });
 
         var dot = OverlayShape(ctx, "FillEllipse");
-        Assert.Equal(10, dot.W); // Md dot diameter
+        Assert.Equal(ThemeManager.Current.FontSizeCaption, dot.W); // Md dot diameter (Tokens.FontSizeCaption = 11)
         Assert.Equal(anchorX, dot.X + dot.W / 2);
         Assert.Equal(anchorY, dot.Y + dot.H / 2);
     }
 
     [Theory]
     [InlineData(Badge.BadgeSize.Sm, 8)]
-    [InlineData(Badge.BadgeSize.Md, 10)]
+    [InlineData(Badge.BadgeSize.Md, 11)] // Tokens.FontSizeCaption
     [InlineData(Badge.BadgeSize.Lg, 12)]
     public void DotDiameter_ScalesWithSize(Badge.BadgeSize size, float diameter)
     {
@@ -354,8 +354,22 @@ public class BadgeTests
 
         Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillEllipse");
         var ring = Assert.Single(ctx.Rects, r => r.Op == "DrawEllipse");
-        Assert.Equal(10, ring.W); // Md dot diameter
+        Assert.Equal(ThemeManager.Current.FontSizeCaption, ring.W); // Md dot diameter (Tokens.FontSizeCaption = 11)
         Assert.Equal(ThemeManager.Current.Border, ring.Color);
+    }
+
+    // ── Sm size: font token (§M L14) ──
+
+    [Fact]
+    public void SmSize_FontSize_UsesCaptionToken()
+    {
+        var ctx = RenderInline(b =>
+        {
+            b.Text = "5";
+            b.Size = Badge.BadgeSize.Sm;
+        });
+        var text = Assert.Single(ctx.Texts);
+        Assert.Equal(ThemeManager.Current.FontSizeCaption, text.FontSize);
     }
 
     // ── Hit-testing ──
@@ -389,7 +403,7 @@ public class BadgeTests
     [Fact]
     public void IconOnly_Sm_GrowsHeightSoGlyphDoesNotClip()
     {
-        // Sm padY is 0: an empty text pill is only 10px tall (font 10), but a 12px
+        // Sm padY is 0: an empty text pill is only 11px tall (font Tokens.FontSizeCaption), but a 12px
         // Sm icon must not clip — height tracks the glyph (12), width 12 + 16 = 28.
         var badge = new Badge { Icon = IconKind.Check, Size = Badge.BadgeSize.Sm };
         Assert.Equal(new Size(28, 12), badge.MeasureOverride(new Size(500, 500)));

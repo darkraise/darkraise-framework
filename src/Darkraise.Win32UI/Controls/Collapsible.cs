@@ -14,14 +14,13 @@ using Darkraise.Win32UI.Theming;
 /// </summary>
 public class Collapsible : Panel, IFrameTickable
 {
-    private const int HeaderHeight = 32;
     private const float AnimDurationMs = 200f;
 
     public Collapsible()
     {
         // Reserve the header strip via top padding so the StackLayout arranges
         // the content child below it instead of over the title text.
-        Padding = new Padding(0, HeaderHeight, 0, 0);
+        Padding = new Padding(0, Tokens.Cell, 0, 0);
         Layout = new StackLayout(Orientation.Vertical, 0);
     }
 
@@ -124,7 +123,7 @@ public class Collapsible : Panel, IFrameTickable
 
     private bool CanAnimate() => IsVisualNode && Width > 0 && Height > 0 && OwnerWindow?.FrameScheduler is not null;
 
-    private int ReportedHeight() => HeaderHeight + (int)MathF.Round(_contentNaturalHeight * _openFraction);
+    private int ReportedHeight() => Tokens.Cell + (int)MathF.Round(_contentNaturalHeight * _openFraction);
 
     private void CancelAnimation()
     {
@@ -159,7 +158,7 @@ public class Collapsible : Panel, IFrameTickable
             contentW = naturalW;
             contentH = (int)MathF.Round(naturalH * _openFraction);
         }
-        return new Size(HasExplicitWidth ? Width : contentW, HeaderHeight + contentH);
+        return new Size(HasExplicitWidth ? Width : contentW, Tokens.Cell + contentH);
     }
 
     // Clip the content to the (animating) bounds only while sliding so the
@@ -171,11 +170,12 @@ public class Collapsible : Panel, IFrameTickable
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
         // Header strip with title + chevron indicator. It lives in the top
-        // padding reserved by HeaderHeight, so paint it above the content box
+        // padding reserved by Tokens.Cell, so paint it above the content box
         // (contentArea starts below the reserved strip).
         if (string.IsNullOrEmpty(Title))
             return;
-        int headerY = contentArea.Y - HeaderHeight;
+        int headerHeight = Tokens.Cell;
+        int headerY = contentArea.Y - headerHeight;
         ctx.DrawText(
             Title,
             Tokens.FontFamily,
@@ -185,7 +185,7 @@ public class Collapsible : Panel, IFrameTickable
             contentArea.X,
             headerY,
             contentArea.Width - 20,
-            HeaderHeight,
+            headerHeight,
             hAlign: 0,
             vAlign: 1
         );
@@ -194,7 +194,7 @@ public class Collapsible : Panel, IFrameTickable
         // lock-step with the height slide.
         const float chevronSize = 16f;
         float chevronX = contentArea.X + contentArea.Width - 4 - chevronSize;
-        float chevronY = headerY + (HeaderHeight - chevronSize) / 2f;
+        float chevronY = headerY + (headerHeight - chevronSize) / 2f;
         IconPainter.Stroke(
             ctx,
             IconKind.ChevronRight,
@@ -209,7 +209,7 @@ public class Collapsible : Panel, IFrameTickable
     protected internal override void OnMouseMove(int x, int y)
     {
         base.OnMouseMove(x, y);
-        Cursor = (y < HeaderHeight && !string.IsNullOrEmpty(Title)) ? CursorType.Hand : CursorType.Arrow;
+        Cursor = (y < Tokens.Cell && !string.IsNullOrEmpty(Title)) ? CursorType.Hand : CursorType.Arrow;
     }
 
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
@@ -218,7 +218,7 @@ public class Collapsible : Panel, IFrameTickable
         if (button != MouseButton.Left)
             return;
         // Click in the header strip toggles open/closed.
-        if (y < HeaderHeight)
+        if (y < Tokens.Cell)
             IsOpen = !_isOpen;
     }
 

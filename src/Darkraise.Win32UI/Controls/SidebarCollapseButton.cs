@@ -19,8 +19,8 @@ internal sealed class SidebarCollapseButton : Panel
         Cursor = CursorType.Hand;
         Focusable = true;
         UsesBoxModel = true;
-        Width = 32;
-        Height = 32;
+        Width = Tokens.Cell;
+        Height = Tokens.Cell;
         _icon = new Icon
         {
             Kind = IconKind.ChevronsLeft,
@@ -49,7 +49,8 @@ internal sealed class SidebarCollapseButton : Panel
             ClipChildren = false,
         };
 
-    public override Size MeasureOverride(Size available) => new(HasExplicitWidth ? Width : 32, HasExplicitHeight ? Height : 32);
+    public override Size MeasureOverride(Size available) =>
+        new(HasExplicitWidth ? Width : Tokens.Cell, HasExplicitHeight ? Height : Tokens.Cell);
 
     public override void ArrangeOverride(Rectangle bounds)
     {

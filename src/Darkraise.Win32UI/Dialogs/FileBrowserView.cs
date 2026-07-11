@@ -127,7 +127,7 @@ internal sealed class FileBrowserView : ContainerControl
         // both children fill) so the empty-state overlay can sit on top of the list.
         // No own border: the surrounding region hairlines already separate the list from the nav,
         // preview, top bar, and action area.
-        _list = new ListBox { ItemHeight = 32, ShowBorder = false };
+        _list = new ListBox { ItemHeight = Tokens.Cell, ShowBorder = false };
         _list.Margin = new Margin(0, 4, 12, 4);
         _list.ItemTemplate = DrawEntry;
         _list.ItemActivated += Activate;

@@ -305,7 +305,7 @@ public class Badge : ContainerControl
         float tw = 0f,
             th = 0f;
         if (hasText)
-            (tw, th) = Renderer.MeasureText(ctx, Text, fontSize, fontWeight: 600);
+            (tw, th) = Renderer.MeasureText(ctx, Text, fontSize, fontWeight: Tokens.FontWeightBold);
 
         // Lay out icon + text as one centred group (mirrors Button.OnPaintContent).
         float iconW = hasIcon ? iconSize : 0f;
@@ -379,7 +379,7 @@ public class Badge : ContainerControl
             {
                 BadgeSize.Sm => 8f,
                 BadgeSize.Lg => 12f,
-                _ => 10f,
+                _ => Tokens.FontSizeCaption,
             };
             return (d, d);
         }
@@ -388,7 +388,7 @@ public class Badge : ContainerControl
         var (padX, padY) = PaddingFor(Size);
         // Context-based measure: deterministic under the test fake, and the bold
         // convention split applies (measure weight>=600, draw fontStyle bit).
-        var (tw, th) = Renderer.MeasureText(ctx, Text, fontSize, fontWeight: 600);
+        var (tw, th) = Renderer.MeasureText(ctx, Text, fontSize, fontWeight: Tokens.FontWeightBold);
         float h = MathF.Ceiling(th) + padY * 2;
         // Half the inline horizontal padding (padX total = padX/2 per side): the
         // inline values suit standalone pills and would defeat the circle rule.
@@ -445,7 +445,7 @@ public class Badge : ContainerControl
         float tw = 0f,
             th = 0f;
         if (hasText)
-            (tw, th) = Renderer.MeasureText(Text, fontSize, fontWeight: 600);
+            (tw, th) = Renderer.MeasureText(Text, fontSize, fontWeight: Tokens.FontWeightBold);
 
         float iconW = hasIcon ? iconSize : 0f;
         float gap = hasIcon && hasText ? IconTextGap : 0f;
@@ -549,7 +549,7 @@ public class Badge : ContainerControl
     private float FontSizeFor(BadgeSize size) =>
         size switch
         {
-            BadgeSize.Sm => 10f,
+            BadgeSize.Sm => Tokens.FontSizeCaption,
             BadgeSize.Md => 12f,
             BadgeSize.Lg => 14f,
             _ => 12f,

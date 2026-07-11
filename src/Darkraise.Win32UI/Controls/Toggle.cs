@@ -203,7 +203,7 @@ public class Toggle : Control
         if (Icon is not null && !hasText)
             return new Layout.Size(HasExplicitWidth ? Width : Tokens.ControlHeightSm, h);
 
-        var (tw, _) = Renderer.MeasureText(Text, Tokens.FontSizeSm, fontWeight: 700);
+        var (tw, _) = Renderer.MeasureText(Text, Tokens.FontSizeSm, fontWeight: Tokens.FontWeightBold);
         int w = Icon is null ? (int)tw + 24 : 8 + (int)IconSize + 6 + (int)tw + 12;
         return new Layout.Size(HasExplicitWidth ? Width : w, h);
     }

@@ -19,17 +19,10 @@ public class LabelBuilder : ViewBuilder<Label, LabelBuilder>
         return this;
     }
 
-    /// <summary>Sets bold weight (700).</summary>
+    /// <summary>Sets the bold font weight token.</summary>
     public LabelBuilder Bold()
     {
-        Control.FontWeight = 700;
-        return this;
-    }
-
-    /// <summary>Sets medium weight (500).</summary>
-    public LabelBuilder Medium()
-    {
-        Control.FontWeight = 500;
+        Control.FontWeight = ThemeManager.Current.FontWeightBold;
         return this;
     }
 

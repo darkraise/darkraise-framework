@@ -15,7 +15,6 @@ using Darkraise.Win32UI.Theming;
 public class TabControl : ContainerControl, IScrollable
 {
     // Strip sits along the top or left edge; content fills the remainder.
-    private const int TopStripHeight = 32;
     private const int LeftStripWidth = 160;
 
     private readonly TabCollection _tabs = new();
@@ -40,7 +39,7 @@ public class TabControl : ContainerControl, IScrollable
     private int _pressedCloseIndex = -1;
     private int _closeHoverIndex = -1;
     private TabStripLayoutResult _lastLayout = new();
-    private int _currentStripHeight = TopStripHeight;
+    private int _currentStripHeight = ThemeManager.Current.Cell;
     private bool _layoutDirty = true;
 
     private readonly TabKeyboardController _keyboard;
@@ -1141,7 +1140,7 @@ public class TabControl : ContainerControl, IScrollable
         if (_tabs.Count == 0)
             return;
 
-        var stripBounds = GetStripBounds(contentArea, TopStripHeight);
+        var stripBounds = GetStripBounds(contentArea, Tokens.Cell);
         var renderer = GetActiveRenderer();
         bool needsLayout = _layoutDirty || _drag.Phase == TabDragPhase.Dragging;
 
@@ -1162,7 +1161,7 @@ public class TabControl : ContainerControl, IScrollable
             int floorHeight = 0;
             for (int i = 0; i < _tabs.Count; i++)
                 floorHeight = Math.Max(floorHeight, renderer.MeasureHeader(_tabs[i], ctx, in _measureMc).Height);
-            int topHeight = Math.Max(TabHeight > 0 ? TabHeight : TopStripHeight, floorHeight);
+            int topHeight = Math.Max(TabHeight > 0 ? TabHeight : Tokens.Cell, floorHeight);
             stripBounds = GetStripBounds(contentArea, topHeight);
 
             _lastLayout = TabStripLayout.ComputeBounds(
@@ -1205,7 +1204,7 @@ public class TabControl : ContainerControl, IScrollable
             }
 
             int previousStripHeight = _currentStripHeight;
-            _currentStripHeight = Position == TabPosition.Top ? Math.Max(topHeight, _lastLayout.StripHeight) : TopStripHeight;
+            _currentStripHeight = Position == TabPosition.Top ? Math.Max(topHeight, _lastLayout.StripHeight) : Tokens.Cell;
 
             if (previousStripHeight != _currentStripHeight)
                 LayoutActiveContent();

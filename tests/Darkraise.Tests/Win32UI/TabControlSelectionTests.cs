@@ -351,6 +351,35 @@ public class TabControlSelectionTests
     }
 
     [Fact]
+    public void StripHeight_TracksTokensCell_WhenLargerThanTheHeaderFloor()
+    {
+        // Regression: TopStripHeight used to be a frozen 32px const. Reading Tokens.Cell live
+        // means a taller (Spacious) density strip grows past the label's fixed header floor.
+        try
+        {
+            var tcDefault = new TabControl { Width = 400, Height = 200 };
+            tcDefault.IsVisualNode = true;
+            tcDefault.AddTab(new TabItem("A", new Label()));
+            tcDefault.PaintContentForTest(new RecordingDrawingContext(), new Rectangle(0, 0, 400, 200));
+            int defaultStrip = tcDefault.GetStripHeightForTests();
+
+            ThemeManager.SetDensity(Density.Spacious);
+            var tcSpacious = new TabControl { Width = 400, Height = 200 };
+            tcSpacious.IsVisualNode = true;
+            tcSpacious.AddTab(new TabItem("A", new Label()));
+            tcSpacious.PaintContentForTest(new RecordingDrawingContext(), new Rectangle(0, 0, 400, 200));
+            int spaciousStrip = tcSpacious.GetStripHeightForTests();
+
+            Assert.Equal(ThemeManager.Current.Cell, spaciousStrip);
+            Assert.True(spaciousStrip > defaultStrip, $"spacious strip {spaciousStrip} must exceed default {defaultStrip}");
+        }
+        finally
+        {
+            ThemeManager.Initialize();
+        }
+    }
+
+    [Fact]
     public void Elevated_ContentBorder_RoundsBottomCornersWithAPath()
     {
         var tc = new TabControl

@@ -187,7 +187,7 @@ public class TimePicker : TextBox
                 Text = header,
                 TextColor = ThemeColor.Muted,
                 FontSizeKind = FontSize.Sm,
-                FontWeight = 500,
+                FontWeight = Tokens.FontWeightBold,
                 Width = list.Width,
                 HAlign = 1,
             }

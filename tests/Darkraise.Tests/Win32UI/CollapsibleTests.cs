@@ -154,6 +154,31 @@ public class CollapsibleTests
     }
 
     [Fact]
+    public void HeaderHeight_TracksTokensCell_AcrossDensitySwitch()
+    {
+        // Regression: HeaderHeight used to be a frozen 32px const. Reading Tokens.Cell
+        // at each use site makes the reserved header strip react live to a density change.
+        try
+        {
+            ThemeManager.SetDensity(Density.Compact);
+            int compactCell = ThemeManager.Current.Cell;
+            var compactPane = new Collapsible { IsVisualNode = true, IsOpen = false };
+            Assert.Equal(compactCell, compactPane.MeasureOverride(new Size(300, int.MaxValue)).Height);
+
+            ThemeManager.SetDensity(Density.Spacious);
+            int spaciousCell = ThemeManager.Current.Cell;
+            var spaciousPane = new Collapsible { IsVisualNode = true, IsOpen = false };
+            Assert.Equal(spaciousCell, spaciousPane.MeasureOverride(new Size(300, int.MaxValue)).Height);
+
+            Assert.NotEqual(compactCell, spaciousCell);
+        }
+        finally
+        {
+            ThemeManager.Initialize();
+        }
+    }
+
+    [Fact]
     public void OpenChanged_FiresWithNewState_OnEachToggle()
     {
         var pane = new Collapsible { IsVisualNode = true, Content = new TestControl(200, 100) };

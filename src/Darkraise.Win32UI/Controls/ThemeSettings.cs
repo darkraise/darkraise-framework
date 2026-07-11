@@ -270,7 +270,7 @@ public class ThemeSettings : Panel
             Text = text,
             TextColor = ThemeColor.Muted,
             FontSizeKind = FontSize.Sm,
-            FontWeight = 500,
+            FontWeight = ThemeManager.Current.FontWeightBold,
             Width = LabelWidth,
         };
     }
@@ -283,7 +283,7 @@ public class ThemeSettings : Panel
             Text = text,
             TextColor = ThemeColor.Muted,
             FontSizeKind = FontSize.Sm,
-            FontWeight = 500,
+            FontWeight = ThemeManager.Current.FontWeightBold,
         };
     }
 
@@ -345,7 +345,7 @@ public class ThemeSettings : Panel
             Text = text,
             TextColor = ThemeColor.Muted,
             FontSizeKind = FontSize.Sm,
-            FontWeight = 600,
+            FontWeight = ThemeManager.Current.FontWeightBold,
         };
     }
 
@@ -379,7 +379,7 @@ public class ThemeSettings : Panel
             Text = format(current),
             TextColor = ThemeColor.Default,
             FontSizeKind = FontSize.Sm,
-            FontWeight = 500,
+            FontWeight = Tokens.FontWeightBold,
             HAlign = 2,
             Width = 92,
             Height = 24,

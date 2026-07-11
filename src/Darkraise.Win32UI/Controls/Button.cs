@@ -41,9 +41,6 @@ public class Button : Control
         Trailing,
     }
 
-    // Gap between the icon and the text when both are present.
-    private const int IconTextGap = 8;
-
     /// <summary>Optional icon rendered inside the button, beside the text.</summary>
     public IconKind? Icon { get; set; }
 
@@ -115,7 +112,7 @@ public class Button : Control
         // Lay out icon + text as a single centred group so the icon reads as part
         // of the button rather than sitting beside it.
         float iconW = hasIcon ? IconSize : 0f;
-        float gap = hasIcon && hasText ? IconTextGap : 0f;
+        float gap = hasIcon && hasText ? Tokens.SpacingSm : 0f;
         float groupW = iconW + gap + tw;
         float startX = contentArea.X + (contentArea.Width - groupW) / 2f;
         float iconX = IconPosition == IconPlacement.Leading ? startX : startX + tw + gap;
@@ -260,7 +257,7 @@ public class Button : Control
             ? 0
             : (int)Renderer.MeasureText(Text, Tokens.FontSizeMd, Tokens.FontWeightBold).Width;
         int iconW = Icon.HasValue ? (int)MathF.Ceiling(IconSize) : 0;
-        int gap = Icon.HasValue && !string.IsNullOrEmpty(Text) ? IconTextGap : 0;
+        int gap = Icon.HasValue && !string.IsNullOrEmpty(Text) ? Tokens.SpacingSm : 0;
         var w = Width > 0 ? Width : textW + iconW + gap + Tokens.ButtonPaddingX * 2;
         return new Size(w, h);
     }

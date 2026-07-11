@@ -23,4 +23,18 @@ public class KbdTests
         var text = Assert.Single(ctx.Texts);
         Assert.Equal(ThemeManager.Current.FontFamilyMono, text.FontFamily);
     }
+
+    [Fact]
+    public void SmSize_FontSize_UsesCaptionToken()
+    {
+        var kbd = new Kbd { Text = "Ctrl", Size = Kbd.KbdSize.Sm };
+        var size = kbd.MeasureOverride(new Size(500, 500));
+        kbd.IsVisualNode = true;
+        kbd.ArrangeOverride(new Rectangle(0, 0, size.Width, size.Height));
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(kbd, ctx, size.Width, size.Height);
+
+        var text = Assert.Single(ctx.Texts);
+        Assert.Equal(ThemeManager.Current.FontSizeCaption, text.FontSize);
+    }
 }

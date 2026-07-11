@@ -28,7 +28,7 @@ public class SidebarSection : Panel
             {
                 Text = label!.ToUpperInvariant(),
                 FontSizeKind = FontSize.Sm,
-                FontWeight = 600,
+                FontWeight = Tokens.FontWeightBold,
                 TextColor = ThemeColor.Muted,
                 Margin = new Margin(8, 2, 0, 6),
             };

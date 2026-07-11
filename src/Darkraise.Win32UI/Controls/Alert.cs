@@ -17,8 +17,8 @@ public class Alert : Panel
     public Alert()
     {
         ShowBorder = true;
-        Padding = new Padding(16, 12);
-        Layout = new StackLayout(Orientation.Vertical, 4);
+        Padding = new Padding(Tokens.SpacingLg, Tokens.SpacingMd);
+        Layout = new StackLayout(Orientation.Vertical, Tokens.SpacingXs);
     }
 
     public SemanticVariant Variant

@@ -166,7 +166,7 @@ public class NotificationCard : ContainerControl
         {
             float th = string.IsNullOrEmpty(_title)
                 ? 0
-                : Renderer.MeasureText(_title, Tokens.FontSizeMd, 600, contentW, wordWrap: true).Height;
+                : Renderer.MeasureText(_title, Tokens.FontSizeMd, Tokens.FontWeightBold, contentW, wordWrap: true).Height;
             float mh = string.IsNullOrEmpty(_message)
                 ? 0
                 : Renderer.MeasureText(_message, Tokens.FontSizeSm, Tokens.FontWeightNormal, contentW, wordWrap: true).Height;

@@ -225,7 +225,7 @@ public class ColorPicker : Panel
         _swatch = new ColorSwatchButton { Diameter = 32, Radius = Tokens.RadiusMd };
 
         var dock = new DockLayout();
-        var row = new Panel { Layout = dock, Height = 32 };
+        var row = new Panel { Layout = dock, Height = Tokens.Cell };
 
         dock.SetDockPosition(_swatch, DockPosition.Left);
         row.Add(_swatch);
@@ -259,7 +259,7 @@ public class ColorPicker : Panel
     private Control BuildBody(bool popover)
     {
         // w-72 popover (288) minus p-3 padding (12*2) ≈ 264 inner width; inline stretches to host.
-        var body = new Panel { Layout = new StackLayout(Orientation.Vertical, 12) { Align = StackAlign.Stretch } };
+        var body = new Panel { Layout = new StackLayout(Orientation.Vertical, Tokens.SpacingMd) { Align = StackAlign.Stretch } };
         if (popover)
             body.Width = 264;
 
