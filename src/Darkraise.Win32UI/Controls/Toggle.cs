@@ -84,9 +84,24 @@ public class Toggle : Control
 
     protected override BoxStyle ComputeBoxStyle()
     {
+        // actions.md Toggle states: checked follows the §3.4 binary rule (solid Primary + its
+        // hover/pressed steps); unchecked stays transparent at rest and only ever picks up a
+        // neutral wash on hover/press — never SelectionFill, which is reserved for list items.
+        var background = IsOn
+            ? (
+                IsPressed ? Tokens.Primary.Pressed
+                : IsHovered ? Tokens.Primary.Hover
+                : Tokens.Primary.Base
+            )
+            : (
+                IsPressed ? Tokens.Surface2
+                : IsHovered ? Tokens.Surface1
+                : Color.Transparent
+            );
+
         return new BoxStyle
         {
-            Background = IsOn ? Tokens.Primary.Base : (IsHovered ? Tokens.Surface2 : Color.Transparent),
+            Background = background,
             BorderColor = IsOn ? null : Tokens.Border,
             BorderWidth = IsOn ? 0f : 1f,
             Radius = new CornerRadius(Tokens.RadiusButton),
@@ -103,8 +118,16 @@ public class Toggle : Control
             return;
         }
 
-        var fg = IsOn ? Tokens.Primary.Foreground : Tokens.Foreground;
         bool hasText = !string.IsNullOrEmpty(Text);
+        // actions.md: checked glyphs stay Primary.Foreground throughout. Unchecked, a text label
+        // reads at full Foreground even at rest, but a bare icon starts ForegroundMuted and only
+        // climbs to Foreground on hover/press — the rest glyph must never be Primary/Foreground-full
+        // strength before it means something.
+        Color fg =
+            IsOn ? Tokens.Primary.Foreground
+            : hasText ? Tokens.Foreground
+            : IsHovered || IsPressed ? Tokens.Foreground
+            : Tokens.ForegroundMuted;
 
         // Icon-only: a square icon toggle, glyph centred.
         if (Icon is { } iconOnly && !hasText)
@@ -180,6 +203,18 @@ public class Toggle : Control
     protected internal override void OnMouseLeave()
     {
         base.OnMouseLeave();
+        InvalidateBoxStyle();
+    }
+
+    protected internal override void OnMouseDown(MouseButton button, int x, int y)
+    {
+        base.OnMouseDown(button, x, y);
+        InvalidateBoxStyle();
+    }
+
+    protected internal override void OnMouseUp(MouseButton button, int x, int y)
+    {
+        base.OnMouseUp(button, x, y);
         InvalidateBoxStyle();
     }
 

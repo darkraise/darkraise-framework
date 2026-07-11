@@ -95,7 +95,7 @@ public class LiteralBaselineTests
     private static readonly Regex InlineColorPattern = new(@"new Color\(\s*\d", RegexOptions.Compiled);
 
     [Fact]
-    public void InlineColors_MatchPinnedBaseline() => AssertRatchet("inline colors: new Color(<digit>…)", InlineColorPattern, 20);
+    public void InlineColors_MatchPinnedBaseline() => AssertRatchet("inline colors: new Color(<digit>…)", InlineColorPattern, 17);
 
     // ── Pattern 2: hardcoded font-family strings ────────────────────────────
     // Any string literal opening with a known family name. Phases 1-2 already routed every

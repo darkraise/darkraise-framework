@@ -58,6 +58,53 @@ public class RatingGroupTests
         Assert.True(ctx.Rects.Count(x => x.Op == "FillPath") >= 3);
     }
 
+    // ── DR-17: committed/preview/pressed fill colors (never the semantic Warning amber) ──
+
+    [Fact]
+    public void Paint_CommittedValue_UsesPrimaryBase_NotWarningAmber()
+    {
+        var r = new RatingGroup { Max = 5, Value = 3 };
+        var fills = Paint(r).Rects.Where(x => x.Op == "FillPath").ToList();
+
+        Assert.NotEmpty(fills);
+        Assert.All(fills, f => Assert.Equal(ThemeManager.Current.Primary.Base, f.Color));
+        Assert.DoesNotContain(fills, f => f.Color == ThemeManager.Current.Warning.Base);
+    }
+
+    [Fact]
+    public void Paint_HoverPreview_UsesPrimaryHover_NotCommittedColor()
+    {
+        var r = new RatingGroup { Max = 5, Value = 1 };
+        r.OnMouseMove(70, 12); // hover the 3rd star → preview 3 (uncommitted)
+        var fills = Paint(r).Rects.Where(x => x.Op == "FillPath").ToList();
+
+        Assert.NotEmpty(fills);
+        Assert.All(fills, f => Assert.Equal(ThemeManager.Current.Primary.Hover, f.Color));
+    }
+
+    [Fact]
+    public void Paint_Pressed_UsesPrimaryPressed()
+    {
+        var r = new RatingGroup { Max = 5, Value = 3 };
+        r.IsPressed = true; // the InputRouter sets this between down and up
+        var fills = Paint(r).Rects.Where(x => x.Op == "FillPath").ToList();
+
+        Assert.NotEmpty(fills);
+        Assert.All(fills, f => Assert.Equal(ThemeManager.Current.Primary.Pressed, f.Color));
+    }
+
+    [Fact]
+    public void Paint_PressedDuringHoverPreview_PressedWinsOverHover()
+    {
+        var r = new RatingGroup { Max = 5, Value = 1 };
+        r.OnMouseMove(70, 12); // preview active
+        r.IsPressed = true;
+        var fills = Paint(r).Rects.Where(x => x.Op == "FillPath").ToList();
+
+        Assert.NotEmpty(fills);
+        Assert.All(fills, f => Assert.Equal(ThemeManager.Current.Primary.Pressed, f.Color));
+    }
+
     [Fact]
     public void Paint_CustomIcon_IsHonored()
     {

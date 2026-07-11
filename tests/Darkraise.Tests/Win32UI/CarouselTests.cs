@@ -1,3 +1,4 @@
+using System.Linq;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Theming;
 
@@ -171,7 +172,7 @@ public class CarouselTests
         Assert.False(c.Children[0].Visible);
     }
 
-    // ── Indicator interaction & animation ──
+    // ── CL-18: dot row reserved below the slide viewport ──
 
     private static Carousel ArrangedCarousel()
     {
@@ -182,14 +183,60 @@ public class CarouselTests
         return c;
     }
 
-    // Content area (1,1,98,48); total indicator width = 2*8 + 20 + 2*6 = 48 →
-    // dots start at x=26, baseline y=29 (active pill 26..46, dots at 52, 66).
+    // Content area (1,1,98,48). Dot-row reserve = DotSize(6) + SpacingMd(12) = 18, so slides fill
+    // (0,0,100,32) and the strip occupies the bottom 18px of the content area (y 31..49), flush
+    // with the control's own bottom edge (y 43..49 for the 6px-tall glyphs themselves).
+    // Total indicator width = 2*6 + 16 + 2*8 = 44 → dots start at x=28 (active pill 28..44, dots at
+    // 52..58, 66..72).
+
+    [Fact]
+    public void PerformLayout_ReservesDotRowHeight_SlidesFillRemainder()
+    {
+        var c = ArrangedCarousel();
+        var t = ThemeManager.Current;
+        const int dotSize = 6; // containers.md: inactive dot diameter / active pill height
+        int reserve = dotSize + t.SpacingMd;
+
+        Assert.Equal(0, c.Children[0].Y);
+        Assert.Equal(50 - reserve, c.Children[0].Height);
+    }
+
+    [Fact]
+    public void SingleSlide_NoDotRow_ViewportFillsFullHeight()
+    {
+        var c = new Carousel { Width = 100, Height = 50 };
+        c.Add(new Panel());
+        c.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(c);
+        c.ArrangeOverride(new Darkraise.Win32UI.Layout.Rectangle(0, 0, 100, 50));
+
+        Assert.Equal(50, c.Children[0].Height); // nothing to reserve for — no dot row with one slide
+    }
+
+    [Fact]
+    public void Dots_SitBelowSlideViewport_WithTokenColors_NoScrimPill()
+    {
+        var c = ArrangedCarousel();
+        var ctx = new RecordingDrawingContext();
+        Darkraise.Win32UI.Graphics.VisualTreeRenderer.Render(c, ctx, 100, 50);
+        var t = ThemeManager.Current;
+
+        int viewportBottom = c.Children[0].Y + c.Children[0].Height; // 0 + 32 = 32
+
+        var rounded = ctx.Rects.Where(r => r.Op == "FillRoundedRect").ToList();
+        Assert.Equal(3, rounded.Count); // one glyph per dot — no separate scrim pill behind them
+        Assert.All(
+            rounded,
+            r => Assert.True(r.Y >= viewportBottom, $"dot at y={r.Y} overlaps the viewport (bottom {viewportBottom})")
+        );
+        Assert.All(rounded, r => Assert.True(r.Color == t.ForegroundSubtle || r.Color == t.Primary.Base));
+    }
 
     [Fact]
     public void ClickingDot_NavigatesToThatSlide()
     {
         var c = ArrangedCarousel();
-        c.OnMouseDown(MouseButton.Left, 70, 33); // third dot centre
+        c.OnMouseDown(MouseButton.Left, 69, 46); // third dot centre
         Assert.Equal(2, c.ActiveIndex);
         Assert.True(c.Children[2].Visible);
         Assert.False(c.Children[0].Visible);
@@ -224,10 +271,10 @@ public class CarouselTests
         var ctx = new RecordingDrawingContext();
         Darkraise.Win32UI.Graphics.VisualTreeRenderer.Render(c, ctx, 100, 50);
 
-        var dots = ctx.Rects.Where(r => r.Op == "FillRoundedRect" && r.H == 8).ToList();
+        var dots = ctx.Rects.Where(r => r.Op == "FillRoundedRect" && r.H == 6).ToList();
         Assert.Equal(3, dots.Count);
-        Assert.Single(dots, d => d.W == 20 && d.Color == ThemeManager.Current.Primary.Base);
-        Assert.Equal(2, dots.Count(d => d.W == 8));
+        Assert.Single(dots, d => d.W == 16 && d.Color == ThemeManager.Current.Primary.Base);
+        Assert.Equal(2, dots.Count(d => d.W == 6));
     }
 
     [Fact]
@@ -240,22 +287,22 @@ public class CarouselTests
         var ctx = new RecordingDrawingContext();
         Darkraise.Win32UI.Graphics.VisualTreeRenderer.Render(c, ctx, 100, 50);
 
-        var dots = ctx.Rects.Where(r => r.Op == "FillRoundedRect" && r.H == 8).ToList();
+        var dots = ctx.Rects.Where(r => r.Op == "FillRoundedRect" && r.H == 6).ToList();
         Assert.Equal(3, dots.Count);
-        Assert.Equal(2, dots.Count(d => d.W == 14)); // outgoing shrinks while incoming grows
-        Assert.Single(dots, d => d.W == 8);
+        Assert.Equal(2, dots.Count(d => d.W == 11)); // outgoing shrinks while incoming grows
+        Assert.Single(dots, d => d.W == 6);
     }
 
     [Fact]
     public void HoveredDot_BrightensAndShowsHandCursor()
     {
         var c = ArrangedCarousel();
-        c.OnMouseMove(70, 33); // third (inactive) dot
+        c.OnMouseMove(70, 33); // third (inactive) dot — forgiving strip covers the whole reserve
         Assert.Equal(CursorType.Hand, c.Cursor);
 
         var ctx = new RecordingDrawingContext();
         Darkraise.Win32UI.Graphics.VisualTreeRenderer.Render(c, ctx, 100, 50);
-        Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRect" && r.H == 8 && r.Color.A == 220);
+        Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRect" && r.H == 6 && r.Color == ThemeManager.Current.ForegroundMuted);
 
         c.OnMouseMove(50, 10); // slide body
         Assert.Equal(CursorType.Arrow, c.Cursor);
@@ -316,10 +363,9 @@ public class CarouselTests
 
     // ── Edge arrow buttons ──
 
-    // Content area (1,1,98,48); arrows are 28px circles inset 8px from the
-    // edges, vertically centred: left (9,11)-(37,39), right (63,11)-(91,39).
-    // Arrow test points use y=15 — above the dot strip (y 23..43), which wins
-    // overlapping hit-tests because the dots paint on top.
+    // Content area (1,1,98,48); the viewport (content area minus the dot-row reserve) is
+    // (1,1,98,30). Arrows are 28px circles inset 8px from the viewport's edges, vertically centred
+    // within it: left (9,2)-(37,30), right (63,2)-(91,30).
 
     [Fact]
     public void RightArrow_Click_NavigatesForward()

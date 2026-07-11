@@ -172,7 +172,13 @@ public class RatingGroup : Control, IFrameTickable
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
-        var active = Tokens.Warning.Base;
+        // Rating is the user's current choice, which is exactly what the accent means — the
+        // semantic Warning amber never decorates stars (range-pickers.md, §1.3 leakage ban).
+        // _hoverValue distinguishes an unconfirmed preview from the committed Value.
+        var active =
+            IsPressed ? Tokens.Primary.Pressed
+            : _hoverValue.HasValue ? Tokens.Primary.Hover
+            : Tokens.Primary.Base;
         var empty = Tokens.ForegroundMuted;
         for (int i = 0; i < _max; i++)
         {

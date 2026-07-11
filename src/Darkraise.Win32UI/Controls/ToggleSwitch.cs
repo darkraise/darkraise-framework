@@ -93,7 +93,18 @@ public class ToggleSwitch : Control, IFrameTickable
         base.OnMouseDown(button, x, y);
         if (button == MouseButton.Left)
             _pressInSwitch = InSwitchArea(x);
+        InvalidateBoxStyle();
     }
+
+    protected internal override void OnMouseUp(MouseButton button, int x, int y)
+    {
+        base.OnMouseUp(button, x, y);
+        InvalidateBoxStyle();
+    }
+
+    // Pressed only paints while the press originated in the switch column — a drag started on the
+    // trailing label (outside the hit target) must not depress the track.
+    private bool IsSwitchPressed => IsPressed && _pressInSwitch;
 
     protected internal override void OnMouseMove(int x, int y)
     {
@@ -150,10 +161,33 @@ public class ToggleSwitch : Control, IFrameTickable
         // Track position (vertically centered)
         var trackY = oy + (h - TrackHeight) / 2f;
 
-        // Track background — hover lifts only when the pointer is over the switch column.
-        var trackColor = _isOn ? Tokens.Primary.Base : (_overSwitch ? Tokens.Surface3 : Tokens.Surface2);
+        // Track fill — actions.md ToggleSwitch states: ON rides the same Primary rest/hover/pressed
+        // ramp as every other binary control; OFF stays a neutral well that only ever lifts a step,
+        // never picks up the accent. Press is gated to the switch column, matching the click gate.
+        var trackColor = _isOn
+            ? (
+                IsSwitchPressed ? Tokens.Primary.Pressed
+                : _overSwitch ? Tokens.Primary.Hover
+                : Tokens.Primary.Base
+            )
+            : (
+                IsSwitchPressed ? Tokens.Surface2
+                : _overSwitch ? Tokens.Surface1
+                : Tokens.SurfaceSunken
+            );
 
         ctx.FillRoundedRect(ox, trackY, TrackWidth, TrackHeight, TrackHeight / 2f, trackColor);
+
+        // OFF keeps a hairline edge (the accent fill IS the edge once ON, so no border there).
+        // Pixel-snapped so the 1px stroke renders crisp instead of straddling two rows.
+        if (!_isOn)
+        {
+            var borderColor = _overSwitch ? Tokens.BorderHover : Tokens.Border;
+            float bx = MathF.Floor(ox) + 0.5f;
+            float by = MathF.Floor(trackY) + 0.5f;
+            float bh = TrackHeight - 1f;
+            ctx.DrawRoundedRect(bx, by, TrackWidth - 1f, bh, bh / 2f, borderColor, 1f);
+        }
 
         // Thumb position (animated)
         var thumbOffX = ThumbMargin;
@@ -161,8 +195,9 @@ public class ToggleSwitch : Control, IFrameTickable
         var thumbX = ox + thumbOffX + (float)_thumbPosition * (thumbOnX - thumbOffX);
         var thumbY = trackY + ThumbMargin;
 
-        // Thumb color
-        var thumbColor = _isOn ? Tokens.Primary.Foreground : Tokens.Foreground;
+        // Thumb color — OFF is ForegroundMuted (not full-strength Foreground): the muted glyph
+        // reserves full contrast for content that means something, matching Toggle's rest glyph.
+        var thumbColor = _isOn ? Tokens.Primary.Foreground : Tokens.ForegroundMuted;
 
         ctx.FillEllipse(thumbX, thumbY, ThumbSize, ThumbSize, thumbColor);
 

@@ -221,7 +221,9 @@ public class Carousel : ContainerControl, IFrameTickable
             return;
         }
 
-        var slot = new Rectangle(0, 0, Width, Height);
+        // The dot row lives below the viewport (containers.md), so slides fill the control's
+        // height minus the reserved strip — never the full control height.
+        var slot = new Rectangle(0, 0, Width, System.Math.Max(0, Height - DotRowReserve));
         for (int i = 0; i < Children.Count; i++)
         {
             Children[i].IsVisualNode = true;
@@ -360,14 +362,13 @@ public class Carousel : ContainerControl, IFrameTickable
 
     internal void TickForTests(float deltaMs) => ((IFrameTickable)this).OnFrameTick(deltaMs);
 
-    // ── Dot indicators (painted on top of the slides, clickable) ──
+    // ── Dot indicators (painted below the viewport, clickable) ──
 
-    private const int DotSize = 8;
-    private const int ActiveDotWidth = 20;
-    private const int DotGap = 6;
-    private const int DotBottomMargin = 12;
-    private const int DotPadX = 10;
-    private const int DotPadY = 6;
+    // containers.md Carousel anatomy: inactive dot diameter / active pill height, and the active
+    // pill's width. Dot gap and the gap below the viewport ride the SpacingSm/SpacingMd tokens
+    // directly (both cited by name in the spec) rather than duplicating their pixel values here.
+    private const int DotSize = 6;
+    private const int ActiveDotWidth = 16;
 
     private const int ArrowSize = 28;
     private const int ArrowInset = 8;
@@ -381,10 +382,26 @@ public class Carousel : ContainerControl, IFrameTickable
 
     private bool CanGoNext => Loop || _activeIndex < Children.Count - 1;
 
-    private Rectangle GetArrowRect(bool right, Rectangle contentArea)
+    /// <summary>
+    /// Height reserved below the slide viewport for the dot row — its own height plus the
+    /// SpacingMd gap above it (containers.md: "centered SpacingMd below the viewport"). Zero with
+    /// a single slide, matching <see cref="ArrowsVisible"/>'s same Children.Count > 1 gate — there
+    /// is nothing to indicate.
+    /// </summary>
+    private int DotRowReserve => Children.Count > 1 ? DotSize + Tokens.SpacingMd : 0;
+
+    /// <summary>
+    /// The slide viewport: the content area minus the reserved dot row. Arrows overlay the
+    /// viewport only, so they stay centred on the media even though the control's own footprint
+    /// now includes the strip below it.
+    /// </summary>
+    private Rectangle GetViewportArea(Rectangle contentArea) =>
+        new(contentArea.X, contentArea.Y, contentArea.Width, System.Math.Max(0, contentArea.Height - DotRowReserve));
+
+    private Rectangle GetArrowRect(bool right, Rectangle viewportArea)
     {
-        int y = contentArea.Y + (contentArea.Height - ArrowSize) / 2;
-        int x = right ? contentArea.X + contentArea.Width - ArrowInset - ArrowSize : contentArea.X + ArrowInset;
+        int y = viewportArea.Y + (viewportArea.Height - ArrowSize) / 2;
+        int x = right ? viewportArea.X + viewportArea.Width - ArrowInset - ArrowSize : viewportArea.X + ArrowInset;
         return new Rectangle(x, y, ArrowSize, ArrowSize);
     }
 
@@ -392,10 +409,10 @@ public class Carousel : ContainerControl, IFrameTickable
     {
         if (!ArrowsVisible || Width <= 0 || Height <= 0)
             return -1;
-        var ca = GetContentAreaLocal();
-        if (Contains(GetArrowRect(right: false, ca), x, y))
+        var viewport = GetViewportArea(GetContentAreaLocal());
+        if (Contains(GetArrowRect(right: false, viewport), x, y))
             return 0;
-        if (Contains(GetArrowRect(right: true, ca), x, y))
+        if (Contains(GetArrowRect(right: true, viewport), x, y))
             return 1;
         return -1;
     }
@@ -423,10 +440,10 @@ public class Carousel : ContainerControl, IFrameTickable
         int count = Children.Count;
         if (count <= 1)
             return default;
-        int totalW = (count - 1) * DotSize + ActiveDotWidth + (count - 1) * DotGap;
-        int x = contentArea.X + (contentArea.Width - totalW) / 2 - DotPadX;
-        int y = contentArea.Y + contentArea.Height - DotSize - DotBottomMargin - DotPadY;
-        return new Rectangle(x, y, totalW + DotPadX * 2, DotSize + DotPadY * 2);
+        int totalW = (count - 1) * DotSize + ActiveDotWidth + (count - 1) * Tokens.SpacingSm;
+        int x = contentArea.X + (contentArea.Width - totalW) / 2;
+        int y = contentArea.Y + contentArea.Height - DotSize;
+        return new Rectangle(x, y, totalW, DotSize);
     }
 
     private Rectangle[] ComputeDotRects(Rectangle contentArea)
@@ -436,14 +453,14 @@ public class Carousel : ContainerControl, IFrameTickable
         if (count <= 1)
             return rects;
 
-        float totalW = (count - 1) * DotSize + ActiveDotWidth + (count - 1) * DotGap;
+        float totalW = (count - 1) * DotSize + ActiveDotWidth + (count - 1) * Tokens.SpacingSm;
         float x = contentArea.X + (contentArea.Width - totalW) / 2f;
-        int y = contentArea.Y + contentArea.Height - DotSize - DotBottomMargin;
+        int y = contentArea.Y + contentArea.Height - DotSize;
         for (int i = 0; i < count; i++)
         {
             float w = DotSize + (ActiveDotWidth - DotSize) * DotActivity(i);
             rects[i] = new Rectangle((int)System.MathF.Round(x), y, (int)System.MathF.Round(w), DotSize);
-            x += w + DotGap;
+            x += w + Tokens.SpacingSm;
         }
         return rects;
     }
@@ -453,31 +470,48 @@ public class Carousel : ContainerControl, IFrameTickable
 
     private static bool Contains(Rectangle r, int x, int y) => x >= r.X && x < r.X + r.Width && y >= r.Y && y < r.Y + r.Height;
 
+    /// <summary>
+    /// Forgiving hit-test target for the dot row: the whole reserved strip below the viewport
+    /// (not just the painted 6px glyphs), horizontally centred to the dot row's own width. Shared
+    /// by <see cref="HitTestDot"/> and <see cref="ClaimsHitTestPoint"/> so the claimed region and
+    /// the actually-hittable region never drift apart.
+    /// </summary>
+    private Rectangle GetDotHitStripRect(Rectangle contentArea)
+    {
+        if (Children.Count <= 1)
+            return default;
+        var strip = GetIndicatorStripRect(contentArea);
+        return new Rectangle(strip.X, contentArea.Y + contentArea.Height - DotRowReserve, strip.Width, DotRowReserve);
+    }
+
     private int HitTestDot(int x, int y)
     {
         if (Children.Count <= 1 || Width <= 0 || Height <= 0)
             return -1;
         var ca = GetContentAreaLocal();
-        if (!Contains(GetIndicatorStripRect(ca), x, y))
+        if (!Contains(GetDotHitStripRect(ca), x, y))
             return -1;
         var rects = ComputeDotRects(ca);
         for (int i = 0; i < rects.Length; i++)
         {
-            // Forgiving target: half the gap sideways, the scrim pad vertically.
-            var r = new Rectangle(rects[i].X - DotGap / 2, rects[i].Y - DotPadY, rects[i].Width + DotGap, DotSize + DotPadY * 2);
-            if (Contains(r, x, y))
+            // Vertical forgiveness already covered by the strip gate above; pad sideways only,
+            // half the inter-dot gap on each side (matches the strip's own gap token).
+            int left = rects[i].X - Tokens.SpacingSm / 2;
+            int right = rects[i].X + rects[i].Width + Tokens.SpacingSm / 2;
+            if (x >= left && x < right)
                 return i;
         }
         return -1;
     }
 
-    // The slides fill the viewport, so without a claim the deepest slide child
-    // would swallow every indicator/arrow click (the overlay-scrollbar-strip pattern).
+    // The slides fill the viewport above the dot row; the reserved strip below it has no slide
+    // content to conflict with, but the arrows still overlay the viewport, so without a claim the
+    // deepest slide child would swallow every arrow click (the overlay-scrollbar-strip pattern).
     internal override bool ClaimsHitTestPoint(int x, int y)
     {
         if (Children.Count <= 1 || Width <= 0 || Height <= 0)
             return false;
-        if (Contains(GetIndicatorStripRect(GetContentAreaLocal()), x, y))
+        if (Contains(GetDotHitStripRect(GetContentAreaLocal()), x, y))
             return true;
         return HitTestArrow(x, y) >= 0;
     }
@@ -536,21 +570,18 @@ public class Carousel : ContainerControl, IFrameTickable
 
         if (ArrowsVisible)
         {
-            PaintArrow(ctx, GetArrowRect(right: false, contentArea), IconKind.ChevronLeft, CanGoPrev, _hoveredArrow == 0);
-            PaintArrow(ctx, GetArrowRect(right: true, contentArea), IconKind.ChevronRight, CanGoNext, _hoveredArrow == 1);
+            var viewport = GetViewportArea(contentArea);
+            PaintArrow(ctx, GetArrowRect(right: false, viewport), IconKind.ChevronLeft, CanGoPrev, _hoveredArrow == 0);
+            PaintArrow(ctx, GetArrowRect(right: true, viewport), IconKind.ChevronRight, CanGoNext, _hoveredArrow == 1);
         }
 
-        // Subtle scrim pill so the dots stay legible over any slide background.
-        var strip = GetIndicatorStripRect(contentArea);
-        ctx.FillRoundedRect(strip.X, strip.Y, strip.Width, strip.Height, 9999, new Color(0, 0, 0, 70));
-
+        // Dots now sit below the viewport (containers.md), on the control's own background — no
+        // slide media is ever behind them, so no scrim pill is needed to keep them legible.
         var rects = ComputeDotRects(contentArea);
-        var inactive = new Color(255, 255, 255, 150);
-        var hovered = new Color(255, 255, 255, 220);
         for (int i = 0; i < count; i++)
         {
             float a = DotActivity(i);
-            var restColor = i == _hoveredDot && a < 1f ? hovered : inactive;
+            var restColor = i == _hoveredDot && a < 1f ? Tokens.ForegroundMuted : Tokens.ForegroundSubtle;
             var color = a <= 0f ? restColor : Color.Lerp(restColor, Tokens.Primary.Base, a);
             var r = rects[i];
             ctx.FillRoundedRect(r.X, r.Y, r.Width, r.Height, DotSize / 2f, color);
@@ -559,8 +590,9 @@ public class Carousel : ContainerControl, IFrameTickable
 
     private static void PaintArrow(IDrawingContext ctx, Rectangle r, IconKind chevron, bool enabled, bool hovered)
     {
-        // Same scrim language as the dot strip so the buttons read over any
-        // slide; a disabled end (Loop = false) keeps the plate but mutes the glyph.
+        // Arrows still overlay the slide media (unlike the dot row, which moved below the
+        // viewport), so they keep their solid scrim plate for legibility over arbitrary media —
+        // CL-19 owns any further arrow redesign. A disabled end (Loop = false) mutes the glyph.
         var bg = enabled && hovered ? new Color(0, 0, 0, 120) : new Color(0, 0, 0, 70);
         ctx.FillEllipse(r.X, r.Y, r.Width, r.Height, bg);
 

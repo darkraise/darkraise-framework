@@ -34,11 +34,60 @@ public class BoxTests
     [InlineData(Box.BoxSurfaceVariant.None, SurfaceLevel.None)]
     [InlineData(Box.BoxSurfaceVariant.Muted, SurfaceLevel.Sunken)]
     [InlineData(Box.BoxSurfaceVariant.Card, SurfaceLevel.Raised)]
-    [InlineData(Box.BoxSurfaceVariant.Accent, SurfaceLevel.Surface2)]
+    // Accent can't ride a fixed SurfaceLevel — its 14%-alpha fill tracks the live accent, computed
+    // in ComputeBoxStyle (see AccentVariant_* below), not via the SurfaceLevel/GetPaintedBackground path.
+    [InlineData(Box.BoxSurfaceVariant.Accent, SurfaceLevel.None)]
     public void Variant_ResolvesToSurfaceLevel(Box.BoxSurfaceVariant variant, SurfaceLevel expected)
     {
         var box = new Box { Variant = variant };
         Assert.Equal(expected, box.Surface);
+    }
+
+    // ── CL-1: Accent resolves the §3.4 Primary-14% treatment ──
+
+    [Fact]
+    public void AccentVariant_FillsWithSelectionFillToken()
+    {
+        var box = new Box { Variant = Box.BoxSurfaceVariant.Accent };
+        Assert.Equal(ThemeManager.Current.SelectionFill, box.CurrentBoxStyle.Background);
+    }
+
+    [Fact]
+    public void AccentVariant_Bordered_UsesPrimaryAtHaloAlpha()
+    {
+        var t = ThemeManager.Current;
+        var box = new Box { Variant = Box.BoxSurfaceVariant.Accent, Bordered = true };
+
+        var expected = t.Primary.Base.WithAlpha((byte)(255 * t.FocusHaloAlpha));
+        Assert.Equal(expected, box.CurrentBoxStyle.BorderColor);
+        Assert.Equal(1f, box.CurrentBoxStyle.BorderWidth);
+    }
+
+    [Fact]
+    public void AccentVariant_NotBordered_NoBorderColor()
+    {
+        var box = new Box { Variant = Box.BoxSurfaceVariant.Accent, Bordered = false };
+        Assert.Null(box.CurrentBoxStyle.BorderColor);
+    }
+
+    [Fact]
+    public void AccentVariant_ExplicitBorderVariant_OverridesTheAccentHairline()
+    {
+        var t = ThemeManager.Current;
+        var box = new Box
+        {
+            Variant = Box.BoxSurfaceVariant.Accent,
+            Bordered = true,
+            BorderVariant = SemanticVariant.Destructive,
+        };
+        Assert.Equal(t.Destructive.Base, box.CurrentBoxStyle.BorderColor);
+    }
+
+    [Fact]
+    public void NonAccentVariant_KeepsNeutralSurfaceFill_NotSelectionFill()
+    {
+        var box = new Box { Variant = Box.BoxSurfaceVariant.Muted };
+        Assert.NotEqual(ThemeManager.Current.SelectionFill, box.CurrentBoxStyle.Background);
     }
 
     [Fact]

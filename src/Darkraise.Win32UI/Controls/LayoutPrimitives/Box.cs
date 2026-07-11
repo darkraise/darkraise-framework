@@ -127,7 +127,9 @@ public class Box : Panel
                 BoxSurfaceVariant.None => SurfaceLevel.None,
                 BoxSurfaceVariant.Muted => SurfaceLevel.Sunken,
                 BoxSurfaceVariant.Card => SurfaceLevel.Raised,
-                BoxSurfaceVariant.Accent => SurfaceLevel.Surface2,
+                // Accent can't ride a fixed SurfaceLevel — its fill tracks the live accent at a
+                // fixed alpha (§3.4), so ComputeBoxStyle special-cases it below instead.
+                BoxSurfaceVariant.Accent => SurfaceLevel.None,
                 _ => SurfaceLevel.None,
             };
             InvalidateBoxStyle();
@@ -158,6 +160,35 @@ public class Box : Panel
             CornerRadius = ResolveRadius(value);
             InvalidateBoxStyle();
         }
+    }
+
+    protected override BoxStyle ComputeBoxStyle()
+    {
+        var style = base.ComputeBoxStyle();
+        if (_surfaceVariant != BoxSurfaceVariant.Accent)
+            return style;
+
+        // §3.4 subtle recipe: Primary composited at 14% over the host — the same fixed alpha as
+        // SelectionFill — rather than a flat SurfaceLevel tint, so the callout tracks the live accent.
+        style = style with
+        {
+            Background = Tokens.SelectionFill,
+        };
+
+        // Hairline rule (layout.md): any Box with a fill is bordered. Accent's hairline is Primary at
+        // the §6 halo alpha (25%) rather than the neutral Muted/Card border. An explicit BorderVariant
+        // still wins — ApplyBorderOverrides layers its BorderColor override on top of whatever this
+        // returns, so a semantic/custom variant is untouched.
+        if (ShowBorder && _borderVariant == SemanticVariant.Default)
+        {
+            style = style with
+            {
+                BorderColor = Tokens.Primary.Base.WithAlpha((byte)(255 * Tokens.FocusHaloAlpha)),
+                BorderWidth = 1f,
+            };
+        }
+
+        return style;
     }
 
     private int ResolveSpacing(BoxPadding p) =>
