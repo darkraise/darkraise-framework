@@ -37,7 +37,7 @@ public class Skeleton : Control, IFrameTickable
         return new BoxStyle
         {
             Background = Tokens.Surface3,
-            // Default 4px radius; the universal Control.CornerRadius knob overrides it (applied centrally).
+            // Tracks the theme's radius axis (0 Sharp / 4 Rounded / 10 Pill), same as other controls.
             Radius = new CornerRadius(Tokens.RadiusSm),
             Opacity = alpha,
         };
