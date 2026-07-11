@@ -163,4 +163,19 @@ public class InputOtpTests
         otp.Length = 2;
         Assert.Equal("12", otp.Value);
     }
+
+    [Fact]
+    public void Slots_FillSurfaceSunken_NotPageBackground()
+    {
+        var otp = new InputOTP { Length = 4, IsVisualNode = true };
+        var size = otp.MeasureOverride(new Size(400, 100));
+        otp.ArrangeOverride(new Rectangle(0, 0, size.Width, size.Height));
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(otp, ctx, otp.Width, otp.Height);
+
+        var slots = ctx.Rects.Where(r => r.Op == "FillRoundedRectWithBorder").ToList();
+        Assert.Equal(4, slots.Count);
+        Assert.All(slots, s => Assert.Equal(ThemeManager.Current.SurfaceSunken, s.Color));
+    }
 }

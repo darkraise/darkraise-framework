@@ -139,7 +139,7 @@ public class AdornedInput : Panel
             : Tokens.Border;
         return new BoxStyle
         {
-            Background = Tokens.Background,
+            Background = Tokens.SurfaceSunken,
             BorderColor = border,
             BorderWidth = 1f,
             Radius = new CornerRadius(Tokens.RadiusMd),

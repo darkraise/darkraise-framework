@@ -91,4 +91,11 @@ public class PasswordInputTests
         var pi = new PasswordInput { PasswordChar = '*' };
         Assert.Equal('*', pi.InputBox.PasswordChar);
     }
+
+    [Fact]
+    public void Well_FillsSurfaceSunken_NotPageBackground()
+    {
+        var pi = new PasswordInput();
+        Assert.Equal(ThemeManager.Current.SurfaceSunken, pi.CurrentBoxStyle.Background);
+    }
 }

@@ -370,7 +370,7 @@ public class TextBox : Control
                 // EDIT is offscreen — set matching colors to avoid visual artifacts
                 // if it briefly becomes visible during focus transitions.
                 var hdc = wParam;
-                var bg = Tokens.Background;
+                var bg = Tokens.SurfaceSunken;
                 NativeMethods.SetTextColor(hdc, (uint)Tokens.Foreground.ToColorRef());
                 NativeMethods.SetBkColor(hdc, (uint)bg.ToColorRef());
 
@@ -444,7 +444,7 @@ public class TextBox : Control
             ring = HasError ? new FocusRing(Tokens.Destructive.Base, 1f, 0f) : FocusRing.Input(Tokens);
         return new BoxStyle
         {
-            Background = Tokens.Background,
+            Background = Tokens.SurfaceSunken,
             BorderColor = borderColor,
             BorderWidth = 1f,
             Radius = new CornerRadius(Tokens.RadiusMd),

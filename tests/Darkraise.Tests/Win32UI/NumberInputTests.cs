@@ -36,4 +36,11 @@ public class NumberInputTests
         ni.StepForTest(-1); // -5 → clamp to 0
         Assert.Equal(0d, ni.Value);
     }
+
+    [Fact]
+    public void Well_FillsSurfaceSunken_NotPageBackground()
+    {
+        var ni = new NumberInput();
+        Assert.Equal(ThemeManager.Current.SurfaceSunken, ni.CurrentBoxStyle.Background);
+    }
 }

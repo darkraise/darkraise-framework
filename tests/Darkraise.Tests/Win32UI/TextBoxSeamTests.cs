@@ -1,6 +1,7 @@
 namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Theming;
 using Xunit;
 
@@ -69,5 +70,33 @@ public class TextBoxSeamTests
         box.ClickClearForTest();
         Assert.Equal("", box.Text);
         Assert.Equal("", fired);
+    }
+
+    [Fact]
+    public void Well_FillsSurfaceSunken_NotPageBackground()
+    {
+        var box = new TextBox();
+        Assert.Equal(ThemeManager.Current.SurfaceSunken, box.CurrentBoxStyle.Background);
+    }
+
+    [Fact]
+    public void WM_CTLCOLOREDIT_PaintsOffscreenEditWithSurfaceSunken()
+    {
+        // The EDIT is offscreen, so WM_CTLCOLOREDIT never reaches the screen — but it must still
+        // agree with the D2D-painted well (ComputeBoxStyle) to avoid a flash if it briefly becomes
+        // visible during focus transitions. SetBkColor returns the DC's *previous* background color,
+        // so calling it again after the handler reads back exactly what the handler set.
+        var box = new TextBox();
+        var hdc = NativeMethods.CreateCompatibleDC(IntPtr.Zero);
+        try
+        {
+            box.HandleMessage(NativeConstants.WM_CTLCOLOREDIT, hdc, IntPtr.Zero);
+            uint appliedBkColor = NativeMethods.SetBkColor(hdc, 0);
+            Assert.Equal((uint)ThemeManager.Current.SurfaceSunken.ToColorRef(), appliedBkColor);
+        }
+        finally
+        {
+            NativeMethods.DeleteDC(hdc);
+        }
     }
 }

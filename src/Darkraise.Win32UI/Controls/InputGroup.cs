@@ -121,7 +121,7 @@ public class InputGroup : ContainerControl
             : null;
         return new BoxStyle
         {
-            Background = Tokens.Background,
+            Background = Tokens.SurfaceSunken,
             BorderColor = borderColor,
             BorderWidth = 1f,
             Radius = new CornerRadius(Tokens.RadiusMd),

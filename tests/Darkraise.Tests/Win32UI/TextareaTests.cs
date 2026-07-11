@@ -158,4 +158,12 @@ public class TextareaTests
 
         Assert.Equal(before, spy.LayoutCount);
     }
+
+    [Fact]
+    public void Well_FillsSurfaceSunken_ViaInheritedTextBoxChrome()
+    {
+        // Textarea doesn't override ComputeBoxStyle — it inherits TextBox's well chrome as-is.
+        var ta = new Textarea();
+        Assert.Equal(ThemeManager.Current.SurfaceSunken, ta.CurrentBoxStyle.Background);
+    }
 }

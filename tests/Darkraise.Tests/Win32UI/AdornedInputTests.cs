@@ -46,6 +46,13 @@ public class AdornedInputTests
     }
 
     [Fact]
+    public void Well_FillsSurfaceSunken_NotPageBackground()
+    {
+        var adorned = new AdornedInput();
+        Assert.Equal(ThemeManager.Current.SurfaceSunken, adorned.CurrentBoxStyle.Background);
+    }
+
+    [Fact]
     public void ReplacingAffix_DetachesOldWithoutDisposing_AndReDocksFieldLast()
     {
         var adorned = new AdornedInput();

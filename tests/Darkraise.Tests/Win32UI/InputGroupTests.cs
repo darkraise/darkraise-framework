@@ -71,6 +71,13 @@ public class InputGroupTests
     }
 
     [Fact]
+    public void Well_FillsSurfaceSunken_NotPageBackground()
+    {
+        var g = new InputGroup();
+        Assert.Equal(ThemeManager.Current.SurfaceSunken, g.CurrentBoxStyle.Background);
+    }
+
+    [Fact]
     public void AutoGrow_input_grows_the_group()
     {
         var g = new InputGroup();

@@ -170,7 +170,7 @@ public class InputOTP : Control
 
             var border = slotActive ? Tokens.Primary.Base : Tokens.Border;
             float bw = slotActive ? 1.5f : 1f;
-            ctx.FillRoundedRectWithBorder(x, top, SlotW, SlotH, Tokens.RadiusMd, Tokens.Background, border, bw);
+            ctx.FillRoundedRectWithBorder(x, top, SlotW, SlotH, Tokens.RadiusMd, Tokens.SurfaceSunken, border, bw);
 
             if (i < _value.Length)
             {
