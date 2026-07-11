@@ -364,7 +364,7 @@ public class TabRendererTests
             MakeRc(tabs, TwoBounds(), activeIndex: 0, hoverIndex: -1, closeHoverIndex: 0)
         );
 
-        var hoverFill = ThemeManager.Current.Foreground.WithAlpha(48);
+        var hoverFill = ThemeManager.Current.OnColorHoverOverlay;
         Assert.Contains(ctx.Rects, r => r.Op == "FillRoundedRect" && r.Color.Equals(hoverFill)); // close hover background
     }
 
@@ -388,7 +388,7 @@ public class TabRendererTests
                 MakeRc(tabs, TwoBounds(), activeIndex: 0, hoverIndex: -1, closeHoverIndex: 0)
             );
 
-            var hoverFill = ThemeManager.Current.Foreground.WithAlpha(48);
+            var hoverFill = ThemeManager.Current.OnColorHoverOverlay;
             var chip = ctx.Rects.Single(r => r.Op == "FillRoundedRect" && r.Color.Equals(hoverFill));
             Assert.Equal(ThemeManager.Current.RadiusSm, chip.Radius);
         }
@@ -409,7 +409,7 @@ public class TabRendererTests
         var ctx = new RecordingDrawingContext();
         new UnderlineTabStripRenderer().PaintStrip(ctx, MakeRc(tabs, TwoBounds(), activeIndex: 0, hoverIndex: -1));
 
-        var hoverFill = ThemeManager.Current.Foreground.WithAlpha(48);
+        var hoverFill = ThemeManager.Current.OnColorHoverOverlay;
         Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRoundedRect" && r.Color.Equals(hoverFill));
     }
 

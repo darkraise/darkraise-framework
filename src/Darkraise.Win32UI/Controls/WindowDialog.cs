@@ -330,8 +330,8 @@ public class WindowDialog : Window
             chrome.CaptionBackground = a.Base;
             chrome.CaptionForeground = a.Foreground;
             chrome.BorderColor = t.AccentBorderFor(a);
-            chrome.SystemButtonHoverBackground = a.Foreground.WithAlpha(26);
-            chrome.SystemButtonPressedBackground = a.Foreground.WithAlpha(46);
+            chrome.SystemButtonHoverBackground = t.OnColorHoverOverlay;
+            chrome.SystemButtonPressedBackground = t.OnColorPressedOverlay;
         }
         else
         {

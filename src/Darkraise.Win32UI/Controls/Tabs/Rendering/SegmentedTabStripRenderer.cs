@@ -69,7 +69,7 @@ public sealed class SegmentedTabStripRenderer : ITabStripRenderer
                     textColor: textColor,
                     iconColor: textColor,
                     closeColor: closeHovered ? rc.Tokens.Foreground : rc.Tokens.ForegroundMuted,
-                    closeHoverFill: closeHovered ? rc.Tokens.Foreground.WithAlpha(48) : (Color?)null,
+                    closeHoverFill: closeHovered ? rc.Tokens.OnColorHoverOverlay : (Color?)null,
                     badgeFill: rc.Tokens.Primary.Base,
                     badgeText: rc.Tokens.Primary.Foreground,
                     fontWeight: weight

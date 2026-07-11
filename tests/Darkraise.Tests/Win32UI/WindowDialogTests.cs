@@ -216,6 +216,33 @@ public class WindowDialogTests
     }
 
     [Fact]
+    public void TintedCaption_SystemButtonWashes_ResolveToOnColorOverlayTokens()
+    {
+        var d = new WindowDialog { Title = "Delete", Variant = SemanticVariant.Destructive };
+        d.ApplyVariant();
+        var t = ThemeManager.Current;
+        Assert.Equal(t.OnColorHoverOverlay, d.ChromeForTest.ResolveSystemButtonHoverBackground(t));
+        Assert.Equal(t.OnColorPressedOverlay, d.ChromeForTest.ResolveSystemButtonPressedBackground(t));
+    }
+
+    [Fact]
+    public void UntintedCaption_SystemButtonWashes_FallBackToOnColorOverlayTokens()
+    {
+        var d = new WindowDialog
+        {
+            Title = "Delete",
+            Variant = SemanticVariant.Destructive,
+            TintedCaption = false,
+        };
+        d.ApplyVariant();
+        var t = ThemeManager.Current;
+        Assert.Null(d.ChromeForTest.SystemButtonHoverBackground);
+        Assert.Null(d.ChromeForTest.SystemButtonPressedBackground);
+        Assert.Equal(t.OnColorHoverOverlay, d.ChromeForTest.ResolveSystemButtonHoverBackground(t));
+        Assert.Equal(t.OnColorPressedOverlay, d.ChromeForTest.ResolveSystemButtonPressedBackground(t));
+    }
+
+    [Fact]
     public void NeutralCaption_WhenTintedCaptionFalse()
     {
         var d = new WindowDialog

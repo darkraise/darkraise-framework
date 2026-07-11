@@ -66,31 +66,47 @@ public class WindowChromeResolverTests
     }
 
     [Fact]
-    public void AccentTitleBar_SystemButtonBackgrounds_OverlayAccentForeground()
+    public void SystemButtonHoverBackground_ResolvesToOnColorHoverOverlayToken()
     {
+        var t = ThemeManager.Current;
+        var chrome = new WindowChrome();
+        Assert.Equal(t.OnColorHoverOverlay, chrome.ResolveSystemButtonHoverBackground(t));
+    }
+
+    [Fact]
+    public void SystemButtonPressedBackground_ResolvesToOnColorPressedOverlayToken()
+    {
+        var t = ThemeManager.Current;
+        var chrome = new WindowChrome();
+        Assert.Equal(t.OnColorPressedOverlay, chrome.ResolveSystemButtonPressedBackground(t));
+    }
+
+    [Fact]
+    public void AccentTitleBar_SystemButtonBackgrounds_StillResolveToThemeForegroundToken()
+    {
+        // The overlay tokens derive from the theme Foreground (design-system.md §3.6)
+        // regardless of AccentTitleBar — the caption tint does not carry into the wash.
         ThemeManager.SetAccentTitleBar(true);
         var t = ThemeManager.Current;
         var chrome = new WindowChrome();
-        var hover = chrome.ResolveSystemButtonHoverBackground(t);
-        var pressed = chrome.ResolveSystemButtonPressedBackground(t);
-        // Overlay carries the accent foreground RGB at a translucent alpha.
-        Assert.Equal((t.Primary.Foreground.R, t.Primary.Foreground.G, t.Primary.Foreground.B), (hover.R, hover.G, hover.B));
-        Assert.True(hover.A is > 0 and < 255);
-        Assert.True(pressed.A > hover.A);
+        Assert.Equal(t.OnColorHoverOverlay, chrome.ResolveSystemButtonHoverBackground(t));
+        Assert.Equal(t.OnColorPressedOverlay, chrome.ResolveSystemButtonPressedBackground(t));
         ThemeManager.Initialize();
     }
 
     [Fact]
-    public void NoAccentTitleBar_SystemButtonHover_IsForegroundOverlayDistinctFromCaption()
+    public void SystemButtonHoverBackground_ExplicitOverrideWins()
     {
-        var t = ThemeManager.Current;
-        var chrome = new WindowChrome();
-        var hover = chrome.ResolveSystemButtonHoverBackground(t);
-        // The min/max hover must NOT equal the caption background (the prior
-        // Surface2-on-Surface2 bug that made the hover invisible).
-        Assert.NotEqual(chrome.ResolveCaptionBackground(t, active: true), hover);
-        Assert.Equal((t.Foreground.R, t.Foreground.G, t.Foreground.B), (hover.R, hover.G, hover.B));
-        Assert.True(hover.A is > 0 and < 255);
-        Assert.True(chrome.ResolveSystemButtonPressedBackground(t).A > hover.A);
+        var custom = new Color(9, 9, 9, 9);
+        var chrome = new WindowChrome { SystemButtonHoverBackground = custom };
+        Assert.Equal(custom, chrome.ResolveSystemButtonHoverBackground(ThemeManager.Current));
+    }
+
+    [Fact]
+    public void SystemButtonPressedBackground_ExplicitOverrideWins()
+    {
+        var custom = new Color(9, 9, 9, 9);
+        var chrome = new WindowChrome { SystemButtonPressedBackground = custom };
+        Assert.Equal(custom, chrome.ResolveSystemButtonPressedBackground(ThemeManager.Current));
     }
 }

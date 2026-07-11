@@ -215,7 +215,7 @@ public sealed class ElevatedTabStripRenderer : ITabStripRenderer
             badgeFill: rc.Tokens.Primary.Base,
             badgeText: rc.Tokens.Primary.Foreground,
             fontWeight: weight,
-            closeHoverFill: closeHovered ? rc.Tokens.Foreground.WithAlpha(48) : (Color?)null
+            closeHoverFill: closeHovered ? rc.Tokens.OnColorHoverOverlay : (Color?)null
         );
     }
 }
