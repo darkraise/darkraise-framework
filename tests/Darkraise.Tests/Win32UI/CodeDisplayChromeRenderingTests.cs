@@ -175,4 +175,28 @@ public class CodeDisplayChromeRenderingTests
         var tokens = ThemeManager.Current;
         Assert.Contains(ctx.Rects, r => r.Op == "FillRectangle" && r.W == 1f && r.Color == tokens.Border);
     }
+
+    // The sticky-scroll header band repaints its own copy of the gutter separator (Folding.cs); it must
+    // track the same Border token as the always-visible one, not the BorderSubtle it missed in 78915b1.
+    [Fact]
+    public void StickyBandSeparator_UsesBorder_NotBorderSubtle()
+    {
+        var lines = new List<string> { "class C", "    def m" };
+        for (int i = 0; i < 60; i++)
+            lines.Add($"        stmt{i}");
+        var cd = Editor(string.Join("\n", lines));
+        cd.StickyScroll = true;
+        cd.GoToLine(lines.Count); // scroll deep into the body so "class C" / "def m" pin as sticky headers
+        var ctx = Render(cd);
+        var tokens = ThemeManager.Current;
+
+        // Sanity: the pinned band's own gutter numbers ("1" for "class C", "2" for "def m") only appear
+        // through PaintStickyHeaders here, since the visible (unpinned) rows are scrolled far past them.
+        Assert.Contains(ctx.Texts, t => t.Text == "1");
+        Assert.Contains(ctx.Texts, t => t.Text == "2");
+
+        // Two vertical 1px gutter separators should read Border: the always-visible one (07-02 #32) and
+        // the sticky-scroll band's own copy, which still repainted BorderSubtle before this fix.
+        Assert.Equal(2, ctx.Rects.Count(r => r.Op == "FillRectangle" && r.W == 1f && r.Color == tokens.Border));
+    }
 }

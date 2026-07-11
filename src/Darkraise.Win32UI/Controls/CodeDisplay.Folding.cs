@@ -471,7 +471,7 @@ public partial class CodeDisplay
             PaintLine(ctx, headers[k], _textTop + k * _lineHeight, palette);
         ctx.ResetClip();
         if (_showLineNumbers && _gutterW > 0) // keep the gutter separator visible through the band
-            ctx.FillRectangle(contentArea.X + _gutterW, _textTop, 1, bandH, Tokens.BorderSubtle);
+            ctx.FillRectangle(contentArea.X + _gutterW, _textTop, 1, bandH, Tokens.Border);
         ctx.FillRectangle(contentArea.X, _textTop + bandH, bandW, 1, Tokens.BorderSubtle);
     }
 
