@@ -943,7 +943,13 @@ public class TabControl : ContainerControl, IScrollable
         }
 
         MenuPopup? popup = null;
-        popup = new MenuPopup(items, onDismiss: () => popup?.CloseAll()) { TriggerScreenRect = triggerRect, OwnerHandle = wh };
+        popup = new MenuPopup(items, onDismiss: () => popup?.CloseAll())
+        {
+            TriggerScreenRect = triggerRect,
+            OwnerHandle = wh,
+            OwnerWindow = ownerWindow,
+            Trigger = this,
+        };
         popup.Show(pt.X, pt.Y);
     }
 

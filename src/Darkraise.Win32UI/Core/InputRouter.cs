@@ -20,6 +20,15 @@ internal sealed class InputRouter
     // what used to be a separate _restoreFocus field duplicated on every overlay control.
     private readonly List<(Control Scope, Control? Restore)> _focusScopes = [];
 
+    // Owner-scoped Esc dismissal stack — every open Popover-family popup and every root MenuPopup
+    // chain (Menu/ContextMenu/TabControl overflow) registers here via PushOverlay on open and
+    // PopOverlay on close, in open order (most-recently-opened last). Living on InputRouter — one
+    // instance per Window — is what scopes it BY OWNER: a second Window's overlays live on that
+    // Window's own router and never appear here, so Esc on one window can't eat another's overlay.
+    private readonly List<IDismissibleOverlay> _openOverlays = [];
+
+    private const int VkEscape = 0x1B;
+
     public InputRouter(Window window)
     {
         _window = window;
@@ -163,6 +172,10 @@ internal sealed class InputRouter
     /// <summary>Returns <c>true</c> if some control in the focus chain consumed the key.</summary>
     public bool HandleKeyDown(int keyCode)
     {
+        // VK_ESCAPE is checked ahead of Tab and the general bubble — see HandleEscape.
+        if (keyCode == VkEscape)
+            return HandleEscape(FocusedControl);
+
         // Tab navigation — only plain Tab and Shift+Tab move focus.
         // Ctrl+Tab is forwarded to the focused control (e.g. TabControl uses it for tab cycling).
         if (keyCode == 0x09) // VK_TAB
@@ -176,6 +189,46 @@ internal sealed class InputRouter
 
         return BubbleKeyDown(FocusedControl, keyCode);
     }
+
+    /// <summary>
+    /// The single crossing point for VK_ESCAPE — reached both from <see cref="HandleKeyDown"/>'s own
+    /// WM_KEYDOWN dispatch and from a native-EDIT host's forwarded Esc (<c>TextBox.HandleEscapeKey</c>,
+    /// which calls this directly since OS keyboard focus sits on its offscreen EDIT, not on this
+    /// router, so <see cref="HandleKeyDown"/> never sees the key at all). Checks this window's
+    /// overlay stack before falling back to <see cref="BubbleKeyDown"/>, so an open overlay always
+    /// wins the first Esc — including one hosted inside a Popover whose content has no
+    /// <see cref="Control.Parent"/> chain back to this window, where bubbling alone would dead-end.
+    /// Popped overlays are re-checked rather than assumed gone: a MenuPopup chain's deepest submenu
+    /// closes on one press while the chain itself stays registered, so a second press reaches the
+    /// SAME top-of-stack entry and this time closes the whole thing.
+    /// </summary>
+    internal bool HandleEscape(Control? bubbleStart)
+    {
+        if (_openOverlays.Count > 0)
+        {
+            var top = _openOverlays[^1];
+            var focusTarget = top.DismissForEscape();
+            if (focusTarget is { Visible: true, Focusable: true } && focusTarget.OwnerWindow == _window)
+                SetFocus(focusTarget, focusVisible: true);
+            return true;
+        }
+
+        return BubbleKeyDown(bubbleStart, VkEscape);
+    }
+
+    /// <summary>
+    /// Register an open overlay on this window's Esc-dismissal stack (most-recently-opened last).
+    /// Idempotent per overlay — re-pushing one already on the stack (e.g. a Popover resuming from
+    /// its leave animation) is a no-op so it keeps its existing stack position.
+    /// </summary>
+    internal void PushOverlay(IDismissibleOverlay overlay)
+    {
+        if (!_openOverlays.Contains(overlay))
+            _openOverlays.Add(overlay);
+    }
+
+    /// <summary>Remove <paramref name="overlay"/> from the Esc-dismissal stack. A no-op if it isn't on it.</summary>
+    internal void PopOverlay(IDismissibleOverlay overlay) => _openOverlays.Remove(overlay);
 
     /// <summary>
     /// Core Tab-key handling, isolated from live OS modifier state so tests can drive Shift+Tab

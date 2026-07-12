@@ -196,13 +196,8 @@ public class ComboBox : Control, IFrameTickable
                     _popover!.IsOpen = true;
                 }
                 return true;
-            case 0x1B: // VK_ESCAPE — only closing the dropdown counts as consumed
-                if (IsOpen)
-                {
-                    _popover!.IsOpen = false;
-                    return true;
-                }
-                return false;
+            // VK_ESCAPE: no local branch — InputRouter's owner-scoped overlay stack closes the
+            // dropdown Popover before this ever runs (see InputRouter.HandleEscape).
             case 0x20: // VK_SPACE — no-op while already open
                 if (!IsOpen)
                 {
@@ -284,6 +279,13 @@ public class ComboBox : Control, IFrameTickable
     }
 
     internal ComboBoxList CreateDropdownListForTest() => new(this);
+
+    /// <summary>Opens the dropdown without creating a real popup HWND — see <see cref="Popover.MarkOpenForTest"/>.</summary>
+    internal void MarkOpenForTest()
+    {
+        EnsurePopover();
+        _popover!.MarkOpenForTest();
+    }
 
     // ── Dropdown list content ──
 

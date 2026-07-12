@@ -10,13 +10,19 @@ using Darkraise.Win32UI.Theming;
 /// Shared popup window used by both Menu (dropdown) and ContextMenu.
 /// Renders menu items vertically with icon area, text, shortcut, and sub-popup support.
 /// </summary>
-internal class MenuPopup : Control
+internal class MenuPopup : Control, IDismissibleOverlay
 {
     private readonly List<MenuItem> _items;
     private readonly Action? _onDismiss;
     private int _highlightedIndex = -1;
     private MenuPopup? _subPopup;
     private MenuPopup? _parent; // null for the root popup (which owns mouse capture)
+
+    /// <summary>
+    /// The control that opened this chain (root popup only) — a Menu bar, or whatever control
+    /// invoked a ContextMenu/TabControl overflow. Esc-close returns focus here.
+    /// </summary>
+    internal Control? Trigger { get; init; }
 
     /// <summary>
     /// Screen rect of the bar item that opened this menu (root popup only). A mouse-up there is the
@@ -115,13 +121,19 @@ internal class MenuPopup : Control
         );
 
         if (_parent is null)
+        {
             NativeMethods.SetCapture(Handle);
+            OwnerWindow?.InputRouter?.PushOverlay(this);
+        }
     }
 
     public void CloseAll()
     {
         if (_parent is null)
+        {
             NativeMethods.ReleaseCapture();
+            OwnerWindow?.InputRouter?.PopOverlay(this);
+        }
         _subPopup?.CloseAll();
         _subPopup = null;
         _d2dContext?.Dispose();
@@ -366,6 +378,42 @@ internal class MenuPopup : Control
         else
             root.CloseAll();
     }
+
+    /// <summary>
+    /// Esc closes one level: the deepest open submenu if the chain has one (the chain itself stays
+    /// registered on the router — a second Esc will land here again and close the rest), or the
+    /// whole chain, refocusing <see cref="Trigger"/>, once no submenu remains open. Only ever
+    /// invoked on the root — submenus never register on <see cref="InputRouter"/> themselves.
+    /// </summary>
+    Control? IDismissibleOverlay.DismissForEscape()
+    {
+        var deepest = this;
+        while (deepest._subPopup is not null)
+            deepest = deepest._subPopup;
+
+        if (deepest._parent is { } parent)
+        {
+            deepest.CloseAll();
+            parent._subPopup = null;
+            return null;
+        }
+
+        Dismiss();
+        return Trigger;
+    }
+
+    // ── Test seams ──
+
+    /// <summary>Wire <paramref name="sub"/> as this popup's open submenu without driving real mouse hover.</summary>
+    internal void AttachSubmenuForTest(MenuPopup sub)
+    {
+        sub._parent = this;
+        _subPopup = sub;
+    }
+
+    internal MenuPopup? SubPopupForTest => _subPopup;
+
+    internal Control? DismissForEscapeForTest() => ((IDismissibleOverlay)this).DismissForEscape();
 
     private void OpenSubPopup(int parentIndex)
     {

@@ -219,10 +219,14 @@ public class TextBox : Control
     public event Action? Cancelled;
 
     /// <summary>
-    /// VK_ESCAPE branch of <see cref="EditSubclassProc"/>, extracted so bubbling is exercisable
-    /// without a live native EDIT/message loop. A local <see cref="Cancelled"/> handler wins
-    /// (existing behavior, unchanged); otherwise the key bubbles from this control up through
-    /// <see cref="Control.Parent"/> via the owner window's <see cref="InputRouter"/> — so an
+    /// VK_ESCAPE branch of <see cref="EditSubclassProc"/>, extracted so this is exercisable without
+    /// a live native EDIT/message loop. A local <see cref="Cancelled"/> handler wins (existing
+    /// behavior, unchanged); otherwise the key is forwarded to the owner window's
+    /// <see cref="InputRouter.HandleEscape"/> starting at this control — the SAME crossing point
+    /// <see cref="InputRouter.HandleKeyDown"/> uses for its own WM_KEYDOWN dispatch, so a field
+    /// hosted inside a Popover closes that popover here too (the router's overlay-stack check runs
+    /// before the <see cref="Control.Parent"/> bubble, which would otherwise dead-end inside a
+    /// popover's detached content tree). Falling through to that same method also means an
     /// enclosing ModalDialog/Drawer still closes on Esc even though OS keyboard focus sits on this
     /// control's offscreen EDIT, which the router's own WM_KEYDOWN dispatch never sees.
     /// </summary>
@@ -233,7 +237,7 @@ public class TextBox : Control
             cancel();
             return true;
         }
-        return (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.BubbleKeyDown(this, VkEscape) == true;
+        return (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.HandleEscape(this) == true;
     }
 
     /// <summary>Raised when the field gains focus (lets a wrapper show a focus-within ring).</summary>
@@ -924,7 +928,7 @@ public class TextBox : Control
 
         var parent = (OwnerWindow ?? FindOwnerWindow())?.Handle ?? IntPtr.Zero;
         NativeMethods.GetCursorPos(out var pt);
-        menu.Show(parent, pt.X, pt.Y);
+        menu.Show(parent, pt.X, pt.Y, this);
     }
 
     private void SendEditCommand(uint msg)

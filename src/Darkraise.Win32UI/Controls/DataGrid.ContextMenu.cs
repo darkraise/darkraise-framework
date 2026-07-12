@@ -46,7 +46,7 @@ public partial class DataGrid
 
         var menu = CellContextMenu?.Invoke(context);
         if (menu is { Items.Count: > 0 } && (OwnerWindow ?? FindOwnerWindow())?.Handle is { } host && host != IntPtr.Zero)
-            menu.Show(host, pt.X, pt.Y);
+            menu.Show(host, pt.X, pt.Y, this);
     }
 
     // ── Test seam ──

@@ -23,7 +23,7 @@ public partial class TreeView
         if (menu is { Items.Count: > 0 } && (OwnerWindow ?? FindOwnerWindow())?.Handle is { } host && host != IntPtr.Zero)
         {
             NativeMethods.GetCursorPos(out var pt);
-            menu.Show(host, pt.X, pt.Y);
+            menu.Show(host, pt.X, pt.Y, this);
         }
     }
 

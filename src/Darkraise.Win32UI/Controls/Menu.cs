@@ -156,6 +156,10 @@ public class Menu : Control
         {
             TriggerScreenRect = ItemScreenRect(index),
             OwnerHandle = HostClientPoint(0, 0).Host,
+            // Individual bar items aren't separate Controls (just painted regions), so the whole
+            // Menu is the finest-grained focus target Esc-close can return to.
+            OwnerWindow = OwnerWindow ?? FindOwnerWindow(),
+            Trigger = this,
         };
         _openPopup.Show(px, py);
 

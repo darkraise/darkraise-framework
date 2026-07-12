@@ -211,13 +211,8 @@ public class DatePicker : Control
                     return true;
                 }
                 return false;
-            case 0x1B: // VK_ESCAPE — only closing the dropdown counts as consumed
-                if (IsOpen)
-                {
-                    _popover!.IsOpen = false;
-                    return true;
-                }
-                return false;
+            // VK_ESCAPE: no local branch — InputRouter's owner-scoped overlay stack closes the
+            // dropdown Popover before this ever runs (see InputRouter.HandleEscape).
         }
         return false;
     }

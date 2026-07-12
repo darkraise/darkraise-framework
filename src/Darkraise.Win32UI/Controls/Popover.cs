@@ -9,7 +9,7 @@ using Darkraise.Win32UI.Layout;
 /// Floating content popup anchored to a trigger control.
 /// Supports 12-position placement with auto-flip and BoxStyle theming.
 /// </summary>
-public class Popover : ContainerControl
+public class Popover : ContainerControl, IDismissibleOverlay
 {
     // Stack of currently-open popovers from bottom to top. When a new popover
     // opens, we check whether its trigger lives inside one of these — nested
@@ -42,6 +42,11 @@ public class Popover : ContainerControl
     private bool _leaving; // window kept alive (non-interactive) until the leave finishes
     private long _lastAnimTick;
     private PopoverPlacement _resolvedPlacement = PopoverPlacement.Bottom; // side the positioner actually used; drives the directional enter slide
+
+    // The trigger's owner Window at the moment this popover registered on its Esc-dismissal stack —
+    // cached rather than re-resolved from _target at close time, so a mid-open reparent of _target
+    // can't desync the push/pop pair.
+    private Window? _overlayOwnerWindow;
 
     public Popover()
     {
@@ -371,6 +376,7 @@ public class Popover : ContainerControl
             _isOpen = true;
             if (!_openPopovers.Contains(this))
                 _openPopovers.Add(this);
+            PushOverlayRegistration();
             StartAnim();
             if (CapturesMouseOnOpen)
                 NativeMethods.SetCapture(Handle);
@@ -405,6 +411,7 @@ public class Popover : ContainerControl
         _isOpen = true;
         _isOpening = true;
         _openPopovers.Add(this);
+        PushOverlayRegistration();
 
         _dpiScale = DpiUtil.ScaleFor(TriggerHostHandle());
         var (pw, ph) = MeasurePopupContent();
@@ -536,6 +543,7 @@ public class Popover : ContainerControl
             NativeMethods.ReleaseCapture();
 
         _openPopovers.Remove(this);
+        PopOverlayRegistration();
         // If a parent popover is still open below us in the stack, hand
         // capture back to it so outside-clicks dismiss it correctly.
         if (CapturesMouseOnOpen && _openPopovers.Count > 0)
@@ -546,6 +554,42 @@ public class Popover : ContainerControl
         }
 
         Closed?.Invoke();
+    }
+
+    /// <summary>Esc closes the whole popover and returns focus to its trigger (overlays.md: "always, even mid-edit").</summary>
+    Control? IDismissibleOverlay.DismissForEscape()
+    {
+        Close();
+        return _target;
+    }
+
+    private Window? ResolveOwnerWindow() => _target?.OwnerWindow ?? _target?.FindOwnerWindow();
+
+    private void PushOverlayRegistration()
+    {
+        _overlayOwnerWindow = ResolveOwnerWindow();
+        _overlayOwnerWindow?.InputRouter?.PushOverlay(this);
+    }
+
+    private void PopOverlayRegistration()
+    {
+        _overlayOwnerWindow?.InputRouter?.PopOverlay(this);
+        _overlayOwnerWindow = null;
+    }
+
+    // ── Test seams ──
+
+    /// <summary>
+    /// Marks the popover open and registers its Esc-dismissal stack entry WITHOUT the native
+    /// window/D2D creation <see cref="Open"/> otherwise does — real popup HWNDs are thread-affine
+    /// and unsafe to create from a unit test under this suite's parallel test execution. Sets only
+    /// the two things <see cref="IDismissibleOverlay.DismissForEscape"/> and the router integration
+    /// actually depend on: <c>_isOpen</c> and the stack registration.
+    /// </summary>
+    internal void MarkOpenForTest()
+    {
+        _isOpen = true;
+        PushOverlayRegistration();
     }
 
     // Destroy the window + D2D resources. Called either immediately (no
@@ -1012,14 +1056,6 @@ public class Popover : ContainerControl
                         NativeMethods.SetCapture(Handle);
                 }
                 return IntPtr.Zero;
-
-            case NativeConstants.WM_KEYDOWN:
-                if ((int)wParam == 0x1B) // VK_ESCAPE
-                {
-                    Close();
-                    return IntPtr.Zero;
-                }
-                break;
         }
 
         return base.HandleMessage(msg, wParam, lParam);
