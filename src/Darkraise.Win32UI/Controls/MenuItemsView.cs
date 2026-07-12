@@ -25,6 +25,19 @@ internal sealed class MenuItemsView : Control, IScrollable, IFrameTickable, IMen
 
     private readonly IReadOnlyList<MenuItem> _items;
     private int _highlighted = -1;
+
+    // Task 4.5c made _highlighted serve BOTH mouse hover AND keyboard navigation (the shared
+    // highlight). This records who last set it so a mouse-leave / gap-hover drops a MOUSE-driven
+    // highlight — a stale row glued under a stationary cursor — without wiping a keyboard selection
+    // the user arrowed to. Mirrors MenuPopup's Task 4.6 guard for surface parity.
+    private enum HighlightSource
+    {
+        None,
+        Mouse,
+        Keyboard,
+    }
+
+    private HighlightSource _highlightSource = HighlightSource.None;
     private int _pressed = -1;
     private readonly MenuTypeAhead _typeAhead = new();
 
@@ -135,9 +148,21 @@ internal sealed class MenuItemsView : Control, IScrollable, IFrameTickable, IMen
 
         int idx = IndexAt(y);
         Cursor = idx >= 0 && _items[idx].IsEnabled ? CursorType.Hand : CursorType.Arrow;
-        if (idx != _highlighted)
+        if (idx >= 0)
         {
-            _highlighted = idx;
+            _highlightSource = HighlightSource.Mouse;
+            if (idx != _highlighted)
+            {
+                _highlighted = idx;
+                Invalidate();
+            }
+        }
+        else if (_highlightSource == HighlightSource.Mouse && _highlighted != -1)
+        {
+            // Cursor drifted into a gap between rows: drop only a mouse-set highlight, leave a
+            // keyboard selection intact so arrow-then-jiggle doesn't lose it.
+            _highlighted = -1;
+            _highlightSource = HighlightSource.None;
             Invalidate();
         }
     }
@@ -146,9 +171,12 @@ internal sealed class MenuItemsView : Control, IScrollable, IFrameTickable, IMen
     {
         if (_scrollbar.ClearHover())
             Invalidate();
-        if (_highlighted != -1)
+        if (_highlightSource == HighlightSource.Mouse && _highlighted != -1)
         {
+            // Only a mouse-set highlight follows the pointer off the list; a keyboard selection
+            // (Task 4.5c) survives so a subsequent Enter still has a row to activate.
             _highlighted = -1;
+            _highlightSource = HighlightSource.None;
             Invalidate();
         }
     }
@@ -258,6 +286,7 @@ internal sealed class MenuItemsView : Control, IScrollable, IFrameTickable, IMen
         if (idx >= 0) // -1 (nothing enabled) leaves the highlight where it is
         {
             _highlighted = idx;
+            _highlightSource = HighlightSource.Keyboard;
             ScrollHighlightIntoView();
             Invalidate();
         }

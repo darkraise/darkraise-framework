@@ -3,6 +3,7 @@ namespace Darkraise.Tests.Win32UI;
 using System.Collections.Generic;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
 /// <summary>
@@ -49,6 +50,42 @@ public class MenuHoverClearTests
         popup.SimulateMouseMissForTest(); // a mouse jiggle off the strip must NOT wipe a keyboard selection
 
         Assert.Equal(0, popup.HighlightedIndexForTest);
+    }
+
+    // ── MenuItemsView (DropdownMenu) twin: the 4.6 guard ported for surface parity (Task 4.8) ──
+
+    private static MenuItemsView NewView(List<MenuItem> items)
+    {
+        var view = new MenuItemsView(items) { IsVisualNode = true };
+        var size = view.MeasureOverride(new Size(400, 600));
+        view.ArrangeOverride(new Rectangle(0, 0, size.Width, size.Height));
+        return view;
+    }
+
+    [Fact]
+    public void View_MouseSetHighlight_OnLeave_Clears()
+    {
+        var view = NewView([Leaf("A"), Leaf("B"), Leaf("C")]);
+        view.OnMouseMove(10, MenuItemsView.VerticalPad + 4); // hover row 0 (mouse-set)
+        Assert.Equal(0, view.HighlightedIndexForTest);
+
+        view.OnMouseLeave();
+
+        Assert.Equal(-1, view.HighlightedIndexForTest);
+    }
+
+    [Fact]
+    public void View_KeyboardSetHighlight_OnLeaveAndGapMove_Persists()
+    {
+        var view = NewView([Leaf("A"), Leaf("B"), Leaf("C")]);
+        ((IMenuKeyboardTarget)view).HandleNavigationKey(VirtualKeys.Down); // keyboard highlight -> row 0
+        Assert.Equal(0, view.HighlightedIndexForTest);
+
+        view.OnMouseLeave(); // a mouse leaving the list must NOT wipe a keyboard selection
+        Assert.Equal(0, view.HighlightedIndexForTest);
+
+        view.OnMouseMove(10, 10_000); // gap far below every row -> IndexAt returns -1
+        Assert.Equal(0, view.HighlightedIndexForTest); // still intact
     }
 
     [Fact]
