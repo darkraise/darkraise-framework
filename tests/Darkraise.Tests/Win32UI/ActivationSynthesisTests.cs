@@ -153,6 +153,22 @@ public class ActivationSynthesisTests
         Assert.Equal(0, clicks);
     }
 
+    [Fact]
+    public void Button_EscCancel_RebuildsCachedBoxStyle_ClearsPressedFill()
+    {
+        // IsPressed's setter only Invalidate()s (repaints the cached style); CancelKeyActivation
+        // must also InvalidateBoxStyle() to rebuild the cache itself, or the pressed fill sticks
+        // until some unrelated event happens to rebuild it.
+        var button = new Button();
+
+        button.OnKeyDown(VkSpace);
+        Assert.Equal(ThemeManager.Current.BorderHover, button.CurrentBoxStyle.Background); // pressed fill (default Secondary variant)
+
+        button.CancelKeyActivation();
+
+        Assert.Equal(ThemeManager.Current.Surface1, button.CurrentBoxStyle.Background); // rest fill, not the stale pressed cache
+    }
+
     // ── Toggle (Enter + Space) ──
 
     [Fact]

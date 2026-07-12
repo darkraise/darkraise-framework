@@ -886,6 +886,7 @@ public abstract class Control : IDisposable
     {
         _keyActivationArmed = false;
         IsPressed = false;
+        InvalidateBoxStyle(); // controls that read IsPressed in ComputeBoxStyle need the cached style rebuilt, not just repainted
     }
 
     /// <summary>
