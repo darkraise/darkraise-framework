@@ -306,56 +306,56 @@ Framework seams first, then per-control wiring. Independent of Phases 1–3. Fil
 
 **Task 4.1 — Key bubbling + handled flag + native-EDIT forwarding (MS-2, TI-1 seam)**
 
-- [ ] `Control.OnKeyDown` gains a handled contract (return bool or `KeyEventArgs.Handled`); `InputRouter.HandleKeyDown`
+- [x] `Control.OnKeyDown` gains a handled contract (return bool or `KeyEventArgs.Handled`); `InputRouter.HandleKeyDown`
   (`:171`) walks `FocusedControl` → ancestors until handled. Failing test: child **Button** focused inside
   ModalDialog, Esc reaches the dialog.
-- [ ] The native-EDIT bypass: while a TextBox/Textarea is focused, OS keyboard focus sits on the EDIT HWND and the
+- [x] The native-EDIT bypass: while a TextBox/Textarea is focused, OS keyboard focus sits on the EDIT HWND and the
   Window's WndProc — hence `InputRouter` — never sees the key. Extend `TextBox.EditSubclassProc` (TextBox.cs:31-58;
   Textarea's subclass likewise) to forward unhandled non-editing keys (VK_ESCAPE now; VK_TAB for Task 4.5) into the
   owner window's `InputRouter.HandleKeyDown` bubbling path; popover-hosted EDITs forward to the popup's owner-window
   router. Second failing test: TextBox focused inside ModalDialog, Esc still reaches the dialog.
-- [ ] Commit `feat(win32ui): bubble unhandled keys up the tree; forward from EDIT hosts`.
+- [x] Commit `feat(win32ui): bubble unhandled keys up the tree; forward from EDIT hosts`.
 
 **Task 4.2 — Focus scopes / modal trap (MS-1)**
 
-- [ ] `InputRouter.PushFocusScope(Control)/PopFocusScope()`; Tab passes the top scope as `root` to
+- [x] `InputRouter.PushFocusScope(Control)/PopFocusScope()`; Tab passes the top scope as `root` to
   `FocusManager.GetNextFocusable` (already root-scoped, `InputRouter.cs:164` just always passes `_window`).
   ModalDialog/Drawer/Sheet/WindowDialog-overlay push on open, pop on close; initial focus = first focusable in scope;
   closing restores the pre-open focused control.
-- [ ] Tests: Tab cycles within an open modal only; Shift+Tab wraps; close restores focus.
+- [x] Tests: Tab cycles within an open modal only; Shift+Tab wraps; close restores focus.
 
 **Task 4.3 — Esc dismissal chain (ON-5)**
 
-- [ ] Overlays register in an open-overlay stack **scoped by owner window** — `Popover._openPopovers` (Popover.cs:19)
+- [x] Overlays register in an open-overlay stack **scoped by owner window** — `Popover._openPopovers` (Popover.cs:19)
   is today a process-global static, so either filter by owner or replace with per-window stacks (WindowDialog-owned
   windows each route their own Esc chain); add MenuPopup chains. `InputRouter` checks VK_ESCAPE against the stack top
   **before** normal dispatch, and EDIT-hosted overlays receive Esc via the Task 4.1 forwarding (overlays are
   `WS_EX_NOACTIVATE` and never see keys themselves — Popover.cs:1016 Esc branch is dead; delete it); close top,
   swallow, focus returns to trigger. Second Esc closes the next.
-- [ ] Tests: nested popover→menu chain closes one per Esc; focus lands on the trigger each time.
+- [x] Tests: nested popover→menu chain closes one per Esc; focus lands on the trigger each time.
 
 **Task 4.4 — Activation synthesis (A-2, S-7)**
 
-- [ ] Base opt-in, **per key** (`ActivatesOnSpace` / `ActivatesOnEnter`, or one enum): Enter fires `OnClick` on
+- [x] Base opt-in, **per key** (`ActivatesOnSpace` / `ActivatesOnEnter`, or one enum): Enter fires `OnClick` on
   key-down; Space arms on key-down, fires on key-up, Esc disarms (shows pressed state while armed). Wire
   Button/Toggle/ToggleSwitch to both (+ VK_LEFT→off / VK_RIGHT→on on the switch), CheckBox to **Space only**
   (selection.md: Enter submits, never toggles), Card-selectable, Collapsible/Accordion headers (CL-12 — focusable
   header rows at their spec heights: Collapsible `Cell`, Accordion `CellLg` — with the §6 states).
-- [ ] Tests per control: focus + Space/Enter changes state; Esc cancels an armed Space.
+- [x] Tests per control: focus + Space/Enter changes state; Esc cancels an armed Space.
 
 **Task 4.5 — Composite navigation**
 
-- [ ] RadioGroup roving tab stop: one Tab stop, arrows move+select, wrap (S-6). SegmentedControl: arrows move
+- [x] RadioGroup roving tab stop: one Tab stop, arrows move+select, wrap (S-6). SegmentedControl: arrows move
   selection (S-8). ButtonGroup: Left/Right move focus between segments (A-2/A-17 keyboard half).
-- [ ] Menu family (ON-7): shared keyboard-highlight controller on `MenuItemsView`/`MenuPopup` (index, wrap, Home/End,
+- [x] Menu family (ON-7): shared keyboard-highlight controller on `MenuItemsView`/`MenuPopup` (index, wrap, Home/End,
   type-ahead buffer, Right/Left submenu, Enter activates) driven by forwarded keys from the owner window (the Task
   4.3 routing); `Menu` gets Alt/F10 entry + Left/Right across items + Down-to-open; ContextMenu gets Shift+F10/Menu-key
   invocation at the focused control.
-- [ ] Sliders + rating (DR-3/DR-14/DR-18): focusable; arrows step (`Shift` = large step), Home/End = min/max;
+- [x] Sliders + rating (DR-3/DR-14/DR-18): focusable; arrows step (`Shift` = large step), Home/End = min/max;
   RatingGroup arrows move rating. ScrollViewer (CL-22): focusable scroll host — arrows/PageUp/PageDown/Home/End.
-- [ ] Tab inside EDIT hosts (TI-1): TextBox/Textarea forward Tab to the focus manager unless the control opts into
+- [x] Tab inside EDIT hosts (TI-1): TextBox/Textarea forward Tab to the focus manager unless the control opts into
   literal tabs (`WantsTabKey` already exists for editors); Textarea stops inserting literal tabs by default.
-- [ ] Phase gate: §10 checklist demo page (a keyboard-walk screen); wheel-scroll hover refresh fixes ride along
+- [x] Phase gate: §10 checklist demo page (a keyboard-walk screen); wheel-scroll hover refresh fixes ride along
   (§M #7/#29/#39: re-hit-test after wheel scroll in ScrollViewer/ListBox/Window); menu hover-clear on miss (§M #14),
   Popover hovered-child clear on close (§M #15).
 
