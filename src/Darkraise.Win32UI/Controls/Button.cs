@@ -13,6 +13,10 @@ public class Button : Control
         UsesBoxModel = true;
     }
 
+    // actions.md: "Space activates on key-up, Enter on key-down" — exactly the base contract.
+    protected override bool ActivatesOnEnter => true;
+    protected override bool ActivatesOnSpace => true;
+
     private string _text = "";
     private (float W, float H) _textSize;
     private string? _measuredForText;

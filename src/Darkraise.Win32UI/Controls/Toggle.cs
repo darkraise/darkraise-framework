@@ -19,6 +19,10 @@ public class Toggle : Control
         Cursor = CursorType.Hand;
     }
 
+    // actions.md: "Tab focuses; Space and Enter toggle."
+    protected override bool ActivatesOnEnter => true;
+    protected override bool ActivatesOnSpace => true;
+
     public string Text { get; set; } = "";
 
     /// <summary>Optional icon. With no <see cref="Text"/> the toggle renders as a square icon button.</summary>

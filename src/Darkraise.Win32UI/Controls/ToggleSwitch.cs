@@ -16,6 +16,14 @@ public class ToggleSwitch : Control, IFrameTickable
         UsesBoxModel = true;
     }
 
+    // actions.md: "Tab focuses the switch; Space and Enter toggle. Left arrow sets off, Right arrow
+    // sets on (absolute, not relative)."
+    protected override bool ActivatesOnEnter => true;
+    protected override bool ActivatesOnSpace => true;
+
+    private const int VkLeft = 0x25;
+    private const int VkRight = 0x27;
+
     private const int TrackWidth = 44;
     private const int TrackHeight = 24;
     private const int ThumbSize = 18;
@@ -86,6 +94,27 @@ public class ToggleSwitch : Control, IFrameTickable
         if (!Enabled || !_pressInSwitch)
             return;
         IsOn = !IsOn;
+    }
+
+    protected internal override bool OnKeyDown(int keyCode)
+    {
+        switch (keyCode)
+        {
+            case VkLeft:
+                IsOn = false;
+                return true;
+            case VkRight:
+                IsOn = true;
+                return true;
+            case VkReturn:
+            case VkSpace:
+                // Keyboard activation always targets the switch itself — OnClick's _pressInSwitch
+                // gate exists to keep a mouse click on the trailing label from toggling, which has
+                // no keyboard equivalent (there is no "outside the switch column" via Tab/Enter/Space).
+                _pressInSwitch = true;
+                break;
+        }
+        return base.OnKeyDown(keyCode);
     }
 
     protected internal override void OnMouseDown(MouseButton button, int x, int y)

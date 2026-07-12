@@ -20,9 +20,43 @@ public class Collapsible : Panel, IFrameTickable
     {
         // Reserve the header strip via top padding so the StackLayout arranges
         // the content child below it instead of over the title text.
-        Padding = new Padding(0, Tokens.Cell, 0, 0);
+        Padding = new Padding(0, HeaderHeight, 0, 0);
         Layout = new StackLayout(Orientation.Vertical, 0);
+        Focusable = true;
     }
+
+    // containers.md: "Header is a single tab stop. Enter/Space toggles."
+    protected override bool ActivatesOnEnter => true;
+    protected override bool ActivatesOnSpace => true;
+
+    private bool _largeHeader;
+
+    /// <summary>
+    /// When true, the header row is <c>Tokens.CellLg</c> (40) instead of the default
+    /// <c>Tokens.Cell</c> (32) — set by <see cref="Accordion.AddPane"/> for its panes
+    /// (containers.md: "Pane header: height CellLg (40) for the default reading-oriented accordion").
+    /// </summary>
+    internal bool LargeHeader
+    {
+        get => _largeHeader;
+        set
+        {
+            if (_largeHeader == value)
+                return;
+            _largeHeader = value;
+            Padding = new Padding(0, HeaderHeight, 0, 0);
+            RequestHostLayout();
+            Invalidate();
+        }
+    }
+
+    private int HeaderHeight => _largeHeader ? Tokens.CellLg : Tokens.Cell;
+
+    // Header-row hover/press state, gated the same way as ToggleSwitch's _overSwitch/_pressInSwitch:
+    // the whole control's IsHovered/IsPressed can in principle be set from anywhere in its bounds,
+    // but §6 states apply to the header row only.
+    private bool _overHeader;
+    private bool _pressInHeader;
 
     public string Title { get; set; } = "";
 
@@ -123,7 +157,7 @@ public class Collapsible : Panel, IFrameTickable
 
     private bool CanAnimate() => IsVisualNode && Width > 0 && Height > 0 && OwnerWindow?.FrameScheduler is not null;
 
-    private int ReportedHeight() => Tokens.Cell + (int)MathF.Round(_contentNaturalHeight * _openFraction);
+    private int ReportedHeight() => HeaderHeight + (int)MathF.Round(_contentNaturalHeight * _openFraction);
 
     private void CancelAnimation()
     {
@@ -158,7 +192,7 @@ public class Collapsible : Panel, IFrameTickable
             contentW = naturalW;
             contentH = (int)MathF.Round(naturalH * _openFraction);
         }
-        return new Size(HasExplicitWidth ? Width : contentW, Tokens.Cell + contentH);
+        return new Size(HasExplicitWidth ? Width : contentW, HeaderHeight + contentH);
     }
 
     // Clip the content to the (animating) bounds only while sliding so the
@@ -170,12 +204,26 @@ public class Collapsible : Panel, IFrameTickable
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
         // Header strip with title + chevron indicator. It lives in the top
-        // padding reserved by Tokens.Cell, so paint it above the content box
+        // padding reserved by HeaderHeight, so paint it above the content box
         // (contentArea starts below the reserved strip).
         if (string.IsNullOrEmpty(Title))
             return;
-        int headerHeight = Tokens.Cell;
+        int headerHeight = HeaderHeight;
         int headerY = contentArea.Y - headerHeight;
+
+        // §6 header states: hover/pressed fills sit behind the title and chevron, one/two surface
+        // steps above the host. IsHeaderPressed also covers an armed keyboard Space (base contract
+        // sets IsPressed while _pressInHeader was pre-armed by OnKeyDown).
+        var fill =
+            IsHeaderPressed ? Tokens.Surface2
+            : _overHeader ? Tokens.Surface1
+            : (Color?)null;
+        if (fill is { } f)
+            ctx.FillRectangle(contentArea.X, headerY, contentArea.Width, headerHeight, f);
+
+        // Hover/press move the chevron to full Foreground alongside the label (§6: "Chevron → Foreground").
+        var chevronColor = (_overHeader || IsHeaderPressed) ? Tokens.Foreground : Tokens.ForegroundMuted;
+
         ctx.DrawText(
             Title,
             Tokens.FontFamily,
@@ -201,15 +249,44 @@ public class Collapsible : Panel, IFrameTickable
             chevronX,
             chevronY,
             chevronSize,
-            Tokens.ForegroundMuted,
+            chevronColor,
             rotationDeg: _openFraction * 90f
         );
+
+        // Focus-visible ring around the header row ONLY — never around the open content below it
+        // (containers.md). The shared BoxStyle.FocusRing mechanism rings the whole control's box, so
+        // this is painted manually, scoped to the header rect, reusing the same §6 ring recipe.
+        if (IsFocusVisible)
+            VisualTreeRenderer.PaintFocusRing(
+                ctx,
+                contentArea.Width,
+                headerHeight,
+                new BoxStyle { FocusRing = FocusRing.Default(Tokens) }
+            );
     }
+
+    private bool IsHeaderPressed => IsPressed && _pressInHeader;
 
     protected internal override void OnMouseMove(int x, int y)
     {
         base.OnMouseMove(x, y);
-        Cursor = (y < Tokens.Cell && !string.IsNullOrEmpty(Title)) ? CursorType.Hand : CursorType.Arrow;
+        bool overHeader = y < HeaderHeight && !string.IsNullOrEmpty(Title);
+        Cursor = overHeader ? CursorType.Hand : CursorType.Arrow;
+        if (overHeader != _overHeader)
+        {
+            _overHeader = overHeader;
+            Invalidate();
+        }
+    }
+
+    protected internal override void OnMouseLeave()
+    {
+        base.OnMouseLeave();
+        if (_overHeader)
+        {
+            _overHeader = false;
+            Invalidate();
+        }
     }
 
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
@@ -217,9 +294,30 @@ public class Collapsible : Panel, IFrameTickable
         base.OnMouseDown(button, x, y);
         if (button != MouseButton.Left)
             return;
-        // Click in the header strip toggles open/closed.
-        if (y < Tokens.Cell)
-            IsOpen = !_isOpen;
+        // Record whether the press started in the header strip; the actual toggle happens in
+        // OnClick (fired on the matching mouse-up, or by the base keyboard activation contract) so
+        // a drag that leaves the control before release doesn't toggle it.
+        _pressInHeader = y < HeaderHeight;
+    }
+
+    protected internal override void OnClick()
+    {
+        base.OnClick();
+        if (!Enabled || !_pressInHeader)
+            return;
+        // Click in the header strip toggles open/closed. Do NOT toggle a disabled-open pane
+        // (containers.md: "a disabled-open pane stays open").
+        IsOpen = !_isOpen;
+    }
+
+    protected internal override bool OnKeyDown(int keyCode)
+    {
+        if (keyCode is VkReturn or VkSpace)
+            // Keyboard activation always targets the header — pre-arm the same gate OnClick checks,
+            // mirroring ToggleSwitch's _pressInSwitch fix (there is no keyboard equivalent of "outside
+            // the header strip").
+            _pressInHeader = true;
+        return base.OnKeyDown(keyCode);
     }
 
     void IFrameTickable.OnFrameTick(float deltaMs)
@@ -263,9 +361,9 @@ public class Collapsible : Panel, IFrameTickable
         base.OnThemeChanged();
         // Padding.Top reserves the header strip and is otherwise only set once, in the
         // constructor — a density switch must re-snapshot it or the header (which reads
-        // Tokens.Cell live in ReportedHeight/MeasureOverride/OnPaintContent) desyncs from
+        // HeaderHeight live in ReportedHeight/MeasureOverride/OnPaintContent) desyncs from
         // where StackLayout starts the content, causing the two to visually overlap.
-        Padding = new Padding(0, Tokens.Cell, 0, 0);
+        Padding = new Padding(0, HeaderHeight, 0, 0);
         RequestHostLayout();
     }
 

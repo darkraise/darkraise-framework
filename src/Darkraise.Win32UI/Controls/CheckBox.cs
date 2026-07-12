@@ -13,6 +13,10 @@ public class CheckBox : Control, IFrameTickable
         UsesBoxModel = true;
     }
 
+    // selection.md: "Space toggles ... Enter does not toggle (it submits the form)" — Space-only,
+    // unlike every other binary control in this task.
+    protected override bool ActivatesOnSpace => true;
+
     // State-change transition: 0 = empty box, 1 = mark fully drawn. The mark
     // draws in (and the box cross-fades to Primary) on check, and reverses on
     // uncheck. _markIsCheck remembers which mark is retracting after the state

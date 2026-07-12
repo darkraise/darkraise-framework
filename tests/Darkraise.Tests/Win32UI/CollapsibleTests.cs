@@ -9,6 +9,10 @@ public class CollapsibleTests
 {
     private const int HeaderHeight = 32;
 
+    // Task 4.4 (CL-12): Accordion panes use Tokens.CellLg (40), not Collapsible's default Tokens.Cell
+    // (32) — containers.md: "Pane header: height CellLg (40) for the default reading-oriented accordion."
+    private const int AccordionHeaderHeight = 40;
+
     private sealed class TestControl(int desiredWidth, int desiredHeight) : Control
     {
         public Rectangle ArrangedBounds { get; private set; }
@@ -65,8 +69,8 @@ public class CollapsibleTests
 
         var measured = acc.MeasureOverride(new Size(540, int.MaxValue));
 
-        // Open pane: 32 header + 100 content; closed pane: 32 header; + 4px gap.
-        Assert.Equal(HeaderHeight + 100 + 4 + HeaderHeight, measured.Height);
+        // Open pane: 40 (CellLg) header + 100 content; closed pane: 40 header; + 4px gap.
+        Assert.Equal(AccordionHeaderHeight + 100 + 4 + AccordionHeaderHeight, measured.Height);
         Assert.NotEqual(999, measured.Height);
     }
 

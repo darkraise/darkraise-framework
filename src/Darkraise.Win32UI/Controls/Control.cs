@@ -847,14 +847,87 @@ public abstract class Control : IDisposable
 
     protected internal virtual void OnLostFocus() { }
 
+    /// <summary>Win32 VK_RETURN / VK_SPACE — the two keys the base activation contract below listens
+    /// for. Protected so a per-control <see cref="OnKeyDown"/> override that needs to recognize the
+    /// same keys (e.g. to pre-arm control-specific state before delegating to <c>base.OnKeyDown</c>)
+    /// reuses these instead of re-declaring the literals.</summary>
+    protected const int VkReturn = 0x0D;
+    protected const int VkSpace = 0x20;
+
+    /// <summary>
+    /// Opt-in: when true, <see cref="OnKeyDown"/> fires <see cref="OnClick"/> immediately on
+    /// VK_RETURN. Most focusable action controls want this (Button, Toggle, ToggleSwitch); a few
+    /// don't — e.g. <see cref="CheckBox"/>, where selection.md reserves Enter for form submission
+    /// and only Space toggles.
+    /// </summary>
+    protected virtual bool ActivatesOnEnter => false;
+
+    /// <summary>
+    /// Opt-in: when true, VK_SPACE arms on key-down (<see cref="IsPressed"/> shows the held state,
+    /// no fire yet) and fires <see cref="OnClick"/> on the matching key-up — the platform convention
+    /// for buttons/toggles/checkboxes, distinct from Enter's immediate fire-on-down.
+    /// </summary>
+    protected virtual bool ActivatesOnSpace => false;
+
+    private bool _keyActivationArmed;
+
+    /// <summary>
+    /// True while an <see cref="ActivatesOnSpace"/> key-down is armed, waiting for its key-up (or a
+    /// cancelling Esc). Read by <see cref="Core.InputRouter"/> so an in-progress keyboard activation
+    /// takes precedence over Esc's overlay-dismissal stack — an armed press owns the next Esc.
+    /// </summary>
+    internal bool IsKeyActivationArmed => _keyActivationArmed;
+
+    /// <summary>
+    /// Cancel an armed Space activation without firing <see cref="OnClick"/> — called by
+    /// <see cref="Core.InputRouter"/>'s Esc-disarm path. A no-op when nothing is armed.
+    /// </summary>
+    internal void CancelKeyActivation()
+    {
+        _keyActivationArmed = false;
+        IsPressed = false;
+    }
+
     /// <summary>
     /// A key was pressed while this control had focus (Win32 <c>WM_KEYDOWN</c>). Return
     /// <c>true</c> if the control consumed the key — this stops <see cref="Core.InputRouter"/>'s
-    /// ancestor-bubbling walk; the default <c>false</c> lets the key continue to <see cref="Parent"/>.
+    /// ancestor-bubbling walk; the default lets the key continue to <see cref="Parent"/> unless it
+    /// matches the base <see cref="ActivatesOnEnter"/>/<see cref="ActivatesOnSpace"/> opt-in below.
     /// </summary>
-    protected internal virtual bool OnKeyDown(int keyCode) => false;
+    protected internal virtual bool OnKeyDown(int keyCode)
+    {
+        if (keyCode == VkReturn && ActivatesOnEnter)
+        {
+            OnClick();
+            return true;
+        }
+        if (keyCode == VkSpace && ActivatesOnSpace)
+        {
+            // A held Space repeats WM_KEYDOWN — re-arming is idempotent (OnClick only ever fires
+            // once, on the eventual key-up), so no repeat tracking is needed here.
+            _keyActivationArmed = true;
+            IsPressed = true;
+            InvalidateBoxStyle(); // controls that read IsPressed in ComputeBoxStyle need the cached style rebuilt, not just repainted
+            return true;
+        }
+        return false;
+    }
 
-    protected internal virtual void OnKeyUp(int keyCode) { }
+    /// <summary>
+    /// A key was released while this control had focus (Win32 <c>WM_KEYUP</c>). Fires
+    /// <see cref="OnClick"/> and disarms when this settles an <see cref="ActivatesOnSpace"/> press
+    /// armed by <see cref="OnKeyDown"/>.
+    /// </summary>
+    protected internal virtual void OnKeyUp(int keyCode)
+    {
+        if (keyCode == VkSpace && _keyActivationArmed)
+        {
+            _keyActivationArmed = false;
+            IsPressed = false;
+            InvalidateBoxStyle();
+            OnClick();
+        }
+    }
 
     /// <summary>
     /// When <c>true</c>, a plain Tab pressed while this control has focus is delivered to

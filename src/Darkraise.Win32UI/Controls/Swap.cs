@@ -50,6 +50,13 @@ public class Swap : Control, IFrameTickable
         Focusable = true;
     }
 
+    // Folded into the base activation contract (Task 4.4) — was a bespoke `keyCode is 0x0D or 0x20
+    // → OnClick()` override that fired Space immediately on key-down. The base contract now arms
+    // Space on key-down and fires on key-up (plus Esc-cancels-the-armed-press, which this control
+    // never had before); Enter keeps firing on key-down, unchanged.
+    protected override bool ActivatesOnEnter => true;
+    protected override bool ActivatesOnSpace => true;
+
     private Control? _on;
     private Control? _off;
     private bool _isOn;
@@ -310,15 +317,6 @@ public class Swap : Control, IFrameTickable
     {
         base.OnClick();
         IsOn = !_isOn;
-    }
-
-    protected internal override bool OnKeyDown(int keyCode)
-    {
-        base.OnKeyDown(keyCode);
-        if (keyCode is not (0x0D or 0x20)) // Enter / Space activate the swap, like a button
-            return false;
-        OnClick();
-        return true;
     }
 
     protected internal override void OnGotFocus()

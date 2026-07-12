@@ -87,13 +87,33 @@ public class SwapTests
     }
 
     [Fact]
-    public void KeyDown_SpaceOrEnter_TogglesIsOn()
+    public void KeyDown_Enter_TogglesIsOn_Immediately()
+    {
+        // Task 4.4: Enter fires OnClick on key-down (unchanged from Swap's pre-4.4 behavior).
+        var s = new Swap();
+        s.OnKeyDown(0x0D); // Enter
+        Assert.True(s.IsOn);
+    }
+
+    [Fact]
+    public void KeyDown_Space_ArmsOnDown_FiresOnUp()
+    {
+        // Task 4.4: Swap now uses the base arm/fire contract — Space no longer fires immediately on
+        // key-down like Enter does; it arms (pressed visual) and fires on the matching key-up.
+        var s = new Swap();
+        s.OnKeyDown(0x20); // Space — arms only
+        Assert.False(s.IsOn);
+        Assert.True(s.IsPressed);
+
+        s.OnKeyUp(0x20); // fires now
+        Assert.True(s.IsOn);
+        Assert.False(s.IsPressed);
+    }
+
+    [Fact]
+    public void KeyDown_OtherKey_Ignored()
     {
         var s = new Swap();
-        s.OnKeyDown(0x20); // Space
-        Assert.True(s.IsOn);
-        s.OnKeyDown(0x0D); // Enter
-        Assert.False(s.IsOn);
         s.OnKeyDown(0x41); // 'A' — ignored
         Assert.False(s.IsOn);
     }

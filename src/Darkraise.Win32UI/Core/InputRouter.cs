@@ -204,6 +204,15 @@ internal sealed class InputRouter
     /// </summary>
     internal bool HandleEscape(Control? bubbleStart)
     {
+        // An in-progress keyboard activation owns Esc (Task 4.4): cancel the armed Space without
+        // firing OnClick, and consume the key here — do NOT also let the same press dismiss an
+        // overlay open underneath. Checked ahead of the overlay stack, which is otherwise unchanged.
+        if (bubbleStart?.IsKeyActivationArmed == true)
+        {
+            bubbleStart.CancelKeyActivation();
+            return true;
+        }
+
         if (_openOverlays.Count > 0)
         {
             var top = _openOverlays[^1];

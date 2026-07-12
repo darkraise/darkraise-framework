@@ -38,6 +38,9 @@ public class Accordion : Panel
     {
         var pane = new Collapsible
         {
+            // Set first: Padding (which reserves the header strip) is recomputed from HeaderHeight
+            // in LargeHeader's setter, so it must land before Content/IsOpen can trigger a layout.
+            LargeHeader = true,
             Title = title,
             Content = content,
             IsOpen = startOpen,
