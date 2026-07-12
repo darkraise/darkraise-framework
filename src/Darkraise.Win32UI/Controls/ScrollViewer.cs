@@ -109,7 +109,21 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
     public ScrollViewer()
     {
         UsesBoxModel = true;
+        Focusable = true;
     }
+
+    private const int VkLeft = 0x25;
+    private const int VkUp = 0x26;
+    private const int VkRight = 0x27;
+    private const int VkDown = 0x28;
+    private const int VkPageUp = 0x21;
+    private const int VkPageDown = 0x22;
+    private const int VkEnd = 0x23;
+    private const int VkHome = 0x24;
+
+    // A wheel-pixel delta large enough to always clamp ScrollByPixels to an axis extent —
+    // Home/End reuse the existing eased-scroll primitive instead of a separate jump path.
+    private const int ExtentJump = int.MaxValue / 2;
 
     protected override uint GetWindowStyle()
     {
@@ -119,7 +133,22 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
 
     // ── Box model ──
 
-    protected override BoxStyle ComputeBoxStyle() => BoxStyle.Default; // transparent — inherits parent background
+    // Transparent — inherits parent background (see GetPaintedBackground above); §6 focus ring
+    // on the viewport itself (containers.md:597 — "The ScrollViewer itself takes keyboard focus
+    // as one stop; §6 ring on the viewport").
+    protected override BoxStyle ComputeBoxStyle() => new() { FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null };
+
+    protected internal override void OnGotFocus()
+    {
+        base.OnGotFocus();
+        InvalidateBoxStyle();
+    }
+
+    protected internal override void OnLostFocus()
+    {
+        base.OnLostFocus();
+        InvalidateBoxStyle();
+    }
 
     // ── Message routing ──
 
@@ -302,11 +331,17 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
     /// <summary>Current vertical scroll offset in pixels.</summary>
     public int ScrollY => _vScroller.Offset;
 
+    /// <summary>Current horizontal scroll offset in pixels.</summary>
+    public int ScrollX => _hScroller.Offset;
+
     /// <summary>Total height of the scrolled content in pixels.</summary>
     public int ContentHeight => _contentHeight;
 
     /// <summary>Largest valid vertical scroll offset.</summary>
     public int MaxScrollY => Math.Max(0, _contentHeight - Height);
+
+    /// <summary>Largest valid horizontal scroll offset.</summary>
+    public int MaxScrollX => Math.Max(0, _contentWidth - Width);
 
     /// <summary>Scroll vertically by <paramref name="dy"/> pixels (positive = down), clamped to range.</summary>
     public void ScrollBy(int dy) => ScrollTo(_vScroller.Offset + dy);
@@ -427,6 +462,55 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
             return;
         if (_vScrollbar.ClearHover() | _hScrollbar.ClearHover())
             Invalidate();
+    }
+
+    // ── Keyboard scrolling ──
+    // containers.md:613 — "With viewport focus: Up/Down arrow = one line (Cell 32), PageUp/PageDown
+    // = viewport height minus one line, Home/End = extents." Left/Right (one line horizontal) is
+    // this task's extension for the horizontal axis, matching the vertical key map. The keyboard
+    // line unit is Tokens.Cell — a separate concern from the wheel's own LineScrollAmount (48),
+    // which is untouched here (CL-23 scrollbar work / Phase 8 territory).
+
+    protected internal override bool OnKeyDown(int keyCode)
+    {
+        int line = Tokens.Cell;
+
+        switch (keyCode)
+        {
+            case VkDown when VerticalScrollEnabled:
+                ScrollByKeyboard(_vScroller, horizontal: false, -line);
+                return true;
+            case VkUp when VerticalScrollEnabled:
+                ScrollByKeyboard(_vScroller, horizontal: false, line);
+                return true;
+            case VkPageDown when VerticalScrollEnabled:
+                ScrollByKeyboard(_vScroller, horizontal: false, -Math.Max(0, Height - line));
+                return true;
+            case VkPageUp when VerticalScrollEnabled:
+                ScrollByKeyboard(_vScroller, horizontal: false, Math.Max(0, Height - line));
+                return true;
+            case VkHome when VerticalScrollEnabled:
+                ScrollByKeyboard(_vScroller, horizontal: false, ExtentJump);
+                return true;
+            case VkEnd when VerticalScrollEnabled:
+                ScrollByKeyboard(_vScroller, horizontal: false, -ExtentJump);
+                return true;
+            case VkRight when HorizontalScrollEnabled:
+                ScrollByKeyboard(_hScroller, horizontal: true, -line);
+                return true;
+            case VkLeft when HorizontalScrollEnabled:
+                ScrollByKeyboard(_hScroller, horizontal: true, line);
+                return true;
+        }
+
+        return base.OnKeyDown(keyCode);
+    }
+
+    private void ScrollByKeyboard(SmoothScroller scroller, bool horizontal, int wheelPixels)
+    {
+        int maxScroll = horizontal ? MaxScrollX : MaxScrollY;
+        if (scroller.ScrollByPixels(wheelPixels, maxScroll))
+            (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler?.RegisterContinuous(this);
     }
 
     // ── Layout ──

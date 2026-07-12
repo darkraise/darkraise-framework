@@ -42,7 +42,18 @@ public class AngleSlider : Control
         }
     }
 
+    /// <summary>Degrees moved per arrow-key press (range-pickers.md:264: "Right/Up = +Step (default 1°)").</summary>
+    public float Step { get; set; } = 1f;
+
     public event System.Action<float>? ValueChanged;
+
+    private const int VkLeft = 0x25;
+    private const int VkUp = 0x26;
+    private const int VkRight = 0x27;
+    private const int VkDown = 0x28;
+    private const int VkHome = 0x24;
+    private const int VkShift = 0x10;
+    private const float ShiftStepDegrees = 15f;
 
     protected override BoxStyle ComputeBoxStyle() => BoxStyle.Default;
 
@@ -116,5 +127,38 @@ public class AngleSlider : Control
         int cy = Height / 2;
         // The setter normalises to [0, 360) and raises ValueChanged + repaints.
         ValueDegrees = System.MathF.Atan2(y - cy, x - cx) * 180f / System.MathF.PI;
+    }
+
+    /// <summary>range-pickers.md:264 — Right/Up = +Step, Left/Down = −Step, Shift+arrow = 15°,
+    /// Home = 0°; <see cref="ValueDegrees"/>'s setter already wraps across 0/360. Reads the live
+    /// Shift state and forwards to the explicit-shift overload below.</summary>
+    protected internal override bool OnKeyDown(int keyCode) =>
+        OnKeyDown(keyCode, (NativeMethods.GetKeyState(VkShift) & 0x8000) != 0);
+
+    /// <summary>
+    /// Test seam mirroring <see cref="Core.InputRouter.HandleTabKey"/>: <c>GetKeyState</c> reads
+    /// the live keyboard and isn't settable from a test, so the actual key logic takes an
+    /// explicit <paramref name="shift"/> instead of reading it itself.
+    /// </summary>
+    internal bool OnKeyDown(int keyCode, bool shift)
+    {
+        float delta = shift ? ShiftStepDegrees : Step;
+
+        switch (keyCode)
+        {
+            case VkRight:
+            case VkUp:
+                ValueDegrees += delta;
+                return true;
+            case VkLeft:
+            case VkDown:
+                ValueDegrees -= delta;
+                return true;
+            case VkHome:
+                ValueDegrees = 0f;
+                return true;
+        }
+
+        return base.OnKeyDown(keyCode);
     }
 }

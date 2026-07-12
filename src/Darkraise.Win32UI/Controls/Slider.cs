@@ -14,11 +14,23 @@ public class Slider : Control
     }
 
     private double _value;
+    private double? _preDragValue;
     private const int TrackHeight = 4;
     private const int ThumbDiameter = 16;
     private const int ThumbRadius = ThumbDiameter / 2;
     private const int ThumbStroke = 1;
     private const int ThumbInset = ThumbRadius + ThumbStroke / 2;
+
+    private const int VkLeft = 0x25;
+    private const int VkUp = 0x26;
+    private const int VkRight = 0x27;
+    private const int VkDown = 0x28;
+    private const int VkPageUp = 0x21;
+    private const int VkPageDown = 0x22;
+    private const int VkEnd = 0x23;
+    private const int VkHome = 0x24;
+    private const int VkEscape = 0x1B;
+    private const int VkShift = 0x10;
 
     public double Value
     {
@@ -190,6 +202,7 @@ public class Slider : Control
         base.OnMouseDown(button, x, y);
         if (button == MouseButton.Left && Enabled)
         {
+            _preDragValue = _value; // range-pickers.md:90-91 — Esc during this drag restores this
             if (IsVisualNode)
                 (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.Capture(this);
             else
@@ -211,6 +224,7 @@ public class Slider : Control
         base.OnMouseUp(button, x, y);
         if (button == MouseButton.Left)
         {
+            _preDragValue = null;
             if (IsVisualNode)
                 (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.ReleaseCapture();
             else
@@ -241,6 +255,65 @@ public class Slider : Control
     {
         base.OnLostFocus();
         InvalidateBoxStyle();
+    }
+
+    /// <summary>range-pickers.md:84-91 — Left/Down = −Step, Right/Up = +Step, Shift+arrow and
+    /// PageUp/PageDown = 10×Step, Home/End = Min/Max; Esc during a drag restores the pre-drag
+    /// value. Reads the live Shift state and forwards to the explicit-shift overload below.</summary>
+    protected internal override bool OnKeyDown(int keyCode) =>
+        OnKeyDown(keyCode, (NativeMethods.GetKeyState(VkShift) & 0x8000) != 0);
+
+    /// <summary>
+    /// Test seam mirroring <see cref="Core.InputRouter.HandleTabKey"/>: <c>GetKeyState</c> reads
+    /// the live keyboard and isn't settable from a test, so the actual key logic takes an
+    /// explicit <paramref name="shift"/> instead of reading it itself.
+    /// </summary>
+    internal bool OnKeyDown(int keyCode, bool shift)
+    {
+        if (keyCode == VkEscape)
+        {
+            if (_preDragValue is not { } preDrag)
+                return base.OnKeyDown(keyCode);
+
+            Value = preDrag;
+            _preDragValue = null;
+            IsPressed = false;
+            if (IsVisualNode)
+                (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.ReleaseCapture();
+            else
+                NativeMethods.ReleaseCapture();
+            InvalidateBoxStyle();
+            return true;
+        }
+
+        double step = Step > 0 ? Step : 1;
+        double bigStep = step * 10;
+
+        switch (keyCode)
+        {
+            case VkLeft:
+            case VkDown:
+                Value -= shift ? bigStep : step;
+                return true;
+            case VkRight:
+            case VkUp:
+                Value += shift ? bigStep : step;
+                return true;
+            case VkPageUp:
+                Value += bigStep;
+                return true;
+            case VkPageDown:
+                Value -= bigStep;
+                return true;
+            case VkHome:
+                Value = Min;
+                return true;
+            case VkEnd:
+                Value = Max;
+                return true;
+        }
+
+        return base.OnKeyDown(keyCode);
     }
 
     private void UpdateValueFromX(int x)

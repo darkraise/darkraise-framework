@@ -22,7 +22,17 @@ public class RatingGroup : Control, IFrameTickable
     {
         UsesBoxModel = true;
         Cursor = CursorType.Hand;
+        Focusable = true;
     }
+
+    private const int VkLeft = 0x25;
+    private const int VkUp = 0x26;
+    private const int VkRight = 0x27;
+    private const int VkDown = 0x28;
+    private const int VkEnd = 0x23;
+    private const int VkHome = 0x24;
+    private const int VkDelete = 0x2E;
+    private const int VkBack = 0x08;
 
     private int _max = 5;
     private double _value;
@@ -80,6 +90,8 @@ public class RatingGroup : Control, IFrameTickable
         {
             _isReadOnly = value;
             Cursor = value ? CursorType.Arrow : CursorType.Hand;
+            // range-pickers.md:352-353 — readonly instances stay out of the tab order.
+            Focusable = !value;
         }
     }
 
@@ -168,7 +180,60 @@ public class RatingGroup : Control, IFrameTickable
         }
     }
 
-    protected override BoxStyle ComputeBoxStyle() => BoxStyle.Default;
+    // range-pickers.md:323 — 1px BorderFocus + 3px 25%-alpha halo around the whole glyph row,
+    // RadiusSm corners, keyboard-only (IsFocusVisible).
+    protected override BoxStyle ComputeBoxStyle() =>
+        new BoxStyle
+        {
+            Radius = new CornerRadius(Tokens.RadiusSm),
+            FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null,
+        };
+
+    protected internal override void OnGotFocus()
+    {
+        base.OnGotFocus();
+        InvalidateBoxStyle();
+    }
+
+    protected internal override void OnLostFocus()
+    {
+        base.OnLostFocus();
+        InvalidateBoxStyle();
+    }
+
+    /// <summary>range-pickers.md:347-348 — Right/Up = +step, Left/Down = −step (step = 0.5 with
+    /// AllowHalf, else 1); Home = 1 (lowest real rating), End = Max; Delete/Backspace = 0.</summary>
+    protected internal override bool OnKeyDown(int keyCode)
+    {
+        if (IsReadOnly)
+            return base.OnKeyDown(keyCode);
+
+        double step = AllowHalf ? 0.5 : 1.0;
+
+        switch (keyCode)
+        {
+            case VkRight:
+            case VkUp:
+                Value += step;
+                return true;
+            case VkLeft:
+            case VkDown:
+                Value -= step;
+                return true;
+            case VkHome:
+                Value = 1;
+                return true;
+            case VkEnd:
+                Value = _max;
+                return true;
+            case VkDelete:
+            case VkBack:
+                Value = 0;
+                return true;
+        }
+
+        return base.OnKeyDown(keyCode);
+    }
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
