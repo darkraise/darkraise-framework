@@ -1282,6 +1282,10 @@ public class Window : ContainerControl
     /// <c>OnHandleCreated</c>, so keyboard-bubbling tests can drive a Window's routing directly.</summary>
     internal void SetInputRouterForTest(InputRouter router) => _inputRouter = router;
 
+    /// <summary>Test seam — wires a <see cref="FrameScheduler"/> without a real HWND's <c>Show()</c>,
+    /// so animation-tempo tests can drive <c>Transition.Tick</c> deterministically.</summary>
+    internal void SetFrameSchedulerForTest(FrameScheduler scheduler) => FrameScheduler = scheduler;
+
     // ── Retained-mode paint ──
 
     private void HandleRetainedPaint()

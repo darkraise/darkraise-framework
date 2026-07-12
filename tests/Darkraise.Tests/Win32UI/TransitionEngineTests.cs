@@ -41,8 +41,8 @@ public class TransitionEngineTests
 
         engine.Tick(50f); // half-way (but eased, not linear)
 
-        // With cubic ease-out at t=0.5: 1-(1-0.5)^3 = 0.875
-        // So color should be around 0 + (200 * 0.875) = 175
+        // The entrance bezier front-loads progress, so the color should already be well past
+        // the linear midpoint without having reached the target.
         var bg = engine.Current.Background!.Value;
         Assert.True(bg.R > 100, $"Expected R > 100, got {bg.R}");
         Assert.True(bg.R < 200, $"Expected R < 200, got {bg.R}");
@@ -99,7 +99,7 @@ public class TransitionEngineTests
 
         engine.Tick(50f);
 
-        // Eased value at t=0.5 should be 0.875
+        // The entrance bezier front-loads progress, so opacity should already exceed the linear midpoint.
         Assert.True(engine.Current.Opacity > 0.5f, $"Expected Opacity > 0.5, got {engine.Current.Opacity}");
         Assert.True(engine.Current.Opacity < 1f, $"Expected Opacity < 1, got {engine.Current.Opacity}");
     }

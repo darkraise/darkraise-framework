@@ -238,10 +238,13 @@ public abstract class Control : IDisposable
     private bool _isHovered;
     private bool _isPressed;
 
-    // Repaint on change. Many controls paint their hover/pressed appearance directly from these flags
-    // (e.g. an indicator fill) rather than folding the state into the box style — and InvalidateBoxStyle
-    // short-circuits when the computed box style is unchanged. Without invalidating here, such a control's
-    // hover would not repaint until some unrelated control forced a full-window paint.
+    // Invalidate() repaints controls that paint their hover/pressed appearance directly from these flags
+    // (e.g. an indicator fill) rather than folding the state into the box style — InvalidateBoxStyle alone
+    // short-circuits when the computed box style is unchanged, so such a control would not repaint until
+    // some unrelated control forced a full-window paint. InvalidateBoxStyle classifies the §7 tempo here,
+    // at the base seam, so every box-model control gets the right hover/press duration by inheritance —
+    // a derived OnMouseEnter/Leave/Down/Up override that calls InvalidateBoxStyle() afterwards just hits
+    // the "already at target" early-return.
     public bool IsHovered
     {
         get => _isHovered;
@@ -251,6 +254,7 @@ public abstract class Control : IDisposable
                 return;
             _isHovered = value;
             Invalidate();
+            InvalidateBoxStyle(kind: value ? StateChangeKind.HoverIn : StateChangeKind.HoverOut);
         }
     }
 
@@ -263,6 +267,7 @@ public abstract class Control : IDisposable
                 return;
             _isPressed = value;
             Invalidate();
+            InvalidateBoxStyle(kind: value ? StateChangeKind.PressIn : StateChangeKind.PressOut);
         }
     }
 
@@ -504,11 +509,12 @@ public abstract class Control : IDisposable
     protected internal virtual void OnPaintForeground(IDrawingContext ctx, Layout.Rectangle contentArea) { }
 
     /// <summary>
-    /// Recompute and cache the BoxStyle. When attached to a Window with a
-    /// FrameScheduler, starts a 150ms animated transition from the current
-    /// visual state to the new computed style. Otherwise, applies instantly.
+    /// Recompute and cache the BoxStyle. When attached to a Window with a FrameScheduler, starts an
+    /// animated transition from the current visual state to the new computed style, timed per the
+    /// design-system §7 tempo for <paramref name="kind"/> (resolved from live theme tokens, never a
+    /// cached value). Otherwise, applies instantly.
     /// </summary>
-    protected void InvalidateBoxStyle(bool animate = true)
+    protected void InvalidateBoxStyle(bool animate = true, StateChangeKind kind = StateChangeKind.Toggle)
     {
         if (!UsesBoxModel)
             return;
@@ -527,7 +533,7 @@ public abstract class Control : IDisposable
             _currentBoxStyle = target;
 
             Transition ??= new TransitionEngine();
-            Transition.Start(previous, target);
+            Transition.Start(previous, target, ResolveTransitionDurationMs(kind));
             scheduler.Register(this);
         }
         else
@@ -542,6 +548,22 @@ public abstract class Control : IDisposable
         else
             Invalidate();
     }
+
+    /// <summary>
+    /// The single §7 kind→duration resolution point. Reads <see cref="Tokens"/> live at call time — a
+    /// later reduced-motion phase clamps its result to 0 here, at this one funnel, instead of at every
+    /// call site.
+    /// </summary>
+    private float ResolveTransitionDurationMs(StateChangeKind kind) =>
+        kind switch
+        {
+            StateChangeKind.HoverIn => Tokens.MotionMicroMs,
+            StateChangeKind.HoverOut => Tokens.HoverOutMs,
+            StateChangeKind.PressIn => 0f,
+            StateChangeKind.PressOut => Tokens.MotionMicroMs,
+            StateChangeKind.Toggle => Tokens.MotionStateMs,
+            _ => Tokens.MotionStateMs,
+        };
 
     // ── HWND Lifecycle ──
 
@@ -893,8 +915,7 @@ public abstract class Control : IDisposable
     internal void CancelKeyActivation()
     {
         _keyActivationArmed = false;
-        IsPressed = false;
-        InvalidateBoxStyle(); // controls that read IsPressed in ComputeBoxStyle need the cached style rebuilt, not just repainted
+        IsPressed = false; // setter rebuilds the cached box style itself (PressOut tempo), not just a repaint
     }
 
     /// <summary>
@@ -915,8 +936,7 @@ public abstract class Control : IDisposable
             // A held Space repeats WM_KEYDOWN — re-arming is idempotent (OnClick only ever fires
             // once, on the eventual key-up), so no repeat tracking is needed here.
             _keyActivationArmed = true;
-            IsPressed = true;
-            InvalidateBoxStyle(); // controls that read IsPressed in ComputeBoxStyle need the cached style rebuilt, not just repainted
+            IsPressed = true; // setter arms the PressIn (instant) fill — same frame as the key-down
             return true;
         }
         return false;
@@ -932,8 +952,7 @@ public abstract class Control : IDisposable
         if (keyCode == VkSpace && _keyActivationArmed)
         {
             _keyActivationArmed = false;
-            IsPressed = false;
-            InvalidateBoxStyle();
+            IsPressed = false; // setter starts the PressOut (90ms) fade
             OnClick();
         }
     }

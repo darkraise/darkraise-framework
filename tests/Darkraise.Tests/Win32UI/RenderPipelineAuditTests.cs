@@ -389,14 +389,15 @@ public class RenderPipelineAuditTests
 
         var current = (BoxStyle)engineType.GetProperty("Current")!.GetValue(engine)!;
 
-        // Cubic ease-out at t=0.5: 1-(0.5)^3 = 0.875
+        // The entrance bezier (cubic-bezier(0.16, 1, 0.3, 1)) front-loads progress even more
+        // steeply than the deleted CubicEaseOut approximation did.
         Assert.True(
             current.Opacity > 0f && current.Opacity < 1f,
             $"Opacity {current.Opacity} should be between 0 and 1 at mid-transition"
         );
         Assert.True(
             current.Opacity > 0.5f,
-            "Cubic ease-out front-loads progress — opacity should already exceed linear mid-point"
+            "The entrance bezier front-loads progress — opacity should already exceed linear mid-point"
         );
     }
 

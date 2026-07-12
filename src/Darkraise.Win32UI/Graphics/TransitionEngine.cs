@@ -34,21 +34,10 @@ internal sealed class TransitionEngine
     {
         _elapsed = MathF.Min(_elapsed + deltaMs, _duration);
         float t = _duration > 0 ? _elapsed / _duration : 1f;
-        float eased = CubicEaseOut(t);
+        float eased = Easing.Entrance(t);
 
         Current = Interpolate(_from, _to, eased);
         return Current;
-    }
-
-    /// <summary>
-    /// CSS cubic-bezier(0.4, 0, 0.2, 1) approximation.
-    /// Simplified to cubic ease-out: 1 - (1 - t)^3, which closely matches
-    /// the standard Tailwind/Material ease-out curve.
-    /// </summary>
-    private static float CubicEaseOut(float t)
-    {
-        float inv = 1f - t;
-        return 1f - inv * inv * inv;
     }
 
     private static BoxStyle Interpolate(BoxStyle from, BoxStyle to, float t)
