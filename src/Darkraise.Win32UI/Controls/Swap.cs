@@ -312,11 +312,13 @@ public class Swap : Control, IFrameTickable
         IsOn = !_isOn;
     }
 
-    protected internal override void OnKeyDown(int keyCode)
+    protected internal override bool OnKeyDown(int keyCode)
     {
         base.OnKeyDown(keyCode);
-        if (keyCode is 0x0D or 0x20) // Enter / Space activate the swap, like a button
-            OnClick();
+        if (keyCode is not (0x0D or 0x20)) // Enter / Space activate the swap, like a button
+            return false;
+        OnClick();
+        return true;
     }
 
     protected internal override void OnGotFocus()

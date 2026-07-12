@@ -1105,23 +1105,22 @@ public class TabControl : ContainerControl, IScrollable
         return false;
     }
 
-    protected internal override void OnKeyDown(int keyCode)
+    protected internal override bool OnKeyDown(int keyCode)
     {
         base.OnKeyDown(keyCode);
 
         bool ctrl = (NativeMethods.GetKeyState(0x11) & 0x8000) != 0; // VK_CONTROL
         bool shift = (NativeMethods.GetKeyState(0x10) & 0x8000) != 0; // VK_SHIFT
 
-        if (keyCode == 0x1B) // VK_ESCAPE
+        if (keyCode == 0x1B) // VK_ESCAPE — only cancelling an in-flight drag counts as consumed
         {
-            if (_drag.Phase != TabDragPhase.Idle)
-            {
-                _drag.HandleEscape();
-                if (IsVisualNode)
-                    (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.ReleaseCapture();
-                Invalidate();
-            }
-            return;
+            if (_drag.Phase == TabDragPhase.Idle)
+                return false;
+            _drag.HandleEscape();
+            if (IsVisualNode)
+                (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.ReleaseCapture();
+            Invalidate();
+            return true;
         }
 
         if (!IsFocusVisible)
@@ -1130,7 +1129,7 @@ public class TabControl : ContainerControl, IScrollable
             Invalidate();
         }
 
-        _keyboard.HandleKeyDown(keyCode, ctrl, shift);
+        return _keyboard.HandleKeyDown(keyCode, ctrl, shift);
     }
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)

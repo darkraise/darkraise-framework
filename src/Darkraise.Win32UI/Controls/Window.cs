@@ -1248,6 +1248,10 @@ public class Window : ContainerControl
 
     internal void SetDisabledDimForTest(bool dimmed) => _disabledDimmed = dimmed;
 
+    /// <summary>Test seam — wires an <see cref="InputRouter"/> without a real HWND's
+    /// <c>OnHandleCreated</c>, so keyboard-bubbling tests can drive a Window's routing directly.</summary>
+    internal void SetInputRouterForTest(InputRouter router) => _inputRouter = router;
+
     // ── Retained-mode paint ──
 
     private void HandleRetainedPaint()

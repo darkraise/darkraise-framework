@@ -519,11 +519,15 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect
 
     private static bool Contains(Rectangle r, int x, int y) => x >= r.X && x < r.X + r.Width && y >= r.Y && y < r.Y + r.Height;
 
-    protected internal override void OnKeyDown(int keyCode)
+    protected internal override bool OnKeyDown(int keyCode)
     {
         base.OnKeyDown(keyCode);
-        if (keyCode == 0x1B && Dismissible)
-            IsOpen = false; // VK_ESCAPE
+        if (keyCode == 0x1B && Dismissible) // VK_ESCAPE
+        {
+            IsOpen = false;
+            return true;
+        }
+        return false;
     }
 
     protected internal override void OnMouseMove(int x, int y)

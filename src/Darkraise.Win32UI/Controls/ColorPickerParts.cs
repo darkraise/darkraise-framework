@@ -173,27 +173,28 @@ internal sealed class ColorSpectrum : Control
             (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.ReleaseCapture();
     }
 
-    protected internal override void OnKeyDown(int keyCode)
+    protected internal override bool OnKeyDown(int keyCode)
     {
         base.OnKeyDown(keyCode);
         if (!Enabled)
-            return;
+            return false;
         double step = (NativeMethods.GetKeyState(0x10) & 0x8000) != 0 ? 10 : 1; // VK_SHIFT
         switch (keyCode)
         {
             case 0x25: // VK_LEFT
                 SetSv(_s - step, _v);
-                break;
+                return true;
             case 0x27: // VK_RIGHT
                 SetSv(_s + step, _v);
-                break;
+                return true;
             case 0x26: // VK_UP
                 SetSv(_s, _v + step);
-                break;
+                return true;
             case 0x28: // VK_DOWN
                 SetSv(_s, _v - step);
-                break;
+                return true;
         }
+        return false;
     }
 
     private void SetSv(double s, double v)
@@ -426,23 +427,24 @@ internal sealed class HueSlider : Control
             (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.ReleaseCapture();
     }
 
-    protected internal override void OnKeyDown(int keyCode)
+    protected internal override bool OnKeyDown(int keyCode)
     {
         base.OnKeyDown(keyCode);
         if (!Enabled)
-            return;
+            return false;
         double step = (NativeMethods.GetKeyState(0x10) & 0x8000) != 0 ? 10 : 1; // VK_SHIFT
         switch (keyCode)
         {
             case 0x25: // VK_LEFT
             case 0x28: // VK_DOWN
                 SetHue(_hue - step);
-                break;
+                return true;
             case 0x27: // VK_RIGHT
             case 0x26: // VK_UP
                 SetHue(_hue + step);
-                break;
+                return true;
         }
+        return false;
     }
 
     private void SetHue(double hue)

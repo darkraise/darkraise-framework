@@ -119,12 +119,16 @@ public class InputOTP : Control
         SetValue(_value + c); // append → ActiveIndex auto-advances to the next slot
     }
 
-    protected internal override void OnKeyDown(int keyCode)
+    protected internal override bool OnKeyDown(int keyCode)
     {
         if (!Enabled)
-            return;
+            return false;
         if (keyCode == VkBack && _value.Length > 0)
+        {
             SetValue(_value[..^1]); // delete last → ActiveIndex steps back to the previous slot
+            return true;
+        }
+        return false;
     }
 
     protected internal override void OnGotFocus()

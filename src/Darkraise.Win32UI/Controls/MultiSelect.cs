@@ -347,21 +347,27 @@ public class MultiSelect : Control, IFrameTickable
         InvalidateBoxStyle();
     }
 
-    protected internal override void OnKeyDown(int keyCode)
+    protected internal override bool OnKeyDown(int keyCode)
     {
         base.OnKeyDown(keyCode);
 
         switch (keyCode)
         {
-            case 0x28: // VK_DOWN
+            case 0x28: // VK_DOWN — no-op while closed
                 if (IsOpen)
+                {
                     _list?.MoveHighlight(1);
-                break;
-            case 0x26: // VK_UP
+                    return true;
+                }
+                return false;
+            case 0x26: // VK_UP — no-op while closed
                 if (IsOpen)
+                {
                     _list?.MoveHighlight(-1);
-                break;
-            case 0x0D: // VK_RETURN
+                    return true;
+                }
+                return false;
+            case 0x0D: // VK_RETURN — always toggles or opens
             case 0x20: // VK_SPACE
                 if (IsOpen)
                     _list?.ToggleHighlighted();
@@ -370,12 +376,16 @@ public class MultiSelect : Control, IFrameTickable
                     EnsurePopover();
                     _popover!.IsOpen = true;
                 }
-                break;
-            case 0x1B: // VK_ESCAPE
+                return true;
+            case 0x1B: // VK_ESCAPE — only closing the dropdown counts as consumed
                 if (IsOpen)
+                {
                     _popover!.IsOpen = false;
-                break;
+                    return true;
+                }
+                return false;
         }
+        return false;
     }
 
     // ── Measure ──

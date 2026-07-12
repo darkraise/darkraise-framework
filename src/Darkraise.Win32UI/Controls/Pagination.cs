@@ -398,24 +398,25 @@ public class Pagination : Control
 
     // ── Keyboard ──
 
-    protected internal override void OnKeyDown(int keyCode)
+    protected internal override bool OnKeyDown(int keyCode)
     {
         base.OnKeyDown(keyCode);
         switch (keyCode)
         {
             case 0x25 when _currentPage > 1: // VK_LEFT
                 CurrentPage--;
-                break;
+                return true;
             case 0x27 when _currentPage < _totalPages: // VK_RIGHT
                 CurrentPage++;
-                break;
+                return true;
             case 0x24: // VK_HOME
                 CurrentPage = 1;
-                break;
+                return true;
             case 0x23: // VK_END
                 CurrentPage = _totalPages;
-                break;
+                return true;
         }
+        return false;
     }
 
     // ── Focus ──

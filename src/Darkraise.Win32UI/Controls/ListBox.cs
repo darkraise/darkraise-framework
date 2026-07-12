@@ -457,7 +457,7 @@ public class ListBox : Control, IScrollable, IFrameTickable
 
     // ── Keyboard interaction ──
 
-    protected internal override void OnKeyDown(int keyCode)
+    protected internal override bool OnKeyDown(int keyCode)
     {
         base.OnKeyDown(keyCode);
 
@@ -465,10 +465,13 @@ public class ListBox : Control, IScrollable, IFrameTickable
         {
             case 0x0D: // VK_RETURN — activate the selected item
                 if (_selectedIndex >= 0 && _selectedIndex < _items.Count)
+                {
                     ItemActivated?.Invoke(_selectedIndex);
-                break;
+                    return true;
+                }
+                return false;
 
-            case 0x28: // VK_DOWN
+            case 0x28: // VK_DOWN — always consumed: at minimum re-confirms scroll visibility
                 if (_selectedIndex < _items.Count - 1)
                 {
                     if (SelectionMode == ListSelectionMode.Single)
@@ -477,9 +480,9 @@ public class ListBox : Control, IScrollable, IFrameTickable
                         MoveSelectionTo(_selectedIndex + 1);
                 }
                 EnsureVisible(_selectedIndex);
-                break;
+                return true;
 
-            case 0x26: // VK_UP
+            case 0x26: // VK_UP — always consumed: at minimum re-confirms scroll visibility
                 if (_selectedIndex > 0)
                 {
                     if (SelectionMode == ListSelectionMode.Single)
@@ -488,7 +491,7 @@ public class ListBox : Control, IScrollable, IFrameTickable
                         MoveSelectionTo(_selectedIndex - 1);
                 }
                 EnsureVisible(_selectedIndex);
-                break;
+                return true;
 
             case 0x20: // VK_SPACE
                 if (SelectionMode == ListSelectionMode.Multiple && _selectedIndex >= 0)
@@ -499,9 +502,11 @@ public class ListBox : Control, IScrollable, IFrameTickable
                         _selectedIndices.Add(_selectedIndex);
                     Invalidate();
                     SelectionChanged?.Invoke(_selectedIndex);
+                    return true;
                 }
-                break;
+                return false;
         }
+        return false;
     }
 
     private void MoveSelectionTo(int index)

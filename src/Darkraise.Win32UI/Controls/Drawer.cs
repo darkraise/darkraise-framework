@@ -385,11 +385,15 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
         }
     }
 
-    protected internal override void OnKeyDown(int keyCode)
+    protected internal override bool OnKeyDown(int keyCode)
     {
         base.OnKeyDown(keyCode);
-        if (keyCode == 0x1B && Dismissible)
-            IsOpen = false; // VK_ESCAPE
+        if (keyCode == 0x1B && Dismissible) // VK_ESCAPE
+        {
+            IsOpen = false;
+            return true;
+        }
+        return false;
     }
 }
 

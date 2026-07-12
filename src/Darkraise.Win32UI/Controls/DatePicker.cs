@@ -195,26 +195,31 @@ public class DatePicker : Control
         InvalidateBoxStyle(animate: false);
     }
 
-    protected internal override void OnKeyDown(int keyCode)
+    protected internal override bool OnKeyDown(int keyCode)
     {
         base.OnKeyDown(keyCode);
 
         switch (keyCode)
         {
             case 0x0D: // VK_RETURN
-            case 0x20: // VK_SPACE
+            case 0x20: // VK_SPACE — no-op while already open
                 if (!IsOpen)
                 {
                     EnsurePopover();
                     SyncCalendarState();
                     _popover!.IsOpen = true;
+                    return true;
                 }
-                break;
-            case 0x1B: // VK_ESCAPE
+                return false;
+            case 0x1B: // VK_ESCAPE — only closing the dropdown counts as consumed
                 if (IsOpen)
+                {
                     _popover!.IsOpen = false;
-                break;
+                    return true;
+                }
+                return false;
         }
+        return false;
     }
 
     public override Size MeasureOverride(Size available)

@@ -156,7 +156,7 @@ public class ComboBox : Control, IFrameTickable
         InvalidateBoxStyle();
     }
 
-    protected internal override void OnKeyDown(int keyCode)
+    protected internal override bool OnKeyDown(int keyCode)
     {
         base.OnKeyDown(keyCode);
 
@@ -164,17 +164,29 @@ public class ComboBox : Control, IFrameTickable
         {
             case 0x28: // VK_DOWN
                 if (IsOpen)
+                {
                     _list?.MoveHighlight(1);
-                else if (_selectedIndex < _items.Count - 1)
+                    return true;
+                }
+                if (_selectedIndex < _items.Count - 1)
+                {
                     SelectedIndex = _selectedIndex + 1;
-                break;
+                    return true;
+                }
+                return false;
             case 0x26: // VK_UP
                 if (IsOpen)
+                {
                     _list?.MoveHighlight(-1);
-                else if (_selectedIndex > 0)
+                    return true;
+                }
+                if (_selectedIndex > 0)
+                {
                     SelectedIndex = _selectedIndex - 1;
-                break;
-            case 0x0D: // VK_RETURN
+                    return true;
+                }
+                return false;
+            case 0x0D: // VK_RETURN — always opens or commits
                 if (IsOpen)
                     _list?.CommitHighlight();
                 else
@@ -183,20 +195,25 @@ public class ComboBox : Control, IFrameTickable
                     SyncListState();
                     _popover!.IsOpen = true;
                 }
-                break;
-            case 0x1B: // VK_ESCAPE
+                return true;
+            case 0x1B: // VK_ESCAPE — only closing the dropdown counts as consumed
                 if (IsOpen)
+                {
                     _popover!.IsOpen = false;
-                break;
-            case 0x20: // VK_SPACE
+                    return true;
+                }
+                return false;
+            case 0x20: // VK_SPACE — no-op while already open
                 if (!IsOpen)
                 {
                     EnsurePopover();
                     SyncListState();
                     _popover!.IsOpen = true;
+                    return true;
                 }
-                break;
+                return false;
         }
+        return false;
     }
 
     public override Size MeasureOverride(Size available)

@@ -81,7 +81,7 @@ internal sealed class ResizableHandle : Control
         Invalidate();
     }
 
-    protected internal override void OnKeyDown(int keyCode)
+    protected internal override bool OnKeyDown(int keyCode)
     {
         base.OnKeyDown(keyCode);
         float delta =
@@ -98,8 +98,10 @@ internal sealed class ResizableHandle : Control
                     0x28 => NudgeStep, // VK_DOWN
                     _ => 0f,
                 };
-        if (delta != 0f)
-            _owner.NudgeHandle(Index, delta);
+        if (delta == 0f)
+            return false;
+        _owner.NudgeHandle(Index, delta);
+        return true;
     }
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle area)

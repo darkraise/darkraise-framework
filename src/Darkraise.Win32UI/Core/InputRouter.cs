@@ -153,7 +153,8 @@ internal sealed class InputRouter
         }
     }
 
-    public void HandleKeyDown(int keyCode)
+    /// <summary>Returns <c>true</c> if some control in the focus chain consumed the key.</summary>
+    public bool HandleKeyDown(int keyCode)
     {
         // Tab navigation — only plain Tab and Shift+Tab move focus.
         // Ctrl+Tab is forwarded to the focused control (e.g. TabControl uses it for tab cycling).
@@ -164,7 +165,7 @@ internal sealed class InputRouter
             if (!ctrl && FocusedControl?.WantsTabKey == true)
             {
                 FocusedControl.OnKeyDown(keyCode);
-                return;
+                return true;
             }
             if (!ctrl)
             {
@@ -172,11 +173,29 @@ internal sealed class InputRouter
                 var next = FocusManager.GetNextFocusable(_window, FocusedControl, reverse);
                 if (next is not null)
                     SetFocus(next, focusVisible: true);
-                return;
+                return true;
             }
+            // Ctrl+Tab falls through to the normal bubble below (e.g. TabControl cycling).
         }
 
-        FocusedControl?.OnKeyDown(keyCode);
+        return BubbleKeyDown(FocusedControl, keyCode);
+    }
+
+    /// <summary>
+    /// Walk from <paramref name="start"/> up through <see cref="Control.Parent"/> ancestors, calling
+    /// <see cref="Control.OnKeyDown"/> on each until one returns <c>true</c> (stop) or the root is
+    /// passed. <see cref="HandleKeyDown"/> uses this starting at <see cref="FocusedControl"/>; a
+    /// native-EDIT host (TextBox/Textarea) also calls it directly, starting at itself, when its
+    /// subclassed EDIT sees a key the router's WM_KEYDOWN dispatch never reaches — there
+    /// <see cref="FocusedControl"/> may not even be the hosting control (e.g. inside a Popover,
+    /// which tracks its own focus outside this router), so the caller passes it explicitly.
+    /// </summary>
+    internal bool BubbleKeyDown(Control? start, int keyCode)
+    {
+        for (var c = start; c is not null; c = c.Parent)
+            if (c.OnKeyDown(keyCode))
+                return true;
+        return false;
     }
 
     public void HandleKeyUp(int keyCode)

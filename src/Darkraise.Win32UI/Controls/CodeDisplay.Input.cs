@@ -470,18 +470,19 @@ public partial class CodeDisplay
             UpdateSignatureHelp(trigger: false); // closing a call re-evaluates (dismiss or outer signature)
     }
 
-    protected internal override void OnKeyDown(int keyCode)
+    protected internal override bool OnKeyDown(int keyCode)
     {
         DismissHover(); // any keystroke dismisses a hover tooltip
         DismissPeek();
         bool ctrl = (NativeMethods.GetKeyState(0x11) & 0x8000) != 0;
         bool shift = (NativeMethods.GetKeyState(0x10) & 0x8000) != 0;
         bool alt = (NativeMethods.GetKeyState(0x12) & 0x8000) != 0;
-        HandleKey(keyCode, ctrl, shift, alt);
+        return HandleKey(keyCode, ctrl, shift, alt);
     }
 
-    /// <summary>Key handling split from the Win32 modifier read so navigation and editing are unit-testable.</summary>
-    internal void HandleKey(int keyCode, bool ctrl, bool shift, bool alt = false)
+    /// <summary>Key handling split from the Win32 modifier read so navigation and editing are unit-testable.
+    /// Returns <c>true</c> if the key was consumed (stops <see cref="Core.InputRouter"/>'s ancestor bubble).</summary>
+    internal bool HandleKey(int keyCode, bool ctrl, bool shift, bool alt = false)
     {
         EnsureInputLayout();
         int last = _document.LineCount - 1;
@@ -490,7 +491,7 @@ public partial class CodeDisplay
         if (_renameActive)
         {
             HandleRenameKey(keyCode);
-            return;
+            return true;
         }
 
         // The Go-to-Symbol quick-pick owns navigation/accept/dismiss/filter keys while it's open.
@@ -500,16 +501,16 @@ public partial class CodeDisplay
             {
                 case 0x26: // Up
                     MoveSymbolPicker(-1);
-                    return;
+                    return true;
                 case 0x28: // Down
                     MoveSymbolPicker(1);
-                    return;
+                    return true;
                 case 0x0D: // Enter
                     AcceptSymbolPicker();
-                    return;
+                    return true;
                 case 0x1B: // Esc
                     DismissSymbolPicker();
-                    return;
+                    return true;
                 case 0x08: // Backspace — trim the filter
                     if (_symbolPickerFilter.Length > 0)
                     {
@@ -517,9 +518,9 @@ public partial class CodeDisplay
                         RefreshSymbolPicker();
                         Invalidate();
                     }
-                    return;
+                    return true;
             }
-            return; // swallow other keys while the picker is open (printable chars arrive via OnChar)
+            return true; // swallow other keys while the picker is open (printable chars arrive via OnChar)
         }
 
         // Autocomplete owns the arrow/accept/dismiss keys while its list is open. Other keys fall through
@@ -530,17 +531,17 @@ public partial class CodeDisplay
             {
                 case 0x26: // Up
                     MoveCompletionSelection(-1);
-                    return;
+                    return true;
                 case 0x28: // Down
                     MoveCompletionSelection(1);
-                    return;
+                    return true;
                 case 0x09: // Tab
                 case 0x0D: // Enter
                     AcceptCompletion();
-                    return;
+                    return true;
                 case 0x1B: // Esc
                     DismissCompletion();
-                    return;
+                    return true;
             }
         }
 
@@ -551,18 +552,18 @@ public partial class CodeDisplay
             {
                 case 0x26: // Up
                     MoveCodeActionSelection(-1);
-                    return;
+                    return true;
                 case 0x28: // Down
                     MoveCodeActionSelection(1);
-                    return;
+                    return true;
                 case 0x0D: // Enter
                     AcceptCodeAction();
-                    return;
+                    return true;
                 case 0x1B: // Esc
                     DismissCodeActions();
-                    return;
+                    return true;
             }
-            return; // swallow other keys while the menu is open
+            return true; // swallow other keys while the menu is open
         }
 
         // A snippet session claims Tab / Shift+Tab (move between stops), Esc (end), and mirrors Backspace/Delete.
@@ -574,21 +575,21 @@ public partial class CodeDisplay
             {
                 case 0x09 when shift: // Shift+Tab — previous stop
                     SnippetPreviousStop();
-                    return;
+                    return true;
                 case 0x09: // Tab — next stop
                     SnippetNextStop();
-                    return;
+                    return true;
                 case 0x1B: // Esc — end session
                     EndSnippetSession();
-                    return;
+                    return true;
                 case 0x08 when !ReadOnly && !ctrl: // Backspace (mirrored within the stop)
                     if (SnippetDelete(forward: false))
-                        return;
+                        return true;
                     EndSnippetSession();
                     break;
                 case 0x2E when !ReadOnly && !ctrl: // Delete (mirrored within the stop)
                     if (SnippetDelete(forward: true))
-                        return;
+                        return true;
                     EndSnippetSession();
                     break;
                 case 0x0D // Enter
@@ -612,181 +613,181 @@ public partial class CodeDisplay
         // Multi-cursor: plain movement keys move every caret. The add-caret commands (Ctrl+Alt+Up/Down,
         // Ctrl+D, Ctrl+Shift+L) and Esc-collapse are handled in the switch below; this only claims pure nav.
         if (HasMultipleCarets && TryHandleMultiCaretNav(keyCode, ctrl, shift, alt))
-            return;
+            return true;
 
         switch (keyCode)
         {
             case 0x20 when ctrl && shift: // Ctrl+Shift+Space — trigger signature help
                 ShowSignatureHelp();
-                return;
+                return true;
             case 0x4F when ctrl && shift: // Ctrl+Shift+O — Go to Symbol
                 ShowGoToSymbol();
-                return;
+                return true;
             case 0x77 when shift: // Shift+F8 — previous diagnostic
                 PreviousDiagnostic();
-                return;
+                return true;
             case 0x77: // F8 — next diagnostic
                 NextDiagnostic();
-                return;
+                return true;
             case 0x74 when alt && shift: // Shift+Alt+F5 — previous change
                 PreviousChange();
-                return;
+                return true;
             case 0x74 when alt: // Alt+F5 — next change
                 NextChange();
-                return;
+                return true;
             case 0x20 when ctrl && !ReadOnly: // Ctrl+Space — trigger autocomplete
                 TriggerCompletion();
-                return;
+                return true;
             case 0xBE when ctrl && !ReadOnly: // Ctrl+. — quick fixes / code actions
                 ShowCodeActions();
-                return;
+                return true;
             case 0x71 when !ReadOnly: // F2 — rename the symbol under the caret
                 BeginRename();
-                return;
+                return true;
             case 0x43 when ctrl: // Ctrl+C — copy
                 CopySelectionOrAll();
-                return;
+                return true;
             case 0x58 when ctrl && !ReadOnly: // Ctrl+X — cut
                 Cut();
-                return;
+                return true;
             case 0x56 when ctrl && !ReadOnly: // Ctrl+V — paste
                 Paste();
-                return;
+                return true;
             case 0x5A when ctrl && !ReadOnly && !shift: // Ctrl+Z — undo
                 Undo();
-                return;
+                return true;
             case 0x59 when ctrl && !ReadOnly: // Ctrl+Y — redo
             case 0x5A when ctrl && !ReadOnly && shift: // Ctrl+Shift+Z — redo
                 Redo();
-                return;
+                return true;
             case 0x41 when ctrl: // Ctrl+A — select all
                 SelectAll();
-                return;
+                return true;
             case 0xBB when ctrl: // Ctrl++ — zoom in
             case 0x6B when ctrl: // Ctrl+NumpadAdd
                 ZoomIn();
-                return;
+                return true;
             case 0xBD when ctrl: // Ctrl+- — zoom out
             case 0x6D when ctrl: // Ctrl+NumpadSubtract
                 ZoomOut();
-                return;
+                return true;
             case 0x30 when ctrl: // Ctrl+0 — reset zoom
                 ResetZoom();
-                return;
+                return true;
             case 0x5A when alt: // Alt+Z — toggle word wrap
                 WordWrap = !WordWrap;
-                return;
+                return true;
             case 0xBF when ctrl && !ReadOnly: // Ctrl+/ — toggle line comment
                 ToggleLineComment();
-                return;
+                return true;
             case 0x41 when alt && shift && !ReadOnly: // Shift+Alt+A — toggle block comment
                 ToggleBlockComment();
-                return;
+                return true;
 
             case 0x46 when ctrl: // Ctrl+F — request find
                 FindRequested?.Invoke();
-                return;
+                return true;
             case 0x48 when ctrl && !ReadOnly: // Ctrl+H — request replace
                 ReplaceRequested?.Invoke();
-                return;
+                return true;
             case 0x47 when ctrl: // Ctrl+G — request go-to-line
                 GoToLineRequested?.Invoke();
-                return;
+                return true;
             case 0x44 when ctrl && !ReadOnly: // Ctrl+D — select word / add caret at next occurrence
                 AddNextOccurrence();
-                return;
+                return true;
             case 0x4C when ctrl && shift && !ReadOnly: // Ctrl+Shift+L — caret on every occurrence
                 SelectAllOccurrences();
-                return;
+                return true;
             case 0x4C when ctrl && !shift: // Ctrl+L — select the current line
                 SelectCurrentLine();
-                return;
+                return true;
             case 0x72 when _matches.Count > 0: // F3 — next / previous match
                 if (shift)
                     FindPrevious();
                 else
                     FindNext();
-                return;
+                return true;
             case 0x1B when _signatureActive: // Esc — dismiss signature help
                 DismissSignature();
-                return;
+                return true;
             case 0x1B when HasMultipleCarets: // Esc — collapse multi-cursor to one caret
                 CollapseCarets();
-                return;
+                return true;
             case 0x1B when _searchQuery.Length > 0: // Esc — clear active search
                 ClearSearch();
-                return;
+                return true;
 
             case 0xDD when ctrl: // Ctrl+] — jump to (Shift: select to) the matching bracket
                 if (shift)
                     SelectToMatchingBracket();
                 else
                     JumpToMatchingBracket();
-                return;
+                return true;
 
             case 0x09 when !ReadOnly: // Tab / Shift+Tab — indent / outdent
                 if (shift)
                     Outdent();
                 else
                     Indent();
-                return;
+                return true;
 
             case 0x08 when !ReadOnly: // Backspace (Ctrl: delete the previous word)
                 if (ctrl)
                     DeleteWord(forward: false);
                 else
                     DeleteSelectionOrChar(forward: false);
-                return;
+                return true;
             case 0x2E when !ReadOnly: // Delete (Ctrl: delete the next word)
                 if (ctrl)
                     DeleteWord(forward: true);
                 else
                     DeleteSelectionOrChar(forward: true);
-                return;
+                return true;
             case 0x0D when ctrl && shift && !ReadOnly: // Ctrl+Shift+Enter — open a line above
                 InsertLineAbove();
-                return;
+                return true;
             case 0x0D when ctrl && !ReadOnly: // Ctrl+Enter — open a line below
                 InsertLineBelow();
-                return;
+                return true;
             case 0x0D when !ReadOnly: // Enter
                 InsertNewLine();
-                return;
+                return true;
             case 0x54 when ctrl && !ReadOnly: // Ctrl+T — transpose characters
                 TransposeChars();
-                return;
+                return true;
 
             case 0x26 when ctrl && alt && !ReadOnly: // Ctrl+Alt+Up — add a caret above
                 AddCaretAbove();
-                return;
+                return true;
             case 0x28 when ctrl && alt && !ReadOnly: // Ctrl+Alt+Down — add a caret below
                 AddCaretBelow();
-                return;
+                return true;
             case 0x26 when alt && !ReadOnly: // Alt+Up — move line up / Shift+Alt+Up — duplicate up
                 if (shift)
                     DuplicateLines(below: false);
                 else
                     MoveLines(down: false);
-                return;
+                return true;
             case 0x28 when alt && !ReadOnly: // Alt+Down — move line down / Shift+Alt+Down — duplicate down
                 if (shift)
                     DuplicateLines(below: true);
                 else
                     MoveLines(down: true);
-                return;
+                return true;
             case 0x4B when ctrl && shift && !ReadOnly: // Ctrl+Shift+K — delete line(s)
                 DeleteLines();
-                return;
+                return true;
             case 0x4A when ctrl && !ReadOnly: // Ctrl+J — join lines
                 JoinLines();
-                return;
+                return true;
 
             case 0x27 when alt && shift: // Shift+Alt+Right — expand selection
                 ExpandSelection();
-                return;
+                return true;
             case 0x25 when alt && shift: // Shift+Alt+Left — shrink selection
                 ShrinkSelection();
-                return;
+                return true;
 
             case 0x25: // Left
                 _coalesceBroken = true;
@@ -799,7 +800,7 @@ public partial class CodeDisplay
                 }
                 else
                     MoveCaret(StepLeft(_caretLine, _caretCol), shift);
-                return;
+                return true;
 
             case 0x27: // Right
                 _coalesceBroken = true;
@@ -812,37 +813,41 @@ public partial class CodeDisplay
                 }
                 else
                     MoveCaret(StepRight(_caretLine, _caretCol), shift);
-                return;
+                return true;
 
             case 0x26: // Up
                 _coalesceBroken = true;
                 MoveVertical(-1, shift);
-                return;
+                return true;
             case 0x28: // Down
                 _coalesceBroken = true;
                 MoveVertical(1, shift);
-                return;
+                return true;
             case 0x21: // PageUp
                 _coalesceBroken = true;
                 MoveVertical(-VisibleLineCount(), shift);
-                return;
+                return true;
             case 0x22: // PageDown
                 _coalesceBroken = true;
                 MoveVertical(VisibleLineCount(), shift);
-                return;
+                return true;
 
             case 0x24: // Home — smart: first non-whitespace, then column 0
                 _coalesceBroken = true;
                 MoveCaret(ctrl ? 0 : _caretLine, ctrl ? 0 : SmartHomeColumn(_caretLine), shift);
-                return;
+                return true;
             case 0x23: // End
                 _coalesceBroken = true;
                 if (ctrl)
                     MoveCaret(last, _document.GetLine(last).Length, shift);
                 else
                     MoveCaret(_caretLine, _document.GetLine(_caretLine).Length, shift);
-                return;
+                return true;
         }
+
+        // Nothing above claimed the key (e.g. a plain F1, or a Ctrl/Alt combo not mapped to a
+        // command) — let it bubble to an ancestor (MS-2: Esc reaching an enclosing ModalDialog).
+        return false;
     }
 
     // ── Scrolling ──

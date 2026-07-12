@@ -1200,64 +1200,73 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
 
     // ── Keyboard interaction ──
 
-    protected internal override void OnKeyDown(int keyCode)
+    protected internal override bool OnKeyDown(int keyCode)
     {
         base.OnKeyDown(keyCode);
 
         if (_editing)
-            return; // the hosted editor (native EDIT) has OS focus and handles its own keys
+            return false; // the hosted editor (native EDIT) has OS focus and handles its own keys
 
         if (_comboOpen)
         {
-            HandleComboKey(keyCode);
-            return;
+            HandleComboKey(keyCode); // the open combo overlay owns every key while it's up
+            return true;
         }
 
         if (_dateOpen)
         {
-            HandleDateKey(keyCode);
-            return;
+            HandleDateKey(keyCode); // the open date overlay owns every key while it's up
+            return true;
         }
 
         int count = _itemsSource?.Count ?? 0;
         if (count == 0)
-            return;
+            return false;
 
         switch (keyCode)
         {
             case 0x71: // VK_F2
             case 0x0D: // VK_RETURN — begin editing the focused editable cell
                 if (_focusRow >= 0 && _focusCol >= 0 && CanEditColumn(Columns[_focusCol]))
+                {
                     BeginEdit(_focusRow, _focusCol);
-                break;
+                    return true;
+                }
+                return false;
 
             case 0x20: // VK_SPACE — toggle a focused checked-set or checkbox cell (no-op for other kinds)
                 if (_focusRow >= 0 && _focusCol >= 0 && Columns[_focusCol].IsSelectionColumn)
+                {
                     ToggleRowCheck(SourceIndex(_focusRow));
-                else if (
+                    return true;
+                }
+                if (
                     _focusRow >= 0
                     && _focusCol >= 0
                     && Columns[_focusCol].Editor == EditorKind.Checkbox
                     && CanEditColumn(Columns[_focusCol])
                 )
+                {
                     BeginEdit(_focusRow, _focusCol);
-                break;
+                    return true;
+                }
+                return false;
 
             case 0x25: // VK_LEFT
                 MoveFocus(0, -1);
-                break;
+                return true;
 
             case 0x27: // VK_RIGHT
                 MoveFocus(0, 1);
-                break;
+                return true;
 
             case 0x28: // VK_DOWN
                 MoveFocus(1, 0);
-                break;
+                return true;
 
             case 0x26: // VK_UP
                 MoveFocus(-1, 0);
-                break;
+                return true;
 
             case 0x24: // VK_HOME — first column of the row (Ctrl+Home → first row)
             {
@@ -1267,7 +1276,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                 int c = _focusCol >= 0 ? _focusCol : 0;
                 SetFocusedCell(ctrl ? 0 : r, ctrl ? c : 0);
                 ApplySelection(_focusRow, _focusCol, ctrl: false, shift: shift);
-                break;
+                return true;
             }
 
             case 0x23: // VK_END — last column of the row (Ctrl+End → last row)
@@ -1278,13 +1287,14 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                 int c = _focusCol >= 0 ? _focusCol : 0;
                 SetFocusedCell(ctrl ? count - 1 : r, ctrl ? c : Columns.Count - 1);
                 ApplySelection(_focusRow, _focusCol, ctrl: false, shift: shift);
-                break;
+                return true;
             }
 
             case 0x09: // VK_TAB — advance to next/prev editable cell (Shift reverses)
                 TabToNextEditable(forward: (NativeMethods.GetKeyState(0x10) & 0x8000) == 0); // Shift = 0x10
-                break;
+                return true;
         }
+        return false;
     }
 
     private void EnsureVisible(int index)

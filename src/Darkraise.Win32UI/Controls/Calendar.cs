@@ -864,45 +864,55 @@ public class Calendar : Control
 
     // ── Keyboard handling ──
 
-    protected internal override void OnKeyDown(int keyCode)
+    protected internal override bool OnKeyDown(int keyCode)
     {
         base.OnKeyDown(keyCode);
 
         switch (keyCode)
         {
-            case 0x1B: // VK_ESCAPE
+            case 0x1B: // VK_ESCAPE — collapse one level; already at Month, there's nothing to do
                 if (_displayMode == CalendarDisplayMode.Decade)
+                {
                     DisplayMode = CalendarDisplayMode.Year;
-                else if (_displayMode == CalendarDisplayMode.Year)
+                    return true;
+                }
+                if (_displayMode == CalendarDisplayMode.Year)
+                {
                     DisplayMode = CalendarDisplayMode.Month;
-                break;
+                    return true;
+                }
+                return false;
 
             case 0x0D: // VK_RETURN
                 if (_displayMode == CalendarDisplayMode.Month && _selectedDate.HasValue)
+                {
                     SelectedDateChanged?.Invoke(_selectedDate);
-                break;
+                    return true;
+                }
+                return false;
 
             case 0x21: // VK_PRIOR (Page Up)
                 NavigatePrev();
-                break;
+                return true;
 
             case 0x22: // VK_NEXT (Page Down)
                 NavigateNext();
-                break;
+                return true;
 
             case 0x25: // VK_LEFT
                 MoveSelection(-1);
-                break;
+                return true;
             case 0x27: // VK_RIGHT
                 MoveSelection(1);
-                break;
+                return true;
             case 0x26: // VK_UP
                 MoveSelection(-Cols);
-                break;
+                return true;
             case 0x28: // VK_DOWN
                 MoveSelection(Cols);
-                break;
+                return true;
         }
+        return false;
     }
 
     private void MoveSelection(int delta)

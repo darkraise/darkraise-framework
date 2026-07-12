@@ -50,9 +50,8 @@ public class TextBox : Control
                     return IntPtr.Zero;
                 }
             }
-            else if (vk == VkEscape && owner.Cancelled is { } cancel)
+            else if (vk == VkEscape && owner.HandleEscapeKey())
             {
-                cancel();
                 return IntPtr.Zero;
             }
         }
@@ -218,6 +217,24 @@ public class TextBox : Control
 
     /// <summary>Raised when the user presses Esc in the field (e.g. reset a search).</summary>
     public event Action? Cancelled;
+
+    /// <summary>
+    /// VK_ESCAPE branch of <see cref="EditSubclassProc"/>, extracted so bubbling is exercisable
+    /// without a live native EDIT/message loop. A local <see cref="Cancelled"/> handler wins
+    /// (existing behavior, unchanged); otherwise the key bubbles from this control up through
+    /// <see cref="Control.Parent"/> via the owner window's <see cref="InputRouter"/> — so an
+    /// enclosing ModalDialog/Drawer still closes on Esc even though OS keyboard focus sits on this
+    /// control's offscreen EDIT, which the router's own WM_KEYDOWN dispatch never sees.
+    /// </summary>
+    internal bool HandleEscapeKey()
+    {
+        if (Cancelled is { } cancel)
+        {
+            cancel();
+            return true;
+        }
+        return (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.BubbleKeyDown(this, VkEscape) == true;
+    }
 
     /// <summary>Raised when the field gains focus (lets a wrapper show a focus-within ring).</summary>
     public event Action? FocusGained;

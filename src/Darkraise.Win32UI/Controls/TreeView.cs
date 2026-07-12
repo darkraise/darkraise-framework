@@ -856,41 +856,55 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
 
     // ── Keyboard interaction ──
 
-    protected internal override void OnKeyDown(int keyCode)
+    protected internal override bool OnKeyDown(int keyCode)
     {
         base.OnKeyDown(keyCode);
         bool ctrl = (NativeMethods.GetKeyState(0x11) & 0x8000) != 0; // VK_CONTROL
         bool shift = (NativeMethods.GetKeyState(0x10) & 0x8000) != 0; // VK_SHIFT
-        HandleKey(keyCode, ctrl, shift);
+        return HandleKey(keyCode, ctrl, shift);
     }
 
-    private void HandleKey(int keyCode, bool ctrl, bool shift)
+    private bool HandleKey(int keyCode, bool ctrl, bool shift)
     {
         if (_flatNodes.Count == 0)
-            return;
+            return false;
 
         // Ctrl+A selects every visible node (Extended mode only).
         if (ctrl && keyCode == 0x41) // 'A'
         {
             SelectAllVisible();
             KeyPressed?.Invoke(keyCode);
-            return;
+            return true;
         }
 
         int currentIndex = _selectedNode is not null ? _flatNodes.IndexOf(_selectedNode) : -1;
+        bool handled;
 
         switch (keyCode)
         {
             case 0x28: // VK_DOWN
                 if (currentIndex < _flatNodes.Count - 1)
+                {
                     MoveCursor(_flatNodes[currentIndex + 1], shift);
+                    handled = true;
+                }
                 else if (currentIndex < 0 && _flatNodes.Count > 0)
+                {
                     MoveCursor(_flatNodes[0], shift);
+                    handled = true;
+                }
+                else
+                    handled = false;
                 break;
 
             case 0x26: // VK_UP
                 if (currentIndex > 0)
+                {
                     MoveCursor(_flatNodes[currentIndex - 1], shift);
+                    handled = true;
+                }
+                else
+                    handled = false;
                 break;
 
             case 0x25: // VK_LEFT
@@ -907,7 +921,10 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
                             MoveCursor(parent, shift: false);
                     }
                     EnsureVisible(_selectedNode);
+                    handled = true;
                 }
+                else
+                    handled = false;
                 break;
 
             case 0x27: // VK_RIGHT
@@ -921,7 +938,10 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
                             MoveCursor(_selectedNode.Children[0], shift: false);
                     }
                     EnsureVisible(_selectedNode);
+                    handled = true;
                 }
+                else
+                    handled = false;
                 break;
 
             case 0x0D: // VK_RETURN
@@ -931,30 +951,51 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
                         ToggleExpand(_selectedNode);
                     else
                         NodeActivated?.Invoke(_selectedNode);
+                    handled = true;
                 }
+                else
+                    handled = false;
                 break;
 
             case 0x71: // VK_F2 — inline rename
                 if (_selectedNode is not null)
+                {
                     BeginRename(_selectedNode);
+                    handled = true;
+                }
+                else
+                    handled = false;
                 break;
 
             case 0x20: // VK_SPACE — toggle the highlighted node's checkbox
                 if (ShowCheckBoxes && _selectedNode is { IsCheckable: true })
+                {
                     ToggleCheck(_selectedNode);
+                    handled = true;
+                }
+                else
+                    handled = false;
                 break;
 
             case 0x24: // VK_HOME
                 MoveCursor(_flatNodes[0], shift);
+                handled = true;
                 break;
 
             case 0x23: // VK_END
                 MoveCursor(_flatNodes[^1], shift);
+                handled = true;
+                break;
+
+            default:
+                handled = false;
                 break;
         }
 
-        // Surface any other key (F2, Delete, …) so a host can add shortcuts.
+        // Surface any other key (F2, Delete, …) so a host can add shortcuts — regardless of
+        // whether TreeView itself consumed it.
         KeyPressed?.Invoke(keyCode);
+        return handled;
     }
 
     private TreeNode? FindParent(TreeNode target)

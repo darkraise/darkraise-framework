@@ -847,7 +847,12 @@ public abstract class Control : IDisposable
 
     protected internal virtual void OnLostFocus() { }
 
-    protected internal virtual void OnKeyDown(int keyCode) { }
+    /// <summary>
+    /// A key was pressed while this control had focus (Win32 <c>WM_KEYDOWN</c>). Return
+    /// <c>true</c> if the control consumed the key — this stops <see cref="Core.InputRouter"/>'s
+    /// ancestor-bubbling walk; the default <c>false</c> lets the key continue to <see cref="Parent"/>.
+    /// </summary>
+    protected internal virtual bool OnKeyDown(int keyCode) => false;
 
     protected internal virtual void OnKeyUp(int keyCode) { }
 
