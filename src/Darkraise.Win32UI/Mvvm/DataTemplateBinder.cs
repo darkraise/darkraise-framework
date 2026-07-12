@@ -132,7 +132,9 @@ public static class DataTemplateBinder
 
         var view =
             Activator.CreateInstance(viewType)
-            ?? throw new InvalidOperationException($"Failed to instantiate View '{viewType.Name}' for ViewModel '{vmType.Name}'.");
+            ?? throw new InvalidOperationException(
+                $"Failed to instantiate View '{viewType.Name}' for ViewModel '{vmType.Name}'."
+            );
 
         var initMethod = viewType.GetMethod("Initialize", BindingFlags.Instance | BindingFlags.NonPublic);
         initMethod?.Invoke(view, [viewModel]);
