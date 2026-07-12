@@ -23,6 +23,18 @@ public class NavigationHostTests
         internal override void OnCleanup() => Cleanups++;
     }
 
+    // A screen whose root has a theme-dependent background, so a stale cached BoxStyle
+    // (the bug: NavigationHost.Detach()s a cached screen, misses TokensChanged, then Add()s
+    // it back on a cache hit) is directly observable.
+    private sealed class ThemedPageScreen : Darkraise.Mvvm.DarkraiseScreen { }
+
+    private sealed class ThemedPageScreenView : ViewBase<ThemedPageScreen>
+    {
+        private readonly Panel _root = new() { Surface = SurfaceLevel.Overlay };
+
+        protected override Control BuildView(ThemedPageScreen vm) => _root;
+    }
+
     private static OneActiveConductor<Darkraise.Mvvm.DarkraiseScreen> NewConductor()
     {
         DataTemplateBinder.Register<PageScreen, PageScreenView>();
@@ -108,5 +120,45 @@ public class NavigationHostTests
 
         conductor.Items.Clear(); // Reset action — must evict every cached entry
         Assert.Equal(2, PageScreenView.Cleanups);
+    }
+
+    // Reproduces the diagnosed bug end-to-end: activate A, navigate to B (A detaches but
+    // stays cached), switch theme (A misses TokensChanged while detached), navigate back to
+    // A (cache hit reattaches the SAME control) — A's tree must render the new theme's
+    // surfaces, not the stale one it was detached under.
+    [Fact]
+    public void CacheHit_AfterThemeSwitchWhileDetached_RendersNewThemeSurfaces()
+    {
+        try
+        {
+            ThemeManager.SetTheme(AppTheme.Dark);
+            DataTemplateBinder.Register<ThemedPageScreen, ThemedPageScreenView>();
+
+            var conductor = NewConductor();
+            var host = new NavigationHost();
+            var window = new Window();
+            host.OwnerWindow = window; // NavigationHost is itself part of a live visual tree
+            host.Bind(conductor);
+
+            var screenA = new ThemedPageScreen();
+            var screenB = new PageScreen();
+
+            conductor.ActiveItem = screenA;
+            var rootA = host.Current!;
+            var darkBg = rootA.CurrentBoxStyle.Background;
+
+            conductor.ActiveItem = screenB; // A detaches, stays cached
+            ThemeManager.SetTheme(AppTheme.Light); // real TokensChanged; A never sees it while detached
+
+            conductor.ActiveItem = screenA; // cache hit — reattaches the SAME rootA
+
+            Assert.Same(rootA, host.Current);
+            Assert.NotEqual(darkBg, rootA.CurrentBoxStyle.Background);
+            Assert.Equal(ThemeManager.Current.SurfaceOverlay, rootA.CurrentBoxStyle.Background);
+        }
+        finally
+        {
+            ThemeManager.Initialize();
+        }
     }
 }

@@ -48,6 +48,16 @@ public static class ThemeManager
 
     public static event Action? TokensChanged;
 
+    /// <summary>
+    /// Monotonically increasing counter bumped every time <see cref="RebuildTokens"/> applies
+    /// (i.e. on every axis setter, <see cref="Apply"/>, and <see cref="Initialize"/> — the same
+    /// call that precedes <see cref="TokensChanged"/>). <see cref="Darkraise.Win32UI.Controls.Control"/>
+    /// stamps the generation it last synced to whenever it attaches to a live visual tree; a
+    /// mismatch there means the control missed <see cref="TokensChanged"/> while detached (e.g. a
+    /// cached, reattached NavigationHost/TabControl subtree) and must resync before it repaints.
+    /// </summary>
+    public static int Generation { get; private set; }
+
     public static void Initialize(
         AppTheme theme = AppTheme.Dark,
         AccentPreset accent = AccentPreset.Default,
@@ -405,6 +415,8 @@ public static class ThemeManager
 
         if (def.PostProcess is { } postProcess)
             Current = postProcess(Current, Theme);
+
+        Generation++;
     }
 
     /// <summary>Get the SurfaceTokens for a given theme + palette combination.</summary>

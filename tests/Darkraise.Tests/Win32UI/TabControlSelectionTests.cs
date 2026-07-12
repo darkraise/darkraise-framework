@@ -515,4 +515,37 @@ public class TabControlSelectionTests
 
         Assert.Equal(0, tc.ActiveTabIndex);
     }
+
+    // TabControl content is the same "Detach (not Remove) because these content panels are
+    // cached for re-activation" pattern as NavigationHost — the same staleness class hits it.
+    // Switching away from tab A detaches its content; a theme switch while it's hidden must
+    // still reach it when the tab is reactivated (cache hit).
+    [Fact]
+    public void ReactivatedTab_AfterThemeSwitchWhileHidden_ResyncsContentBoxStyle()
+    {
+        try
+        {
+            ThemeManager.SetTheme(AppTheme.Dark);
+
+            var window = new Window();
+            var tc = new TabControl { OwnerWindow = window, ContentAnimation = TabContentAnimation.None };
+            var contentA = new Panel { Surface = SurfaceLevel.Overlay };
+            tc.AddTab(new TabItem("A", contentA));
+            tc.AddTab(new TabItem("B", new Label()));
+
+            var darkBg = contentA.CurrentBoxStyle.Background;
+
+            tc.ActiveTabIndex = 1; // A's content detaches (cached), B becomes active
+            ThemeManager.SetTheme(AppTheme.Light); // real TokensChanged while A's content is detached
+
+            tc.ActiveTabIndex = 0; // reactivate A — cache hit reattach
+
+            Assert.NotEqual(darkBg, contentA.CurrentBoxStyle.Background);
+            Assert.Equal(ThemeManager.Current.SurfaceOverlay, contentA.CurrentBoxStyle.Background);
+        }
+        finally
+        {
+            ThemeManager.Initialize();
+        }
+    }
 }

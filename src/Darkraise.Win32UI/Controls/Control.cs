@@ -39,12 +39,46 @@ public abstract class Control : IDisposable
     /// </summary>
     internal bool IsVisualNode { get; set; }
 
+    private Window? _ownerWindow;
+
     /// <summary>
     /// The top-level Window that owns this visual tree.
     /// Used to bubble Invalidate() calls and access the render target.
     /// Set when the control is added to the visual tree.
+    ///
+    /// This is also the ATTACH seam for theme resync: every attach path in the framework
+    /// (ContainerControl.Add/PropagateVisualMode, Window.PropagateRetainedMode, Swap/Toggle/
+    /// Animate content swaps, DataGrid/TreeView cell hosts, …) sets this to a non-null value
+    /// when re-parenting a control, including reattaching a previously-detached one (e.g. a
+    /// NavigationHost cache hit or a TabControl tab reactivation). A control that was detached
+    /// while a theme switch happened never received TokensChanged, so its cached BoxStyle is
+    /// stale — <see cref="SyncThemeIfStale"/> catches that here instead of requiring every host
+    /// to special-case cached, reattached subtrees.
     /// </summary>
-    internal Window? OwnerWindow { get; set; }
+    internal Window? OwnerWindow
+    {
+        get => _ownerWindow;
+        set
+        {
+            _ownerWindow = value;
+            if (value is not null)
+                SyncThemeIfStale();
+        }
+    }
+
+    /// <summary>The <see cref="ThemeManager.Generation"/> this control's cached state last synced to.</summary>
+    private int _themeGeneration = ThemeManager.Generation;
+
+    /// <summary>
+    /// Resync against the current theme if this control missed <see cref="ThemeManager.TokensChanged"/>
+    /// while detached. No-ops (a cheap int compare) once already in sync, so it costs nothing on the
+    /// far more common "nothing changed" attach path.
+    /// </summary>
+    private void SyncThemeIfStale()
+    {
+        if (_themeGeneration != ThemeManager.Generation)
+            OnThemeChanged();
+    }
 
     /// <summary>
     /// Whether this control can receive keyboard focus.
@@ -537,6 +571,7 @@ public abstract class Control : IDisposable
         );
 
         ThemeManager.TokensChanged += OnThemeChanged;
+        SyncThemeIfStale();
         OnHandleCreated();
     }
 
@@ -832,6 +867,7 @@ public abstract class Control : IDisposable
 
     protected internal virtual void OnThemeChanged()
     {
+        _themeGeneration = ThemeManager.Generation;
         if (UsesBoxModel)
             InvalidateBoxStyle(animate: false);
         // Always repaint. Foreground/text colours are read from the live tokens
