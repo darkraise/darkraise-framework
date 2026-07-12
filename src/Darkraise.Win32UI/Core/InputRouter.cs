@@ -13,6 +13,13 @@ internal sealed class InputRouter
     private Control? _pressedControl;
     private Control? _capturedControl;
 
+    // Focus-scope stack — while non-empty, HandleTabKey's Tab/Shift+Tab traversal is confined to
+    // the topmost scope's subtree instead of the whole window (ModalDialog/Drawer push their root
+    // on open, pop it on close, trapping keyboard focus inside an open overlay). Each entry also
+    // owns the FocusedControl captured right before the push, to restore on pop — this replaces
+    // what used to be a separate _restoreFocus field duplicated on every overlay control.
+    private readonly List<(Control Scope, Control? Restore)> _focusScopes = [];
+
     public InputRouter(Window window)
     {
         _window = window;
@@ -161,24 +168,100 @@ internal sealed class InputRouter
         if (keyCode == 0x09) // VK_TAB
         {
             bool ctrl = (NativeMethods.GetKeyState(0x11) & 0x8000) != 0; // VK_CONTROL
-            // A focused editor (e.g. CodeDisplay) can claim Tab to insert indentation.
-            if (!ctrl && FocusedControl?.WantsTabKey == true)
-            {
-                FocusedControl.OnKeyDown(keyCode);
+            bool shift = (NativeMethods.GetKeyState(0x10) & 0x8000) != 0; // VK_SHIFT
+            if (HandleTabKey(ctrl, shift))
                 return true;
-            }
-            if (!ctrl)
-            {
-                bool reverse = (NativeMethods.GetKeyState(0x10) & 0x8000) != 0; // VK_SHIFT
-                var next = FocusManager.GetNextFocusable(_window, FocusedControl, reverse);
-                if (next is not null)
-                    SetFocus(next, focusVisible: true);
-                return true;
-            }
             // Ctrl+Tab falls through to the normal bubble below (e.g. TabControl cycling).
         }
 
         return BubbleKeyDown(FocusedControl, keyCode);
+    }
+
+    /// <summary>
+    /// Core Tab-key handling, isolated from live OS modifier state so tests can drive Shift+Tab
+    /// deterministically (<see cref="NativeMethods.GetKeyState"/> reads the real keyboard and
+    /// isn't settable from a test — mirrors why <c>TabKeyboardController</c> takes explicit
+    /// ctrl/shift booleans). Returns <c>false</c> for Ctrl+Tab, which <see cref="HandleKeyDown"/>
+    /// then falls through to the normal bubble (e.g. TabControl cycling); returns <c>true</c>
+    /// otherwise — plain/Shift+Tab is always consumed by the router, even when the current focus
+    /// scope (see <see cref="PushFocusScope"/>) has no focusable target, so an open, empty modal
+    /// never leaks Tab through to whatever is behind it.
+    /// </summary>
+    internal bool HandleTabKey(bool ctrl, bool shift)
+    {
+        // A focused editor (e.g. CodeDisplay) can claim Tab to insert indentation.
+        if (!ctrl && FocusedControl?.WantsTabKey == true)
+        {
+            FocusedControl.OnKeyDown(0x09); // VK_TAB
+            return true;
+        }
+        if (ctrl)
+            return false;
+
+        var next = FocusManager.GetNextFocusable(CurrentFocusScope, FocusedControl, shift);
+        if (next is not null)
+            SetFocus(next, focusVisible: true);
+        return true;
+    }
+
+    /// <summary>
+    /// Push a focus scope onto the stack. While it's on top, <see cref="HandleTabKey"/>'s Tab
+    /// traversal is confined to <paramref name="scope"/>'s subtree, and the control focused right
+    /// now is captured to restore when the scope pops (see <see cref="PopFocusScope"/>). Also
+    /// moves focus to the scope's first focusable control in document order (root included) via
+    /// <see cref="FocusManager.GetNextFocusable(Control,Control?,bool)"/> — a scope root is
+    /// typically itself <see cref="Control.Focusable"/> (ModalDialog, Drawer), so it lands there,
+    /// matching what those controls did by unconditionally focusing themselves on open. If the
+    /// scope has no focusable control at all, focus is left where it is (Tab still won't escape —
+    /// see <see cref="HandleTabKey"/>). Idempotent per control: pushing a scope that's already on
+    /// the stack (an overlay re-opened before its close animation popped it) is a no-op, so the
+    /// original restore target and stack position survive the interruption instead of being
+    /// clobbered or duplicated.
+    /// </summary>
+    public void PushFocusScope(Control scope)
+    {
+        if (_focusScopes.Exists(e => e.Scope == scope))
+            return;
+        _focusScopes.Add((scope, FocusedControl));
+        var initial = FocusManager.GetNextFocusable(scope, null, false);
+        if (initial is not null)
+            SetFocus(initial);
+    }
+
+    /// <summary>
+    /// Remove <paramref name="scope"/> from the focus-scope stack wherever it sits — NOT a blind
+    /// pop. Overlays can close out of order (e.g. a background modal dismissed programmatically
+    /// while a nested one is still open); a blind pop would remove whatever is on top instead of
+    /// the scope that's actually closing and corrupt traversal for the overlay still open. A
+    /// no-op if <paramref name="scope"/> isn't on the stack. Only restores focus when the popped
+    /// scope WAS the top one — a non-top close leaves the live focus state (owned by whichever
+    /// scope is still on top) alone — and only when focus is still somewhere inside the closing
+    /// scope, so a caller that already moved focus elsewhere (e.g. app code) isn't overridden.
+    /// </summary>
+    public void PopFocusScope(Control scope)
+    {
+        int idx = _focusScopes.FindIndex(e => e.Scope == scope);
+        if (idx < 0)
+            return;
+        bool wasTop = idx == _focusScopes.Count - 1;
+        var restore = _focusScopes[idx].Restore;
+        _focusScopes.RemoveAt(idx);
+
+        if (!wasTop || FocusedControl is null || !IsWithinScope(FocusedControl, scope))
+            return;
+
+        SetFocus(restore is { Visible: true, Focusable: true } && restore.OwnerWindow == _window ? restore : null);
+    }
+
+    /// <summary>The topmost pushed focus scope, or the whole window when none is active.</summary>
+    private Control CurrentFocusScope => _focusScopes.Count > 0 ? _focusScopes[^1].Scope : _window;
+
+    private static bool IsWithinScope(Control control, Control scope)
+    {
+        for (Control? c = control; c is not null; c = c.Parent)
+            if (c == scope)
+                return true;
+        return false;
     }
 
     /// <summary>

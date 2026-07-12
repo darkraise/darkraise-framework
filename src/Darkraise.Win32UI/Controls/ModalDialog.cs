@@ -88,29 +88,6 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect
     private float Eased => OverlayMotion.EaseOut(_animProgress);
 
     private bool _isOpen;
-    private Control? _restoreFocus;
-
-    private void RestoreFocus()
-    {
-        var owner = OwnerWindow;
-        var target = _restoreFocus;
-        _restoreFocus = null;
-        var focused = owner?.InputRouter?.FocusedControl;
-        // Restore only when focus is still somewhere inside this overlay (the node
-        // itself or a child like a footer button) — if the user moved focus to an
-        // outside control, don't steal it back.
-        if (owner is null || focused is null || !ContainsInTree(focused))
-            return;
-        owner.SetFocus(target is { Visible: true } && target.OwnerWindow == owner ? target : null);
-    }
-
-    private bool ContainsInTree(Control control)
-    {
-        for (Control? c = control; c is not null; c = c.Parent)
-            if (c == this)
-                return true;
-        return false;
-    }
 
     public bool IsOpen
     {
@@ -134,13 +111,11 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect
                     cc.Add(this);
                 }
                 IsHitTestTransparent = false;
-                var prev = OwnerWindow?.InputRouter?.FocusedControl;
-                if (prev != this)
-                    _restoreFocus = prev; // keep the original target when reopening mid-close
-                // Take keyboard focus so Escape, arrow keys, Enter route to
-                // OnKeyDown on the modal subtree, not whatever control was
-                // previously focused.
-                OwnerWindow?.SetFocus(this);
+                // Traps Tab/Shift+Tab inside this subtree, captures the pre-open focus to
+                // restore on close, and moves focus onto the modal (or its first focusable
+                // child) so Escape, arrow keys, Enter route to OnKeyDown on the modal subtree,
+                // not whatever control was previously focused.
+                OwnerWindow?.InputRouter?.PushFocusScope(this);
                 _animTarget = 1f;
                 if (OwnerWindow?.FrameScheduler is not null)
                 {
@@ -169,7 +144,7 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect
                     _animProgress = 0f;
                     Opacity = 0f;
                     Visible = false;
-                    RestoreFocus();
+                    OwnerWindow?.InputRouter?.PopFocusScope(this);
                     Closed?.Invoke();
                 }
             }
@@ -226,7 +201,7 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect
             if (_animTarget <= 0f)
             {
                 Visible = false;
-                RestoreFocus();
+                OwnerWindow?.InputRouter?.PopFocusScope(this);
                 Closed?.Invoke();
             }
         }

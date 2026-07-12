@@ -65,29 +65,6 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
 
     private bool _isOpen;
     private bool _closeHover;
-    private Control? _restoreFocus;
-
-    private void RestoreFocus()
-    {
-        var owner = OwnerWindow;
-        var target = _restoreFocus;
-        _restoreFocus = null;
-        var focused = owner?.InputRouter?.FocusedControl;
-        // Restore only when focus is still somewhere inside this overlay (the node
-        // itself or a child like a footer button) — if the user moved focus to an
-        // outside control, don't steal it back.
-        if (owner is null || focused is null || !ContainsInTree(focused))
-            return;
-        owner.SetFocus(target is { Visible: true } && target.OwnerWindow == owner ? target : null);
-    }
-
-    private bool ContainsInTree(Control control)
-    {
-        for (Control? c = control; c is not null; c = c.Parent)
-            if (c == this)
-                return true;
-        return false;
-    }
 
     public bool IsOpen
     {
@@ -111,11 +88,10 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
                     cc.Add(this);
                 }
                 IsHitTestTransparent = false;
-                var prev = OwnerWindow?.InputRouter?.FocusedControl;
-                if (prev != this)
-                    _restoreFocus = prev; // keep the original target when reopening mid-close
-                // Take keyboard focus so Escape-to-dismiss routes to OnKeyDown.
-                OwnerWindow?.SetFocus(this);
+                // Traps Tab/Shift+Tab inside this subtree, captures the pre-open focus to
+                // restore on close, and moves focus onto the sheet (or its first focusable
+                // child) so Escape-to-dismiss routes to OnKeyDown.
+                OwnerWindow?.InputRouter?.PushFocusScope(this);
                 _animTarget = 1f;
                 if (OwnerWindow?.FrameScheduler is not null)
                     StartAnim();
@@ -133,7 +109,7 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
                 {
                     _animProgress = 0f;
                     Visible = false;
-                    RestoreFocus();
+                    OwnerWindow?.InputRouter?.PopFocusScope(this);
                 }
             }
             Invalidate();
@@ -179,7 +155,7 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
             if (_animTarget <= 0f)
             {
                 Visible = false;
-                RestoreFocus();
+                OwnerWindow?.InputRouter?.PopFocusScope(this);
             }
         }
     }
