@@ -19,6 +19,7 @@ public class TextBox : Control
 
     private const int VkReturn = 0x0D;
     private const int VkEscape = 0x1B;
+    private const int VkTab = 0x09;
     private const int VkControl = 0x11;
     private const int VkShift = 0x10;
 
@@ -27,6 +28,16 @@ public class TextBox : Control
         !multiline ? true
         : submitOnEnter ? !shiftDown
         : ctrlDown;
+
+    /// <summary>
+    /// When true, Tab is yielded to focus navigation: a key-down forwards it to
+    /// <see cref="InputRouter.HandleTabKey"/> (moving focus off the field) and the resulting 0x09
+    /// <c>WM_CHAR</c> is swallowed so a multi-line <see cref="Textarea"/> never inserts a literal
+    /// tab. An editor that keeps Tab for its own use (<see cref="Control.WantsTabKey"/>, e.g. a
+    /// hosted DataGrid cell editor indenting) yields nothing — the key stays with the native EDIT.
+    /// Extracted like <see cref="EnterSubmits"/> so the gate is exercisable without a live EDIT.
+    /// </summary>
+    internal bool TabMovesFocus => !WantsTabKey;
 
     private static IntPtr EditSubclassProc(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam)
     {
@@ -54,6 +65,13 @@ public class TextBox : Control
             {
                 return IntPtr.Zero;
             }
+            else if (vk == VkTab && owner.TabMovesFocus)
+            {
+                bool shift = (NativeMethods.GetKeyState(VkShift) & 0x8000) != 0;
+                bool ctrl = (NativeMethods.GetKeyState(VkControl) & 0x8000) != 0;
+                if (owner.HandleTabForward(ctrl, shift))
+                    return IntPtr.Zero;
+            }
         }
         else if (msg == NativeConstants.WM_CHAR && _editInstances.TryGetValue(hWnd, out var charOwner))
         {
@@ -69,6 +87,13 @@ public class TextBox : Control
             }
             else if (ch == VkEscape && charOwner.Cancelled is not null)
             {
+                return IntPtr.Zero;
+            }
+            else if (ch == VkTab && charOwner.TabMovesFocus)
+            {
+                // Focus already moved on the key-down; drop the tab char so a multi-line field
+                // never inserts a literal \t. (A single-line EDIT ignores it anyway — swallowing
+                // keeps both paths symmetric with the Enter/Esc char handling above.)
                 return IntPtr.Zero;
             }
         }
@@ -239,6 +264,17 @@ public class TextBox : Control
         }
         return (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.HandleEscape(this) == true;
     }
+
+    /// <summary>
+    /// VK_TAB branch of <see cref="EditSubclassProc"/>, extracted (like <see cref="HandleEscapeKey"/>)
+    /// so it is exercisable without a live native EDIT/message loop. Forwards to the owner window's
+    /// <see cref="InputRouter.HandleTabKey"/> — the router owns focus traversal, Shift+Tab, Ctrl+Tab
+    /// passthrough, and focus-scope confinement (Task 4.2), so this only relays. Returns whether the
+    /// router consumed the key: <c>false</c> for Ctrl+Tab (which the proc then leaves with the EDIT).
+    /// The <see cref="TabMovesFocus"/> gate is applied by the caller, not here.
+    /// </summary>
+    internal bool HandleTabForward(bool ctrl, bool shift) =>
+        (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.HandleTabKey(ctrl, shift) == true;
 
     /// <summary>Raised when the field gains focus (lets a wrapper show a focus-within ring).</summary>
     public event Action? FocusGained;
