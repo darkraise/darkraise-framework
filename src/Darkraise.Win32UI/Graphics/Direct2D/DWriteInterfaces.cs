@@ -108,6 +108,24 @@ internal struct DWRITE_HIT_TEST_METRICS
     public int IsTrimmed; // BOOL
 }
 
+/// <summary>Trimming granularity for <see cref="IDWriteTextFormat.SetTrimming"/> — how a trimmed
+/// line may be cut. Character trims mid-word (design-system.md §13.3: single-line labels trim at
+/// the trailing edge, not at a word boundary).</summary>
+internal enum DWRITE_TRIMMING_GRANULARITY
+{
+    None = 0,
+    Character = 1,
+    Word = 2,
+}
+
+[StructLayout(LayoutKind.Sequential)]
+internal struct DWRITE_TRIMMING
+{
+    public DWRITE_TRIMMING_GRANULARITY Granularity;
+    public uint Delimiter;
+    public uint DelimiterCount;
+}
+
 // ────────────────────────────────────────────────────────────────
 // IDWriteTextFormat — text format used for text layout
 // Vtable after IUnknown(3): 25 methods in exact dwrite.h order
@@ -608,7 +626,7 @@ internal partial interface IDWriteFactory
 
     // 18. CreateEllipsisTrimmingSign(textFormat, trimmingSign)
     [PreserveSig]
-    int CreateEllipsisTrimmingSign(IntPtr textFormat, out IntPtr trimmingSign);
+    int CreateEllipsisTrimmingSign(IDWriteTextFormat textFormat, out IntPtr trimmingSign);
 
     // 19. CreateTextAnalyzer(textAnalyzer)
     [PreserveSig]

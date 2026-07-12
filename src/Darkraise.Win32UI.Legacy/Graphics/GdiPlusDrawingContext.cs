@@ -85,8 +85,11 @@ internal sealed class GdiPlusDrawingContext : IDrawingContext
         float h,
         int hAlign = 0,
         int vAlign = 0,
-        bool wordWrap = false
+        bool wordWrap = false,
+        bool trim = false
     ) =>
+        // GDI+ backend has no ellipsis-trimming plumbing; trim is accepted for interface
+        // conformance and ignored, matching this backend's existing wordWrap no-op.
         GdiPlusRenderer.DrawText(
             _graphics,
             text,

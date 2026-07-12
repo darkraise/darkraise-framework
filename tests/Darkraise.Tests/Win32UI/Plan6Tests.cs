@@ -127,7 +127,8 @@ public class Plan6Tests
             float h,
             int hAlign = 0,
             int vAlign = 0,
-            bool wordWrap = false
+            bool wordWrap = false,
+            bool trim = false
         ) { }
 
         public (float Width, float Height) MeasureText(

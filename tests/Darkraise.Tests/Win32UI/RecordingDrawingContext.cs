@@ -34,7 +34,8 @@ internal sealed class RecordingDrawingContext : IDrawingContext
         float W,
         float H,
         int HAlign = 0,
-        int VAlign = 0
+        int VAlign = 0,
+        bool Trim = false
     );
 
     public List<RecordedRect> Rects { get; } = [];
@@ -160,11 +161,12 @@ internal sealed class RecordingDrawingContext : IDrawingContext
         float h,
         int hAlign = 0,
         int vAlign = 0,
-        bool wordWrap = false
+        bool wordWrap = false,
+        bool trim = false
     )
     {
         var (tx, ty) = TransformPoint(x, y);
-        Texts.Add(new RecordedText(text, fontFamily, fontSize, fontStyle, color, tx, ty, w, h, hAlign, vAlign));
+        Texts.Add(new RecordedText(text, fontFamily, fontSize, fontStyle, color, tx, ty, w, h, hAlign, vAlign, trim));
     }
 
     public (float Width, float Height) MeasureText(

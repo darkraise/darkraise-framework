@@ -127,7 +127,8 @@ public class Label : Control
             contentArea.Width,
             contentArea.Height,
             hAlign: HAlign,
-            wordWrap: Wrap
+            wordWrap: Wrap,
+            trim: !Wrap
         );
     }
 

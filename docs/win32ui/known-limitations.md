@@ -95,7 +95,11 @@ the framework. Until the polish roadmap's layout phase lands, expect:
   controls cannot be clamped.
 - **`max-content` only.** Hug measurement reports the unwrapped extent; there is no `min-content`, so containers
   cannot shrink children honestly.
-- **No ellipsis.** The DirectWrite trimming plumbing exists but is never invoked; truncated single-line text
-  hard-clips at the trailing edge.
+- **No ellipsis (partially resolved).** `Label` (`Controls/Label.cs`) now wires `SetTrimming` +
+  `CreateEllipsisTrimmingSign` for single-line (`Wrap == false`) text — overflowing card/row/tab labels
+  trim to "…" instead of hard-clipping (modder UI-rebuild WO-1). Other single-line consumers
+  (`WindowTitleBar`'s title, `MenuRendering`'s item text) still hard-clip; each can adopt the same
+  `IDrawingContext.DrawText(..., trim: true)` seam when they need it — no further framework plumbing
+  required.
 - **No shared responsive helper, no measure cache.** Component-local reflow thresholds are hand-rolled per control,
   and every layout pass re-measures the subtree from scratch.

@@ -32,7 +32,7 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
     private Dictionary<int, ID2D1SolidColorBrush> _brushCache = [];
     private Dictionary<int, ID2D1SolidColorBrush> _brushCachePrev = [];
     private readonly Dictionary<
-        (string Family, float Size, int Style, int HAlign, int VAlign, bool Wrap),
+        (string Family, float Size, int Style, int HAlign, int VAlign, bool Wrap, bool Trim),
         IDWriteTextFormat
     > _textFormatCache = [];
 
@@ -374,14 +374,15 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
         int fontStyle,
         int hAlign = 0,
         int vAlign = 0,
-        bool wordWrap = false
+        bool wordWrap = false,
+        bool trim = false
     )
     {
         // Cascadia Mono -> Consolas when the former isn't installed (design-system.md §4); every
         // other family passes through unchanged.
         fontFamily = FontRegistry.ResolveMonoFallback(fontFamily);
 
-        var key = (fontFamily, fontSize, fontStyle, hAlign, vAlign, wordWrap);
+        var key = (fontFamily, fontSize, fontStyle, hAlign, vAlign, wordWrap, trim);
         if (_textFormatCache.TryGetValue(key, out var cached))
             return cached;
 
@@ -423,6 +424,9 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
         );
         format.SetWordWrapping(wordWrap ? DWRITE_WORD_WRAPPING.Wrap : DWRITE_WORD_WRAPPING.NoWrap);
 
+        if (trim)
+            DWriteTextMeasurer.ApplyEllipsisTrimming(format);
+
         _textFormatCache[key] = format;
         return format;
     }
@@ -439,10 +443,11 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
         float h,
         int hAlign = 0,
         int vAlign = 0,
-        bool wordWrap = false
+        bool wordWrap = false,
+        bool trim = false
     )
     {
-        var format = GetTextFormat(fontFamily, fontSize, fontStyle, hAlign, vAlign, wordWrap);
+        var format = GetTextFormat(fontFamily, fontSize, fontStyle, hAlign, vAlign, wordWrap, trim);
         var rect = new D2D1_RECT_F(x, y, x + w, y + h);
         _rt.DrawText(text, (uint)text.Length, format, in rect, GetBrush(color), 2, 0); // D2D1_DRAW_TEXT_OPTIONS_CLIP = 2 — prevent text overflow
     }

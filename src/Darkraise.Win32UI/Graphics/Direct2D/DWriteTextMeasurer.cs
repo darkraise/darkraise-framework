@@ -111,6 +111,25 @@ internal sealed class DWriteTextMeasurer
         }
     }
 
+    /// <summary>
+    /// Wires the DirectWrite ellipsis sign onto <paramref name="format"/> so single-line text that
+    /// overflows its layout box trims to "…" at the trailing edge instead of a hard mid-glyph clip
+    /// (design-system.md §13.3; review finding CL-29). Shared by <see cref="Direct2DDrawingContext"/>
+    /// and exercised directly in tests so the interop path is covered without a live render target —
+    /// <see cref="IDWriteTextFormat.SetTrimming"/> takes a native <c>DWRITE_TRIMMING*</c>, passed via
+    /// the same stack-address pattern <see cref="HitTestPoint"/> uses for
+    /// <see cref="DWRITE_HIT_TEST_METRICS"/>, since the struct is never marshaled by the source
+    /// generator itself.
+    /// </summary>
+    public static unsafe void ApplyEllipsisTrimming(IDWriteTextFormat format)
+    {
+        int hr = D2DFactoryManager.DWriteFactory.CreateEllipsisTrimmingSign(format, out var sign);
+        Marshal.ThrowExceptionForHR(hr);
+        var trimming = new DWRITE_TRIMMING { Granularity = DWRITE_TRIMMING_GRANULARITY.Character };
+        hr = format.SetTrimming((IntPtr)(&trimming), sign);
+        Marshal.ThrowExceptionForHR(hr);
+    }
+
     private IDWriteTextFormat GetOrCreateFormat(string fontFamily, float fontSize, int fontStyle, bool wordWrap)
     {
         // Cascadia Mono -> Consolas when the former isn't installed (design-system.md §4); every

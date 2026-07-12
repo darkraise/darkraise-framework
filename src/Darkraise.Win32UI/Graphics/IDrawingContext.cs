@@ -140,7 +140,11 @@ public interface IDrawingContext : IDisposable
     /// <param name="hAlign">Horizontal alignment: 0 = near, 1 = center, 2 = far.</param>
     /// <param name="vAlign">Vertical alignment: 0 = near, 1 = center, 2 = far.</param>
     /// <param name="wordWrap">When true, long strings wrap within the rectangle. Default false
-    /// (single-line, clipped on overflow) — matches typical UI text like buttons and tab headers.</param>
+    /// (single-line; clipped on overflow unless <paramref name="trim"/> is set) — matches typical
+    /// UI text like buttons and tab headers.</param>
+    /// <param name="trim">When true and <paramref name="wordWrap"/> is false, text that overflows
+    /// the layout box trims to an ellipsis ("…") at the trailing edge instead of hard-clipping
+    /// mid-glyph (design-system.md §13.3). Ignored when <paramref name="wordWrap"/> is true.</param>
     void DrawText(
         string text,
         string fontFamily,
@@ -153,7 +157,8 @@ public interface IDrawingContext : IDisposable
         float h,
         int hAlign = 0,
         int vAlign = 0,
-        bool wordWrap = false
+        bool wordWrap = false,
+        bool trim = false
     );
 
     /// <summary>Measure the bounding box of <paramref name="text"/> without drawing it.</summary>
