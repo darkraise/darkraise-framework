@@ -109,7 +109,11 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
     public ScrollViewer()
     {
         UsesBoxModel = true;
-        Focusable = true;
+        // Focusable starts false and is recomputed at the end of every PerformLayout — a
+        // viewport only earns a tab stop once it actually has overflow to scroll (see the
+        // assignment in PerformLayout). A typical Sidebar/DockPane's internal ScrollViewer
+        // rarely overflows, so an unconditional true would leave a dead, ring-drawing tab
+        // stop that also swallowed arrow/Home/End keys that should have bubbled.
     }
 
     private const int VkLeft = 0x25;
@@ -475,42 +479,39 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
     {
         int line = Tokens.Cell;
 
+        // Each branch returns whatever ScrollByKeyboard reports, not an unconditional true —
+        // a scroll key that couldn't actually move anything (already at an extent, or nothing
+        // to scroll) must bubble to an ancestor that might use it instead of being swallowed.
         switch (keyCode)
         {
             case VkDown when VerticalScrollEnabled:
-                ScrollByKeyboard(_vScroller, horizontal: false, -line);
-                return true;
+                return ScrollByKeyboard(_vScroller, horizontal: false, -line);
             case VkUp when VerticalScrollEnabled:
-                ScrollByKeyboard(_vScroller, horizontal: false, line);
-                return true;
+                return ScrollByKeyboard(_vScroller, horizontal: false, line);
             case VkPageDown when VerticalScrollEnabled:
-                ScrollByKeyboard(_vScroller, horizontal: false, -Math.Max(0, Height - line));
-                return true;
+                return ScrollByKeyboard(_vScroller, horizontal: false, -Math.Max(0, Height - line));
             case VkPageUp when VerticalScrollEnabled:
-                ScrollByKeyboard(_vScroller, horizontal: false, Math.Max(0, Height - line));
-                return true;
+                return ScrollByKeyboard(_vScroller, horizontal: false, Math.Max(0, Height - line));
             case VkHome when VerticalScrollEnabled:
-                ScrollByKeyboard(_vScroller, horizontal: false, ExtentJump);
-                return true;
+                return ScrollByKeyboard(_vScroller, horizontal: false, ExtentJump);
             case VkEnd when VerticalScrollEnabled:
-                ScrollByKeyboard(_vScroller, horizontal: false, -ExtentJump);
-                return true;
+                return ScrollByKeyboard(_vScroller, horizontal: false, -ExtentJump);
             case VkRight when HorizontalScrollEnabled:
-                ScrollByKeyboard(_hScroller, horizontal: true, -line);
-                return true;
+                return ScrollByKeyboard(_hScroller, horizontal: true, -line);
             case VkLeft when HorizontalScrollEnabled:
-                ScrollByKeyboard(_hScroller, horizontal: true, line);
-                return true;
+                return ScrollByKeyboard(_hScroller, horizontal: true, line);
         }
 
         return base.OnKeyDown(keyCode);
     }
 
-    private void ScrollByKeyboard(SmoothScroller scroller, bool horizontal, int wheelPixels)
+    private bool ScrollByKeyboard(SmoothScroller scroller, bool horizontal, int wheelPixels)
     {
         int maxScroll = horizontal ? MaxScrollX : MaxScrollY;
-        if (scroller.ScrollByPixels(wheelPixels, maxScroll))
-            (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler?.RegisterContinuous(this);
+        if (!scroller.ScrollByPixels(wheelPixels, maxScroll))
+            return false;
+        (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler?.RegisterContinuous(this);
+        return true;
     }
 
     // ── Layout ──
@@ -618,6 +619,11 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
         int maxScroll = Math.Max(0, _contentHeight - viewH);
         _vScroller.ClampTo(maxScroll);
         _hScroller.ClampTo(Math.Max(0, _contentWidth - viewW));
+
+        // Re-derive on every layout pass (not just construction) so growing/shrinking
+        // content after the fact — e.g. a Sidebar section expanding — flips the tab stop
+        // on or off instead of freezing whatever was true when the control was built.
+        Focusable = (VerticalScrollEnabled && _contentHeight > viewH) || (HorizontalScrollEnabled && _contentWidth > viewW);
 
         ArrangeChildren(viewW, viewH);
 

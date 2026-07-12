@@ -427,8 +427,46 @@ public class ValueScrollKeyboardTests
         return viewer;
     }
 
+    /// <summary>A viewer whose content fits entirely within the viewport — no vertical overflow,
+    /// so it must NOT be a tab stop and must NOT swallow scroll keys (CL-22 fix-round-1).</summary>
+    private static ScrollViewer CreateNonOverflowingViewer(out Panel child, int viewW = 200, int viewH = 150, int contentH = 60)
+    {
+        child = new Panel { Height = contentH };
+        var viewer = new ScrollViewer();
+        viewer.Add(child);
+        viewer.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(viewer);
+        viewer.ArrangeOverride(new Rectangle(0, 0, viewW, viewH));
+        return viewer;
+    }
+
     [Fact]
-    public void ScrollViewer_IsFocusable() => Assert.True(new ScrollViewer().Focusable);
+    public void ScrollViewer_OverflowingContent_IsFocusable() => Assert.True(CreateVerticalOverflowViewer(out _).Focusable);
+
+    [Fact]
+    public void ScrollViewer_ContentShorterThanViewport_IsNotFocusable() =>
+        Assert.False(CreateNonOverflowingViewer(out _).Focusable);
+
+    [Fact]
+    public void ScrollViewer_ContentShorterThanViewport_ArrowKey_ReturnsFalse_AndBubbles()
+    {
+        var viewer = CreateNonOverflowingViewer(out _);
+
+        Assert.False(viewer.OnKeyDown(VkDown));
+        Assert.Equal(0, viewer.ScrollY);
+    }
+
+    [Fact]
+    public void ScrollViewer_ContentGrowsAfterConstruction_BecomesFocusable()
+    {
+        var viewer = CreateNonOverflowingViewer(out var child, viewH: 150, contentH: 60);
+        Assert.False(viewer.Focusable);
+
+        child.Height = 600; // now taller than the 150px viewport
+        viewer.PerformLayout();
+
+        Assert.True(viewer.Focusable);
+    }
 
     [Fact]
     public void ScrollViewer_DownArrow_ScrollsOneCell()
