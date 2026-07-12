@@ -55,6 +55,26 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay
     private D2DRenderTargetManager? _d2dManager;
     private Direct2DDrawingContext? _d2dContext;
 
+    // ── Enter/leave animation (own-popup-HWND WM_TIMER, mirrors Popover) ──
+    // ON-8: visual parity with DropdownMenu (which animates via Popover) is the point — same
+    // mechanism, same curve, same tempo. The 0.98/anchor-edge pivot correction for the whole Pop
+    // family is a separately tracked ON-8 remainder; this stays on Popover's plain centred zoom.
+    private const int AnimTimerId = 0x4D50; // 'MP'
+    private float _animProgress; // 0 = hidden, 1 = fully shown
+    private bool _animRunning;
+    private bool _leaving; // window kept alive (non-interactive to new input) until the leave finishes
+    private long _lastAnimTick;
+
+    private float EnterDurationMs => Tokens.MotionOpenMs;
+
+    private float ExitDurationMs => Tokens.MotionOpenMs * Tokens.MotionExitFactor;
+
+    internal float EnterDurationMsForTest => EnterDurationMs;
+
+    internal float ExitDurationMsForTest => ExitDurationMs;
+
+    internal bool IsAnimatingForTest => _animRunning;
+
     private MenuPopup Root => _parent is null ? this : _parent.Root;
 
     public MenuPopup(List<MenuItem> items, Action? onDismiss)
@@ -139,8 +159,20 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay
             NativeMethods.SetCapture(Handle);
             OwnerWindow?.InputRouter?.PushOverlay(this);
         }
+
+        // Pop entrance (ON-8): window chrome is already shown; the content fades + zooms in, same
+        // mechanism/curve/tempo as Popover. Keyboard nav/type-ahead is never gated on this — both
+        // are forwarded through IKeyboardNavigableOverlay, independent of _animProgress.
+        _animProgress = 0f;
+        _leaving = false;
+        StartAnim();
     }
 
+    /// <summary>
+    /// Close the whole chain. Real (HWND-shown) popups keep the window alive non-interactively and
+    /// play the Pop exit before the real teardown; the HWND-free test seams (never shown — Handle
+    /// stays <see cref="IntPtr.Zero"/>) tear down synchronously, exactly as before.
+    /// </summary>
     public void CloseAll()
     {
         if (_parent is null)
@@ -150,11 +182,71 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay
         }
         _subPopup?.CloseAll();
         _subPopup = null;
+
+        if (Handle != IntPtr.Zero && !_leaving)
+        {
+            _leaving = true;
+            StartAnim();
+            return;
+        }
+        Teardown();
+    }
+
+    private void Teardown()
+    {
+        StopAnim();
+        _leaving = false;
         _d2dContext?.Dispose();
         _d2dContext = null;
         _d2dManager?.Dispose();
         _d2dManager = null;
         DestroyHandle();
+    }
+
+    // ── Animation driver (per-popup WM_TIMER, mirrors Popover.StartAnim/StopAnim/AdvanceAnim) ──
+
+    private void StartAnim()
+    {
+        if (Handle == IntPtr.Zero)
+            return;
+        _lastAnimTick = 0;
+        if (!_animRunning)
+        {
+            NativeMethods.SetTimer(Handle, (IntPtr)AnimTimerId, OverlayMotion.FrameIntervalMs, IntPtr.Zero);
+            _animRunning = true;
+        }
+        NativeMethods.InvalidateRect(Handle, IntPtr.Zero, false);
+    }
+
+    private void StopAnim()
+    {
+        if (_animRunning && Handle != IntPtr.Zero)
+            NativeMethods.KillTimer(Handle, (IntPtr)AnimTimerId);
+        _animRunning = false;
+    }
+
+    private void AdvanceAnim()
+    {
+        long now = Environment.TickCount64;
+        float dt = _lastAnimTick == 0 ? OverlayMotion.FrameIntervalMs : Math.Min(now - _lastAnimTick, 100f);
+        _lastAnimTick = now;
+
+        float target = _leaving ? 0f : 1f;
+        float step = dt / Math.Max(_leaving ? ExitDurationMs : EnterDurationMs, 1f);
+        if (_animProgress < target)
+            _animProgress = Math.Min(target, _animProgress + step);
+        else if (_animProgress > target)
+            _animProgress = Math.Max(target, _animProgress - step);
+
+        if (Handle != IntPtr.Zero)
+            NativeMethods.InvalidateRect(Handle, IntPtr.Zero, false);
+
+        if (_animProgress == target)
+        {
+            StopAnim();
+            if (_leaving)
+                Teardown();
+        }
     }
 
     private void HandlePaint()
@@ -176,8 +268,21 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay
             }
 
             _d2dContext.BeginFrame();
+
+            bool faded = _animProgress < 0.999f;
+            uint fxState = 0;
+            if (faded)
+            {
+                fxState = _d2dContext.SaveState();
+                _d2dContext.PushOpacity(OverlayMotion.Opacity(_animProgress, !_leaving));
+                OverlayMotion.Apply(_d2dContext, _animProgress, !_leaving, w / 2f, h / 2f, 0f, 0f);
+            }
+
             var paintArgs = new PaintEventArgs(_d2dContext, new Layout.Rectangle(0, 0, w, h));
             OnPaint(paintArgs);
+
+            if (faded)
+                _d2dContext.RestoreState(fxState);
 
             int hr = rt.EndDraw(out _, out _);
             if (_d2dManager.CheckDeviceLost(hr))
@@ -219,6 +324,20 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay
 
     internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
     {
+        // Logically closed already (CloseAll's bookkeeping/capture/router-pop ran synchronously) —
+        // only paint + the animation timer keep running on this window while the Pop exit finishes.
+        if (
+            _leaving
+            && msg
+                is NativeConstants.WM_MOUSEMOVE
+                    or NativeConstants.WM_LBUTTONDOWN
+                    or NativeConstants.WM_RBUTTONDOWN
+                    or NativeConstants.WM_LBUTTONUP
+        )
+        {
+            return IntPtr.Zero;
+        }
+
         // Only the ROOT popup holds capture, so only it receives mouse messages; it routes them
         // across the whole chain by screen coordinate. Sub popups still get their own WM_PAINT.
         switch (msg)
@@ -229,6 +348,14 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay
 
             case NativeConstants.WM_ERASEBKGND:
                 return (IntPtr)1; // HandlePaint clears the whole client area
+
+            case NativeConstants.WM_TIMER:
+                if ((int)wParam == AnimTimerId)
+                {
+                    AdvanceAnim();
+                    return IntPtr.Zero;
+                }
+                break;
 
             case NativeConstants.WM_MOUSEMOVE:
                 if (_parent is null)

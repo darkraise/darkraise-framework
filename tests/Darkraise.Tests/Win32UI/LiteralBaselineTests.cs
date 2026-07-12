@@ -114,7 +114,10 @@ public class LiteralBaselineTests
 
     [Fact]
     public void DurationInts_MatchPinnedBaseline() =>
-        AssertRatchet("duration ints: TimeSpan.FromMilliseconds(<digit>…)", DurationPattern, 12);
+        // Task 5.2a (M-29): ModalDialog.OpenDuration/CloseDuration and Drawer.OpenDuration/CloseDuration
+        // dropped their TimeSpan.FromMilliseconds(<literal>) defaults in favour of a nullable-backed
+        // property whose default reads the live §7 motion tokens — 4 fewer matches (12 -> 8).
+        AssertRatchet("duration ints: TimeSpan.FromMilliseconds(<digit>…)", DurationPattern, 8);
 
     // ── Pattern 4: weight ints ───────────────────────────────────────────────
     // A numeric literal fed directly to a `fontWeight:` argument or `FontWeight =` assignment,

@@ -14,7 +14,12 @@ using Darkraise.Win32UI.Theming;
 /// </summary>
 public class Collapsible : Panel, IFrameTickable
 {
-    private const float AnimDurationMs = 200f;
+    /// <summary>Tween duration for the current direction — §7 open tempo, or its 60%-rule close
+    /// counterpart while <see cref="_animTarget"/> is 0. Read live (never snapshotted) so a theme/density
+    /// change mid-flight is honoured on the very next tick.</summary>
+    private float AnimDurationMs => _animTarget > 0f ? Tokens.MotionOpenMs : Tokens.MotionOpenMs * Tokens.MotionExitFactor;
+
+    internal float AnimDurationMsForTest => AnimDurationMs;
 
     public Collapsible()
     {
@@ -323,8 +328,13 @@ public class Collapsible : Panel, IFrameTickable
     void IFrameTickable.OnFrameTick(float deltaMs)
     {
         _animElapsed += deltaMs;
-        float t = AnimDurationMs <= 0f ? 1f : System.Math.Clamp(_animElapsed / AnimDurationMs, 0f, 1f);
-        _openFraction = _animStart + (_animTarget - _animStart) * CubicEaseOut(t);
+        float duration = AnimDurationMs;
+        float t = duration <= 0f ? 1f : System.Math.Clamp(_animElapsed / duration, 0f, 1f);
+        // Opening (fresh 0..1 elapsed fraction) decelerates via Entrance; closing accelerates via
+        // Exit — both curves take t directly since t already resets to 0 at the start of each phase
+        // (unlike the overlay hosts' continuous shown-ness progress, which never resets).
+        float eased = _animTarget > 0f ? Easing.Entrance(t) : Easing.Exit(t);
+        _openFraction = _animStart + (_animTarget - _animStart) * eased;
 
         if (t >= 1f)
         {
@@ -347,13 +357,6 @@ public class Collapsible : Panel, IFrameTickable
             _lastReportedHeight = reported;
             RequestHostLayout();
         }
-    }
-
-    // CSS cubic-bezier(0.4, 0, 0.2, 1) approximation — matches TransitionEngine.
-    private static float CubicEaseOut(float t)
-    {
-        float inv = 1f - t;
-        return 1f - inv * inv * inv;
     }
 
     protected internal override void OnThemeChanged()

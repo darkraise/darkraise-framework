@@ -18,8 +18,6 @@ public class Toast : ContainerControl, IFrameTickable, IVisualEffect
     private const int Margin = 12; // inset from the client edge
     private const int Gap = 8; // between stacked toasts
     private const float SlideDistance = 28f;
-    private const float OpenMs = 220f;
-    private const float CloseMs = 180f;
 
     private readonly NotificationCard _card = new();
     private TimeSpan _duration = TimeSpan.FromSeconds(4);
@@ -38,7 +36,17 @@ public class Toast : ContainerControl, IFrameTickable, IVisualEffect
     /// </summary>
     public static NotificationPosition DefaultPosition { get; set; } = NotificationPosition.TopRight;
 
-    private float Eased => OverlayMotion.EaseOut(_animProgress);
+    /// <summary>Enter duration — the §7 dialog/drawer/toast tempo, read live from the active theme.</summary>
+    private float OpenMs => Tokens.MotionExpressiveMs;
+
+    /// <summary>Exit duration — the §7 60% rule against <see cref="OpenMs"/>, with an accelerating (ease-in) curve.</summary>
+    private float CloseMs => Tokens.MotionExpressiveMs * Tokens.MotionExitFactor;
+
+    private float Eased => OverlayMotion.Ease(_animProgress, !_leaving);
+
+    internal float OpenMsForTest => OpenMs;
+
+    internal float CloseMsForTest => CloseMs;
 
     private Toast()
     {

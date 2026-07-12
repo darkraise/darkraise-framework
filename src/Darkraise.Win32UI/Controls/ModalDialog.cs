@@ -73,11 +73,32 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect
     /// <summary>Backdrop blur radius in DIPs applied behind the card. Set 0 to disable (flat scrim only).</summary>
     public float BackdropBlur { get; set; } = 8f;
 
-    /// <summary>Enter animation duration.</summary>
-    public System.TimeSpan OpenDuration { get; set; } = System.TimeSpan.FromMilliseconds(150);
+    private float? _openDurationMsOverride;
+    private float? _closeDurationMsOverride;
 
-    /// <summary>Exit animation duration — web overlays exit faster than they enter.</summary>
-    public System.TimeSpan CloseDuration { get; set; } = System.TimeSpan.FromMilliseconds(120);
+    /// <summary>
+    /// Enter animation duration. Defaults live to the §7 dialog tempo (<c>Tokens.MotionExpressiveMs</c>)
+    /// until a consumer sets it explicitly, which then wins.
+    /// </summary>
+    public System.TimeSpan OpenDuration
+    {
+        get => System.TimeSpan.FromMilliseconds(_openDurationMsOverride ?? Tokens.MotionExpressiveMs);
+        set => _openDurationMsOverride = (float)value.TotalMilliseconds;
+    }
+
+    /// <summary>
+    /// Exit animation duration — the §7 60% rule against <see cref="OpenDuration"/> by default, until a
+    /// consumer sets it explicitly.
+    /// </summary>
+    public System.TimeSpan CloseDuration
+    {
+        get => System.TimeSpan.FromMilliseconds(_closeDurationMsOverride ?? Tokens.MotionExpressiveMs * Tokens.MotionExitFactor);
+        set => _closeDurationMsOverride = (float)value.TotalMilliseconds;
+    }
+
+    internal void ResetOpenDurationForTest() => _openDurationMsOverride = null;
+
+    internal void ResetCloseDurationForTest() => _closeDurationMsOverride = null;
 
     private bool _closeHover;
 
@@ -85,7 +106,7 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect
     private float _animProgress; // 0 = hidden, 1 = fully shown
     private float _animTarget = 1f;
     private bool _animRegistered;
-    private float Eased => OverlayMotion.EaseOut(_animProgress);
+    private float Eased => OverlayMotion.Ease(_animProgress, _animTarget > 0f);
 
     private bool _isOpen;
 

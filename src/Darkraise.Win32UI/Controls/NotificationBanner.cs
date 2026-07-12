@@ -22,7 +22,6 @@ public class NotificationBanner : ContainerControl
     private static readonly IntPtr DismissTimerId = 1;
     private static readonly IntPtr AnimTimerId = 2;
     private const float SlideDistance = 48f;
-    private const float AnimDurationMs = 220f;
 
     private readonly NotificationCard _card = new();
     private TimeSpan _duration = TimeSpan.FromSeconds(4);
@@ -37,6 +36,17 @@ public class NotificationBanner : ContainerControl
 
     private D2DRenderTargetManager? _d2dManager;
     private Direct2DDrawingContext? _d2dContext;
+
+    /// <summary>Enter duration — a screen-corner banner is an inserted notification row (§7 Unfold),
+    /// not toast-kin, so it takes the popover/menu tempo rather than the dialog/toast tempo.</summary>
+    private float OpenMs => Tokens.MotionOpenMs;
+
+    /// <summary>Exit duration — the §7 60% rule against <see cref="OpenMs"/>.</summary>
+    private float CloseMs => Tokens.MotionOpenMs * Tokens.MotionExitFactor;
+
+    internal float OpenMsForTest => OpenMs;
+
+    internal float CloseMsForTest => CloseMs;
 
     private float _animProgress;
     private bool _animRunning;
@@ -61,6 +71,12 @@ public class NotificationBanner : ContainerControl
         _card.SuppressBorder = true;
         _card.CloseRequested += BeginLeave;
     }
+
+    /// <summary>
+    /// Bare instance for tests — skips <see cref="ShowPopup"/> (real popup HWND creation, unsafe under
+    /// this suite's parallel execution) entirely. Handle stays <see cref="IntPtr.Zero"/>.
+    /// </summary>
+    internal static NotificationBanner NewForTest() => new();
 
     public NotificationCard Card => _card;
 
@@ -212,7 +228,7 @@ public class NotificationBanner : ContainerControl
             if (faded)
             {
                 fxState = _d2dContext.SaveState();
-                _d2dContext.PushOpacity(OverlayMotion.Opacity(_animProgress));
+                _d2dContext.PushOpacity(OverlayMotion.Opacity(_animProgress, !_leaving));
             }
 
             VisualTreeRenderer.Render(this, _d2dContext, w, h);
@@ -547,13 +563,13 @@ public class NotificationBanner : ContainerControl
         _lastAnimTick = now;
 
         float target = _leaving ? 0f : 1f;
-        float step = dt / AnimDurationMs;
+        float step = dt / (_leaving ? CloseMs : OpenMs);
         if (_animProgress < target)
             _animProgress = MathF.Min(target, _animProgress + step);
         else if (_animProgress > target)
             _animProgress = MathF.Max(target, _animProgress - step);
 
-        float e = OverlayMotion.EaseOut(_animProgress);
+        float e = OverlayMotion.Ease(_animProgress, !_leaving);
         int x = _targetX + SlideDirection * DpiUtil.ToPhysical((int)((1f - e) * SlideDistance), _dpiScale);
         if (Handle != IntPtr.Zero)
         {

@@ -12,19 +12,29 @@ internal static class OverlayMotion
     /// <summary>Frame interval (ms) for the per-popup animation timers.</summary>
     public const int FrameIntervalMs = 8;
 
-    /// <summary>Default enter/leave duration (ms) for popups and overlays.</summary>
-    public const float DefaultDurationMs = 150f;
+    /// <summary>
+    /// §7 entrance curve for callers with no distinct exit treatment — the §6 ScrollbarPainter
+    /// hover fade (an entrance-family curve in both directions) and the non-overlay Sidebar rail /
+    /// DockPane resize tweens. Overlay hosts with a table-defined accelerating exit use
+    /// <see cref="Ease"/> instead.
+    /// </summary>
+    public static float EaseOut(float progress) => Easing.Entrance(Clamp01(progress));
 
-    /// <summary>Cubic ease-out — matches the Tailwind/Material standard curve used elsewhere.</summary>
-    public static float EaseOut(float p)
+    /// <summary>
+    /// Direction-aware overlay ease. Entrances decelerate via <see cref="Easing.Entrance"/>; exits
+    /// accelerate via <see cref="Easing.Exit"/> run over a fresh 0..1 leave progress
+    /// (<c>1 - progress</c>), then complemented back to a shown-ness fraction — so callers keep
+    /// passing the same continuous shown-ness progress they already track (1 = shown, 0 = hidden,
+    /// reversing direction in place rather than resetting) regardless of which way it is moving.
+    /// </summary>
+    public static float Ease(float progress, bool entering)
     {
-        p = System.Math.Clamp(p, 0f, 1f);
-        float inv = 1f - p;
-        return 1f - inv * inv * inv;
+        progress = Clamp01(progress);
+        return entering ? Easing.Entrance(progress) : 1f - Easing.Exit(1f - progress);
     }
 
-    /// <summary>Opacity for the given linear progress.</summary>
-    public static float Opacity(float progress) => EaseOut(progress);
+    /// <summary>Opacity for the given shown-ness progress, eased per <paramref name="entering"/>.</summary>
+    public static float Opacity(float progress, bool entering) => Ease(progress, entering);
 
     /// <summary>
     /// Apply a zoom (about <paramref name="pivotX"/>/<paramref name="pivotY"/> in the
@@ -37,6 +47,7 @@ internal static class OverlayMotion
     public static void Apply(
         IDrawingContext ctx,
         float progress,
+        bool entering,
         float pivotX,
         float pivotY,
         float startOffsetX,
@@ -44,7 +55,7 @@ internal static class OverlayMotion
         float startScale = 0.95f
     )
     {
-        float e = EaseOut(progress);
+        float e = Ease(progress, entering);
         float scale = startScale + (1f - startScale) * e;
         if (scale != 1f)
         {
@@ -58,4 +69,6 @@ internal static class OverlayMotion
         if (ox != 0f || oy != 0f)
             ctx.Translate(ox, oy);
     }
+
+    private static float Clamp01(float p) => System.Math.Clamp(p, 0f, 1f);
 }

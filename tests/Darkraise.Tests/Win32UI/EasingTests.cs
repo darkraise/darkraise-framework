@@ -71,4 +71,41 @@ public class EasingTests
     {
         Assert.True(Easing.Entrance(0.5f) > 0.5f, "The entrance curve front-loads progress at its steep opening.");
     }
+
+    [Fact]
+    public void Exit_AtZero_IsZero() => Assert.Equal(0f, Easing.Exit(0f));
+
+    [Fact]
+    public void Exit_AtOne_IsOne() => Assert.Equal(1f, Easing.Exit(1f));
+
+    [Fact]
+    public void Exit_IsTheTimeReflectionOfEntrance()
+    {
+        for (int i = 0; i <= 20; i++)
+        {
+            float p = i / 20f;
+            Assert.Equal(1f - Easing.Entrance(1f - p), Easing.Exit(p), 5);
+        }
+    }
+
+    [Fact]
+    public void Exit_BackLoadsProgress_AccelerationWitness()
+    {
+        // Entrance front-loads (decelerating open); its reflection Exit back-loads
+        // (accelerating close) — the two curves must diverge at the midpoint.
+        Assert.True(Easing.Exit(0.5f) < 0.5f, "The exit curve back-loads progress — most motion lands late.");
+        Assert.True(Easing.Entrance(0.5f) > 0.5f, "The entrance curve front-loads progress.");
+    }
+
+    [Fact]
+    public void Exit_IsMonotonicallyNonDecreasing()
+    {
+        float previous = Easing.Exit(0f);
+        for (int i = 1; i <= 20; i++)
+        {
+            float current = Easing.Exit(i / 20f);
+            Assert.True(current >= previous, $"Exit({i / 20f}) = {current} should be >= previous {previous}");
+            previous = current;
+        }
+    }
 }

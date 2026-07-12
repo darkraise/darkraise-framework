@@ -207,15 +207,21 @@ public class DrawerAnimationTests
     [Fact]
     public void Dismiss_UsesTheVisuallySlidSheetRect()
     {
-        var drawer = OpenDrawer(); // Side=Right, sheet final rect x in [440, 800)
-        drawer.SetAnimProgressForTests(0.5f); // eased 0.875 -> sheet displaced +45px -> visual sheet x in [485, 845)
+        // Side=Right, sheet final (settled) rect x in [440, 800). Mid-animation the sheet is still
+        // displaced toward its hidden (off-screen right) position by (1 - eased) * Extent — computed
+        // from the real §7 Entrance curve rather than a pinned pixel offset, so this stays correct
+        // regardless of the exact bezier shape.
+        float eased = OverlayMotion.Ease(0.5f, entering: true);
+        int visualSheetStart = 440 + (int)((1f - eased) * 360f);
 
-        drawer.OnMouseDown(MouseButton.Left, 460, 300); // visually scrim, logically sheet
+        var drawer = OpenDrawer();
+        drawer.SetAnimProgressForTests(0.5f);
+        drawer.OnMouseDown(MouseButton.Left, visualSheetStart - 5, 300); // just left of the visible sheet -> scrim
         Assert.False(drawer.IsOpen); // dismisses — click landed on visible scrim
 
         var drawer2 = OpenDrawer();
         drawer2.SetAnimProgressForTests(0.5f);
-        drawer2.OnMouseDown(MouseButton.Left, 500, 300); // visually sheet
+        drawer2.OnMouseDown(MouseButton.Left, visualSheetStart + 5, 300); // just right of the edge -> sheet
         Assert.True(drawer2.IsOpen); // no dismiss — click landed on the visible sheet
     }
 

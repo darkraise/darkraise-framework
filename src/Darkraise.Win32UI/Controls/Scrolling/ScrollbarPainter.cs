@@ -25,7 +25,6 @@ internal sealed class ScrollbarPainter(bool horizontal = false, bool showButtons
     private const int ThumbHoverWidth = 8;
     private const int ButtonStep = 48; // matches the wheel's per-detent scroll feel
     private const float ArrowSize = 8f;
-    private const float HoverFadeMs = 120f;
 
     private int _dragStartCoord;
     private int _dragStartOffset;
@@ -39,6 +38,13 @@ internal sealed class ScrollbarPainter(bool horizontal = false, bool showButtons
 
     private static long Now => ClockForTests?.Invoke() ?? Environment.TickCount64;
 
+    // §6 hover fade — NOT a §7 overlay exit: it keeps an entrance-family curve in both directions
+    // (see OverlayMotion.EaseOut), only the duration differs so a slower fade-out absorbs transient
+    // pointer passes.
+    private static float FadeInMs => ThemeManager.Current.MotionMicroMs;
+
+    private static float FadeOutMs => ThemeManager.Current.HoverOutMs;
+
     public bool IsHovered { get; private set; }
     public bool IsDragging { get; private set; }
 
@@ -48,7 +54,7 @@ internal sealed class ScrollbarPainter(bool horizontal = false, bool showButtons
         get
         {
             float target = _fadeToActive ? 1f : 0f;
-            float t = (Now - _fadeStartTick) / HoverFadeMs;
+            float t = (Now - _fadeStartTick) / (_fadeToActive ? FadeInMs : FadeOutMs);
             if (t >= 1f)
                 return target;
             return _fadeFrom + (target - _fadeFrom) * OverlayMotion.EaseOut(System.Math.Clamp(t, 0f, 1f));

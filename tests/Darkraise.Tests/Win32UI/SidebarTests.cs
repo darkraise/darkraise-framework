@@ -2,6 +2,7 @@ namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.Scrolling;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
@@ -384,10 +385,11 @@ public class SidebarTests
         Assert.Equal(256, sidebar.Width);
 
         var fx = (Darkraise.Win32UI.Graphics.IFrameTickable)sidebar;
-        fx.OnFrameTick(125f); // half of 250ms -> eased 0.875
-        Assert.Equal(256 + (int)MathF.Round((62 - 256) * 0.875f), sidebar.Width); // 86
+        fx.OnFrameTick(125f); // half of 250ms -> eased Entrance(0.5) (Sidebar is a plain tween, not a §7 overlay exit)
+        float eased = Easing.Entrance(0.5f);
+        Assert.Equal(256 + (int)MathF.Round((62 - 256) * eased), sidebar.Width);
         Assert.False(item.IsCollapsed);
-        Assert.Equal(1f - 0.875f, item.LabelFadeForTests, 3);
+        Assert.Equal(1f - eased, item.LabelFadeForTests, 3);
 
         fx.OnFrameTick(125f); // completion: square swap happens here
         Assert.Equal(62, sidebar.Width);
@@ -412,7 +414,7 @@ public class SidebarTests
 
         fx.OnFrameTick(125f);
         Assert.InRange(sidebar.Width, 63, 255);
-        Assert.Equal(0.875f, item.LabelFadeForTests, 3);
+        Assert.Equal(Easing.Entrance(0.5f), item.LabelFadeForTests, 3);
 
         fx.OnFrameTick(125f);
         Assert.Equal(256, sidebar.Width);
@@ -457,15 +459,21 @@ public class SidebarTests
     {
         var (sidebar, item) = AnimatedSidebar();
         var fx = (Darkraise.Win32UI.Graphics.IFrameTickable)sidebar;
+        float eased = Easing.Entrance(0.5f);
+        float fadeAfterFirstTick = 1f - eased;
+
         sidebar.IsCollapsed = true;
         fx.OnFrameTick(125f);
-        Assert.Equal(0.125f, item.LabelFadeForTests, 3);
+        Assert.Equal(fadeAfterFirstTick, item.LabelFadeForTests, 3);
 
-        sidebar.IsCollapsed = false; // reverse: fade resumes from 0.125, no snap to 0
+        sidebar.IsCollapsed = false; // reverse: fade resumes from fadeAfterFirstTick, no snap to 0
 
-        Assert.Equal(0.125f, item.LabelFadeForTests, 3);
-        fx.OnFrameTick(125f); // eased 0.875 -> 0.125 + 0.875*0.875
-        Assert.Equal(0.890625f, item.LabelFadeForTests, 3);
+        Assert.Equal(fadeAfterFirstTick, item.LabelFadeForTests, 3);
+        // Each toggle is its own fresh 0..1 tween (Sidebar is a plain tween, not a §7 overlay exit —
+        // both directions share the same Entrance-family curve), so the second tick reuses the same
+        // eased value: fadeAfterFirstTick + (1 - fadeAfterFirstTick) * eased = (1 - eased) + eased^2.
+        fx.OnFrameTick(125f);
+        Assert.Equal(fadeAfterFirstTick + eased * eased, item.LabelFadeForTests, 3);
         fx.OnFrameTick(125f);
         Assert.Equal(1f, item.LabelFadeForTests);
     }

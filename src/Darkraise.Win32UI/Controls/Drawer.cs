@@ -51,17 +51,42 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
 
     private int HeaderReserve => ShowCloseButton ? CloseHit + CloseGap : 0;
 
-    /// <summary>Enter (slide-in) animation duration.</summary>
-    public System.TimeSpan OpenDuration { get; set; } = System.TimeSpan.FromMilliseconds(250);
+    private float? _openDurationMsOverride;
+    private float? _closeDurationMsOverride;
 
-    /// <summary>Exit (slide-out) animation duration — web overlays exit faster than they enter.</summary>
-    public System.TimeSpan CloseDuration { get; set; } = System.TimeSpan.FromMilliseconds(200);
+    /// <summary>Default enter duration when no consumer override is set. <see cref="Sheet"/> overrides
+    /// this to the larger §7 sheet tempo.</summary>
+    protected virtual float DefaultOpenDurationMs => Tokens.MotionExpressiveMs;
+
+    /// <summary>Default exit duration when no consumer override is set — the §7 60% rule against
+    /// <see cref="DefaultOpenDurationMs"/>.</summary>
+    protected virtual float DefaultCloseDurationMs => Tokens.MotionExpressiveMs * Tokens.MotionExitFactor;
+
+    /// <summary>Enter (slide-in) animation duration. Defaults live to <see cref="DefaultOpenDurationMs"/>
+    /// until a consumer sets it explicitly, which then wins.</summary>
+    public System.TimeSpan OpenDuration
+    {
+        get => System.TimeSpan.FromMilliseconds(_openDurationMsOverride ?? DefaultOpenDurationMs);
+        set => _openDurationMsOverride = (float)value.TotalMilliseconds;
+    }
+
+    /// <summary>Exit (slide-out) animation duration. Defaults live to <see cref="DefaultCloseDurationMs"/>
+    /// until a consumer sets it explicitly, which then wins.</summary>
+    public System.TimeSpan CloseDuration
+    {
+        get => System.TimeSpan.FromMilliseconds(_closeDurationMsOverride ?? DefaultCloseDurationMs);
+        set => _closeDurationMsOverride = (float)value.TotalMilliseconds;
+    }
+
+    internal void ResetOpenDurationForTest() => _openDurationMsOverride = null;
+
+    internal void ResetCloseDurationForTest() => _closeDurationMsOverride = null;
 
     // ── Enter/leave animation (scrim fade + sheet slide from the edge) ──
     private float _animProgress; // 0 = hidden, 1 = fully shown
     private float _animTarget = 1f;
     private bool _animRegistered;
-    private float Eased => OverlayMotion.EaseOut(_animProgress);
+    private float Eased => OverlayMotion.Ease(_animProgress, _animTarget > 0f);
 
     private bool _isOpen;
     private bool _closeHover;
@@ -385,4 +410,9 @@ public class Sheet : Drawer
         Side = DrawerSide.Bottom;
         Extent = 480;
     }
+
+    /// <summary>Sheets use the §7 large/page-transition tempo, not Drawer's dialog tempo.</summary>
+    protected override float DefaultOpenDurationMs => Tokens.MotionLargeMs;
+
+    protected override float DefaultCloseDurationMs => Tokens.MotionLargeMs * Tokens.MotionExitFactor;
 }

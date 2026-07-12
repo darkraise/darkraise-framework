@@ -1,4 +1,5 @@
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
@@ -207,5 +208,67 @@ public class CollapsibleTests
         pane.IsOpen = true; // no-op: already open, must not raise again
 
         Assert.Equal([false, true], states);
+    }
+
+    // ── §7 open/close tempo (Task 5.2a, M-29): FrameScheduler-driven, HWND-free ──
+
+    private static Window WireWindow()
+    {
+        var window = new Window { Width = 800, Height = 600 };
+        window.SetFrameSchedulerForTest(new FrameScheduler(window));
+        return window;
+    }
+
+    [Fact]
+    public void FrameTick_CloseSettlesAt_MotionOpenTimesExitFactor_NotBefore()
+    {
+        var pane = new Collapsible { IsVisualNode = true, Content = new TestControl(200, 100) };
+        pane.OwnerWindow = WireWindow();
+        pane.ArrangeOverride(new Rectangle(0, 0, 300, HeaderHeight + 100));
+
+        var tokens = ThemeManager.Current;
+        float closeMs = tokens.MotionOpenMs * tokens.MotionExitFactor;
+
+        pane.IsOpen = false; // starts closed -> CanAnimate() now true (real window + FrameScheduler)
+        var fx = (IFrameTickable)pane;
+
+        fx.OnFrameTick(closeMs - 1f);
+        Assert.True(
+            pane.MeasureOverride(new Size(300, int.MaxValue)).Height > HeaderHeight,
+            "close must not settle a frame before its 60%-rule duration"
+        );
+
+        fx.OnFrameTick(1f); // total == closeMs
+        Assert.Equal(HeaderHeight, pane.MeasureOverride(new Size(300, int.MaxValue)).Height);
+    }
+
+    [Fact]
+    public void FrameTick_OpenSettlesAt_MotionOpenToken_NotAtTheShorterCloseDuration()
+    {
+        var pane = new Collapsible
+        {
+            IsVisualNode = true,
+            Content = new TestControl(200, 100),
+            IsOpen = false, // start collapsed (settles synchronously - no window yet)
+        };
+        pane.OwnerWindow = WireWindow();
+        pane.ArrangeOverride(new Rectangle(0, 0, 300, HeaderHeight));
+
+        var tokens = ThemeManager.Current;
+        float openMs = tokens.MotionOpenMs;
+        float closeMs = tokens.MotionOpenMs * tokens.MotionExitFactor;
+        Assert.True(openMs > closeMs); // the two tempi must actually differ for this test to mean anything
+
+        pane.IsOpen = true;
+        var fx = (IFrameTickable)pane;
+
+        fx.OnFrameTick(closeMs); // past the (shorter) close duration, short of the open duration
+        Assert.True(
+            pane.MeasureOverride(new Size(300, int.MaxValue)).Height < HeaderHeight + 100,
+            "open must run its own (longer) 180ms tempo, not settle at the 108ms close tempo"
+        );
+
+        fx.OnFrameTick(openMs - closeMs); // total == openMs
+        Assert.Equal(HeaderHeight + 100, pane.MeasureOverride(new Size(300, int.MaxValue)).Height);
     }
 }

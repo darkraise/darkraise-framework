@@ -5,6 +5,17 @@ using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
+file static class ScrollbarFadeMath
+{
+    // §6 hover fade (not a §7 overlay exit): 90ms in / 140ms out, entrance-family curve both
+    // directions (design decision recorded in Task 5.2a — CL-23).
+    public static float FadeInMs => ThemeManager.Current.MotionMicroMs;
+
+    public static float FadeOutMs => ThemeManager.Current.HoverOutMs;
+
+    public static float Eased(float t) => Easing.Entrance(t);
+}
+
 [Collection("ThemeManager")]
 public class ScrollbarPainterTests
 {
@@ -51,10 +62,11 @@ public class ScrollbarPainterTests
         Assert.True(p.IsAnimating);
         Assert.Equal(4, p.ThumbRect(Track, 0, 400, 200).Width); // t=0: fade starts at idle
 
-        // t = 24/120 = 0.2 → EaseOut = 1 - 0.8³ = 0.488 → round(4 + 4·0.488) = round(5.952) = 6.
+        // Fade-in is 90ms (Tokens.MotionMicroMs) on the shared §7 Entrance curve.
         clock.Advance(24);
         Assert.True(p.IsAnimating);
-        Assert.Equal(6, p.ThumbRect(Track, 0, 400, 200).Width);
+        int expectedMidWidth = (int)MathF.Round(4 + 4 * ScrollbarFadeMath.Eased(24f / ScrollbarFadeMath.FadeInMs));
+        Assert.Equal(expectedMidWidth, p.ThumbRect(Track, 0, 400, 200).Width);
 
         clock.Advance(1_000);
         Assert.False(p.IsAnimating);
@@ -67,16 +79,19 @@ public class ScrollbarPainterTests
         using var clock = new ScrollbarFadeClock();
         var p = new ScrollbarPainter();
         p.UpdateHover(Track, 95, 50);
-        clock.Advance(24); // mid-fade: progress = EaseOut(0.2) = 0.488 → width 6
+        clock.Advance(24); // mid fade-in: progress = Eased(24/90)
+        float progressAtReversal = ScrollbarFadeMath.Eased(24f / ScrollbarFadeMath.FadeInMs);
+        int widthAtReversal = (int)MathF.Round(4 + 4 * progressAtReversal);
 
         p.ClearHover();
         Assert.True(p.IsAnimating);
-        Assert.Equal(6, p.ThumbRect(Track, 0, 400, 200).Width); // resumes at 0.488, no snap
+        Assert.Equal(widthAtReversal, p.ThumbRect(Track, 0, 400, 200).Width); // resumes, no snap
 
-        // 24ms into the reverse fade: 0.488 + (0 - 0.488)·0.488 = 0.488·0.512 = 0.249856
-        // → round(4 + 4·0.249856) = round(4.999424) = 5.
+        // 24ms into the reverse (140ms) fade-out, resuming from progressAtReversal toward 0.
         clock.Advance(24);
-        Assert.Equal(5, p.ThumbRect(Track, 0, 400, 200).Width);
+        float resumed = progressAtReversal * (1f - ScrollbarFadeMath.Eased(24f / ScrollbarFadeMath.FadeOutMs));
+        int expectedWidth = (int)MathF.Round(4 + 4 * resumed);
+        Assert.Equal(expectedWidth, p.ThumbRect(Track, 0, 400, 200).Width);
 
         clock.Advance(1_000);
         Assert.False(p.IsAnimating);

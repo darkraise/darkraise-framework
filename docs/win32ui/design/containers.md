@@ -125,7 +125,7 @@ Applies to the header row only; content region has no states.
 
 ### Motion
 §7 **Unfold**: content height eases from 0 to natural height with the content clipped to the animating bounds; open
-180ms ease-out, close 120ms ease-in (60% rule). Chevron rotation runs in lock-step with the height fraction. Reduced
+180ms ease-out, close 108ms ease-in (60% rule). Chevron rotation runs in lock-step with the height fraction. Reduced
 motion: snap, chevron included. Content must not fade — height only.
 
 ### Content & copy
@@ -189,7 +189,7 @@ Per pane header; identical to Collapsible's matrix with these group rules:
 | Disabled (group) | All headers at 45%; open panes remain open. |
 
 ### Motion
-**Unfold** per pane (open 180ms ease-out, close 120ms ease-in, chevron in sync). In exclusive mode the closing and
+**Unfold** per pane (open 180ms ease-out, close 108ms ease-in, chevron in sync). In exclusive mode the closing and
 opening panes animate concurrently — one shared reflow per frame, so the total group height morphs smoothly instead of
 double-jumping. Reduced motion: both snap.
 

@@ -14,6 +14,14 @@ internal static class Easing
     /// <summary>Movement curve: cubic-bezier(0.45, 0, 0.55, 1). No production consumer yet (Tasks 5.2/5.6).</summary>
     public static float Movement(float progress) => Evaluate(0.45f, 0f, 0.55f, 1f, progress);
 
+    /// <summary>
+    /// Exit / close curve — the time-reflection of <see cref="Entrance"/>: <c>1 - Entrance(1 - progress)</c>.
+    /// Entrance front-loads its motion (fast start, long settle), so its reflection back-loads it
+    /// (near-stationary start, fast finish) — provably accelerating, with no new bezier constants. Every
+    /// §7 overlay exit runs a fresh 0..1 leave progress through this curve.
+    /// </summary>
+    public static float Exit(float progress) => 1f - Entrance(1f - progress);
+
     private static float Evaluate(float x1, float y1, float x2, float y2, float progress)
     {
         if (progress <= 0f)

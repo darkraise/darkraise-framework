@@ -59,11 +59,15 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
     /// <summary>Initial zoom scale on enter — web "zoom-in-95"; 1 keeps a pure fade.</summary>
     protected virtual float EnterScale => 0.95f;
 
-    /// <summary>Enter animation duration — matches Dialog so every overlay reads as one family.</summary>
-    protected virtual float OpenDurationMs => 150f;
+    /// <summary>Enter animation duration — §7 popover/menu/tooltip tempo.</summary>
+    protected virtual float OpenDurationMs => Tokens.MotionOpenMs;
 
-    /// <summary>Exit animation duration — overlays exit faster than they enter (matches Dialog).</summary>
-    protected virtual float CloseDurationMs => 120f;
+    /// <summary>Exit animation duration — the §7 60% rule against <see cref="OpenDurationMs"/>.</summary>
+    protected virtual float CloseDurationMs => Tokens.MotionOpenMs * Tokens.MotionExitFactor;
+
+    internal float OpenDurationMsForTest => OpenDurationMs;
+
+    internal float CloseDurationMsForTest => CloseDurationMs;
 
     /// <summary>
     /// Distance (DIPs) the content slides in from the resolved trigger side on enter
@@ -250,7 +254,7 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
             if (faded)
             {
                 fxState = _d2dContext.SaveState();
-                _d2dContext.PushOpacity(OverlayMotion.Opacity(p));
+                _d2dContext.PushOpacity(OverlayMotion.Opacity(p, !_leaving));
                 ApplyEnterMotion(_d2dContext, w, h);
             }
 
@@ -683,7 +687,7 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
     private void ApplyEnterMotion(IDrawingContext ctx, float w, float h)
     {
         var (px, py, sx, sy) = EnterMotionParams(_resolvedPlacement, EnterSlideDistance, w, h);
-        OverlayMotion.Apply(ctx, _animProgress, px, py, sx, sy, EnterScale);
+        OverlayMotion.Apply(ctx, _animProgress, !_leaving, px, py, sx, sy, EnterScale);
     }
 
     /// <summary>
