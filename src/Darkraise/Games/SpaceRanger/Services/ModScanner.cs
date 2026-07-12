@@ -15,25 +15,46 @@ public class ModScanner : IModScanner
         CancellationToken cancellationToken = default
     )
     {
-        var moduleInfoFiles = Directory.GetFiles(rootDirectory, "ModuleInfo.txt", SearchOption.AllDirectories);
+        // Run the directory walk on the thread pool: for a large install it is a slow
+        // synchronous call, and callers that block on the result (sync-over-async, e.g. a
+        // UI-thread scan) must not execute it on their own thread. ConfigureAwait(false)
+        // keeps every continuation off the caller's SynchronizationContext.
+        var moduleInfoFiles = await Task.Run(
+                () => Directory.GetFiles(rootDirectory, "ModuleInfo.txt", SearchOption.AllDirectories),
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+
         if (moduleInfoFiles.Length == 0)
             return ActionResult.Success<List<Mod>>([]);
 
-        var tasks = moduleInfoFiles.Select(async file =>
-        {
-            var modDirectory = Path.GetDirectoryName(file);
-            if (string.IsNullOrEmpty(modDirectory))
-                return null;
-            var result = await PopulateModDetailsAsync(modDirectory, scanModFiles, cancellationToken);
-            return result.Data;
-        });
-
-        var mods = new List<Mod>();
-        foreach (var mod in await Task.WhenAll(tasks))
-        {
-            if (mod is not null)
-                mods.Add(mod);
-        }
+        // Bound the fan-out: a folder with hundreds of mods would otherwise queue one
+        // pool work item per mod at once, which can starve the pool when a caller is
+        // simultaneously blocking a pool thread on this scan.
+        var mods = new List<Mod>(moduleInfoFiles.Length);
+        var gate = new object();
+        await Parallel
+            .ForEachAsync(
+                moduleInfoFiles,
+                new ParallelOptions
+                {
+                    MaxDegreeOfParallelism = Environment.ProcessorCount,
+                    CancellationToken = cancellationToken,
+                },
+                async (file, ct) =>
+                {
+                    var modDirectory = Path.GetDirectoryName(file);
+                    if (string.IsNullOrEmpty(modDirectory))
+                        return;
+                    var result = await PopulateModDetailsAsync(modDirectory, scanModFiles, ct).ConfigureAwait(false);
+                    if (result.Data is not null)
+                    {
+                        lock (gate)
+                            mods.Add(result.Data);
+                    }
+                }
+            )
+            .ConfigureAwait(false);
 
         return ActionResult.Success(mods);
     }
