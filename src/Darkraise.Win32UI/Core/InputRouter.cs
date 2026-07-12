@@ -176,19 +176,54 @@ internal sealed class InputRouter
         if (keyCode == VkEscape)
             return HandleEscape(FocusedControl);
 
+        // The Menu/Apps key opens the focused control's context menu at its own rect.
+        if (keyCode == VirtualKeys.Apps && TryOpenContextMenuForFocused())
+            return true;
+
+        var navOverlay = _openOverlays.Count > 0 ? _openOverlays[^1] as IKeyboardNavigableOverlay : null;
+
         // Tab navigation — only plain Tab and Shift+Tab move focus.
         // Ctrl+Tab is forwarded to the focused control (e.g. TabControl uses it for tab cycling).
-        if (keyCode == 0x09) // VK_TAB
+        if (keyCode == VirtualKeys.Tab)
         {
+            // A menu open on top closes on Tab (it returns false); then the normal traversal below
+            // advances focus onward exactly once (overlays.md: "Tab closes and moves focus onward").
+            navOverlay?.HandleNavigationKey(VirtualKeys.Tab);
+
             bool ctrl = (NativeMethods.GetKeyState(0x11) & 0x8000) != 0; // VK_CONTROL
             bool shift = (NativeMethods.GetKeyState(0x10) & 0x8000) != 0; // VK_SHIFT
             if (HandleTabKey(ctrl, shift))
                 return true;
             // Ctrl+Tab falls through to the normal bubble below (e.g. TabControl cycling).
         }
+        // In-menu nav keys go to the topmost menu overlay first; an unconsumed Left/Right at a
+        // menubar dropdown's root bubbles on (return false) so the focused Menu can hop neighbors.
+        else if (navOverlay is not null && IsMenuNavigationKey(keyCode) && navOverlay.HandleNavigationKey(keyCode))
+        {
+            return true;
+        }
 
         return BubbleKeyDown(FocusedControl, keyCode);
     }
+
+    private static bool IsMenuNavigationKey(int keyCode) =>
+        keyCode
+            is VirtualKeys.Up
+                or VirtualKeys.Down
+                or VirtualKeys.Left
+                or VirtualKeys.Right
+                or VirtualKeys.Home
+                or VirtualKeys.End
+                or VirtualKeys.Return
+                or VirtualKeys.Space;
+
+    /// <summary>
+    /// True when the topmost open overlay is an active menu keyboard target. The owner window's
+    /// WM_KEYDOWN/WM_CHAR then skip their focused-TextBox EDIT-divert so an open menu (e.g. one
+    /// opened with Shift+F10 over a focused field) receives arrows/type-ahead instead of the EDIT.
+    /// </summary>
+    internal bool TopmostOverlayIsMenu =>
+        _openOverlays.Count > 0 && _openOverlays[^1] is IKeyboardNavigableOverlay { IsMenuKeyboardTarget: true };
 
     /// <summary>
     /// The single crossing point for VK_ESCAPE — reached both from <see cref="HandleKeyDown"/>'s own
@@ -350,8 +385,100 @@ internal sealed class InputRouter
 
     public void HandleChar(char c)
     {
+        // Type-ahead: an open menu overlay gets the character first; only an unconsumed char
+        // falls through to the focused control (a form field inside a plain popover keeps typing).
+        if (_openOverlays.Count > 0 && _openOverlays[^1] is IKeyboardNavigableOverlay nav && nav.HandleNavigationChar(c))
+            return;
         FocusedControl?.OnChar(c);
     }
+
+    // ── Menu-family entry seams (Task 4.5c, ON-7) ──
+
+    /// <summary>
+    /// Alt / F10 toggle menubar keyboard focus. Called from the window's WM_SYSKEYDOWN. On entry it
+    /// captures the prior focus, moves focus to the window's first <see cref="Menu"/> (first enabled
+    /// top-level item, focus-visible), and consumes the key (return <c>true</c>) so DefWindowProc does
+    /// not open the system menu. A second Alt / F10 (or Esc, handled by <see cref="Menu.OnKeyDown"/>)
+    /// exits and restores the prior focus. Returns <c>false</c> when the window has no menu, so the
+    /// caller lets DefWindowProc run.
+    /// </summary>
+    internal bool HandleSystemKey(int keyCode)
+    {
+        if (keyCode is not (VirtualKeys.Alt or VirtualKeys.F10))
+            return false;
+
+        if (_menuBarActive is not null)
+        {
+            ExitMenuBar();
+            return true;
+        }
+
+        var menu = FindMenu(_window);
+        if (menu is null)
+            return false;
+        EnterMenuBar(menu);
+        return true;
+    }
+
+    private Menu? _menuBarActive;
+    private Control? _menuBarRestore;
+
+    private void EnterMenuBar(Menu menu)
+    {
+        _menuBarActive = menu;
+        _menuBarRestore = FocusedControl;
+        menu.BeginKeyboardFocus();
+        SetFocus(menu, focusVisible: true);
+    }
+
+    /// <summary>Leave menubar keyboard focus and restore the control focused before entry. Invoked by
+    /// the Alt/F10 toggle and by <see cref="Menu.OnKeyDown"/> on Esc while no dropdown is open.</summary>
+    internal void ExitMenuBar()
+    {
+        var menu = _menuBarActive;
+        _menuBarActive = null;
+        menu?.EndKeyboardFocus();
+        var restore = _menuBarRestore;
+        _menuBarRestore = null;
+        SetFocus(
+            restore is { Visible: true, Focusable: true } && restore.OwnerWindow == _window ? restore : null,
+            focusVisible: true
+        );
+    }
+
+    /// <summary>Depth-first search for the first <see cref="Menu"/> in the window's visual tree
+    /// (a plain type check — NativeAOT-safe, no reflection).</summary>
+    private static Menu? FindMenu(Control root)
+    {
+        if (root is Menu m)
+            return m;
+        if (root is ContainerControl container)
+            foreach (var child in container.Children)
+                if (FindMenu(child) is { } found)
+                    return found;
+        return null;
+    }
+
+    /// <summary>
+    /// Open the focused control's <see cref="Control.ContextMenu"/>, if any, anchored to that control
+    /// (BottomStart) with its first enabled row highlighted. Used by Shift+F10 (via
+    /// <see cref="HandleShiftF10"/>) and the Menu/Apps key. Returns <c>false</c> when the focused
+    /// control has no context menu.
+    /// </summary>
+    internal bool TryOpenContextMenuForFocused()
+    {
+        if (FocusedControl is not { ContextMenu: { } menu } control)
+            return false;
+        menu.ShowAtControl(control);
+        return true;
+    }
+
+    /// <summary>Shift+F10 arrives on WM_SYSKEYDOWN (F10 is a system key). The window routes it here so
+    /// it opens the focused control's context menu just like the Apps key does.</summary>
+    internal bool HandleShiftF10() => TryOpenContextMenuForFocused();
+
+    /// <summary>True while Alt/F10 menubar keyboard focus is active (drives Esc-exit vs. Esc-bubble).</summary>
+    internal bool IsMenuBarActive => _menuBarActive is not null;
 
     public void SetFocus(Control? control, bool focusVisible = false)
     {

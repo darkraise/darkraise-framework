@@ -39,9 +39,87 @@ public class ContextMenu
         Show(parentHwnd, pt.X, pt.Y, trigger);
     }
 
+    /// <summary>
+    /// Keyboard invocation (Shift+F10 / Menu key): open the menu anchored to <paramref name="control"/>'s
+    /// own rect (BottomStart), NOT the pointer, with the first enabled row highlighted (overlays.md:335,
+    /// :308-309). Esc-close returns focus to <paramref name="control"/>.
+    /// </summary>
+    public void ShowAtControl(Control control)
+    {
+        Close();
+        if (Items.Count == 0)
+            return;
+
+        var (host, rect) = ControlScreenRect(control);
+        _popup = new MenuPopup(Items, Close)
+        {
+            OwnerHandle = host,
+            OwnerWindow = control.OwnerWindow ?? control.FindOwnerWindow(),
+            Trigger = control,
+        };
+        _popup.HighlightFirstEnabled();
+        // A control with no HWND host (unit tests only) has nowhere on screen to place the popup;
+        // the highlighted state is still set so the keyboard-invocation logic is testable HWND-free.
+        if (host != IntPtr.Zero)
+            _popup.Show(rect, PopoverPlacement.BottomStart);
+    }
+
+    /// <summary>The control's screen rect together with the HWND whose monitor it lives on — or a
+    /// zero handle with tree-space coordinates when no HWND ancestor exists (tests).</summary>
+    private static (IntPtr Host, RECT Rect) ControlScreenRect(Control control)
+    {
+        if (!control.IsVisualNode && control.Handle != IntPtr.Zero)
+        {
+            NativeMethods.GetWindowRect(control.Handle, out var r);
+            return (control.Handle, r);
+        }
+
+        int ax = 0,
+            ay = 0;
+        IntPtr host = IntPtr.Zero;
+        for (Control? c = control; c is not null; c = c.Parent)
+        {
+            if ((c is Window || c is Popover) && c.Handle != IntPtr.Zero)
+            {
+                host = c.Handle;
+                break;
+            }
+            ax += c.X;
+            ay += c.Y;
+        }
+
+        if (host == IntPtr.Zero)
+            return (
+                IntPtr.Zero,
+                new RECT
+                {
+                    Left = control.X,
+                    Top = control.Y,
+                    Right = control.X + control.Width,
+                    Bottom = control.Y + control.Height,
+                }
+            );
+
+        float hs = DpiUtil.ScaleFor(host);
+        var pt = new POINT { X = DpiUtil.ToPhysical(ax, hs), Y = DpiUtil.ToPhysical(ay, hs) };
+        NativeMethods.ClientToScreen(host, ref pt);
+        return (
+            host,
+            new RECT
+            {
+                Left = pt.X,
+                Top = pt.Y,
+                Right = pt.X + DpiUtil.ToPhysical(control.Width, hs),
+                Bottom = pt.Y + DpiUtil.ToPhysical(control.Height, hs),
+            }
+        );
+    }
+
     public void Close()
     {
         _popup?.CloseAll();
         _popup = null;
     }
+
+    internal MenuPopup? PopupForTest => _popup;
 }

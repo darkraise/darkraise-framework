@@ -125,7 +125,7 @@ public class Menu : Control
             OpenDropdown(index);
     }
 
-    private void OpenDropdown(int index)
+    private void OpenDropdown(int index, bool highlightFirst = false)
     {
         if (index < 0 || index >= Items.Count)
             return;
@@ -145,25 +145,119 @@ public class Menu : Control
             return;
         }
 
-        // Open the dropdown directly under the bar item. In retained (visual-node) mode the
-        // Menu has no HWND, so map through the host window's client area rather than the
-        // (zero) Menu handle — otherwise the popup lands at the screen origin.
-        int itemX = GetItemX(index);
-        var (px, py) = ToScreen(itemX, Height);
-
+        var host = HostClientPoint(0, 0).Host;
         _openIndex = index;
         _openPopup = new MenuPopup(item.Children, CloseDropdown)
         {
             TriggerScreenRect = ItemScreenRect(index),
-            OwnerHandle = HostClientPoint(0, 0).Host,
+            OwnerHandle = host,
             // Individual bar items aren't separate Controls (just painted regions), so the whole
             // Menu is the finest-grained focus target Esc-close can return to.
             OwnerWindow = OwnerWindow ?? FindOwnerWindow(),
             Trigger = this,
         };
-        _openPopup.Show(px, py);
+        // Keyboard-opened dropdowns (Down/Enter, neighbor-hop) land on their first enabled row;
+        // mouse-opened ones stay unhighlighted until the pointer moves into them.
+        if (highlightFirst)
+            _openPopup.HighlightFirstEnabled();
+
+        // Open the dropdown directly under the bar item. In retained (visual-node) mode the Menu has
+        // no HWND, so map through the host window's client area. A Menu with no HWND host at all
+        // (unit tests only — a real menubar always has a Window ancestor) has nowhere on screen to
+        // place the popup, so the dropdown state is tracked without creating the HWND.
+        if (host != IntPtr.Zero)
+        {
+            var (px, py) = ToScreen(GetItemX(index), Height);
+            _openPopup.Show(px, py);
+        }
 
         Invalidate();
+    }
+
+    // ── Keyboard navigation (menubar; Task 4.5c, ON-7) ──
+
+    private bool IsNavigable(int i) => Items[i].IsEnabled && !Items[i].IsSeparator;
+
+    protected internal override bool OnKeyDown(int keyCode)
+    {
+        if (Items.Count == 0)
+            return base.OnKeyDown(keyCode);
+
+        switch (keyCode)
+        {
+            case VirtualKeys.Left:
+                MoveTopLevel(-1);
+                return true;
+            case VirtualKeys.Right:
+                MoveTopLevel(1);
+                return true;
+            case VirtualKeys.Down:
+            case VirtualKeys.Return:
+                // Down/Enter with no dropdown opens the focused one; with a dropdown open these are
+                // forwarded to the MenuPopup overlay by the router and never reach here.
+                if (_openPopup is null)
+                    OpenFocusedDropdown();
+                return true;
+            case VirtualKeys.Escape:
+                // A dropdown Esc-closes through the router's overlay stack, not here. This Esc (no
+                // dropdown open) exits Alt/F10 menubar keyboard focus; a Tab-focused bar lets it bubble.
+                if (_openPopup is null && (OwnerWindow ?? FindOwnerWindow())?.InputRouter is { IsMenuBarActive: true } router)
+                {
+                    router.ExitMenuBar();
+                    return true;
+                }
+                return false;
+        }
+        return base.OnKeyDown(keyCode);
+    }
+
+    private void MoveTopLevel(int delta)
+    {
+        bool wasOpen = _openPopup is not null;
+        int from = wasOpen ? _openIndex : _highlightedIndex;
+        int next =
+            from < 0
+                ? (delta > 0 ? RovingIndex.First(Items.Count, IsNavigable) : RovingIndex.Last(Items.Count, IsNavigable))
+                : RovingIndex.Move(Items.Count, from, delta, wrap: true, IsNavigable);
+        if (next < 0)
+            return;
+
+        if (wasOpen)
+        {
+            // Neighbor-hop: close the current dropdown and open the neighbor's, highlighting its first
+            // row (navigation.md:172 hover-follow parity).
+            OpenDropdown(next, highlightFirst: true);
+        }
+        else
+        {
+            _highlightedIndex = next;
+            Invalidate();
+        }
+    }
+
+    private void OpenFocusedDropdown()
+    {
+        if (_highlightedIndex < 0)
+            _highlightedIndex = RovingIndex.First(Items.Count, IsNavigable);
+        if (_highlightedIndex >= 0)
+            OpenDropdown(_highlightedIndex, highlightFirst: true);
+    }
+
+    /// <summary>Enter Alt/F10 menubar keyboard focus — highlight the first enabled top-level item.</summary>
+    internal void BeginKeyboardFocus()
+    {
+        _highlightedIndex = RovingIndex.First(Items.Count, IsNavigable);
+        Invalidate();
+    }
+
+    /// <summary>Leave menubar keyboard focus — clear the highlight when no dropdown is open.</summary>
+    internal void EndKeyboardFocus()
+    {
+        if (_openPopup is null)
+        {
+            _highlightedIndex = -1;
+            Invalidate();
+        }
     }
 
     /// <summary>
@@ -208,6 +302,17 @@ public class Menu : Control
     /// <summary>Sets the open-item index directly, bypassing <see cref="OpenDropdown"/>'s real popup HWND
     /// so tests can exercise the open-item paint state without creating a native window.</summary>
     internal void SetOpenIndexForTest(int index) => _openIndex = index;
+
+    internal int HighlightedIndexForTest => _highlightedIndex;
+
+    internal int OpenIndexForTest => _openIndex;
+
+    internal bool IsDropdownOpenForTest => _openPopup is not null;
+
+    internal MenuPopup? OpenPopupForTest => _openPopup;
+
+    /// <summary>Open a dropdown running the real open/close logic minus the HWND (host is zero in tests).</summary>
+    internal void OpenDropdownForTest(int index, bool highlightFirst = false) => OpenDropdown(index, highlightFirst);
 
     private RECT ItemScreenRect(int index)
     {

@@ -776,7 +776,14 @@ public class Window : ContainerControl
                             return IntPtr.Zero;
                     }
 
-                    if (_inputRouter.FocusedControl is TextBox tb && tb.NativeEditHandle != IntPtr.Zero)
+                    // An open menu wins keys over a focused field's native EDIT (e.g. Shift+F10 opened
+                    // a context menu over a TextBox): skip the EDIT-divert so HandleKeyDown forwards
+                    // arrows/type-ahead to the menu overlay instead of the field.
+                    if (
+                        _inputRouter.FocusedControl is TextBox tb
+                        && tb.NativeEditHandle != IntPtr.Zero
+                        && !_inputRouter.TopmostOverlayIsMenu
+                    )
                     {
                         if ((int)wParam == 0x41 && (NativeMethods.GetKeyState(0x11) & 0x8000) != 0)
                         {
@@ -791,6 +798,23 @@ public class Window : ContainerControl
                     _inputRouter.HandleKeyDown((int)wParam);
                     return IntPtr.Zero;
                 }
+                case NativeConstants.WM_SYSKEYDOWN:
+                {
+                    int vk = (int)wParam;
+                    bool shift = (NativeMethods.GetKeyState(0x10) & 0x8000) != 0; // VK_SHIFT
+                    // Shift+F10 (F10 is a system key) opens the focused control's context menu.
+                    if (vk == VirtualKeys.F10 && shift)
+                    {
+                        if (_inputRouter.HandleShiftF10())
+                            return IntPtr.Zero;
+                        break; // no context menu — let DefWindowProc run
+                    }
+                    // Alt or F10 alone enters/exits menubar keyboard focus; consume so DefWindowProc
+                    // does not open the system menu. Unhandled (no Menu in the tree) falls through.
+                    if (_inputRouter.HandleSystemKey(vk))
+                        return IntPtr.Zero;
+                    break;
+                }
                 case NativeConstants.WM_KEYUP:
                 {
                     if (_inputRouter.FocusedControl is TextBox tb2 && tb2.NativeEditHandle != IntPtr.Zero)
@@ -803,7 +827,13 @@ public class Window : ContainerControl
                 }
                 case NativeConstants.WM_CHAR:
                 {
-                    if (_inputRouter.FocusedControl is TextBox tb3 && tb3.NativeEditHandle != IntPtr.Zero)
+                    // Same open-menu-wins rule as WM_KEYDOWN, so type-ahead reaches a menu opened over
+                    // a focused field instead of typing into that field's native EDIT.
+                    if (
+                        _inputRouter.FocusedControl is TextBox tb3
+                        && tb3.NativeEditHandle != IntPtr.Zero
+                        && !_inputRouter.TopmostOverlayIsMenu
+                    )
                     {
                         NativeMethods.SendMessage(tb3.NativeEditHandle, msg, wParam, lParam);
                         tb3.SyncAndInvalidate();

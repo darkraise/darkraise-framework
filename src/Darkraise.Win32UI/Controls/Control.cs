@@ -86,6 +86,14 @@ public abstract class Control : IDisposable
     /// </summary>
     public bool Focusable { get; set; }
 
+    /// <summary>
+    /// Optional context menu for this control. When set, the keyboard invocation path (Shift+F10 or
+    /// the Menu/Apps key while this control has focus) opens it anchored to this control's rect
+    /// (overlays.md ContextMenu). Right-click handling stays a per-control concern; this is only the
+    /// keyboard seam.
+    /// </summary>
+    public ContextMenu? ContextMenu { get; set; }
+
     /// <summary>Find the owning Window by walking up the parent chain.</summary>
     internal Window? FindOwnerWindow()
     {

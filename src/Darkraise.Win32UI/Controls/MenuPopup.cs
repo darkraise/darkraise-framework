@@ -10,13 +10,14 @@ using Darkraise.Win32UI.Theming;
 /// Shared popup window used by both Menu (dropdown) and ContextMenu.
 /// Renders menu items vertically with icon area, text, shortcut, and sub-popup support.
 /// </summary>
-internal class MenuPopup : Control, IDismissibleOverlay
+internal class MenuPopup : Control, IKeyboardNavigableOverlay
 {
     private readonly List<MenuItem> _items;
     private readonly Action? _onDismiss;
     private int _highlightedIndex = -1;
     private MenuPopup? _subPopup;
     private MenuPopup? _parent; // null for the root popup (which owns mouse capture)
+    private readonly MenuTypeAhead _typeAhead = new();
 
     /// <summary>
     /// The control that opened this chain (root popup only) — a Menu bar, or whatever control
@@ -347,8 +348,11 @@ internal class MenuPopup : Control, IDismissibleOverlay
         Dismiss();
     }
 
-    /// <summary>Move this popup's highlight to <paramref name="idx"/>, opening/closing its sub-menu.</summary>
-    private void UpdateHighlight(int idx)
+    /// <summary>Move this popup's highlight to <paramref name="idx"/>, opening/closing its sub-menu.
+    /// Mouse hover passes <paramref name="openSubmenu"/> = true (moving onto a submenu-parent opens it);
+    /// keyboard Up/Down/Home/End pass false, so arrowing onto a submenu-parent only highlights it —
+    /// Right/Enter open it (overlays.md:273).</summary>
+    private void UpdateHighlight(int idx, bool openSubmenu = true)
     {
         if (idx == _highlightedIndex)
             return;
@@ -363,9 +367,133 @@ internal class MenuPopup : Control, IDismissibleOverlay
         _highlightedIndex = idx;
         Invalidate();
 
-        if (idx >= 0 && idx < _items.Count && _items[idx].HasChildren && _items[idx].IsEnabled)
+        if (openSubmenu && idx >= 0 && idx < _items.Count && _items[idx].HasChildren && _items[idx].IsEnabled)
             OpenSubPopup(idx);
     }
+
+    // ── Keyboard navigation (forwarded from the owner window's InputRouter; see Task 4.5c) ──
+
+    private bool IsNavigable(int i) => !_items[i].IsSeparator && _items[i].IsEnabled;
+
+    /// <summary>Next highlight from the current one: from "nothing highlighted" Down lands on the first
+    /// enabled row and Up on the last (overlays.md:272); otherwise it steps by <paramref name="delta"/>,
+    /// wrapping.</summary>
+    private int NextHighlight(int delta) =>
+        _highlightedIndex < 0
+            ? (delta > 0 ? RovingIndex.First(_items.Count, IsNavigable) : RovingIndex.Last(_items.Count, IsNavigable))
+            : RovingIndex.Move(_items.Count, _highlightedIndex, delta, wrap: true, IsNavigable);
+
+    /// <summary>The deepest open popup in the chain — the one the user is "in". All nav keys act on it.</summary>
+    private MenuPopup Deepest()
+    {
+        var p = this;
+        while (p._subPopup is not null)
+            p = p._subPopup;
+        return p;
+    }
+
+    private bool HandleNavKey(int keyCode)
+    {
+        var target = Deepest();
+        switch (keyCode)
+        {
+            case VirtualKeys.Down:
+                target.UpdateHighlight(target.NextHighlight(1), openSubmenu: false);
+                return true;
+            case VirtualKeys.Up:
+                target.UpdateHighlight(target.NextHighlight(-1), openSubmenu: false);
+                return true;
+            case VirtualKeys.Home:
+                target.UpdateHighlight(RovingIndex.First(target._items.Count, target.IsNavigable), openSubmenu: false);
+                return true;
+            case VirtualKeys.End:
+                target.UpdateHighlight(RovingIndex.Last(target._items.Count, target.IsNavigable), openSubmenu: false);
+                return true;
+            case VirtualKeys.Right:
+                return target.EnterSubmenu();
+            case VirtualKeys.Left:
+                return target.CloseSubmenuOrBubble();
+            case VirtualKeys.Return:
+            case VirtualKeys.Space:
+                return target.ActivateHighlighted();
+            case VirtualKeys.Tab:
+                Dismiss();
+                return false; // closed; let the router's Tab traversal advance focus onward
+        }
+        return false;
+    }
+
+    private bool HandleNavChar(char c)
+    {
+        var target = Deepest();
+        int idx = target._typeAhead.Append(
+            c,
+            target._items.Count,
+            target._highlightedIndex,
+            i => target._items[i].Text,
+            target.IsNavigable
+        );
+        if (idx >= 0)
+            target.UpdateHighlight(idx, openSubmenu: false);
+        return true; // an open menu swallows typed characters
+    }
+
+    /// <summary>Right on a submenu-parent opens (or re-enters) its submenu, highlighting the first row.
+    /// On a childless item it is a no-op inside a submenu, but at the root it bubbles (return false) so
+    /// the focused menubar <see cref="Menu"/> hops to the neighbor dropdown (navigation.md:172).</summary>
+    private bool EnterSubmenu()
+    {
+        if (_highlightedIndex >= 0 && _highlightedIndex < _items.Count)
+        {
+            var item = _items[_highlightedIndex];
+            if (item.HasChildren && item.IsEnabled)
+            {
+                if (_subPopup is null)
+                    OpenSubPopup(_highlightedIndex);
+                _subPopup?.HighlightFirstEnabled();
+                return true;
+            }
+        }
+        return _parent is not null; // root: bubble to the menubar; submenu: consume as a no-op
+    }
+
+    /// <summary>Left in a submenu closes it back to the parent (which stays highlighted). At the root
+    /// it returns false so the key bubbles to the focused menubar <see cref="Menu"/> for a neighbor-hop.</summary>
+    private bool CloseSubmenuOrBubble()
+    {
+        if (_parent is { } parent)
+        {
+            CloseAll();
+            parent._subPopup = null;
+            return true;
+        }
+        return false;
+    }
+
+    private bool ActivateHighlighted()
+    {
+        if (_highlightedIndex < 0 || _highlightedIndex >= _items.Count)
+            return true;
+        var item = _items[_highlightedIndex];
+        if (item.IsSeparator || !item.IsEnabled)
+            return true;
+        if (item.HasChildren)
+            return EnterSubmenu();
+        if (item.Command is { } cmd && cmd.CanExecute(item.CommandParameter))
+            cmd.Execute(item.CommandParameter);
+        Dismiss();
+        return true;
+    }
+
+    /// <summary>Highlight this popup's first enabled row without opening any submenu — used when a
+    /// submenu opens by keyboard (Right/Enter) or a menubar dropdown opens by Down/Enter.</summary>
+    internal void HighlightFirstEnabled() => UpdateHighlight(RovingIndex.First(_items.Count, IsNavigable), openSubmenu: false);
+
+    bool IKeyboardNavigableOverlay.HandleNavigationKey(int keyCode) => HandleNavKey(keyCode);
+
+    bool IKeyboardNavigableOverlay.HandleNavigationChar(char c) => HandleNavChar(c);
+
+    bool IKeyboardNavigableOverlay.IsMenuKeyboardTarget => true;
 
     private void Dismiss()
     {
@@ -415,19 +543,29 @@ internal class MenuPopup : Control, IDismissibleOverlay
 
     internal Control? DismissForEscapeForTest() => ((IDismissibleOverlay)this).DismissForEscape();
 
+    internal int HighlightedIndexForTest => _highlightedIndex;
+
+    internal void SetHighlightForTest(int idx) => _highlightedIndex = idx;
+
+    internal bool HandleNavigationKeyForTest(int keyCode) => HandleNavKey(keyCode);
+
+    internal bool HandleNavigationCharForTest(char c) => HandleNavChar(c);
+
     private void OpenSubPopup(int parentIndex)
     {
-        if (Handle == IntPtr.Zero)
-            return;
-
         var item = _items[parentIndex];
         if (!item.HasChildren)
+            return;
+
+        _subPopup = new MenuPopup(item.Children, _onDismiss) { _parent = this };
+
+        // No HWND host (unit tests only) — the submenu is attached but has nowhere on screen to show.
+        if (Handle == IntPtr.Zero)
             return;
 
         NativeMethods.GetWindowRect(Handle, out var popupRect);
         int itemY = DpiUtil.ToPhysical(ItemYFromIndex(parentIndex), _dpiScale);
 
-        _subPopup = new MenuPopup(item.Children, _onDismiss) { _parent = this };
         // Anchor to the parent item's screen rect so the submenu opens to its right, flipping to the left
         // (and clamping vertically) when it would otherwise overflow the screen edge.
         var anchor = new RECT

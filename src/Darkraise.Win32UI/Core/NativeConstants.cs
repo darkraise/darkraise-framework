@@ -62,6 +62,7 @@ internal static class NativeConstants
     internal const uint WM_KEYDOWN = 0x0100;
     internal const uint WM_KEYUP = 0x0101;
     internal const uint WM_CHAR = 0x0102;
+    internal const uint WM_SYSKEYDOWN = 0x0104;
     internal const uint WM_TIMER = 0x0113;
     internal const uint WM_MOUSEMOVE = 0x0200;
     internal const uint WM_LBUTTONDOWN = 0x0201;

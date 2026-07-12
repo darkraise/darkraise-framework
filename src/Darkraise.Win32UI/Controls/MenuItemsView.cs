@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Controls.Scrolling;
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 
@@ -17,7 +18,7 @@ using Darkraise.Win32UI.Layout;
 /// through <see cref="IScrollable"/>), a drag on the themed scrollbar, and a smooth offset
 /// drive it, and only the visible rows are painted — so a 5,000-item menu stays responsive.
 /// </remarks>
-internal sealed class MenuItemsView : Control, IScrollable, IFrameTickable
+internal sealed class MenuItemsView : Control, IScrollable, IFrameTickable, IMenuKeyboardTarget
 {
     /// <summary>Top/bottom breathing room around the rows, clear of the popup's rounded corners.</summary>
     public const int VerticalPad = 4;
@@ -25,6 +26,7 @@ internal sealed class MenuItemsView : Control, IScrollable, IFrameTickable
     private readonly IReadOnlyList<MenuItem> _items;
     private int _highlighted = -1;
     private int _pressed = -1;
+    private readonly MenuTypeAhead _typeAhead = new();
 
     private readonly SmoothScroller _scroller = new();
     private readonly ScrollbarPainter _scrollbar = new();
@@ -41,6 +43,7 @@ internal sealed class MenuItemsView : Control, IScrollable, IFrameTickable
 
     internal int ScrollOffsetForTest => _scroller.Offset;
     internal bool IsScrollAnimatingForTest => _scroller.IsAnimating;
+    internal int HighlightedIndexForTest => _highlighted;
 
     private int ItemHeight => System.Math.Max(1, Tokens.ControlHeight);
 
@@ -203,5 +206,90 @@ internal sealed class MenuItemsView : Control, IScrollable, IFrameTickable
             }
         }
         _pressed = -1;
+    }
+
+    // ── Keyboard navigation (forwarded from the owning Popover via IMenuKeyboardTarget; Task 4.5c) ──
+
+    private bool IsNavigable(int i) => !_items[i].IsSeparator && _items[i].IsEnabled;
+
+    bool IMenuKeyboardTarget.HandleNavigationKey(int keyCode)
+    {
+        switch (keyCode)
+        {
+            case VirtualKeys.Down:
+                return MoveHighlight(1);
+            case VirtualKeys.Up:
+                return MoveHighlight(-1);
+            case VirtualKeys.Home:
+                return CommitHighlight(RovingIndex.First(_items.Count, IsNavigable));
+            case VirtualKeys.End:
+                return CommitHighlight(RovingIndex.Last(_items.Count, IsNavigable));
+            case VirtualKeys.Left:
+            case VirtualKeys.Right:
+                return true; // DropdownMenu has no submenus — Right/Left are consumed no-ops
+            case VirtualKeys.Return:
+            case VirtualKeys.Space:
+                ActivateHighlighted();
+                return true;
+            case VirtualKeys.Tab:
+                Dismiss?.Invoke();
+                return false; // closed; let the router's Tab traversal advance focus onward
+        }
+        return false;
+    }
+
+    bool IMenuKeyboardTarget.HandleNavigationChar(char c)
+    {
+        int idx = _typeAhead.Append(c, _items.Count, _highlighted, i => _items[i].Text, IsNavigable);
+        if (idx >= 0)
+            CommitHighlight(idx);
+        return true; // an open menu swallows typed characters
+    }
+
+    private bool MoveHighlight(int delta) =>
+        CommitHighlight(
+            _highlighted < 0
+                ? (delta > 0 ? RovingIndex.First(_items.Count, IsNavigable) : RovingIndex.Last(_items.Count, IsNavigable))
+                : RovingIndex.Move(_items.Count, _highlighted, delta, wrap: true, IsNavigable)
+        );
+
+    private bool CommitHighlight(int idx)
+    {
+        if (idx >= 0) // -1 (nothing enabled) leaves the highlight where it is
+        {
+            _highlighted = idx;
+            ScrollHighlightIntoView();
+            Invalidate();
+        }
+        return true;
+    }
+
+    private void ActivateHighlighted()
+    {
+        if (_highlighted < 0 || _highlighted >= _items.Count)
+            return;
+        var item = _items[_highlighted];
+        if (item.IsEnabled && !item.HasChildren)
+        {
+            if (item.Command is { } cmd && cmd.CanExecute(item.CommandParameter))
+                cmd.Execute(item.CommandParameter);
+            Dismiss?.Invoke();
+        }
+    }
+
+    /// <summary>Snap a keyboard-moved highlight into the viewport when the list is capped/scrolling.
+    /// Keyboard jumps land instantly (overlays.md:394), so this uses <see cref="SmoothScroller.SnapTo"/>,
+    /// not an animated scroll.</summary>
+    private void ScrollHighlightIntoView()
+    {
+        if (_highlighted < 0 || MaxScroll <= 0)
+            return;
+        int rowTop = MenuRendering.ItemTop(_items, _highlighted, VerticalPad);
+        int rowBottom = rowTop + ItemHeight;
+        int offset = _scroller.Offset;
+        if (rowTop < offset)
+            _scroller.SnapTo(System.Math.Clamp(rowTop - VerticalPad, 0, MaxScroll));
+        else if (rowBottom > offset + Height)
+            _scroller.SnapTo(System.Math.Clamp(rowBottom - Height, 0, MaxScroll));
     }
 }

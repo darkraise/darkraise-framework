@@ -9,7 +9,7 @@ using Darkraise.Win32UI.Layout;
 /// Floating content popup anchored to a trigger control.
 /// Supports 12-position placement with auto-flip and BoxStyle theming.
 /// </summary>
-public class Popover : ContainerControl, IDismissibleOverlay
+public class Popover : ContainerControl, IKeyboardNavigableOverlay
 {
     // Stack of currently-open popovers from bottom to top. When a new popover
     // opens, we check whether its trigger lives inside one of these — nested
@@ -562,6 +562,17 @@ public class Popover : ContainerControl, IDismissibleOverlay
         Close();
         return _target;
     }
+
+    // Forward in-menu navigation keys/chars to the content only when it is a menu target
+    // (DropdownMenu's MenuItemsView). A generic popover hosting a form returns false, so the
+    // router lets those keys bubble to the focused control (or its native EDIT) untouched.
+    bool IKeyboardNavigableOverlay.HandleNavigationKey(int keyCode) =>
+        (Content as IMenuKeyboardTarget)?.HandleNavigationKey(keyCode) ?? false;
+
+    bool IKeyboardNavigableOverlay.HandleNavigationChar(char c) =>
+        (Content as IMenuKeyboardTarget)?.HandleNavigationChar(c) ?? false;
+
+    bool IKeyboardNavigableOverlay.IsMenuKeyboardTarget => Content is IMenuKeyboardTarget;
 
     private Window? ResolveOwnerWindow() => _target?.OwnerWindow ?? _target?.FindOwnerWindow();
 
