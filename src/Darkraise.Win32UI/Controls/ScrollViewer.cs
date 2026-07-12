@@ -38,6 +38,11 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
     private int _repositionedY = int.MinValue;
     private int _repositionedX = int.MinValue;
 
+    // Set when a wheel scroll starts and consumed once on the animating→settled edge in OnFrameTick,
+    // where the eased content has finished moving under a possibly-stationary cursor — the point the
+    // resting hover must re-evaluate at the pointer (§M #7).
+    private bool _pendingHoverRefresh;
+
     /// <summary>
     /// When false, overflowing content keeps the full viewport width and the
     /// vertical scrollbar paints on top of it instead of beside it. Centered
@@ -218,6 +223,7 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
         if (!moved)
             return false;
         (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler?.RegisterContinuous(this);
+        _pendingHoverRefresh = true;
         return true;
     }
 
@@ -271,7 +277,14 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
         }
 
         if (!v && !h)
+        {
             (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler?.UnregisterContinuous(this);
+            if (_pendingHoverRefresh)
+            {
+                _pendingHoverRefresh = false;
+                (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.RefreshHoverAtCursor();
+            }
+        }
     }
 
     // ── Scrollbar overlay (HWND mode) ──
@@ -348,6 +361,8 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
 
     /// <summary>Current horizontal scroll offset in pixels.</summary>
     public int ScrollX => _hScroller.Offset;
+
+    internal bool IsScrollAnimatingForTest => _vScroller.IsAnimating || _hScroller.IsAnimating;
 
     /// <summary>Total height of the scrolled content in pixels.</summary>
     public int ContentHeight => _contentHeight;

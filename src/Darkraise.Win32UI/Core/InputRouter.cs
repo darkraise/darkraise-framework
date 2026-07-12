@@ -104,12 +104,36 @@ internal sealed class InputRouter
     /// </summary>
     internal void RefreshHoverAtCursor()
     {
+        if (TryGetCursorWindowPosition(out int windowX, out int windowY))
+            HandleMouseMove(windowX, windowY);
+    }
+
+    /// <summary>
+    /// Test seam: when set, <see cref="RefreshHoverAtCursor"/> re-delivers hover at these window-local
+    /// coordinates instead of the live OS cursor, which is HWND-bound and non-deterministic in a headless
+    /// test — the same reason <see cref="HandleTabKey"/> takes explicit modifiers rather than reading
+    /// <see cref="NativeMethods.GetKeyState"/>. Null in production, where the real cursor is read below.
+    /// </summary>
+    internal (int X, int Y)? CursorWindowPositionForTests { get; set; }
+
+    private bool TryGetCursorWindowPosition(out int windowX, out int windowY)
+    {
+        if (CursorWindowPositionForTests is { } forced)
+        {
+            (windowX, windowY) = forced;
+            return true;
+        }
+
+        windowX = 0;
+        windowY = 0;
         if (_window.Handle == IntPtr.Zero)
-            return;
+            return false;
         if (!NativeMethods.GetCursorPos(out var pt))
-            return;
+            return false;
         NativeMethods.ScreenToClient(_window.Handle, ref pt);
-        HandleMouseMove(_window.ToLogical(pt.X), _window.ToLogical(pt.Y));
+        windowX = _window.ToLogical(pt.X);
+        windowY = _window.ToLogical(pt.Y);
+        return true;
     }
 
     public void HandleMouseDown(MouseButton button, int windowX, int windowY)

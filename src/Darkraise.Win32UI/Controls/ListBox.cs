@@ -68,6 +68,11 @@ public class ListBox : Control, IScrollable, IFrameTickable
     private readonly List<(float X, float Y, float W, float H, int Index, string ActionId)> _actionAreas = [];
     private int _selectedIndex = -1;
     private int _hoveredIndex = -1;
+
+    // Set when a WHEEL scroll starts (not a scrollbar drag) and consumed once on the animating→settled
+    // edge in OnFrameTick, where the eased content has finished moving under a possibly-stationary
+    // cursor — that is when the resting hover must re-evaluate at the pointer (§M #7/#29).
+    private bool _pendingHoverRefresh;
     private readonly SmoothScroller _scroller = new();
     private int _itemHeight;
     private bool _suppressClick;
@@ -185,6 +190,7 @@ public class ListBox : Control, IScrollable, IFrameTickable
             return false;
         (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler?.RegisterContinuous(this);
         Invalidate();
+        _pendingHoverRefresh = true;
         return true;
     }
 
@@ -192,8 +198,15 @@ public class ListBox : Control, IScrollable, IFrameTickable
     {
         bool animating = _scroller.Tick(deltaMs, MaxScroll);
         Invalidate();
-        if (!animating)
-            OwnerWindow?.FrameScheduler?.UnregisterContinuous(this);
+        if (animating)
+            return;
+
+        OwnerWindow?.FrameScheduler?.UnregisterContinuous(this);
+        if (_pendingHoverRefresh)
+        {
+            _pendingHoverRefresh = false;
+            (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.RefreshHoverAtCursor();
+        }
     }
 
     // ── Box Model ──

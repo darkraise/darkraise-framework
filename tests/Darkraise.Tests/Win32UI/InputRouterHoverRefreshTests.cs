@@ -190,4 +190,96 @@ public class InputRouterHoverRefreshTests
         Assert.NotEqual(before, list.HoveredIndexForTest);
         Assert.Equal((20 - 2 + list.ScrollOffsetForTest) / 30, list.HoveredIndexForTest);
     }
+
+    // ── Resting hover: the settle-hook must refresh once the eased scroll finishes, with NO manual
+    //    post-scroll move and no pre-moved offset — the canonical "wheel once, hold cursor still" case. ──
+
+    // Records the child-local Y of the last OnMouseMove so a scrolled-content re-delivery is observable.
+    private sealed class MoveProbe : Control
+    {
+        public int LastLocalY = int.MinValue;
+        public int Moves;
+
+        protected internal override void OnMouseMove(int x, int y)
+        {
+            Moves++;
+            LastLocalY = y;
+        }
+    }
+
+    [Fact]
+    public void ListBoxWheel_WhenSmoothScrollSettles_RefreshesRestingHover()
+    {
+        using var clock = new SmoothScrollerClock();
+
+        var window = new Window { Width = 400, Height = 400 };
+        var list = new ListBox
+        {
+            Width = 200,
+            Height = 200,
+            ItemHeight = 28,
+        };
+        for (int i = 0; i < 40; i++)
+            list.Items.Add($"Item {i}");
+        window.Add(list);
+        list.IsVisualNode = true;
+        list.ArrangeOverride(new Rectangle(0, 0, 200, 200));
+
+        var router = new InputRouter(window) { CursorWindowPositionForTests = (100, 20) };
+        window.SetInputRouterForTest(router);
+
+        router.HandleMouseMove(100, 20); // cursor held here; hovers the row at offset 0
+        Assert.Same(list, router.HoveredControl);
+        int before = list.HoveredIndexForTest;
+
+        // Wheel once and drive the frame-tick to settle. Nothing re-moves the offset by hand and there
+        // is NO post-scroll HandleMouseMove — only the animating→settled hook may refresh the hover.
+        Assert.True(((IScrollable)list).HandleScroll(-NativeConstants.WHEEL_DELTA, false));
+        for (int f = 0; f < 400 && list.IsScrollAnimatingForTest; f++)
+        {
+            clock.Advance(16);
+            ((IFrameTickable)list).OnFrameTick(16);
+        }
+        Assert.False(list.IsScrollAnimatingForTest); // settled
+
+        Assert.True(list.ScrollOffsetForTest > 0);
+        Assert.NotEqual(before, list.HoveredIndexForTest); // resting hover reflects the row NOW under the cursor
+        Assert.Equal((20 - 2 + list.ScrollOffsetForTest) / 30, list.HoveredIndexForTest);
+    }
+
+    [Fact]
+    public void ScrollViewerWheel_WhenSmoothScrollSettles_RefreshesRestingHover()
+    {
+        using var clock = new SmoothScrollerClock();
+
+        var window = new Window { Width = 400, Height = 400 };
+        var probe = new MoveProbe { Width = 200, Height = 400 }; // taller than the viewport → overflows
+        var viewer = new ScrollViewer { Width = 200, Height = 100 };
+        viewer.Add(probe);
+        window.Add(viewer);
+        viewer.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(viewer);
+        viewer.ArrangeOverride(new Rectangle(0, 0, 200, 100));
+
+        var router = new InputRouter(window) { CursorWindowPositionForTests = (50, 50) };
+        window.SetInputRouterForTest(router);
+
+        router.HandleMouseMove(50, 50); // cursor held; child-local y = 50 at offset 0
+        Assert.Same(probe, router.HoveredControl);
+        Assert.Equal(50, probe.LastLocalY);
+
+        Assert.True(((IScrollable)viewer).HandleScroll(-NativeConstants.WHEEL_DELTA, false));
+        for (int f = 0; f < 400 && viewer.IsScrollAnimatingForTest; f++)
+        {
+            clock.Advance(16);
+            ((IFrameTickable)viewer).OnFrameTick(16);
+        }
+        Assert.False(viewer.IsScrollAnimatingForTest); // settled
+
+        Assert.True(viewer.ScrollY > 0);
+        // The content moved up by ScrollY under the stationary cursor, so the same window point now maps
+        // to a deeper child-local row — the settle-hook re-delivered hover there with no real mouse move.
+        Assert.NotEqual(50, probe.LastLocalY);
+        Assert.Equal(50 + viewer.ScrollY, probe.LastLocalY);
+    }
 }
