@@ -11,6 +11,13 @@ using Darkraise.Win32UI.Theming;
 /// </summary>
 public class SegmentedControl : Control
 {
+    private const int VkLeft = 0x25;
+    private const int VkUp = 0x26;
+    private const int VkRight = 0x27;
+    private const int VkDown = 0x28;
+    private const int VkHome = 0x24;
+    private const int VkEnd = 0x23;
+
     public SegmentedControl()
     {
         Cursor = CursorType.Hand;
@@ -354,6 +361,49 @@ public class SegmentedControl : Control
     {
         if (_hoveredIndex >= 0 && _hoveredIndex < _items.Count)
             SelectedIndex = _hoveredIndex;
+    }
+
+    /// <summary>
+    /// selection.md: "One tab stop. Left/Right (Up/Down vertical) move selection immediately,
+    /// wrapping; Home/End jump to first/last enabled." No per-segment disable exists yet (all
+    /// segments are always enabled), so there is nothing to skip — every index is a candidate.
+    /// </summary>
+    protected internal override bool OnKeyDown(int keyCode)
+    {
+        if (_items.Count == 0)
+            return base.OnKeyDown(keyCode);
+
+        bool isVertical = Orientation == Orientation.Vertical;
+        int delta = keyCode switch
+        {
+            VkRight when !isVertical => 1,
+            VkLeft when !isVertical => -1,
+            VkDown when isVertical => 1,
+            VkUp when isVertical => -1,
+            _ => 0,
+        };
+
+        if (delta != 0)
+        {
+            int count = _items.Count;
+            int current = _selectedIndex < 0 ? 0 : _selectedIndex;
+            SelectedIndex = ((current + delta) % count + count) % count;
+            return true;
+        }
+
+        if (keyCode == VkHome)
+        {
+            SelectedIndex = 0;
+            return true;
+        }
+
+        if (keyCode == VkEnd)
+        {
+            SelectedIndex = _items.Count - 1;
+            return true;
+        }
+
+        return base.OnKeyDown(keyCode);
     }
 
     protected internal override void OnMouseMove(int x, int y)
