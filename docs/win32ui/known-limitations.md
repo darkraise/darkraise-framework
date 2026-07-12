@@ -103,3 +103,21 @@ the framework. Until the polish roadmap's layout phase lands, expect:
   required.
 - **No shared responsive helper, no measure cache.** Component-local reflow thresholds are hand-rolled per control,
   and every layout pass re-measures the subtree from scratch.
+
+## 8. Collection virtualization
+
+`ScrollViewer` (`Controls/ScrollViewer.cs`) has no virtualization: `PerformLayout` measures and arranges
+every child every layout pass (`_contentHeight` accumulates by looping the full `Children` list), so a
+scroll host with hundreds of real child controls measures/arranges/keeps them all alive regardless of
+what's visible. The framework's virtualization precedents are `MenuItemsView` (backing
+`DropdownMenu`/`VirtualizedDropdownMenu`/`ContextMenu`) and, in the same shape, `ComboBoxList` (an internal
+nested class of `ComboBox`, `ComboBox.cs:273`, a scrollable procedurally-painted option list capped at
+`MaxVisibleRows = 8`): both keep items as lightweight data records (not child `Control` instances) and
+paint only the visible range procedurally — a pattern specific to their own list/menu rendering, not
+a general mechanism for virtualizing arbitrary composed `Control` subtrees (e.g. a cover-grid cell or a
+data row with several children), and neither is public — apps cannot reuse either as a general-purpose
+virtualizer. Applications with large collections of real controls should render an initial capped batch
+and grow it incrementally (a "show more" affordance) rather than materializing everything at once. A
+general virtualized items panel is unbuilt; treat it as a candidate for a future Phase 7-class structural
+rebuild (`docs/superpowers/plans/2026-07-10-win32ui-polish-roadmap.md`) if a consumer needs true collection
+virtualization rather than incremental loading.
