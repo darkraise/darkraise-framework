@@ -3,7 +3,11 @@ namespace Darkraise.Win32UI.Layout;
 /// <summary>
 /// Lays children into equally-sized cells, row-major — the WPF
 /// <c>UniformGrid</c> equivalent. <see cref="Rows"/> and <see cref="Columns"/>
-/// may be left at 0 to auto-derive a near-square grid from the child count.
+/// may be left at 0 to auto-derive a near-square grid from the child count,
+/// or set <see cref="CellWidth"/> to derive the column count from the
+/// available width instead (a CSS-grid <c>repeat(auto-fill, minmax(...))</c>
+/// equivalent) — used by galleries/cover grids that want a stable tile size
+/// rather than a fixed column count.
 /// </summary>
 public class UniformGridLayout : ILayoutManager
 {
@@ -13,6 +17,14 @@ public class UniformGridLayout : ILayoutManager
     /// <summary>Fixed column count, or 0 to derive from the child count.</summary>
     public int Columns { get; set; }
 
+    /// <summary>
+    /// Target cell width in pixels. When &gt; 0, the column count is derived from the available
+    /// width — <c>max(1, floor((available + HSpacing) / (CellWidth + HSpacing)))</c> — instead of
+    /// <see cref="Columns"/> or the near-square child-count derivation; <see cref="Rows"/> and
+    /// <see cref="Columns"/> are ignored while this is set.
+    /// </summary>
+    public int CellWidth { get; set; }
+
     /// <summary>Empty leading cells in the first row (WPF <c>FirstColumn</c>).</summary>
     public int FirstColumn { get; set; }
 
@@ -20,9 +32,17 @@ public class UniformGridLayout : ILayoutManager
     public int HSpacing { get; set; }
     public int VSpacing { get; set; }
 
-    private (int Rows, int Cols) Resolve(int visibleCount)
+    private (int Rows, int Cols) Resolve(int visibleCount, int contentWidth)
     {
         int slots = visibleCount + Math.Max(FirstColumn, 0);
+
+        if (CellWidth > 0)
+        {
+            int colsFromWidth = Math.Max(1, (contentWidth + HSpacing) / (CellWidth + HSpacing));
+            int rowsFromWidth = Math.Max(1, (int)Math.Ceiling(slots / (double)colsFromWidth));
+            return (rowsFromWidth, colsFromWidth);
+        }
+
         int rows = Rows,
             cols = Columns;
 
@@ -56,9 +76,9 @@ public class UniformGridLayout : ILayoutManager
 
     public Size Measure(IReadOnlyList<Controls.Control> children, Size available, Padding padding)
     {
-        var (rows, cols) = Resolve(CountVisible(children));
-
         int contentW = Math.Max(available.Width - padding.Horizontal, 0);
+        var (rows, cols) = Resolve(CountVisible(children), contentW);
+
         int cellW = cols > 0 ? (contentW - HSpacing * (cols - 1)) / cols : contentW;
         if (cellW < 0)
             cellW = 0;
@@ -79,9 +99,9 @@ public class UniformGridLayout : ILayoutManager
 
     public void Arrange(IReadOnlyList<Controls.Control> children, Rectangle bounds, Padding padding)
     {
-        var (rows, cols) = Resolve(CountVisible(children));
-
         int contentW = Math.Max(bounds.Width - padding.Horizontal, 0);
+        var (rows, cols) = Resolve(CountVisible(children), contentW);
+
         int contentH = Math.Max(bounds.Height - padding.Vertical, 0);
         int cellW = cols > 0 ? (contentW - HSpacing * (cols - 1)) / cols : contentW;
         int cellH = rows > 0 ? (contentH - VSpacing * (rows - 1)) / rows : contentH;

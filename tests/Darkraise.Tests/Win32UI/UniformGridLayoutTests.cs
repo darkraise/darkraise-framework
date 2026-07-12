@@ -1,0 +1,112 @@
+namespace Darkraise.Tests.Win32UI;
+
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Layout;
+
+public class UniformGridLayoutTests
+{
+    private sealed class TestControl(int desiredWidth, int desiredHeight) : Control
+    {
+        public override Size MeasureOverride(Size available) => new(desiredWidth, desiredHeight);
+
+        public override void ArrangeOverride(Rectangle bounds) => ArrangedBounds = bounds;
+
+        public Rectangle ArrangedBounds { get; private set; }
+
+        protected override string GetWindowClassName() => "UniformGridTestControl";
+    }
+
+    private static List<TestControl> MakeChildren(int count, int w = 0, int h = 0)
+    {
+        var list = new List<TestControl>();
+        for (int i = 0; i < count; i++)
+            list.Add(new TestControl(w, h));
+        return list;
+    }
+
+    // ── Columns-from-width (WO-2) ──
+
+    [Fact]
+    public void Arrange_CellWidthSet_DerivesFiveColumnsAtMockupWidth()
+    {
+        // Mirrors the mockup's S02 gallery grid (docs/ux/mockups/index.html:717 in the modder repo):
+        // a 1280px screen with 20px horizontal padding leaves 1240px content width; at gap 12 and a
+        // 238px cell, 5 columns fit: floor((1240 + 12) / (238 + 12)) = floor(5.008) = 5, matching the
+        // mockup's authored `grid-template-columns: repeat(5, 1fr)`.
+        var grid = new UniformGridLayout
+        {
+            CellWidth = 238,
+            HSpacing = 12,
+            VSpacing = 12,
+        };
+        var children = MakeChildren(12, 200, 300);
+
+        grid.Arrange(children, new Rectangle(0, 0, 1240, 900), Padding.Zero);
+
+        Assert.Equal(0, children[0].ArrangedBounds.X);
+        Assert.Equal(4 * (children[0].ArrangedBounds.Width + 12), children[4].ArrangedBounds.X);
+        Assert.Equal(0, children[5].ArrangedBounds.X); // item 5 wraps to column 0 of row 1
+        Assert.True(children[5].ArrangedBounds.Y > children[0].ArrangedBounds.Y);
+    }
+
+    [Fact]
+    public void Arrange_CellWidthSet_ColumnWidthMatchesEvenDivision()
+    {
+        var grid = new UniformGridLayout
+        {
+            CellWidth = 238,
+            HSpacing = 12,
+            VSpacing = 12,
+        };
+        var children = MakeChildren(2);
+
+        grid.Arrange(children, new Rectangle(0, 0, 1240, 900), Padding.Zero);
+
+        // 5 columns over 1240 width, 4 internal 12px gaps: (1240 - 48) / 5 = 238.4 -> int cellW 238.
+        Assert.Equal(238, children[0].ArrangedBounds.Width);
+    }
+
+    [Fact]
+    public void Arrange_NarrowWidth_FloorsToOneColumn()
+    {
+        var grid = new UniformGridLayout { CellWidth = 240, HSpacing = 12 };
+        var child = new TestControl(0, 0);
+
+        grid.Arrange([child], new Rectangle(0, 0, 150, 100), Padding.Zero);
+
+        Assert.Equal(0, child.ArrangedBounds.X);
+        Assert.Equal(150, child.ArrangedBounds.Width);
+    }
+
+    [Fact]
+    public void Arrange_CellWidthZero_PreservesNearSquareDefault()
+    {
+        // Non-regression: CellWidth left at 0 (the default) must keep deriving a near-square grid
+        // from the child count exactly as before this task — 4 items -> 2x2.
+        var grid = new UniformGridLayout();
+        var children = MakeChildren(4);
+
+        grid.Arrange(children, new Rectangle(0, 0, 200, 200), Padding.Zero);
+
+        Assert.Equal(100, children[0].ArrangedBounds.Width);
+        Assert.Equal(100, children[1].ArrangedBounds.X);
+        Assert.Equal(100, children[2].ArrangedBounds.Y);
+    }
+
+    [Fact]
+    public void Measure_CellWidthSet_ReportsHeightForComputedRowCount()
+    {
+        var grid = new UniformGridLayout
+        {
+            CellWidth = 238,
+            HSpacing = 12,
+            VSpacing = 12,
+        };
+        var children = MakeChildren(12, 0, 300);
+
+        var result = grid.Measure(children, new Size(1240, 10000), Padding.Zero);
+
+        // 12 items / 5 columns -> 3 rows; height = 3*300 + 2*12 (VSpacing between the 3 rows).
+        Assert.Equal(3 * 300 + 2 * 12, result.Height);
+    }
+}
