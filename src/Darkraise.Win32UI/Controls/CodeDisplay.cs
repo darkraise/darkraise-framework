@@ -221,6 +221,7 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
         new KeywordCompletionProvider(),
         new DocumentWordCompletionProvider(),
     ];
+    private readonly PopupMotion _completionMotion = new();
 
     // Hover tooltips: providers queried when the pointer dwells over a word; the result floats in a popup.
     private readonly List<IHoverProvider> _hoverProviders = [];
@@ -234,6 +235,13 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
         _hoverWordEnd = -1;
     private int _hoverPointerX,
         _hoverPointerY;
+    private readonly PopupMotion _hoverMotion = new();
+
+    // Paint anchor for the hover popup — a snapshot of _hoverWordLine/_hoverWordStart taken when the hover
+    // is shown, kept separate from the pending-word-dedup fields above (which DismissHover must keep
+    // resetting immediately) so PaintHover still has a position to draw at through the leave fade.
+    private int _hoverAnchorLine = -1,
+        _hoverAnchorStart = -1;
 
     // Diagnostics: problems pushed by a host, rendered as squiggles + gutter markers, surfaced on hover, and
     // navigable with F8 / Shift+F8. Kept sorted by (line, start column).
@@ -251,6 +259,7 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
     private string _symbolPickerFilter = "";
     private List<(DocumentSymbol Symbol, int Depth)> _symbolPickerItems = [];
     private int _symbolPickerIndex;
+    private readonly PopupMotion _symbolPickerMotion = new();
 
     // Change (diff) gutter: line-level diff of the document against an optional baseline, shown as gutter bars
     // (added/modified) and deletion carets, navigable with Alt+F5 / Shift+Alt+F5, with a click-to-peek popup.
@@ -259,7 +268,9 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
     private readonly HashSet<int> _deletionLines = []; // current lines with removed baseline lines just above
     private DocLineView? _docLineView;
     private bool _diffDirty = true;
-    private int _peekLine = -1; // current line whose original-text peek is shown (-1 = none)
+    private bool _peekActive; // logical: true while the diff peek is open (gates toggle/dismiss semantics)
+    private int _peekLine = -1; // anchor line the peek paints at (-1 = none); lingers through the leave fade
+    private readonly PopupMotion _diffPeekMotion = new();
 
     // Signature help: providers queried while the caret is inside a call's argument list (triggered on '(' / ',').
     private readonly List<ISignatureHelpProvider> _signatureProviders = [];
@@ -268,6 +279,7 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
     private int _signatureActiveParam;
     private int _signatureLine,
         _signatureCol;
+    private readonly PopupMotion _signatureMotion = new();
 
     // Occurrence highlight: every other instance of the word under the caret (whole-word) or the
     // single-line selection (substring). Recomputed only when the signature below changes; suppressed
@@ -828,9 +840,59 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
     {
         bool v = _vScroller.Tick(deltaMs, _maxScrollY);
         bool h = _hScroller.Tick(deltaMs, _maxScrollX);
+        bool popupsAnimating = TickPopupMotions(deltaMs);
         Invalidate();
-        if (!v && !h)
+        if (!v && !h && !popupsAnimating)
             OwnerWindow?.FrameScheduler?.UnregisterContinuous(this);
+    }
+
+    // code.md:131-133 — "editor overlays" Pop 150ms in / 90ms out through the Entrance/Exit curves; the
+    // six intelligence popups share one PopupMotion state machine instead of six bespoke copies. Ticked
+    // from the same per-window frame timer the scroll momentum above already rides. Durations are read
+    // live from Tokens every tick (never snapshotted), so a later reduced-motion phase (Task 5.3) applies
+    // immediately to whatever popup is mid-flight.
+    private bool TickPopupMotions(float deltaMs)
+    {
+        float enterMs = Tokens.MotionStateMs;
+        float exitMs = enterMs * Tokens.MotionExitFactor;
+
+        if (_completionMotion.Tick(deltaMs, enterMs, exitMs))
+            _completionItems = [];
+        if (_hoverMotion.Tick(deltaMs, enterMs, exitMs))
+        {
+            _hoverInfo = null;
+            _hoverAnchorLine = _hoverAnchorStart = -1;
+        }
+        if (_signatureMotion.Tick(deltaMs, enterMs, exitMs))
+            _signatureHelp = null;
+        if (_codeActionMotion.Tick(deltaMs, enterMs, exitMs))
+            _codeActionItems = [];
+        if (_symbolPickerMotion.Tick(deltaMs, enterMs, exitMs))
+            _symbolPickerItems = [];
+        if (_diffPeekMotion.Tick(deltaMs, enterMs, exitMs))
+            _peekLine = -1;
+
+        return _completionMotion.IsAnimating
+            || _hoverMotion.IsAnimating
+            || _signatureMotion.IsAnimating
+            || _codeActionMotion.IsAnimating
+            || _symbolPickerMotion.IsAnimating
+            || _diffPeekMotion.IsAnimating;
+    }
+
+    // Start (or resume) a popup's Pop entrance/exit and make sure the owner window's FrameScheduler is
+    // ticking it — mirrors the scroll-momentum registration in IScrollable.HandleScroll above
+    // (RegisterContinuous is idempotent, so redundant calls are harmless).
+    private void OpenPopupMotion(PopupMotion motion)
+    {
+        motion.Open();
+        (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler?.RegisterContinuous(this);
+    }
+
+    private void ClosePopupMotion(PopupMotion motion)
+    {
+        motion.Close();
+        (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler?.RegisterContinuous(this);
     }
 
     internal int ScrollYForTest => _vScroller.Offset;

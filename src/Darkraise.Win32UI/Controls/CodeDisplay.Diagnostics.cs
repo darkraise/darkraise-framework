@@ -396,7 +396,7 @@ public partial class CodeDisplay
     // Toggle the original-text peek for a changed line (shows the baseline lines the hunk replaced/removed).
     private void TogglePeek(int line)
     {
-        if (_peekLine == line)
+        if (_peekActive && _peekLine == line)
         {
             DismissPeek();
             return;
@@ -407,15 +407,18 @@ public partial class CodeDisplay
             DismissPeek(); // a pure addition has no original text to show
             return;
         }
+        _peekActive = true;
         _peekLine = line;
+        OpenPopupMotion(_diffPeekMotion); // no-op restart if already visible — e.g. switching to a new line
         Invalidate();
     }
 
     private void DismissPeek()
     {
-        if (_peekLine < 0)
+        if (!_peekActive)
             return;
-        _peekLine = -1;
+        _peekActive = false;
+        ClosePopupMotion(_diffPeekMotion); // _peekLine lingers for PaintDiffPeek through the leave fade
         Invalidate();
     }
 
@@ -443,6 +446,8 @@ public partial class CodeDisplay
         if (py + boxH > _contentRect.Y + _contentRect.Height)
             py = _textTop - _scrollY + row * _lineHeight - boxH - 2;
         ClampPopup(ref px, ref py, ref boxW, boxH);
+        uint motionState = ctx.SaveState();
+        ApplyPopupMotion(ctx, _diffPeekMotion, px, py);
         PaintPopupChrome(ctx, px, py, boxW, boxH, Tokens.RadiusMd);
         int ty = py + 4;
         for (int i = 0; i < count; i++)
@@ -452,6 +457,7 @@ public partial class CodeDisplay
             ctx.DrawText(text, FontFamily, _fontSize, 0, Tokens.ForegroundMuted, px + 8, ty, boxW - 16, _lineHeight, 0, 1);
             ty += _lineHeight;
         }
+        ctx.RestoreState(motionState);
     }
 
     /// <summary>The diff hunks against the baseline (test hook).</summary>
@@ -465,7 +471,10 @@ public partial class CodeDisplay
     internal ChangeKind DebugChangeKindAt(int line) => ChangeKindAt(line);
 
     /// <summary>Whether the original-text peek is shown (test hook).</summary>
-    internal bool DebugPeekActive => _peekLine >= 0;
+    internal bool DebugPeekActive => _peekActive;
+
+    /// <summary>The diff-peek popup's Pop motion state (test hook).</summary>
+    internal PopupMotion.MotionState DebugDiffPeekMotionState => _diffPeekMotion.State;
 
     /// <summary>Toggle the original-text peek for a line (test hook for the gutter-click behavior).</summary>
     internal void DebugTogglePeek(int line) => TogglePeek(line);

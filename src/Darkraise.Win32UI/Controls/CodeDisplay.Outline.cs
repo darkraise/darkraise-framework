@@ -140,6 +140,7 @@ public partial class CodeDisplay
         _symbolPickerFilter = "";
         _symbolPickerIndex = 0;
         RefreshSymbolPicker();
+        OpenPopupMotion(_symbolPickerMotion);
         Invalidate();
         RaiseStateChanged();
     }
@@ -191,7 +192,7 @@ public partial class CodeDisplay
         if (!_symbolPickerActive)
             return;
         _symbolPickerActive = false;
-        _symbolPickerItems = [];
+        ClosePopupMotion(_symbolPickerMotion); // _symbolPickerItems linger for PaintSymbolPicker through the fade
         Invalidate();
         RaiseStateChanged();
     }
@@ -247,6 +248,8 @@ public partial class CodeDisplay
         int px = _contentRect.X + (_contentRect.Width - boxW) / 2;
         int py = _contentRect.Y + 8;
 
+        uint motionState = ctx.SaveState();
+        ApplyPopupMotion(ctx, _symbolPickerMotion, px, py);
         PaintPopupChrome(ctx, px, py, boxW, boxH, Tokens.RadiusLg);
         string filterText = _symbolPickerFilter.Length == 0 ? "Go to symbol…" : _symbolPickerFilter;
         ctx.DrawText(
@@ -279,6 +282,7 @@ public partial class CodeDisplay
                 0,
                 1
             );
+            ctx.RestoreState(motionState);
             return;
         }
         int start = Math.Clamp(_symbolPickerIndex - maxVisible / 2, 0, Math.Max(0, count - maxVisible));
@@ -308,6 +312,7 @@ public partial class CodeDisplay
                 1
             );
         }
+        ctx.RestoreState(motionState);
     }
 
     private void PaintBreadcrumbs(IDrawingContext ctx, Rectangle contentArea)
@@ -364,6 +369,9 @@ public partial class CodeDisplay
 
     /// <summary>Whether the Go-to-Symbol quick-pick is shown (test hook).</summary>
     internal bool DebugSymbolPickerActive => _symbolPickerActive;
+
+    /// <summary>The Go-to-Symbol picker's Pop motion state (test hook).</summary>
+    internal PopupMotion.MotionState DebugSymbolPickerMotionState => _symbolPickerMotion.State;
 
     /// <summary>The breadcrumb scope-name chain for a line (test hook).</summary>
     internal IReadOnlyList<string> DebugBreadcrumb(int line)

@@ -51,6 +51,7 @@ public partial class CodeDisplay
         _completionStartCol = start;
         _completionItems = items;
         _completionIndex = 0;
+        OpenPopupMotion(_completionMotion);
         Invalidate();
         RaiseStateChanged();
     }
@@ -78,7 +79,7 @@ public partial class CodeDisplay
         if (!_completionActive)
             return;
         _completionActive = false;
-        _completionItems = [];
+        ClosePopupMotion(_completionMotion); // paint lingers through the leave fade; input is dead now
         Invalidate();
         RaiseStateChanged();
     }
@@ -190,8 +191,13 @@ public partial class CodeDisplay
     /// <summary>The highlighted completion index (test hook).</summary>
     internal int DebugCompletionIndex => _completionIndex;
 
+    /// <summary>The completion popup's Pop motion state (test hook).</summary>
+    internal PopupMotion.MotionState DebugCompletionMotionState => _completionMotion.State;
+
     private void PaintCompletion(IDrawingContext ctx)
     {
+        if (_completionItems.Count == 0)
+            return;
         const int maxVisible = 8;
         int count = _completionItems.Count;
         int itemH = _lineHeight;
@@ -221,6 +227,8 @@ public partial class CodeDisplay
 
         int labelX = px + 6 + glyphW;
         int labelW = Math.Max(0, boxW - glyphW - 12 - detailReserveW);
+        uint motionState = ctx.SaveState();
+        ApplyPopupMotion(ctx, _completionMotion, px, py);
         PaintPopupChrome(ctx, px, py, boxW, boxH, Tokens.RadiusLg);
         for (int i = 0; i < shown; i++)
         {
@@ -250,6 +258,7 @@ public partial class CodeDisplay
                 );
             }
         }
+        ctx.RestoreState(motionState);
     }
 
     // A one-letter badge + colour per completion kind, coloured from the active syntax palette.
@@ -383,6 +392,9 @@ public partial class CodeDisplay
         _hoverWordLine = line;
         _hoverWordStart = end > start ? start : col; // anchor at the word, or the pointer column for a diagnostic on whitespace
         _hoverWordEnd = end > start ? end : col;
+        _hoverAnchorLine = _hoverWordLine; // paint anchor snapshot — survives DismissHover's pending-word reset
+        _hoverAnchorStart = _hoverWordStart;
+        OpenPopupMotion(_hoverMotion);
         Invalidate();
     }
 
@@ -419,15 +431,17 @@ public partial class CodeDisplay
         StopHoverTimer();
         bool was = _hoverActive;
         _hoverActive = false;
-        _hoverInfo = null;
-        _hoverWordLine = _hoverWordStart = _hoverWordEnd = -1;
+        _hoverWordLine = _hoverWordStart = _hoverWordEnd = -1; // pending-word dedup resets now, unconditionally
         if (was)
+        {
+            ClosePopupMotion(_hoverMotion); // _hoverInfo / anchor linger for PaintHover through the leave fade
             Invalidate();
+        }
     }
 
     private void PaintHover(IDrawingContext ctx)
     {
-        if (!_hoverActive || _hoverInfo is null)
+        if (_hoverInfo is null)
             return;
         var rows = new List<(string Text, bool Strong)>();
         if (!string.IsNullOrEmpty(_hoverInfo.Title))
@@ -441,13 +455,15 @@ public partial class CodeDisplay
         int boxW = Math.Clamp((int)(maxLen * _charWidth) + 16, (int)(_charWidth * 8), 480);
         int boxH = rows.Count * _lineHeight + 8;
 
-        int wy = LineYCol(_hoverWordLine, _hoverWordStart);
-        int px = (int)ColX(_hoverWordLine, _hoverWordStart);
+        int wy = LineYCol(_hoverAnchorLine, _hoverAnchorStart);
+        int px = (int)ColX(_hoverAnchorLine, _hoverAnchorStart);
         int py = wy + _lineHeight + 2;
         if (py + boxH > _contentRect.Y + _contentRect.Height)
             py = wy - boxH - 2; // flip above the word when no room below
         ClampPopup(ref px, ref py, ref boxW, boxH);
 
+        uint motionState = ctx.SaveState();
+        ApplyPopupMotion(ctx, _hoverMotion, px, py);
         PaintPopupChrome(ctx, px, py, boxW, boxH, Tokens.RadiusMd);
         int ty = py + 4;
         foreach (var (t, strong) in rows)
@@ -467,6 +483,7 @@ public partial class CodeDisplay
             );
             ty += _lineHeight;
         }
+        ctx.RestoreState(motionState);
     }
 
     /// <summary>The hover info for the word at (line, col), bypassing the dwell timer (test hook).</summary>
@@ -495,6 +512,9 @@ public partial class CodeDisplay
 
     /// <summary>Whether a hover tooltip is currently shown (test hook).</summary>
     internal bool DebugHoverActive => _hoverActive;
+
+    /// <summary>The hover popup's Pop motion state (test hook).</summary>
+    internal PopupMotion.MotionState DebugHoverMotionState => _hoverMotion.State;
 
     /// <summary>Force-show a hover at (line, col), bypassing the dwell timer (test hook).</summary>
     internal void DebugShowHover(int line, int col)
@@ -622,6 +642,8 @@ public partial class CodeDisplay
         _signatureActiveParam = activeParam;
         _signatureLine = parenLine; // anchor the popup to the call's opening parenthesis
         _signatureCol = parenCol;
+        OpenPopupMotion(_signatureMotion); // no-op restart while already Entering/Shown — active-param
+        // changes (trigger: false, re-evaluated every comma) repaint at full current progress.
         Invalidate();
     }
 
@@ -630,7 +652,7 @@ public partial class CodeDisplay
         if (!_signatureActive)
             return;
         _signatureActive = false;
-        _signatureHelp = null;
+        ClosePopupMotion(_signatureMotion); // _signatureHelp lingers for PaintSignature through the leave fade
         Invalidate();
     }
 
@@ -689,7 +711,7 @@ public partial class CodeDisplay
 
     private void PaintSignature(IDrawingContext ctx)
     {
-        if (!_signatureActive || _signatureHelp is null)
+        if (_signatureHelp is null)
             return;
         string label = _signatureHelp.Label;
         int boxW = Math.Clamp((int)(label.Length * _charWidth) + 16, (int)(_charWidth * 8), 520);
@@ -702,6 +724,8 @@ public partial class CodeDisplay
             py = caretY + _lineHeight + 2; // flip below when no room above
         ClampPopup(ref px, ref py, ref boxW, boxH);
 
+        uint motionState = ctx.SaveState();
+        ApplyPopupMotion(ctx, _signatureMotion, px, py);
         PaintPopupChrome(ctx, px, py, boxW, boxH, Tokens.RadiusMd);
         ctx.DrawText(label, FontFamily, _fontSize, 0, Tokens.ForegroundMuted, px + 8, py + 4, boxW - 16, _lineHeight, 0, 1);
 
@@ -723,6 +747,7 @@ public partial class CodeDisplay
                 1
             );
         }
+        ctx.RestoreState(motionState);
     }
 
     /// <summary>The active parameter's (start, length) span within the current signature label (test hook).</summary>
@@ -737,4 +762,7 @@ public partial class CodeDisplay
 
     /// <summary>Whether signature help is currently shown (test hook).</summary>
     internal bool DebugSignatureActive => _signatureActive;
+
+    /// <summary>The signature-help popup's Pop motion state (test hook).</summary>
+    internal PopupMotion.MotionState DebugSignatureMotionState => _signatureMotion.State;
 }

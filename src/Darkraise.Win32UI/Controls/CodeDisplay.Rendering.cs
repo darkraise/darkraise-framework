@@ -832,7 +832,8 @@ public partial class CodeDisplay
     /// signature help, code-action menu, Go-to-Symbol picker, diff peek, and the inline rename box:
     /// <c>SurfaceOverlay</c> fill, 1px <c>Border</c>, and a Raise 2 shadow, at the caller's radius (each
     /// popup's own code.md anatomy row, or <c>RadiusMd</c> where code.md is silent). One helper keeps
-    /// all seven visually identical apart from size/radius — no Pop motion here, that is Phase 5's.
+    /// all seven visually identical apart from size/radius. The six intelligence popups (not the rename
+    /// box, which stays instant) wrap this call in <see cref="ApplyPopupMotion"/> for the §7 Pop fade/scale.
     /// </summary>
     private void PaintPopupChrome(IDrawingContext ctx, float x, float y, float w, float h, float radius)
     {
@@ -841,6 +842,27 @@ public partial class CodeDisplay
             if (!shadows[i].Inset)
                 ctx.DrawBoxShadow(x, y, w, h, radius, shadows[i]);
         ctx.FillRoundedRectWithBorder(x, y, w, h, radius, Tokens.SurfaceOverlay, Tokens.Border, 1f);
+    }
+
+    /// <summary>
+    /// Apply a popup's Pop motion (code.md: "fade + 0.98→1 scale from the caret") around its entire paint
+    /// call — chrome and content both. Fade is an opacity layer; scale is a zoom about the popup's own
+    /// anchor corner (<paramref name="pivotX"/>/<paramref name="pivotY"/>), which the caller must already
+    /// have clamped into the viewport. D2D composes Translate/Scale in world space (post-multiply), so the
+    /// pivot is mapped to world space first — the same pattern as <c>OverlayMotion.Apply</c> / Viewbox.
+    /// Callers pair this with <c>ctx.SaveState()</c>/<c>ctx.RestoreState(...)</c> to unwind both the opacity
+    /// layer and the transform.
+    /// </summary>
+    private static void ApplyPopupMotion(IDrawingContext ctx, PopupMotion motion, float pivotX, float pivotY)
+    {
+        ctx.PushOpacity(motion.Opacity);
+        float scale = motion.Scale;
+        if (scale == 1f)
+            return;
+        var (wx, wy) = ctx.TransformPoint(pivotX, pivotY);
+        ctx.Translate(-wx, -wy);
+        ctx.Scale(scale, scale);
+        ctx.Translate(wx, wy);
     }
 
     protected internal override void OnPaintForeground(IDrawingContext ctx, Rectangle contentArea)
@@ -858,19 +880,21 @@ public partial class CodeDisplay
         _lightbulbVisibleNow = false;
         if (_codeActionProviders.Count > 0)
             PaintLightbulb(ctx); // sits under the popups; self-gates on whether actions exist at the caret
-        if (_peekLine >= 0)
+        // Gated on the shared motion's visibility (Entering/Shown/Leaving), not the logical *Active flag —
+        // paint lingers through the leave fade after a popup's logical/input-facing flag has already cleared.
+        if (_diffPeekMotion.IsVisible)
             PaintDiffPeek(ctx);
-        if (_hoverActive)
+        if (_hoverMotion.IsVisible)
             PaintHover(ctx);
-        if (_signatureActive)
+        if (_signatureMotion.IsVisible)
             PaintSignature(ctx);
-        if (_completionActive && _completionItems.Count > 0)
+        if (_completionMotion.IsVisible)
             PaintCompletion(ctx); // completion takes visual precedence over hover/signature
-        if (_codeActionMenuActive)
+        if (_codeActionMotion.IsVisible)
             PaintCodeActionMenu(ctx);
         if (_renameActive)
             PaintRenameBox(ctx);
-        if (_symbolPickerActive)
+        if (_symbolPickerMotion.IsVisible)
             PaintSymbolPicker(ctx);
     }
 

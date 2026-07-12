@@ -59,6 +59,7 @@ public partial class CodeDisplay
     private int _codeActionIndex;
     private int _codeActionLine,
         _codeActionCol; // anchor (caret) the menu was opened for
+    private readonly PopupMotion _codeActionMotion = new();
     private List<CodeAction> _lightbulbActions = [];
     private (int Line, int Col, int Gen, int Providers, int Diags) _codeActionsCacheKey = (-1, -1, -1, -1, -1);
     private bool _lightbulbHover;
@@ -176,6 +177,7 @@ public partial class CodeDisplay
         _codeActionIndex = 0;
         _codeActionLine = _caretLine;
         _codeActionCol = _caretCol;
+        OpenPopupMotion(_codeActionMotion);
         Invalidate();
         RaiseStateChanged();
     }
@@ -186,7 +188,7 @@ public partial class CodeDisplay
         if (!_codeActionMenuActive)
             return;
         _codeActionMenuActive = false;
-        _codeActionItems = [];
+        ClosePopupMotion(_codeActionMotion); // _codeActionItems linger for PaintCodeActionMenu through the fade
         Invalidate();
         RaiseStateChanged();
     }
@@ -260,6 +262,8 @@ public partial class CodeDisplay
             py = LineYCol(_codeActionLine, _codeActionCol) - boxH;
         ClampPopup(ref px, ref py, ref boxW, boxH);
 
+        uint motionState = ctx.SaveState();
+        ApplyPopupMotion(ctx, _codeActionMotion, px, py);
         // code.md is silent on the code-action menu's own radius; RadiusMd matches signature help /
         // hover / diff peek, the other popups without an explicit code.md radius row.
         PaintPopupChrome(ctx, px, py, boxW, boxH, Tokens.RadiusMd);
@@ -275,6 +279,7 @@ public partial class CodeDisplay
             ctx.DrawText("○", FontFamily, _fontSize, 0, CodeActionGlyphColor(item.Kind), px + 6, iy, glyphW, itemH, 0, 1);
             ctx.DrawText(item.Title, FontFamily, _fontSize, 0, Tokens.Foreground, labelX, iy, labelW, itemH, 0, 1);
         }
+        ctx.RestoreState(motionState);
     }
 
     private Color CodeActionGlyphColor(CodeActionKind kind) =>
@@ -284,4 +289,7 @@ public partial class CodeDisplay
             CodeActionKind.Refactor => Tokens.Primary.Base,
             _ => Tokens.ForegroundMuted,
         };
+
+    /// <summary>The code-action menu's Pop motion state (test hook).</summary>
+    internal PopupMotion.MotionState DebugCodeActionMotionState => _codeActionMotion.State;
 }
