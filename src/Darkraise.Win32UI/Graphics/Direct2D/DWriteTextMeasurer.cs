@@ -125,9 +125,20 @@ internal sealed class DWriteTextMeasurer
     {
         int hr = D2DFactoryManager.DWriteFactory.CreateEllipsisTrimmingSign(format, out var sign);
         Marshal.ThrowExceptionForHR(hr);
-        var trimming = new DWRITE_TRIMMING { Granularity = DWRITE_TRIMMING_GRANULARITY.Character };
-        hr = format.SetTrimming((IntPtr)(&trimming), sign);
-        Marshal.ThrowExceptionForHR(hr);
+        // CreateEllipsisTrimmingSign hands back a sign we own (refcount 1). SetTrimming AddRefs its
+        // own copy, so we must release ours on both the success and error paths or leak one native
+        // object per distinct trim-enabled format (same discipline as HitTestPoint's layout release).
+        try
+        {
+            var trimming = new DWRITE_TRIMMING { Granularity = DWRITE_TRIMMING_GRANULARITY.Character };
+            hr = format.SetTrimming((IntPtr)(&trimming), sign);
+            Marshal.ThrowExceptionForHR(hr);
+        }
+        finally
+        {
+            if (sign != IntPtr.Zero)
+                Marshal.Release(sign);
+        }
     }
 
     private IDWriteTextFormat GetOrCreateFormat(string fontFamily, float fontSize, int fontStyle, bool wordWrap)
