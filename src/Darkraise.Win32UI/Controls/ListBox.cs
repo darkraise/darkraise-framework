@@ -79,6 +79,7 @@ public class ListBox : Control, IScrollable, IFrameTickable
 
     internal int ScrollOffsetForTest => _scroller.Offset;
     internal bool IsScrollAnimatingForTest => _scroller.IsAnimating;
+    internal int HoveredIndexForTest => _hoveredIndex;
 
     internal void ItemActivatedForTest(int index) => ItemActivated?.Invoke(index);
 

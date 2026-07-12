@@ -229,6 +229,7 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
         {
             (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler?.RegisterContinuous(this);
             PaintScrollbarOverlay();
+            RefreshHoverAfterScroll();
         }
         return IntPtr.Zero;
     }
@@ -238,9 +239,19 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
         double scrollAmount = (double)delta / NativeConstants.WHEEL_DELTA * WheelLinesPerDetent * LineScrollAmount;
         NativeMethods.GetClientRect(Handle, out var clientRect);
         if (_hScroller.ScrollByPixels((int)scrollAmount, Math.Max(0, _contentWidth - clientRect.Width)))
+        {
             (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler?.RegisterContinuous(this);
+            RefreshHoverAfterScroll();
+        }
         return IntPtr.Zero;
     }
+
+    // HWND-mode wheel (this ScrollViewer owns an HWND, so WM_MOUSEWHEEL reaches its own HandleMessage):
+    // re-evaluate hover after the content moved (§M #7). In the framework's retained (visual-node) mode
+    // the ScrollViewer has no HWND, so the wheel arrives at the Window's HandleRetainedMouseWheel instead
+    // and the refresh happens there — this per-control path is effectively unreached in that mode, wired
+    // for correctness in case a ScrollViewer is ever hosted directly on its own HWND.
+    private void RefreshHoverAfterScroll() => (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.RefreshHoverAtCursor();
 
     // ── Frame-rate independent smooth scroll (IFrameTickable) ──
 

@@ -91,6 +91,27 @@ internal sealed class InputRouter
         }
     }
 
+    /// <summary>
+    /// Re-run the hover pipeline at the LIVE cursor position without a real mouse move. Called after a
+    /// wheel scroll shifted the content under a stationary pointer (see
+    /// <see cref="Window.HandleRetainedMouseWheel"/>): the control/row now under the cursor differs from
+    /// the one before the scroll, so both this router's <see cref="HoveredControl"/> and each control's
+    /// own internal hover (recomputed inside its <see cref="Control.OnMouseMove"/>) go stale until the
+    /// next genuine move. Delegates to <see cref="HandleMouseMove"/> — the same enter/leave +
+    /// press-follows-hover + forward-to-target core a real WM_MOUSEMOVE runs — so the G3 disabled-hover
+    /// suppression and the captured-control drag semantics are inherited verbatim, with no duplicated block.
+    /// A no-op when the window has no HWND (nothing to read a cursor against).
+    /// </summary>
+    internal void RefreshHoverAtCursor()
+    {
+        if (_window.Handle == IntPtr.Zero)
+            return;
+        if (!NativeMethods.GetCursorPos(out var pt))
+            return;
+        NativeMethods.ScreenToClient(_window.Handle, ref pt);
+        HandleMouseMove(_window.ToLogical(pt.X), _window.ToLogical(pt.Y));
+    }
+
     public void HandleMouseDown(MouseButton button, int windowX, int windowY)
     {
         var target = _capturedControl ?? HitTestEngine.HitTest(_window, windowX, windowY);

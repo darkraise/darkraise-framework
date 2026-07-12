@@ -1460,7 +1460,13 @@ public class Window : ContainerControl
         while (current is not null)
         {
             if (current is IScrollable scrollable && scrollable.HandleScroll(delta, horizontal))
+            {
+                // The content moved under a stationary cursor: re-evaluate hover so the row/control
+                // now under the pointer highlights instead of the pre-scroll one (§M #7/#29/#39).
+                // Only after a consumed scroll — a wheel over a non-scrolling area must not churn hover.
+                _inputRouter?.RefreshHoverAtCursor();
                 return;
+            }
             current = current.Parent;
         }
     }

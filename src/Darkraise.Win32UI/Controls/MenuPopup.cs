@@ -15,6 +15,19 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay
     private readonly List<MenuItem> _items;
     private readonly Action? _onDismiss;
     private int _highlightedIndex = -1;
+
+    // Task 4.5c made _highlightedIndex serve BOTH mouse hover AND keyboard navigation (the shared
+    // highlight). This records who last set it so the pointer leaving the strip (RouteMove miss) can
+    // drop a MOUSE-driven highlight — a stale row glued under a stationary cursor — without wiping a
+    // keyboard selection the user arrowed to.
+    private enum HighlightSource
+    {
+        None,
+        Mouse,
+        Keyboard,
+    }
+
+    private HighlightSource _highlightSource = HighlightSource.None;
     private MenuPopup? _subPopup;
     private MenuPopup? _parent; // null for the root popup (which owns mouse capture)
     private readonly MenuTypeAhead _typeAhead = new();
@@ -316,8 +329,16 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay
                 cursorId = NativeConstants.IDC_HAND;
             h.Popup.UpdateHighlight(idx);
         }
+        else
+        {
+            RouteMoveMiss();
+        }
         NativeMethods.SetCursor(NativeMethods.LoadCursorW(IntPtr.Zero, (IntPtr)cursorId));
     }
+
+    /// <summary>The pointer left every popup in the chain: drop a stale MOUSE-set highlight on the
+    /// deepest, submenu-less popup. A keyboard selection and any parent with an open submenu survive.</summary>
+    private void RouteMoveMiss() => Deepest().ClearMouseHighlight();
 
     private void RouteClick()
     {
@@ -352,8 +373,9 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay
     /// Mouse hover passes <paramref name="openSubmenu"/> = true (moving onto a submenu-parent opens it);
     /// keyboard Up/Down/Home/End pass false, so arrowing onto a submenu-parent only highlights it —
     /// Right/Enter open it (overlays.md:273).</summary>
-    private void UpdateHighlight(int idx, bool openSubmenu = true)
+    private void UpdateHighlight(int idx, bool openSubmenu = true, HighlightSource source = HighlightSource.Mouse)
     {
+        _highlightSource = source;
         if (idx == _highlightedIndex)
             return;
 
@@ -369,6 +391,15 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay
 
         if (openSubmenu && idx >= 0 && idx < _items.Count && _items[idx].HasChildren && _items[idx].IsEnabled)
             OpenSubPopup(idx);
+    }
+
+    /// <summary>On a RouteMove miss (the pointer left every popup in the chain) drop this popup's
+    /// highlight only when the MOUSE set it, so it doesn't stay glued under a stationary cursor. A
+    /// keyboard selection (Task 4.5c) survives, so arrow-then-jiggle-off doesn't lose it.</summary>
+    private void ClearMouseHighlight()
+    {
+        if (_highlightSource == HighlightSource.Mouse)
+            UpdateHighlight(-1, openSubmenu: false, HighlightSource.None);
     }
 
     // ── Keyboard navigation (forwarded from the owner window's InputRouter; see Task 4.5c) ──
@@ -398,16 +429,24 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay
         switch (keyCode)
         {
             case VirtualKeys.Down:
-                target.UpdateHighlight(target.NextHighlight(1), openSubmenu: false);
+                target.UpdateHighlight(target.NextHighlight(1), openSubmenu: false, HighlightSource.Keyboard);
                 return true;
             case VirtualKeys.Up:
-                target.UpdateHighlight(target.NextHighlight(-1), openSubmenu: false);
+                target.UpdateHighlight(target.NextHighlight(-1), openSubmenu: false, HighlightSource.Keyboard);
                 return true;
             case VirtualKeys.Home:
-                target.UpdateHighlight(RovingIndex.First(target._items.Count, target.IsNavigable), openSubmenu: false);
+                target.UpdateHighlight(
+                    RovingIndex.First(target._items.Count, target.IsNavigable),
+                    openSubmenu: false,
+                    HighlightSource.Keyboard
+                );
                 return true;
             case VirtualKeys.End:
-                target.UpdateHighlight(RovingIndex.Last(target._items.Count, target.IsNavigable), openSubmenu: false);
+                target.UpdateHighlight(
+                    RovingIndex.Last(target._items.Count, target.IsNavigable),
+                    openSubmenu: false,
+                    HighlightSource.Keyboard
+                );
                 return true;
             case VirtualKeys.Right:
                 return target.EnterSubmenu();
@@ -434,7 +473,7 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay
             target.IsNavigable
         );
         if (idx >= 0)
-            target.UpdateHighlight(idx, openSubmenu: false);
+            target.UpdateHighlight(idx, openSubmenu: false, HighlightSource.Keyboard);
         return true; // an open menu swallows typed characters
     }
 
@@ -487,7 +526,8 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay
 
     /// <summary>Highlight this popup's first enabled row without opening any submenu — used when a
     /// submenu opens by keyboard (Right/Enter) or a menubar dropdown opens by Down/Enter.</summary>
-    internal void HighlightFirstEnabled() => UpdateHighlight(RovingIndex.First(_items.Count, IsNavigable), openSubmenu: false);
+    internal void HighlightFirstEnabled() =>
+        UpdateHighlight(RovingIndex.First(_items.Count, IsNavigable), openSubmenu: false, HighlightSource.Keyboard);
 
     bool IKeyboardNavigableOverlay.HandleNavigationKey(int keyCode) => HandleNavKey(keyCode);
 
@@ -546,6 +586,12 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay
     internal int HighlightedIndexForTest => _highlightedIndex;
 
     internal void SetHighlightForTest(int idx) => _highlightedIndex = idx;
+
+    /// <summary>Set the highlight as a MOUSE hover would (RouteMove hit), so a following miss can clear it.</summary>
+    internal void SetMouseHighlightForTest(int idx) => UpdateHighlight(idx, openSubmenu: false, HighlightSource.Mouse);
+
+    /// <summary>Drive RouteMove's miss branch (pointer left the whole chain) without a real cursor/HWND.</summary>
+    internal void SimulateMouseMissForTest() => RouteMoveMiss();
 
     internal bool HandleNavigationKeyForTest(int keyCode) => HandleNavKey(keyCode);
 

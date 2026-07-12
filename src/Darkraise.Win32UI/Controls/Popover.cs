@@ -535,6 +535,15 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
             _pressedChild = null;
         }
 
+        // Same for the hovered child: without this a reopened popover paints a stale hover on whatever
+        // child the pointer last sat over. Mirrors the leave block in the WM_MOUSEMOVE handler above.
+        if (_hoveredChild is not null)
+        {
+            _hoveredChild.IsHovered = false;
+            _hoveredChild.OnMouseLeave();
+            _hoveredChild = null;
+        }
+
         // Drop keyboard focus so a focused TextBox releases its native EDIT / caret blinker.
         FocusChild(null);
 
@@ -1107,6 +1116,17 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
     internal void FocusChildForTest(Control? control) => FocusChild(control);
 
     internal Control? FocusedChildForTest => _focusedChild;
+
+    /// <summary>Mark <paramref name="child"/> as the hovered child, as a WM_MOUSEMOVE into it would.</summary>
+    internal void SetHoveredChildForTest(Control child)
+    {
+        _hoveredChild = child;
+        child.IsHovered = true;
+    }
+
+    internal Control? HoveredChildForTest => _hoveredChild;
+
+    internal void LogicalCloseForTest() => LogicalClose();
 
     // Route the mouse wheel to a scrollable control under the cursor inside the popup (e.g. a
     // CodeDisplay or ListBox). Without this, a popup HWND only scrolls via its scrollbar.
