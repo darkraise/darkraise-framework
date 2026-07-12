@@ -532,6 +532,12 @@ internal sealed class InputRouter
 
         if (FocusedControl is not null)
         {
+            // An armed Space activation (Task 4.4) must not survive focus leaving its control:
+            // otherwise the outgoing control stays visually pressed and a later key-up — or a
+            // refocus-and-Space — fires a spurious OnClick. CancelKeyActivation is idempotent, so
+            // the guard just keeps the common (nothing-armed) focus change a no-op.
+            if (FocusedControl.IsKeyActivationArmed)
+                FocusedControl.CancelKeyActivation();
             FocusedControl.IsFocused = false;
             FocusedControl.IsFocusVisible = false;
             FocusedControl.OnLostFocus();

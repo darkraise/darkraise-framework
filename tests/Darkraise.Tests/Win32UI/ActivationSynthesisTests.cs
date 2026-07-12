@@ -301,6 +301,33 @@ public class ActivationSynthesisTests
     }
 
     [Fact]
+    public void FocusLoss_WhileSpaceArmed_Disarms_NoSpuriousClickOnLateKeyUp()
+    {
+        // Task 4.8: Space arms on key-down (IsPressed + armed). Moving focus away (Tab/click elsewhere)
+        // must disarm the OUTGOING control — otherwise it stays visually pressed forever and a later
+        // key-up (or refocus + Space) fires a spurious OnClick.
+        var (window, router) = WireWindow();
+
+        var first = new Button { IsVisualNode = true, OwnerWindow = window };
+        int clicks = 0;
+        first.Click += () => clicks++;
+        var second = new Button { IsVisualNode = true, OwnerWindow = window };
+
+        router.SetFocus(first, focusVisible: true);
+        Assert.True(router.HandleKeyDown(VkSpace)); // arms the focused button
+        Assert.True(first.IsKeyActivationArmed);
+        Assert.True(first.IsPressed);
+
+        router.SetFocus(second, focusVisible: true); // focus leaves the armed control
+        Assert.Same(second, router.FocusedControl);
+        Assert.False(first.IsKeyActivationArmed); // disarmed on focus loss
+        Assert.False(first.IsPressed); // pressed visual cleared
+
+        first.OnKeyUp(VkSpace); // a late key-up routed to the old control must not fire
+        Assert.Equal(0, clicks);
+    }
+
+    [Fact]
     public void EscPrecedence_NothingArmed_OverlayOpen_EscStillClosesOverlay()
     {
         // Regression guard for Task 4.3: the new armed-activation check must not shadow the existing
