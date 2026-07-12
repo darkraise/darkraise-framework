@@ -52,6 +52,8 @@ internal static class ComponentDemos
         .. InCategory("Layout", LayoutPrimitiveDemos.Entries()),
         .. InCategory("Layout", PanelLayoutDemos.Entries()),
         .. InCategory("Layout", BorderDemos.Entries()),
+        // Accessibility / keyboard walk of the §10 operability contract.
+        .. InCategory("Keyboard", KeyboardDemos.Entries()),
     ];
 
     // ─── Shared page helpers (used by every Demos/*.cs category class) ───────
