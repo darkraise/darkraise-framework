@@ -91,8 +91,13 @@ the framework. Until the polish roadmap's layout phase lands, expect:
 - **All-or-nothing clipping.** `Panel.ClipsContent` is a single subclass-only boolean; containers default to no-clip
   so child shadows survive, which lets layout overflow bleed until the first clipping ancestor. The per-container
   `Overflow` property with §13.2's ink-vs-layout split is not implemented yet.
-- **No universal `Min`/`Max`.** Only bespoke members exist (`Popover.MaxWidth`/`MaxHeight`, `Center.MinHeight`); base
-  controls cannot be clamped.
+- ~~**No universal `Min`/`Max`.**~~ **Resolved.** `Control.MinWidth`/`MaxWidth`/`MinHeight`/`MaxHeight` (0 = unset)
+  clamp every measured result through the public `Control.Measure` (max applied first, then min — min wins).
+  `Popover.MaxWidth`/`MaxHeight` now read the base members (source-compatible); `Center.MinHeight` (a dead
+  enum, wired to nothing) was deleted in favor of the base `MinHeight`. `StackLayout`'s cross-axis Center/End
+  offsets are clamped to the Start offset (CL-8, §13.6 safe alignment) so an oversized child never goes
+  negative, and a Stretch child with a cross-axis `Max` is capped to it. Deeper §13.5/§13.6 stretch-vs-Max
+  re-flow (re-aligning siblings around a capped stretch child) is still open.
 - **`max-content` only.** Hug measurement reports the unwrapped extent; there is no `min-content`, so containers
   cannot shrink children honestly.
 - **No ellipsis (partially resolved).** `Label` (`Controls/Label.cs`) wires `SetTrimming` +

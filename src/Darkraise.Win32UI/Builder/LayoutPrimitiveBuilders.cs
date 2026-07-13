@@ -157,13 +157,6 @@ public class CenterBuilder : ViewBuilder<Center, CenterBuilder>
         Control.Inline = inline;
         return this;
     }
-
-    /// <summary>Sets the min-height hint (None = content size; Screen/Full = expand to the parent).</summary>
-    public CenterBuilder MinHeight(Center.CenterMinHeight m)
-    {
-        Control.MinHeight = m;
-        return this;
-    }
 }
 
 /// <summary>Fluent builder for the equal-column <see cref="Grid"/> primitive.</summary>

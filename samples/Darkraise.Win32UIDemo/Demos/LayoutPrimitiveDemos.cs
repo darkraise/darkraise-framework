@@ -960,19 +960,17 @@ internal static class LayoutPrimitiveDemos
 
         stack.Add(
             Section(
-                "MinHeight (CenterMinHeight)",
+                "MinHeight (base Control.MinHeight)",
                 """
                 var center = new LPC.Center
                 {
-                    MinHeight = LPC.Center.CenterMinHeight.Screen, // None / Screen / Full
+                    MinHeight = 200, // base Control.MinHeight — an actual pixel floor, 0 = unset
                     Width = 360,
-                    Height = 120,
                 };
                 center.Add(new Button { Text = "Content", Variant = ButtonVariant.Outline });
                 """,
-                MinHeightCenter("None", LPC.Center.CenterMinHeight.None),
-                MinHeightCenter("Screen", LPC.Center.CenterMinHeight.Screen),
-                MinHeightCenter("Full", LPC.Center.CenterMinHeight.Full)
+                MinHeightCenter("0 (unset)", 0),
+                MinHeightCenter("200", 200)
             )
         );
 
@@ -1009,7 +1007,7 @@ internal static class LayoutPrimitiveDemos
         return host;
     }
 
-    private static Control MinHeightCenter(string label, LPC.Center.CenterMinHeight minHeight)
+    private static Control MinHeightCenter(string label, int minHeight)
     {
         var col = new LPC.Stack { Gap = LPC.StackGap.Xs };
         col.Add(new Label { Text = label, TextColor = ThemeColor.Muted });
@@ -1020,12 +1018,7 @@ internal static class LayoutPrimitiveDemos
             Width = 360,
             Height = 120,
         };
-        var center = new LPC.Center
-        {
-            MinHeight = minHeight,
-            Width = 360,
-            Height = 120,
-        };
+        var center = new LPC.Center { MinHeight = minHeight, Width = 360 };
         center.Add(new Button { Text = "Content", Variant = ButtonVariant.Outline });
         host.Add(center);
         col.Add(host);

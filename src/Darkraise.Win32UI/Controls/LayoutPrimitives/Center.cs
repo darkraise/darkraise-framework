@@ -11,27 +11,15 @@ using Darkraise.Win32UI.Layout;
 /// <remarks>
 /// The web template's <c>Center</c> accepts an <c>inline</c> flag (renders
 /// inline-flex instead of flex) and a <c>minHeight</c> hint (None/Screen/Full).
-/// In Win32UI:
-/// <list type="bullet">
-///   <item><c>Inline</c> toggles the orientation between vertical and horizontal
-///   — the visual effect is the same when a single child is centered.</item>
-///   <item><c>MinHeight</c> hints translate to forcing the control to fill its
-///   parent (<c>Screen</c>/<c>Full</c>) or to its content size (<c>None</c>).
-///   In retained mode there is no notion of <c>100vh</c>, so <c>Screen</c>
-///   and <c>Full</c> both expand to the parent's bounds.</item>
-/// </list>
+/// In Win32UI, <c>Inline</c> toggles the orientation between vertical and
+/// horizontal — the visual effect is the same when a single child is
+/// centered. The web template's <c>minHeight</c> hint has no Win32UI
+/// equivalent; use the base <see cref="Control.MinHeight"/> (an actual pixel
+/// floor, wired through <see cref="Control.Measure"/>) instead.
 /// </remarks>
 public class Center : Panel
 {
-    public enum CenterMinHeight
-    {
-        None,
-        Screen,
-        Full,
-    }
-
     private bool _inline;
-    private CenterMinHeight _minHeight = CenterMinHeight.None;
 
     public Center()
     {
@@ -54,24 +42,6 @@ public class Center : Panel
             };
             RequestHostLayout();
             Invalidate();
-        }
-    }
-
-    /// <summary>
-    /// Min-height hint. <see cref="CenterMinHeight.Screen"/>/<see cref="CenterMinHeight.Full"/>
-    /// expand the control to its parent's bounds so the centered child has
-    /// room. Web template's "100vh" semantics don't apply in retained mode.
-    /// </summary>
-    public CenterMinHeight MinHeight
-    {
-        get => _minHeight;
-        set
-        {
-            if (_minHeight == value)
-                return;
-            _minHeight = value;
-            InvalidateBoxStyle();
-            RequestHostLayout();
         }
     }
 }

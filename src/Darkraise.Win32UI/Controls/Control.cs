@@ -163,6 +163,63 @@ public abstract class Control : IDisposable
     /// <summary>True if Height was explicitly set by the user (not by layout arrangement).</summary>
     public bool HasExplicitHeight => _explicitHeight;
 
+    private int _minWidth,
+        _maxWidth,
+        _minHeight,
+        _maxHeight;
+
+    /// <summary>Lower bound applied to the measured width by <see cref="Measure"/>; 0 = unset (no minimum).</summary>
+    public int MinWidth
+    {
+        get => _minWidth;
+        set
+        {
+            if (_minWidth == value)
+                return;
+            _minWidth = value;
+            RequestHostLayout();
+        }
+    }
+
+    /// <summary>Upper bound applied to the measured width by <see cref="Measure"/>; 0 = unset (no maximum).</summary>
+    public int MaxWidth
+    {
+        get => _maxWidth;
+        set
+        {
+            if (_maxWidth == value)
+                return;
+            _maxWidth = value;
+            RequestHostLayout();
+        }
+    }
+
+    /// <summary>Lower bound applied to the measured height by <see cref="Measure"/>; 0 = unset (no minimum).</summary>
+    public int MinHeight
+    {
+        get => _minHeight;
+        set
+        {
+            if (_minHeight == value)
+                return;
+            _minHeight = value;
+            RequestHostLayout();
+        }
+    }
+
+    /// <summary>Upper bound applied to the measured height by <see cref="Measure"/>; 0 = unset (no maximum).</summary>
+    public int MaxHeight
+    {
+        get => _maxHeight;
+        set
+        {
+            if (_maxHeight == value)
+                return;
+            _maxHeight = value;
+            RequestHostLayout();
+        }
+    }
+
     public Rectangle Bounds => new(X, Y, Width, Height);
     public Margin Margin { get; set; }
     public Padding Padding { get; set; }
@@ -1018,9 +1075,25 @@ public abstract class Control : IDisposable
 
     /// <summary>
     /// The public measure entry point — every layout path calls this instead of <see cref="MeasureOverride"/>
-    /// directly, so a future clamp (or any other cross-cutting measure concern) has a single choke point.
+    /// directly. Clamps the virtual result to <see cref="MinWidth"/>/<see cref="MaxWidth"/>/
+    /// <see cref="MinHeight"/>/<see cref="MaxHeight"/> per axis — max applied first, then min, so an
+    /// inverted range (min above max) resolves to min (§13.1/§13.7). Applies over an explicit Width/Height
+    /// too: Min/Max clamp the measured RESULT, not just the hug path.
     /// </summary>
-    public Size Measure(Size available) => MeasureOverride(available);
+    public Size Measure(Size available)
+    {
+        var size = MeasureOverride(available);
+        return new Size(ClampAxis(size.Width, _minWidth, _maxWidth), ClampAxis(size.Height, _minHeight, _maxHeight));
+    }
+
+    private static int ClampAxis(int value, int min, int max)
+    {
+        if (max > 0)
+            value = Math.Min(value, max);
+        if (min > 0)
+            value = Math.Max(value, min);
+        return value;
+    }
 
     /// <summary>Update position only (no size change, no layout). Used by ScrollViewer for fast repositioning.</summary>
     internal void SetPositionOnly(int x, int y)

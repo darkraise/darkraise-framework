@@ -149,12 +149,6 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
     public string? Text { get; set; }
     public Control? Content { get; set; }
 
-    /// <summary>Upper bound on the popup width; 0 sizes purely to the content.</summary>
-    public int MaxWidth { get; set; }
-
-    /// <summary>Upper bound on the popup height; 0 sizes purely to the content.</summary>
-    public int MaxHeight { get; set; }
-
     public bool IsOpen
     {
         get => _isOpen;
@@ -837,6 +831,8 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
     }
 
     internal RECT GetTriggerScreenRectForTest() => GetTriggerScreenRect();
+
+    internal (int Width, int Height) MeasurePopupContentForTest() => MeasurePopupContent();
 
     /// <summary>
     /// Walk <paramref name="control"/>'s parent chain accumulating local

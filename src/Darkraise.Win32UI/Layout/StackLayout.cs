@@ -166,16 +166,17 @@ public class StackLayout(Orientation orientation, int spacing = 0) : ILayoutMana
             // A child given an explicit cross-size (Width in a column, Height in a row)
             // keeps it and is pinned to the alignment start instead of being stretched.
             bool hasExplicitCross = Orientation == Orientation.Vertical ? child.HasExplicitWidth : child.HasExplicitHeight;
-            int childCrossSize = Align == StackAlign.Stretch && !hasExplicitCross ? crossExtent : desiredCross;
+            int crossMax = Orientation == Orientation.Vertical ? child.MaxWidth : child.MaxHeight;
+            int stretchSize = crossMax > 0 ? System.Math.Min(crossExtent, crossMax) : crossExtent;
+            int childCrossSize = Align == StackAlign.Stretch && !hasExplicitCross ? stretchSize : desiredCross;
+            int crossStartOffset = crossStart + (Orientation == Orientation.Vertical ? m.Left : m.Top);
+            // CL-8 safe alignment (§13.6): a child larger than its cross slot must not push Center/End
+            // negative — fall back to Start so only the trailing edge is lost, not the leading one.
             int childCrossOffset = Align switch
             {
-                StackAlign.Center => crossStart
-                    + (Orientation == Orientation.Vertical ? m.Left : m.Top)
-                    + (crossExtent - childCrossSize) / 2,
-                StackAlign.End => crossStart
-                    + (Orientation == Orientation.Vertical ? m.Left : m.Top)
-                    + (crossExtent - childCrossSize),
-                _ => crossStart + (Orientation == Orientation.Vertical ? m.Left : m.Top),
+                StackAlign.Center => System.Math.Max(crossStartOffset, crossStartOffset + (crossExtent - childCrossSize) / 2),
+                StackAlign.End => System.Math.Max(crossStartOffset, crossStartOffset + (crossExtent - childCrossSize)),
+                _ => crossStartOffset,
             };
 
             if (Orientation == Orientation.Vertical)

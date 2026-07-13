@@ -312,6 +312,85 @@ public class StackLayoutTests
         }
     }
 
+    // ── Safe alignment (CL-8) ──
+
+    // §13.6: an oversized centered/end-aligned child must fall back to Start so only the
+    // trailing edge is lost — the cross-axis offset must never go negative.
+    [Fact]
+    public void Center_OversizedChild_ArrangesAtStartOffset()
+    {
+        var layout = new StackLayout(Orientation.Vertical) { Align = StackAlign.Center };
+        var a = new TestControl(300, 30); // wider than the 200-wide container
+        Control[] children = [a];
+
+        layout.Arrange(children, new Rectangle(0, 0, 200, 500), Padding.Zero);
+
+        Assert.Equal(0, a.ArrangedBounds.X); // leading edge visible, not negative
+    }
+
+    [Fact]
+    public void End_OversizedChild_ArrangesAtStartOffset()
+    {
+        var layout = new StackLayout(Orientation.Vertical) { Align = StackAlign.End };
+        var a = new TestControl(300, 30);
+        Control[] children = [a];
+
+        layout.Arrange(children, new Rectangle(0, 0, 200, 500), Padding.Zero);
+
+        Assert.Equal(0, a.ArrangedBounds.X);
+    }
+
+    [Fact]
+    public void Center_BoundedChild_IsByteIdenticalToPreCl8Behavior()
+    {
+        var layout = new StackLayout(Orientation.Vertical) { Align = StackAlign.Center };
+        var a = new TestControl(60, 30);
+        Control[] children = [a];
+
+        layout.Arrange(children, new Rectangle(0, 0, 200, 500), Padding.Zero);
+
+        Assert.Equal(70, a.ArrangedBounds.X); // (200 - 60) / 2
+    }
+
+    [Fact]
+    public void End_BoundedChild_IsByteIdenticalToPreCl8Behavior()
+    {
+        var layout = new StackLayout(Orientation.Vertical) { Align = StackAlign.End };
+        var a = new TestControl(60, 30);
+        Control[] children = [a];
+
+        layout.Arrange(children, new Rectangle(0, 0, 200, 500), Padding.Zero);
+
+        Assert.Equal(140, a.ArrangedBounds.X); // 200 - 60
+    }
+
+    // ── Stretch capped by a child's Max (req 6 slice — cap only, no re-flow of siblings) ──
+
+    [Fact]
+    public void Stretch_ChildWithMaxWidth_CapsToMaxAndStartAligns()
+    {
+        var layout = new StackLayout(Orientation.Vertical) { Align = StackAlign.Stretch };
+        var a = new TestControl(60, 30) { MaxWidth = 150 };
+        Control[] children = [a];
+
+        layout.Arrange(children, new Rectangle(0, 0, 400, 500), Padding.Zero);
+
+        Assert.Equal(150, a.ArrangedBounds.Width); // capped, not stretched to the full 400
+        Assert.Equal(0, a.ArrangedBounds.X); // start-aligned in its slot
+    }
+
+    [Fact]
+    public void Stretch_MaxAboveCrossExtent_IsInert()
+    {
+        var layout = new StackLayout(Orientation.Horizontal) { Align = StackAlign.Stretch };
+        var a = new TestControl(60, 30) { MaxHeight = 200 }; // above the 100-tall crossExtent
+        Control[] children = [a];
+
+        layout.Arrange(children, new Rectangle(0, 0, 500, 100), Padding.Zero);
+
+        Assert.Equal(100, a.ArrangedBounds.Height);
+    }
+
     private sealed class ThrowingTraceListener : System.Diagnostics.TraceListener
     {
         public override void Write(string? message) { }
