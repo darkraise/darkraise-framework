@@ -318,89 +318,105 @@ internal static class ButtonsDemos
 
     private static Control BuildButtonGroup()
     {
+        // actions.md §ButtonGroup: Secondary is the default and only generally recommended
+        // variant, and every segment shares one variant/size — Save/Save-as/Discard "mixed
+        // variants" and a hand-mixed selected-page fill are both A-31 banned patterns, so neither
+        // survives here (Phase 7.1). Where selection semantics were being faked, see
+        // SegmentedControl instead — it keeps a real selected-fill state; ButtonGroup never does.
         var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
 
-        var formatting = new ButtonGroup();
-        formatting.Add(new Button { Text = "Bold", Variant = ButtonVariant.Outline });
-        formatting.Add(new Button { Text = "Italic", Variant = ButtonVariant.Outline });
-        formatting.Add(new Button { Text = "Underline", Variant = ButtonVariant.Outline });
+        var actions = new ButtonGroup();
+        actions.Add(new Button { Text = "Copy", Variant = ButtonVariant.Secondary });
+        actions.Add(new Button { Text = "Cut", Variant = ButtonVariant.Secondary });
+        actions.Add(new Button { Text = "Paste", Variant = ButtonVariant.Secondary });
         stack.Add(
             Section(
                 "Joined row",
                 """
-                var formatting = new ButtonGroup();
-                formatting.Add(
-                    new Button { Text = "Bold", Variant = ButtonVariant.Outline });
-                formatting.Add(
-                    new Button { Text = "Italic", Variant = ButtonVariant.Outline });
-                formatting.Add(
-                    new Button { Text = "Underline", Variant = ButtonVariant.Outline });
+                var actions = new ButtonGroup();
+                actions.Add(new Button { Text = "Copy",  Variant = ButtonVariant.Secondary });
+                actions.Add(new Button { Text = "Cut",   Variant = ButtonVariant.Secondary });
+                actions.Add(new Button { Text = "Paste", Variant = ButtonVariant.Secondary });
                 """,
-                formatting
+                actions
             )
         );
 
-        var mixed = new ButtonGroup();
-        mixed.Add(new Button { Text = "Save", Variant = ButtonVariant.Primary });
-        mixed.Add(new Button { Text = "Save as", Variant = ButtonVariant.Secondary });
-        mixed.Add(new Button { Text = "Discard", Variant = ButtonVariant.Outline });
+        var toolbar = new ButtonGroup();
+        toolbar.Add(new Button { Icon = IconKind.Bold, Variant = ButtonVariant.Ghost });
+        toolbar.Add(new Button { Icon = IconKind.Italic, Variant = ButtonVariant.Ghost });
+        toolbar.Add(new Button { Icon = IconKind.Underline, Variant = ButtonVariant.Ghost });
         stack.Add(
             Section(
-                "Mixed variants",
+                "Icon-only toolbar (Ghost)",
                 """
-                var mixed = new ButtonGroup();
-                mixed.Add(new Button { Text = "Save",    Variant = ButtonVariant.Primary });
-                mixed.Add(new Button { Text = "Save as", Variant = ButtonVariant.Secondary });
-                mixed.Add(new Button { Text = "Discard", Variant = ButtonVariant.Outline });
+                // Ghost groups are allowed inside toolbars on SurfaceHeader (actions.md).
+                var toolbar = new ButtonGroup();
+                toolbar.Add(new Button { Icon = IconKind.Bold,      Variant = ButtonVariant.Ghost });
+                toolbar.Add(new Button { Icon = IconKind.Italic,    Variant = ButtonVariant.Ghost });
+                toolbar.Add(new Button { Icon = IconKind.Underline, Variant = ButtonVariant.Ghost });
                 """,
-                mixed
+                toolbar
             )
         );
 
-        var vertical = new ButtonGroup
-        {
-            Layout = new StackLayout(Orientation.Vertical, spacing: 0) { Align = StackAlign.Stretch },
-            Width = 160,
-        };
-        vertical.Add(new Button { Text = "Top", Variant = ButtonVariant.Outline });
-        vertical.Add(new Button { Text = "Middle", Variant = ButtonVariant.Outline });
-        vertical.Add(new Button { Text = "Bottom", Variant = ButtonVariant.Outline });
+        var withDisabled = new ButtonGroup();
+        withDisabled.Add(new Button { Text = "Left", Variant = ButtonVariant.Secondary });
+        withDisabled.Add(
+            new Button
+            {
+                Text = "Center",
+                Variant = ButtonVariant.Secondary,
+                Enabled = false,
+            }
+        );
+        withDisabled.Add(new Button { Text = "Right", Variant = ButtonVariant.Secondary });
         stack.Add(
             Section(
-                "Vertical",
+                "Disabled segment",
                 """
-                var vertical = new ButtonGroup
+                // Per-segment Enabled = false dims that button to 45% and drops ITS dividers to
+                // BorderSubtle — the group stays interactive around it.
+                var withDisabled = new ButtonGroup();
+                withDisabled.Add(new Button { Text = "Left", Variant = ButtonVariant.Secondary });
+                withDisabled.Add(new Button
                 {
-                    Layout = new StackLayout(Orientation.Vertical, spacing: 0)
-                    {
-                        Align = StackAlign.Stretch,
-                    },
-                    Width = 160,
-                };
-                vertical.Add(new Button { Text = "Top", Variant = ButtonVariant.Outline });
-                vertical.Add(new Button { Text = "Middle", Variant = ButtonVariant.Outline });
-                vertical.Add(new Button { Text = "Bottom", Variant = ButtonVariant.Outline });
+                    Text = "Center",
+                    Variant = ButtonVariant.Secondary,
+                    Enabled = false,
+                });
+                withDisabled.Add(new Button { Text = "Right", Variant = ButtonVariant.Secondary });
                 """,
-                vertical
+                withDisabled
             )
         );
 
         var pager = new ButtonGroup();
-        pager.Add(new Button { Text = "Prev", Variant = ButtonVariant.Outline });
-        pager.Add(new Button { Text = "1", Variant = ButtonVariant.Primary });
-        pager.Add(new Button { Text = "2", Variant = ButtonVariant.Outline });
-        pager.Add(new Button { Text = "3", Variant = ButtonVariant.Outline });
-        pager.Add(new Button { Text = "Next", Variant = ButtonVariant.Outline });
+        pager.Add(new Button { Icon = IconKind.ChevronLeft, Variant = ButtonVariant.Secondary });
+        pager.Add(new Button { Text = "1", Variant = ButtonVariant.Secondary });
+        pager.Add(
+            new Button
+            {
+                Text = "2",
+                Variant = ButtonVariant.Secondary,
+                Enabled = false,
+            }
+        );
+        pager.Add(new Button { Text = "3", Variant = ButtonVariant.Secondary });
+        pager.Add(new Button { Icon = IconKind.ChevronRight, Variant = ButtonVariant.Secondary });
         stack.Add(
             Section(
-                "Toolbar / pager",
+                "Pager",
                 """
+                // The current page is Enabled = false, not a hand-rolled "selected" Primary fill —
+                // ButtonGroup segments fire independent commands, they don't hold selection state.
+                // A one-of-N selector (tabs, view switcher) belongs in SegmentedControl instead.
                 var pager = new ButtonGroup();
-                pager.Add(new Button { Text = "Prev", Variant = ButtonVariant.Outline });
-                pager.Add(new Button { Text = "1",    Variant = ButtonVariant.Primary });
-                pager.Add(new Button { Text = "2",    Variant = ButtonVariant.Outline });
-                pager.Add(new Button { Text = "3",    Variant = ButtonVariant.Outline });
-                pager.Add(new Button { Text = "Next", Variant = ButtonVariant.Outline });
+                pager.Add(new Button { Icon = IconKind.ChevronLeft,  Variant = ButtonVariant.Secondary });
+                pager.Add(new Button { Text = "1", Variant = ButtonVariant.Secondary });
+                pager.Add(new Button { Text = "2", Variant = ButtonVariant.Secondary, Enabled = false });
+                pager.Add(new Button { Text = "3", Variant = ButtonVariant.Secondary });
+                pager.Add(new Button { Icon = IconKind.ChevronRight, Variant = ButtonVariant.Secondary });
                 """,
                 pager
             )
