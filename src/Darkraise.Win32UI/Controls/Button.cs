@@ -19,7 +19,7 @@ public class Button : Control
 
     private string _text = "";
     private (float W, float H) _textSize;
-    private string? _measuredForText;
+    private (string Text, float FontSize)? _measuredFor;
 
     public string Text
     {
@@ -29,7 +29,6 @@ public class Button : Control
             if (_text == value)
                 return;
             _text = value;
-            _measuredForText = null;
             Invalidate();
             RequestHostLayout();
         }
@@ -55,7 +54,6 @@ public class Button : Control
             if (_size == value)
                 return;
             _size = value;
-            _measuredForText = null; // the cached measurement was taken at the OLD size's font
             Invalidate();
             RequestHostLayout();
         }
@@ -176,11 +174,14 @@ public class Button : Control
             th = 0f;
         if (hasText)
         {
-            // Cache text measurement to avoid per-frame COM allocations.
-            if (_measuredForText != Text)
+            // Cache text measurement to avoid per-frame COM allocations. Keyed on (Text, fontSize)
+            // so every vector that changes the resolved font — Size, live density/theme token
+            // rewrites — invalidates structurally; a Text-only key painted stale metrics after
+            // ThemeManager.SetDensity because nothing else clears this cache.
+            if (_measuredFor != (Text, fontSize))
             {
                 _textSize = ctx.MeasureText(Text, Tokens.FontFamily, fontSize, fontStyle, contentArea.Width);
-                _measuredForText = Text;
+                _measuredFor = (Text, fontSize);
             }
             (tw, th) = _textSize;
         }

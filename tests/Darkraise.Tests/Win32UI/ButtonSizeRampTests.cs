@@ -82,6 +82,28 @@ public class ButtonSizeRampTests
         Assert.True(measured.Width >= ThemeManager.Current.Cell * 2, $"{measured.Width} !>= {ThemeManager.Current.Cell * 2}");
     }
 
+    [Fact]
+    public void MinTextWidth_IconPlusShortText_AtSm_HitsFloor()
+    {
+        // Icon + text is still a TEXT button (Text non-empty) — the clamp applies. At Sm, a short
+        // label plus the 16px icon, 8px gap, and 8px padding still measures under 2 x Cell.
+        var tokens = ThemeManager.Current;
+        int rawContentW =
+            (int)ThemeRenderer.Instance.MeasureText("Go", tokens.FontSizeSmall, tokens.FontWeightBold).Width
+            + 16 // IconSize
+            + tokens.SpacingSm
+            + tokens.ButtonPaddingXSm * 2;
+        Assert.True(rawContentW < tokens.Cell * 2, $"precondition: raw content {rawContentW} !< {tokens.Cell * 2}");
+
+        var btn = new Button
+        {
+            Text = "Go",
+            Icon = IconKind.Plus,
+            Size = ButtonSize.Sm,
+        };
+        Assert.Equal(tokens.Cell * 2, btn.MeasureOverride(new Size(400, 400)).Width);
+    }
+
     [Theory]
     [InlineData(ButtonSize.Sm, 24)]
     [InlineData(ButtonSize.Md, 32)]
@@ -119,27 +141,66 @@ public class ButtonSizeRampTests
         Assert.Equal(expectedFontSize, textOp.FontSize);
     }
 
+    // The RecordingDrawingContext measures text as length * fontSize * 0.6 — the DrawText op's
+    // recorded width (cached measurement + 1) is therefore the observable that catches a STALE
+    // cache: DrawText's fontSize parameter is always read live from SizeMetrics(), so only the
+    // width betrays a measurement taken at an outdated font size.
+    private static float ExpectedRecordedTextWidth(RecordingDrawingContext ctx, string text, float fontSize) =>
+        ctx.MeasureText(text, ThemeManager.Current.FontFamily, fontSize, 1).Width + 1;
+
     [Fact]
     public void Paint_SizeChangeAfterFirstPaint_InvalidatesCachedTextMeasurement()
     {
-        // Regression guard: the text-measurement cache keys only on Text, so changing Size after
-        // an initial paint must also invalidate it — otherwise a stale Md-sized measurement survives
-        // into the Lg paint and the measure/paint font sizes disagree (the DWrite agreement rule).
+        // Regression guard: the text-measurement cache must be keyed on the resolved font size,
+        // not just Text — otherwise a stale Md-sized measurement survives into the Lg paint and
+        // the measure/paint font sizes disagree (the DWrite agreement rule).
         var btn = new Button { Text = "Save", Size = ButtonSize.Md };
         Arrange(btn);
         var ctxMd = new RecordingDrawingContext();
         VisualTreeRenderer.Render(btn, ctxMd, btn.Width, btn.Height);
-        var mdFontSize = Assert.Single(ctxMd.Texts).FontSize;
+        var mdOp = Assert.Single(ctxMd.Texts);
 
         btn.Size = ButtonSize.Lg;
         Arrange(btn);
         var ctxLg = new RecordingDrawingContext();
         VisualTreeRenderer.Render(btn, ctxLg, btn.Width, btn.Height);
-        var lgFontSize = Assert.Single(ctxLg.Texts).FontSize;
+        var lgOp = Assert.Single(ctxLg.Texts);
 
-        Assert.Equal(ThemeManager.Current.FontSizeBody, mdFontSize);
-        Assert.Equal(ThemeManager.Current.FontSizeEmphasis, lgFontSize);
-        Assert.NotEqual(mdFontSize, lgFontSize);
+        Assert.Equal(ThemeManager.Current.FontSizeBody, mdOp.FontSize);
+        Assert.Equal(ThemeManager.Current.FontSizeEmphasis, lgOp.FontSize);
+        Assert.Equal(ExpectedRecordedTextWidth(ctxLg, "Save", ThemeManager.Current.FontSizeEmphasis), lgOp.W);
+    }
+
+    [Fact]
+    public void Paint_DensityChangeAfterFirstPaint_InvalidatesCachedTextMeasurement()
+    {
+        // Same stale-cache bug, second vector: a live density change rewrites the FontSize* tokens
+        // without touching Text or Size, so a Text-keyed (or setter-cleared) cache paints the old
+        // density's measurement at the new density's font size. Keying on (Text, fontSize) closes
+        // this structurally.
+        var btn = new Button { Text = "Save" };
+        Arrange(btn);
+        var ctxBefore = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(btn, ctxBefore, btn.Width, btn.Height);
+        var beforeOp = Assert.Single(ctxBefore.Texts);
+        Assert.Equal(ThemeManager.Current.FontSizeBody, beforeOp.FontSize);
+
+        try
+        {
+            ThemeManager.SetDensity(Density.Spacious); // Body 13 -> 14 at the Spacious font scale
+            Arrange(btn);
+            var ctxAfter = new RecordingDrawingContext();
+            VisualTreeRenderer.Render(btn, ctxAfter, btn.Width, btn.Height);
+            var afterOp = Assert.Single(ctxAfter.Texts);
+
+            Assert.Equal(ThemeManager.Current.FontSizeBody, afterOp.FontSize);
+            Assert.NotEqual(beforeOp.FontSize, afterOp.FontSize);
+            Assert.Equal(ExpectedRecordedTextWidth(ctxAfter, "Save", ThemeManager.Current.FontSizeBody), afterOp.W);
+        }
+        finally
+        {
+            ThemeManager.SetDensity(Density.Comfortable);
+        }
     }
 
     // ── (d) default regression: covered by the pre-existing BasicControlsTests Button_* pins ──
