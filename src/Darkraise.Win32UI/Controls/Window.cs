@@ -175,8 +175,8 @@ public class Window : ContainerControl
         }
     }
 
-    public int MinWidth { get; set; }
-    public int MinHeight { get; set; }
+    // The resize floor (WM_GETMINMAXINFO's ptMinTrackSize) reads the base Control.MinWidth/MinHeight —
+    // a top-level window is never parent-measured, so the measure-clamp semantics never compete here.
 
     /// <summary>
     /// HWND that owns this window — passed as <c>hWndParent</c> at creation so the
@@ -1293,6 +1293,8 @@ public class Window : ContainerControl
     }
 
     internal void SetDisabledDimForTest(bool dimmed) => _disabledDimmed = dimmed;
+
+    internal IntPtr HandleGetMinMaxInfoForTest(IntPtr lParam) => HandleGetMinMaxInfo(lParam);
 
     /// <summary>Test seam — wires an <see cref="InputRouter"/> without a real HWND's
     /// <c>OnHandleCreated</c>, so keyboard-bubbling tests can drive a Window's routing directly.</summary>

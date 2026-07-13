@@ -20,7 +20,7 @@ public class NotificationCard : ContainerControl
     private const int CloseGlyph = 11;
     private const int CloseInset = 8;
     private const int IconSize = 18;
-    private const int MinHeight = 56;
+    private const int MinCardHeight = 56;
 
     private SemanticVariant _variant = SemanticVariant.Default;
     private bool _variantBorder;
@@ -176,7 +176,7 @@ public class NotificationCard : ContainerControl
             bodyH = (int)MathF.Ceiling(th + gap + mh);
         }
 
-        int h = Math.Max(MinHeight, bodyH + 2 * PadV);
+        int h = Math.Max(MinCardHeight, bodyH + 2 * PadV);
         return new Size(w, h);
     }
 
@@ -198,7 +198,7 @@ public class NotificationCard : ContainerControl
         // Variant icon, vertically centred near the top for tall (multi-line) cards. The icon (plus the
         // opt-in VariantBorder) is the sole semantic carrier — no left accent stripe (feedback.md's
         // "Set rationalization": the stripe predates the §2 spine removal and is retired here).
-        float iconY = area.Y + (Math.Min((int)h, MinHeight) - IconSize) / 2f;
+        float iconY = area.Y + (Math.Min((int)h, MinCardHeight) - IconSize) / 2f;
         DrawIcon(ctx, icon, accent, x + Tokens.SpacingLg, iconY);
 
         // Built-in title/message body (skipped when rich Content is hosted).
