@@ -120,13 +120,15 @@ public class TagsInput : Panel
         if (trimmed.Length == 0)
             return;
 
-        if (_tags.Contains(trimmed))
+        // Dedup by CHIP label, not the valid-only _tags set — re-entering a rejected value's text must
+        // pulse the existing invalid chip, not stack a second identical one.
+        if (_chips.Exists(c => c.Label == trimmed))
         {
             PulseExistingChip(trimmed);
             return;
         }
 
-        bool valid = TagValidator?.Invoke(trimmed) ?? true;
+        bool valid = RunValidator(trimmed);
         InsertChip(trimmed, isInvalid: !valid);
         if (valid)
         {
@@ -137,8 +139,22 @@ public class TagsInput : Panel
         ClearChipSelection();
     }
 
-    private void PulseExistingChip(string trimmed) =>
-        _chips.FirstOrDefault(c => !c.IsInvalid && c.Label == trimmed)?.PulseDuplicate();
+    /// <summary>A throwing consumer validator is treated as INVALID (fail-closed, chip kept visible per
+    /// the invalid recipe) — the typed-comma commit path runs inside the EDIT subclass proc frame, where
+    /// an escaping exception crosses into native message-loop code and kills the process.</summary>
+    private bool RunValidator(string trimmed)
+    {
+        try
+        {
+            return TagValidator?.Invoke(trimmed) ?? true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private void PulseExistingChip(string trimmed) => _chips.FirstOrDefault(c => c.Label == trimmed)?.PulseDuplicate();
 
     private void InsertChip(string label, bool isInvalid)
     {
@@ -326,9 +342,12 @@ public class TagsInput : Panel
     protected override BoxStyle ComputeBoxStyle()
     {
         bool focusWithin = _ghost.IsFocused || _selectedIndex >= 0;
+        // BorderFocus, not Primary.Base: the two are numerically identical today, but the contract names
+        // BorderFocus for the focus-within border — reading the semantic token keeps this well correct if
+        // the tokens ever diverge.
         var borderColor =
             HasError ? Tokens.Destructive.Base
-            : focusWithin ? Tokens.Primary.Base
+            : focusWithin ? Tokens.BorderFocus
             : IsHovered ? Tokens.BorderHover
             : Tokens.Border;
         FocusRing? ring = focusWithin

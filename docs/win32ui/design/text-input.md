@@ -449,7 +449,11 @@ phrases (chips beyond ~24 characters should be reconsidered as a list editor).
 | Busy | N/A. |
 
 ### Motion
-- Chip creation: Pop — fade 0→1 + scale 0.98→1, 150ms; neighbors reflow instantly (text-driven geometry rule).
+- Chip creation: Pop — fade 0→1, 150ms (`MotionStateMs`, Entrance easing); neighbors reflow instantly (text-driven
+  geometry rule). The scale half of the Pop (0.98→1) is dropped in the shipped chip: the renderer has no per-leaf
+  self-transform hook (`IVisualEffect` scales a container's *children* only), and hand-painting chip chrome to fake it
+  would forfeit the centralized box-style pipeline. Restore the scale if a per-leaf transform hook lands (Phase-8
+  candidate).
 - Chip removal: 90ms fade-out (exits run ~60% of entrances), then instant reflow.
 - Chip hover per §7 micro.
 

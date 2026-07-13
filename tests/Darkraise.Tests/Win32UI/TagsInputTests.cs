@@ -146,6 +146,21 @@ public class TagsInputTests
         Assert.True(chip.IsPulsingForTest);
     }
 
+    [Fact]
+    public void Duplicate_OfInvalidChipText_PulsesExistingInvalidChip_NoStacking()
+    {
+        var t = new TagsInput { TagValidator = s => s != "bad" };
+        t.AddTag("bad");
+        var invalidChip = t.ChipsForTest[0];
+
+        t.AddTag("bad"); // re-entering the rejected value must not stack a second invalid chip
+
+        Assert.Single(t.ChipsForTest);
+        Assert.Same(invalidChip, t.ChipsForTest[0]);
+        Assert.True(invalidChip.IsPulsingForTest);
+        Assert.Empty(t.Tags);
+    }
+
     // ── (d) Validator: failing value kept visible as invalid chip; HasError; removal clears ──
 
     [Fact]
@@ -184,6 +199,21 @@ public class TagsInputTests
         Assert.Equal(["good"], t.Tags);
         Assert.False(t.ChipsForTest[0].IsInvalid);
         Assert.False(t.HasError);
+    }
+
+    [Fact]
+    public void Validator_Throwing_TreatedAsInvalid_FailClosed_NoEscape()
+    {
+        // The typed-comma commit path runs inside the EDIT subclass proc frame — a throwing consumer
+        // validator must be contained (fail-closed to an invalid chip), never escape toward native code.
+        var t = new TagsInput { TagValidator = _ => throw new InvalidOperationException("consumer bug") };
+
+        t.GhostForTest.SimulateTypedTextForTest("boom,");
+
+        Assert.Empty(t.Tags);
+        Assert.Single(t.ChipsForTest);
+        Assert.True(t.ChipsForTest[0].IsInvalid);
+        Assert.True(t.HasError);
     }
 
     // ── (e) Keyboard matrix ──
@@ -595,6 +625,20 @@ public class TagsInputTests
     {
         var t = new TagsInput();
         Assert.Equal(ThemeManager.Current.SurfaceSunken, t.CurrentBoxStyle.Background);
+    }
+
+    [Fact]
+    public void Well_FocusWithin_UsesBorderFocusToken_NotPrimaryBase()
+    {
+        // BorderFocus and Primary.Base are numerically identical today; this pins the SEMANTIC token so
+        // the well stays contract-correct if they ever diverge. Chip selection is one of the two
+        // focus-within triggers (decision 3) and the headless-reachable one.
+        var t = new TagsInput();
+        t.AddTag("a");
+        t.GhostForTest.SelectionOverrideForTest = (0, 0);
+        t.SimulateKeyForTest(VirtualKeys.Left); // selects the chip → focus-within
+
+        Assert.Equal(ThemeManager.Current.BorderFocus, t.CurrentBoxStyle.BorderColor);
     }
 
     [Fact]
