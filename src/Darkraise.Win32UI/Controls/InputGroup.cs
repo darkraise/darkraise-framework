@@ -102,7 +102,7 @@ public class InputGroup : ContainerControl
     {
         if (_footer is null)
             return 0;
-        int contentH = _footer.MeasureOverride(new Size(Math.Max(0, innerWidth - 2 * Pad), int.MaxValue)).Height;
+        int contentH = _footer.Measure(new Size(Math.Max(0, innerWidth - 2 * Pad), int.MaxValue)).Height;
         int divider = ShowFooterDivider ? 1 : 0;
         return contentH + 2 * Pad + divider;
     }
@@ -136,7 +136,7 @@ public class InputGroup : ContainerControl
         if (HasExplicitHeight)
             return new Size(w, Height);
         int innerW = Math.Max(0, w - 2 * Border);
-        int inputH = _input.MeasureOverride(new Size(innerW, available.Height)).Height;
+        int inputH = _input.Measure(new Size(innerW, available.Height)).Height;
         return new Size(w, inputH + FooterBandHeight(innerW) + 2 * Border);
     }
 

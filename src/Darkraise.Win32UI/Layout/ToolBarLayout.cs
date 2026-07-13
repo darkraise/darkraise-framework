@@ -30,7 +30,7 @@ internal sealed class ToolBarLayout(Orientation orientation, int spacing) : ILay
             if (!child.Visible)
                 continue;
             visible++;
-            var s = child.MeasureOverride(childAvailable);
+            var s = child.Measure(childAvailable);
             var m = child.Margin;
             if (horiz)
             {
@@ -76,7 +76,7 @@ internal sealed class ToolBarLayout(Orientation orientation, int spacing) : ILay
             var avail = horiz
                 ? new Size(int.MaxValue, System.Math.Max(crossSize - m.Vertical, 0))
                 : new Size(System.Math.Max(crossSize - m.Horizontal, 0), int.MaxValue);
-            measured[i] = child.MeasureOverride(avail);
+            measured[i] = child.Measure(avail);
             if (IsFlexible(child))
                 flexCount++;
             fixedMain += horiz ? measured[i].Width + m.Horizontal : measured[i].Height + m.Vertical;

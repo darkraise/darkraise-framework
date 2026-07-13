@@ -426,7 +426,7 @@ public class Badge : ContainerControl
         {
             // Per-axis resolution (the Animate pattern) — a partial explicit size
             // keeps the other axis tracking the child.
-            var desired = child.MeasureOverride(available);
+            var desired = child.Measure(available);
             return new Layout.Size(HasExplicitWidth ? Width : desired.Width, HasExplicitHeight ? Height : desired.Height);
         }
 
@@ -476,7 +476,7 @@ public class Badge : ContainerControl
             return;
         }
 
-        var desired = child.MeasureOverride(new Layout.Size(Width, Height));
+        var desired = child.Measure(new Layout.Size(Width, Height));
         child.ArrangeOverride(new Layout.Rectangle(0, 0, desired.Width, desired.Height));
     }
 
@@ -490,7 +490,7 @@ public class Badge : ContainerControl
             return;
         }
 
-        var desired = MeasureOverride(new Layout.Size(bounds.Width, bounds.Height));
+        var desired = Measure(new Layout.Size(bounds.Width, bounds.Height));
         base.ArrangeOverride(
             new Layout.Rectangle(
                 bounds.X,

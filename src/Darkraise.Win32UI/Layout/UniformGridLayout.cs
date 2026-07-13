@@ -94,7 +94,7 @@ public class UniformGridLayout : ILayoutManager
             if (!child.Visible)
                 continue;
             var m = child.Margin;
-            var desired = child.MeasureOverride(
+            var desired = child.Measure(
                 unboundedWidth ? new Size(int.MaxValue, int.MaxValue) : new Size(Math.Max(cellW - m.Horizontal, 0), int.MaxValue)
             );
             maxCellW = Math.Max(maxCellW, desired.Width + m.Horizontal);

@@ -207,7 +207,7 @@ public class AppBar : ContainerControl
         int rightEdge = width - inset;
         if (_trailing is { } tr)
         {
-            var d = tr.MeasureOverride(new Size(width, h));
+            var d = tr.Measure(new Size(width, h));
             int tw = d.Width > 0 ? d.Width : h;
             int th = Math.Min(d.Height > 0 ? d.Height : h, h);
             int tx = Math.Max(inset, rightEdge - tw);
@@ -220,7 +220,7 @@ public class AppBar : ContainerControl
         int leftEdge = inset;
         if (_leading is { } ld)
         {
-            var d = ld.MeasureOverride(new Size(width, h));
+            var d = ld.Measure(new Size(width, h));
             int lw = d.Width > 0 ? d.Width : h;
             int lh = Math.Min(d.Height > 0 ? d.Height : h, h);
             ld.ArrangeOverride(new Rectangle(leftEdge, (h - lh) / 2, lw, lh));
@@ -230,7 +230,7 @@ public class AppBar : ContainerControl
         // Center: centered in the bar, clamped so it never overruns leading/trailing.
         if (_center is { } ce)
         {
-            var d = ce.MeasureOverride(new Size(width, h));
+            var d = ce.Measure(new Size(width, h));
             int avail = Math.Max(0, rightEdge - leftEdge);
             int cw = Math.Min(d.Width > 0 ? d.Width : avail, avail);
             int ch = Math.Min(d.Height > 0 ? d.Height : h, h);

@@ -315,7 +315,7 @@ public class WindowTitleBar : ContainerControl
             // Measure first so the icon gets a TIGHT box. Without this its Width is 0 on the first
             // layout and it balloons to the full title-bar height; since Icon centres its glyph, that
             // pushes the glyph far from the left edge. A measured box keeps the glyph at the inset.
-            var desired = _icon.MeasureOverride(new Layout.Size(h, h));
+            var desired = _icon.Measure(new Layout.Size(h, h));
             int iconW = desired.Width > 0 ? desired.Width : h;
             int iconH = desired.Height > 0 ? desired.Height : h;
             int iconY = (h - iconH) / 2;

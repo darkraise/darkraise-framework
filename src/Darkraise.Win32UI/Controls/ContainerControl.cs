@@ -242,7 +242,7 @@ public class ContainerControl : Control
         {
             if (!child.Visible)
                 continue;
-            var childSize = child.MeasureOverride(available);
+            var childSize = child.Measure(available);
             var m = child.Margin;
             maxW = Math.Max(maxW, childSize.Width + m.Horizontal);
             maxH = Math.Max(maxH, childSize.Height + m.Vertical);

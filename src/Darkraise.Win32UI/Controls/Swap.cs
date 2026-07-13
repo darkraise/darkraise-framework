@@ -195,7 +195,7 @@ public class Swap : Control, IFrameTickable
     {
         if (c is null)
             return;
-        var s = c.MeasureOverride(available);
+        var s = c.Measure(available);
         w = System.Math.Max(w, s.Width);
         h = System.Math.Max(h, s.Height);
     }
@@ -279,7 +279,7 @@ public class Swap : Control, IFrameTickable
         content.IsVisualNode = true;
         content.OwnerWindow ??= OwnerWindow ?? FindOwnerWindow();
 
-        var size = content.MeasureOverride(new Layout.Size(area.Width, area.Height));
+        var size = content.Measure(new Layout.Size(area.Width, area.Height));
         int cw = System.Math.Min(area.Width, System.Math.Max(1, size.Width));
         int ch = System.Math.Min(area.Height, System.Math.Max(1, size.Height));
         content.ArrangeOverride(new Rectangle(0, 0, cw, ch));

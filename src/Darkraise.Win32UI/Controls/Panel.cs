@@ -190,7 +190,7 @@ public class Panel : ContainerControl
         {
             if (!child.Visible)
                 continue;
-            var childSize = child.MeasureOverride(new Size(Math.Max(widthBudget - ep.Horizontal - borderH, 0), int.MaxValue));
+            var childSize = child.Measure(new Size(Math.Max(widthBudget - ep.Horizontal - borderH, 0), int.MaxValue));
             var m = child.Margin;
             maxW = Math.Max(maxW, childSize.Width + m.Horizontal);
             totalH += childSize.Height + m.Vertical;

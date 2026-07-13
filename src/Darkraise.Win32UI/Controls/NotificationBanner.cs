@@ -184,7 +184,7 @@ public class NotificationBanner : ContainerControl
         // Size to the card (variable height for rich content) BEFORE positioning, so the
         // screen-corner x/y are computed from the real width.
         banner.Width = banner._card.Width;
-        banner.Height = banner._card.MeasureOverride(new Size(banner._card.Width, int.MaxValue)).Height;
+        banner.Height = banner._card.Measure(new Size(banner._card.Width, int.MaxValue)).Height;
         _active.Add(banner);
         banner.ShowPopup();
         return banner;

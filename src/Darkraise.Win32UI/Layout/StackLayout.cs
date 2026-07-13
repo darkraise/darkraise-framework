@@ -49,7 +49,7 @@ public class StackLayout(Orientation orientation, int spacing = 0) : ILayoutMana
                 continue;
 
             visibleCount++;
-            var childSize = child.MeasureOverride(childAvailable);
+            var childSize = child.Measure(childAvailable);
             var m = child.Margin;
 
             // CL-7 tripwire: a fill-type Measure that skips the unbounded-guard idiom reports back
@@ -112,7 +112,7 @@ public class StackLayout(Orientation orientation, int spacing = 0) : ILayoutMana
                 Orientation == Orientation.Vertical
                     ? new Size(System.Math.Max(crossSize - m.Horizontal, 0), int.MaxValue)
                     : new Size(int.MaxValue, System.Math.Max(crossSize - m.Vertical, 0));
-            measured[i] = child.MeasureOverride(avail);
+            measured[i] = child.Measure(avail);
             desiredMain +=
                 Orientation == Orientation.Vertical ? measured[i].Height + m.Vertical : measured[i].Width + m.Horizontal;
         }

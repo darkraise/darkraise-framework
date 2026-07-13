@@ -277,7 +277,7 @@ public class Resizable : ContainerControl
         foreach (var p in _panels)
             if (p.Content is { } c)
             {
-                var natural = c.MeasureOverride(new Layout.Size(int.MaxValue, int.MaxValue));
+                var natural = c.Measure(new Layout.Size(int.MaxValue, int.MaxValue));
                 sum += Orientation == Orientation.Horizontal ? natural.Width : natural.Height;
             }
         return sum + System.Math.Max(_panels.Count - 1, 0) * HandleSize;
@@ -289,7 +289,7 @@ public class Resizable : ContainerControl
         foreach (var p in _panels)
             if (p.Content is { } c)
             {
-                var natural = c.MeasureOverride(new Layout.Size(int.MaxValue, int.MaxValue));
+                var natural = c.Measure(new Layout.Size(int.MaxValue, int.MaxValue));
                 max = System.Math.Max(max, Orientation == Orientation.Horizontal ? natural.Height : natural.Width);
             }
         return max;

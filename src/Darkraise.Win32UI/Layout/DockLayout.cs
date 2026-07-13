@@ -60,7 +60,7 @@ public class DockLayout : ILayoutManager
                 continue;
 
             var dock = EffectiveDock(children, i);
-            var desired = child.MeasureOverride(new Size(Math.Max(remainingW, 0), Math.Max(remainingH, 0)));
+            var desired = child.Measure(new Size(Math.Max(remainingW, 0), Math.Max(remainingH, 0)));
 
             switch (dock)
             {
@@ -102,7 +102,7 @@ public class DockLayout : ILayoutManager
                 continue;
 
             var dock = EffectiveDock(children, i);
-            var desired = child.MeasureOverride(new Size(remaining.Width, remaining.Height));
+            var desired = child.Measure(new Size(remaining.Width, remaining.Height));
 
             switch (dock)
             {

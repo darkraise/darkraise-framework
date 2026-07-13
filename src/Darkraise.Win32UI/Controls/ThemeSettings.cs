@@ -352,7 +352,7 @@ public class ThemeSettings : Panel
         // it gets the full content width; otherwise keep it side-by-side. Either way it fills its slot
         // — the widest label then fits in slot/count (the measured padding is breathing room, not a
         // hard floor), so labels stay visible without overflowing the fixed-width panel.
-        int content = seg.MeasureOverride(new Size(int.MaxValue, int.MaxValue)).Width;
+        int content = seg.Measure(new Size(int.MaxValue, int.MaxValue)).Width;
         int sideBudget = Math.Max(0, ContentWidth - LabelWidth - RowGap);
         bool stack = IsCompact || content > sideBudget;
         seg.Width = stack ? ContentWidth : sideBudget;

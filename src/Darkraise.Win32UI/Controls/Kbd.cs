@@ -95,7 +95,7 @@ public class Kbd : Control
     {
         // The keycap is a fixed surface sized to its text, so a wider box paints a stretched
         // key with the label floating in the centre. Cap to the natural (or explicit) size.
-        var natural = MeasureOverride(new Layout.Size(bounds.Width, bounds.Height));
+        var natural = Measure(new Layout.Size(bounds.Width, bounds.Height));
         base.ArrangeOverride(
             new Layout.Rectangle(
                 bounds.X,

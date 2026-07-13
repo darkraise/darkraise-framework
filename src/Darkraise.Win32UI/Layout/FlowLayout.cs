@@ -43,7 +43,7 @@ public class FlowLayout(int hSpacing = 4, int vSpacing = 4) : ILayoutManager
             if (!child.Visible)
                 continue;
 
-            var size = child.MeasureOverride(new Size(maxW, int.MaxValue));
+            var size = child.Measure(new Size(maxW, int.MaxValue));
             var m = child.Margin;
             int itemW = size.Width + m.Horizontal;
             int itemH = size.Height + m.Vertical;
@@ -80,7 +80,7 @@ public class FlowLayout(int hSpacing = 4, int vSpacing = 4) : ILayoutManager
             if (!child.Visible)
                 continue;
 
-            var size = child.MeasureOverride(new Size(maxW, int.MaxValue));
+            var size = child.Measure(new Size(maxW, int.MaxValue));
             var m = child.Margin;
             int itemW = size.Width + m.Horizontal;
 
@@ -113,7 +113,7 @@ public class FlowLayout(int hSpacing = 4, int vSpacing = 4) : ILayoutManager
             if (!child.Visible)
                 continue;
 
-            var size = child.MeasureOverride(new Size(int.MaxValue, Math.Max(maxH, 0)));
+            var size = child.Measure(new Size(int.MaxValue, Math.Max(maxH, 0)));
             var m = child.Margin;
             int itemW = size.Width + m.Horizontal;
             int itemH = size.Height + m.Vertical;
@@ -150,7 +150,7 @@ public class FlowLayout(int hSpacing = 4, int vSpacing = 4) : ILayoutManager
             if (!child.Visible)
                 continue;
 
-            var size = child.MeasureOverride(new Size(int.MaxValue, Math.Max(maxH, 0)));
+            var size = child.Measure(new Size(int.MaxValue, Math.Max(maxH, 0)));
             var m = child.Margin;
             int itemH = size.Height + m.Vertical;
 

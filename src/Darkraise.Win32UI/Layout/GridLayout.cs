@@ -126,7 +126,7 @@ public class GridLayout : ILayoutManager
                         {
                             float cross = crossSizes is null ? crossBudget : crossSizes.Skip(pos.Col).Take(pos.ColSpan).Sum();
                             var constraint = isRow ? new Size((int)cross, (int)remaining) : new Size((int)remaining, (int)cross);
-                            var desired = child.MeasureOverride(constraint);
+                            var desired = child.Measure(constraint);
                             maxSize = Math.Max(maxSize, isRow ? desired.Height : desired.Width);
                         }
                     }
@@ -148,7 +148,7 @@ public class GridLayout : ILayoutManager
                             {
                                 float cross = crossSizes is null ? crossBudget : crossSizes.Skip(pos.Col).Take(pos.ColSpan).Sum();
                                 var constraint = isRow ? new Size((int)cross, int.MaxValue) : new Size(int.MaxValue, (int)cross);
-                                var desired = child.MeasureOverride(constraint);
+                                var desired = child.Measure(constraint);
                                 maxStarSize = Math.Max(maxStarSize, isRow ? desired.Height : desired.Width);
                             }
                         }

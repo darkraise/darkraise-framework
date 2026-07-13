@@ -34,7 +34,7 @@ public class CanvasLayout : ILayoutManager
         {
             if (!child.Visible)
                 continue;
-            var desired = child.MeasureOverride(new Size(int.MaxValue, int.MaxValue));
+            var desired = child.Measure(new Size(int.MaxValue, int.MaxValue));
             var pos = GetPosition(child);
             int left = (int)(pos.Left ?? 0);
             int top = (int)(pos.Top ?? 0);
@@ -57,7 +57,7 @@ public class CanvasLayout : ILayoutManager
             if (!child.Visible)
                 continue;
 
-            var desired = child.MeasureOverride(new Size(areaW, areaH));
+            var desired = child.Measure(new Size(areaW, areaH));
             var pos = GetPosition(child);
 
             int w = desired.Width;

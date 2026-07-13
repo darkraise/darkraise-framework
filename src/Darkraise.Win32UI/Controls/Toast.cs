@@ -220,7 +220,7 @@ public class Toast : ContainerControl, IFrameTickable, IVisualEffect
                 continue;
             int off = offsets.TryGetValue(t._position, out var o) ? o : Margin;
             t._stackOffset = off;
-            int cardH = t._card.MeasureOverride(new Size(t._card.Width, int.MaxValue)).Height;
+            int cardH = t._card.Measure(new Size(t._card.Width, int.MaxValue)).Height;
             offsets[t._position] = off + cardH + Gap;
             t.PerformLayout();
             t.Invalidate();
@@ -233,7 +233,7 @@ public class Toast : ContainerControl, IFrameTickable, IVisualEffect
             return;
         int cardW = Math.Max(120, Math.Min(NotificationCard.DefaultWidth, Width - 2 * Margin));
         _card.Width = cardW;
-        int cardH = _card.MeasureOverride(new Size(cardW, Height)).Height;
+        int cardH = _card.Measure(new Size(cardW, Height)).Height;
         var (cx, cy) = NotificationLayout.Place(_position, Width, Height, cardW, cardH, Margin, _stackOffset);
         _card.ArrangeOverride(new Rectangle(cx, cy, cardW, cardH));
     }

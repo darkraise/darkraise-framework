@@ -244,7 +244,7 @@ public class Banner : Panel
         // (left padding, or the close button, on a narrow/dismissible banner).
         int maxWidth = System.Math.Min(Width / 2, System.Math.Max(0, rightBound - leftBound));
 
-        var sz = action.MeasureOverride(new Layout.Size(Width, Height));
+        var sz = action.Measure(new Layout.Size(Width, Height));
         int aw = System.Math.Min(sz.Width, maxWidth);
         int ah = System.Math.Min(sz.Height, Height);
         _actionWidth = aw;
@@ -270,7 +270,7 @@ public class Banner : Panel
         int height = Tokens.CellLg;
         if (_action is { } action)
         {
-            int actionHeight = action.MeasureOverride(new Layout.Size(width, available.Height)).Height + 2 * ActionVMargin;
+            int actionHeight = action.Measure(new Layout.Size(width, available.Height)).Height + 2 * ActionVMargin;
             height = System.Math.Max(height, actionHeight);
         }
         return new Layout.Size(width, height);

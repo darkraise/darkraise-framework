@@ -109,7 +109,7 @@ public class Collapsible : Panel, IFrameTickable
                 // close direction so it slides up rather than vanishing — then
                 // hide it once a close settles (see OnFrameTick).
                 _content.Visible = true;
-                var cs = _content.MeasureOverride(new Size(Math.Max(Width, 0), int.MaxValue));
+                var cs = _content.Measure(new Size(Math.Max(Width, 0), int.MaxValue));
                 _contentNaturalHeight = cs.Height;
                 _contentNaturalWidth = cs.Width;
                 _animStart = _openFraction;
@@ -190,7 +190,7 @@ public class Collapsible : Panel, IFrameTickable
             }
             else
             {
-                var cs = _content.MeasureOverride(new Size(Math.Max(available.Width, 0), int.MaxValue));
+                var cs = _content.Measure(new Size(Math.Max(available.Width, 0), int.MaxValue));
                 naturalH = cs.Height;
                 naturalW = cs.Width;
             }

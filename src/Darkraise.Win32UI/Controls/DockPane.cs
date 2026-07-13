@@ -337,7 +337,7 @@ public class DockPane : Panel, IFrameTickable
             cross = 0;
             return _collapsedExtent;
         }
-        var c = _userContent.MeasureOverride(available);
+        var c = _userContent.Measure(available);
         cross = Horizontal ? c.Height : c.Width;
         return (Horizontal ? c.Width : c.Height) + _collapsedExtent;
     }

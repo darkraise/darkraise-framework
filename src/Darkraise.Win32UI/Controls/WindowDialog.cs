@@ -399,7 +399,7 @@ public class WindowDialog : Window
             int maxChildW = 0;
             foreach (var c in _root.Children)
                 if (c.Visible)
-                    maxChildW = Math.Max(maxChildW, c.MeasureOverride(new Size(probe, MeasureMaxH)).Width);
+                    maxChildW = Math.Max(maxChildW, c.Measure(new Size(probe, MeasureMaxH)).Width);
             width = Math.Clamp(maxChildW + padH, 360, 640);
         }
 
@@ -409,7 +409,7 @@ public class WindowDialog : Window
         int contentH = 0;
         foreach (var c in _root.Children)
             if (c.Visible)
-                contentH += c.MeasureOverride(new Size(innerW, MeasureMaxH)).Height;
+                contentH += c.Measure(new Size(innerW, MeasureMaxH)).Height;
 
         int height = Math.Max(titleH + padV + contentH, MinDialogHeight);
         return new Size(width, height);

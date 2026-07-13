@@ -1016,6 +1016,12 @@ public abstract class Control : IDisposable
 
     public virtual Size MeasureOverride(Size available) => new(_explicitWidth ? Width : 0, _explicitHeight ? Height : 0);
 
+    /// <summary>
+    /// The public measure entry point — every layout path calls this instead of <see cref="MeasureOverride"/>
+    /// directly, so a future clamp (or any other cross-cutting measure concern) has a single choke point.
+    /// </summary>
+    public Size Measure(Size available) => MeasureOverride(available);
+
     /// <summary>Update position only (no size change, no layout). Used by ScrollViewer for fast repositioning.</summary>
     internal void SetPositionOnly(int x, int y)
     {

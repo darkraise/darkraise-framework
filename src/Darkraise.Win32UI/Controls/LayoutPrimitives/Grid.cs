@@ -106,7 +106,7 @@ public class Grid : Panel
             if (!child.Visible)
                 continue;
             var m = child.Margin;
-            var desired = child.MeasureOverride(
+            var desired = child.Measure(
                 unboundedWidth
                     ? new Size(int.MaxValue, int.MaxValue)
                     : new Size(System.Math.Max(cellW - m.Horizontal, 0), int.MaxValue)
@@ -184,7 +184,7 @@ public class Grid : Panel
                 continue;
             var m = child.Margin;
             int cellX = ep.Left + col * (cellW + gap);
-            var desired = child.MeasureOverride(new Size(System.Math.Max(cellW - m.Horizontal, 0), int.MaxValue));
+            var desired = child.Measure(new Size(System.Math.Max(cellW - m.Horizontal, 0), int.MaxValue));
             // A child given an explicit width keeps it (pinned to the cell start); otherwise it fills the cell.
             int childW = child.HasExplicitWidth ? child.Width : System.Math.Max(cellW - m.Horizontal, 0);
             child.ArrangeOverride(new Rectangle(cellX + m.Left, rowTop + m.Top, childW, desired.Height));

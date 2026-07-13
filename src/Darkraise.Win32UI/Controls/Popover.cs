@@ -733,7 +733,7 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
             // auto-covers its content but never grows past MaxWidth/MaxHeight.
             int availW = (MaxWidth > 0 ? MaxWidth : 400) - pad;
             int availH = (MaxHeight > 0 ? MaxHeight : 600) - pad;
-            var contentSize = Content.MeasureOverride(new Size(Math.Max(availW, 0), Math.Max(availH, 0)));
+            var contentSize = Content.Measure(new Size(Math.Max(availW, 0), Math.Max(availH, 0)));
             int w = contentSize.Width + pad;
             int h = contentSize.Height + pad;
             if (MaxWidth > 0)

@@ -182,7 +182,7 @@ public class Toggle : Control
         content.IsVisualNode = true;
         content.OwnerWindow ??= OwnerWindow ?? FindOwnerWindow();
 
-        var size = content.MeasureOverride(new Layout.Size(contentArea.Width, contentArea.Height));
+        var size = content.Measure(new Layout.Size(contentArea.Width, contentArea.Height));
         int cw = Math.Min(contentArea.Width, Math.Max(1, size.Width));
         int ch = Math.Min(contentArea.Height, Math.Max(1, size.Height));
         content.ArrangeOverride(new Rectangle(0, 0, cw, ch));
@@ -233,7 +233,7 @@ public class Toggle : Control
         // larger content. The floor matches the icon-only toggle so a sun/moon Swap reads as a square.
         if (_content is not null)
         {
-            var cs = _content.MeasureOverride(available);
+            var cs = _content.Measure(available);
             int cw = Math.Max(Tokens.ControlHeightSm, cs.Width + ContentSlack);
             int ch = Math.Max(Tokens.ControlHeightSm, cs.Height);
             return new Layout.Size(HasExplicitWidth ? Width : cw, HasExplicitHeight ? Height : ch);
@@ -254,7 +254,7 @@ public class Toggle : Control
     {
         // Pill button sized to its label on a solid/bordered background; cap so a stretching
         // parent can't spread it into a full-width bar with the label centred in empty space.
-        var natural = MeasureOverride(new Layout.Size(bounds.Width, bounds.Height));
+        var natural = Measure(new Layout.Size(bounds.Width, bounds.Height));
         base.ArrangeOverride(
             new Layout.Rectangle(
                 bounds.X,

@@ -616,7 +616,7 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
                 _measuredHeights[i] = 0;
                 continue;
             }
-            var desired = child.MeasureOverride(new Size(measureW, int.MaxValue));
+            var desired = child.Measure(new Size(measureW, int.MaxValue));
             _measuredHeights[i] = desired.Height;
             _contentWidth = Math.Max(_contentWidth, desired.Width);
             _contentHeight += desired.Height;
@@ -644,7 +644,7 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
                     _measuredHeights[i] = 0;
                     continue;
                 }
-                var desired = child.MeasureOverride(new Size(viewW - scrollbarReserve, int.MaxValue));
+                var desired = child.Measure(new Size(viewW - scrollbarReserve, int.MaxValue));
                 _measuredHeights[i] = desired.Height;
                 _contentWidth = Math.Max(_contentWidth, desired.Width);
                 _contentHeight += desired.Height;

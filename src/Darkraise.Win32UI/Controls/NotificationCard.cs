@@ -162,7 +162,7 @@ public class NotificationCard : ContainerControl
         int bodyH;
         if (_content is not null)
         {
-            bodyH = _content.MeasureOverride(new Size(contentW, available.Height)).Height;
+            bodyH = _content.Measure(new Size(contentW, available.Height)).Height;
         }
         else
         {

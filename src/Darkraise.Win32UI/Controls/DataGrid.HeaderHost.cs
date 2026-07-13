@@ -120,7 +120,7 @@ public partial class DataGrid
         if (align == DataGridColumnAlignment.Left)
             return (cw, HeaderHeight, 0, 0);
 
-        var desired = control.MeasureOverride(new Layout.Size(cw, HeaderHeight));
+        var desired = control.Measure(new Layout.Size(cw, HeaderHeight));
         int useW = desired.Width > 0 && desired.Width < cw ? desired.Width : cw;
         int useH = desired.Height > 0 && desired.Height < HeaderHeight ? desired.Height : HeaderHeight;
         int offX = align == DataGridColumnAlignment.Right ? cw - useW : (cw - useW) / 2;

@@ -92,7 +92,7 @@ public class Border : ContainerControl
         {
             int aw = (HasExplicitWidth ? Width : available.Width) - chromeW;
             int ah = (HasExplicitHeight ? Height : available.Height) - chromeH;
-            var cs = _child.MeasureOverride(new Size(Math.Max(0, aw), Math.Max(0, ah)));
+            var cs = _child.Measure(new Size(Math.Max(0, aw), Math.Max(0, ah)));
             childW = cs.Width + _child.Margin.Horizontal;
             childH = cs.Height + _child.Margin.Vertical;
         }

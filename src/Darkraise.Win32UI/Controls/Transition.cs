@@ -256,7 +256,7 @@ public class Transition : ContainerControl, IFrameTickable, IVisualEffect
 
     public override Size MeasureOverride(Size available)
     {
-        var childSize = Child is not null ? Child.MeasureOverride(available) : base.MeasureOverride(available);
+        var childSize = Child is not null ? Child.Measure(available) : base.MeasureOverride(available);
         return new Size(HasExplicitWidth ? Width : childSize.Width, HasExplicitHeight ? Height : childSize.Height);
     }
 
@@ -282,7 +282,7 @@ public class Transition : ContainerControl, IFrameTickable, IVisualEffect
             return;
         }
 
-        var desired = child.MeasureOverride(new Size(Width, Height));
+        var desired = child.Measure(new Size(Width, Height));
         child.ArrangeOverride(new Rectangle(0, 0, desired.Width, desired.Height));
     }
 
