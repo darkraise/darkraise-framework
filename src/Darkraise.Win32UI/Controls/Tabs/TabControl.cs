@@ -506,7 +506,8 @@ public class TabControl : ContainerControl, IScrollable
         Control? newContent = ResolveActiveContent();
 
         bool shouldAnimate =
-            ContentAnimation != TabContentAnimation.None
+            MotionSettings.AnimationsEnabled
+            && ContentAnimation != TabContentAnimation.None
             && ContentAnimationDuration > TimeSpan.Zero
             && previousContent is not null
             && newContent is not null

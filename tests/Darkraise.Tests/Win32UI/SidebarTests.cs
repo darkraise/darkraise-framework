@@ -678,4 +678,21 @@ public class SidebarTests
         Assert.False(item.IsCollapsed);
         Assert.Null(item.LabelTooltip!.Target);
     }
+
+    // ── Reduced motion (Task 5.3, M-27): TransitionDuration's read point clamps via MotionSettings ──
+
+    [Fact]
+    public void FrameTick_CollapsingMidFlight_SettlesOneTickAfterAnimationsAreDisabled()
+    {
+        var (sidebar, _) = AnimatedSidebar();
+        var fx = (IFrameTickable)sidebar;
+
+        sidebar.IsCollapsed = true;
+        fx.OnFrameTick(125f); // half of 250ms
+        Assert.NotEqual(62, sidebar.Width);
+
+        using var scope = new MotionSettingsScope(false); // OS animations turned off mid-flight
+        fx.OnFrameTick(1f); // TransitionDuration now reads 0 live — one more tick settles fully
+        Assert.Equal(62, sidebar.Width);
+    }
 }

@@ -241,7 +241,7 @@ public class Carousel : ContainerControl, IFrameTickable
 
     void IFrameTickable.OnFrameTick(float deltaMs)
     {
-        float dur = (float)TransitionDuration.TotalMilliseconds;
+        float dur = MotionSettings.Clamp((float)TransitionDuration.TotalMilliseconds);
         _progress = dur <= 0f ? 1f : System.MathF.Min(1f, _progress + deltaMs / dur);
         ApplyFramePositions();
         if (_progress >= 1f)

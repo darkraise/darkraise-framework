@@ -427,4 +427,20 @@ public class ChartRenderTests
         Assert.Contains(hov.Rects, r => r.Op == "FillEllipse" && r.W == 12f); // hovered fill grew 6 -> 12
         Assert.Contains(hov.Rects, r => r.Op == "DrawEllipse" && r.Color == ThemeManager.Current.Foreground); // highlight border
     }
+
+    // ── Reduced motion (Task 5.3, M-27): EnterDurationMs/UpdateDurationMs's read point (_durationMs)
+    // clamps via MotionSettings ──
+
+    [Fact]
+    public void TickSeam_EnterMidFlight_SettlesOneTickAfterAnimationsAreDisabled()
+    {
+        var chart = GroupedBars();
+        chart.BeginEnterForTests();
+        chart.TickForTests(300f); // half of the 600ms EnterDurationMs
+        Assert.True(chart.IsAnimatingForTests);
+
+        using var scope = new MotionSettingsScope(false); // OS animations turned off mid-flight
+        chart.TickForTests(1f); // _durationMs now reads 0 live — one more tick settles fully
+        Assert.False(chart.IsAnimatingForTests);
+    }
 }

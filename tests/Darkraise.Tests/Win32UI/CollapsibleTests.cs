@@ -271,4 +271,28 @@ public class CollapsibleTests
         fx.OnFrameTick(openMs - closeMs); // total == openMs
         Assert.Equal(HeaderHeight + 100, pane.MeasureOverride(new Size(300, int.MaxValue)).Height);
     }
+
+    // ── Reduced motion (Task 5.3, M-27): the token clamp reaches a mid-flight tween ──
+
+    [Fact]
+    public void FrameTick_OpeningMidFlight_SettlesOneTickAfterAnimationsAreDisabled()
+    {
+        var pane = new Collapsible
+        {
+            IsVisualNode = true,
+            Content = new TestControl(200, 100),
+            IsOpen = false,
+        };
+        pane.OwnerWindow = WireWindow();
+        pane.ArrangeOverride(new Rectangle(0, 0, 300, HeaderHeight));
+
+        pane.IsOpen = true;
+        var fx = (IFrameTickable)pane;
+        fx.OnFrameTick(ThemeManager.Current.MotionOpenMs / 2f); // partway through the open tween
+        Assert.True(pane.MeasureOverride(new Size(300, int.MaxValue)).Height < HeaderHeight + 100);
+
+        using var scope = new MotionSettingsScope(false); // OS animations turned off mid-flight
+        fx.OnFrameTick(1f); // AnimDurationMs now reads 0 live — one more tick settles fully
+        Assert.Equal(HeaderHeight + 100, pane.MeasureOverride(new Size(300, int.MaxValue)).Height);
+    }
 }

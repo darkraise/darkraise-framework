@@ -3,6 +3,7 @@ namespace Darkraise.Tests.Win32UI;
 using Darkraise.Win32UI.Controls;
 using Xunit;
 
+[Collection("ThemeManager")]
 public class TooltipTests
 {
     [Fact]
@@ -32,5 +33,15 @@ public class TooltipTests
     {
         var tip = new Tooltip { FollowCursor = true };
         Assert.True(tip.FollowCursor);
+    }
+
+    // Reduced motion (Task 5.3, M-27): §7 policy — OpenDelay is hover-intent debounce, not motion, so the
+    // reduced-motion seam must NOT zero it (zeroing would flash the tooltip on every pointer-cross).
+    [Fact]
+    public void OpenDelay_is_not_zeroed_by_reduced_motion()
+    {
+        using var scope = new MotionSettingsScope(false);
+        Assert.Equal(500, new Tooltip().OpenDelay.TotalMilliseconds);
+        Assert.Equal(700, new HoverCard().OpenDelay.TotalMilliseconds);
     }
 }

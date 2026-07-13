@@ -3,6 +3,7 @@ namespace Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
 
 /// <summary>
 /// Wraps a single child and plays a finite enter/leave animation when
@@ -189,13 +190,14 @@ public class Transition : ContainerControl, IFrameTickable, IVisualEffect
 
     void IFrameTickable.OnFrameTick(float deltaMs)
     {
-        if (Duration.TotalMilliseconds <= 0)
+        float durationMs = MotionSettings.Clamp((float)Duration.TotalMilliseconds);
+        if (durationMs <= 0)
         {
             _progress = _target;
         }
         else
         {
-            float step = deltaMs / (float)Duration.TotalMilliseconds;
+            float step = deltaMs / durationMs;
             if (_progress < _target)
                 _progress = MathF.Min(_target, _progress + step);
             else if (_progress > _target)

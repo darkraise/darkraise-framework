@@ -2,6 +2,7 @@ namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
 
 public enum SwapAnimation
 {
@@ -148,7 +149,7 @@ public class Swap : Control, IFrameTickable
     void IFrameTickable.OnFrameTick(float deltaMs)
     {
         float target = _isOn ? 1f : 0f;
-        float step = deltaMs / (float)System.Math.Max(1.0, Duration.TotalMilliseconds);
+        float step = deltaMs / (float)System.Math.Max(1.0, MotionSettings.Clamp((float)Duration.TotalMilliseconds));
         if (System.MathF.Abs(target - _t) <= step)
         {
             _t = target;

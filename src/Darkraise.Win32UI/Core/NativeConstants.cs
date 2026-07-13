@@ -15,6 +15,7 @@ internal static class NativeConstants
     internal const uint WM_CLOSE = 0x0010;
     internal const uint WM_PAINT = 0x000F;
     internal const uint WM_ERASEBKGND = 0x0014;
+    internal const uint WM_SETTINGCHANGE = 0x001A;
     internal const uint WM_SETCURSOR = 0x0020;
     internal const uint WM_NCCALCSIZE = 0x0083;
     internal const uint WM_NCHITTEST = 0x0084;
@@ -335,4 +336,7 @@ internal static class NativeConstants
 
     // Parent handle for a message-only window (receives directed messages, never shown).
     internal static readonly IntPtr HWND_MESSAGE = (IntPtr)(-3);
+
+    // SystemParametersInfo actions (reduced motion, M-27)
+    internal const uint SPI_GETCLIENTAREAANIMATION = 0x1042;
 }

@@ -121,6 +121,22 @@ public class TabControlSelectionTests
         Assert.True(tc.GetTransitionIsCompleteForTests());
     }
 
+    // Reduced motion (Task 5.3, M-27): the shouldAnimate gate requires MotionSettings.AnimationsEnabled
+    // too, so a reduced-motion switch takes the existing "instant swap" branch outright — not a
+    // one-tick settle, since there is no separate per-tick read point to clamp here.
+    [Fact]
+    public void TabSwitch_WithFadeEnabled_ButAnimationsDisabled_SwapsInstantly()
+    {
+        using var scope = new MotionSettingsScope(false);
+        var tc = new TabControl { ContentAnimation = TabContentAnimation.Fade };
+        tc.AddTab(new TabItem("A", new Label()));
+        tc.AddTab(new TabItem("B", new Label()));
+
+        tc.ActiveTabIndex = 1;
+
+        Assert.True(tc.GetTransitionIsCompleteForTests());
+    }
+
     [Fact]
     public void MouseWheel_ScrollsOverflowingStrip()
     {

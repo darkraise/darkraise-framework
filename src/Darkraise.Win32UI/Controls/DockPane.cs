@@ -278,7 +278,7 @@ public class DockPane : Panel, IFrameTickable
     private void Advance(float deltaMs)
     {
         _animElapsed += deltaMs;
-        float dur = (float)TransitionDuration.TotalMilliseconds;
+        float dur = MotionSettings.Clamp((float)TransitionDuration.TotalMilliseconds);
         float t = dur <= 0f ? 1f : System.Math.Clamp(_animElapsed / dur, 0f, 1f);
         _openFraction = _animFrom + (_animTo - _animFrom) * OverlayMotion.EaseOut(t);
         if (t >= 1f)

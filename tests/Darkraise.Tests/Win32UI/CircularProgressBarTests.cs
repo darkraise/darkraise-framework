@@ -199,6 +199,37 @@ public class CircularProgressBarTests
         Assert.Equal(1f, c.DrawnFractionForTest, 3);
     }
 
+    // ── Reduced motion (Task 5.3, M-27): the determinate value tween (TweenMs) snaps; the
+    // indeterminate spin (SpinPeriodMs) is the sanctioned progress-indicator exception and never does ──
+
+    [Fact]
+    public void ValueTween_SnapsInOneTick_WhenAnimationsAreDisabled()
+    {
+        using var scope = new MotionSettingsScope(false);
+        var c = new CircularProgressBar
+        {
+            Min = 0,
+            Max = 100,
+            Value = 0,
+        };
+        c.AnimateToForTest(100);
+
+        ((IFrameTickable)c).OnFrameTick(16f);
+        Assert.Equal(1f, c.DrawnFractionForTest, 3);
+    }
+
+    [Fact]
+    public void IndeterminateSpin_StillAdvances_WhenAnimationsAreDisabled()
+    {
+        using var scope = new MotionSettingsScope(false);
+        var c = new CircularProgressBar { IsIndeterminate = true };
+
+        Assert.Equal(0f, c.SpinDegreesForTest, 2);
+        for (int i = 0; i < 10; i++)
+            ((IFrameTickable)c).OnFrameTick(16f);
+        Assert.True(c.SpinDegreesForTest > 0f, "the indeterminate spin never freezes under reduced motion");
+    }
+
     [Fact]
     public void Builder_SetsProperties()
     {

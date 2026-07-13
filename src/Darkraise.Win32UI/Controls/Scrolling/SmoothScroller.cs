@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Controls.Scrolling;
 
 using System;
+using Darkraise.Win32UI.Theming;
 
 /// <summary>
 /// Frame-rate-independent smooth wheel scrolling for one axis. The eased offset is a
@@ -33,7 +34,9 @@ internal sealed class SmoothScroller
     // Raw eased value sampled from the clock (un-snapped).
     private double Eased()
     {
-        if (!_animating)
+        // Reduced motion: report the target directly so the offset jumps with no smooth-scroll ease
+        // (matches the OS convention that "show animations off" disables smooth wheel scrolling).
+        if (!_animating || !MotionSettings.AnimationsEnabled)
             return _target;
         double elapsed = Now - _startTick;
         if (elapsed <= 0)

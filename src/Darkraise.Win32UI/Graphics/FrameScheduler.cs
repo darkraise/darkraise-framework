@@ -139,6 +139,8 @@ internal sealed class FrameScheduler
     }
 
     public static int GetTimerId() => TimerId;
+
+    internal bool IsRegisteredContinuousForTest(Control control) => _continuousControls.Contains(control);
 }
 
 /// <summary>Implemented by controls that need continuous frame ticks from the FrameScheduler.</summary>

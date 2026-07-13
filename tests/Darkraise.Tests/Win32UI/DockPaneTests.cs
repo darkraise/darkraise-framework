@@ -486,4 +486,19 @@ public class DockPaneTests
         pane.SetExtentFromDrag(160); // changes extent → relayouts
         Assert.True(spy.LayoutCount > before, "a real size change must relayout the host");
     }
+
+    // ── Reduced motion (Task 5.3, M-27): TransitionDuration's read point clamps via MotionSettings ──
+
+    [Fact]
+    public void TickForTests_ClosingMidFlight_SettlesOneTickAfterAnimationsAreDisabled()
+    {
+        var pane = new DockPane { Edge = DockEdge.Right, Extent = 200 };
+        pane.BeginToggleForTests(open: false); // _openFraction starts at 1.0, heading to 0
+        pane.TickForTests(100f); // half of the default 200ms transition
+        Assert.InRange(pane.OpenProgressForTests, 0.01, 0.99);
+
+        using var scope = new MotionSettingsScope(false); // OS animations turned off mid-flight
+        pane.TickForTests(1f); // TransitionDuration now reads 0 live — one more tick settles fully
+        Assert.Equal(0.0, pane.OpenProgressForTests, 2);
+    }
 }

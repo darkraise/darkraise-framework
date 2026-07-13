@@ -189,4 +189,48 @@ public class PopupMotionTests
         Assert.False(m.Tick(16f, EnterMs, ExitMs));
         Assert.Equal(PopupMotion.MotionState.Hidden, m.State);
     }
+
+    // ── Ride-along (Task 5.3, M-27, 5.2b review): lock the Leaving-phase exit curve the same way
+    // Opacity_AtMidpoint_MatchesTheRealEntranceCurve above locks the entrance curve ──
+
+    [Fact]
+    public void Opacity_AtMidpoint_MatchesTheRealExitCurve_WhileLeaving()
+    {
+        var m = new PopupMotion();
+        m.Open();
+        m.Tick(EnterMs, EnterMs, ExitMs); // -> Shown, progress = 1
+        m.Close();
+        m.Tick(ExitMs / 2f, EnterMs, ExitMs); // Leaving, progress ~0.5
+
+        Assert.Equal(PopupMotion.MotionState.Leaving, m.State);
+        Assert.Equal(1f - Easing.Exit(1f - m.Progress), m.Opacity, 5);
+    }
+
+    // ── Reduced motion (Task 5.3, M-27): duration 0 (the token clamp's effect at this class's call
+    // site, CodeDisplay.TickPopupMotions) settles in one tick with the same completion side effects —
+    // Progress reaches the endpoint and State transitions exactly as a normal-speed tick would.
+
+    [Fact]
+    public void Tick_EnterDurationZero_SettlesToShownInOneTick()
+    {
+        var m = new PopupMotion();
+        m.Open();
+        bool becameHidden = m.Tick(16f, enterDurationMs: 0f, exitDurationMs: 0f);
+        Assert.False(becameHidden);
+        Assert.Equal(PopupMotion.MotionState.Shown, m.State);
+        Assert.Equal(1f, m.Progress);
+    }
+
+    [Fact]
+    public void Tick_ExitDurationZero_SettlesToHiddenInOneTick_ReturnsTrue()
+    {
+        var m = new PopupMotion();
+        m.Open();
+        m.Tick(16f, enterDurationMs: 0f, exitDurationMs: 0f); // -> Shown
+        m.Close();
+        bool becameHidden = m.Tick(16f, enterDurationMs: 0f, exitDurationMs: 0f);
+        Assert.True(becameHidden);
+        Assert.Equal(PopupMotion.MotionState.Hidden, m.State);
+        Assert.Equal(0f, m.Progress);
+    }
 }

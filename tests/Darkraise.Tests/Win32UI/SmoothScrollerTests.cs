@@ -119,4 +119,18 @@ public class SmoothScrollerTests
         clock.Advance(16);
         Assert.Equal(58, s.Offset); // 1 - 0.65^2 = 0.5775 -> 58
     }
+
+    // Reduced motion (Task 5.3, M-27): §7 policy — "show animations off" disables smooth wheel scrolling,
+    // so the offset jumps to the target with no ease and IsAnimating never lingers.
+    [Fact]
+    public void Offset_JumpsToTarget_WithNoEase_WhenAnimationsAreDisabled()
+    {
+        using var clock = new SmoothScrollerClock();
+        using var scope = new MotionSettingsScope(false);
+        var s = new SmoothScroller();
+
+        Assert.True(s.ScrollByPixels(-100, 1000)); // wheel still consumed and target moves
+        Assert.Equal(100, s.Offset); // no eased intermediate — straight to target at elapsed 0
+        Assert.False(s.IsAnimating); // nothing left to animate
+    }
 }

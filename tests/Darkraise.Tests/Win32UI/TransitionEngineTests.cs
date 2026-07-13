@@ -2,6 +2,7 @@ using Darkraise.Win32UI.Graphics;
 
 namespace Darkraise.Tests.Win32UI;
 
+[Collection("ThemeManager")]
 public class TransitionEngineTests
 {
     [Fact]
@@ -160,6 +161,38 @@ public class TransitionEngineTests
         engine.Start(from, to, 0f);
 
         engine.Tick(0f);
+
+        Assert.Equal(to.Background, engine.Current.Background);
+        Assert.False(engine.IsAnimating);
+    }
+
+    // ── Reduced motion (Task 5.3, M-27): Start's durationMs default clamps through MotionSettings so
+    // a future caller that omits the duration argument also honors the OS setting, not just callers
+    // that explicitly resolve it from a §7 token. ──
+
+    [Fact]
+    public void Start_UsesDefaultDuration_WhenAnimationsAreEnabled()
+    {
+        using var scope = new MotionSettingsScope(true);
+        var engine = new TransitionEngine();
+        var from = new BoxStyle { Background = new Color(0, 0, 0) };
+        var to = new BoxStyle { Background = new Color(255, 255, 255) };
+        engine.Start(from, to); // default durationMs = 150f
+
+        engine.Tick(149f);
+        Assert.True(engine.IsAnimating);
+    }
+
+    [Fact]
+    public void Start_DefaultDuration_SnapsInOneTick_WhenAnimationsAreDisabled()
+    {
+        using var scope = new MotionSettingsScope(false);
+        var engine = new TransitionEngine();
+        var from = new BoxStyle { Background = new Color(0, 0, 0) };
+        var to = new BoxStyle { Background = new Color(255, 255, 255) };
+        engine.Start(from, to); // default durationMs = 150f, clamped to 0 by the seam
+
+        engine.Tick(1f);
 
         Assert.Equal(to.Background, engine.Current.Background);
         Assert.False(engine.IsAnimating);

@@ -308,6 +308,24 @@ public class ThemeTokenTests
         Assert.Equal(0.6f, t.MotionExitFactor);
     }
 
+    [Theory]
+    [InlineData(AppTheme.Dark)]
+    [InlineData(AppTheme.Light)]
+    public void MotionDurations_AreZero_WhenOsAnimationsAreDisabled(AppTheme theme)
+    {
+        using var scope = new MotionSettingsScope(false);
+        ThemeManager.Initialize(theme);
+        var t = ThemeManager.Current;
+        Assert.Equal(0f, t.MotionMicroMs);
+        Assert.Equal(0f, t.MotionStateMs);
+        Assert.Equal(0f, t.MotionOpenMs);
+        Assert.Equal(0f, t.MotionExpressiveMs);
+        Assert.Equal(0f, t.MotionLargeMs);
+        Assert.Equal(0f, t.HoverOutMs);
+        // MotionExitFactor is a ratio, not a duration — it stays 0.6 (0ms * 0.6 = 0ms is still correct).
+        Assert.Equal(0.6f, t.MotionExitFactor);
+    }
+
     [Fact]
     public void TypeRamp_ProjectsSevenStepsOntoTokens()
     {

@@ -384,6 +384,7 @@ public class Window : ContainerControl
 
         ApplyWindowTheme();
         ThemeManager.TokensChanged += ApplyWindowTheme;
+        MotionSettings.Changed += OnMotionSettingsChanged;
 
         _inputRouter = new InputRouter(this);
 
@@ -417,6 +418,9 @@ public class Window : ContainerControl
         FillChildren();
         RegisterShown();
     }
+
+    /// <summary>Repaints so a frozen reduced-motion indicator gets a paint pass to re-arm on.</summary>
+    private void OnMotionSettingsChanged() => InvalidateVisual();
 
     /// <summary>
     /// Apply DWM attributes from the current theme + chrome. Used both at
@@ -573,6 +577,7 @@ public class Window : ContainerControl
     public void Close()
     {
         ThemeManager.TokensChanged -= ApplyWindowTheme;
+        MotionSettings.Changed -= OnMotionSettingsChanged;
         if (Handle != IntPtr.Zero)
             NativeMethods.PostMessage(Handle, NativeConstants.WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
     }
@@ -895,6 +900,7 @@ public class Window : ContainerControl
             // Also unsubscribed by Close(); the native close path (Alt+F4, taskbar) reaches only
             // here, and without this the static event keeps the whole window graph alive.
             ThemeManager.TokensChanged -= ApplyWindowTheme;
+            MotionSettings.Changed -= OnMotionSettingsChanged;
             TeardownWindowResources();
             DestroyHandle();
             return IntPtr.Zero;
@@ -905,6 +911,7 @@ public class Window : ContainerControl
             // Covers destruction that bypasses WM_CLOSE (e.g. an owner destroying owned windows),
             // so the teardown here must be idempotent with the WM_CLOSE path above.
             ThemeManager.TokensChanged -= ApplyWindowTheme;
+            MotionSettings.Changed -= OnMotionSettingsChanged;
             TeardownWindowResources();
             DisposeContentTree();
             if (NotifyWindowDestroyed(this))
@@ -956,6 +963,15 @@ public class Window : ContainerControl
                 );
             }
             InvalidateVisual();
+            return base.HandleMessage(msg, wParam, lParam);
+        }
+
+        if (msg == NativeConstants.WM_SETTINGCHANGE)
+        {
+            // Every top-level window receives its own copy of this broadcast; whichever one
+            // processes it first is the one whose Refresh() detects the flip and raises
+            // MotionSettings.Changed, which every subscribed window (including this one) reacts to.
+            MotionSettings.Refresh();
             return base.HandleMessage(msg, wParam, lParam);
         }
 

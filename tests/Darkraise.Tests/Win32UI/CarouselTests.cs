@@ -428,4 +428,20 @@ public class CarouselTests
         c.OnMouseMove(23, 15); // left arrow disabled at the first slide
         Assert.Equal(CursorType.Arrow, c.Cursor);
     }
+
+    // ── Reduced motion (Task 5.3, M-27): TransitionDuration's read point clamps via MotionSettings ──
+
+    [Fact]
+    public void TickForTests_SlidingMidFlight_SettlesOneTickAfterAnimationsAreDisabled()
+    {
+        var c = ThreeSlideCarousel(100, 50);
+        c.BeginTransitionForTests(target: 1, direction: 1);
+        c.TickForTests(175f); // half of the default 350ms
+        Assert.True(c.IsAnimatingForTests);
+
+        using var scope = new MotionSettingsScope(false); // OS animations turned off mid-flight
+        c.TickForTests(1f); // TransitionDuration now reads 0 live — one more tick settles fully
+        Assert.False(c.IsAnimatingForTests);
+        Assert.Equal(0, c.Children[1].X);
+    }
 }

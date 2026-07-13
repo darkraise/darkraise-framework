@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Controls;
 
 using System;
+using Darkraise.Win32UI.Theming;
 
 /// <summary>
 /// Frame-rate-independent angle interpolator for rotating icon indicators
@@ -37,6 +38,13 @@ internal sealed class AngleTween
     /// </summary>
     public bool Tick(float deltaMs)
     {
+        // Reduced motion: skip the decay and jump straight to the target (the OS "show animations off"
+        // convention treats chevron/disclosure rotation as smooth motion to disable).
+        if (!MotionSettings.AnimationsEnabled)
+        {
+            _current = _target;
+            return false;
+        }
         float factor = 1f - MathF.Pow(0.6f, deltaMs / 16f);
         _current += (_target - _current) * factor;
         if (IsAnimating)

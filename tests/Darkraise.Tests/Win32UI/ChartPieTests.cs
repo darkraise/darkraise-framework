@@ -106,6 +106,23 @@ public class ChartPieTests
         Assert.Equal(0f, chart.SliceHoverForTests(1));
     }
 
+    // Reduced motion (Task 5.3, M-27): HoverDurationMs's read point clamps via MotionSettings.
+    [Fact]
+    public void SliceHover_MidFlight_SettlesOneTickAfterAnimationsAreDisabled()
+    {
+        var chart = Pie();
+        chart.IsVisualNode = true;
+        chart.ArrangeOverride(new Rectangle(0, 0, 300, 220));
+
+        chart.BeginSliceHoverForTests(1);
+        chart.TickForTests(70f); // half of the 140ms HoverDurationMs
+        Assert.True(chart.SliceHoverForTests(1) is > 0f and < 1f);
+
+        using var scope = new MotionSettingsScope(false); // OS animations turned off mid-flight
+        chart.TickForTests(1f); // HoverDurationMs now reads 0 live — one more tick settles fully
+        Assert.Equal(1f, chart.SliceHoverForTests(1));
+    }
+
     [Fact]
     public void HoveredSlice_GetsFadingHighlightBorder()
     {

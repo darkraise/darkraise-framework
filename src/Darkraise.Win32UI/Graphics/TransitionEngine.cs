@@ -1,5 +1,7 @@
 namespace Darkraise.Win32UI.Graphics;
 
+using Darkraise.Win32UI.Theming;
+
 /// <summary>
 /// Interpolates BoxStyle properties over a duration with cubic-bezier easing.
 /// Driven by FrameScheduler.Tick() calls.
@@ -25,7 +27,9 @@ internal sealed class TransitionEngine
         _from = from;
         _to = to;
         _elapsed = 0f;
-        _duration = durationMs;
+        // Clamped here (not left to the caller) so a future caller that omits durationMs and takes
+        // the 150f default still honors reduced motion, not just callers resolving it from a token.
+        _duration = MotionSettings.Clamp(durationMs);
         Current = from;
     }
 

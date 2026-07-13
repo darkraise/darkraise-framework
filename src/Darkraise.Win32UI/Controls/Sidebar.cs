@@ -354,7 +354,7 @@ public class Sidebar : Panel, IFrameTickable
             StopAnim();
             return;
         }
-        float duration = (float)TransitionDuration.TotalMilliseconds;
+        float duration = MotionSettings.Clamp((float)TransitionDuration.TotalMilliseconds);
         _animProgress = duration <= 0 ? 1f : System.Math.Min(1f, _animProgress + deltaMs / duration);
         float eased = OverlayMotion.EaseOut(_animProgress);
         Width = _animFromWidth + (int)System.MathF.Round((_animToWidth - _animFromWidth) * eased);

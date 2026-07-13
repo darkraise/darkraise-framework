@@ -76,4 +76,30 @@ public class ModalDialogTests
         var t = ThemeManager.Current;
         Assert.Equal(t.Border, dialog.TitleIconColorForTests);
     }
+
+    // ── Reduced motion (Task 5.3, M-27): the token clamp reaches a mid-flight fade ──
+
+    private static Window WireWindow()
+    {
+        var window = new Window { Width = 800, Height = 600 };
+        window.SetFrameSchedulerForTest(new FrameScheduler(window));
+        return window;
+    }
+
+    [Fact]
+    public void FrameTick_OpeningMidFlight_SettlesOneTickAfterAnimationsAreDisabled()
+    {
+        var dialog = new ModalDialog { IsVisualNode = true };
+        dialog.OwnerWindow = WireWindow();
+        dialog.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+
+        dialog.IsOpen = true;
+        var fx = (IFrameTickable)dialog;
+        fx.OnFrameTick(ThemeManager.Current.MotionExpressiveMs / 2f); // partway through the open fade
+        Assert.True(dialog.Opacity < 0.999f);
+
+        using var scope = new MotionSettingsScope(false); // OS animations turned off mid-flight
+        fx.OnFrameTick(1f); // OpenDuration now reads 0 live — one more tick settles fully
+        Assert.Equal(1f, dialog.Opacity);
+    }
 }

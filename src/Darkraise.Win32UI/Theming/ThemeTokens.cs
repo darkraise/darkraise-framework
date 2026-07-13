@@ -135,23 +135,27 @@ public record ThemeTokens
     // The fixed duration scale. Consumed by a later motion phase — no animation call site reads
     // these yet — but named centrally now so that phase has no literals to invent.
 
+    // Reduced motion (M-27, design-system.md:299-300): every duration below is clamped to 0 through
+    // MotionSettings.AnimationsEnabled here, at the single point every §7 consumer already reads
+    // live — ambient environment state like the theme itself, not a clamp repeated at each call site.
+
     /// <summary>90ms — hover fades, glyph color, current-item marker cross-fade.</summary>
-    public float MotionMicroMs => 90f;
+    public float MotionMicroMs => MotionSettings.AnimationsEnabled ? 90f : 0f;
 
     /// <summary>150ms — check marks, switch thumb.</summary>
-    public float MotionStateMs => 150f;
+    public float MotionStateMs => MotionSettings.AnimationsEnabled ? 150f : 0f;
 
     /// <summary>180ms — popovers, menus, tooltips.</summary>
-    public float MotionOpenMs => 180f;
+    public float MotionOpenMs => MotionSettings.AnimationsEnabled ? 180f : 0f;
 
     /// <summary>240ms — dialogs, drawers, toasts.</summary>
-    public float MotionExpressiveMs => 240f;
+    public float MotionExpressiveMs => MotionSettings.AnimationsEnabled ? 240f : 0f;
 
     /// <summary>320ms — sheet and page transitions.</summary>
-    public float MotionLargeMs => 320f;
+    public float MotionLargeMs => MotionSettings.AnimationsEnabled ? 320f : 0f;
 
     /// <summary>140ms hover fade-out — slower than the 90ms fade-in so it absorbs transient pointer passes.</summary>
-    public float HoverOutMs => 140f;
+    public float HoverOutMs => MotionSettings.AnimationsEnabled ? 140f : 0f;
 
     /// <summary>Exit/close durations run this fraction of their matching entrance duration (the "60% law").</summary>
     public float MotionExitFactor => 0.6f;

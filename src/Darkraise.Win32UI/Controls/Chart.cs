@@ -3,6 +3,7 @@ namespace Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.Charting;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
 
 public class Chart : Control, IFrameTickable
 {
@@ -452,7 +453,7 @@ public class Chart : Control, IFrameTickable
     {
         if (_animating)
         {
-            _progress = MathF.Min(1f, _progress + deltaMs / MathF.Max(_durationMs, 1f));
+            _progress = MathF.Min(1f, _progress + deltaMs / MathF.Max(MotionSettings.Clamp(_durationMs), 1f));
             if (_progress >= 1f)
             {
                 _animating = false;
@@ -475,7 +476,7 @@ public class Chart : Control, IFrameTickable
 
     private void AdvanceSliceHover(float deltaMs)
     {
-        float step = deltaMs / HoverDurationMs;
+        float step = deltaMs / MotionSettings.Clamp(HoverDurationMs);
         for (int i = 0; i < _sliceHover.Length; i++)
         {
             float target = SliceHoverTarget(i);
@@ -488,7 +489,7 @@ public class Chart : Control, IFrameTickable
 
     private void AdvanceScatterHover(float deltaMs)
     {
-        float step = deltaMs / HoverDurationMs;
+        float step = deltaMs / MotionSettings.Clamp(HoverDurationMs);
         float target = ScatterHoverTarget();
         if (_scatterHoverT < target)
             _scatterHoverT = MathF.Min(target, _scatterHoverT + step);

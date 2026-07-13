@@ -290,4 +290,22 @@ public class SwapTests
         Assert.Equal(def.Width + 2, outlined.Width);
         Assert.Equal(def.Height + 2, outlined.Height);
     }
+
+    // ── Reduced motion (Task 5.3, M-27): Duration's read point clamps via MotionSettings ──
+
+    [Fact]
+    public void FrameTick_TogglingMidFlight_SettlesOneTickAfterAnimationsAreDisabled()
+    {
+        var swap = new Swap();
+        swap.SetProgressForTest(0f);
+        swap.SetIsOnForTest(true); // target = 1, bypassing SyncAnimation's scheduler gate
+        var fx = (IFrameTickable)swap;
+
+        fx.OnFrameTick(swap.Duration.Milliseconds / 2f); // partway through the default 200ms
+        Assert.True(swap.ProgressForTest is > 0f and < 1f);
+
+        using var scope = new MotionSettingsScope(false); // OS animations turned off mid-flight
+        fx.OnFrameTick(1f); // Duration now reads 0 live — Math.Max(1.0, 0) keeps the divisor safe
+        Assert.Equal(1f, swap.ProgressForTest);
+    }
 }

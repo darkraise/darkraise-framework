@@ -2,6 +2,7 @@ namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
 
 /// <summary>
 /// A circular progress meter. Use it for DETERMINATE progress: a 0–100 <see cref="Value"/> with an
@@ -302,7 +303,9 @@ public class CircularProgressBar : Control, IFrameTickable
         if (_animatingValue)
         {
             float target = TargetFraction;
-            float step = deltaMs / TweenMs;
+            // A zeroed TweenMs yields step = +Infinity (float division, not a throw), which the
+            // Min/Max clamp below immediately snaps to target.
+            float step = deltaMs / MotionSettings.Clamp(TweenMs);
             if (MathF.Abs(target - _drawnFraction) <= step)
             {
                 _drawnFraction = target;
