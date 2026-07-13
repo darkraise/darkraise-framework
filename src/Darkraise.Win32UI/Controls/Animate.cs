@@ -3,6 +3,7 @@ namespace Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
 
 /// <summary>
 /// Wraps a single child control and applies CSS-style animation.
@@ -25,6 +26,12 @@ public class Animate : ContainerControl, IFrameTickable, IVisualEffect
 
     public AnimationType Type { get; set; } = AnimationType.Spin;
     public TimeSpan Duration { get; set; } = TimeSpan.FromSeconds(1);
+
+    // Spin keeps running under reduced motion (it reads as a busy indicator, not decoration); every
+    // other preset freezes at rest — see media-motion.md's reduced-motion preset rows.
+    private bool AnimationRuns => _isActive && (MotionSettings.AnimationsEnabled || Type == AnimationType.Spin);
+
+    internal float ProgressForTest => _progress;
 
     private bool _isActive = true;
     public bool IsActive
@@ -74,6 +81,18 @@ public class Animate : ContainerControl, IFrameTickable, IVisualEffect
 
     protected override BoxStyle ComputeBoxStyle() => new BoxStyle { ClipChildren = false };
 
+    // Paint-time re-arm: a preset that never registered (reduced motion was already on when it first
+    // arranged) or unregistered mid-flight picks its animation back up once animations are re-enabled
+    // and a paint pass reaches it (the WM_SETTINGCHANGE handler's window invalidate).
+    protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
+    {
+        base.OnPaintContent(ctx, contentArea);
+        if (_isActive)
+            StartAnimation();
+    }
+
+    internal void PaintContentForTest(IDrawingContext ctx) => OnPaintContent(ctx, default);
+
     // ── Animation transforms (retained mode — called by VisualTreeRenderer) ──
 
     /// <summary>
@@ -82,7 +101,7 @@ public class Animate : ContainerControl, IFrameTickable, IVisualEffect
     /// </summary>
     internal void ApplyAnimationTransform(IDrawingContext ctx, float w, float h)
     {
-        if (!_isActive)
+        if (!AnimationRuns)
             return;
         ApplyTransform(ctx, w, h);
     }
@@ -145,7 +164,7 @@ public class Animate : ContainerControl, IFrameTickable, IVisualEffect
     }
 
     /// <summary>True if the animation needs children rendered twice (base + animated overlay).</summary>
-    internal bool NeedsDualRender => _isActive && Type == AnimationType.Ping;
+    internal bool NeedsDualRender => AnimationRuns && Type == AnimationType.Ping;
 
     // ── IVisualEffect (renderer-driven opacity/transform; see VisualTreeRenderer) ──
     float IVisualEffect.EffectOpacity => GetAnimationOpacity();
@@ -159,6 +178,9 @@ public class Animate : ContainerControl, IFrameTickable, IVisualEffect
     {
         if (!_isActive)
             return 1f;
+        if (!AnimationRuns)
+            // Reduced motion at rest: Pulse holds a static 70% dim; Ping/Bounce paint the child fully opaque.
+            return Type == AnimationType.Pulse ? 0.7f : 1f;
         return Type switch
         {
             // WPF reference: opacity 1→0.5→1 (ease-in-out sine wave)
@@ -187,7 +209,7 @@ public class Animate : ContainerControl, IFrameTickable, IVisualEffect
             ctx.PushOpacity(opacity);
 
         // Apply animation transform
-        if (_isActive)
+        if (AnimationRuns)
             ApplyTransform(ctx, w, h);
 
         ctx.Translate(Child.X, Child.Y);
@@ -202,6 +224,14 @@ public class Animate : ContainerControl, IFrameTickable, IVisualEffect
 
     void IFrameTickable.OnFrameTick(float deltaMs)
     {
+        if (!AnimationRuns)
+        {
+            // Reduced motion turned a non-Spin preset off mid-flight: freeze at rest and stop ticking
+            // so the window's frame timer can go idle. A later paint pass re-arms it if it flips back on.
+            StopAnimation();
+            Invalidate();
+            return;
+        }
         _progress += deltaMs / (float)Duration.TotalMilliseconds;
         if (_progress >= 1f)
             _progress -= 1f;
@@ -224,10 +254,15 @@ public class Animate : ContainerControl, IFrameTickable, IVisualEffect
 
     private void StartAnimation()
     {
+        if (!AnimationRuns)
+            return;
         if (IsVisualNode)
         {
-            _registeredScheduler = OwnerWindow?.FrameScheduler;
-            _registeredScheduler?.RegisterContinuous(this);
+            if (_registeredScheduler is null && OwnerWindow?.FrameScheduler is { } fs)
+            {
+                _registeredScheduler = fs;
+                fs.RegisterContinuous(this);
+            }
         }
         else if (Handle != IntPtr.Zero && !_timerRunning)
         {

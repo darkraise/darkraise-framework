@@ -2,6 +2,7 @@ namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
 
 public class ProgressBar : Control, IFrameTickable
 {
@@ -20,6 +21,12 @@ public class ProgressBar : Control, IFrameTickable
     // Full indeterminate sweep (segment travels from off the left edge to off the right
     // edge) in ~1.3 s — matched to the previous tick cadence.
     private const float AnimSweepMs = 1333f;
+
+    // status.md: the indeterminate sweep is exempt from reduced-motion zeroing (it is the sanctioned
+    // progress-indicator loop) but drops to a slow 2000ms cadence when OS animations are off.
+    private const float ReducedAnimSweepMs = 2000f;
+
+    private static float EffectiveSweepMs => MotionSettings.AnimationsEnabled ? AnimSweepMs : ReducedAnimSweepMs;
 
     public double Value
     {
@@ -95,7 +102,7 @@ public class ProgressBar : Control, IFrameTickable
 
     void IFrameTickable.OnFrameTick(float deltaMs)
     {
-        _animOffset += deltaMs / AnimSweepMs;
+        _animOffset += deltaMs / EffectiveSweepMs;
         if (_animOffset > 1f)
             _animOffset -= 1f;
     }

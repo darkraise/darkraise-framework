@@ -32,8 +32,10 @@ public class Skeleton : Control, IFrameTickable
     protected override BoxStyle ComputeBoxStyle()
     {
         // Opacity cycles 1.0 → 0.5 → 1.0 over Duration (matches Tailwind's
-        // animate-pulse keyframes: opacity 1 / 0.5 / 1).
-        float alpha = 0.75f + 0.25f * System.MathF.Cos(_progress * System.MathF.PI * 2f);
+        // animate-pulse keyframes: opacity 1 / 0.5 / 1); reduced motion freezes at a fixed 0.8.
+        float alpha = MotionSettings.AnimationsEnabled
+            ? 0.75f + 0.25f * System.MathF.Cos(_progress * System.MathF.PI * 2f)
+            : 0.8f;
         return new BoxStyle
         {
             Background = Tokens.Surface3,
@@ -54,6 +56,13 @@ public class Skeleton : Control, IFrameTickable
 
     void IFrameTickable.OnFrameTick(float deltaMs)
     {
+        if (!MotionSettings.AnimationsEnabled)
+        {
+            _scheduler?.UnregisterContinuous(this);
+            _scheduler = null;
+            InvalidateBoxStyle(animate: false);
+            return;
+        }
         _progress += deltaMs / (float)Duration.TotalMilliseconds;
         if (_progress >= 1f)
             _progress -= 1f;
@@ -63,7 +72,17 @@ public class Skeleton : Control, IFrameTickable
     public override void ArrangeOverride(Rectangle bounds)
     {
         base.ArrangeOverride(bounds);
-        if (_scheduler is null && IsVisualNode && OwnerWindow?.FrameScheduler is { } fs)
+        EnsureRegisteredIfAnimating();
+    }
+
+    // Paint-time re-arm: a Skeleton that never registered (reduced motion was already on when it
+    // first arranged) or unregistered mid-pulse picks its pulse back up once animations are
+    // re-enabled and a paint pass reaches it (the WM_SETTINGCHANGE handler's window invalidate).
+    protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea) => EnsureRegisteredIfAnimating();
+
+    private void EnsureRegisteredIfAnimating()
+    {
+        if (_scheduler is null && MotionSettings.AnimationsEnabled && IsVisualNode && OwnerWindow?.FrameScheduler is { } fs)
         {
             _scheduler = fs;
             _scheduler.RegisterContinuous(this);
@@ -76,4 +95,6 @@ public class Skeleton : Control, IFrameTickable
         _scheduler = null;
         base.OnDisposing();
     }
+
+    internal void PaintContentForTest(IDrawingContext ctx) => OnPaintContent(ctx, default);
 }

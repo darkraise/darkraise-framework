@@ -26,6 +26,11 @@ public class Marquee : Control, IFrameTickable
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
+        // Paint-time re-arm: a Marquee that never registered (reduced motion was already on when it
+        // first arranged) or unregistered mid-scroll resumes once animations are re-enabled and a
+        // paint pass reaches it (the WM_SETTINGCHANGE handler's window invalidate).
+        EnsureRegisteredIfAnimating();
+
         if (string.IsNullOrEmpty(Text))
             return;
 
@@ -64,8 +69,18 @@ public class Marquee : Control, IFrameTickable
 
     internal void PaintContentForTest(IDrawingContext ctx, Rectangle contentArea) => OnPaintContent(ctx, contentArea);
 
+    internal float OffsetForTest => _offset;
+
     void IFrameTickable.OnFrameTick(float deltaMs)
     {
+        if (!MotionSettings.AnimationsEnabled)
+        {
+            _offset = 0f;
+            _scheduler?.UnregisterContinuous(this);
+            _scheduler = null;
+            Invalidate();
+            return;
+        }
         _offset += PixelsPerSecond * deltaMs / 1000f;
         Invalidate();
     }
@@ -73,7 +88,12 @@ public class Marquee : Control, IFrameTickable
     public override void ArrangeOverride(Rectangle bounds)
     {
         base.ArrangeOverride(bounds);
-        if (_scheduler is null && IsVisualNode && OwnerWindow?.FrameScheduler is { } fs)
+        EnsureRegisteredIfAnimating();
+    }
+
+    private void EnsureRegisteredIfAnimating()
+    {
+        if (_scheduler is null && MotionSettings.AnimationsEnabled && IsVisualNode && OwnerWindow?.FrameScheduler is { } fs)
         {
             _scheduler = fs;
             _scheduler.RegisterContinuous(this);
