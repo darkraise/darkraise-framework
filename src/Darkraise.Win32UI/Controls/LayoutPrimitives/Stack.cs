@@ -77,6 +77,7 @@ public class Stack : Panel
     /// property is accepted for API parity but takes effect only when
     /// <see cref="StackLayout"/> grows wrap support (Phase 5+).
     /// </summary>
+    [Obsolete("No-op — wrapping is WrapPanel/FlowLayout's job (§13.5).")]
     public bool Wrap { get; set; }
 
     private protected virtual Orientation StackOrientation => Orientation.Vertical;

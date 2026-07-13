@@ -803,16 +803,13 @@ internal static class LayoutPrimitiveDemos
 
         stack.Add(
             Section(
-                "Wrap",
+                "Wrap (not implemented — use WrapPanel)",
                 """
-                var inline = new LPC.Inline
-                {
-                    Gap = LPC.StackGap.Sm,
-                    Wrap = true,
-                    Width = 296,
-                };
+                var inline = new LPC.Inline { Gap = LPC.StackGap.Sm, Width = 296 };
                 for (int i = 1; i <= 12; i++)
                     inline.Add(new Badge { Text = $"tag-{i}", Variant = Badge.BadgeVariant.Outline });
+                // Inline/Stack have no wrap support (Inline.Wrap is an [Obsolete] no-op) — the row
+                // just overflows its width. Use LPC.WrapPanel for children that should flow to new lines.
                 """,
                 BuildInlineWrap()
             )
@@ -890,12 +887,7 @@ internal static class LayoutPrimitiveDemos
     private static Control BuildInlineWrap()
     {
         var region = RegionPanel(string.Empty, SurfaceLevel.Surface1, 320);
-        var inner = new LPC.Inline
-        {
-            Gap = LPC.StackGap.Sm,
-            Wrap = true,
-            Width = 296,
-        };
+        var inner = new LPC.Inline { Gap = LPC.StackGap.Sm, Width = 296 };
         for (int i = 1; i <= 12; i++)
             inner.Add(new Badge { Text = $"tag-{i}", Variant = Badge.BadgeVariant.Outline });
         region.Add(inner);

@@ -96,6 +96,7 @@ public class StackPrimitiveBuilder : ViewBuilder<Stack, StackPrimitiveBuilder>
     }
 
     /// <summary>Allows children to wrap onto additional lines.</summary>
+    [Obsolete("No-op — wrapping is WrapPanel/FlowLayout's job (§13.5).")]
     public StackPrimitiveBuilder Wrap(bool w = true)
     {
         Control.Wrap = w;
@@ -135,6 +136,7 @@ public class InlineBuilder : ViewBuilder<Inline, InlineBuilder>
     }
 
     /// <summary>Allows children to wrap onto additional lines.</summary>
+    [Obsolete("No-op — wrapping is WrapPanel/FlowLayout's job (§13.5).")]
     public InlineBuilder Wrap(bool w = true)
     {
         Control.Wrap = w;
@@ -184,6 +186,7 @@ public class GridBuilder : ViewBuilder<Grid, GridBuilder>
     }
 
     /// <summary>Accepted for web-API parity; column count is currently honoured verbatim.</summary>
+    [Obsolete("No-op — no responsive behavior is implemented.")]
     public GridBuilder Responsive(bool r = true)
     {
         Control.Responsive = r;

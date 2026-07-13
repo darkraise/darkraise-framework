@@ -171,12 +171,7 @@ internal static class CodeEditorDemos
             () => editor.InsertSnippet("for (int $1 = 0; $1 < ${2:count}; $1++)\n{\n    $0\n}")
         );
 
-        var toolRow = new LPC.Inline
-        {
-            Gap = LPC.StackGap.Xs,
-            Align = StackAlign.Center,
-            Wrap = true,
-        };
+        var toolRow = new LPC.Inline { Gap = LPC.StackGap.Xs, Align = StackAlign.Center };
         toolRow.Add(undo);
         toolRow.Add(redo);
         toolRow.Add(Sep());
@@ -264,12 +259,7 @@ internal static class CodeEditorDemos
         };
         replaceAll.Click += () => editor.ReplaceAll(replaceBox.Text);
 
-        var findRow = new LPC.Inline
-        {
-            Gap = LPC.StackGap.Sm,
-            Align = StackAlign.Center,
-            Wrap = true,
-        };
+        var findRow = new LPC.Inline { Gap = LPC.StackGap.Sm, Align = StackAlign.Center };
         findRow.Add(findBox);
         findRow.Add(findPrev);
         findRow.Add(findNext);
@@ -278,12 +268,7 @@ internal static class CodeEditorDemos
         findRow.Add(useRegex);
         findRow.Add(findMatchLabel);
 
-        var replaceRow = new LPC.Inline
-        {
-            Gap = LPC.StackGap.Sm,
-            Align = StackAlign.Center,
-            Wrap = true,
-        };
+        var replaceRow = new LPC.Inline { Gap = LPC.StackGap.Sm, Align = StackAlign.Center };
         replaceRow.Add(replaceBox);
         replaceRow.Add(replaceOne);
         replaceRow.Add(replaceAll);
@@ -443,12 +428,7 @@ internal static class CodeEditorDemos
             .OnSelectionChanged(i => editor.StickyScroll = i == 1)
             .Build();
 
-        var options = new LPC.Inline
-        {
-            Gap = LPC.StackGap.Lg,
-            Align = StackAlign.Center,
-            Wrap = true,
-        };
+        var options = new LPC.Inline { Gap = LPC.StackGap.Lg, Align = StackAlign.Center };
         options.Add(OptionGroup("Language", langCombo));
         options.Add(OptionGroup("Indent", indentMode));
         options.Add(OptionGroup("Gutter", gutter));

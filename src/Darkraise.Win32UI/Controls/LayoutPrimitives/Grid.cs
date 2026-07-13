@@ -76,7 +76,8 @@ public class Grid : Panel
     }
 
     /// <summary>Accepted for web parity; see remarks on the class.</summary>
-    public bool Responsive { get; set; } = true;
+    [Obsolete("No-op — no responsive behavior is implemented.")]
+    public bool Responsive { get; set; }
 
     public override Size MeasureOverride(Size available)
     {
