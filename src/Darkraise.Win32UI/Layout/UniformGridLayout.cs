@@ -76,25 +76,34 @@ public class UniformGridLayout : ILayoutManager
 
     public Size Measure(IReadOnlyList<Controls.Control> children, Size available, Padding padding)
     {
-        int contentW = Math.Max(available.Width - padding.Horizontal, 0);
+        // Under an unbounded width (a hug-measuring ancestor) `available.Width` is ~int.MaxValue; the
+        // per-cell math below must not see it either (it would hand every child an equally unbounded
+        // cellW), so contentW/cellW fall back to 0 and children are measured fully unconstrained instead.
+        bool unboundedWidth = available.Width >= int.MaxValue / 2;
+        int contentW = unboundedWidth ? 0 : Math.Max(available.Width - padding.Horizontal, 0);
         var (rows, cols) = Resolve(CountVisible(children), contentW);
 
         int cellW = cols > 0 ? (contentW - HSpacing * (cols - 1)) / cols : contentW;
         if (cellW < 0)
             cellW = 0;
 
+        int maxCellW = 0;
         int maxCellH = 0;
         foreach (var child in children)
         {
             if (!child.Visible)
                 continue;
             var m = child.Margin;
-            var desired = child.MeasureOverride(new Size(Math.Max(cellW - m.Horizontal, 0), int.MaxValue));
+            var desired = child.MeasureOverride(
+                unboundedWidth ? new Size(int.MaxValue, int.MaxValue) : new Size(Math.Max(cellW - m.Horizontal, 0), int.MaxValue)
+            );
+            maxCellW = Math.Max(maxCellW, desired.Width + m.Horizontal);
             maxCellH = Math.Max(maxCellH, desired.Height + m.Vertical);
         }
 
         int totalH = rows * maxCellH + VSpacing * Math.Max(rows - 1, 0) + padding.Vertical;
-        return new Size(available.Width, totalH);
+        int totalW = unboundedWidth ? cols * maxCellW + HSpacing * Math.Max(cols - 1, 0) + padding.Horizontal : available.Width;
+        return new Size(totalW, totalH);
     }
 
     public void Arrange(IReadOnlyList<Controls.Control> children, Rectangle bounds, Padding padding)

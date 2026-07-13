@@ -86,12 +86,17 @@ public class Grid : Panel
         int colCount = (int)_cols;
         int gap = ResolveGap(_gap);
 
+        // Under an unbounded width (a hug-measuring ancestor) `available.Width` is ~int.MaxValue;
+        // contentW/cellW must not see it either (it would hand every child an equally unbounded cellW).
+        bool unboundedWidth = available.Width >= int.MaxValue / 2;
         int contentW = System.Math.Max(available.Width - ep.Horizontal, 0);
         int cellW = colCount > 0 ? (contentW - gap * (colCount - 1)) / colCount : contentW;
         if (cellW < 0)
             cellW = 0;
 
-        // Walk children in row-major order; track each row's max cell height.
+        // Walk children in row-major order; track each row's max cell height, and — only under an
+        // unbounded width — each column's own natural (hug) width for the fallback below.
+        var colW = unboundedWidth ? new int[colCount] : [];
         int rowH = 0,
             totalH = 0,
             idx = 0;
@@ -100,8 +105,17 @@ public class Grid : Panel
             if (!child.Visible)
                 continue;
             var m = child.Margin;
-            var desired = child.MeasureOverride(new Size(System.Math.Max(cellW - m.Horizontal, 0), int.MaxValue));
+            var desired = child.MeasureOverride(
+                unboundedWidth
+                    ? new Size(int.MaxValue, int.MaxValue)
+                    : new Size(System.Math.Max(cellW - m.Horizontal, 0), int.MaxValue)
+            );
             rowH = System.Math.Max(rowH, desired.Height + m.Vertical);
+            if (unboundedWidth)
+            {
+                int col = idx % colCount;
+                colW[col] = System.Math.Max(colW[col], desired.Width + m.Horizontal);
+            }
             idx++;
             if (idx % colCount == 0)
             {
@@ -117,8 +131,18 @@ public class Grid : Panel
         if (idx <= colCount)
             totalH = System.Math.Max(totalH, rowH);
 
+        int naturalW = 0;
+        if (unboundedWidth)
+        {
+            foreach (var w in colW)
+                naturalW += w;
+            naturalW += gap * System.Math.Max(colCount - 1, 0);
+        }
+
         return new Size(
-            HasExplicitWidth ? Width : System.Math.Max(contentW, 0) + ep.Horizontal,
+            HasExplicitWidth ? Width
+                : unboundedWidth ? naturalW + ep.Horizontal
+                : System.Math.Max(contentW, 0) + ep.Horizontal,
             HasExplicitHeight ? Height : totalH + ep.Vertical
         );
     }

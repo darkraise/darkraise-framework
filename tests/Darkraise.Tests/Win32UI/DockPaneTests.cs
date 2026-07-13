@@ -41,6 +41,37 @@ public class DockPaneTests
         Assert.Equal(40, size.Height);
     }
 
+    // ── Unbounded measure guard (CL-7) ──
+
+    [Fact]
+    public void Right_UnboundedHeight_FallsBackToContentCrossHeight()
+    {
+        var pane = new DockPane { Edge = DockEdge.Right, Content = new Fixed(120, 40) };
+        var size = pane.MeasureOverride(new Size(400, int.MaxValue));
+        Assert.True(size.Height < int.MaxValue / 2, $"height must be finite, was {size.Height}");
+        Assert.Equal(120, size.Width); // main axis (Extent) unaffected by the cross-axis guard
+        Assert.Equal(40, size.Height); // cross axis falls back to the content's own hug height
+    }
+
+    [Fact]
+    public void Bottom_UnboundedWidth_FallsBackToContentCrossWidth()
+    {
+        var pane = new DockPane { Edge = DockEdge.Bottom, Content = new Fixed(120, 40) };
+        var size = pane.MeasureOverride(new Size(int.MaxValue, 300));
+        Assert.True(size.Width < int.MaxValue / 2, $"width must be finite, was {size.Width}");
+        Assert.Equal(120, size.Width); // cross axis falls back to the content's own hug width
+        Assert.Equal(40, size.Height); // main axis (Extent) unaffected
+    }
+
+    [Fact]
+    public void FixedExtent_UnboundedCrossAxis_FallsBackToZero_NoContentToMeasure()
+    {
+        var pane = new DockPane { Edge = DockEdge.Right, Extent = 200 }; // no Content set
+        var size = pane.MeasureOverride(new Size(400, int.MaxValue));
+        Assert.Equal(200, size.Width);
+        Assert.Equal(0, size.Height); // nothing to derive a natural cross size from
+    }
+
     [Fact]
     public void FixedExtent_OverridesContentSize()
     {

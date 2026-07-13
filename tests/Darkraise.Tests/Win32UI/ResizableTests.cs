@@ -285,4 +285,40 @@ public class ResizableTests
         r.HandleForTest(0).PaintContentForTest(ctx, new Rectangle(0, 0, 8, 120));
         Assert.DoesNotContain(ctx.Rects, x => x.Op == "FillEllipse");
     }
+
+    // ── Unbounded measure guard (CL-7) ──
+
+    [Fact]
+    public void MeasureOverride_Horizontal_UnboundedBothAxes_SumsPanelHugWidths_MaxesCrossHeight()
+    {
+        var r = new Resizable
+        {
+            Orientation = Orientation.Horizontal,
+            Left = new Marker { FixedMeasure = new Size(100, 50) },
+            Right = new Marker { FixedMeasure = new Size(150, 80) },
+        };
+
+        var size = r.MeasureOverride(new Size(int.MaxValue, int.MaxValue));
+
+        Assert.True(size.Width < int.MaxValue / 2, $"width must be finite, was {size.Width}");
+        Assert.Equal(100 + 150 + 8, size.Width); // both panels' hug widths + one 8px (default HandleSize) band
+        Assert.Equal(80, size.Height); // max of the two panels' hug heights
+    }
+
+    [Fact]
+    public void MeasureOverride_Vertical_UnboundedBothAxes_SumsPanelHugHeights_MaxesCrossWidth()
+    {
+        var r = new Resizable
+        {
+            Orientation = Orientation.Vertical,
+            Left = new Marker { FixedMeasure = new Size(120, 60) },
+            Right = new Marker { FixedMeasure = new Size(90, 40) },
+        };
+
+        var size = r.MeasureOverride(new Size(int.MaxValue, int.MaxValue));
+
+        Assert.True(size.Height < int.MaxValue / 2, $"height must be finite, was {size.Height}");
+        Assert.Equal(60 + 40 + 8, size.Height);
+        Assert.Equal(120, size.Width); // max of the two panels' hug widths
+    }
 }

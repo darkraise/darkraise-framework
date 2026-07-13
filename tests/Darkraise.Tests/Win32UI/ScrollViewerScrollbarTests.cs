@@ -77,6 +77,24 @@ public class ScrollViewerScrollbarTests
         Assert.Equal(14, thumb.X); // travel starts after the 14px left stepper button
     }
 
+    // ── Unbounded measure guard (CL-7) ──
+
+    [Fact]
+    public void MeasureOverride_UnboundedWidth_FallsBackToContentWidth()
+    {
+        var child = new Panel { Width = 600, Height = 100 };
+        var viewer = new ScrollViewer { HorizontalScrollEnabled = true };
+        viewer.Add(child);
+        viewer.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(viewer);
+        viewer.ArrangeOverride(new Rectangle(0, 0, ViewW, ViewH)); // populates _contentWidth via PerformLayout
+
+        var size = viewer.MeasureOverride(new Size(int.MaxValue, 300));
+
+        Assert.True(size.Width < int.MaxValue / 2, $"width must be finite, was {size.Width}");
+        Assert.Equal(600, size.Width); // falls back to the content width captured during layout
+    }
+
     [Fact]
     public void HoveredThumb_ExpandsAndBrightens()
     {

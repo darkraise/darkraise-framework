@@ -549,7 +549,11 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
     /// </summary>
     public override Size MeasureOverride(Size available)
     {
-        var w = HasExplicitWidth ? Width : available.Width;
+        var w =
+            HasExplicitWidth ? Width
+            : available.Width < int.MaxValue / 2 ? available.Width // finite → fill
+            : _contentWidth > 0 ? _contentWidth // measured content
+            : 0;
         var h =
             HasExplicitHeight ? Height
             : available.Height < int.MaxValue / 2 ? available.Height // finite → fill

@@ -247,6 +247,65 @@ public class GridLayoutTests
         Assert.Equal(Rectangle.Empty, child.ArrangedBounds);
     }
 
+    // ── Unbounded measure guard (CL-7) ──
+
+    [Fact]
+    public void Measure_FullWeightStarColumn_Unbounded_ReturnsFiniteNaturalSize()
+    {
+        var grid = new GridLayout();
+        grid.RowDefinitions.Add(GridDefinition.Star());
+        grid.ColumnDefinitions.Add(GridDefinition.Star());
+
+        var child = new TestControl(120, 45);
+        grid.SetPosition(child, 0, 0);
+
+        var size = grid.Measure([child], new Size(int.MaxValue, int.MaxValue), Padding.Zero);
+
+        Assert.True(size.Width < int.MaxValue / 2, $"width must be finite, was {size.Width}");
+        Assert.True(size.Height < int.MaxValue / 2, $"height must be finite, was {size.Height}");
+        Assert.Equal(120, size.Width); // Star column/row fall back to the child's own hug size when unbounded
+        Assert.Equal(45, size.Height);
+    }
+
+    [Fact]
+    public void Measure_StarAndAutoMix_Unbounded_TotalStaysNonNegativeAndFinite()
+    {
+        var grid = new GridLayout();
+        grid.RowDefinitions.Add(GridDefinition.Star());
+        grid.ColumnDefinitions.Add(GridDefinition.Auto);
+        grid.ColumnDefinitions.Add(GridDefinition.Star());
+
+        var auto = new TestControl(40, 20);
+        var star = new TestControl(90, 30);
+        grid.SetPosition(auto, 0, 0);
+        grid.SetPosition(star, 0, 1);
+
+        var size = grid.Measure([auto, star], new Size(int.MaxValue, int.MaxValue), Padding.Zero);
+
+        Assert.True(size.Width >= 0, $"width must not wrap negative, was {size.Width}");
+        Assert.True(size.Width < int.MaxValue / 2, $"width must be finite, was {size.Width}");
+        Assert.True(size.Height >= 0, $"height must not wrap negative, was {size.Height}");
+        Assert.True(size.Height < int.MaxValue / 2, $"height must be finite, was {size.Height}");
+        Assert.Equal(40 + 90, size.Width); // Auto column (40) + Star column falling back to its own hug width (90)
+        Assert.Equal(30, size.Height); // the single Star row falls back to the tallest child in it
+    }
+
+    [Fact]
+    public void Measure_OnlyWidthUnbounded_RowStarAxisStaysBoundedAndUnaffected()
+    {
+        var grid = new GridLayout();
+        grid.RowDefinitions.Add(GridDefinition.Star());
+        grid.ColumnDefinitions.Add(GridDefinition.Star());
+
+        var child = new TestControl(70, 25);
+        grid.SetPosition(child, 0, 0);
+
+        var size = grid.Measure([child], new Size(int.MaxValue, 200), Padding.Zero);
+
+        Assert.Equal(70, size.Width); // column Star axis is unbounded -> falls back to the child's hug width
+        Assert.Equal(200, size.Height); // row Star axis is bounded -> distributes the full 200px as before
+    }
+
     // ── Instance-scoped positions ──
 
     [Fact]

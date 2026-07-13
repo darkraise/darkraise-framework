@@ -254,9 +254,45 @@ public class Resizable : ContainerControl
     public override Layout.Size MeasureOverride(Layout.Size available)
     {
         // A split container fills its slot; honour an explicit size, otherwise take what's offered.
-        int w = HasExplicitWidth ? Width : available.Width;
-        int h = HasExplicitHeight ? Height : available.Height;
+        // Panels are percent-based — there is no natural pixel total under an unbounded constraint, so
+        // fall back to each panel's own hug measure: summed (+ handle bands) on the main axis, maxed on
+        // the cross axis.
+        bool horizontal = Orientation == Orientation.Horizontal;
+        int w =
+            HasExplicitWidth ? Width
+            : available.Width < int.MaxValue / 2 ? available.Width
+            : horizontal ? NaturalMainExtent()
+            : NaturalCrossExtent();
+        int h =
+            HasExplicitHeight ? Height
+            : available.Height < int.MaxValue / 2 ? available.Height
+            : horizontal ? NaturalCrossExtent()
+            : NaturalMainExtent();
         return new Layout.Size(w, h);
+    }
+
+    private int NaturalMainExtent()
+    {
+        int sum = 0;
+        foreach (var p in _panels)
+            if (p.Content is { } c)
+            {
+                var natural = c.MeasureOverride(new Layout.Size(int.MaxValue, int.MaxValue));
+                sum += Orientation == Orientation.Horizontal ? natural.Width : natural.Height;
+            }
+        return sum + System.Math.Max(_panels.Count - 1, 0) * HandleSize;
+    }
+
+    private int NaturalCrossExtent()
+    {
+        int max = 0;
+        foreach (var p in _panels)
+            if (p.Content is { } c)
+            {
+                var natural = c.MeasureOverride(new Layout.Size(int.MaxValue, int.MaxValue));
+                max = System.Math.Max(max, Orientation == Orientation.Horizontal ? natural.Height : natural.Width);
+            }
+        return max;
     }
 
     public override void PerformLayout()

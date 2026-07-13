@@ -52,6 +52,14 @@ public class StackLayout(Orientation orientation, int spacing = 0) : ILayoutMana
             var childSize = child.MeasureOverride(childAvailable);
             var m = child.Margin;
 
+            // CL-7 tripwire: a fill-type Measure that skips the unbounded-guard idiom reports back
+            // ~int.MaxValue here, which wraps totalMain negative below and flings every later sibling
+            // offscreen — catch the offending child in debug builds instead of shipping the blank page.
+            System.Diagnostics.Debug.Assert(
+                (Orientation == Orientation.Vertical ? childSize.Height : childSize.Width) < int.MaxValue / 2,
+                "a child reported an unbounded main-axis size back to StackLayout (CL-7) — its Measure must guard against int.MaxValue"
+            );
+
             if (Orientation == Orientation.Vertical)
             {
                 totalMain += childSize.Height + m.Vertical;

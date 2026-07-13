@@ -191,4 +191,36 @@ public class FlowLayoutTests
         Assert.Equal(0, b.ArrangedBounds.Y);
         Assert.Equal(58, c.ArrangedBounds.Y); // 50 (max row height) + 8 (vSpacing)
     }
+
+    // ── Unbounded measure guard (CL-7) ──
+
+    [Fact]
+    public void Measure_Horizontal_Unbounded_ReturnsRowContentWidth_NotAvailable()
+    {
+        var flow = new FlowLayout(hSpacing: 4, vSpacing: 4);
+        var a = new TestControl(60, 30);
+        var b = new TestControl(80, 40);
+        Control[] children = [a, b];
+
+        var size = flow.Measure(children, new Size(int.MaxValue, int.MaxValue), Padding.Zero);
+
+        Assert.True(size.Width < int.MaxValue / 2, $"width must be finite, was {size.Width}");
+        Assert.Equal(60 + 4 + 80, size.Width); // single row: a + spacing + b, no wrap under unbounded width
+        Assert.Equal(40, size.Height); // max row height, unaffected by the guard
+    }
+
+    [Fact]
+    public void Measure_Vertical_Unbounded_ReturnsColumnContentHeight_NotAvailable()
+    {
+        var flow = new FlowLayout(hSpacing: 4, vSpacing: 4) { Orientation = Orientation.Vertical };
+        var a = new TestControl(60, 30);
+        var b = new TestControl(80, 40);
+        Control[] children = [a, b];
+
+        var size = flow.Measure(children, new Size(int.MaxValue, int.MaxValue), Padding.Zero);
+
+        Assert.True(size.Height < int.MaxValue / 2, $"height must be finite, was {size.Height}");
+        Assert.Equal(30 + 4 + 40, size.Height); // single column: a + spacing + b, no wrap under unbounded height
+        Assert.Equal(80, size.Width); // max item width across the single column — already content-derived pre-fix
+    }
 }

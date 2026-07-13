@@ -325,13 +325,20 @@ public class DockPane : Panel, IFrameTickable
 
     internal int CrossExtentForTests => CrossExtent;
 
-    private int NaturalExtent(Size available)
+    private int NaturalExtent(Size available, out int cross)
     {
         if (Extent > 0)
+        {
+            cross = 0; // no content was measured; the cross-axis guard below has nothing to fall back to
             return Extent; // fixed total (already includes the trigger rail)
+        }
         if (_userContent is null)
+        {
+            cross = 0;
             return _collapsedExtent;
+        }
         var c = _userContent.MeasureOverride(available);
+        cross = Horizontal ? c.Height : c.Width;
         return (Horizontal ? c.Width : c.Height) + _collapsedExtent;
     }
 
@@ -386,9 +393,9 @@ public class DockPane : Panel, IFrameTickable
             _grip.Visible = _isOpen;
     }
 
-    private int EffectiveExtent(Size available)
+    private int EffectiveExtent(Size available, out int naturalCross)
     {
-        int open = System.Math.Clamp(NaturalExtent(available), MinExtent, ClampMax);
+        int open = System.Math.Clamp(NaturalExtent(available, out naturalCross), MinExtent, ClampMax);
         int collapsed = System.Math.Clamp(_collapsedExtent, 0, open);
         return collapsed + (int)System.MathF.Round((open - collapsed) * _openFraction);
     }
@@ -397,8 +404,15 @@ public class DockPane : Panel, IFrameTickable
 
     public override Size MeasureOverride(Size available)
     {
-        int extent = EffectiveExtent(available);
-        return Horizontal ? new Size(extent, available.Height) : new Size(available.Width, extent);
+        int extent = EffectiveExtent(available, out int naturalCross);
+        // The main axis is already clamped by EffectiveExtent; the cross axis still needs its own guard
+        // for when this pane sits under an unbounded ancestor (e.g. a horizontal Stack for a Bottom pane).
+        bool crossUnbounded = Horizontal ? available.Height >= int.MaxValue / 2 : available.Width >= int.MaxValue / 2;
+        int cross =
+            crossUnbounded ? naturalCross
+            : Horizontal ? available.Height
+            : available.Width;
+        return Horizontal ? new Size(extent, cross) : new Size(cross, extent);
     }
 
     protected internal override void OnPaintForeground(IDrawingContext ctx, Rectangle area)

@@ -109,4 +109,20 @@ public class UniformGridLayoutTests
         // 12 items / 5 columns -> 3 rows; height = 3*300 + 2*12 (VSpacing between the 3 rows).
         Assert.Equal(3 * 300 + 2 * 12, result.Height);
     }
+
+    // ── Unbounded measure guard (CL-7) ──
+
+    [Fact]
+    public void Measure_Unbounded_NearSquareDefault_ReturnsNaturalSizeFromCellContent()
+    {
+        var grid = new UniformGridLayout();
+        var children = MakeChildren(4, 60, 30);
+
+        var size = grid.Measure(children, new Size(int.MaxValue, int.MaxValue), Padding.Zero);
+
+        Assert.True(size.Width < int.MaxValue / 2, $"width must be finite, was {size.Width}");
+        Assert.True(size.Height < int.MaxValue / 2, $"height must be finite, was {size.Height}");
+        Assert.Equal(120, size.Width); // 2 cols x 60 natural cell width (near-square derives 2x2 for 4 items)
+        Assert.Equal(60, size.Height); // 2 rows x 30 natural cell height
+    }
 }

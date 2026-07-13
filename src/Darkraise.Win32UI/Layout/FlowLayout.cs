@@ -35,7 +35,8 @@ public class FlowLayout(int hSpacing = 4, int vSpacing = 4) : ILayoutManager
         int maxW = available.Width - padding.Horizontal;
         int rowHeight = 0,
             x = 0,
-            totalHeight = 0;
+            totalHeight = 0,
+            maxRowWidth = 0;
 
         foreach (var child in children)
         {
@@ -49,6 +50,7 @@ public class FlowLayout(int hSpacing = 4, int vSpacing = 4) : ILayoutManager
 
             if (x > 0 && x + itemW > maxW)
             {
+                maxRowWidth = Math.Max(maxRowWidth, x - HSpacing);
                 totalHeight += rowHeight + VSpacing;
                 x = 0;
                 rowHeight = 0;
@@ -58,8 +60,12 @@ public class FlowLayout(int hSpacing = 4, int vSpacing = 4) : ILayoutManager
             rowHeight = Math.Max(rowHeight, itemH);
         }
 
+        maxRowWidth = Math.Max(maxRowWidth, x - HSpacing);
         totalHeight += rowHeight + padding.Vertical;
-        return new Size(available.Width, totalHeight);
+        // Under an unbounded width (a hug-measuring ancestor, e.g. a horizontal Stack) `available.Width`
+        // is ~int.MaxValue; report the widest row's own content instead of echoing it back.
+        int width = available.Width < int.MaxValue / 2 ? available.Width : Math.Max(maxRowWidth, 0) + padding.Horizontal;
+        return new Size(width, totalHeight);
     }
 
     private void ArrangeHorizontal(IReadOnlyList<Controls.Control> children, Rectangle bounds, Padding padding)
@@ -99,7 +105,8 @@ public class FlowLayout(int hSpacing = 4, int vSpacing = 4) : ILayoutManager
         int maxH = available.Height - padding.Vertical;
         int colWidth = 0,
             y = 0,
-            totalWidth = 0;
+            totalWidth = 0,
+            maxColHeight = 0;
 
         foreach (var child in children)
         {
@@ -113,6 +120,7 @@ public class FlowLayout(int hSpacing = 4, int vSpacing = 4) : ILayoutManager
 
             if (y > 0 && y + itemH > maxH)
             {
+                maxColHeight = Math.Max(maxColHeight, y - VSpacing);
                 totalWidth += colWidth + HSpacing;
                 y = 0;
                 colWidth = 0;
@@ -122,8 +130,12 @@ public class FlowLayout(int hSpacing = 4, int vSpacing = 4) : ILayoutManager
             colWidth = Math.Max(colWidth, itemW);
         }
 
+        maxColHeight = Math.Max(maxColHeight, y - VSpacing);
         totalWidth += colWidth + padding.Horizontal;
-        return new Size(totalWidth, available.Height);
+        // Under an unbounded height (a hug-measuring ancestor) `available.Height` is ~int.MaxValue;
+        // report the tallest column's own content instead of echoing it back.
+        int height = available.Height < int.MaxValue / 2 ? available.Height : Math.Max(maxColHeight, 0) + padding.Vertical;
+        return new Size(totalWidth, height);
     }
 
     private void ArrangeVertical(IReadOnlyList<Controls.Control> children, Rectangle bounds, Padding padding)

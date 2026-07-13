@@ -263,4 +263,63 @@ public class StackLayoutTests
         Assert.Equal(20, size.Width); // padding only
         Assert.Equal(40, size.Height); // padding only
     }
+
+    // ── Unbounded measure guard (CL-7) ──
+
+    // Regression for the CL-7 bug class: before the FlowLayout guard, a Panel using FlowLayout measured
+    // at StackLayout's unbounded main-axis constraint reported ~int.MaxValue width, wrapping StackLayout's
+    // totalMain accumulator negative and flinging every later sibling off past the left edge.
+    [Fact]
+    public void Horizontal_FormerlyOffendingFlowChild_DoesNotFlingTrailingSiblingsOffscreen()
+    {
+        var layout = new StackLayout(Orientation.Horizontal);
+        var flowChild = new Panel { Layout = new FlowLayout(hSpacing: 4, vSpacing: 4) };
+        flowChild.Add(new TestControl(60, 30));
+        flowChild.Add(new TestControl(80, 30));
+        var sibling1 = new TestControl(50, 20);
+        var sibling2 = new TestControl(60, 20);
+        Control[] children = [flowChild, sibling1, sibling2];
+
+        layout.Arrange(children, new Rectangle(0, 0, 800, 100), Padding.Zero);
+
+        Assert.InRange(sibling1.ArrangedBounds.X, 0, 800);
+        Assert.InRange(sibling2.ArrangedBounds.X, 0, 800);
+        Assert.True(sibling2.ArrangedBounds.X > sibling1.ArrangedBounds.X);
+    }
+
+    // The consumer-side tripwire StackLayout carries at :52 (a Debug.Assert, so it only fires in Debug
+    // builds): a child that reports back a main-axis size >= int.MaxValue/2 must trip it, catching a
+    // future fill-type Measure that skips the guard idiom before it reaches production.
+    [Fact]
+    public void Measure_ChildReportsUnboundedMainAxis_TripsDebugAssert()
+    {
+        var originalListeners = new System.Diagnostics.TraceListener[System.Diagnostics.Trace.Listeners.Count];
+        System.Diagnostics.Trace.Listeners.CopyTo(originalListeners, 0);
+        System.Diagnostics.Trace.Listeners.Clear();
+        System.Diagnostics.Trace.Listeners.Add(new ThrowingTraceListener());
+        try
+        {
+            var layout = new StackLayout(Orientation.Vertical);
+            var offender = new TestControl(100, int.MaxValue); // simulates a not-yet-guarded fill child
+            Control[] children = [offender];
+
+            Assert.Throws<InvalidOperationException>(() => layout.Measure(children, new Size(200, 500), Padding.Zero));
+        }
+        finally
+        {
+            System.Diagnostics.Trace.Listeners.Clear();
+            System.Diagnostics.Trace.Listeners.AddRange(originalListeners);
+        }
+    }
+
+    private sealed class ThrowingTraceListener : System.Diagnostics.TraceListener
+    {
+        public override void Write(string? message) { }
+
+        public override void WriteLine(string? message) { }
+
+        public override void Fail(string? message) => throw new InvalidOperationException(message);
+
+        public override void Fail(string? message, string? detailMessage) => throw new InvalidOperationException(message);
+    }
 }

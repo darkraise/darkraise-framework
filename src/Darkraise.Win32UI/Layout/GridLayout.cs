@@ -36,10 +36,22 @@ public class GridLayout : ILayoutManager
         var colWidths = CalculateSizes(ColumnDefinitions, area.Width, area.Height, children, isRow: false);
         var rowHeights = CalculateSizes(RowDefinitions, area.Height, area.Width, children, isRow: true, colWidths);
 
-        int totalWidth = (int)colWidths.Sum() + padding.Horizontal;
-        int totalHeight = (int)rowHeights.Sum() + padding.Vertical;
+        int totalWidth = SafeTotal(colWidths.Sum(), padding.Horizontal);
+        int totalHeight = SafeTotal(rowHeights.Sum(), padding.Vertical);
 
         return new Size(totalWidth, totalHeight);
+    }
+
+    // A Star track's own hug measure is the only way this float sum could ever approach int.MaxValue
+    // (see the unbounded fallback in CalculateSizes below); clamp before the cast instead of letting an
+    // unchecked (int) conversion of an out-of-range float wrap to int.MinValue.
+    private static int SafeTotal(float sum, int extra)
+    {
+        if (sum <= 0f)
+            return extra;
+        if (sum >= int.MaxValue - extra)
+            return int.MaxValue;
+        return (int)sum + extra;
     }
 
     public void Arrange(IReadOnlyList<Controls.Control> children, Rectangle bounds, Padding padding)
@@ -82,11 +94,16 @@ public class GridLayout : ILayoutManager
         if (definitions.Count == 0)
             return [totalSize];
 
+        // Under an unbounded budget (a hug-measuring ancestor) `totalSize` is ~int.MaxValue — a Star
+        // track has no natural total to claim a share of, so it falls back to Auto-style sizing below
+        // instead of the second pass dividing an unbounded `remaining` across weights.
+        bool unbounded = totalSize >= int.MaxValue / 2;
+
         var sizes = new float[definitions.Count];
         var remaining = (float)totalSize;
         var totalStarWeight = 0f;
 
-        // First pass: pixel and auto sizes
+        // First pass: pixel and auto sizes (and, when unbounded, star sizes too — see below)
         for (int i = 0; i < definitions.Count; i++)
         {
             var def = definitions[i];
@@ -118,13 +135,36 @@ public class GridLayout : ILayoutManager
                     break;
 
                 case GridSizeMode.Star:
-                    totalStarWeight += def.Value;
+                    if (unbounded)
+                    {
+                        var maxStarSize = 0f;
+                        foreach (var child in children)
+                        {
+                            if (!child.Visible)
+                                continue;
+                            var pos = GetPosition(child);
+                            var idx = isRow ? pos.Row : pos.Col;
+                            if (idx == i)
+                            {
+                                float cross = crossSizes is null ? crossBudget : crossSizes.Skip(pos.Col).Take(pos.ColSpan).Sum();
+                                var constraint = isRow ? new Size((int)cross, int.MaxValue) : new Size(int.MaxValue, (int)cross);
+                                var desired = child.MeasureOverride(constraint);
+                                maxStarSize = Math.Max(maxStarSize, isRow ? desired.Height : desired.Width);
+                            }
+                        }
+                        sizes[i] = maxStarSize;
+                    }
+                    else
+                    {
+                        totalStarWeight += def.Value;
+                    }
                     break;
             }
         }
 
-        // Second pass: distribute remaining space to star sizes
-        if (totalStarWeight > 0 && remaining > 0)
+        // Second pass: distribute remaining space to star sizes (skipped when unbounded — those sizes
+        // were already resolved above).
+        if (!unbounded && totalStarWeight > 0 && remaining > 0)
         {
             for (int i = 0; i < definitions.Count; i++)
             {
