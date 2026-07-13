@@ -301,7 +301,7 @@ public class SwapTests
         swap.SetIsOnForTest(true); // target = 1, bypassing SyncAnimation's scheduler gate
         var fx = (IFrameTickable)swap;
 
-        fx.OnFrameTick(swap.Duration.Milliseconds / 2f); // partway through the default 200ms
+        fx.OnFrameTick((float)swap.Duration.TotalMilliseconds / 2f); // partway through the default 200ms
         Assert.True(swap.ProgressForTest is > 0f and < 1f);
 
         using var scope = new MotionSettingsScope(false); // OS animations turned off mid-flight

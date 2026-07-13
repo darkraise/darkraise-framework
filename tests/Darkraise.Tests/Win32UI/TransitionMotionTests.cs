@@ -55,7 +55,7 @@ public class TransitionMotionTests
         var t = WiredTransition();
         t.Show = true;
         var fx = (IFrameTickable)t;
-        fx.OnFrameTick(t.Duration.Milliseconds / 2f); // partway through the default 300ms enter
+        fx.OnFrameTick((float)t.Duration.TotalMilliseconds / 2f); // partway through the default 300ms enter
         Assert.True(((IVisualEffect)t).EffectOpacity < 0.999f);
 
         using var scope = new MotionSettingsScope(false); // OS animations turned off mid-flight

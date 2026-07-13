@@ -1,15 +1,39 @@
 namespace Darkraise.Tests.Win32UI;
 
+using System.Runtime.CompilerServices;
 using Darkraise.Win32UI.Theming;
 
 /// <summary>
+/// Deterministic animations-ON baseline for the whole test assembly. TransitionEngine.Start and the
+/// §7 motion tokens read the live OS "Show animations" preference, so every pre-existing test that
+/// expects a non-zero duration would otherwise depend on the dev/CI machine's accessibility setting.
+/// Arming the seam before any test runs pins the baseline and keeps the real SPI out of the test
+/// process entirely.
+/// </summary>
+internal static class MotionTestBaseline
+{
+    [ModuleInitializer]
+    internal static void ArmAnimationsOnBaseline()
+    {
+        MotionSettings.AnimationsEnabledForTests = true;
+        MotionSettings.InvalidateCacheForTests();
+    }
+}
+
+/// <summary>
 /// Test seam for <see cref="MotionSettings"/>, mirroring <see cref="ScrollbarFadeClock"/>: arms the
-/// <c>AnimationsEnabledForTests</c> override on construction and restores it to null on Dispose. Real
-/// production code never touches the seam, so no test using this helper ever reaches the real SPI.
+/// <c>AnimationsEnabledForTests</c> override on construction and restores the PREVIOUS override on
+/// Dispose — normally the assembly-wide animations-ON baseline above, never the real SPI.
 /// </summary>
 internal sealed class MotionSettingsScope : IDisposable
 {
-    public MotionSettingsScope(bool enabled) => Set(enabled);
+    private readonly bool? _previous;
+
+    public MotionSettingsScope(bool enabled)
+    {
+        _previous = MotionSettings.AnimationsEnabledForTests;
+        Set(enabled);
+    }
 
     /// <summary>Set the seam and immediately drop the cache so the change takes effect on the very
     /// next read (the ergonomic default every test but one wants).</summary>
@@ -21,7 +45,7 @@ internal sealed class MotionSettingsScope : IDisposable
 
     public void Dispose()
     {
-        MotionSettings.AnimationsEnabledForTests = null;
+        MotionSettings.AnimationsEnabledForTests = _previous;
         MotionSettings.InvalidateCacheForTests();
     }
 }
