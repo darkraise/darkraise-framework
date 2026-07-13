@@ -36,6 +36,7 @@ public class Grid : Panel
         Md,
         Lg,
         Xl,
+        Density,
     }
 
     private GridCols _cols = GridCols.Cols1;
@@ -200,15 +201,31 @@ public class Grid : Panel
         }
     }
 
-    private static int ResolveGap(GridGap g) =>
+    private int ResolveGap(GridGap g) =>
         g switch
         {
             GridGap.None => 0,
-            GridGap.Xs => 4,
-            GridGap.Sm => 8,
-            GridGap.Md => 16,
-            GridGap.Lg => 24,
-            GridGap.Xl => 32,
-            _ => 16,
+            GridGap.Xs => Tokens.SpacingXs,
+            GridGap.Sm => Tokens.SpacingSm,
+            GridGap.Md => Tokens.SpacingMd,
+            GridGap.Lg => Tokens.SpacingLg,
+            GridGap.Xl => Tokens.SpacingXl,
+            // Framework default gap — the fixed StackGap spacing token.
+            GridGap.Density => Tokens.StackGap,
+            _ => Tokens.SpacingMd,
         };
+
+    /// <summary>
+    /// Grid resolves its gap live on every Measure/PerformLayout pass (no cached layout to go
+    /// stale), but nothing otherwise prompts a relayout on a live theme change — request one
+    /// explicitly (Collapsible/AdornedInput idiom).
+    /// </summary>
+    protected internal override void OnThemeChanged()
+    {
+        base.OnThemeChanged();
+        RequestHostLayout();
+        Invalidate();
+    }
+
+    internal int ResolveGapForTest(GridGap g) => ResolveGap(g);
 }

@@ -26,7 +26,7 @@ public enum StackGap
 /// </summary>
 public class Stack : Panel
 {
-    private StackGap _gap = StackGap.Md;
+    private StackGap _gap = StackGap.Density;
     private StackAlign _align = StackAlign.Stretch;
     private StackJustify _justify = StackJustify.Start;
 
@@ -94,13 +94,24 @@ public class Stack : Panel
         g switch
         {
             StackGap.None => 0,
-            StackGap.Xs => 4,
-            StackGap.Sm => 8,
-            StackGap.Md => 16,
-            StackGap.Lg => 24,
-            StackGap.Xl => 32,
+            StackGap.Xs => Tokens.SpacingXs,
+            StackGap.Sm => Tokens.SpacingSm,
+            StackGap.Md => Tokens.SpacingMd,
+            StackGap.Lg => Tokens.SpacingLg,
+            StackGap.Xl => Tokens.SpacingXl,
             // Framework default gap — the fixed StackGap spacing token.
             StackGap.Density => Tokens.StackGap,
-            _ => 16,
+            _ => Tokens.SpacingMd,
         };
+
+    /// <summary>
+    /// The gap is baked into the StackLayout at construction/rebuild time (<see cref="BuildLayout"/>),
+    /// so a live density switch would otherwise leave it stale — re-run BuildLayout to re-pull the
+    /// now-current tokens (Collapsible/AdornedInput idiom).
+    /// </summary>
+    protected internal override void OnThemeChanged()
+    {
+        base.OnThemeChanged();
+        RebuildLayout();
+    }
 }

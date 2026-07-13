@@ -12,8 +12,10 @@ public class Inline : Stack
 {
     public Inline()
     {
-        // Web default: Inline centers its children on the cross-axis.
+        // Web default: Inline centers its children on the cross-axis, with its own
+        // (tighter) default gap rather than inheriting Stack's Density default.
         Align = StackAlign.Center;
+        Gap = StackGap.Sm;
     }
 
     private protected override Orientation StackOrientation => Orientation.Horizontal;

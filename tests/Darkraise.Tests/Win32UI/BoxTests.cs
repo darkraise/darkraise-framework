@@ -13,9 +13,9 @@ public class BoxTests
     [Theory]
     [InlineData(Box.BoxPadding.None, 0)]
     [InlineData(Box.BoxPadding.Sm, 8)]
-    [InlineData(Box.BoxPadding.Md, 16)]
-    [InlineData(Box.BoxPadding.Lg, 24)]
-    [InlineData(Box.BoxPadding.Xl, 32)]
+    [InlineData(Box.BoxPadding.Md, 12)]
+    [InlineData(Box.BoxPadding.Lg, 16)]
+    [InlineData(Box.BoxPadding.Xl, 24)]
     public void Spacing_ResolvesToPadding(Box.BoxPadding spacing, int expected)
     {
         var box = new Box { Spacing = spacing };
@@ -158,5 +158,24 @@ public class BoxTests
         box.Padding = new Padding(0);
         box.OnThemeChanged();
         Assert.Equal(ThemeManager.Current.ContainerPadding, box.Padding.Left);
+    }
+
+    [Fact]
+    public void OnThemeChanged_ReResolvesNonDensitySpacing()
+    {
+        // CL-3: Sm..Xl are now density-scaled tokens too (not just Density), so the
+        // OnThemeChanged guard must re-resolve them as well, not only the Density preset.
+        var box = new Box { Spacing = Box.BoxPadding.Md };
+        try
+        {
+            ThemeManager.SetDensity(Density.Spacious);
+            Assert.NotEqual(12, ThemeManager.Current.SpacingMd); // sanity: density actually moves the token
+            box.OnThemeChanged();
+            Assert.Equal(ThemeManager.Current.SpacingMd, box.Padding.Left);
+        }
+        finally
+        {
+            ThemeManager.SetDensity(Density.Comfortable);
+        }
     }
 }

@@ -76,6 +76,10 @@ public class Card : Panel
         // The variant border colour comes from theme tokens, so re-resolve it; the corner radius is read
         // live in ComputeBoxStyle, so base.OnThemeChanged's InvalidateBoxStyle picks up the new axis.
         ApplyBorderVariant();
+        // The constructor snapshots StackGap into the StackLayout at construction time, so a live
+        // density switch must re-snapshot it too, or the child gap goes stale (Collapsible/AdornedInput idiom).
+        Layout = new StackLayout(Orientation.Vertical, Tokens.StackGap);
+        RequestHostLayout();
         base.OnThemeChanged();
     }
 

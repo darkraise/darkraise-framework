@@ -195,10 +195,10 @@ public class Box : Panel
         p switch
         {
             BoxPadding.None => 0,
-            BoxPadding.Sm => 8,
-            BoxPadding.Md => 16,
-            BoxPadding.Lg => 24,
-            BoxPadding.Xl => 32,
+            BoxPadding.Sm => Tokens.SpacingSm,
+            BoxPadding.Md => Tokens.SpacingMd,
+            BoxPadding.Lg => Tokens.SpacingLg,
+            BoxPadding.Xl => Tokens.SpacingXl,
             BoxPadding.Density => Tokens.ContainerPadding,
             _ => 0,
         };
@@ -216,12 +216,11 @@ public class Box : Panel
 
     protected internal override void OnThemeChanged()
     {
-        // Corner radius tracks the Radius axis and Density spacing tracks the
-        // container-padding token, so re-resolve both on theme change. The
-        // fixed pixel spacings (Sm..Xl) are theme-independent, and a Padding
-        // set directly by the caller must not be clobbered, so only the
-        // token-coupled spacing value re-resolves.
-        if (_padding == BoxPadding.Density)
+        // Corner radius tracks the Radius axis, and every non-None padding preset now reads a
+        // density-scaled spacing token (Sm..Xl via SpacingSm..SpacingXl, Density via
+        // ContainerPadding) — none of them are theme-independent any more, so all re-resolve on
+        // theme change. None stays untouched since it always resolves to 0 regardless.
+        if (_padding != BoxPadding.None)
             Padding = new LayoutPadding(ResolveSpacing(_padding));
         CornerRadius = ResolveRadius(_rounded);
         // The variant border colour comes from theme tokens, so re-resolve it on theme change.
