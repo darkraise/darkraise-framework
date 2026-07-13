@@ -4,29 +4,143 @@ using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Layout;
 
 /// <summary>
-/// Joined horizontal row of buttons — mirrors the web template's
-/// <c>&lt;ButtonGroup&gt;</c>. Children share the same baseline height,
-/// no inter-button gap, and visually "merge" because the layout collapses
-/// the spacing between them. Each button keeps its own variant and click
-/// handler.
+/// This segment's position in a fused <see cref="ButtonGroup"/> row (Task 7.1, A-17) — drives
+/// <see cref="Button"/>'s per-corner radius mapping and its border-pin / z-order-bump grouped
+/// behavior. <see cref="None"/> is the only value a standalone Button (outside any group) ever
+/// carries.
+/// </summary>
+internal enum ButtonGroupPosition
+{
+    None,
+    First,
+    Middle,
+    Last,
+
+    /// <summary>The group's only segment — rounds all four corners, same visual result as <see cref="None"/>.</summary>
+    Sole,
+}
+
+/// <summary>
+/// Joined horizontal row of buttons — mirrors the web template's <c>&lt;ButtonGroup&gt;</c>.
+/// Segments share the same baseline height and fuse into a single rounded silhouette: outer
+/// corners round at <c>RadiusButton</c>, inner seams are square, and each pair of adjacent
+/// segments overlaps by 1px so their borders coincide into one shared hairline divider
+/// (actions.md §ButtonGroup Anatomy).
 /// </summary>
 /// <remarks>
-/// The web template's ButtonGroup squashes adjacent button border-radii
-/// (rounded only at the outer ends of the row). Win32UI's Button uses a
-/// uniform CornerRadius so corners don't square automatically — accepted
-/// as a Phase 1 limitation since the visual still reads as a connected
-/// group due to the zero gap; full radius squashing would need per-corner
-/// Button radius support.
+/// ButtonGroup owns its own horizontal arrangement instead of delegating to the public
+/// <see cref="Control.Layout"/> extension point — the -1px divider-overlap technique (chosen over
+/// suppressing a leading border, which would make <see cref="Graphics.BorderThickness"/>
+/// non-uniform and square the focus ring per <see cref="Graphics.BoxStyle.EffectiveRadius"/>)
+/// needs to own every child's arranged X directly. Reassigning <c>Layout</c> — the pre-7.1
+/// "vertical ButtonGroup" demo hack — no longer has any effect; actions.md defines no vertical
+/// group.
 /// </remarks>
 public class ButtonGroup : Panel
 {
     private const int VkLeft = 0x25;
     private const int VkRight = 0x27;
 
-    public ButtonGroup()
+    public ButtonGroup() => Padding = new Padding(0);
+
+    public override Size MeasureOverride(Size available)
     {
-        Padding = new Padding(0);
-        Layout = new StackLayout(Orientation.Horizontal, spacing: 0) { Align = StackAlign.Stretch };
+        if (HasExplicitWidth && HasExplicitHeight)
+            return new Size(Width, Height);
+
+        var pad = Padding;
+        int innerHeightBudget = Math.Max(available.Height - pad.Vertical, 0);
+
+        int totalWidth = 0;
+        int maxHeight = 0;
+        int visibleCount = 0;
+        foreach (var child in Children)
+        {
+            if (!child.Visible)
+                continue;
+            visibleCount++;
+            var m = child.Margin;
+            var size = child.Measure(new Size(int.MaxValue, innerHeightBudget));
+            totalWidth += size.Width + m.Horizontal;
+            maxHeight = Math.Max(maxHeight, size.Height + m.Vertical);
+        }
+
+        // Adjacent segments overlap by 1px so their shared borders coincide as a single hairline
+        // divider (actions.md §ButtonGroup Anatomy #2) instead of a doubled 2px seam.
+        if (visibleCount > 1)
+            totalWidth -= visibleCount - 1;
+
+        return new Size(
+            HasExplicitWidth ? Width : Math.Max(totalWidth, 0) + pad.Horizontal,
+            HasExplicitHeight ? Height : maxHeight + pad.Vertical
+        );
+    }
+
+    public override void PerformLayout()
+    {
+        // Runs on every layout pass (Add/Remove both call PerformLayout; so does a Visible
+        // toggle via RequestHostLayout), so segment positions stay correct without a separate
+        // child-list-changed hook.
+        AssignGroupPositions();
+
+        Rectangle bounds;
+        if (IsVisualNode)
+        {
+            if (Width <= 0 || Height <= 0)
+                return;
+            bounds = new Rectangle(0, 0, Width, Height);
+        }
+        else
+        {
+            if (Handle == IntPtr.Zero)
+                return;
+            NativeMethods.GetClientRect(Handle, out var rect);
+            bounds = new Rectangle(0, 0, rect.Width, rect.Height);
+        }
+
+        var pad = Padding;
+        int x = bounds.X + pad.Left;
+        int y = bounds.Y + pad.Top;
+        int innerHeight = Math.Max(bounds.Height - pad.Vertical, 0);
+
+        bool isFirst = true;
+        foreach (var child in Children)
+        {
+            if (!child.Visible)
+                continue;
+            if (!isFirst)
+                x -= 1; // overlap the previous segment's trailing border by 1px
+            isFirst = false;
+
+            var size = child.Measure(new Size(int.MaxValue, innerHeight));
+            int w = child.HasExplicitWidth ? child.Width : size.Width;
+            child.ArrangeOverride(new Rectangle(x, y, w, innerHeight));
+            x += w;
+        }
+    }
+
+    private void AssignGroupPositions()
+    {
+        var segments = new List<Button>();
+        foreach (var child in Children)
+        {
+            if (child.Visible && child is Button button)
+                segments.Add(button);
+        }
+
+        if (segments.Count == 0)
+            return;
+
+        if (segments.Count == 1)
+        {
+            segments[0].GroupPosition = ButtonGroupPosition.Sole;
+            return;
+        }
+
+        segments[0].GroupPosition = ButtonGroupPosition.First;
+        for (int i = 1; i < segments.Count - 1; i++)
+            segments[i].GroupPosition = ButtonGroupPosition.Middle;
+        segments[^1].GroupPosition = ButtonGroupPosition.Last;
     }
 
     /// <summary>

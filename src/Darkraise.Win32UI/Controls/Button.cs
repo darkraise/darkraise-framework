@@ -17,6 +17,27 @@ public class Button : Control
     protected override bool ActivatesOnEnter => true;
     protected override bool ActivatesOnSpace => true;
 
+    /// <summary>
+    /// Hides <see cref="Control.Enabled"/> (same idiom as <c>Carousel.Transition</c> /
+    /// <c>ModalDialog.Margin</c> / <c>Toast.Margin</c> elsewhere in Controls/) to also rebuild the
+    /// cached box style. Needed because <see cref="GetColors"/>'s grouped disabled → BorderSubtle
+    /// divider rule (actions.md §ButtonGroup States) reads <c>Enabled</c> from
+    /// <see cref="ComputeBoxStyle"/>, which only re-evaluates on <see cref="InvalidateBoxStyle"/> —
+    /// the base setter never called it because a standalone Button's disabled dim was always a
+    /// paint-time opacity multiply (VisualTreeRenderer Step 0), not a cached style dependency.
+    /// </summary>
+    public new bool Enabled
+    {
+        get => base.Enabled;
+        set
+        {
+            if (base.Enabled == value)
+                return;
+            base.Enabled = value;
+            InvalidateBoxStyle(animate: false);
+        }
+    }
+
     private string _text = "";
     private (float W, float H) _textSize;
     private string? _measuredForText;
@@ -69,20 +90,57 @@ public class Button : Control
         }
     }
 
+    private ButtonGroupPosition _groupPosition = ButtonGroupPosition.None;
+
+    /// <summary>
+    /// Set by the owning <see cref="ButtonGroup"/> to this segment's place in the fused row (Task
+    /// 7.1, A-17) — maps to the per-corner radius in <see cref="ComputeBoxStyle"/> and the
+    /// border-pin / z-order-bump behavior in <see cref="GetColors"/> / <see cref="UpdateGroupZOrder"/>.
+    /// A standalone Button never leaves <see cref="ButtonGroupPosition.None"/>.
+    /// </summary>
+    internal ButtonGroupPosition GroupPosition
+    {
+        get => _groupPosition;
+        set
+        {
+            if (_groupPosition == value)
+                return;
+            _groupPosition = value;
+            if (value == ButtonGroupPosition.None)
+                PaintOnTop = false; // leaving the group drops the z-order bump too
+            InvalidateBoxStyle(animate: false);
+        }
+    }
+
     protected override BoxStyle ComputeBoxStyle()
     {
         var (bg, _, border) = GetColors();
         // Buttons sit flat — no shadow ever (design-system.md §1.2: hairlines define structure,
         // shadows are reserved for things that float). Fill + hairline border are the only depth
-        // cue. Radius follows RadiusButton (so Pill ramps up to 9999 for a true capsule shape).
-        // Height comes from the fixed cell-size token that MeasureOverride consumes.
+        // cue. Radius follows RadiusButton (so Pill ramps up to 9999 for a true capsule shape) —
+        // squashed to outer-corners-only when this segment is grouped (actions.md §ButtonGroup
+        // Anatomy #3). Height comes from the fixed cell-size token that MeasureOverride consumes.
         return new BoxStyle
         {
             Background = bg.A > 0 ? bg : null,
             BorderColor = border,
             BorderWidth = border.HasValue ? 1f : 0f,
-            Radius = new CornerRadius(Tokens.RadiusButton),
+            Radius = GroupRadius(),
             FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null,
+        };
+    }
+
+    private CornerRadius GroupRadius()
+    {
+        float r = Tokens.RadiusButton;
+        return GroupPosition switch
+        {
+            ButtonGroupPosition.First => new CornerRadius(r, 0, 0, r), // left corners only
+            // Instance member Control.CornerRadius (int?) shadows the Graphics.CornerRadius type
+            // name here, so Zero needs the full namespace to resolve to the type's static member.
+            ButtonGroupPosition.Middle => Graphics.CornerRadius.Zero,
+            ButtonGroupPosition.Last => new CornerRadius(0, r, r, 0), // right corners only
+            _ => new CornerRadius(r), // None, Sole
         };
     }
 
@@ -148,7 +206,7 @@ public class Button : Control
             );
         }
 
-        return Variant switch
+        var (bg, fg, border) = Variant switch
         {
             ButtonVariant.Primary => (
                 IsPressed ? Tokens.Primary.Pressed
@@ -193,7 +251,28 @@ public class Button : Control
                 (Color?)Tokens.Border
             ),
         };
+
+        // actions.md §ButtonGroup States: "the divider itself never recolors". Outline is the only
+        // variant whose border otherwise shifts with hover — pin it to the rest color so the shared
+        // -1px-overlap divider (mechanism decision 2) never splits into two colors mid-hover.
+        // Disabled drops further to BorderSubtle instead (§ButtonGroup States, per-segment disabled).
+        // Focus-visible is exempt by construction: it lives in FocusRing, not BorderColor.
+        if (GroupPosition != ButtonGroupPosition.None && RestBorder(Variant) is { } restBorder)
+            border = Enabled ? restBorder : Tokens.BorderSubtle;
+
+        return (bg, fg, border);
     }
+
+    /// <summary>The variant's border color with hover/press folded back to rest — used only to pin a
+    /// grouped segment's divider (see <see cref="GetColors"/>). Null for variants with no border at
+    /// rest (Primary/Destructive/Ghost), which stay unpinned and undivided when grouped.</summary>
+    private Color? RestBorder(ButtonVariant variant) =>
+        variant switch
+        {
+            ButtonVariant.Outline => Tokens.Primary.Base.WithAlpha(153),
+            ButtonVariant.Secondary => Tokens.Border,
+            _ => null,
+        };
 
     protected internal override void OnClick()
     {
@@ -206,36 +285,57 @@ public class Button : Control
     {
         base.OnMouseEnter();
         InvalidateBoxStyle();
+        UpdateGroupZOrder();
     }
 
     protected internal override void OnMouseLeave()
     {
         base.OnMouseLeave();
         InvalidateBoxStyle();
+        UpdateGroupZOrder();
     }
 
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
     {
         base.OnMouseDown(button, x, y);
         InvalidateBoxStyle();
+        UpdateGroupZOrder();
     }
 
     protected internal override void OnMouseUp(MouseButton button, int x, int y)
     {
         base.OnMouseUp(button, x, y);
         InvalidateBoxStyle();
+        UpdateGroupZOrder();
     }
 
     protected internal override void OnGotFocus()
     {
         base.OnGotFocus();
         InvalidateBoxStyle();
+        UpdateGroupZOrder();
     }
 
     protected internal override void OnLostFocus()
     {
         base.OnLostFocus();
         InvalidateBoxStyle();
+        UpdateGroupZOrder();
+    }
+
+    /// <summary>
+    /// actions.md §ButtonGroup States: "the focused segment draws its own ring + halo and must
+    /// render above its neighbors" — extended to hover/pressed too (mechanism decision 4) since an
+    /// Outline segment's higher fill would otherwise clip against a neighbor's later paint pass at
+    /// the shared -1px seam. Rides the SAME hover/press/focus transitions that already call
+    /// <see cref="InvalidateBoxStyle"/> above instead of adding a new invalidation path. A no-op for
+    /// a standalone Button (<see cref="ButtonGroupPosition.None"/>), so it never touches
+    /// <see cref="Control.PaintOnTop"/> outside a group.
+    /// </summary>
+    private void UpdateGroupZOrder()
+    {
+        if (GroupPosition != ButtonGroupPosition.None)
+            PaintOnTop = IsHovered || IsPressed || IsFocusVisible;
     }
 
     public override Size MeasureOverride(Size available)
