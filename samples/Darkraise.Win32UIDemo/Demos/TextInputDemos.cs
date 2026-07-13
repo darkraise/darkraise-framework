@@ -1124,14 +1124,28 @@ internal static class TextInputDemos
 
         stack.Add(
             Section(
-                "Pre-filled",
+                "Live add / remove",
                 """
                 var tags = new TagsInput { Width = 480 };
                 tags.AddTag("design");
                 tags.AddTag("win32");
                 tags.AddTag("direct2d");
+
+                var status = new Label { TextColor = ThemeColor.Muted };
+                void Refresh() => status.Text = tags.Tags.Count == 0 ? "No tags yet." : string.Join(", ", tags.Tags);
+                tags.TagsChanged += _ => Refresh();
+                Refresh();
+
+                // Enter / comma commits; Backspace on an empty ghost selects then deletes the last
+                // chip; Left/Right navigate; Ctrl+V pastes a comma list as multiple chips.
+                var removeLast = new Button { Text = "Remove last" };
+                removeLast.Command = new RelayCommand(() =>
+                {
+                    if (tags.Tags.Count > 0)
+                        tags.RemoveTag(tags.Tags[^1]);
+                });
                 """,
-                FieldRow(WithTags(new TagsInput { Width = 480 }, "design", "win32", "direct2d"))
+                FieldRow(BuildLiveAddRemove())
             )
         );
 
@@ -1149,6 +1163,37 @@ internal static class TextInputDemos
 
         stack.Add(
             Section(
+                "Invalid values",
+                """
+                // A committed value failing TagValidator is kept visible as an invalid chip (never
+                // dropped) and excluded from Tags — remove it to clear the derived HasError.
+                var tags = new TagsInput { Width = 480, TagValidator = s => s.Length >= 3 };
+                tags.AddTag("ok");   // shorter than 3 chars — rejected, shown as an invalid chip
+                tags.AddTag("design");
+                """,
+                FieldRow(BuildInvalidValues())
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Single row",
+                """
+                // Fixed Cell height, no wrap — chips scroll horizontally and the ghost input
+                // auto-scrolls into view as more chips are added (toolbars/filters).
+                var tags = new TagsInput { Width = 260, SingleRow = true };
+                tags.AddTag("alpha");
+                tags.AddTag("bravo");
+                tags.AddTag("charlie");
+                tags.AddTag("delta");
+                tags.AddTag("echo");
+                """,
+                FieldRow(WithTags(new TagsInput { Width = 260, SingleRow = true }, "alpha", "bravo", "charlie", "delta", "echo"))
+            )
+        );
+
+        stack.Add(
+            Section(
                 "In context",
                 """
                 var tags = new TagsInput { Width = 440 };
@@ -1158,7 +1203,7 @@ internal static class TextInputDemos
                 new Field
                 {
                     Label = "Skills",
-                    Hint = "Press comma to add a tag.",
+                    Hint = "Enter or comma to add a tag; paste a comma list to add several.",
                     Input = tags,
                 }
                 """,
@@ -1166,7 +1211,7 @@ internal static class TextInputDemos
                     new Field
                     {
                         Label = "Skills",
-                        Hint = "Press comma to add a tag.",
+                        Hint = "Enter or comma to add a tag; paste a comma list to add several.",
                         Input = WithTags(new TagsInput { Width = 440 }, "csharp", "win32"),
                     }
                 )
@@ -1175,6 +1220,45 @@ internal static class TextInputDemos
 
         stack.Add(BorderOptionsShowcase(() => WithTags(new TagsInput { Width = 480 }, "design", "win32", "direct2d")));
 
+        return stack;
+    }
+
+    private static Control BuildLiveAddRemove()
+    {
+        var tags = WithTags(new TagsInput { Width = 480 }, "design", "win32", "direct2d");
+
+        var status = new Label { TextColor = ThemeColor.Muted };
+        void Refresh() => status.Text = tags.Tags.Count == 0 ? "No tags yet." : string.Join(", ", tags.Tags);
+        tags.TagsChanged += _ => Refresh();
+        Refresh();
+
+        var removeLast = new Button { Text = "Remove last" };
+        removeLast.Command = new Darkraise.Mvvm.RelayCommand(() =>
+        {
+            if (tags.Tags.Count > 0)
+                tags.RemoveTag(tags.Tags[^1]);
+        });
+
+        var controlsRow = new LPC.Inline { Gap = LPC.StackGap.Sm, Align = StackAlign.Center };
+        controlsRow.Add(status);
+        controlsRow.Add(removeLast);
+
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        stack.Add(tags);
+        stack.Add(controlsRow);
+        return stack;
+    }
+
+    private static Control BuildInvalidValues()
+    {
+        var tags = new TagsInput { Width = 480, TagValidator = s => s.Length >= 3 };
+        tags.AddTag("ok");
+        tags.AddTag("design");
+
+        var status = new Label { TextColor = ThemeColor.Muted, Text = "\"ok\" is under 3 characters — kept as an invalid chip." };
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        stack.Add(tags);
+        stack.Add(status);
         return stack;
     }
 
