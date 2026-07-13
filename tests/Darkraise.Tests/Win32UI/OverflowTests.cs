@@ -123,6 +123,19 @@ public class OverflowTests
         Assert.True(panel.CurrentBoxStyle.ClipChildren);
     }
 
+    [Fact]
+    public void ScrollViewer_BaseTypedOverflowVisible_CannotDefeatViewportClip()
+    {
+        // ScrollViewer's `new` Overflow (the axis enum) only shadows by STATIC type — a base-typed
+        // reference still reaches ContainerControl.Overflow, which without a ScrollViewer-side seal
+        // would force ClipChildren=false and let content bleed out of the scroller.
+        var sv = new ScrollViewer();
+        ((ContainerControl)sv).Overflow = Overflow.Visible;
+
+        Assert.True(sv.CurrentBoxStyle.ClipChildren, "the viewport clip is ScrollViewer's contract (§13.4) — never defeatable");
+        Assert.Equal(ScrollOverflow.Vertical, sv.Overflow); // the axis facade is untouched by the base set
+    }
+
     private sealed class LayoutCounterPanel : Panel
     {
         public int LayoutCount;

@@ -115,6 +115,10 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
         }
     }
 
+    // Viewport clipping is ScrollViewer's contract (§13.4) — a base-typed set of the generic
+    // ContainerControl.Overflow knob must not defeat it, so the override funnel is sealed to a no-op here.
+    protected override BoxStyle ApplyOverflowOverride(BoxStyle s) => s;
+
     public ScrollViewer()
     {
         UsesBoxModel = true;
