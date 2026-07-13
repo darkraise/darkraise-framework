@@ -87,16 +87,23 @@ the framework. Until the polish roadmap's layout phase lands, expect:
 
 - **No shrink.** No layout manager compresses children when space is tight (there is no flexbox `flex-shrink`
   equivalent); content overflows past the container edge instead. `Stack.Wrap` and `Grid.Responsive` are
-  accepted-but-inert stubs.
-- **All-or-nothing clipping.** `Panel.ClipsContent` is a single subclass-only boolean; containers default to no-clip
-  so child shadows survive, which lets layout overflow bleed until the first clipping ancestor. The per-container
-  `Overflow` property with §13.2's ink-vs-layout split is not implemented yet.
+  `[Obsolete]` no-op stubs, kept only for web-API parity (1.0 keeps the classes); `Grid.Responsive` now
+  defaults to `false` so a serialized/builder path never records `true` for behavior that doesn't exist.
+- ~~**All-or-nothing clipping.**~~ **Resolved.** `ContainerControl.Overflow` (`Overflow.Visible` /
+  `Overflow.Hidden`) lets any container opt into clipping its children to the border-inset padding box,
+  overriding whatever a subclass's `ComputeBoxStyle` would otherwise compute; left unset (the default),
+  each class's built-in clipping behavior is unchanged. `Overflow.Hidden` never clips the container's own
+  `OnPaintContent` drawing — an owner-draw host must still clip its own painting itself. Scrollable overflow
+  is `ScrollViewer`'s job (§13.4), not a value of this enum — `Scroll`/`Auto` are deliberately absent.
 - ~~**No universal `Min`/`Max`.**~~ **Resolved.** `Control.MinWidth`/`MaxWidth`/`MinHeight`/`MaxHeight` (0 = unset)
   clamp every measured result through the public `Control.Measure` (max applied first, then min — min wins).
   `Popover.MaxWidth`/`MaxHeight` now read the base members (source-compatible); `Center.MinHeight` (a dead
   enum, wired to nothing) was deleted in favor of the base `MinHeight`. `StackLayout`'s cross-axis Center/End
   offsets are clamped to the Start offset (CL-8, §13.6 safe alignment) so an oversized child never goes
-  negative, and a Stretch child with a cross-axis `Max` is capped to it. Deeper §13.5/§13.6 stretch-vs-Max
+  negative, and a Stretch child with a cross-axis `Max` is capped to it. A Stretch child's arranged cross
+  size is derived directly from the container's cross extent (capped by `Max`) and never consults the
+  child's own `Min` — only the Measure path clamps to `Min`, so a Stretch child can still be arranged
+  narrower than its declared `MinWidth`/`MinHeight` in a tight container. Deeper §13.5/§13.6 stretch-vs-Max
   re-flow (re-aligning siblings around a capped stretch child) is still open.
 - **`max-content` only.** Hug measurement reports the unwrapped extent; there is no `min-content`, so containers
   cannot shrink children honestly.
