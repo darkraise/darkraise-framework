@@ -22,11 +22,12 @@ public class CheckBox : Control, IFrameTickable
     // uncheck. _markIsCheck remembers which mark is retracting after the state
     // already flipped to unchecked.
     private double _checkT;
+    private double _checkFrom; // _checkT at the start of the active leg — the reversal anchor
+    private float _checkElapsedMs;
     private bool _markIsCheck = true;
     private bool _animating;
     private bool _initialized;
     private FrameScheduler? _registeredScheduler;
-    private const double CheckAnimSpeed = 0.25;
     private const int CheckAnimTimerId = 61;
 
     private double CheckTarget => _isChecked || _isIndeterminate ? 1.0 : 0.0;
@@ -333,8 +334,15 @@ public class CheckBox : Control, IFrameTickable
 
     private void StartAnimation()
     {
+        // Re-anchor the active leg on every call, even if already animating — a mid-flight
+        // direction reversal (uncheck while still checking) must resume from wherever _checkT
+        // currently sits, not restart from 0/1, or the tween would jump.
+        _checkFrom = _checkT;
+        _checkElapsedMs = 0f;
+
         if (_animating)
             return;
+
         if (IsVisualNode && OwnerWindow?.FrameScheduler is { } scheduler)
         {
             _animating = true;
@@ -362,25 +370,36 @@ public class CheckBox : Control, IFrameTickable
         _animating = false;
     }
 
-    private void TickAnimation()
+    // selection.md:51-54 — 150ms Entrance forward (unchecked -> checked/indeterminate), 90ms
+    // (MotionStateMs * MotionExitFactor) Exit reverse. Tokens.MotionStateMs already clamps to 0
+    // under reduced motion, so a duration <= 0 here settles on the very next tick for free.
+    private void TickAnimation(float deltaMs)
     {
         double target = CheckTarget;
-        _checkT += (target - _checkT) * CheckAnimSpeed;
-        if (Math.Abs(target - _checkT) < 0.01)
+        bool forward = target >= 1.0;
+        float duration = forward ? Tokens.MotionStateMs : Tokens.MotionStateMs * Tokens.MotionExitFactor;
+
+        _checkElapsedMs += deltaMs;
+        float raw = duration <= 0f ? 1f : MathF.Min(1f, _checkElapsedMs / duration);
+        float eased = forward ? Easing.Entrance(raw) : Easing.Exit(raw);
+        _checkT = _checkFrom + (target - _checkFrom) * eased;
+
+        if (raw >= 1f)
         {
             _checkT = target;
             StopAnimation();
         }
+
         Invalidate();
     }
 
-    void IFrameTickable.OnFrameTick(float deltaMs) => TickAnimation();
+    void IFrameTickable.OnFrameTick(float deltaMs) => TickAnimation(deltaMs);
 
     internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
     {
         if (msg == NativeConstants.WM_TIMER && (int)wParam == CheckAnimTimerId)
         {
-            TickAnimation();
+            TickAnimation(8f); // matches the SetTimer interval above
             return IntPtr.Zero;
         }
         return base.HandleMessage(msg, wParam, lParam);
@@ -394,7 +413,7 @@ public class CheckBox : Control, IFrameTickable
 
     internal double CheckProgressForTests => _checkT;
 
-    internal void TickForTests() => TickAnimation();
+    internal void TickForTests(float deltaMs) => TickAnimation(deltaMs);
 
     // Set the target state and start _checkT at the opposite end (without the
     // headless snap), so TickForTests can ease it across.
@@ -406,6 +425,8 @@ public class CheckBox : Control, IFrameTickable
             _markIsCheck = true;
         _initialized = true;
         _checkT = target ? 0.0 : 1.0;
+        _checkFrom = _checkT;
+        _checkElapsedMs = 0f;
         _animating = true;
     }
 }

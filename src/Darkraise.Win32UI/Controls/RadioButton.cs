@@ -16,10 +16,11 @@ public class RadioButton : Control, IFrameTickable
     // State-change transition: 0 = empty ring, 1 = selected (Primary fill in,
     // inner dot grown to full). Eases on select/deselect.
     private double _selectT;
+    private double _selectFrom; // _selectT at the start of the active leg — the reversal anchor
+    private float _selectElapsedMs;
     private bool _animating;
     private bool _initialized;
     private FrameScheduler? _registeredScheduler;
-    private const double SelectAnimSpeed = 0.25;
     private const int SelectAnimTimerId = 62;
 
     private double SelectTarget => _isSelected ? 1.0 : 0.0;
@@ -244,6 +245,12 @@ public class RadioButton : Control, IFrameTickable
 
     private void StartAnimation()
     {
+        // Re-anchor the active leg on every call, even if already animating — a mid-flight
+        // direction reversal (deselect while still selecting) must resume from wherever
+        // _selectT currently sits, not restart from 0/1, or the tween would jump.
+        _selectFrom = _selectT;
+        _selectElapsedMs = 0f;
+
         if (_animating)
             return;
         if (IsVisualNode && OwnerWindow?.FrameScheduler is { } scheduler)
@@ -273,25 +280,36 @@ public class RadioButton : Control, IFrameTickable
         _animating = false;
     }
 
-    private void TickAnimation()
+    // selection.md:114-117 — 150ms Entrance forward (deselected -> selected), 90ms
+    // (MotionStateMs * MotionExitFactor) Exit reverse. Tokens.MotionStateMs already clamps to 0
+    // under reduced motion, so a duration <= 0 here settles on the very next tick for free.
+    private void TickAnimation(float deltaMs)
     {
         double target = SelectTarget;
-        _selectT += (target - _selectT) * SelectAnimSpeed;
-        if (Math.Abs(target - _selectT) < 0.01)
+        bool forward = target >= 1.0;
+        float duration = forward ? Tokens.MotionStateMs : Tokens.MotionStateMs * Tokens.MotionExitFactor;
+
+        _selectElapsedMs += deltaMs;
+        float raw = duration <= 0f ? 1f : MathF.Min(1f, _selectElapsedMs / duration);
+        float eased = forward ? Easing.Entrance(raw) : Easing.Exit(raw);
+        _selectT = _selectFrom + (target - _selectFrom) * eased;
+
+        if (raw >= 1f)
         {
             _selectT = target;
             StopAnimation();
         }
+
         Invalidate();
     }
 
-    void IFrameTickable.OnFrameTick(float deltaMs) => TickAnimation();
+    void IFrameTickable.OnFrameTick(float deltaMs) => TickAnimation(deltaMs);
 
     internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
     {
         if (msg == NativeConstants.WM_TIMER && (int)wParam == SelectAnimTimerId)
         {
-            TickAnimation();
+            TickAnimation(8f); // matches the SetTimer interval above
             return IntPtr.Zero;
         }
         return base.HandleMessage(msg, wParam, lParam);
@@ -305,7 +323,7 @@ public class RadioButton : Control, IFrameTickable
 
     internal double SelectProgressForTests => _selectT;
 
-    internal void TickForTests() => TickAnimation();
+    internal void TickForTests(float deltaMs) => TickAnimation(deltaMs);
 
     // Set the target state and start _selectT at the opposite end (without the
     // headless snap), so TickForTests can ease it across.
@@ -314,6 +332,8 @@ public class RadioButton : Control, IFrameTickable
         _isSelected = target;
         _initialized = true;
         _selectT = target ? 0.0 : 1.0;
+        _selectFrom = _selectT;
+        _selectElapsedMs = 0f;
         _animating = true;
     }
 }

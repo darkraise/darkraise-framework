@@ -30,10 +30,11 @@ public class ToggleSwitch : Control, IFrameTickable
     private const int ThumbMargin = 3;
 
     // Animation
-    private double _thumbPosition; // 0.0 = off, 1.0 = on
+    private double _thumbPosition; // 0.0 = off, 1.0 = on — the shared eased progress for thumb X and track color
+    private double _thumbFrom; // _thumbPosition at the start of the active leg — the reversal anchor
+    private float _thumbElapsedMs;
     private bool _animating;
     private const int AnimTimerId = 60;
-    private const double AnimSpeed = 0.15;
     private Graphics.FrameScheduler? _registeredScheduler;
 
     private bool _isOn;
@@ -193,17 +194,17 @@ public class ToggleSwitch : Control, IFrameTickable
         // Track fill — actions.md ToggleSwitch states: ON rides the same Primary rest/hover/pressed
         // ramp as every other binary control; OFF stays a neutral well that only ever lifts a step,
         // never picks up the accent. Press is gated to the switch column, matching the click gate.
-        var trackColor = _isOn
-            ? (
-                IsSwitchPressed ? Tokens.Primary.Pressed
-                : _overSwitch ? Tokens.Primary.Hover
-                : Tokens.Primary.Base
-            )
-            : (
-                IsSwitchPressed ? Tokens.Surface2
-                : _overSwitch ? Tokens.Surface1
-                : Tokens.SurfaceSunken
-            );
+        // actions.md:274-276: the track crossfades over the same 150ms as the thumb travel, so both
+        // read _thumbPosition — the shared eased progress — rather than swapping instantly on _isOn.
+        var offColor =
+            IsSwitchPressed ? Tokens.Surface2
+            : _overSwitch ? Tokens.Surface1
+            : Tokens.SurfaceSunken;
+        var onColor =
+            IsSwitchPressed ? Tokens.Primary.Pressed
+            : _overSwitch ? Tokens.Primary.Hover
+            : Tokens.Primary.Base;
+        var trackColor = Color.Lerp(offColor, onColor, (float)_thumbPosition);
 
         ctx.FillRoundedRect(ox, trackY, TrackWidth, TrackHeight, TrackHeight / 2f, trackColor);
 
@@ -265,6 +266,12 @@ public class ToggleSwitch : Control, IFrameTickable
 
     private void StartAnimation()
     {
+        // Re-anchor the active leg on every call, even if already animating — a mid-flight
+        // direction reversal must resume from wherever _thumbPosition currently sits, not
+        // restart from 0/1, or the tween would jump.
+        _thumbFrom = _thumbPosition;
+        _thumbElapsedMs = 0f;
+
         if (_animating)
             return;
 
@@ -300,12 +307,21 @@ public class ToggleSwitch : Control, IFrameTickable
         _animating = false;
     }
 
-    private void TickAnimation()
+    // actions.md:274-276 — the thumb (and the crossfading track) run the Movement curve over
+    // 150ms in EITHER direction; the switch has no exit asymmetry, unlike CheckBox/RadioButton.
+    // Tokens.MotionStateMs already clamps to 0 under reduced motion, so a duration <= 0 here
+    // settles on the very next tick for free.
+    private void TickAnimation(float deltaMs)
     {
         var target = _isOn ? 1.0 : 0.0;
-        _thumbPosition += (target - _thumbPosition) * AnimSpeed;
+        float duration = Tokens.MotionStateMs;
 
-        if (Math.Abs(target - _thumbPosition) < 0.01)
+        _thumbElapsedMs += deltaMs;
+        float raw = duration <= 0f ? 1f : MathF.Min(1f, _thumbElapsedMs / duration);
+        float eased = Easing.Movement(raw);
+        _thumbPosition = _thumbFrom + (target - _thumbFrom) * eased;
+
+        if (raw >= 1f)
         {
             _thumbPosition = target;
             StopAnimation();
@@ -314,13 +330,13 @@ public class ToggleSwitch : Control, IFrameTickable
         Invalidate();
     }
 
-    void IFrameTickable.OnFrameTick(float deltaMs) => TickAnimation();
+    void IFrameTickable.OnFrameTick(float deltaMs) => TickAnimation(deltaMs);
 
     internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
     {
         if (msg == Core.NativeConstants.WM_TIMER && (int)wParam == AnimTimerId)
         {
-            TickAnimation();
+            TickAnimation(8f); // matches the SetTimer interval above
             return IntPtr.Zero;
         }
 
@@ -331,5 +347,23 @@ public class ToggleSwitch : Control, IFrameTickable
     {
         StopAnimation();
         base.OnDisposing();
+    }
+
+    internal double ThumbProgressForTests => _thumbPosition;
+
+    internal void TickForTests(float deltaMs) => TickAnimation(deltaMs);
+
+    internal void SetThumbProgressForTest(float t) => _thumbPosition = t;
+
+    // Set the target state and start _thumbPosition at the opposite end (without the
+    // headless snap), so TickForTests can ease it across.
+    internal void BeginThumbAnimForTests(bool target)
+    {
+        _isOn = target;
+        _initialized = true;
+        _thumbPosition = target ? 0.0 : 1.0;
+        _thumbFrom = _thumbPosition;
+        _thumbElapsedMs = 0f;
+        _animating = true;
     }
 }

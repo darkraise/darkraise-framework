@@ -220,4 +220,130 @@ public class ToggleSwitchTests
         toggle.OnClick();
         Assert.True(toggle.IsOn);
     }
+
+    // ── Tempo + track crossfade (Task 5.4, M-31): actions.md:274-276 — thumb X and track color now
+    // share one elapsed-ms Movement-eased progress, both 150ms in EITHER direction (no exit asymmetry
+    // for the switch). ──
+
+    [Fact]
+    public void ThumbTransition_SettlesAt150ms_NotBefore_EitherDirection()
+    {
+        var toggle = new ToggleSwitch();
+        toggle.BeginThumbAnimForTests(true);
+
+        toggle.TickForTests(149f);
+        Assert.True(toggle.ThumbProgressForTests < 1.0, "150ms tempo must not settle at 149ms");
+        toggle.TickForTests(1f); // total 150ms
+        Assert.Equal(1.0, toggle.ThumbProgressForTests, 3);
+
+        toggle.BeginThumbAnimForTests(false);
+        toggle.TickForTests(149f);
+        Assert.True(toggle.ThumbProgressForTests > 0.0, "150ms tempo must not settle at 149ms on the reverse leg either");
+        toggle.TickForTests(1f); // total 150ms
+        Assert.Equal(0.0, toggle.ThumbProgressForTests, 3);
+    }
+
+    [Fact]
+    public void ThumbTransition_ProducesSameProgress_AtDifferentFrameCadences()
+    {
+        var eightMs = new ToggleSwitch();
+        eightMs.BeginThumbAnimForTests(true);
+        var sixteenMs = new ToggleSwitch();
+        sixteenMs.BeginThumbAnimForTests(true);
+
+        for (int i = 0; i < 10; i++)
+            eightMs.TickForTests(8f); // 80ms total
+        for (int i = 0; i < 5; i++)
+            sixteenMs.TickForTests(16f); // 80ms total
+
+        Assert.Equal(sixteenMs.ThumbProgressForTests, eightMs.ThumbProgressForTests, 3);
+
+        for (int i = 0; i < 10; i++)
+            eightMs.TickForTests(8f); // total 160ms -> past the 150ms duration
+        for (int i = 0; i < 5; i++)
+            sixteenMs.TickForTests(16f); // total 160ms
+
+        Assert.Equal(1.0, eightMs.ThumbProgressForTests, 3);
+        Assert.Equal(1.0, sixteenMs.ThumbProgressForTests, 3);
+    }
+
+    [Fact]
+    public void ThumbTransition_MidFlightReversal_ResumesFromCurrentProgress_NoJump()
+    {
+        var toggle = new ToggleSwitch();
+        toggle.BeginThumbAnimForTests(true);
+        toggle.TickForTests(50f);
+        double midProgress = toggle.ThumbProgressForTests;
+        Assert.InRange(midProgress, 0.01, 0.99);
+
+        toggle.IsOn = false; // reverse mid-flight via the real setter
+        Assert.Equal(midProgress, toggle.ThumbProgressForTests, 6);
+
+        toggle.TickForTests(1f);
+        Assert.True(toggle.ThumbProgressForTests < midProgress, "progress must now move back toward 0, not continue up");
+    }
+
+    [Fact]
+    public void TrackColor_AtHalfProgress_IsStrictlyBetweenOffAndOnColors()
+    {
+        var host = HostedSwitch(out var toggle);
+        var off = ThemeManager.Current.SurfaceSunken;
+        var on = ThemeManager.Current.Primary.Base;
+
+        toggle.SetThumbProgressForTest(0.5f);
+        var trackColor = Assert.Single(RenderRects(host), r => r.Op == "FillRoundedRect").Color;
+
+        Assert.NotEqual(off, trackColor);
+        Assert.NotEqual(on, trackColor);
+        Assert.InRange(trackColor.R, (byte)Math.Min(off.R, on.R), (byte)Math.Max(off.R, on.R));
+        Assert.InRange(trackColor.G, (byte)Math.Min(off.G, on.G), (byte)Math.Max(off.G, on.G));
+        Assert.InRange(trackColor.B, (byte)Math.Min(off.B, on.B), (byte)Math.Max(off.B, on.B));
+    }
+
+    // ── Registration + reduced motion (Task 5.3 seam, M-27 clamp) ──
+
+    private static Window WireWindow()
+    {
+        var window = new Window { Width = 200, Height = 60 };
+        window.SetFrameSchedulerForTest(new FrameScheduler(window));
+        return window;
+    }
+
+    [Fact]
+    public void Animating_IsRegistered_AndUnregistersOnceSettled()
+    {
+        var toggle = new ToggleSwitch { IsVisualNode = true };
+        var window = WireWindow();
+        toggle.OwnerWindow = window;
+        toggle.ArrangeOverride(new Rectangle(0, 0, 200, 60)); // first layout: initializes, no animation yet
+
+        toggle.IsOn = true; // real setter -> StartAnimation -> registers with the live scheduler
+        Assert.True(window.FrameScheduler!.IsRegisteredContinuousForTest(toggle));
+
+        var fx = (IFrameTickable)toggle;
+        fx.OnFrameTick(160f); // past the 150ms duration
+        Assert.Equal(1.0, toggle.ThumbProgressForTests, 3);
+        Assert.False(window.FrameScheduler!.IsRegisteredContinuousForTest(toggle), "a settled ToggleSwitch must stop ticking");
+    }
+
+    [Fact]
+    public void ReducedMotion_SnapsOnNextTick_AndUnregistersImmediately()
+    {
+        var toggle = new ToggleSwitch { IsVisualNode = true };
+        var window = WireWindow();
+        toggle.OwnerWindow = window;
+        toggle.ArrangeOverride(new Rectangle(0, 0, 200, 60));
+
+        using var scope = new MotionSettingsScope(false);
+        toggle.IsOn = true; // still registers -- the clamp lives in the tempo, not the registration gate
+        Assert.True(window.FrameScheduler!.IsRegisteredContinuousForTest(toggle));
+
+        var fx = (IFrameTickable)toggle;
+        fx.OnFrameTick(1f); // duration reads 0 under reduced motion -> settles on this very first tick
+        Assert.Equal(1.0, toggle.ThumbProgressForTests, 3);
+        Assert.False(
+            window.FrameScheduler!.IsRegisteredContinuousForTest(toggle),
+            "reduced motion must leave no lingering registration"
+        );
+    }
 }
