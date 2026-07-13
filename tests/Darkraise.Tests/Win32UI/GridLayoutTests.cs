@@ -119,6 +119,78 @@ public class GridLayoutTests
         Assert.Equal(200, b.ArrangedBounds.Width);
     }
 
+    // ── Accumulated-edge arrange (§M #40) ──
+
+    [Fact]
+    public void Arrange_ThreeStarColumns_NonDivisibleWidth_SharesExactEdgesAndSpansFullArea()
+    {
+        var grid = new GridLayout();
+        grid.RowDefinitions.Add(GridDefinition.Pixel(50));
+        grid.ColumnDefinitions.Add(GridDefinition.Star(5f));
+        grid.ColumnDefinitions.Add(GridDefinition.Star(7f));
+        grid.ColumnDefinitions.Add(GridDefinition.Star(1f));
+
+        var a = new TestControl(10, 10);
+        var b = new TestControl(10, 10);
+        var c = new TestControl(10, 10);
+        grid.SetPosition(a, 0, 0);
+        grid.SetPosition(b, 0, 1);
+        grid.SetPosition(c, 0, 2);
+
+        grid.Arrange([a, b, c], new Rectangle(0, 0, 100, 50), Padding.Zero);
+
+        Assert.Equal(a.ArrangedBounds.X + a.ArrangedBounds.Width, b.ArrangedBounds.X);
+        Assert.Equal(b.ArrangedBounds.X + b.ArrangedBounds.Width, c.ArrangedBounds.X);
+        Assert.Equal(0, a.ArrangedBounds.X);
+        Assert.Equal(100, c.ArrangedBounds.X + c.ArrangedBounds.Width); // last track absorbs the residual
+    }
+
+    [Fact]
+    public void Arrange_ThreeStarRows_NonDivisibleHeight_SharesExactEdgesAndSpansFullArea()
+    {
+        var grid = new GridLayout();
+        grid.ColumnDefinitions.Add(GridDefinition.Pixel(50));
+        grid.RowDefinitions.Add(GridDefinition.Star(5f));
+        grid.RowDefinitions.Add(GridDefinition.Star(7f));
+        grid.RowDefinitions.Add(GridDefinition.Star(1f));
+
+        var a = new TestControl(10, 10);
+        var b = new TestControl(10, 10);
+        var c = new TestControl(10, 10);
+        grid.SetPosition(a, 0, 0);
+        grid.SetPosition(b, 1, 0);
+        grid.SetPosition(c, 2, 0);
+
+        grid.Arrange([a, b, c], new Rectangle(0, 0, 50, 100), Padding.Zero);
+
+        Assert.Equal(a.ArrangedBounds.Y + a.ArrangedBounds.Height, b.ArrangedBounds.Y);
+        Assert.Equal(b.ArrangedBounds.Y + b.ArrangedBounds.Height, c.ArrangedBounds.Y);
+        Assert.Equal(0, a.ArrangedBounds.Y);
+        Assert.Equal(100, c.ArrangedBounds.Y + c.ArrangedBounds.Height); // last track absorbs the residual
+    }
+
+    [Fact]
+    public void Arrange_SpanningStarCell_NonDivisibleWidth_WidthEqualsSumOfSharedTrackEdges()
+    {
+        var grid = new GridLayout();
+        grid.RowDefinitions.Add(GridDefinition.Pixel(50));
+        grid.ColumnDefinitions.Add(GridDefinition.Star(5f));
+        grid.ColumnDefinitions.Add(GridDefinition.Star(7f));
+        grid.ColumnDefinitions.Add(GridDefinition.Star(1f));
+
+        var span = new TestControl(10, 10);
+        var last = new TestControl(10, 10);
+        grid.SetPosition(span, 0, 0, colSpan: 2);
+        grid.SetPosition(last, 0, 2);
+
+        grid.Arrange([span, last], new Rectangle(0, 0, 100, 50), Padding.Zero);
+
+        // The spanning cell's width must equal the sum of its two tracks' rounded, shared-edge extents —
+        // not an independently re-rounded sum of the raw float widths (that reintroduces the seam).
+        Assert.Equal(last.ArrangedBounds.X, span.ArrangedBounds.X + span.ArrangedBounds.Width);
+        Assert.Equal(100, last.ArrangedBounds.X + last.ArrangedBounds.Width);
+    }
+
     // ── Auto sizing ──
 
     [Fact]

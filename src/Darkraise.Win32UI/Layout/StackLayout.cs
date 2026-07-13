@@ -36,21 +36,21 @@ public class StackLayout(Orientation orientation, int spacing = 0) : ILayoutMana
         int maxCross = 0;
         int visibleCount = 0;
 
-        // For vertical stacking, children get parent's width but unlimited height
-        // For horizontal stacking, children get parent's height but unlimited width
-        var childAvailable =
-            Orientation == Orientation.Vertical
-                ? new Size(Math.Max(available.Width - padding.Horizontal, 0), int.MaxValue)
-                : new Size(int.MaxValue, Math.Max(available.Height - padding.Vertical, 0));
-
         foreach (var child in children)
         {
             if (!child.Visible)
                 continue;
 
             visibleCount++;
-            var childSize = child.Measure(childAvailable);
             var m = child.Margin;
+            // Per-child, so a margined child's cross budget matches what Arrange will actually grant it
+            // (Arrange already subtracts the child's own cross-axis margin) — Measure and Arrange must
+            // agree on the same budget for a stretch child's cross size to be honest.
+            var childAvailable =
+                Orientation == Orientation.Vertical
+                    ? new Size(Math.Max(available.Width - padding.Horizontal - m.Horizontal, 0), int.MaxValue)
+                    : new Size(int.MaxValue, Math.Max(available.Height - padding.Vertical - m.Vertical, 0));
+            var childSize = child.Measure(childAvailable);
 
             // CL-7 tripwire: a fill-type Measure that skips the unbounded-guard idiom reports back
             // ~int.MaxValue here, which wraps totalMain negative below and flings every later sibling

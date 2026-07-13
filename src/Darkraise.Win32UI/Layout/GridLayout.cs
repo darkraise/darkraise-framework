@@ -66,6 +66,9 @@ public class GridLayout : ILayoutManager
         var colWidths = CalculateSizes(ColumnDefinitions, area.Width, area.Height, children, isRow: false);
         var rowHeights = CalculateSizes(RowDefinitions, area.Height, area.Width, children, isRow: true, colWidths);
 
+        var colEdges = BuildEdges(colWidths, area.X);
+        var rowEdges = BuildEdges(rowHeights, area.Y);
+
         foreach (var child in children)
         {
             if (!child.Visible)
@@ -73,13 +76,35 @@ public class GridLayout : ILayoutManager
 
             var (row, col, rowSpan, colSpan) = GetPosition(child);
 
-            float x = area.X + colWidths.Take(col).Sum();
-            float y = area.Y + rowHeights.Take(row).Sum();
-            float w = colWidths.Skip(col).Take(colSpan).Sum();
-            float h = rowHeights.Skip(row).Take(rowSpan).Sum();
+            int colStart = Math.Clamp(col, 0, colEdges.Length - 1);
+            int colEnd = Math.Clamp(col + colSpan, 0, colEdges.Length - 1);
+            int rowStart = Math.Clamp(row, 0, rowEdges.Length - 1);
+            int rowEnd = Math.Clamp(row + rowSpan, 0, rowEdges.Length - 1);
 
-            child.ArrangeOverride(new Rectangle((int)x, (int)y, (int)w, (int)h));
+            int x = colEdges[colStart];
+            int y = rowEdges[rowStart];
+            int w = colEdges[colEnd] - x;
+            int h = rowEdges[rowEnd] - y;
+
+            child.ArrangeOverride(new Rectangle(x, y, w, h));
         }
+    }
+
+    // Each interior edge is rounded exactly once and stored in a shared array, so a cell's right edge
+    // is always the literal same int as its neighbor's left edge — no per-cell truncation to disagree;
+    // the final edge anchors to the rounded SUM of all tracks (not the container's own extent), so a
+    // lone Auto/Pixel track still sizes to its content instead of being stretched to fill the area.
+    private static int[] BuildEdges(float[] sizes, int origin)
+    {
+        var edges = new int[sizes.Length + 1];
+        edges[0] = origin;
+        float sum = 0f;
+        for (int i = 0; i < sizes.Length; i++)
+        {
+            sum += sizes[i];
+            edges[i + 1] = i < sizes.Length - 1 ? edges[i] + (int)MathF.Round(sizes[i]) : origin + (int)MathF.Round(sum);
+        }
+        return edges;
     }
 
     private float[] CalculateSizes(

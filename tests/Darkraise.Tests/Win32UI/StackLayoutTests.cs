@@ -391,6 +391,95 @@ public class StackLayoutTests
         Assert.Equal(100, a.ArrangedBounds.Height);
     }
 
+    // ── Per-child cross budget (§M #41) ──
+
+    private sealed class RecordingTestControl(int desiredWidth, int desiredHeight) : Control
+    {
+        public Size LastAvailable { get; private set; }
+
+        public override Size MeasureOverride(Size available)
+        {
+            LastAvailable = available;
+            return new Size(desiredWidth, desiredHeight);
+        }
+
+        public override void ArrangeOverride(Rectangle bounds) => ArrangedBounds = bounds;
+
+        public Rectangle ArrangedBounds { get; private set; }
+
+        protected override string GetWindowClassName() => "RecordingTestControl";
+    }
+
+    [Fact]
+    public void Measure_Vertical_MarginedChild_CrossBudgetExcludesOwnMarginNotJustPadding()
+    {
+        var layout = new StackLayout(Orientation.Vertical);
+        var recorder = new RecordingTestControl(50, 30) { Margin = new Margin(10, 0, 20, 0) };
+        Control[] children = [recorder];
+        var padding = new Padding(5, 0, 5, 0);
+
+        layout.Measure(children, new Size(200, 500), padding);
+
+        // available.Width(200) - padding.Horizontal(10) - the child's own Margin.Horizontal(30) = 160.
+        Assert.Equal(160, recorder.LastAvailable.Width);
+    }
+
+    [Fact]
+    public void Measure_Horizontal_MarginedChild_CrossBudgetExcludesOwnMarginNotJustPadding()
+    {
+        var layout = new StackLayout(Orientation.Horizontal);
+        var recorder = new RecordingTestControl(50, 30) { Margin = new Margin(0, 10, 0, 20) };
+        Control[] children = [recorder];
+        var padding = new Padding(0, 5, 0, 5);
+
+        layout.Measure(children, new Size(500, 200), padding);
+
+        // available.Height(200) - padding.Vertical(10) - the child's own Margin.Vertical(30) = 160.
+        Assert.Equal(160, recorder.LastAvailable.Height);
+    }
+
+    [Fact]
+    public void Measure_Vertical_MarginWiderThanAvailable_CrossBudgetFloorsAtZero()
+    {
+        var layout = new StackLayout(Orientation.Vertical);
+        var recorder = new RecordingTestControl(50, 30) { Margin = new Margin(30, 0, 30, 0) };
+        Control[] children = [recorder];
+
+        layout.Measure(children, new Size(40, 500), Padding.Zero);
+
+        Assert.Equal(0, recorder.LastAvailable.Width);
+    }
+
+    [Fact]
+    public void MeasureArrangeAgreement_Vertical_StretchChildWithMargin_CrossBudgetsMatch()
+    {
+        var layout = new StackLayout(Orientation.Vertical) { Align = StackAlign.Stretch };
+        var recorder = new RecordingTestControl(50, 30) { Margin = new Margin(10, 0, 20, 0) };
+        Control[] children = [recorder];
+
+        layout.Measure(children, new Size(200, 500), Padding.Zero);
+        var measuredCrossBudget = recorder.LastAvailable.Width;
+
+        layout.Arrange(children, new Rectangle(0, 0, 200, 500), Padding.Zero);
+
+        Assert.Equal(measuredCrossBudget, recorder.ArrangedBounds.Width);
+    }
+
+    [Fact]
+    public void MeasureArrangeAgreement_Horizontal_StretchChildWithMargin_CrossBudgetsMatch()
+    {
+        var layout = new StackLayout(Orientation.Horizontal) { Align = StackAlign.Stretch };
+        var recorder = new RecordingTestControl(50, 30) { Margin = new Margin(0, 15, 0, 5) };
+        Control[] children = [recorder];
+
+        layout.Measure(children, new Size(500, 100), Padding.Zero);
+        var measuredCrossBudget = recorder.LastAvailable.Height;
+
+        layout.Arrange(children, new Rectangle(0, 0, 500, 100), Padding.Zero);
+
+        Assert.Equal(measuredCrossBudget, recorder.ArrangedBounds.Height);
+    }
+
     private sealed class ThrowingTraceListener : System.Diagnostics.TraceListener
     {
         public override void Write(string? message) { }
