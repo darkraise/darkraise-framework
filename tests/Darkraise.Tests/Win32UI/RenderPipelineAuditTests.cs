@@ -54,6 +54,59 @@ public class RenderPipelineAuditTests
     }
 
     [Fact]
+    public void BoxStyle_Equals_DifferingOnlyInBackgroundGradient_ReturnsFalse()
+    {
+        var withGradient = new BoxStyle
+        {
+            Background = new Color(10, 20, 30),
+            BackgroundGradient = LinearGradient.Vertical(new Color(0, 0, 0), new Color(255, 255, 255)),
+        };
+        var withoutGradient = new BoxStyle { Background = new Color(10, 20, 30) };
+
+        Assert.False(withGradient.Equals(withoutGradient));
+        Assert.False(withoutGradient.Equals(withGradient));
+    }
+
+    [Fact]
+    public void BoxStyle_GetHashCode_DifferingOnlyInBackgroundGradient_ProducesDifferentHash()
+    {
+        var withGradient = new BoxStyle
+        {
+            Background = new Color(10, 20, 30),
+            BackgroundGradient = LinearGradient.Vertical(new Color(0, 0, 0), new Color(255, 255, 255)),
+        };
+        var withoutGradient = new BoxStyle { Background = new Color(10, 20, 30) };
+
+        Assert.NotEqual(withGradient.GetHashCode(), withoutGradient.GetHashCode());
+    }
+
+    [Fact]
+    public void BoxStyle_Equals_BackgroundGradient_ContentEqual_DifferentArrayInstances_ReturnsTrue()
+    {
+        // ReadOnlyMemory<GradientStop> equality is reference/offset-based, so two content-identical
+        // stop arrays must NOT compare unequal — mirrors the Shadows SequenceEqual precedent.
+        var a = new BoxStyle
+        {
+            BackgroundGradient = new LinearGradient(
+                (0f, 0f),
+                (1f, 1f),
+                new[] { new GradientStop(0f, new Color(1, 2, 3)), new GradientStop(1f, new Color(4, 5, 6)) }
+            ),
+        };
+        var b = new BoxStyle
+        {
+            BackgroundGradient = new LinearGradient(
+                (0f, 0f),
+                (1f, 1f),
+                new[] { new GradientStop(0f, new Color(1, 2, 3)), new GradientStop(1f, new Color(4, 5, 6)) }
+            ),
+        };
+
+        Assert.True(a.Equals(b));
+        Assert.Equal(a.GetHashCode(), b.GetHashCode());
+    }
+
+    [Fact]
     public void BoxStyle_EqualsAndGetHashCode_Agree_WhenIdentical()
     {
         var a = new BoxStyle

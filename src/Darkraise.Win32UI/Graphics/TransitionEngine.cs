@@ -49,6 +49,7 @@ internal sealed class TransitionEngine
         return new BoxStyle
         {
             Background = LerpNullableColor(from.Background, to.Background, t),
+            BackgroundGradient = to.BackgroundGradient,
             BorderColor = LerpNullableColor(from.BorderColor, to.BorderColor, t),
             BorderWidth = to.BorderWidth,
             BorderThickness = to.BorderThickness,

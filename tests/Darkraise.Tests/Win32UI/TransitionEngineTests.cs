@@ -91,6 +91,23 @@ public class TransitionEngineTests
     }
 
     [Fact]
+    public void BackgroundGradient_IsInstant_NotInterpolated()
+    {
+        var engine = new TransitionEngine();
+        var from = new BoxStyle { BackgroundGradient = LinearGradient.Vertical(new Color(0, 0, 0), new Color(10, 10, 10)) };
+        var to = new BoxStyle
+        {
+            BackgroundGradient = LinearGradient.Vertical(new Color(200, 200, 200), new Color(255, 255, 255)),
+        };
+        engine.Start(from, to, 100f);
+
+        engine.Tick(1f); // tiny tick
+
+        // The gradient should be the target immediately — a step-change like Radius/Shadows.
+        Assert.Equal(to.BackgroundGradient, engine.Current.BackgroundGradient);
+    }
+
+    [Fact]
     public void Opacity_InterpolatesOverTime()
     {
         var engine = new TransitionEngine();

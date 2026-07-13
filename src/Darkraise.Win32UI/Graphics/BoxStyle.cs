@@ -85,9 +85,23 @@ public struct BoxStyle : IEquatable<BoxStyle>
         && FocusRing == other.FocusRing
         && ClipChildren == other.ClipChildren
         && Opacity == other.Opacity
-        && Shadows.Span.SequenceEqual(other.Shadows.Span);
+        && Shadows.Span.SequenceEqual(other.Shadows.Span)
+        && GradientEquals(BackgroundGradient, other.BackgroundGradient);
 
     public override bool Equals(object? obj) => obj is BoxStyle other && Equals(other);
+
+    // ReadOnlyMemory<GradientStop> equality is reference/offset-based, so relying on
+    // LinearGradient's synthesized record equality would compare two content-identical stop
+    // arrays as unequal — compare Start/End/Stops content-wise instead, mirroring the Shadows
+    // SequenceEqual precedent above.
+    private static bool GradientEquals(LinearGradient? a, LinearGradient? b)
+    {
+        if (a is null || b is null)
+            return a is null && b is null;
+        var ga = a.Value;
+        var gb = b.Value;
+        return ga.Start == gb.Start && ga.End == gb.End && ga.Stops.Span.SequenceEqual(gb.Stops.Span);
+    }
 
     public override int GetHashCode()
     {
@@ -101,6 +115,12 @@ public struct BoxStyle : IEquatable<BoxStyle>
         h.Add(FocusRing);
         h.Add(ClipChildren);
         h.Add(Shadows.Length);
+        if (BackgroundGradient is { } gradient)
+        {
+            h.Add(gradient.Start);
+            h.Add(gradient.End);
+            h.Add(gradient.Stops.Length);
+        }
         return h.ToHashCode();
     }
 
