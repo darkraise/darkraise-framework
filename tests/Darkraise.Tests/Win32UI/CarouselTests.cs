@@ -113,7 +113,7 @@ public class CarouselTests
     {
         var c = ThreeSlideCarousel(100, 50);
         c.BeginTransitionForTests(target: 1, direction: 1);
-        c.TickForTests(175f); // half of 350ms → eased 0.5
+        c.TickForTests(120f); // half of the 240ms default → Easing.Movement is symmetric, so eased 0.5
         Assert.True(c.IsAnimatingForTests);
         Assert.Equal(50, c.Children[1].X); // incoming: dir*(1-0.5)*100
         Assert.Equal(-50, c.Children[0].X); // outgoing: -dir*0.5*100
@@ -163,7 +163,7 @@ public class CarouselTests
         // No horizontal travel for a fade.
         Assert.Equal(0, c.Children[1].X);
 
-        c.TickForTests(175f);
+        c.TickForTests(120f); // half of the 240ms default
         Assert.Equal(0.5f, c.Children[1].Opacity, 2);
 
         c.TickForTests(400f);
@@ -277,20 +277,85 @@ public class CarouselTests
         Assert.Equal(2, dots.Count(d => d.W == 6));
     }
 
+    // CL-17: the banned "travelling pill" — this used to assert that the outgoing dot's width
+    // shrank while the incoming one grew mid-slide. Geometry is now fixed by _activeIndex alone;
+    // only the fill colour cross-fades, so widths and x-positions must NOT react to slide progress.
     [Fact]
-    public void MidTransition_PillWidthMigratesBetweenDots()
+    public void MidTransition_DotGeometryIsFixed_PillNeverTravelsBetweenDots()
     {
         var c = ArrangedCarousel();
         c.BeginTransitionForTests(1, 1);
-        c.TickForTests(175); // half of the 350ms default → eased progress 0.5
+        c.TickForTests(120f); // mid-flight of the 240ms slide — arbitrary point, geometry must ignore it
 
         var ctx = new RecordingDrawingContext();
         Darkraise.Win32UI.Graphics.VisualTreeRenderer.Render(c, ctx, 100, 50);
 
-        var dots = ctx.Rects.Where(r => r.Op == "FillRoundedRect" && r.H == 6).ToList();
+        var dots = ctx.Rects.Where(r => r.Op == "FillRoundedRect" && r.H == 6).OrderBy(r => r.X).ToList();
         Assert.Equal(3, dots.Count);
-        Assert.Equal(2, dots.Count(d => d.W == 11)); // outgoing shrinks while incoming grows
-        Assert.Single(dots, d => d.W == 6);
+        // Exactly one 16px pill at the target slot (index 1); the rest stay 6px circles at a fixed x.
+        Assert.Equal(new[] { 6f, 16f, 6f }, dots.Select(d => d.W));
+        Assert.Equal(new[] { 28f, 42f, 66f }, dots.Select(d => d.X));
+    }
+
+    [Fact]
+    public void DotFade_IncomingSlotCrossFadesFromRestToPrimary()
+    {
+        var c = ArrangedCarousel();
+        var t = ThemeManager.Current;
+
+        c.BeginTransitionForTests(1, 1);
+        var startCtx = new RecordingDrawingContext();
+        Darkraise.Win32UI.Graphics.VisualTreeRenderer.Render(c, startCtx, 100, 50);
+        var startPill = startCtx.Rects.Single(r => r.Op == "FillRoundedRect" && r.W == 16);
+        Assert.Equal(t.ForegroundSubtle, startPill.Color); // fade just started — still the rest tint
+
+        c.TickForTests(45f); // half of the 90ms micro fade, independent of the (longer) slide
+        var midCtx = new RecordingDrawingContext();
+        Darkraise.Win32UI.Graphics.VisualTreeRenderer.Render(c, midCtx, 100, 50);
+        var midPill = midCtx.Rects.Single(r => r.Op == "FillRoundedRect" && r.W == 16);
+        Assert.NotEqual(t.ForegroundSubtle, midPill.Color);
+        Assert.NotEqual(t.Primary.Base, midPill.Color);
+
+        c.TickForTests(1000f); // settle well past both the slide and the dot fade
+        var endCtx = new RecordingDrawingContext();
+        Darkraise.Win32UI.Graphics.VisualTreeRenderer.Render(c, endCtx, 100, 50);
+        var endPill = endCtx.Rects.Single(r => r.Op == "FillRoundedRect" && r.W == 16);
+        Assert.Equal(t.Primary.Base, endPill.Color);
+    }
+
+    [Fact]
+    public void DotFade_CompletesAt90ms_IndependentOfALongerSlide()
+    {
+        var c = ArrangedCarousel();
+        c.TransitionDuration = System.TimeSpan.FromMilliseconds(1000); // much longer than the 90ms dot fade
+        var t = ThemeManager.Current;
+
+        c.BeginTransitionForTests(1, 1);
+        c.TickForTests(90f); // exactly the dot-fade's own duration
+
+        Assert.True(c.IsAnimatingForTests); // the 1000ms slide is still running
+
+        var ctx = new RecordingDrawingContext();
+        Darkraise.Win32UI.Graphics.VisualTreeRenderer.Render(c, ctx, 100, 50);
+        var pill = ctx.Rects.Single(r => r.Op == "FillRoundedRect" && r.W == 16);
+        Assert.Equal(t.Primary.Base, pill.Color); // the cross-fade already settled, independent of the slide
+    }
+
+    [Fact]
+    public void ReducedMotion_DotPillJumpsToPrimaryImmediately()
+    {
+        using var scope = new MotionSettingsScope(false);
+        var c = ArrangedCarousel();
+        var t = ThemeManager.Current;
+
+        c.BeginTransitionForTests(1, 1); // no tick at all — must already read as fully settled
+
+        var ctx = new RecordingDrawingContext();
+        Darkraise.Win32UI.Graphics.VisualTreeRenderer.Render(c, ctx, 100, 50);
+        // Fixed geometry for the target slot (index 1) at this contentArea is x=42, w=16 — assert the
+        // exact rect so this fails against the old travelling-pill geometry, not just any 16px rect.
+        var targetPill = ctx.Rects.Single(r => r.Op == "FillRoundedRect" && r.X == 42 && r.W == 16);
+        Assert.Equal(t.Primary.Base, targetPill.Color);
     }
 
     [Fact]
@@ -436,12 +501,43 @@ public class CarouselTests
     {
         var c = ThreeSlideCarousel(100, 50);
         c.BeginTransitionForTests(target: 1, direction: 1);
-        c.TickForTests(175f); // half of the default 350ms
+        c.TickForTests(120f); // half of the default 240ms
         Assert.True(c.IsAnimatingForTests);
 
         using var scope = new MotionSettingsScope(false); // OS animations turned off mid-flight
         c.TickForTests(1f); // TransitionDuration now reads 0 live — one more tick settles fully
         Assert.False(c.IsAnimatingForTests);
         Assert.Equal(0, c.Children[1].X);
+    }
+
+    // ── §7 slide tempo rider (Task 5.6, M-30): TransitionDuration's 350ms default was off the §7
+    // duration scale; it now lives to the expressive token via the 5.2a nullable-backing idiom. ──
+
+    [Fact]
+    public void TransitionDuration_DefaultsToMotionExpressiveToken()
+    {
+        var c = new Carousel();
+        Assert.Equal(System.TimeSpan.FromMilliseconds(240), c.TransitionDuration);
+    }
+
+    [Fact]
+    public void TransitionDuration_ExplicitSet_Wins()
+    {
+        var c = new Carousel { TransitionDuration = System.TimeSpan.FromMilliseconds(500) };
+        Assert.Equal(System.TimeSpan.FromMilliseconds(500), c.TransitionDuration);
+    }
+
+    [Fact]
+    public void Slide_UsesMovementEasing_NotSmoothstep()
+    {
+        var c = ThreeSlideCarousel(100, 50);
+        c.BeginTransitionForTests(target: 1, direction: 1);
+        c.TickForTests(60f); // a quarter of the 240ms default — smoothstep and Movement diverge here
+
+        float progress = 60f / 240f;
+        float expectedEase = Darkraise.Win32UI.Graphics.Easing.Movement(progress);
+        int expectedX = (int)(1 * (1f - expectedEase) * 100);
+
+        Assert.Equal(expectedX, c.Children[1].X);
     }
 }

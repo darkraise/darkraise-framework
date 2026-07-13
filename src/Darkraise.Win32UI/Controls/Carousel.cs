@@ -52,6 +52,12 @@ public class Carousel : ContainerControl, IFrameTickable
     private bool _animating;
     private FrameScheduler? _scheduler;
 
+    // CL-17 dot cross-fade: its own progress clock, independent of the slide's _progress/duration
+    // above. _dotFadeFromIndex is the dot fading OUT (>= 0 only while the 90ms micro fade is in
+    // flight); -1 means settled — the active dot reads as full Primary with no further computation.
+    private int _dotFadeFromIndex = -1;
+    private float _dotFadeElapsed;
+
     private CarouselRounded _rounded = CarouselRounded.Lg;
 
     /// <summary>Active slide. Assigning animates via the current <see cref="Transition"/>.</summary>
@@ -64,8 +70,20 @@ public class Carousel : ContainerControl, IFrameTickable
     /// <summary>Animation style used when navigating between slides. Defaults to <see cref="CarouselTransition.Slide"/>.</summary>
     public CarouselTransition Transition { get; set; } = CarouselTransition.Slide;
 
-    /// <summary>Duration of a slide-to-slide transition.</summary>
-    public System.TimeSpan TransitionDuration { get; set; } = System.TimeSpan.FromMilliseconds(350);
+    private float? _transitionDurationMsOverride;
+
+    /// <summary>
+    /// Duration of a slide-to-slide transition. Defaults live to the §7 expressive tempo
+    /// (<c>Tokens.MotionExpressiveMs</c>, 240ms) until a consumer sets it explicitly, which then
+    /// wins. containers.md specs Fade at 180ms, but the control has one duration for both
+    /// transitions rather than a per-mode default — a consumer wanting the spec'd Fade tempo sets
+    /// this directly.
+    /// </summary>
+    public System.TimeSpan TransitionDuration
+    {
+        get => System.TimeSpan.FromMilliseconds(_transitionDurationMsOverride ?? Tokens.MotionExpressiveMs);
+        set => _transitionDurationMsOverride = (float)value.TotalMilliseconds;
+    }
 
     /// <summary>
     /// Wrap from the last slide back to the first (and vice versa). Defaults to
@@ -165,7 +183,8 @@ public class Carousel : ContainerControl, IFrameTickable
         if (_animating)
             FinishAnimation();
 
-        _previousIndex = _activeIndex;
+        int previousActive = _activeIndex;
+        _previousIndex = previousActive;
         _activeIndex = target;
         _direction = dir;
         ActiveIndexChanged?.Invoke(_activeIndex);
@@ -174,6 +193,7 @@ public class Carousel : ContainerControl, IFrameTickable
         {
             _previousIndex = -1;
             _progress = 1f;
+            _dotFadeFromIndex = -1; // no live ticking to drive a fade — the pill jumps
             UpdateVisibility();
             Invalidate();
             return;
@@ -181,10 +201,17 @@ public class Carousel : ContainerControl, IFrameTickable
 
         _progress = 0f;
         _animating = true;
+        StartDotFade(previousActive);
         Children[_previousIndex].Visible = true;
         Children[_activeIndex].Visible = true;
         ApplyFramePositions();
         StartTicking();
+    }
+
+    private void StartDotFade(int previousActive)
+    {
+        _dotFadeFromIndex = previousActive;
+        _dotFadeElapsed = 0f;
     }
 
     protected override BoxStyle ComputeBoxStyle() =>
@@ -243,10 +270,29 @@ public class Carousel : ContainerControl, IFrameTickable
     {
         float dur = MotionSettings.Clamp((float)TransitionDuration.TotalMilliseconds);
         _progress = dur <= 0f ? 1f : System.MathF.Min(1f, _progress + deltaMs / dur);
+        TickDotFade(deltaMs);
         ApplyFramePositions();
         if (_progress >= 1f)
             FinishAnimation();
         // FrameScheduler invalidates the owning window once per frame.
+    }
+
+    // CL-17: the dot cross-fade runs its own 90ms clock off Tokens.MotionMicroMs — independent of
+    // the slide's TransitionDuration/_progress above, so it settles on its own schedule even while
+    // a much longer slide is still running.
+    private void TickDotFade(float deltaMs)
+    {
+        if (_dotFadeFromIndex < 0)
+            return;
+        float dotDur = Tokens.MotionMicroMs;
+        if (dotDur <= 0f)
+        {
+            _dotFadeFromIndex = -1; // reduced motion — jump straight to settled
+            return;
+        }
+        _dotFadeElapsed += deltaMs;
+        if (_dotFadeElapsed >= dotDur)
+            _dotFadeFromIndex = -1;
     }
 
     /// <summary>Position / fade the incoming and outgoing slides for the current eased progress.</summary>
@@ -257,10 +303,10 @@ public class Carousel : ContainerControl, IFrameTickable
 
         var incoming = Children[_activeIndex];
         var outgoing = Children[_previousIndex];
-        float e = Eased(_progress);
 
         if (Transition == CarouselTransition.Fade)
         {
+            float e = Eased(_progress);
             incoming.SetPositionOnly(0, 0);
             outgoing.SetPositionOnly(0, 0);
             incoming.Opacity = e;
@@ -268,6 +314,8 @@ public class Carousel : ContainerControl, IFrameTickable
         }
         else
         {
+            // containers.md:334 — "240ms ease-in-out translate (§7 expressive, movement easing)".
+            float e = Easing.Movement(_progress);
             int w = Width;
             // Incoming starts one viewport off on the entry side and settles at 0;
             // outgoing starts at 0 and exits the opposite edge.
@@ -298,6 +346,9 @@ public class Carousel : ContainerControl, IFrameTickable
         _previousIndex = -1;
         _progress = 1f;
         _animating = false;
+        // The slide has settled — no more ticks will follow to finish a lagging dot fade
+        // (e.g. a consumer-set TransitionDuration shorter than the 90ms micro fade).
+        _dotFadeFromIndex = -1;
         StopTicking();
         Invalidate();
     }
@@ -350,11 +401,13 @@ public class Carousel : ContainerControl, IFrameTickable
             return;
         if (_animating)
             FinishAnimation();
-        _previousIndex = _activeIndex;
+        int previousActive = _activeIndex;
+        _previousIndex = previousActive;
         _activeIndex = System.Math.Clamp(target, 0, count - 1);
         _direction = direction;
         _progress = 0f;
         _animating = true;
+        StartDotFade(previousActive);
         Children[_previousIndex].Visible = true;
         Children[_activeIndex].Visible = true;
         ApplyFramePositions();
@@ -418,21 +471,23 @@ public class Carousel : ContainerControl, IFrameTickable
     }
 
     /// <summary>
-    /// Per-dot "active" fraction. The active dot's pill width and primary tint
-    /// ride the slide transition's eased progress, so during a transition the
-    /// outgoing dot shrinks exactly as the incoming one grows — activities sum
-    /// to 1, keeping the indicator row's total width constant (no jitter).
+    /// Eased progress (0 → 1) of the in-place pill cross-fade — <see cref="Easing.Entrance"/> over
+    /// <c>Tokens.MotionMicroMs</c> (90ms), driven by its own clock (<see cref="TickDotFade"/>),
+    /// independent of the slide transition's own duration/progress. 1 (fully settled, incoming dot
+    /// at full <see cref="ThemeTokens.Primary"/>) whenever no fade is in flight, so callers never
+    /// special-case the steady state.
     /// </summary>
-    private float DotActivity(int i)
+    private float DotFadeEasedProgress
     {
-        if (!_animating)
-            return i == _activeIndex ? 1f : 0f;
-        float e = Eased(_progress);
-        if (i == _activeIndex)
-            return e;
-        if (i == _previousIndex)
-            return 1f - e;
-        return 0f;
+        get
+        {
+            if (_dotFadeFromIndex < 0)
+                return 1f;
+            float dur = Tokens.MotionMicroMs;
+            if (dur <= 0f)
+                return 1f;
+            return Easing.Entrance(System.Math.Clamp(_dotFadeElapsed / dur, 0f, 1f));
+        }
     }
 
     private Rectangle GetIndicatorStripRect(Rectangle contentArea)
@@ -446,6 +501,9 @@ public class Carousel : ContainerControl, IFrameTickable
         return new Rectangle(x, y, totalW, DotSize);
     }
 
+    // CL-17: geometry is fixed by _activeIndex alone — the target slot is always the 16×6 pill and
+    // everything else is always a 6px circle, regardless of any transition in flight. Only the fill
+    // colour cross-fades (see OnPaintForeground); the pill never tweens width or position.
     private Rectangle[] ComputeDotRects(Rectangle contentArea)
     {
         int count = Children.Count;
@@ -458,7 +516,7 @@ public class Carousel : ContainerControl, IFrameTickable
         int y = contentArea.Y + contentArea.Height - DotSize;
         for (int i = 0; i < count; i++)
         {
-            float w = DotSize + (ActiveDotWidth - DotSize) * DotActivity(i);
+            float w = i == _activeIndex ? ActiveDotWidth : DotSize;
             rects[i] = new Rectangle((int)System.MathF.Round(x), y, (int)System.MathF.Round(w), DotSize);
             x += w + Tokens.SpacingSm;
         }
@@ -578,9 +636,15 @@ public class Carousel : ContainerControl, IFrameTickable
         // Dots now sit below the viewport (containers.md), on the control's own background — no
         // slide media is ever behind them, so no scrim pill is needed to keep them legible.
         var rects = ComputeDotRects(contentArea);
+        float fade = DotFadeEasedProgress;
         for (int i = 0; i < count; i++)
         {
-            float a = DotActivity(i);
+            // CL-17: geometry (rects[i]) never reacts to the fade — only the fill colour cross-fades
+            // in place, toward Primary.Base at the incoming slot and back to rest at the outgoing one.
+            float a =
+                i == _activeIndex ? fade
+                : i == _dotFadeFromIndex ? 1f - fade
+                : 0f;
             var restColor = i == _hoveredDot && a < 1f ? Tokens.ForegroundMuted : Tokens.ForegroundSubtle;
             var color = a <= 0f ? restColor : Color.Lerp(restColor, Tokens.Primary.Base, a);
             var r = rects[i];

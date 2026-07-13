@@ -356,8 +356,9 @@ for chromeless variants. Arrow buttons are icon-only → tooltips "Previous slid
 ### D2D notes
 Viewport clip is a radius-clamped rounded rect; the clip must be active during slide translation so outgoing slides
 never paint over siblings. Only the two participating slides paint during a transition (per-frame translate via
-`FrameScheduler`); unregister at settle. The pill morph is a width+position tween of one rounded rect — no path
-rebuild per frame. Arrow buttons repaint independently of the slide layer.
+`FrameScheduler`); unregister at settle. The active dot's pill paints at fixed geometry (16×6 at the active index,
+6px circles elsewhere) — only its fill colour cross-fades between the rest tint and `Primary.Base` over 90ms; no
+width/position tween, no path rebuild per frame. Arrow buttons repaint independently of the slide layer.
 
 ---
 
