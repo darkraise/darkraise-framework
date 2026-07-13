@@ -406,12 +406,15 @@ container clips its children only when it opts in.
   control's own ink is **never** clipped by its own clip; only an *ancestor's* clip removes a descendant's ink.
 
 This resolves the shadow-versus-clip tension: a container may clip its children to its content box **while its own drop
-shadow still renders**, because the shadow is the container's ink, drawn outside the children's clip. **[gap]** Today
-`Panel.ClipsContent` is one boolean that clips everything or nothing, so containers default to no-clip to keep child
-shadows alive (a `Card` inside a `Stack` would otherwise be shorn). The contract is a per-container **`Overflow`**
-property — `Visible` (default for shadow-hosting containers) · `Hidden`/`Clip` (clip children, keep own ink) ·
-`Scroll`/`Auto` (§13.4) — clipping to the padding box inset by the border (as `VisualTreeRenderer` already does), with
-ink drawn after and outside it. Content is never left to bleed past a boundary silently: it either clips or scrolls.
+shadow still renders**, because the shadow is the container's ink, drawn outside the children's clip. Historically
+`Panel.ClipsContent` was one protected boolean, subclass-only, that clipped everything or nothing, so containers
+defaulted to no-clip to keep child shadows alive (a `Card` inside a `Stack` would otherwise be shorn). **Implemented**:
+a public per-container **`Overflow`** property (`Visible` · `Hidden`) now exists on `Panel`, `Box`, and
+`ContainerControl` — unset, it reports and preserves each class's existing effective clipping exactly (including a
+subclass's own dynamic `ClipsContent`); set explicitly, it wins over any subclass default, clipping children to the
+padding box inset by the border (as `VisualTreeRenderer` already does) while the container's own ink still renders
+outside it. `Scroll`/`Auto` is deliberately not a value of this enum — it stays `ScrollViewer`'s own axis-based
+`Overflow` property (§13.4). Content is never left to bleed past a boundary silently: it either clips or scrolls.
 
 ### 13.3 Text overflow
 

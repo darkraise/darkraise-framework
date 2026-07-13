@@ -10,6 +10,31 @@ public class ContainerControl : Control
     private readonly List<Control> _children = [];
     public IReadOnlyList<Control> Children => _children;
 
+    private Overflow? _overflowOverride;
+
+    /// <summary>
+    /// CSS-style <c>overflow</c> for this container's CHILD controls only (design-system.md §13.2):
+    /// <see cref="Overflow.Hidden"/> clips descendants to the border-inset padding box; it never
+    /// clips this control's own <see cref="OnPaintContent"/> drawing — an owner-draw host must clip its own
+    /// painting itself. Unset (the default) leaves each class's built-in clipping behaviour exactly as it was
+    /// before this property existed, including a subclass's dynamic <c>ComputeBoxStyle</c> override; an
+    /// explicit set here always wins over it.
+    /// </summary>
+    public Overflow Overflow
+    {
+        get => _overflowOverride ?? (ComputeBoxStyle().ClipChildren ? Overflow.Hidden : Overflow.Visible);
+        set
+        {
+            if (_overflowOverride == value)
+                return;
+            _overflowOverride = value;
+            InvalidateBoxStyle(animate: false);
+        }
+    }
+
+    protected override BoxStyle ApplyOverflowOverride(BoxStyle s) =>
+        _overflowOverride is { } o ? s with { ClipChildren = o == Overflow.Hidden } : s;
+
     public void Add(Control child)
     {
         _children.Add(child);

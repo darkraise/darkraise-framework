@@ -467,12 +467,21 @@ public abstract class Control : IDisposable
 
     /// <summary>
     /// Build the final box style: the control's own <see cref="ComputeBoxStyle"/>, then the universal border
-    /// overrides. The focus ring's effective width and radius are derived centrally on <see cref="BoxStyle"/>
-    /// (<see cref="BoxStyle.EffectiveFocusRingWidth"/> / <see cref="BoxStyle.EffectiveRadius"/>) and read by
-    /// the single ring painter, so there is nothing per-control to reconcile here. Every paint path reads the
-    /// result via <see cref="CurrentBoxStyle"/>.
+    /// overrides, then the universal overflow/clip override. The focus ring's effective width and radius are
+    /// derived centrally on <see cref="BoxStyle"/> (<see cref="BoxStyle.EffectiveFocusRingWidth"/> /
+    /// <see cref="BoxStyle.EffectiveRadius"/>) and read by the single ring painter, so there is nothing
+    /// per-control to reconcile here. Every paint path reads the result via <see cref="CurrentBoxStyle"/>.
     /// </summary>
-    private BoxStyle BuildBoxStyle() => ApplyBorderOverrides(ComputeBoxStyle());
+    private BoxStyle BuildBoxStyle() => ApplyOverflowOverride(ApplyBorderOverrides(ComputeBoxStyle()));
+
+    /// <summary>
+    /// Applies an explicit consumer <c>Overflow</c> override (see <see cref="ContainerControl.Overflow"/>) on
+    /// top of whatever the control's own <see cref="ComputeBoxStyle"/> computed for
+    /// <see cref="BoxStyle.ClipChildren"/> — a no-op on a plain <see cref="Control"/>, which has no children to
+    /// clip; <see cref="ContainerControl"/> overrides it so the override wins regardless of how a subclass set
+    /// <see cref="BoxStyle.ClipChildren"/> inside its own <see cref="ComputeBoxStyle"/>.
+    /// </summary>
+    protected virtual BoxStyle ApplyOverflowOverride(BoxStyle s) => s;
 
     /// <summary>Apply the universal border overrides on top of a control's own computed style.</summary>
     private BoxStyle ApplyBorderOverrides(BoxStyle s)

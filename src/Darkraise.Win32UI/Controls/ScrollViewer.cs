@@ -92,7 +92,11 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
     /// <summary>Which axes scroll — a facade over <see cref="VerticalScrollEnabled"/> and
     /// <see cref="HorizontalScrollEnabled"/>. Default <see cref="ScrollOverflow.Vertical"/>. Content is always
     /// clipped; <see cref="ScrollOverflow.Hidden"/> clips with no scrollbars.</summary>
-    public ScrollOverflow Overflow
+    /// <remarks>
+    /// Deliberately hides <see cref="ContainerControl.Overflow"/> (CL-5's generic Visible/Hidden clip toggle):
+    /// per design-system.md §13.4, scroll-axis behaviour is this control's own job, not that enum's.
+    /// </remarks>
+    public new ScrollOverflow Overflow
     {
         get =>
             (VerticalScrollEnabled, HorizontalScrollEnabled) switch

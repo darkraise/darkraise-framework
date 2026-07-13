@@ -18,10 +18,19 @@ internal sealed class RecordingDrawingContext : IDrawingContext
         Color Color,
         float Thickness = 0f,
         float Radius = 0f,
-        Color BorderColor = default
+        Color BorderColor = default,
+        int Sequence = 0
     );
 
-    internal readonly record struct RecordedShadow(float X, float Y, float W, float H, float Radius, BoxShadow Shadow);
+    internal readonly record struct RecordedShadow(
+        float X,
+        float Y,
+        float W,
+        float H,
+        float Radius,
+        BoxShadow Shadow,
+        int Sequence = 0
+    );
 
     internal readonly record struct RecordedText(
         string Text,
@@ -48,6 +57,49 @@ internal sealed class RecordingDrawingContext : IDrawingContext
 
     private (float M11, float M12, float M21, float M22, float M31, float M32) _m = (1, 0, 0, 1, 0, 0);
     private readonly List<(float, float, float, float, float, float)> _saved = [];
+
+    // Monotonic paint-order counter shared across every recorded op (rects, clips, shadows, ...) so tests
+    // can pin ordering between two ops recorded into DIFFERENT lists — e.g. a container's own shadow
+    // (Shadows) versus its child clip (Clips), which VisualTreeRenderer emits in that exact sequence.
+    private int _nextSequence;
+
+    private int NextSequence() => _nextSequence++;
+
+    // World-space clip rectangles, innermost last — SetClip/SetClipRoundedRect push (intersected with
+    // any active parent clip), ResetClip pops. Lets DrawBoxShadow tell whether a descendant's own ink
+    // has zero geometric overlap with an active ancestor clip, the one op this fake filters (§13.2's
+    // ink-vs-layout rule) — every other recorded op stays unconditional so unrelated render tests that
+    // don't care about clip geometry are unaffected.
+    private readonly List<(float X, float Y, float W, float H)> _clipStack = [];
+
+    private static (float X, float Y, float W, float H) Intersect(
+        (float X, float Y, float W, float H) a,
+        (float X, float Y, float W, float H) b
+    )
+    {
+        float x0 = MathF.Max(a.X, b.X);
+        float y0 = MathF.Max(a.Y, b.Y);
+        float x1 = MathF.Min(a.X + a.W, b.X + b.W);
+        float y1 = MathF.Min(a.Y + a.H, b.Y + b.H);
+        return (x0, y0, MathF.Max(0f, x1 - x0), MathF.Max(0f, y1 - y0));
+    }
+
+    private void PushClip(float x, float y, float w, float h) =>
+        _clipStack.Add(_clipStack.Count > 0 ? Intersect(_clipStack[^1], (x, y, w, h)) : (x, y, w, h));
+
+    private void PopClip()
+    {
+        if (_clipStack.Count > 0)
+            _clipStack.RemoveAt(_clipStack.Count - 1);
+    }
+
+    private bool IsFullyClippedAway(float x, float y, float w, float h)
+    {
+        if (_clipStack.Count == 0)
+            return false;
+        var overlap = Intersect(_clipStack[^1], (x, y, w, h));
+        return overlap.W <= 0f || overlap.H <= 0f;
+    }
 
     private void Append(float b11, float b12, float b21, float b22, float b31, float b32)
     {
@@ -114,7 +166,8 @@ internal sealed class RecordingDrawingContext : IDrawingContext
                 color,
                 thickness,
                 radius,
-                borderColor
+                borderColor,
+                NextSequence()
             )
         );
     }
@@ -201,7 +254,7 @@ internal sealed class RecordingDrawingContext : IDrawingContext
             maxX = MathF.Max(maxX, tx);
             maxY = MathF.Max(maxY, ty);
         }
-        Rects.Add(new RecordedRect(op, minX, minY, maxX - minX, maxY - minY, color, thickness));
+        Rects.Add(new RecordedRect(op, minX, minY, maxX - minX, maxY - minY, color, thickness, Sequence: NextSequence()));
         PathPointCounts.Add(rp.Points.Count);
     }
 
@@ -209,30 +262,39 @@ internal sealed class RecordingDrawingContext : IDrawingContext
     {
         var (x0, y0) = TransformPoint(x, y);
         var (x1, y1) = TransformPoint(x + w, y + h);
-        Clips.Add(
-            new RecordedRect("SetClip", MathF.Min(x0, x1), MathF.Min(y0, y1), MathF.Abs(x1 - x0), MathF.Abs(y1 - y0), default)
-        );
+        float rx = MathF.Min(x0, x1),
+            ry = MathF.Min(y0, y1),
+            rw = MathF.Abs(x1 - x0),
+            rh = MathF.Abs(y1 - y0);
+        Clips.Add(new RecordedRect("SetClip", rx, ry, rw, rh, default, Sequence: NextSequence()));
+        PushClip(rx, ry, rw, rh);
     }
 
     public void SetClipRoundedRect(float x, float y, float w, float h, CornerRadius radius)
     {
         var (x0, y0) = TransformPoint(x, y);
         var (x1, y1) = TransformPoint(x + w, y + h);
+        float rx = MathF.Min(x0, x1),
+            ry = MathF.Min(y0, y1),
+            rw = MathF.Abs(x1 - x0),
+            rh = MathF.Abs(y1 - y0);
         RoundedClips.Add(
             new RecordedRect(
                 "SetClipRoundedRect",
-                MathF.Min(x0, x1),
-                MathF.Min(y0, y1),
-                MathF.Abs(x1 - x0),
-                MathF.Abs(y1 - y0),
+                rx,
+                ry,
+                rw,
+                rh,
                 default,
                 Thickness: 0f,
-                Radius: radius.TopLeft
+                Radius: radius.TopLeft,
+                Sequence: NextSequence()
             )
         );
+        PushClip(rx, ry, rw, rh);
     }
 
-    public void ResetClip() { }
+    public void ResetClip() => PopClip();
 
     public void SetClipPath(IPathBuilder path) { }
 
@@ -266,9 +328,13 @@ internal sealed class RecordingDrawingContext : IDrawingContext
     {
         var (x0, y0) = TransformPoint(x, y);
         var (x1, y1) = TransformPoint(x + w, y + h);
-        Shadows.Add(
-            new RecordedShadow(MathF.Min(x0, x1), MathF.Min(y0, y1), MathF.Abs(x1 - x0), MathF.Abs(y1 - y0), radius, shadow)
-        );
+        float rx = MathF.Min(x0, x1),
+            ry = MathF.Min(y0, y1),
+            rw = MathF.Abs(x1 - x0),
+            rh = MathF.Abs(y1 - y0);
+        if (IsFullyClippedAway(rx, ry, rw, rh))
+            return;
+        Shadows.Add(new RecordedShadow(rx, ry, rw, rh, radius, shadow, NextSequence()));
     }
 
     public void Dispose() { }
