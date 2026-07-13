@@ -249,7 +249,15 @@ public abstract class Control : IDisposable
         get => _enabled;
         set
         {
+            if (_enabled == value)
+                return;
             _enabled = value;
+            // A control whose ComputeBoxStyle reads Enabled (e.g. a grouped Button's disabled
+            // divider dropping to BorderSubtle) must rebuild its cached style here — the disabled
+            // dim itself is a paint-time opacity multiply, so nothing else re-runs the compute.
+            // Cheap universally: !UsesBoxModel returns immediately, and styles that don't depend
+            // on Enabled hit the target-unchanged early return.
+            InvalidateBoxStyle(animate: false);
             if (IsVisualNode)
                 InvalidateRenderHost();
             else if (Handle != IntPtr.Zero)

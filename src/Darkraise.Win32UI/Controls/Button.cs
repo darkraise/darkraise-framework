@@ -17,27 +17,6 @@ public class Button : Control
     protected override bool ActivatesOnEnter => true;
     protected override bool ActivatesOnSpace => true;
 
-    /// <summary>
-    /// Hides <see cref="Control.Enabled"/> (same idiom as <c>Carousel.Transition</c> /
-    /// <c>ModalDialog.Margin</c> / <c>Toast.Margin</c> elsewhere in Controls/) to also rebuild the
-    /// cached box style. Needed because <see cref="GetColors"/>'s grouped disabled → BorderSubtle
-    /// divider rule (actions.md §ButtonGroup States) reads <c>Enabled</c> from
-    /// <see cref="ComputeBoxStyle"/>, which only re-evaluates on <see cref="InvalidateBoxStyle"/> —
-    /// the base setter never called it because a standalone Button's disabled dim was always a
-    /// paint-time opacity multiply (VisualTreeRenderer Step 0), not a cached style dependency.
-    /// </summary>
-    public new bool Enabled
-    {
-        get => base.Enabled;
-        set
-        {
-            if (base.Enabled == value)
-                return;
-            base.Enabled = value;
-            InvalidateBoxStyle(animate: false);
-        }
-    }
-
     private string _text = "";
     private (float W, float H) _textSize;
     private string? _measuredForText;

@@ -162,19 +162,26 @@ public class ButtonGroupFusedSegmentTests
     public void StandaloneButton_BoxStyleUnaffectedByGrouping_RegressionPin()
     {
         var button = new Button { Text = "Solo", Variant = ButtonVariant.Outline };
-        float r = ThemeManager.Current.RadiusButton;
+        var tokens = ThemeManager.Current;
 
-        Assert.Equal(new CornerRadius(r), button.CurrentBoxStyle.Radius);
-        Assert.True(button.CurrentBoxStyle.Radius.IsUniform);
-
-        var restBorder = ThemeManager.Current.Primary.Base.WithAlpha(153);
-        Assert.Equal(restBorder, button.CurrentBoxStyle.BorderColor);
+        // FULL struct equality against the pre-7.1 Outline rest recipe, not just spot-checked
+        // fields — any grouped-path leak into the standalone style (radius, border pin, focus
+        // ring, clip, opacity, shadows) fails this pin.
+        var expected = new BoxStyle
+        {
+            Background = null, // Outline at rest is transparent, which ComputeBoxStyle maps to null
+            BorderColor = tokens.Primary.Base.WithAlpha(153),
+            BorderWidth = 1f,
+            Radius = new CornerRadius(tokens.RadiusButton),
+            FocusRing = null,
+        };
+        Assert.Equal(expected, button.CurrentBoxStyle);
 
         button.IsHovered = true;
         button.OnMouseEnter();
 
         // Standalone Outline still shifts its border on hover — the pin is group-scoped only.
-        Assert.Equal(ThemeManager.Current.Primary.Base.WithAlpha(230), button.CurrentBoxStyle.BorderColor);
+        Assert.Equal(tokens.Primary.Base.WithAlpha(230), button.CurrentBoxStyle.BorderColor);
         Assert.False(button.PaintOnTop); // no z-order churn outside a group
     }
 
