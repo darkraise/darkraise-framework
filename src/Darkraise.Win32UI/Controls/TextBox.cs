@@ -29,6 +29,31 @@ public class TextBox : Control
         : submitOnEnter ? !shiftDown
         : ctrlDown;
 
+    /// <summary>The fixed 8-key allowlist <see cref="KeyInterceptor"/> is consulted for.</summary>
+    private static bool IsInterceptableVk(int vk) =>
+        vk
+            is VirtualKeys.Up
+                or VirtualKeys.Down
+                or VirtualKeys.Prior
+                or VirtualKeys.Next
+                or VirtualKeys.Left
+                or VirtualKeys.Right
+                or VirtualKeys.Back
+                or VirtualKeys.Delete;
+
+    /// <summary>
+    /// Optional hook consulted by the <c>WM_KEYDOWN</c> branch of <see cref="EditSubclassProc"/> for a
+    /// fixed 8-key allowlist (Up/Down/PageUp/PageDown/Left/Right/Backspace/Delete). The argument is the
+    /// raw virtual-key code; the hook reads its own modifier state via <see cref="NativeMethods.GetKeyState"/>
+    /// rather than taking it as a parameter. Returning true consumes the key (the EDIT's default
+    /// handling — caret movement, character deletion — is skipped); returning false leaves it with the
+    /// EDIT untouched. Null for every plain <see cref="TextBox"/>/<see cref="Textarea"/> — zero behavior
+    /// change, the same precedent as <see cref="Submitted"/>/<see cref="Cancelled"/> having no default
+    /// subscriber. <see cref="NumberInput"/> wires Up/Down/PageUp/PageDown (returns true) and leaves
+    /// Left/Right/Backspace/Delete alone (returns false — caret editing untouched).
+    /// </summary>
+    internal Func<int, bool>? KeyInterceptor { get; set; }
+
     /// <summary>
     /// When true, Tab is yielded to focus navigation: a key-down forwards it to
     /// <see cref="InputRouter.HandleTabKey"/> (moving focus off the field) and the resulting 0x09
@@ -71,6 +96,11 @@ public class TextBox : Control
                 bool ctrl = (NativeMethods.GetKeyState(VkControl) & 0x8000) != 0;
                 if (owner.HandleTabForward(ctrl, shift))
                     return IntPtr.Zero;
+            }
+            else if (IsInterceptableVk(vk) && owner.KeyInterceptor is { } intercept && intercept(vk))
+            {
+                owner.SyncAndInvalidate();
+                return IntPtr.Zero;
             }
         }
         else if (msg == NativeConstants.WM_CHAR && _editInstances.TryGetValue(hWnd, out var charOwner))
@@ -242,6 +272,11 @@ public class TextBox : Control
 
     /// <summary>Raised when the user presses Esc in the field (e.g. reset a search).</summary>
     public event Action? Cancelled;
+
+    /// <summary>Test seam: invoke <see cref="Submitted"/> directly, mirroring how <see cref="HandleEscapeKey"/>
+    /// exposes <see cref="Cancelled"/> — exercises Enter-triggered subscribers (e.g. NumberInput's
+    /// commit-before-forward wiring) without a live EDIT/message loop.</summary>
+    internal void RaiseSubmittedForTest() => Submitted?.Invoke();
 
     /// <summary>
     /// VK_ESCAPE branch of <see cref="EditSubclassProc"/>, extracted so this is exercisable without
