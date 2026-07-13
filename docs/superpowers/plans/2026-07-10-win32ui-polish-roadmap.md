@@ -365,10 +365,10 @@ Framework seams first, then per-control wiring. Independent of Phases 1–3. Fil
 
 One engine seam + per-overlay constants. Independent; consumes Task 1.2's duration constants.
 
-- [ ] **Task 5.1 — state-tempo seam (M-28, A-3):** `Control.InvalidateBoxStyle` passes a `StateChangeKind`
+- [x] **Task 5.1 — state-tempo seam (M-28, A-3):** `Control.InvalidateBoxStyle` passes a `StateChangeKind`
   (HoverIn/HoverOut/PressIn/PressOut/Toggle) → durations 90/140/0/90/150 through `TransitionEngine.Start`; add the
   §7 beziers (entrance (0.16,1,0.3,1), movement (0.45,0,0.55,1)) and replace the lone Tailwind-approx curve.
-- [ ] **Task 5.2 — overlay durations (M-29):** Popover 180/110 (was 150/**120**), ModalDialog 240/145 (was 150/120),
+- [x] **Task 5.2 — overlay durations (M-29):** Popover 180/110 (was 150/**120**), ModalDialog 240/145 (was 150/120),
   Toast 240/145 with exit ease-in, Drawer 240/145, **Sheet overrides 320/~190** (§7 large surface — `Sheet : Drawer`
   would silently inherit 240 otherwise), HoverCard 180/110, NotificationBanner 180/110 (decision: treated as an
   inserted notification row per §7 Unfold, not toast-kin — M-29 left it either/or), Collapsible/Accordion Unfold
@@ -377,21 +377,24 @@ One engine seam + per-overlay constants. Independent; consumes Task 1.2's durati
   symbol picker, diff peek) gain Pop 150/90 per code.md (C-5 motion half; re-filter re-renders without animation);
   ScrollbarPainter hover fade 120 → 90 in / 140 out (ScrollbarPainter.cs:28 — CL-23's motion slice, without which
   the gate below cannot pass). Grep gate: no `120` in duration positions.
-- [ ] **Task 5.3 — reduced motion (M-27):** import `SystemParametersInfo(SPI_GETCLIENTAREAANIMATION)`; cache + refresh
+- [x] **Task 5.3 — reduced motion (M-27):** import `SystemParametersInfo(SPI_GETCLIENTAREAANIMATION)`; cache + refresh
   on `WM_SETTINGCHANGE`; when off, all §7 durations resolve 0, applying each control's spec reduced-motion row
   rather than a blanket progress exemption: Spinner/CircularProgressBar keep looping (never freeze mid-arc; optional
   three-dot degrade), indeterminate ProgressBar drops to a 2000ms slow sweep, Skeleton **freezes at 0.8 opacity**
   (status.md), Animate per-preset degradations (media-motion.md).
-- [ ] **Task 5.4 — time-based state anims (M-31):** ToggleSwitch/CheckBox/RadioButton use elapsed-ms (150ms state
+- [x] **Task 5.4 — time-based state anims (M-31):** ToggleSwitch/CheckBox/RadioButton use elapsed-ms (150ms state
   tempo), not per-tick fractions.
-- [ ] **Task 5.5 — idle ticks (M-2, M-26):** CountdownTimer unregisters from `FrameScheduler` when paused/elapsed;
+- [x] **Task 5.5 — idle ticks (M-2, M-26):** CountdownTimer unregisters from `FrameScheduler` when paused/elapsed;
   Marquee when off-screen/stopped; add a debug assertion or counter test that idle demo = zero continuous
   registrations (§11 "must stop when idle").
-- [ ] **Task 5.6 — engine stragglers:** TransitionEngine carries `BackgroundGradient` through tweens (M-30, §M #4/#5
+- [x] **Task 5.6 — engine stragglers:** TransitionEngine carries `BackgroundGradient` through tweens (M-30, §M #4/#5
   — also add it to `BoxStyle.Equals/GetHashCode`); Carousel active-dot cross-fades instead of the width+position
   morph (CL-17).
-- [ ] Phase gate: motion inventory grep (all `TimeSpan.FromMilliseconds`/duration fields on the scale or
-  `[ThemeExempt]`-annotated by Phase 8); manual feel pass in the demo.
+- [x] Phase gate: motion inventory grep (all `TimeSpan.FromMilliseconds`/duration fields on the scale or
+  `[ThemeExempt]`-annotated by Phase 8); manual feel pass in the demo. (Gate 2026-07-13: the inventory's 9
+  off-scale pre-existing stragglers — Sidebar/DockPane/Swap/Transition/RatingGroup×2/Chart×3, + TabControl
+  tempo — ledger'd by name for Phase 8.2 fix-or-exempt per the fable review; manual feel pass = user's,
+  outstanding.)
 
 ---
 
