@@ -953,6 +953,48 @@ internal static class TextInputDemos
             )
         );
 
+        stack.Add(
+            Section(
+                "Interaction",
+                """
+                new NumberInput { Width = 160, Value = 5, Min = 0, Max = 10, Step1 = 1 }
+                new NumberInput { Width = 160, Value = 12, HasError = true }
+                new NumberInput { Width = 160, Value = 4, ShowStepper = false }
+                """,
+                WrapRow(
+                    LabelOver(
+                        "Click, arrows, PageUp/Down, wheel",
+                        new NumberInput
+                        {
+                            Width = 160,
+                            Value = 5,
+                            Min = 0,
+                            Max = 10,
+                            Step1 = 1,
+                        }
+                    ),
+                    LabelOver(
+                        "Invalid",
+                        new NumberInput
+                        {
+                            Width = 160,
+                            Value = 12,
+                            HasError = true,
+                        }
+                    ),
+                    LabelOver(
+                        "Plain (no stepper)",
+                        new NumberInput
+                        {
+                            Width = 160,
+                            Value = 4,
+                            ShowStepper = false,
+                        }
+                    )
+                )
+            )
+        );
+
         stack.Add(BorderOptionsShowcase(() => new NumberInput { Width = 160, Value = 10 }));
 
         return stack;

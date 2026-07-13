@@ -117,6 +117,20 @@ public class IdleTickRegistrationTests
         };
         animate.ArrangeOverride(bounds);
 
+        // Released NumberInputStepper (Phase 7.3, TI-4 decision 4): a chevron press registers for
+        // auto-repeat, but mouse-up must unregister it — a stepper the user isn't actively holding
+        // down holds no registration, same as every other control above.
+        var releasedStepper = new NumberInputStepper
+        {
+            IsVisualNode = true,
+            OwnerWindow = window,
+            Width = 28,
+            Height = 24,
+        };
+        releasedStepper.ArrangeOverride(new Rectangle(0, 0, 28, 24));
+        releasedStepper.OnMouseDown(MouseButton.Left, 5, 2);
+        releasedStepper.OnMouseUp(MouseButton.Left, 5, 2);
+
         Assert.Equal(0, scheduler.ContinuousRegistrationCountForTest);
     }
 }
