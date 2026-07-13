@@ -30,11 +30,15 @@ WRAPPER must own the error border (AdornedInput.cs:54-62/:133-140 is the exact p
    never block keystrokes mid-edit); the transient parse feeds ONLY the at-bound chevron refresh (falling
    back to the committed value when unparseable). `ValueChanged` event fires on committed changes only.
 
-2. **Keyboard stepping via a NEW gated EDIT-seam case**: EditSubclassProc gains one `else if` for
-   VK_UP(0x26)/VK_DOWN(0x28)/VK_PRIOR(0x21)/VK_NEXT(0x22) gated on a new nullable TextBox hook —
-   `internal Func<int, bool>? ValueKeyHandler` (arg = vk; reads Ctrl via GetKeyState itself; returns
-   true = consumed) — null for every plain TextBox/Textarea (zero behavior change; the Submitted/Cancelled
-   event precedent). NumberInput wires it: Up/Down = ±Step1; PageUp/PageDown = ±10×Step1; Ctrl+Up/Ctrl+Down
+2. **Keyboard stepping via a NEW gated EDIT-seam case** (AMENDED 2026-07-13 for 7.4 reuse): EditSubclassProc
+   gains ONE generalized branch consulting a new nullable TextBox hook —
+   `internal Func<int, bool>? KeyInterceptor` (arg = vk; reads modifiers via GetKeyState itself; returns
+   true = consumed/swallowed, false = EDIT default) — consulted for a fixed VK allowlist:
+   VK_UP(0x26)/VK_DOWN(0x28)/VK_PRIOR(0x21)/VK_NEXT(0x22)/VK_LEFT(0x25)/VK_RIGHT(0x27)/VK_BACK(0x08)/
+   VK_DELETE(0x2E). Null for every plain TextBox/Textarea (zero behavior change; the Submitted/Cancelled
+   event precedent). A hook that returns false leaves the EDIT's native handling intact (so NumberInput
+   returns false for Left/Right/Back/Delete — caret editing untouched — and 7.4's TagsInput consumes
+   them conditionally). NumberInput wires it: Up/Down = ±Step1; PageUp/PageDown = ±10×Step1; Ctrl+Up/Ctrl+Down
    = jump to Max/Min (no-op when that bound is unset). A key-step first COMMITS any transient text (so
    typing "5" then Up yields 6, not snapshot+1), then steps + clamps + reformats. No Home/End (the
    contract's table has none — the EDIT keeps them for caret movement).
