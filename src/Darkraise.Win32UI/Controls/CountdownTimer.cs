@@ -29,11 +29,13 @@ public class CountdownTimer : Control, IFrameTickable
     {
         Remaining = Initial;
         IsRunning = true;
+        EnsureRegistered();
     }
 
     public void Pause()
     {
         IsRunning = false;
+        Unregister();
     }
 
     public void Reset()
@@ -93,6 +95,7 @@ public class CountdownTimer : Control, IFrameTickable
             {
                 Remaining = System.TimeSpan.Zero;
                 IsRunning = false;
+                Unregister();
                 Elapsed?.Invoke();
             }
         }
@@ -106,17 +109,30 @@ public class CountdownTimer : Control, IFrameTickable
     public override void ArrangeOverride(Rectangle bounds)
     {
         base.ArrangeOverride(bounds);
-        if (_scheduler is null && IsVisualNode && OwnerWindow?.FrameScheduler is { } fs)
+        EnsureRegistered();
+    }
+
+    private void EnsureRegistered()
+    {
+        if (_scheduler is null && IsRunning && IsVisualNode && OwnerWindow?.FrameScheduler is { } fs)
         {
             _scheduler = fs;
             _scheduler.RegisterContinuous(this);
         }
     }
 
+    private void Unregister()
+    {
+        if (_scheduler is not null)
+        {
+            _scheduler.UnregisterContinuous(this);
+            _scheduler = null;
+        }
+    }
+
     protected override void OnDisposing()
     {
-        _scheduler?.UnregisterContinuous(this);
-        _scheduler = null;
+        Unregister();
         base.OnDisposing();
     }
 }

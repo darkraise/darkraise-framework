@@ -141,6 +141,10 @@ internal sealed class FrameScheduler
     public static int GetTimerId() => TimerId;
 
     internal bool IsRegisteredContinuousForTest(Control control) => _continuousControls.Contains(control);
+
+    /// <summary>Test seam: total continuous registrations, for asserting an idle set settles at zero
+    /// (design-system.md §11) without enumerating every control by hand.</summary>
+    internal int ContinuousRegistrationCountForTest => _continuousControls.Count;
 }
 
 /// <summary>Implemented by controls that need continuous frame ticks from the FrameScheduler.</summary>

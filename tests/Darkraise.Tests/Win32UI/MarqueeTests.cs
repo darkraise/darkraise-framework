@@ -85,4 +85,100 @@ public class MarqueeTests
         marquee.PaintContentForTest(ctx, content);
         Assert.True(window.FrameScheduler!.IsRegisteredContinuousForTest(marquee));
     }
+
+    // ── Stop + visibility gating (Task 5.5, M-26): composes with the 5.3 reduced-motion gate above —
+    // same OnFrameTick rest-and-unregister / paint-time re-arm shape, extended to also read IsScrolling
+    // and Visible rather than adding a second mechanism. ──
+
+    [Fact]
+    public void IsScrolling_False_UnregistersAndRestsOffsetAtZero()
+    {
+        var marquee = new Marquee { IsVisualNode = true, Text = "status ticker" };
+        var window = WireWindow();
+        marquee.OwnerWindow = window;
+        marquee.ArrangeOverride(new Rectangle(0, 0, 500, 24));
+
+        var fx = (IFrameTickable)marquee;
+        fx.OnFrameTick(500f);
+        Assert.True(marquee.OffsetForTest > 0f);
+
+        marquee.IsScrolling = false;
+
+        Assert.Equal(0f, marquee.OffsetForTest);
+        Assert.False(window.FrameScheduler!.IsRegisteredContinuousForTest(marquee));
+    }
+
+    [Fact]
+    public void IsScrolling_SameValue_IsNoOp()
+    {
+        var marquee = new Marquee();
+        Assert.True(marquee.IsScrolling);
+
+        marquee.IsScrolling = true; // guarded setter — no-op on the same value
+
+        Assert.True(marquee.IsScrolling);
+    }
+
+    [Fact]
+    public void IsScrolling_TrueAgain_ReRegistersAfterPaint_NotBeforeAPaintPass()
+    {
+        var marquee = new Marquee { IsVisualNode = true, Text = "status ticker" };
+        var window = WireWindow();
+        marquee.OwnerWindow = window;
+        marquee.ArrangeOverride(new Rectangle(0, 0, 500, 24));
+        marquee.IsScrolling = false;
+        Assert.False(window.FrameScheduler!.IsRegisteredContinuousForTest(marquee));
+
+        marquee.IsScrolling = true;
+        Assert.False(
+            window.FrameScheduler!.IsRegisteredContinuousForTest(marquee),
+            "flipping the flag alone must not register — only a paint pass re-arms, mirroring the reduced-motion gate"
+        );
+
+        var ctx = new RecordingDrawingContext();
+        marquee.PaintContentForTest(ctx, new Rectangle(0, 0, 500, 24));
+
+        Assert.True(window.FrameScheduler!.IsRegisteredContinuousForTest(marquee));
+    }
+
+    [Fact]
+    public void Visible_False_UnregistersOnNextTick_NotImmediately()
+    {
+        var marquee = new Marquee { IsVisualNode = true, Text = "status ticker" };
+        var window = WireWindow();
+        marquee.OwnerWindow = window;
+        marquee.ArrangeOverride(new Rectangle(0, 0, 500, 24));
+        Assert.True(window.FrameScheduler!.IsRegisteredContinuousForTest(marquee));
+
+        marquee.Visible = false;
+        Assert.True(
+            window.FrameScheduler!.IsRegisteredContinuousForTest(marquee),
+            "still registered until the next tick observes the hidden state"
+        );
+
+        var fx = (IFrameTickable)marquee;
+        fx.OnFrameTick(16f);
+
+        Assert.Equal(0f, marquee.OffsetForTest);
+        Assert.False(window.FrameScheduler!.IsRegisteredContinuousForTest(marquee));
+    }
+
+    [Fact]
+    public void Visible_TrueAgain_ReArmsOnPaint()
+    {
+        var marquee = new Marquee { IsVisualNode = true, Text = "status ticker" };
+        var window = WireWindow();
+        marquee.OwnerWindow = window;
+        marquee.ArrangeOverride(new Rectangle(0, 0, 500, 24));
+        marquee.Visible = false;
+        var fx = (IFrameTickable)marquee;
+        fx.OnFrameTick(16f);
+        Assert.False(window.FrameScheduler!.IsRegisteredContinuousForTest(marquee));
+
+        marquee.Visible = true;
+        var ctx = new RecordingDrawingContext();
+        marquee.PaintContentForTest(ctx, new Rectangle(0, 0, 500, 24));
+
+        Assert.True(window.FrameScheduler!.IsRegisteredContinuousForTest(marquee));
+    }
 }

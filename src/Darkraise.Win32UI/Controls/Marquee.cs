@@ -21,6 +21,28 @@ public class Marquee : Control, IFrameTickable
 
     private float _offset;
     private Graphics.FrameScheduler? _scheduler;
+    private bool _isScrolling = true;
+
+    /// <summary>Stop/start the strip. False rests the offset at 0 and unregisters from the frame
+    /// scheduler immediately; true re-arms on the control's next paint pass (mirrors the reduced-motion
+    /// gate below — one registration mechanism, not two).</summary>
+    public bool IsScrolling
+    {
+        get => _isScrolling;
+        set
+        {
+            if (_isScrolling == value)
+                return;
+            _isScrolling = value;
+            if (!value)
+            {
+                _offset = 0f;
+                _scheduler?.UnregisterContinuous(this);
+                _scheduler = null;
+            }
+            Invalidate();
+        }
+    }
 
     protected override BoxStyle ComputeBoxStyle() => new() { ClipChildren = true };
 
@@ -73,7 +95,10 @@ public class Marquee : Control, IFrameTickable
 
     void IFrameTickable.OnFrameTick(float deltaMs)
     {
-        if (!MotionSettings.AnimationsEnabled)
+        // Not-visible gating (M-26) mirrors reduced motion (M-27): the check runs at tick time, not in
+        // the Visible setter, so the tickable stays a single early-return branch — a control that
+        // regains visibility repaints, and OnPaintContent's EnsureRegisteredIfAnimating re-arms it.
+        if (!MotionSettings.AnimationsEnabled || !IsScrolling || !Visible)
         {
             _offset = 0f;
             _scheduler?.UnregisterContinuous(this);
@@ -93,7 +118,14 @@ public class Marquee : Control, IFrameTickable
 
     private void EnsureRegisteredIfAnimating()
     {
-        if (_scheduler is null && MotionSettings.AnimationsEnabled && IsVisualNode && OwnerWindow?.FrameScheduler is { } fs)
+        if (
+            _scheduler is null
+            && MotionSettings.AnimationsEnabled
+            && IsScrolling
+            && Visible
+            && IsVisualNode
+            && OwnerWindow?.FrameScheduler is { } fs
+        )
         {
             _scheduler = fs;
             _scheduler.RegisterContinuous(this);
