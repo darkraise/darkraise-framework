@@ -11,7 +11,10 @@ internal static class Easing
     /// <summary>Entrance / in-fade curve: cubic-bezier(0.16, 1, 0.3, 1). Drives every box-style fade.</summary>
     public static float Entrance(float progress) => Evaluate(0.16f, 1f, 0.3f, 1f, progress);
 
-    /// <summary>Movement curve: cubic-bezier(0.45, 0, 0.55, 1). No production consumer yet (Tasks 5.2/5.6).</summary>
+    /// <summary>
+    /// Movement curve: cubic-bezier(0.45, 0, 0.55, 1) — the §7 translation easing driving ToggleSwitch's
+    /// thumb slide and Carousel's slide/fade transitions.
+    /// </summary>
     public static float Movement(float progress) => Evaluate(0.45f, 0f, 0.55f, 1f, progress);
 
     /// <summary>

@@ -23,7 +23,10 @@ internal static class MotionTestBaseline
 /// <summary>
 /// Test seam for <see cref="MotionSettings"/>, mirroring <see cref="ScrollbarFadeClock"/>: arms the
 /// <c>AnimationsEnabledForTests</c> override on construction and restores the PREVIOUS override on
-/// Dispose — normally the assembly-wide animations-ON baseline above, never the real SPI.
+/// Dispose — normally the assembly-wide animations-ON baseline above, never the real SPI. Convention:
+/// any test class that uses this scope to flip the seam MUST carry <c>[Collection("ThemeManager")]</c>
+/// so seam mutations serialize — the assembly-wide module initializer only pins a baseline that
+/// uncollected tests may read, never mutate.
 /// </summary>
 internal sealed class MotionSettingsScope : IDisposable
 {

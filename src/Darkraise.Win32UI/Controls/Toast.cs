@@ -283,7 +283,7 @@ public class Toast : ContainerControl, IFrameTickable, IVisualEffect
     void IFrameTickable.OnFrameTick(float deltaMs)
     {
         float dur = _leaving ? CloseMs : OpenMs;
-        float step = deltaMs / dur;
+        float step = deltaMs / MathF.Max(dur, 1f);
         if (_animProgress < _animTarget)
             _animProgress = MathF.Min(_animTarget, _animProgress + step);
         else if (_animProgress > _animTarget)

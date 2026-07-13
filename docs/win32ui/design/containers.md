@@ -332,9 +332,10 @@ Arrows and dots are the interactive parts.
 
 ### Motion
 Slide: 240ms ease-in-out translate (§7 expressive, movement easing), outgoing and incoming move together; direction
-matches travel (next = content moves left). Fade: 180ms cross-fade. The active-dot pill cross-fades in place — the old
-dot's pill clears and the target dot's pill paints in over 90ms (§2), never travelling between dots. Arrows use micro
-fades. Reduced motion: instant slide swap; the pill jumps to the active dot.
+matches travel (next = content moves left). Fade: cross-fade sharing the same `TransitionDuration` (§7 expressive,
+240ms default) rather than a separate faster timing. The active-dot pill cross-fades in place — the old dot's pill
+clears and the target dot's pill paints in over 90ms (§2), never travelling between dots. Arrows use micro fades.
+Reduced motion: instant slide swap; the pill jumps to the active dot.
 
 ### Content & copy
 Slide captions (if any) sit below the viewport, Body 13 `ForegroundMuted`, one line. Never bake critical text into

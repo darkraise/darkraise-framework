@@ -306,7 +306,7 @@ public class Carousel : ContainerControl, IFrameTickable
 
         if (Transition == CarouselTransition.Fade)
         {
-            float e = Eased(_progress);
+            float e = Easing.Movement(_progress);
             incoming.SetPositionOnly(0, 0);
             outgoing.SetPositionOnly(0, 0);
             incoming.Opacity = e;
@@ -379,13 +379,6 @@ public class Carousel : ContainerControl, IFrameTickable
     {
         StopTicking();
         base.OnDisposing();
-    }
-
-    // Smoothstep ease-in-out so the slide accelerates and settles smoothly.
-    private static float Eased(float p)
-    {
-        p = System.Math.Clamp(p, 0f, 1f);
-        return p * p * (3f - 2f * p);
     }
 
     // ── Test seams (drive a transition without a live FrameScheduler) ──

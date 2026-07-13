@@ -26,6 +26,10 @@ internal static class OverlayMotion
     /// (<c>1 - progress</c>), then complemented back to a shown-ness fraction — so callers keep
     /// passing the same continuous shown-ness progress they already track (1 = shown, 0 = hidden,
     /// reversing direction in place rather than resetting) regardless of which way it is moving.
+    /// <paramref name="entering"/> is numerically inert today (by the reflection identity, <c>Ease(p,
+    /// false)</c> already equals <c>Entrance(p)</c>) — it stays on this signature and on
+    /// <see cref="Opacity"/>/<see cref="Apply"/>, which forward it, purely so call sites keep carrying
+    /// direction semantics, letting a future non-reflected exit curve slot in without touching any consumer.
     /// </summary>
     public static float Ease(float progress, bool entering)
     {

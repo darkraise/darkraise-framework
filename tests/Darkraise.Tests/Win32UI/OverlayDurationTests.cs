@@ -1,6 +1,7 @@
 namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Theming;
 
 /// <summary>
@@ -145,6 +146,38 @@ public class OverlayDurationTests
         Assert.NotNull(toast);
         Assert.Equal(Tokens.MotionExpressiveMs, toast!.OpenMsForTest);
         Assert.Equal(Tokens.MotionExpressiveMs * Tokens.MotionExitFactor, toast.CloseMsForTest);
+    }
+
+    // Under reduced motion OpenMs/CloseMs clamp to 0, and a scheduler tick can legitimately carry
+    // a 0ms delta. Pre-fix, `deltaMs / dur` divided 0/0 -> NaN, and NaN poisons every subsequent
+    // comparison (never >= 1f, never <= 0f) so the toast could neither finish opening nor ever
+    // auto-dismiss/unregister. The MathF.Max(dur, 1f) guard keeps that first 0ms tick a harmless
+    // no-op so later real-delta ticks still drive it to completion.
+    [Fact]
+    public void Toast_ZeroDeltaTickUnderReducedMotion_DoesNotPoisonProgress_StillSettlesAndUnregisters()
+    {
+        using var scope = new MotionSettingsScope(false);
+        var window = NewWindow();
+        // Add() only propagates OwnerWindow to a new child when the parent already looks live
+        // (IsVisualNode or a non-null OwnerWindow of its own) — a bare test Window has neither
+        // until a real CreateHandle() runs. Self-referencing OwnerWindow here (which CreateHandle
+        // does for real) is the only way to get Toast.Show's internal Add()+StartAnim() to actually
+        // register with this FrameScheduler instead of falling back to the no-scheduler snap path.
+        window.OwnerWindow = window;
+        window.SetFrameSchedulerForTest(new FrameScheduler(window));
+
+        int before = Toast.ActiveCountForTest;
+        var toast = Toast.Show(window, "message", duration: System.TimeSpan.FromMilliseconds(1));
+        Assert.NotNull(toast);
+
+        var fx = (IFrameTickable)toast!;
+        fx.OnFrameTick(0f); // the exact repro: dur clamps to 0, delta is 0
+        Assert.False(float.IsNaN(toast!.Opacity));
+
+        fx.OnFrameTick(1f); // opens fully and crosses the 1ms auto-dismiss elapsed threshold
+        fx.OnFrameTick(1f); // closes fully -> DismissNow unregisters + disposes
+
+        Assert.Equal(before, Toast.ActiveCountForTest);
     }
 
     // ── NotificationBanner: an inserted-row §7 Unfold, not toast-kin — popover/menu tempo ──
