@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Controls;
 
 using System.Runtime.InteropServices;
+using Darkraise.Win32UI.Controls.CodeHighlighting;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
@@ -22,6 +23,11 @@ public class TextBox : Control
     private const int VkTab = 0x09;
     private const int VkControl = 0x11;
     private const int VkShift = 0x10;
+
+    /// <summary>Ctrl+V's WM_CHAR payload — TranslateMessage maps the V key with Ctrl held to the ASCII
+    /// SYN control code instead of 'v', which is how the EDIT's own default WM_CHAR handler recognizes
+    /// a paste request (there is no separate WM_KEYDOWN-level signal for it).</summary>
+    private const int VkPasteChar = 0x16;
 
     /// <summary>Decide whether an Enter keypress submits (true) or inserts a newline (false).</summary>
     internal static bool EnterSubmits(bool multiline, bool submitOnEnter, bool shiftDown, bool ctrlDown) =>
@@ -53,6 +59,31 @@ public class TextBox : Control
     /// Left/Right/Backspace/Delete alone (returns false — caret editing untouched).
     /// </summary>
     internal Func<int, bool>? KeyInterceptor { get; set; }
+
+    /// <summary>
+    /// Set by the WM_KEYDOWN branch immediately after a <see cref="KeyInterceptor"/> consumes
+    /// Backspace, so the very next WM_CHAR — a synthetic 0x08 that TranslateMessage still queues
+    /// regardless of the key-down's handled return value, the same "paired WM_CHAR" gotcha as Ctrl+V —
+    /// is dropped too, instead of falling through to the EDIT's own backspace-a-character default.
+    /// Read-and-cleared, so a plain typed Backspace (KeyInterceptor null or returning false) never sets
+    /// it and this never fires for any consumer besides one that just consumed Backspace itself.
+    /// </summary>
+    private bool _pendingBackspaceCharSwallow;
+
+    /// <summary>
+    /// Optional hook consulted by the WM_PASTE and Ctrl+V (WM_CHAR 0x16) branches of
+    /// <see cref="EditSubclassProc"/>, invoked with the clipboard's current text (via
+    /// <see cref="CodeClipboard.GetText"/> — same assembly; a null clipboard never calls it). Returning
+    /// true consumes the paste — the EDIT's native insertion is skipped; false falls through to native
+    /// paste. Null for every plain <see cref="TextBox"/> — zero behavior change. <see cref="TagsInput"/>
+    /// wires this to split a comma-bearing paste into chips.
+    /// </summary>
+    internal Func<string, bool>? PasteInterceptor { get; set; }
+
+    /// <summary>Read the clipboard and offer it to <paramref name="interceptor"/>; false (no consume,
+    /// fall through to native paste) when there is no interceptor or no clipboard text.</summary>
+    private static bool TryConsumePaste(Func<string, bool>? interceptor) =>
+        interceptor is not null && CodeClipboard.GetText() is { } text && interceptor(text);
 
     /// <summary>
     /// When true, Tab is yielded to focus navigation: a key-down forwards it to
@@ -99,9 +130,20 @@ public class TextBox : Control
             }
             else if (IsInterceptableVk(vk) && owner.KeyInterceptor is { } intercept && intercept(vk))
             {
+                if (vk == VirtualKeys.Back)
+                    owner._pendingBackspaceCharSwallow = true;
                 owner.SyncAndInvalidate();
                 return IntPtr.Zero;
             }
+        }
+        else if (
+            msg == NativeConstants.WM_PASTE
+            && _editInstances.TryGetValue(hWnd, out var pasteOwner)
+            && TryConsumePaste(pasteOwner.PasteInterceptor)
+        )
+        {
+            pasteOwner.SyncAndInvalidate();
+            return IntPtr.Zero;
         }
         else if (msg == NativeConstants.WM_CHAR && _editInstances.TryGetValue(hWnd, out var charOwner))
         {
@@ -117,6 +159,16 @@ public class TextBox : Control
             }
             else if (ch == VkEscape && charOwner.Cancelled is not null)
             {
+                return IntPtr.Zero;
+            }
+            else if (ch == VirtualKeys.Back && charOwner._pendingBackspaceCharSwallow)
+            {
+                charOwner._pendingBackspaceCharSwallow = false;
+                return IntPtr.Zero;
+            }
+            else if (ch == VkPasteChar && TryConsumePaste(charOwner.PasteInterceptor))
+            {
+                charOwner.SyncAndInvalidate();
                 return IntPtr.Zero;
             }
             else if (ch == VkTab && charOwner.TabMovesFocus)
@@ -152,10 +204,41 @@ public class TextBox : Control
     /// rendering can't be exercised in unit tests without a real native EDIT handle and message loop.</summary>
     internal (int Start, int End)? SelectionOverrideForTest { get; set; }
 
+    /// <summary>
+    /// Current caret/selection range — the same override/EM_GETSEL precedence <see cref="OnPaintContent"/>
+    /// uses for its selection fill, exposed so a host composite (e.g. <see cref="TagsInput"/>'s Left/Right
+    /// chip navigation) can read caret position without a live EDIT in tests.
+    /// </summary>
+    internal (int Start, int End) GetSelectionRange()
+    {
+        if (SelectionOverrideForTest is { } over)
+            return over;
+        if (_editHandle == IntPtr.Zero)
+            return (0, 0);
+        unsafe
+        {
+            int s = 0,
+                e = 0;
+            NativeMethods.SendMessage(_editHandle, NativeConstants.EM_GETSEL, (IntPtr)(&s), (IntPtr)(&e));
+            return (s, e);
+        }
+    }
+
     /// <summary>Sync text from EDIT and repaint. Called after forwarding keyboard messages.</summary>
     internal void SyncAndInvalidate()
     {
         SyncTextFromEdit();
+        Invalidate();
+    }
+
+    /// <summary>Test seam: simulate the native EDIT's EN_CHANGE without a live message loop — sets the
+    /// value and fires <see cref="TextChanged"/>, mirroring what a live EDIT's typed keystroke would do
+    /// via <see cref="SyncTextFromEdit"/>. Used by composites (e.g. <see cref="TagsInput"/>) whose
+    /// ghost-input logic reacts to <see cref="TextChanged"/>.</summary>
+    internal void SimulateTypedTextForTest(string text)
+    {
+        _text = text;
+        TextChanged?.Invoke(_text);
         Invalidate();
     }
 

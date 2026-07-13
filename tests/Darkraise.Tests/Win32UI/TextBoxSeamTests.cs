@@ -153,4 +153,39 @@ public class TextBoxSeamTests
         Assert.Equal(ThemeManager.Current.Foreground, text.Color);
         Assert.DoesNotContain(ctx.Texts, t => t.Color == ThemeManager.Current.Primary.Foreground);
     }
+
+    // ── Phase 7.4 (TI-3) seam extensions: PasteInterceptor + GetSelectionRange + typed-text simulation ──
+
+    [Fact]
+    public void PasteInterceptor_DefaultsNull_ZeroBehaviorChange()
+    {
+        Assert.Null(new TextBox().PasteInterceptor);
+    }
+
+    [Fact]
+    public void GetSelectionRange_UsesOverride_WhenSet()
+    {
+        var box = new TextBox { SelectionOverrideForTest = (2, 5) };
+        Assert.Equal((2, 5), box.GetSelectionRange());
+    }
+
+    [Fact]
+    public void GetSelectionRange_NoOverride_NoLiveEdit_ReturnsZero()
+    {
+        var box = new TextBox();
+        Assert.Equal((0, 0), box.GetSelectionRange());
+    }
+
+    [Fact]
+    public void SimulateTypedTextForTest_SetsTextAndFiresTextChanged()
+    {
+        var box = new TextBox();
+        string? fired = null;
+        box.TextChanged += t => fired = t;
+
+        box.SimulateTypedTextForTest("a,b");
+
+        Assert.Equal("a,b", box.Text);
+        Assert.Equal("a,b", fired);
+    }
 }
