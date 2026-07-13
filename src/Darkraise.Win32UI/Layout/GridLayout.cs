@@ -94,6 +94,12 @@ public class GridLayout : ILayoutManager
     // is always the literal same int as its neighbor's left edge — no per-cell truncation to disagree;
     // the final edge anchors to the rounded SUM of all tracks (not the container's own extent), so a
     // lone Auto/Pixel track still sizes to its content instead of being stretched to fill the area.
+    //
+    // The anchored final edge is computed independently of the cumulative interior edges (round(sum) vs.
+    // a chain of round(size)), so pathological sub-pixel star weights can round the interior chain PAST
+    // the anchor (e.g. many tracks at x.5px each rounding up) — clamping every edge to at least the
+    // previous one keeps the array monotonic non-decreasing, which guarantees every cell (and every span,
+    // since a span's width is just a difference of two edges in the same array) has a non-negative width.
     private static int[] BuildEdges(float[] sizes, int origin)
     {
         var edges = new int[sizes.Length + 1];
@@ -102,7 +108,8 @@ public class GridLayout : ILayoutManager
         for (int i = 0; i < sizes.Length; i++)
         {
             sum += sizes[i];
-            edges[i + 1] = i < sizes.Length - 1 ? edges[i] + (int)MathF.Round(sizes[i]) : origin + (int)MathF.Round(sum);
+            int candidate = i < sizes.Length - 1 ? edges[i] + (int)MathF.Round(sizes[i]) : origin + (int)MathF.Round(sum);
+            edges[i + 1] = Math.Max(candidate, edges[i]);
         }
         return edges;
     }

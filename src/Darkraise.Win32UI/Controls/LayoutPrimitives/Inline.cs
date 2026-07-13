@@ -6,7 +6,7 @@ using Darkraise.Win32UI.Layout;
 /// Horizontal layout primitive — sibling to <see cref="Stack"/>. Inherits
 /// the gap/align/justify/wrap machinery and overrides the orientation.
 /// Matches the web template's <c>&lt;Inline&gt;</c> primitive
-/// (defaults <c>gap="md"</c>, <c>align="center"</c>).
+/// (defaults <c>gap="sm"</c>, <c>align="center"</c>).
 /// </summary>
 public class Inline : Stack
 {

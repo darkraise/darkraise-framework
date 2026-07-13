@@ -288,29 +288,8 @@ public class StackLayoutTests
     }
 
     // The consumer-side tripwire StackLayout carries at :52 (a Debug.Assert, so it only fires in Debug
-    // builds): a child that reports back a main-axis size >= int.MaxValue/2 must trip it, catching a
-    // future fill-type Measure that skips the guard idiom before it reaches production.
-    [Fact]
-    public void Measure_ChildReportsUnboundedMainAxis_TripsDebugAssert()
-    {
-        var originalListeners = new System.Diagnostics.TraceListener[System.Diagnostics.Trace.Listeners.Count];
-        System.Diagnostics.Trace.Listeners.CopyTo(originalListeners, 0);
-        System.Diagnostics.Trace.Listeners.Clear();
-        System.Diagnostics.Trace.Listeners.Add(new ThrowingTraceListener());
-        try
-        {
-            var layout = new StackLayout(Orientation.Vertical);
-            var offender = new TestControl(100, int.MaxValue); // simulates a not-yet-guarded fill child
-            Control[] children = [offender];
-
-            Assert.Throws<InvalidOperationException>(() => layout.Measure(children, new Size(200, 500), Padding.Zero));
-        }
-        finally
-        {
-            System.Diagnostics.Trace.Listeners.Clear();
-            System.Diagnostics.Trace.Listeners.AddRange(originalListeners);
-        }
-    }
+    // builds) is exercised by StackLayoutTraceListenerTests, isolated in its own serial collection
+    // because it swaps the process-global Trace.Listeners.
 
     // ── Safe alignment (CL-8) ──
 
@@ -478,16 +457,5 @@ public class StackLayoutTests
         layout.Arrange(children, new Rectangle(0, 0, 500, 100), Padding.Zero);
 
         Assert.Equal(measuredCrossBudget, recorder.ArrangedBounds.Height);
-    }
-
-    private sealed class ThrowingTraceListener : System.Diagnostics.TraceListener
-    {
-        public override void Write(string? message) { }
-
-        public override void WriteLine(string? message) { }
-
-        public override void Fail(string? message) => throw new InvalidOperationException(message);
-
-        public override void Fail(string? message, string? detailMessage) => throw new InvalidOperationException(message);
     }
 }

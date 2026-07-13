@@ -378,6 +378,44 @@ public class GridLayoutTests
         Assert.Equal(200, size.Height); // row Star axis is bounded -> distributes the full 200px as before
     }
 
+    // ── Edge monotonicity under pathological sub-pixel star weights ──
+
+    // Regression: 11 tracks at weight 9.5 + 1 at weight 0.5 over an area of exactly 105px makes each of the
+    // 11 tracks resolve to 9.5px (rounds to 10, ToEven) and the last to 0.5px. The interior edge chain
+    // accumulates 11 * 10 = 110, overshooting the anchored final edge (origin + round(105.0) = 105) by 5px —
+    // before the BuildEdges monotonicity clamp this produced a negative-width last cell.
+    [Fact]
+    public void Arrange_PathologicalSubPixelStarWeights_LastCellNonNegativeAndEdgesMonotonic()
+    {
+        var grid = new GridLayout();
+        grid.RowDefinitions.Add(GridDefinition.Pixel(50));
+        for (int i = 0; i < 11; i++)
+            grid.ColumnDefinitions.Add(GridDefinition.Star(9.5f));
+        grid.ColumnDefinitions.Add(GridDefinition.Star(0.5f));
+
+        var children = new TestControl[12];
+        for (int i = 0; i < 12; i++)
+        {
+            children[i] = new TestControl(1, 1);
+            grid.SetPosition(children[i], 0, i);
+        }
+
+        grid.Arrange(children, new Rectangle(0, 0, 105, 50), Padding.Zero);
+
+        Assert.True(
+            children[11].ArrangedBounds.Width >= 0,
+            $"last cell width must not be negative, was {children[11].ArrangedBounds.Width}"
+        );
+
+        for (int i = 0; i < 11; i++)
+        {
+            Assert.True(children[i].ArrangedBounds.Width >= 0, $"cell {i} width must not be negative");
+            // Cells share the same edge array — this cell's right edge is the literal same int as the
+            // next cell's left edge, which only holds if BuildEdges kept the array monotonic.
+            Assert.Equal(children[i + 1].ArrangedBounds.X, children[i].ArrangedBounds.X + children[i].ArrangedBounds.Width);
+        }
+    }
+
     // ── Instance-scoped positions ──
 
     [Fact]

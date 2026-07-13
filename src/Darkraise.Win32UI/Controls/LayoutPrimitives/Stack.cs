@@ -72,10 +72,11 @@ public class Stack : Panel
     }
 
     /// <summary>
-    /// Web parity: <c>Wrap</c> exists on the web type but flex-wrap doesn't
-    /// translate cleanly to a single-axis StackLayout in retained mode. The
-    /// property is accepted for API parity but takes effect only when
-    /// <see cref="StackLayout"/> grows wrap support (Phase 5+).
+    /// Web parity only: <c>Wrap</c> exists on the web type but flex-wrap doesn't
+    /// translate cleanly to a single-axis <see cref="StackLayout"/> in retained
+    /// mode. The property is accepted so builder/serialized call sites compile
+    /// but is a permanent no-op — it never wraps. Use <c>WrapPanel</c> /
+    /// <see cref="FlowLayout"/> when wrapping is actually needed (§13.5).
     /// </summary>
     [Obsolete("No-op — wrapping is WrapPanel/FlowLayout's job (§13.5).")]
     public bool Wrap { get; set; }

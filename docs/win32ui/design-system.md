@@ -388,11 +388,15 @@ measured at a definite size may fill it. Per axis a control is sized one of thre
 3. **Hug** — otherwise the control is only as large as its content (measured with unbounded space on the hug axis =
    **`max-content`**).
 
-**[gap] Only `max-content`, and no universal `Min`/`Max`.** The hug axis is measured at `int.MaxValue` (= `max-content`,
-no wrapping); there is no `min-content` (smallest unbreakable extent) and no base `MinWidth`/`MaxWidth`/`MinHeight`/
-`MaxHeight`. The contract: explicit beats stretch beats hug; `Min`/`Max` clamp the result **with min winning over max**;
-and a control must be able to report both its `min-content` and `max-content` size so a container can shrink it honestly
-(the enabling fix for §13.5).
+**Resolved: universal `Min`/`Max`.** `Control.MinWidth`/`MaxWidth`/`MinHeight`/`MaxHeight` (0 = unset) clamp every
+measured result through the public `Control.Measure` — max applied first, then min, **min winning over max**, an
+ordering test-pinned against an inverted range (min above max). **[gap] Only `max-content`, no `min-content`.** The
+hug axis is still measured at `int.MaxValue` (= `max-content`, no wrapping); a control cannot yet report its
+`min-content` (smallest unbreakable extent), so a container still cannot shrink it honestly (the still-open enabling
+fix for §13.5). One standing exception: a **Stretch**-aligned child's cross-axis size is derived directly from the
+container's cross extent (capped by `Max`) and never consults the child's own `Min` — only the `Measure` path clamps
+to `Min`, so `StackLayout` can still arrange a Stretch child narrower than its declared `MinWidth`/`MinHeight` in a
+tight container.
 
 ### 13.2 Overflow & clipping
 
@@ -482,12 +486,13 @@ Multi-line and stacked text (a title over a subtitle) lays out on the natural li
 would collapse the gap between lines. (See §4.)
 
 **Safe alignment.** When centered or end-aligned content is *larger* than its container (centering would clip it on both
-edges), fall back to `Start` so only the trailing edge is lost, never the leading edge of the content. **[gap]** — adopt
-as the alignment-under-overflow rule.
+edges), fall back to `Start` so only the trailing edge is lost, never the leading edge of the content. **Enforced**
+(CL-8): `StackLayout` clamps `Center`/`End` cross-axis offsets to the `Start` offset, so this is the alignment-under-
+overflow rule, not just an aspiration.
 
 ### 13.7 Constraints & responsive reflow
 
-- **`Min`/`Max`** clamp a resolved size, **min winning over max** (§13.1 [gap]).
+- **`Min`/`Max`** clamp a resolved size, **min winning over max** — delivered on `Control.Measure` (§13.1).
 - **Responsive reflow is component-local.** A control adapts to *its own* width, rebuilding its layout below a
   threshold (e.g. `ThemeSettings` restacks a labeled row from side-by-side to label-over-control below 380px). This is
   the container-query model, and because Win32 layout is a single top-down pass a control may safely read its own
