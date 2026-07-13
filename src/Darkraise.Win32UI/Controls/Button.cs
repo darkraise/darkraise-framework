@@ -39,6 +39,41 @@ public class Button : Control
     public ICommand? Command { get; set; }
     public object? CommandParameter { get; set; }
 
+    private ButtonSize _size = ButtonSize.Md;
+
+    /// <summary>
+    /// The size ramp step (actions.md §Button "Variants &amp; sizes"). Default <see cref="ButtonSize.Md"/>
+    /// reproduces the pre-ramp Button exactly. Drives height, horizontal padding, and label font size —
+    /// resolved once in <see cref="SizeMetrics"/> and read by both <see cref="MeasureOverride"/> and
+    /// <see cref="OnPaintContent"/> so the two never disagree (the DWrite measure-vs-paint rule).
+    /// </summary>
+    public ButtonSize Size
+    {
+        get => _size;
+        set
+        {
+            if (_size == value)
+                return;
+            _size = value;
+            _measuredForText = null; // the cached measurement was taken at the OLD size's font
+            Invalidate();
+            RequestHostLayout();
+        }
+    }
+
+    /// <summary>
+    /// Per-size (height, horizontal padding, label font size) — the ONE lookup <see cref="MeasureOverride"/>
+    /// and <see cref="OnPaintContent"/> both read, so measure and paint can never resolve different font
+    /// sizes for the same <see cref="Size"/>.
+    /// </summary>
+    private (int Height, int PadX, float FontSize) SizeMetrics() =>
+        Size switch
+        {
+            ButtonSize.Sm => (Tokens.CellSm, Tokens.ButtonPaddingXSm, Tokens.FontSizeSmall),
+            ButtonSize.Lg => (Tokens.CellLg, Tokens.ButtonPaddingXLg, Tokens.FontSizeEmphasis),
+            _ => (Tokens.Cell, Tokens.ButtonPaddingX, Tokens.FontSizeBody),
+        };
+
     public enum IconPlacement
     {
         Leading,
@@ -131,7 +166,7 @@ public class Button : Control
         if (!hasText && !hasIcon)
             return;
 
-        var fontSize = Tokens.FontSizeMd;
+        var (_, _, fontSize) = SizeMetrics();
         // Bold by intent, not a >= 600 threshold check — must stay equal to the weight
         // DrawText below actually renders (measure and draw share one style flag), or the
         // cached MeasureText width above undershoots and the glyph tail clips.
@@ -321,18 +356,23 @@ public class Button : Control
     {
         if (Width > 0 && Height > 0)
             return new Size(Width, Height);
-        var h = Height > 0 ? Height : Tokens.ControlHeight;
+        var (sizeHeight, padX, labelFontSize) = SizeMetrics();
+        var h = Height > 0 ? Height : sizeHeight;
         // Icon-only buttons are square at the control height (the web
         // template's size="icon"); the text padding would otherwise widen a
-        // 16px glyph into a 40x32 pill.
+        // 16px glyph into a 40x32 pill. Exempt from the min-text-width clamp below.
         if (Icon.HasValue && string.IsNullOrEmpty(Text))
             return new Size(Width > 0 ? Width : h, h);
-        var textW = string.IsNullOrEmpty(Text)
-            ? 0
-            : (int)Renderer.MeasureText(Text, Tokens.FontSizeMd, Tokens.FontWeightBold).Width;
+        var textW = string.IsNullOrEmpty(Text) ? 0 : (int)Renderer.MeasureText(Text, labelFontSize, Tokens.FontWeightBold).Width;
         int iconW = Icon.HasValue ? (int)MathF.Ceiling(IconSize) : 0;
         int gap = Icon.HasValue && !string.IsNullOrEmpty(Text) ? Tokens.SpacingSm : 0;
-        var w = Width > 0 ? Width : textW + iconW + gap + Tokens.ButtonPaddingX * 2;
+        int contentW = textW + iconW + gap + padX * 2;
+        // actions.md anatomy: "minimum text-button width 2 × Cell (64px)" — anchored to the md
+        // Cell token at every size (not per-size), applied after content measurement. Explicit
+        // Width (the early-return above) always wins over this clamp.
+        if (!string.IsNullOrEmpty(Text))
+            contentW = Math.Max(contentW, Tokens.Cell * 2);
+        var w = Width > 0 ? Width : contentW;
         return new Size(w, h);
     }
 }

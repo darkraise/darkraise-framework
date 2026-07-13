@@ -28,6 +28,17 @@ public class DensityTests
     }
 
     [Fact]
+    public void Comfortable_ButtonPaddingXLg_MatchesSpacingLg()
+    {
+        // A-9 token correction (Phase 7.2): ButtonPaddingXLg was 20, drifting from the actions.md
+        // Lg horizontal-padding cell (SpacingLg, 16) — nothing consumed it before the Button size
+        // ramp existed, so the fix was behavior-inert until Button.Size == Lg.
+        var m = DensityMetrics.For(Density.Comfortable);
+        Assert.Equal(16, m.ButtonPaddingXLg);
+        Assert.Equal(m.SpacingLg, m.ButtonPaddingXLg);
+    }
+
+    [Fact]
     public void Comfortable_TypeRamp_MatchesSevenStepScale()
     {
         var m = DensityMetrics.For(Density.Comfortable);

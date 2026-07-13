@@ -18,6 +18,13 @@ public class ButtonBuilder : ViewBuilder<Button, ButtonBuilder>
         return this;
     }
 
+    /// <summary>Sets the size ramp step (Sm, Md, Lg). Defaults to <see cref="ButtonSize.Md"/>.</summary>
+    public ButtonBuilder Size(ButtonSize size)
+    {
+        Control.Size = size;
+        return this;
+    }
+
     /// <summary>Sets the ICommand executed on click.</summary>
     public ButtonBuilder Command(ICommand cmd)
     {

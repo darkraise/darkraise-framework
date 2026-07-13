@@ -65,7 +65,7 @@ public sealed record DensityMetrics
         ButtonPaddingY = 6,
         ButtonPaddingXSm = 8,
         ButtonPaddingYSm = 2,
-        ButtonPaddingXLg = 20,
+        ButtonPaddingXLg = 16, // A-9: was 20 (drifted from actions.md's SpacingLg cell); nothing consumed it before Task 7.2
         ButtonPaddingYLg = 10,
         InputPaddingX = 10,
         InputPaddingY = 8,
