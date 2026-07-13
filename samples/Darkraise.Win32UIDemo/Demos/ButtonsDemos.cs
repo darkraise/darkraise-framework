@@ -63,6 +63,30 @@ internal static class ButtonsDemos
 
         stack.Add(
             Section(
+                "Sizes",
+                """
+                new Button { Text = "Small",  Size = ButtonSize.Sm, Variant = ButtonVariant.Primary }
+                new Button { Text = "Small",  Size = ButtonSize.Sm, Variant = ButtonVariant.Secondary }
+                new Button { Icon = IconKind.Plus, Size = ButtonSize.Sm, Variant = ButtonVariant.Outline }
+
+                new Button { Text = "Medium", Size = ButtonSize.Md, Variant = ButtonVariant.Primary }
+                new Button { Text = "Medium", Size = ButtonSize.Md, Variant = ButtonVariant.Secondary }
+                new Button { Icon = IconKind.Plus, Size = ButtonSize.Md, Variant = ButtonVariant.Outline }
+
+                new Button { Text = "Large",  Size = ButtonSize.Lg, Variant = ButtonVariant.Primary }
+                new Button { Text = "Large",  Size = ButtonSize.Lg, Variant = ButtonVariant.Secondary }
+                new Button { Icon = IconKind.Plus, Size = ButtonSize.Lg, Variant = ButtonVariant.Outline }
+
+                // "Go" is short — the anatomy's 2 x Cell (64px) minimum text-button width
+                // clamps it wider than its own label + padding would measure.
+                new Button { Text = "Go", Size = ButtonSize.Sm, Variant = ButtonVariant.Secondary }
+                """,
+                SizesRows()
+            )
+        );
+
+        stack.Add(
+            Section(
                 "Disabled",
                 """
                 new Button
@@ -280,6 +304,88 @@ internal static class ButtonsDemos
         );
 
         return stack;
+    }
+
+    private static Control SizesRows()
+    {
+        var rows = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        rows.Add(
+            WrapRow(
+                new Button
+                {
+                    Text = "Small",
+                    Size = ButtonSize.Sm,
+                    Variant = ButtonVariant.Primary,
+                },
+                new Button
+                {
+                    Text = "Small",
+                    Size = ButtonSize.Sm,
+                    Variant = ButtonVariant.Secondary,
+                },
+                new Button
+                {
+                    Icon = IconKind.Plus,
+                    Size = ButtonSize.Sm,
+                    Variant = ButtonVariant.Outline,
+                }
+            )
+        );
+        rows.Add(
+            WrapRow(
+                new Button
+                {
+                    Text = "Medium",
+                    Size = ButtonSize.Md,
+                    Variant = ButtonVariant.Primary,
+                },
+                new Button
+                {
+                    Text = "Medium",
+                    Size = ButtonSize.Md,
+                    Variant = ButtonVariant.Secondary,
+                },
+                new Button
+                {
+                    Icon = IconKind.Plus,
+                    Size = ButtonSize.Md,
+                    Variant = ButtonVariant.Outline,
+                }
+            )
+        );
+        rows.Add(
+            WrapRow(
+                new Button
+                {
+                    Text = "Large",
+                    Size = ButtonSize.Lg,
+                    Variant = ButtonVariant.Primary,
+                },
+                new Button
+                {
+                    Text = "Large",
+                    Size = ButtonSize.Lg,
+                    Variant = ButtonVariant.Secondary,
+                },
+                new Button
+                {
+                    Icon = IconKind.Plus,
+                    Size = ButtonSize.Lg,
+                    Variant = ButtonVariant.Outline,
+                }
+            )
+        );
+        rows.Add(
+            WrapRow(
+                new Button
+                {
+                    Text = "Go",
+                    Size = ButtonSize.Sm,
+                    Variant = ButtonVariant.Secondary,
+                }
+            )
+        );
+        return rows;
     }
 
     private static Control FullWidthButton()
