@@ -79,8 +79,15 @@ public class Card : Panel
         // The constructor snapshots StackGap into the StackLayout at construction time, so a live
         // density switch must re-snapshot it too, or the child gap goes stale (Collapsible/AdornedInput idiom).
         Layout = new StackLayout(Orientation.Vertical, Tokens.StackGap);
-        RequestHostLayout();
+        // base.OnThemeChanged() MUST run before RequestHostLayout(): it stamps Control's theme-generation
+        // counter, which is what stops a re-entrant layout pass (e.g. a Transition re-touching OwnerWindow
+        // in EnsureChildTree) from seeing this control as still theme-stale and calling back into
+        // OnThemeChanged() again. Requesting layout first left the stamp uncommitted during that
+        // re-entrant pass, recursing indefinitely (stack overflow) whenever a Card lived inside a
+        // Transition during a live theme change. Every other OnThemeChanged override in the framework
+        // follows base-first (see Stack/Grid/AdornedInput/Collapsible) — keep this one consistent.
         base.OnThemeChanged();
+        RequestHostLayout();
     }
 
     /// <summary>
