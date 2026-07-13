@@ -135,6 +135,48 @@ public class SidebarTests
         Assert.Equal(200, size.Width);
     }
 
+    // ── Hug honesty (§13.1, Task 6.6): unbounded measure reports real content width ──
+
+    [Fact]
+    public void Item_Expanded_Unbounded_ReportsIconLabelContentWidth()
+    {
+        var item = new SidebarItem(IconKind.House, "Documentation Center");
+        var size = item.MeasureOverride(new Size(int.MaxValue, 200));
+        Assert.True(size.Width < int.MaxValue / 2, $"width must be finite, was {size.Width}");
+
+        // Independently derive the expected width via the same StackLayout.Measure the control
+        // delegates to (icon + gap + label, insets by the expanded Padding(12,6)) rather than
+        // re-encoding the icon/gap/label math by hand.
+        var stack = new StackLayout(Orientation.Horizontal, 10) { Align = StackAlign.Center };
+        var children = new Control[]
+        {
+            new Icon
+            {
+                Kind = IconKind.House,
+                IconSize = 16,
+                IsHitTestVisible = false,
+            },
+            new Label
+            {
+                Text = "Documentation Center",
+                FontSizeKind = FontSize.Sm,
+                IsHitTestVisible = false,
+            },
+        };
+        int expected = stack.Measure(children, new Size(int.MaxValue, 200), new Padding(12, 6)).Width;
+
+        Assert.Equal(expected, size.Width);
+    }
+
+    [Fact]
+    public void Item_Collapsed_IgnoresUnboundedWidth_StaysSquare()
+    {
+        var item = new SidebarItem(IconKind.House, "Documentation Center") { IsCollapsed = true };
+        var size = item.MeasureOverride(new Size(int.MaxValue, 200));
+        Assert.Equal(ThemeManager.Current.ControlHeight, size.Width);
+        Assert.Equal(ThemeManager.Current.ControlHeight, size.Height);
+    }
+
     // ── SidebarItem tooltip ──
 
     [Fact]

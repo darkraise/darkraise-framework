@@ -63,6 +63,72 @@ public class DockPaneTests
         Assert.Equal(40, size.Height); // main axis (Extent) unaffected
     }
 
+    // ── Cross-axis unbounded guard (CL-7, Task 6.6): DockPaneResizeGrip / DockPaneTrigger ──
+
+    [Fact]
+    public void ResizeGrip_Right_UnboundedHeight_FallsBackToThickness()
+    {
+        var pane = new DockPane { Edge = DockEdge.Right, Extent = 200 };
+        var grip = new DockPaneResizeGrip(pane);
+        var size = grip.MeasureOverride(new Size(400, int.MaxValue));
+        Assert.True(size.Height < int.MaxValue / 2, $"height must be finite, was {size.Height}");
+        Assert.Equal(DockPaneResizeGrip.Thickness, size.Width);
+        Assert.Equal(DockPaneResizeGrip.Thickness, size.Height);
+    }
+
+    [Fact]
+    public void ResizeGrip_Bottom_UnboundedWidth_FallsBackToThickness()
+    {
+        var pane = new DockPane { Edge = DockEdge.Bottom, Extent = 200 };
+        var grip = new DockPaneResizeGrip(pane);
+        var size = grip.MeasureOverride(new Size(int.MaxValue, 300));
+        Assert.True(size.Width < int.MaxValue / 2, $"width must be finite, was {size.Width}");
+        Assert.Equal(DockPaneResizeGrip.Thickness, size.Width);
+        Assert.Equal(DockPaneResizeGrip.Thickness, size.Height);
+    }
+
+    [Fact]
+    public void ResizeGrip_Right_Bounded_ReportsAvailableHeight()
+    {
+        var pane = new DockPane { Edge = DockEdge.Right, Extent = 200 };
+        var grip = new DockPaneResizeGrip(pane);
+        var size = grip.MeasureOverride(new Size(400, 300));
+        Assert.Equal(DockPaneResizeGrip.Thickness, size.Width);
+        Assert.Equal(300, size.Height);
+    }
+
+    [Fact]
+    public void Trigger_Right_UnboundedHeight_FallsBackToCollapsedExtent()
+    {
+        var pane = new DockPane
+        {
+            Edge = DockEdge.Right,
+            Extent = 200,
+            CollapsedExtent = 36,
+        };
+        var trigger = new DockPaneTrigger(pane);
+        var size = trigger.MeasureOverride(new Size(400, int.MaxValue));
+        Assert.True(size.Height < int.MaxValue / 2, $"height must be finite, was {size.Height}");
+        Assert.Equal(36, size.Width);
+        Assert.Equal(36, size.Height);
+    }
+
+    [Fact]
+    public void Trigger_Bottom_UnboundedWidth_FallsBackToCollapsedExtent()
+    {
+        var pane = new DockPane
+        {
+            Edge = DockEdge.Bottom,
+            Extent = 180,
+            CollapsedExtent = 30,
+        };
+        var trigger = new DockPaneTrigger(pane);
+        var size = trigger.MeasureOverride(new Size(int.MaxValue, 300));
+        Assert.True(size.Width < int.MaxValue / 2, $"width must be finite, was {size.Width}");
+        Assert.Equal(30, size.Width);
+        Assert.Equal(30, size.Height);
+    }
+
     [Fact]
     public void FixedExtent_UnboundedCrossAxis_FallsBackToZero_NoContentToMeasure()
     {

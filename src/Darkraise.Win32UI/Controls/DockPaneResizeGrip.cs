@@ -24,7 +24,9 @@ internal sealed class DockPaneResizeGrip : Control
     protected override BoxStyle ComputeBoxStyle() => BoxStyle.Default;
 
     public override Size MeasureOverride(Size available) =>
-        _owner.Edge == DockEdge.Right ? new Size(Thickness, available.Height) : new Size(available.Width, Thickness);
+        _owner.Edge == DockEdge.Right
+            ? new Size(Thickness, available.Height < int.MaxValue / 2 ? available.Height : Thickness)
+            : new Size(available.Width < int.MaxValue / 2 ? available.Width : Thickness, Thickness);
 
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
     {

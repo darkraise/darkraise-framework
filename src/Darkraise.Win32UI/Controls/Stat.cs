@@ -194,6 +194,35 @@ public class Stat : Control
             + (string.IsNullOrEmpty(Value) ? 0 : 34)
             + (string.IsNullOrEmpty(Trend) ? 0 : 18)
             + (string.IsNullOrEmpty(Caption) ? 0 : 18);
-        return new Layout.Size(HasExplicitWidth ? Width : available.Width, HasExplicitHeight ? Height : h);
+        int width =
+            HasExplicitWidth ? Width
+            : available.Width < int.MaxValue / 2 ? available.Width
+            : ContentWidth();
+        return new Layout.Size(width, HasExplicitHeight ? Height : h);
+    }
+
+    /// <summary>Max text width across Label/Value/Trend/Caption at their painted fonts/weights (mirrors
+    /// Label.MeasureOverride's own Renderer.MeasureText + ceil-plus-2 fudge) plus the row's own padding.</summary>
+    private int ContentWidth()
+    {
+        int max = 0;
+        if (!string.IsNullOrEmpty(Label))
+            max = System.Math.Max(max, MeasureLine(Label, Tokens.FontSizeSm, Tokens.FontWeightNormal));
+        if (!string.IsNullOrEmpty(Value))
+        {
+            int lead = _icon is null ? 0 : IconGlyph + IconTextGap;
+            max = System.Math.Max(max, lead + MeasureLine(Value, Tokens.FontSizeXl, Tokens.FontWeightBold));
+        }
+        if (!string.IsNullOrEmpty(Trend))
+            max = System.Math.Max(max, MeasureLine(Trend, Tokens.FontSizeSm, Tokens.FontWeightBold));
+        if (!string.IsNullOrEmpty(Caption))
+            max = System.Math.Max(max, MeasureLine(Caption, Tokens.FontSizeSm, Tokens.FontWeightNormal));
+        return max + Padding.Horizontal;
+    }
+
+    private int MeasureLine(string text, float fontSize, int fontWeight)
+    {
+        var (tw, _) = Renderer.MeasureText(text, fontSize, fontWeight, maxWidth: 10000f);
+        return (int)System.Math.Ceiling(tw) + 2;
     }
 }

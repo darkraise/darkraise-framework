@@ -36,4 +36,39 @@ public class MenuTests
         // The Edit item's dropdown opens further right than the File item's.
         Assert.True(menu.DropdownPointForTest(1).X > menu.DropdownPointForTest(0).X);
     }
+
+    // ── Hug honesty (§13.1, Task 6.6): unbounded measure reports the real item-width sum ──
+
+    [Fact]
+    public void Unbounded_ReportsSumOfItemWidths()
+    {
+        var menu = new Menu();
+        menu.Items.Add(new MenuItem { Text = "File" });
+        menu.Items.Add(new MenuItem { Text = "Edit" });
+        menu.Items.Add(new MenuItem { Text = "View" });
+
+        var size = menu.MeasureOverride(new Size(int.MaxValue, 200));
+        Assert.True(size.Width < int.MaxValue / 2, $"width must be finite, was {size.Width}");
+
+        // Mirrors Menu.GetItemWidth's own measurement (ItemPaddingH = 12, Menu.cs:20).
+        const int itemPaddingH = 12;
+        var measurer = new Darkraise.Win32UI.Graphics.Direct2D.DWriteTextMeasurer();
+        var tokens = ThemeManager.Current;
+        int expected = 0;
+        foreach (var item in menu.Items)
+        {
+            var (tw, _) = measurer.MeasureText(item.Text, tokens.FontFamily, tokens.FontSizeMd, 0);
+            expected += (int)tw + itemPaddingH * 2;
+        }
+
+        Assert.Equal(expected, size.Width);
+    }
+
+    [Fact]
+    public void Bounded_ReportsAvailableWidth()
+    {
+        var menu = new Menu();
+        menu.Items.Add(new MenuItem { Text = "File" });
+        Assert.Equal(320, menu.MeasureOverride(new Size(320, 200)).Width);
+    }
 }

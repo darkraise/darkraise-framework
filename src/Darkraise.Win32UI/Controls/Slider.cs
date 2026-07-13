@@ -20,6 +20,7 @@ public class Slider : Control
     private const int ThumbRadius = ThumbDiameter / 2;
     private const int ThumbStroke = 1;
     private const int ThumbInset = ThumbRadius + ThumbStroke / 2;
+    private const int DefaultWidth = 200;
 
     private const int VkLeft = 0x25;
     private const int VkUp = 0x26;
@@ -332,7 +333,10 @@ public class Slider : Control
 
     public override Size MeasureOverride(Size available)
     {
-        var w = Width > 0 ? Width : available.Width;
+        var w =
+            Width > 0 ? Width
+            : available.Width < int.MaxValue / 2 ? available.Width
+            : DefaultWidth;
         var h = Height > 0 ? Height : Tokens.ControlHeight;
         return new Size(w, h);
     }

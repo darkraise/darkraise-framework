@@ -17,6 +17,7 @@ public class ProgressBar : Control, IFrameTickable
     private FrameScheduler? _scheduler;
 
     private const int DefaultHeight = 8;
+    private const int DefaultWidth = 200;
 
     // Full indeterminate sweep (segment travels from off the left edge to off the right
     // edge) in ~1.3 s — matched to the previous tick cadence.
@@ -142,7 +143,10 @@ public class ProgressBar : Control, IFrameTickable
 
     public override Size MeasureOverride(Size available)
     {
-        var w = Width > 0 ? Width : available.Width;
+        var w =
+            Width > 0 ? Width
+            : available.Width < int.MaxValue / 2 ? available.Width
+            : DefaultWidth;
         var h = Height > 0 ? Height : DefaultHeight;
         return new Size(w, h);
     }

@@ -190,7 +190,8 @@ public class SidebarItem : Panel
         int width =
             HasExplicitWidth ? Width
             : _isCollapsed ? height
-            : available.Width;
+            : available.Width < int.MaxValue / 2 ? available.Width
+            : _stack.Measure(Children, available, Padding).Width;
         return new(width, height);
     }
 

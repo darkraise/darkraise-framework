@@ -398,4 +398,22 @@ public class BannerTests
         var ctx = Render(banner);
         return ctx.Texts.Single(t => t.Text == banner.Text);
     }
+
+    // ── Hug honesty (§13.1, Task 6.6): guard-only fill-type width ──
+
+    [Fact]
+    public void Unbounded_FallsBackToFiniteDefaultWidth()
+    {
+        var banner = new Banner { Text = "Heads up" };
+        var size = banner.MeasureOverride(new Size(int.MaxValue, int.MaxValue));
+        Assert.True(size.Width < int.MaxValue / 2, $"width must be finite, was {size.Width}");
+        Assert.Equal(320, size.Width); // Banner.DefaultWidth
+    }
+
+    [Fact]
+    public void Bounded_ReportsAvailableWidth()
+    {
+        var banner = new Banner { Text = "Heads up" };
+        Assert.Equal(400, banner.MeasureOverride(new Size(400, 200)).Width);
+    }
 }

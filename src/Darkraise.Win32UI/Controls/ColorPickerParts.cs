@@ -125,7 +125,7 @@ internal sealed class ColorSpectrum : Control
 
     public override Size MeasureOverride(Size available)
     {
-        int w = HasExplicitWidth ? Width : (available.Width > 0 ? available.Width : 240);
+        int w = HasExplicitWidth ? Width : (available.Width is > 0 and < int.MaxValue / 2 ? available.Width : 240);
         int h = HasExplicitHeight ? Height : SquareHeight;
         return new Size(w, h);
     }
@@ -386,7 +386,7 @@ internal sealed class HueSlider : Control
 
     public override Size MeasureOverride(Size available)
     {
-        int w = HasExplicitWidth ? Width : (available.Width > 0 ? available.Width : 240);
+        int w = HasExplicitWidth ? Width : (available.Width is > 0 and < int.MaxValue / 2 ? available.Width : 240);
         int h = HasExplicitHeight ? Height : Thickness;
         return new Size(w, h);
     }

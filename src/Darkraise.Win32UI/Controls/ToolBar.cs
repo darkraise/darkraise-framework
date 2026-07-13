@@ -15,6 +15,7 @@ public class ToolBar : ContainerControl
 {
     private const int Spacing = 2;
     private const int SeparatorInset = 6;
+    private const int DefaultMainExtent = 240;
 
     private Orientation _orientation = Orientation.Horizontal;
 
@@ -159,7 +160,17 @@ public class ToolBar : ContainerControl
     {
         int thickness = Tokens.ControlHeight + 8;
         return _orientation == Orientation.Horizontal
-            ? new Size(HasExplicitWidth ? Width : available.Width, HasExplicitHeight ? Height : thickness)
-            : new Size(HasExplicitWidth ? Width : thickness, HasExplicitHeight ? Height : available.Height);
+            ? new Size(
+                HasExplicitWidth ? Width
+                    : available.Width < int.MaxValue / 2 ? available.Width
+                    : DefaultMainExtent,
+                HasExplicitHeight ? Height : thickness
+            )
+            : new Size(
+                HasExplicitWidth ? Width : thickness,
+                HasExplicitHeight ? Height
+                    : available.Height < int.MaxValue / 2 ? available.Height
+                    : DefaultMainExtent
+            );
     }
 }

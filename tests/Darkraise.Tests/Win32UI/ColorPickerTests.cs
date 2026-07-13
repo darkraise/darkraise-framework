@@ -2,6 +2,7 @@ namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
 [Collection("ThemeManager")]
@@ -197,5 +198,39 @@ public class ColorPickerTests
         {
             ThemeManager.Initialize();
         }
+    }
+
+    // ── Hug honesty (§13.1, Task 6.6): guard-only fill-type width ──
+
+    [Fact]
+    public void ColorSpectrum_Unbounded_FallsBackTo240()
+    {
+        var spectrum = new ColorSpectrum();
+        var size = spectrum.MeasureOverride(new Size(int.MaxValue, int.MaxValue));
+        Assert.True(size.Width < int.MaxValue / 2, $"width must be finite, was {size.Width}");
+        Assert.Equal(240, size.Width);
+    }
+
+    [Fact]
+    public void ColorSpectrum_Bounded_ReportsAvailableWidth()
+    {
+        var spectrum = new ColorSpectrum();
+        Assert.Equal(300, spectrum.MeasureOverride(new Size(300, 160)).Width);
+    }
+
+    [Fact]
+    public void HueSlider_Unbounded_FallsBackTo240()
+    {
+        var hue = new HueSlider();
+        var size = hue.MeasureOverride(new Size(int.MaxValue, int.MaxValue));
+        Assert.True(size.Width < int.MaxValue / 2, $"width must be finite, was {size.Width}");
+        Assert.Equal(240, size.Width);
+    }
+
+    [Fact]
+    public void HueSlider_Bounded_ReportsAvailableWidth()
+    {
+        var hue = new HueSlider();
+        Assert.Equal(300, hue.MeasureOverride(new Size(300, 20)).Width);
     }
 }

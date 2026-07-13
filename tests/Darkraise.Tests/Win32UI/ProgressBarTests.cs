@@ -132,4 +132,22 @@ public class ProgressBarTests
         var seg = Segment(pb);
         Assert.True(seg.X + seg.W > 0, "the indeterminate bar must keep animating (never freeze) under reduced motion");
     }
+
+    // ── Hug honesty (§13.1, Task 6.6): guard-only fill-type width ──
+
+    [Fact]
+    public void Unbounded_FallsBackToFiniteDefaultWidth()
+    {
+        var pb = new ProgressBar();
+        var size = pb.MeasureOverride(new Size(int.MaxValue, int.MaxValue));
+        Assert.True(size.Width < int.MaxValue / 2, $"width must be finite, was {size.Width}");
+        Assert.Equal(200, size.Width); // ProgressBar.DefaultWidth
+    }
+
+    [Fact]
+    public void Bounded_ReportsAvailableWidth()
+    {
+        var pb = new ProgressBar();
+        Assert.Equal(300, pb.MeasureOverride(new Size(300, 8)).Width);
+    }
 }

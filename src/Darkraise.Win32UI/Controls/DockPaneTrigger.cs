@@ -21,11 +21,13 @@ internal sealed class DockPaneTrigger : Control
 
     protected override BoxStyle ComputeBoxStyle() => BoxStyle.Default;
 
-    // Dock at the fixed rail size on the docked axis; fill the cross axis.
+    // Dock at the fixed rail size on the docked axis; fill the cross axis. Under an unbounded cross
+    // constraint (e.g. an unclamped host) fall back to the same rail extent used on the fixed axis —
+    // the trigger has no other content to hug.
     public override Size MeasureOverride(Size available) =>
         _owner.Edge == DockEdge.Right
-            ? new Size(_owner.CollapsedExtent, available.Height)
-            : new Size(available.Width, _owner.CollapsedExtent);
+            ? new Size(_owner.CollapsedExtent, available.Height < int.MaxValue / 2 ? available.Height : _owner.CollapsedExtent)
+            : new Size(available.Width < int.MaxValue / 2 ? available.Width : _owner.CollapsedExtent, _owner.CollapsedExtent);
 
     protected internal override void OnMouseEnter()
     {

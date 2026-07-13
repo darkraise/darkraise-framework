@@ -13,6 +13,7 @@ using Darkraise.Win32UI.Layout;
 public class AppBar : ContainerControl
 {
     private const int DefaultHeight = 48;
+    private const int DefaultWidth = 360;
 
     private Control? _leading;
     private Control? _center;
@@ -183,7 +184,12 @@ public class AppBar : ContainerControl
     }
 
     public override Size MeasureOverride(Size available) =>
-        new(HasExplicitWidth ? Width : available.Width, HasExplicitHeight ? Height : DefaultHeight);
+        new(
+            HasExplicitWidth ? Width
+                : available.Width < int.MaxValue / 2 ? available.Width
+                : DefaultWidth,
+            HasExplicitHeight ? Height : DefaultHeight
+        );
 
     /// <summary>
     /// Suppress the base <see cref="ContainerControl.PerformLayout"/> that would fill every child to the

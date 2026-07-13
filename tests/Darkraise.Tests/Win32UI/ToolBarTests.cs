@@ -175,4 +175,38 @@ public class ToolBarTests
         ToolBar tb = new ToolBarBuilder().Button("New").Separator().IconButton(IconKind.Save).Spacer().Toggle("B").Build();
         Assert.Equal(5, tb.Children.Count);
     }
+
+    // ── Hug honesty (§13.1, Task 6.6): guard-only main-axis width/height (cross is content-derived) ──
+
+    [Fact]
+    public void Horizontal_Unbounded_FallsBackToFiniteDefaultWidth()
+    {
+        var tb = new ToolBar();
+        var size = tb.MeasureOverride(new Size(int.MaxValue, int.MaxValue));
+        Assert.True(size.Width < int.MaxValue / 2, $"width must be finite, was {size.Width}");
+        Assert.Equal(240, size.Width); // ToolBar.DefaultMainExtent
+    }
+
+    [Fact]
+    public void Vertical_Unbounded_FallsBackToFiniteDefaultHeight()
+    {
+        var tb = new ToolBar { Orientation = Orientation.Vertical };
+        var size = tb.MeasureOverride(new Size(int.MaxValue, int.MaxValue));
+        Assert.True(size.Height < int.MaxValue / 2, $"height must be finite, was {size.Height}");
+        Assert.Equal(240, size.Height); // ToolBar.DefaultMainExtent
+    }
+
+    [Fact]
+    public void Horizontal_Bounded_ReportsAvailableWidth()
+    {
+        var tb = new ToolBar();
+        Assert.Equal(500, tb.MeasureOverride(new Size(500, 200)).Width);
+    }
+
+    [Fact]
+    public void Vertical_Bounded_ReportsAvailableHeight()
+    {
+        var tb = new ToolBar { Orientation = Orientation.Vertical };
+        Assert.Equal(500, tb.MeasureOverride(new Size(200, 500)).Height);
+    }
 }

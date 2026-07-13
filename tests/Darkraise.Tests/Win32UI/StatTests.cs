@@ -191,4 +191,86 @@ public class StatTests
 
     private static RecordingDrawingContext.RecordedText ValueText(Stat stat) =>
         Render(stat).Texts.Single(t => t.Text == stat.Value);
+
+    // ── Hug honesty (§13.1, Task 6.6): unbounded measure reports real content width ──
+
+    [Fact]
+    public void Unbounded_ReportsContentWidth_NotTheOfferedConstraint()
+    {
+        var stat = new Stat
+        {
+            Label = "Revenue",
+            Value = "$48,290",
+            Trend = "+12.5%",
+            Caption = "vs last month",
+        };
+        var size = stat.MeasureOverride(new Size(int.MaxValue, 200));
+        Assert.True(size.Width < int.MaxValue / 2, $"width must be finite, was {size.Width}");
+
+        var renderer = ThemeRenderer.Instance;
+        var tokens = ThemeManager.Current;
+        int Line(string text, float fontSize, int weight) =>
+            (int)Math.Ceiling(renderer.MeasureText(text, fontSize, weight, 10000f).Width) + 2;
+        int expected = new[]
+        {
+            Line("Revenue", tokens.FontSizeSm, tokens.FontWeightNormal),
+            Line("$48,290", tokens.FontSizeXl, tokens.FontWeightBold),
+            Line("+12.5%", tokens.FontSizeSm, tokens.FontWeightBold),
+            Line("vs last month", tokens.FontSizeSm, tokens.FontWeightNormal),
+        }.Max();
+
+        Assert.Equal(expected, size.Width);
+    }
+
+    [Fact]
+    public void Unbounded_WithIcon_AddsIconLeadToValueWidth()
+    {
+        // IconGlyph (24) + IconTextGap (10) — Stat's own private layout constants (mirrored here
+        // with a citing comment, matching this file's existing convention for Icon_* assertions).
+        const int iconLead = 24 + 10;
+        int withoutIcon = new Stat { Value = "$1" }
+            .MeasureOverride(new Size(int.MaxValue, 200))
+            .Width;
+        int withIcon = new Stat { Value = "$1", Icon = IconKind.DollarSign }
+            .MeasureOverride(new Size(int.MaxValue, 200))
+            .Width;
+        Assert.Equal(withoutIcon + iconLead, withIcon);
+    }
+
+    [Fact]
+    public void Bounded_StillReportsAvailableWidth_Unaffected()
+    {
+        var stat = new Stat { Label = "Revenue", Value = "$48,290" };
+        Assert.Equal(500, stat.MeasureOverride(new Size(500, 200)).Width);
+    }
+
+    // ── KPI-row regression (§13.1 acceptance): three Stats, no explicit widths, in a horizontal Stack ──
+
+    [Fact]
+    public void KpiRow_ThreeStatsInHorizontalStack_MeasureContentSized_NoOverlap()
+    {
+        var host = new Panel
+        {
+            Layout = new StackLayout(Orientation.Horizontal, 16),
+            Width = 900,
+            Height = 100,
+        };
+        var s1 = new Stat { Label = "Revenue", Value = "$48,290" };
+        var s2 = new Stat { Label = "Active Users", Value = "1,204" };
+        var s3 = new Stat { Label = "Conversion", Value = "3.4%" };
+        host.Add(s1);
+        host.Add(s2);
+        host.Add(s3);
+        host.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(host);
+        host.ArrangeOverride(new Rectangle(0, 0, 900, 100));
+
+        // Each tile is content-sized, not the huge main-axis constraint StackLayout offers each child.
+        foreach (var tile in new[] { s1, s2, s3 })
+            Assert.True(tile.Width > 0 && tile.Width < 900, $"tile width {tile.Width} should be content-sized");
+
+        // Non-overlapping, left-to-right slots.
+        Assert.True(s2.X >= s1.X + s1.Width, "second tile must start at/after the first tile's trailing edge");
+        Assert.True(s3.X >= s2.X + s2.Width, "third tile must start at/after the second tile's trailing edge");
+    }
 }

@@ -179,4 +179,22 @@ public class AppBarTests
         Assert.Equal(48, leading.Width);
         Assert.Equal(leading.Width, trailing.Width);
     }
+
+    // ── Hug honesty (§13.1, Task 6.6): guard-only fill-type width ──
+
+    [Fact]
+    public void Unbounded_FallsBackToFiniteDefaultWidth()
+    {
+        var bar = new AppBar();
+        var size = bar.MeasureOverride(new Size(int.MaxValue, int.MaxValue));
+        Assert.True(size.Width < int.MaxValue / 2, $"width must be finite, was {size.Width}");
+        Assert.Equal(360, size.Width); // AppBar.DefaultWidth
+    }
+
+    [Fact]
+    public void Bounded_ReportsAvailableWidth()
+    {
+        var bar = new AppBar();
+        Assert.Equal(600, bar.MeasureOverride(new Size(600, 200)).Width);
+    }
 }

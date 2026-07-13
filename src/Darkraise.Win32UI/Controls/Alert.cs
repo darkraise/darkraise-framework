@@ -108,7 +108,10 @@ public class Alert : Panel
         if (HasExplicitWidth && HasExplicitHeight)
             return new Layout.Size(Width, Height);
 
-        int effectiveWidth = HasExplicitWidth ? Width : System.Math.Max(available.Width, 240);
+        int effectiveWidth =
+            HasExplicitWidth ? Width
+            : available.Width < int.MaxValue / 2 ? System.Math.Max(available.Width, 240)
+            : 240;
         int titleH = string.IsNullOrEmpty(Title) ? 0 : 22;
         int iconReserve = _variant.FixedGlyph() is not null ? (int)System.MathF.Ceiling(IconSize + Tokens.SpacingMd) : 0;
         int descH = 0;

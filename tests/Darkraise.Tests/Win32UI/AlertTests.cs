@@ -49,4 +49,30 @@ public class AlertTests
             ThemeManager.Initialize();
         }
     }
+
+    // ── Hug honesty (§13.1, Task 6.6): guard-only fill-type width ──
+
+    [Fact]
+    public void Unbounded_FallsBackToTheSameFloorConstant()
+    {
+        var alert = new Alert { Title = "Heads up", Description = "Something happened." };
+        var size = alert.MeasureOverride(new Size(int.MaxValue, int.MaxValue));
+        Assert.True(size.Width < int.MaxValue / 2, $"width must be finite, was {size.Width}");
+        Assert.Equal(240, size.Width);
+    }
+
+    [Fact]
+    public void Bounded_BelowFloor_StillClampsUpToFloor()
+    {
+        // Pre-existing floor behavior (available.Width < 240), unaffected by the new ceiling guard.
+        var alert = new Alert();
+        Assert.Equal(240, alert.MeasureOverride(new Size(100, 200)).Width);
+    }
+
+    [Fact]
+    public void Bounded_AboveFloor_ReportsAvailableWidth()
+    {
+        var alert = new Alert();
+        Assert.Equal(500, alert.MeasureOverride(new Size(500, 200)).Width);
+    }
 }

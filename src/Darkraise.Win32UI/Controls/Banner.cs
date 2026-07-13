@@ -18,6 +18,7 @@ public class Banner : Panel
     private const int IconTextGap = 10;
     private const int ActionGap = 10;
     private const int ActionVMargin = 4;
+    private const int DefaultWidth = 320;
 
     private SemanticVariant _variant = SemanticVariant.Default;
     private IconKind? _icon;
@@ -263,7 +264,10 @@ public class Banner : Panel
 
     public override Layout.Size MeasureOverride(Layout.Size available)
     {
-        int width = HasExplicitWidth ? Width : available.Width;
+        int width =
+            HasExplicitWidth ? Width
+            : available.Width < int.MaxValue / 2 ? available.Width
+            : DefaultWidth;
         if (HasExplicitHeight)
             return new Layout.Size(width, Height);
 

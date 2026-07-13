@@ -380,8 +380,19 @@ public class Menu : Control
     public override Size MeasureOverride(Size available)
     {
         var h = Height > 0 ? Height : Tokens.ControlHeight;
-        var w = Width > 0 ? Width : available.Width;
+        var w =
+            Width > 0 ? Width
+            : available.Width < int.MaxValue / 2 ? available.Width
+            : TotalItemsWidth();
         return new Size(w, h);
+    }
+
+    private int TotalItemsWidth()
+    {
+        int total = 0;
+        for (int i = 0; i < Items.Count; i++)
+            total += GetItemWidth(Items[i].Text);
+        return total;
     }
 
     protected internal override void OnThemeChanged()

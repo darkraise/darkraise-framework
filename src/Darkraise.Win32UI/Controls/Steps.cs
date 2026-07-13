@@ -46,13 +46,16 @@ public class Steps : Control
 
     protected override BoxStyle ComputeBoxStyle() => BoxStyle.Default;
 
+    private const int CircleSize = 28;
+    private const int LabelOverhang = 30;
+
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
         if (Labels.Length == 0)
             return;
         int n = Labels.Length;
-        int circleSize = 28;
-        int labelOverhang = 30;
+        int circleSize = CircleSize;
+        int labelOverhang = LabelOverhang;
         int trackLeft = contentArea.X + labelOverhang;
         int trackWidth = contentArea.Width - labelOverhang * 2;
         int gap = (trackWidth - circleSize * n) / System.Math.Max(n - 1, 1);
@@ -116,7 +119,22 @@ public class Steps : Control
 
     public override Layout.Size MeasureOverride(Layout.Size available)
     {
-        return new Layout.Size(HasExplicitWidth ? Width : available.Width, HasExplicitHeight ? Height : 60);
+        int width =
+            HasExplicitWidth ? Width
+            : available.Width < int.MaxValue / 2 ? available.Width
+            : ContentWidth();
+        return new Layout.Size(width, HasExplicitHeight ? Height : 60);
+    }
+
+    // Content width at the connector gap this same geometry converges to once arranged at exactly
+    // this width: trackWidth - circleSize*n, split n-1 ways, equals Tokens.SpacingXl again (the
+    // math OnPaintContent's own `gap` formula inverts to when given this box back).
+    private int ContentWidth()
+    {
+        int n = Labels.Length;
+        if (n == 0)
+            return LabelOverhang * 2;
+        return LabelOverhang * 2 + CircleSize * n + Tokens.SpacingXl * System.Math.Max(n - 1, 0);
     }
 
     private void DrawNumber(IDrawingContext ctx, int index, int cx, int cy, int circleSize, Color color, int fontStyle) =>
