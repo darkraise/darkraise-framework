@@ -246,7 +246,8 @@ public class WindowTitleBar : ContainerControl
             width,
             area.Height,
             hAlign: 0,
-            vAlign: 1
+            vAlign: 1,
+            trim: true
         );
     }
 

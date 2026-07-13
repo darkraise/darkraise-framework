@@ -45,12 +45,13 @@ public sealed class ThemeRenderer
         int fontWeight = 0,
         int hAlign = 0,
         int vAlign = 0,
-        bool wordWrap = false
+        bool wordWrap = false,
+        bool trim = false
     )
     {
         var size = fontSize ?? Tokens.FontSizeMd;
         var style = fontWeight >= 600 ? 1 : 0;
-        ctx.DrawText(text, Tokens.FontFamily, size, style, color, x, y, w, h, hAlign, vAlign, wordWrap);
+        ctx.DrawText(text, Tokens.FontFamily, size, style, color, x, y, w, h, hAlign, vAlign, wordWrap, trim);
     }
 
     /// <summary>Measure text using the active <see cref="IDrawingContext"/>.</summary>

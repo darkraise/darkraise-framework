@@ -95,11 +95,14 @@ the framework. Until the polish roadmap's layout phase lands, expect:
   controls cannot be clamped.
 - **`max-content` only.** Hug measurement reports the unwrapped extent; there is no `min-content`, so containers
   cannot shrink children honestly.
-- **No ellipsis (partially resolved).** `Label` (`Controls/Label.cs`) now wires `SetTrimming` +
+- **No ellipsis (partially resolved).** `Label` (`Controls/Label.cs`) wires `SetTrimming` +
   `CreateEllipsisTrimmingSign` for single-line (`Wrap == false`) text — overflowing card/row/tab labels
-  trim to "…" instead of hard-clipping (modder UI-rebuild WO-1). Other single-line consumers
-  (`WindowTitleBar`'s title, `MenuRendering`'s item text) still hard-clip; each can adopt the same
-  `IDrawingContext.DrawText(..., trim: true)` seam when they need it — no further framework plumbing
+  trim to "…" instead of hard-clipping (modder UI-rebuild WO-1). `WindowTitleBar`'s title and
+  `MenuRendering`'s item text (Menu/ContextMenu/DropdownMenu) now use the same seam. Other single-line
+  consumers still hard-clip — e.g. tab captions (`TabGlyphLayout.PaintHeaderContent`), `DataGrid` column
+  headers/cell text, `TreeView` node labels, `BreadcrumbBar` segment labels, `NavItem` labels, `AppBar`
+  title/subtitle, `Stat`'s label/value/trend/caption, and `FileBrowserView`'s file-name/meta rows; each
+  can adopt `IDrawingContext.DrawText(..., trim: true)` when it needs it — no further framework plumbing
   required.
 - **No shared responsive helper, no measure cache.** Component-local reflow thresholds are hand-rolled per control,
   and every layout pass re-measures the subtree from scratch.

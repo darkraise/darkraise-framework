@@ -182,7 +182,8 @@ internal static class MenuRendering
                 Tokens.FontSizeMd,
                 Tokens.FontWeightNormal,
                 hAlign: 0,
-                vAlign: 1
+                vAlign: 1,
+                trim: true
             );
 
             if (!string.IsNullOrEmpty(item.ShortcutText))

@@ -418,10 +418,16 @@ outside it. `Scroll`/`Auto` is deliberately not a value of this enum — it stay
 
 ### 13.3 Text overflow
 
-Single-line text **clips at the trailing edge** by default (never bleeds), matching `text-overflow: clip`. Two opt-ins:
+Single-line text **clips at the trailing edge** by default (never bleeds), matching `text-overflow: clip` — except
+`Label` (`Controls/Label.cs`), which ellipsizes on truncation by default: any non-wrapping `Label` trims overflowing
+text to an ellipsis (`…`) whether its width is explicit or hug-measured and then constrained by a parent, since an
+auto-width label only overflows in exactly the constrained case ellipsis exists to catch. Other single-line consumers
+clip until individually wired onto the same seam; `WindowTitleBar`'s title and `MenuRendering`'s item text (Menu /
+ContextMenu / DropdownMenu) are wired, and known-limitations.md #7 tracks what else still hard-clips. Two opt-ins:
 
-- **Ellipsis** — a truncated single-line label trims with an ellipsis (`…`) rather than a hard cut; fixed-width labels
-  default to ellipsis. **[gap]** the DirectWrite trimming sign is wired but never called — enabling it is the fix.
+- **Ellipsis** — `IDrawingContext.DrawText(..., trim: true)` (`DWriteTextMeasurer.ApplyEllipsisTrimming`) trims a
+  truncated single-line run to `…` instead of a hard cut. `Label` calls it for every non-wrapping instance by default;
+  other controls opt in per call site — no further framework plumbing required.
 - **Wrap** — `Label.Wrap` (off by default) reflows onto multiple lines on the natural line advance; `Textarea` is the
   multi-line input. Editable single-line `TextBox` horizontally scrolls to keep the caret visible instead of truncating.
 
