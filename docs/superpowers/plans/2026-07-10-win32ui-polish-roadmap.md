@@ -400,36 +400,39 @@ One engine seam + per-overlay constants. Independent; consumes Task 1.2's durati
 
 ## Phase 6 — Layout & render contract (§13)
 
-- [ ] **Task 6.1 — unbounded-measure guards (CL-7):** copy the Divider guard
+- [x] **Task 6.1 — unbounded-measure guards (CL-7):** copy the Divider guard
   (`available < int.MaxValue/2 ? available : content-derived fallback`) into: FlowLayout.cs:62/:126,
   UniformGridLayout.cs:77, Grid.cs:121, ScrollViewer.cs:441 (width branch), Resizable.cs:257-259, DockPane.cs:401,
   GridLayout star sizing (:127-134, plus the float→int overflow); add a StackLayout debug assert (child desired <
   int.MaxValue/2). Tests: each control measured at `int.MaxValue` reports finite content size; horizontal-Stack
   regression test.
-- [ ] **Task 6.2 — per-container Overflow (CL-5):** public `Overflow { Visible (default), Hidden }` on
+- [x] **Task 6.2 — per-container Overflow (CL-5):** public `Overflow { Visible (default), Hidden }` on
   Panel/Box/ContainerControl mapping to `BoxStyle.ClipChildren`, clipping to the border-inset padding box;
   `VisualTreeRenderer` emits the container's own shadow/halo (ink) **before** pushing the child clip layer — the
   §13.2 ink-vs-layout split. `Scroll` stays ScrollViewer's job (§13.4). Tests: clipped Panel still shows its own
   shadow; child Card shadow inside a clipping ancestor is removed.
-- [ ] **Task 6.3 — gap ladders + defaults (CL-3/CL-4):** `ResolveGap` reads `Tokens.Spacing*` (Md/Lg/Xl → 12/16/24);
+- [x] **Task 6.3 — gap ladders + defaults (CL-3/CL-4):** `ResolveGap` reads `Tokens.Spacing*` (Md/Lg/Xl → 12/16/24);
   Stack default `Density` (12 after Task 1.6's `StackGap = 12`), Inline default `Sm` (8), Grid default 12 + add
   `GridGap.Density`; rebuild layouts on `OnThemeChanged` so density switches re-resolve. Also `Box.ResolveSpacing`
   8/16/24/32 → the §5 ladder 8/12/16/24 (07-10 spec backlog item).
-- [ ] **Task 6.4 — text overflow (§13.3):** call the wired-but-dormant DirectWrite ellipsis
+- [x] **Task 6.4 — text overflow (§13.3):** call the wired-but-dormant DirectWrite ellipsis
   (`CreateEllipsisTrimmingSign`/`SetTrimming`) for fixed-width labels (default per §13.3), `Label.Wrap` verified;
   single-line default stays clip.
-- [ ] **Task 6.5 — universal Min/Max + safe alignment:** `MinWidth/MaxWidth/MinHeight/MaxHeight` on `Control`, clamped
+- [x] **Task 6.5 — universal Min/Max + safe alignment:** `MinWidth/MaxWidth/MinHeight/MaxHeight` on `Control`, clamped
   after resolve with **min winning**; migrate bespoke `Popover.MaxWidth/Height`, `Center.MinHeight`. StackLayout
   Center/End alignment clamps offsets ≥ start (CL-8 safe-alignment fallback).
-- [ ] **Task 6.6 — hug honesty (no review ID — plan-added §13.1 conformance, the leaf-control sibling of CL-7):**
+- [x] **Task 6.6 — hug honesty (no review ID — plan-added §13.1 conformance, the leaf-control sibling of CL-7):**
   `MeasureOverride` returning `available.Width` unconditionally at Stat.cs:197 and SidebarItem.cs:168-176, plus a
   grep sweep for `available.Width` returns across `Controls/**` MeasureOverrides → return content size when measured
   unbounded (§13.1 hug = max-content); fixes the KPI-row overlap gotcha.
-- [ ] **Task 6.7 — stubs + seams (G7, §M #40/#41):** `[Obsolete]` on `Stack.Wrap`/`Grid.Responsive` (default
+- [x] **Task 6.7 — stubs + seams (G7, §M #40/#41):** `[Obsolete]` on `Stack.Wrap`/`Grid.Responsive` (default
   `false`); GridLayout star rounding uses accumulated-edge math (1px seams); StackLayout offers cross extent minus
   child margins. Deferred, recorded in known-limitations: min-content reporting, shrink, measure cache, shared
   breakpoint helper (§13.7).
-- [ ] Phase gate: suite green + demo capture (layout diffs reviewed deliberately — gap defaults change page rhythm).
+- [x] Phase gate: suite green + demo capture (layout diffs reviewed deliberately — gap defaults change page rhythm).
+  (Gate 2026-07-13: the capture step CAUGHT a live-path stack-overflow regression — Card's 6.3 theme hook ordered
+  RequestHostLayout before the base theme-stamp commit, recursing through Transition.EnsureChildTree; fixed f0fcfbe
+  with a cycle regression test. Gap-rhythm review accepted; fable "ready to merge — with fixes" → wave 01d5a8d.)
 
 ---
 
