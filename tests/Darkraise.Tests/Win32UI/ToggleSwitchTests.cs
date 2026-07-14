@@ -43,20 +43,26 @@ public class ToggleSwitchTests
         Assert.Equal(t.Border, Assert.Single(rects, r => r.Op == "DrawRoundedRect").Color);
     }
 
+    // The off-track RESTS at SurfaceSunken, so §3.1's "one visible step above its host surface"
+    // has to clear the TRACK, not just the page the switch sits on — hence
+    // HoverStepFor(HostSurface, restFill: Sunken), whose effective rung is max(host, Sunken) = 1
+    // on a base host. A Surface1 hover would sit 1.017:1 above the Sunken track in light mode
+    // (SurfaceStyles.DeriveSunken lerps Background→Surface1 at 0.75): no visible feedback.
+
     [Fact]
-    public void Track_Off_Hover_Surface1_WithBorderHover()
+    public void Track_Off_Hover_Surface2_WithBorderHover()
     {
         var host = HostedSwitch(out var toggle);
         toggle.OnMouseMove(5, 8); // inside the 44px switch column
         var t = ThemeManager.Current;
         var rects = RenderRects(host);
 
-        Assert.Equal(t.Surface1, Assert.Single(rects, r => r.Op == "FillRoundedRect").Color);
+        Assert.Equal(t.Surface2, Assert.Single(rects, r => r.Op == "FillRoundedRect").Color);
         Assert.Equal(t.BorderHover, Assert.Single(rects, r => r.Op == "DrawRoundedRect").Color);
     }
 
     [Fact]
-    public void Track_Off_Pressed_Surface2()
+    public void Track_Off_Pressed_Surface3()
     {
         var host = HostedSwitch(out var toggle);
         toggle.OnMouseMove(5, 8); // press always follows hover with a mouse
@@ -64,7 +70,7 @@ public class ToggleSwitchTests
         toggle.OnMouseDown(MouseButton.Left, 5, 8); // arms _pressInSwitch (gates IsSwitchPressed)
         var rects = RenderRects(host);
 
-        Assert.Equal(ThemeManager.Current.Surface2, Assert.Single(rects, r => r.Op == "FillRoundedRect").Color);
+        Assert.Equal(ThemeManager.Current.Surface3, Assert.Single(rects, r => r.Op == "FillRoundedRect").Color);
     }
 
     [Fact]

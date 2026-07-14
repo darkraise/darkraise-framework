@@ -17,19 +17,13 @@ public class SurfaceSteppingTests
 
     private static ThemeTokens T => ThemeManager.Current;
 
-    public static TheoryData<SurfaceLevel> BaseFamily =>
-        [
-            SurfaceLevel.None,
-            SurfaceLevel.Background,
-            SurfaceLevel.Base,
-            SurfaceLevel.Sunken,
-            SurfaceLevel.Sidebar,
-            SurfaceLevel.Header,
-        ];
+    /// <summary>The page itself — §3.1's <c>Surface1</c> "subtle hover on base" applies literally.</summary>
+    public static TheoryData<SurfaceLevel> PageFamily =>
+        [SurfaceLevel.None, SurfaceLevel.Background, SurfaceLevel.Base, SurfaceLevel.Header];
 
     [Theory]
-    [MemberData(nameof(BaseFamily))]
-    public void BaseFamilyHost_HoverS1_PressS2(SurfaceLevel host)
+    [MemberData(nameof(PageFamily))]
+    public void PageFamilyHost_HoverS1_PressS2(SurfaceLevel host)
     {
         Assert.Equal(T.Surface1, T.HoverStepFor(host));
         Assert.Equal(T.Surface2, T.PressStepFor(host));
@@ -38,8 +32,13 @@ public class SurfaceSteppingTests
     [Theory]
     [InlineData(SurfaceLevel.Raised)]
     [InlineData(SurfaceLevel.Surface1)]
+    [InlineData(SurfaceLevel.Sunken)]
+    [InlineData(SurfaceLevel.Sidebar)]
     public void RaisedFamilyHost_HoverS2_PressS3(SurfaceLevel host)
     {
+        // Sunken/Sidebar ride this rung, not the page rung: light-mode derivation places them
+        // ~0.75 / ~0.40 of the way to Surface1 (SurfaceStyles.DeriveSunken/DeriveSidebar), so a
+        // Surface1 hover on them is invisible by construction — see SurfaceStepVisibilityTests.
         Assert.Equal(T.Surface2, T.HoverStepFor(host));
         Assert.Equal(T.Surface3, T.PressStepFor(host));
     }

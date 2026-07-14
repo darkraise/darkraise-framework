@@ -197,9 +197,12 @@ public class ToggleSwitch : Control, IFrameTickable
         // never picking up the accent. Press is gated to the switch column, matching the click gate.
         // actions.md:274-276: the track crossfades over the same 150ms as the thumb travel, so both
         // read _thumbPosition — the shared eased progress — rather than swapping instantly on _isOn.
+        // restFill: the off-track rests at SurfaceSunken, so the step must clear the TRACK, not
+        // just the host — without it, a base-hosted switch hovered to Surface1 over its own
+        // Sunken track, which is 1.017:1 in light (invisible).
         var offColor =
-            IsSwitchPressed ? Tokens.PressStepFor(HostSurface)
-            : _overSwitch ? Tokens.HoverStepFor(HostSurface)
+            IsSwitchPressed ? Tokens.PressStepFor(HostSurface, SurfaceLevel.Sunken)
+            : _overSwitch ? Tokens.HoverStepFor(HostSurface, SurfaceLevel.Sunken)
             : Tokens.SurfaceSunken;
         var onColor =
             IsSwitchPressed ? Tokens.Primary.Pressed

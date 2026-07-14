@@ -2,6 +2,7 @@ namespace Darkraise.Tests.Win32UI;
 
 using System.Collections.Generic;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Controls.LayoutPrimitives;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -77,6 +78,76 @@ public class HostAwareStateFillTests
 
         btn.IsPressed = true;
         Assert.Equal(ThemeManager.Current.BorderHover, btn.CurrentBoxStyle.Background);
+    }
+
+    [Fact]
+    public void GhostButton_OnSunkenHost_HoversToSurface2()
+    {
+        // The live C1 regression path: Box { Variant = Muted } maps to SurfaceLevel.Sunken
+        // (LayoutPrimitives/Box.cs), a public API. A Surface1 hover there is invisible in light
+        // mode by derivation (SurfaceStyles.DeriveSunken lerps Background→Surface1 at 0.75).
+        var btn = new Button { Text = "Ghost", Variant = ButtonVariant.Ghost };
+        Host(SurfaceLevel.Sunken, btn);
+
+        btn.IsHovered = true;
+
+        Assert.Equal(ThemeManager.Current.Surface2, btn.CurrentBoxStyle.Background);
+    }
+
+    [Fact]
+    public void GhostButton_InsideMutedBox_HoversToSurface2()
+    {
+        // Same case through the real public API rather than a raw SurfaceLevel.
+        var btn = new Button { Text = "Ghost", Variant = ButtonVariant.Ghost };
+        var box = new Box { Variant = Box.BoxSurfaceVariant.Muted };
+        box.Add(btn);
+        box.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(box);
+        box.ArrangeOverride(new Rectangle(0, 0, 200, 60));
+
+        btn.IsHovered = true;
+
+        Assert.Equal(ThemeManager.Current.Surface2, btn.CurrentBoxStyle.Background);
+    }
+
+    [Fact]
+    public void GhostButton_OnSidebarHost_HoversToSurface2()
+    {
+        // Sidebar.cs / DockPane.cs / FileBrowserView.cs are real Sidebar-surface hosts Wave 1 sweeps onto.
+        var btn = new Button { Text = "Ghost", Variant = ButtonVariant.Ghost };
+        Host(SurfaceLevel.Sidebar, btn);
+
+        btn.IsHovered = true;
+
+        Assert.Equal(ThemeManager.Current.Surface2, btn.CurrentBoxStyle.Background);
+    }
+
+    [Fact]
+    public void GhostButton_OnHeaderHost_HoversToSurface1()
+    {
+        // Header stays on the page rung: it measures 1.065–1.121:1 there in both modes, above the
+        // weakest step §3.1 sanctions anywhere in the family (light Slate base hover, 1.047:1).
+        var btn = new Button { Text = "Ghost", Variant = ButtonVariant.Ghost };
+        Host(SurfaceLevel.Header, btn);
+
+        btn.IsHovered = true;
+
+        Assert.Equal(ThemeManager.Current.Surface1, btn.CurrentBoxStyle.Background);
+    }
+
+    [Fact]
+    public void ToggleSwitch_OnBaseHost_HoverTrack_ClearsItsOwnSunkenTrack()
+    {
+        // M2: the off-track RESTS at SurfaceSunken, so even on a base host the hover step must
+        // clear the track, not the host — a Surface1 hover over a Sunken track is 1.017:1 in
+        // light. Fixed by restFill: Sunken, which only bites now that Sunken is rung 1.
+        var toggle = new ToggleSwitch();
+        var host = Host(SurfaceLevel.Base, toggle);
+        toggle.OnMouseMove(5, 8);
+
+        var rects = RenderRects(host);
+
+        Assert.Equal(ThemeManager.Current.Surface2, Assert.Single(rects, r => r.Op == "FillRoundedRect").Color);
     }
 
     [Fact]
