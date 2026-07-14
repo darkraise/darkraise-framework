@@ -220,62 +220,25 @@ internal static class CodeEditorDemos
         };
         toolbar.Add(toolRow);
 
-        // ── Find & replace bar ──
-        var findBox = new TextBox { Placeholder = "Find", Width = 240 };
-        var replaceBox = new TextBox { Placeholder = "Replace", Width = 240 };
-        var matchCase = new CheckBox { Text = "Match case" };
-        var wholeWord = new CheckBox { Text = "Whole word" };
-        var useRegex = new CheckBox { Text = "Regex" };
-        var findMatchLabel = new Label
-        {
-            Text = "",
-            TextColor = ThemeColor.Muted,
-            FontSizeKind = FontSize.Sm,
-        };
-
-        void RunSearch() => editor.Find(findBox.Text, matchCase.IsChecked, wholeWord.IsChecked, useRegex.IsChecked);
-
-        findBox.TextChanged += _ => RunSearch();
-        matchCase.CheckedChanged += _ => RunSearch();
-        wholeWord.CheckedChanged += _ => RunSearch();
-        useRegex.CheckedChanged += _ => RunSearch();
-        editor.FindRequested += () => findBox.Focus();
-        editor.ReplaceRequested += () => replaceBox.Focus();
-
-        var findPrev = IconButton(IconKind.ChevronUp, () => editor.FindPrevious(), "Previous match (Shift+F3)");
-        var findNext = IconButton(IconKind.ChevronDown, () => editor.FindNext(), "Next match (F3)");
-        var replaceOne = new Button
-        {
-            Text = "Replace",
-            Variant = ButtonVariant.Outline,
-            Height = 30,
-        };
-        replaceOne.Click += () => editor.Replace(replaceBox.Text);
-        var replaceAll = new Button
-        {
-            Text = "Replace all",
-            Variant = ButtonVariant.Outline,
-            Height = 30,
-        };
-        replaceAll.Click += () => editor.ReplaceAll(replaceBox.Text);
-
-        var findRow = new LPC.Inline { Gap = LPC.StackGap.Sm, Align = StackAlign.Center };
-        findRow.Add(findBox);
-        findRow.Add(findPrev);
-        findRow.Add(findNext);
-        findRow.Add(matchCase);
-        findRow.Add(wholeWord);
-        findRow.Add(useRegex);
-        findRow.Add(findMatchLabel);
-
-        var replaceRow = new LPC.Inline { Gap = LPC.StackGap.Sm, Align = StackAlign.Center };
-        replaceRow.Add(replaceBox);
-        replaceRow.Add(replaceOne);
-        replaceRow.Add(replaceAll);
-
-        var findBar = new LPC.Stack { Gap = LPC.StackGap.Sm };
-        findBar.Add(findRow);
-        findBar.Add(replaceRow);
+        // ── Find & replace — the BUILT-IN bar (decision 7 of the 7.9 design spec replaces the old
+        // hand-assembled external row here). Ctrl+F floats a find row over the editor's top-right corner
+        // and focuses it; Ctrl+H expands the replace row too; typing/toggles live-drive the search; F3 /
+        // Shift+F3 step matches from inside the bar; Esc (or its close button) hides it, returns focus to
+        // the editor, and clears the search. None of that needs any wiring here — CodeDisplay.UseBuiltInFindBar
+        // defaults to true. These two buttons exist purely so the bar is discoverable without a keypress.
+        var showFind = IconButton(IconKind.Search, editor.ShowFindBar, "Show find (Ctrl+F)");
+        var showReplace = IconButton(IconKind.Replace, editor.ShowReplaceBar, "Show find & replace (Ctrl+H)");
+        var findBarNotes = new LPC.Inline { Gap = LPC.StackGap.Sm, Align = StackAlign.Center };
+        findBarNotes.Add(showFind);
+        findBarNotes.Add(showReplace);
+        findBarNotes.Add(
+            new Label
+            {
+                Text = "Floats over the editor's top-right corner — nothing here builds or positions it.",
+                TextColor = ThemeColor.Muted,
+                FontSizeKind = FontSize.Sm,
+            }
+        );
 
         // ── Go-to-line input (Ctrl+F reveals the find bar; Ctrl+G focuses this) ──
         var gotoBox = new TextBox { Placeholder = "Line #", Width = 90 };
@@ -335,10 +298,6 @@ internal static class CodeEditorDemos
             status.Text =
                 $"Ln {editor.CaretLine + 1},  Col {editor.CaretColumn + 1}{selPart}"
                 + $"   ·   {editor.Code.Length} chars   ·   {lang}";
-            findMatchLabel.Text =
-                editor.MatchCount > 0 ? $"{editor.CurrentMatchIndex + 1} / {editor.MatchCount}"
-                : findBox.Text.Length > 0 ? "No results"
-                : "";
         }
 
         langCombo.SelectionChanged += i =>
@@ -444,6 +403,27 @@ internal static class CodeEditorDemos
         options.Add(OptionGroup("Minimap", minimap));
         options.Add(OptionGroup("Sticky scroll", stickyScroll));
 
+        // ── UseBuiltInFindBar = false — host-owned find UI, in miniature ──
+        // A consumer that wants full control over its own find UI (a different layout, a status-bar
+        // find field, whatever) sets this false and gets exactly the pre-7.9 events-only contract back:
+        // Ctrl+F/Ctrl+H still raise FindRequested/ReplaceRequested, but the bar never appears — only
+        // Find() itself (called here directly) still drives the engine and its match highlighting.
+        var optOutEditor = new CodeDisplay
+        {
+            Language = CodeLanguage.PlainText,
+            Code = "foo bar foo baz foo",
+            Width = 360,
+            Height = 90,
+            ReadOnly = false,
+            UseBuiltInFindBar = false,
+        };
+        var optOutFind = new TextBox { Placeholder = "Find (Ctrl+F focuses this)", Width = 220 };
+        optOutFind.TextChanged += t => optOutEditor.Find(t);
+        optOutEditor.FindRequested += () => optOutFind.Focus();
+        var optOutRow = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        optOutRow.Add(optOutFind);
+        optOutRow.Add(optOutEditor);
+
         return Page(
             "Code Editor",
             "A fully editable CodeDisplay wired to a command toolbar plus find & replace. Every button maps to an editor "
@@ -460,11 +440,12 @@ internal static class CodeEditorDemos
                 + "inlay chips sit between tokens, and a clickable reference / run lens floats above each member. Search supports "
                 + "case, whole-word, and regex with live match highlighting; brackets auto-close and matching/pairs are colored. Click to type.",
             toolbar,
-            Section("Find & replace  (Ctrl+F · Ctrl+H · F3 · Esc)", findBar),
+            Section("Find & replace  (Ctrl+F · Ctrl+H · F3 · Esc)", findBarNotes),
             Section("Go to line  (Ctrl+G)", gotoRow),
             editor,
             statusBar,
             Section("Options", options),
+            Section("UseBuiltInFindBar = false  (host-owned find UI)", optOutRow),
             BorderOptionsShowcase(() =>
                 new CodeDisplay
                 {
