@@ -29,7 +29,9 @@ public class HoverGraceDelayTests
         ThemeManager.Initialize();
         // The warm-chain timestamp is a static shared across every Tooltip/HoverCard in the process
         // (by design — decision 3: the chain works ACROSS instances). Reset it so an earlier test's
-        // close can't warm-open this test's tooltip.
+        // close can't warm-open this test's tooltip. Isolation invariant: any test class that
+        // OPENS+CLOSES a plain Tooltip must carry [Collection("ThemeManager")] — the shared static's
+        // isolation rests on that serialization.
         Tooltip.ResetWarmChainForTest();
     }
 
@@ -118,6 +120,36 @@ public class HoverGraceDelayTests
 
         Assert.True(card.IsOpen);
         Assert.False(card.IsCloseGracePendingForTest);
+    }
+
+    // A close that fires WHILE the pointer is inside the card (Esc-dismissal, ancestor-scroll
+    // close) never gets a WM_MOUSELEAVE, so the popup-level tracking flags would stay latched.
+    // On the next open, a latched _trackingPopupMouseLeave suppresses the TrackMouseEvent re-arm
+    // (the grace machine's ONLY "left the card" signal — a HoverCard doesn't capture the mouse) and
+    // a latched _pointerInsidePopup swallows the next enter, so the crossable gap silently dies for
+    // that instance. LogicalClose must reset both.
+    [Fact]
+    public void CloseWhilePointerInsideCard_Reopen_GapCrossingStillWorks()
+    {
+        var trigger = new Button();
+        var card = NewOpenHoverCard(trigger);
+
+        card.PopupPointerEnterForTest(); // pointer genuinely inside the card...
+        card.IsOpen = false; // ...when an Esc/ancestor-scroll close fires — no WM_MOUSELEAVE arrives
+
+        Assert.False(card.PopupPointerInsideForTest); // tracking must not survive the close
+        Assert.False(card.TrackingPopupMouseLeaveForTest);
+
+        card.MarkOpenForTest(); // reopen the SAME instance
+
+        trigger.OnMouseLeave(); // arms the grace
+        card.PopupPointerEnterForTest(); // crossing onto the card must cancel it (a stale inside=true would swallow this)
+        Assert.False(card.IsCloseGracePendingForTest);
+
+        card.PopupPointerExitForTest(); // leaving the card must re-arm the grace
+        Assert.True(card.IsCloseGracePendingForTest);
+        card.AdvanceHoverClockForTest(300f);
+        Assert.False(card.IsOpen);
     }
 
     [Fact]
