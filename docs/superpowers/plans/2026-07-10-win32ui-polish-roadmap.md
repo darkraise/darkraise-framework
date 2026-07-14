@@ -484,9 +484,33 @@ acceptance. Order chosen so shared seams land first. All depend on Phases 1/3/4.
   radius/padding/gap/weight/size/**duration** positions; `[ThemeExempt("reason")]` attribute in Darkraise.Win32UI
   (legit exceptions: 1px hairline, 0.5 snap, focus geometry, gradient/premultiply math, transparent endpoints).
   Roll out warn → fix/exempt remaining sites (incl. the "~40 constructor gaps" class) → error.
-- [ ] **Task 8.3 — §6 state-matrix sweeps (P2 bulk):** per-category passes driven by the review's P2 lists — hover on
-  overlay hosts = `Surface3` everywhere, pressed = G4 rule, focus-visible on every focusable, Invalid where spec'd,
-  Busy per catalog rows. Group commits per category (B…L), citing finding IDs.
+- [ ] **Task 8.3 — §6 state-matrix sweeps (P2 subset, ~32 findings):** passes driven by the review's P2 lists —
+  hover/press = **one visible step above the control's ACTUAL host surface** per design-system.md §3.1 (Surface1 base /
+  Surface2 raised / Surface3 overlay), focus-visible on every focusable, Invalid where spec'd, Busy per catalog rows.
+  Split by **axis, not category** (the axes cut across categories; a category split would put the same seam in three
+  agents' hands). Cite finding IDs in commits.
+  - **Wave 0 (blocking, seams first):** host-surface resolution seam (`Control.HostSurfaceLevel` +
+    `Tokens.HoverStepFor(level)`/`PressStepFor(level)`); the sticky `IsFocusVisible` clear in `InputRouter.SetFocus`;
+    hoist Button's Busy spinner-in-footprint helper; ratify `HasError` as THE Invalid property.
+  - **Wave 1 (parallel, 3 agents):** (a)+(b) host-relative hover/press · (c) focus-visible + keyboard-dead focusables ·
+    (d)+(e) Invalid + Busy.
+  - **Contract correction (2026-07-14):** this task's earlier wording said *"hover on overlay hosts = `Surface3`
+    everywhere"* — that **inverts the contract**. `Surface3` is *already* hardcoded host-blind at ~41 sites across 28
+    files, and that IS the bug (S-23, review:1683: *"The control has no host-surface knowledge, which is the real
+    gap."*). Hover is host-RELATIVE: design-system.md:73 — *"a hover fill must be at least one **visible** step above
+    **its host surface**. On `SurfaceOverlay` hosts that means `Surface3`"* — Surface3 is the OVERLAY case, not the
+    universal answer. Controller-verified blast radius: 98 `Surface3` refs across 39 files (most legitimate — a control
+    that genuinely IS an overlay should use it); the host-blind hover/press subset is the ~30-40 to triage.
+    Evidence the seam is load-bearing: Phase 3 fixed Toggle to the base-host recipe
+    (Surface1/Surface2) while Button still hardcodes the overlay recipe (Surface3/BorderHover, Button.cs:355-360) —
+    two controls, two opposite host guesses, both host-blind.
+  - **Strike (already landed, do NOT re-fix):** A-13 (Button Busy, a73c630) · DR-15 (7.10, ecc0530) · A-18 · A-19 ·
+    ON-19 hover half (pressed half still open) · MS-16 AlertDialog half (base `ModalDialog` + `WindowDialog` still open).
+  - **Stale premises (verify before acting):** MS-30 claims *"VisualTreeRenderer has no central ring pass"* — it HAS
+    one (VisualTreeRenderer.cs:195 → `PaintFocusRing` :430-468, driven by `BoxStyle.FocusRing`). The real gap is only
+    the hand-painted modal close-X (ModalDialog.cs:573/:601). **Do not build a "central ring pass."** D-6 partly stale.
+    S-18's *"shared Invalid flag"* sketch is stale naming — the property already exists as `HasError`; following the
+    sketch literally would fork the API.
 - [ ] **Task 8.4 — invalidation-hygiene sweep:** bare auto-properties that must `Invalidate`/`RequestHostLayout`
   (§M #10/#22/#23/#30/#31 + agents' P2 lists — Alert.Title, Icon.IconSize, Calendar props, DatePicker.Format,
   AppShell.Show* after Bind).
