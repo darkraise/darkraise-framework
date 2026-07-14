@@ -49,6 +49,19 @@ Button-vs-Toggle proves annotation drifts. A resolved walk reads the real host a
 
 ### API (as landed)
 
+**MenuPopup (Wave 0 review round, I1).** An earlier draft of this spec and `Control.cs` both listed
+"Popover/Tooltip/**MenuPopup** (Overlay)" as `ProvidedSurface` overrides while no MenuPopup override
+existed — a fabricated mechanism. It is now real, and MenuPopup declares **both** seams:
+`ProvidedSurface => Overlay` (what it paints) and `HostSurfaceOverride = Overlay` in its constructor
+(what its own rows rest on). Both are needed because MenuPopup is a *self-painting leaf overlay*: it
+is a `Control` (not a `ContainerControl`), hosts no child controls — its "children" are `MenuItem`
+DATA — and its `Parent` is never set, since the popup is a top-level window. Without the override,
+`HostSurface` dead-ends at `Base`, so a Wave 1 sweep of `MenuRendering` to `HoverStepFor(HostSurface)`
+would step to `Surface1` on `SurfaceOverlay` (1.035:1, invisible) while `DropdownMenu` (a real
+`Popover`) resolved `Overlay` — one shared renderer, two silently different answers. No live bug
+today: `MenuRendering.cs:36` still hardcodes `Surface3`, which equals `HoverStepFor(Overlay)`, so the
+seam and the hardcode agree.
+
 On `Control` (Controls/Control.cs):
 
 ```csharp
@@ -90,20 +103,43 @@ and the control's own rest fill.
 
 | Host rung | Levels | Hover | Press |
 |---|---|---|---|
-| 0 (base family) | `None`, `Background`, `Base`, `Sunken`, `Sidebar`, `Header` | `Surface1` | `Surface2` |
-| 1 (raised family) | `Raised`, `Surface1` | `Surface2` | `Surface3` |
+| 0 (page) | `None`, `Background`, `Base`, `Header` | `Surface1` | `Surface2` |
+| 1 (raised + recessed) | `Raised`, `Surface1`, `Sunken`, `Sidebar` | `Surface2` | `Surface3` |
 | 2 (overlay family) | `Overlay`, `Surface2` | `Surface3` | `BorderHover` |
 | 3 (top) | `Surface3` | `BorderHover` | `BorderHover` (capped — the ladder has nothing higher) |
 
 Notes:
-- `Surface2` as a host rings at rung 2 because the DataGrid header paints `Surface2` — the exact
-  case CheckBoxHoverTests.cs:32 documents ("a hovered checkbox must not fill Surface2, it would
-  vanish into the header"). Under the seam that falls out of the mapping instead of a hardcode.
-- `Header` sits at rung 0: dark `Surface1` (#1F2126) clears `SurfaceHeader` (#17181C) by ~70% of
-  a full ladder step and light mode clears a full step. If Wave 1's visual pass finds it
-  insufficient, bump `Header` to rung 1 in this ONE mapping — that is the point of the seam.
-- Light mode: `Raised == Overlay` (`SurfaceLadderInvariantTests`), but the mapping is structural
-  (per level, mode-independent) — an overlay host uses `Surface3` in both modes by §3.1.
+- `Surface2` as a host rides rung 2 because the DataGrid header paints `Surface2` — a hover wash
+  there must clear the header. Under the seam that falls out of the mapping instead of a hardcode.
+  **`CheckBoxHoverTests` must be re-hosted, not trusted** (Wave 0 review round, I2): the file
+  asserted the Surface2-host recipe (`hover == Surface3`, `hover != Surface2`) against a checkbox
+  hosted on *nothing* — the host-blind bug S-23 names — so every conversion path broke at least one
+  of its four cases. It has been rewritten to state each case's host explicitly; the base-host hover
+  case is deliberately absent (it would pin today's hardcode) and Wave 1 adds it, expecting
+  `Surface2`, alongside the CheckBox conversion.
+- **`Sunken` / `Sidebar` sit at rung 1, not rung 0 (fixed in the Wave 0 review round — C1).**
+  In LIGHT mode these roles are *defined toward* `Surface1`: `SurfaceStyles.DeriveSunken` lerps
+  `Background`→`Surface1` at **0.75** and `DeriveSidebar` at **0.40** (SurfaceStyles.cs:41-45), and
+  12 of the 14 built-in token sets take that derived path (only Neutral dark/light author the two
+  explicitly — and Neutral's authored values simply match what the formula produces: `#EEF0F3` vs
+  `Surface1` `#ECEEF2`, a 2/255 delta). So a `Surface1` hover on them is near-invisible **by
+  construction, across the whole preset family** — measured 1.008–1.019:1 on `Sunken` and
+  1.027–1.051:1 on `Sidebar`, against a 1.047–1.093:1 reference step. This is why the fix is a rung
+  change and **not** a palette-hex edit: hex edits cannot hold for derived presets and would be
+  re-broken by the next preset added. Dark is unaffected (those hosts step 1.28–1.36:1 from rung 1).
+  Live regression this closed: a Ghost/Outline `Button` inside `Box { Variant = Muted }` —
+  `LayoutPrimitives/Box.cs:128` maps Muted → `SurfaceLevel.Sunken`, a public API — had no visible
+  hover in light mode. `Sidebar` at rung 0 hit `Sidebar.cs:52`, `DockPane.cs:32`,
+  `FileBrowserView.cs:342`.
+- `Header` stays at rung 0. It measures 1.065–1.121:1 there in **both** modes — above the weakest
+  step §3.1 itself sanctions anywhere in the family (light Slate's base hover, 1.047:1) — and rung 1
+  would overshoot a chrome strip. Note this is *not* contradicted by Header being only ~76% of its
+  own palette's reference step in dark: a per-palette relative bar is the wrong shape, since dark
+  Header's absolute step (1.101:1) is larger than sanctioned steps elsewhere (see
+  `SurfaceStepVisibilityTests`, which is why its floor is absolute).
+- Light mode: `Raised == Overlay` (`SurfaceLadderInvariantTests`), but the mapping stays structural
+  (per level, mode-independent) — an overlay host uses `Surface3` in both modes by §3.1. The C1 bug
+  was never the mode-independence; it was placing two levels on the wrong rung.
 
 ### Caching and invalidation
 
@@ -112,8 +148,12 @@ Notes:
 `_themeGeneration` stamp pattern (Control.cs:69-81). The generation bumps on every event that can
 change any control's resolved host:
 
-- `ContainerControl.Add` / `Detach` / `DisposeTree` (all `Parent` assignments in the framework —
-  verified: these are the only three sites that write `Parent`),
+- **`Control.Parent`'s setter itself** — every reparent, from any call site, bumps at this one
+  seam. (The spec originally claimed `ContainerControl.Add`/`Detach`/`DisposeTree` were "the only
+  three sites that write `Parent`". That was **false** — `ScrollViewer.cs:838`'s `ScrollbarOverlay`
+  constructor is a fourth, found in the Wave 0 review round (I3). Rather than chase call sites and
+  leave the invariant one new assignment away from silently breaking, the bump moved into the
+  setter, which is what Wave 1 relies on when stamping the detached hosts.)
 - `Panel.Surface` and `Panel.BackgroundColor` setters (change what the panel provides),
 - `Control.HostSurfaceOverride` setter.
 
@@ -210,6 +250,27 @@ Button delegates to it; behavior is unchanged. Wave 1 Agent 3 composes the same 
 control instead of re-deriving the FrameScheduler dance.
 
 ---
+
+## Reported, NOT fixed: light-mode top-of-ladder press collision
+
+Found by the new `SurfaceStepVisibilityTests` press-distinguishability assertion, outside Wave 0's
+scope and left for a decision:
+
+**11 of the 12 built-in palettes author light-mode `BorderHover` to the same value as `Surface3`**
+(e.g. Slate sets both to `(203,213,225)` — ThemeManager.cs:559/563; only Neutral authors them
+apart). §171-172's top-of-ladder press step is "`BorderHover` used as a fill" when hover is already
+`Surface3`, so **an overlay-hosted control shows no press feedback in light mode** on those palettes.
+
+- **Pre-existing, not a seam regression:** `Button` hardcoded exactly this `Surface3`/`BorderHover`
+  pair before Task 8.3, so the seam preserves the behavior rather than causing it.
+- **Same class as a bug the suite already records as fixed:** `SurfaceLadderInvariantTests` notes a
+  previously-corrected "Border == Surface3 dark" collision.
+- **Not fixed here** because the correction moves a palette token — a design decision with its own
+  blast radius — and Wave 0 was told explicitly not to fix visibility problems by editing palette
+  values.
+- **Pinned, not hidden:** `Light_TopOfLadderPress_CollidesWithHover_KnownPaletteDefect`
+  characterizes the collision (asserting exactly 11 palettes, Neutral excluded). Fix the palette and
+  that test fails, pointing at the matching exception in `AssertSteps` to remove.
 
 ## S4 — `HasError` ratified
 

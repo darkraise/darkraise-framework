@@ -29,7 +29,27 @@ public abstract class Control : IDisposable
 
     public IntPtr Handle => _nativeWindow.Handle;
     public string Name { get; set; } = "";
-    public Control? Parent { get; internal set; }
+
+    private Control? _parent;
+
+    /// <summary>
+    /// The owning control in the visual tree. Writing it bumps
+    /// <see cref="HostSurfaceGeneration"/> here, at the single seam, so EVERY reparent invalidates
+    /// the <see cref="HostSurface"/> caches — including writes outside <see cref="ContainerControl"/>
+    /// (e.g. <c>ScrollViewer.ScrollbarOverlay</c>'s constructor). Chasing individual call sites
+    /// would leave the invariant one new assignment away from silently breaking.
+    /// </summary>
+    public Control? Parent
+    {
+        get => _parent;
+        internal set
+        {
+            if (ReferenceEquals(_parent, value))
+                return;
+            _parent = value;
+            InvalidateHostSurfaces();
+        }
+    }
 
     // ── Dual-mode (HWND vs visual node) ──
 
@@ -314,10 +334,12 @@ public abstract class Control : IDisposable
 
     /// <summary>
     /// The <see cref="SurfaceLevel"/> a descendant of this control rests on — i.e. the surface
-    /// this control paints. Only genuine surface painters override: Panel (its
-    /// <see cref="Panel.Surface"/>), Window (Base), Popover/Tooltip/MenuPopup (Overlay),
-    /// ModalDialog/Drawer (Raised). Deliberately NOT keyed on <see cref="GetPaintedBackground"/>,
-    /// which is a back-buffer pre-fill fallback that reports SurfaceBase for every container.
+    /// this control paints. Only genuine surface painters override; as of Task 8.3 Wave 0 the full
+    /// set is <see cref="Panel"/> (its <see cref="Panel.Surface"/>), <see cref="Window"/> (Base),
+    /// <see cref="Popover"/> and its <see cref="Tooltip"/> subclass (Overlay),
+    /// <see cref="MenuPopup"/> (Overlay), and <see cref="ModalDialog"/> / <see cref="Drawer"/>
+    /// (Raised). Deliberately NOT keyed on <see cref="GetPaintedBackground"/>, which is a
+    /// back-buffer pre-fill fallback that reports SurfaceBase for every container.
     /// </summary>
     protected internal virtual SurfaceLevel? ProvidedSurface => null;
 

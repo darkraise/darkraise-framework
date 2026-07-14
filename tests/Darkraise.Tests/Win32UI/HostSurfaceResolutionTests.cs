@@ -107,6 +107,21 @@ public class HostSurfaceResolutionTests
         Assert.Equal(SurfaceLevel.Overlay, probe.HostSurface);
     }
 
+    [Fact]
+    public void MenuPopup_ResolvesOverlay_DespiteNullParent()
+    {
+        // MenuPopup is a self-painting leaf overlay: no child controls, Parent never set (it IS a
+        // top-level popup), so the walk would dead-end at Base and a host-aware MenuRendering sweep
+        // would step to Surface1 on SurfaceOverlay — invisible (1.035:1) — while DropdownMenu
+        // (a real Popover) resolved Overlay through its parent chain. The constructor's
+        // HostSurfaceOverride keeps the two menu paths agreeing under one shared renderer.
+        var popup = new MenuPopup([new MenuItem { Text = "Copy" }], null);
+
+        Assert.Null(popup.Parent);
+        Assert.Equal(SurfaceLevel.Overlay, popup.HostSurface);
+        Assert.Equal(ThemeManager.Current.Surface3, ThemeManager.Current.HoverStepFor(popup.HostSurface));
+    }
+
     // ── Cache invalidation ──
 
     [Fact]

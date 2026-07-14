@@ -12,6 +12,24 @@ using Darkraise.Win32UI.Theming;
 /// </summary>
 internal class MenuPopup : Control, IKeyboardNavigableOverlay
 {
+    /// <summary>
+    /// A self-painting leaf overlay: it clears its popup window to <c>SurfaceOverlay</c> and paints
+    /// its own rows onto that (it hosts no child <see cref="Control"/>s — its "children" are
+    /// <see cref="MenuItem"/> DATA, and its <see cref="Parent"/> is never set, since the popup is a
+    /// top-level window).
+    ///
+    /// Both surface seams are declared because a caller can reasonably reach for either, and a wrong
+    /// answer here is invisible-on-overlay (<c>Surface1</c> at 1.035:1):
+    /// <see cref="Control.ProvidedSurface"/> states what it paints for anything resting on it, and
+    /// <see cref="Control.HostSurfaceOverride"/> (set in the constructor) states what its own rows
+    /// rest on — the surface it paints itself. Without the override, <see cref="Control.HostSurface"/>
+    /// would dead-end at <c>Base</c> through the null Parent, so a host-aware sweep of
+    /// <see cref="MenuRendering"/> would silently step to <c>Surface1</c> on an overlay while the
+    /// <see cref="DropdownMenu"/> path (a real <see cref="Popover"/>) resolved <c>Overlay</c> — one
+    /// shared renderer, two answers.
+    /// </summary>
+    protected internal override SurfaceLevel? ProvidedSurface => SurfaceLevel.Overlay;
+
     private readonly List<MenuItem> _items;
     private readonly Action? _onDismiss;
     private int _highlightedIndex = -1;
@@ -82,6 +100,7 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay
         _items = items;
         _onDismiss = onDismiss;
         UsesBoxModel = true;
+        HostSurfaceOverride = SurfaceLevel.Overlay; // see ProvidedSurface above
     }
 
     protected override string GetWindowClassName() => "DarkraiseMenuPopup";

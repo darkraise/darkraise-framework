@@ -38,8 +38,7 @@ public class ContainerControl : Control
     public void Add(Control child)
     {
         _children.Add(child);
-        child.Parent = this;
-        InvalidateHostSurfaces();
+        child.Parent = this; // Parent's setter bumps the host-surface generation
 
         if (child.IsVisualNode || IsVisualNode || OwnerWindow is not null)
         {
@@ -98,7 +97,6 @@ public class ContainerControl : Control
         child.IsVisualNode = false;
         child.OwnerWindow = null;
         child.Parent = null;
-        InvalidateHostSurfaces();
     }
 
     /// <summary>
@@ -123,7 +121,6 @@ public class ContainerControl : Control
         control.IsVisualNode = false;
         control.OwnerWindow = null;
         control.Parent = null;
-        InvalidateHostSurfaces();
         control.Dispose();
     }
 
