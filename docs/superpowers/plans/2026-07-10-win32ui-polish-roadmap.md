@@ -469,7 +469,7 @@ acceptance. Order chosen so shared seams land first. All depend on Phases 1/3/4.
   center readout, origin notch; `Slider.Orientation {Horizontal, Vertical}` sharing the track/thumb painters +
   keyboard from Task 4.5; absorbs 07-02 #12 (Diamond-thumb `ResetTransform` detaches under render transforms,
   Slider.cs:171).
-- [ ] **7.11 HoverCard grace + Tooltip delays (ON-6, S):** 300ms close grace, enter-card-cancels-close, per
+- [x] **7.11 HoverCard grace + Tooltip delays (ON-6, S):** 300ms close grace, enter-card-cancels-close, per
   overlays.md open/close delay table.
 
 ---
