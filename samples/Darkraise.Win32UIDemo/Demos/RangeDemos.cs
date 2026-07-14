@@ -223,6 +223,65 @@ internal static class RangeDemos
 
         stack.Add(
             Section(
+                "Vertical orientation",
+                """
+                new Slider { Orientation = Orientation.Vertical, Min = 0, Max = 100, Value = 20, Height = 160 }
+                new Slider { Orientation = Orientation.Vertical, Min = 0, Max = 100, Value = 60, Height = 160 }
+                new Slider { Orientation = Orientation.Vertical, Min = 0, Max = 100, Value = 100, Height = 160 }
+                // Fill grows UP from the bottom (bottom = Min); .Vertical() on SliderBuilder sets the same.
+                """,
+                Row(
+                    LabeledSlider(
+                        "Low (20)",
+                        new Slider
+                        {
+                            Orientation = Orientation.Vertical,
+                            Min = 0,
+                            Max = 100,
+                            Value = 20,
+                            Height = 160,
+                        }
+                    ),
+                    LabeledSlider(
+                        "Mid (60)",
+                        new Slider
+                        {
+                            Orientation = Orientation.Vertical,
+                            Min = 0,
+                            Max = 100,
+                            Value = 60,
+                            Height = 160,
+                        }
+                    ),
+                    LabeledSlider(
+                        "Full (100)",
+                        new Slider
+                        {
+                            Orientation = Orientation.Vertical,
+                            Min = 0,
+                            Max = 100,
+                            Value = 100,
+                            Height = 160,
+                        }
+                    ),
+                    LabeledSlider(
+                        "Disabled",
+                        new Slider
+                        {
+                            Orientation = Orientation.Vertical,
+                            Min = 0,
+                            Max = 100,
+                            Value = 45,
+                            Height = 160,
+                            Enabled = false,
+                        }
+                    )
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
                 "In context",
                 """
                 var field = new Field
@@ -367,6 +426,64 @@ internal static class RangeDemos
                         ValueDegrees = 45f,
                     }
                 )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Compact (readout hidden — pair with a NumberInput)",
+                """
+                new AngleSlider { Compact = true, ValueDegrees = 0f }
+                new AngleSlider { Compact = true, ValueDegrees = 90f }
+                new AngleSlider { Compact = true, ValueDegrees = 225f }
+                """,
+                Row(
+                    new AngleSlider { Compact = true, ValueDegrees = 0f },
+                    new AngleSlider { Compact = true, ValueDegrees = 90f },
+                    new AngleSlider { Compact = true, ValueDegrees = 225f }
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Stepped (15° snap — drag and keyboard alike; Alt bypasses while dragging)",
+                """
+                new AngleSlider { Width = 80, Height = 80, Step = 15f, ValueDegrees = 30f }
+                new AngleSlider { Width = 80, Height = 80, Step = 15f, ValueDegrees = 135f }
+                """,
+                Row(
+                    new AngleSlider
+                    {
+                        Width = 80,
+                        Height = 80,
+                        Step = 15f,
+                        ValueDegrees = 30f,
+                    },
+                    new AngleSlider
+                    {
+                        Width = 80,
+                        Height = 80,
+                        Step = 15f,
+                        ValueDegrees = 135f,
+                    }
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Disabled",
+                """
+                new AngleSlider { Width = 80, Height = 80, ValueDegrees = 60f, Enabled = false }
+                """,
+                new AngleSlider
+                {
+                    Width = 80,
+                    Height = 80,
+                    ValueDegrees = 60f,
+                    Enabled = false,
+                }
             )
         );
 
