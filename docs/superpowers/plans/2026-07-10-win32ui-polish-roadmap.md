@@ -463,7 +463,7 @@ acceptance. Order chosen so shared seams land first. All depend on Phases 1/3/4.
   lists, any-node selection) replacing the N-ComboBox row. AC: selection.md CascadeSelect section.
 - [x] **7.8 AlertDialog real control (MS-3, M):** badge + consequences + Cancel-first focus + verb confirm +
   `Dismissible=false` defaults + optional type-to-confirm. AC: modals.md AlertDialog section.
-- [ ] **7.9 CodeDisplay find/replace bar (C-4, L):** floating in-editor bar per code.md (find/replace fields, count,
+- [x] **7.9 CodeDisplay find/replace bar (C-4, L):** floating in-editor bar per code.md (find/replace fields, count,
   case/word/regex toggles, F3/Shift+F3/Ctrl+H, Esc layering with Task 4.3). Uses `HighlightFill` matches.
 - [ ] **7.10 AngleSlider anatomy + vertical Slider (DR-12/DR-13, G6, M):** 12-o'clock zero, sweep fill, recessed ring,
   center readout, origin notch; `Slider.Orientation {Horizontal, Vertical}` sharing the track/thumb painters +
