@@ -173,7 +173,7 @@ public class SegmentedDateTimeFieldTests
     }
 
     [Fact]
-    public void Digit_TypedSeparatorChar_AdvancesPendingAmbiguousDigit()
+    public void Digit_TypedSeparatorChar_FinalizesPendingAmbiguousDigit()
     {
         var (window, _) = WireWindow();
         var field = NewField(window); // yyyy-MM-dd
@@ -181,9 +181,37 @@ public class SegmentedDateTimeFieldTests
 
         field.OnChar('1'); // ambiguous, waits
         Assert.Equal(1, field.ActiveIndexForTest);
-        field.OnChar('-'); // the pattern's own separator — finalizes and advances
+        Assert.False(field.SegmentCompleteForTest(1)); // still pending
+
+        field.OnChar('-'); // the pattern's own separator — a lone digit in a 2-digit box IS its value
         Assert.Equal(1, field.SegmentValueForTest(1));
+        Assert.True(field.SegmentCompleteForTest(1)); // C1: finalized, not left dangling
         Assert.Equal(2, field.ActiveIndexForTest);
+    }
+
+    [Fact]
+    public void Digit_ArrowMoveOff_FinalizesPendingAmbiguousDigit()
+    {
+        var (window, _) = WireWindow();
+        var field = NewField(window); // yyyy-MM-dd
+        field.SetActiveIndexForTest(1); // Month
+
+        field.OnChar('1'); // ambiguous, waits
+        field.OnKeyDown(VkRight); // move off with Right
+        Assert.Equal(1, field.SegmentValueForTest(1));
+        Assert.True(field.SegmentCompleteForTest(1)); // finalized on arrow move-off
+    }
+
+    [Fact]
+    public void Digit_PartialYear_NotFinalizedOnMoveOff()
+    {
+        var (window, _) = WireWindow();
+        var field = NewField(window); // yyyy-MM-dd
+        field.SetActiveIndexForTest(0); // Year (4-digit)
+
+        field.OnChar('2'); // a lone "2" is NOT a year
+        field.OnKeyDown(VkRight);
+        Assert.False(field.SegmentCompleteForTest(0)); // stays incomplete — never composes
     }
 
     [Fact]

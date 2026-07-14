@@ -13,7 +13,7 @@ internal static class DateTimeDemos
         yield return new Entry(
             "DateInput",
             IconKind.CalendarDays,
-            () => Page("DateInput", "Text-only date entry with parsing and placeholder.", BuildDateInput())
+            () => Page("DateInput", "Masked, typing-first date entry with culture-ordered segments.", BuildDateInput())
         );
         yield return new Entry(
             "TimePicker",

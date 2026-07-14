@@ -230,8 +230,39 @@ internal sealed class SegmentedDateTimeField : Control, IFrameTickable
 
     // ── Bounds (date) ──
 
-    public DateOnly? MinDate { get; set; }
-    public DateOnly? MaxDate { get; set; }
+    private DateOnly? _minDate;
+    private DateOnly? _maxDate;
+
+    public DateOnly? MinDate
+    {
+        get => _minDate;
+        set
+        {
+            _minDate = value;
+            RevalidateBounds();
+        }
+    }
+
+    public DateOnly? MaxDate
+    {
+        get => _maxDate;
+        set
+        {
+            _maxDate = value;
+            RevalidateBounds();
+        }
+    }
+
+    /// <summary>Re-run range validation after a bounds change so <see cref="HasError"/> and a
+    /// consumer's composed value stay honest regardless of how the value arrived — tightening
+    /// MaxDate below a held value flags it invalid, exactly as typing that value would. Notifies so
+    /// a subscribed consumer (DateInput) recomputes and repaints.</summary>
+    private void RevalidateBounds()
+    {
+        RevalidateDateComposition(clamp: false);
+        SegmentsChanged?.Invoke();
+        Invalidate();
+    }
 
     // ── Value semantics ──
 
@@ -285,6 +316,9 @@ internal sealed class SegmentedDateTimeField : Control, IFrameTickable
         year.IsInvalid = false;
         year.IsComplete = true;
         _typedDigits = "";
+        // Programmatic set honors the same range check as typing (I1): an out-of-[Min,Max] date is
+        // flagged invalid, not silently accepted — so Value/HasError never depend on entry path.
+        RevalidateDateComposition(clamp: false);
         SegmentsChanged?.Invoke();
         Invalidate();
     }
@@ -444,15 +478,37 @@ internal sealed class SegmentedDateTimeField : Control, IFrameTickable
     private int FirstEmptyOrFirstIndex()
     {
         for (int i = 0; i < _segments.Count; i++)
-            if (_segments[i].Value is null)
+            if (!_segments[i].IsComplete)
                 return i;
         return 0;
+    }
+
+    /// <summary>
+    /// Commit a pending single digit in the active segment before focus leaves it (typed separator,
+    /// arrow, Home/End, click-away, blur). A lone digit in a 2-digit box IS that box's value — the
+    /// user deliberately moved on, so it settles complete (e.g. "1" typed in MM then Right → month 1).
+    /// A partial multi-digit YEAR stays incomplete: a lone "2" in yyyy is not a year, so it must never
+    /// compose. Fires <see cref="SegmentsChanged"/> when it actually settles a segment so a consumer's
+    /// composed value (and <see cref="HasError"/>) picks up the newly-complete segment.
+    /// </summary>
+    private void FinalizePendingDigit()
+    {
+        if (_typedDigits.Length == 0)
+            return;
+        var seg = _segments[_activeIndex];
+        _typedDigits = "";
+        if (seg.DigitWidth != 2 || seg.IsComplete)
+            return;
+        seg.IsComplete = true;
+        RevalidateDateComposition(clamp: false);
+        SegmentsChanged?.Invoke();
+        Invalidate();
     }
 
     private void SetActive(int index)
     {
         index = Math.Clamp(index, 0, _segments.Count - 1);
-        _typedDigits = "";
+        FinalizePendingDigit(); // commit any pending single digit in the outgoing segment before moving
         if (index == _activeIndex)
             return;
         int previous = _activeIndex;
@@ -531,8 +587,7 @@ internal sealed class SegmentedDateTimeField : Control, IFrameTickable
 
         if (_typedDigits.Length > 0 && IsSeparatorChar(c))
         {
-            _typedDigits = "";
-            RevalidateDateComposition(clamp: false);
+            FinalizePendingDigit(); // a lone 2-digit value settles before the separator advances focus
             AdvanceActive();
         }
     }
@@ -616,7 +671,7 @@ internal sealed class SegmentedDateTimeField : Control, IFrameTickable
     protected internal override void OnLostFocus()
     {
         base.OnLostFocus();
-        _typedDigits = ""; // a pending ambiguous digit must not bleed into the next focus session
+        FinalizePendingDigit(); // settle a lone digit the user typed then clicked/tabbed away from
         _highlightFadeFromIndex = -1;
         OwnerWindow?.FrameScheduler?.UnregisterContinuous(this);
         FocusLost?.Invoke();
@@ -861,6 +916,8 @@ internal sealed class SegmentedDateTimeField : Control, IFrameTickable
     internal int? SegmentValueForTest(int index) => _segments[index].Value;
 
     internal bool SegmentInvalidForTest(int index) => _segments[index].IsInvalid;
+
+    internal bool SegmentCompleteForTest(int index) => _segments[index].IsComplete;
 
     internal int SegmentDigitWidthForTest(int index) => _segments[index].DigitWidth;
 

@@ -83,6 +83,61 @@ public class DateInputTests
     }
 
     [Fact]
+    public void SingleDigitThenSeparator_ComposesFullDate_C1()
+    {
+        // Reviewer's repro 1: 1 / 5 / 2 0 2 6 → 01/05/2026 must compose, not stay null.
+        var di = new DateInput { Culture = CultureInfo.InvariantCulture }; // MM/dd/yyyy
+        int fireCount = 0;
+        di.ValueChanged += _ => fireCount++;
+        var field = di.FieldForTest;
+        field.SetActiveIndexForTest(0);
+
+        foreach (char c in "1/5/2026")
+            field.OnChar(c);
+
+        Assert.Equal(new DateOnly(2026, 1, 5), di.Value);
+        Assert.Equal(1, fireCount);
+    }
+
+    [Fact]
+    public void SingleDigitThenArrow_ComposesFullDate_C1()
+    {
+        // Reviewer's repro 2: 1, Right, 05, 2026 → same date via an arrow move-off.
+        var di = new DateInput { Culture = CultureInfo.InvariantCulture }; // MM/dd/yyyy
+        int fireCount = 0;
+        di.ValueChanged += _ => fireCount++;
+        var field = di.FieldForTest;
+        field.SetActiveIndexForTest(0);
+
+        field.OnChar('1');
+        field.OnKeyDown(0x27); // VK_RIGHT — finalize month
+        foreach (char c in "05")
+            field.OnChar(c);
+        foreach (char c in "2026")
+            field.OnChar(c);
+
+        Assert.Equal(new DateOnly(2026, 1, 5), di.Value);
+        Assert.Equal(1, fireCount);
+    }
+
+    [Fact]
+    public void FinalizingOneSegment_LeavesOthersIncomplete_NoPrematureFire_C1()
+    {
+        // Guard: the C1 finalize must not itself compose — day/year still empty after '1' '/'.
+        var di = new DateInput { Culture = CultureInfo.InvariantCulture };
+        int fireCount = 0;
+        di.ValueChanged += _ => fireCount++;
+        var field = di.FieldForTest;
+        field.SetActiveIndexForTest(0);
+
+        field.OnChar('1');
+        field.OnChar('/');
+
+        Assert.Null(di.Value);
+        Assert.Equal(0, fireCount);
+    }
+
+    [Fact]
     public void ValueChanged_FiresOnTransitionToInvalid()
     {
         var di = new DateInput { Culture = CultureInfo.InvariantCulture, Value = new DateOnly(2026, 3, 28) };
@@ -102,6 +157,35 @@ public class DateInputTests
         var di = new DateInput { MinDate = new DateOnly(2026, 1, 1), MaxDate = new DateOnly(2026, 12, 31) };
         Assert.Equal(new DateOnly(2026, 1, 1), di.FieldForTest.MinDate);
         Assert.Equal(new DateOnly(2026, 12, 31), di.FieldForTest.MaxDate);
+    }
+
+    [Fact]
+    public void ProgrammaticSet_OutOfRange_MarksInvalid_NotComposable_I1()
+    {
+        // I1: Value/HasError must not depend on HOW the value arrived — a programmatic set of an
+        // out-of-[Min,Max] date must revalidate exactly like typing does.
+        var di = new DateInput
+        {
+            Culture = CultureInfo.InvariantCulture,
+            MinDate = new DateOnly(2026, 3, 1),
+            MaxDate = new DateOnly(2026, 3, 31),
+        };
+        di.Value = new DateOnly(2026, 6, 15); // June — outside March
+
+        Assert.True(di.HasError);
+        Assert.Null(di.Value); // getter honest: an invalid date does not round-trip
+    }
+
+    [Fact]
+    public void TighteningMaxDate_BelowSetValue_MarksInvalid_I1()
+    {
+        var di = new DateInput { Culture = CultureInfo.InvariantCulture, Value = new DateOnly(2026, 3, 28) };
+        Assert.False(di.HasError);
+
+        di.MaxDate = new DateOnly(2026, 3, 15); // now the held value is above Max
+
+        Assert.True(di.HasError);
+        Assert.Null(di.Value);
     }
 
     [Fact]
