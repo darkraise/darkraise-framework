@@ -26,8 +26,8 @@ public partial class CodeDisplay
     // The LOGICAL open flag — flips synchronously on Show/Hide, exactly like every other CodeDisplay
     // popup's *Active flag (_completionActive, _signatureActive, ...). Kept separate from
     // _findBarMotion.IsVisible / _findBar.Visible, which linger true through the leave fade so painting
-    // (RenderFindBar) and mouse hit-testing continue to see the bar during that fade — see PaintForeground
-    // and TryFindBarMouse* below, which gate on the motion instead of this flag.
+    // (RenderFindBar) continues to show the bar during that fade. Input (TryFindBarMouse*) gates on
+    // THIS flag, so the bar is deliberately dead to clicks during the leave fade — only paint lingers.
     private bool _findBarOpen;
 
     /// <summary>Whether the built-in find/replace bar is currently open (flips immediately on Show/Hide;

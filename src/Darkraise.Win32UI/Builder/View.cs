@@ -416,7 +416,7 @@ public static class View
     /// <summary>Creates a live countdown/count-up display starting from the given duration.</summary>
     public static Controls.CountdownTimer CountdownTimer(System.TimeSpan initial) => new() { Initial = initial };
 
-    /// <summary>Creates a text-only date entry with placeholder and parsing (no calendar popup).</summary>
+    /// <summary>Creates a masked segment-based date field (typed dd/MM/yyyy segments, no calendar popup).</summary>
     public static Controls.DateInput DateInput() => new();
 
     /// <summary>Creates a typeable time input with a dropdown for picking hour and minute.</summary>
@@ -480,7 +480,7 @@ public static class View
     /// <summary>Creates a <see cref="Controls.DropdownMenu"/> that virtualizes rows for large item lists.</summary>
     public static Controls.VirtualizedDropdownMenu VirtualizedDropdownMenu(Control target) => new() { Target = target };
 
-    /// <summary>Creates a row of dependent dropdowns where each selection populates the next level.</summary>
+    /// <summary>Creates a hierarchical select: one trigger opening a drill-in panel of levels (leaf commit).</summary>
     public static Controls.CascadeSelect CascadeSelect() => new();
 
     /// <summary>Creates a notification bell icon with an unread-count badge that opens a popover list.</summary>
