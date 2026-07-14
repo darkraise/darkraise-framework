@@ -208,6 +208,18 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
     private readonly List<(int Line, int Col, int Length)> _matches = [];
     private int _currentMatch = -1;
 
+    // Find/replace bar (code.md:78-82): a real hosted child, attached and arranged manually (the
+    // DataGrid.CellHost pattern — CodeDisplay is a plain Control, not a ContainerControl) rather than via
+    // Add()/Children. _findBar is created lazily on first show; _findBarMotion drives its top-edge slide
+    // (its own PopupMotion instance, ticked alongside the other six in TickPopupMotions); _findBarRestRect
+    // is its pinned top-right resting position and _findBarRect is that rect plus the CURRENT slide offset
+    // — both recomputed every UpdateLayout pass (CodeDisplay.FindBar.cs) so a real arrange/resize while the
+    // bar is mid-slide re-applies the in-flight offset instead of snapping it to rest (the 7.5 lesson).
+    private FindReplaceBar? _findBar;
+    private readonly PopupMotion _findBarMotion = new();
+    private Rectangle _findBarRestRect;
+    private Rectangle _findBarRect;
+
     // Autocomplete (Ctrl+Space). A floating list aggregated from the registered providers (keywords + document
     // words by default, plus any custom providers) matching the prefix; navigated with Up/Down, accepted with
     // Tab/Enter, dismissed with Esc.
@@ -743,6 +755,11 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
         _maxScrollY = Math.Max(0, contentPixelH - _viewTextH);
         _hScroller.ClampTo(_maxScrollX);
         _vScroller.ClampTo(_maxScrollY);
+
+        // Never affects any of the metrics above — the bar is measured/arranged after they're final,
+        // and touches only its own fields (decision 1: the bar never influences the editor's own
+        // measure/scroll metrics).
+        ArrangeFindBar(content);
     }
 
     private void EnsureMetrics()
@@ -833,6 +850,7 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
         _hoverActive = false; // gate any queued HoverTick before teardown
         _hoverTimer?.Dispose();
         _hoverTimer = null;
+        DisposeFindBar();
         base.OnDisposing();
     }
 
@@ -872,12 +890,20 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
         if (_diffPeekMotion.Tick(deltaMs, enterMs, exitMs))
             _peekLine = -1;
 
+        // code.md:132 — the find bar Slides 180ms in / ~110ms out (Tokens.MotionOpenMs / MotionExitFactor),
+        // NOT the shared 150ms/90ms enterMs/exitMs the six popups above use.
+        float barEnterMs = Tokens.MotionOpenMs;
+        float barExitMs = barEnterMs * Tokens.MotionExitFactor;
+        if (_findBarMotion.Tick(deltaMs, barEnterMs, barExitMs) && _findBar is not null)
+            _findBar.Visible = false;
+
         return _completionMotion.IsAnimating
             || _hoverMotion.IsAnimating
             || _signatureMotion.IsAnimating
             || _codeActionMotion.IsAnimating
             || _symbolPickerMotion.IsAnimating
-            || _diffPeekMotion.IsAnimating;
+            || _diffPeekMotion.IsAnimating
+            || _findBarMotion.IsAnimating;
     }
 
     // Start (or resume) a popup's Pop entrance/exit and make sure the owner window's FrameScheduler is

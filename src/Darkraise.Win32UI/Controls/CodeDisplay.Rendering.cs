@@ -896,6 +896,10 @@ public partial class CodeDisplay
             PaintRenameBox(ctx);
         if (_symbolPickerMotion.IsVisible)
             PaintSymbolPicker(ctx);
+        // Find bar paints last — topmost, above every other overlay (CodeDisplay.FindBar.cs). Gated on
+        // the motion (not IsFindBarVisible) so painting lingers through the close slide's leave fade.
+        if (_findBarMotion.IsVisible)
+            RenderFindBar(ctx);
     }
 
     private Rectangle MinimapRect() => new(_contentRect.X + _contentRect.Width - _minimapW, _textTop, _minimapW, _viewTextH);

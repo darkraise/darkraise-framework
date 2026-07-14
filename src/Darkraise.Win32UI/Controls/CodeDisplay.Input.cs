@@ -35,6 +35,9 @@ public partial class CodeDisplay
     {
         EnsureInputLayout();
 
+        if (TryFindBarMouseMove(x, y))
+            return;
+
         if (_boxSelecting)
         {
             AutoScrollForDrag(x, y);
@@ -178,6 +181,12 @@ public partial class CodeDisplay
         if (button != MouseButton.Left)
             return;
         EnsureInputLayout();
+
+        // The bar paints topmost (RenderFindBar, called last from OnPaintForeground), so it also claims
+        // hit-testing first — mirrors "hit-test naturally prefers the deeper child" (decision 1).
+        if (TryFindBarMouseDown(x, y))
+            return;
+
         DismissHover();
         DismissSymbolPicker();
 
@@ -340,6 +349,8 @@ public partial class CodeDisplay
     protected internal override void OnMouseUp(MouseButton button, int x, int y)
     {
         if (button != MouseButton.Left)
+            return;
+        if (TryFindBarMouseUp(x, y))
             return;
         if (_selecting || _draggingV || _draggingH || _boxSelecting)
             ReleaseMouseCapture();
@@ -684,11 +695,15 @@ public partial class CodeDisplay
                 ToggleBlockComment();
                 return true;
 
-            case 0x46 when ctrl: // Ctrl+F — request find
+            case 0x46 when ctrl: // Ctrl+F — request find (+ show the built-in bar unless opted out)
                 FindRequested?.Invoke();
+                if (UseBuiltInFindBar)
+                    ShowFindBar();
                 return true;
-            case 0x48 when ctrl && !ReadOnly: // Ctrl+H — request replace
+            case 0x48 when ctrl && !ReadOnly: // Ctrl+H — request replace (+ expand the built-in bar's replace row)
                 ReplaceRequested?.Invoke();
+                if (UseBuiltInFindBar)
+                    ShowReplaceBar();
                 return true;
             case 0x47 when ctrl: // Ctrl+G — request go-to-line
                 GoToLineRequested?.Invoke();
@@ -714,7 +729,10 @@ public partial class CodeDisplay
             case 0x1B when HasMultipleCarets: // Esc — collapse multi-cursor to one caret
                 CollapseCarets();
                 return true;
-            case 0x1B when _searchQuery.Length > 0: // Esc — clear active search
+            case 0x1B when IsFindBarVisible: // Esc — close the find bar, focus back, clear search
+                CloseFindBar();
+                return true;
+            case 0x1B when _searchQuery.Length > 0: // Esc — clear active search (no bar / UseBuiltInFindBar=false)
                 ClearSearch();
                 return true;
 
