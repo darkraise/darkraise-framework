@@ -161,6 +161,10 @@ internal static class DateTimeDemos
 
     private static Control BuildTimePicker()
     {
+        // TimePicker was rebased on the masked segment engine (Phase 7.5b, decision 7): it no
+        // longer subclasses TextBox, so Text/IsReadOnly are gone — typing still works, through the
+        // engine's segments. Alt+Down/F4 open the dropdown from the keyboard (bare Up/Down step the
+        // active segment instead); Esc/Enter/click-away all restore focus to the field (DR-24).
         var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
 
         stack.Add(
@@ -201,10 +205,12 @@ internal static class DateTimeDemos
             Section(
                 "Dropdown",
                 """
-                // Click the clock glyph to pick the hour and minute from scrollable columns.
+                // Click the clock glyph (or press Alt+Down / F4) to pick the hour and minute from
+                // scrollable columns. Typing while the dropdown is open keeps editing the segments
+                // and live-scrolls the columns to match.
                 new TimePicker { Value = new TimeOnly(10, 15) }
 
-                // 15-minute granularity in the minute column
+                // 15-minute granularity in the minute column — typed off-step minutes still win.
                 new TimePicker { Value = new TimeOnly(10, 0), MinuteStep = 15 }
                 """,
                 LabeledRow("Every minute", new TimePicker { Value = new TimeOnly(10, 15) }),
@@ -217,10 +223,10 @@ internal static class DateTimeDemos
                 "Wider entry",
                 """
                 new TimePicker()
-                new TimePicker { Width = 120, Value = new TimeOnly(23, 15) }
+                new TimePicker { Width = 160, Value = new TimeOnly(23, 15) }
                 """,
                 LabeledRow("Default width", new TimePicker()),
-                LabeledRow("Custom width", new TimePicker { Width = 120, Value = new TimeOnly(23, 15) })
+                LabeledRow("Custom width", new TimePicker { Width = 160, Value = new TimeOnly(23, 15) })
             )
         );
 
@@ -228,12 +234,10 @@ internal static class DateTimeDemos
             Section(
                 "States",
                 """
-                new TimePicker { Value = new TimeOnly(8, 30), IsReadOnly = true }
-                new TimePicker { Text = "99:99", HasError = true }
+                new TimePicker { Value = new TimeOnly(8, 30), HasError = true }
                 new TimePicker { Value = new TimeOnly(8, 30), Enabled = false }
                 """,
-                LabeledRow("Read-only", new TimePicker { Value = new TimeOnly(8, 30), IsReadOnly = true }),
-                LabeledRow("Error", new TimePicker { Text = "99:99", HasError = true }),
+                LabeledRow("Error", new TimePicker { Value = new TimeOnly(8, 30), HasError = true }),
                 LabeledRow("Disabled", new TimePicker { Value = new TimeOnly(8, 30), Enabled = false })
             )
         );
@@ -257,6 +261,13 @@ internal static class DateTimeDemos
 
     private static Control BuildDatePicker()
     {
+        // DatePicker was rebased on the masked segment engine + a calendar trigger strip (Phase
+        // 7.5b, decision 8): Placeholder is gone (the placeholder is always the pattern letters, per
+        // DateInput) and Format now feeds the segment pattern directly. Presets with textual month
+        // tokens (MediumDate/LongDate: MMM/MMMM) no longer render as literal text under a masked
+        // field — they're dropped from this demo; IsoDate/ShortDate stay fully numeric and unaffected.
+        // Click the calendar glyph (or press Alt+Down / F4) to open the popover; Alt+Down/F4
+        // additionally move focus into the grid for arrow-key browsing (Enter commits and closes).
         var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
 
         stack.Add(
@@ -281,31 +292,26 @@ internal static class DateTimeDemos
 
         stack.Add(
             Section(
-                "Custom placeholder",
-                """
-                new DatePicker { Width = 220, Placeholder = "Pick a delivery date" }
-                """,
-                new DatePicker { Width = 220, Placeholder = "Pick a delivery date" }
-            )
-        );
-
-        stack.Add(
-            Section(
                 "Display formats",
                 """
+                // DisplayFormat/Format must be set BEFORE SelectedDate: Format re-derives the
+                // segment pattern and wipes whatever was typed/held (decision 8, "invalidates" —
+                // mirrors DateInput's Culture-before-Value ordering requirement), and C# object
+                // initializers apply members in the order written.
                 new DatePicker
                 {
                     Width = 220,
-                    SelectedDate = new DateTime(2026, 3, 28),
                     DisplayFormat = DateTimeFormat.IsoDate,
+                    SelectedDate = new DateTime(2026, 3, 28),
                 }
                 new DatePicker { DisplayFormat = DateTimeFormat.ShortDate }
-                new DatePicker { DisplayFormat = DateTimeFormat.MediumDate }
-                new DatePicker { DisplayFormat = DateTimeFormat.LongDate }
+
+                // Format feeds the segment pattern directly — any numeric .NET custom format works.
                 new DatePicker
                 {
                     DisplayFormat = DateTimeFormat.Custom,
-                    Format = "ddd, dd MMM yyyy",
+                    Format = "dd-MM-yyyy",
+                    SelectedDate = new DateTime(2026, 3, 28),
                 }
                 """,
                 LabeledRow(
@@ -313,8 +319,8 @@ internal static class DateTimeDemos
                     new DatePicker
                     {
                         Width = 220,
-                        SelectedDate = new DateTime(2026, 3, 28),
                         DisplayFormat = DateTimeFormat.IsoDate,
+                        SelectedDate = new DateTime(2026, 3, 28),
                     }
                 ),
                 LabeledRow(
@@ -322,36 +328,18 @@ internal static class DateTimeDemos
                     new DatePicker
                     {
                         Width = 220,
-                        SelectedDate = new DateTime(2026, 3, 28),
                         DisplayFormat = DateTimeFormat.ShortDate,
+                        SelectedDate = new DateTime(2026, 3, 28),
                     }
                 ),
                 LabeledRow(
-                    "Medium date",
+                    "Custom format (dd-MM-yyyy)",
                     new DatePicker
                     {
                         Width = 220,
-                        SelectedDate = new DateTime(2026, 3, 28),
-                        DisplayFormat = DateTimeFormat.MediumDate,
-                    }
-                ),
-                LabeledRow(
-                    "Long date",
-                    new DatePicker
-                    {
-                        Width = 240,
-                        SelectedDate = new DateTime(2026, 3, 28),
-                        DisplayFormat = DateTimeFormat.LongDate,
-                    }
-                ),
-                LabeledRow(
-                    "Custom format",
-                    new DatePicker
-                    {
-                        Width = 220,
-                        SelectedDate = new DateTime(2026, 3, 28),
                         DisplayFormat = DateTimeFormat.Custom,
-                        Format = "ddd, dd MMM yyyy",
+                        Format = "dd-MM-yyyy",
+                        SelectedDate = new DateTime(2026, 3, 28),
                     }
                 )
             )
@@ -386,6 +374,15 @@ internal static class DateTimeDemos
             Section(
                 "States",
                 """
+                // Invalid is derived-only (no public HasError override — DatePicker's kept API
+                // doesn't add one): a typed/held date outside [MinDate,MaxDate] shows it automatically.
+                new DatePicker
+                {
+                    Width = 220,
+                    MinDate = new DateTime(2026, 3, 1),
+                    MaxDate = new DateTime(2026, 3, 31),
+                    SelectedDate = new DateTime(2026, 6, 15), // outside March — marks invalid
+                }
                 new DatePicker
                 {
                     Width = 220,
@@ -393,6 +390,16 @@ internal static class DateTimeDemos
                     Enabled = false,
                 }
                 """,
+                LabeledRow(
+                    "Error",
+                    new DatePicker
+                    {
+                        Width = 220,
+                        MinDate = new DateTime(2026, 3, 1),
+                        MaxDate = new DateTime(2026, 3, 31),
+                        SelectedDate = new DateTime(2026, 6, 15),
+                    }
+                ),
                 LabeledRow(
                     "Disabled",
                     new DatePicker
@@ -409,9 +416,9 @@ internal static class DateTimeDemos
             Section(
                 "In context",
                 """
-                new DatePicker { Width = 240, Placeholder = "Select a date" }
+                new DatePicker { Width = 240 }
                 """,
-                RegionField("Appointment", new DatePicker { Width = 240, Placeholder = "Select a date" })
+                RegionField("Appointment", new DatePicker { Width = 240 })
             )
         );
 
