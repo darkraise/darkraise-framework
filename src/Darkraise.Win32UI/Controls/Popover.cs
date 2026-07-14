@@ -1174,7 +1174,13 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
         if (control is { Focusable: false })
             return;
         if (ReferenceEquals(_focusedChild, control))
+        {
+            // Mirrors InputRouter.SetFocus's same-control reconcile: popover focus is always
+            // mouse-driven, so a refocus of the same child clears any stale keyboard ring.
+            if (control is not null)
+                control.IsFocusVisible = false;
             return;
+        }
 
         if (_focusedChild is not null)
         {

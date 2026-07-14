@@ -72,9 +72,11 @@ public class RadioGroup : Panel
     {
         CommitSelection(index);
         _focusIndex = index;
-        IsFocusVisible = false; // mouse interaction never shows a keyboard focus ring
-        SyncFocusRing();
+        // SetFocus reconciles IsFocusVisible to false (mouse — no ring) even when the group is
+        // already the focused control; SyncFocusRing after it propagates the cleared flag to the
+        // roving option's indicator ring.
         (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.SetFocus(this, focusVisible: false);
+        SyncFocusRing();
     }
 
     private void CommitSelection(int index)

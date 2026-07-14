@@ -162,10 +162,12 @@ internal sealed class InputRouter
         var (localX, localY) = ToLocal(target, windowX, windowY);
         target.OnMouseDown(button, localX, localY);
 
-        // Set focus on click — not focus-visible (no ring). Skip it if OnMouseDown already
-        // redirected focus itself (e.g. a DataGrid opening an inline cell editor and focusing
-        // that editor); otherwise we'd immediately steal focus back and close the editor.
-        if (target.Focusable && target != FocusedControl && FocusedControl == focusBefore)
+        // Set focus on click — not focus-visible (no ring). An already-focused target still goes
+        // through SetFocus so a keyboard ring left by an earlier Tab is reconciled away. Skip it
+        // if OnMouseDown already redirected focus itself (e.g. a DataGrid opening an inline cell
+        // editor and focusing that editor); otherwise we'd immediately steal focus back and close
+        // the editor.
+        if (target.Focusable && FocusedControl == focusBefore)
             SetFocus(target, focusVisible: false);
     }
 
@@ -535,7 +537,15 @@ internal sealed class InputRouter
     public void SetFocus(Control? control, bool focusVisible = false)
     {
         if (FocusedControl == control)
+        {
+            // A same-control refocus still reconciles the ring (§6: mouse focus shows no ring,
+            // keyboard focus does): clicking an already-keyboard-focused control arrives here
+            // with focusVisible: false and must drop the stale ring instead of early-returning
+            // past it; a Tab that lands back on the only focusable re-shows it.
+            if (control is not null)
+                control.IsFocusVisible = focusVisible;
             return;
+        }
 
         if (FocusedControl is not null)
         {
