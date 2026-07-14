@@ -782,90 +782,137 @@ internal static class SelectionDemos
     {
         var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
 
-        var country = new CascadeSelect();
-        country.SetLevels(
-            _ => ["United States", "Canada", "Mexico"],
-            path =>
-                path.Length == 0
-                    ? []
-                    : path[0] switch
-                    {
-                        "United States" => ["California", "Texas", "New York"],
-                        "Canada" => ["Ontario", "Quebec", "British Columbia"],
-                        _ => [],
-                    }
-        );
+        var region = BuildRegionCityDistrict();
         stack.Add(
             Section(
-                "Two levels (country → state)",
+                "Region → city → district",
                 """
-                var cascade = new CascadeSelect();
-                cascade.SetLevels(
-                    _ => ["United States", "Canada", "Mexico"],
-                    path => path.Length == 0 ? [] : path[0] switch
-                    {
-                        "United States" => ["California", "Texas", "New York"],
-                        "Canada" => ["Ontario", "Quebec", "British Columbia"],
-                        _ => [],
-                    }
-                );
+                var cascade = new CascadeSelect { Width = 320, Placeholder = "Select a location" };
+
+                var downtown = new CascadeNode("Downtown");
+                var uptown = new CascadeNode("Uptown");
+                var newYork = new CascadeNode("New York");
+                newYork.Children.AddRange([downtown, uptown]);
+                var losAngeles = new CascadeNode("Los Angeles");
+                losAngeles.Children.Add(new CascadeNode("Hollywood"));
+                var unitedStates = new CascadeNode("United States");
+                unitedStates.Children.AddRange([newYork, losAngeles]);
+
+                var toronto = new CascadeNode("Toronto");
+                var canada = new CascadeNode("Canada");
+                canada.Children.Add(toronto);
+
+                cascade.Roots.AddRange([unitedStates, canada]);
+                cascade.SelectedNode = downtown; // deep-opens to New York's level on reopen
                 """,
-                country
+                region
             )
         );
 
-        var catalog = new CascadeSelect();
-        catalog.SetLevels(
-            _ => ["Electronics", "Clothing"],
-            path =>
-                path.Length == 0
-                    ? []
-                    : path[0] switch
-                    {
-                        "Electronics" => ["Phones", "Laptops"],
-                        "Clothing" => ["Tops", "Shoes"],
-                        _ => [],
-                    },
-            path =>
-                path.Length < 2
-                    ? []
-                    : path[1] switch
-                    {
-                        "Phones" => ["iPhone", "Pixel", "Galaxy"],
-                        "Laptops" => ["MacBook", "ThinkPad", "XPS"],
-                        "Tops" => ["T-Shirt", "Hoodie"],
-                        "Shoes" => ["Sneakers", "Boots"],
-                        _ => [],
-                    }
-        );
+        var catalog = BuildLazyCatalog();
         stack.Add(
             Section(
-                "Three levels (category → type → product)",
+                "Lazy branch (LoadChildren, invoked once and cached)",
                 """
-                var cascade = new CascadeSelect();
-                cascade.SetLevels(
-                    _ => ["Electronics", "Clothing"],
-                    path => path.Length == 0 ? [] : path[0] switch
-                    {
-                        "Electronics" => ["Phones", "Laptops"],
-                        "Clothing" => ["Tops", "Shoes"],
-                        _ => [],
-                    },
-                    path => path.Length < 2 ? [] : path[1] switch
-                    {
-                        "Phones" => ["iPhone", "Pixel", "Galaxy"],
-                        "Laptops" => ["MacBook", "ThinkPad", "XPS"],
-                        "Tops" => ["T-Shirt", "Hoodie"],
-                        "Shoes" => ["Sneakers", "Boots"],
-                        _ => [],
-                    }
-                );
+                var cascade = new CascadeSelect { Width = 320, Placeholder = "Select a product" };
+                var electronics = new CascadeNode("Electronics") { HasLazyChildren = true };
+                var clothing = new CascadeNode("Clothing") { HasLazyChildren = true };
+                cascade.Roots.AddRange([electronics, clothing]);
+
+                // Invoked once per branch, the first time the user drills into it — the
+                // returned children are cached onto CascadeNode.Children.
+                cascade.LoadChildren = branch => branch.Text switch
+                {
+                    "Electronics" => [new CascadeNode("Phones"), new CascadeNode("Laptops")],
+                    "Clothing" => [new CascadeNode("Tops"), new CascadeNode("Shoes")],
+                    _ => [],
+                };
                 """,
                 catalog
             )
         );
 
+        var priority = BuildAllowBranchSelection();
+        stack.Add(
+            Section(
+                "AllowBranchSelection (branch rows commit; chevron zone still drills)",
+                """
+                var cascade = new CascadeSelect
+                {
+                    Width = 320,
+                    Placeholder = "Select a priority scope",
+                    AllowBranchSelection = true,
+                };
+
+                var allEngineering = new CascadeNode("All of Engineering"); // the "prefer an explicit leaf" pattern
+                var engineering = new CascadeNode("Engineering");
+                engineering.Children.AddRange([allEngineering, new CascadeNode("Frontend"), new CascadeNode("Backend")]);
+
+                cascade.Roots.AddRange([engineering, new CascadeNode("Design"), new CascadeNode("Marketing")]);
+                // Enter (or a click outside the chevron) on "Engineering" itself now commits it;
+                // clicking its chevron, or pressing Right, still drills into Frontend/Backend.
+                """,
+                priority
+            )
+        );
+
         return stack;
+    }
+
+    private static CascadeSelect BuildRegionCityDistrict()
+    {
+        var cascade = new CascadeSelect { Width = 320, Placeholder = "Select a location" };
+
+        var downtown = new CascadeNode("Downtown");
+        var uptown = new CascadeNode("Uptown");
+        var newYork = new CascadeNode("New York");
+        newYork.Children.AddRange([downtown, uptown]);
+        var losAngeles = new CascadeNode("Los Angeles");
+        losAngeles.Children.Add(new CascadeNode("Hollywood"));
+        var unitedStates = new CascadeNode("United States");
+        unitedStates.Children.AddRange([newYork, losAngeles]);
+
+        var toronto = new CascadeNode("Toronto");
+        var canada = new CascadeNode("Canada");
+        canada.Children.Add(toronto);
+
+        cascade.Roots.AddRange([unitedStates, canada]);
+        cascade.SelectedNode = downtown;
+        return cascade;
+    }
+
+    private static CascadeSelect BuildLazyCatalog()
+    {
+        var cascade = new CascadeSelect { Width = 320, Placeholder = "Select a product" };
+        var electronics = new CascadeNode("Electronics") { HasLazyChildren = true };
+        var clothing = new CascadeNode("Clothing") { HasLazyChildren = true };
+        cascade.Roots.AddRange([electronics, clothing]);
+
+        cascade.LoadChildren = branch =>
+            branch.Text switch
+            {
+                "Electronics" => [new CascadeNode("Phones"), new CascadeNode("Laptops")],
+                "Clothing" => [new CascadeNode("Tops"), new CascadeNode("Shoes")],
+                _ => [],
+            };
+        return cascade;
+    }
+
+    private static CascadeSelect BuildAllowBranchSelection()
+    {
+        var cascade = new CascadeSelect
+        {
+            Width = 320,
+            Placeholder = "Select a priority scope",
+            AllowBranchSelection = true,
+        };
+
+        var allEngineering = new CascadeNode("All of Engineering");
+        var engineering = new CascadeNode("Engineering");
+        engineering.Children.AddRange([allEngineering, new CascadeNode("Frontend"), new CascadeNode("Backend")]);
+
+        cascade.Roots.AddRange([engineering, new CascadeNode("Design"), new CascadeNode("Marketing")]);
+        return cascade;
     }
 
     private static Card WrapInCard(string title, Control body)
