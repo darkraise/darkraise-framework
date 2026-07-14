@@ -367,6 +367,26 @@ internal static class OverlayDemos
             )
         );
 
+        stack.Add(
+            Section(
+                "Crossable gap (close grace)",
+                """
+                var label = new Label { Text = "Hover for actions", TextColor = ThemeColor.Primary };
+                var card = new LPC.Stack { Gap = LPC.StackGap.Sm, Width = 240 };
+                card.Add(new Label { Text = "The Octocat", FontWeight = 600 });
+                card.Add(new Label { Text = "GitHub mascot", TextColor = ThemeColor.Muted });
+                var actions = new LPC.Inline { Gap = LPC.StackGap.Sm };
+                actions.Add(new Button { Text = "Follow", Variant = ButtonVariant.Outline, Size = ButtonSize.Sm });
+                actions.Add(new Button { Text = "Open profile", Variant = ButtonVariant.Ghost, Size = ButtonSize.Sm });
+                card.Add(actions);
+                // Leaving the trigger keeps the card open for a 300ms grace, crossable by moving the
+                // pointer through the gap onto the card — this is what makes "Follow" reachable at all.
+                new HoverCard { Target = label, Content = card, MaxWidth = 280 };
+                """,
+                BuildHoverCardTrigger("Hover for actions", BuildHoverActionsCard())
+            )
+        );
+
         return stack;
     }
 
@@ -424,6 +444,35 @@ internal static class OverlayDemos
         // OnOverlay: this card is always HoverCard.Content, an overlay host on SurfaceOverlay.
         stack.Add(new Divider { OnOverlay = true });
         stack.Add(new Label { Text = "Updated 2 hours ago", TextColor = ThemeColor.Subtle });
+        return stack;
+    }
+
+    // Exercises the close-grace crossable gap (Phase 7.11, ON-6): leaving the trigger keeps the card
+    // open for 300ms, so the pointer can travel through the SpacingSm gap onto these footer buttons
+    // without the card vanishing first — the whole point of a HoverCard with actions in it.
+    private static Control BuildHoverActionsCard()
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Sm, Width = 240 };
+        stack.Add(new Label { Text = "The Octocat", FontWeight = 600 });
+        stack.Add(new Label { Text = "GitHub mascot", TextColor = ThemeColor.Muted });
+        var actions = new LPC.Inline { Gap = LPC.StackGap.Sm };
+        actions.Add(
+            new Button
+            {
+                Text = "Follow",
+                Variant = ButtonVariant.Outline,
+                Size = ButtonSize.Sm,
+            }
+        );
+        actions.Add(
+            new Button
+            {
+                Text = "Open profile",
+                Variant = ButtonVariant.Ghost,
+                Size = ButtonSize.Sm,
+            }
+        );
+        stack.Add(actions);
         return stack;
     }
 
