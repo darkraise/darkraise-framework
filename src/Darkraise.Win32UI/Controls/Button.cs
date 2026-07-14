@@ -89,8 +89,7 @@ public class Button : Control, IFrameTickable
     public float IconSize { get; set; } = 16f;
 
     private bool _isBusy;
-    private float _spinProgress;
-    private Graphics.FrameScheduler? _spinScheduler;
+    private readonly BusySpinner _busySpinner = new();
 
     /// <summary>
     /// modals.md's Confirm-button busy state (AlertDialog): paints a 16px on-color spinner in place
@@ -110,28 +109,10 @@ public class Button : Control, IFrameTickable
                 return;
             _isBusy = value;
             if (value)
-                StartSpin();
+                _busySpinner.Start(this);
             else
-                StopSpin();
+                _busySpinner.Stop(this);
             Invalidate();
-        }
-    }
-
-    private void StartSpin()
-    {
-        if (_spinScheduler is null && IsVisualNode && OwnerWindow?.FrameScheduler is { } fs)
-        {
-            _spinScheduler = fs;
-            fs.RegisterContinuous(this);
-        }
-    }
-
-    private void StopSpin()
-    {
-        if (_spinScheduler is not null)
-        {
-            _spinScheduler.UnregisterContinuous(this);
-            _spinScheduler = null;
         }
     }
 
@@ -141,20 +122,18 @@ public class Button : Control, IFrameTickable
         // Visual-node controls have no HWND to trigger registration earlier — lazily register the
         // first time OwnerWindow/FrameScheduler become available, mirroring Spinner's own hook.
         if (_isBusy)
-            StartSpin();
+            _busySpinner.Start(this);
     }
 
     void IFrameTickable.OnFrameTick(float deltaMs)
     {
-        _spinProgress += deltaMs / 1000f; // 1 rev/sec, matching Spinner's default Duration
-        if (_spinProgress >= 1f)
-            _spinProgress -= 1f;
+        _busySpinner.OnFrameTick(deltaMs);
         Invalidate();
     }
 
     protected override void OnDisposing()
     {
-        StopSpin();
+        _busySpinner.Stop(this);
         base.OnDisposing();
     }
 
@@ -247,7 +226,9 @@ public class Button : Control, IFrameTickable
 
         if (_isBusy)
         {
-            PaintBusySpinner(ctx, contentArea, fg);
+            // 16px spinner centered in the content area, in the button's own resolved
+            // foreground ("on-color") — the shared BusySpinner driver, same arc as Spinner.
+            _busySpinner.Paint(ctx, contentArea, fg);
             return;
         }
 
@@ -297,18 +278,6 @@ public class Button : Control, IFrameTickable
             float textY = contentArea.Y + MathF.Floor((contentArea.Height - th) / 2f);
             ctx.DrawText(Text, Tokens.FontFamily, fontSize, fontStyle, fg, textX, textY, tw + 1, th + 1, hAlign: 0, vAlign: 0);
         }
-    }
-
-    /// <summary>16px spinner centered in the content area, in the button's own resolved
-    /// foreground ("on-color") — same arc geometry <see cref="Spinner"/> uses via <see cref="SpinnerArc"/>.</summary>
-    private void PaintBusySpinner(IDrawingContext ctx, Layout.Rectangle contentArea, Color fg)
-    {
-        const float size = 16f;
-        const float stroke = 2.5f;
-        float halfStroke = stroke / 2f;
-        float x = contentArea.X + (contentArea.Width - size) / 2f + halfStroke;
-        float y = contentArea.Y + (contentArea.Height - size) / 2f + halfStroke;
-        SpinnerArc.Draw(ctx, x, y, size - stroke, stroke, -90f + _spinProgress * 360f, fg);
     }
 
     private (Color bg, Color fg, Color? border) GetColors()
