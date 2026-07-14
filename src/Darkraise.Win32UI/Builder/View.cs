@@ -276,13 +276,28 @@ public static class View
             Footer = footer,
         };
 
-    /// <summary>Creates a modal dialog pre-styled with the destructive accent for confirmation prompts.</summary>
-    public static Controls.AlertDialog AlertDialog(string title, Control? content = null, Control? footer = null) =>
+    /// <summary>Creates a destructive/warning confirmation dialog (shown by setting <c>IsOpen</c>): icon badge,
+    /// title, consequences copy, and a Cancel + verb footer the control assembles itself — subscribe
+    /// <see cref="Controls.AlertDialog.Confirmed"/> for the verb action. Unlike <see cref="ModalDialog"/>, the
+    /// body and footer are NOT caller-supplied: the control owns its whole anatomy (modals.md §AlertDialog).</summary>
+    public static Controls.AlertDialog AlertDialog(
+        string title,
+        string message,
+        string confirmText,
+        string cancelText = "Cancel",
+        Controls.SemanticVariant variant = Controls.SemanticVariant.Destructive,
+        IconKind badgeIcon = IconKind.TriangleAlert,
+        string? typeToConfirm = null
+    ) =>
         new()
         {
             Title = title,
-            Content = content,
-            Footer = footer,
+            Message = message,
+            ConfirmText = confirmText,
+            CancelText = cancelText,
+            Variant = variant,
+            BadgeIcon = badgeIcon,
+            TypeToConfirm = typeToConfirm,
         };
 
     /// <summary>Creates a modal dialog hosted in its own owned top-level window (disables the owner while shown).</summary>

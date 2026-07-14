@@ -125,7 +125,12 @@ public class AlertDialogTests
     [Fact]
     public void Badge_PaintsFilledEllipseAndStrokedGlyph_DestructiveByDefault()
     {
-        var dialog = new AlertDialog { Message = "m", ConfirmText = "Delete" };
+        var dialog = new AlertDialog
+        {
+            Title = "Delete this file?",
+            Message = "m",
+            ConfirmText = "Delete",
+        };
         Arrange(dialog);
         dialog.IsOpen = true;
 
@@ -133,13 +138,28 @@ public class AlertDialogTests
         VisualTreeRenderer.Render(dialog, ctx, 800, 600);
 
         var t = ThemeManager.Current;
+        var card = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRectWithBorder");
         var badgeFill = Assert.Single(ctx.Rects, r => r.Op == "FillEllipse");
         Assert.Equal(40, badgeFill.W);
         Assert.Equal(40, badgeFill.H);
         Assert.Equal(t.Destructive.Base.WithAlpha(36), badgeFill.Color);
 
-        var glyphStroke = Assert.Single(ctx.Rects, r => r.Op == "StrokePath" && r.Color == t.Destructive.Base);
-        Assert.NotEqual(0, glyphStroke.W);
+        // Acceptance (c) insets: SpacingLg above the badge (measured from the card's top edge —
+        // AlertDialog has no header row) and SpacingMd between badge bottom and title top.
+        Assert.Equal(t.SpacingLg, badgeFill.Y - card.Y);
+        var title = Assert.Single(ctx.Texts, x => x.Text == "Delete this file?");
+        Assert.Equal(badgeFill.Y + 40 + t.SpacingMd, title.Y);
+        Assert.Equal(badgeFill.X, title.X); // badge and text share the left inset (modals.md anatomy)
+
+        // 20px glyph, centered in the 40px badge: stroke geometry confined to the central
+        // 20x20 square (IconPainter translates to badge origin + (40-20)/2 = 10 on both axes).
+        var glyph = Assert.Single(ctx.Rects, r => r.Op == "StrokePath" && r.Color == t.Destructive.Base);
+        Assert.True(glyph.W is > 0f and <= 20f, $"glyph width {glyph.W} outside (0, 20]");
+        Assert.True(glyph.H is > 0f and <= 20f, $"glyph height {glyph.H} outside (0, 20]");
+        Assert.True(glyph.X >= badgeFill.X + 10f - 0.01f, "glyph starts left of the 20px center square");
+        Assert.True(glyph.X + glyph.W <= badgeFill.X + 30f + 0.01f, "glyph overruns the 20px center square");
+        Assert.True(glyph.Y >= badgeFill.Y + 10f - 0.01f, "glyph starts above the 20px center square");
+        Assert.True(glyph.Y + glyph.H <= badgeFill.Y + 30f + 0.01f, "glyph overruns the 20px center square");
     }
 
     [Fact]
@@ -350,6 +370,24 @@ public class AlertDialogTests
         Assert.False(dialog.IsOpen);
     }
 
+    [Fact]
+    public void Close_WhileBusy_SelfHealsBusyState()
+    {
+        // A consumer closing programmatically without clearing IsBusy first must not leave the
+        // hidden verb button registered on the FrameScheduler forever (spinner leak) — the close
+        // path force-resets the busy state.
+        var dialog = new AlertDialog { Message = "m", ConfirmText = "Delete" };
+        Arrange(dialog);
+        dialog.IsOpen = true;
+        var (_, confirm) = Footer(dialog);
+        dialog.IsBusy = true;
+
+        dialog.IsOpen = false;
+
+        Assert.False(dialog.IsBusy);
+        Assert.False(confirm.IsBusy);
+    }
+
     // ── (h) Verb focus-visible ring in variant base + 25% halo ──
 
     [Fact]
@@ -393,15 +431,66 @@ public class AlertDialogTests
     // D5 recon: confirms Button did NOT already derive its focus ring from a solid variant before
     // this task — every OTHER variant still gets the framework-default accent ring, not its own fill
     // color, so Destructive/Warning's ColorSet-derived ring above is the (additive) extension, not a pin.
-    [Fact]
-    public void Button_NonSemanticVariants_KeepDefaultAccentRing()
+    [Theory]
+    [InlineData(ButtonVariant.Primary)]
+    [InlineData(ButtonVariant.Outline)]
+    public void Button_NonSemanticVariants_KeepDefaultAccentRing(ButtonVariant variant)
     {
-        var btn = new Button { Variant = ButtonVariant.Primary, Text = "OK" };
+        var btn = new Button { Variant = variant, Text = "OK" };
         btn.IsFocusVisible = true;
         btn.OnGotFocus();
 
         var t = ThemeManager.Current;
         Assert.Equal(FocusRing.Default(t), btn.CurrentBoxStyle.FocusRing!.Value);
+    }
+
+    // ── View factory (fix round): the stale Content/Footer-initializer factory used to dispose
+    // the control's own body/footer via the non-shadowed ModalDialog setters — the factory must
+    // produce a dialog that paints its full anatomy. ──
+
+    [Fact]
+    public void ViewFactory_BuildsWorkingControl_PaintsFullAnatomy()
+    {
+        var dialog = Darkraise.Win32UI.Builder.View.AlertDialog(
+            "Delete 3 files?",
+            "This permanently deletes 3 files and cannot be undone.",
+            "Delete 3 files"
+        );
+        Arrange(dialog);
+        dialog.IsOpen = true;
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(dialog, ctx, 800, 600);
+
+        var t = ThemeManager.Current;
+        Assert.Contains(ctx.Rects, r => r.Op == "FillEllipse" && r.Color == t.Destructive.Base.WithAlpha(36));
+        Assert.Contains(ctx.Texts, x => x.Text == "Delete 3 files?");
+        Assert.Contains(ctx.Texts, x => x.Text == "This permanently deletes 3 files and cannot be undone.");
+        var (cancel, confirm) = Footer(dialog);
+        Assert.Equal("Cancel", cancel.Text);
+        Assert.Equal("Delete 3 files", confirm.Text);
+    }
+
+    [Fact]
+    public void ViewFactory_OptionalArgs_FlowThrough()
+    {
+        var dialog = Darkraise.Win32UI.Builder.View.AlertDialog(
+            "Restart the service?",
+            "Active connections will drop.",
+            "Restart",
+            cancelText: "Keep running",
+            variant: SemanticVariant.Warning,
+            badgeIcon: IconKind.CircleAlert,
+            typeToConfirm: "svc-prod"
+        );
+
+        Assert.Equal(SemanticVariant.Warning, dialog.Variant);
+        Assert.Equal(IconKind.CircleAlert, dialog.BadgeIcon);
+        Assert.Equal("svc-prod", dialog.TypeToConfirm);
+        var (cancel, confirm) = Footer(dialog);
+        Assert.Equal("Keep running", cancel.Text);
+        Assert.Equal("Restart", confirm.Text);
+        Assert.Equal(ButtonVariant.Warning, confirm.Variant);
     }
 
     // ── (i) CardWidth=null ModalDialog sizing regression ──

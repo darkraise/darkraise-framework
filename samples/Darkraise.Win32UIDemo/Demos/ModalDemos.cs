@@ -373,7 +373,7 @@ internal static class ModalDemos
                     Message = "This permanently deletes 3 files and cannot be undone.",
                     ConfirmText = "Delete 3 files",
                 };
-                dialog.Confirmed += () =>
+                dialog.Confirmed += async () =>
                 {
                     // A Confirmed handler that sets IsBusy = true synchronously suppresses the
                     // dialog's own auto-close — it stays open showing the spinner until the

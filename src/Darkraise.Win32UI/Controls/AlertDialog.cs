@@ -70,6 +70,12 @@ public class AlertDialog : ModalDialog
         footer.Add(_cancelButton);
         footer.Add(_confirmButton);
         Footer = footer;
+
+        // Self-heal: a consumer closing programmatically (IsOpen = false) without clearing IsBusy
+        // first would otherwise leave the hidden verb button registered on the FrameScheduler,
+        // ticking its spinner forever — a parented-but-invisible control isn't caught by
+        // orphan removal (that only handles OwnerWindow == null).
+        Closed += () => IsBusy = false;
     }
 
     /// <summary>
@@ -324,11 +330,15 @@ public class AlertDialog : ModalDialog
 
         protected override BoxStyle ComputeBoxStyle() => new() { ClipChildren = false };
 
+        // The contract's "SpacingLg above" the badge is supplied by ModalDialog's own BodyPad (16px,
+        // = SpacingLg) between card top and body top — headerless, the body starts BodyPad below the
+        // card edge, so the badge sits at the body's own Y origin. Adding a second SpacingLg here
+        // doubled the inset to 32px (fix-round M2).
         protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
         {
             var set = _owner.ResolvedColors;
             float bx = contentArea.X;
-            float by = contentArea.Y + Tokens.SpacingLg;
+            float by = contentArea.Y;
             // §3.4 subtle fill: variant Base @14% (α36) — same recipe Alert/Avatar use. Plain filled
             // ellipse only, per modals.md's D2D notes (no gradient, no glow).
             ctx.FillEllipse(bx, by, BadgeSize, BadgeSize, set.Base.WithAlpha(36));
@@ -343,7 +353,7 @@ public class AlertDialog : ModalDialog
             int w = HasExplicitWidth ? Width : available.Width;
             var titleSize = _titleLabel.Measure(new Size(w, 10_000));
             var msgSize = _messageLabel.Measure(new Size(w, 10_000));
-            int h = Tokens.SpacingLg + BadgeSize + Tokens.SpacingMd + titleSize.Height + Tokens.SpacingXs + msgSize.Height;
+            int h = BadgeSize + Tokens.SpacingMd + titleSize.Height + Tokens.SpacingXs + msgSize.Height;
             if (_confirmInput is not null)
                 h += Tokens.SpacingMd + Tokens.Cell;
             return new Size(w, h);
@@ -354,7 +364,7 @@ public class AlertDialog : ModalDialog
             if (Width <= 0 || Height <= 0)
                 return;
 
-            int titleY = Tokens.SpacingLg + BadgeSize + Tokens.SpacingMd;
+            int titleY = BadgeSize + Tokens.SpacingMd;
             var titleSize = _titleLabel.Measure(new Size(Width, 10_000));
             _titleLabel.ArrangeOverride(new Rectangle(0, titleY, Width, titleSize.Height));
 
