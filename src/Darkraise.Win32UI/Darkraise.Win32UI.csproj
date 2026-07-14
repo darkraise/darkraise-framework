@@ -13,6 +13,14 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Darkraise\Darkraise.csproj" />
+    <!-- Analyzer-only reference: runs DRUI020 (hardcoded-theme-literal) against this project's own
+         Controls/** and Builder/** source. ReferenceOutputAssembly=false keeps the netstandard2.0
+         analyzer DLL out of this project's regular dependency closure. -->
+    <ProjectReference
+      Include="..\Darkraise.Win32UI.Generators\Darkraise.Win32UI.Generators.csproj"
+      OutputItemType="Analyzer"
+      ReferenceOutputAssembly="false"
+    />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Darkraise.Tests" />

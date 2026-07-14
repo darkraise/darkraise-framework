@@ -19,3 +19,4 @@ DRUI011 | Drui | Error | CommandParameter without Command
 DRUI012 | Drui | Error | ViewModel does not derive from DarkraiseScreen
 DRUI013 | Drui | Error | Invalid .drui element content
 DRUI014 | Drui | Error | Command property is not an ICommand
+DRUI020 | Theming | Warning | Hardcoded theme literal (color/font-family/radius/padding-gap/font-weight/font-size/duration) in Controls/** or Builder/**
