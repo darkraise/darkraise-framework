@@ -171,10 +171,10 @@ public class CircularProgressBar : Control, IFrameTickable
         }
 
         // Determinate: full-sweep track + a progress arc clipped to the current fraction.
-        DrawArc(ctx, x, y, dia, t, StartAngle, TotalSweep, Tokens.Surface2);
+        ArcPainter.DrawArc(ctx, x, y, dia, t, StartAngle, TotalSweep, Tokens.Surface2);
         float progressSweep = CurrentFraction() * TotalSweep;
         if (progressSweep > 0.01f)
-            DrawArc(ctx, x, y, dia, t, StartAngle, progressSweep, color);
+            ArcPainter.DrawArc(ctx, x, y, dia, t, StartAngle, progressSweep, color);
         DrawLabel(ctx, cx, cy, dia, color, indeterminate: false);
     }
 
@@ -240,38 +240,6 @@ public class CircularProgressBar : Control, IFrameTickable
         float lw = MathF.Max(2f, StrokeWidth * 0.6f);
         ctx.DrawLine(bx + 4 * sc, by + 9 * sc, bx + 7 * sc, by + 12 * sc, color, lw);
         ctx.DrawLine(bx + 7 * sc, by + 12 * sc, bx + 13 * sc, by + 6 * sc, color, lw);
-    }
-
-    // A 360° arc is degenerate in Direct2D (start point == end point), so a full sweep
-    // is drawn as a complete ellipse; partial sweeps use an actual arc segment.
-    private static void DrawArc(
-        IDrawingContext ctx,
-        float x,
-        float y,
-        float dia,
-        float t,
-        float startDeg,
-        float sweepDeg,
-        Color color
-    )
-    {
-        using var path = ctx.CreatePath();
-        if (sweepDeg >= 359.99f)
-        {
-            path.AddEllipse(x, y, dia, dia);
-        }
-        else
-        {
-            // Open the figure at the arc's start point. Without this MoveTo the geometry
-            // sink begins the figure at (0,0) and bridges to the arc start with a straight
-            // line — a stray spoke from the content's top-left corner (the gotcha Spinner
-            // sidesteps with its own MoveTo).
-            float r = dia / 2f;
-            float startRad = startDeg * MathF.PI / 180f;
-            path.MoveTo(x + r + r * MathF.Cos(startRad), y + r + r * MathF.Sin(startRad));
-            path.AddArc(x, y, dia, dia, startDeg, sweepDeg);
-        }
-        ctx.StrokePath(path, color, t, lineCap: 2);
     }
 
     internal float TotalSweepDegreesForTest => TotalSweep;

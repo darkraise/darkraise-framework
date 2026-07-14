@@ -153,6 +153,16 @@ public class IdleTickRegistrationTests
         overlay.DrillInto(region);
         overlay.TickForTest(1000f); // past the 150ms drill duration — settles
 
+        // Fresh AngleSlider (Phase 7.10 D8) — default value 0°, never registers.
+        var freshAngle = new AngleSlider { IsVisualNode = true, OwnerWindow = window };
+        freshAngle.ArrangeOverride(new Rectangle(0, 0, 80, 80));
+
+        // Settled AngleSlider — programmatic angle-change tween finished, hover blend at rest.
+        var angle = new AngleSlider { IsVisualNode = true, OwnerWindow = window };
+        angle.ArrangeOverride(new Rectangle(0, 0, 80, 80));
+        angle.ValueDegrees = 200f;
+        ((IFrameTickable)angle).OnFrameTick(100_000f);
+
         Assert.Equal(0, scheduler.ContinuousRegistrationCountForTest);
     }
 }
