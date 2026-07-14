@@ -522,6 +522,48 @@ internal static class DateTimeDemos
 
         stack.Add(
             Section(
+                "Range selection",
+                """
+                new Calendar
+                {
+                    SelectionMode = CalendarSelectionMode.Range,
+                    RangeStart = new DateTime(2026, 3, 5),
+                    RangeEnd = new DateTime(2026, 3, 20),
+                }
+                new Calendar { SelectionMode = CalendarSelectionMode.Range }
+                """,
+                LabeledRow(
+                    "Preset range",
+                    new Calendar
+                    {
+                        DisplayDate = new DateTime(2026, 3, 1),
+                        SelectionMode = CalendarSelectionMode.Range,
+                        RangeStart = new DateTime(2026, 3, 5),
+                        RangeEnd = new DateTime(2026, 3, 20),
+                    }
+                ),
+                LabeledRow(
+                    "Pick a range (click start, then end; Esc cancels a pending end)",
+                    new Calendar { DisplayDate = new DateTime(2026, 3, 1), SelectionMode = CalendarSelectionMode.Range }
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Browse only (None)",
+                """
+                new Calendar { SelectionMode = CalendarSelectionMode.None }
+                """,
+                LabeledRow(
+                    "Display-only grid — clicks and Enter/Space are inert",
+                    new Calendar { DisplayDate = new DateTime(2026, 3, 1), SelectionMode = CalendarSelectionMode.None }
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
                 "Options",
                 """
                 new Calendar { ShowTodayButton = false }

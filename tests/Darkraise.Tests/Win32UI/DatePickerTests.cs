@@ -387,21 +387,22 @@ public class DatePickerTests
         Assert.Equal(expected, dp.SelectedDate);
     }
 
-    // ── (j) arrow-key grid browsing does NOT self-close; live-previews into the field ──
+    // ── (j) arrow-key grid browsing moves GRID FOCUS only (7.6): no close, no commit ──
 
     [Fact]
-    public void ArrowNav_InGrid_DoesNotClose_LivePreviewsIntoField()
+    public void ArrowNav_InGrid_MovesGridFocus_DoesNotCloseOrCommit()
     {
         var (window, _) = WireWindow();
         var dp = NewWired(window);
         dp.SelectedDate = new DateTime(2026, 3, 15);
         dp.SimulatePopoverOpenForTest = true;
-        dp.OnKeyDown(VirtualKeys.AltDown); // grid focused, SelectedDate = 15th
+        dp.OnKeyDown(VirtualKeys.AltDown); // grid focused, focus on the 15th
 
         Assert.True(dp.GridFocusProxyForTest.OnKeyDown(VirtualKeys.Right)); // → 16th
 
         Assert.True(dp.IsOpen); // must NOT have closed on mere navigation
-        Assert.Equal(new DateTime(2026, 3, 16), dp.SelectedDate); // live-previewed into the field
+        Assert.Equal(new DateTime(2026, 3, 16), dp.CalendarForTest!.FocusedDate); // focus moved
+        Assert.Equal(new DateTime(2026, 3, 15), dp.SelectedDate); // selection only via Enter/click now
     }
 
     // ── (j) typing while open live-updates the grid's displayed month, once the value composes ──

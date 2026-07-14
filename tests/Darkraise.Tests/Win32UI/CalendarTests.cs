@@ -66,11 +66,15 @@ public class CalendarTests
     }
 
     [Fact]
-    public void TodayButton_ClickOnButtonRect_SelectsToday()
+    public void TodayButton_ClickOnButtonRect_NavigatesWithoutSelecting()
     {
+        // DR-35: Today is a navigation affordance — it moves display and grid focus to today
+        // but never commits a selection.
         var cal = Arrange(c => c.DisplayDate = new DateTime(2024, 3, 1));
         cal.OnMouseDown(MouseButton.Left, CenterX, FooterMidY);
-        Assert.Equal(DateTime.Today, cal.SelectedDate);
+        Assert.Null(cal.SelectedDate);
+        Assert.Equal(new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1), cal.DisplayDate);
+        Assert.Equal(DateTime.Today, cal.FocusedDate);
         Assert.Equal(CalendarDisplayMode.Month, cal.DisplayMode);
     }
 

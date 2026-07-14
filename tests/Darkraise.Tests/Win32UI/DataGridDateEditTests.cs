@@ -126,14 +126,15 @@ public class DataGridDateEditTests
     }
 
     [Fact]
-    public void Date_ArrowKeys_MoveSelection_WithoutCommitting()
+    public void Date_ArrowKeys_MoveGridFocus_WithoutCommitting()
     {
         var grid = MakeDateGrid(out var rows);
         grid.BeginEditForTest(0, 1); // 2026-06-14
-        grid.PressKeyForTest(0x27); // Right → 2026-06-15, but NOT committed
+        grid.PressKeyForTest(0x27); // Right → grid focus on 2026-06-15, but NOT committed
 
         Assert.True(grid.IsDateOpenForTest); // still open
-        Assert.Equal(new DateTime(2026, 6, 15), grid.DateCalendarForTest!.SelectedDate); // highlight moved
+        Assert.Equal(new DateTime(2026, 6, 15), grid.DateCalendarForTest!.FocusedDate); // highlight moved
+        Assert.Equal(new DateTime(2026, 6, 14), grid.DateCalendarForTest!.SelectedDate); // selection untouched
         Assert.Equal(new DateTime(2026, 6, 14), rows[0].When); // not committed yet
     }
 

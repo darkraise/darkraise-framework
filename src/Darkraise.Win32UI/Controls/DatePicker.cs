@@ -464,6 +464,10 @@ public class DatePicker : Panel
         {
             if (keyCode == VirtualKeys.Return)
             {
+                // Grid focus (7.6): Enter first selects the FOCUSED day inside the Calendar, then
+                // commits it — arrows only move focus now, so the browsed day lives in FocusedDate
+                // until this press.
+                _owner._calendar?.OnKeyDown(keyCode);
                 if (_owner._calendar?.SelectedDate is { } d)
                     _owner.OnGridCommitted(d);
                 return true;

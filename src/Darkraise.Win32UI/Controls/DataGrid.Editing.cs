@@ -43,7 +43,6 @@ public partial class DataGrid
 
     // ── Date (calendar) editor state ──
     private bool _dateOpen;
-    private bool _dateNavigating; // true while forwarding arrow keys to the Calendar (suppresses the commit)
     private int _dateRow = -1;
     private int _dateCol = -1;
     private DataGridColumn? _dateColumn;
@@ -754,8 +753,6 @@ public partial class DataGrid
 
     private void OnCalendarDatePicked(DateTime? date)
     {
-        if (_dateNavigating)
-            return; // arrow-key move, not a commit
         if (date is { } d)
             CommitDate(d);
     }
@@ -860,10 +857,10 @@ public partial class DataGrid
             case 0x1B: // VK_ESCAPE
                 CancelDateEditor();
                 return;
-            case 0x0D: // VK_RETURN — commit the highlighted day
+            case 0x0D: // VK_RETURN — commit the highlighted (grid-focused) day
             case 0x09: // VK_TAB
-                if (_dateCalendar?.SelectedDate is { } d)
-                    CommitDate(d);
+                if (_dateCalendar is { } cal && cal.FocusedDate >= cal.MinDate && cal.FocusedDate <= cal.MaxDate)
+                    CommitDate(cal.FocusedDate);
                 else
                     CancelDateEditor();
                 return;
@@ -873,18 +870,10 @@ public partial class DataGrid
             case 0x28: // Down
             case 0x21: // PageUp
             case 0x22: // PageDown
-                if (_dateCalendar is not null)
-                {
-                    _dateNavigating = true; // suppress the commit while the Calendar moves its selection
-                    try
-                    {
-                        _dateCalendar.OnKeyDown(keyCode);
-                    }
-                    finally
-                    {
-                        _dateNavigating = false;
-                    }
-                }
+            case 0x24: // Home
+            case 0x23: // End
+                // Arrows move the Calendar's grid focus only (7.6) — no selection, no commit.
+                _dateCalendar?.OnKeyDown(keyCode);
                 return;
         }
     }
