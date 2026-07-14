@@ -15,12 +15,15 @@ public class Slider : Control
 
     private double _value;
     private double? _preDragValue;
+    private Orientation _orientation;
     private const int TrackHeight = 4;
     private const int ThumbDiameter = 16;
     private const int ThumbRadius = ThumbDiameter / 2;
     private const int ThumbStroke = 1;
     private const int ThumbInset = ThumbRadius + ThumbStroke / 2;
-    private const int DefaultWidth = 200;
+    private const int DefaultLength = 200;
+    private const int MinLengthHorizontal = 120;
+    private const int MinLengthVertical = 96;
 
     private const int VkLeft = 0x25;
     private const int VkUp = 0x26;
@@ -52,6 +55,22 @@ public class Slider : Control
     public double Step { get; set; } = 1;
     public SliderThumbShape ThumbShape { get; set; } = SliderThumbShape.Circle;
 
+    /// <summary>range-pickers.md:44 — vertical is "identical anatomy rotated 90°, fill grows upward";
+    /// the axis-parameterized painter and hit-mapper below share the single implementation. Keyboard
+    /// stepping is orientation-independent (Up/Right always +Step — the pinned 4.5b table).</summary>
+    public Orientation Orientation
+    {
+        get => _orientation;
+        set
+        {
+            if (_orientation == value)
+                return;
+            _orientation = value;
+            Invalidate();
+            RequestHostLayout();
+        }
+    }
+
     public event Action<double>? ValueChanged;
 
     protected override BoxStyle ComputeBoxStyle() =>
@@ -59,26 +78,33 @@ public class Slider : Control
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
-        PaintTrackAndThumb(ctx, contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height);
+        if (Orientation == Orientation.Vertical)
+            PaintTrackAndThumbVertical(ctx, contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height);
+        else
+            PaintTrackAndThumbHorizontal(ctx, contentArea.X, contentArea.Y, contentArea.Width, contentArea.Height);
     }
 
-    private void PaintTrackAndThumb(IDrawingContext ctx, float ox, float oy, float w, float h)
+    internal void PaintContentForTest(IDrawingContext ctx, Layout.Rectangle contentArea) => OnPaintContent(ctx, contentArea);
+
+    private void PaintTrackAndThumbHorizontal(IDrawingContext ctx, float ox, float oy, float w, float h)
     {
-        // Track — centered vertically, inset accounts for thumb stroke overshoot
-        var trackY = oy + (h - TrackHeight) / 2f;
+        // Track — centered vertically; pixel-snap the rail's Y so the 4px band doesn't straddle
+        // half-pixels and blur (range-pickers.md D2D notes).
+        var trackY = MathF.Round(oy + (h - TrackHeight) / 2f);
         var trackLeft = ox + ThumbInset;
         var trackRight = ox + w - ThumbInset;
         var trackWidth = trackRight - trackLeft;
 
-        // Background track (pill-shaped)
         var trackRadius = TrackHeight / 2f;
-        ctx.FillRoundedRect(trackLeft, trackY, trackWidth, TrackHeight, trackRadius, Tokens.Surface2);
+        ctx.FillRoundedRect(trackLeft, trackY, trackWidth, TrackHeight, trackRadius, Tokens.SurfaceSunken);
 
-        // Filled portion (left of thumb) — round left end only
+        var range = Max - Min;
+        var fraction = range > 0 ? (float)((_value - Min) / range) : 0f;
+
+        // Fill grows from the minimum end (left) toward the thumb — round the min-end only, the
+        // thumb covers the seam at the other end.
         if (trackWidth > 0)
         {
-            var range = Max - Min;
-            var fraction = range > 0 ? (float)((_value - Min) / range) : 0f;
             var fillW = trackWidth * fraction;
             if (fillW > 0)
                 ctx.FillRoundedRectSides(
@@ -93,31 +119,66 @@ public class Slider : Control
                 );
         }
 
-        // Thumb
-        var thumbCenterX =
-            trackLeft + (trackWidth > 0 ? trackWidth * (float)((_value - Min) / Math.Max(Max - Min, double.Epsilon)) : 0f);
+        var thumbCenterX = trackLeft + (trackWidth > 0 ? trackWidth * fraction : 0f);
         var thumbCenterY = oy + h / 2f;
 
-        Color thumbFill;
-        Color thumbBorder;
-        if (IsPressed)
+        PaintThumb(ctx, thumbCenterX, thumbCenterY, ThumbColors());
+    }
+
+    private void PaintTrackAndThumbVertical(IDrawingContext ctx, float ox, float oy, float w, float h)
+    {
+        // Track — centered horizontally; pixel-snap the rail's X (the vertical counterpart of the
+        // horizontal Y-snap above).
+        var trackX = MathF.Round(ox + (w - TrackHeight) / 2f);
+        var trackTop = oy + ThumbInset;
+        var trackBottom = oy + h - ThumbInset;
+        var trackLength = trackBottom - trackTop;
+
+        var trackRadius = TrackHeight / 2f;
+        ctx.FillRoundedRect(trackX, trackTop, TrackHeight, trackLength, trackRadius, Tokens.SurfaceSunken);
+
+        var range = Max - Min;
+        var fraction = range > 0 ? (float)((_value - Min) / range) : 0f;
+
+        // Fill grows UP from the bottom (bottom = Min) — round the min-end (bottom) only.
+        if (trackLength > 0)
         {
-            thumbFill = Tokens.Primary.Pressed;
-            thumbBorder = Tokens.Surface3;
-        }
-        else if (IsHovered)
-        {
-            thumbFill = Tokens.Primary.Hover;
-            thumbBorder = Tokens.Surface3;
-        }
-        else
-        {
-            thumbFill = Tokens.Primary.Base;
-            thumbBorder = Tokens.Surface3;
+            var fillH = trackLength * fraction;
+            if (fillH > 0)
+                ctx.FillRoundedRectTopBottom(
+                    trackX,
+                    trackBottom - fillH,
+                    TrackHeight,
+                    fillH,
+                    trackRadius,
+                    Tokens.Primary.Base,
+                    roundTop: false,
+                    roundBottom: true
+                );
         }
 
-        PaintThumb(ctx, thumbCenterX, thumbCenterY, thumbFill, thumbBorder);
+        var thumbCenterY = trackBottom - (trackLength > 0 ? trackLength * fraction : 0f);
+        var thumbCenterX = ox + w / 2f;
+
+        PaintThumb(ctx, thumbCenterX, thumbCenterY, ThumbColors());
     }
+
+    /// <summary>range-pickers.md States table (DR-9 absorbed): thumb stroke is <c>Border</c> in every
+    /// interactive state and drops to <c>BorderSubtle</c> only when disabled — fill itself is left to
+    /// the ordinary Rest/Hover/Pressed ladder, since a disabled control never carries IsHovered/IsPressed
+    /// (G3: the renderer's opacity layer is the only disabled treatment for fills).</summary>
+    private (Color Fill, Color Border) ThumbColors()
+    {
+        var fill =
+            IsPressed ? Tokens.Primary.Pressed
+            : IsHovered ? Tokens.Primary.Hover
+            : Tokens.Primary.Base;
+        var border = Enabled ? Tokens.Border : Tokens.BorderSubtle;
+        return (fill, border);
+    }
+
+    private void PaintThumb(IDrawingContext ctx, float cx, float cy, (Color Fill, Color Border) colors) =>
+        PaintThumb(ctx, cx, cy, colors.Fill, colors.Border);
 
     private void PaintThumb(IDrawingContext ctx, float cx, float cy, Color fill, Color border)
     {
@@ -163,24 +224,19 @@ public class Slider : Control
             {
                 const float s = 12f;
 
-                int ax = 0,
-                    ay = 0;
-                Control? c = this;
-                while (c is not null && c is not Window)
-                {
-                    ax += c.X;
-                    ay += c.Y;
-                    c = c.Parent;
-                }
-                float absCx = ax + cx,
-                    absCy = ay + cy;
-
+                // #12/DR-8 fix: pivot about the thumb's WORLD-space center via TransformPoint —
+                // transforms post-multiply onto the CURRENT transform (which already carries every
+                // ancestor Translate/Scale/Rotate the renderer applied to reach this paint call), so
+                // Translate(-w) → Rotate → Translate(+w) rotates the diamond in place regardless of
+                // where — or under what ancestor effect — this control sits. The old ResetTransform +
+                // manual `ax/ay` parent-chain walk only summed layout X/Y and went blind the moment a
+                // real transform (Transition, Animate, a scaled ancestor) was in play.
+                var (wx, wy) = ctx.TransformPoint(cx, cy);
                 var state = ctx.SaveState();
-                ctx.ResetTransform();
+                ctx.Translate(-wx, -wy);
                 ctx.Rotate(45f);
-                ctx.Translate(absCx, absCy);
-
-                ctx.FillRoundedRectWithBorder(-s / 2f, -s / 2f, s, s, 2f, fill, border, ThumbStroke);
+                ctx.Translate(wx, wy);
+                ctx.FillRoundedRectWithBorder(cx - s / 2f, cy - s / 2f, s, s, 2f, fill, border, ThumbStroke);
                 ctx.RestoreState(state);
                 break;
             }
@@ -208,7 +264,7 @@ public class Slider : Control
                 (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.Capture(this);
             else
                 NativeMethods.SetCapture(Handle);
-            UpdateValueFromX(x);
+            UpdateValueFromPoint(x, y);
         }
         InvalidateBoxStyle();
     }
@@ -217,7 +273,7 @@ public class Slider : Control
     {
         base.OnMouseMove(x, y);
         if (IsPressed && Enabled)
-            UpdateValueFromX(x);
+            UpdateValueFromPoint(x, y);
     }
 
     protected internal override void OnMouseUp(MouseButton button, int x, int y)
@@ -260,7 +316,8 @@ public class Slider : Control
 
     /// <summary>range-pickers.md:84-91 — Left/Down = −Step, Right/Up = +Step, Shift+arrow and
     /// PageUp/PageDown = 10×Step, Home/End = Min/Max; Esc during a drag restores the pre-drag
-    /// value. Reads the live Shift state and forwards to the explicit-shift overload below.</summary>
+    /// value. Reads the live Shift state and forwards to the explicit-shift overload below.
+    /// Orientation-independent — Up/Right is always +Step, in both axes.</summary>
     protected internal override bool OnKeyDown(int keyCode) =>
         OnKeyDown(keyCode, (NativeMethods.GetKeyState(VkShift) & 0x8000) != 0);
 
@@ -317,15 +374,30 @@ public class Slider : Control
         return base.OnKeyDown(keyCode);
     }
 
-    private void UpdateValueFromX(int x)
+    /// <summary>Shared axis-parameterized hit mapper (replaces the old X-only UpdateValueFromX):
+    /// horizontal maps left→right, vertical maps bottom→top (bottom = Min, range-pickers.md:44).</summary>
+    private void UpdateValueFromPoint(int x, int y)
     {
-        var trackLeft = ThumbInset;
-        var trackRight = Width - ThumbInset;
-        var trackWidth = trackRight - trackLeft;
-        if (trackWidth <= 0)
-            return;
+        double fraction;
+        if (Orientation == Orientation.Vertical)
+        {
+            var trackTop = ThumbInset;
+            var trackBottom = Height - ThumbInset;
+            var trackLength = trackBottom - trackTop;
+            if (trackLength <= 0)
+                return;
+            fraction = Math.Clamp((double)(trackBottom - y) / trackLength, 0, 1);
+        }
+        else
+        {
+            var trackLeft = ThumbInset;
+            var trackRight = Width - ThumbInset;
+            var trackWidth = trackRight - trackLeft;
+            if (trackWidth <= 0)
+                return;
+            fraction = Math.Clamp((double)(x - trackLeft) / trackWidth, 0, 1);
+        }
 
-        var fraction = Math.Clamp((double)(x - trackLeft) / trackWidth, 0, 1);
         var rawValue = Min + fraction * (Max - Min);
         var stepped = Step > 0 ? Math.Round(rawValue / Step) * Step : rawValue;
         Value = Math.Clamp(stepped, Min, Max);
@@ -333,11 +405,23 @@ public class Slider : Control
 
     public override Size MeasureOverride(Size available)
     {
-        var w =
-            Width > 0 ? Width
-            : available.Width < int.MaxValue / 2 ? available.Width
-            : DefaultWidth;
-        var h = Height > 0 ? Height : Tokens.ControlHeight;
-        return new Size(w, h);
+        if (Orientation == Orientation.Vertical)
+        {
+            var h =
+                Height > 0 ? Height
+                : available.Height < int.MaxValue / 2 ? Math.Max(available.Height, MinLengthVertical)
+                : DefaultLength;
+            var w = Width > 0 ? Width : Tokens.ControlHeight;
+            return new Size(w, h);
+        }
+        else
+        {
+            var w =
+                Width > 0 ? Width
+                : available.Width < int.MaxValue / 2 ? Math.Max(available.Width, MinLengthHorizontal)
+                : DefaultLength;
+            var h = Height > 0 ? Height : Tokens.ControlHeight;
+            return new Size(w, h);
+        }
     }
 }

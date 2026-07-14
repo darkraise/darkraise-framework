@@ -4,12 +4,27 @@ using System.ComponentModel;
 using System.Linq.Expressions;
 using Darkraise.Win32UI.Binding;
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Layout;
 
 /// <summary>Fluent builder for <see cref="Slider"/>.</summary>
 public class SliderBuilder : ViewBuilder<Slider, SliderBuilder>
 {
     public SliderBuilder()
         : base(new Slider()) { }
+
+    /// <summary>Rotates the anatomy 90°: fill grows upward, hit mapping runs bottom (Min) to top (Max).</summary>
+    public SliderBuilder Vertical()
+    {
+        Control.Orientation = Orientation.Vertical;
+        return this;
+    }
+
+    /// <summary>Sets the orientation explicitly (default <see cref="Orientation.Horizontal"/>).</summary>
+    public SliderBuilder WithOrientation(Orientation orientation)
+    {
+        Control.Orientation = orientation;
+        return this;
+    }
 
     /// <summary>Sets the current value.</summary>
     public SliderBuilder Value(double v)
