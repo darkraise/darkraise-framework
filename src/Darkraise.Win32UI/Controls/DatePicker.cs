@@ -300,17 +300,14 @@ public class DatePicker : Panel
     }
 
     /// <summary>
-    /// Fires for EVERY Calendar selection change — a mouse click on a day, the Today button, AND
-    /// every arrow-key preview move while the grid holds keyboard focus (Calendar's own OnKeyDown
-    /// commits eagerly per keystroke; that per-keystroke commit is Calendar's own concern, out of
-    /// 7.5b's scope to change). Always live-syncs the field (so a keyboard-navigated day is visible
-    /// as you arrow around) and, via <see cref="SegmentedDateTimeField.SetDate"/>, always clears
-    /// invalid (date-time.md: "picking any date from the popover always clears the invalid state").
+    /// Fires when the Calendar COMMITS a selection — a mouse click on a day, or Enter/Space on the
+    /// focused day. Arrow keys move Calendar grid focus only and never reach here. Syncs the field
+    /// via <see cref="SegmentedDateTimeField.SetDate"/>, which always clears invalid (date-time.md:
+    /// "picking any date from the popover always clears the invalid state").
     /// Closes ONLY when the grid does not currently hold keyboard focus — i.e. a mouse pick from the
-    /// default (non-Alt+Down-opened) state — so arrow-key browsing doesn't self-close after one
-    /// keystroke; Enter's explicit commit (<see cref="GridFocusProxy"/>) is the keyboard path that
-    /// closes. KNOWN LIMITATION: a mouse click on a day WHILE the grid holds keyboard focus (i.e.
-    /// Alt+Down, then a click) also does not close — see the 7.5b report's concerns.
+    /// default (non-Alt+Down-opened) state; Enter's explicit commit (<see cref="GridFocusProxy"/>)
+    /// is the keyboard path that closes. KNOWN LIMITATION: a mouse click on a day WHILE the grid
+    /// holds keyboard focus (i.e. Alt+Down, then a click) also does not close — see the 7.5b report.
     /// </summary>
     private void OnCalendarSelectionChanged(DateTime? date)
     {
