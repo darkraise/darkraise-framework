@@ -1,0 +1,457 @@
+namespace Darkraise.Tests.Win32UI;
+
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+using Xunit;
+
+/// <summary>
+/// Phase 7.8 (MS-3): AlertDialog as a real control — docs/superpowers/specs/2026-07-14-alertdialog-design.md
+/// tests (a)-(i). All HWND-free: <see cref="ContainerControl.PropagateVisualMode"/> stamps IsVisualNode/
+/// OwnerWindow onto the dialog's constructor-built subtree (badge body, footer buttons) the same way
+/// <c>Window.PropagateRetainedMode</c> would on a real HWND creation, so layout/paint run without ever
+/// creating a popup/window handle.
+/// </summary>
+[Collection("ThemeManager")]
+public class AlertDialogTests
+{
+    public AlertDialogTests() => ThemeManager.Initialize();
+
+    private const int VkEscape = 0x1B;
+    private const int VkReturn = 0x0D;
+
+    private static (Window Window, InputRouter Router) Arrange(AlertDialog dialog, int w = 800, int h = 600)
+    {
+        var window = new Window { Width = w, Height = h };
+        var router = new InputRouter(window);
+        window.SetInputRouterForTest(router);
+        dialog.OwnerWindow = window;
+        dialog.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(dialog);
+        dialog.ArrangeOverride(new Rectangle(0, 0, w, h));
+        return (window, router);
+    }
+
+    private static (Button Cancel, Button Confirm) Footer(AlertDialog dialog)
+    {
+        var footer = Assert.IsType<Panel>(dialog.Footer);
+        return ((Button)footer.Children[0], (Button)footer.Children[1]);
+    }
+
+    // ── (a) Defaults ──
+
+    [Fact]
+    public void Defaults_DismissibleFalse_NoCloseButton_CardWidth360()
+    {
+        var dialog = new AlertDialog { Message = "m", ConfirmText = "Delete" };
+
+        Assert.False(dialog.Dismissible);
+        Assert.False(dialog.ShowCloseButton);
+        Assert.Equal(360, dialog.CardWidth);
+
+        Arrange(dialog);
+        dialog.IsOpen = true;
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(dialog, ctx, 800, 600);
+
+        var card = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRectWithBorder");
+        Assert.Equal(360, card.W);
+
+        // PaintCloseButton's X glyph strokes at 1.5px thickness — absent entirely since
+        // ShowCloseButton=false (and ShowHeaderRow=false skips the whole header block).
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "DrawLine" && r.Thickness == 1.5f);
+    }
+
+    [Fact]
+    public void Defaults_VariantIsDestructive()
+    {
+        var dialog = new AlertDialog();
+        Assert.Equal(SemanticVariant.Destructive, dialog.Variant);
+    }
+
+    // ── (b) Esc cancels despite Dismissible=false; scrim click no-op; popover eats first Esc ──
+
+    [Fact]
+    public void Escape_ClosesDespiteDismissibleFalse_AsCancelNotConfirm()
+    {
+        var dialog = new AlertDialog { Message = "m", ConfirmText = "Delete" };
+        var (_, router) = Arrange(dialog);
+        dialog.IsOpen = true;
+        bool confirmed = false;
+        dialog.Confirmed += () => confirmed = true;
+
+        Assert.True(router.HandleKeyDown(VkEscape));
+
+        Assert.False(dialog.IsOpen);
+        Assert.False(confirmed);
+    }
+
+    [Fact]
+    public void ScrimClick_IsANoOp_DismissibleStaysFalse()
+    {
+        var dialog = new AlertDialog { Message = "m", ConfirmText = "Delete" };
+        Arrange(dialog);
+        dialog.IsOpen = true;
+
+        dialog.OnMouseDown(MouseButton.Left, 5, 5); // top-left corner, well outside the 360-wide card
+
+        Assert.True(dialog.IsOpen);
+    }
+
+    [Fact]
+    public void Escape_PopoverInsideDialog_FirstClosesPopover_SecondCancelsDialog()
+    {
+        var dialog = new AlertDialog { Message = "m", ConfirmText = "Delete" };
+        var (_, router) = Arrange(dialog);
+        dialog.IsOpen = true;
+        var (cancel, _) = Footer(dialog);
+
+        var popover = new Popover { Target = cancel };
+        popover.MarkOpenForTest();
+
+        Assert.True(router.HandleKeyDown(VkEscape));
+        Assert.False(popover.IsOpen);
+        Assert.True(dialog.IsOpen);
+
+        Assert.True(router.HandleKeyDown(VkEscape));
+        Assert.False(dialog.IsOpen);
+    }
+
+    // ── (c) Badge paint ops ──
+
+    [Fact]
+    public void Badge_PaintsFilledEllipseAndStrokedGlyph_DestructiveByDefault()
+    {
+        var dialog = new AlertDialog { Message = "m", ConfirmText = "Delete" };
+        Arrange(dialog);
+        dialog.IsOpen = true;
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(dialog, ctx, 800, 600);
+
+        var t = ThemeManager.Current;
+        var badgeFill = Assert.Single(ctx.Rects, r => r.Op == "FillEllipse");
+        Assert.Equal(40, badgeFill.W);
+        Assert.Equal(40, badgeFill.H);
+        Assert.Equal(t.Destructive.Base.WithAlpha(36), badgeFill.Color);
+
+        var glyphStroke = Assert.Single(ctx.Rects, r => r.Op == "StrokePath" && r.Color == t.Destructive.Base);
+        Assert.NotEqual(0, glyphStroke.W);
+    }
+
+    [Fact]
+    public void Warning_RendersWarningColorSetOnBadgeAndVerbButton()
+    {
+        var dialog = new AlertDialog
+        {
+            Message = "m",
+            ConfirmText = "Restart",
+            Variant = SemanticVariant.Warning,
+        };
+        Arrange(dialog);
+        dialog.IsOpen = true;
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(dialog, ctx, 800, 600);
+
+        var t = ThemeManager.Current;
+        Assert.Contains(ctx.Rects, r => r.Op == "FillEllipse" && r.Color == t.Warning.Base.WithAlpha(36));
+
+        var (_, confirm) = Footer(dialog);
+        Assert.Equal(ButtonVariant.Warning, confirm.Variant);
+    }
+
+    // ── (d) Footer order/alignment/gap + initial focus ──
+
+    [Fact]
+    public void Footer_CancelThenVerb_RightAligned_SpacingSmGap()
+    {
+        var dialog = new AlertDialog { Message = "m", ConfirmText = "Delete" };
+        Arrange(dialog);
+        dialog.IsOpen = true;
+        var (cancel, confirm) = Footer(dialog);
+
+        Assert.Equal("Cancel", cancel.Text);
+        Assert.Equal("Delete", confirm.Text);
+        Assert.True(confirm.X > cancel.X); // verb sits after Cancel, right-aligned
+        Assert.Equal(ThemeManager.Current.SpacingSm, confirm.X - (cancel.X + cancel.Width));
+    }
+
+    [Fact]
+    public void InitialFocus_LandsOnCancel()
+    {
+        var dialog = new AlertDialog { Message = "m", ConfirmText = "Delete" };
+        var (_, router) = Arrange(dialog);
+        dialog.IsOpen = true;
+        var (cancel, _) = Footer(dialog);
+
+        Assert.Same(cancel, router.FocusedControl);
+    }
+
+    [Fact]
+    public void InitialFocus_TypeToConfirmVariant_LandsOnInput()
+    {
+        var dialog = new AlertDialog
+        {
+            Message = "m",
+            ConfirmText = "Delete",
+            TypeToConfirm = "quarterly-report.xlsx",
+        };
+        var (_, router) = Arrange(dialog);
+        dialog.IsOpen = true;
+
+        Assert.NotNull(dialog.ConfirmInput);
+        Assert.Same(dialog.ConfirmInput, router.FocusedControl);
+    }
+
+    // ── (e) Confirmed fires on verb click/Enter then closes; Cancel/Esc close without Confirmed ──
+
+    [Fact]
+    public void Confirm_Click_FiresConfirmedThenCloses()
+    {
+        var dialog = new AlertDialog { Message = "m", ConfirmText = "Delete" };
+        Arrange(dialog);
+        dialog.IsOpen = true;
+        bool confirmed = false;
+        dialog.Confirmed += () => confirmed = true;
+        var (_, confirm) = Footer(dialog);
+
+        confirm.OnClick();
+
+        Assert.True(confirmed);
+        Assert.False(dialog.IsOpen);
+    }
+
+    [Fact]
+    public void Confirm_EnterKey_FiresConfirmedThenCloses()
+    {
+        var dialog = new AlertDialog { Message = "m", ConfirmText = "Delete" };
+        Arrange(dialog);
+        dialog.IsOpen = true;
+        bool confirmed = false;
+        dialog.Confirmed += () => confirmed = true;
+        var (_, confirm) = Footer(dialog);
+
+        confirm.OnKeyDown(VkReturn); // ActivatesOnEnter fires OnClick immediately
+
+        Assert.True(confirmed);
+        Assert.False(dialog.IsOpen);
+    }
+
+    [Fact]
+    public void Confirm_HandlerSetsBusySynchronously_SuppressesAutoClose()
+    {
+        // A Confirmed handler that flips IsBusy=true (kicking off a real async operation) keeps the
+        // dialog open so the busy spinner is actually visible — the consumer owns closing it once
+        // that operation resolves.
+        var dialog = new AlertDialog { Message = "m", ConfirmText = "Delete" };
+        Arrange(dialog);
+        dialog.IsOpen = true;
+        dialog.Confirmed += () => dialog.IsBusy = true;
+        var (_, confirm) = Footer(dialog);
+
+        confirm.OnClick();
+
+        Assert.True(dialog.IsOpen);
+        Assert.True(confirm.IsBusy);
+    }
+
+    [Fact]
+    public void Cancel_Click_ClosesWithoutConfirmed()
+    {
+        var dialog = new AlertDialog { Message = "m", ConfirmText = "Delete" };
+        Arrange(dialog);
+        dialog.IsOpen = true;
+        bool confirmed = false;
+        dialog.Confirmed += () => confirmed = true;
+        var (cancel, _) = Footer(dialog);
+
+        cancel.OnClick();
+
+        Assert.False(confirmed);
+        Assert.False(dialog.IsOpen);
+    }
+
+    // ── (f) TypeToConfirm gating ──
+
+    [Fact]
+    public void TypeToConfirm_VerbDisabledUntilExactOrdinalMatch_MismatchReDisables()
+    {
+        var dialog = new AlertDialog
+        {
+            Message = "m",
+            ConfirmText = "Delete",
+            TypeToConfirm = "quarterly-report.xlsx",
+        };
+        Arrange(dialog);
+        dialog.IsOpen = true;
+        var (_, confirm) = Footer(dialog);
+        var input = dialog.ConfirmInput!;
+
+        Assert.False(confirm.Enabled);
+
+        input.SimulateTypedTextForTest("quarterly-report");
+        Assert.False(confirm.Enabled); // partial match
+
+        input.SimulateTypedTextForTest("quarterly-report.xlsx");
+        Assert.True(confirm.Enabled);
+
+        input.SimulateTypedTextForTest("Quarterly-Report.xlsx"); // case mismatch — ordinal, case-sensitive
+        Assert.False(confirm.Enabled);
+    }
+
+    // ── (g) Busy: spinner swap + width held, both buttons ignore input, Esc no-op, restores ──
+
+    [Fact]
+    public void Busy_SwapsToSpinner_HoldsWidth_IgnoresInput_EscNoOp_ThenRestores()
+    {
+        var dialog = new AlertDialog { Message = "m", ConfirmText = "Delete" };
+        var (_, router) = Arrange(dialog);
+        dialog.IsOpen = true;
+        var (cancel, confirm) = Footer(dialog);
+        int widthBefore = confirm.Width;
+        bool confirmed = false;
+        dialog.Confirmed += () => confirmed = true;
+
+        dialog.IsBusy = true;
+        Assert.True(confirm.IsBusy);
+
+        // Force a fresh remeasure while busy — the width must still match, proving the hold is
+        // structural (Text stays set, MeasureOverride is unaffected by IsBusy), not incidental.
+        dialog.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        Assert.Equal(widthBefore, confirm.Width);
+        Assert.True(confirm.Enabled); // busy must NOT dim to DisabledOpacity — distinct from disabled
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(dialog, ctx, 800, 600);
+        Assert.Contains(ctx.Rects, r => r.Op == "StrokePath"); // spinner arc paints via SpinnerArc.Draw
+
+        confirm.OnClick();
+        Assert.False(confirmed);
+        Assert.True(dialog.IsOpen);
+
+        cancel.OnClick();
+        Assert.True(dialog.IsOpen); // cancel ignored too
+
+        Assert.False(router.HandleKeyDown(VkEscape)); // no-op while busy — not even consumed
+        Assert.True(dialog.IsOpen);
+
+        dialog.IsBusy = false;
+        Assert.False(confirm.IsBusy);
+
+        var ctx2 = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(dialog, ctx2, 800, 600);
+        Assert.Contains(ctx2.Texts, t => t.Text == "Delete"); // label restored
+
+        Assert.True(router.HandleKeyDown(VkEscape)); // Esc works again
+        Assert.False(dialog.IsOpen);
+    }
+
+    // ── (h) Verb focus-visible ring in variant base + 25% halo ──
+
+    [Fact]
+    public void ConfirmButton_FocusVisible_RingsInDestructiveColorSet()
+    {
+        var dialog = new AlertDialog { Message = "m", ConfirmText = "Delete" };
+        Arrange(dialog);
+        dialog.IsOpen = true;
+        var (_, confirm) = Footer(dialog);
+
+        confirm.IsFocusVisible = true;
+        confirm.OnGotFocus();
+
+        var t = ThemeManager.Current;
+        var expected = FocusRing.ForColorSet(t, t.Destructive);
+        Assert.NotNull(confirm.CurrentBoxStyle.FocusRing);
+        Assert.Equal(expected, confirm.CurrentBoxStyle.FocusRing!.Value);
+    }
+
+    [Fact]
+    public void ConfirmButton_FocusVisible_Warning_RingsInWarningColorSet()
+    {
+        var dialog = new AlertDialog
+        {
+            Message = "m",
+            ConfirmText = "Restart",
+            Variant = SemanticVariant.Warning,
+        };
+        Arrange(dialog);
+        dialog.IsOpen = true;
+        var (_, confirm) = Footer(dialog);
+
+        confirm.IsFocusVisible = true;
+        confirm.OnGotFocus();
+
+        var t = ThemeManager.Current;
+        var expected = FocusRing.ForColorSet(t, t.Warning);
+        Assert.Equal(expected, confirm.CurrentBoxStyle.FocusRing!.Value);
+    }
+
+    // D5 recon: confirms Button did NOT already derive its focus ring from a solid variant before
+    // this task — every OTHER variant still gets the framework-default accent ring, not its own fill
+    // color, so Destructive/Warning's ColorSet-derived ring above is the (additive) extension, not a pin.
+    [Fact]
+    public void Button_NonSemanticVariants_KeepDefaultAccentRing()
+    {
+        var btn = new Button { Variant = ButtonVariant.Primary, Text = "OK" };
+        btn.IsFocusVisible = true;
+        btn.OnGotFocus();
+
+        var t = ThemeManager.Current;
+        Assert.Equal(FocusRing.Default(t), btn.CurrentBoxStyle.FocusRing!.Value);
+    }
+
+    // ── (i) CardWidth=null ModalDialog sizing regression ──
+
+    [Fact]
+    public void PlainModalDialog_CardWidthNull_StillAutoSizesToContentClamp()
+    {
+        // Mirrors ModalDialogTests.CloseButton_Hover_PaintsSubtleHoverFillAtRadiusSm's documented math:
+        // Title="" -> card clamps to MinCardW=280.
+        var dialog = new ModalDialog { Title = "", BackdropBlur = 0 };
+        Assert.Null(dialog.CardWidth);
+        dialog.IsVisualNode = true;
+        dialog.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        dialog.IsOpen = true;
+
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(dialog, ctx, 800, 600);
+
+        var card = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRectWithBorder");
+        Assert.Equal(280, card.W);
+    }
+
+    // ── D5 Variant guard (decision 5: "guard to Destructive/Warning ... coerce documented") ──
+
+    [Theory]
+    [InlineData(SemanticVariant.Default)]
+    [InlineData(SemanticVariant.Accent)]
+    [InlineData(SemanticVariant.Success)]
+    [InlineData(SemanticVariant.Info)]
+    [InlineData(SemanticVariant.Custom)]
+    public void Variant_NonAlertValue_CoercesToDestructive(SemanticVariant input)
+    {
+        var dialog = new AlertDialog
+        {
+            Message = "m",
+            ConfirmText = "Delete",
+            Variant = input,
+        };
+        Assert.Equal(SemanticVariant.Destructive, dialog.Variant);
+    }
+
+    [Fact]
+    public void Variant_Warning_IsAccepted()
+    {
+        var dialog = new AlertDialog
+        {
+            Message = "m",
+            ConfirmText = "Restart",
+            Variant = SemanticVariant.Warning,
+        };
+        Assert.Equal(SemanticVariant.Warning, dialog.Variant);
+    }
+}

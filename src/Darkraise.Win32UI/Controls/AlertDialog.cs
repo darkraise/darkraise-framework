@@ -1,0 +1,372 @@
+namespace Darkraise.Win32UI.Controls;
+
+using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
+
+/// <summary>
+/// <see cref="ModalDialog"/> specialization for confirming a destructive or irreversible action —
+/// modals.md §AlertDialog. Owns its whole anatomy (badge + title + consequences copy + optional
+/// type-to-confirm input + Cancel/verb footer); the caller supplies only <see cref="Message"/>,
+/// <see cref="ConfirmText"/>, and optionally <see cref="BadgeIcon"/>/<see cref="TypeToConfirm"/>.
+/// </summary>
+/// <remarks>
+/// Usage:
+/// <code>
+/// var dialog = new AlertDialog
+/// {
+///     Message = "This permanently deletes quarterly-report.xlsx and its 3 revisions.",
+///     ConfirmText = "Delete file",
+/// };
+/// dialog.Confirmed += () => DeleteFile();
+/// window.Add(dialog);
+/// dialog.IsOpen = true;
+/// </code>
+/// </remarks>
+public class AlertDialog : ModalDialog
+{
+    private const int FixedCardWidth = 360;
+
+    private readonly AlertDialogBody _body;
+    private readonly Button _cancelButton;
+    private readonly Button _confirmButton;
+
+    private bool _isBusy;
+    private string _message = "";
+    private string _confirmText = "";
+    private string _cancelText = "Cancel";
+    private IconKind _badgeIcon = IconKind.TriangleAlert;
+    private string? _typeToConfirm;
+
+    public AlertDialog()
+    {
+        // Guarded default (see the shadowed Variant property below) — written directly to the base
+        // property since the shadow's setter touches _confirmButton/_body, not yet constructed here.
+        base.Variant = SemanticVariant.Destructive;
+
+        // D2: scrim click stays inert (Dismissible=false); no header close-X (the user must pick a
+        // button). Esc still cancels via CanEscapeClose below, independent of Dismissible.
+        Dismissible = false;
+        ShowCloseButton = false;
+        CardWidth = FixedCardWidth;
+
+        _body = new AlertDialogBody(this);
+        Content = _body;
+
+        _cancelButton = new Button { Variant = ButtonVariant.Outline, Text = _cancelText };
+        _cancelButton.Click += OnCancelClicked;
+
+        _confirmButton = new Button { Variant = ConfirmButtonVariant, Text = _confirmText };
+        _confirmButton.Click += OnConfirmClicked;
+
+        var footer = new Panel
+        {
+            Layout = new StackLayout(Orientation.Horizontal, Tokens.SpacingSm)
+            {
+                Justify = StackJustify.End,
+                Align = StackAlign.Center,
+            },
+        };
+        footer.Add(_cancelButton);
+        footer.Add(_confirmButton);
+        Footer = footer;
+    }
+
+    /// <summary>
+    /// Guarded to <see cref="SemanticVariant.Destructive"/> (default) or
+    /// <see cref="SemanticVariant.Warning"/> per modals.md §AlertDialog "Variants &amp; sizes" — any
+    /// other value coerces to Destructive. Shadows <see cref="ModalDialog.Variant"/> (not virtual
+    /// there) to add the guard while writing through to the base property, which still drives
+    /// <see cref="ModalDialog.AccentColor"/>/<see cref="ResolvedColors"/>. Caveat: a caller holding
+    /// this instance through a <c>ModalDialog</c>-typed reference bypasses the guard.
+    /// </summary>
+    public new SemanticVariant Variant
+    {
+        get => base.Variant;
+        set
+        {
+            base.Variant = value is SemanticVariant.Destructive or SemanticVariant.Warning ? value : SemanticVariant.Destructive;
+            _confirmButton.Variant = ConfirmButtonVariant;
+            _body.Invalidate();
+        }
+    }
+
+    /// <summary>
+    /// The consequences copy — 13px <c>ForegroundMuted</c> below the title, exactly what happens and
+    /// what cannot be undone, naming the object.
+    /// </summary>
+    public string Message
+    {
+        get => _message;
+        set
+        {
+            if (_message == value)
+                return;
+            _message = value;
+            _body.Message = value;
+            RequestHostLayout();
+        }
+    }
+
+    /// <summary>
+    /// Title text rendered in the body under the badge — modals.md: "left-aligned under the badge".
+    /// Shadows <see cref="ModalDialog.Title"/> (never painted for AlertDialog — see
+    /// <see cref="ModalDialog.ShowHeaderRow"/>); the base property is left untouched. Same
+    /// base-typed-reference caveat as <see cref="Variant"/>.
+    /// </summary>
+    public new string Title
+    {
+        get => _body.Title;
+        set
+        {
+            _body.Title = value;
+            RequestHostLayout();
+        }
+    }
+
+    /// <summary>The verb button's label — required, no "OK" fallback (modals.md: "restates the verb and count").</summary>
+    public string ConfirmText
+    {
+        get => _confirmText;
+        set
+        {
+            if (_confirmText == value)
+                return;
+            _confirmText = value;
+            _confirmButton.Text = value;
+        }
+    }
+
+    /// <summary>The safe-exit button's label. Defaults to "Cancel" (modals.md: "Cancel is always literally 'Cancel'").</summary>
+    public string CancelText
+    {
+        get => _cancelText;
+        set
+        {
+            if (_cancelText == value)
+                return;
+            _cancelText = value;
+            _cancelButton.Text = value;
+        }
+    }
+
+    /// <summary>
+    /// The 20px badge glyph. Default <see cref="IconKind.TriangleAlert"/> (destruction); modals.md
+    /// suggests <see cref="IconKind.CircleAlert"/> for irreversible-but-not-deleting actions.
+    /// </summary>
+    public IconKind BadgeIcon
+    {
+        get => _badgeIcon;
+        set
+        {
+            if (_badgeIcon == value)
+                return;
+            _badgeIcon = value;
+            _body.Invalidate();
+        }
+    }
+
+    /// <summary>
+    /// Non-null adds a Cell-height input under the copy; the verb button stays disabled until the
+    /// typed value matches this string ORDINAL (case-sensitive — it names an object). Reserve for
+    /// bulk/cascade deletions (modals.md §AlertDialog "Type-to-confirm").
+    /// </summary>
+    public string? TypeToConfirm
+    {
+        get => _typeToConfirm;
+        set
+        {
+            if (_typeToConfirm == value)
+                return;
+            _typeToConfirm = value;
+            _body.ShowConfirmInput = value is not null;
+            UpdateConfirmEnabled();
+            RequestHostLayout();
+        }
+    }
+
+    /// <summary>
+    /// True while a confirmed action is in flight: the verb label swaps to a spinner (width held —
+    /// see <see cref="Button.IsBusy"/>), both footer buttons ignore input, and Esc is a no-op
+    /// (<see cref="CanEscapeClose"/>). The operation itself is consumer-owned: set this from the
+    /// <see cref="Confirmed"/> handler, then back to false when it settles.
+    /// </summary>
+    public bool IsBusy
+    {
+        get => _isBusy;
+        set
+        {
+            if (_isBusy == value)
+                return;
+            _isBusy = value;
+            _confirmButton.IsBusy = value;
+        }
+    }
+
+    /// <summary>Fires once, then the dialog closes. Every OTHER close path (Cancel, Esc, close button
+    /// on a plain ModalDialog — never shown here) is a cancel and does not fire this.</summary>
+    public event System.Action? Confirmed;
+
+    /// <summary>The full resolved <see cref="ColorSet"/> for the guarded <see cref="Variant"/> — never
+    /// null, unlike <see cref="ModalDialog.AccentColor"/>'s Default fallback, since Variant can only be
+    /// Destructive or Warning here.</summary>
+    internal ColorSet ResolvedColors => Variant.Colors(Tokens)!;
+
+    internal TextBox? ConfirmInput => _body.ConfirmInput;
+
+    private ButtonVariant ConfirmButtonVariant =>
+        Variant == SemanticVariant.Warning ? ButtonVariant.Warning : ButtonVariant.Destructive;
+
+    protected override bool ShowHeaderRow => false;
+
+    protected override Control? GetInitialFocus() => TypeToConfirm is not null ? _body.ConfirmInput : _cancelButton;
+
+    // Esc always cancels (independent of Dismissible, which stays false to block scrim-click) —
+    // except while busy, where it's a no-op (a confirm in flight must not be visually cancellable).
+    protected override bool CanEscapeClose() => !_isBusy;
+
+    private void OnCancelClicked()
+    {
+        if (_isBusy)
+            return;
+        IsOpen = false;
+    }
+
+    private void OnConfirmClicked()
+    {
+        if (_isBusy)
+            return;
+        Confirmed?.Invoke();
+        // A Confirmed handler that synchronously sets IsBusy = true (to run a real async operation
+        // and show the spinner) suppresses the auto-close — the consumer then owns closing the
+        // dialog once that operation resolves (the IsBusy doc's "operation itself is consumer-owned"
+        // ledger note). The common synchronous handler leaves IsBusy false, so it closes immediately —
+        // "fires then closes" still holds for that case.
+        if (!_isBusy)
+            IsOpen = false;
+    }
+
+    internal void OnConfirmInputChanged() => UpdateConfirmEnabled();
+
+    private void UpdateConfirmEnabled() =>
+        _confirmButton.Enabled =
+            TypeToConfirm is null || string.Equals(_body.ConfirmInputText, TypeToConfirm, System.StringComparison.Ordinal);
+
+    /// <summary>
+    /// Body composite: paints the badge directly (plain filled ellipse + stroked glyph — modals.md's
+    /// D2D notes forbid gradient/glow) and lays out the Title/Message <see cref="Label"/>s plus the
+    /// optional type-to-confirm <see cref="TextBox"/> — a real child so it participates in
+    /// hit-testing/focus. Owning this measurement is what lets the fixed-width, content-clamped-height
+    /// <see cref="ModalDialog.CardWidth"/> card auto-size to the badge+title+copy+input stack.
+    /// </summary>
+    private sealed class AlertDialogBody : ContainerControl
+    {
+        private const int BadgeSize = 40;
+        private const float BadgeIconSize = 20f;
+
+        private readonly AlertDialog _owner;
+        private readonly Label _titleLabel;
+        private readonly Label _messageLabel;
+        private TextBox? _confirmInput;
+
+        public AlertDialogBody(AlertDialog owner)
+        {
+            _owner = owner;
+            UsesBoxModel = true;
+            _titleLabel = new Label { FontWeight = Tokens.FontWeightBold, FontSizeKind = FontSize.Title };
+            _messageLabel = new Label
+            {
+                Wrap = true,
+                TextColor = ThemeColor.Muted,
+                FontSizeKind = FontSize.Body,
+            };
+            Add(_titleLabel);
+            Add(_messageLabel);
+        }
+
+        public string Title
+        {
+            get => _titleLabel.Text;
+            set => _titleLabel.Text = value;
+        }
+
+        public string Message
+        {
+            get => _messageLabel.Text;
+            set => _messageLabel.Text = value;
+        }
+
+        internal TextBox? ConfirmInput => _confirmInput;
+
+        internal string ConfirmInputText => _confirmInput?.Text ?? "";
+
+        public bool ShowConfirmInput
+        {
+            get => _confirmInput is not null;
+            set
+            {
+                if (value == ShowConfirmInput)
+                    return;
+                if (value)
+                {
+                    _confirmInput = new TextBox { Height = Tokens.Cell };
+                    _confirmInput.TextChanged += _ => _owner.OnConfirmInputChanged();
+                    Add(_confirmInput);
+                }
+                else
+                {
+                    var old = _confirmInput!;
+                    _confirmInput = null;
+                    Remove(old);
+                }
+            }
+        }
+
+        protected override BoxStyle ComputeBoxStyle() => new() { ClipChildren = false };
+
+        protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
+        {
+            var set = _owner.ResolvedColors;
+            float bx = contentArea.X;
+            float by = contentArea.Y + Tokens.SpacingLg;
+            // §3.4 subtle fill: variant Base @14% (α36) — same recipe Alert/Avatar use. Plain filled
+            // ellipse only, per modals.md's D2D notes (no gradient, no glow).
+            ctx.FillEllipse(bx, by, BadgeSize, BadgeSize, set.Base.WithAlpha(36));
+            float off = (BadgeSize - BadgeIconSize) / 2f;
+            IconPainter.Stroke(ctx, _owner.BadgeIcon, bx + off, by + off, BadgeIconSize, set.Base);
+        }
+
+        public override Size MeasureOverride(Size available)
+        {
+            if (HasExplicitWidth && HasExplicitHeight)
+                return new Size(Width, Height);
+            int w = HasExplicitWidth ? Width : available.Width;
+            var titleSize = _titleLabel.Measure(new Size(w, 10_000));
+            var msgSize = _messageLabel.Measure(new Size(w, 10_000));
+            int h = Tokens.SpacingLg + BadgeSize + Tokens.SpacingMd + titleSize.Height + Tokens.SpacingXs + msgSize.Height;
+            if (_confirmInput is not null)
+                h += Tokens.SpacingMd + Tokens.Cell;
+            return new Size(w, h);
+        }
+
+        public override void PerformLayout()
+        {
+            if (Width <= 0 || Height <= 0)
+                return;
+
+            int titleY = Tokens.SpacingLg + BadgeSize + Tokens.SpacingMd;
+            var titleSize = _titleLabel.Measure(new Size(Width, 10_000));
+            _titleLabel.ArrangeOverride(new Rectangle(0, titleY, Width, titleSize.Height));
+
+            int msgY = titleY + titleSize.Height + Tokens.SpacingXs;
+            var msgSize = _messageLabel.Measure(new Size(Width, 10_000));
+            _messageLabel.ArrangeOverride(new Rectangle(0, msgY, Width, msgSize.Height));
+
+            if (_confirmInput is not null)
+            {
+                int inputY = msgY + msgSize.Height + Tokens.SpacingMd;
+                _confirmInput.ArrangeOverride(new Rectangle(0, inputY, Width, Tokens.Cell));
+            }
+        }
+    }
+}
