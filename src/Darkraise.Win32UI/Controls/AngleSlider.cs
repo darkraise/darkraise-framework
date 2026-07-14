@@ -40,9 +40,10 @@ public class AngleSlider : Control, IFrameTickable
 
     /// <summary>
     /// Current angle in degrees, normalised to <c>[0, 360)</c>. Setting this (e.g. from a binding)
-    /// animates the sweep/thumb along the shorter arc over <see cref="ThemeTokens.MotionStateMs"/>
-    /// (range-pickers.md Motion) and raises <see cref="ValueChanged"/>, so it is safe to drive
-    /// two-way bindings through it. Drag updates go through the instant (non-animated) internal path.
+    /// animates the sweep/thumb along the shorter arc via <see cref="AngleTween"/> (a framerate-independent
+    /// decay at the range-pickers.md Motion tempo; reduced motion snaps) and raises
+    /// <see cref="ValueChanged"/>, so it is safe to drive two-way bindings through it.
+    /// Drag updates go through the instant (non-animated) internal path.
     /// </summary>
     public float ValueDegrees
     {
