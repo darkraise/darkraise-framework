@@ -44,6 +44,39 @@ public class Tooltip : Popover
     /// </summary>
     public bool FollowCursor { get; set; }
 
+    /// <summary>
+    /// Grace period (ms) after the pointer leaves the trigger during which the popup stays open,
+    /// crossable by moving the pointer into the popup content itself before it elapses (the
+    /// <c>SpacingSm</c> gap between trigger and card). 0 (the default) short-circuits straight to the
+    /// existing instant-close path — a plain tooltip is inert text, never interactive, so there is
+    /// nothing in it worth crossing the gap for. <see cref="HoverCard"/> overrides 300.
+    /// </summary>
+    protected virtual int CloseGraceMs => 0;
+
+    internal int CloseGraceMsForTest => CloseGraceMs;
+
+    /// <summary>
+    /// Whether closing this popup stamps the shared warm-chain timestamp, and whether opening it
+    /// checks that timestamp to skip the dwell. True for a plain <see cref="Tooltip"/> — scrubbing
+    /// along a toolbar reads each label without paying the dwell per button.
+    /// <see cref="HoverCard"/> overrides false: its longer dwell always applies ("so scans don't
+    /// detonate cards"), and a fast toolbar scrub must never warm-open a hover card either.
+    /// </summary>
+    protected virtual bool ParticipatesInWarmChain => true;
+
+    internal bool ParticipatesInWarmChainForTest => ParticipatesInWarmChain;
+
+    // Warm chain (decision 3): a static timestamp shared by every Tooltip/HoverCard on the process —
+    // "per-UI-thread" in the design doc, but Win32UI only ever drives one UI thread's worth of hover
+    // interaction at a time in practice, so a single static keeps this simple (KISS) rather than
+    // adding ThreadStatic machinery nothing else in the framework uses.
+    private static long _lastWarmCloseTick = long.MinValue;
+    private const int WarmChainWindowMs = 300;
+
+    /// <summary>Test seam: reset the shared warm-chain timestamp so one test's close can't warm-open
+    /// a tooltip in an unrelated test.</summary>
+    internal static void ResetWarmChainForTest() => _lastWarmCloseTick = long.MinValue;
+
     private RECT _cursorAnchor;
     private bool _cursorAnchorValid;
 
@@ -53,8 +86,17 @@ public class Tooltip : Popover
     /// <inheritdoc/>
     protected override bool DismissesOtherPopoversOnOpen => false;
 
-    private long _enterTimestamp;
+    // Open-dwell and close-grace both accumulate real per-tick deltaMs (the NumberInputStepper
+    // auto-repeat precedent) rather than diffing against a captured start timestamp, so a test can
+    // drive them deterministically via AdvanceHoverClockForTest without a wall clock.
     private bool _hoverPending;
+    private float _dwellElapsedMs;
+    private bool _closeGracePending;
+    private float _closeGraceElapsedMs;
+
+    internal bool IsHoverPendingForTest => _hoverPending;
+
+    internal bool IsCloseGracePendingForTest => _closeGracePending;
 
     protected override void AttachTrigger(Control target)
     {
@@ -83,39 +125,125 @@ public class Tooltip : Popover
 
     private void OnTargetEntered()
     {
-        // Capture the timestamp; defer Open() by polling on the target's
-        // OwnerWindow frame scheduler. Using the FrameScheduler avoids
-        // creating a per-tooltip SetTimer + the WndProc routing that goes
-        // with it; the 8 ms granularity is overkill for a 500 ms delay but
-        // costs nothing extra since the scheduler is already running for
-        // other animated controls.
-        _enterTimestamp = System.Environment.TickCount64;
-        _hoverPending = true;
-        var win = TargetOwnerWindow();
-        if (win?.FrameScheduler is { } fs)
+        if (_closeGracePending)
         {
-            // The shim is never added to the visual tree, so it has no OwnerWindow of its own. Give it the
-            // target's window before registering: FrameScheduler.Tick drops any continuous control whose
-            // OwnerWindow is null (treating it as orphaned), which would otherwise unregister the shim
-            // before its first tick — so the dwell timer would never advance and the tooltip never opens.
-            _hoverTickShim.OwnerWindow = win;
-            fs.RegisterContinuous(_hoverTickShim);
+            // Re-entering the trigger mid-grace cancels the close countdown — the popup is already
+            // open, there is no dwell to restart.
+            CancelCloseGrace();
+            return;
         }
+        if (IsOpen)
+            return;
+
+        StartDwell();
     }
 
-    private void OnTargetExited() => CancelHover();
+    private void OnTargetExited()
+    {
+        if (CloseGraceMs <= 0 || !IsOpen)
+        {
+            // Zero grace (plain Tooltip) — or the pointer left while still mid-dwell, before
+            // anything opened — short-circuits straight to the original instant-close path.
+            CancelHover();
+            return;
+        }
+        StartCloseGrace();
+    }
 
     private void OnTargetClicked() => CancelHover();
+
+    private void StartDwell()
+    {
+        if (ParticipatesInWarmChain && IsWithinWarmChainWindow())
+        {
+            // Warm state (decision 3): an adjacent sibling opens with no dwell.
+            OpenInstantly();
+            return;
+        }
+
+        _hoverPending = true;
+        _dwellElapsedMs = 0f;
+        SyncShimRegistration();
+    }
+
+    private static bool IsWithinWarmChainWindow() =>
+        _lastWarmCloseTick != long.MinValue && System.Environment.TickCount64 - _lastWarmCloseTick <= WarmChainWindowMs;
+
+    private void OpenInstantly()
+    {
+        _hoverPending = false;
+        _dwellElapsedMs = 0f;
+        // Snapshot the cursor where the dwell would have completed so the tip opens at the pointer.
+        if (AnchorToCursor)
+            CaptureCursorAnchor();
+        SyncShimRegistration();
+        IsOpen = true;
+    }
+
+    private void StartCloseGrace()
+    {
+        _closeGracePending = true;
+        _closeGraceElapsedMs = 0f;
+        SyncShimRegistration();
+    }
+
+    private void CancelCloseGrace()
+    {
+        _closeGracePending = false;
+        _closeGraceElapsedMs = 0f;
+        SyncShimRegistration();
+    }
+
+    /// <summary>
+    /// Any close of an OPEN warm participant must stamp the warm chain and drop stale dwell/grace
+    /// state — including closes that bypass <see cref="CancelHover"/> entirely, like Esc-dismissal
+    /// (<see cref="IDismissibleOverlay.DismissForEscape"/> calls <c>Close()</c> directly) or an
+    /// ancestor <see cref="ScrollViewer"/> auto-closing the popup. Routing all of that through this
+    /// one override keeps the "any warm participant closes" rule (decision 3) and the idle-zero shim
+    /// unregistration correct regardless of which path triggered the close.
+    /// </summary>
+    protected override void Close()
+    {
+        bool wasOpen = IsOpen;
+        _hoverPending = false;
+        _dwellElapsedMs = 0f;
+        _closeGracePending = false;
+        _closeGraceElapsedMs = 0f;
+        UnregisterShim();
+        if (wasOpen && ParticipatesInWarmChain)
+            _lastWarmCloseTick = System.Environment.TickCount64;
+        base.Close();
+    }
+
+    /// <summary>Pointer crossed the <c>SpacingSm</c> gap onto the card itself — cancels a pending close grace.</summary>
+    protected override void OnPopupPointerEnter()
+    {
+        base.OnPopupPointerEnter();
+        if (_closeGracePending)
+            CancelCloseGrace();
+    }
+
+    /// <summary>
+    /// Pointer left the card — re-arms the same close grace (symmetric: the gap is crossable in both
+    /// directions). No-op for a plain Tooltip (<see cref="CloseGraceMs"/> 0), whose surface is inert.
+    /// </summary>
+    protected override void OnPopupPointerExit()
+    {
+        base.OnPopupPointerExit();
+        if (CloseGraceMs > 0 && IsOpen)
+            StartCloseGrace();
+    }
 
     private void CancelHover()
     {
         _hoverPending = false;
-        var win = TargetOwnerWindow();
-        if (win?.FrameScheduler is { } fs)
-            fs.UnregisterContinuous(_hoverTickShim);
+        _dwellElapsedMs = 0f;
+        _closeGracePending = false;
+        _closeGraceElapsedMs = 0f;
+        UnregisterShim();
 
         if (IsOpen)
-            IsOpen = false;
+            IsOpen = false; // routes through the Close() override above: clears state again + stamps the warm chain
         // Re-capture the cursor on the next open rather than reusing the previous tip's point.
         _cursorAnchorValid = false;
     }
@@ -152,38 +280,67 @@ public class Tooltip : Popover
     {
         private readonly Tooltip _owner = owner;
 
-        void Graphics.IFrameTickable.OnFrameTick(float deltaMs) => _owner.OnHoverTick();
+        void Graphics.IFrameTickable.OnFrameTick(float deltaMs) => _owner.OnHoverTick(deltaMs);
     }
 
     private HoverTickShim? _hoverTickShimInstance;
     private HoverTickShim _hoverTickShim => _hoverTickShimInstance ??= new HoverTickShim(this);
 
+    internal Control HoverTickShimForTest => _hoverTickShim;
+
     private bool Following => FollowCursor && AnchorToCursor;
 
-    private void OnHoverTick()
+    /// <summary>Register the shim if the open dwell, close grace, or cursor-follow needs ticks; unregister otherwise.</summary>
+    private void SyncShimRegistration()
     {
-        // Follow phase: while the tip is open, keep ticking to track the cursor.
+        if (_hoverPending || _closeGracePending || Following)
+            RegisterShim();
+        else
+            UnregisterShim();
+    }
+
+    private void RegisterShim()
+    {
+        var win = TargetOwnerWindow();
+        if (win?.FrameScheduler is { } fs)
+        {
+            // The shim is never added to the visual tree, so it has no OwnerWindow of its own. Give it the
+            // target's window before registering: FrameScheduler.Tick drops any continuous control whose
+            // OwnerWindow is null (treating it as orphaned), which would otherwise unregister the shim
+            // before its first tick — so the dwell/grace timer would never advance.
+            _hoverTickShim.OwnerWindow = win;
+            fs.RegisterContinuous(_hoverTickShim);
+        }
+    }
+
+    private void UnregisterShim() => TargetOwnerWindow()?.FrameScheduler?.UnregisterContinuous(_hoverTickShim);
+
+    /// <summary>Test seam: drives the REAL tick path (via the shim's <c>IFrameTickable</c> dispatch)
+    /// with a synthetic delta — no wall clock, no live FrameScheduler registration required.</summary>
+    internal void AdvanceHoverClockForTest(float deltaMs) => ((Graphics.IFrameTickable)_hoverTickShim).OnFrameTick(deltaMs);
+
+    private void OnHoverTick(float deltaMs)
+    {
         if (IsOpen)
         {
+            // Follow phase: while the tip is open, keep ticking to track the cursor.
             if (Following)
                 UpdateCursorFollow();
+
+            if (_closeGracePending)
+            {
+                _closeGraceElapsedMs += deltaMs;
+                if (_closeGraceElapsedMs >= CloseGraceMs)
+                    CancelHover(); // grace elapsed with the pointer over neither trigger nor card — normal close path
+            }
             return;
         }
 
         if (!_hoverPending)
             return;
-        long elapsed = System.Environment.TickCount64 - _enterTimestamp;
-        if (elapsed >= (long)OpenDelay.TotalMilliseconds)
-        {
-            _hoverPending = false;
-            // Snapshot the cursor where the dwell completed so the tip opens at the pointer, not the edge.
-            if (AnchorToCursor)
-                CaptureCursorAnchor();
-            // Stop ticking once open — unless we must keep polling the cursor to follow it.
-            if (!Following)
-                TargetOwnerWindow()?.FrameScheduler?.UnregisterContinuous(_hoverTickShim);
-            IsOpen = true;
-        }
+        _dwellElapsedMs += deltaMs;
+        if (_dwellElapsedMs >= (float)OpenDelay.TotalMilliseconds)
+            OpenInstantly();
     }
 
     private void UpdateCursorFollow()

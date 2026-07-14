@@ -26,4 +26,19 @@ public class HoverCard : Tooltip
     // slides in from the resolved trigger side (web HoverCard parity). Reversed on leave.
     // Duration/curve are inherited from Popover — every Pop-family overlay reads as one family.
     protected override float EnterSlideDistance => 10f;
+
+    /// <summary>
+    /// Leaving the trigger keeps the card open for 300ms, crossable by moving the pointer onto the
+    /// card itself (overlays.md: "the <c>SpacingSm</c> gap is crossable") — a plain Tooltip is inert
+    /// text with nothing worth reaching across the gap for, but a HoverCard's footer actions/links
+    /// need it.
+    /// </summary>
+    protected override int CloseGraceMs => 300;
+
+    /// <summary>
+    /// A HoverCard's longer dwell always applies "so scans don't detonate cards" — it never
+    /// warm-opens from an adjacent tooltip's close, and closing one never stamps the chain either
+    /// (a fast toolbar scrub must not warm-open a hover card).
+    /// </summary>
+    protected override bool ParticipatesInWarmChain => false;
 }

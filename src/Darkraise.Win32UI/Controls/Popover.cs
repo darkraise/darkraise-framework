@@ -24,6 +24,8 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
     private Control? _hoveredChild;
     private Control? _pressedChild;
     private Control? _focusedChild;
+    private bool _pointerInsidePopup;
+    private bool _trackingPopupMouseLeave;
     private D2DRenderTargetManager? _d2dManager;
     private Direct2DDrawingContext? _d2dContext;
     private List<ScrollViewer>? _scrollViewers;
@@ -372,6 +374,19 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
     /// hover-open never tears down a real popover the user just opened.
     /// </summary>
     protected virtual bool DismissesOtherPopoversOnOpen => true;
+
+    /// <summary>
+    /// Raised when the pointer enters the popup's own client bounds — distinct from
+    /// <see cref="_hoveredChild"/> tracking above, which is keyed to a specific hosted control and
+    /// misses the padding/gap area of the popup itself. No-op by default;
+    /// <see cref="Tooltip"/>'s close-grace machine (the crossable <c>SpacingSm</c> gap between a
+    /// trigger and its <see cref="HoverCard"/>) overrides this to know when the pointer has crossed
+    /// onto the card content.
+    /// </summary>
+    protected virtual void OnPopupPointerEnter() { }
+
+    /// <summary>Counterpart to <see cref="OnPopupPointerEnter"/> — the pointer left the popup's bounds.</summary>
+    protected virtual void OnPopupPointerExit() { }
 
     /// <summary>
     /// Open the popup window. Protected/virtual so subclasses can chain
@@ -896,6 +911,7 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
             !_isOpen
             && msg
                 is NativeConstants.WM_MOUSEMOVE
+                    or NativeConstants.WM_MOUSELEAVE
                     or NativeConstants.WM_LBUTTONDOWN
                     or NativeConstants.WM_LBUTTONDBLCLK
                     or NativeConstants.WM_LBUTTONUP
@@ -928,6 +944,33 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
             {
                 int mx = DpiUtil.ToLogical(LowWord(lParam), _dpiScale),
                     my = DpiUtil.ToLogical(HighWord(lParam), _dpiScale);
+
+                // Popup-level enter/exit (distinct from the per-child _hoveredChild tracking
+                // below): fires OnPopupPointerEnter/Exit for Tooltip's close-grace machine. Arm
+                // TrackMouseEvent so a WM_MOUSELEAVE arrives when the pointer leaves the HWND
+                // outright (Tooltip doesn't capture the mouse, so plain WM_MOUSEMOVE stops the
+                // instant the cursor crosses the popup edge — there is no further move to detect it).
+                bool insideNow = IsInsidePopup(mx, my);
+                if (insideNow != _pointerInsidePopup)
+                {
+                    _pointerInsidePopup = insideNow;
+                    if (insideNow)
+                        OnPopupPointerEnter();
+                    else
+                        OnPopupPointerExit();
+                }
+                if (insideNow && !_trackingPopupMouseLeave)
+                {
+                    var tme = new TRACKMOUSEEVENT
+                    {
+                        cbSize = (uint)System.Runtime.InteropServices.Marshal.SizeOf<TRACKMOUSEEVENT>(),
+                        dwFlags = NativeConstants.TME_LEAVE,
+                        hwndTrack = Handle,
+                    };
+                    NativeMethods.TrackMouseEvent(ref tme);
+                    _trackingPopupMouseLeave = true;
+                }
+
                 // Mirror InputRouter's captured-control semantics: while a child is
                 // pressed the popup HWND holds Win32 capture, so keep routing moves
                 // to that child even when the pointer leaves the popup bounds —
@@ -981,6 +1024,15 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
                 Invalidate();
                 return IntPtr.Zero;
             }
+
+            case NativeConstants.WM_MOUSELEAVE:
+                _trackingPopupMouseLeave = false;
+                if (_pointerInsidePopup)
+                {
+                    _pointerInsidePopup = false;
+                    OnPopupPointerExit();
+                }
+                return IntPtr.Zero;
 
             case NativeConstants.WM_MOUSEWHEEL:
             case NativeConstants.WM_MOUSEHWHEEL:
@@ -1143,6 +1195,14 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
     internal Control? HoveredChildForTest => _hoveredChild;
 
     internal void LogicalCloseForTest() => LogicalClose();
+
+    /// <summary>Simulate the pointer entering the popup's bounds (real WM_MOUSEMOVE routing needs a
+    /// live HWND, which unit tests must not create — see <see cref="MarkOpenForTest"/>). Calls the
+    /// same <see cref="OnPopupPointerEnter"/> hook the real message handler calls.</summary>
+    internal void PopupPointerEnterForTest() => OnPopupPointerEnter();
+
+    /// <summary>Counterpart to <see cref="PopupPointerEnterForTest"/>.</summary>
+    internal void PopupPointerExitForTest() => OnPopupPointerExit();
 
     // Route the mouse wheel to a scrollable control under the cursor inside the popup (e.g. a
     // CodeDisplay or ListBox). Without this, a popup HWND only scrolls via its scrollbar.
