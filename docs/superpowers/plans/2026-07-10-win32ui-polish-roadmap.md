@@ -1,5 +1,13 @@
 # Win32UI Design-Polish Implementation Plan (Roadmap)
 
+> ## ⇨ RESUMING? START HERE: [`docs/superpowers/handoff/2026-07-14-win32ui-phase8-resume.md`](../handoff/2026-07-14-win32ui-phase8-resume.md)
+>
+> Self-contained handoff written 2026-07-14 (HEAD `a134eb4`, Phases 0–7 complete, Phase 8 in progress at
+> Task 8.3 Wave 1a). It carries the guardrails, the environment/tooling facts, the recurring bug classes and
+> the open user decisions — much of which previously lived ONLY in machine-local Claude memory and does not
+> travel with a `git push`. The full record is `.superpowers/sdd/progress.md` (force-added to git for exactly
+> this reason; `.gitignore:376` would otherwise hide it).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or
 > superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 > This is a **roadmap-grade plan**: phases 1–6 and 8 are directly executable as written; each Phase 7 rebuild is
@@ -489,11 +497,30 @@ acceptance. Order chosen so shared seams land first. All depend on Phases 1/3/4.
   Surface2 raised / Surface3 overlay), focus-visible on every focusable, Invalid where spec'd, Busy per catalog rows.
   Split by **axis, not category** (the axes cut across categories; a category split would put the same seam in three
   agents' hands). Cite finding IDs in commits.
-  - **Wave 0 (blocking, seams first):** host-surface resolution seam (`Control.HostSurfaceLevel` +
-    `Tokens.HoverStepFor(level)`/`PressStepFor(level)`); the sticky `IsFocusVisible` clear in `InputRouter.SetFocus`;
-    hoist Button's Busy spinner-in-footprint helper; ratify `HasError` as THE Invalid property.
-  - **Wave 1 (parallel, 3 agents):** (a)+(b) host-relative hover/press · (c) focus-visible + keyboard-dead focusables ·
-    (d)+(e) Invalid + Busy.
+  - [x] **Wave 0 (blocking, seams first) — DONE 2026-07-14** (`89fdb90..a134eb4`, 7 commits; fable implementer +
+    opus review + 1 fix round; suite 6,112/1/0; DRUI020 unchanged at 401). Landed: the host-surface resolution seam
+    (`Control.ProvidedSurface`/`HostSurface`/`HostSurfaceOverride` + `Tokens.HoverStepFor`/`PressStepFor` in
+    `Controls/SurfaceStepping.cs`); the sticky `IsFocusVisible` reconcile (**two layers** — `HandleMouseDown`'s guard
+    skipped `SetFocus` entirely for an already-focused target, so the `SetFocus` fix alone would have fixed nothing);
+    the `BusySpinner` hoist; `HasError` ratified (no interface — 9 sites, 3 bases, zero polymorphic consumers).
+    Reference conversions: `Button` + `ToggleSwitch` ONLY. Spec: `docs/superpowers/specs/2026-07-14-host-surface-seam-design.md`.
+  - **Wave 1 — run SEQUENTIALLY, not in parallel** (1a → 1b → 1c). Parallel agents editing one shared file lose each
+    other's updates, 1a/1b both touch `Button.cs`/`Swap.cs`/`ToggleSwitch.cs`/`Carousel.cs`, and three agents cannot
+    share one git index. ~32 findings total makes sequential cheap.
+    - [ ] **1a** (a)+(b) host-relative hover/press (~12) — also: stamp the 6 detached hosts with `HostSurfaceOverride`;
+      fold `OnOverlay` into the seam (delete `ThemeSwitcher.cs:37`); add CheckBox's base-host hover case (omitted in
+      Wave 0 so it wouldn't pin the hardcode) expecting `Surface2`; remove CheckBox's now-false workaround comment.
+    - [ ] **1b** (c) focus-visible + keyboard-dead focusables (~10) — use the EXISTING central ring pass; includes the
+      hand-painted modal close-X (ModalDialog.cs:573/:601) and the `InputRouter.cs:402` ring-less focus-restore Wave 0
+      deferred here.
+    - [ ] **1c** (d)+(e) Invalid (`HasError`) + Busy (~10).
+  - ★ **OPEN DECISION (user) — settle before Wave 1 sweeps overlay controls:** **11 of 12 palettes author light-mode
+    `BorderHover` IDENTICAL to `Surface3`** (controller-verified: Slate sets both to `(203,213,225)`,
+    ThemeManager.cs:559/:563), so §171-172's top-of-ladder press **collapses into its hover — no press feedback on
+    overlay hosts in light mode**. Pre-existing (Button hardcoded that pair pre-seam), same class as the fixed
+    "Border == Surface3 dark" collision. NOT fixed: it moves a palette token. Pinned by
+    `SurfaceStepVisibilityTests.Light_TopOfLadderPress_CollidesWithHover_KnownPaletteDefect` (asserts exactly 11,
+    Neutral excluded) — fix the palette and that test fails and names the exception to remove.
   - **Contract correction (2026-07-14):** this task's earlier wording said *"hover on overlay hosts = `Surface3`
     everywhere"* — that **inverts the contract**. `Surface3` is *already* hardcoded host-blind at ~41 sites across 28
     files, and that IS the bug (S-23, review:1683: *"The control has no host-surface knowledge, which is the real
