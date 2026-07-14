@@ -1,79 +1,494 @@
 namespace Darkraise.Tests.Win32UI;
 
-using System.Globalization;
+using System;
 using Darkraise.Win32UI.Controls;
-using Darkraise.Win32UI.Graphics;
-using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Theming;
+using Xunit;
 
+/// <summary>
+/// Task 7.5b acceptance tests for DatePicker rebased on the segment engine + a calendar trigger
+/// strip (decision 8): kept-API round-trips, trigger-only pointer open, Alt+Down/F4 opening AND
+/// moving focus into the grid, the grid's focus-trap Tab cycle, Esc-returns-to-field, Enter-in-grid
+/// commits, arrow-key grid browsing that does NOT self-close, typing-live-updates-the-displayed-
+/// month, picking always clearing invalid, and the DR-24-style focus-restore pin on every close
+/// path. ALL HWND-free — popover "open" state is established via <c>Popover.MarkOpenForTest</c>
+/// (through <see cref="DatePicker.SimulatePopoverOpenForTest"/>), never the real <c>IsOpen = true</c>
+/// path, which creates an actual WS_POPUP HWND and crashes this suite's parallel run.
+///
+/// SANCTIONED BREAKS (7.5b decision 8), replacing 7.5a-predecessor tests that assumed free text:
+/// - <c>SelectedDate_RendersWithDefaultFormat</c> (exact-string paint "2026-06-15") →
+///   <see cref="ComputeBoxStyle_Rest_UsesSurfaceBase_NotSunken"/> plus the segment-level
+///   <see cref="SelectedDate_ComposesFromSegments"/> round-trip (segments are separate paint runs,
+///   not one string — nothing to assert as a single "2026-06-15" text node any more).
+/// - <c>NoSelection_RendersPlaceholder</c> ("Select date" prose) → the placeholder is always the
+///   pattern letters now (DateInput's rule); see <see cref="EmptyField_ShowsPatternLetters"/>.
+/// - <c>Culture_FormatsDisplayedDate</c> (Format="dd MMMM yyyy", exact string "15 Juni 2026" — a
+///   textual month name, which the masked engine cannot render as literal text) →
+///   <see cref="Format_NumericPattern_FeedsSegmentOrder"/> (numeric pattern/segment-order check,
+///   mirroring DateInput's own culture test).
+/// - <c>Well_FillsSurfaceSunken_NotSurface1</c> (asserted the TextBox/NumberInput sunken well) →
+///   <see cref="ComputeBoxStyle_Rest_UsesSurfaceBase_NotSunken"/> (DateInput's anatomy: "the field is
+///   always one hairline, never a fill contrast").
+/// </summary>
 [Collection("ThemeManager")]
 public class DatePickerTests
 {
     public DatePickerTests() => ThemeManager.Initialize();
 
-    private const int W = 200;
-    private const int H = 32;
-
-    private static DatePicker Arrange(Action<DatePicker>? configure = null)
+    private static (Window Window, InputRouter Router) WireWindow()
     {
-        var picker = new DatePicker();
-        configure?.Invoke(picker);
-        picker.IsVisualNode = true;
-        picker.ArrangeOverride(new Rectangle(0, 0, W, H));
-        return picker;
+        var window = new Window { Width = 400, Height = 100 };
+        var router = new InputRouter(window);
+        window.SetInputRouterForTest(router);
+        return (window, router);
     }
 
-    private static RecordingDrawingContext Render(DatePicker picker)
+    private static DatePicker NewWired(Window window)
     {
-        var ctx = new RecordingDrawingContext();
-        VisualTreeRenderer.Render(picker, ctx, W, H);
-        return ctx;
+        var dp = new DatePicker();
+        dp.OwnerWindow = window;
+        dp.FieldForTest.OwnerWindow = window;
+        return dp;
+    }
+
+    // ── (k) kept-API round-trips ──
+
+    [Fact]
+    public void SelectedDate_ComposesFromSegments()
+    {
+        var dp = new DatePicker { SelectedDate = new DateTime(2026, 6, 15) };
+        Assert.Equal(new DateTime(2026, 6, 15), dp.SelectedDate);
     }
 
     [Fact]
-    public void SelectedDate_RendersWithDefaultFormat()
+    public void SelectedDate_SetNull_ClearsSegments()
     {
-        var picker = Arrange(p => p.SelectedDate = new DateTime(2026, 6, 15));
-        var ctx = Render(picker);
-        Assert.Contains(ctx.Texts, t => t.Text == "2026-06-15");
+        var dp = new DatePicker { SelectedDate = new DateTime(2026, 3, 27) };
+        dp.SelectedDate = null;
+        Assert.Null(dp.SelectedDate);
+        Assert.Null(dp.FieldForTest.SegmentValueForTest(0));
     }
 
     [Fact]
-    public void NoSelection_RendersPlaceholder()
+    public void MinMaxDate_PassThroughToField()
     {
-        var picker = Arrange();
-        var ctx = Render(picker);
-        Assert.Contains(ctx.Texts, t => t.Text == "Select date");
+        var dp = new DatePicker { MinDate = new DateTime(2026, 1, 1), MaxDate = new DateTime(2026, 12, 31) };
+        Assert.Equal(new DateOnly(2026, 1, 1), dp.FieldForTest.MinDate);
+        Assert.Equal(new DateOnly(2026, 12, 31), dp.FieldForTest.MaxDate);
     }
 
     [Fact]
-    public void Culture_FormatsDisplayedDate()
+    public void Format_DefaultsToIsoDate()
     {
-        var de = CultureInfo.GetCultureInfo("de-DE");
-        var picker = Arrange(p =>
+        var dp = new DatePicker();
+        Assert.Equal("yyyy-MM-dd", dp.Format);
+    }
+
+    [Fact]
+    public void Format_NumericPattern_FeedsSegmentOrder()
+    {
+        var dp = new DatePicker { Format = "dd.MM.yyyy" };
+        Assert.Equal(DateTimePartKind.Day, dp.FieldForTest.SegmentKindForTest(0));
+        Assert.Equal(DateTimePartKind.Month, dp.FieldForTest.SegmentKindForTest(1));
+        Assert.Equal(DateTimePartKind.Year, dp.FieldForTest.SegmentKindForTest(2));
+        Assert.Equal(".", dp.FieldForTest.SeparatorForTest(1));
+    }
+
+    [Fact]
+    public void DisplayFormat_ShortDate_FeedsPatternDirectly()
+    {
+        var dp = new DatePicker { DisplayFormat = DateTimeFormat.ShortDate };
+        Assert.Equal("MM/dd/yyyy", dp.Format);
+        Assert.Equal(DateTimePartKind.Month, dp.FieldForTest.SegmentKindForTest(0));
+    }
+
+    [Fact]
+    public void DateChanged_FiresOnlyOnCommittedComposeTransition()
+    {
+        var dp = new DatePicker();
+        int fireCount = 0;
+        DateTime? lastRaised = null;
+        dp.DateChanged += d =>
         {
-            p.Format = "dd MMMM yyyy";
-            p.Culture = de;
-            p.SelectedDate = new DateTime(2026, 6, 15);
-        });
-        var ctx = Render(picker);
-        Assert.Contains(ctx.Texts, t => t.Text == new DateTime(2026, 6, 15).ToString("dd MMMM yyyy", de));
+            fireCount++;
+            lastRaised = d;
+        };
+
+        dp.SelectedDate = new DateTime(2026, 1, 2);
+        Assert.Equal(1, fireCount);
+        Assert.Equal(new DateTime(2026, 1, 2), lastRaised);
+
+        dp.SelectedDate = new DateTime(2026, 1, 2); // same value — no re-fire
+        Assert.Equal(1, fireCount);
     }
 
     [Fact]
-    public void DateChanged_EventRaised()
+    public void IsOpen_ReflectsPopoverState()
     {
-        var picker = Arrange();
-        DateTime? received = null;
-        picker.DateChanged += d => received = d;
-        picker.SelectedDate = new DateTime(2026, 1, 2);
-        Assert.Equal(new DateTime(2026, 1, 2), received);
+        var dp = new DatePicker();
+        Assert.False(dp.IsOpen);
+    }
+
+    // ── (l) sanctioned-break replacements ──
+
+    [Fact]
+    public void EmptyField_ShowsPatternLetters()
+    {
+        // Replaces NoSelection_RendersPlaceholder — placeholder is always the pattern now, never
+        // prose ("Select date").
+        var dp = new DatePicker();
+        Assert.Equal("yyyy", dp.FieldForTest.DisplayTextForTest(0));
+        Assert.Equal("mm", dp.FieldForTest.DisplayTextForTest(1));
+        Assert.Equal("dd", dp.FieldForTest.DisplayTextForTest(2));
     }
 
     [Fact]
-    public void Well_FillsSurfaceSunken_NotSurface1()
+    public void ComputeBoxStyle_Rest_UsesSurfaceBase_NotSunken()
     {
-        var picker = new DatePicker();
-        Assert.Equal(ThemeManager.Current.SurfaceSunken, picker.CurrentBoxStyle.Background);
+        // Replaces Well_FillsSurfaceSunken_NotSurface1 — date-time.md's DatePicker anatomy is
+        // "exactly DateInput's anatomy": SurfaceBase, never the TextBox/NumberInput sunken well.
+        var dp = new DatePicker();
+        Assert.Equal(ThemeManager.Current.SurfaceBase, dp.CurrentBoxStyle.Background);
+    }
+
+    [Fact]
+    public void ComputeBoxStyle_Invalid_DestructiveBorder()
+    {
+        var dp = new DatePicker
+        {
+            MinDate = new DateTime(2026, 3, 1),
+            MaxDate = new DateTime(2026, 3, 31),
+            SelectedDate = new DateTime(2026, 6, 15), // outside range — marks invalid
+        };
+        Assert.Equal(ThemeManager.Current.Destructive.Base, dp.CurrentBoxStyle.BorderColor);
+    }
+
+    // ── (j) trigger-only pointer open — text clicks place segment focus, popover stays shut ──
+
+    [Fact]
+    public void FieldClick_PlacesSegmentFocus_PopoverStaysShut()
+    {
+        var (window, _) = WireWindow();
+        var dp = NewWired(window);
+        dp.FieldForTest.OnMouseDown(MouseButton.Left, 10, 10);
+
+        Assert.False(dp.IsOpen);
+        Assert.Null(dp.PopoverForTest); // the field click never even touches the popover
+    }
+
+    [Fact]
+    public void TriggerClick_OpensPopover()
+    {
+        var (window, _) = WireWindow();
+        var dp = NewWired(window);
+        dp.SimulatePopoverOpenForTest = true;
+
+        dp.TriggerForTest.OnMouseDown(MouseButton.Left, 5, 5);
+
+        Assert.True(dp.IsOpen);
+    }
+
+    [Fact]
+    public void TriggerClick_FocusesField_NotGrid()
+    {
+        var (window, router) = WireWindow();
+        var dp = NewWired(window);
+        dp.SimulatePopoverOpenForTest = true;
+
+        dp.TriggerForTest.OnMouseDown(MouseButton.Left, 5, 5);
+
+        Assert.Same(dp.FieldForTest, router.FocusedControl);
+    }
+
+    [Fact]
+    public void TriggerClick_WhileOpen_TogglesClosed()
+    {
+        var (window, _) = WireWindow();
+        var dp = NewWired(window);
+        dp.SimulatePopoverOpenForTest = true;
+        dp.TriggerForTest.OnMouseDown(MouseButton.Left, 5, 5);
+        Assert.True(dp.IsOpen);
+
+        dp.TriggerForTest.OnMouseDown(MouseButton.Left, 5, 5);
+
+        Assert.False(dp.IsOpen);
+    }
+
+    // ── (j) Alt+Down/F4 open AND move focus into the grid; bare Up/Down never open ──
+
+    [Fact]
+    public void AltDown_WhenClosed_OpensPopover_AndMovesFocusIntoGrid()
+    {
+        var (window, router) = WireWindow();
+        var dp = NewWired(window);
+        dp.SimulatePopoverOpenForTest = true;
+
+        Assert.True(dp.OnKeyDown(VirtualKeys.AltDown));
+
+        Assert.True(dp.IsOpen);
+        Assert.Same(dp.GridFocusProxyForTest, router.FocusedControl);
+    }
+
+    [Fact]
+    public void F4_WhenClosed_OpensPopover_AndMovesFocusIntoGrid()
+    {
+        var (window, router) = WireWindow();
+        var dp = NewWired(window);
+        dp.SimulatePopoverOpenForTest = true;
+
+        Assert.True(dp.OnKeyDown(VirtualKeys.F4));
+
+        Assert.True(dp.IsOpen);
+        Assert.Same(dp.GridFocusProxyForTest, router.FocusedControl);
+    }
+
+    [Fact]
+    public void AltDown_EmptyField_GridDefaultsToToday()
+    {
+        var (window, _) = WireWindow();
+        var dp = NewWired(window);
+        dp.SimulatePopoverOpenForTest = true;
+
+        dp.OnKeyDown(VirtualKeys.AltDown);
+
+        Assert.Equal(DateTime.Today, dp.CalendarForTest!.SelectedDate);
+    }
+
+    [Fact]
+    public void AltDown_WithValue_GridSelectsCurrentValue_NotToday()
+    {
+        var (window, _) = WireWindow();
+        var dp = NewWired(window);
+        dp.SelectedDate = new DateTime(2026, 3, 28);
+        dp.SimulatePopoverOpenForTest = true;
+
+        dp.OnKeyDown(VirtualKeys.AltDown);
+
+        Assert.Equal(new DateTime(2026, 3, 28), dp.CalendarForTest!.SelectedDate);
+    }
+
+    [Fact]
+    public void BareDown_NeverOpensPopover_DatePickerDeclines()
+    {
+        var dp = new DatePicker();
+        Assert.False(dp.OnKeyDown(VirtualKeys.Down));
+        Assert.False(dp.IsOpen);
+    }
+
+    [Fact]
+    public void BareDown_OnField_StepsSegment_NotPopover()
+    {
+        var (window, _) = WireWindow();
+        var dp = NewWired(window);
+        dp.FieldForTest.SetActiveIndexForTest(0);
+
+        Assert.True(dp.FieldForTest.OnKeyDown(VirtualKeys.Down));
+        Assert.False(dp.IsOpen);
+    }
+
+    // ── (j) focus trap — Tab cycles within the popover, never escapes ──
+
+    [Fact]
+    public void GridFocusScope_TrapsTab_NeverEscapes()
+    {
+        var (window, router) = WireWindow();
+        var dp = NewWired(window);
+        dp.SimulatePopoverOpenForTest = true;
+        dp.OnKeyDown(VirtualKeys.AltDown);
+        Assert.Same(dp.GridFocusProxyForTest, router.FocusedControl);
+
+        Assert.True(router.HandleTabKey(ctrl: false, shift: false));
+        Assert.Same(dp.GridFocusProxyForTest, router.FocusedControl);
+    }
+
+    [Fact]
+    public void GridFocusScope_TrapsShiftTab_NeverEscapes()
+    {
+        var (window, router) = WireWindow();
+        var dp = NewWired(window);
+        dp.SimulatePopoverOpenForTest = true;
+        dp.OnKeyDown(VirtualKeys.AltDown);
+
+        Assert.True(router.HandleTabKey(ctrl: false, shift: true));
+        Assert.Same(dp.GridFocusProxyForTest, router.FocusedControl);
+    }
+
+    // ── (j) Esc closes and returns focus to the field ──
+
+    [Fact]
+    public void Close_ViaEsc_PopsGridScope_RestoresFocusToField()
+    {
+        var (window, router) = WireWindow();
+        var dp = NewWired(window);
+        dp.SimulatePopoverOpenForTest = true;
+        dp.OnKeyDown(VirtualKeys.AltDown);
+        Assert.Same(dp.GridFocusProxyForTest, router.FocusedControl);
+
+        Assert.True(router.HandleKeyDown(0x1B)); // VK_ESCAPE — the owner-scoped overlay-dismiss stack
+
+        Assert.False(dp.IsOpen);
+        Assert.Same(dp.FieldForTest, router.FocusedControl);
+    }
+
+    // ── (j) Enter in the grid commits and closes ──
+
+    [Fact]
+    public void Enter_InGrid_CommitsAndCloses()
+    {
+        var (window, _) = WireWindow();
+        var dp = NewWired(window);
+        dp.SimulatePopoverOpenForTest = true;
+        dp.OnKeyDown(VirtualKeys.AltDown); // opens, focus in grid, SelectedDate defaults to today
+        var expected = dp.CalendarForTest!.SelectedDate!.Value.Date;
+
+        Assert.True(dp.GridFocusProxyForTest.OnKeyDown(VirtualKeys.Return));
+
+        Assert.False(dp.IsOpen);
+        Assert.Equal(expected, dp.SelectedDate);
+    }
+
+    // ── (j) arrow-key grid browsing does NOT self-close; live-previews into the field ──
+
+    [Fact]
+    public void ArrowNav_InGrid_DoesNotClose_LivePreviewsIntoField()
+    {
+        var (window, _) = WireWindow();
+        var dp = NewWired(window);
+        dp.SelectedDate = new DateTime(2026, 3, 15);
+        dp.SimulatePopoverOpenForTest = true;
+        dp.OnKeyDown(VirtualKeys.AltDown); // grid focused, SelectedDate = 15th
+
+        Assert.True(dp.GridFocusProxyForTest.OnKeyDown(VirtualKeys.Right)); // → 16th
+
+        Assert.True(dp.IsOpen); // must NOT have closed on mere navigation
+        Assert.Equal(new DateTime(2026, 3, 16), dp.SelectedDate); // live-previewed into the field
+    }
+
+    // ── (j) typing while open live-updates the grid's displayed month, once the value composes ──
+
+    [Fact]
+    public void TypingWhileOpen_UpdatesDisplayedMonth_OnceValueComposes()
+    {
+        var (window, _) = WireWindow();
+        var dp = NewWired(window);
+        dp.SimulatePopoverOpenForTest = true;
+        dp.TriggerForTest.OnMouseDown(MouseButton.Left, 5, 5); // mouse open — field keeps focus
+
+        dp.FieldForTest.SetActiveIndexForTest(0); // default pattern yyyy-MM-dd
+        foreach (char c in "20260715")
+            dp.FieldForTest.OnChar(c);
+
+        Assert.Equal(new DateTime(2026, 7, 1), dp.CalendarForTest!.DisplayDate);
+    }
+
+    // ── (j) picking from the popover always clears invalid ──
+
+    [Fact]
+    public void Pick_FromPopover_ClearsInvalid()
+    {
+        var (window, _) = WireWindow();
+        var dp = new DatePicker
+        {
+            MinDate = new DateTime(2026, 3, 1),
+            MaxDate = new DateTime(2026, 3, 31),
+            SelectedDate = new DateTime(2026, 6, 15), // outside range — marks invalid
+        };
+        dp.OwnerWindow = window;
+        dp.FieldForTest.OwnerWindow = window;
+        Assert.True(dp.FieldForTest.HasError);
+
+        dp.SimulatePopoverOpenForTest = true;
+        dp.TriggerForTest.OnMouseDown(MouseButton.Left, 5, 5); // opens (mouse path)
+        dp.CalendarForTest!.SelectedDate = new DateTime(2026, 3, 10); // a day pick
+
+        Assert.False(dp.FieldForTest.HasError);
+        Assert.Equal(new DateTime(2026, 3, 10), dp.SelectedDate);
+        Assert.False(dp.IsOpen); // a mouse pick from the default (non-Alt+Down) state commits + closes
+    }
+
+    // ── (j) DR-24-style pin: focus returns to the FIELD on EVERY close path ──
+
+    [Fact]
+    public void Close_ViaMousePick_RestoresFocusToField_DR24()
+    {
+        var (window, router) = WireWindow();
+        var dp = NewWired(window);
+        dp.SimulatePopoverOpenForTest = true;
+        dp.TriggerForTest.OnMouseDown(MouseButton.Left, 5, 5);
+        Assert.True(dp.IsOpen);
+
+        router.SetFocus(null); // simulate focus having dropped away while the popover was open
+
+        dp.CalendarForTest!.SelectedDate = new DateTime(2026, 3, 10);
+
+        Assert.False(dp.IsOpen);
+        Assert.Same(dp.FieldForTest, router.FocusedControl);
+    }
+
+    [Fact]
+    public void Close_ViaEnterCommit_RestoresFocusToField_DR24()
+    {
+        var (window, router) = WireWindow();
+        var dp = NewWired(window);
+        dp.SimulatePopoverOpenForTest = true;
+        dp.OnKeyDown(VirtualKeys.AltDown); // grid focused
+
+        Assert.True(dp.GridFocusProxyForTest.OnKeyDown(VirtualKeys.Return));
+
+        Assert.False(dp.IsOpen);
+        Assert.Same(dp.FieldForTest, router.FocusedControl);
+    }
+
+    [Fact]
+    public void Close_ViaEsc_RestoresFocusToField_DR24()
+    {
+        var (window, router) = WireWindow();
+        var dp = NewWired(window);
+        dp.SimulatePopoverOpenForTest = true;
+        dp.OnKeyDown(VirtualKeys.AltDown);
+
+        Assert.True(router.HandleKeyDown(0x1B));
+
+        Assert.False(dp.IsOpen);
+        Assert.Same(dp.FieldForTest, router.FocusedControl);
+    }
+
+    [Fact]
+    public void Close_ViaClickAway_RestoresFocusToField_DR24()
+    {
+        var (window, router) = WireWindow();
+        var dp = NewWired(window);
+        dp.SimulatePopoverOpenForTest = true;
+        dp.TriggerForTest.OnMouseDown(MouseButton.Left, 5, 5);
+        Assert.True(dp.IsOpen);
+
+        router.SetFocus(null);
+
+        // Click-away closes via the popup's own outside-click WM_LBUTTONDOWN detection — not
+        // reachable without a real HWND; LogicalCloseForTest exercises the same LogicalClose()/
+        // Closed path that real path funnels through (the EscapeDismissalTests MarkOpenForTest
+        // convention).
+        dp.PopoverForTest!.LogicalCloseForTest();
+
+        Assert.False(dp.IsOpen);
+        Assert.Same(dp.FieldForTest, router.FocusedControl);
+    }
+
+    [Fact]
+    public void Close_ViaTriggerReclick_RestoresFocusToField_DR24()
+    {
+        var (window, router) = WireWindow();
+        var dp = NewWired(window);
+        dp.SimulatePopoverOpenForTest = true;
+        dp.TriggerForTest.OnMouseDown(MouseButton.Left, 5, 5);
+        Assert.True(dp.IsOpen);
+
+        router.SetFocus(null);
+
+        dp.TriggerForTest.OnMouseDown(MouseButton.Left, 5, 5); // click again — toggles closed
+
+        Assert.False(dp.IsOpen);
+        Assert.Same(dp.FieldForTest, router.FocusedControl);
     }
 }

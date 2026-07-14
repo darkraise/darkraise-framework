@@ -200,7 +200,6 @@ internal static class DramlEmitSchema
             {
                 ["SelectedDate"] = new("SelectedDate", AttrKind.Date, TwoWayEvent: "DateChanged", Bindable: true),
                 ["Format"] = new("Format", AttrKind.String),
-                ["Placeholder"] = new("Placeholder", AttrKind.String),
             }
         ),
         ["Alert"] = new(

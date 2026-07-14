@@ -30,13 +30,6 @@ public class DatePickerBuilder : ViewBuilder<DatePicker, DatePickerBuilder>
         return this;
     }
 
-    /// <summary>Sets the placeholder shown while no date is selected.</summary>
-    public DatePickerBuilder Placeholder(string p)
-    {
-        Control.Placeholder = p;
-        return this;
-    }
-
     /// <summary>Restricts selectable dates to the given range.</summary>
     public DatePickerBuilder Range(DateTime min, DateTime max)
     {

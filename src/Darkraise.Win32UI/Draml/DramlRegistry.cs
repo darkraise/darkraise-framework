@@ -326,7 +326,6 @@ public static class DramlRegistry
                     (c, push) => ((DatePicker)c).DateChanged += d => push(d)
                 ),
                 ["Format"] = DramlSetter.String((c, v) => ((DatePicker)c).Format = v),
-                ["Placeholder"] = DramlSetter.String((c, v) => ((DatePicker)c).Placeholder = v),
             }
         );
         RegisterElement(

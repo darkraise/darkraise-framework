@@ -428,8 +428,13 @@ public class DramlTests
     [Fact]
     public void DatePicker_SelectedDate_ParsesAndBindsTwoWay()
     {
+        // Format is declared BEFORE SelectedDate: since 7.5b's rebase onto the masked segment
+        // engine, Format feeds the segment pattern directly and re-derives (wipes) segments when
+        // set (decision 8, mirroring DateInput's Culture-invalidates rule) — attributes apply in
+        // XML document order, so a Format declared after a bound value would wipe it, same as
+        // DateInput's own tests always set Culture before Value.
         var vm = new DateViewModel { Due = new DateTime(2026, 7, 3) };
-        var view = DramlView.Parse("""<View><DatePicker SelectedDate="{Bind Due}" Format="dd.MM.yyyy" /></View>""", vm);
+        var view = DramlView.Parse("""<View><DatePicker Format="dd.MM.yyyy" SelectedDate="{Bind Due}" /></View>""", vm);
 
         var picker = Assert.IsType<DatePicker>(view.Root);
         Assert.Equal(new DateTime(2026, 7, 3), picker.SelectedDate);
