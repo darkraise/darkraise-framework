@@ -459,7 +459,7 @@ acceptance. Order chosen so shared seams land first. All depend on Phases 1/3/4.
 - [x] **7.6 Calendar range mode (DR-33, L):** `SelectionMode {Single, Range}`; range interior = `SelectionFill`, ends
   = solid recipe; keyboard per date-time.md; "Today" navigates without committing (DR-35 — update the test that
   encodes the wrong behavior). Include the year/decade Min/Max + hover-vs-today fixes (§M #26/#27).
-- [ ] **7.7 CascadeSelect drill-in (S-5, L):** single trigger + one drill-in panel (breadcrumb header, per-level
+- [x] **7.7 CascadeSelect drill-in (S-5, L):** single trigger + one drill-in panel (breadcrumb header, per-level
   lists, any-node selection) replacing the N-ComboBox row. AC: selection.md CascadeSelect section.
 - [ ] **7.8 AlertDialog real control (MS-3, M):** badge + consequences + Cancel-first focus + verb confirm +
   `Dismissible=false` defaults + optional type-to-confirm. AC: modals.md AlertDialog section.
