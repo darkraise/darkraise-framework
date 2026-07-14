@@ -318,6 +318,22 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
 
         // The Radius axis changes the measured size; resize the popup window
         // and re-arrange the content so padding stays correct.
+        SyncContentSize();
+    }
+
+    /// <summary>
+    /// Re-measure <see cref="Content"/> and resize the live popup window if its natural size
+    /// changed — for content that changes its own height while already open (e.g.
+    /// <see cref="CascadeSelect"/>'s drill-in panel easing between level row counts). No-op with no
+    /// live window: HWND-free unit tests drive the popover via <see cref="MarkOpenForTest"/>, which
+    /// never creates a real <see cref="Handle"/>, so this is safe to call unconditionally from a
+    /// content control's own per-frame tick.
+    /// </summary>
+    internal void SyncContentSize()
+    {
+        if (Handle == IntPtr.Zero || Content is null)
+            return;
+
         var (pw, ph) = MeasurePopupContent();
         if (pw != _popupWidth || ph != _popupHeight)
         {
