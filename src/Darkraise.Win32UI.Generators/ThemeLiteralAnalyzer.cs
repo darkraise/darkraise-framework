@@ -15,16 +15,26 @@ namespace Darkraise.Win32UI.Generators;
 /// <c>Builder/**</c> source instead of resolving from <c>ThemeTokens</c> or a documented §3.6
 /// named rule. Formalizes the pattern families frozen by
 /// <c>Darkraise.Tests.Win32UI.LiteralBaselineTests</c> (the Task 8.1 ratchet stopgap) as a
-/// superset: every regex pattern that test pins has an equivalent rule here, plus additional
-/// structural-type and parameter-name coverage the text-based ratchet couldn't express.
+/// superset: every regex pattern that test pins has an equivalent rule here — including Pattern 5's
+/// arrow-bodied <c>=&gt; 10f</c> shape, covered by
+/// <see cref="AnalyzeArrowExpressionClause"/> — plus additional structural-type and
+/// parameter-name coverage the text-based ratchet couldn't express. That ratchet retires once this
+/// analyzer is enforced, so the superset relation is a contract, not a nicety.
 /// </summary>
 /// <remarks>
+/// <para>
 /// Wired at <see cref="DiagnosticSeverity.Warning"/> (design-polish roadmap Task 8.2a) so the
 /// analyzer can land without breaking the 0-error build; Task 8.2b fixes/exempts the flagged
 /// sites and flips severity to error. A site is suppressed only by resolving the value from a
 /// <c>Tokens.*</c> member (naturally excluded — the walker only inspects literal expressions, and
 /// member-access reads never match) or by an explicit <see cref="Theming.ThemeExemptAttribute"/>
 /// (member-level scope; see that type's remarks for the statement-level fallback).
+/// </para>
+/// <para>
+/// Scope is gated twice: on the compilation's assembly name (<see cref="TargetAssemblyName"/>) and
+/// on the file path (<see cref="IsInScope"/>). Both are required — see
+/// <see cref="TargetAssemblyName"/> for why the path check alone is not containment.
+/// </para>
 /// </remarks>
 [DiagnosticAnalyzer(LanguageNames.CSharp)]
 public sealed class ThemeLiteralAnalyzer : DiagnosticAnalyzer
@@ -46,25 +56,43 @@ public sealed class ThemeLiteralAnalyzer : DiagnosticAnalyzer
 
     public override ImmutableArray<DiagnosticDescriptor> SupportedDiagnostics => ImmutableArray.Create(Rule);
 
+    /// <summary>
+    /// The one assembly DRUI020 analyzes. <c>Darkraise.Tests</c> and <c>Darkraise.Win32UIDemo</c>
+    /// also reference this analyzer project (pre-existing, for their <c>.draml</c> views), so this
+    /// analyzer genuinely runs against their compilations too — the path gate alone would let a
+    /// <c>Controls/</c> or <c>Builder/</c> subfolder added to either of them start emitting DRUI020
+    /// and break the build once Task 8.2b flips severity to error. Anchoring on the assembly name
+    /// makes the intended scope explicit rather than incidental.
+    /// </summary>
+    private const string TargetAssemblyName = "Darkraise.Win32UI";
+
     public override void Initialize(AnalysisContext context)
     {
         context.ConfigureGeneratedCodeAnalysis(GeneratedCodeAnalysisFlags.None);
         context.EnableConcurrentExecution();
 
-        context.RegisterSyntaxNodeAction(
-            AnalyzeObjectCreation,
-            SyntaxKind.ObjectCreationExpression,
-            SyntaxKind.ImplicitObjectCreationExpression
-        );
-        context.RegisterSyntaxNodeAction(AnalyzeStringLiteral, SyntaxKind.StringLiteralExpression);
-        context.RegisterSyntaxNodeAction(AnalyzeInvocation, SyntaxKind.InvocationExpression);
-        context.RegisterSyntaxNodeAction(AnalyzeAssignment, SyntaxKind.SimpleAssignmentExpression);
-        context.RegisterSyntaxNodeAction(AnalyzeEqualsValueClause, SyntaxKind.EqualsValueClause);
-        context.RegisterSyntaxNodeAction(AnalyzeSwitchArm, SyntaxKind.SwitchExpressionArm);
+        context.RegisterCompilationStartAction(compilationContext =>
+        {
+            if (compilationContext.Compilation.AssemblyName != TargetAssemblyName)
+                return;
+
+            compilationContext.RegisterSyntaxNodeAction(
+                AnalyzeObjectCreation,
+                SyntaxKind.ObjectCreationExpression,
+                SyntaxKind.ImplicitObjectCreationExpression
+            );
+            compilationContext.RegisterSyntaxNodeAction(AnalyzeStringLiteral, SyntaxKind.StringLiteralExpression);
+            compilationContext.RegisterSyntaxNodeAction(AnalyzeInvocation, SyntaxKind.InvocationExpression);
+            compilationContext.RegisterSyntaxNodeAction(AnalyzeAssignment, SyntaxKind.SimpleAssignmentExpression);
+            compilationContext.RegisterSyntaxNodeAction(AnalyzeEqualsValueClause, SyntaxKind.EqualsValueClause);
+            compilationContext.RegisterSyntaxNodeAction(AnalyzeSwitchArm, SyntaxKind.SwitchExpressionArm);
+            compilationContext.RegisterSyntaxNodeAction(AnalyzeArrowExpressionClause, SyntaxKind.ArrowExpressionClause);
+        });
     }
 
     // ── Scope gate: Controls/** and Builder/** only (never tests, core Darkraise, the generator
-    // itself, or samples) ─────────────────────────────────────────────────────────────────────
+    // itself, or samples). Paired with the TargetAssemblyName gate in Initialize — the path check
+    // alone matches the substring anywhere in any referencing project's tree. ──────────────────
     private static bool IsInScope(string? filePath)
     {
         if (string.IsNullOrEmpty(filePath))
@@ -296,60 +324,72 @@ public sealed class ThemeLiteralAnalyzer : DiagnosticAnalyzer
     // ── Rule: switch-expression arm resolving to a bare numeric literal inside a member whose own
     // name reads as a dimension (`BadgeSize.Sm => 10f` inside a font-size/diameter accessor) —
     // superset of the ratchet's FontSizePattern `=>\s*10f` half. ──────────────────────────────────
-    private static readonly string[] DimensionNameHints =
-    [
-        "size",
-        "radius",
-        "weight",
-        "gap",
-        "padding",
-        "spacing",
-        "duration",
-        "diameter",
-        "distance",
-        "offset",
-    ];
-
     private static void AnalyzeSwitchArm(SyntaxNodeAnalysisContext ctx)
     {
-        if (!IsInScope(ctx.Node.SyntaxTree.FilePath))
-            return;
-
         var arm = (SwitchExpressionArmSyntax)ctx.Node;
-        if (!IsRawNumericLiteral(arm.Expression))
-            return;
-
-        var enclosingName = FindEnclosingMemberName(arm);
-        if (enclosingName is null)
-            return;
-
-        var lower = enclosingName.ToLowerInvariant();
-        var hint = DimensionNameHints.FirstOrDefault(h => lower.Contains(h));
-        if (hint is null)
-            return;
-        if (IsExempt(ctx, arm))
-            return;
-
-        ctx.ReportDiagnostic(Diagnostic.Create(Rule, arm.Expression.GetLocation(), hint));
+        AnalyzeLiteralByEnclosingMember(ctx, arm, arm.Expression);
     }
 
-    private static string? FindEnclosingMemberName(SyntaxNode node)
+    // ── Rule: arrow-expression-bodied member whose body is a bare numeric literal
+    // (`protected override float EnterSlideDistance => 10f;`), classified by the enclosing member's
+    // own name — the same shape LiteralBaselineTests Pattern 5 pins as `=>\s*10f`. Without this,
+    // DRUI020 would not be the superset of the Task 8.1 ratchet it replaces. ────────────────────────
+    private static void AnalyzeArrowExpressionClause(SyntaxNodeAnalysisContext ctx)
+    {
+        var arrow = (ArrowExpressionClauseSyntax)ctx.Node;
+        AnalyzeLiteralByEnclosingMember(ctx, arrow, arrow.Expression);
+    }
+
+    /// <summary>
+    /// Shared body for the two "bare literal, classified by the name of the member it lives in"
+    /// rules (switch arm + arrow body). Reports under the canonical bucket vocabulary rather than
+    /// the raw matched hint word, so the 8.3-8.5 sweeps read one consistent set of sub-kinds.
+    /// </summary>
+    private static void AnalyzeLiteralByEnclosingMember(SyntaxNodeAnalysisContext ctx, SyntaxNode node, ExpressionSyntax value)
+    {
+        if (!IsInScope(node.SyntaxTree.FilePath))
+            return;
+        if (!IsRawNumericLiteral(value))
+            return;
+
+        var kind = ClassifyByEnclosingScopes(node);
+        if (kind is null)
+            return;
+        if (IsExempt(ctx, node))
+            return;
+
+        ctx.ReportDiagnostic(Diagnostic.Create(Rule, value.GetLocation(), kind));
+    }
+
+    /// <summary>
+    /// Walks outward from <paramref name="node"/> through every enclosing named scope — local
+    /// variable, local function, then the containing method/property — and returns the first
+    /// classification that lands, rather than only consulting the innermost name and giving up.
+    /// That distinction is load-bearing: <c>float d = Size switch { _ =&gt; 10f }</c> inside
+    /// <c>OverlaySize()</c> names the local <c>d</c>, which says nothing, but the method it lives in
+    /// says "size". Stopping at <c>d</c> is what let that exact site (Badge.cs:382 — pinned by
+    /// LiteralBaselineTests Pattern 5) escape.
+    /// </summary>
+    private static string? ClassifyByEnclosingScopes(SyntaxNode node)
     {
         for (var current = node.Parent; current is not null; current = current.Parent)
         {
-            switch (current)
+            // An accessor needs no case of its own — the walk reaches its PropertyDeclaration.
+            var name = current switch
             {
-                case PropertyDeclarationSyntax p:
-                    return p.Identifier.Text;
-                case MethodDeclarationSyntax m:
-                    return m.Identifier.Text;
-                case LocalFunctionStatementSyntax lf:
-                    return lf.Identifier.Text;
-                case AccessorDeclarationSyntax when current.Parent?.Parent is PropertyDeclarationSyntax pp:
-                    return pp.Identifier.Text;
-                case VariableDeclaratorSyntax v:
-                    return v.Identifier.Text;
-            }
+                PropertyDeclarationSyntax p => p.Identifier.Text,
+                MethodDeclarationSyntax m => m.Identifier.Text,
+                LocalFunctionStatementSyntax lf => lf.Identifier.Text,
+                VariableDeclaratorSyntax v => v.Identifier.Text,
+                _ => null,
+            };
+
+            if (name is not null && ClassifyMemberName(name) is { } kind)
+                return kind;
+
+            // Nothing outside the type can name this literal.
+            if (current is ClassDeclarationSyntax or StructDeclarationSyntax)
+                return null;
         }
         return null;
     }
@@ -378,6 +418,38 @@ public sealed class ThemeLiteralAnalyzer : DiagnosticAnalyzer
             return "padding/gap";
         if (n.Contains("duration"))
             return "duration";
+        return null;
+    }
+
+    /// <summary>
+    /// Classifier for the "bare literal inside a named member" rules (switch arm + arrow body).
+    /// Broader than <see cref="ClassifyName"/>: it additionally matches pure-dimension words
+    /// (size/diameter/distance/offset) and the <c>...Ms</c> millisecond suffix, because here the
+    /// name being read is the member the literal is the whole value of — a far narrower, more
+    /// intentional shape than an arbitrary argument bound to a parameter slot, so the extra
+    /// vocabulary does not carry <see cref="ClassifyName"/>'s false-positive risk. Returns the same
+    /// canonical bucket vocabulary as every other rule.
+    /// </summary>
+    private static string? ClassifyMemberName(string name)
+    {
+        var n = name.ToLowerInvariant();
+        // "fontsize" must precede the bare "size" check below — FontSizeFor is a font size, not a
+        // generic dimension.
+        if (n.Contains("fontsize"))
+            return "font-size";
+        if (n.Contains("weight"))
+            return "font-weight";
+        if (n.Contains("radius"))
+            return "radius";
+        if (n.Contains("gap") || n.Contains("padding") || n.Contains("spacing"))
+            return "padding/gap";
+        // `EndsWith("Ms")` on the original casing, not the lowered copy: the .NET convention for a
+        // millisecond-valued member (MotionOpenMs, CloseGraceMs, HoverOutMs). Matching "ms"
+        // case-insensitively anywhere would fire on any name containing "items"/"forms"/"terms".
+        if (n.Contains("duration") || name.EndsWith("Ms", StringComparison.Ordinal))
+            return "duration";
+        if (n.Contains("size") || n.Contains("diameter") || n.Contains("distance") || n.Contains("offset"))
+            return "size";
         return null;
     }
 
@@ -411,7 +483,7 @@ public sealed class ThemeLiteralAnalyzer : DiagnosticAnalyzer
     }
 
     // ── [ThemeExempt] suppression: member-level scope. Walks up from the flagged node to the
-    // nearest field/property/method/constructor/indexer/event/local-function declaration (or, if
+    // nearest field/property/method/constructor/indexer/local-function declaration (or, if
     // none carries the attribute, the containing type for a class/struct-level exemption) and
     // checks its symbol's attributes by fully-qualified attribute-class name — resolved
     // semantically, so it matches regardless of using-alias or qualification style at the call
@@ -428,11 +500,14 @@ public sealed class ThemeLiteralAnalyzer : DiagnosticAnalyzer
                     f.Declaration.Variables[0],
                     ctx.CancellationToken
                 ),
+                // No EventDeclarationSyntax branch: ThemeExemptAttribute's AttributeUsage omits
+                // AttributeTargets.Event, so [ThemeExempt] cannot compile on an event and the walk
+                // would never find one. Local functions need no branch of their own either —
+                // AttributeTargets.Method covers them.
                 PropertyDeclarationSyntax
                 or MethodDeclarationSyntax
                 or ConstructorDeclarationSyntax
                 or IndexerDeclarationSyntax
-                or EventDeclarationSyntax
                 or LocalFunctionStatementSyntax
                 or ClassDeclarationSyntax
                 or StructDeclarationSyntax => ctx.SemanticModel.GetDeclaredSymbol(current, ctx.CancellationToken),
