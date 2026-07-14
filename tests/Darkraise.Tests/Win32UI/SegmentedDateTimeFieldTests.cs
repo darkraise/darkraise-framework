@@ -114,6 +114,18 @@ public class SegmentedDateTimeFieldTests
     }
 
     [Fact]
+    public void DisplayTextForTest_EmptyAmPmSegment_IsDashDash_NotPatternLetters()
+    {
+        // M3 (7.5b engine fix, ledgered from the 7.5a review): TimePicker's content contract
+        // (date-time.md:152, "AM/PM segment shows -- when empty") wants "--" for an empty AM/PM
+        // segment, unlike every other kind, which shows its own pattern letters (e.g. "dd").
+        var (window, _) = WireWindow();
+        var field = NewField(window, "hh:mm tt");
+
+        Assert.Equal("--", field.DisplayTextForTest(2));
+    }
+
+    [Fact]
     public void Pattern_SingleLetterMonthDay_StillTwoDigitsWide()
     {
         // en-US's ShortDatePattern is "M/d/yyyy" — single letters — but a masked segment is always
@@ -452,6 +464,22 @@ public class SegmentedDateTimeFieldTests
         Assert.Contains(ctx.Texts, t => t.Text == "mm" && t.Color == subtle);
         Assert.Contains(ctx.Texts, t => t.Text == "dd" && t.Color == subtle);
         Assert.Contains(ctx.Texts, t => t.Text == "-" && t.Color == subtle);
+    }
+
+    [Fact]
+    public void Paint_EmptyAmPmSegment_ShowsDashDash_NotPatternLetters()
+    {
+        // M3: paint-level pin — the "tt" pattern letters must never reach the canvas for an
+        // empty AM/PM segment; "--" renders in the same ForegroundSubtle as every other empty run.
+        var (window, _) = WireWindow();
+        var field = NewField(window, "hh:mm tt");
+        var ctx = new RecordingDrawingContext();
+
+        field.OnPaintContent(ctx, new Rectangle(0, 0, field.Width, field.Height));
+
+        var subtle = ThemeManager.Current.ForegroundSubtle;
+        Assert.Contains(ctx.Texts, t => t.Text == "--" && t.Color == subtle);
+        Assert.DoesNotContain(ctx.Texts, t => t.Text == "tt");
     }
 
     [Fact]

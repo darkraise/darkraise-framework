@@ -760,8 +760,11 @@ internal sealed class SegmentedDateTimeField : Control, IFrameTickable
 
     private static string PlaceholderText(Slot seg)
     {
+        // date-time.md:152 — TimePicker's AM/PM segment shows "--" empty, not its pattern
+        // letters (every other kind shows its own letters, e.g. "dd"; AM/PM has no natural
+        // letter-count mapping to a 2-glyph placeholder, so it gets a literal dash pair instead).
         if (seg.Kind == DateTimePartKind.AmPm)
-            return "tt";
+            return "--";
         char letter = seg.Kind switch
         {
             DateTimePartKind.Day => 'd',
