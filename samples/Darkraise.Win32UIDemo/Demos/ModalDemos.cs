@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UIDemo.Demos;
 
 using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 using static Darkraise.Win32UIDemo.ComponentDemos;
@@ -23,7 +24,12 @@ internal static class ModalDemos
         yield return new Entry(
             "AlertDialog",
             IconKind.AlertOctagon,
-            () => Page("AlertDialog", "Destructive-confirmation modal — destructive accent title icon.", BuildAlert())
+            () =>
+                Page(
+                    "AlertDialog",
+                    "Destructive/warning confirmation modal — badge, title, consequences copy, type-to-confirm, busy.",
+                    BuildAlert()
+                )
         );
         yield return new Entry(
             "Drawer",
@@ -245,57 +251,51 @@ internal static class ModalDemos
 
         stack.Add(
             Section(
-                "Destructive confirmations",
+                "Destructive (default)",
                 """
                 var dialog = new AlertDialog
                 {
                     Title = "Delete this item?",
-                    TitleIcon = IconKind.Trash2,
+                    Message = "This permanently removes the item and its history. This action cannot be undone.",
+                    ConfirmText = "Delete",
                 };
-                dialog.Content = new Label
-                {
-                    Text = "This permanently removes the item and its history.",
-                    Wrap = true,
-                };
-                dialog.Footer = DialogFooter(
-                    dialog,
-                    ("Cancel", ButtonVariant.Outline),
-                    ("Delete", ButtonVariant.Destructive));
+                dialog.Confirmed += () => DeleteItem();
                 dialog.IsOpen = true;
                 """,
                 Row(
                     BuildModalDemo(
                         "Delete item",
                         () =>
-                            BuildAlertDialog(
-                                "Delete this item?",
-                                "This permanently removes the item and its history. This action cannot be undone.",
-                                "Cancel",
-                                "Delete",
-                                IconKind.Trash2
-                            )
+                            new AlertDialog
+                            {
+                                Title = "Delete this item?",
+                                Message = "This permanently removes the item and its history. This action cannot be undone.",
+                                ConfirmText = "Delete",
+                            }
                     ),
                     BuildModalDemo(
                         "Sign out",
                         () =>
-                            BuildAlertDialog(
-                                "Sign out of Darkraise?",
-                                "You'll need to sign in again to reach your workspace and pending tasks.",
-                                "Stay signed in",
-                                "Sign out",
-                                IconKind.LogOut
-                            )
+                            new AlertDialog
+                            {
+                                BadgeIcon = IconKind.LogOut,
+                                Title = "Sign out of Darkraise?",
+                                Message = "You'll need to sign in again to reach your workspace and pending tasks.",
+                                CancelText = "Stay signed in",
+                                ConfirmText = "Sign out",
+                            }
                     ),
                     BuildModalDemo(
                         "Discard",
                         () =>
-                            BuildAlertDialog(
-                                "Discard changes?",
-                                "Your unsaved edits to this document will be lost.",
-                                "Keep editing",
-                                "Discard",
-                                IconKind.RotateCcw
-                            )
+                            new AlertDialog
+                            {
+                                BadgeIcon = IconKind.RotateCcw,
+                                Title = "Discard changes?",
+                                Message = "Your unsaved edits to this document will be lost.",
+                                CancelText = "Keep editing",
+                                ConfirmText = "Discard",
+                            }
                     )
                 )
             )
@@ -303,68 +303,124 @@ internal static class ModalDemos
 
         stack.Add(
             Section(
-                "In context",
+                "Warning",
                 """
-                var card = new Card { Width = 360 };
-                card.Add(new Label
+                var dialog = new AlertDialog
                 {
-                    Text = "Danger zone",
-                    FontWeight = 600,
-                    FontSizeKind = FontSize.Lg,
-                    TextColor = ThemeColor.Destructive,
-                });
-                card.Add(new Label
-                {
-                    Text = "Deleting your workspace removes every project permanently.",
-                    Wrap = true,
-                });
-                card.Add(BuildModalDemo("Delete workspace", () => BuildAlertDialog(
-                    "Delete workspace?",
-                    "This deletes all projects, members, and history. This cannot be undone.",
-                    "Cancel", "Delete workspace", IconKind.Trash2)));
+                    Variant = SemanticVariant.Warning,
+                    Title = "Restart the service?",
+                    Message = "Active connections will drop for a few seconds while it restarts.",
+                    ConfirmText = "Restart",
+                };
+                dialog.IsOpen = true;
                 """,
-                BuildAlertContextCard()
+                Row(
+                    BuildModalDemo(
+                        "Restart service",
+                        () =>
+                            new AlertDialog
+                            {
+                                Variant = SemanticVariant.Warning,
+                                Title = "Restart the service?",
+                                Message = "Active connections will drop for a few seconds while it restarts.",
+                                ConfirmText = "Restart",
+                            }
+                    )
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Type-to-confirm",
+                """
+                var dialog = new AlertDialog
+                {
+                    BadgeIcon = IconKind.Trash2,
+                    Title = "Delete workspace?",
+                    Message = "This deletes all projects, members, and history. Type the workspace name to confirm.",
+                    ConfirmText = "Delete workspace",
+                    TypeToConfirm = "darkraise-prod",
+                };
+                dialog.IsOpen = true;
+                """,
+                Row(
+                    BuildModalDemo(
+                        "Delete workspace",
+                        () =>
+                            new AlertDialog
+                            {
+                                BadgeIcon = IconKind.Trash2,
+                                Title = "Delete workspace?",
+                                Message =
+                                    "This deletes all projects, members, and history. This cannot be undone. Type the workspace name to confirm.",
+                                ConfirmText = "Delete workspace",
+                                TypeToConfirm = "darkraise-prod",
+                            }
+                    )
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Busy",
+                """
+                var dialog = new AlertDialog
+                {
+                    BadgeIcon = IconKind.Trash2,
+                    Title = "Delete 3 files?",
+                    Message = "This permanently deletes 3 files and cannot be undone.",
+                    ConfirmText = "Delete 3 files",
+                };
+                dialog.Confirmed += () =>
+                {
+                    // A Confirmed handler that sets IsBusy = true synchronously suppresses the
+                    // dialog's own auto-close — it stays open showing the spinner until the
+                    // consumer's async work resolves and closes it explicitly.
+                    dialog.IsBusy = true;
+                    await DeleteFilesAsync();
+                    dialog.IsBusy = false;
+                    dialog.IsOpen = false;
+                };
+                dialog.IsOpen = true;
+                """,
+                Row(BuildModalDemo("Delete with busy confirm", BuildBusyAlertDialog))
             )
         );
 
         return stack;
     }
 
-    private static Control BuildAlertContextCard()
+    private static AlertDialog BuildBusyAlertDialog()
     {
-        var card = new Card { Width = 360 };
-        card.Add(
-            new Label
-            {
-                Text = "Danger zone",
-                FontWeight = 600,
-                FontSizeKind = FontSize.Lg,
-                TextColor = ThemeColor.Destructive,
-            }
-        );
-        card.Add(
-            new Label
-            {
-                Text = "Deleting your workspace removes every project permanently.",
-                Wrap = true,
-                Width = 320,
-                TextColor = ThemeColor.Muted,
-            }
-        );
-        card.Add(
-            BuildModalDemo(
-                "Delete workspace",
-                () =>
-                    BuildAlertDialog(
-                        "Delete workspace?",
-                        "This deletes all projects, members, and history. This cannot be undone.",
-                        "Cancel",
-                        "Delete workspace",
-                        IconKind.Trash2
-                    )
-            )
-        );
-        return card;
+        var dialog = new AlertDialog
+        {
+            BadgeIcon = IconKind.Trash2,
+            Title = "Delete 3 files?",
+            Message = "This permanently deletes 3 files and cannot be undone.",
+            ConfirmText = "Delete 3 files",
+        };
+        dialog.Confirmed += () =>
+        {
+            dialog.IsBusy = true;
+            System.Threading.Timer? timer = null;
+            timer = new System.Threading.Timer(
+                _ =>
+                {
+                    timer!.Dispose();
+                    MessageLoop.BeginInvoke(() =>
+                    {
+                        dialog.IsBusy = false;
+                        dialog.IsOpen = false;
+                    });
+                },
+                null,
+                1200,
+                System.Threading.Timeout.Infinite
+            );
+        };
+        return dialog;
     }
 
     private static Control BuildDrawer()
@@ -904,30 +960,6 @@ internal static class ModalDemos
         );
         dialog.Content = content;
         dialog.Footer = DialogFooter(dialog, ("Got it", ButtonVariant.Primary));
-        return dialog;
-    }
-
-    private static AlertDialog BuildAlertDialog(
-        string title,
-        string body,
-        string cancelText,
-        string confirmText,
-        IconKind titleIcon = IconKind.TriangleAlert
-    )
-    {
-        var dialog = new AlertDialog { Title = title, TitleIcon = titleIcon };
-        var content = new LPC.Stack { Gap = LPC.StackGap.Sm };
-        content.Add(
-            new Label
-            {
-                Text = body,
-                Wrap = true,
-                Width = 460,
-                TextColor = ThemeColor.Muted,
-            }
-        );
-        dialog.Content = content;
-        dialog.Footer = DialogFooter(dialog, (cancelText, ButtonVariant.Outline), (confirmText, ButtonVariant.Destructive));
         return dialog;
     }
 }
