@@ -451,7 +451,7 @@ acceptance. Order chosen so shared seams land first. All depend on Phases 1/3/4.
 - [ ] **7.4 TagsInput (TI-3, L):** real chip well — wrap, Backspace chip removal, paste-split on separators, chip
   close targets, overflow, Flat inner TextBox (kills the double border, §M #11). AC: text-input.md TagsInput + catalog
   row.
-- [ ] **7.5 Masked date/time segments (DR-22/DR-23/DR-24, L):** shared segment-field engine (focusable segments,
+- [x] **7.5 Masked date/time segments (DR-22/DR-23/DR-24, L):** shared segment-field engine (focusable segments,
   per-segment arrows/typing, `SelectionFill` active segment, no free text) consumed by DateInput + TimePicker;
   DatePicker becomes typing-first with the popover as accelerator (opens on chevron/F4/**Alt+Down** only — plain
   Up/Down increments the active segment per date-time.md, so bare Down must not open); fix the deliberate focus drop
