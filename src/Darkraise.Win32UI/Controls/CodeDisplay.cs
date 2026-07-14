@@ -922,6 +922,7 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
     }
 
     internal int ScrollYForTest => _vScroller.Offset;
+    internal int MaxScrollYForTest => _maxScrollY;
     internal bool IsScrollAnimatingForTest => _vScroller.IsAnimating || _hScroller.IsAnimating;
 
     internal void LayoutForTest() => EnsureInputLayout();

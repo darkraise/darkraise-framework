@@ -17,8 +17,10 @@ using Darkraise.Win32UI.Theming;
 /// </summary>
 internal sealed class FindReplaceBar : Panel
 {
-    // code.md:78-82 — one CellSm (24px) row; a leading 24px chevron expands the replace row beneath.
-    private const int RowH = 24;
+    // code.md:78-82 — one CellSm row (24px at comfortable density; density-tracked via Tokens, so a
+    // runtime density switch resizes the rows — see ApplyTokenSizes/OnThemeChanged); a leading CellSm
+    // chevron expands the replace row beneath.
+    private int RowH => Tokens.CellSm;
     private const int FieldWidth = 200; // "search input (min 200px)"
     private const int CounterWidth = 64; // fits "99 of 999" / "No results" without truncating
 
@@ -29,22 +31,18 @@ internal sealed class FindReplaceBar : Panel
         Variant = ButtonVariant.Ghost,
         Icon = IconKind.ChevronRight,
         IconSize = 16f,
-        Width = RowH,
-        Height = RowH,
     };
     private readonly TextBox _findInput = new()
     {
         Flat = true,
         Placeholder = "Find",
         Width = FieldWidth,
-        Height = RowH,
     };
     private readonly Label _counter = new()
     {
         TextColor = ThemeColor.Muted,
         FontSizeKind = FontSize.Small,
         Width = CounterWidth,
-        Height = RowH,
     };
     private readonly ToggleIconButton _caseToggle = new() { Icon = IconKind.CaseSensitive };
     private readonly ToggleIconButton _wordToggle = new() { Icon = IconKind.WholeWord };
@@ -58,7 +56,6 @@ internal sealed class FindReplaceBar : Panel
         Flat = true,
         Placeholder = "Replace",
         Width = FieldWidth,
-        Height = RowH,
     };
     private readonly Button _replaceOneButton = new()
     {
@@ -81,8 +78,6 @@ internal sealed class FindReplaceBar : Panel
             Variant = ButtonVariant.Ghost,
             Icon = icon,
             IconSize = 16f,
-            Width = RowH,
-            Height = RowH,
         };
 
     internal FindReplaceBar(CodeDisplay owner)
@@ -133,16 +128,67 @@ internal sealed class FindReplaceBar : Panel
         _replaceAllButton.Click += () => _owner.ReplaceAll(_replaceInput.Text);
 
         _owner.StateChanged += RefreshCounter;
+        ApplyTokenSizes();
         RefreshCounter();
+    }
+
+    /// <summary>
+    /// (Re-)apply the density-tracked <c>Tokens.CellSm</c> row height to every fixed-size child. Called
+    /// from the constructor and again from <see cref="OnThemeChanged"/>, because these are EXPLICIT
+    /// child sizes the bar owns — a density switch changes <c>CellSm</c> live and nothing else would
+    /// ever rewrite them (the children's own theme refresh only rebuilds their box styles).
+    /// </summary>
+    private void ApplyTokenSizes()
+    {
+        int rowH = RowH;
+        _chevron.Width = rowH;
+        _chevron.Height = rowH;
+        _findInput.Height = rowH;
+        _counter.Height = rowH;
+        _prevButton.Width = rowH;
+        _prevButton.Height = rowH;
+        _nextButton.Width = rowH;
+        _nextButton.Height = rowH;
+        _closeButton.Width = rowH;
+        _closeButton.Height = rowH;
+        _replaceInput.Height = rowH;
+    }
+
+    protected internal override void OnThemeChanged()
+    {
+        base.OnThemeChanged(); // base FIRST — stamps the theme generation before any dependent refresh
+        ApplyTokenSizes();
     }
 
     /// <summary>Raised when the close button is clicked, or Esc is pressed inside either text field.</summary>
     internal event Action? CloseRequested;
 
-    /// <summary>The find field — <see cref="ShowFindBar"/>/<see cref="ShowReplaceBar"/> focus it.</summary>
+    /// <summary>
+    /// The field focus was last routed to via <see cref="FocusFindInput"/>/<see cref="FocusReplaceInput"/>.
+    /// TextBox.Focus() itself is unobservable without a live window (it relays to the owner window's
+    /// InputRouter, a no-op HWND-free), so the real open paths record their focus request here for the
+    /// HWND-free acceptance tests. Null until a focus has been requested.
+    /// </summary>
+    internal TextBox? LastFocusRequestForTest { get; private set; }
+
+    /// <summary>Focus the find field — the Ctrl+F / <c>ShowFindBar()</c> open path routes through this.</summary>
+    internal void FocusFindInput()
+    {
+        LastFocusRequestForTest = _findInput;
+        _findInput.Focus();
+    }
+
+    /// <summary>Focus the replace field — the Ctrl+H / <c>ShowReplaceBar()</c> open path routes through this.</summary>
+    internal void FocusReplaceInput()
+    {
+        LastFocusRequestForTest = _replaceInput;
+        _replaceInput.Focus();
+    }
+
+    /// <summary>The find field — <see cref="FocusFindInput"/> targets it.</summary>
     internal TextBox FindInput => _findInput;
 
-    /// <summary>The replace field — <see cref="ShowReplaceBar"/> focuses it instead of <see cref="FindInput"/>.</summary>
+    /// <summary>The replace field — <see cref="FocusReplaceInput"/> targets it instead of <see cref="FindInput"/>.</summary>
     internal TextBox ReplaceInput => _replaceInput;
 
     /// <summary>Whether the replace row (below the find row) is expanded.</summary>
@@ -305,9 +351,9 @@ internal sealed class FindReplaceBar : Panel
     internal Label CounterForTest => _counter;
 
     /// <summary>
-    /// A minimal 24×24 icon control with a persistent checked state (code.md:80-82: checked = Primary
-    /// @14% fill + Primary icon). Deliberately private/non-public — a second consumer promotes this to a
-    /// public <c>ToggleIconButton</c> control (spec's Phase-8 ledger note), not before.
+    /// A minimal CellSm-square icon control with a persistent checked state (code.md:80-82: checked =
+    /// Primary @14% fill + Primary icon). Deliberately private/non-public — a second consumer promotes
+    /// this to a public <c>ToggleIconButton</c> control (spec's Phase-8 ledger note), not before.
     /// </summary>
     internal sealed class ToggleIconButton : Control
     {
@@ -381,7 +427,8 @@ internal sealed class FindReplaceBar : Panel
             };
         }
 
-        public override Size MeasureOverride(Size available) => new(Width > 0 ? Width : 24, Height > 0 ? Height : 24);
+        public override Size MeasureOverride(Size available) =>
+            new(Width > 0 ? Width : Tokens.CellSm, Height > 0 ? Height : Tokens.CellSm);
 
         protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
         {

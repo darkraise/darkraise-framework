@@ -42,7 +42,7 @@ public partial class CodeDisplay
         _findBar!.Visible = true;
         OpenPopupMotion(_findBarMotion);
         Invalidate();
-        _findBar.FindInput.Focus();
+        _findBar.FocusFindInput();
     }
 
     /// <summary>Show the find bar with its replace row expanded, and focus the replace field.</summary>
@@ -54,7 +54,7 @@ public partial class CodeDisplay
         _findBar.Visible = true;
         OpenPopupMotion(_findBarMotion);
         Invalidate();
-        _findBar.ReplaceInput.Focus();
+        _findBar.FocusReplaceInput();
     }
 
     /// <summary>Hide the find bar (plays its exit slide). Does not clear the active search — see <see cref="ClearSearch"/>.</summary>
@@ -93,6 +93,20 @@ public partial class CodeDisplay
         _findBar = null;
         _findBarPressed = null;
         _findBarHovered = null;
+    }
+
+    protected internal override void OnThemeChanged()
+    {
+        base.OnThemeChanged(); // base FIRST — stamps the theme generation before any dependent refresh
+        // The bar is a persistent visual-node subtree with no Parent link back into the window's tree,
+        // so the host window's RefreshThemeTree walk can never reach it through Children — it never
+        // subscribes to TokensChanged either (only HWND-owning controls do, in CreateHandleCore).
+        // Without this propagation its cached chrome (SurfaceOverlay/Border — constant in
+        // ComputeBoxStyle, so no interaction ever recomputes it) stays stale forever after a runtime
+        // theme switch. Mirrors how DataGrid-hosted controls resync via the OwnerWindow attach seam —
+        // but this bar attaches once and lives on, so it needs the live-switch path too.
+        if (_findBar is not null)
+            ContainerControl.RefreshThemeTree(_findBar);
     }
 
     // Idempotent re-attempt (mirrors DataGrid.CellHost's GetOrCreateCellControl): a bar built before

@@ -63,14 +63,23 @@ public class CodeDisplayFindReplaceBarTests
     }
 
     [Fact]
-    public void CtrlF_FocusesTheFindInput()
+    public void CtrlF_RequestsFocusOnTheFindInput()
     {
         var cd = Editor("abc");
         cd.HandleKey(CtrlF, ctrl: true, shift: false);
-        // Focus() on a hosted control without a live window is unobservable at the OS level; what's
-        // testable (and what matters) is that ShowFindBar reaches the field's Focus() call at all —
-        // covered by this not throwing plus the field being the one exposed for a host to focus itself.
-        Assert.NotNull(cd.FindBarForTest!.FindInput);
+        // Real focus is unobservable HWND-free (Focus() relays to the owner window's InputRouter),
+        // so the open path records which field it routed focus to — see FindReplaceBar.FocusFindInput.
+        var bar = cd.FindBarForTest!;
+        Assert.Same(bar.FindInput, bar.LastFocusRequestForTest);
+    }
+
+    [Fact]
+    public void CtrlH_RequestsFocusOnTheReplaceInput()
+    {
+        var cd = Editor("abc");
+        cd.HandleKey(CtrlH, ctrl: true, shift: false);
+        var bar = cd.FindBarForTest!;
+        Assert.Same(bar.ReplaceInput, bar.LastFocusRequestForTest);
     }
 
     [Fact]
@@ -455,22 +464,21 @@ public class CodeDisplayFindReplaceBarTests
     public void EditorMeasureAndScrollMetrics_AreUnaffectedByTheFindBar()
     {
         string longCode = string.Join("\n", System.Linq.Enumerable.Range(0, 60).Select(i => $"line {i} of content"));
-        var withoutBar = Editor(longCode);
-        withoutBar.LayoutForTest();
-        var beforeMax = withoutBar.ScrollYForTest;
+        var cd = Editor(longCode);
+        cd.LayoutForTest();
+        var measureBefore = cd.Measure(new Darkraise.Win32UI.Layout.Size(600, 400));
+        int maxScrollBefore = cd.MaxScrollYForTest;
+        Assert.True(maxScrollBefore > 0); // content genuinely overflows — the range assertion below is discriminating
 
-        var withBar = Editor(longCode);
-        withBar.LayoutForTest();
-        int scrollBefore = withBar.ScrollYForTest;
-        var measureBefore = withBar.Measure(new Darkraise.Win32UI.Layout.Size(600, 400));
+        cd.ShowFindBar();
+        cd.TickFrameForTest(10_000f); // settle at rest, where the bar overlaps the most content
+        cd.LayoutForTest();
 
-        withBar.ShowFindBar();
-        withBar.LayoutForTest();
-        var measureAfter = withBar.Measure(new Darkraise.Win32UI.Layout.Size(600, 400));
-
-        Assert.Equal(measureBefore, measureAfter);
-        Assert.Equal(scrollBefore, withBar.ScrollYForTest);
-        Assert.Equal(beforeMax, withBar.ScrollYForTest);
+        Assert.Equal(measureBefore, cd.Measure(new Darkraise.Win32UI.Layout.Size(600, 400)));
+        // The scroll RANGE (not just the offset) must be unchanged — this fails if the bar ever shrinks
+        // the editor's viewport or otherwise leaks into its scroll metrics.
+        Assert.Equal(maxScrollBefore, cd.MaxScrollYForTest);
+        Assert.Equal(0, cd.ScrollYForTest);
     }
 
     // ── Caution 1: the arrange-clobber regression (a real arrange pass must not snap a mid-slide bar) ──
@@ -492,6 +500,81 @@ public class CodeDisplayFindReplaceBarTests
 
         Assert.True(cd.FindBarRectForTest.Y < cd.FindBarRestRectForTest.Y);
         Assert.Equal(midY, cd.FindBarRectForTest.Y); // same progress, same offset — arrange didn't clobber it
+    }
+
+    // ── Theme propagation (fix-round C-1): the persistent bar must resync on a live theme switch ──
+    // The bar is a visual-node subtree with no Parent link back into the window's tree, so the host
+    // window's RefreshThemeTree walk can never reach it through Children — CodeDisplay itself must
+    // propagate. cd.OnThemeChanged() below simulates Window.RefreshThemeTree driving the live switch
+    // (the established pattern — see ThemePropagationTests / TabControlSelectionTests).
+
+    [Fact]
+    public void ThemeSwitch_WithBarVisible_RefreshesBarChrome()
+    {
+        try
+        {
+            var cd = Editor("abc");
+            cd.ShowFindBar();
+            var darkBg = cd.FindBarForTest!.CurrentBoxStyle.Background;
+
+            ThemeManager.SetTheme(AppTheme.Light);
+            cd.OnThemeChanged();
+
+            Assert.NotEqual(darkBg, cd.FindBarForTest.CurrentBoxStyle.Background);
+            Assert.Equal(ThemeManager.Current.SurfaceOverlay, cd.FindBarForTest.CurrentBoxStyle.Background);
+        }
+        finally
+        {
+            ThemeManager.Initialize(AppTheme.Dark, AccentPreset.Blue, SurfacePalette.Neutral);
+        }
+    }
+
+    [Fact]
+    public void ThemeSwitch_HiddenButPersistentBar_AlsoRefreshes()
+    {
+        // HideFindBar keeps the instance alive — reopening after a theme switch must not show stale chrome.
+        try
+        {
+            var cd = Editor("abc");
+            cd.ShowFindBar();
+            var darkBg = cd.FindBarForTest!.CurrentBoxStyle.Background;
+            cd.HideFindBar();
+
+            ThemeManager.SetTheme(AppTheme.Light);
+            cd.OnThemeChanged();
+
+            Assert.NotEqual(darkBg, cd.FindBarForTest.CurrentBoxStyle.Background);
+            Assert.Equal(ThemeManager.Current.SurfaceOverlay, cd.FindBarForTest.CurrentBoxStyle.Background);
+        }
+        finally
+        {
+            ThemeManager.Initialize(AppTheme.Dark, AccentPreset.Blue, SurfacePalette.Neutral);
+        }
+    }
+
+    // ── Density (fix-round C-4): row height must ride Tokens.CellSm, not a hardcoded 24 ──
+
+    [Fact]
+    public void DensitySwitch_WithBarVisible_ResizesRowsToTheNewCellSm()
+    {
+        try
+        {
+            var cd = Editor("abc");
+            cd.ShowFindBar();
+            var bar = cd.FindBarForTest!;
+            Assert.Equal(ThemeManager.Current.CellSm, bar.FindInput.Height); // 24 at comfortable
+
+            ThemeManager.SetDensity(Density.Spacious); // CellSm 24 → 28
+            cd.OnThemeChanged();
+
+            Assert.Equal(ThemeManager.Current.CellSm, bar.FindInput.Height);
+            Assert.Equal(ThemeManager.Current.CellSm, bar.CloseButtonForTest.Height);
+        }
+        finally
+        {
+            ThemeManager.SetDensity(Density.Comfortable);
+            ThemeManager.Initialize(AppTheme.Dark, AccentPreset.Blue, SurfacePalette.Neutral);
+        }
     }
 
     // ── Test-only utility ──
