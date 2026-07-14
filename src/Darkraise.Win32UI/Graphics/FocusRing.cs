@@ -31,6 +31,16 @@ public readonly record struct FocusRing(
         new(tokens.Primary.Base.WithAlpha((byte)(255 * tokens.FocusHaloAlpha)), tokens.FocusHaloWidth, 2f, tokens.BorderFocus);
 
     /// <summary>
+    /// The same two-part <see cref="Default"/> recipe, but in <paramref name="set"/>'s
+    /// <see cref="ColorSet.Base"/> instead of the default accent — modals.md's AlertDialog confirm
+    /// button: "1px BorderFocus swapped to Destructive base + 3px destructive halo at 25% alpha (the
+    /// invalid-state halo rule generalizes: danger context turns the halo red)". Any solid-fill
+    /// semantic verb button rings in its own ColorSet this way.
+    /// </summary>
+    public static FocusRing ForColorSet(ThemeTokens tokens, ColorSet set) =>
+        new(set.Base.WithAlpha((byte)(255 * tokens.FocusHaloAlpha)), tokens.FocusHaloWidth, 2f, set.Base);
+
+    /// <summary>
     /// Tight 1-pixel primary ring drawn flush with the element's border —
     /// matches the web template's <c>focus-ring-input</c> utility used by
     /// inputs, selects, textareas, and any other "press-or-keyboard focused"

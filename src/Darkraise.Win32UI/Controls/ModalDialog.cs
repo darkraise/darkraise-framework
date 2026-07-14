@@ -73,6 +73,41 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect
     /// <summary>Backdrop blur radius in DIPs applied behind the card. Set 0 to disable (flat scrim only).</summary>
     public float BackdropBlur { get; set; } = 8f;
 
+    /// <summary>
+    /// Fixed card width in DIPs, overriding the default content-sized [<see cref="MinCardW"/>,
+    /// <see cref="MaxCardW"/>] clamp. Null (default) preserves the existing auto-sizing behavior
+    /// exactly; height stays content-clamped either way. <see cref="AlertDialog"/> sets 360 (modals.md's
+    /// fixed Small size) — the minimal seam for a fixed-width variant, no second sizing path.
+    /// </summary>
+    public int? CardWidth { get; set; }
+
+    /// <summary>
+    /// Whether the Header row (title/icon/close-button + its divider hairline) is reserved and
+    /// painted at all. True for every ordinary <see cref="ModalDialog"/>. <see cref="AlertDialog"/>
+    /// overrides this to <c>false</c> — modals.md's AlertDialog anatomy has no Header bullet; its
+    /// title renders inside the body, directly under the icon badge.
+    /// </summary>
+    protected virtual bool ShowHeaderRow => true;
+
+    /// <summary>Reserved header height for layout purposes — 0 when <see cref="ShowHeaderRow"/> is false.</summary>
+    private int HeaderHeight => ShowHeaderRow ? HeaderH : 0;
+
+    /// <summary>
+    /// The control <see cref="Core.InputRouter.PushFocusScope"/> focuses when this dialog opens, or
+    /// null (default) to keep the existing first-focusable-in-document-order behavior.
+    /// <see cref="AlertDialog"/> overrides this to return its Cancel button (or the type-to-confirm
+    /// input) — modals.md: "Initial focus lands on Cancel, so a reflexive Enter is safe."
+    /// </summary>
+    protected virtual Control? GetInitialFocus() => null;
+
+    /// <summary>
+    /// Whether Esc closes this dialog. Default gates on <see cref="Dismissible"/> — unchanged
+    /// generic-modal semantics. <see cref="AlertDialog"/> overrides this to cancel regardless of
+    /// <see cref="Dismissible"/> (which it keeps false, to block scrim-click dismissal) except while
+    /// <c>IsBusy</c>, when Esc is a no-op.
+    /// </summary>
+    protected virtual bool CanEscapeClose() => Dismissible;
+
     private float? _openDurationMsOverride;
     private float? _closeDurationMsOverride;
 
@@ -136,7 +171,7 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect
                 // restore on close, and moves focus onto the modal (or its first focusable
                 // child) so Escape, arrow keys, Enter route to OnKeyDown on the modal subtree,
                 // not whatever control was previously focused.
-                OwnerWindow?.InputRouter?.PushFocusScope(this);
+                OwnerWindow?.InputRouter?.PushFocusScope(this, GetInitialFocus());
                 _animTarget = 1f;
                 if (OwnerWindow?.FrameScheduler is not null)
                 {
@@ -371,40 +406,44 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect
             1f
         );
 
-        // ── Header: optional icon + title (left), close button (right). ──
-        var close = CloseRect(card);
-        int titleRight = ShowCloseButton ? close.X - 8 : card.Right - Pad;
-        int titleX = card.X + Pad;
-        if (TitleIcon is { } icon)
+        // ── Header: optional icon + title (left), close button (right). Suppressed entirely for a
+        // subclass (AlertDialog) that renders its own title inside the body. ──
+        if (ShowHeaderRow)
         {
-            IconPainter.Stroke(ctx, icon, titleX, card.Y + (HeaderH - TitleIconSize) / 2f, TitleIconSize, AccentColor);
-            titleX += TitleIconSize + TitleIconGap;
-        }
-        if (!string.IsNullOrEmpty(Title))
-        {
-            ctx.DrawText(
-                Title,
-                Tokens.FontFamily,
-                Tokens.FontSizeLg,
-                fontStyle: 1,
-                TitleTextColor,
-                titleX,
-                card.Y,
-                System.Math.Max(titleRight - titleX, 0),
-                HeaderH,
-                hAlign: 0,
-                vAlign: 1
-            );
-        }
+            var close = CloseRect(card);
+            int titleRight = ShowCloseButton ? close.X - 8 : card.Right - Pad;
+            int titleX = card.X + Pad;
+            if (TitleIcon is { } icon)
+            {
+                IconPainter.Stroke(ctx, icon, titleX, card.Y + (HeaderH - TitleIconSize) / 2f, TitleIconSize, AccentColor);
+                titleX += TitleIconSize + TitleIconGap;
+            }
+            if (!string.IsNullOrEmpty(Title))
+            {
+                ctx.DrawText(
+                    Title,
+                    Tokens.FontFamily,
+                    Tokens.FontSizeLg,
+                    fontStyle: 1,
+                    TitleTextColor,
+                    titleX,
+                    card.Y,
+                    System.Math.Max(titleRight - titleX, 0),
+                    HeaderH,
+                    hAlign: 0,
+                    vAlign: 1
+                );
+            }
 
-        if (ShowCloseButton)
-            PaintCloseButton(ctx, close);
+            if (ShowCloseButton)
+                PaintCloseButton(ctx, close);
 
-        // Header / footer hairlines — inset 1px so they sit inside the card border
-        // instead of being painted over it. The +0.5 centers the 1px stroke on a
-        // single pixel row; on an integer Y it straddles two rows and antialiases
-        // into a soft ~2px line.
-        ctx.DrawLine(card.X + 1, card.Y + HeaderH + 0.5f, card.Right - 1, card.Y + HeaderH + 0.5f, Tokens.Border, 1f);
+            // Header / footer hairlines — inset 1px so they sit inside the card border
+            // instead of being painted over it. The +0.5 centers the 1px stroke on a
+            // single pixel row; on an integer Y it straddles two rows and antialiases
+            // into a soft ~2px line.
+            ctx.DrawLine(card.X + 1, card.Y + HeaderH + 0.5f, card.Right - 1, card.Y + HeaderH + 0.5f, Tokens.Border, 1f);
+        }
         if (Footer is not null)
             ctx.DrawLine(
                 card.X + 1,
@@ -443,7 +482,7 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect
             Content.IsVisualNode = true;
             // Equal BodyPad above (below the header divider) and below (above the
             // footer divider / card bottom) so the content is vertically balanced.
-            int bodyTop = card.Y + HeaderH + BodyPad;
+            int bodyTop = card.Y + HeaderHeight + BodyPad;
             int bodyBottom = card.Bottom - (Footer is not null ? FooterH : 0) - BodyPad;
             Content.ArrangeOverride(
                 new Rectangle(card.X + Pad, bodyTop, card.Width - Pad - BodyPadR, System.Math.Max(bodyBottom - bodyTop, 0))
@@ -469,12 +508,13 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect
     // to [MinCardW, MaxCardW] x [.., MaxCardH] and to the window minus a margin.
     private Rectangle CardRect(Rectangle bounds)
     {
-        int maxW = System.Math.Clamp(bounds.Width - Margin * 2, MinCardW, MaxCardW);
-        int maxH = System.Math.Min(MaxCardH, System.Math.Max(bounds.Height - Margin * 2, HeaderH + Pad));
+        int headerH = HeaderHeight;
+        int maxW = CardWidth ?? System.Math.Clamp(bounds.Width - Margin * 2, MinCardW, MaxCardW);
+        int maxH = System.Math.Min(MaxCardH, System.Math.Max(bounds.Height - Margin * 2, headerH + Pad));
 
         int footerReserve = Footer is not null ? FooterH : 0;
         int innerMaxW = System.Math.Max(maxW - Pad - BodyPadR, 0);
-        int maxBodyH = System.Math.Max(maxH - HeaderH - BodyPad * 2 - footerReserve, 0);
+        int maxBodyH = System.Math.Max(maxH - headerH - BodyPad * 2 - footerReserve, 0);
 
         // Measure the body. A ScrollViewer fills the finite height we offer (and
         // scrolls); natural content (Stack/Label/etc.) returns its own height, so
@@ -490,20 +530,21 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect
 
         int footerW = Footer is not null ? Footer.Measure(new Size(innerMaxW, FooterH)).Width : 0;
 
-        float titleTextW = string.IsNullOrEmpty(Title)
-            ? 0f
-            : Renderer.MeasureText(Title, Tokens.FontSizeLg, Tokens.FontWeightBold).Width;
+        float titleTextW =
+            !ShowHeaderRow || string.IsNullOrEmpty(Title)
+                ? 0f
+                : Renderer.MeasureText(Title, Tokens.FontSizeLg, Tokens.FontWeightBold).Width;
         int titleW =
-            (TitleIcon is not null ? TitleIconSize + TitleIconGap : 0)
+            (ShowHeaderRow && TitleIcon is not null ? TitleIconSize + TitleIconGap : 0)
             + (int)System.MathF.Ceiling(titleTextW)
-            + (ShowCloseButton ? CloseHit + 8 : 0);
+            + (ShowHeaderRow && ShowCloseButton ? CloseHit + 8 : 0);
 
         int desiredW = System.Math.Max(System.Math.Max(contentW, footerW), titleW) + Pad * 2;
-        int w = System.Math.Clamp(desiredW, MinCardW, maxW);
+        int w = CardWidth ?? System.Math.Clamp(desiredW, MinCardW, maxW);
 
         int bodyH = Content is not null ? BodyPad * 2 + contentH : 0;
-        int desiredH = HeaderH + bodyH + footerReserve;
-        int h = System.Math.Clamp(desiredH, HeaderH + footerReserve, maxH);
+        int desiredH = headerH + bodyH + footerReserve;
+        int h = System.Math.Clamp(desiredH, headerH + footerReserve, maxH);
 
         int x = bounds.X + (bounds.Width - w) / 2;
         int y = bounds.Y + (bounds.Height - h) / 2;
@@ -518,7 +559,7 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect
     protected internal override bool OnKeyDown(int keyCode)
     {
         base.OnKeyDown(keyCode);
-        if (keyCode == 0x1B && Dismissible) // VK_ESCAPE
+        if (keyCode == 0x1B && CanEscapeClose()) // VK_ESCAPE
         {
             IsOpen = false;
             return true;
@@ -565,19 +606,5 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect
 
         if (Dismissible && !Contains(card, x, y))
             IsOpen = false;
-    }
-}
-
-/// <summary>
-/// <see cref="ModalDialog"/> pre-styled for destructive confirmation (e.g. "Delete this
-/// item?") — defaults <see cref="ModalDialog.Variant"/> to
-/// <see cref="SemanticVariant.Destructive"/> so the leading title icon renders in the
-/// destructive accent. Body content and the action footer are up to the caller.
-/// </summary>
-public class AlertDialog : ModalDialog
-{
-    public AlertDialog()
-    {
-        Variant = SemanticVariant.Destructive;
     }
 }

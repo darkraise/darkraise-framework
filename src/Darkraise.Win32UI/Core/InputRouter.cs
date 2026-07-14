@@ -360,12 +360,19 @@ internal sealed class InputRouter
     /// original restore target and stack position survive the interruption instead of being
     /// clobbered or duplicated.
     /// </summary>
-    public void PushFocusScope(Control scope)
+    /// <param name="scope">The overlay root the Tab traversal is confined to.</param>
+    /// <param name="initialFocus">
+    /// Optional explicit initial-focus target (e.g. <c>AlertDialog</c>'s Cancel button — modals.md
+    /// "initial focus lands on Cancel, so a reflexive Enter is safe"), overriding the default
+    /// first-focusable-in-document-order search below. Null (every pre-existing caller) preserves
+    /// the original behavior exactly.
+    /// </param>
+    public void PushFocusScope(Control scope, Control? initialFocus = null)
     {
         if (_focusScopes.Exists(e => e.Scope == scope))
             return;
         _focusScopes.Add((scope, FocusedControl));
-        var initial = FocusManager.GetNextFocusable(scope, null, false);
+        var initial = initialFocus ?? FocusManager.GetNextFocusable(scope, null, false);
         if (initial is not null)
             SetFocus(initial);
     }

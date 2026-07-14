@@ -4,7 +4,7 @@ using System.Windows.Input;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 
-public class Button : Control
+public class Button : Control, IFrameTickable
 {
     public Button()
     {
@@ -14,8 +14,9 @@ public class Button : Control
     }
 
     // actions.md: "Space activates on key-up, Enter on key-down" — exactly the base contract.
-    protected override bool ActivatesOnEnter => true;
-    protected override bool ActivatesOnSpace => true;
+    // Suppressed while IsBusy (modals.md: "both buttons ignore input" during a confirm in flight).
+    protected override bool ActivatesOnEnter => !_isBusy;
+    protected override bool ActivatesOnSpace => !_isBusy;
 
     private string _text = "";
     private (float W, float H) _textSize;
@@ -87,6 +88,76 @@ public class Button : Control
     /// <summary>Icon edge length in pixels.</summary>
     public float IconSize { get; set; } = 16f;
 
+    private bool _isBusy;
+    private float _spinProgress;
+    private Graphics.FrameScheduler? _spinScheduler;
+
+    /// <summary>
+    /// modals.md's Confirm-button busy state (AlertDialog): paints a 16px on-color spinner in place
+    /// of the label — <see cref="Text"/> stays set so <see cref="MeasureOverride"/> keeps resolving
+    /// the SAME width it always did (the "pre-measured, held" width falls out of not touching Text
+    /// at all, rather than needing a separate pin) — and makes the button ignore its own clicks and
+    /// Enter/Space activation. <see cref="Control.Enabled"/> is left untouched so the button does
+    /// NOT dim to <see cref="Theming.ThemeTokens.DisabledOpacity"/> — busy is a distinct state from
+    /// disabled.
+    /// </summary>
+    public bool IsBusy
+    {
+        get => _isBusy;
+        set
+        {
+            if (_isBusy == value)
+                return;
+            _isBusy = value;
+            if (value)
+                StartSpin();
+            else
+                StopSpin();
+            Invalidate();
+        }
+    }
+
+    private void StartSpin()
+    {
+        if (_spinScheduler is null && IsVisualNode && OwnerWindow?.FrameScheduler is { } fs)
+        {
+            _spinScheduler = fs;
+            fs.RegisterContinuous(this);
+        }
+    }
+
+    private void StopSpin()
+    {
+        if (_spinScheduler is not null)
+        {
+            _spinScheduler.UnregisterContinuous(this);
+            _spinScheduler = null;
+        }
+    }
+
+    public override void ArrangeOverride(Layout.Rectangle bounds)
+    {
+        base.ArrangeOverride(bounds);
+        // Visual-node controls have no HWND to trigger registration earlier — lazily register the
+        // first time OwnerWindow/FrameScheduler become available, mirroring Spinner's own hook.
+        if (_isBusy)
+            StartSpin();
+    }
+
+    void IFrameTickable.OnFrameTick(float deltaMs)
+    {
+        _spinProgress += deltaMs / 1000f; // 1 rev/sec, matching Spinner's default Duration
+        if (_spinProgress >= 1f)
+            _spinProgress -= 1f;
+        Invalidate();
+    }
+
+    protected override void OnDisposing()
+    {
+        StopSpin();
+        base.OnDisposing();
+    }
+
     /// <summary>
     /// Custom color set override. When set, uses these colors instead of theme tokens
     /// for the button background/foreground. Useful for showing specific colors (e.g., accent previews).
@@ -138,9 +209,23 @@ public class Button : Control
             BorderColor = border,
             BorderWidth = border.HasValue ? 1f : 0f,
             Radius = GroupRadius(),
-            FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null,
+            FocusRing = IsFocusVisible ? ResolveFocusRing() : null,
         };
     }
+
+    /// <summary>
+    /// A solid-fill semantic verb button rings in its own <see cref="Theming.ColorSet.Base"/> instead
+    /// of the default accent (modals.md's AlertDialog confirm button — the invalid-state halo rule
+    /// generalized: danger context turns the halo red/amber). Every other variant keeps the
+    /// framework-default accent ring.
+    /// </summary>
+    private FocusRing ResolveFocusRing() =>
+        Variant switch
+        {
+            ButtonVariant.Destructive => FocusRing.ForColorSet(Tokens, Tokens.Destructive),
+            ButtonVariant.Warning => FocusRing.ForColorSet(Tokens, Tokens.Warning),
+            _ => FocusRing.Default(Tokens),
+        };
 
     private CornerRadius GroupRadius()
     {
@@ -159,6 +244,13 @@ public class Button : Control
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
         var (_, fg, _) = GetColors();
+
+        if (_isBusy)
+        {
+            PaintBusySpinner(ctx, contentArea, fg);
+            return;
+        }
+
         bool hasText = !string.IsNullOrEmpty(Text);
         bool hasIcon = Icon.HasValue;
         if (!hasText && !hasIcon)
@@ -207,6 +299,18 @@ public class Button : Control
         }
     }
 
+    /// <summary>16px spinner centered in the content area, in the button's own resolved
+    /// foreground ("on-color") — same arc geometry <see cref="Spinner"/> uses via <see cref="SpinnerArc"/>.</summary>
+    private void PaintBusySpinner(IDrawingContext ctx, Layout.Rectangle contentArea, Color fg)
+    {
+        const float size = 16f;
+        const float stroke = 2.5f;
+        float halfStroke = stroke / 2f;
+        float x = contentArea.X + (contentArea.Width - size) / 2f + halfStroke;
+        float y = contentArea.Y + (contentArea.Height - size) / 2f + halfStroke;
+        SpinnerArc.Draw(ctx, x, y, size - stroke, stroke, -90f + _spinProgress * 360f, fg);
+    }
+
     private (Color bg, Color fg, Color? border) GetColors()
     {
         // Custom color override (e.g., for accent/surface preview buttons)
@@ -235,6 +339,13 @@ public class Button : Control
                 : IsHovered ? Tokens.Destructive.Hover
                 : Tokens.Destructive.Base,
                 Tokens.Destructive.Foreground,
+                null
+            ),
+            ButtonVariant.Warning => (
+                IsPressed ? Tokens.Warning.Pressed
+                : IsHovered ? Tokens.Warning.Hover
+                : Tokens.Warning.Base,
+                Tokens.Warning.Foreground,
                 null
             ),
             // Ghost mirrors the web template's `text-muted-foreground` at rest;
@@ -291,6 +402,11 @@ public class Button : Control
 
     protected internal override void OnClick()
     {
+        // Belt-and-suspenders alongside the ActivatesOnEnter/ActivatesOnSpace guards above: also
+        // swallows a mouse click, which reaches OnClick via InputRouter.HandleMouseUp regardless of
+        // those two flags.
+        if (_isBusy)
+            return;
         base.OnClick();
         if (Command?.CanExecute(CommandParameter) == true)
             Command.Execute(CommandParameter);
