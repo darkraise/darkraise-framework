@@ -26,6 +26,7 @@ public class DatePicker : Panel
     private Popover? _popover;
     private Calendar? _calendar;
     private DateOnly? _lastRaisedValue;
+    private bool _suppressSelectionCommit;
     private string _format = "yyyy-MM-dd";
     private DateTime _minDate = DateTime.MinValue;
     private DateTime _maxDate = DateTime.MaxValue;
@@ -209,9 +210,24 @@ public class DatePicker : Panel
         ShowPopover();
 
         var router = (OwnerWindow ?? FindOwnerWindow())?.InputRouter;
-        router?.PushFocusScope(_gridProxy); // moves FocusedControl to the proxy first...
+        router?.PushFocusScope(_gridProxy); // moves FocusedControl to the proxy
         if (_calendar!.SelectedDate is null)
-            _calendar.SelectedDate = DateTime.Today; // ...so this "today" preview can't premature-close
+        {
+            // Positioning-only preview: highlight today in the grid WITHOUT committing it to the field
+            // or raising DateChanged (decision 8's committed-transition contract — the consumer only
+            // hears a date the user actually chose, and Esc must leave the field empty). Calendar fires
+            // SelectedDateChanged synchronously from its setter, so this guard scopes exactly the one
+            // programmatic write; a subsequent user arrow-nav or Enter runs unguarded and commits.
+            _suppressSelectionCommit = true;
+            try
+            {
+                _calendar.SelectedDate = DateTime.Today;
+            }
+            finally
+            {
+                _suppressSelectionCommit = false;
+            }
+        }
     }
 
     private void ShowPopover()
@@ -300,6 +316,8 @@ public class DatePicker : Panel
     {
         if (date is not { } d)
             return;
+        if (_suppressSelectionCommit)
+            return; // open-time positioning preview only — see OpenPopoverKeyboard
         _field.SetDate(DateOnly.FromDateTime(d));
         var router = (OwnerWindow ?? FindOwnerWindow())?.InputRouter;
         if (router?.FocusedControl != _gridProxy)

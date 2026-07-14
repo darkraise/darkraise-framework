@@ -171,8 +171,11 @@ public class DatePickerTests
     {
         var (window, _) = WireWindow();
         var dp = NewWired(window);
-        dp.FieldForTest.OnMouseDown(MouseButton.Left, 10, 10);
+        dp.FieldForTest.SetActiveIndexForTest(2); // move segment focus away first so the click must place it back
 
+        dp.FieldForTest.OnMouseDown(MouseButton.Left, 10, 10); // click resolves to the leftmost segment
+
+        Assert.Equal(0, dp.FieldForTest.ActiveIndexForTest); // the click actually placed segment focus (not vacuous)
         Assert.False(dp.IsOpen);
         Assert.Null(dp.PopoverForTest); // the field click never even touches the popover
     }
@@ -266,6 +269,42 @@ public class DatePickerTests
         dp.OnKeyDown(VirtualKeys.AltDown);
 
         Assert.Equal(new DateTime(2026, 3, 28), dp.CalendarForTest!.SelectedDate);
+    }
+
+    [Fact]
+    public void AltDown_EmptyField_DoesNotCommitToday_NorFireDateChanged()
+    {
+        // date-time.md's committed-transition contract: opening an EMPTY picker highlights today in
+        // the grid as a positioning-only preview — it must NOT write today into the field nor raise
+        // DateChanged (a consumer only hears about a date the user actually chose).
+        var (window, _) = WireWindow();
+        var dp = NewWired(window);
+        int fireCount = 0;
+        dp.DateChanged += _ => fireCount++;
+        dp.SimulatePopoverOpenForTest = true;
+
+        dp.OnKeyDown(VirtualKeys.AltDown);
+
+        Assert.Null(dp.SelectedDate); // field stays empty — today was only a grid preview
+        Assert.Equal(0, fireCount); // opening must not notify consumers
+        Assert.Equal(DateTime.Today, dp.CalendarForTest!.SelectedDate); // grid is still positioned on today
+    }
+
+    [Fact]
+    public void Esc_AfterEmptyOpen_LeavesFieldEmpty()
+    {
+        // Spec: Esc "closes and returns focus to the field" — with nothing committed, the field must
+        // still be empty afterwards (the today preview is discarded, not left behind).
+        var (window, router) = WireWindow();
+        var dp = NewWired(window);
+        dp.SimulatePopoverOpenForTest = true;
+        dp.OnKeyDown(VirtualKeys.AltDown); // empty open — today is a grid preview only
+
+        Assert.True(router.HandleKeyDown(0x1B)); // VK_ESCAPE
+
+        Assert.False(dp.IsOpen);
+        Assert.Null(dp.SelectedDate); // Esc leaves the field empty
+        Assert.Same(dp.FieldForTest, router.FocusedControl);
     }
 
     [Fact]
