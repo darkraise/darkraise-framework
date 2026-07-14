@@ -39,6 +39,9 @@ internal static class DateTimeDemos
 
     private static Control BuildDateInput()
     {
+        // DateInput was rebuilt on the masked segment engine (Phase 7.5a, DR-22): free text
+        // (Text/Placeholder/IsReadOnly) is gone — segments are the only way in, and the
+        // placeholder is always the culture's own pattern letters (dd/mm/yyyy), never prose.
         var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
 
         stack.Add(
@@ -48,16 +51,6 @@ internal static class DateTimeDemos
                 new DateInput { Width = 180 }
                 """,
                 new DateInput { Width = 180 }
-            )
-        );
-
-        stack.Add(
-            Section(
-                "Custom placeholder",
-                """
-                new DateInput { Width = 180, Placeholder = "Birth date" }
-                """,
-                new DateInput { Width = 180, Placeholder = "Birth date" }
             )
         );
 
@@ -73,24 +66,52 @@ internal static class DateTimeDemos
 
         stack.Add(
             Section(
-                "Format examples",
+                "Culture",
                 """
-                new DateInput { Width = 180, Value = new DateOnly(2026, 3, 28) }
-                new DateInput
-                {
-                    Width = 180,
-                    Text = "March 28, 2026",
-                    Placeholder = "yyyy-MM-dd",
-                }
+                new DateInput { Width = 180, Culture = CultureInfo.InvariantCulture, Value = new DateOnly(2026, 3, 28) }
+                new DateInput { Width = 180, Culture = new CultureInfo("de-DE"), Value = new DateOnly(2026, 3, 28) }
                 """,
-                LabeledRow("ISO (yyyy-MM-dd)", new DateInput { Width = 180, Value = new DateOnly(2026, 3, 28) }),
                 LabeledRow(
-                    "Text value",
+                    "Invariant (MM/dd/yyyy)",
                     new DateInput
                     {
                         Width = 180,
-                        Text = "March 28, 2026",
-                        Placeholder = "yyyy-MM-dd",
+                        Culture = System.Globalization.CultureInfo.InvariantCulture,
+                        Value = new DateOnly(2026, 3, 28),
+                    }
+                ),
+                LabeledRow(
+                    "German (dd.MM.yyyy)",
+                    new DateInput
+                    {
+                        Width = 180,
+                        Culture = new System.Globalization.CultureInfo("de-DE"),
+                        Value = new DateOnly(2026, 3, 28),
+                    }
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Bounded range",
+                """
+                new DateInput
+                {
+                    Width = 180,
+                    Value = new DateOnly(2026, 3, 15),
+                    MinDate = new DateOnly(2026, 3, 1),
+                    MaxDate = new DateOnly(2026, 3, 31),
+                }
+                """,
+                LabeledRow(
+                    "Min/Max this month",
+                    new DateInput
+                    {
+                        Width = 180,
+                        Value = new DateOnly(2026, 3, 15),
+                        MinDate = new DateOnly(2026, 3, 1),
+                        MaxDate = new DateOnly(2026, 3, 31),
                     }
                 )
             )
@@ -100,13 +121,7 @@ internal static class DateTimeDemos
             Section(
                 "States",
                 """
-                new DateInput
-                {
-                    Width = 180,
-                    Value = new DateOnly(2026, 3, 28),
-                    IsReadOnly = true,
-                }
-                new DateInput { Width = 180, Text = "not-a-date", HasError = true }
+                new DateInput { Width = 180, HasError = true }
                 new DateInput
                 {
                     Width = 180,
@@ -114,24 +129,7 @@ internal static class DateTimeDemos
                     Enabled = false,
                 }
                 """,
-                LabeledRow(
-                    "Read-only",
-                    new DateInput
-                    {
-                        Width = 180,
-                        Value = new DateOnly(2026, 3, 28),
-                        IsReadOnly = true,
-                    }
-                ),
-                LabeledRow(
-                    "Error",
-                    new DateInput
-                    {
-                        Width = 180,
-                        Text = "not-a-date",
-                        HasError = true,
-                    }
-                ),
+                LabeledRow("Error", new DateInput { Width = 180, HasError = true }),
                 LabeledRow(
                     "Disabled",
                     new DateInput
@@ -148,10 +146,10 @@ internal static class DateTimeDemos
             Section(
                 "In context",
                 """
-                new DateInput { Width = 200, Placeholder = "yyyy-MM-dd" }
+                new DateInput { Width = 200 }
                 new DateInput { Width = 200, Value = new DateOnly(2026, 12, 31) }
                 """,
-                RegionField("Start date", new DateInput { Width = 200, Placeholder = "yyyy-MM-dd" }),
+                RegionField("Start date", new DateInput { Width = 200 }),
                 RegionField("End date", new DateInput { Width = 200, Value = new DateOnly(2026, 12, 31) })
             )
         );
