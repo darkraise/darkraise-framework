@@ -818,6 +818,12 @@ public class Window : ContainerControl
                     // does not open the system menu. Unhandled (no Menu in the tree) falls through.
                     if (_inputRouter.HandleSystemKey(vk))
                         return IntPtr.Zero;
+                    // Alt+Down opens a date/time picker's dropdown/popover (bare Down instead steps
+                    // the active segment — date-time.md's TimePicker/DatePicker keyboard tables).
+                    // Alt-held arrow keys arrive here, never as WM_KEYDOWN, so forward a synthetic key
+                    // code to the focused control's OnKeyDown chain rather than the raw VK_DOWN.
+                    if (vk == VirtualKeys.Down && _inputRouter.BubbleKeyDown(_inputRouter.FocusedControl, VirtualKeys.AltDown))
+                        return IntPtr.Zero;
                     break;
                 }
                 case NativeConstants.WM_KEYUP:

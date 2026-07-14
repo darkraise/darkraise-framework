@@ -8,36 +8,67 @@ using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
 /// <summary>
-/// Time entry — mirrors the web template's <c>&lt;TimePicker&gt;</c>. A typeable
-/// <see cref="TextBox"/> with an HH:mm placeholder and parsing, plus a clock trigger that opens a
-/// dropdown for picking the hour and minute from scrollable columns.
+/// Time entry (docs/win32ui/design/date-time.md §TimePicker; task 7.5b, decision 7): a masked
+/// <c>HH:mm</c> field built on <see cref="SegmentedDateTimeField"/>, hosted next to a clock
+/// <see cref="PickerTriggerStrip"/> — the ONLY pointer path that opens the hour/minute dropdown; a
+/// click on the segments themselves just places segment focus. Mirrors <see cref="NumberInput"/>'s
+/// split (Flat field + trigger chrome docked side by side inside one bordered wrapper).
+/// SANCTIONED BREAK (7.5b decision 7): no longer subclasses <see cref="TextBox"/> — free text is
+/// exactly what a masked field forbids (the DateInput/DR-22 finding). Typing still works, through
+/// the engine; <c>Text</c>/<c>Placeholder</c>/<c>IsReadOnly</c> are gone with the TextBox base.
 /// </summary>
-public class TimePicker : TextBox
+public class TimePicker : Panel
 {
-    private const int IconSize = 16;
-    private const int IconZone = 28; // right-edge strip that opens the dropdown
+    private readonly SegmentedDateTimeField _field;
+    private readonly PickerTriggerStrip _trigger;
 
     private Popover? _popover;
     private ListBox? _hourList;
     private ListBox? _minuteList;
     private readonly List<int> _minuteValues = [];
     private int _minuteStep = 1;
-    private bool _syncing;
-    private bool _iconHovered;
+    private bool _syncingList;
 
     public TimePicker()
     {
-        Placeholder = "HH:mm";
-        Width = 120; // room for HH:mm plus the clock trigger
+        UsesBoxModel = true;
+        Padding = new Padding(0);
+        Width = 120; // room for HH:mm plus the clock trigger strip (matches the pre-7.5b default)
+
+        var dock = new DockLayout();
+        Layout = dock;
+
+        // Add the trigger first so the Right dock claims its width before the field fills the rest.
+        _trigger = new PickerTriggerStrip(IconKind.Clock);
+        _trigger.Pressed += OnTriggerPressed;
+        Add(_trigger);
+        dock.SetDockPosition(_trigger, DockPosition.Right);
+
+        _field = new SegmentedDateTimeField();
+        _field.SetPattern("HH:mm");
+        _field.SegmentsChanged += OnFieldSegmentsChanged;
+        _field.FocusGained += OnFieldFocusChanged;
+        _field.FocusLost += OnFieldFocusChanged;
+        _field.MouseEntered += OnFieldHoverChanged;
+        _field.MouseExited += OnFieldHoverChanged;
+        Add(_field);
+        dock.SetDockPosition(_field, DockPosition.Fill);
     }
 
     public TimeOnly? Value
     {
-        get => TimeOnly.TryParse(Text, out var t) ? t : null;
-        set => Text = value?.ToString("HH:mm") ?? "";
+        get => _field.TryComposeTime(out var t) ? t : null;
+        set
+        {
+            if (value is { } t)
+                _field.SetTime(t);
+            else
+                _field.Clear();
+        }
     }
 
-    /// <summary>Minute granularity of the dropdown column (1–30). Default 1 → every minute.</summary>
+    /// <summary>Minute granularity of the dropdown column (1–30) — a dropdown-only convenience; a
+    /// typed off-step minute always wins (date-time.md: "don't disable typing of off-step minutes").</summary>
     public int MinuteStep
     {
         get => _minuteStep;
@@ -46,70 +77,128 @@ public class TimePicker : TextBox
 
     public bool IsOpen => _popover?.IsOpen ?? false;
 
+    private bool _hasErrorOverride;
+
+    /// <summary>Derived (any segment invalid, e.g. an out-of-range typed value) OR-ed with this
+    /// externally settable override — e.g. a form's server-side validation. Mirrors DateInput's
+    /// HasError shape ("Field states are identical to DateInput" — date-time.md §TimePicker).</summary>
+    public bool HasError
+    {
+        get => _hasErrorOverride || _field.HasError;
+        set
+        {
+            if (_hasErrorOverride == value)
+                return;
+            _hasErrorOverride = value;
+            InvalidateBoxStyle(animate: false);
+        }
+    }
+
+    /// <summary>Give the inner segment field keyboard focus.</summary>
+    public void Focus() => _field.Focus();
+
+    // ── Test seams (HWND-free) ──
+
+    internal SegmentedDateTimeField FieldForTest => _field;
+
+    internal PickerTriggerStrip TriggerForTest => _trigger;
+
     internal ListBox? HourListForTest => _hourList;
+
+    internal ListBox? MinuteListForTest => _minuteList;
+
+    internal Popover? PopoverForTest => _popover;
 
     internal void EnsurePopoverForTest() => EnsurePopover();
 
-    // ── Trigger glyph + hit-testing ──
+    private bool _simulatePopoverOpenForTest;
 
-    protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
+    /// <summary>
+    /// Test seam: once set, every place that would call the real <c>Popover.IsOpen = true</c> —
+    /// which creates an actual WS_POPUP HWND + D2D render target, thread-affine and unsafe to
+    /// create from a unit test under this suite's parallel xUnit run — instead calls
+    /// <see cref="Popover.MarkOpenForTest"/>. This lets the REAL trigger-click / Alt+Down / F4 call
+    /// chains be driven end-to-end in tests, mirroring <c>InputRouter.CursorWindowPositionForTests</c>'
+    /// "redirect production logic to a safe substitute" pattern.
+    /// </summary>
+    internal bool SimulatePopoverOpenForTest
     {
-        base.OnPaintContent(ctx, contentArea);
-        float x = contentArea.Right - Tokens.SpacingSm - 2 - IconSize;
-        float y = contentArea.Y + (contentArea.Height - IconSize) / 2f;
-        var color = _iconHovered || IsOpen ? Tokens.Foreground : Tokens.ForegroundMuted;
-        IconPainter.Stroke(ctx, IconKind.Clock, x, y, IconSize, color);
+        set => _simulatePopoverOpenForTest = value;
     }
 
-    private bool InIconZone(int x) => x >= Width - IconZone;
+    // ── Trigger open (the ONLY pointer path — text clicks place segment focus via the field itself) ──
 
-    protected internal override void OnMouseDown(MouseButton button, int x, int y)
+    private void OnTriggerPressed()
     {
-        if (button == MouseButton.Left && InIconZone(x))
-        {
-            ToggleDropdown();
-            return; // don't place the text caret when opening the picker
-        }
-        base.OnMouseDown(button, x, y);
+        _field.Focus();
+        ToggleDropdown();
     }
-
-    protected internal override void OnMouseMove(int x, int y)
-    {
-        base.OnMouseMove(x, y);
-        bool over = InIconZone(x);
-        if (over != _iconHovered)
-        {
-            _iconHovered = over;
-            Cursor = over ? CursorType.Hand : CursorType.IBeam;
-            Invalidate();
-        }
-    }
-
-    protected internal override void OnMouseLeave()
-    {
-        base.OnMouseLeave();
-        if (_iconHovered)
-        {
-            _iconHovered = false;
-            Cursor = CursorType.IBeam;
-            Invalidate();
-        }
-    }
-
-    // ── Dropdown ──
 
     private void ToggleDropdown()
     {
-        EnsurePopover();
-        if (_popover!.IsOpen)
-        {
-            _popover.IsOpen = false;
-            return;
-        }
-        SyncDropdownState();
-        _popover.IsOpen = true;
-        Invalidate();
+        if (IsOpen)
+            _popover!.IsOpen = false;
+        else
+            OpenDropdown();
     }
+
+    private void OpenDropdown()
+    {
+        EnsurePopover();
+        SyncDropdownState();
+        ShowPopover();
+    }
+
+    private void ShowPopover()
+    {
+        if (_simulatePopoverOpenForTest)
+        {
+            _popover!.MarkOpenForTest();
+            _trigger.IsOpen = true;
+            InvalidateBoxStyle();
+        }
+        else
+        {
+            _popover!.IsOpen = true;
+        }
+    }
+
+    // ── Keyboard: Alt+Down/F4 open (greenfield); bare Up/Down NEVER open — the field consumes them
+    // first to step the active segment, so this is only ever reached when the field declined the key. ──
+
+    protected internal override bool OnKeyDown(int keyCode)
+    {
+        if (keyCode is VirtualKeys.AltDown or VirtualKeys.F4)
+        {
+            if (!IsOpen)
+                OpenDropdown();
+            return true;
+        }
+        if (keyCode == VirtualKeys.Return && IsOpen)
+        {
+            CommitHighlighted();
+            return true;
+        }
+        return base.OnKeyDown(keyCode);
+    }
+
+    /// <summary>Enter commits the highlighted hour/minute pair and closes (date-time.md: "Enter
+    /// commits the highlighted pair and closes"). The highlighted rows are kept in sync with the
+    /// field's own segments by <see cref="OnFieldSegmentsChanged"/> while open, so this reads
+    /// whichever pair is currently selected in the columns regardless of how it got there (typing,
+    /// scrolling, or a row click already committed via SelectionChanged).</summary>
+    private void CommitHighlighted()
+    {
+        if (
+            _hourList is { SelectedIndex: >= 0 } hours
+            && _minuteList is { SelectedIndex: >= 0 } minutes
+            && minutes.SelectedIndex < _minuteValues.Count
+        )
+            Value = new TimeOnly(hours.SelectedIndex, _minuteValues[minutes.SelectedIndex]);
+        _popover!.IsOpen = false;
+    }
+
+    // ── Dropdown ──
 
     private void EnsurePopover()
     {
@@ -121,14 +210,14 @@ public class TimePicker : TextBox
             _hourList.Items.Add(h.ToString("D2"));
         _hourList.SelectionChanged += i =>
         {
-            if (!_syncing && i >= 0)
+            if (!_syncingList && i >= 0)
                 Value = new TimeOnly(i, (Value ?? default).Minute);
         };
 
         _minuteList = NewColumn();
         _minuteList.SelectionChanged += i =>
         {
-            if (!_syncing && i >= 0 && i < _minuteValues.Count)
+            if (!_syncingList && i >= 0 && i < _minuteValues.Count)
                 Value = new TimeOnly((Value ?? default).Hour, _minuteValues[i]);
         };
 
@@ -147,26 +236,35 @@ public class TimePicker : TextBox
             Content = content,
             Placement = PopoverPlacement.BottomStart,
             ContentPadding = 8,
-            // TimePicker opens the dropdown itself from the clock-glyph hit-test, so the Popover must
-            // NOT also toggle on a plain field click — otherwise clicking the text area to type would
-            // pop the dropdown open.
+            // The trigger strip opens the dropdown itself (OnTriggerPressed), so the Popover must
+            // NOT also toggle on a plain field click — otherwise clicking the text to type would pop
+            // the dropdown open (date-time.md: "don't open the dropdown on field click").
             AttachTriggerEvents = false,
-            // While open, a click on the field/icon (or outside) dismisses it. Mouse capture consumes
-            // that click, so OnMouseDown never re-fires and the dropdown does not reopen.
+            // While open, a click on the field/trigger (or outside) dismisses it. Mouse capture
+            // consumes that click, so OnMouseDown never re-fires and the dropdown does not reopen.
             DismissOnTriggerClick = true,
         };
-        _popover.Opened += () => InvalidateBoxStyle();
-        _popover.Closed += () =>
+        _popover.Opened += () =>
         {
+            _trigger.IsOpen = true;
             InvalidateBoxStyle();
-            Invalidate();
-            // The dismissing click is swallowed by the popup's capture, so the InputRouter never
-            // clears our focus. Blur explicitly so the field doesn't stay focused and OS keyboard
-            // focus leaves the native EDIT (SetFocus(null) also pulls OS focus to the main window).
-            var router = (OwnerWindow ?? FindOwnerWindow())?.InputRouter;
-            if (router?.FocusedControl == this)
-                router.SetFocus(null);
         };
+        _popover.Closed += OnPopoverClosed;
+    }
+
+    // DR-24 FIX: every close path restores focus to the FIELD, replacing the previous SetFocus(null)
+    // blur. The dismissing click is swallowed by the popup's own mouse capture, so the InputRouter
+    // never naturally re-targets focus on its own — this makes the restore explicit on every close
+    // path (Enter-commit, Esc via the overlay-dismiss stack, click-away, and the trigger re-click
+    // toggle-close), and idempotent: a no-op when focus never left the field, the common case, since
+    // opening the dropdown never moves focus away from it in the first place.
+    private void OnPopoverClosed()
+    {
+        _trigger.IsOpen = false;
+        InvalidateBoxStyle();
+        Invalidate();
+        var router = (OwnerWindow ?? FindOwnerWindow())?.InputRouter;
+        router?.SetFocus(_field, focusVisible: true);
     }
 
     private static ListBox NewColumn() =>
@@ -209,7 +307,7 @@ public class TimePicker : TextBox
         RebuildMinutes();
 
         var t = Value ?? new TimeOnly(0, 0);
-        _syncing = true;
+        _syncingList = true;
         try
         {
             _hourList.SelectedIndex = t.Hour;
@@ -217,7 +315,7 @@ public class TimePicker : TextBox
         }
         finally
         {
-            _syncing = false;
+            _syncingList = false;
         }
         _hourList.ScrollToSelected();
         _minuteList.ScrollToSelected();
@@ -269,5 +367,68 @@ public class TimePicker : TextBox
             }
         }
         return best;
+    }
+
+    // ── Field wiring — typing keeps editing segments (unchanged, focus never leaves the field for
+    // typing) and live-scrolls the columns while the dropdown is open (decision 7). SyncDropdownState
+    // reads the composed Value, so the columns re-sync once BOTH hour and minute are complete — the
+    // engine's consumer surface (TryComposeTime) exposes only the full value, not per-segment partials. ──
+
+    private void OnFieldSegmentsChanged()
+    {
+        InvalidateBoxStyle(animate: false);
+        if (IsOpen)
+            SyncDropdownState();
+    }
+
+    private void OnFieldFocusChanged() => InvalidateBoxStyle(animate: false);
+
+    private void OnFieldHoverChanged() => InvalidateBoxStyle();
+
+    public override void ArrangeOverride(Rectangle bounds)
+    {
+        // Enabled isn't virtual — this layout pass is the sync point (same as NumberInput/DateInput).
+        _field.Enabled = Enabled;
+        _trigger.Enabled = Enabled;
+        base.ArrangeOverride(bounds);
+    }
+
+    protected override BoxStyle ComputeBoxStyle()
+    {
+        bool error = HasError;
+        var borderColor =
+            error ? Tokens.Destructive.Base
+            : IsOpen ? Tokens.BorderFocus // "Open (field): Border stays BorderFocus while the dropdown is open"
+            : _field.IsFocusVisible ? Tokens.BorderFocus
+            : _field.IsHovered || _trigger.IsHovered ? Tokens.BorderHover
+            : Tokens.Border;
+
+        FocusRing? ring = null;
+        if (_field.IsFocusVisible)
+        {
+            ring = error
+                ? new FocusRing(
+                    Tokens.Destructive.Base.WithAlpha((byte)(255 * Tokens.FocusHaloAlpha)),
+                    Tokens.FocusHaloWidth,
+                    2f,
+                    Tokens.Destructive.Base
+                )
+                : FocusRing.Default(Tokens);
+        }
+
+        return new BoxStyle
+        {
+            Background = Tokens.SurfaceBase,
+            BorderColor = borderColor,
+            BorderWidth = 1f,
+            Radius = new CornerRadius(Tokens.RadiusMd),
+            FocusRing = ring,
+        };
+    }
+
+    protected internal override void OnThemeChanged()
+    {
+        base.OnThemeChanged();
+        InvalidateBoxStyle();
     }
 }

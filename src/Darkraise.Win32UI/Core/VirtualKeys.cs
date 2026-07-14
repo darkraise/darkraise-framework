@@ -24,5 +24,18 @@ internal static class VirtualKeys
     public const int Down = 0x28;
     public const int Delete = 0x2E;
     public const int Apps = 0x5D; // VK_APPS — the context-menu / Menu key
+    public const int F4 = 0x73;
     public const int F10 = 0x79;
+
+    /// <summary>
+    /// Synthetic key code for Alt+Down (VK_DOWN held with Alt) — not a real Win32 VK constant, so it
+    /// can never collide with one (all real VK codes are non-negative bytes). Alt-held arrow keys
+    /// arrive as WM_SYSKEYDOWN, which <see cref="Controls.Control.OnKeyDown"/> never otherwise sees
+    /// (see <see cref="Controls.Window"/>'s WM_SYSKEYDOWN case), so the window forwards this sentinel
+    /// through <see cref="InputRouter.BubbleKeyDown"/> instead of the raw VK_DOWN — TimePicker/
+    /// DatePicker (and tests) then treat it as its own key rather than reconstructing modifier state.
+    /// Bare Down (no Alt) never opens either picker's dropdown/popover — the contract reserves it for
+    /// stepping the active segment — so it is deliberately NOT aliased to <see cref="Down"/>.
+    /// </summary>
+    public const int AltDown = -101;
 }
