@@ -442,13 +442,13 @@ Each item is spec'd behavior that does not structurally exist. **Each gets its o
 `docs/superpowers/specs/2026-MM-DD-<name>-design.md` + plan** (house pattern); this phase defines scope, order, and
 acceptance. Order chosen so shared seams land first. All depend on Phases 1/3/4.
 
-- [ ] **7.1 ButtonGroup (A-17, M):** fused segments — shared 1px borders (no doubling), per-corner radius on the
+- [x] **7.1 ButtonGroup (A-17, M):** fused segments — shared 1px borders (no doubling), per-corner radius on the
   ends, hover z-bump, arrow-key focus movement (Task 4.5 seam). AC: actions.md ButtonGroup section, demo variants.
-- [ ] **7.2 Button size ramp (A-7, S/M):** `ButtonSize {Sm 24, Md 32, Lg 40}` on `Cell*` tokens + 64px min text width;
+- [x] **7.2 Button size ramp (A-7, S/M):** `ButtonSize {Sm 24, Md 32, Lg 40}` on `Cell*` tokens + 64px min text width;
   builder `Size()`; demo row.
-- [ ] **7.3 NumberInput interaction model (TI-4, M):** typed keyboard (arrows step, Shift-arrows big-step, wheel,
+- [x] **7.3 NumberInput interaction model (TI-4, M):** typed keyboard (arrows step, Shift-arrows big-step, wheel,
   auto-repeat on chevrons, clamp/commit rules, Invalid state per §6). AC: text-input.md NumberInput section.
-- [ ] **7.4 TagsInput (TI-3, L):** real chip well — wrap, Backspace chip removal, paste-split on separators, chip
+- [x] **7.4 TagsInput (TI-3, L):** real chip well — wrap, Backspace chip removal, paste-split on separators, chip
   close targets, overflow, Flat inner TextBox (kills the double border, §M #11). AC: text-input.md TagsInput + catalog
   row.
 - [x] **7.5 Masked date/time segments (DR-22/DR-23/DR-24, L):** shared segment-field engine (focusable segments,
