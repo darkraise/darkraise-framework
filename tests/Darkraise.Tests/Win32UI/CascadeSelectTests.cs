@@ -613,4 +613,111 @@ public class CascadeSelectTests
         var size = c.OverlayForTest!.Measure(new Size(9999, 9999));
         Assert.Equal(220, size.Width);
     }
+
+    // ── (C1) Real arrange path: Popover.Open/SyncContentSize call Content.ArrangeOverride, which
+    // re-runs the overlay's layout — manual row offsets must survive it, not get filled back to (0,0) ──
+
+    [Fact]
+    public void RealArrange_AfterDeepOpenSync_KeepsRowsBelowHeader()
+    {
+        var c = RegionCityDistrict();
+        var downtown = c.Roots[0].Children[0].Children[0];
+        c.SelectedNode = downtown;
+        c.MarkOpenForTest(); // deep-opens to level 3 — header "New York" visible
+
+        var overlay = c.OverlayForTest!;
+        overlay.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(overlay);
+        // The exact call Popover.Open makes on its Content AFTER SyncToSelection already ran.
+        overlay.ArrangeOverride(new Rectangle(0, 0, 220, 8 * ThemeManager.Current.Cell));
+
+        Assert.Equal(ThemeManager.Current.Cell, overlay.PrimaryForTest.Y);
+    }
+
+    [Fact]
+    public void RealArrange_MidDrill_PreservesSlideOffsets()
+    {
+        var window = WireWindow();
+        var c = RegionCityDistrict();
+        c.IsVisualNode = true;
+        c.OwnerWindow = window;
+        c.ArrangeOverride(new Rectangle(0, 0, 220, ThemeManager.Current.ControlHeight));
+        c.MarkOpenForTest();
+
+        var overlay = c.OverlayForTest!;
+        overlay.IsVisualNode = true;
+        overlay.OwnerWindow = window;
+        overlay.ArrangeOverride(new Rectangle(0, 0, 220, 8 * ThemeManager.Current.Cell));
+
+        overlay.DrillInto(c.Roots[0]);
+        overlay.TickForTest(75f); // mid-flight of the 150ms slide
+        int primaryX = overlay.PrimaryForTest.X;
+        int outgoingX = overlay.OutgoingForTest!.X;
+        Assert.True(primaryX > 0);
+        Assert.True(outgoingX < 0);
+
+        // The height-easing resize path (Popover.SyncContentSize) re-arranges the content EVERY
+        // frame of a level-1→2 drill — the in-flight slide offsets must survive the arrange.
+        overlay.ArrangeOverride(new Rectangle(0, 0, 220, overlay.Height));
+
+        Assert.Equal(primaryX, overlay.PrimaryForTest.X);
+        Assert.Equal(outgoingX, overlay.OutgoingForTest!.X);
+        Assert.Equal(ThemeManager.Current.Cell, overlay.PrimaryForTest.Y); // level 2 shows a header
+    }
+
+    // ── (M2) Header click via the REAL hit-test path (deepest-hit rule), not the GoBack shortcut ──
+
+    [Fact]
+    public void HeaderRegion_RealHitTest_ResolvesToOverlay_AndClickNavigatesBack()
+    {
+        var c = RegionCityDistrict();
+        var downtown = c.Roots[0].Children[0].Children[0];
+        c.SelectedNode = downtown;
+        c.MarkOpenForTest(); // stack [United States, New York] — header showing
+
+        var overlay = c.OverlayForTest!;
+        var host = new Panel();
+        host.IsVisualNode = true;
+        host.Add(overlay);
+        ContainerControl.PropagateVisualMode(host);
+        host.ArrangeOverride(new Rectangle(0, 0, 220, 8 * ThemeManager.Current.Cell));
+
+        int cell = ThemeManager.Current.Cell;
+        // Deepest-hit: with the rows correctly offset below the header, a header-strip point must
+        // resolve to the overlay itself — not to the row view painted underneath at y=0.
+        var headerHit = Darkraise.Win32UI.Core.HitTestEngine.HitTest(host, 10, cell / 2);
+        Assert.Same(overlay, headerHit);
+
+        overlay.OnMouseDown(MouseButton.Left, 10, cell / 2);
+        overlay.OnClick();
+        Assert.Single(overlay.StackForTest); // backed out one level (was 2 deep)
+    }
+
+    [Fact]
+    public void RowJustBelowHeader_RealHitTest_ResolvesToRows_AndActivatesRow0()
+    {
+        var c = RegionCityDistrict();
+        var downtown = c.Roots[0].Children[0].Children[0];
+        c.SelectedNode = downtown;
+        c.MarkOpenForTest();
+
+        var overlay = c.OverlayForTest!;
+        var host = new Panel();
+        host.IsVisualNode = true;
+        host.Add(overlay);
+        ContainerControl.PropagateVisualMode(host);
+        host.ArrangeOverride(new Rectangle(0, 0, 220, 8 * ThemeManager.Current.Cell));
+
+        int cell = ThemeManager.Current.Cell;
+        var rowHit = Darkraise.Win32UI.Core.HitTestEngine.HitTest(host, 10, cell + 1);
+        Assert.Same(overlay.PrimaryForTest, rowHit);
+
+        // Drive the hit child at its local coordinates (the popover's ToLocal conversion):
+        // y = (cell + 1) - rows.Y = 1 → row 0 ("Downtown", a leaf) → commits.
+        var rows = overlay.PrimaryForTest;
+        rows.OnMouseDown(MouseButton.Left, 10, 1);
+        rows.OnClick();
+        Assert.Equal("Downtown", c.SelectedNode?.Text);
+        Assert.False(c.IsOpen);
+    }
 }

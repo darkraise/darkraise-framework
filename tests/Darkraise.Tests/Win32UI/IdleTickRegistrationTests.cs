@@ -131,9 +131,10 @@ public class IdleTickRegistrationTests
         releasedStepper.OnMouseDown(MouseButton.Left, 5, 2);
         releasedStepper.OnMouseUp(MouseButton.Left, 5, 2);
 
-        // Settled CascadeSelect drill motion (Phase 7.7): the chevron rotation AND the drill-in
-        // overlay's one FrameScheduler registration (D7) both must unregister once the level slide
-        // finishes, not just when the popover itself closes.
+        // Settled CascadeSelect drill motion (Phase 7.7): the drill-in overlay's one FrameScheduler
+        // registration (D7) must unregister once the level slide finishes, not just when the popover
+        // itself closes. (MarkOpenForTest never fires Popover.Opened, so the trigger's chevron tween
+        // never registers on this HWND-free path — the registration under test is the overlay's.)
         var cascade = new CascadeSelect
         {
             IsVisualNode = true,
@@ -145,7 +146,6 @@ public class IdleTickRegistrationTests
         cascade.Roots.Add(region);
         cascade.ArrangeOverride(new Rectangle(0, 0, 200, ThemeManager.Current.ControlHeight));
         cascade.MarkOpenForTest();
-        ((IFrameTickable)cascade).OnFrameTick(1000f); // settles the chevron rotate-open tween
         var overlay = cascade.OverlayForTest!;
         overlay.IsVisualNode = true;
         overlay.OwnerWindow = window;

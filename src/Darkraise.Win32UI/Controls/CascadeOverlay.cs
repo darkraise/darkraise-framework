@@ -64,6 +64,28 @@ internal sealed class CascadeOverlay : ContainerControl, IFrameTickable
 
     protected override BoxStyle ComputeBoxStyle() => new() { ClipChildren = true, Radius = new CornerRadius(Tokens.RadiusMd) };
 
+    /// <summary>
+    /// ContainerControl's default (layout-less) arrange would fill every child back to (0,0),
+    /// clobbering the manual level positions on each REAL arrange — Popover.Open arranges the
+    /// content after SyncToSelection, and SyncContentSize re-arranges it EVERY FRAME of a
+    /// height-easing drill. Arrange the level views below the pinned header strip instead, and
+    /// re-apply the in-flight slide offsets so a mid-transition arrange doesn't snap the levels
+    /// back (the Carousel.PerformLayout pattern).
+    /// </summary>
+    public override void PerformLayout()
+    {
+        if (Width <= 0 || Height <= 0)
+            return;
+
+        int rowsY = RowsAreaY(_headerHasHeader);
+        var slot = new Rectangle(0, rowsY, Width, Math.Max(0, Height - rowsY));
+        foreach (var child in Children)
+            child.ArrangeOverride(slot);
+
+        if (_animating)
+            ApplyFramePositions();
+    }
+
     private int HeaderHeight => Tokens.Cell;
 
     private bool CurrentHasHeader => _stack.Count > 0;
@@ -103,18 +125,21 @@ internal sealed class CascadeOverlay : ContainerControl, IFrameTickable
     /// mutated the committed value, so the next open just re-syncs to it).</summary>
     internal void SyncToSelection()
     {
-        ForceSettle();
         _stack.Clear();
         var path = _owner.SelectedPath;
         for (int i = 0; i < path.Count - 1; i++)
             _stack.Add(path[i]);
 
-        _highlightedIndex = path.Count > 0 ? IndexOfRef(CurrentItems, path[^1]) : -1;
-        ApplyLevelTo(_primary, scrollToHighlight: true);
+        // Derive the NEW level's header state before settling — ForceSettle (and PerformLayout)
+        // position the rows from _headerHasHeader, so settling first would park them at the
+        // PREVIOUS level's offset (review I2).
         _headerHasHeader = CurrentHasHeader;
         _headerLabel = CurrentBranch?.Text ?? "";
-        _headerOldLabel = null;
-        _headerProgress = 1f;
+        ForceSettle();
+
+        _highlightedIndex = path.Count > 0 ? IndexOfRef(CurrentItems, path[^1]) : -1;
+        ApplyLevelTo(_primary, scrollToHighlight: true);
+        PerformLayout();
         Invalidate();
     }
 
@@ -122,18 +147,19 @@ internal sealed class CascadeOverlay : ContainerControl, IFrameTickable
     /// resync and when the popover closes (Esc, commit, or click-away all discard pending motion).</summary>
     internal void ForceSettle()
     {
-        if (_outgoing is not null)
-        {
-            Remove(_outgoing);
-            _outgoing = null;
-        }
+        // Clear the motion state BEFORE Remove — Remove triggers PerformLayout, whose _animating
+        // branch would otherwise re-apply frame positions against the just-disposed outgoing view.
+        var outgoing = _outgoing;
+        _outgoing = null;
+        _animating = false;
+        _progress = 1f;
+        _headerOldLabel = null;
+        _headerProgress = 1f;
+        if (outgoing is not null)
+            Remove(outgoing);
         _primary.SetPositionOnly(0, RowsAreaY(_headerHasHeader));
         _primary.Opacity = 1f;
         _primary.IsHitTestVisible = true;
-        _progress = 1f;
-        _animating = false;
-        _headerOldLabel = null;
-        _headerProgress = 1f;
         StopTicking();
     }
 
@@ -264,15 +290,21 @@ internal sealed class CascadeOverlay : ContainerControl, IFrameTickable
 
         mutate();
 
+        // Header state must be current before Add — Add triggers PerformLayout, which arranges
+        // the level views at RowsAreaY(_headerHasHeader).
+        bool newHasHeader = CurrentHasHeader;
+        _headerOldHasHeader = oldHasHeader;
+        _headerOldLabel = oldHeaderLabel;
+        _headerHasHeader = newHasHeader;
+        _headerLabel = CurrentBranch?.Text ?? "";
+        int rowsY = RowsAreaY(newHasHeader);
+
         var incoming = new CascadeLevelRows();
         incoming.RowActivated += OnRowActivated;
         Add(incoming);
         ApplyLevelTo(incoming, scrollToHighlight: true);
 
-        bool newHasHeader = CurrentHasHeader;
-        string newHeaderLabel = CurrentBranch?.Text ?? "";
-        int rowsY = RowsAreaY(newHasHeader);
-        float newHeight = RowsAreaY(newHasHeader) + incoming.ComputeNaturalHeight(MaxVisibleRows(newHasHeader));
+        float newHeight = rowsY + incoming.ComputeNaturalHeight(MaxVisibleRows(newHasHeader));
 
         bool canAnimate =
             MotionSettings.AnimationsEnabled
@@ -280,11 +312,6 @@ internal sealed class CascadeOverlay : ContainerControl, IFrameTickable
             && Width > 0
             && Height > 0
             && OwnerWindow?.FrameScheduler is not null;
-
-        _headerOldHasHeader = oldHasHeader;
-        _headerOldLabel = oldHeaderLabel;
-        _headerHasHeader = newHasHeader;
-        _headerLabel = newHeaderLabel;
 
         outgoing.SetPositionOnly(0, rowsY);
         incoming.SetPositionOnly(direction * Math.Max(Width, 1), rowsY);
@@ -361,18 +388,18 @@ internal sealed class CascadeOverlay : ContainerControl, IFrameTickable
 
     private void SettleTransitionNow()
     {
-        if (_outgoing is not null)
-        {
-            Remove(_outgoing);
-            _outgoing = null;
-        }
+        // Same Remove-reentrancy ordering as ForceSettle.
+        var outgoing = _outgoing;
+        _outgoing = null;
+        _animating = false;
+        _progress = 1f;
+        _headerOldLabel = null;
+        _headerProgress = 1f;
+        if (outgoing is not null)
+            Remove(outgoing);
         _primary.SetPositionOnly(0, RowsAreaY(_headerHasHeader));
         _primary.Opacity = 1f;
         _primary.IsHitTestVisible = true;
-        _progress = 1f;
-        _animating = false;
-        _headerOldLabel = null;
-        _headerProgress = 1f;
         StopTicking();
         RequestResize?.Invoke();
         Invalidate();
