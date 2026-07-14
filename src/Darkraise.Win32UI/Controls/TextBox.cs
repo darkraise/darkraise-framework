@@ -35,7 +35,7 @@ public class TextBox : Control
         : submitOnEnter ? !shiftDown
         : ctrlDown;
 
-    /// <summary>The fixed 8-key allowlist <see cref="KeyInterceptor"/> is consulted for.</summary>
+    /// <summary>The fixed 9-key allowlist <see cref="KeyInterceptor"/> is consulted for.</summary>
     private static bool IsInterceptableVk(int vk) =>
         vk
             is VirtualKeys.Up
@@ -45,18 +45,21 @@ public class TextBox : Control
                 or VirtualKeys.Left
                 or VirtualKeys.Right
                 or VirtualKeys.Back
-                or VirtualKeys.Delete;
+                or VirtualKeys.Delete
+                or VirtualKeys.F3;
 
     /// <summary>
     /// Optional hook consulted by the <c>WM_KEYDOWN</c> branch of <see cref="EditSubclassProc"/> for a
-    /// fixed 8-key allowlist (Up/Down/PageUp/PageDown/Left/Right/Backspace/Delete). The argument is the
+    /// fixed 9-key allowlist (Up/Down/PageUp/PageDown/Left/Right/Backspace/Delete/F3). The argument is the
     /// raw virtual-key code; the hook reads its own modifier state via <see cref="NativeMethods.GetKeyState"/>
     /// rather than taking it as a parameter. Returning true consumes the key (the EDIT's default
     /// handling — caret movement, character deletion — is skipped); returning false leaves it with the
     /// EDIT untouched. Null for every plain <see cref="TextBox"/>/<see cref="Textarea"/> — zero behavior
     /// change, the same precedent as <see cref="Submitted"/>/<see cref="Cancelled"/> having no default
     /// subscriber. <see cref="NumberInput"/> wires Up/Down/PageUp/PageDown (returns true) and leaves
-    /// Left/Right/Backspace/Delete alone (returns false — caret editing untouched).
+    /// Left/Right/Backspace/Delete alone (returns false — caret editing untouched);
+    /// <see cref="FindReplaceBar"/>'s find/replace fields wire F3 (step to the next/previous match, per
+    /// code.md's "F3/Shift+F3 work while focus is inside the bar") and leave every other key alone.
     /// </summary>
     internal Func<int, bool>? KeyInterceptor { get; set; }
 
