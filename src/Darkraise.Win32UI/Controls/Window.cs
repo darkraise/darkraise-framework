@@ -10,6 +10,9 @@ public class Window : ContainerControl
 {
     private const int CW_USEDEFAULT = unchecked((int)0x80000000);
 
+    /// <summary>The window background is the page surface — the root of the §3.1 raise ladder.</summary>
+    protected internal override SurfaceLevel? ProvidedSurface => SurfaceLevel.Base;
+
     // ── Application lifetime (UI-thread state, like all window bookkeeping) ──
     private static readonly List<Window> _openWindows = [];
 

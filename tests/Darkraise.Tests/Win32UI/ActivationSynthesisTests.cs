@@ -162,7 +162,9 @@ public class ActivationSynthesisTests
         var button = new Button();
 
         button.OnKeyDown(VkSpace);
-        Assert.Equal(ThemeManager.Current.BorderHover, button.CurrentBoxStyle.Background); // pressed fill (default Secondary variant)
+        // Pressed fill: default Secondary variant on a base host (dead-end HostSurface walk) —
+        // the host-relative press step above its Surface1 rest fill.
+        Assert.Equal(ThemeManager.Current.Surface3, button.CurrentBoxStyle.Background);
 
         button.CancelKeyActivation();
 

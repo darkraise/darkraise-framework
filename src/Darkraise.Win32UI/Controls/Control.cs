@@ -298,6 +298,90 @@ public abstract class Control : IDisposable
     /// </summary>
     internal Color GetInheritedBackground() => Parent?.GetPaintedBackground() ?? GetPaintedBackground();
 
+    // ── Host-surface resolution (design-system.md §3.1) ──
+
+    /// <summary>
+    /// Bumped whenever the surface topology changes anywhere (reparenting, a Panel's Surface /
+    /// BackgroundColor, a HostSurfaceOverride) — the <see cref="HostSurface"/> caches stamp
+    /// against it, mirroring the <see cref="ThemeManager.Generation"/> staleness pattern.
+    /// </summary>
+    internal static int HostSurfaceGeneration { get; private set; }
+
+    internal static void InvalidateHostSurfaces() => HostSurfaceGeneration++;
+
+    private SurfaceLevel _hostSurfaceCache;
+    private int _hostSurfaceStamp = -1;
+
+    /// <summary>
+    /// The <see cref="SurfaceLevel"/> a descendant of this control rests on — i.e. the surface
+    /// this control paints. Only genuine surface painters override: Panel (its
+    /// <see cref="Panel.Surface"/>), Window (Base), Popover/Tooltip/MenuPopup (Overlay),
+    /// ModalDialog/Drawer (Raised). Deliberately NOT keyed on <see cref="GetPaintedBackground"/>,
+    /// which is a back-buffer pre-fill fallback that reports SurfaceBase for every container.
+    /// </summary>
+    protected internal virtual SurfaceLevel? ProvidedSurface => null;
+
+    private SurfaceLevel? _hostSurfaceOverride;
+
+    /// <summary>
+    /// Explicit declaration of the surface this control (and its subtree) rests on, winning over
+    /// the <see cref="HostSurface"/> parent walk. Needed only where the walk cannot see the real
+    /// host: subtrees attached outside the tree (hosts that set <see cref="OwnerWindow"/> but not
+    /// <see cref="Parent"/> — DataGrid cell/header hosts, TreeView hosts, the code editor's find
+    /// bar) and panels whose <c>BackgroundColor</c> is a custom color outside the token ladder.
+    /// </summary>
+    public SurfaceLevel? HostSurfaceOverride
+    {
+        get => _hostSurfaceOverride;
+        set
+        {
+            if (_hostSurfaceOverride == value)
+                return;
+            _hostSurfaceOverride = value;
+            InvalidateHostSurfaces();
+        }
+    }
+
+    /// <summary>
+    /// The surface this control rests on, resolved from the nearest ancestor that paints one
+    /// (<see cref="ProvidedSurface"/>) or declares one (<see cref="HostSurfaceOverride"/>);
+    /// <see cref="SurfaceLevel.Base"/> when the walk dead-ends. State fills derive their hover /
+    /// press steps from this via <see cref="SurfaceStepping"/> so the same control is correct on
+    /// every host (§3.1's overlay-hover rule). Cached per topology generation — the level is
+    /// structural, so theme switches need no invalidation (colors are read live from Tokens).
+    /// </summary>
+    public SurfaceLevel HostSurface
+    {
+        get
+        {
+            if (_hostSurfaceStamp != HostSurfaceGeneration)
+            {
+                _hostSurfaceCache = ResolveHostSurface();
+                _hostSurfaceStamp = HostSurfaceGeneration;
+            }
+            return _hostSurfaceCache;
+        }
+    }
+
+    private SurfaceLevel ResolveHostSurface()
+    {
+        // Own override first — an explicit consumer statement about what this subtree rests on.
+        if (_hostSurfaceOverride is { } self)
+            return self;
+
+        for (var c = Parent; c is not null; c = c.Parent)
+        {
+            // What an ancestor paints is directly behind us; what it declares it rests on only
+            // shows through when it paints nothing itself.
+            if (c.ProvidedSurface is { } provided)
+                return provided;
+            if (c._hostSurfaceOverride is { } declared)
+                return declared;
+        }
+
+        return SurfaceLevel.Base;
+    }
+
     // ── Interaction State ──
 
     private bool _isHovered;

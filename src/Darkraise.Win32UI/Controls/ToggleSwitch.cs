@@ -192,13 +192,14 @@ public class ToggleSwitch : Control, IFrameTickable
         var trackY = oy + (h - TrackHeight) / 2f;
 
         // Track fill — actions.md ToggleSwitch states: ON rides the same Primary rest/hover/pressed
-        // ramp as every other binary control; OFF stays a neutral well that only ever lifts a step,
-        // never picks up the accent. Press is gated to the switch column, matching the click gate.
+        // ramp as every other binary control; OFF stays a neutral well whose hover/press lift is
+        // host-relative (§3.1: Surface1/Surface2 on the page, Surface3/BorderHover on overlays),
+        // never picking up the accent. Press is gated to the switch column, matching the click gate.
         // actions.md:274-276: the track crossfades over the same 150ms as the thumb travel, so both
         // read _thumbPosition — the shared eased progress — rather than swapping instantly on _isOn.
         var offColor =
-            IsSwitchPressed ? Tokens.Surface2
-            : _overSwitch ? Tokens.Surface1
+            IsSwitchPressed ? Tokens.PressStepFor(HostSurface)
+            : _overSwitch ? Tokens.HoverStepFor(HostSurface)
             : Tokens.SurfaceSunken;
         var onColor =
             IsSwitchPressed ? Tokens.Primary.Pressed

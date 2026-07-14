@@ -11,6 +11,13 @@ using Darkraise.Win32UI.Layout;
 /// </summary>
 public class Popover : ContainerControl, IKeyboardNavigableOverlay
 {
+    /// <summary>
+    /// The popup paints <c>SurfaceOverlay</c>; content attached via <c>Add(Content)</c> resolves
+    /// its <see cref="Control.HostSurface"/> through this without manual annotation. Tooltip
+    /// (a subclass) inherits it.
+    /// </summary>
+    protected internal override SurfaceLevel? ProvidedSurface => SurfaceLevel.Overlay;
+
     // Stack of currently-open popovers from bottom to top. When a new popover
     // opens, we check whether its trigger lives inside one of these — nested
     // (ComboBox dropdown inside a ThemeSettings popover) stacks on top of the

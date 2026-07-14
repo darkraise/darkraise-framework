@@ -39,6 +39,7 @@ public class ContainerControl : Control
     {
         _children.Add(child);
         child.Parent = this;
+        InvalidateHostSurfaces();
 
         if (child.IsVisualNode || IsVisualNode || OwnerWindow is not null)
         {
@@ -97,6 +98,7 @@ public class ContainerControl : Control
         child.IsVisualNode = false;
         child.OwnerWindow = null;
         child.Parent = null;
+        InvalidateHostSurfaces();
     }
 
     /// <summary>
@@ -121,6 +123,7 @@ public class ContainerControl : Control
         control.IsVisualNode = false;
         control.OwnerWindow = null;
         control.Parent = null;
+        InvalidateHostSurfaces();
         control.Dispose();
     }
 

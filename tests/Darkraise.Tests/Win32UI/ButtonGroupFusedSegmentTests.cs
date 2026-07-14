@@ -89,9 +89,10 @@ public class ButtonGroupFusedSegmentTests
         int middleMinSeq = ctx.Rects.Where(r => r.X == b2.X).Min(r => r.Sequence);
         Assert.True(middleMinSeq > siblingMaxSeq);
 
-        // Its own inset background fill (uniquely identified by the Secondary hover color, since
+        // Its own inset background fill (uniquely identified by the Secondary hover color — the
+        // host-relative step above the Surface1 rest fill on this base-hosted group, so Surface2;
         // neither resting sibling uses it) never crosses into a neighbor's territory.
-        var b2Fill = ctx.Rects.First(r => r.Color == ThemeManager.Current.Surface3);
+        var b2Fill = ctx.Rects.First(r => r.Color == ThemeManager.Current.Surface2);
         Assert.True(b2Fill.X >= b2.X);
         Assert.True(b2Fill.X + b2Fill.W <= b2.X + b2.Width);
     }

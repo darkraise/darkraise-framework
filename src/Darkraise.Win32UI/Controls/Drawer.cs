@@ -13,6 +13,9 @@ using Darkraise.Win32UI.Theming;
 /// </summary>
 public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
 {
+    /// <summary>Children are arranged on the sheet, which paints <c>SurfaceRaised</c>.</summary>
+    protected internal override SurfaceLevel? ProvidedSurface => SurfaceLevel.Raised;
+
     public enum DrawerSide
     {
         Left,

@@ -49,6 +49,7 @@ public class Panel : ContainerControl
             if (_backgroundColor == value)
                 return;
             _backgroundColor = value;
+            InvalidateHostSurfaces();
             InvalidateBoxStyle();
         }
     }
@@ -67,11 +68,27 @@ public class Panel : ContainerControl
             if (_surface == value)
                 return;
             _surface = value;
+            InvalidateHostSurfaces();
             InvalidateBoxStyle();
         }
     }
 
     private SurfaceLevel _surface = SurfaceLevel.None;
+
+    /// <summary>
+    /// A surface panel is what its children rest on (<see cref="Control.HostSurface"/>). A custom
+    /// <see cref="BackgroundColor"/> is outside the token ladder and provides nothing — consumers
+    /// that need laddered state steps on such a panel declare <see cref="Control.HostSurfaceOverride"/>.
+    /// </summary>
+    protected internal override SurfaceLevel? ProvidedSurface =>
+        BackgroundColor.HasValue
+            ? null
+            : _surface switch
+            {
+                SurfaceLevel.None => null,
+                SurfaceLevel.Background => SurfaceLevel.Base,
+                _ => _surface,
+            };
 
     /// <summary>
     /// When true, draws a 1px theme-aware border (<c>Tokens.Border</c>). Colour, per-edge thickness, and

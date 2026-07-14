@@ -25,6 +25,9 @@ using Darkraise.Win32UI.Theming;
 /// </remarks>
 public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect
 {
+    /// <summary>Children are arranged on the dialog card, which paints <c>SurfaceRaised</c>.</summary>
+    protected internal override SurfaceLevel? ProvidedSurface => SurfaceLevel.Raised;
+
     private const int Pad = 20;
     private const int HeaderH = 56;
     private const int FooterH = 60;

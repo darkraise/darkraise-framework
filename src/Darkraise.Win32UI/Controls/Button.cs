@@ -319,28 +319,29 @@ public class Button : Control, IFrameTickable
             ),
             // Ghost mirrors the web template's `text-muted-foreground` at rest;
             // hover swaps to the full foreground over a low-contrast surface fill.
-            // Hover washes use Surface3 (pressed steps up to BorderHover) so they stay
-            // visible on Surface2/SurfaceOverlay hosts, where a Surface2 wash vanishes.
+            // Hover/press washes are host-relative (§3.1/§6): one visible step above whatever
+            // surface actually hosts the button — Surface1 on the page, Surface3 on overlays,
+            // BorderHover as the top-of-ladder press fill — resolved via HostSurface.
             ButtonVariant.Ghost => (
-                IsPressed ? Tokens.BorderHover
-                : IsHovered ? Tokens.Surface3
+                IsPressed ? Tokens.PressStepFor(HostSurface)
+                : IsHovered ? Tokens.HoverStepFor(HostSurface)
                 : Color.Transparent,
                 IsHovered ? Tokens.Foreground : Tokens.ForegroundMuted,
                 null
             ),
             // Outline matches the web template: a primary-tinted 60% alpha
             // border that signals the variant's brand tone without filling the
-            // surface. Hover saturates the border (90%) and adds a subtle accent wash.
+            // surface. Hover saturates the border (90%) and adds a subtle host-relative wash.
             ButtonVariant.Outline => (
-                IsPressed ? Tokens.BorderHover
-                : IsHovered ? Tokens.Surface3
+                IsPressed ? Tokens.PressStepFor(HostSurface)
+                : IsHovered ? Tokens.HoverStepFor(HostSurface)
                 : Color.Transparent,
                 Tokens.Foreground,
                 (Color?)(IsHovered ? Tokens.Primary.Base.WithAlpha(230) : Tokens.Primary.Base.WithAlpha(153))
             ),
-            _ => ( // Secondary (default)
-                IsPressed ? Tokens.BorderHover
-                : IsHovered ? Tokens.Surface3
+            _ => ( // Secondary (default) — rests at Surface1, so the step clears the rest fill too
+                IsPressed ? Tokens.PressStepFor(HostSurface, SurfaceLevel.Surface1)
+                : IsHovered ? Tokens.HoverStepFor(HostSurface, SurfaceLevel.Surface1)
                 : Tokens.Surface1,
                 Tokens.Foreground,
                 (Color?)Tokens.Border
