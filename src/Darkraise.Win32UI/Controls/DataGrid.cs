@@ -122,6 +122,35 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         }
     }
 
+    private bool _isBusy;
+    private float _skeletonPulse;
+
+    /// <summary>
+    /// data.md DataGrid Busy row: the header stays, the body swaps to skeleton rows — per-column
+    /// <c>Surface2</c> bars with the Skeleton pulse (static under reduced motion) — the footprint
+    /// is preserved, and input (selection keys, row clicks, wheel scroll) is ignored while the
+    /// data loads. Any open cell editor closes. <see cref="Control.Enabled"/> is untouched.
+    /// </summary>
+    public bool IsBusy
+    {
+        get => _isBusy;
+        set
+        {
+            if (_isBusy == value)
+                return;
+            _isBusy = value;
+            if (value)
+            {
+                CancelEditForLifecycle(); // an editor over skeleton rows is meaningless
+                if (MotionSettings.AnimationsEnabled)
+                    (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler?.RegisterContinuous(this);
+            }
+            // Not busy: OnFrameTick's aggregate-settle check drops the registration once the
+            // pulse (and any other live animation) stops reporting activity.
+            Invalidate();
+        }
+    }
+
     public event Action<int>? SelectionChanged;
     public event Action<DataGridColumn, SortDirection?>? SortChanged;
 
@@ -154,7 +183,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
 
     bool IScrollable.HandleScroll(int delta, bool horizontal)
     {
-        if (horizontal || MaxScroll <= 0 || _scrollbar.IsDragging)
+        if (_isBusy || horizontal || MaxScroll <= 0 || _scrollbar.IsDragging)
             return false;
 
         // A wheel gesture while editing moves the cell out from under the editor, so discard
@@ -205,9 +234,42 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         ctx.SetClipRoundedRect(contentArea.X, contentArea.Y, w, h, new CornerRadius(innerRadius));
 
         DrawHeader(ctx, colWidths, w, contentArea.X, contentArea.Y, innerRadius);
-        DrawRows(ctx, colWidths, w - reserve, h, contentArea.X, contentArea.Y);
+        if (_isBusy)
+            DrawSkeletonRows(ctx, colWidths, contentArea.X, contentArea.Y);
+        else
+            DrawRows(ctx, colWidths, w - reserve, h, contentArea.X, contentArea.Y);
 
         ctx.RestoreState(clipState);
+    }
+
+    // data.md Busy row: per-column Surface2 bars in every viewport row, pulsing on the Skeleton
+    // control's exact curve (opacity 1.0 → 0.5 → 1.0; frozen at 0.8 under reduced motion).
+    private void DrawSkeletonRows(IDrawingContext ctx, int[] colWidths, int originX, int originY)
+    {
+        // Paint-time re-arm (Skeleton's pattern): covers late attach and reduced-motion flips.
+        if (MotionSettings.AnimationsEnabled)
+            (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler?.RegisterContinuous(this);
+
+        float alpha = MotionSettings.AnimationsEnabled
+            ? 0.75f + 0.25f * MathF.Cos(_skeletonPulse * MathF.PI * 2f)
+            : 0.8f;
+        var barColor = Tokens.Surface2.WithAlpha((byte)(Tokens.Surface2.A * alpha));
+
+        int dataAreaTop = originY + HeaderHeight;
+        int rows = Math.Max(1, DataAreaHeight / RowHeight);
+        for (int i = 0; i < rows; i++)
+        {
+            int rowY = dataAreaTop + i * RowHeight;
+            int x = originX;
+            for (int c = 0; c < colWidths.Length; c++)
+            {
+                float barH = Tokens.FontSizeSm; // a bar stands in for one line of cell text
+                float barW = Math.Max(0, colWidths[c] - CellPaddingH * 2);
+                if (barW > 0)
+                    ctx.FillRoundedRect(x + CellPaddingH, rowY + (RowHeight - barH) / 2f, barW, barH, Tokens.RadiusSm, barColor);
+                x += colWidths[c];
+            }
+        }
     }
 
     internal void PaintContentForTest(IDrawingContext ctx, Layout.Rectangle contentArea) => OnPaintContent(ctx, contentArea);
@@ -546,14 +608,28 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         bool scrolling = _scroller.Tick(deltaMs, MaxScroll);
         bool angleAnimating = _sortAngle.Tick(deltaMs);
         bool fading = TickSortOpacity(deltaMs);
+        bool pulsing = TickSkeletonPulse(deltaMs);
         if (_sortOpacityTarget <= 0f && _sortOpacity <= 0.01f)
             _sortColumn = -1; // released once the fade-out has settled
 
         Invalidate();
 
-        if (!scrolling && !angleAnimating && !fading)
+        if (!scrolling && !angleAnimating && !fading && !pulsing)
             OwnerWindow?.FrameScheduler?.UnregisterContinuous(this);
     }
+
+    private bool TickSkeletonPulse(float deltaMs)
+    {
+        if (!_isBusy || !MotionSettings.AnimationsEnabled)
+            return false;
+        // The Skeleton control's cycle (2s); wrap keeps the phase bounded.
+        _skeletonPulse += deltaMs / (float)SkeletonPulseCycle.TotalMilliseconds;
+        if (_skeletonPulse >= 1f)
+            _skeletonPulse -= 1f;
+        return true;
+    }
+
+    private static readonly TimeSpan SkeletonPulseCycle = TimeSpan.FromSeconds(2);
 
     private bool TickSortOpacity(float deltaMs)
     {
@@ -943,6 +1019,9 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
     {
         base.OnMouseDown(button, x, y);
 
+        if (_isBusy)
+            return; // §6 Busy row: input ignored — skeleton rows are not rows
+
         if (button == MouseButton.Right)
         {
             CommitEditOnFocusLoss();
@@ -1239,6 +1318,9 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
     protected internal override bool OnKeyDown(int keyCode)
     {
         base.OnKeyDown(keyCode);
+
+        if (_isBusy)
+            return false; // §6 Busy row: input ignored — focus stays for when the rows return
 
         if (_editing)
             return false; // the hosted editor (native EDIT) has OS focus and handles its own keys

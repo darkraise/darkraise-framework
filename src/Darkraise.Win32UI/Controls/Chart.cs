@@ -192,6 +192,31 @@ public class Chart : Control, IFrameTickable
         }
     }
 
+    private bool _isBusy;
+    private float _skeletonPulse;
+
+    /// <summary>
+    /// data.md Chart Busy row: the plot swaps to a skeleton — gridlines plus <c>Surface2</c> pulse
+    /// blocks where the bars/lines would be — and the legend hides while the data loads. The pulse
+    /// follows the Skeleton control's curve (static under reduced motion). Hover/crosshair
+    /// foreground is suppressed over the skeleton.
+    /// </summary>
+    public bool IsBusy
+    {
+        get => _isBusy;
+        set
+        {
+            if (_isBusy == value)
+                return;
+            _isBusy = value;
+            if (value && MotionSettings.AnimationsEnabled && IsVisualNode && OwnerWindow?.FrameScheduler is not null)
+                EnsureScheduler();
+            // Not busy: Tick's aggregate-settle check drops the registration once the pulse
+            // stops reporting activity.
+            Invalidate();
+        }
+    }
+
     /// <summary>Pie/Donut only: append each slice's value to its legend label.</summary>
     public bool ShowLegendValues
     {
@@ -469,15 +494,29 @@ public class Chart : Control, IFrameTickable
 
         AdvanceSliceHover(deltaMs);
         AdvanceScatterHover(deltaMs);
+        bool pulsing = TickSkeletonPulse(deltaMs);
 
-        // Stay registered while the tween or any hover transition is live.
-        if (!_animating && SliceHoverSettled() && ScatterHoverSettled())
+        // Stay registered while the tween, any hover transition, or the busy pulse is live.
+        if (!_animating && !pulsing && SliceHoverSettled() && ScatterHoverSettled())
         {
             _scheduler?.UnregisterContinuous(this);
             _scheduler = null;
         }
         Invalidate();
     }
+
+    private bool TickSkeletonPulse(float deltaMs)
+    {
+        if (!_isBusy || !MotionSettings.AnimationsEnabled)
+            return false;
+        // The Skeleton control's cycle (2s); wrap keeps the phase bounded.
+        _skeletonPulse += deltaMs / (float)SkeletonPulseCycle.TotalMilliseconds;
+        if (_skeletonPulse >= 1f)
+            _skeletonPulse -= 1f;
+        return true;
+    }
+
+    private static readonly TimeSpan SkeletonPulseCycle = TimeSpan.FromSeconds(2);
 
     private void AdvanceSliceHover(float deltaMs)
     {
@@ -1094,6 +1133,12 @@ public class Chart : Control, IFrameTickable
             StartAnimation();
         }
 
+        if (_isBusy)
+        {
+            PaintBusySkeleton(ctx, contentArea);
+            return;
+        }
+
         var visible = ResolveVisible();
         if (visible.Count == 0)
             return;
@@ -1151,6 +1196,42 @@ public class Chart : Control, IFrameTickable
             Tokens = Tokens,
         };
         CartesianChartRenderer.Render(ctx, frame);
+    }
+
+    // data.md Busy row: horizontal gridlines (1px BorderSubtle, the axes recipe) plus Surface2
+    // pulse blocks where the plot would be; legend and axis labels hidden. The blocks read as a
+    // bar silhouette — staggered heights so the skeleton doesn't look like data.
+    private void PaintBusySkeleton(IDrawingContext ctx, Rectangle contentArea)
+    {
+        // Paint-time re-arm (Skeleton's pattern): covers late attach and reduced-motion flips.
+        if (MotionSettings.AnimationsEnabled && IsVisualNode && OwnerWindow?.FrameScheduler is not null)
+            EnsureScheduler();
+
+        if (contentArea.Width <= 0 || contentArea.Height <= 0)
+            return;
+
+        const int gridlines = 4;
+        for (int i = 0; i <= gridlines; i++)
+        {
+            float y = contentArea.Y + contentArea.Height * i / (float)gridlines;
+            ctx.DrawLine(contentArea.X, y, contentArea.Right, y, Tokens.BorderSubtle, 1f);
+        }
+
+        float alpha = MotionSettings.AnimationsEnabled
+            ? 0.75f + 0.25f * MathF.Cos(_skeletonPulse * MathF.PI * 2f)
+            : 0.8f;
+        var blockColor = Tokens.Surface2.WithAlpha((byte)(Tokens.Surface2.A * alpha));
+
+        ReadOnlySpan<float> heights = [0.55f, 0.85f, 0.65f, 0.9f, 0.45f];
+        int slot = contentArea.Width / heights.Length;
+        float blockW = slot * 0.6f;
+        float inset = (slot - blockW) / 2f;
+        for (int i = 0; i < heights.Length; i++)
+        {
+            float blockH = contentArea.Height * heights[i];
+            float x = contentArea.X + i * slot + inset;
+            ctx.FillRoundedRect(x, contentArea.Bottom - blockH, blockW, blockH, Tokens.RadiusSm, blockColor);
+        }
     }
 
     // Donut-only: the sum of the visible slices, drawn in the hole. Follows the
@@ -1273,6 +1354,8 @@ public class Chart : Control, IFrameTickable
 
     protected internal override void OnPaintForeground(IDrawingContext ctx, Rectangle contentArea)
     {
+        if (_isBusy)
+            return; // no crosshair band / tooltip over the skeleton (data.md Busy row)
         if (_hoveredCategory < 0 && _hoveredSlice < 0)
             return;
         var visible = ResolveVisible();
