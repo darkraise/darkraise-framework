@@ -181,21 +181,23 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
     /// </summary>
     public bool ShowBorder { get; set; } = true;
 
+    // D-27 (data.md): the frame is 1px Border at RadiusLg; focus is expressed ONLY by the §6
+    // keyboard ring — a mouse click must not recolor the whole frame.
     protected override BoxStyle ComputeBoxStyle() =>
         ShowBorder
             ? new BoxStyle
             {
                 Background = Tokens.SurfaceBase,
-                BorderColor = IsFocused ? Tokens.BorderFocus : Tokens.Border,
+                BorderColor = Tokens.Border,
                 BorderWidth = 1f,
-                Radius = new CornerRadius(Tokens.RadiusMd),
+                Radius = new CornerRadius(Tokens.RadiusLg),
                 FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null,
             }
             : new BoxStyle { Background = Color.Transparent, FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null };
 
     // Inner radius of the rounded border, for clipping content/foreground so rows never spill past
-    // the corners. RadiusMd minus the 1px border; 0 (square) when borderless. Mirrors ListBox/DataGrid.
-    private float InnerClipRadius => ShowBorder ? Math.Max(Tokens.RadiusMd - 1f, 0f) : 0f;
+    // the corners. RadiusLg minus the 1px border; 0 (square) when borderless. Mirrors ListBox/DataGrid.
+    private float InnerClipRadius => ShowBorder ? Math.Max(Tokens.RadiusLg - 1f, 0f) : 0f;
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {

@@ -38,7 +38,32 @@ public class DataGridCornerClipTests
         Assert.Equal(content.Y, clip.Y, 1f);
         Assert.Equal(content.Width, clip.W, 1f);
         Assert.Equal(content.Height, clip.H, 1f);
-        // Inner radius = RadiusMd - 1px border, and must actually round (> 0).
+        // Inner radius = RadiusLg - 1px border, and must actually round (> 0).
         Assert.True(clip.Radius > 0f);
+    }
+
+    // ── D-27: frame is 1px Border at RadiusLg; mouse focus must NOT recolor it ──
+
+    [Fact]
+    public void Frame_RadiusLg_BorderStaysNeutralOnMouseFocus()
+    {
+        var t = ThemeManager.Current;
+        var grid = new DataGrid { IsFocused = true }; // mouse focus: IsFocusVisible stays false
+
+        var style = grid.CurrentBoxStyle;
+        Assert.Equal(t.RadiusLg, style.Radius.TopLeft);
+        Assert.Equal(t.Border, style.BorderColor);
+        Assert.Null(style.FocusRing); // §6: mouse/pointer focus shows no ring
+    }
+
+    [Fact]
+    public void Frame_KeyboardFocus_ShowsRingOnly_BorderStillNeutral()
+    {
+        var t = ThemeManager.Current;
+        var grid = new DataGrid { IsFocused = true, IsFocusVisible = true };
+
+        var style = grid.CurrentBoxStyle;
+        Assert.Equal(t.Border, style.BorderColor); // focus is expressed only by the ring
+        Assert.NotNull(style.FocusRing);
     }
 }

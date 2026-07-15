@@ -162,7 +162,8 @@ public class TreeViewRenderTests
         var style = tree.CurrentBoxStyle;
 
         Assert.True(style.Radius.HasRounding);
-        Assert.Equal(ThemeManager.Current.RadiusMd, style.Radius.TopLeft);
+        // D-27 (data.md): "Frame: 1px Border, RadiusLg".
+        Assert.Equal(ThemeManager.Current.RadiusLg, style.Radius.TopLeft);
     }
 
     [Fact]
@@ -184,7 +185,7 @@ public class TreeViewRenderTests
         var tree = Tree(focused: false, out _);
         var ctx = Render(tree);
 
-        float innerRadius = Math.Max(ThemeManager.Current.RadiusMd - 1f, 0f);
+        float innerRadius = Math.Max(ThemeManager.Current.RadiusLg - 1f, 0f);
         Assert.Contains(ctx.RoundedClips, c => Math.Abs(c.Radius - innerRadius) < 0.01f);
     }
 
@@ -324,5 +325,26 @@ public class TreeViewRenderTests
 
         Assert.Contains(ctx.Rects, r => r.Op == "FillRectangle" && SameRgb(r.Color, sentinel));
         Assert.DoesNotContain(ctx.Rects, r => r.Op == "StrokePath");
+    }
+
+    // ── D-27: the frame border never recolors on mouse focus; only the §6 ring marks keyboard focus ──
+
+    [Fact]
+    public void Frame_MouseFocus_BorderStaysNeutral_NoRing()
+    {
+        var tree = Tree(focused: true, out _); // IsFocused only — pointer-style focus
+        var style = tree.CurrentBoxStyle;
+        Assert.Equal(ThemeManager.Current.Border, style.BorderColor);
+        Assert.Null(style.FocusRing);
+    }
+
+    [Fact]
+    public void Frame_KeyboardFocus_RingOnly_BorderStillNeutral()
+    {
+        var tree = Tree(focused: true, out _);
+        tree.IsFocusVisible = true;
+        var style = tree.CurrentBoxStyle;
+        Assert.Equal(ThemeManager.Current.Border, style.BorderColor);
+        Assert.NotNull(style.FocusRing);
     }
 }

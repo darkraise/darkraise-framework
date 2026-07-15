@@ -171,13 +171,15 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
 
     // ── Box Model ──
 
+    // D-27 (data.md): the frame is 1px Border at RadiusLg; focus is expressed ONLY by the §6
+    // keyboard ring — a mouse click must not recolor the whole frame.
     protected override BoxStyle ComputeBoxStyle() =>
         new BoxStyle
         {
             Background = Tokens.SurfaceBase,
-            BorderColor = IsFocused ? Tokens.BorderFocus : Tokens.Border,
+            BorderColor = Tokens.Border,
             BorderWidth = 1f,
-            Radius = new CornerRadius(Tokens.RadiusMd),
+            Radius = new CornerRadius(Tokens.RadiusLg),
             ClipChildren = true,
             FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null,
         };
@@ -198,7 +200,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         // rounded rect so it can't square off the control's rounded bottom corners.
         // Uniform radius only — the Direct2D backend falls back to a plain rect for
         // asymmetric corners, so a bottom-only clip would not round at all.
-        float innerRadius = Math.Max(Tokens.RadiusMd - BorderWidth, 0);
+        float innerRadius = Math.Max(Tokens.RadiusLg - BorderWidth, 0);
         var clipState = ctx.SaveState();
         ctx.SetClipRoundedRect(contentArea.X, contentArea.Y, w, h, new CornerRadius(innerRadius));
 
