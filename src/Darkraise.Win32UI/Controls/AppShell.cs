@@ -23,14 +23,63 @@ public class AppShell : ContainerControl
     private Func<ISimpleLogger?>? _loggerFactory;
     private SidebarItem? _activeItem;
 
+    private bool _layoutBuilt;
+    private bool _showSidebar = true;
+    private Control? _rightPanel;
+    private Control? _bottomPanel;
+    private Control? _topBar;
+
     public Sidebar Sidebar { get; } = new();
-    public bool ShowSidebar { get; set; } = true;
-    public Control? RightPanel { get; set; }
-    public Control? BottomPanel { get; set; }
+
+    public bool ShowSidebar
+    {
+        get => _showSidebar;
+        set
+        {
+            if (_showSidebar == value)
+                return;
+            _showSidebar = value;
+            RebuildLayout();
+        }
+    }
+
+    public Control? RightPanel
+    {
+        get => _rightPanel;
+        set
+        {
+            if (ReferenceEquals(_rightPanel, value))
+                return;
+            _rightPanel = value;
+            RebuildLayout();
+        }
+    }
+
+    public Control? BottomPanel
+    {
+        get => _bottomPanel;
+        set
+        {
+            if (ReferenceEquals(_bottomPanel, value))
+                return;
+            _bottomPanel = value;
+            RebuildLayout();
+        }
+    }
 
     /// <summary>Optional bar docked across the top of the content region (right of the sidebar), above the
     /// navigation host — typically an <see cref="AppBar"/>. Persists across page navigation.</summary>
-    public Control? TopBar { get; set; }
+    public Control? TopBar
+    {
+        get => _topBar;
+        set
+        {
+            if (ReferenceEquals(_topBar, value))
+                return;
+            _topBar = value;
+            RebuildLayout();
+        }
+    }
     public string? CurrentPageKey { get; private set; }
     public event Action<string>? Navigated;
 
@@ -169,6 +218,23 @@ public class AppShell : ContainerControl
         if (BottomPanel is not null)
             Add(BottomPanel);
         Add(_content);
+        _layoutBuilt = true;
+    }
+
+    // §M #10 / ON-35: region properties were consumed only by BuildLayout inside Bind, so post-Bind
+    // sets silently changed nothing on screen. Detach (never Remove — Remove disposes, and the rail
+    // plus any swapped-out panel remain owned by their creators), rebuild the dock, and push the new
+    // arrangement out through the host.
+    private void RebuildLayout()
+    {
+        if (!_layoutBuilt)
+            return;
+        foreach (var child in Children.ToArray())
+            Detach(child);
+        BuildLayout();
+        PerformLayout();
+        RequestHostLayout();
+        Invalidate();
     }
 
     protected override void OnDisposing()

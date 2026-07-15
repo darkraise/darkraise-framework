@@ -80,7 +80,7 @@ public class AppShellTests
         var pages = new[] { ShellPage.ForControl("home", "Home", IconKind.House, () => new Panel(), "Main") };
         var shell = new AppShell();
         var topBar = new AppBar { Title = "Bar" };
-        shell.TopBar = topBar; // must be set before Bind (Bind runs BuildLayout)
+        shell.TopBar = topBar; // set before Bind — post-Bind sets rebuild the layout (§M #10)
         shell.Bind(new Conductor(), pages);
 
         shell.IsVisualNode = true;
@@ -92,5 +92,76 @@ public class AppShellTests
         Assert.Equal(shell.Sidebar.Width, topBar.X); // starts right of the sidebar
         Assert.Equal(800 - shell.Sidebar.Width, topBar.Width); // spans the remaining content width
         Assert.Equal(48, topBar.Height);
+    }
+
+    // ── §M #10 / ON-35: region properties must take effect after Bind (they were silent no-ops) ──
+
+    [Fact]
+    public void ShowSidebar_ToggledAfterBind_RemovesAndRestoresTheRail()
+    {
+        var (shell, _) = Build();
+        Assert.Contains(shell.Sidebar, shell.Children);
+
+        shell.ShowSidebar = false;
+        Assert.DoesNotContain(shell.Sidebar, shell.Children);
+
+        shell.ShowSidebar = true;
+        Assert.Contains(shell.Sidebar, shell.Children);
+    }
+
+    [Fact]
+    public void ShowSidebar_ToggleAfterBind_DoesNotDisposeTheSidebar()
+    {
+        var (shell, _) = Build();
+        shell.ShowSidebar = false;
+        shell.ShowSidebar = true;
+        // The rail must survive a hide/show round-trip with its built sections intact —
+        // a Remove()-based rebuild would have disposed it.
+        Assert.NotEmpty(shell.Sidebar.AllItems);
+    }
+
+    [Fact]
+    public void RegionPanels_SetAfterBind_AreDockedIntoTheLayout()
+    {
+        var (shell, _) = Build();
+        var right = new Panel { Width = 120 };
+        var bottom = new Panel { Height = 80 };
+        var top = new AppBar { Title = "Bar" };
+
+        shell.RightPanel = right;
+        shell.BottomPanel = bottom;
+        shell.TopBar = top;
+
+        Assert.Contains(right, shell.Children);
+        Assert.Contains(bottom, shell.Children);
+        Assert.Contains(top, shell.Children);
+    }
+
+    [Fact]
+    public void RegionPanel_SwappedAfterBind_DetachesOldWithoutDisposingIt()
+    {
+        var (shell, _) = Build();
+        var first = new Panel { Width = 120 };
+        var firstChild = new Label();
+        first.Add(firstChild);
+        shell.RightPanel = first;
+
+        var second = new Panel { Width = 160 };
+        shell.RightPanel = second;
+
+        Assert.DoesNotContain(first, shell.Children);
+        Assert.Contains(second, shell.Children);
+        // Detached, not disposed: the consumer still owns the old panel and its subtree.
+        Assert.Contains(firstChild, first.Children);
+    }
+
+    [Fact]
+    public void RegionProperty_SameValue_DoesNotRebuild()
+    {
+        var (shell, _) = Build();
+        int before = shell.Children.Count;
+        shell.ShowSidebar = true; // same value — guarded setter must not rebuild
+        Assert.Equal(before, shell.Children.Count);
+        Assert.Contains(shell.Sidebar, shell.Children);
     }
 }
