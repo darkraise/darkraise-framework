@@ -616,14 +616,11 @@ public class TextBox : Control
             : IsFocused ? Tokens.Primary.Base
             : IsHovered ? Tokens.BorderHover
             : Tokens.Border;
-        // Inputs get a tight 1-pixel primary ring on focus (web template's
-        // `focus-ring-input` utility — primary border + 1px primary box-shadow).
-        // Fires on plain `IsFocused` so clicking into the field reads as
-        // focused immediately, matching the web's `&:focus, &:focus-visible`
-        // dual selector.
+        // §6/TI-6: any-focus feedback is the BorderFocus border above (text-input intro rule 1);
+        // the outside halo is KEYBOARD-only, destructive-tinted while invalid.
         FocusRing? ring = null;
-        if (IsFocused)
-            ring = HasError ? new FocusRing(Tokens.Destructive.Base, 1f, 0f) : FocusRing.Input(Tokens);
+        if (IsFocusVisible)
+            ring = FocusRing.Halo(Tokens, HasError ? Tokens.Destructive : null);
         return new BoxStyle
         {
             Background = Tokens.SurfaceSunken,

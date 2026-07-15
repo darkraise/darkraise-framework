@@ -169,4 +169,26 @@ public class AdornedInputTests
         Assert.NotNull(adorned.Suffix);
         Assert.Same(adorned.InputBox, adorned.Children[^1]);
     }
+
+    // ── §6/TI-6: the shell halo is keyboard-only, keyed off the inner field's ring state ──
+
+    [Fact]
+    public void ShellHalo_KeyboardOnly_AndReconcileDropsIt()
+    {
+        var t = ThemeManager.Current;
+        var adorned = new AdornedInput();
+
+        adorned.InputBox.IsFocused = true; // the router sets this before OnGotFocus
+        adorned.InputBox.OnGotFocus(); // pointer focus-within: border recolors, no ring
+        Assert.Equal(t.Primary.Base, adorned.CurrentBoxStyle.BorderColor);
+        Assert.Null(adorned.CurrentBoxStyle.FocusRing);
+
+        adorned.InputBox.IsFocusVisible = true; // keyboard: halo appears
+        var ring = adorned.CurrentBoxStyle.FocusRing;
+        Assert.NotNull(ring);
+        Assert.Equal(t.Primary.Base.WithAlpha((byte)(255 * t.FocusHaloAlpha)), ring!.Value.Color);
+
+        adorned.InputBox.IsFocusVisible = false; // same-control reconcile: no focus events fire
+        Assert.Null(adorned.CurrentBoxStyle.FocusRing);
+    }
 }

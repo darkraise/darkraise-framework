@@ -40,6 +40,7 @@ public class NumberInput : Panel, IScrollable
         _input = new TextBox { Flat = true }; // the wrapper owns the border; the field is chromeless
         _input.FocusGained += OnFieldFocusGained;
         _input.FocusLost += OnFieldFocusLost;
+        _input.FocusVisibleChanged += () => InvalidateBoxStyle(animate: false);
         _input.Submitted += Commit; // COMMIT before Submitted forwards (decision 1)
         _input.Cancelled += RestoreSnapshot; // Esc restores the FocusGained snapshot (decision 1)
         _input.TextChanged += _ => RefreshStepperBounds();
@@ -309,9 +310,11 @@ public class NumberInput : Panel, IScrollable
             : _fieldFocused ? Tokens.Primary.Base
             : IsHovered ? Tokens.BorderHover
             : Tokens.Border;
+        // §6/TI-6: the halo is keyboard-only, keyed off the inner field's ring state;
+        // destructive-tinted while invalid.
         FocusRing? ring = null;
-        if (_fieldFocused && Enabled)
-            ring = HasError ? new FocusRing(Tokens.Destructive.Base, 1f, 0f) : FocusRing.Input(Tokens);
+        if (_input.IsFocusVisible && Enabled)
+            ring = FocusRing.Halo(Tokens, HasError ? Tokens.Destructive : null);
         return new BoxStyle
         {
             Background = Tokens.SurfaceSunken,

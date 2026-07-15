@@ -188,4 +188,34 @@ public class TextBoxSeamTests
         Assert.Equal("a,b", box.Text);
         Assert.Equal("a,b", fired);
     }
+
+    // ── §6/TI-6: any-focus = BorderFocus border only; the halo is keyboard-only ──
+
+    [Fact]
+    public void PointerFocus_RecolorsBorder_NoRing()
+    {
+        var box = new TextBox();
+        box.IsFocused = true; // pointer focus: IsFocusVisible stays false
+        Assert.Equal(ThemeManager.Current.Primary.Base, box.CurrentBoxStyle.BorderColor);
+        Assert.Null(box.CurrentBoxStyle.FocusRing);
+    }
+
+    [Fact]
+    public void KeyboardFocus_AddsHalo_DestructiveWhileInvalid()
+    {
+        var t = ThemeManager.Current;
+        var box = new TextBox();
+        box.IsFocused = true;
+        box.IsFocusVisible = true;
+
+        var ring = box.CurrentBoxStyle.FocusRing;
+        Assert.NotNull(ring);
+        Assert.Equal(t.Primary.Base.WithAlpha((byte)(255 * t.FocusHaloAlpha)), ring!.Value.Color);
+        Assert.Equal(t.FocusHaloWidth, ring.Value.Width);
+        Assert.Null(ring.Value.InnerColor); // the field's own border is the 1px outline
+
+        box.HasError = true;
+        ring = box.CurrentBoxStyle.FocusRing;
+        Assert.Equal(t.Destructive.Base.WithAlpha((byte)(255 * t.FocusHaloAlpha)), ring!.Value.Color);
+    }
 }

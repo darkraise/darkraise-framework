@@ -98,4 +98,25 @@ public class PasswordInputTests
         var pi = new PasswordInput();
         Assert.Equal(ThemeManager.Current.SurfaceSunken, pi.CurrentBoxStyle.Background);
     }
+
+    // ── §6/TI-6 + TI-8: the halo is keyboard-only and turns destructive while invalid ──
+
+    [Fact]
+    public void ShellHalo_KeyboardOnly_DestructiveWhileInvalid()
+    {
+        var t = ThemeManager.Current;
+        var pi = new PasswordInput();
+
+        pi.InputBox.OnGotFocus(); // pointer focus: no ring
+        Assert.Null(pi.CurrentBoxStyle.FocusRing);
+
+        pi.InputBox.IsFocusVisible = true;
+        var ring = pi.CurrentBoxStyle.FocusRing;
+        Assert.NotNull(ring);
+        Assert.Equal(t.Primary.Base.WithAlpha((byte)(255 * t.FocusHaloAlpha)), ring!.Value.Color);
+
+        pi.HasError = true;
+        ring = pi.CurrentBoxStyle.FocusRing;
+        Assert.Equal(t.Destructive.Base.WithAlpha((byte)(255 * t.FocusHaloAlpha)), ring!.Value.Color);
+    }
 }

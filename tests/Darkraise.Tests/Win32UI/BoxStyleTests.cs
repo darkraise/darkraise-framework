@@ -112,11 +112,23 @@ public class BoxStyleTests
     }
 
     [Fact]
-    public void FocusRing_Input_HasNoInnerRing()
+    public void FocusRing_Halo_IsSingleStrokeKeyboardHalo()
     {
-        // Input keeps §6's plain single-stroke BorderFocus outline — no separate halo/inner-ring split.
-        var ring = FocusRing.Input(ThemeManager.Current);
+        // The text-input recipe (§6/TI-6): halo ONLY — the shell's own border is the 1px outline,
+        // so no inner-ring component; FocusHaloWidth stroke at FocusHaloAlpha.
+        var tokens = ThemeManager.Current;
+        var ring = FocusRing.Halo(tokens);
         Assert.Null(ring.InnerColor);
+        Assert.Equal(tokens.FocusHaloWidth, ring.Width);
+        Assert.Equal(tokens.Primary.Base.WithAlpha((byte)(255 * tokens.FocusHaloAlpha)), ring.Color);
+    }
+
+    [Fact]
+    public void FocusRing_Halo_DestructiveTintWhileInvalid()
+    {
+        var tokens = ThemeManager.Current;
+        var ring = FocusRing.Halo(tokens, tokens.Destructive);
+        Assert.Equal(tokens.Destructive.Base.WithAlpha((byte)(255 * tokens.FocusHaloAlpha)), ring.Color);
     }
 
     // ── BoxStyle ──

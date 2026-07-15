@@ -178,4 +178,42 @@ public class InputOtpTests
         Assert.Equal(4, slots.Count);
         Assert.All(slots, s => Assert.Equal(ThemeManager.Current.SurfaceSunken, s.Color));
     }
+
+    // ── §6/TI-6: keyboard focus adds the outside halo on the ACTIVE slot ──
+
+    private static RecordingDrawingContext RenderOtp(InputOTP otp)
+    {
+        var size = otp.MeasureOverride(new Size(400, 100));
+        otp.ArrangeOverride(new Rectangle(0, 0, size.Width, size.Height));
+        var ctx = new RecordingDrawingContext();
+        VisualTreeRenderer.Render(otp, ctx, otp.Width, otp.Height);
+        return ctx;
+    }
+
+    [Fact]
+    public void KeyboardFocus_PaintsHaloAroundActiveSlot()
+    {
+        var t = ThemeManager.Current;
+        var otp = new InputOTP { Length = 4, IsVisualNode = true };
+        otp.IsFocused = true;
+        otp.IsFocusVisible = true;
+
+        var ctx = RenderOtp(otp);
+        var haloColor = t.Primary.Base.WithAlpha((byte)(255 * t.FocusHaloAlpha));
+        var halo = Assert.Single(ctx.Rects, r => r.Color.Equals(haloColor));
+        Assert.Equal(t.FocusHaloWidth, halo.Thickness, 0.01f);
+        Assert.True(halo.W < 60f, $"halo must hug one slot, was {halo.W}px wide");
+    }
+
+    [Fact]
+    public void PointerFocus_NoHalo()
+    {
+        var t = ThemeManager.Current;
+        var otp = new InputOTP { Length = 4, IsVisualNode = true };
+        otp.IsFocused = true; // pointer focus: the active slot's accent border is the only feedback
+
+        var ctx = RenderOtp(otp);
+        var haloColor = t.Primary.Base.WithAlpha((byte)(255 * t.FocusHaloAlpha));
+        Assert.DoesNotContain(ctx.Rects, r => r.Color.Equals(haloColor));
+    }
 }

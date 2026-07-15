@@ -61,13 +61,32 @@ public class InputGroupTests
     }
 
     [Fact]
-    public void Focus_within_shows_focus_ring()
+    public void Focus_within_recolors_border_ring_stays_keyboard_only()
+    {
+        // §6/TI-6: any focus turns the border BorderFocus; the halo appears only for KEYBOARD
+        // focus of the inner field — pointer focus-within shows no ring.
+        var g = new InputGroup();
+        g.SetFocusWithinForTest(true);
+        Assert.Equal(ThemeManager.Current.Primary.Base, g.CurrentBoxStyle.BorderColor);
+        Assert.Null(g.CurrentBoxStyle.FocusRing);
+    }
+
+    [Fact]
+    public void Inner_keyboard_focus_adds_the_halo_and_reconcile_drops_it()
     {
         var g = new InputGroup();
-        g.SetFocusWithinForTest(false);
+        g.Input.IsFocusVisible = true;
+        var t = ThemeManager.Current;
+        var ring = g.CurrentBoxStyle.FocusRing;
+        Assert.NotNull(ring);
+        Assert.Equal(t.Primary.Base.WithAlpha((byte)(255 * t.FocusHaloAlpha)), ring!.Value.Color);
+        Assert.Equal(t.FocusHaloWidth, ring.Value.Width);
+        Assert.Null(ring.Value.InnerColor); // the shell border IS the 1px outline
+
+        // The router's same-control reconcile flips IsFocusVisible WITHOUT focus events — the
+        // shell must drop the halo on that transition (Control.FocusVisibleChanged seam).
+        g.Input.IsFocusVisible = false;
         Assert.Null(g.CurrentBoxStyle.FocusRing);
-        g.SetFocusWithinForTest(true);
-        Assert.NotNull(g.CurrentBoxStyle.FocusRing);
     }
 
     [Fact]

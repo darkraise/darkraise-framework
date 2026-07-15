@@ -42,6 +42,7 @@ public class TagsInput : Panel
         _ghost.Submitted += OnGhostSubmitted;
         _ghost.FocusGained += OnGhostFocusChanged;
         _ghost.FocusLost += OnGhostFocusChanged;
+        _ghost.FocusVisibleChanged += OnGhostFocusChanged;
         _ghost.KeyInterceptor = HandleKeyIntercept;
         _ghost.PasteInterceptor = HandlePasteIntercept;
         Add(_ghost);
@@ -350,9 +351,11 @@ public class TagsInput : Panel
             : focusWithin ? Tokens.BorderFocus
             : IsHovered ? Tokens.BorderHover
             : Tokens.Border;
-        FocusRing? ring = focusWithin
-            ? (HasError ? new FocusRing(Tokens.Destructive.Base, 1f, 0f) : FocusRing.Input(Tokens))
-            : null;
+        // §6/TI-6: the halo is keyboard-only. Chip selection is inherently keyboard navigation
+        // (arrows from the ghost field), so a selected chip keeps the halo alongside the ghost's
+        // own ring state; destructive-tinted while invalid.
+        FocusRing? ring =
+            _ghost.IsFocusVisible || _selectedIndex >= 0 ? FocusRing.Halo(Tokens, HasError ? Tokens.Destructive : null) : null;
         return new BoxStyle
         {
             Background = Tokens.SurfaceSunken,

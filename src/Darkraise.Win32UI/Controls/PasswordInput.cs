@@ -35,6 +35,7 @@ public class PasswordInput : Panel
         _input = new TextBox { Flat = true, IsPassword = true }; // wrapper owns the border; the field is chromeless
         _input.FocusGained += OnFieldFocusChanged;
         _input.FocusLost += OnFieldFocusChanged;
+        _input.FocusVisibleChanged += OnFieldFocusChanged;
         Add(_input);
         dock.SetDockPosition(_input, DockPosition.Fill);
     }
@@ -142,7 +143,8 @@ public class PasswordInput : Panel
             BorderColor = border,
             BorderWidth = 1f,
             Radius = new CornerRadius(Tokens.RadiusMd),
-            FocusRing = _fieldFocused && Enabled ? FocusRing.Input(Tokens) : null,
+            // §6/TI-6: the halo is keyboard-only; TI-8: it turns destructive while invalid.
+            FocusRing = _input.IsFocusVisible && Enabled ? FocusRing.Halo(Tokens, HasError ? Tokens.Destructive : null) : null,
             ClipChildren = true, // clip the toggle column corners to the radius
         };
     }

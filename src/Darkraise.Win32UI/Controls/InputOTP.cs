@@ -176,6 +176,20 @@ public class InputOTP : Control
             float bw = slotActive ? 1.5f : 1f;
             ctx.FillRoundedRectWithBorder(x, top, SlotW, SlotH, Tokens.RadiusMd, Tokens.SurfaceSunken, border, bw);
 
+            // §6/TI-6: keyboard focus adds the outside halo on the ACTIVE slot — the slot's own
+            // accent border is the any-focus feedback, so the halo alone marks focus-visible.
+            if (slotActive && IsFocusVisible)
+                VisualTreeRenderer.PaintFocusRingAt(
+                    ctx,
+                    x,
+                    top,
+                    SlotW,
+                    SlotH,
+                    new CornerRadius(Tokens.RadiusMd),
+                    FocusRing.Halo(Tokens),
+                    Tokens.FocusHaloWidth
+                );
+
             if (i < _value.Length)
             {
                 var fg = Tokens.Foreground;

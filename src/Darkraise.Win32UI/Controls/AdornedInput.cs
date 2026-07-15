@@ -31,6 +31,7 @@ public class AdornedInput : Panel
         _input.Flat = true; // the wrapper owns the border/background/focus-ring
         _input.FocusGained += OnFieldFocusChanged;
         _input.FocusLost += OnFieldFocusChanged;
+        _input.FocusVisibleChanged += OnFieldFocusChanged;
         Add(_input);
         _dock.SetDockPosition(_input, DockPosition.Fill);
         ApplyAffixInset(); // no affixes yet → zero inset
@@ -143,7 +144,8 @@ public class AdornedInput : Panel
             BorderColor = border,
             BorderWidth = 1f,
             Radius = new CornerRadius(Tokens.RadiusMd),
-            FocusRing = _fieldFocused ? FocusRing.Input(Tokens) : null,
+            // §6/TI-6: the halo is keyboard-only, keyed off the INNER field's ring state.
+            FocusRing = _input.IsFocusVisible ? FocusRing.Halo(Tokens, HasError ? Tokens.Destructive : null) : null,
             ClipChildren = true, // clip the affix corners to the radius
         };
     }

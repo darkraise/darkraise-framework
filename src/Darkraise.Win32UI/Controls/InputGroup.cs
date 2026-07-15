@@ -29,6 +29,7 @@ public class InputGroup : ContainerControl
         Add(_input);
         _input.FocusGained += OnInputFocusGained;
         _input.FocusLost += OnInputFocusLost;
+        _input.FocusVisibleChanged += () => InvalidateBoxStyle(animate: false);
         _input.TextChanged += t => TextChanged?.Invoke(t);
         _input.Submitted += () => Submitted?.Invoke();
     }
@@ -116,9 +117,9 @@ public class InputGroup : ContainerControl
             : _focusWithin ? Tokens.Primary.Base
             : IsHovered ? Tokens.BorderHover
             : Tokens.Border;
-        FocusRing? ring = _focusWithin
-            ? (HasError ? new FocusRing(Tokens.Destructive.Base, 1f, 0f) : FocusRing.Input(Tokens))
-            : null;
+        // §6/TI-6: the halo is keyboard-only, keyed off the inner field's ring state;
+        // destructive-tinted while invalid.
+        FocusRing? ring = _input.IsFocusVisible ? FocusRing.Halo(Tokens, HasError ? Tokens.Destructive : null) : null;
         return new BoxStyle
         {
             Background = Tokens.SurfaceSunken,

@@ -651,4 +651,24 @@ public class TagsInputTests
         Assert.False(t.GhostForTest.Enabled);
         Assert.False(t.ChipsForTest[0].Enabled);
     }
+
+    // ── §6/TI-6: the well halo is keyboard-only ──
+
+    [Fact]
+    public void WellHalo_KeyboardOnly()
+    {
+        var tk = ThemeManager.Current;
+        var t = new TagsInput();
+
+        t.GhostForTest.IsFocused = true; // the router sets this before OnGotFocus
+        t.GhostForTest.OnGotFocus(); // pointer focus-within: border recolors, no ring
+        Assert.Equal(tk.BorderFocus, t.CurrentBoxStyle.BorderColor);
+        Assert.Null(t.CurrentBoxStyle.FocusRing);
+
+        t.GhostForTest.IsFocusVisible = true;
+        var ring = t.CurrentBoxStyle.FocusRing;
+        Assert.NotNull(ring);
+        Assert.Equal(tk.Primary.Base.WithAlpha((byte)(255 * tk.FocusHaloAlpha)), ring!.Value.Color);
+        Assert.Equal(tk.FocusHaloWidth, ring.Value.Width);
+    }
 }

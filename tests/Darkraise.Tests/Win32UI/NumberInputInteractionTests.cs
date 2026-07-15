@@ -501,15 +501,28 @@ public class NumberInputInteractionTests
     }
 
     [Fact]
-    public void HasError_True_AndFocused_FocusRingGoesDestructive()
+    public void HasError_True_AndKeyboardFocused_HaloGoesDestructive()
     {
+        // §6/TI-6: the halo is keyboard-only and destructive-tinted while invalid.
         var ni = new NumberInput();
-        ni.InputBox.OnGotFocus();
+        ni.InputBox.IsFocusVisible = true;
         ni.HasError = true;
 
+        var t = ThemeManager.Current;
         var ring = ni.CurrentBoxStyle.FocusRing;
         Assert.NotNull(ring);
-        Assert.Equal(ThemeManager.Current.Destructive.Base, ring!.Value.Color);
+        Assert.Equal(t.Destructive.Base.WithAlpha((byte)(255 * t.FocusHaloAlpha)), ring!.Value.Color);
+        Assert.Equal(t.FocusHaloWidth, ring.Value.Width);
+    }
+
+    [Fact]
+    public void PointerFocus_ShowsNoRing_BorderStillRecolors()
+    {
+        var ni = new NumberInput();
+        ni.InputBox.OnGotFocus(); // pointer-style focus: IsFocusVisible stays false
+
+        Assert.Null(ni.CurrentBoxStyle.FocusRing);
+        Assert.Equal(ThemeManager.Current.Primary.Base, ni.CurrentBoxStyle.BorderColor);
     }
 
     [Fact]

@@ -7,7 +7,7 @@ using Darkraise.Win32UI.Theming;
 /// shadcn v4: focus-visible:ring-[3px] ring-ring/50
 ///
 /// A recipe is either a single stroke (<see cref="Color"/>/<see cref="Width"/>/<see cref="Offset"/>
-/// only — <see cref="Input"/>, per-field error rings) or the design-system.md §6 two-part treatment
+/// only — <see cref="Halo"/>, per-field error rings) or the design-system.md §6 two-part treatment
 /// (<see cref="Default"/>): the same stroke becomes the outer accent halo, and
 /// <see cref="InnerColor"/>/<see cref="InnerWidth"/> paint a second, flush ring at the control bounds
 /// when <see cref="InnerColor"/> is set.
@@ -41,11 +41,11 @@ public readonly record struct FocusRing(
         new(set.Base.WithAlpha((byte)(255 * tokens.FocusHaloAlpha)), tokens.FocusHaloWidth, 2f, set.Base);
 
     /// <summary>
-    /// Tight 1-pixel primary ring drawn flush with the element's border —
-    /// matches the web template's <c>focus-ring-input</c> utility used by
-    /// inputs, selects, textareas, and any other "press-or-keyboard focused"
-    /// control. Fires on plain focus (not just keyboard <c>:focus-visible</c>)
-    /// so clicking into a text field reads as focused immediately.
+    /// The §6 keyboard-only halo WITHOUT the flush inner ring — the text-input recipe (text-input
+    /// intro rule 1): the shell's own 1px border already turns <c>BorderFocus</c> on any focus, so
+    /// focus-visible adds only the outside halo. Pass a <see cref="ColorSet"/> to tint it — the
+    /// halo turns destructive while the field is invalid.
     /// </summary>
-    public static FocusRing Input(ThemeTokens tokens) => new(tokens.Primary.Base, 1f, 0f);
+    public static FocusRing Halo(ThemeTokens tokens, ColorSet? set = null) =>
+        new((set ?? tokens.Primary).Base.WithAlpha((byte)(255 * tokens.FocusHaloAlpha)), tokens.FocusHaloWidth, 2f);
 }

@@ -518,8 +518,17 @@ public abstract class Control : IDisposable
             _isFocusVisible = value;
             InvalidateBoxStyle(animate: false);
             Invalidate();
+            FocusVisibleChanged?.Invoke();
         }
     }
+
+    /// <summary>
+    /// Raised whenever <see cref="IsFocusVisible"/> flips — including the router's same-control
+    /// reconcile, which changes ring state WITHOUT re-firing focus events. Wrapper shells
+    /// (AdornedInput, NumberInput, ...) key their §6 halo off an inner field's ring state and must
+    /// restyle on exactly this transition; focus events alone would leave them a stale halo.
+    /// </summary>
+    internal event Action? FocusVisibleChanged;
 
     private bool _isFocusVisible;
 
