@@ -990,11 +990,32 @@ public partial class CodeDisplay
         return new Rectangle(bx, by, CopyBtnSize, CopyBtnSize);
     }
 
+    internal Rectangle CopyButtonRectForTest() => CopyButtonRect();
+
     private void PaintCopyButton(IDrawingContext ctx)
     {
         var r = CopyButtonRect();
-        var bg = _copyHover ? Tokens.Surface3 : Tokens.Surface2;
-        ctx.FillRoundedRectWithBorder(r.X, r.Y, r.Width, r.Height, Tokens.RadiusSm, bg, Tokens.Border, 1f);
+        // C-15 state half (code.md copy states): a GHOST button — no rest fill or border; hover
+        // steps one rung above the block's own SurfaceSunken plate (Surface2), pressed one
+        // further (Surface3), resolved host-relatively via restFill Sunken.
+        if (_copyPressed)
+            ctx.FillRoundedRect(
+                r.X,
+                r.Y,
+                r.Width,
+                r.Height,
+                Tokens.RadiusSm,
+                Tokens.PressStepFor(HostSurface, SurfaceLevel.Sunken)
+            );
+        else if (_copyHover)
+            ctx.FillRoundedRect(
+                r.X,
+                r.Y,
+                r.Width,
+                r.Height,
+                Tokens.RadiusSm,
+                Tokens.HoverStepFor(HostSurface, SurfaceLevel.Sunken)
+            );
 
         var kind = _copied ? IconKind.Check : IconKind.Copy;
         var color =

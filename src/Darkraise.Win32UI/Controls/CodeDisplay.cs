@@ -193,6 +193,7 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
 
     // Copy button.
     private bool _copyHover;
+    private bool _copyPressed;
     private bool _copied;
 
     // Clipboard access, indirected so editing tests can substitute an in-memory clipboard.

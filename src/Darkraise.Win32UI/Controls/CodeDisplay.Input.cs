@@ -204,6 +204,7 @@ public partial class CodeDisplay
 
         if (ShowCopyButton && Contains(CopyButtonRect(), x, y))
         {
+            _copyPressed = true; // pressed fill, instant (code.md copy pressed); cleared on release/leave
             CopyAll();
             return;
         }
@@ -350,6 +351,11 @@ public partial class CodeDisplay
     {
         if (button != MouseButton.Left)
             return;
+        if (_copyPressed)
+        {
+            _copyPressed = false;
+            Invalidate();
+        }
         if (TryFindBarMouseUp(x, y))
             return;
         if (_selecting || _draggingV || _draggingH || _boxSelecting)
@@ -368,10 +374,11 @@ public partial class CodeDisplay
     {
         base.OnMouseLeave();
         DismissHover();
-        if (_copyHover || _copied)
+        if (_copyHover || _copied || _copyPressed)
         {
             _copyHover = false;
             _copied = false;
+            _copyPressed = false;
             Invalidate();
         }
         if (_hoverV || _hoverH)
