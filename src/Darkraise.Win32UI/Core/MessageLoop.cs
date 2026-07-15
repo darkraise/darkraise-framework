@@ -52,7 +52,12 @@ public static class MessageLoop
 
         NativeMethods.SetProcessDpiAwarenessContext(NativeConstants.DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
 
-        // Create a hidden window for receiving WM_INVOKE messages
+        // Create a message-only window (parent HWND_MESSAGE, same pattern as TrayIcon) for
+        // receiving WM_INVOKE. With a zero parent this was a real top-level window: invisible,
+        // but enumerable, DWM-tracked, and leaked for the process lifetime — one stray
+        // "not responding" window per test host. Message-only windows receive posted/sent
+        // messages (all the dispatcher needs) but never appear on the desktop. Note they also
+        // never receive broadcasts (WM_SETTINGCHANGE etc.) — the dispatcher never handled any.
         var className = WindowClass.Register("DarkraiseMessageLoop");
         _dispatcherHwnd = NativeMethods.CreateWindowExW(
             0,
@@ -63,7 +68,7 @@ public static class MessageLoop
             0,
             0,
             0,
-            IntPtr.Zero,
+            NativeConstants.HWND_MESSAGE,
             IntPtr.Zero,
             NativeMethods.GetModuleHandle(null),
             IntPtr.Zero

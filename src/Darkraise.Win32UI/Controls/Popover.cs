@@ -404,6 +404,18 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
         if (_isOpen)
             return;
 
+        // Tests that drive a full open PIPELINE (tooltip dwell completion, warm-chain instant
+        // open) reach this method through production code, unlike tests that can call
+        // MarkOpenForTest directly. A real popup HWND here is thread-affine and created on an
+        // xUnit worker thread with no message pump: it lingers as a ghost "not responding"
+        // rounded rectangle on the desktop and destabilizes the parallel suite. The seam keeps
+        // the pipeline real and stubs only this terminal step.
+        if (HwndFreeOpenForTest)
+        {
+            MarkOpenForTest();
+            return;
+        }
+
         // Re-opening while the leave animation is still tearing the window down:
         // reuse the live window/D2D/content and just reverse back to shown.
         if (_leaving && Handle != IntPtr.Zero)
@@ -641,6 +653,16 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
     }
 
     // ── Test seams ──
+
+    /// <summary>
+    /// When set, <see cref="Open"/> performs <see cref="MarkOpenForTest"/> instead of creating
+    /// the real popup HWND. For tests that must exercise the full open pipeline (dwell
+    /// completion, warm-chain instant open) and therefore cannot call
+    /// <see cref="MarkOpenForTest"/> directly. Such tests should also pin
+    /// <c>Handle == IntPtr.Zero</c> after the open so a seam regression fails the suite instead
+    /// of leaking ghost popup windows onto the desktop.
+    /// </summary>
+    internal bool HwndFreeOpenForTest;
 
     /// <summary>
     /// Marks the popover open and registers its Esc-dismissal stack entry WITHOUT the native

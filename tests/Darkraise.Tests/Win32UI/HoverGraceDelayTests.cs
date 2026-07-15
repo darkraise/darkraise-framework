@@ -206,10 +206,16 @@ public class HoverGraceDelayTests
         t1.OnMouseLeave(); // closes + stamps the warm chain
 
         var t2 = new Button();
-        var tip2 = new Tooltip { Target = t2, Text = "two" };
+        var tip2 = new Tooltip
+        {
+            Target = t2,
+            Text = "two",
+            HwndFreeOpenForTest = true,
+        };
         t2.OnMouseEnter();
 
         Assert.True(tip2.IsOpen); // no dwell paid — well inside the 300ms warm window
+        Assert.Equal(IntPtr.Zero, tip2.Handle); // opened via the seam, never a real popup HWND
     }
 
     [Fact]
@@ -218,13 +224,19 @@ public class HoverGraceDelayTests
         Tooltip.ResetWarmChainForTest(); // simulate no primed chain (equivalent to >300ms elapsed)
 
         var trigger = new Button();
-        var tip = new Tooltip { Target = trigger, Text = "tip" };
+        var tip = new Tooltip
+        {
+            Target = trigger,
+            Text = "tip",
+            HwndFreeOpenForTest = true,
+        };
         trigger.OnMouseEnter();
         tip.AdvanceHoverClockForTest(499f);
         Assert.False(tip.IsOpen);
 
         tip.AdvanceHoverClockForTest(1f); // total 500ms — the full OpenDelay
         Assert.True(tip.IsOpen);
+        Assert.Equal(IntPtr.Zero, tip.Handle); // opened via the seam, never a real popup HWND
     }
 
     [Fact]
@@ -240,6 +252,7 @@ public class HoverGraceDelayTests
         {
             Target = t2,
             Content = new Label { Text = "profile" },
+            HwndFreeOpenForTest = true,
         };
         t2.OnMouseEnter();
         card.AdvanceHoverClockForTest(699f);
@@ -248,6 +261,7 @@ public class HoverGraceDelayTests
 
         card.AdvanceHoverClockForTest(1f); // total 700ms
         Assert.True(card.IsOpen);
+        Assert.Equal(IntPtr.Zero, card.Handle); // opened via the seam, never a real popup HWND
     }
 
     [Fact]
@@ -384,11 +398,17 @@ public class HoverGraceDelayTests
     {
         var window = WireWindow();
         var trigger = NewTriggerIn(window);
-        var tip = new Tooltip { Target = trigger, Text = "tip" };
+        var tip = new Tooltip
+        {
+            Target = trigger,
+            Text = "tip",
+            HwndFreeOpenForTest = true,
+        };
 
         trigger.OnMouseEnter();
         tip.AdvanceHoverClockForTest(500f); // dwell completes -> opens
 
         Assert.Equal(0, window.FrameScheduler!.ContinuousRegistrationCountForTest);
+        Assert.Equal(IntPtr.Zero, tip.Handle); // opened via the seam, never a real popup HWND
     }
 }
