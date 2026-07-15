@@ -7,7 +7,7 @@ using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
 
-public class TextBox : Control
+public class TextBox : Control, IFrameTickable
 {
     // Subclass the native EDIT so its mouse-wheel reaches the window's retained-mode router
     // (which scrolls an enclosing ScrollViewer), and so Enter/Esc can raise Submitted/Cancelled.
@@ -289,6 +289,29 @@ public class TextBox : Control
     private const int ClearButtonSize = 16;
     private bool _clearHovered;
 
+    private bool _isBusy;
+    private readonly BusySpinner _busySpinner = new();
+
+    /// <summary>
+    /// text-input.md TextBox Busy row (async validation): a 16px spinner occupies the suffix
+    /// slot, the clear button hides, and typing STAYS enabled — busy never locks the field.
+    /// </summary>
+    public bool IsBusy
+    {
+        get => _isBusy;
+        set
+        {
+            if (_isBusy == value)
+                return;
+            _isBusy = value;
+            if (value)
+                _busySpinner.Start(this);
+            else
+                _busySpinner.Stop(this);
+            Invalidate();
+        }
+    }
+
     /// <summary>
     /// Horizontal inset of the field's text from its content edge. Exposed so a wrapper (e.g.
     /// <see cref="AdornedInput"/>) can inset an affix by the same amount, keeping the affix aligned
@@ -296,11 +319,13 @@ public class TextBox : Control
     /// </summary>
     internal int InnerTextPadding => Tokens.SpacingSm + 1;
 
-    /// <summary>The clear button is shown only when enabled, editable, and the field has text.</summary>
-    internal bool ClearButtonVisible => ShowClearButton && !IsReadOnly && _text.Length > 0;
+    /// <summary>The clear button is shown only when enabled, editable, the field has text, and no
+    /// busy spinner occupies the suffix slot (the spinner replaces it, text-input.md Busy row).</summary>
+    internal bool ClearButtonVisible => ShowClearButton && !IsReadOnly && _text.Length > 0 && !_isBusy;
 
-    /// <summary>Width reserved on the right for the clear button so painted text never runs under it.</summary>
-    private int ClearReserve => ClearButtonVisible ? ClearButtonSize + Tokens.SpacingXs : 0;
+    /// <summary>Width reserved on the right for the suffix slot (clear button or busy spinner) so
+    /// painted text never runs under it.</summary>
+    private int ClearReserve => ClearButtonVisible || _isBusy ? ClearButtonSize + Tokens.SpacingXs : 0;
 
     /// <summary>
     /// When true, the field draws no border/background/focus-ring of its own — a wrapper control
@@ -764,7 +789,14 @@ public class TextBox : Control
 
         ctx.ResetClip();
 
-        if (ClearButtonVisible)
+        if (_isBusy)
+        {
+            // Busy suffix: the 16px spinner occupies the clear button's slot, in suffix ink.
+            float gx = contentArea.Right - padding - ClearButtonSize;
+            float gy = contentArea.Y + (contentArea.Height - ClearButtonSize) / 2f;
+            _busySpinner.Paint(ctx, new Layout.Rectangle((int)gx, (int)gy, ClearButtonSize, ClearButtonSize), Tokens.ForegroundMuted);
+        }
+        else if (ClearButtonVisible)
         {
             float gx = contentArea.Right - padding - ClearButtonSize;
             float gy = contentArea.Y + (contentArea.Height - ClearButtonSize) / 2f;
@@ -802,6 +834,16 @@ public class TextBox : Control
             EnsureEditInRetainedMode();
             RepositionEditInWindow();
         }
+        // Visual-node controls have no HWND to trigger registration earlier — lazily register the
+        // first time OwnerWindow/FrameScheduler become available (Button's busy hook).
+        if (_isBusy)
+            _busySpinner.Start(this);
+    }
+
+    void IFrameTickable.OnFrameTick(float deltaMs)
+    {
+        _busySpinner.OnFrameTick(deltaMs);
+        Invalidate();
     }
 
     /// <summary>
@@ -1179,6 +1221,7 @@ public class TextBox : Control
 
     protected override void OnDisposing()
     {
+        _busySpinner.Stop(this);
         // Defensive: drop blink subscription if the control is torn down while focused.
         if (_editHasFocus)
             OwnerWindow?.UnregisterCaretBlinker(this);
