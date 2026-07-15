@@ -480,6 +480,58 @@ public class FocusScopeTests
         Assert.Equal(trigger, router.FocusedControl);
     }
 
+    // ── Restore modality (design-system.md §6: ring visibility follows the input modality) ──
+
+    [Fact]
+    public void PopFocusScope_EscKeyClose_RestoresFocusWithRing()
+    {
+        // Esc on an open dialog is a KEYBOARD interaction: the §6 ring must survive the focus
+        // restore, exactly as the overlay-stack Esc path already does (HandleEscape passes
+        // focusVisible: true). Before the fix, PopFocusScope always restored ring-less.
+        var (window, router) = ArrangeWindow();
+        var trigger = new Button { Text = "Open dialog" };
+        trigger.OwnerWindow = window;
+        trigger.IsVisualNode = true;
+        router.SetFocus(trigger); // mouse-style focus — no ring
+
+        var dialog = new ModalDialog { Dismissible = true };
+        dialog.OwnerWindow = window;
+        dialog.IsVisualNode = true;
+        dialog.Content = new Button { Text = "In dialog" };
+        dialog.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        dialog.IsOpen = true;
+
+        Assert.True(router.HandleKeyDown(0x1B)); // VK_ESCAPE bubbles to the dialog, which closes
+
+        Assert.False(dialog.IsOpen);
+        Assert.Equal(trigger, router.FocusedControl);
+        Assert.True(trigger.IsFocusVisible);
+    }
+
+    [Fact]
+    public void PopFocusScope_AfterMouseInput_RestoresWithoutRing()
+    {
+        // The most recent input was a pointer press, so the restored focus shows no ring (§6:
+        // "mouse/pointer focus shows no ring").
+        var (window, router) = ArrangeWindow();
+        var trigger = new FocusProbe();
+        trigger.OwnerWindow = window;
+        trigger.IsVisualNode = true;
+        router.SetFocus(trigger);
+
+        var scope = new ContainerControl();
+        scope.OwnerWindow = window;
+        scope.IsVisualNode = true;
+        scope.Add(new FocusProbe());
+        router.PushFocusScope(scope);
+
+        router.HandleMouseDown(MouseButton.Left, 700, 550); // empty space — still pointer input
+        router.PopFocusScope(scope);
+
+        Assert.Equal(trigger, router.FocusedControl);
+        Assert.False(trigger.IsFocusVisible);
+    }
+
     [Fact]
     public void Sheet_InheritsDrawerFocusScopeWiring()
     {

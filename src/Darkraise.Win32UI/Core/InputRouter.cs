@@ -27,6 +27,13 @@ internal sealed class InputRouter
     // Window's own router and never appear here, so Esc on one window can't eat another's overlay.
     private readonly List<IDismissibleOverlay> _openOverlays = [];
 
+    // §6 ring visibility follows the input modality, but PopFocusScope's callers (IsOpen setters)
+    // don't know what input closed their overlay — the router does: whichever entry point ran
+    // last. Keyboard-driven closes (Esc on a dialog, Enter committing a menu item) then restore
+    // focus WITH the ring, mouse-driven closes (close-X click) without, matching the explicit
+    // focusVisible arguments the direct SetFocus paths already pass.
+    private bool _lastInputWasKeyboard;
+
     private const int VkEscape = 0x1B;
 
     public InputRouter(Window window)
@@ -138,6 +145,7 @@ internal sealed class InputRouter
 
     public void HandleMouseDown(MouseButton button, int windowX, int windowY)
     {
+        _lastInputWasKeyboard = false;
         var target = _capturedControl ?? HitTestEngine.HitTest(_window, windowX, windowY);
         if (target is null)
             return;
@@ -219,6 +227,8 @@ internal sealed class InputRouter
     /// <summary>Returns <c>true</c> if some control in the focus chain consumed the key.</summary>
     public bool HandleKeyDown(int keyCode)
     {
+        _lastInputWasKeyboard = true;
+
         // VK_ESCAPE is checked ahead of Tab and the general bubble — see HandleEscape.
         if (keyCode == VkEscape)
             return HandleEscape(FocusedControl);
@@ -286,6 +296,10 @@ internal sealed class InputRouter
     /// </summary>
     internal bool HandleEscape(Control? bubbleStart)
     {
+        // Reachable directly from native-EDIT subclass forwarding (TextBox.HandleEscapeKey),
+        // which skips HandleKeyDown — still keyboard input.
+        _lastInputWasKeyboard = true;
+
         // An in-progress keyboard activation owns Esc (Task 4.4): cancel the armed Space without
         // firing OnClick, and consume the key here — do NOT also let the same press dismiss an
         // overlay open underneath. Checked ahead of the overlay stack, which is otherwise unchanged.
@@ -333,6 +347,10 @@ internal sealed class InputRouter
     /// </summary>
     internal bool HandleTabKey(bool ctrl, bool shift)
     {
+        // Reachable directly from native-EDIT subclass forwarding (TextBox.HandleTabForward),
+        // which skips HandleKeyDown — still keyboard input.
+        _lastInputWasKeyboard = true;
+
         // A focused editor (e.g. CodeDisplay) can claim Tab to insert indentation.
         if (!ctrl && FocusedControl?.WantsTabKey == true)
         {
@@ -401,7 +419,13 @@ internal sealed class InputRouter
         if (!wasTop || FocusedControl is null || !IsWithinScope(FocusedControl, scope))
             return;
 
-        SetFocus(restore is { Visible: true, Focusable: true } && restore.OwnerWindow == _window ? restore : null);
+        // Ring visibility follows the modality of whatever input closed the scope (§6): a
+        // keyboard-driven close (Esc, Enter-commit) restores the trigger WITH its ring, exactly
+        // like HandleEscape's overlay-stack path; a pointer-driven close restores ring-less.
+        SetFocus(
+            restore is { Visible: true, Focusable: true } && restore.OwnerWindow == _window ? restore : null,
+            focusVisible: _lastInputWasKeyboard
+        );
     }
 
     /// <summary>The topmost pushed focus scope, or the whole window when none is active.</summary>
@@ -460,6 +484,8 @@ internal sealed class InputRouter
     {
         if (keyCode is not (VirtualKeys.Alt or VirtualKeys.F10))
             return false;
+
+        _lastInputWasKeyboard = true;
 
         if (_menuBarActive is not null)
         {
