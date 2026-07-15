@@ -626,7 +626,17 @@ internal sealed class ThemeAccentSwatch : Control
 
     internal AccentPreset Preset => _preset;
 
-    protected override BoxStyle ComputeBoxStyle() => BoxStyle.Default;
+    // MS-29/§10: the swatch was a silent tab stop — Enter/Space now fire OnClick like a click.
+    protected override bool ActivatesOnEnter => true;
+    protected override bool ActivatesOnSpace => true;
+
+    protected override BoxStyle ComputeBoxStyle() =>
+        new()
+        {
+            // Circular radius so the §6 ring follows the swatch circle, not a square.
+            Radius = new CornerRadius(SwatchSize / 2f),
+            FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null,
+        };
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle area)
     {
@@ -635,11 +645,12 @@ internal sealed class ThemeAccentSwatch : Control
         float cy = area.Y + area.Height / 2f;
         float r = Math.Min(area.Width, area.Height) / 2f;
 
-        if (IsHovered && !IsActive)
-            ctx.FillEllipse(cx - r, cy - r, r * 2, r * 2, ColorHelper.ShiftLightness(color, 0.10f));
+        // MS-29: the hover shift IS the fill — painting the base color over it at identical
+        // bounds (the pre-fix code) made hover feedback invisible.
+        var fill = IsHovered && !IsActive ? ColorHelper.ShiftLightness(color, 0.10f) : color;
 
         float inset = IsActive ? 3f : 0f;
-        ctx.FillEllipse(cx - r + inset, cy - r + inset, (r - inset) * 2, (r - inset) * 2, color);
+        ctx.FillEllipse(cx - r + inset, cy - r + inset, (r - inset) * 2, (r - inset) * 2, fill);
 
         if (IsActive)
             ctx.DrawEllipse(cx - r + 1, cy - r + 1, r * 2 - 2, r * 2 - 2, Tokens.Foreground, 2f);

@@ -46,15 +46,31 @@ public class ThemeSwitcher : ContainerControl
             MaxWidth = 480,
             MaxHeight = 560,
         };
+        // MS-26: the fill holds while the popover is open (window-shell.md "Pressed / open"),
+        // so open/close transitions must restyle the trigger.
+        _popover.Opened += () => InvalidateBoxStyle(animate: false);
+        _popover.Closed += () => InvalidateBoxStyle(animate: false);
+
+        // window-shell.md: icon-only chrome carries a tooltip naming the result.
+        _tooltip = new Tooltip { Target = this, Text = "Appearance" };
     }
+
+    // MS-26/§10: Enter/Space open the popover — the base synthesis fires OnClick, which the
+    // Popover's trigger-click hook (Target.Click) already listens to.
+    protected override bool ActivatesOnEnter => true;
+    protected override bool ActivatesOnSpace => true;
 
     private readonly Icon _icon;
     private readonly ThemeSettings _settings;
     private readonly Popover _popover;
+    private readonly Tooltip _tooltip;
 
     /// <summary>The inner settings panel — useful for callers that want to
     /// customise visibility (e.g. hide axes) before the popover opens.</summary>
     public ThemeSettings Settings => _settings;
+
+    internal Popover PopoverForTest => _popover;
+    internal Tooltip TooltipForTest => _tooltip;
 
     public override Size MeasureOverride(Size available) => new(HasExplicitWidth ? Width : 32, HasExplicitHeight ? Height : 32);
 
@@ -78,17 +94,22 @@ public class ThemeSwitcher : ContainerControl
         _icon.ArrangeOverride(new Rectangle(x, y, iconSize, iconSize));
     }
 
-    protected override BoxStyle ComputeBoxStyle() =>
-        new()
+    protected override BoxStyle ComputeBoxStyle()
+    {
+        // Host-relative hover step (§3.1/§6) — on a Surface2 caption this resolves to the
+        // Surface3 the control used to hardcode. window-shell.md: pressed and open HOLD the
+        // hover fill (no further step for this trigger). The rest state is the SAME color at
+        // alpha 0 so the fade animates alpha only — fading from Color.Transparent (RGB 0,0,0)
+        // tinted the button dark mid-transition.
+        var fill = Tokens.HoverStepFor(HostSurface);
+        return new()
         {
-            // Surface3 (not Surface2) so the hover reads against a Surface2 caption
-            // when hosted in a title bar. The rest state is the SAME color at alpha 0
-            // so the fade animates alpha only — fading from Color.Transparent (RGB 0,0,0)
-            // tinted the button dark mid-transition.
-            Background = IsHovered ? Tokens.Surface3 : Tokens.Surface3.WithAlpha(0),
+            Background = IsHovered || IsPressed || _popover.IsOpen ? fill : fill.WithAlpha(0),
             Radius = new CornerRadius(Tokens.RadiusMd),
+            FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null,
             ClipChildren = false,
         };
+    }
 
     protected internal override void OnMouseEnter()
     {
@@ -107,6 +128,7 @@ public class ThemeSwitcher : ContainerControl
         // Popover disposal only detaches its Content, so dispose the settings
         // explicitly — its OnDisposing unhooks the ThemeManager.TokensChanged
         // subscription that would otherwise pin it for the app lifetime.
+        _tooltip.Dispose();
         _popover.Dispose();
         _settings.Dispose();
         base.OnDisposing();

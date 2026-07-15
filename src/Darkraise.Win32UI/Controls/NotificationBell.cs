@@ -16,8 +16,16 @@ public class NotificationBell : Control
         UsesBoxModel = true;
         Cursor = CursorType.Hand;
         Focusable = true;
+        // status.md §8: icon-only buttons require a tooltip naming the result.
+        _tooltip = new Tooltip { Target = this, Text = "Notifications" };
     }
 
+    // SF-21/§10: the bell was a silent tab stop — Enter/Space now fire OnClick.
+    protected override bool ActivatesOnEnter => true;
+    protected override bool ActivatesOnSpace => true;
+
+    private readonly Tooltip _tooltip;
+    internal Tooltip TooltipForTest => _tooltip;
     private int _unreadCount;
 
     public int UnreadCount
@@ -28,12 +36,23 @@ public class NotificationBell : Control
             if (_unreadCount == value)
                 return;
             _unreadCount = value;
+            _tooltip.Text = value > 0 ? $"Notifications ({value} unread)" : "Notifications";
             Invalidate();
         }
     }
 
+    // SF-21 (status.md): a 32x32 Cell square at RadiusMd — "the bell is not special enough for a
+    // circle" — with host-relative hover/pressed steps and the §6 keyboard ring.
     protected override BoxStyle ComputeBoxStyle() =>
-        new() { Radius = new CornerRadius(9999), Background = IsHovered ? Tokens.Surface2 : Color.Transparent };
+        new()
+        {
+            Radius = new CornerRadius(Tokens.RadiusMd),
+            Background =
+                IsPressed ? Tokens.PressStepFor(HostSurface)
+                : IsHovered ? Tokens.HoverStepFor(HostSurface)
+                : Color.Transparent,
+            FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null,
+        };
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
@@ -67,14 +86,14 @@ public class NotificationBell : Control
     }
 
     public override Layout.Size MeasureOverride(Layout.Size available) =>
-        new(HasExplicitWidth ? Width : 36, HasExplicitHeight ? Height : 36);
+        new(HasExplicitWidth ? Width : Tokens.Cell, HasExplicitHeight ? Height : Tokens.Cell);
 
     public override void ArrangeOverride(Layout.Rectangle bounds)
     {
-        // Fixed bell glyph centred in its box; cap to the natural 36x36 (or explicit size)
+        // Fixed bell glyph centred in its box; cap to the natural Cell square (or explicit size)
         // so a stretching parent can't spread it into a wide hover pill.
-        int w = HasExplicitWidth ? Width : 36;
-        int h = HasExplicitHeight ? Height : 36;
+        int w = HasExplicitWidth ? Width : Tokens.Cell;
+        int h = HasExplicitHeight ? Height : Tokens.Cell;
         base.ArrangeOverride(new Layout.Rectangle(bounds.X, bounds.Y, Math.Min(bounds.Width, w), Math.Min(bounds.Height, h)));
     }
 
@@ -88,5 +107,11 @@ public class NotificationBell : Control
     {
         base.OnMouseLeave();
         InvalidateBoxStyle();
+    }
+
+    protected override void OnDisposing()
+    {
+        _tooltip.Dispose();
+        base.OnDisposing();
     }
 }

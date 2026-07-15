@@ -413,6 +413,9 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
         if (HwndFreeOpenForTest)
         {
             MarkOpenForTest();
+            // The seam stubs only the HWND step — Opened is part of the open CONTRACT (triggers
+            // restyle for open-holds-fill, consumers scroll-to-selection on it), so it still fires.
+            Opened?.Invoke();
             return;
         }
 
