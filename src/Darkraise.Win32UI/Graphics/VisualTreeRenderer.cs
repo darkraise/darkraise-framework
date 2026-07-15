@@ -346,9 +346,10 @@ internal static class VisualTreeRenderer
             bool insetClipped = false;
             if (iw > 0 && ih > 0)
             {
-                if (style.Radius.HasRounding)
+                var insetRadius = style.EffectiveRadius;
+                if (insetRadius.HasRounding)
                 {
-                    ctx.SetClipRoundedRect(ix, iy, iw, ih, style.Radius.Inner(bt.IsUniform ? bt.Uniform : 0));
+                    ctx.SetClipRoundedRect(ix, iy, iw, ih, insetRadius.Inner(bt.Uniform));
                     insetClipped = true;
                 }
                 else
