@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Controls.Charting;
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -10,6 +11,9 @@ public class Chart : Control, IFrameTickable
     public Chart()
     {
         UsesBoxModel = true;
+        // D-5 (data.md keyboard): "Tab focuses the chart" — every hover affordance below has a
+        // keyboard twin driving the SAME state, so the crosshair/tooltip render identically.
+        Focusable = true;
         // Breathing room between the rounded surface and the painted content
         // (legend, axis labels, plot) — Chart.js / recharts reserve a similar
         // inset. Overridable via Padding (set to zero for a flush layout).
@@ -554,7 +558,12 @@ public class Chart : Control, IFrameTickable
     }
 
     protected override BoxStyle ComputeBoxStyle() =>
-        new() { Background = Tokens.Surface1, Radius = new CornerRadius(Tokens.RadiusLg) };
+        new()
+        {
+            Background = Tokens.Surface1,
+            Radius = new CornerRadius(Tokens.RadiusLg),
+            FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null,
+        };
 
     // Resolved per paint: visible series with live palette colors and effective
     // kinds; during an update tween the values are lerped old -> new. Pie/donut
@@ -733,6 +742,10 @@ public class Chart : Control, IFrameTickable
     internal Rectangle PlotRectForTests() => ComputeLayout(ContentAreaLocal(), ComputeTicks(ResolveVisible())).PlotRect;
 
     internal int HoveredSliceForTests => _hoveredSlice;
+    internal int HoveredCategoryForTests => _hoveredCategory;
+    internal int HoveredLegendForTests => _hoveredLegend;
+
+    internal bool IsHiddenForTests(int index) => _hidden.Contains(index);
 
     private int HitTestLegend(int x, int y)
     {
@@ -905,6 +918,12 @@ public class Chart : Control, IFrameTickable
             return;
         _pressedLegend = legend; // pressed fill, instant (data.md legend pressed); cleared on release/leave
         Invalidate();
+        ToggleLegendEntry(legend);
+    }
+
+    // Shared by the legend click above and the keyboard Space (D-5).
+    private void ToggleLegendEntry(int legend)
+    {
         if (_hidden.Contains(legend))
         {
             _hidden.Remove(legend);
@@ -918,6 +937,126 @@ public class Chart : Control, IFrameTickable
             _hidden.Add(legend);
         }
         Invalidate();
+    }
+
+    // ── Keyboard (D-5, data.md): Left/Right move the crosshair through the same hover state the
+    // mouse drives (so band/tooltip/slice-pop render identically); Home/End jump; Ctrl+Left/Right
+    // cycle legend entries and Space toggles the current one; Esc clears. ──
+
+    private const int VkEsc = 0x1B;
+    private const int VkSpaceKey = 0x20;
+    private const int VkEndKey = 0x23;
+    private const int VkHomeKey = 0x24;
+    private const int VkLeftKey = 0x25;
+    private const int VkRightKey = 0x27;
+
+    private int CategoryCount => _labels.Length > 0 ? _labels.Length : (_series.Count > 0 ? _series[0].Values.Length : 0);
+
+    protected internal override bool OnKeyDown(int keyCode)
+    {
+        base.OnKeyDown(keyCode);
+        return OnKeyDown(keyCode, (NativeMethods.GetKeyState(0x11) & 0x8000) != 0); // VK_CONTROL
+    }
+
+    /// <summary>Test seam mirroring Slider's explicit-modifier overload: <c>GetKeyState</c> reads
+    /// the real keyboard, which a headless test can't hold down.</summary>
+    internal bool OnKeyDown(int keyCode, bool ctrl)
+    {
+        switch (keyCode)
+        {
+            case VkLeftKey when ctrl:
+                return MoveLegendCursor(-1);
+            case VkRightKey when ctrl:
+                return MoveLegendCursor(+1);
+            case VkSpaceKey when _hoveredLegend >= 0:
+                ToggleLegendEntry(_hoveredLegend);
+                return true;
+            case VkLeftKey:
+                return MoveCrosshair(-1);
+            case VkRightKey:
+                return MoveCrosshair(+1);
+            case VkHomeKey:
+                return JumpCrosshair(first: true);
+            case VkEndKey:
+                return JumpCrosshair(first: false);
+            case VkEsc:
+                // Consume only when something was active — an idle chart lets the overlay
+                // stack / bubble handle Esc.
+                if (_hoveredLegend == -1 && _hoveredCategory == -1 && _hoveredSlice == -1 && _hoveredScatter == (-1, -1))
+                    return false;
+                OnMouseLeave(); // the shared clear path (retracts slice/scatter pops smoothly)
+                return true;
+        }
+        return false;
+    }
+
+    private bool MoveCrosshair(int delta)
+    {
+        if (IsPieKind(Kind))
+        {
+            var slices = VisibleSlices();
+            if (slices.Count == 0)
+                return false;
+            int pos = slices.FindIndex(s => s.Index == _hoveredSlice);
+            int next = pos < 0 ? (delta > 0 ? 0 : slices.Count - 1) : Math.Clamp(pos + delta, 0, slices.Count - 1);
+            SetHoveredSlice(slices[next].Index);
+            return true;
+        }
+        if (Kind == ChartKind.Scatter)
+            return false; // no category axis to walk — points are position-addressed
+
+        int count = CategoryCount;
+        if (count == 0)
+            return false;
+        _hoveredCategory =
+            _hoveredCategory < 0 ? (delta > 0 ? 0 : count - 1) : Math.Clamp(_hoveredCategory + delta, 0, count - 1);
+        Invalidate();
+        return true;
+    }
+
+    private bool JumpCrosshair(bool first)
+    {
+        if (IsPieKind(Kind))
+        {
+            var slices = VisibleSlices();
+            if (slices.Count == 0)
+                return false;
+            SetHoveredSlice(slices[first ? 0 : ^1].Index);
+            return true;
+        }
+        if (Kind == ChartKind.Scatter)
+            return false;
+
+        int count = CategoryCount;
+        if (count == 0)
+            return false;
+        _hoveredCategory = first ? 0 : count - 1;
+        Invalidate();
+        return true;
+    }
+
+    private void SetHoveredSlice(int sliceIndex)
+    {
+        if (_hoveredSlice == sliceIndex)
+            return;
+        _hoveredSlice = sliceIndex;
+        StartSliceHoverAnimation();
+        Invalidate();
+    }
+
+    private bool MoveLegendCursor(int delta)
+    {
+        var entries = LegendEntries;
+        if (entries.Length == 0)
+            return false;
+        int pos = Array.FindIndex(entries, e => e.Index == _hoveredLegend);
+        int next = pos < 0 ? (delta > 0 ? 0 : entries.Length - 1) : Math.Clamp(pos + delta, 0, entries.Length - 1);
+        if (entries[next].Index != _hoveredLegend)
+        {
+            _hoveredLegend = entries[next].Index;
+            Invalidate();
+        }
+        return true;
     }
 
     protected internal override void OnMouseUp(MouseButton button, int x, int y)
