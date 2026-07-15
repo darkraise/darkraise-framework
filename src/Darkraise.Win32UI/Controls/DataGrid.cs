@@ -359,7 +359,9 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
 
                 Renderer.DrawText(
                     ctx,
-                    col.Header.ToUpperInvariant(),
+                    // Rendered as authored — data.md:75 headers are sentence case; an ALL-CAPS
+                    // transform here forced a casing the spec bans (D-6's casing half).
+                    col.Header,
                     hoveredHeader || sorted ? Tokens.Foreground : Tokens.ForegroundMuted,
                     x + CellPaddingH,
                     originY,

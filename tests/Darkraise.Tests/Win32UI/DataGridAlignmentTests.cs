@@ -47,7 +47,7 @@ public class DataGridAlignmentTests
     public void HeaderText_LeftAligned_ByDefault()
     {
         var ctx = Paint(TextGrid(new DataGridColumn { Header = "Name", ValueGetter = o => (string)o }));
-        var header = Assert.Single(ctx.Texts, t => t.Text == "NAME");
+        var header = Assert.Single(ctx.Texts, t => t.Text == "Name");
         Assert.Equal(0, header.HAlign);
     }
 
@@ -60,7 +60,7 @@ public class DataGridAlignmentTests
             ValueGetter = o => (string)o,
             Alignment = DataGridColumnAlignment.Center,
         };
-        var header = Assert.Single(Paint(TextGrid(col)).Texts, t => t.Text == "NAME");
+        var header = Assert.Single(Paint(TextGrid(col)).Texts, t => t.Text == "Name");
         Assert.Equal(1, header.HAlign);
     }
 
@@ -73,7 +73,7 @@ public class DataGridAlignmentTests
             ValueGetter = o => (string)o,
             Alignment = DataGridColumnAlignment.Right,
         };
-        var header = Assert.Single(Paint(TextGrid(col)).Texts, t => t.Text == "NAME");
+        var header = Assert.Single(Paint(TextGrid(col)).Texts, t => t.Text == "Name");
         Assert.Equal(2, header.HAlign);
     }
 
@@ -88,7 +88,7 @@ public class DataGridAlignmentTests
             HeaderAlignment = DataGridColumnAlignment.Right,
         };
         var ctx = Paint(TextGrid(col));
-        Assert.Equal(2, Assert.Single(ctx.Texts, t => t.Text == "NAME").HAlign); // header right
+        Assert.Equal(2, Assert.Single(ctx.Texts, t => t.Text == "Name").HAlign); // header right
         Assert.Contains(ctx.Texts, t => t.Text == "R0" && t.HAlign == 0); // cells stay left
     }
 

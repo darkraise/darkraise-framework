@@ -58,7 +58,7 @@ public class DataGridHeaderControlTests
     {
         var col = new DataGridColumn { Header = "Name" }.WithHeaderControl(new CheckBox());
         var ctx = Paint(MakeGrid(col));
-        Assert.DoesNotContain(ctx.Texts, t => t.Text == "NAME");
+        Assert.DoesNotContain(ctx.Texts, t => t.Text == "Name");
     }
 
     [Fact]

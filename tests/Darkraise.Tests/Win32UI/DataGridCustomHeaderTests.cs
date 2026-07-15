@@ -69,7 +69,7 @@ public class DataGridCustomHeaderTests
         // Default header draws the uppercased header text; a custom header painter must replace it.
         var grid = MakeHeaderGrid(paint: _ => { });
         var ctx = PaintGrid(grid);
-        Assert.DoesNotContain(ctx.Texts, t => t.Text == "NAME");
+        Assert.DoesNotContain(ctx.Texts, t => t.Text == "Name");
     }
 
     [Fact]

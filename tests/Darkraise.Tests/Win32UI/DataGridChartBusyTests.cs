@@ -66,7 +66,7 @@ public class DataGridChartBusyTests
 
         var ctx = PaintGrid(grid);
 
-        Assert.Contains(ctx.Texts, tx => tx.Text == "NAME"); // header stays (grid uppercases headers) …
+        Assert.Contains(ctx.Texts, tx => tx.Text == "Name"); // the header band still renders while busy …
         Assert.DoesNotContain(ctx.Texts, tx => tx.Text == "N0"); // … cell values are gone
         // Per-column Surface2 bars: at least one bar per column across several rows.
         var bars = ctx.Rects.Where(r => r.Op == "FillRoundedRect" && SameRgb(r.Color, t.Surface2)).ToList();
