@@ -671,6 +671,9 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
             // Default radius; the universal Control.CornerRadius knob overrides it (applied centrally).
             Radius = new CornerRadius(Tokens.RadiusMd),
             ClipChildren = true,
+            // C-14 (code.md): the bordered/embedded configuration rings on keyboard focus; a
+            // full-bleed (borderless) editor's caret + current-line band are the focus signal.
+            FocusRing = _showBorder && IsFocusVisible ? FocusRing.Default(Tokens) : null,
         };
 
     // ── Measurement / layout ──

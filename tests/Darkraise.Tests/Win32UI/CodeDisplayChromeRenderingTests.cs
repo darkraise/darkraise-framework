@@ -199,4 +199,27 @@ public class CodeDisplayChromeRenderingTests
         // the sticky-scroll band's own copy, which still repainted BorderSubtle before this fix.
         Assert.Equal(2, ctx.Rects.Count(r => r.Op == "FillRectangle" && r.W == 1f && r.Color == tokens.Border));
     }
+
+    // ── C-14 (code.md): the bordered/embedded block rings on KEYBOARD focus; full-bleed never rings ──
+
+    [Fact]
+    public void BorderedBlock_KeyboardFocus_ShowsRing_MouseFocusDoesNot()
+    {
+        var cd = new CodeDisplay { Code = "x" };
+        cd.IsFocused = true; // mouse focus
+        Assert.Null(cd.CurrentBoxStyle.FocusRing);
+
+        cd.IsFocusVisible = true; // keyboard focus
+        Assert.NotNull(cd.CurrentBoxStyle.FocusRing);
+    }
+
+    [Fact]
+    public void FullBleedBlock_NeverRings()
+    {
+        // A borderless editor's caret + current-line band are the focus signal, no ring.
+        var cd = new CodeDisplay { Code = "x", ShowBorder = false };
+        cd.IsFocused = true;
+        cd.IsFocusVisible = true;
+        Assert.Null(cd.CurrentBoxStyle.FocusRing);
+    }
 }
