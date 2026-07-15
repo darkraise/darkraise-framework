@@ -392,6 +392,10 @@ public class FocusScopeTests
 
         router.HandleTabKey(ctrl: false, shift: true); // shift+tab from the first item wraps
 
+        // The close × (kept the LAST child by layout, MS-30) is the wrap target; another
+        // Shift+Tab reaches the content.
+        Assert.Equal(dialog.CloseButtonForTest, router.FocusedControl);
+        router.HandleTabKey(ctrl: false, shift: true);
         Assert.Equal(contentButton, router.FocusedControl);
     }
 

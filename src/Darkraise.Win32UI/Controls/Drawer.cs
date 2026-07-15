@@ -39,14 +39,35 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
         UsesBoxModel = true;
         Visible = false;
         Focusable = true;
+        // MS-30: the × is a REAL control (tabbable, Enter/Space, §6 ring via the central pass) —
+        // it dismisses regardless of Dismissible; an explicit affordance.
+        _closeButton = new OverlayCloseButton(() => IsOpen = false) { GlyphSize = CloseGlyph };
+        Add(_closeButton);
     }
+
+    private readonly OverlayCloseButton _closeButton;
+    internal OverlayCloseButton CloseButtonForTest => _closeButton;
 
     public DrawerSide Side { get; set; } = DrawerSide.Right;
     public int Extent { get; set; } = 360;
     public bool Dismissible { get; set; } = true;
 
     /// <summary>Show the close (×) button in the top-right of the sheet.</summary>
-    public bool ShowCloseButton { get; set; } = true;
+    public bool ShowCloseButton
+    {
+        get => _showCloseButton;
+        set
+        {
+            if (_showCloseButton == value)
+                return;
+            _showCloseButton = value;
+            // The × is a real child whose Visible flag syncs during layout (MS-30) — and the
+            // header reserve above the content changes with it.
+            PerformLayout();
+            Invalidate();
+        }
+    }
+    private bool _showCloseButton = true;
 
     /// <summary>Backdrop blur radius in DIPs applied behind the sheet, matching <see cref="ModalDialog"/>.
     /// Set 0 to disable (flat scrim only). Ramps with the open progress.</summary>
@@ -92,7 +113,6 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
     private float Eased => OverlayMotion.Ease(_animProgress, _animTarget > 0f);
 
     private bool _isOpen;
-    private bool _closeHover;
 
     public bool IsOpen
     {
@@ -128,7 +148,6 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
             }
             else
             {
-                _closeHover = false;
                 IsHitTestTransparent = true;
                 _animTarget = 0f;
                 if (Visible && OwnerWindow?.FrameScheduler is not null)
@@ -282,25 +301,8 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
         // Edge stroke
         ctx.DrawRectangle(sheet.X, sheet.Y, sheet.Width, sheet.Height, Tokens.Border, 1f);
 
-        // Close button slides with the sheet (painted inside the animating transform).
-        if (ShowCloseButton)
-            PaintCloseButton(ctx, CloseRect(sheet));
-
         if (animating)
             ctx.RestoreState(st);
-    }
-
-    private void PaintCloseButton(IDrawingContext ctx, Rectangle close)
-    {
-        if (_closeHover)
-            ctx.FillRoundedRect(close.X, close.Y, close.Width, close.Height, Tokens.RadiusSm, Tokens.SubtleHoverFill);
-
-        var glyph = _closeHover ? Tokens.Foreground : Tokens.ForegroundMuted;
-        float cx = close.X + close.Width / 2f;
-        float cy = close.Y + close.Height / 2f;
-        float g = CloseGlyph / 2f;
-        ctx.DrawLine(cx - g, cy - g, cx + g, cy + g, glyph, 1.5f);
-        ctx.DrawLine(cx - g, cy + g, cx + g, cy - g, glyph, 1.5f);
     }
 
     private Rectangle CloseRect(Rectangle sheet) => new(sheet.Right - Pad - CloseHit, sheet.Y + Pad, CloseHit, CloseHit);
@@ -320,11 +322,22 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
             Content.ArrangeOverride(new Rectangle(sheet.X + Pad, sheet.Y + Pad + HeaderReserve, cw, ch));
         }
 
+        // Keep the × the LAST child so Tab lands on the content first and the glyph paints above
+        // the sheet chrome. Detach, not Remove — Remove disposes the subtree.
+        if (Children.Count > 0 && Children[^1] != _closeButton)
+        {
+            Detach(_closeButton);
+            Add(_closeButton);
+        }
+        _closeButton.Visible = ShowCloseButton;
+        _closeButton.IsVisualNode = true;
+        _closeButton.ArrangeOverride(CloseRect(SheetRect(new Rectangle(0, 0, Width, Height))));
+
         // A child added outside Content keeps the base fill behaviour so it is not
         // silently abandoned.
         foreach (var child in Children)
         {
-            if (child == Content)
+            if (child == Content || child == _closeButton)
                 continue;
             ArrangeFill(child, new Rectangle(0, 0, Width, Height));
         }
@@ -345,17 +358,12 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
         base.OnMouseDown(button, x, y);
         if (button != MouseButton.Left)
             return;
+        // The close × is a real child control now (MS-30) — its own hit-testing, hover, cursor,
+        // and OnClick handle dismissal; only the scrim click stays here.
         var sheet = SheetRect(new Rectangle(0, 0, Width, Height));
-        // Mid-animation the sheet (and its close button) is drawn displaced by
-        // SheetSlide; hit-test against what the user SEES, not the logical rect.
+        // Mid-animation the sheet is drawn displaced by SheetSlide; hit-test against what the
+        // user SEES, not the logical rect.
         var (dx, dy) = SheetSlide();
-
-        // Close button dismisses regardless of Dismissible — it's an explicit affordance.
-        if (ShowCloseButton && Contains(CloseRect(sheet), x - (int)dx, y - (int)dy))
-        {
-            IsOpen = false;
-            return;
-        }
 
         if (!Dismissible)
             return;
@@ -363,30 +371,6 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
             sy = sheet.Y + (int)dy;
         if (x < sx || x >= sx + sheet.Width || y < sy || y >= sy + sheet.Height)
             IsOpen = false;
-    }
-
-    protected internal override void OnMouseMove(int x, int y)
-    {
-        base.OnMouseMove(x, y);
-        var sheet = SheetRect(new Rectangle(0, 0, Width, Height));
-        var (dx, dy) = SheetSlide();
-        bool over = ShowCloseButton && Contains(CloseRect(sheet), x - (int)dx, y - (int)dy);
-        Cursor = over ? CursorType.Hand : CursorType.Arrow;
-        if (over != _closeHover)
-        {
-            _closeHover = over;
-            Invalidate();
-        }
-    }
-
-    protected internal override void OnMouseLeave()
-    {
-        base.OnMouseLeave();
-        if (_closeHover)
-        {
-            _closeHover = false;
-            Invalidate();
-        }
     }
 
     protected internal override bool OnKeyDown(int keyCode)

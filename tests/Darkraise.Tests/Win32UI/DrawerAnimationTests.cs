@@ -98,8 +98,10 @@ public class DrawerAnimationTests
     [Fact]
     public void ClickingCloseButton_ClosesDrawer()
     {
-        var drawer = OpenDrawer(); // sheet (440,0,360,600) -> close glyph centred near (770, 30)
-        drawer.OnMouseDown(MouseButton.Left, 770, 30);
+        // MS-30: the × is a real child control — the router routes the press+release to it and
+        // fires its OnClick, which dismisses.
+        var drawer = OpenDrawer();
+        drawer.CloseButtonForTest.OnClick();
         Assert.False(drawer.IsOpen);
     }
 
@@ -108,28 +110,47 @@ public class DrawerAnimationTests
     {
         var drawer = OpenDrawer();
         drawer.Dismissible = false;
-        drawer.OnMouseDown(MouseButton.Left, 770, 30);
+        drawer.CloseButtonForTest.OnClick();
         Assert.False(drawer.IsOpen);
     }
 
     [Fact]
     public void CursorIsHand_OverCloseButton()
     {
-        var drawer = OpenDrawer();
-        drawer.OnMouseMove(770, 30);
-        Assert.Equal(CursorType.Hand, drawer.Cursor);
+        // The cursor resolves from the DEEPEST hovered control (Window WM_SETCURSOR rule) — the
+        // × child owns the hand cursor now, positioned at the sheet's top-right by layout.
+        var drawer = OpenDrawer(); // sheet (440,0,360,600) -> close rect (752, 20, 28, 28)
+        var close = drawer.CloseButtonForTest;
+        Assert.Equal(CursorType.Hand, close.Cursor);
+        Assert.True(close.X >= 740 && close.Y < 60, $"close button at ({close.X},{close.Y}) not in the sheet's top-right");
     }
 
     [Fact]
     public void CloseButton_Hover_PaintsSubtleHoverFillAtRadiusSm()
     {
-        var drawer = OpenDrawer(); // sheet (440,0,360,600) -> close glyph centred near (770, 30)
-        drawer.OnMouseMove(770, 30);
-        var ctx = Render(drawer);
+        // MS-30: hover state lives on the × child; same SubtleHoverFill chip at RadiusSm.
+        var drawer = OpenDrawer();
+        drawer.CloseButtonForTest.IsHovered = true;
 
         var tokens = ThemeManager.Current;
-        var chip = ctx.Rects.Single(r => r.Op == "FillRoundedRect" && r.Color == tokens.SubtleHoverFill);
-        Assert.Equal(tokens.RadiusSm, chip.Radius);
+        var style = drawer.CloseButtonForTest.CurrentBoxStyle;
+        Assert.Equal(tokens.SubtleHoverFill, style.Background);
+        Assert.Equal(tokens.RadiusSm, style.Radius.TopLeft);
+    }
+
+    [Fact]
+    public void CloseButton_IsTabbable_KeyboardOperable_AndRinged()
+    {
+        // MS-30: the × is individually focusable with the par-6 ring; Enter dismisses.
+        var drawer = OpenDrawer();
+        var close = drawer.CloseButtonForTest;
+        Assert.True(close.Focusable);
+
+        close.IsFocusVisible = true;
+        Assert.NotNull(close.CurrentBoxStyle.FocusRing);
+
+        Assert.True(close.OnKeyDown(0x0D));
+        Assert.False(drawer.IsOpen);
     }
 
     [Fact]

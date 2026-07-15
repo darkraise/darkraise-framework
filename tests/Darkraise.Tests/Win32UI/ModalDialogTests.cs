@@ -13,20 +13,39 @@ public class ModalDialogTests
     [Fact]
     public void CloseButton_Hover_PaintsSubtleHoverFillAtRadiusSm()
     {
-        // Title="" -> card clamps to MinCardW=280, HeaderH=56 -> card (260, 272, 280, 56).
-        // CloseRect = (260+280-20-28, 272+(56-28)/2, 28, 28) = (492, 286, 28, 28) -> center (506, 300).
+        // MS-30: the × is a REAL child control now — hover state lives on it, and its box style
+        // paints the same SubtleHoverFill chip at RadiusSm the hand-painted version used.
         var dialog = new ModalDialog { Title = "", BackdropBlur = 0 };
         dialog.IsVisualNode = true;
         dialog.ArrangeOverride(new Rectangle(0, 0, 800, 600));
         dialog.IsOpen = true; // no FrameScheduler -> snaps to shown
-        dialog.OnMouseMove(506, 300);
-
-        var ctx = new RecordingDrawingContext();
-        VisualTreeRenderer.Render(dialog, ctx, 800, 600);
+        dialog.CloseButtonForTest.IsHovered = true;
 
         var tokens = ThemeManager.Current;
-        var chip = ctx.Rects.Single(r => r.Op == "FillRoundedRect" && r.Color == tokens.SubtleHoverFill);
-        Assert.Equal(tokens.RadiusSm, chip.Radius);
+        var style = dialog.CloseButtonForTest.CurrentBoxStyle;
+        Assert.Equal(tokens.SubtleHoverFill, style.Background);
+        Assert.Equal(tokens.RadiusSm, style.Radius.TopLeft);
+    }
+
+    [Fact]
+    public void CloseButton_IsTabbable_KeyboardOperable_AndRinged()
+    {
+        // MS-30 (modals.md): the close X is individually focusable with the §6 ring; Enter/Space
+        // dismiss even when Dismissible=false — it's an explicit affordance.
+        var dialog = new ModalDialog { Dismissible = false };
+        dialog.IsVisualNode = true;
+        dialog.ArrangeOverride(new Rectangle(0, 0, 800, 600));
+        dialog.IsOpen = true;
+
+        var close = dialog.CloseButtonForTest;
+        Assert.True(close.Focusable);
+        Assert.True(close.Visible);
+
+        close.IsFocusVisible = true;
+        Assert.NotNull(close.CurrentBoxStyle.FocusRing);
+
+        Assert.True(close.OnKeyDown(0x0D)); // Enter fires on key-down
+        Assert.False(dialog.IsOpen);
     }
 
     // MS-5 (2026-07-10 review): variant used to tint the card border via Tokens.AccentBorderFor

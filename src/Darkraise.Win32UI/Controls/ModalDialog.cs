@@ -57,7 +57,14 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect
         UsesBoxModel = true;
         Visible = false;
         Focusable = true;
+        // MS-30: the × is a REAL control (tabbable, Enter/Space, §6 ring via the central pass) —
+        // the close dismisses regardless of Dismissible; it's an explicit affordance.
+        _closeButton = new OverlayCloseButton(() => IsOpen = false) { GlyphSize = CloseGlyph };
+        Add(_closeButton);
     }
+
+    private readonly OverlayCloseButton _closeButton;
+    internal OverlayCloseButton CloseButtonForTest => _closeButton;
 
     public string Title { get; set; } = "";
 
@@ -67,7 +74,21 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect
     public bool Dismissible { get; set; } = true;
 
     /// <summary>Show the close (×) button in the top-right of the header.</summary>
-    public bool ShowCloseButton { get; set; } = true;
+    public bool ShowCloseButton
+    {
+        get => _showCloseButton;
+        set
+        {
+            if (_showCloseButton == value)
+                return;
+            _showCloseButton = value;
+            // The × is a real child whose Visible flag syncs during layout (MS-30), and the
+            // title's right edge moves with it.
+            PerformLayout();
+            Invalidate();
+        }
+    }
+    private bool _showCloseButton = true;
 
     /// <summary>Semantic colour applied to the leading <see cref="TitleIcon"/> only — the card
     /// border and title text stay neutral (modals.md).</summary>
@@ -138,8 +159,6 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect
 
     internal void ResetCloseDurationForTest() => _closeDurationMsOverride = null;
 
-    private bool _closeHover;
-
     // ── Enter/leave animation (backdrop fade + card scale + fade) ──
     private float _animProgress; // 0 = hidden, 1 = fully shown
     private float _animTarget = 1f;
@@ -190,7 +209,6 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect
             }
             else
             {
-                _closeHover = false;
                 IsHitTestTransparent = true;
                 _animTarget = 0f;
                 if (Visible && OwnerWindow?.FrameScheduler is not null)
@@ -438,9 +456,6 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect
                 );
             }
 
-            if (ShowCloseButton)
-                PaintCloseButton(ctx, close);
-
             // Header / footer hairlines — inset 1px so they sit inside the card border
             // instead of being painted over it. The +0.5 centers the 1px stroke on a
             // single pixel row; on an integer Y it straddles two rows and antialiases
@@ -459,19 +474,6 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect
 
         if (animating)
             ctx.RestoreState(cardState);
-    }
-
-    private void PaintCloseButton(IDrawingContext ctx, Rectangle close)
-    {
-        if (_closeHover)
-            ctx.FillRoundedRect(close.X, close.Y, close.Width, close.Height, Tokens.RadiusSm, Tokens.SubtleHoverFill);
-
-        var glyph = _closeHover ? Tokens.Foreground : Tokens.ForegroundMuted;
-        float cx = close.X + close.Width / 2f;
-        float cy = close.Y + close.Height / 2f;
-        float g = CloseGlyph / 2f;
-        ctx.DrawLine(cx - g, cy - g, cx + g, cy + g, glyph, 1.5f);
-        ctx.DrawLine(cx - g, cy + g, cx + g, cy - g, glyph, 1.5f);
     }
 
     public override void PerformLayout()
@@ -497,11 +499,23 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect
             Footer.ArrangeOverride(new Rectangle(card.X + Pad, card.Bottom - FooterH + 12, card.Width - Pad * 2, FooterH - 24));
         }
 
+        // Keep the × the LAST child so Tab lands on the content first and the glyph paints above
+        // the header chrome. Detach, not Remove — Remove disposes the subtree.
+        if (Children.Count > 0 && Children[^1] != _closeButton)
+        {
+            Detach(_closeButton);
+            Add(_closeButton);
+        }
+        _closeButton.Visible = ShowHeaderRow && ShowCloseButton;
+        _closeButton.IsVisualNode = true;
+        var close = CloseRect(card);
+        _closeButton.ArrangeOverride(close);
+
         // A child added outside Content/Footer keeps the base fill behaviour so it
         // is not silently abandoned.
         foreach (var child in Children)
         {
-            if (child == _content || child == _footer)
+            if (child == _content || child == _footer || child == _closeButton)
                 continue;
             ArrangeFill(child, new Rectangle(0, 0, Width, Height));
         }
@@ -570,43 +584,15 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect
         return false;
     }
 
-    protected internal override void OnMouseMove(int x, int y)
-    {
-        base.OnMouseMove(x, y);
-        bool over = ShowCloseButton && Contains(CloseRect(CardRect(new Rectangle(0, 0, Width, Height))), x, y);
-        Cursor = over ? CursorType.Hand : CursorType.Arrow;
-        if (over != _closeHover)
-        {
-            _closeHover = over;
-            Invalidate();
-        }
-    }
-
-    protected internal override void OnMouseLeave()
-    {
-        base.OnMouseLeave();
-        if (_closeHover)
-        {
-            _closeHover = false;
-            Invalidate();
-        }
-    }
-
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
     {
         base.OnMouseDown(button, x, y);
         if (button != MouseButton.Left)
             return;
 
+        // The close × is a real child control now (MS-30) — its own hit-testing, hover, cursor,
+        // and OnClick handle dismissal; only the scrim click stays here.
         var card = CardRect(new Rectangle(0, 0, Width, Height));
-
-        // Close button dismisses regardless of Dismissible — it's an explicit affordance.
-        if (ShowCloseButton && Contains(CloseRect(card), x, y))
-        {
-            IsOpen = false;
-            return;
-        }
-
         if (Dismissible && !Contains(card, x, y))
             IsOpen = false;
     }
