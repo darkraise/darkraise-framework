@@ -345,8 +345,7 @@ public class Menu : Control
 
     private int GetItemWidth(string text)
     {
-        var measurer = new Graphics.Direct2D.DWriteTextMeasurer();
-        var (textW, _) = measurer.MeasureText(text, Tokens.FontFamily, Tokens.FontSizeMd, 0);
+        var (textW, _) = Graphics.Direct2D.DWriteTextMeasurer.Instance.MeasureText(text, Tokens.FontFamily, Tokens.FontSizeMd, 0);
         return (int)textW + ItemPaddingH * 2;
     }
 

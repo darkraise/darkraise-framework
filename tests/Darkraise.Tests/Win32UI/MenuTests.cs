@@ -52,7 +52,7 @@ public class MenuTests
 
         // Mirrors Menu.GetItemWidth's own measurement (ItemPaddingH = 12, Menu.cs:20).
         const int itemPaddingH = 12;
-        var measurer = new Darkraise.Win32UI.Graphics.Direct2D.DWriteTextMeasurer();
+        var measurer = Darkraise.Win32UI.Graphics.Direct2D.DWriteTextMeasurer.Instance;
         var tokens = ThemeManager.Current;
         int expected = 0;
         foreach (var item in menu.Items)

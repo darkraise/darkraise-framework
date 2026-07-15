@@ -10,6 +10,15 @@ internal sealed class DWriteTextMeasurer
 {
     internal static readonly DWriteTextMeasurer Instance = new();
 
+    // The cached IDWriteTextFormat COM objects are owned for process lifetime and never released, so
+    // every extra instance permanently leaks one format per distinct key it measures. Callers must
+    // reach text measurement through Instance; this counter lets tests pin that.
+    private static int _constructed;
+
+    internal static int ConstructedCountForTest => Volatile.Read(ref _constructed);
+
+    internal DWriteTextMeasurer() => Interlocked.Increment(ref _constructed);
+
     // Instance is a process-wide singleton reached from every thread that measures text
     // (paint, layout, and offscreen capture can all run concurrently in tests), so the cache
     // needs the same lock-around-check-then-create discipline as FontRegistry's COM caches.
