@@ -121,8 +121,9 @@ public class SignaturePad : Control
             BorderWidth = 1f,
             Radius = new CornerRadius(Tokens.RadiusMd),
             FocusRing = IsFocusVisible
-                ? _hasError ? FocusRing.ForColorSet(Tokens, Tokens.Destructive)
-                : FocusRing.Default(Tokens)
+                ? _hasError
+                    ? FocusRing.ForColorSet(Tokens, Tokens.Destructive)
+                    : FocusRing.Default(Tokens)
                 : null,
         };
 

@@ -250,9 +250,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         if (MotionSettings.AnimationsEnabled)
             (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler?.RegisterContinuous(this);
 
-        float alpha = MotionSettings.AnimationsEnabled
-            ? 0.75f + 0.25f * MathF.Cos(_skeletonPulse * MathF.PI * 2f)
-            : 0.8f;
+        float alpha = MotionSettings.AnimationsEnabled ? 0.75f + 0.25f * MathF.Cos(_skeletonPulse * MathF.PI * 2f) : 0.8f;
         var barColor = Tokens.Surface2.WithAlpha((byte)(Tokens.Surface2.A * alpha));
 
         int dataAreaTop = originY + HeaderHeight;

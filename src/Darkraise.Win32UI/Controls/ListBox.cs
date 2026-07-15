@@ -256,19 +256,23 @@ public class ListBox : Control, IScrollable, IFrameTickable
         // hosts). The accent border is focus-VISIBLE only; the always-on-focus accent border is
         // the text-input recipe, not the list recipe.
         var border = ShowBorder
-            ? _hasError ? Tokens.Destructive.Base
-            : IsFocusVisible ? Tokens.BorderFocus
-            : Tokens.Border
+            ? _hasError
+                ? Tokens.Destructive.Base
+                : IsFocusVisible
+                    ? Tokens.BorderFocus
+                    : Tokens.Border
             : (Color?)null;
         return new BoxStyle
         {
             BorderColor = border,
             BorderWidth = border.HasValue ? 1f : 0f,
             Radius = new CornerRadius(ShowBorder ? Tokens.RadiusLg : 0),
-            FocusRing = IsFocusVisible && ShowBorder
-                ? _hasError ? FocusRing.ForColorSet(Tokens, Tokens.Destructive)
-                : FocusRing.Default(Tokens)
-                : null,
+            FocusRing =
+                IsFocusVisible && ShowBorder
+                    ? _hasError
+                        ? FocusRing.ForColorSet(Tokens, Tokens.Destructive)
+                        : FocusRing.Default(Tokens)
+                    : null,
         };
     }
 

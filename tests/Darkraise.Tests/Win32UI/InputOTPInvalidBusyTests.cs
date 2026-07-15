@@ -94,7 +94,9 @@ public class InputOTPInvalidBusyTests
     public void IsBusy_GrowsTheMeasuredHeightForTheStatusRow()
     {
         var idle = new InputOTP().MeasureOverride(new Size(500, 200)).Height;
-        var busy = new InputOTP { IsBusy = true }.MeasureOverride(new Size(500, 200)).Height;
+        var busy = new InputOTP { IsBusy = true }
+            .MeasureOverride(new Size(500, 200))
+            .Height;
 
         Assert.True(busy > idle);
     }
@@ -106,9 +108,6 @@ public class InputOTPInvalidBusyTests
         var otp = new InputOTP { IsFocused = true, IsBusy = true };
 
         var ctx = Paint(otp);
-        Assert.DoesNotContain(
-            ctx.Rects,
-            r => r.Op == "FillRoundedRectWithBorder" && ColorEq(r.BorderColor, t.Primary.Base)
-        );
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRoundedRectWithBorder" && ColorEq(r.BorderColor, t.Primary.Base));
     }
 }

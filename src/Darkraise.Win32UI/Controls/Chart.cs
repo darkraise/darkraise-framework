@@ -1217,9 +1217,7 @@ public class Chart : Control, IFrameTickable
             ctx.DrawLine(contentArea.X, y, contentArea.Right, y, Tokens.BorderSubtle, 1f);
         }
 
-        float alpha = MotionSettings.AnimationsEnabled
-            ? 0.75f + 0.25f * MathF.Cos(_skeletonPulse * MathF.PI * 2f)
-            : 0.8f;
+        float alpha = MotionSettings.AnimationsEnabled ? 0.75f + 0.25f * MathF.Cos(_skeletonPulse * MathF.PI * 2f) : 0.8f;
         var blockColor = Tokens.Surface2.WithAlpha((byte)(Tokens.Surface2.A * alpha));
 
         ReadOnlySpan<float> heights = [0.55f, 0.85f, 0.65f, 0.9f, 0.45f];

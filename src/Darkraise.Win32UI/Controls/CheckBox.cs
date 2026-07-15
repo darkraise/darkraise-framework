@@ -159,8 +159,9 @@ public class CheckBox : Control, IFrameTickable
         new BoxStyle
         {
             FocusRing = IsFocusVisible
-                ? _hasError ? FocusRing.ForColorSet(Tokens, Tokens.Destructive)
-                : FocusRing.Default(Tokens)
+                ? _hasError
+                    ? FocusRing.ForColorSet(Tokens, Tokens.Destructive)
+                    : FocusRing.Default(Tokens)
                 : null,
         };
 

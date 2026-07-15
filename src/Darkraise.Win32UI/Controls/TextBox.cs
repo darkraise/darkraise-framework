@@ -794,7 +794,11 @@ public class TextBox : Control, IFrameTickable
             // Busy suffix: the 16px spinner occupies the clear button's slot, in suffix ink.
             float gx = contentArea.Right - padding - ClearButtonSize;
             float gy = contentArea.Y + (contentArea.Height - ClearButtonSize) / 2f;
-            _busySpinner.Paint(ctx, new Layout.Rectangle((int)gx, (int)gy, ClearButtonSize, ClearButtonSize), Tokens.ForegroundMuted);
+            _busySpinner.Paint(
+                ctx,
+                new Layout.Rectangle((int)gx, (int)gy, ClearButtonSize, ClearButtonSize),
+                Tokens.ForegroundMuted
+            );
         }
         else if (ClearButtonVisible)
         {
