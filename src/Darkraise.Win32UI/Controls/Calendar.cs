@@ -89,10 +89,60 @@ public class Calendar : Control, IFrameTickable
         }
     }
 
-    public DateTime MinDate { get; set; } = DateTime.MinValue;
-    public DateTime MaxDate { get; set; } = DateTime.MaxValue;
-    public DayOfWeek FirstDayOfWeek { get; set; } = DayOfWeek.Sunday;
-    public bool ShowOutOfMonthDays { get; set; } = true;
+    private DateTime _minDate = DateTime.MinValue;
+    private DateTime _maxDate = DateTime.MaxValue;
+    private DayOfWeek _firstDayOfWeek = DayOfWeek.Sunday;
+    private bool _showOutOfMonthDays = true;
+
+    public DateTime MinDate
+    {
+        get => _minDate;
+        set
+        {
+            if (_minDate == value)
+                return;
+            _minDate = value;
+            Invalidate(); // out-of-range days dim per Min/Max
+        }
+    }
+
+    public DateTime MaxDate
+    {
+        get => _maxDate;
+        set
+        {
+            if (_maxDate == value)
+                return;
+            _maxDate = value;
+            Invalidate();
+        }
+    }
+
+    public DayOfWeek FirstDayOfWeek
+    {
+        get => _firstDayOfWeek;
+        set
+        {
+            if (_firstDayOfWeek == value)
+                return;
+            _firstDayOfWeek = value;
+            _hoveredDay = -1; // the day→cell mapping shifts, so a held hover index would mark the wrong day
+            _hoveredCell = -1;
+            Invalidate();
+        }
+    }
+
+    public bool ShowOutOfMonthDays
+    {
+        get => _showOutOfMonthDays;
+        set
+        {
+            if (_showOutOfMonthDays == value)
+                return;
+            _showOutOfMonthDays = value;
+            Invalidate();
+        }
+    }
     private bool _showTodayButton = true;
     public bool ShowTodayButton
     {

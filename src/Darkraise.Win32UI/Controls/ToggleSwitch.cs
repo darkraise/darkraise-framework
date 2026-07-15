@@ -82,7 +82,20 @@ public class ToggleSwitch : Control, IFrameTickable
         }
     }
 
-    public string? Label { get; set; }
+    private string? _label;
+
+    public string? Label
+    {
+        get => _label;
+        set
+        {
+            if (_label == value)
+                return;
+            _label = value;
+            Invalidate();
+            RequestHostLayout(); // the label extends the measured width beyond the track
+        }
+    }
 
     public event Action<bool>? IsOnChanged;
 

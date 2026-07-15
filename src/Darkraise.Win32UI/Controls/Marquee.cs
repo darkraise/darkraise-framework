@@ -16,7 +16,20 @@ public class Marquee : Control, IFrameTickable
         UsesBoxModel = true;
     }
 
-    public string Text { get; set; } = "";
+    private string _text = "";
+
+    public string Text
+    {
+        get => _text;
+        set
+        {
+            if (_text == value)
+                return;
+            _text = value;
+            Invalidate(); // the per-frame invalidate masks this only while scrolling — paused strips went stale
+        }
+    }
+
     public float PixelsPerSecond { get; set; } = 40f;
 
     private float _offset;

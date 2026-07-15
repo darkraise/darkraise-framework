@@ -23,8 +23,34 @@ public class Kbd : Control
         UsesBoxModel = true;
     }
 
-    public string Text { get; set; } = "";
-    public KbdSize Size { get; set; } = KbdSize.Md;
+    private string _text = "";
+    private KbdSize _size = KbdSize.Md;
+
+    public string Text
+    {
+        get => _text;
+        set
+        {
+            if (_text == value)
+                return;
+            _text = value;
+            Invalidate();
+            RequestHostLayout(); // measured width tracks the text
+        }
+    }
+
+    public KbdSize Size
+    {
+        get => _size;
+        set
+        {
+            if (_size == value)
+                return;
+            _size = value;
+            Invalidate();
+            RequestHostLayout(); // the size step drives font + padding, so the cap footprint changes
+        }
+    }
 
     protected override BoxStyle ComputeBoxStyle()
     {

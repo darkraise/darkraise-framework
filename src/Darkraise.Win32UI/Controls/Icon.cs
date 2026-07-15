@@ -44,6 +44,7 @@ public class Icon : Control
             _iconSize = value;
             InvalidateCachedPath();
             Invalidate();
+            RequestHostLayout(); // MeasureOverride returns _iconSize — a repaint alone leaves the old footprint
         }
     }
 

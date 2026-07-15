@@ -42,7 +42,19 @@ public class Banner : Panel
         }
     }
 
-    public string Text { get; set; } = "";
+    private string _text = "";
+
+    public string Text
+    {
+        get => _text;
+        set
+        {
+            if (_text == value)
+                return;
+            _text = value;
+            Invalidate();
+        }
+    }
 
     /// <summary>Optional leading icon rendered before the text, colour-matched to the variant.</summary>
     public IconKind? Icon

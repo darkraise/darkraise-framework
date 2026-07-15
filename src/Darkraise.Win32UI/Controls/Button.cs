@@ -35,7 +35,19 @@ public class Button : Control, IFrameTickable
         }
     }
 
-    public ButtonVariant Variant { get; set; } = ButtonVariant.Secondary;
+    private ButtonVariant _variant = ButtonVariant.Secondary;
+
+    public ButtonVariant Variant
+    {
+        get => _variant;
+        set
+        {
+            if (_variant == value)
+                return;
+            _variant = value;
+            InvalidateBoxStyle(animate: false); // the variant selects the cached rest fill/border
+        }
+    }
     public ICommand? Command { get; set; }
     public object? CommandParameter { get; set; }
 
@@ -79,14 +91,50 @@ public class Button : Control, IFrameTickable
         Trailing,
     }
 
+    private IconKind? _icon;
+    private IconPlacement _iconPosition = IconPlacement.Leading;
+    private float _iconSize = 16f;
+
     /// <summary>Optional icon rendered inside the button, beside the text.</summary>
-    public IconKind? Icon { get; set; }
+    public IconKind? Icon
+    {
+        get => _icon;
+        set
+        {
+            if (_icon == value)
+                return;
+            _icon = value;
+            Invalidate();
+            RequestHostLayout(); // the icon contributes to the measured width (and icon-only squares)
+        }
+    }
 
     /// <summary>Whether the icon sits before (Leading) or after (Trailing) the text.</summary>
-    public IconPlacement IconPosition { get; set; } = IconPlacement.Leading;
+    public IconPlacement IconPosition
+    {
+        get => _iconPosition;
+        set
+        {
+            if (_iconPosition == value)
+                return;
+            _iconPosition = value;
+            Invalidate();
+        }
+    }
 
     /// <summary>Icon edge length in pixels.</summary>
-    public float IconSize { get; set; } = 16f;
+    public float IconSize
+    {
+        get => _iconSize;
+        set
+        {
+            if (_iconSize == value)
+                return;
+            _iconSize = value;
+            Invalidate();
+            RequestHostLayout(); // measured width reserves the icon edge length
+        }
+    }
 
     private bool IsIconOnly => Icon.HasValue && string.IsNullOrEmpty(Text);
 

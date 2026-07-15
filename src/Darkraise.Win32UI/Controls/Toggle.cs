@@ -23,13 +23,50 @@ public class Toggle : Control
     protected override bool ActivatesOnEnter => true;
     protected override bool ActivatesOnSpace => true;
 
-    public string Text { get; set; } = "";
+    private string _text = "";
+    private IconKind? _icon;
+    private float _iconSize = 16f;
+
+    public string Text
+    {
+        get => _text;
+        set
+        {
+            if (_text == value)
+                return;
+            _text = value;
+            Invalidate();
+            RequestHostLayout(); // measured width tracks the label
+        }
+    }
 
     /// <summary>Optional icon. With no <see cref="Text"/> the toggle renders as a square icon button.</summary>
-    public IconKind? Icon { get; set; }
+    public IconKind? Icon
+    {
+        get => _icon;
+        set
+        {
+            if (_icon == value)
+                return;
+            _icon = value;
+            Invalidate();
+            RequestHostLayout(); // icon presence switches between square and labelled measure paths
+        }
+    }
 
     /// <summary>Icon edge length in pixels.</summary>
-    public float IconSize { get; set; } = 16f;
+    public float IconSize
+    {
+        get => _iconSize;
+        set
+        {
+            if (_iconSize == value)
+                return;
+            _iconSize = value;
+            Invalidate();
+            RequestHostLayout(); // measured width reserves the icon edge length
+        }
+    }
 
     // Horizontal breathing room added around hosted content wider than the square floor.
     private const int ContentSlack = 16;

@@ -35,8 +35,34 @@ public class Alert : Panel
         }
     }
 
-    public string Title { get; set; } = "";
-    public string Description { get; set; } = "";
+    private string _title = "";
+    private string _description = "";
+
+    public string Title
+    {
+        get => _title;
+        set
+        {
+            if (_title == value)
+                return;
+            _title = value;
+            Invalidate();
+            RequestHostLayout(); // the title row contributes to the measured height
+        }
+    }
+
+    public string Description
+    {
+        get => _description;
+        set
+        {
+            if (_description == value)
+                return;
+            _description = value;
+            Invalidate();
+            RequestHostLayout(); // the description's wrapped height drives MeasureOverride
+        }
+    }
 
     protected override BoxStyle ComputeBoxStyle()
     {

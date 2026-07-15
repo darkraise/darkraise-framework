@@ -10,7 +10,20 @@ public class Divider : Control
         UsesBoxModel = true;
     }
 
-    public Orientation Orientation { get; set; } = Orientation.Horizontal;
+    private Orientation _orientation = Orientation.Horizontal;
+
+    public Orientation Orientation
+    {
+        get => _orientation;
+        set
+        {
+            if (_orientation == value)
+                return;
+            _orientation = value;
+            Invalidate();
+            RequestHostLayout(); // measure swaps the stretch/1px axes with the orientation
+        }
+    }
 
     private bool? _onOverlay;
 

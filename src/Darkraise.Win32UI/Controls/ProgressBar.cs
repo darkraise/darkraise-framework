@@ -39,8 +39,32 @@ public class ProgressBar : Control, IFrameTickable
         }
     }
 
-    public double Min { get; set; }
-    public double Max { get; set; } = 100;
+    private double _min;
+    private double _max = 100;
+
+    public double Min
+    {
+        get => _min;
+        set
+        {
+            if (_min == value)
+                return;
+            _min = value;
+            Invalidate(); // the painted fraction is derived from the range
+        }
+    }
+
+    public double Max
+    {
+        get => _max;
+        set
+        {
+            if (_max == value)
+                return;
+            _max = value;
+            Invalidate();
+        }
+    }
 
     public bool IsIndeterminate
     {

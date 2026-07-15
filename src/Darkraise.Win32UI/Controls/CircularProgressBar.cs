@@ -71,8 +71,33 @@ public class CircularProgressBar : Control, IFrameTickable
         }
     }
 
-    public double Min { get; set; }
-    public double Max { get; set; } = 100;
+    private double _min;
+    private double _max = 100;
+
+    public double Min
+    {
+        get => _min;
+        set
+        {
+            if (_min == value)
+                return;
+            _min = value;
+            Invalidate(); // TargetFraction derives from the range
+        }
+    }
+
+    public double Max
+    {
+        get => _max;
+        set
+        {
+            if (_max == value)
+                return;
+            _max = value;
+            Invalidate();
+        }
+    }
+
     public bool IsIndeterminate
     {
         get => _isIndeterminate;
@@ -86,14 +111,98 @@ public class CircularProgressBar : Control, IFrameTickable
         }
     }
 
-    public CircularProgressShape Shape { get; set; } = CircularProgressShape.Ring;
-    public SemanticVariant Variant { get; set; } = SemanticVariant.Default;
-    public CircularProgressSize Size { get; set; } = CircularProgressSize.Md;
-    public int Thickness { get; set; }
+    private CircularProgressShape _shape = CircularProgressShape.Ring;
+    private SemanticVariant _variant = SemanticVariant.Default;
+    private CircularProgressSize _size = CircularProgressSize.Md;
+    private int _thickness;
+    private bool _showLabel = true;
+    private string? _label;
+    private bool _checkmarkOnComplete = true;
 
-    public bool ShowLabel { get; set; } = true;
-    public string? Label { get; set; }
-    public bool CheckmarkOnComplete { get; set; } = true;
+    public CircularProgressShape Shape
+    {
+        get => _shape;
+        set
+        {
+            if (_shape == value)
+                return;
+            _shape = value;
+            Invalidate();
+        }
+    }
+
+    public SemanticVariant Variant
+    {
+        get => _variant;
+        set
+        {
+            if (_variant == value)
+                return;
+            _variant = value;
+            Invalidate();
+        }
+    }
+
+    public CircularProgressSize Size
+    {
+        get => _size;
+        set
+        {
+            if (_size == value)
+                return;
+            _size = value;
+            Invalidate();
+            RequestHostLayout(); // the size step drives the measured diameter
+        }
+    }
+
+    public int Thickness
+    {
+        get => _thickness;
+        set
+        {
+            if (_thickness == value)
+                return;
+            _thickness = value;
+            Invalidate();
+        }
+    }
+
+    public bool ShowLabel
+    {
+        get => _showLabel;
+        set
+        {
+            if (_showLabel == value)
+                return;
+            _showLabel = value;
+            Invalidate();
+        }
+    }
+
+    public string? Label
+    {
+        get => _label;
+        set
+        {
+            if (_label == value)
+                return;
+            _label = value;
+            Invalidate();
+        }
+    }
+
+    public bool CheckmarkOnComplete
+    {
+        get => _checkmarkOnComplete;
+        set
+        {
+            if (_checkmarkOnComplete == value)
+                return;
+            _checkmarkOnComplete = value;
+            Invalidate();
+        }
+    }
 
     // ── Fraction ──
     private float TargetFraction

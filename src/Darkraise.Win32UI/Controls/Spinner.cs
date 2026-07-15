@@ -34,8 +34,35 @@ public class Spinner : Control, IFrameTickable
         UsesBoxModel = true;
     }
 
-    public SpinnerSize Size { get; set; } = SpinnerSize.Md;
-    public SpinnerVariant Variant { get; set; } = SpinnerVariant.Default;
+    private SpinnerSize _size = SpinnerSize.Md;
+    private SpinnerVariant _variant = SpinnerVariant.Default;
+
+    public SpinnerSize Size
+    {
+        get => _size;
+        set
+        {
+            if (_size == value)
+                return;
+            _size = value;
+            Invalidate();
+            RequestHostLayout(); // the size step drives the measured diameter
+        }
+    }
+
+    public SpinnerVariant Variant
+    {
+        get => _variant;
+        set
+        {
+            if (_variant == value)
+                return;
+            _variant = value;
+            Invalidate();
+        }
+    }
+
+    // Read every frame tick, so a change takes effect on the next frame without an explicit repaint.
     public System.TimeSpan Duration { get; set; } = System.TimeSpan.FromSeconds(1);
 
     private float _progress;
