@@ -35,6 +35,8 @@ public partial class DataGrid
             if (col.HeaderContent is not { } control)
                 continue;
             referenced.Add(control);
+            // Detached-host stamp (host-surface seam): header cells rest on the SurfaceHeader band.
+            control.HostSurfaceOverride ??= SurfaceLevel.Header;
             control.IsVisualNode = true;
             // Set OwnerWindow only while null so we re-attempt each paint until the grid has a window
             // (a column can be configured before the grid is shown), then stop.

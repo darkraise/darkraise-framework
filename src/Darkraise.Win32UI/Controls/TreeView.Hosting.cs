@@ -24,6 +24,10 @@ public partial class TreeView
         if (!_hosted.TryGetValue(node, out var control))
         {
             control = node.HostedContent!;
+            // Detached-host stamp (host-surface seam): rows rest on the tree's own SurfaceBase
+            // plate when bordered; a borderless tree is transparent, so they rest on whatever the
+            // tree itself rests on.
+            control.HostSurfaceOverride ??= ShowBorder ? SurfaceLevel.Base : HostSurface;
             _hostedIntent[control] = (
                 control.HasExplicitWidth ? control.Width : null,
                 control.HasExplicitHeight ? control.Height : null

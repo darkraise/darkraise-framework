@@ -164,4 +164,121 @@ public class HostSurfaceResolutionTests
 
         Assert.Equal(SurfaceLevel.Overlay, probe.HostSurface);
     }
+
+    // ── Wave 1: the six detached-host stamps (seam spec §detached hosts) ──
+
+    private sealed class PersonRow
+    {
+        public string Name { get; set; } = "Ada";
+    }
+
+    private static void PaintGrid(DataGrid grid)
+    {
+        var ctx = new RecordingDrawingContext();
+        grid.PaintContentForTest(ctx, new Darkraise.Win32UI.Layout.Rectangle(1, 1, 298, 198));
+    }
+
+    [Fact]
+    public void DataGridHeaderHostedControl_ResolvesHeader()
+    {
+        var grid = new DataGrid { Width = 300, Height = 200 };
+        var probe = new Probe();
+        grid.Columns.Add(
+            new DataGridColumn
+            {
+                Header = "H",
+                Flex = 1,
+                ValueGetter = o => "",
+                HeaderContent = probe,
+            }
+        );
+        grid.ItemsSource = new List<object> { new PersonRow() };
+        PaintGrid(grid); // SyncHeaderControls stamps on attach
+
+        Assert.Equal(SurfaceLevel.Header, probe.HostSurface);
+    }
+
+    [Fact]
+    public void DataGridCellHostedControl_IsStampedBase()
+    {
+        var grid = new DataGrid { Width = 300, Height = 200 };
+        var probe = new Probe();
+        grid.Columns.Add(
+            new DataGridColumn
+            {
+                Header = "H",
+                Flex = 1,
+                ValueGetter = o => "",
+                CellControl = _ => probe,
+            }
+        );
+        grid.ItemsSource = new List<object> { new PersonRow() };
+        PaintGrid(grid);
+
+        // Base equals the dead-end default, so assert the stamp itself: it pins "the grid's own
+        // SurfaceBase plate" even if the walk's default ever changes.
+        Assert.Equal(SurfaceLevel.Base, probe.HostSurfaceOverride);
+    }
+
+    [Fact]
+    public void DataGridInlineEditor_IsStampedBase()
+    {
+        var people = new List<PersonRow> { new() };
+        var grid = new DataGrid { Width = 300, Height = 200 };
+        grid.Columns.Add(DataGridColumn.Text<PersonRow>("Name", p => p.Name, (p, v) => p.Name = v));
+        grid.ItemsSource = people;
+
+        grid.BeginEditForTest(0, 0);
+
+        Assert.Equal(SurfaceLevel.Base, grid.InlineEditorForTest!.HostSurfaceOverride);
+    }
+
+    [Fact]
+    public void TreeViewHostedContent_BorderlessTree_InheritsTreeHost()
+    {
+        // A borderless tree is transparent, so hosted rows rest on whatever the TREE rests on.
+        var host = new Panel { Surface = SurfaceLevel.Overlay };
+        var tree = new TreeView
+        {
+            Width = 200,
+            Height = 200,
+            ShowBorder = false,
+        };
+        host.Add(tree);
+        var probe = new Probe();
+        var node = new TreeNode { Text = "n", HostedContent = probe };
+        tree.Nodes.Add(node);
+        tree.RefreshNodes();
+        tree.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(host);
+        tree.ArrangeOverride(new Darkraise.Win32UI.Layout.Rectangle(0, 0, 200, 200));
+        VisualTreeRenderer.Render(tree, new RecordingDrawingContext(), 200, 200); // realizes + stamps
+
+        Assert.Equal(SurfaceLevel.Overlay, probe.HostSurface);
+    }
+
+    [Fact]
+    public void TreeViewRenameEditor_BorderedTree_IsStampedBase()
+    {
+        var tree = new TreeView { Width = 200, Height = 200 };
+        var node = new TreeNode { Text = "n" };
+        tree.Nodes.Add(node);
+        tree.RefreshNodes();
+
+        tree.BeginRename(node);
+
+        Assert.Equal(SurfaceLevel.Base, tree.RenameBoxForTest!.HostSurfaceOverride);
+    }
+
+    [Fact]
+    public void FindReplaceBar_ProvidesOverlay_ToItsChildren()
+    {
+        // The bar paints its own SurfaceOverlay chrome and attaches by OwnerWindow only — its
+        // children must still resolve Overlay through ProvidedSurface.
+        var bar = new FindReplaceBar(new CodeDisplay());
+        var probe = new Probe();
+        bar.Add(probe);
+
+        Assert.Equal(SurfaceLevel.Overlay, probe.HostSurface);
+    }
 }

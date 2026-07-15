@@ -46,6 +46,9 @@ public partial class DataGrid
         if (!byItem.TryGetValue(item, out var control))
         {
             control = col.CellControl!(item);
+            // Detached-host stamp (host-surface seam): cells rest on the grid's own SurfaceBase
+            // plate, which the OwnerWindow-only attach hides from the HostSurface parent walk.
+            control.HostSurfaceOverride ??= SurfaceLevel.Base;
             _hostedIntent[control] = (
                 control.HasExplicitWidth ? control.Width : null,
                 control.HasExplicitHeight ? control.Height : null

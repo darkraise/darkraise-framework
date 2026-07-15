@@ -241,6 +241,11 @@ internal sealed class FindReplaceBar : Panel
     private void RefreshCounter() =>
         _counter.Text = _owner.MatchCount == 0 ? "No results" : $"{_owner.CurrentMatchIndex + 1} of {_owner.MatchCount}";
 
+    // The bar paints its own SurfaceOverlay chrome (ComputeBoxStyle below), so its children's
+    // host-relative state steps must resolve Overlay — its Parent is never set (the bar attaches
+    // to the editor by OwnerWindow only), so this is the walk's only source of truth here.
+    protected internal override SurfaceLevel? ProvidedSurface => SurfaceLevel.Overlay;
+
     protected override BoxStyle ComputeBoxStyle() =>
         new()
         {

@@ -37,7 +37,14 @@ public partial class TreeView
         SelectOnly(node);
         _renameNode = node;
         _renaming = true;
-        _renameBox = new TextBox { Text = node.Text, InlineHost = true };
+        // HostSurfaceOverride: detached-host stamp (host-surface seam) — same rule as hosted rows
+        // (TreeView.Hosting): the tree's own plate when bordered, its resolved host when not.
+        _renameBox = new TextBox
+        {
+            Text = node.Text,
+            InlineHost = true,
+            HostSurfaceOverride = ShowBorder ? SurfaceLevel.Base : HostSurface,
+        };
         _renameBox.Submitted += OnRenameSubmitted;
         _renameBox.Cancelled += OnRenameCancelled;
         _renameBox.FocusLost += OnRenameBlur;
@@ -178,6 +185,8 @@ public partial class TreeView
     }
 
     // ── Test seams ──
+    internal TextBox? RenameBoxForTest => _renameBox;
+
     internal void SetRenameTextForTest(string text)
     {
         if (_renameBox is not null)

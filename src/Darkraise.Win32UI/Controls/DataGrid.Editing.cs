@@ -341,7 +341,14 @@ public partial class DataGrid
                 ? (_editSeed is double d ? d.ToString(CultureInfo.InvariantCulture) : "")
                 : (_editSeed as string ?? _editSeed?.ToString() ?? "");
 
-        _editTextBox = new TextBox { Text = seed, InlineHost = true };
+        // HostSurfaceOverride: detached-host stamp (host-surface seam) — the editor floats over a
+        // cell on the grid's SurfaceBase plate, attached by OwnerWindow only.
+        _editTextBox = new TextBox
+        {
+            Text = seed,
+            InlineHost = true,
+            HostSurfaceOverride = SurfaceLevel.Base,
+        };
         _editTextBox.Submitted += OnInlineEditorSubmitted; // Enter
         _editTextBox.Cancelled += OnInlineEditorCancelled; // Esc
         _editTextBox.FocusLost += OnInlineEditorBlur; // click-away / focus change commits
@@ -943,6 +950,8 @@ public partial class DataGrid
     internal void BeginEditForTest(int row, int col) => BeginEdit(row, col);
 
     internal string EditorTextForTest => _editTextBox?.Text ?? "";
+
+    internal TextBox? InlineEditorForTest => _editTextBox;
 
     internal void SetEditorTextForTest(string text)
     {
