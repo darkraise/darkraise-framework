@@ -73,8 +73,49 @@ public class Slider : Control
 
     public event Action<double>? ValueChanged;
 
-    protected override BoxStyle ComputeBoxStyle() =>
-        new BoxStyle { FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null };
+    protected override BoxStyle ComputeBoxStyle() => new BoxStyle();
+
+    // range-pickers.md: "1px BorderFocus outline plus the 3px 25%-alpha accent halo drawn around
+    // the thumb circle only, not the whole row" (DR-10) — painted here around the thumb instead of
+    // through BoxStyle.FocusRing, which would ring the entire track row. OnPaintForeground runs
+    // after the child clip is released, so the outside halo isn't clipped.
+    protected internal override void OnPaintForeground(IDrawingContext ctx, Layout.Rectangle contentArea)
+    {
+        base.OnPaintForeground(ctx, contentArea);
+        if (!IsFocusVisible)
+            return;
+
+        var range = Max - Min;
+        var fraction = range > 0 ? (float)((_value - Min) / range) : 0f;
+        float cx,
+            cy;
+        if (Orientation == Orientation.Vertical)
+        {
+            var trackTop = contentArea.Y + ThumbInset;
+            var trackBottom = contentArea.Y + contentArea.Height - ThumbInset;
+            cy = trackBottom - MathF.Max(trackBottom - trackTop, 0f) * fraction;
+            cx = contentArea.X + contentArea.Width / 2f;
+        }
+        else
+        {
+            var trackLeft = contentArea.X + ThumbInset;
+            var trackRight = contentArea.X + contentArea.Width - ThumbInset;
+            cx = trackLeft + MathF.Max(trackRight - trackLeft, 0f) * fraction;
+            cy = contentArea.Y + contentArea.Height / 2f;
+        }
+
+        var ring = FocusRing.Default(Tokens);
+        VisualTreeRenderer.PaintFocusRingAt(
+            ctx,
+            cx - ThumbRadius,
+            cy - ThumbRadius,
+            ThumbDiameter,
+            ThumbDiameter,
+            new CornerRadius(ThumbRadius),
+            ring,
+            ring.Width
+        );
+    }
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
