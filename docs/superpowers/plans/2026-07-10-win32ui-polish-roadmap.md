@@ -492,7 +492,7 @@ acceptance. Order chosen so shared seams land first. All depend on Phases 1/3/4.
   radius/padding/gap/weight/size/**duration** positions; `[ThemeExempt("reason")]` attribute in Darkraise.Win32UI
   (legit exceptions: 1px hairline, 0.5 snap, focus geometry, gradient/premultiply math, transparent endpoints).
   Roll out warn → fix/exempt remaining sites (incl. the "~40 constructor gaps" class) → error.
-- [ ] **Task 8.3 — §6 state-matrix sweeps (P2 subset, ~32 findings):** passes driven by the review's P2 lists —
+- [x] **Task 8.3 — §6 state-matrix sweeps — COMPLETE 2026-07-15** (all four waves reviewed; suite 6,278/0/1; DRUI020 400):** passes driven by the review's P2 lists —
   hover/press = **one visible step above the control's ACTUAL host surface** per design-system.md §3.1 (Surface1 base /
   Surface2 raised / Surface3 overlay), focus-visible on every focusable, Invalid where spec'd, Busy per catalog rows.
   Split by **axis, not category** (the axes cut across categories; a category split would put the same seam in three
@@ -507,13 +507,14 @@ acceptance. Order chosen so shared seams land first. All depend on Phases 1/3/4.
   - **Wave 1 — run SEQUENTIALLY, not in parallel** (1a → 1b → 1c). Parallel agents editing one shared file lose each
     other's updates, 1a/1b both touch `Button.cs`/`Swap.cs`/`ToggleSwitch.cs`/`Carousel.cs`, and three agents cannot
     share one git index. ~32 findings total makes sequential cheap.
-    - [ ] **1a** (a)+(b) host-relative hover/press (~12) — also: stamp the 6 detached hosts with `HostSurfaceOverride`;
+    - [x] **1a — DONE 2026-07-15** (`ace0543..f65e7c1` incl. crash-recovery finisher; opus APPROVED zero blockers) (a)+(b) host-relative hover/press (12 findings) — also: stamp the 6 detached hosts with `HostSurfaceOverride`;
       fold `OnOverlay` into the seam (delete `ThemeSwitcher.cs:37`); add CheckBox's base-host hover case (omitted in
       Wave 0 so it wouldn't pin the hardcode) expecting `Surface2`; remove CheckBox's now-false workaround comment.
-    - [ ] **1b** (c) focus-visible + keyboard-dead focusables (~10) — use the EXISTING central ring pass; includes the
+    - [x] **1b — DONE 2026-07-15** (`2662222..fa937ac`, 16 commits; opus APPROVED; Chart crosshair minor fixed) (c) focus-visible + keyboard-dead focusables — use the EXISTING central ring pass; includes the
       hand-painted modal close-X (ModalDialog.cs:573/:601) and the `InputRouter.cs:402` ring-less focus-restore Wave 0
       deferred here.
-    - [ ] **1c** (d)+(e) Invalid (`HasError`) + Busy (~10).
+    - [x] **1c — DONE 2026-07-15** (`76b1fef..2f4f684`, 13 commits; opus APPROVED WITH FIXES, both fixed incl. the D-6 ALL-CAPS cross-wave carry-over) (d)+(e) Invalid (`HasError`) + Busy.
+    - **NAMED OPEN TICKET → 8.4 rider: D-7 DataGrid keyboard gaps** (review:3364; data.md:85 Ctrl+Up header-row sort model, PageUp/Down, Ctrl+A — fully absent from DataGrid.OnKeyDown, no owner until now; the 1a deferral's "keyboard-sort half" phrasing maps onto D-7's header-sort-access bullet).
   - ★ **OPEN DECISION (user) — settle before Wave 1 sweeps overlay controls:** **11 of 12 palettes author light-mode
     `BorderHover` IDENTICAL to `Surface3`** (controller-verified: Slate sets both to `(203,213,225)`,
     ThemeManager.cs:559/:563), so §171-172's top-of-ladder press **collapses into its hover — no press feedback on
