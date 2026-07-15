@@ -60,7 +60,9 @@ public class CircularProgressBarTests
 
         var strokes = Strokes(c);
 
-        Assert.Contains(strokes, s => s.Color.Equals(ThemeManager.Current.Surface2)); // track
+        // SF-19: the track is Surface3 (status.md: "a ring floats on the card, so it needs the
+        // visible step") — Surface2 vanished inside popovers/menus in dark mode.
+        Assert.Contains(strokes, s => s.Color.Equals(ThemeManager.Current.Surface3)); // track
         Assert.Contains(strokes, s => s.Color.Equals(ThemeManager.Current.Success.Base)); // progress
     }
 

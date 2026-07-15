@@ -170,8 +170,10 @@ public class CircularProgressBar : Control, IFrameTickable
             return;
         }
 
-        // Determinate: full-sweep track + a progress arc clipped to the current fraction.
-        ArcPainter.DrawArc(ctx, x, y, dia, t, StartAngle, TotalSweep, Tokens.Surface2);
+        // Determinate: full-sweep track + a progress arc clipped to the current fraction. Track is
+        // Surface3, not Surface2 — "a ring floats on the card, so it needs the visible step, not
+        // the sunken well" (status.md anatomy); Surface2 vanished on overlay hosts in dark (SF-19).
+        ArcPainter.DrawArc(ctx, x, y, dia, t, StartAngle, TotalSweep, Tokens.Surface3);
         float progressSweep = CurrentFraction() * TotalSweep;
         if (progressSweep > 0.01f)
             ArcPainter.DrawArc(ctx, x, y, dia, t, StartAngle, progressSweep, color);
