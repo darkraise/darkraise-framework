@@ -539,7 +539,7 @@ acceptance. Order chosen so shared seams land first. All depend on Phases 1/3/4.
     the hand-painted modal close-X (ModalDialog.cs:573/:601). **Do not build a "central ring pass."** D-6 partly stale.
     S-18's *"shared Invalid flag"* sketch is stale naming — the property already exists as `HasError`; following the
     sketch literally would fork the API.
-- [ ] **Task 8.4 — invalidation-hygiene sweep:** bare auto-properties that must `Invalidate`/`RequestHostLayout`
+- [x] **Task 8.4 — DONE 2026-07-15 (4e81a52..24c0707, opus APPROVED; D-7 residue = named ticket riding 8.5/8.7) —  — invalidation-hygiene sweep:** bare auto-properties that must `Invalidate`/`RequestHostLayout`
   (§M #10/#22/#23/#30/#31 + agents' P2 lists — Alert.Title, Icon.IconSize, Calendar props, DatePicker.Format,
   AppShell.Show* after Bind).
 - [ ] **Task 8.5 — perf/graphics leftovers (§M):** ImageView per-paint bitmap re-upload (#45 — cache the D2D bitmap
