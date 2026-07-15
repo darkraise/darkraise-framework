@@ -12,7 +12,7 @@ using Darkraise.Win32UI.Theming;
 /// honouring each panel's <see cref="AddPanel"/> min/max. Use <see cref="Left"/>/<see cref="Right"/>
 /// (and <see cref="LeftFraction"/>) for the common two-pane case, or <see cref="AddPanel"/> for more.
 /// </summary>
-public class Resizable : ContainerControl
+public class Resizable : ContainerControl, Graphics.IFrameTickable
 {
     private sealed class PanelInfo
     {
@@ -22,6 +22,7 @@ public class Resizable : ContainerControl
         public bool Auto = true; // size is auto-distributed rather than user-fixed
         public float Min;
         public float Max = 100f;
+        public float? Initial; // first-normalized percent — the Enter/double-click reset target
     }
 
     private readonly List<PanelInfo> _panels = [];
@@ -344,6 +345,7 @@ public class Resizable : ContainerControl
     {
         if (handleIndex < 0 || handleIndex >= _panels.Count - 1)
             return;
+        CancelReset();
         bool horizontal = Orientation == Orientation.Horizontal;
         int total = horizontal ? Width : Height;
         float available = total - (_panels.Count - 1) * HandleSize;
@@ -367,9 +369,89 @@ public class Resizable : ContainerControl
     {
         if (handleIndex < 0 || handleIndex >= _panels.Count - 1)
             return;
+        CancelReset();
         ApplyResize(handleIndex, _panels[handleIndex].Size + deltaPercent);
         PerformLayout();
         Invalidate();
+    }
+
+    /// <summary>Home/End (containers.md keyboard): snap the pair to its min/max. ApplyResize clamps
+    /// the extreme request to the pair's actual [lo, hi], so 0/100 land exactly on the limits.</summary>
+    internal void SnapHandle(int handleIndex, bool toMin)
+    {
+        if (handleIndex < 0 || handleIndex >= _panels.Count - 1)
+            return;
+        CancelReset();
+        ApplyResize(handleIndex, toMin ? 0f : 100f);
+        PerformLayout();
+        Invalidate();
+    }
+
+    // Enter/double-click reset (containers.md): animate the pair back to its initial split over the
+    // 150ms state tempo, ease-in-out; reduced motion (MotionStateMs == 0) and headless (no
+    // FrameScheduler) snap instantly.
+    private int _resetHandle = -1;
+    private float _resetElapsed;
+    private float _resetFrom;
+    private float _resetTo;
+    private Graphics.FrameScheduler? _resetScheduler;
+
+    internal void ResetHandle(int handleIndex)
+    {
+        if (handleIndex < 0 || handleIndex >= _panels.Count - 1)
+            return;
+        var a = _panels[handleIndex];
+        var b = _panels[handleIndex + 1];
+        if (a.Initial is not { } initialA)
+            return;
+
+        // The pair total is invariant under this handle, but other handles may have moved it since
+        // declaration — reset to the INITIAL PROPORTION of today's pair total, not the raw percent.
+        float pairTotal = a.Size + b.Size;
+        float initialPair = initialA + (b.Initial ?? b.Size);
+        float target = initialPair > 0f ? initialA / initialPair * pairTotal : a.Size;
+
+        var scheduler = (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler;
+        if (Tokens.MotionStateMs <= 0f || scheduler is null)
+        {
+            ApplyResize(handleIndex, target);
+            PerformLayout();
+            Invalidate();
+            return;
+        }
+
+        _resetHandle = handleIndex;
+        _resetElapsed = 0f;
+        _resetFrom = a.Size;
+        _resetTo = target;
+        _resetScheduler = scheduler;
+        scheduler.RegisterContinuous(this);
+    }
+
+    private void CancelReset()
+    {
+        if (_resetHandle < 0)
+            return;
+        _resetHandle = -1;
+        _resetScheduler?.UnregisterContinuous(this);
+        _resetScheduler = null;
+    }
+
+    void Graphics.IFrameTickable.OnFrameTick(float deltaMs)
+    {
+        if (_resetHandle < 0)
+        {
+            CancelReset();
+            return;
+        }
+        _resetElapsed += deltaMs;
+        float duration = Tokens.MotionStateMs;
+        float progress = duration <= 0f ? 1f : System.Math.Clamp(_resetElapsed / duration, 0f, 1f);
+        ApplyResize(_resetHandle, _resetFrom + (_resetTo - _resetFrom) * Graphics.Easing.Movement(progress));
+        PerformLayout();
+        Invalidate();
+        if (progress >= 1f)
+            CancelReset();
     }
 
     // Set panel[i] toward desiredLeft while keeping the pair (i, i+1) summing constant and both within
@@ -378,6 +460,12 @@ public class Resizable : ContainerControl
     {
         var a = _panels[i];
         var b = _panels[i + 1];
+        // "Initial split" = the pair's sizes before the FIRST user resize touched it (structural
+        // renormalizes before that keep updating the live Size, so a capture at Normalize time
+        // would freeze a transient single-panel state). The reset paths re-enter here with
+        // Initial already set, so the capture is one-shot.
+        a.Initial ??= a.Size;
+        b.Initial ??= b.Size;
         float pairTotal = a.Size + b.Size;
         float lo = System.Math.Max(a.Min, pairTotal - b.Max);
         float hi = System.Math.Min(a.Max, pairTotal - b.Min);

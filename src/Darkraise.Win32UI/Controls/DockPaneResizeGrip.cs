@@ -21,7 +21,34 @@ internal sealed class DockPaneResizeGrip : Control
         Cursor = owner.Edge == DockEdge.Right ? CursorType.SizeWE : CursorType.SizeNS;
     }
 
-    protected override BoxStyle ComputeBoxStyle() => BoxStyle.Default;
+    protected override BoxStyle ComputeBoxStyle() =>
+        new BoxStyle { FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null };
+
+    // §10: the grip was a focusable-but-keyboard-dead tab stop. Arrows move the pane edge in the
+    // arrow's screen direction; the step is the grip's own band thickness (the one size this
+    // control already owns), so a press moves the edge by exactly one grab-band.
+    internal bool NudgeByKey(int keyCode)
+    {
+        bool rightEdge = _owner.Edge == DockEdge.Right;
+        int delta = keyCode switch
+        {
+            0x25 when rightEdge => +Thickness, // VK_LEFT — edge moves left, pane grows
+            0x27 when rightEdge => -Thickness, // VK_RIGHT — pane shrinks
+            0x26 when !rightEdge => +Thickness, // VK_UP — bottom pane grows
+            0x28 when !rightEdge => -Thickness, // VK_DOWN — bottom pane shrinks
+            _ => 0,
+        };
+        if (delta == 0)
+            return false;
+        _owner.SetExtentFromDrag(_owner.CurrentExtentForGrip + delta);
+        return true;
+    }
+
+    protected internal override bool OnKeyDown(int keyCode)
+    {
+        base.OnKeyDown(keyCode);
+        return NudgeByKey(keyCode);
+    }
 
     public override Size MeasureOverride(Size available) =>
         _owner.Edge == DockEdge.Right
@@ -58,8 +85,12 @@ internal sealed class DockPaneResizeGrip : Control
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle area)
     {
-        bool active = IsPressed || IsHovered || IsFocusVisible;
-        var dot = active ? Tokens.Primary.Base : Tokens.ForegroundMuted;
+        // Resizable's grip rule (CL-33): rest ForegroundMuted, hover Foreground — accent means
+        // ACTIVELY dragging, never mere hover/focus (focus-visible is the §6 ring above).
+        var dot =
+            IsPressed ? Tokens.Primary.Base
+            : IsHovered ? Tokens.Foreground
+            : Tokens.ForegroundMuted;
         float cx = area.X + area.Width / 2f;
         float cy = area.Y + area.Height / 2f;
         const float r = 1.4f;

@@ -259,12 +259,78 @@ public class ResizableTests
     [Fact]
     public void KeyboardNudge_AdjustsPair()
     {
+        // containers.md keyboard: "Arrow keys along the split axis nudge 1% per press".
         var r = TwoPane();
         var h = r.HandleForTest(0);
-        h.KeyDownForTest(0x27); // VK_RIGHT → +5
-        Assert.Equal(55f, r.SizeForTest(0), 1);
-        h.KeyDownForTest(0x25); // VK_LEFT → -5
+        h.KeyDownForTest(0x27); // VK_RIGHT → +1
+        Assert.Equal(51f, r.SizeForTest(0), 1);
+        h.KeyDownForTest(0x25); // VK_LEFT → -1
         Assert.Equal(50f, r.SizeForTest(0), 1);
+    }
+
+    [Fact]
+    public void KeyboardNudge_WithShift_UsesTenPercent()
+    {
+        // containers.md keyboard: "Shift+arrow nudges 10%".
+        var r = TwoPane();
+        var h = r.HandleForTest(0);
+        h.OnKeyDown(0x27, shift: true);
+        Assert.Equal(60f, r.SizeForTest(0), 1);
+    }
+
+    [Fact]
+    public void HomeEnd_SnapToThePairsMinMax()
+    {
+        // containers.md keyboard: "Home/End snap to the panel pair's min/max".
+        var r = new Resizable { Width = 400, Height = 100 };
+        r.AddPanel(new Panel(), size: 50f, minSize: 20f, maxSize: 80f);
+        r.AddPanel(new Panel(), size: 50f, minSize: 10f, maxSize: 90f);
+        r.ArrangeOverride(new Rectangle(0, 0, 400, 100));
+        var h = r.HandleForTest(0);
+
+        h.OnKeyDown(0x24, shift: false); // VK_HOME
+        Assert.Equal(20f, r.SizeForTest(0), 1); // pane A at its min
+
+        h.OnKeyDown(0x23, shift: false); // VK_END
+        Assert.Equal(80f, r.SizeForTest(0), 1); // pane A at its max
+    }
+
+    [Fact]
+    public void Enter_ResetsToTheInitialSplit()
+    {
+        // containers.md keyboard: "Enter or double-click resets to the initial split". Headless
+        // (no FrameScheduler) the 150ms ease snaps — same convention as every animated control.
+        var r = TwoPane(); // declared 50/50
+        var h = r.HandleForTest(0);
+        h.OnKeyDown(0x27, shift: true); // move to 60/40
+        Assert.Equal(60f, r.SizeForTest(0), 1);
+
+        h.OnKeyDown(0x0D, shift: false); // VK_RETURN
+        Assert.Equal(50f, r.SizeForTest(0), 1);
+    }
+
+    [Fact]
+    public void Handle_NoBandFill_AccentOnlyWhileDragging()
+    {
+        // CL-33 (containers.md states): hover = BorderHover hairline + Foreground grip, NO band
+        // fill ("a filled 8px bar reads as a scrollbar"); accent means actively dragging.
+        var t = ThemeManager.Current;
+        var r = TwoPane();
+        var h = r.HandleForTest(0);
+        h.OnMouseEnter();
+
+        var ctx = new RecordingDrawingContext();
+        h.PaintContentForTest(ctx, new Rectangle(0, 0, 8, 100));
+
+        Assert.DoesNotContain(ctx.Rects, x => x.Op == "FillRectangle" && x.W > 2f && x.H > 2f); // no band fill
+        Assert.Contains(ctx.Rects, x => x.Op == "FillRectangle" && x.Color.Equals(t.BorderHover)); // hairline
+        Assert.DoesNotContain(ctx.Rects, x => x.Color.Equals(t.Primary.Base)); // accent = drag only
+        Assert.Contains(ctx.Rects, x => x.Op == "FillEllipse" && x.Color.Equals(t.Foreground)); // grip lifts
+
+        h.IsPressed = true;
+        var drag = new RecordingDrawingContext();
+        h.PaintContentForTest(drag, new Rectangle(0, 0, 8, 100));
+        Assert.Contains(drag.Rects, x => x.Color.Equals(t.Primary.Base));
     }
 
     [Fact]

@@ -12,11 +12,19 @@ using Darkraise.Win32UI.Theming;
 /// </summary>
 internal sealed class ResizableHandle : Control
 {
-    private const float NudgeStep = 5f; // percent per arrow-key press
+    // containers.md keyboard: 1% per arrow press, 10% with Shift.
+    private const float NudgeStep = 1f;
+    private const float ShiftNudgeStep = 10f;
+
+    private const int VkShift = 0x10;
+    private const int VkReturn = 0x0D;
+    private const int VkEnd = 0x23;
+    private const int VkHome = 0x24;
 
     private readonly Resizable _owner;
     private bool _hover;
     private float _grabOffset; // pointer offset from the band centre at grab, so it stays pinned
+    private long _lastPressTick; // managed double-click detection (WM_LBUTTONDBLCLK is not routed)
 
     public ResizableHandle(Resizable owner)
     {
@@ -32,7 +40,9 @@ internal sealed class ResizableHandle : Control
     public void UpdateCursor(Orientation orientation) =>
         Cursor = orientation == Orientation.Horizontal ? CursorType.SizeWE : CursorType.SizeNS;
 
-    protected override BoxStyle ComputeBoxStyle() => BoxStyle.Default;
+    // containers.md focus-visible: §6 ring around the full band rect.
+    protected override BoxStyle ComputeBoxStyle() =>
+        new BoxStyle { FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null };
 
     protected internal override void OnMouseEnter()
     {
@@ -53,6 +63,18 @@ internal sealed class ResizableHandle : Control
         base.OnMouseDown(button, x, y);
         if (button != MouseButton.Left)
             return;
+
+        // containers.md: double-click resets the pair to its initial split (150ms ease). Reset
+        // instead of starting a drag — the second press's move events must not fight the tween.
+        long now = Environment.TickCount64;
+        bool isDoubleClick = now - _lastPressTick <= NativeMethods.GetDoubleClickTime();
+        _lastPressTick = now;
+        if (isDoubleClick)
+        {
+            _owner.ResetHandle(Index);
+            return;
+        }
+
         bool horizontal = _owner.Orientation == Orientation.Horizontal;
         _grabOffset = (horizontal ? x : y) - (horizontal ? Width : Height) / 2f;
         if (IsVisualNode)
@@ -84,18 +106,39 @@ internal sealed class ResizableHandle : Control
     protected internal override bool OnKeyDown(int keyCode)
     {
         base.OnKeyDown(keyCode);
+        return OnKeyDown(keyCode, (NativeMethods.GetKeyState(VkShift) & 0x8000) != 0);
+    }
+
+    /// <summary>Test seam mirroring Slider's explicit-modifier overload: <c>GetKeyState</c> reads
+    /// the real keyboard, which a headless test can't hold down.</summary>
+    internal bool OnKeyDown(int keyCode, bool shift)
+    {
+        switch (keyCode)
+        {
+            case VkHome: // snap the pair to its min
+                _owner.SnapHandle(Index, toMin: true);
+                return true;
+            case VkEnd: // snap the pair to its max
+                _owner.SnapHandle(Index, toMin: false);
+                return true;
+            case VkReturn: // reset to the initial split (150ms ease-in-out)
+                _owner.ResetHandle(Index);
+                return true;
+        }
+
+        float step = shift ? ShiftNudgeStep : NudgeStep;
         float delta =
             _owner.Orientation == Orientation.Horizontal
                 ? keyCode switch
                 {
-                    0x25 => -NudgeStep, // VK_LEFT
-                    0x27 => NudgeStep, // VK_RIGHT
+                    0x25 => -step, // VK_LEFT
+                    0x27 => step, // VK_RIGHT
                     _ => 0f,
                 }
                 : keyCode switch
                 {
-                    0x26 => -NudgeStep, // VK_UP
-                    0x28 => NudgeStep, // VK_DOWN
+                    0x26 => -step, // VK_UP
+                    0x28 => step, // VK_DOWN
                     _ => 0f,
                 };
         if (delta == 0f)
@@ -107,12 +150,14 @@ internal sealed class ResizableHandle : Control
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle area)
     {
         bool horizontal = _owner.Orientation == Orientation.Horizontal;
-        bool active = IsPressed || _hover || IsFocusVisible;
 
-        if (active)
-            ctx.FillRectangle(area.X, area.Y, area.Width, area.Height, Tokens.Surface3);
-
-        var lineColor = active ? Tokens.Primary.Base : Tokens.Border;
+        // CL-33 (containers.md states): NO band fill ("a filled 8px bar reads as a scrollbar");
+        // hover shows BorderHover, accent means ACTIVELY dragging — never mere hover; while
+        // focused the hairline holds BorderHover so the target of arrow keys is evident.
+        var lineColor =
+            IsPressed ? Tokens.Primary.Base
+            : _hover || IsFocusVisible ? Tokens.BorderHover
+            : Tokens.Border;
         if (horizontal)
             ctx.FillRectangle(area.X + area.Width / 2f - 0.5f, area.Y, 1f, area.Height, lineColor);
         else
@@ -126,7 +171,10 @@ internal sealed class ResizableHandle : Control
         // against either adjacent surface (a Border/Surface tint would vanish).
         float cx = area.X + area.Width / 2f;
         float cy = area.Y + area.Height / 2f;
-        var dotColor = active ? Tokens.Primary.Base : Tokens.ForegroundMuted;
+        var dotColor =
+            IsPressed ? Tokens.Primary.Base
+            : _hover ? Tokens.Foreground
+            : Tokens.ForegroundMuted;
         const float radius = 1.4f;
         const float spacing = 4f;
         for (int i = -1; i <= 1; i++)
