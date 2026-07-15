@@ -20,6 +20,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
     private int _hoveredRow = -1;
     private int _hoverCol = -1;
     private int _headerHoverCol = -1;
+    private int _headerPressCol = -1; // default-text header cell held down on the sort press (D-6)
     private int _hoverX;
     private int _hoverY;
     private readonly SmoothScroller _scroller = new();
@@ -235,13 +236,15 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
     private void DrawHeader(IDrawingContext ctx, int[] colWidths, int totalWidth, int originX, int originY, float innerRadius)
     {
         SyncHeaderControls();
+        // data.md header rest: the band is SurfaceHeader — the chrome role fill the hover/press
+        // steps below step above (a Surface2 band would sit ABOVE its own Surface1 hover).
         ctx.FillRoundedRectTopBottom(
             originX,
             originY,
             totalWidth,
             HeaderHeight,
             innerRadius,
-            Tokens.Surface2,
+            Tokens.SurfaceHeader,
             roundTop: true,
             roundBottom: false
         );
@@ -272,14 +275,30 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             }
             else
             {
+                // D-6 state half (data.md header states): hover on an interactive column steps the
+                // cell fill one rung above the band (restFill Header folds the band's own fill into
+                // the host resolution) and raises the label to Foreground with a ForegroundSubtle
+                // ghost chevron; pressed is one further step, instant; sorted keeps label + chevron
+                // at Foreground.
+                bool interactive = (IsSortable && col.Sortable) || col.HeaderClick is not null;
+                bool hoveredHeader = interactive && c == _headerHoverCol;
+                bool pressedHeader = interactive && c == _headerPressCol;
+                if (pressedHeader)
+                    ctx.FillRectangle(x, originY, cw, HeaderHeight, Tokens.PressStepFor(HostSurface, SurfaceLevel.Header));
+                else if (hoveredHeader)
+                    ctx.FillRectangle(x, originY, cw, HeaderHeight, Tokens.HoverStepFor(HostSurface, SurfaceLevel.Header));
+
+                bool sorted = c == _sortColumn && col.SortDirection is not null;
                 bool ownsIcon = c == _sortColumn && _sortOpacity > 0.01f;
-                // Reserve on ownership, not opacity, so header text keeps a stable width across the fade.
-                int sortReserve = c == _sortColumn ? (int)SortIconSize + 4 : 0;
+                bool ghostChevron = !ownsIcon && hoveredHeader && IsSortable && col.Sortable;
+                // Reserve on ownership (not opacity, so text keeps a stable width across the fade)
+                // or on the hover ghost, so the label never overlaps the chevron slot.
+                int sortReserve = c == _sortColumn || ghostChevron ? (int)SortIconSize + 4 : 0;
 
                 Renderer.DrawText(
                     ctx,
                     col.Header.ToUpperInvariant(),
-                    Tokens.ForegroundMuted,
+                    hoveredHeader || sorted ? Tokens.Foreground : Tokens.ForegroundMuted,
                     x + CellPaddingH,
                     originY,
                     cw - CellPaddingH * 2 - sortReserve,
@@ -294,7 +313,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                 {
                     float iconX = x + cw - CellPaddingH - SortIconSize;
                     float iconY = originY + (HeaderHeight - SortIconSize) / 2f;
-                    var glyph = Tokens.ForegroundMuted;
+                    var glyph = sorted ? Tokens.Foreground : Tokens.ForegroundMuted;
                     IconPainter.Stroke(
                         ctx,
                         IconKind.ArrowUp,
@@ -305,6 +324,12 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                         2f,
                         rotationDeg: _sortAngle.Current
                     );
+                }
+                else if (ghostChevron)
+                {
+                    float iconX = x + cw - CellPaddingH - SortIconSize;
+                    float iconY = originY + (HeaderHeight - SortIconSize) / 2f;
+                    IconPainter.Stroke(ctx, IconKind.ArrowUp, iconX, iconY, SortIconSize, Tokens.ForegroundSubtle, 2f);
                 }
             }
 
@@ -902,11 +927,12 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             Invalidate();
         }
 
-        if (_hoveredRow != -1 || _hoverCol != -1 || _headerHoverCol != -1)
+        if (_hoveredRow != -1 || _hoverCol != -1 || _headerHoverCol != -1 || _headerPressCol != -1)
         {
             _hoveredRow = -1;
             _hoverCol = -1;
             _headerHoverCol = -1;
+            _headerPressCol = -1;
             Invalidate();
         }
     }
@@ -1027,6 +1053,8 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             if (!column.Sortable)
                 return;
 
+            _headerPressCol = col; // pressed fill, instant (data.md header pressed); cleared on release/leave
+
             foreach (var c in Columns)
             {
                 if (c != column)
@@ -1141,6 +1169,12 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         base.OnMouseUp(button, x, y);
         if (button != MouseButton.Left)
             return;
+
+        if (_headerPressCol != -1)
+        {
+            _headerPressCol = -1;
+            Invalidate();
+        }
 
         if (_pressedHeaderControl is { } pressed)
         {
