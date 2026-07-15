@@ -132,9 +132,11 @@ public class PasswordInput : Panel
 
     protected override BoxStyle ComputeBoxStyle()
     {
+        // Error outranks focus (TextBox's order): typing in an invalid field keeps the
+        // Destructive border; the keyboard halo below still signals focus.
         var border =
-            _fieldFocused ? Tokens.Primary.Base
-            : HasError ? Tokens.Destructive.Base
+            HasError ? Tokens.Destructive.Base
+            : _fieldFocused ? Tokens.Primary.Base
             : IsHovered ? Tokens.BorderHover
             : Tokens.Border;
         return new BoxStyle

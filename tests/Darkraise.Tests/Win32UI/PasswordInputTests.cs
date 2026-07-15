@@ -102,6 +102,21 @@ public class PasswordInputTests
     // ── §6/TI-6 + TI-8: the halo is keyboard-only and turns destructive while invalid ──
 
     [Fact]
+    public void ErrorBorder_BeatsFocusBorder_WhileInvalid()
+    {
+        // TI-8: while typing in an invalid field the Destructive border must persist — error
+        // outranks focus for the border color (mirrors TextBox.ComputeBoxStyle's order); the
+        // keyboard halo, not the border, carries the focus signal on an invalid field.
+        var t = ThemeManager.Current;
+        var pi = new PasswordInput { HasError = true };
+
+        pi.InputBox.IsFocused = true;
+        pi.InputBox.OnGotFocus();
+
+        Assert.Equal(t.Destructive.Base, pi.CurrentBoxStyle.BorderColor);
+    }
+
+    [Fact]
     public void ShellHalo_KeyboardOnly_DestructiveWhileInvalid()
     {
         var t = ThemeManager.Current;
