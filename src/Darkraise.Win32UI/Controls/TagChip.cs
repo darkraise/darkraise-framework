@@ -271,44 +271,32 @@ internal sealed class TagChip : Control, IFrameTickable
 
     protected override BoxStyle ComputeBoxStyle()
     {
-        if (IsInvalid)
-        {
-            return new BoxStyle
-            {
-                Background = Tokens.Destructive.Base.WithAlpha(36),
-                BorderColor = Tokens.Destructive.Base,
-                BorderWidth = 1f,
-                Radius = new CornerRadius(Tokens.RadiusSm),
-            };
-        }
-        if (IsSelected)
-        {
-            return new BoxStyle
-            {
-                Background = Tokens.SelectionFill,
-                BorderColor = Tokens.BorderFocus,
-                BorderWidth = 1f,
-                Radius = new CornerRadius(Tokens.RadiusSm),
-            };
-        }
-        if (_pulseActive)
-        {
-            return new BoxStyle
-            {
-                Background = Tokens.Surface2,
-                BorderColor = Tokens.BorderHover,
-                BorderWidth = 1f,
-                Radius = new CornerRadius(Tokens.RadiusSm),
-            };
-        }
+        // Fill: the invalid identity is sticky (Destructive 14% + the circle-alert glyph), the
+        // keyboard selection tints SelectionFill, otherwise host-relative hover/press steps
+        // (§3.1/§6) over the chip's own Surface2 rest fill: hover must clear BOTH the host and
+        // the rest fill, press one step further.
+        Color fill =
+            IsInvalid ? Tokens.Destructive.Base.WithAlpha(36)
+            : IsSelected ? Tokens.SelectionFill
+            : IsPressed ? Tokens.PressStepFor(HostSurface, SurfaceLevel.Surface2)
+            : IsHovered ? Tokens.HoverStepFor(HostSurface, SurfaceLevel.Surface2)
+            : Tokens.Surface2;
+
+        // Border, most-transient first: the duplicate pulse must stay visible on an invalid chip
+        // (re-committing a rejected value is otherwise silent — TagsInput.CommitTag dedups by chip
+        // label), then the selection outline (§10: selection is never color-alone, and Backspace/
+        // arrow selection lands on invalid chips to delete them), then the invalid stroke.
+        Color? border =
+            _pulseActive ? Tokens.BorderHover
+            : IsSelected ? Tokens.BorderFocus
+            : IsInvalid ? Tokens.Destructive.Base
+            : null;
+
         return new BoxStyle
         {
-            // Host-relative state steps (§3.1/§6) over the chip's own Surface2 rest fill: hover
-            // must clear BOTH the host and the rest fill, press one step further.
-            Background =
-                IsPressed ? Tokens.PressStepFor(HostSurface, SurfaceLevel.Surface2)
-                : IsHovered ? Tokens.HoverStepFor(HostSurface, SurfaceLevel.Surface2)
-                : Tokens.Surface2,
+            Background = fill,
+            BorderColor = border,
+            BorderWidth = border is null ? 0f : 1f,
             Radius = new CornerRadius(Tokens.RadiusSm),
         };
     }

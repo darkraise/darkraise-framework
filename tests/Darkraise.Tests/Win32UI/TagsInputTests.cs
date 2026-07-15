@@ -367,6 +367,31 @@ public class TagsInputTests
     }
 
     [Fact]
+    public void Chip_Invalid_Pulse_FlashesBorderHover_KeepsDestructiveFill()
+    {
+        // Re-committing a rejected value pulses the EXISTING invalid chip (TagsInput.CommitTag) —
+        // the flash must be visible there too, or the rejected re-entry is silent. The invalid
+        // identity stays in the fill + glyph; the transient pulse rides the border.
+        var chip = new TagChip("a") { IsInvalid = true };
+        chip.PulseDuplicate();
+
+        Assert.Equal(ThemeManager.Current.BorderHover, chip.CurrentBoxStyle.BorderColor);
+        Assert.Equal(ThemeManager.Current.Destructive.Base.WithAlpha(36), chip.CurrentBoxStyle.Background);
+    }
+
+    [Fact]
+    public void Chip_Invalid_Selected_ShowsBorderFocusOutline_KeepsDestructiveFill()
+    {
+        // Backspace/Left/Right keyboard selection lands on invalid chips too (deleting them is the
+        // keyboard path to clear the error) — the selection outline must survive the invalid
+        // recipe (§10 color-alone rule: selection must never be invisible).
+        var chip = new TagChip("a") { IsInvalid = true, IsSelected = true };
+
+        Assert.Equal(ThemeManager.Current.BorderFocus, chip.CurrentBoxStyle.BorderColor);
+        Assert.Equal(ThemeManager.Current.Destructive.Base.WithAlpha(36), chip.CurrentBoxStyle.Background);
+    }
+
+    [Fact]
     public void Chip_Invalid_PaintsCircleAlertGlyph()
     {
         var chip = new TagChip("a")
