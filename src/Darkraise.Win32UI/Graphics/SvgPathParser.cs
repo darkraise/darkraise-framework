@@ -231,8 +231,8 @@ internal static class SvgPathParser
                     float rx = tokenizer.ReadFloat(),
                         ry = tokenizer.ReadFloat();
                     float xRotation = tokenizer.ReadFloat();
-                    float largeArcFlag = tokenizer.ReadFloat(),
-                        sweepFlag = tokenizer.ReadFloat();
+                    bool largeArcFlag = tokenizer.ReadFlag(),
+                        sweepFlag = tokenizer.ReadFlag();
                     float x = tokenizer.ReadFloat(),
                         y = tokenizer.ReadFloat();
                     if (isRelative)
@@ -240,7 +240,7 @@ internal static class SvgPathParser
                         x += cx;
                         y += cy;
                     }
-                    AddSvgArc(builder, cx, cy, rx, ry, xRotation, largeArcFlag != 0, sweepFlag != 0, x, y);
+                    AddSvgArc(builder, cx, cy, rx, ry, xRotation, largeArcFlag, sweepFlag, x, y);
                     cx = x;
                     cy = y;
                     lastCmd = cmd;
@@ -419,6 +419,21 @@ internal static class SvgPathParser
         {
             SkipSeparators();
             return _data[_pos++];
+        }
+
+        /// <summary>
+        /// Read an arc flag: per the SVG path grammar a flag is exactly one '0' or '1' character,
+        /// which may be fused to the following number with no separator ("0150" = flags 0,1 then 50) —
+        /// the general float scanner would swallow the digits that follow.
+        /// </summary>
+        public bool ReadFlag()
+        {
+            SkipSeparators();
+            char c = _data[_pos];
+            if (c is not ('0' or '1'))
+                throw new FormatException($"Invalid SVG arc flag '{c}' at position {_pos}.");
+            _pos++;
+            return c == '1';
         }
 
         public float ReadFloat()
