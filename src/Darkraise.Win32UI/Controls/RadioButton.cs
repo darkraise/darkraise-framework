@@ -13,6 +13,10 @@ public class RadioButton : Control, IFrameTickable
         UsesBoxModel = true;
     }
 
+    // selection.md: Space selects a STANDALONE radio (inside a RadioGroup the group owns the
+    // keyboard and the option is not focusable); Enter never toggles selection controls.
+    protected override bool ActivatesOnSpace => true;
+
     // State-change transition: 0 = empty ring, 1 = selected (Primary fill in,
     // inner dot grown to full). Eases on select/deselect.
     private double _selectT;

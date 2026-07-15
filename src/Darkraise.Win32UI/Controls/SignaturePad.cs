@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Controls;
 
 using System.Collections.Generic;
+using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -100,7 +101,38 @@ public class SignaturePad : Control
             BorderColor = Tokens.Border,
             BorderWidth = 1f,
             Radius = new CornerRadius(Tokens.RadiusMd),
+            FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null,
         };
+
+    private const int VkBack = 0x08;
+    private const int VkControl = 0x11;
+    private const int VkDelete = 0x2E;
+    private const int VkZ = 0x5A;
+
+    // media-motion SignaturePad keyboard (M-16 slice): Ctrl+Z undoes the last stroke,
+    // Delete/Backspace clear the pad. The control was a silent tab stop before this.
+    protected internal override bool OnKeyDown(int keyCode)
+    {
+        base.OnKeyDown(keyCode);
+        return OnKeyDown(keyCode, (NativeMethods.GetKeyState(VkControl) & 0x8000) != 0);
+    }
+
+    /// <summary>Test seam mirroring Slider's explicit-modifier overload: <c>GetKeyState</c> reads
+    /// the real keyboard, which a headless test can't hold down.</summary>
+    internal bool OnKeyDown(int keyCode, bool ctrl)
+    {
+        if (keyCode == VkZ && ctrl)
+        {
+            Undo();
+            return true;
+        }
+        if (keyCode is VkDelete or VkBack)
+        {
+            Clear();
+            return true;
+        }
+        return false;
+    }
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {

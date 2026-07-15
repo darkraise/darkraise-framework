@@ -20,6 +20,10 @@ public class SidebarItem : Panel
     private bool _isActive;
     private bool _isCollapsed;
 
+    // §10: a nav row activates like a button — Enter fires immediately, Space on key-up.
+    protected override bool ActivatesOnEnter => true;
+    protected override bool ActivatesOnSpace => true;
+
     public SidebarItem(IconKind icon, string label)
     {
         Cursor = CursorType.Hand;
@@ -187,6 +191,7 @@ public class SidebarItem : Panel
             BorderColor = IsActive ? Tokens.Primary.Base : (Color?)null,
             BorderWidth = IsActive ? 1f : 0f,
             Radius = new CornerRadius(Tokens.RadiusMd),
+            FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null,
             ClipChildren = true,
         };
     }

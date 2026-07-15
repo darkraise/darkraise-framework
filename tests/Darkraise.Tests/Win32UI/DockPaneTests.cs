@@ -353,6 +353,8 @@ public class DockPaneTests
     [Fact]
     public void Trigger_Click_TogglesOpenBothWays()
     {
+        // The toggle lives in OnClick (CL-33) — the router fires it for a mouse press+release
+        // over the trigger, and the base Enter/Space synthesis fires the same path (§10).
         var pane = new DockPane
         {
             Edge = DockEdge.Right,
@@ -362,9 +364,32 @@ public class DockPaneTests
         };
         var trigger = new DockPaneTrigger(pane);
         Assert.True(pane.IsOpen);
-        trigger.OnMouseUp(MouseButton.Left, 5, 5);
+        trigger.OnClick();
         Assert.False(pane.IsOpen);
-        trigger.OnMouseUp(MouseButton.Left, 5, 5);
+        trigger.OnClick();
+        Assert.True(pane.IsOpen);
+    }
+
+    [Fact]
+    public void Trigger_EnterAndSpace_ToggleThePane()
+    {
+        // CL-33: the rail was a focusable-but-keyboard-dead tab stop.
+        var pane = new DockPane
+        {
+            Edge = DockEdge.Right,
+            Extent = 200,
+            CollapsedExtent = 36,
+            Title = "Inspector",
+        };
+        var trigger = new DockPaneTrigger(pane);
+        Assert.True(pane.IsOpen);
+
+        trigger.OnKeyDown(0x0D); // Enter fires on key-down
+        Assert.False(pane.IsOpen);
+
+        trigger.OnKeyDown(0x20); // Space arms on down...
+        Assert.False(pane.IsOpen);
+        trigger.OnKeyUp(0x20); // ...and fires on key-up
         Assert.True(pane.IsOpen);
     }
 

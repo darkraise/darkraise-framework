@@ -19,7 +19,19 @@ internal sealed class DockPaneTrigger : Control
         Cursor = CursorType.Hand;
     }
 
-    protected override BoxStyle ComputeBoxStyle() => BoxStyle.Default;
+    // CL-33/§10: the rail was a silent tab stop — Enter/Space now toggle the pane through the
+    // same OnClick the router fires for a mouse press+release.
+    protected override bool ActivatesOnEnter => true;
+    protected override bool ActivatesOnSpace => true;
+
+    protected internal override void OnClick()
+    {
+        base.OnClick();
+        _owner.IsOpen = !_owner.IsOpen;
+    }
+
+    protected override BoxStyle ComputeBoxStyle() =>
+        new BoxStyle { FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null };
 
     // Dock at the fixed rail size on the docked axis; fill the cross axis. Under an unbounded cross
     // constraint (e.g. an unclamped host) fall back to the same rail extent used on the fixed axis —
@@ -41,16 +53,13 @@ internal sealed class DockPaneTrigger : Control
         Invalidate();
     }
 
-    protected internal override void OnMouseUp(MouseButton button, int x, int y)
-    {
-        if (button == MouseButton.Left)
-            _owner.IsOpen = !_owner.IsOpen;
-    }
-
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle area)
     {
-        if (IsHovered)
-            ctx.FillRectangle(area.X, area.Y, area.Width, area.Height, Tokens.Surface3);
+        // Host-relative state steps (§3.1/§6) instead of the old hardcoded Surface3 hover.
+        if (IsPressed)
+            ctx.FillRectangle(area.X, area.Y, area.Width, area.Height, Tokens.PressStepFor(HostSurface));
+        else if (IsHovered)
+            ctx.FillRectangle(area.X, area.Y, area.Width, area.Height, Tokens.HoverStepFor(HostSurface));
 
         var fg = Tokens.Foreground;
         var muted = Tokens.ForegroundMuted;

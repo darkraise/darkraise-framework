@@ -39,6 +39,36 @@ public class Carousel : ContainerControl, IFrameTickable
     public Carousel()
     {
         UsesBoxModel = true;
+        // CL-20 (containers.md): one tab stop (the viewport); Left/Right navigate slides,
+        // Home/End jump to first/last.
+        Focusable = true;
+    }
+
+    private const int VkEnd = 0x23;
+    private const int VkHome = 0x24;
+    private const int VkLeft = 0x25;
+    private const int VkRight = 0x27;
+
+    protected internal override bool OnKeyDown(int keyCode)
+    {
+        base.OnKeyDown(keyCode);
+        int count = System.Math.Max(Children.Count, 1);
+        switch (keyCode)
+        {
+            case VkLeft:
+                Prev();
+                return true;
+            case VkRight:
+                Next();
+                return true;
+            case VkHome:
+                GoTo(0, directionHint: -1);
+                return true;
+            case VkEnd:
+                GoTo(count - 1, directionHint: 1);
+                return true;
+        }
+        return false;
     }
 
     private int _activeIndex;
@@ -223,6 +253,7 @@ public class Carousel : ContainerControl, IFrameTickable
             // Slides fill the viewport and are clipped to the rounded box — this is
             // also what trims a sliding slide to the frame during a transition.
             ClipChildren = true,
+            FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null,
         };
 
     private int ResolveRadius() =>

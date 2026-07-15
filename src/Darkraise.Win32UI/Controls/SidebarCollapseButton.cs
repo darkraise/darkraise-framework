@@ -14,6 +14,10 @@ internal sealed class SidebarCollapseButton : Panel
 {
     private readonly Icon _icon;
 
+    // §10: icon buttons activate on Enter (immediate) and Space (key-up).
+    protected override bool ActivatesOnEnter => true;
+    protected override bool ActivatesOnSpace => true;
+
     public SidebarCollapseButton()
     {
         Cursor = CursorType.Hand;
@@ -41,11 +45,14 @@ internal sealed class SidebarCollapseButton : Panel
     protected override BoxStyle ComputeBoxStyle() =>
         new()
         {
+            // Host-relative state steps (§3.1/§6): on the Sidebar host (rung 1) these resolve to
+            // the Surface2/Surface3 pair the control used to hardcode.
             Background =
-                IsPressed ? Tokens.Surface3
-                : IsHovered ? Tokens.Surface2
+                IsPressed ? Tokens.PressStepFor(HostSurface)
+                : IsHovered ? Tokens.HoverStepFor(HostSurface)
                 : Color.Transparent,
             Radius = new CornerRadius(Tokens.RadiusMd),
+            FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null,
             ClipChildren = false,
         };
 
