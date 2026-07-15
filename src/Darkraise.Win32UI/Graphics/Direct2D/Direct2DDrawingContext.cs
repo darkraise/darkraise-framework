@@ -1189,13 +1189,26 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
     }
 
     // ── Images ──
-    //
-    // Upload the caller's premultiplied BGRA8 pixels into a transient ID2D1Bitmap
-    // and blit it into the destination rect (current transform applies). The bitmap
-    // is created+released per call so there is no cross-render-target lifetime to
-    // manage — fine for asset viewers where repaints are infrequent.
+
+    // The most recently uploaded pixel buffer and its D2D bitmap. Panning or zooming repaints the
+    // same buffer every frame, so a one-entry cache serves that at a 100% hit rate while capping the
+    // GPU-side bitmaps this context can hold at one. The bitmap belongs to _rt, so it is released on
+    // Dispose alongside the brush and stroke caches — device loss disposes the context and builds a
+    // new one, which is what keeps the two from outliving their render target.
+    private byte[]? _imageCacheKey;
+    private int _imageCacheWidth;
+    private int _imageCacheHeight;
+    private IntPtr _imageCacheBitmap;
+
+    internal int ImageUploadsForTest { get; private set; }
+
+    /// <summary>
+    /// Blit premultiplied BGRA8 pixels into the destination rect (the current transform applies).
+    /// The bitmap is cached against <paramref name="bgraPremultiplied"/>'s REFERENCE, so callers must
+    /// hand over a new array to show new pixels — mutating one already drawn keeps the old image.
+    /// </summary>
     public unsafe void DrawImageData(
-        ReadOnlySpan<byte> bgraPremultiplied,
+        byte[] bgraPremultiplied,
         int width,
         int height,
         float dx,
@@ -1210,31 +1223,11 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
         if (bgraPremultiplied.Length < (long)width * height * 4)
             return;
 
-        IntPtr bmpPtr = IntPtr.Zero;
         try
         {
-            var props = new D2D1_BITMAP_PROPERTIES
-            {
-                PixelFormat = new D2D1_PIXEL_FORMAT
-                {
-                    Format = 87, // DXGI_FORMAT_B8G8R8A8_UNORM
-                    AlphaMode = D2D1_ALPHA_MODE.Premultiplied,
-                },
-                DpiX = 96f,
-                DpiY = 96f,
-            };
-            fixed (byte* src = bgraPremultiplied)
-            {
-                int hr = _rt.CreateBitmap(
-                    new D2D1_SIZE_U((uint)width, (uint)height),
-                    (IntPtr)src,
-                    (uint)(width * 4),
-                    (IntPtr)(&props),
-                    out bmpPtr
-                );
-                if (hr < 0 || bmpPtr == IntPtr.Zero)
-                    return;
-            }
+            IntPtr bmpPtr = GetOrUploadBitmap(bgraPremultiplied, width, height);
+            if (bmpPtr == IntPtr.Zero)
+                return;
 
             var dst = new D2D1_RECT_F(dx, dy, dx + dw, dy + dh);
             _rt.DrawBitmap(
@@ -1250,11 +1243,57 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
         {
             // A paint must never throw.
         }
-        finally
+    }
+
+    /// <summary>
+    /// The cached bitmap for <paramref name="pixels"/>, uploading it first on a miss. The returned
+    /// pointer stays owned by the cache — callers must not release it.
+    /// </summary>
+    private unsafe IntPtr GetOrUploadBitmap(byte[] pixels, int width, int height)
+    {
+        if (ReferenceEquals(_imageCacheKey, pixels) && _imageCacheWidth == width && _imageCacheHeight == height)
+            return _imageCacheBitmap;
+
+        var props = new D2D1_BITMAP_PROPERTIES
         {
-            if (bmpPtr != IntPtr.Zero)
-                Marshal.Release(bmpPtr);
+            PixelFormat = new D2D1_PIXEL_FORMAT
+            {
+                Format = 87, // DXGI_FORMAT_B8G8R8A8_UNORM
+                AlphaMode = D2D1_ALPHA_MODE.Premultiplied,
+            },
+            DpiX = 96f,
+            DpiY = 96f,
+        };
+
+        IntPtr bmpPtr;
+        fixed (byte* src = pixels)
+        {
+            int hr = _rt.CreateBitmap(
+                new D2D1_SIZE_U((uint)width, (uint)height),
+                (IntPtr)src,
+                (uint)(width * 4),
+                (IntPtr)(&props),
+                out bmpPtr
+            );
+            if (hr < 0 || bmpPtr == IntPtr.Zero)
+                return IntPtr.Zero;
         }
+
+        ReleaseImageCache();
+        _imageCacheKey = pixels;
+        _imageCacheWidth = width;
+        _imageCacheHeight = height;
+        _imageCacheBitmap = bmpPtr;
+        ImageUploadsForTest++;
+        return bmpPtr;
+    }
+
+    private void ReleaseImageCache()
+    {
+        if (_imageCacheBitmap != IntPtr.Zero)
+            Marshal.Release(_imageCacheBitmap);
+        _imageCacheBitmap = IntPtr.Zero;
+        _imageCacheKey = null;
     }
 
     // ── Box shadow ──
@@ -1495,6 +1534,7 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
     public void Dispose()
     {
         ClearBrushCache();
+        ReleaseImageCache();
 
         foreach (var style in _strokeStyleCache.Values)
         {
