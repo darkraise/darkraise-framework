@@ -20,6 +20,34 @@ public class SignaturePadTests
         return ctx.Rects;
     }
 
+    // ── M-16 Invalid slice (Task 8.3 Wave 1c): media-motion.md SignaturePad Invalid row ──
+
+    [Fact]
+    public void HasError_TurnsBorderDestructive_AndHaloDestructive()
+    {
+        var t = ThemeManager.Current;
+        var pad = new SignaturePad { HasError = true };
+
+        Assert.Equal(t.Destructive.Base, pad.CurrentBoxStyle.BorderColor);
+
+        pad.IsFocusVisible = true;
+        var ring = pad.CurrentBoxStyle.FocusRing;
+        Assert.NotNull(ring);
+        Assert.Equal(t.Destructive.Base.WithAlpha((byte)(255 * t.FocusHaloAlpha)), ring!.Value.Color);
+    }
+
+    [Fact]
+    public void HasError_ClearsOnFirstStroke()
+    {
+        var t = ThemeManager.Current;
+        var pad = new SignaturePad { HasError = true };
+
+        pad.OnMouseDown(MouseButton.Left, 10, 10); // ink starts — "clears on first stroke"
+
+        Assert.False(pad.HasError);
+        Assert.Equal(t.Border, pad.CurrentBoxStyle.BorderColor);
+    }
+
     [Fact]
     public void StrokeColor_DefaultsToDarkInk()
     {

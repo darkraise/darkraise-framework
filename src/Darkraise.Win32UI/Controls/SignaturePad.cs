@@ -71,6 +71,25 @@ public class SignaturePad : Control
     /// <summary>True when nothing has been drawn yet.</summary>
     public bool IsEmpty => _strokes.Count == 0 && _current is null;
 
+    private bool _hasError;
+
+    /// <summary>
+    /// media-motion.md SignaturePad Invalid row: 1px <c>Destructive</c> border and a destructive
+    /// keyboard halo; clears the moment ink starts ("clears on first stroke"). The 12px message
+    /// below the action row belongs to the composing form, never the pad.
+    /// </summary>
+    public bool HasError
+    {
+        get => _hasError;
+        set
+        {
+            if (_hasError == value)
+                return;
+            _hasError = value;
+            InvalidateBoxStyle(animate: false); // error border/halo snaps, §6 Invalid row
+        }
+    }
+
     /// <summary>Raised whenever the strokes change (a stroke finishes, undo, or clear).</summary>
     public event System.Action? Changed;
 
@@ -98,10 +117,13 @@ public class SignaturePad : Control
         new()
         {
             Background = _padColor,
-            BorderColor = Tokens.Border,
+            BorderColor = _hasError ? Tokens.Destructive.Base : Tokens.Border,
             BorderWidth = 1f,
             Radius = new CornerRadius(Tokens.RadiusMd),
-            FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null,
+            FocusRing = IsFocusVisible
+                ? _hasError ? FocusRing.ForColorSet(Tokens, Tokens.Destructive)
+                : FocusRing.Default(Tokens)
+                : null,
         };
 
     private const int VkBack = 0x08;
@@ -175,6 +197,7 @@ public class SignaturePad : Control
         base.OnMouseDown(button, x, y);
         if (button != MouseButton.Left)
             return;
+        HasError = false; // "clears on first stroke" — the moment ink starts
         _current = [ClampToPad(x, y)];
         // Capture so a stroke that runs past the pad edge keeps recording, instead of being chorded
         // across the gap when the pointer leaves and re-enters the control.
