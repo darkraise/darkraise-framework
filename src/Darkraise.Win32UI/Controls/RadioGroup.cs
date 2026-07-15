@@ -37,6 +37,26 @@ public class RadioGroup : Panel
     public string SelectedValue { get; private set; } = "";
     public event System.Action<string>? SelectionChanged;
 
+    private bool _hasError;
+
+    /// <summary>
+    /// selection.md RadioGroup Invalid row: all unselected indicators take a <c>Destructive</c>
+    /// stroke; clears the moment a selection is made. The 12px message + 16px icon below the group
+    /// render in the wrapping <see cref="Field"/>, never inside the group.
+    /// </summary>
+    public bool HasError
+    {
+        get => _hasError;
+        set
+        {
+            if (_hasError == value)
+                return;
+            _hasError = value;
+            foreach (var (btn, _) in _options)
+                btn.GroupInvalid = value;
+        }
+    }
+
     /// <summary>
     /// Append a labelled option. The first <c>AddOption</c> call with
     /// <paramref name="value"/> matching <see cref="SelectedValue"/>
@@ -48,6 +68,7 @@ public class RadioGroup : Panel
         var btn = new RadioButton { Text = label, Focusable = false };
         bool isPreselected = value == SelectedValue;
         btn.IsSelected = isPreselected;
+        btn.GroupInvalid = _hasError; // options added while invalid inherit the stroke
 
         int index = _options.Count;
         _options.Add((btn, value));
@@ -90,6 +111,9 @@ public class RadioGroup : Panel
             if (opt.IsSelected != selected)
                 opt.IsSelected = selected;
         }
+        // "Clears the moment a selection is made" — before the event, so a SelectionChanged
+        // handler that re-validates and re-sets HasError is not clobbered.
+        HasError = false;
         SelectionChanged?.Invoke(value);
     }
 

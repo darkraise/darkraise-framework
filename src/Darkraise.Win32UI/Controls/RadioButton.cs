@@ -81,6 +81,25 @@ public class RadioButton : Control, IFrameTickable
 
     public event Action<bool>? SelectedChanged;
 
+    private bool _groupInvalid;
+
+    /// <summary>
+    /// selection.md RadioButton Invalid row: "handled at group level — the atom shows a
+    /// <c>Destructive</c> stroke when its group is invalid" (unselected indicators only).
+    /// Internal: written by <see cref="RadioGroup.HasError"/>, never a public API on the atom.
+    /// </summary>
+    internal bool GroupInvalid
+    {
+        get => _groupInvalid;
+        set
+        {
+            if (_groupInvalid == value)
+                return;
+            _groupInvalid = value;
+            Invalidate(); // the stroke is content-painted, not box-styled
+        }
+    }
+
     protected override BoxStyle ComputeBoxStyle() =>
         new BoxStyle { FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null };
 
@@ -127,7 +146,12 @@ public class RadioButton : Control, IFrameTickable
             IsPressed ? Tokens.PressStepFor(HostSurface, SurfaceLevel.Surface1)
             : IsHovered ? Tokens.HoverStepFor(HostSurface, SurfaceLevel.Surface1)
             : Tokens.Surface1;
-        var border = IsPressed || IsHovered ? Tokens.BorderHover : Tokens.Border;
+        // A group-level error strokes only the UNSELECTED indicators (selection.md Invalid row)
+        // and outranks hover — hover feedback stays visible in the fill.
+        var border =
+            _groupInvalid && !_isSelected ? Tokens.Destructive.Base
+            : IsPressed || IsHovered ? Tokens.BorderHover
+            : Tokens.Border;
         ctx.FillEllipse(x, y, s, s, border);
         ctx.FillEllipse(x + 1f, y + 1f, s - 2f, s - 2f, unselFill);
 

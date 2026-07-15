@@ -103,8 +103,66 @@ public class CheckBox : Control, IFrameTickable
 
     public event Action<bool>? CheckedChanged;
 
+    private bool _hasError;
+
+    /// <summary>
+    /// selection.md CheckBox Invalid row: the indicator stroke turns <c>Destructive</c> and the
+    /// keyboard halo rings destructive. The 12px message renders in the wrapping <see cref="Field"/>,
+    /// never inside the control.
+    /// </summary>
+    public bool HasError
+    {
+        get => _hasError;
+        set
+        {
+            if (_hasError == value)
+                return;
+            _hasError = value;
+            Invalidate(); // the stroke is content-painted, not box-styled — repaint explicitly
+            InvalidateBoxStyle(animate: false); // error halo snaps, §6 Invalid row
+        }
+    }
+
+    private bool _isBusy;
+    private readonly BusySpinner _busySpinner = new();
+
+    /// <summary>
+    /// selection.md CheckBox Busy row: the indicator swaps to a 16px spinner in the same footprint,
+    /// the label stays, clicks/Space are ignored, focus is kept. <see cref="Control.Enabled"/> is
+    /// left untouched so the row does not dim — busy is a distinct state from disabled.
+    /// </summary>
+    public bool IsBusy
+    {
+        get => _isBusy;
+        set
+        {
+            if (_isBusy == value)
+                return;
+            _isBusy = value;
+            if (value)
+            {
+                // The mark is hidden behind the spinner, so a mid-flight check tween is pointless —
+                // settle it; check-state changes while busy snap too (OnCheckStateChanged).
+                StopAnimation();
+                _checkT = CheckTarget;
+                _busySpinner.Start(this);
+            }
+            else
+            {
+                _busySpinner.Stop(this);
+            }
+            Invalidate();
+        }
+    }
+
     protected override BoxStyle ComputeBoxStyle() =>
-        new BoxStyle { FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null };
+        new BoxStyle
+        {
+            FocusRing = IsFocusVisible
+                ? _hasError ? FocusRing.ForColorSet(Tokens, Tokens.Destructive)
+                : FocusRing.Default(Tokens)
+                : null,
+        };
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
@@ -114,7 +172,22 @@ public class CheckBox : Control, IFrameTickable
         // Indicator box — vertically centered
         float indicatorY = (h - IndicatorSize) / 2f;
 
-        DrawIndicator(ctx, contentArea.X, contentArea.Y + indicatorY);
+        if (_isBusy)
+        {
+            // Busy row: the 16px spinner replaces the indicator inside its own footprint; the
+            // label below still paints (footprint and label unchanged).
+            var indicatorRect = new Layout.Rectangle(
+                contentArea.X,
+                contentArea.Y + (int)MathF.Round(indicatorY),
+                IndicatorSize,
+                IndicatorSize
+            );
+            _busySpinner.Paint(ctx, indicatorRect, Tokens.Foreground);
+        }
+        else
+        {
+            DrawIndicator(ctx, contentArea.X, contentArea.Y + indicatorY);
+        }
 
         // Label text — vertically centered, left-aligned, to the right of the indicator
         if (!string.IsNullOrEmpty(_text))
@@ -149,7 +222,12 @@ public class CheckBox : Control, IFrameTickable
             IsPressed ? Tokens.PressStepFor(HostSurface, SurfaceLevel.Surface1)
             : IsHovered ? Tokens.HoverStepFor(HostSurface, SurfaceLevel.Surface1)
             : Tokens.Surface1;
-        var border = IsPressed || IsHovered ? Tokens.BorderHover : Tokens.Border;
+        // Invalid outranks hover for the stroke (selection.md Invalid row) — hover feedback
+        // stays visible in the fill.
+        var border =
+            _hasError ? Tokens.Destructive.Base
+            : IsPressed || IsHovered ? Tokens.BorderHover
+            : Tokens.Border;
         float t = (float)_checkT;
 
         if (t <= 0.001f)
@@ -216,7 +294,7 @@ public class CheckBox : Control, IFrameTickable
 
     protected internal override void OnClick()
     {
-        if (!Enabled)
+        if (!Enabled || _isBusy) // busy: input ignored, focus kept (§6 Busy row)
             return;
 
         if (IsThreeState)
@@ -322,12 +400,16 @@ public class CheckBox : Control, IFrameTickable
             _checkT = CheckTarget; // snap the initial state; only later changes animate
             _initialized = true;
         }
+        // Visual-node controls have no HWND to trigger registration earlier — lazily register the
+        // first time OwnerWindow/FrameScheduler become available (Button's busy hook).
+        if (_isBusy)
+            _busySpinner.Start(this);
     }
 
     private void OnCheckStateChanged()
     {
-        if (!_initialized)
-            _checkT = CheckTarget; // pre-attach / initial value snaps
+        if (!_initialized || _isBusy)
+            _checkT = CheckTarget; // pre-attach/initial value snaps; busy hides the mark behind the spinner
         else if (Math.Abs(_checkT - CheckTarget) > 0.001)
             StartAnimation();
         Invalidate();
@@ -394,7 +476,18 @@ public class CheckBox : Control, IFrameTickable
         Invalidate();
     }
 
-    void IFrameTickable.OnFrameTick(float deltaMs) => TickAnimation(deltaMs);
+    void IFrameTickable.OnFrameTick(float deltaMs)
+    {
+        // Busy and the check tween never overlap (IsBusy settles the tween; state changes while
+        // busy snap), so the continuous registration belongs to exactly one of them at a time.
+        if (_isBusy)
+        {
+            _busySpinner.OnFrameTick(deltaMs);
+            Invalidate();
+            return;
+        }
+        TickAnimation(deltaMs);
+    }
 
     internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
     {
@@ -408,6 +501,7 @@ public class CheckBox : Control, IFrameTickable
 
     protected override void OnDisposing()
     {
+        _busySpinner.Stop(this);
         StopAnimation();
         base.OnDisposing();
     }
