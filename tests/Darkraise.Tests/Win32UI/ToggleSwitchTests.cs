@@ -352,4 +352,38 @@ public class ToggleSwitchTests
             "reduced motion must leave no lingering registration"
         );
     }
+
+    // ── A-26: focus ring hugs the 44×24 track pill, never the whole control (label included) ──
+
+    [Fact]
+    public void FocusVisible_RingAndHalo_WrapTrackPillOnly()
+    {
+        var host = HostedSwitch(out var toggle);
+        toggle.Label = "Notifications";
+        toggle.IsFocusVisible = true;
+        var rects = RenderRects(host);
+        var t = ThemeManager.Current;
+
+        // actions.md: "§6 ring + halo drawn around the track only, following the pill radius" —
+        // the 1px BorderFocus ring wraps the 44×24 track rect, not the labeled control box.
+        var inner = Assert.Single(rects, r => r.Op == "DrawRoundedRect" && r.Color.Equals(t.BorderFocus));
+        Assert.Equal(44f, inner.W, 1f);
+        Assert.Equal(24f, inner.H, 1f);
+
+        // §6 halo: FocusHaloWidth stroke at FocusHaloAlpha, outside the track bounds (offset 2/side).
+        var haloColor = t.Primary.Base.WithAlpha((byte)(255 * t.FocusHaloAlpha));
+        var halo = Assert.Single(rects, r => r.Op == "DrawRoundedRect" && r.Color.Equals(haloColor));
+        Assert.Equal(t.FocusHaloWidth, halo.Thickness, 0.01f);
+        Assert.Equal(48f, halo.W, 1f);
+        Assert.Equal(28f, halo.H, 1f);
+    }
+
+    [Fact]
+    public void NotFocusVisible_NoRingOps()
+    {
+        var host = HostedSwitch(out var toggle);
+        var rects = RenderRects(host);
+        var t = ThemeManager.Current;
+        Assert.DoesNotContain(rects, r => r.Color.Equals(t.BorderFocus));
+    }
 }

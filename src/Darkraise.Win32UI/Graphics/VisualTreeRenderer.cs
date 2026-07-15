@@ -452,28 +452,45 @@ internal static class VisualTreeRenderer
             return;
         }
 
-        var radius = style.EffectiveRadius;
+        PaintFocusRingAt(ctx, 0, 0, w, h, style.EffectiveRadius, ring, style.EffectiveFocusRingWidth);
+    }
 
-        // Two-part treatment (design-system.md §6): a flush ring at the control bounds, painted before
+    /// <summary>
+    /// The uniform two-part §6 treatment around an arbitrary rounded rect in the caller's local
+    /// space. The style-driven pass above delegates here for whole-control rings; controls whose
+    /// spec rings a SUB-element (ToggleSwitch's track pill, Slider's thumb circle) call it directly
+    /// from their paint pass with that element's rect — same recipe, one painter.
+    /// </summary>
+    internal static void PaintFocusRingAt(
+        IDrawingContext ctx,
+        float x,
+        float y,
+        float w,
+        float h,
+        CornerRadius radius,
+        FocusRing ring,
+        float haloWidth
+    )
+    {
+        // Two-part treatment (design-system.md §6): a flush ring at the element bounds, painted before
         // the halo below. Single-stroke recipes (Input, per-field error) leave InnerColor null and paint
         // only the halo, exactly as before this struct grew a second color/width pair.
         if (ring.InnerColor is { } innerColor)
         {
             if (!radius.HasRounding)
-                ctx.DrawRectangle(0, 0, w, h, innerColor, ring.InnerWidth);
+                ctx.DrawRectangle(x, y, w, h, innerColor, ring.InnerWidth);
             else
-                ctx.DrawRoundedRect(0, 0, w, h, radius, innerColor, ring.InnerWidth);
+                ctx.DrawRoundedRect(x, y, w, h, radius, innerColor, ring.InnerWidth);
         }
 
-        float width = style.EffectiveFocusRingWidth;
-        float rx = -ring.Offset;
-        float ry = -ring.Offset;
+        float rx = x - ring.Offset;
+        float ry = y - ring.Offset;
         float rw = w + ring.Offset * 2;
         float rh = h + ring.Offset * 2;
 
         if (!radius.HasRounding)
         {
-            ctx.DrawRectangle(rx, ry, rw, rh, ring.Color, width);
+            ctx.DrawRectangle(rx, ry, rw, rh, ring.Color, haloWidth);
             return;
         }
 
@@ -488,7 +505,7 @@ internal static class VisualTreeRenderer
             radius.BottomLeft > 0 ? radius.BottomLeft + ring.Offset : 0
         );
 
-        ctx.DrawRoundedRect(rx, ry, rw, rh, ringRadius, ring.Color, width);
+        ctx.DrawRoundedRect(rx, ry, rw, rh, ringRadius, ring.Color, haloWidth);
     }
 
     /// <summary>Compute CSS content-box: bounds inside border and padding.</summary>

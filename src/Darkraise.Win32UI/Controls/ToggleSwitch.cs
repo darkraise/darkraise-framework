@@ -178,8 +178,31 @@ public class ToggleSwitch : Control, IFrameTickable
         InvalidateBoxStyle();
     }
 
-    protected override BoxStyle ComputeBoxStyle() =>
-        new BoxStyle { FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null };
+    protected override BoxStyle ComputeBoxStyle() => new BoxStyle();
+
+    // actions.md ToggleSwitch: "Focus ring — §6 ring + halo drawn around the track only, following
+    // the pill radius; never around the label" (A-26) — so the ring is painted here around the
+    // track rect instead of through BoxStyle.FocusRing, which would wrap the whole labeled box.
+    // OnPaintForeground runs after the child clip is released, so the outside halo isn't clipped.
+    protected internal override void OnPaintForeground(IDrawingContext ctx, Layout.Rectangle contentArea)
+    {
+        base.OnPaintForeground(ctx, contentArea);
+        if (!IsFocusVisible)
+            return;
+
+        var trackY = contentArea.Y + (contentArea.Height - TrackHeight) / 2f;
+        var ring = FocusRing.Default(Tokens);
+        VisualTreeRenderer.PaintFocusRingAt(
+            ctx,
+            contentArea.X,
+            trackY,
+            TrackWidth,
+            TrackHeight,
+            new CornerRadius(TrackHeight / 2f),
+            ring,
+            ring.Width
+        );
+    }
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
