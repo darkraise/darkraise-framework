@@ -309,9 +309,13 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
 
     private static bool Contains(Rectangle r, int x, int y) => x >= r.X && x < r.X + r.Width && y >= r.Y && y < r.Y + r.Height;
 
+    // Guards the close-button reorder below: Add() triggers a recursive PerformLayout mid-pass;
+    // it must be a no-op (mirrors ModalDialog).
+    private bool _reorderingCloseButton;
+
     public override void PerformLayout()
     {
-        if (Width <= 0 || Height <= 0)
+        if (Width <= 0 || Height <= 0 || _reorderingCloseButton)
             return;
         if (Content is not null)
         {
@@ -326,8 +330,10 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
         // the sheet chrome. Detach, not Remove — Remove disposes the subtree.
         if (Children.Count > 0 && Children[^1] != _closeButton)
         {
+            _reorderingCloseButton = true;
             Detach(_closeButton);
             Add(_closeButton);
+            _reorderingCloseButton = false;
         }
         _closeButton.Visible = ShowCloseButton;
         _closeButton.IsVisualNode = true;

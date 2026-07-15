@@ -476,9 +476,14 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect
             ctx.RestoreState(cardState);
     }
 
+    // Guards the close-button reorder below: Add() triggers a recursive PerformLayout AFTER the
+    // outer pass already arranged Content (mutating its Width), and CardRect would re-measure
+    // that mutated width into a different card. The recursive call must be a no-op.
+    private bool _reorderingCloseButton;
+
     public override void PerformLayout()
     {
-        if (Width <= 0 || Height <= 0)
+        if (Width <= 0 || Height <= 0 || _reorderingCloseButton)
             return;
         var card = CardRect(new Rectangle(0, 0, Width, Height));
 
@@ -503,8 +508,10 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect
         // the header chrome. Detach, not Remove — Remove disposes the subtree.
         if (Children.Count > 0 && Children[^1] != _closeButton)
         {
+            _reorderingCloseButton = true;
             Detach(_closeButton);
             Add(_closeButton);
+            _reorderingCloseButton = false;
         }
         _closeButton.Visible = ShowHeaderRow && ShowCloseButton;
         _closeButton.IsVisualNode = true;
