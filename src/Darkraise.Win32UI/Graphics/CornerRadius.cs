@@ -35,4 +35,7 @@ public readonly record struct CornerRadius(float TopLeft, float TopRight, float 
         );
 
     public static CornerRadius Zero => new(0);
+
+    /// <summary>Round the bottom corners only — for a rect whose top edge is not a frame edge.</summary>
+    public static CornerRadius Bottom(float radius) => new(0, 0, radius, radius);
 }

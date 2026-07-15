@@ -200,7 +200,8 @@ public partial class DataGrid
             contentArea.Y + HeaderHeight,
             contentArea.Width,
             contentArea.Height - HeaderHeight,
-            new CornerRadius(0, 0, innerRadius, innerRadius)
+            // Qualified: the Control.CornerRadius property shadows the type name here.
+            Graphics.CornerRadius.Bottom(innerRadius)
         );
         DrawSelectionOutlines(ctx, contentArea);
         ctx.RestoreState(state);
