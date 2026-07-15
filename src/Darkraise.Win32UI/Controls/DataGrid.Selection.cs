@@ -320,6 +320,49 @@ public partial class DataGrid
         SelectionChanged?.Invoke(_selectedIndex);
     }
 
+    /// <summary>
+    /// Ctrl+A (data.md: "Ctrl+A selects all"): selects every unit of the current
+    /// <see cref="SelectionUnit"/>. <see cref="DataGridSelectionMode.Multiple"/> only — Single-mode
+    /// grids leave the key unhandled. The checkbox CHECKED set is deliberately untouched (G9:
+    /// checked ≠ selected; the select-all header owns that set).
+    /// </summary>
+    private bool SelectAllUnits()
+    {
+        if (SelectionMode != DataGridSelectionMode.Multiple)
+            return false;
+        int count = _itemsSource?.Count ?? 0;
+        if (count == 0 || Columns.Count == 0)
+            return false;
+
+        ClearSelectionSets();
+        switch (SelectionUnit)
+        {
+            case DataGridSelectionUnit.Cell:
+                for (int r = 0; r < count; r++)
+                for (int c = 0; c < Columns.Count; c++)
+                    _selectedCells.Add((r, c));
+                break;
+
+            case DataGridSelectionUnit.Column:
+                for (int c = 0; c < Columns.Count; c++)
+                    _selectedColumns.Add(c);
+                break;
+
+            default:
+                for (int r = 0; r < count; r++)
+                    _selectedRows.Add(r);
+                break;
+        }
+
+        // Keep the current row as primary (no scroll jump); a grid without one anchors at the top.
+        if (_focusRow < 0)
+            SetFocusedCell(0, 0, ensureVisible: false);
+        _selectedIndex = SourceIndex(_focusRow);
+        Invalidate();
+        SelectionChanged?.Invoke(_selectedIndex);
+        return true;
+    }
+
     // ── Test seams ──
     internal void ApplySelectionForTest(int displayRow, int col, bool ctrl = false, bool shift = false) =>
         ApplySelection(displayRow, col, ctrl, shift);

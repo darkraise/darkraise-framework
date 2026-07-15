@@ -219,5 +219,7 @@ public partial class DataGrid
         );
     }
 
-    internal void RouteKeyDownForTest(int keyCode) => OnKeyDown(keyCode);
+    internal bool RouteKeyDownForTest(int keyCode, bool ctrl = false, bool shift = false) => HandleKeyDown(keyCode, ctrl, shift);
+
+    internal int HeaderFocusColForTest => _headerFocusCol;
 }

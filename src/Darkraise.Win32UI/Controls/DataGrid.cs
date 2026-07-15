@@ -21,6 +21,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
     private int _hoverCol = -1;
     private int _headerHoverCol = -1;
     private int _headerPressCol = -1; // default-text header cell held down on the sort press (D-6)
+    private int _headerFocusCol = -1; // keyboard focus parked in the header row via Ctrl+Up (D-7)
     private int _hoverX;
     private int _hoverY;
     private readonly SmoothScroller _scroller = new();
@@ -53,6 +54,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             CancelEditForLifecycle();
             ClearCellControls(); // realized cell controls are keyed to the old source items
             _focusRow = _focusCol = -1;
+            _headerFocusCol = -1;
             _itemsSource = value;
             _selectedIndex = -1;
             ClearSelectionSets();
@@ -397,6 +399,9 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                 }
             }
 
+            if (c == _headerFocusCol && IsFocusVisible)
+                PaintHeaderFocusRing(ctx, x, originY, cw);
+
             if (c < Columns.Count - 1)
                 ctx.DrawLine(x + cw, originY, x + cw, originY + HeaderHeight, Tokens.Border);
 
@@ -404,6 +409,16 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         }
 
         ctx.DrawLine(originX, originY + HeaderHeight, originX + totalWidth, originY + HeaderHeight, Tokens.Border);
+    }
+
+    // §6 focus-visible ring (1px BorderFocus + Primary halo) scoped to the keyboard-focused header
+    // cell — the same two-part face treatment Calendar's grid focus uses — composing OVER the D-6
+    // hover/pressed/sorted fills, which paint before it in the column loop above.
+    private void PaintHeaderFocusRing(IDrawingContext ctx, int x, int originY, int cw)
+    {
+        ctx.DrawRoundedRect(x + 2f, originY + 2f, cw - 4f, HeaderHeight - 4f, Tokens.RadiusSm, Tokens.BorderFocus, 1f);
+        var halo = Tokens.Primary.Base.WithAlpha((byte)(255 * Tokens.FocusHaloAlpha));
+        ctx.DrawRoundedRect(x, originY, cw, HeaderHeight, Tokens.RadiusSm + 2f, halo, Tokens.FocusHaloWidth);
     }
 
     private DataGridCellPaintContext BuildCellPaintContext(
@@ -1022,6 +1037,8 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         if (_isBusy)
             return; // §6 Busy row: input ignored — skeleton rows are not rows
 
+        ExitHeaderFocus(); // pointer input takes over from the Ctrl+Up header mode
+
         if (button == MouseButton.Right)
         {
             CommitEditOnFocusLoss();
@@ -1135,27 +1152,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                 return;
 
             _headerPressCol = col; // pressed fill, instant (data.md header pressed); cleared on release/leave
-
-            foreach (var c in Columns)
-            {
-                if (c != column)
-                    c.SortDirection = null;
-            }
-
-            var previous = column.SortDirection;
-            column.SortDirection = previous switch
-            {
-                null => Controls.SortDirection.Ascending,
-                Controls.SortDirection.Ascending => Controls.SortDirection.Descending,
-                Controls.SortDirection.Descending => null,
-                _ => null,
-            };
-
-            CancelEditForLifecycle();
-            BeginSortAnimation(col, column.SortDirection);
-            ApplySort(column, column.SortDirection);
-            Invalidate();
-            SortChanged?.Invoke(column, column.SortDirection);
+            CycleSort(col);
         }
         else
         {
@@ -1317,6 +1314,17 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
 
     protected internal override bool OnKeyDown(int keyCode)
     {
+        bool ctrl = (NativeMethods.GetKeyState(0x11) & 0x8000) != 0; // VK_CONTROL
+        bool shift = (NativeMethods.GetKeyState(0x10) & 0x8000) != 0; // VK_SHIFT
+        return HandleKeyDown(keyCode, ctrl, shift);
+    }
+
+    /// <summary>
+    /// Explicit-modifier core (the Chart/Slider seam pattern — <c>GetKeyState</c> reads the real
+    /// keyboard, which is non-deterministic headlessly, so it lives only in the thin override above).
+    /// </summary>
+    internal bool HandleKeyDown(int keyCode, bool ctrl, bool shift)
+    {
         base.OnKeyDown(keyCode);
 
         if (_isBusy)
@@ -1340,6 +1348,16 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         int count = _itemsSource?.Count ?? 0;
         if (count == 0)
             return false;
+
+        // D-7 header-focus mode (data.md:84): while the keyboard focus sits in the header row,
+        // Left/Right pick a column, Enter/Space cycle sort, Down returns to rows. Any key the
+        // mode doesn't own drops it first and then processes normally.
+        if (_headerFocusCol >= 0)
+        {
+            if (HandleHeaderFocusKey(keyCode))
+                return true;
+            ExitHeaderFocus();
+        }
 
         switch (keyCode)
         {
@@ -1371,25 +1389,39 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                 return false;
 
             case 0x25: // VK_LEFT
-                MoveFocus(0, -1);
+                MoveFocus(0, -1, shift);
                 return true;
 
             case 0x27: // VK_RIGHT
-                MoveFocus(0, 1);
+                MoveFocus(0, 1, shift);
                 return true;
 
             case 0x28: // VK_DOWN
-                MoveFocus(1, 0);
+                MoveFocus(1, 0, shift);
                 return true;
 
-            case 0x26: // VK_UP
-                MoveFocus(-1, 0);
+            case 0x26: // VK_UP — Ctrl+Up moves focus into the header row (data.md:84)
+                if (ctrl)
+                {
+                    EnterHeaderFocus();
+                    return true;
+                }
+                MoveFocus(-1, 0, shift);
                 return true;
+
+            case 0x21: // VK_PRIOR — PageUp jumps a viewport of rows (data.md:81)
+            case 0x22: // VK_NEXT — PageDown
+            {
+                int page = Math.Max(1, DataAreaHeight / Math.Max(RowHeight, 1));
+                MoveFocus(keyCode == 0x21 ? -page : page, 0, shift);
+                return true;
+            }
+
+            case 0x41 when ctrl: // Ctrl+A — select all (data.md:82); Multiple selection mode only
+                return SelectAllUnits();
 
             case 0x24: // VK_HOME — first column of the row (Ctrl+Home → first row)
             {
-                bool ctrl = (NativeMethods.GetKeyState(0x11) & 0x8000) != 0; // VK_CONTROL
-                bool shift = (NativeMethods.GetKeyState(0x10) & 0x8000) != 0; // VK_SHIFT
                 int r = _focusRow >= 0 ? _focusRow : 0;
                 int c = _focusCol >= 0 ? _focusCol : 0;
                 SetFocusedCell(ctrl ? 0 : r, ctrl ? c : 0);
@@ -1399,8 +1431,6 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
 
             case 0x23: // VK_END — last column of the row (Ctrl+End → last row)
             {
-                bool ctrl = (NativeMethods.GetKeyState(0x11) & 0x8000) != 0; // VK_CONTROL
-                bool shift = (NativeMethods.GetKeyState(0x10) & 0x8000) != 0; // VK_SHIFT
                 int r = _focusRow >= 0 ? _focusRow : 0;
                 int c = _focusCol >= 0 ? _focusCol : 0;
                 SetFocusedCell(ctrl ? count - 1 : r, ctrl ? c : Columns.Count - 1);
@@ -1409,10 +1439,102 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
             }
 
             case 0x09: // VK_TAB — advance to next/prev editable cell (Shift reverses)
-                TabToNextEditable(forward: (NativeMethods.GetKeyState(0x10) & 0x8000) == 0); // Shift = 0x10
+                TabToNextEditable(forward: !shift);
                 return true;
         }
         return false;
+    }
+
+    /// <summary>
+    /// The one sort entry point for both input modalities (D-7): header click and header-focus
+    /// Enter/Space cycle ascending → descending → none through the same indicator animation and
+    /// <see cref="ApplySort"/>/<see cref="SortChanged"/> path.
+    /// </summary>
+    private void CycleSort(int col)
+    {
+        if (!IsSortable || col < 0 || col >= Columns.Count)
+            return;
+        var column = Columns[col];
+        if (!column.Sortable)
+            return;
+
+        foreach (var c in Columns)
+        {
+            if (c != column)
+                c.SortDirection = null;
+        }
+
+        var previous = column.SortDirection;
+        column.SortDirection = previous switch
+        {
+            null => Controls.SortDirection.Ascending,
+            Controls.SortDirection.Ascending => Controls.SortDirection.Descending,
+            Controls.SortDirection.Descending => null,
+            _ => null,
+        };
+
+        CancelEditForLifecycle();
+        BeginSortAnimation(col, column.SortDirection);
+        ApplySort(column, column.SortDirection);
+        Invalidate();
+        SortChanged?.Invoke(column, column.SortDirection);
+    }
+
+    // ── D-7 header-focus mode ──
+
+    private void EnterHeaderFocus()
+    {
+        if (Columns.Count == 0)
+            return;
+        _headerFocusCol = Math.Clamp(_focusCol, 0, Columns.Count - 1);
+        Invalidate();
+    }
+
+    private void ExitHeaderFocus()
+    {
+        if (_headerFocusCol < 0)
+            return;
+        _headerFocusCol = -1;
+        Invalidate();
+    }
+
+    private bool HandleHeaderFocusKey(int keyCode)
+    {
+        switch (keyCode)
+        {
+            case 0x25: // VK_LEFT — pick the previous column
+                _headerFocusCol = Math.Max(0, _headerFocusCol - 1);
+                Invalidate();
+                return true;
+
+            case 0x27: // VK_RIGHT — pick the next column
+                _headerFocusCol = Math.Min(Columns.Count - 1, _headerFocusCol + 1);
+                Invalidate();
+                return true;
+
+            case 0x26: // VK_UP — already in the header row; swallowed so focus can't fall out the top
+                return true;
+
+            case 0x28: // VK_DOWN — returns to rows (data.md:85), landing in the picked column
+            {
+                int col = _headerFocusCol;
+                ExitHeaderFocus();
+                SetFocusedCell(_focusRow >= 0 ? _focusRow : 0, col);
+                return true;
+            }
+
+            case 0x0D: // VK_RETURN — cycle sort ascending → descending → none (data.md:85)
+            case 0x20: // VK_SPACE
+                CycleSort(_headerFocusCol);
+                return true;
+
+            case 0x1B: // VK_ESCAPE — leave the mode in place; swallowed so it can't also dismiss an ancestor overlay
+                ExitHeaderFocus();
+                return true;
+
+            default:
+                return false;
+        }
     }
 
     private void EnsureVisible(int index)
@@ -1451,6 +1573,7 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
     protected internal override void OnLostFocus()
     {
         CommitEditOnFocusLoss();
+        ExitHeaderFocus();
         base.OnLostFocus();
         InvalidateBoxStyle();
     }

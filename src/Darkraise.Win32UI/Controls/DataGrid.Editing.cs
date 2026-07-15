@@ -85,14 +85,13 @@ public partial class DataGrid
         Invalidate();
     }
 
-    private void MoveFocus(int dRow, int dCol)
+    private void MoveFocus(int dRow, int dCol, bool shift)
     {
         if (_focusRow < 0)
             SetFocusedCell(0, 0);
         else
             SetFocusedCell(_focusRow + dRow, _focusCol + dCol);
         // Selection follows the focus; Shift extends a range (Multiple mode).
-        bool shift = (NativeMethods.GetKeyState(0x10) & 0x8000) != 0; // VK_SHIFT
         if (_focusRow >= 0)
             ApplySelection(_focusRow, _focusCol, ctrl: false, shift: shift);
     }
@@ -928,7 +927,7 @@ public partial class DataGrid
 
     internal void SetFocusedCellForTest(int row, int col) => SetFocusedCell(row, col);
 
-    internal void MoveFocusForTest(int dRow, int dCol) => MoveFocus(dRow, dCol);
+    internal void MoveFocusForTest(int dRow, int dCol, bool shift = false) => MoveFocus(dRow, dCol, shift);
 
     internal void PaintForegroundForTest(IDrawingContext ctx, Rectangle area) => OnPaintForeground(ctx, area);
 
