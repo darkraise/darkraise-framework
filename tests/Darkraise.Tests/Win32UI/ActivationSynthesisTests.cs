@@ -163,12 +163,12 @@ public class ActivationSynthesisTests
 
         button.OnKeyDown(VkSpace);
         // Pressed fill: default Secondary variant on a base host (dead-end HostSurface walk) —
-        // the host-relative press step above its Surface1 rest fill.
+        // the host-relative press step above its SurfaceRaised rest fill.
         Assert.Equal(ThemeManager.Current.Surface3, button.CurrentBoxStyle.Background);
 
         button.CancelKeyActivation();
 
-        Assert.Equal(ThemeManager.Current.Surface1, button.CurrentBoxStyle.Background); // rest fill, not the stale pressed cache
+        Assert.Equal(ThemeManager.Current.SurfaceRaised, button.CurrentBoxStyle.Background); // rest fill, not the stale pressed cache
     }
 
     // ── Toggle (Enter + Space) ──

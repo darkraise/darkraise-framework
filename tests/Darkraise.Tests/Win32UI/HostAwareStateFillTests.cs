@@ -136,6 +136,66 @@ public class HostAwareStateFillTests
     }
 
     [Fact]
+    public void SecondaryButton_RestsOnSurfaceRaised_WithBorder()
+    {
+        // actions.md Button States, Secondary Rest: "SurfaceRaised + Border" — the role surface,
+        // not the Surface1 state-step token (A-10).
+        var btn = new Button { Text = "Save", Variant = ButtonVariant.Secondary };
+        Host(SurfaceLevel.Base, btn);
+
+        Assert.Equal(ThemeManager.Current.SurfaceRaised, btn.CurrentBoxStyle.Background);
+        Assert.Equal(ThemeManager.Current.Border, btn.CurrentBoxStyle.BorderColor);
+    }
+
+    [Fact]
+    public void SecondaryButton_BorderLiftsToBorderHover_OnHoverAndPress()
+    {
+        // actions.md Button States, Secondary Hover/Pressed: the border lifts to BorderHover in
+        // both states (A-10's "border never lifts").
+        var btn = new Button { Text = "Save", Variant = ButtonVariant.Secondary };
+        Host(SurfaceLevel.Base, btn);
+
+        btn.IsHovered = true;
+        Assert.Equal(ThemeManager.Current.BorderHover, btn.CurrentBoxStyle.BorderColor);
+
+        btn.IsPressed = true;
+        Assert.Equal(ThemeManager.Current.BorderHover, btn.CurrentBoxStyle.BorderColor);
+    }
+
+    [Fact]
+    public void GhostButton_TextLabel_RestsAtForeground()
+    {
+        // actions.md Ghost rest: "Foreground label (ForegroundMuted glyph when icon-only)" — a
+        // ghost TEXT button never rests muted (A-11).
+        var btn = new Button { Text = "Ghost", Variant = ButtonVariant.Ghost };
+        Host(SurfaceLevel.Base, btn);
+        btn.ArrangeOverride(new Rectangle(0, 0, 100, 32));
+
+        var ctx = new RecordingDrawingContext();
+        btn.OnPaintContent(ctx, new Rectangle(0, 0, 100, 32));
+
+        Assert.Contains(ctx.Texts, t => t.Text == "Ghost" && t.Color.Equals(ThemeManager.Current.Foreground));
+    }
+
+    [Fact]
+    public void GhostButton_IconOnly_RestsAtForegroundMuted_AndLiftsOnHover()
+    {
+        // The icon-only exception to the rule above, with the §6 hover rise to Foreground.
+        var btn = new Button { Icon = IconKind.Copy, Variant = ButtonVariant.Ghost };
+        Host(SurfaceLevel.Base, btn);
+        btn.ArrangeOverride(new Rectangle(0, 0, 32, 32));
+
+        var rest = new RecordingDrawingContext();
+        btn.OnPaintContent(rest, new Rectangle(0, 0, 32, 32));
+        Assert.Contains(rest.Rects, r => r.Op == "StrokePath" && r.Color.Equals(ThemeManager.Current.ForegroundMuted));
+
+        btn.IsHovered = true;
+        var hover = new RecordingDrawingContext();
+        btn.OnPaintContent(hover, new Rectangle(0, 0, 32, 32));
+        Assert.Contains(hover.Rects, r => r.Op == "StrokePath" && r.Color.Equals(ThemeManager.Current.Foreground));
+    }
+
+    [Fact]
     public void ToggleSwitch_OnBaseHost_HoverTrack_ClearsItsOwnSunkenTrack()
     {
         // M2: the off-track RESTS at SurfaceSunken, so even on a base host the hover step must
@@ -153,8 +213,8 @@ public class HostAwareStateFillTests
     [Fact]
     public void SecondaryButton_OnBaseHost_HoversToSurface2_PressesToSurface3()
     {
-        // Secondary rests at Surface1, so its effective rung is max(host, rest fill): the hover
-        // must clear the control's own rest fill, not just the base host.
+        // Secondary rests on SurfaceRaised, so its effective rung is max(host, rest fill): the
+        // hover must clear the control's own rest fill, not just the base host.
         var btn = new Button { Text = "Save", Variant = ButtonVariant.Secondary };
         Host(SurfaceLevel.Base, btn);
 

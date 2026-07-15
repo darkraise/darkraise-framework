@@ -88,6 +88,8 @@ public class Button : Control, IFrameTickable
     /// <summary>Icon edge length in pixels.</summary>
     public float IconSize { get; set; } = 16f;
 
+    private bool IsIconOnly => Icon.HasValue && string.IsNullOrEmpty(Text);
+
     private bool _isBusy;
     private readonly BusySpinner _busySpinner = new();
 
@@ -317,8 +319,8 @@ public class Button : Control, IFrameTickable
                 Tokens.Warning.Foreground,
                 null
             ),
-            // Ghost mirrors the web template's `text-muted-foreground` at rest;
-            // hover swaps to the full foreground over a low-contrast surface fill.
+            // Ghost rests label-first: a text label is Foreground; only an icon-only glyph rests
+            // muted and rises on hover (actions.md Ghost rest row).
             // Hover/press washes are host-relative (§3.1/§6): one visible step above whatever
             // surface actually hosts the button — Surface1 on the page, Surface3 on overlays,
             // BorderHover as the top-of-ladder press fill — resolved via HostSurface.
@@ -326,7 +328,7 @@ public class Button : Control, IFrameTickable
                 IsPressed ? Tokens.PressStepFor(HostSurface)
                 : IsHovered ? Tokens.HoverStepFor(HostSurface)
                 : Color.Transparent,
-                IsHovered ? Tokens.Foreground : Tokens.ForegroundMuted,
+                IsIconOnly && !IsHovered ? Tokens.ForegroundMuted : Tokens.Foreground,
                 null
             ),
             // Outline matches the web template: a primary-tinted 60% alpha
@@ -339,12 +341,15 @@ public class Button : Control, IFrameTickable
                 Tokens.Foreground,
                 (Color?)(IsHovered ? Tokens.Primary.Base.WithAlpha(230) : Tokens.Primary.Base.WithAlpha(153))
             ),
-            _ => ( // Secondary (default) — rests at Surface1, so the step clears the rest fill too
-                IsPressed ? Tokens.PressStepFor(HostSurface, SurfaceLevel.Surface1)
-                : IsHovered ? Tokens.HoverStepFor(HostSurface, SurfaceLevel.Surface1)
-                : Tokens.Surface1,
+            // Secondary (default) — rests on the SurfaceRaised role fill with a Border that lifts
+            // to BorderHover on hover/press (actions.md Secondary row); the state steps clear the
+            // Raised-family rest fill as well as the host.
+            _ => (
+                IsPressed ? Tokens.PressStepFor(HostSurface, SurfaceLevel.Raised)
+                : IsHovered ? Tokens.HoverStepFor(HostSurface, SurfaceLevel.Raised)
+                : Tokens.SurfaceRaised,
                 Tokens.Foreground,
-                (Color?)Tokens.Border
+                (Color?)(IsPressed || IsHovered ? Tokens.BorderHover : Tokens.Border)
             ),
         };
 
@@ -448,7 +453,7 @@ public class Button : Control, IFrameTickable
         // Icon-only buttons are square at the control height (the web
         // template's size="icon"); the text padding would otherwise widen a
         // 16px glyph into a 40x32 pill. Exempt from the min-text-width clamp below.
-        if (Icon.HasValue && string.IsNullOrEmpty(Text))
+        if (IsIconOnly)
             return new Size(Width > 0 ? Width : h, h);
         var textW = string.IsNullOrEmpty(Text) ? 0 : (int)Renderer.MeasureText(Text, labelFontSize, Tokens.FontWeightBold).Width;
         int iconW = Icon.HasValue ? (int)MathF.Ceiling(IconSize) : 0;
