@@ -612,6 +612,8 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
         IntPtr geomPtr;
         if (radius.IsUniform)
         {
+            // D2D clamps RadiusX/Y per axis, which would round an over-large radius into an
+            // ellipse wider than it is tall; clamp uniformly so the corners stay circular.
             float r = ClampRadius(radius.TopLeft, w, h);
             var rr = new D2D1_ROUNDED_RECT
             {
@@ -624,11 +626,16 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
         }
         else
         {
-            // Asymmetric corners require a path geometry. Fall back to the
-            // bounding box for now — the per-corner path is wired up in a later
-            // pass once the uniform case is verified in the demo app.
-            SetClip((int)x, (int)y, (int)w, (int)h);
-            return;
+            // Asymmetric corners have no rounded-rect primitive: trace the same per-corner figure the
+            // matching fill uses (IPathBuilder.AddRoundedRect), so clip and fill agree corner for corner.
+            using var path = new D2DPathBuilder();
+            ((IPathBuilder)path).AddRoundedRect(x, y, w, h, radius);
+            geomPtr = AcquireGeometryPointer(path);
+            if (geomPtr == IntPtr.Zero)
+            {
+                SetClip((int)x, (int)y, (int)w, (int)h);
+                return;
+            }
         }
 
         if (TryPushLayerWithMask(geomPtr))
@@ -649,18 +656,41 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
         if (path is not D2DPathBuilder d2dPath)
             return;
 
-        if (!d2dPath.IsClosed)
-            d2dPath.Close();
+        IntPtr geomPtr = AcquireGeometryPointer(d2dPath);
+        if (geomPtr != IntPtr.Zero)
+        {
+            if (TryPushLayerWithMask(geomPtr))
+            {
+                _clipStack.Push(new ClipEntry(ClipKind.GeometryLayer, geomPtr, default, 0f));
+                return;
+            }
+            Marshal.Release(geomPtr);
+        }
+
+        // PushLayer unavailable — degrade to the geometry's axis-aligned bounding box rather than
+        // leave the caller's paint unclipped.
         if (d2dPath.Geometry is not { } geom)
             return;
-
-        // Per-path PushLayer still needs a raw geometry IntPtr; until the
-        // ID2D1PathGeometry → IntPtr conversion is plumbed, fall back to the
-        // geometry's axis-aligned bounding box.
         int hr = geom.GetBounds(IntPtr.Zero, out var bounds);
         Marshal.ThrowExceptionForHR(hr);
         _rt.PushAxisAlignedClip(in bounds, D2D1_ANTIALIAS_MODE.PerPrimitive);
         _clipStack.Push(new ClipEntry(ClipKind.AxisAligned, IntPtr.Zero, bounds, 0f));
+    }
+
+    /// <summary>
+    /// Takes an owning raw reference to <paramref name="path"/>'s geometry for the vtable PushLayer
+    /// call, closing the sink first (an open geometry cannot be rendered). The caller must release it:
+    /// the clip stack does so when the entry is popped. Zero when the path has no geometry.
+    /// </summary>
+    private static unsafe IntPtr AcquireGeometryPointer(D2DPathBuilder path)
+    {
+        if (!path.IsClosed)
+            path.Close();
+        if (path.Geometry is not { } geom)
+            return IntPtr.Zero;
+        // Marshal.GetIUnknownForObject returns garbage for [GeneratedComInterface] objects
+        // (SYSLIB1099), so go through the source-gen-aware marshaller — same as the render target.
+        return (IntPtr)ComInterfaceMarshaller<ID2D1PathGeometry>.ConvertToUnmanaged(geom);
     }
 
     /// <summary>

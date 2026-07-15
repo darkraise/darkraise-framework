@@ -1,0 +1,99 @@
+namespace Darkraise.Tests.Win32UI;
+
+using System.Runtime.InteropServices;
+using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Graphics.Direct2D;
+
+/// <summary>
+/// Renders through a REAL Direct2D software DC render target bound to a DIB section, then reads the
+/// pixels back — the same offscreen path <see cref="Darkraise.Win32UI.Graphics.ControlRasterizer"/>
+/// uses, so clip behaviour is observed as actually rasterized rather than as recorded calls. No HWND
+/// is created, so this is safe in the parallel suite.
+/// </summary>
+internal static class D2DOffscreenHarness
+{
+    internal sealed record Surface(byte[] Bgra, int Size)
+    {
+        /// <summary>Premultiplied BGRA at (x, y).</summary>
+        internal (byte B, byte G, byte R, byte A) At(int x, int y)
+        {
+            int i = (y * Size + x) * 4;
+            return (Bgra[i], Bgra[i + 1], Bgra[i + 2], Bgra[i + 3]);
+        }
+
+        internal bool IsTransparent(int x, int y) => At(x, y).A == 0;
+    }
+
+    /// <summary>
+    /// Runs <paramref name="draw"/> against a live D2D context over a transparent size×size surface.
+    /// </summary>
+    internal static Surface Render(int size, Action<Direct2DDrawingContext> draw)
+    {
+        D2DFactoryManager.Initialize();
+
+        IntPtr screenDc = NativeMethods.GetDC(IntPtr.Zero);
+        IntPtr memDc = NativeMethods.CreateCompatibleDC(screenDc);
+        var bmi = new BITMAPINFOHEADER
+        {
+            biSize = (uint)Marshal.SizeOf<BITMAPINFOHEADER>(),
+            biWidth = size,
+            biHeight = -size, // top-down
+            biPlanes = 1,
+            biBitCount = 32,
+            biCompression = 0, // BI_RGB
+        };
+        IntPtr dib = NativeMethods.CreateDIBSection(memDc, in bmi, 0, out var bits, IntPtr.Zero, 0);
+        IntPtr oldObj = NativeMethods.SelectObject(memDc, dib);
+
+        ID2D1DCRenderTarget? dcRt = null;
+        Direct2DDrawingContext? ctx = null;
+        try
+        {
+            var props = new D2D1_RENDER_TARGET_PROPERTIES
+            {
+                Type = D2D1_RENDER_TARGET_TYPE.Software,
+                PixelFormat = new D2D1_PIXEL_FORMAT
+                {
+                    Format = DxgiFormat.B8G8R8A8_UNORM,
+                    AlphaMode = D2D1_ALPHA_MODE.Premultiplied,
+                },
+                DpiX = 96,
+                DpiY = 96,
+                Usage = D2D1_RENDER_TARGET_USAGE.None,
+                MinLevel = D2D1_FEATURE_LEVEL.Default,
+            };
+            int hr = D2DFactoryManager.D2DFactory.CreateDCRenderTarget(in props, out dcRt);
+            Assert.True(hr == 0 && dcRt is not null, $"CreateDCRenderTarget hr=0x{hr:X8}");
+
+            var bindRect = new D2D_RECT_L
+            {
+                Left = 0,
+                Top = 0,
+                Right = size,
+                Bottom = size,
+            };
+            Assert.Equal(0, dcRt!.BindDC(memDc, in bindRect));
+
+            ctx = new Direct2DDrawingContext(dcRt);
+            dcRt.BeginDraw();
+            dcRt.Clear(IntPtr.Zero); // transparent black
+            ctx.BeginFrame();
+            draw(ctx);
+            int hrEnd = dcRt.EndDraw(out _, out _);
+            Assert.True(hrEnd == 0, $"EndDraw hr=0x{hrEnd:X8}");
+
+            var pixels = new byte[size * size * 4];
+            Marshal.Copy(bits, pixels, 0, pixels.Length);
+            return new Surface(pixels, size);
+        }
+        finally
+        {
+            ctx?.Dispose();
+            ComHelper.Release(ref dcRt);
+            NativeMethods.SelectObject(memDc, oldObj);
+            NativeMethods.DeleteObject(dib);
+            NativeMethods.DeleteDC(memDc);
+            NativeMethods.ReleaseDC(IntPtr.Zero, screenDc);
+        }
+    }
+}
