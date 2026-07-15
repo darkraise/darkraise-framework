@@ -203,7 +203,25 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
             return;
         if (stops.Length == 1)
         {
-            FillRoundedRect(x, y, w, h, radius.TopLeft, stops[0].Color);
+            ((IDrawingContext)this).FillRoundedRect(x, y, w, h, radius, stops[0].Color);
+            return;
+        }
+
+        // D2D's rounded-rect primitive carries one radius pair, so asymmetric corners have to come
+        // from the clip: mask to the per-corner figure and fill it square.
+        if (!radius.IsUniform && radius.HasRounding)
+        {
+            using var path = new D2DPathBuilder();
+            ((IPathBuilder)path).AddRoundedRect(x, y, w, h, radius);
+            SetClipPath(path);
+            try
+            {
+                FillRoundedRectGradient(x, y, w, h, CornerRadius.Zero, gradient);
+            }
+            finally
+            {
+                ResetClip();
+            }
             return;
         }
 

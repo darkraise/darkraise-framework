@@ -57,6 +57,27 @@ public class D2DClipGeometryTests
         Assert.False(surface.IsTransparent(Size / 2, Size / 2));
     }
 
+    // #2 (fills): FillRoundedRectGradient took per-corner radii but painted every corner at
+    // radius.TopLeft, so square corners came out rounded.
+    [Fact]
+    public void FillRoundedRectGradient_HonoursPerCornerRadii()
+    {
+        var gradient = new LinearGradient(
+            (0f, 0f),
+            (0f, 1f),
+            new GradientStop[] { new(0f, new Color(255, 0, 0)), new(1f, new Color(0, 0, 255)) }
+        );
+
+        var surface = D2DOffscreenHarness.Render(
+            Size,
+            ctx => ctx.FillRoundedRectGradient(0, 0, Size, Size, new CornerRadius(24f, 0f, 0f, 0f), gradient)
+        );
+
+        Assert.True(surface.IsTransparent(1, 1), "top-left radius is 24, so (1,1) must be rounded away");
+        Assert.False(surface.IsTransparent(Size - 2, 1), "top-right radius is 0, so (62,1) must stay square and paint");
+        Assert.False(surface.IsTransparent(Size / 2, Size / 2), "the centre must paint");
+    }
+
     // #1: SetClipPath degraded to the geometry's axis-aligned bounding box, so everything painted.
     [Fact]
     public void SetClipPath_ClipsToTheGeometry_NotItsBoundingBox()
