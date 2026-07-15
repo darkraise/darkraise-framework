@@ -259,6 +259,22 @@ public class MultiSelect : Control, IFrameTickable
             var tagBg = tagHovered ? Color.Lerp(Tokens.Surface3, Tokens.Foreground, 0.10f) : Tokens.Surface3;
             ctx.FillRoundedRect(curX, tagY, tagW, tagH, tagRadius, tagBg);
 
+            // S-17: the keyboard chip cursor — §6 ring + halo on the focused chip.
+            if (drawn == _focusedChip)
+            {
+                var chipRing = FocusRing.Default(Tokens);
+                VisualTreeRenderer.PaintFocusRingAt(
+                    ctx,
+                    curX,
+                    tagY,
+                    tagW,
+                    tagH,
+                    new CornerRadius(tagRadius),
+                    chipRing,
+                    chipRing.Width
+                );
+            }
+
             // Tag text
             Renderer.DrawText(
                 ctx,
@@ -335,6 +351,15 @@ public class MultiSelect : Control, IFrameTickable
 
     internal void PaintContentForTest(IDrawingContext ctx, Layout.Rectangle contentArea) => OnPaintContent(ctx, contentArea);
 
+    /// <summary>Create the lazy popover and mark it HWND-free so keyboard-open tests never leak a
+    /// real popup window (the 756f486 ghost-HWND class).</summary>
+    internal Popover EnsureHwndFreePopoverForTest()
+    {
+        EnsurePopover();
+        _popover!.HwndFreeOpenForTest = true;
+        return _popover;
+    }
+
     protected internal override void OnGotFocus()
     {
         base.OnGotFocus();
@@ -344,12 +369,76 @@ public class MultiSelect : Control, IFrameTickable
     protected internal override void OnLostFocus()
     {
         base.OnLostFocus();
+        ClearChipFocus();
         InvalidateBoxStyle();
+    }
+
+    // ── Chip focus model (S-17, selection.md MultiSelect keyboard) ──
+    // "Left/Right move a focus ring across chips, Delete or Backspace removes the focused chip,
+    // Backspace with no chip focused removes the last chip." Position indexes the ORDERED
+    // selection (the paint order); -1 = no chip focused (the field owns the caret).
+
+    private int _focusedChip = -1;
+
+    internal int FocusedChipForTest => _focusedChip;
+
+    private void ClearChipFocus()
+    {
+        if (_focusedChip < 0)
+            return;
+        _focusedChip = -1;
+        Invalidate();
+    }
+
+    private bool HandleChipKey(int keyCode)
+    {
+        var order = _selectedIndices.Order().ToList();
+        switch (keyCode)
+        {
+            case 0x25: // VK_LEFT — enter the chip row from its right end, then walk left
+                if (order.Count == 0)
+                    return false;
+                _focusedChip = _focusedChip < 0 ? order.Count - 1 : Math.Max(_focusedChip - 1, 0);
+                Invalidate();
+                return true;
+            case 0x27: // VK_RIGHT — walk right; stepping past the last chip returns to the field
+                if (_focusedChip < 0)
+                    return false;
+                if (_focusedChip >= order.Count - 1)
+                    ClearChipFocus();
+                else
+                {
+                    _focusedChip++;
+                    Invalidate();
+                }
+                return true;
+            case 0x2E: // VK_DELETE — removes the focused chip only
+            case 0x08: // VK_BACK — focused chip, else the LAST chip
+                if (_focusedChip >= 0 && _focusedChip < order.Count)
+                {
+                    Deselect(order[_focusedChip]);
+                    // §10 focus-neighbor rule: the next chip slides into the freed position;
+                    // deleting the last chip focuses the new last; none left clears.
+                    _focusedChip = _selectedIndices.Count == 0 ? -1 : Math.Min(_focusedChip, _selectedIndices.Count - 1);
+                    Invalidate();
+                    return true;
+                }
+                if (keyCode == 0x08 && order.Count > 0)
+                {
+                    Deselect(order[^1]);
+                    return true;
+                }
+                return false;
+        }
+        return false;
     }
 
     protected internal override bool OnKeyDown(int keyCode)
     {
         base.OnKeyDown(keyCode);
+
+        if (HandleChipKey(keyCode))
+            return true;
 
         switch (keyCode)
         {
@@ -367,6 +456,24 @@ public class MultiSelect : Control, IFrameTickable
                     return true;
                 }
                 return false;
+            case 0x24: // VK_HOME — first list row while open (ComboBox parity)
+                if (IsOpen)
+                {
+                    _list?.MoveHighlight(-_items.Count);
+                    return true;
+                }
+                return false;
+            case 0x23: // VK_END — last list row while open
+                if (IsOpen)
+                {
+                    _list?.MoveHighlight(_items.Count);
+                    return true;
+                }
+                return false;
+            case 0x73: // VK_F4 — toggles the popup (ComboBox parity)
+                EnsurePopover();
+                _popover!.IsOpen = !IsOpen;
+                return true;
             case 0x0D: // VK_RETURN — always toggles or opens
             case 0x20: // VK_SPACE
                 if (IsOpen)
