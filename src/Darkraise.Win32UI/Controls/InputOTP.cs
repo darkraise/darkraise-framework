@@ -12,7 +12,7 @@ using Darkraise.Win32UI.Theming;
 /// The active slot is always the first empty one (or the last when full), so focus can
 /// never land on an intermediate slot past filled ones. A disabled control ignores input.
 /// </summary>
-public class InputOTP : Control
+public class InputOTP : Control, IFrameTickable
 {
     private const int SlotW = 44;
     private const int SlotH = 52;
@@ -75,6 +75,57 @@ public class InputOTP : Control
         }
     }
 
+    private bool _hasError;
+
+    /// <summary>
+    /// text-input.md InputOTP Invalid row (rejected code): all slot borders turn
+    /// <c>Destructive</c>, the value clears, and the active slot returns to the first (the
+    /// derived-frontier index follows the cleared value for free). The message renders in the
+    /// wrapping <see cref="Field"/>. Typing again clears the flag — the failure marker must not
+    /// outlive the rejected code.
+    /// </summary>
+    public bool HasError
+    {
+        get => _hasError;
+        set
+        {
+            if (_hasError == value)
+                return;
+            _hasError = value;
+            if (value)
+                SetValue("");
+            Invalidate(); // slot borders are content-painted — no box style to invalidate
+        }
+    }
+
+    private bool _isBusy;
+    private readonly BusySpinner _busySpinner = new();
+
+    /// <summary>
+    /// text-input.md InputOTP Busy row (verifying): slots at rest (no active border, no caret)
+    /// with input ignored; a 16px spinner + <see cref="BusyText"/> renders below the slots; focus
+    /// is preserved. Size-affecting — the status row adds height.
+    /// </summary>
+    public bool IsBusy
+    {
+        get => _isBusy;
+        set
+        {
+            if (_isBusy == value)
+                return;
+            _isBusy = value;
+            if (value)
+                _busySpinner.Start(this);
+            else
+                _busySpinner.Stop(this);
+            Invalidate();
+            RequestHostLayout(); // the status row below the slots changes the measured height
+        }
+    }
+
+    /// <summary>The Small status line beside the busy spinner. Default per spec copy.</summary>
+    public string BusyText { get; set; } = "Verifying…";
+
     // The slot the user is editing: the first empty one, or the last slot when full.
     // Derived from the (always gap-free) value, so focus can't sit on an intermediate
     // empty slot while later slots are filled.
@@ -114,14 +165,15 @@ public class InputOTP : Control
 
     protected internal override void OnChar(char c)
     {
-        if (!Enabled || _value.Length >= _length || !IsAcceptable(c))
+        if (!Enabled || _isBusy || _value.Length >= _length || !IsAcceptable(c))
             return;
+        HasError = false; // retry begins — drop the rejected-code marker before the new digit lands
         SetValue(_value + c); // append → ActiveIndex auto-advances to the next slot
     }
 
     protected internal override bool OnKeyDown(int keyCode)
     {
-        if (!Enabled)
+        if (!Enabled || _isBusy)
             return false;
         if (keyCode == VkBack && _value.Length > 0)
         {
@@ -147,37 +199,62 @@ public class InputOTP : Control
 
     protected override void OnDisposing()
     {
+        _busySpinner.Stop(this);
         OwnerWindow?.UnregisterCaretBlinker(this);
         base.OnDisposing();
     }
 
+    public override void ArrangeOverride(Rectangle bounds)
+    {
+        base.ArrangeOverride(bounds);
+        // Visual-node controls have no HWND to trigger registration earlier — lazily register the
+        // first time OwnerWindow/FrameScheduler become available (Button's busy hook).
+        if (_isBusy)
+            _busySpinner.Start(this);
+    }
+
+    void IFrameTickable.OnFrameTick(float deltaMs)
+    {
+        _busySpinner.OnFrameTick(deltaMs);
+        Invalidate();
+    }
+
     // ── Layout + paint ──
 
-    public override Size MeasureOverride(Size available) => new(RowWidth, SlotH);
+    private static int StatusRowH => (int)BusySpinner.Diameter;
+
+    public override Size MeasureOverride(Size available) => new(RowWidth, SlotH + (_isBusy ? Gap + StatusRowH : 0));
 
     private int RowWidth => _length * SlotW + System.Math.Max(_length - 1, 0) * Gap;
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
         int active = ActiveIndex;
-        bool showActive = Enabled && IsFocused;
+        bool showActive = Enabled && IsFocused && !_isBusy; // busy: slots at rest, caret hidden
 
         // Centre the slot row within the control, and each slot vertically — so the row
-        // stays centred even when a stretching parent makes the control wider/taller.
+        // stays centred even when a stretching parent makes the control wider/taller. While
+        // busy the centred block also holds the spinner + status text below the slots.
+        int blockH = SlotH + (_isBusy ? Gap + StatusRowH : 0);
         float startX = contentArea.X + System.Math.Max(0, (contentArea.Width - RowWidth) / 2f);
-        float top = contentArea.Y + System.Math.Max(0, (contentArea.Height - SlotH) / 2f);
+        float top = contentArea.Y + System.Math.Max(0, (contentArea.Height - blockH) / 2f);
 
         for (int i = 0; i < _length; i++)
         {
             float x = startX + i * (SlotW + Gap);
             bool slotActive = showActive && i == active;
 
-            var border = slotActive ? Tokens.Primary.Base : Tokens.Border;
+            // Invalid outranks the active-slot accent: ALL slot borders turn Destructive.
+            var border =
+                _hasError ? Tokens.Destructive.Base
+                : slotActive ? Tokens.Primary.Base
+                : Tokens.Border;
             float bw = slotActive ? 1.5f : 1f;
             ctx.FillRoundedRectWithBorder(x, top, SlotW, SlotH, Tokens.RadiusMd, Tokens.SurfaceSunken, border, bw);
 
             // §6/TI-6: keyboard focus adds the outside halo on the ACTIVE slot — the slot's own
             // accent border is the any-focus feedback, so the halo alone marks focus-visible.
+            // Destructive-tinted while invalid (the text-input recipe).
             if (slotActive && IsFocusVisible)
                 VisualTreeRenderer.PaintFocusRingAt(
                     ctx,
@@ -186,7 +263,7 @@ public class InputOTP : Control
                     SlotW,
                     SlotH,
                     new CornerRadius(Tokens.RadiusMd),
-                    FocusRing.Halo(Tokens),
+                    FocusRing.Halo(Tokens, _hasError ? Tokens.Destructive : null),
                     Tokens.FocusHaloWidth
                 );
 
@@ -215,6 +292,30 @@ public class InputOTP : Control
                 float cy = top + (SlotH - ch) / 2f;
                 ctx.DrawLine(cx, cy, cx, cy + ch, Tokens.Foreground, 1.5f);
             }
+        }
+
+        if (_isBusy)
+        {
+            // Busy row: 16px spinner + Small "Verifying…" centred below the slot row.
+            float statusY = top + SlotH + Gap;
+            float textW = MathF.Ceiling(Renderer.MeasureText(BusyText, Tokens.FontSizeSm).Width);
+            float pairW = BusySpinner.Diameter + Tokens.SpacingXs + textW;
+            float pairX = startX + System.Math.Max(0, (RowWidth - pairW) / 2f);
+            var spinnerSlot = new Rectangle((int)pairX, (int)statusY, (int)BusySpinner.Diameter, StatusRowH);
+            _busySpinner.Paint(ctx, spinnerSlot, Tokens.ForegroundMuted);
+            Renderer.DrawText(
+                ctx,
+                BusyText,
+                Tokens.ForegroundMuted,
+                pairX + BusySpinner.Diameter + Tokens.SpacingXs,
+                statusY,
+                textW,
+                StatusRowH,
+                Tokens.FontSizeSm,
+                Tokens.FontWeightNormal,
+                hAlign: 0,
+                vAlign: 1
+            );
         }
     }
 }
