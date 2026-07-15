@@ -116,13 +116,14 @@ public class RadioButton : Control, IFrameTickable
         float s = IndicatorSize;
 
         // Unselected ring base — always painted; the selected look fades in over it.
-        // Hover lifts to Surface3 (not Surface2) so the circle stays distinct when the radio is
-        // hosted on a Surface2/SurfaceOverlay background such as a popover or menu.
-        var unselFill = IsPressed || IsHovered ? Tokens.Surface3 : Tokens.Surface1;
-        var border =
-            IsPressed ? Tokens.BorderFocus
-            : IsHovered ? Tokens.BorderHover
-            : Tokens.Border;
+        // Hover/pressed washes are host-relative (§3.1/§6), resolved via HostSurface; the circle
+        // rests at Surface1, so the step must clear its own rest fill as well as the host. The
+        // stroke emphasizes to BorderHover on hover AND pressed — BorderFocus is focus-only.
+        var unselFill =
+            IsPressed ? Tokens.PressStepFor(HostSurface, SurfaceLevel.Surface1)
+            : IsHovered ? Tokens.HoverStepFor(HostSurface, SurfaceLevel.Surface1)
+            : Tokens.Surface1;
+        var border = IsPressed || IsHovered ? Tokens.BorderHover : Tokens.Border;
         ctx.FillEllipse(x, y, s, s, border);
         ctx.FillEllipse(x + 1f, y + 1f, s - 2f, s - 2f, unselFill);
 

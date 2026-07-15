@@ -142,13 +142,14 @@ public class CheckBox : Control, IFrameTickable
         float s = IndicatorSize;
         float radius = Tokens.RadiusSm;
 
-        // Hover/pressed lift to Surface3 (not Surface2) so the box stays distinct when the checkbox is
-        // hosted on a Surface2 background such as the DataGrid header; the border also emphasizes on hover.
-        var uncheckedFill = IsPressed || IsHovered ? Tokens.Surface3 : Tokens.Surface1;
-        var border =
-            IsPressed ? Tokens.BorderFocus
-            : IsHovered ? Tokens.BorderHover
-            : Tokens.Border;
+        // Hover/pressed washes are host-relative (§3.1/§6), resolved via HostSurface; the box rests
+        // at Surface1, so the step must clear its own rest fill as well as the host. The border
+        // emphasizes to BorderHover on hover AND pressed — BorderFocus is reserved for focus-visible.
+        var uncheckedFill =
+            IsPressed ? Tokens.PressStepFor(HostSurface, SurfaceLevel.Surface1)
+            : IsHovered ? Tokens.HoverStepFor(HostSurface, SurfaceLevel.Surface1)
+            : Tokens.Surface1;
+        var border = IsPressed || IsHovered ? Tokens.BorderHover : Tokens.Border;
         float t = (float)_checkT;
 
         if (t <= 0.001f)

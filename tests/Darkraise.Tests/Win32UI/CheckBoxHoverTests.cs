@@ -19,14 +19,11 @@ using Xunit;
 /// <para>Each case now states its host explicitly. §3.1's rule is "one visible step above ITS host
 /// surface", so a checkbox on a <c>Surface2</c> host steps to <c>Surface3</c> (asserted here),
 /// while the same checkbox on the page steps only to <c>Surface2</c>.</para>
-/// <para>CheckBox itself is NOT yet host-aware — it hardcodes <c>Surface3</c>
-/// (<c>CheckBox.cs:145-147</c>, carrying the same now-false workaround comment Button's conversion
-/// removed). Task 8.3 Wave 1 converts it to
+/// <para>CheckBox resolves its steps via
 /// <c>Tokens.HoverStepFor(HostSurface, restFill: SurfaceLevel.Surface1)</c> — the checkbox rests at
 /// <c>Surface1</c>, so the step must clear its own rest fill as well as the host. The Surface2-host
-/// case below holds identically before and after that conversion, which is the point: it pins the
-/// contract, not the current implementation. A base-host hover case is deliberately absent because
-/// it would pin today's hardcode; Wave 1 adds it (expecting <c>Surface2</c>) with the conversion.</para>
+/// case below held identically before and after that conversion, which is the point: it pins the
+/// contract, not the implementation.</para>
 /// </remarks>
 [Collection("ThemeManager")]
 public class CheckBoxHoverTests
@@ -87,6 +84,46 @@ public class CheckBoxHoverTests
         cb.IsHovered = true;
 
         Assert.DoesNotContain(PaintIndicator(cb).Rects, r => r.Op == "FillRoundedRectWithBorder" && ColorEq(r.Color, t.Surface2));
+    }
+
+    [Fact]
+    public void Unchecked_OnBaseHost_HoverFill_IsSurface2()
+    {
+        // §3.1 resolved on the page host: the checkbox rests at Surface1 (its own fill), so the
+        // effective rung is max(Base, Surface1) and the hover step is Surface2 — not the Surface3
+        // the pre-seam hardcode painted on every host.
+        var t = ThemeManager.Current;
+        var cb = Hosted(SurfaceLevel.Base, new CheckBox());
+        cb.IsHovered = true;
+
+        Assert.Contains(PaintIndicator(cb).Rects, r => r.Op == "FillRoundedRectWithBorder" && ColorEq(r.Color, t.Surface2));
+    }
+
+    [Fact]
+    public void Unchecked_OnSurface2Host_PressedFill_IsBorderHover()
+    {
+        // Top-of-ladder press (design-system.md:171-172): on a Surface2 host the hover is already
+        // Surface3, so the press step is BorderHover used as a fill.
+        var t = ThemeManager.Current;
+        var cb = Hosted(SurfaceLevel.Surface2, new CheckBox());
+        cb.IsHovered = true;
+        cb.IsPressed = true;
+
+        Assert.Contains(PaintIndicator(cb).Rects, r => r.Op == "FillRoundedRectWithBorder" && ColorEq(r.Color, t.BorderHover));
+    }
+
+    [Fact]
+    public void Unchecked_PressedStroke_IsBorderHover_NotBorderFocus()
+    {
+        // §6: pressed is a neutral state — the accent BorderFocus stroke is reserved for
+        // focus-visible (S-9's accent leak).
+        var t = ThemeManager.Current;
+        var cb = Hosted(SurfaceLevel.Base, new CheckBox());
+        cb.IsHovered = true;
+        cb.IsPressed = true;
+
+        var rect = PaintIndicator(cb).Rects.Find(r => r.Op == "FillRoundedRectWithBorder");
+        Assert.True(ColorEq(rect.BorderColor, t.BorderHover));
     }
 
     [Fact]
