@@ -32,6 +32,11 @@ public class WindowTitleBar : ContainerControl
     private bool _showClose = true;
     private bool _windowActive = true;
 
+    // The caption paints its own chrome fill — Surface2 active / Surface1 inactive
+    // (WindowChrome.ResolveCaptionBackground). Declare the interactive-state level so hosted
+    // controls resolve host-relative state steps that clear the caption in both states.
+    protected internal override SurfaceLevel? ProvidedSurface => SurfaceLevel.Surface2;
+
     public WindowTitleBar()
     {
         UsesBoxModel = true;

@@ -91,13 +91,13 @@ public class Swap : Control, IFrameTickable
     public Control? OnContent
     {
         get => _on;
-        set => SetContent(ref _on, value);
+        set => SetContent(ref _on, value, ref _onTintManaged);
     }
 
     public Control? OffContent
     {
         get => _off;
-        set => SetContent(ref _off, value);
+        set => SetContent(ref _off, value, ref _offTintManaged);
     }
 
     public bool IsOn
@@ -113,7 +113,10 @@ public class Swap : Control, IFrameTickable
         }
     }
 
-    private void SetContent(ref Control? field, Control? value)
+    private bool _onTintManaged;
+    private bool _offTintManaged;
+
+    private void SetContent(ref Control? field, Control? value, ref bool tintManaged)
     {
         if (ReferenceEquals(field, value))
             return;
@@ -128,8 +131,22 @@ public class Swap : Control, IFrameTickable
             if (value is ContainerControl cc)
                 ContainerControl.PropagateVisualMode(cc);
         }
+        // actions.md Swap States: icon faces rest ForegroundMuted and rise to Foreground on hover.
+        // Only faces the caller left untinted are managed — an explicit Color/ColorOverride is the
+        // caller's statement and is never overwritten.
+        tintManaged = value is Icon { Color: ThemeColor.Default, ColorOverride: null };
+        ApplyFaceTint();
         RequestHostLayout();
         Invalidate();
+    }
+
+    private void ApplyFaceTint()
+    {
+        var tint = IsHovered ? ThemeColor.Default : ThemeColor.Muted;
+        if (_onTintManaged && _on is Icon on)
+            on.Color = tint;
+        if (_offTintManaged && _off is Icon off)
+            off.Color = tint;
     }
 
     private void SyncAnimation()
@@ -202,13 +219,19 @@ public class Swap : Control, IFrameTickable
 
     protected override BoxStyle ComputeBoxStyle()
     {
-        // Filled rests on Surface3 and lifts to BorderHover on hover; Default/Outlined are transparent at
-        // rest with a subtle Surface3 hover wash — Surface2 would vanish into a Surface2 host (e.g. the
-        // title-bar caption).
+        // Filled rests on Surface3 (the variant's chrome, actions.md Swap variants table);
+        // Default/Outlined rest transparent. Hover is one visible step above the actual host and
+        // press one further (§3.1/§6), resolved via HostSurface — which for the Surface3 rest fill
+        // caps at BorderHover-as-fill. The title-bar-caption case the old blanket Surface3 wash
+        // protected now resolves through WindowTitleBar.ProvidedSurface.
         Color? background = _variant switch
         {
-            SwapVariant.Filled => IsHovered ? Tokens.BorderHover : Tokens.Surface3,
-            _ => IsHovered ? Tokens.Surface3 : null,
+            SwapVariant.Filled => IsPressed ? Tokens.PressStepFor(HostSurface, SurfaceLevel.Surface3)
+            : IsHovered ? Tokens.HoverStepFor(HostSurface, SurfaceLevel.Surface3)
+            : Tokens.Surface3,
+            _ => IsPressed ? Tokens.PressStepFor(HostSurface)
+            : IsHovered ? Tokens.HoverStepFor(HostSurface)
+            : (Color?)null,
         };
         Color? border = _variant == SwapVariant.Outlined ? Tokens.Border : null;
 
@@ -225,12 +248,14 @@ public class Swap : Control, IFrameTickable
     protected internal override void OnMouseEnter()
     {
         base.OnMouseEnter();
+        ApplyFaceTint();
         InvalidateBoxStyle();
     }
 
     protected internal override void OnMouseLeave()
     {
         base.OnMouseLeave();
+        ApplyFaceTint();
         InvalidateBoxStyle();
     }
 

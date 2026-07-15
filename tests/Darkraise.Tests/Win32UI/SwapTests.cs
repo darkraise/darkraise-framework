@@ -237,21 +237,99 @@ public class SwapTests
         Assert.Null(box.BorderColor);
     }
 
+    private static Panel HostOn(SurfaceLevel surface, Control child)
+    {
+        var host = new Panel { Surface = surface };
+        host.Add(child);
+        host.IsVisualNode = true;
+        ContainerControl.PropagateVisualMode(host);
+        host.ArrangeOverride(new Rectangle(0, 0, 200, 60));
+        return host;
+    }
+
     [Theory]
     [InlineData(SwapVariant.Default)]
     [InlineData(SwapVariant.Outlined)]
-    public void Hover_AddsSubtleWash_OnDefaultAndOutlined(SwapVariant variant)
+    public void Hover_OnBaseHost_IsSurface1_AndPressStepsToSurface2(SwapVariant variant)
     {
+        // A-28: pre-seam this was a blanket Surface3 wash (the 2026-06-28 title-bar fix) with no
+        // pressed step at all. Host-relative now: one visible step above the actual host (§3.1),
+        // one further on press.
         var s = new Swap { Variant = variant };
-        // Mirror the input router: it sets IsHovered, then calls OnMouseEnter (which invalidates).
+        HostOn(SurfaceLevel.Base, s);
+
+        s.IsHovered = true;
+        Assert.Equal(ThemeManager.Current.Surface1, s.CurrentBoxStyle.Background);
+
+        s.IsPressed = true;
+        Assert.Equal(ThemeManager.Current.Surface2, s.CurrentBoxStyle.Background);
+
+        s.IsPressed = false;
+        s.IsHovered = false;
+        Assert.Null(s.CurrentBoxStyle.Background); // back to transparent at rest
+    }
+
+    [Fact]
+    public void Hover_InsideTitleBarCaption_IsSurface3()
+    {
+        // The case the old blanket Surface3 existed for: the active caption paints Surface2
+        // (WindowChrome.ResolveCaptionBackground), so the wash must clear it. Now resolved through
+        // WindowTitleBar.ProvidedSurface instead of hardcoding the caption's recipe everywhere.
+        var s = new Swap();
+        var bar = new WindowTitleBar();
+        bar.Add(s);
+
+        s.IsHovered = true;
+
+        Assert.Equal(ThemeManager.Current.Surface3, s.CurrentBoxStyle.Background);
+    }
+
+    [Fact]
+    public void Filled_Press_CapsAtBorderHover()
+    {
+        // Filled rests at Surface3 — the top of the ladder — so hover and press both resolve to
+        // BorderHover-as-fill (design-system.md:171-172's cap).
+        var s = new Swap { Variant = SwapVariant.Filled };
+
+        s.IsHovered = true;
+        s.IsPressed = true;
+
+        Assert.Equal(ThemeManager.Current.BorderHover, s.CurrentBoxStyle.Background);
+    }
+
+    [Fact]
+    public void IconFaces_RestMuted_AndRiseToForegroundOnHover()
+    {
+        // actions.md Swap States: face glyph ForegroundMuted at rest, rising to Foreground on
+        // hover. Managed only for Icon faces the caller left untinted.
+        var on = new Icon { Kind = IconKind.Sun };
+        var off = new Icon { Kind = IconKind.Moon };
+        var s = new Swap { OnContent = on, OffContent = off };
+
+        Assert.Equal(ThemeColor.Muted, on.Color);
+        Assert.Equal(ThemeColor.Muted, off.Color);
+
         s.IsHovered = true;
         s.OnMouseEnter();
-        // Surface3 (not Surface2) so the wash reads against a Surface2 host such as the title-bar caption.
-        Assert.Equal(ThemeManager.Current.Surface3, s.CurrentBoxStyle.Background);
+        Assert.Equal(ThemeColor.Default, on.Color);
+        Assert.Equal(ThemeColor.Default, off.Color);
 
         s.IsHovered = false;
         s.OnMouseLeave();
-        Assert.Null(s.CurrentBoxStyle.Background); // back to transparent at rest
+        Assert.Equal(ThemeColor.Muted, on.Color);
+    }
+
+    [Fact]
+    public void IconFaces_CallerTinted_AreNeverManaged()
+    {
+        var tinted = new Icon { Kind = IconKind.Sun, Color = ThemeColor.Primary };
+        var s = new Swap { OnContent = tinted };
+
+        Assert.Equal(ThemeColor.Primary, tinted.Color);
+
+        s.IsHovered = true;
+        s.OnMouseEnter();
+        Assert.Equal(ThemeColor.Primary, tinted.Color);
     }
 
     [Fact]
