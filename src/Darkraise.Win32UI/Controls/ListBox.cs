@@ -166,6 +166,44 @@ public class ListBox : Control, IScrollable, IFrameTickable
     /// <summary>Fires when an item is activated (double-clicked, or Enter on the selected item).</summary>
     public event Action<int>? ItemActivated;
 
+    private bool _hasError;
+
+    /// <summary>
+    /// selection.md ListBox Invalid row: the container border turns <c>Destructive</c> (outranking
+    /// the focus border) and the keyboard halo rings destructive. The message below renders in the
+    /// wrapping <see cref="Field"/>, never inside the frame.
+    /// </summary>
+    public bool HasError
+    {
+        get => _hasError;
+        set
+        {
+            if (_hasError == value)
+                return;
+            _hasError = value;
+            InvalidateBoxStyle(animate: false); // error border/halo snaps, §6 Invalid row
+        }
+    }
+
+    private bool _isBusy;
+
+    /// <summary>
+    /// selection.md ListBox Busy row: rows are replaced by STATIC skeleton rows, the container
+    /// keeps its size and frame, focus is preserved, and input (selection keys, clicks, scroll)
+    /// is ignored. <see cref="Control.Enabled"/> is untouched — busy is distinct from disabled.
+    /// </summary>
+    public bool IsBusy
+    {
+        get => _isBusy;
+        set
+        {
+            if (_isBusy == value)
+                return;
+            _isBusy = value;
+            Invalidate(); // static skeletons — no FrameScheduler registration to manage
+        }
+    }
+
     private long _lastActivateTick;
     private int _lastActivateIndex = -1;
 
@@ -182,7 +220,7 @@ public class ListBox : Control, IScrollable, IFrameTickable
 
     bool IScrollable.HandleScroll(int delta, bool horizontal)
     {
-        if (horizontal || MaxScroll <= 0 || _scrollbar.IsDragging)
+        if (_isBusy || horizontal || MaxScroll <= 0 || _scrollbar.IsDragging)
             return false;
 
         int scrollAmount = delta / NativeConstants.WHEEL_DELTA * 3 * 20;
@@ -217,13 +255,20 @@ public class ListBox : Control, IScrollable, IFrameTickable
         // surface shows through (a Background fill punched a page-background hole into raised
         // hosts). The accent border is focus-VISIBLE only; the always-on-focus accent border is
         // the text-input recipe, not the list recipe.
-        var border = ShowBorder ? (IsFocusVisible ? Tokens.BorderFocus : Tokens.Border) : (Color?)null;
+        var border = ShowBorder
+            ? _hasError ? Tokens.Destructive.Base
+            : IsFocusVisible ? Tokens.BorderFocus
+            : Tokens.Border
+            : (Color?)null;
         return new BoxStyle
         {
             BorderColor = border,
             BorderWidth = border.HasValue ? 1f : 0f,
             Radius = new CornerRadius(ShowBorder ? Tokens.RadiusLg : 0),
-            FocusRing = IsFocusVisible && ShowBorder ? FocusRing.Default(Tokens) : null,
+            FocusRing = IsFocusVisible && ShowBorder
+                ? _hasError ? FocusRing.ForColorSet(Tokens, Tokens.Destructive)
+                : FocusRing.Default(Tokens)
+                : null,
         };
     }
 
@@ -247,6 +292,24 @@ public class ListBox : Control, IScrollable, IFrameTickable
         float topPad = 2f;
         float fillInset = 2f;
         float fillRadius = Tokens.RadiusSm;
+
+        if (_isBusy)
+        {
+            // selection.md Busy row: rows replaced by STATIC skeleton rows (no pulse, no
+            // FrameScheduler registration); the frame and footprint above are untouched.
+            int skeletonRows = Math.Max(1, (int)((h - topPad) / itemStride));
+            for (int i = 0; i < skeletonRows; i++)
+            {
+                float barH = Tokens.FontSizeSm; // a bar stands in for one line of item text
+                float rowY = contentArea.Y + topPad + i * itemStride;
+                float barY = rowY + (itemHeight - barH) / 2f;
+                float barW = Math.Max(Tokens.SpacingLg, w - padding * 2 - Tokens.Cell);
+                ctx.FillRoundedRect(contentArea.X + padding, barY, barW, barH, fillRadius, Tokens.Surface3);
+            }
+            ctx.RestoreState(state);
+            return;
+        }
+
         bool overflowing = ContentHeight > h;
         int reserve = overflowing ? ScrollbarPainter.StripWidth : 0;
         int firstVisible = (int)(_scroller.Offset / itemStride);
@@ -428,6 +491,9 @@ public class ListBox : Control, IScrollable, IFrameTickable
             return;
         }
 
+        if (_isBusy)
+            return; // §6 Busy row: input ignored — skeleton rows are not items
+
         base.OnClick();
 
         if (_hoveredIndex < 0 || _hoveredIndex >= _items.Count)
@@ -477,6 +543,9 @@ public class ListBox : Control, IScrollable, IFrameTickable
     protected internal override bool OnKeyDown(int keyCode)
     {
         base.OnKeyDown(keyCode);
+
+        if (_isBusy)
+            return false; // §6 Busy row: input ignored — focus stays for when the rows return
 
         switch (keyCode)
         {
