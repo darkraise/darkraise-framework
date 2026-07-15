@@ -213,13 +213,16 @@ public class ListBox : Control, IScrollable, IFrameTickable
 
     protected override BoxStyle ComputeBoxStyle()
     {
-        var border = ShowBorder ? (IsFocused ? Tokens.BorderFocus : Tokens.Border) : (Color?)null;
+        // S-28 (selection.md ListBox anatomy): 1px Border, RadiusLg, NO fill of its own — the host
+        // surface shows through (a Background fill punched a page-background hole into raised
+        // hosts). The accent border is focus-VISIBLE only; the always-on-focus accent border is
+        // the text-input recipe, not the list recipe.
+        var border = ShowBorder ? (IsFocusVisible ? Tokens.BorderFocus : Tokens.Border) : (Color?)null;
         return new BoxStyle
         {
-            Background = ShowBorder ? Tokens.Background : (Color?)null,
             BorderColor = border,
             BorderWidth = border.HasValue ? 1f : 0f,
-            Radius = new CornerRadius(ShowBorder ? Tokens.RadiusMd : 0),
+            Radius = new CornerRadius(ShowBorder ? Tokens.RadiusLg : 0),
             FocusRing = IsFocusVisible && ShowBorder ? FocusRing.Default(Tokens) : null,
         };
     }
@@ -235,8 +238,8 @@ public class ListBox : Control, IScrollable, IFrameTickable
 
         // Clip item fills, custom templates, and the scrollbar to the inner
         // rounded rect so they can't square off the control's rounded corners.
-        // Inner radius = RadiusMd - 1px border; 0 (plain rect) when borderless.
-        float innerRadius = ShowBorder ? Math.Max(Tokens.RadiusMd - 1f, 0f) : 0f;
+        // Inner radius = RadiusLg - 1px border; 0 (plain rect) when borderless.
+        float innerRadius = ShowBorder ? Math.Max(Tokens.RadiusLg - 1f, 0f) : 0f;
         var state = ctx.SaveState();
         ctx.SetClipRoundedRect(contentArea.X, contentArea.Y, w, h, new CornerRadius(innerRadius));
         _actionAreas.Clear();

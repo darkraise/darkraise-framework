@@ -37,7 +37,30 @@ public class ListBoxCornerClipTests
         Assert.Equal(content.Y, clip.Y, 1f);
         Assert.Equal(content.Width, clip.W, 1f);
         Assert.Equal(content.Height, clip.H, 1f);
-        // Inner radius = RadiusMd - 1px border, and must actually round (> 0).
+        // Inner radius = RadiusLg - 1px border, and must actually round (> 0).
         Assert.True(clip.Radius > 0f);
+    }
+
+    // ── S-28: 1px Border at RadiusLg, no own fill, accent border on focus-VISIBLE only ──
+
+    [Fact]
+    public void Frame_NoOwnFill_RadiusLg_AccentBorderIsKeyboardOnly()
+    {
+        var t = ThemeManager.Current;
+        var lb = new ListBox();
+
+        var style = lb.CurrentBoxStyle;
+        Assert.Null(style.Background); // host surface shows through — no page-background hole
+        Assert.Equal(t.RadiusLg, style.Radius.TopLeft);
+
+        lb.IsFocused = true; // mouse focus: border stays neutral, no ring
+        style = lb.CurrentBoxStyle;
+        Assert.Equal(t.Border, style.BorderColor);
+        Assert.Null(style.FocusRing);
+
+        lb.IsFocusVisible = true; // keyboard: accent border + §6 ring
+        style = lb.CurrentBoxStyle;
+        Assert.Equal(t.BorderFocus, style.BorderColor);
+        Assert.NotNull(style.FocusRing);
     }
 }
