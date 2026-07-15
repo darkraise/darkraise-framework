@@ -96,6 +96,25 @@ public class ChartKeyboardTests
     }
 
     [Fact]
+    public void FocusLoss_ClearsTheKeyboardCrosshair()
+    {
+        // The keyboard crosshair drives the same state the mouse writes, but only mouse-leave
+        // cleared it — Tab-away must not leave the band/tooltip painted on an unfocused chart.
+        var chart = BarChart();
+        chart.IsFocused = true;
+        chart.OnKeyDown(VkRight, ctrl: false);
+        chart.OnKeyDown(VkRight, ctrl: true); // legend cursor too
+        Assert.Equal(0, chart.HoveredCategoryForTests);
+        Assert.Equal(0, chart.HoveredLegendForTests);
+
+        chart.IsFocused = false;
+        chart.OnLostFocus(); // the router's focus-change path
+
+        Assert.Equal(-1, chart.HoveredCategoryForTests);
+        Assert.Equal(-1, chart.HoveredLegendForTests);
+    }
+
+    [Fact]
     public void Pie_ArrowsWalkVisibleSlices()
     {
         var chart = new Chart { Kind = Chart.ChartKind.Pie, Labels = ["A", "B", "C"] };

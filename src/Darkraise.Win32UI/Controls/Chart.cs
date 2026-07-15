@@ -885,27 +885,43 @@ public class Chart : Control, IFrameTickable
     protected internal override void OnMouseLeave()
     {
         base.OnMouseLeave();
+        ClearActiveState();
+    }
+
+    // The keyboard crosshair (D-5) drives the SAME state the mouse writes, so losing focus must
+    // clear it exactly like the pointer leaving — otherwise a Tab-away leaves the band/tooltip
+    // painted on an unfocused chart until the next mouse enter+leave.
+    protected internal override void OnLostFocus()
+    {
+        base.OnLostFocus();
+        ClearActiveState();
+    }
+
+    // Shared by mouse-leave, focus loss, and Esc: returns true when anything was active.
+    private bool ClearActiveState()
+    {
         if (
-            _hoveredLegend != -1
-            || _hoveredCategory != -1
-            || _hoveredSlice != -1
-            || _hoveredScatter != (-1, -1)
-            || _pressedLegend != -1
+            _hoveredLegend == -1
+            && _hoveredCategory == -1
+            && _hoveredSlice == -1
+            && _hoveredScatter == (-1, -1)
+            && _pressedLegend == -1
         )
-        {
-            bool wasSliceHovered = _hoveredSlice != -1;
-            bool wasScatterHovered = _hoveredScatter != (-1, -1);
-            _hoveredLegend = -1;
-            _pressedLegend = -1;
-            _hoveredCategory = -1;
-            _hoveredSlice = -1;
-            _hoveredScatter = (-1, -1);
-            if (wasSliceHovered && IsPieKind(Kind))
-                StartSliceHoverAnimation(); // retract the popped slice smoothly
-            if (wasScatterHovered && Kind == ChartKind.Scatter)
-                StartScatterHoverAnimation(); // shrink the dot back down smoothly
-            Invalidate();
-        }
+            return false;
+
+        bool wasSliceHovered = _hoveredSlice != -1;
+        bool wasScatterHovered = _hoveredScatter != (-1, -1);
+        _hoveredLegend = -1;
+        _pressedLegend = -1;
+        _hoveredCategory = -1;
+        _hoveredSlice = -1;
+        _hoveredScatter = (-1, -1);
+        if (wasSliceHovered && IsPieKind(Kind))
+            StartSliceHoverAnimation(); // retract the popped slice smoothly
+        if (wasScatterHovered && Kind == ChartKind.Scatter)
+            StartScatterHoverAnimation(); // shrink the dot back down smoothly
+        Invalidate();
+        return true;
     }
 
     protected internal override void OnMouseDown(MouseButton button, int x, int y)
@@ -981,11 +997,8 @@ public class Chart : Control, IFrameTickable
                 return JumpCrosshair(first: false);
             case VkEsc:
                 // Consume only when something was active — an idle chart lets the overlay
-                // stack / bubble handle Esc.
-                if (_hoveredLegend == -1 && _hoveredCategory == -1 && _hoveredSlice == -1 && _hoveredScatter == (-1, -1))
-                    return false;
-                OnMouseLeave(); // the shared clear path (retracts slice/scatter pops smoothly)
-                return true;
+                // stack / bubble handle Esc. The shared clear retracts slice/scatter pops smoothly.
+                return ClearActiveState();
         }
         return false;
     }
