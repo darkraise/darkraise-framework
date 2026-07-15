@@ -46,10 +46,64 @@ public class ComboBox : Control, IFrameTickable
 
     public event Action<int>? SelectionChanged;
 
+    private bool _hasError;
+
+    /// <summary>
+    /// selection.md ComboBox Invalid row: <c>Destructive</c> 1px border (outranking focus/hover)
+    /// plus a destructive keyboard halo. The 12px message below renders in the wrapping
+    /// <see cref="Field"/>, never inside the trigger.
+    /// </summary>
+    public bool HasError
+    {
+        get => _hasError;
+        set
+        {
+            if (_hasError == value)
+                return;
+            _hasError = value;
+            InvalidateBoxStyle(animate: false); // error border/halo snaps, §6 Invalid row
+        }
+    }
+
+    private bool _isBusy;
+    private readonly BusySpinner _busySpinner = new();
+
+    /// <summary>
+    /// selection.md ComboBox Busy row: the chevron swaps to a 16px spinner, an open dropdown shows
+    /// 3 static skeleton rows, the trigger keeps focus and ignores input. <see cref="Control.Enabled"/>
+    /// is untouched — busy is a distinct state from disabled.
+    /// </summary>
+    public bool IsBusy
+    {
+        get => _isBusy;
+        set
+        {
+            if (_isBusy == value)
+                return;
+            _isBusy = value;
+            if (value)
+            {
+                _busySpinner.Start(this);
+            }
+            else
+            {
+                _busySpinner.Stop(this);
+                // Stop() drops this control's ONE continuous registration — re-arm it when the
+                // chevron tween still has frames left, or it would freeze mid-rotation.
+                if (_chevron.IsAnimating)
+                    OwnerWindow?.FrameScheduler?.RegisterContinuous(this);
+            }
+            Invalidate();
+            _list?.Invalidate();
+        }
+    }
+
     protected override string GetWindowClassName() => "DarkraiseComboBox";
 
     protected internal override void OnClick()
     {
+        if (_isBusy)
+            return; // input ignored (§6 Busy row) — skipping base also keeps the Popover's trigger-click closed
         EnsurePopover();
         if (!IsOpen)
             SyncListState();
@@ -59,7 +113,8 @@ public class ComboBox : Control, IFrameTickable
     protected override BoxStyle ComputeBoxStyle()
     {
         var borderColor =
-            IsOpen ? Tokens.BorderFocus
+            _hasError ? Tokens.Destructive.Base
+            : IsOpen ? Tokens.BorderFocus
             : IsFocused ? Tokens.BorderFocus
             : IsHovered ? Tokens.BorderHover
             : Tokens.Border;
@@ -69,7 +124,10 @@ public class ComboBox : Control, IFrameTickable
             BorderColor = borderColor,
             BorderWidth = 1f,
             Radius = new CornerRadius(Tokens.RadiusMd),
-            FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null,
+            FocusRing = IsFocusVisible
+                ? _hasError ? FocusRing.ForColorSet(Tokens, Tokens.Destructive)
+                : FocusRing.Default(Tokens)
+                : null,
         };
     }
 
@@ -79,19 +137,28 @@ public class ComboBox : Control, IFrameTickable
         var h = contentArea.Height;
         var padding = Tokens.SpacingSm;
 
-        // Dropdown chevron — rotates from down (closed) to up (open).
+        // Dropdown chevron — rotates from down (closed) to up (open); while busy the same slot
+        // holds the 16px spinner instead (selection.md Busy row), in the chevron's own muted ink.
         float iconSize = 16f;
         float iconX = contentArea.X + w - padding - 2 - iconSize;
         float iconY = contentArea.Y + (h - iconSize) / 2f;
-        IconPainter.Stroke(
-            ctx,
-            IconKind.ChevronDown,
-            iconX,
-            iconY,
-            iconSize,
-            Tokens.ForegroundMuted,
-            rotationDeg: _chevron.Current
-        );
+        if (_isBusy)
+        {
+            var slot = new Layout.Rectangle((int)iconX, (int)iconY, (int)iconSize, (int)iconSize);
+            _busySpinner.Paint(ctx, slot, Tokens.ForegroundMuted);
+        }
+        else
+        {
+            IconPainter.Stroke(
+                ctx,
+                IconKind.ChevronDown,
+                iconX,
+                iconY,
+                iconSize,
+                Tokens.ForegroundMuted,
+                rotationDeg: _chevron.Current
+            );
+        }
 
         // Text
         var textRight = iconX - padding;
@@ -159,6 +226,9 @@ public class ComboBox : Control, IFrameTickable
     protected internal override bool OnKeyDown(int keyCode)
     {
         base.OnKeyDown(keyCode);
+
+        if (_isBusy)
+            return false; // §6 Busy row: input ignored (no open, no cycling, no commit) — focus stays
 
         switch (keyCode)
         {
@@ -261,8 +331,31 @@ public class ComboBox : Control, IFrameTickable
 
     void IFrameTickable.OnFrameTick(float deltaMs)
     {
-        if (!_chevron.Tick(deltaMs))
+        bool chevronActive = _chevron.Tick(deltaMs);
+        if (_isBusy)
+        {
+            // The spinner owns the registration while busy (it never settles); the chevron tween
+            // still ticks above so an open/close mid-busy doesn't freeze it.
+            _busySpinner.OnFrameTick(deltaMs);
+            return;
+        }
+        if (!chevronActive)
             OwnerWindow?.FrameScheduler?.UnregisterContinuous(this);
+    }
+
+    public override void ArrangeOverride(Layout.Rectangle bounds)
+    {
+        base.ArrangeOverride(bounds);
+        // Visual-node controls have no HWND to trigger registration earlier — lazily register the
+        // first time OwnerWindow/FrameScheduler become available (Button's busy hook).
+        if (_isBusy)
+            _busySpinner.Start(this);
+    }
+
+    protected override void OnDisposing()
+    {
+        _busySpinner.Stop(this);
+        base.OnDisposing();
     }
 
     private void SyncListState()
@@ -292,6 +385,7 @@ public class ComboBox : Control, IFrameTickable
     internal class ComboBoxList : Control, IScrollable, IFrameTickable
     {
         private const int MaxVisibleRows = 8;
+        private const int SkeletonRowCount = 3;
 
         // 16px per design-system.md §8 (icon size inside controls); inset SpacingSm from the
         // row's right edge per selection.md's ComboBox option-row anatomy.
@@ -376,6 +470,8 @@ public class ComboBox : Control, IFrameTickable
 
         public void CommitHighlight()
         {
+            if (_owner._isBusy)
+                return; // skeleton rows are not options — nothing to commit
             if (_highlightedIndex >= 0 && _highlightedIndex < _owner._items.Count)
                 _owner.OnItemSelected(_highlightedIndex);
         }
@@ -387,6 +483,20 @@ public class ComboBox : Control, IFrameTickable
             var itemHeight = ItemHeight;
             var padding = tokens.SpacingSm + 2;
             var items = _owner._items;
+
+            if (_owner._isBusy)
+            {
+                // selection.md Busy row: 3 STATIC skeleton rows (no pulse, no FrameScheduler
+                // registration) — the CascadeLevelRows lazy-branch recipe.
+                for (int i = 0; i < SkeletonRowCount; i++)
+                {
+                    float barH = tokens.FontSizeSm; // a bar stands in for one line of option text
+                    float barY = contentArea.Y + i * itemHeight + (itemHeight - barH) / 2f;
+                    float barW = Math.Max(tokens.SpacingLg, w - padding * 2 - tokens.Cell);
+                    ctx.FillRoundedRect(contentArea.X + padding, barY, barW, barH, tokens.RadiusSm, tokens.Surface3);
+                }
+                return;
+            }
 
             // On first paint, scroll so the current selection is in view.
             if (!_scrolledToSelection)
@@ -546,8 +656,10 @@ public class ComboBox : Control, IFrameTickable
         {
             // _owner.Width is 0 until the ComboBox is arranged; the dropdown is measured
             // during Popover.Open (before arrange), so fall back to the offered width.
-            // The window is capped at MaxVisibleRows; longer lists scroll.
-            return new Size(_owner.Width > 0 ? _owner.Width : available.Width, VisibleHeight);
+            // The window is capped at MaxVisibleRows; longer lists scroll. A busy dropdown must
+            // fit its skeleton rows even when the items have not arrived yet.
+            int height = _owner._isBusy ? Math.Max(VisibleHeight, SkeletonRowCount * ItemHeight) : VisibleHeight;
+            return new Size(_owner.Width > 0 ? _owner.Width : available.Width, height);
         }
     }
 }
