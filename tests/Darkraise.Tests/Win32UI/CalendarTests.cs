@@ -119,6 +119,24 @@ public class CalendarTests
     }
 
     [Fact]
+    public void HoverPlate_InsidePopover_StepsToSurface3()
+    {
+        // DR-36: hover plates are host-relative. Standalone, the calendar's own SurfaceRaised
+        // plate makes the step Surface2 (the tests above); hosted in a DatePicker-style popover
+        // the overlay host lifts it to Surface3 (date-time.md Calendar States, §3.1) — in dark
+        // mode a Surface2 plate is invisible there.
+        var cal = Arrange();
+        var popover = new Popover();
+        popover.Add(cal);
+
+        cal.OnMouseMove(24, HeaderMidY);
+        var ctx = Render(cal);
+
+        var plate = Assert.Single(ctx.Rects, r => r.Op == "FillRoundedRect" && r.W == 24 && r.H == 24);
+        Assert.Equal(ThemeManager.Current.Surface3, plate.Color);
+    }
+
+    [Fact]
     public void Title_HoverShowsPlateSizedToTitleText()
     {
         var cal = Arrange(c =>

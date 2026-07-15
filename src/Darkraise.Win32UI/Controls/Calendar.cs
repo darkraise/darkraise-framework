@@ -293,6 +293,12 @@ public class Calendar : Control, IFrameTickable
             ClipChildren = true,
         };
 
+    // date-time.md Calendar States: hover plates step one visible rung above what they rest on —
+    // the calendar's always-painted SurfaceRaised plate standalone (→ Surface2), or the overlay
+    // behind it when hosted in a picker popover (→ Surface3, §3.1). restFill Raised folds the
+    // container fill into the host resolution (DR-36).
+    private Color HoverPlateFill(ThemeTokens tokens) => tokens.HoverStepFor(HostSurface, SurfaceLevel.Raised);
+
     private int NaturalHeight => ShowTodayButton ? DefaultHeight : DefaultHeight - FooterHeight;
 
     public override Size MeasureOverride(Size available)
@@ -373,9 +379,9 @@ public class Calendar : Control, IFrameTickable
         // Hover plates — the exact rects the hit-tests use, so the affordance
         // never lights up without the click landing (and vice versa).
         if (_hoveredPrev && canPrev)
-            ctx.FillRoundedRect(prevRect.X, prevRect.Y, prevRect.Width, prevRect.Height, tokens.RadiusSm, tokens.Surface2);
+            ctx.FillRoundedRect(prevRect.X, prevRect.Y, prevRect.Width, prevRect.Height, tokens.RadiusSm, HoverPlateFill(tokens));
         if (_hoveredNext && canNext)
-            ctx.FillRoundedRect(nextRect.X, nextRect.Y, nextRect.Width, nextRect.Height, tokens.RadiusSm, tokens.Surface2);
+            ctx.FillRoundedRect(nextRect.X, nextRect.Y, nextRect.Width, nextRect.Height, tokens.RadiusSm, HoverPlateFill(tokens));
 
         const float navIconSize = 16f;
         IconPainter.Stroke(
@@ -398,7 +404,14 @@ public class Calendar : Control, IFrameTickable
         // Title (clickable to switch view mode) with its own hover plate.
         var titleRect = GetTitleRect(area);
         if (_hoveredTitle)
-            ctx.FillRoundedRect(titleRect.X, titleRect.Y, titleRect.Width, titleRect.Height, tokens.RadiusSm, tokens.Surface2);
+            ctx.FillRoundedRect(
+                titleRect.X,
+                titleRect.Y,
+                titleRect.Width,
+                titleRect.Height,
+                tokens.RadiusSm,
+                HoverPlateFill(tokens)
+            );
         Renderer.DrawText(
             ctx,
             CurrentTitle(),
@@ -563,12 +576,12 @@ public class Calendar : Control, IFrameTickable
                         circleSize,
                         circleSize,
                         tokens.RadiusSm,
-                        tokens.Surface2,
+                        HoverPlateFill(tokens),
                         tokens.Primary.Base,
                         1f
                     );
                 else
-                    ctx.FillRoundedRect(circleX, circleY, circleSize, circleSize, tokens.RadiusSm, tokens.Surface2);
+                    ctx.FillRoundedRect(circleX, circleY, circleSize, circleSize, tokens.RadiusSm, HoverPlateFill(tokens));
             }
             else if (isToday && inRange)
             {
@@ -760,7 +773,7 @@ public class Calendar : Control, IFrameTickable
             {
                 // §M#26: the current-period outline survives hover — fill first, outline on top.
                 if (isHovered)
-                    ctx.FillRoundedRect(sqX, sqY, sq, sq, tokens.RadiusSm, tokens.Surface2);
+                    ctx.FillRoundedRect(sqX, sqY, sq, sq, tokens.RadiusSm, HoverPlateFill(tokens));
                 if (isCurrentMonth)
                     ctx.DrawRoundedRect(sqX, sqY, sq, sq, tokens.RadiusSm, tokens.Primary.Base, 1f);
             }
@@ -827,7 +840,7 @@ public class Calendar : Control, IFrameTickable
             {
                 // §M#26: the current-period outline survives hover — fill first, outline on top.
                 if (isHovered)
-                    ctx.FillRoundedRect(sqX, sqY, sq, sq, tokens.RadiusSm, tokens.Surface2);
+                    ctx.FillRoundedRect(sqX, sqY, sq, sq, tokens.RadiusSm, HoverPlateFill(tokens));
                 if (isCurrentYear)
                     ctx.DrawRoundedRect(sqX, sqY, sq, sq, tokens.RadiusSm, tokens.Primary.Base, 1f);
             }
@@ -899,7 +912,7 @@ public class Calendar : Control, IFrameTickable
         if (_hoveredToday && todayInRange)
         {
             var btn = GetTodayButtonRect(contentArea);
-            ctx.FillRoundedRect(btn.X, btn.Y, btn.Width, btn.Height, tokens.RadiusSm, tokens.Surface2);
+            ctx.FillRoundedRect(btn.X, btn.Y, btn.Width, btn.Height, tokens.RadiusSm, HoverPlateFill(tokens));
         }
 
         var textColor = todayInRange ? tokens.Primary.Base : tokens.ForegroundSubtle;
