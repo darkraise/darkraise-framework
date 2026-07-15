@@ -51,6 +51,7 @@ public class Chart : Control, IFrameTickable
     private int _hoveredCategory = -1;
     private int _hoveredSlice = -1; // ORIGINAL slice index (pie/donut)
     private int _hoveredLegend = -1;
+    private int _pressedLegend = -1; // legend item held down (D-13 pressed state)
     private (int Series, int Point) _hoveredScatter = (-1, -1); // index into ResolveVisible + point index
 
     private static bool IsPieKind(ChartKind kind) => kind is ChartKind.Pie or ChartKind.Donut;
@@ -564,6 +565,9 @@ public class Chart : Control, IFrameTickable
         var palette = Tokens.ChartColors;
         bool filterHidden = !IsPieKind(Kind);
         bool lerping = _animating && _lerpFrom is { } from && LerpSourceMatches(from);
+        // D-13 legend hover: the OTHER series dim to 30% opacity in the plot while a visible
+        // legend entry is hovered (data.md legend states).
+        bool dimOthers = filterHidden && _hoveredLegend >= 0 && !_hidden.Contains(_hoveredLegend);
         var result = new List<(ChartSeries, Color, ChartKind)>();
         for (int i = 0; i < _series.Count; i++)
         {
@@ -572,7 +576,10 @@ public class Chart : Control, IFrameTickable
             var s = _series[i];
             if (lerping)
                 s = LerpSeries(s, _lerpFrom![i], Eased(_progress));
-            result.Add((s, s.Color ?? palette[i % palette.Length], s.Kind ?? Kind));
+            var color = s.Color ?? palette[i % palette.Length];
+            if (dimOthers && i != _hoveredLegend)
+                color = color.WithAlpha((byte)(color.A * 0.3f));
+            result.Add((s, color, s.Kind ?? Kind));
         }
         return result;
     }
@@ -611,12 +618,17 @@ public class Chart : Control, IFrameTickable
             return slices;
         var palette = Tokens.ChartColors;
         var values = _series[0].Values;
+        // D-13 legend hover, pie form: the other slices dim to 30% while a visible entry is hovered.
+        bool dimOthers = _hoveredLegend >= 0 && !_hidden.Contains(_hoveredLegend);
         for (int i = 0; i < values.Length; i++)
         {
             if (_hidden.Contains(i))
                 continue;
             string name = i < Labels.Length ? Labels[i] : $"#{i + 1}";
-            slices.Add((i, name, values[i], palette[i % palette.Length]));
+            var color = palette[i % palette.Length];
+            if (dimOthers && i != _hoveredLegend)
+                color = color.WithAlpha((byte)(color.A * 0.3f));
+            slices.Add((i, name, values[i], color));
         }
         return slices;
     }
@@ -860,11 +872,18 @@ public class Chart : Control, IFrameTickable
     protected internal override void OnMouseLeave()
     {
         base.OnMouseLeave();
-        if (_hoveredLegend != -1 || _hoveredCategory != -1 || _hoveredSlice != -1 || _hoveredScatter != (-1, -1))
+        if (
+            _hoveredLegend != -1
+            || _hoveredCategory != -1
+            || _hoveredSlice != -1
+            || _hoveredScatter != (-1, -1)
+            || _pressedLegend != -1
+        )
         {
             bool wasSliceHovered = _hoveredSlice != -1;
             bool wasScatterHovered = _hoveredScatter != (-1, -1);
             _hoveredLegend = -1;
+            _pressedLegend = -1;
             _hoveredCategory = -1;
             _hoveredSlice = -1;
             _hoveredScatter = (-1, -1);
@@ -884,6 +903,8 @@ public class Chart : Control, IFrameTickable
         int legend = HitTestLegend(x, y);
         if (legend < 0)
             return;
+        _pressedLegend = legend; // pressed fill, instant (data.md legend pressed); cleared on release/leave
+        Invalidate();
         if (_hidden.Contains(legend))
         {
             _hidden.Remove(legend);
@@ -897,6 +918,16 @@ public class Chart : Control, IFrameTickable
             _hidden.Add(legend);
         }
         Invalidate();
+    }
+
+    protected internal override void OnMouseUp(MouseButton button, int x, int y)
+    {
+        base.OnMouseUp(button, x, y);
+        if (_pressedLegend != -1)
+        {
+            _pressedLegend = -1;
+            Invalidate();
+        }
     }
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
@@ -1050,6 +1081,18 @@ public class Chart : Control, IFrameTickable
             if (hidden)
                 color = Tokens.ForegroundSubtle;
             var r = item.Rect;
+            // D-13 states (data.md legend): pressed fills the item's RadiusSm bounds with the
+            // press step above the chart's own Surface1 plate; a hovered item's label rises to
+            // Foreground (the matching plot-series dim lives in ResolveVisible/VisibleSlices).
+            if (item.Index == _pressedLegend)
+                ctx.FillRoundedRect(
+                    r.X,
+                    r.Y,
+                    r.Width,
+                    r.Height,
+                    Tokens.RadiusSm,
+                    Tokens.PressStepFor(HostSurface, SurfaceLevel.Surface1)
+                );
             ctx.FillRoundedRect(
                 r.X,
                 r.Y + (r.Height - ChartLayoutEngine.SwatchSize) / 2f,
@@ -1063,7 +1106,9 @@ public class Chart : Control, IFrameTickable
                 Tokens.FontFamily,
                 Tokens.FontSizeSm,
                 0,
-                hidden ? Tokens.ForegroundSubtle : Tokens.ForegroundMuted,
+                hidden ? Tokens.ForegroundSubtle
+                    : item.Index == _hoveredLegend ? Tokens.Foreground
+                    : Tokens.ForegroundMuted,
                 r.X + ChartLayoutEngine.SwatchSize + ChartLayoutEngine.SwatchGap,
                 r.Y,
                 r.Width,
