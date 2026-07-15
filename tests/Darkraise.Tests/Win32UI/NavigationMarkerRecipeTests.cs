@@ -116,36 +116,56 @@ public class NavigationMarkerRecipeTests
         Assert.Equal(ThemeColor.Primary, icon.Color);
     }
 
-    [Fact]
-    public void SidebarItem_PlainHover_NotActive_UsesSurface1()
+    // A SidebarItem's real host: the Sidebar is a Panel with Surface = SurfaceLevel.Sidebar (its
+    // internal section panels are Surface = None, which the HostSurface walk passes through).
+    private static SidebarItem OnSidebarHost(SidebarItem item)
     {
-        // navigation.md's Hover recipe: Surface1 (one visible step above SurfaceSidebar) — the
-        // active+hovered composite beneath the SelectionFill accent already uses Surface1, so plain
-        // hover must match it rather than stepping to Surface2.
-        var item = new SidebarItem(IconKind.House, "Home");
+        var host = new Panel { Surface = SurfaceLevel.Sidebar };
+        host.Add(item);
+        return item;
+    }
+
+    [Fact]
+    public void SidebarItem_PlainHover_OnSidebarHost_StepsToSurface2()
+    {
+        // ON-19 + the seam's rung fix: SurfaceSidebar sits on rung 1 — in light mode it is DERIVED
+        // toward Surface1 (SurfaceStyles.DeriveSidebar), so the old Surface1 hover was invisible
+        // there by construction. The step resolves from the host: Surface2.
+        var item = OnSidebarHost(new SidebarItem(IconKind.House, "Home"));
         item.IsHovered = true;
         item.OnMouseEnter();
 
         var style = item.CurrentBoxStyle;
         var tokens = ThemeManager.Current;
 
-        Assert.Equal(tokens.Surface1, style.Background);
-        Assert.NotEqual(tokens.Surface2, style.Background);
+        Assert.Equal(tokens.Surface2, style.Background);
         Assert.Null(style.BorderColor);
+    }
+
+    [Fact]
+    public void SidebarItem_Pressed_OnSidebarHost_StepsToSurface3()
+    {
+        // ON-19 pressed half: SidebarItem had no pressed state at all — one further step (§6).
+        var item = OnSidebarHost(new SidebarItem(IconKind.House, "Home"));
+        item.IsHovered = true;
+        item.IsPressed = true;
+
+        Assert.Equal(ThemeManager.Current.Surface3, item.CurrentBoxStyle.Background);
     }
 
     [Fact]
     public void SidebarItem_ActiveAndHovered_CompositesHoverStepBeneathSelectionFill()
     {
-        var item = new SidebarItem(IconKind.House, "Home") { IsActive = true };
+        var item = OnSidebarHost(new SidebarItem(IconKind.House, "Home") { IsActive = true });
         item.IsHovered = true;
         item.OnMouseEnter(); // SidebarItem's override re-invalidates the cached box style
 
         var tokens = ThemeManager.Current;
-        // BoxStyle carries one Background layer, so the neutral hover step (Surface1) and the
-        // translucent SelectionFill accent are pre-composited via straight alpha-over: interpolate
-        // RGB toward SelectionFill by SelectionFill's own alpha, then pin alpha back to opaque.
-        var expected = Color.Lerp(tokens.Surface1, tokens.SelectionFill, tokens.SelectionFill.A / 255f).WithAlpha(255);
+        // BoxStyle carries one Background layer, so the neutral hover step (Surface2 on the
+        // Sidebar host) and the translucent SelectionFill accent are pre-composited via straight
+        // alpha-over: interpolate RGB toward SelectionFill by SelectionFill's own alpha, then pin
+        // alpha back to opaque.
+        var expected = Color.Lerp(tokens.Surface2, tokens.SelectionFill, tokens.SelectionFill.A / 255f).WithAlpha(255);
 
         var style = item.CurrentBoxStyle;
         Assert.Equal(expected, style.Background);

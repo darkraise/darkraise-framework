@@ -152,22 +152,29 @@ public class SidebarItem : Panel
 
     protected override BoxStyle ComputeBoxStyle()
     {
+        // ON-19: the neutral steps resolve from the actual host (§3.1/§6) — the Sidebar's
+        // SurfaceSidebar sits on rung 1, so hover = Surface2 and the previously-missing pressed
+        // state = Surface3. The old hardcoded Surface1 hover was near-invisible in light mode,
+        // where SurfaceSidebar is derived TOWARD Surface1 (SurfaceStyles.DeriveSidebar).
         Color bg;
-        if (IsActive && IsHovered)
+        if (IsActive && (IsPressed || IsHovered))
         {
-            // BoxStyle carries a single Background layer, so the neutral hover step (Surface1) and the
+            // BoxStyle carries a single Background layer, so the neutral state step and the
             // translucent SelectionFill accent — which the S-1/S-2 sites (Task 3.1/3.2) painted as two
             // sequential fills, hover beneath selection — are pre-composited here into one opaque color
             // instead: straight alpha-over, interpolating RGB toward SelectionFill by SelectionFill's own
             // alpha and then pinning alpha back to opaque. This keeps the evidence assertable (a single
             // deterministic Background value computed from live tokens) without adding a second paint call
             // to a control that renders entirely through the shared box-chrome pipeline.
-            bg = Color.Lerp(Tokens.Surface1, Tokens.SelectionFill, Tokens.SelectionFill.A / 255f).WithAlpha(255);
+            var step = IsPressed ? Tokens.PressStepFor(HostSurface) : Tokens.HoverStepFor(HostSurface);
+            bg = Color.Lerp(step, Tokens.SelectionFill, Tokens.SelectionFill.A / 255f).WithAlpha(255);
         }
         else if (IsActive)
             bg = Tokens.SelectionFill; // composites over SurfaceSidebar for free via paint order
+        else if (IsPressed)
+            bg = Tokens.PressStepFor(HostSurface);
         else if (IsHovered)
-            bg = Tokens.Surface1; // navigation.md's Hover recipe: one visible step above SurfaceSidebar
+            bg = Tokens.HoverStepFor(HostSurface);
         else
             bg = Color.Transparent;
 

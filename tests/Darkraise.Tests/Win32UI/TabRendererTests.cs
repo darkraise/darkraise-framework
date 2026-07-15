@@ -231,7 +231,8 @@ public class TabRendererTests
         int activeIndex,
         int hoverIndex,
         int closeHoverIndex = -1,
-        int focusIndex = -1
+        int focusIndex = -1,
+        SurfaceLevel host = SurfaceLevel.None
     ) =>
         new()
         {
@@ -247,6 +248,7 @@ public class TabRendererTests
             HasKeyboardFocus = focusIndex >= 0,
             Tokens = ThemeManager.Current,
             Renderer = ThemeRenderer.Instance,
+            HostSurface = host,
         };
 
     private static TabItem[] TwoTabs(bool secondEnabled = true) =>
@@ -264,14 +266,28 @@ public class TabRendererTests
         var ctx = new RecordingDrawingContext();
         new UnderlineTabStripRenderer().PaintStrip(ctx, MakeRc(TwoTabs(), TwoBounds(), activeIndex: 0, hoverIndex: 1));
 
-        var surface2 = ThemeManager.Current.Surface2;
+        // ON-18: Surface1 on the page host (navigation.md Underline hover), not the fixed Surface2.
+        var surface1 = ThemeManager.Current.Surface1;
         // Rounded top / square bottom fill covering the whole tab cell.
-        var hover = ctx.Rects.Single(r => r.Op == "FillRoundedRectTopBottom" && r.Color.Equals(surface2));
+        var hover = ctx.Rects.Single(r => r.Op == "FillRoundedRectTopBottom" && r.Color.Equals(surface1));
         var tab = TwoBounds()[1]; // the hovered tab (150, 0, 150, 40)
         Assert.Equal(tab.X, hover.X);
         Assert.Equal(tab.Y, hover.Y);
         Assert.Equal(tab.Width, hover.W);
         Assert.Equal(tab.Height, hover.H);
+    }
+
+    [Fact]
+    public void Underline_Hover_OnOverlayHost_StepsToSurface3()
+    {
+        // The same fill resolved host-relatively (§3.1): an overlay-hosted strip steps to Surface3.
+        var ctx = new RecordingDrawingContext();
+        new UnderlineTabStripRenderer().PaintStrip(
+            ctx,
+            MakeRc(TwoTabs(), TwoBounds(), activeIndex: 0, hoverIndex: 1, host: SurfaceLevel.Overlay)
+        );
+
+        Assert.Contains(ctx.Rects, r => r.Op == "FillRoundedRectTopBottom" && r.Color.Equals(ThemeManager.Current.Surface3));
     }
 
     [Fact]
@@ -295,10 +311,10 @@ public class TabRendererTests
         var ctx = new RecordingDrawingContext();
         new UnderlineTabStripRenderer().PaintStrip(ctx, rc);
 
-        var surface2 = ThemeManager.Current.Surface2;
+        var surface1 = ThemeManager.Current.Surface1; // ON-18: page-host step
         // Left strip rounds the outer (left) corners, not the top corners.
-        Assert.Contains(ctx.Rects, r => r.Op == "FillRoundedRectSides" && r.Color.Equals(surface2));
-        Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRoundedRectTopBottom" && r.Color.Equals(surface2));
+        Assert.Contains(ctx.Rects, r => r.Op == "FillRoundedRectSides" && r.Color.Equals(surface1));
+        Assert.DoesNotContain(ctx.Rects, r => r.Op == "FillRoundedRectTopBottom" && r.Color.Equals(surface1));
     }
 
     [Fact]
@@ -311,8 +327,8 @@ public class TabRendererTests
             MakeRc(TwoTabs(secondEnabled: false), TwoBounds(), activeIndex: 0, hoverIndex: 1)
         );
 
-        var surface2 = ThemeManager.Current.Surface2;
-        Assert.DoesNotContain(ctx.Rects, r => r.Color.Equals(surface2));
+        // No hover-shaped fill at all — regardless of which step the host would resolve.
+        Assert.DoesNotContain(ctx.Rects, r => r.Op is "FillRoundedRectTopBottom" or "FillRoundedRectSides");
     }
 
     [Fact]

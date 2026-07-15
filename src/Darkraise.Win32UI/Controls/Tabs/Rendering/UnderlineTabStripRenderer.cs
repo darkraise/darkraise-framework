@@ -39,13 +39,15 @@ public sealed class UnderlineTabStripRenderer : ITabStripRenderer
             bool closeHovered = i == rc.CloseHoverIndex;
 
             if (isHovered)
+                // ON-18: one visible step above the strip's actual host (navigation.md Underline
+                // hover = Surface1 on the page; §3.1 lifts it on higher hosts).
                 ctx.FillRoundedRectTopBottom(
                     b.X,
                     b.Y,
                     b.Width,
                     b.Height,
                     rc.Tokens.RadiusMd,
-                    rc.Tokens.Surface2,
+                    rc.Tokens.HoverStepFor(rc.HostSurface),
                     roundTop: true,
                     roundBottom: false
                 );
@@ -122,13 +124,14 @@ public sealed class UnderlineTabStripRenderer : ITabStripRenderer
             }
             else if (isHovered)
                 // Left strip: round the outer (left) corners, square the inner edge where the indicator sits.
+                // ON-18: host-relative step, matching the top strip.
                 ctx.FillRoundedRectSides(
                     b.X,
                     b.Y,
                     b.Width,
                     b.Height,
                     rc.Tokens.RadiusMd,
-                    rc.Tokens.Surface2,
+                    rc.Tokens.HoverStepFor(rc.HostSurface),
                     roundLeft: true,
                     roundRight: false
                 );

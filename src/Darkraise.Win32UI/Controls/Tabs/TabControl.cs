@@ -1239,6 +1239,7 @@ public class TabControl : ContainerControl, IScrollable
             HasKeyboardFocus = IsFocusVisible,
             Tokens = Tokens,
             Renderer = Renderer,
+            HostSurface = HostSurface,
         };
 
         var clipState = ctx.SaveState();
