@@ -58,8 +58,16 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect
         Visible = false;
         Focusable = true;
         // MS-30: the × is a REAL control (tabbable, Enter/Space, §6 ring via the central pass) —
-        // the close dismisses regardless of Dismissible; it's an explicit affordance.
-        _closeButton = new OverlayCloseButton(() => IsOpen = false) { GlyphSize = CloseGlyph };
+        // the close dismisses regardless of Dismissible (it's an explicit affordance) — but not
+        // while busy, when ALL dismissal is suspended (modals.md Busy row).
+        _closeButton = new OverlayCloseButton(() =>
+        {
+            if (!IsBusy)
+                IsOpen = false;
+        })
+        {
+            GlyphSize = CloseGlyph,
+        };
         Add(_closeButton);
     }
 
@@ -125,12 +133,32 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect
     protected virtual Control? GetInitialFocus() => null;
 
     /// <summary>
-    /// Whether Esc closes this dialog. Default gates on <see cref="Dismissible"/> — unchanged
-    /// generic-modal semantics. <see cref="AlertDialog"/> overrides this to cancel regardless of
-    /// <see cref="Dismissible"/> (which it keeps false, to block scrim-click dismissal) except while
-    /// <c>IsBusy</c>, when Esc is a no-op.
+    /// Whether Esc closes this dialog. Default gates on <see cref="Dismissible"/> and suspends
+    /// while <see cref="IsBusy"/> — modals.md Busy row: "Esc/scrim dismissal suspended".
+    /// <see cref="AlertDialog"/> overrides this to cancel regardless of <see cref="Dismissible"/>
+    /// (which it keeps false, to block scrim-click dismissal) except while busy.
     /// </summary>
-    protected virtual bool CanEscapeClose() => Dismissible;
+    protected virtual bool CanEscapeClose() => Dismissible && !IsBusy;
+
+    private bool _isBusy;
+
+    /// <summary>
+    /// modals.md ModalDialog Busy row: while a confirm/submit is in flight every dismissal path is
+    /// suspended — Esc, scrim click, and the close × — and focus is preserved. The footer primary
+    /// button's spinner is consumer-owned: set <see cref="Button.IsBusy"/> on it alongside this
+    /// flag (<see cref="AlertDialog"/> wires exactly that for its verb button).
+    /// </summary>
+    public virtual bool IsBusy
+    {
+        get => _isBusy;
+        set
+        {
+            if (_isBusy == value)
+                return;
+            _isBusy = value;
+            Invalidate();
+        }
+    }
 
     private float? _openDurationMsOverride;
     private float? _closeDurationMsOverride;
@@ -598,9 +626,9 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect
             return;
 
         // The close × is a real child control now (MS-30) — its own hit-testing, hover, cursor,
-        // and OnClick handle dismissal; only the scrim click stays here.
+        // and OnClick handle dismissal; only the scrim click stays here. Suspended while busy.
         var card = CardRect(new Rectangle(0, 0, Width, Height));
-        if (Dismissible && !Contains(card, x, y))
+        if (Dismissible && !IsBusy && !Contains(card, x, y))
             IsOpen = false;
     }
 }

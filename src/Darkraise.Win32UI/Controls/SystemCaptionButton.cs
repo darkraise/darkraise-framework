@@ -63,6 +63,27 @@ public sealed class SystemCaptionButton : Control
         }
     }
 
+    private bool _ncEnabled = true;
+
+    /// <summary>
+    /// False renders the button disabled: no hover/press fills and the glyph dims to
+    /// <see cref="Theming.ThemeTokens.DisabledOpacity"/> (WindowDialog busy: "close button
+    /// disabled at 45%"). Visual-only — the NC click still routes, so the consumer must swallow
+    /// the resulting <c>WM_CLOSE</c>/<c>WM_SYSCOMMAND</c> (WindowDialog gates <c>WM_CLOSE</c>).
+    /// </summary>
+    internal bool NcEnabled
+    {
+        get => _ncEnabled;
+        set
+        {
+            if (_ncEnabled == value)
+                return;
+            _ncEnabled = value;
+            Invalidate(); // the glyph dim is content-painted
+            InvalidateBoxStyle(animate: false);
+        }
+    }
+
     /// <summary>Active state — true when the window has focus.</summary>
     internal bool WindowActive
     {
@@ -99,7 +120,11 @@ public sealed class SystemCaptionButton : Control
         var chrome = window?.Chrome ?? new WindowChrome();
         var tokens = Tokens;
         Color? bg = null;
-        if (Kind == SystemCaptionButtonKind.Close)
+        if (!_ncEnabled)
+        {
+            // Disabled (§6): hover/press stay inert — no wash, glyph dim handled in paint.
+        }
+        else if (Kind == SystemCaptionButtonKind.Close)
         {
             if (_ncPressed)
                 bg = chrome.ResolveClosePressedBackground(tokens);
@@ -130,10 +155,13 @@ public sealed class SystemCaptionButton : Control
         var tokens = Tokens;
 
         Color fg;
-        if (Kind == SystemCaptionButtonKind.Close && _ncHovered)
+        if (Kind == SystemCaptionButtonKind.Close && _ncHovered && _ncEnabled)
             fg = chrome.ResolveCloseHoverForeground(tokens);
         else
             fg = chrome.ResolveSystemButtonForeground(tokens, _windowActive);
+
+        if (!_ncEnabled)
+            fg = fg.WithAlpha((byte)(fg.A * tokens.DisabledOpacity)); // §6: 45% dim, no recolor
 
         DrawGlyph(ctx, area, fg);
     }

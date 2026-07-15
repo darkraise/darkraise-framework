@@ -177,6 +177,29 @@ public class WindowDialog : Window
         }
     }
 
+    private bool _isBusy;
+    private Button? _defaultButton;
+
+    /// <summary>
+    /// modals.md WindowDialog Busy row: the default (Enter) preset button swaps to a 16px spinner
+    /// (via <see cref="Button.IsBusy"/>) and the title-bar close disables at 45%; Esc/Enter/Alt+F4
+    /// close paths are suspended while the operation is in flight. A custom <see cref="Footer"/>'s
+    /// buttons are consumer-owned — set <see cref="Button.IsBusy"/> on the primary one yourself.
+    /// </summary>
+    public bool IsBusy
+    {
+        get => _isBusy;
+        set
+        {
+            if (_isBusy == value)
+                return;
+            _isBusy = value;
+            if (_defaultButton is not null)
+                _defaultButton.IsBusy = value;
+            _bar.CloseButton.NcEnabled = !value;
+        }
+    }
+
     public DialogStartPosition StartPosition { get; set; } = DialogStartPosition.CenterOwner;
     public DialogResult Result { get; private set; } = DialogResult.None;
 
@@ -254,6 +277,7 @@ public class WindowDialog : Window
 
     private Control? BuildPresetFooter()
     {
+        _defaultButton = null;
         if (Buttons is not { } preset)
             return null;
 
@@ -282,8 +306,9 @@ public class WindowDialog : Window
         return row;
     }
 
-    private Button MakeButton(string text, DialogResult result, ButtonVariant variant) =>
-        new()
+    private Button MakeButton(string text, DialogResult result, ButtonVariant variant)
+    {
+        var button = new Button
         {
             Text = text,
             Variant = variant,
@@ -291,6 +316,13 @@ public class WindowDialog : Window
             Height = ThemeManager.Current.ControlHeight,
             Command = new RelayCommand(() => Close(result)),
         };
+        if (result == DefaultResult)
+        {
+            _defaultButton = button; // the Enter-default carries the busy spinner (modals.md Busy row)
+            button.IsBusy = _isBusy; // content rebuilds must not drop an in-flight busy state
+        }
+        return button;
+    }
 
     /// <summary>Affirmative result selected by Enter for the current preset.</summary>
     private DialogResult DefaultResult =>
@@ -580,7 +612,7 @@ public class WindowDialog : Window
 
     internal override IntPtr HandleMessage(uint msg, IntPtr wParam, IntPtr lParam)
     {
-        if (msg == NativeConstants.WM_KEYDOWN)
+        if (msg == NativeConstants.WM_KEYDOWN && !IsBusy) // busy suspends both keyboard close paths
         {
             int vk = (int)wParam;
             if (vk == 0x1B && Dismissible) // VK_ESCAPE
@@ -597,8 +629,10 @@ public class WindowDialog : Window
 
         if (msg == NativeConstants.WM_CLOSE)
         {
-            if (!Dismissible && Result == DialogResult.None)
-                return IntPtr.Zero; // block Alt+F4 on a non-dismissible dialog
+            // Block Alt+F4/X on a non-dismissible dialog, and every X-path while busy (the close
+            // button is disabled at 45% but the NC click still posts WM_CLOSE — swallow it here).
+            if ((!Dismissible || IsBusy) && Result == DialogResult.None)
+                return IntPtr.Zero;
             if (Result == DialogResult.None)
                 Result = CancelResult; // X / Alt+F4 dismiss
             RestoreOwner(); // re-enable + reactivate the owner before this dialog is destroyed

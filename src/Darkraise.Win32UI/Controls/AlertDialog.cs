@@ -31,7 +31,6 @@ public class AlertDialog : ModalDialog
     private readonly Button _cancelButton;
     private readonly Button _confirmButton;
 
-    private bool _isBusy;
     private string _message = "";
     private string _confirmText = "";
     private string _cancelText = "Cancel";
@@ -194,17 +193,18 @@ public class AlertDialog : ModalDialog
     /// <summary>
     /// True while a confirmed action is in flight: the verb label swaps to a spinner (width held —
     /// see <see cref="Button.IsBusy"/>), both footer buttons ignore input, and Esc is a no-op
-    /// (<see cref="CanEscapeClose"/>). The operation itself is consumer-owned: set this from the
-    /// <see cref="Confirmed"/> handler, then back to false when it settles.
+    /// (<see cref="CanEscapeClose"/>). Overrides the base flag (which suspends Esc/scrim/close-×)
+    /// to also drive the verb button's spinner. The operation itself is consumer-owned: set this
+    /// from the <see cref="Confirmed"/> handler, then back to false when it settles.
     /// </summary>
-    public bool IsBusy
+    public override bool IsBusy
     {
-        get => _isBusy;
+        get => base.IsBusy;
         set
         {
-            if (_isBusy == value)
+            if (base.IsBusy == value)
                 return;
-            _isBusy = value;
+            base.IsBusy = value;
             _confirmButton.IsBusy = value;
         }
     }
@@ -229,18 +229,18 @@ public class AlertDialog : ModalDialog
 
     // Esc always cancels (independent of Dismissible, which stays false to block scrim-click) —
     // except while busy, where it's a no-op (a confirm in flight must not be visually cancellable).
-    protected override bool CanEscapeClose() => !_isBusy;
+    protected override bool CanEscapeClose() => !IsBusy;
 
     private void OnCancelClicked()
     {
-        if (_isBusy)
+        if (IsBusy)
             return;
         IsOpen = false;
     }
 
     private void OnConfirmClicked()
     {
-        if (_isBusy)
+        if (IsBusy)
             return;
         Confirmed?.Invoke();
         // A Confirmed handler that synchronously sets IsBusy = true (to run a real async operation
@@ -248,7 +248,7 @@ public class AlertDialog : ModalDialog
         // dialog once that operation resolves (the IsBusy doc's "operation itself is consumer-owned"
         // ledger note). The common synchronous handler leaves IsBusy false, so it closes immediately —
         // "fires then closes" still holds for that case.
-        if (!_isBusy)
+        if (!IsBusy)
             IsOpen = false;
     }
 
