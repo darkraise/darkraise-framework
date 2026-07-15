@@ -38,6 +38,58 @@ public class MultiSelect : Control, IFrameTickable
 
     public event Action<IReadOnlySet<int>>? SelectionChanged;
 
+    private bool _hasError;
+
+    /// <summary>
+    /// selection.md MultiSelect trigger states ("as ComboBox"): Invalid = <c>Destructive</c> 1px
+    /// border (outranking focus/hover) + destructive keyboard halo. The message renders in the
+    /// wrapping <see cref="Field"/>, never inside the trigger.
+    /// </summary>
+    public bool HasError
+    {
+        get => _hasError;
+        set
+        {
+            if (_hasError == value)
+                return;
+            _hasError = value;
+            InvalidateBoxStyle(animate: false); // error border/halo snaps, §6 Invalid row
+        }
+    }
+
+    private bool _isBusy;
+    private readonly BusySpinner _busySpinner = new();
+
+    /// <summary>
+    /// selection.md MultiSelect Busy row ("Chevron → 16px Spinner; skeleton rows if open"): the
+    /// trigger keeps focus and ignores input — open keys, chip keys, and chip-remove clicks.
+    /// <see cref="Control.Enabled"/> is untouched — busy is a distinct state from disabled.
+    /// </summary>
+    public bool IsBusy
+    {
+        get => _isBusy;
+        set
+        {
+            if (_isBusy == value)
+                return;
+            _isBusy = value;
+            if (value)
+            {
+                _busySpinner.Start(this);
+            }
+            else
+            {
+                _busySpinner.Stop(this);
+                // Stop() drops this control's ONE continuous registration — re-arm it when the
+                // chevron tween still has frames left, or it would freeze mid-rotation.
+                if (_chevron.IsAnimating)
+                    OwnerWindow?.FrameScheduler?.RegisterContinuous(this);
+            }
+            Invalidate();
+            _list?.Invalidate();
+        }
+    }
+
     protected override string GetWindowClassName() => "DarkraiseMultiSelect";
 
     public void Select(int index)
@@ -95,6 +147,8 @@ public class MultiSelect : Control, IFrameTickable
             _suppressClick = false;
             return;
         }
+        if (_isBusy)
+            return; // input ignored (§6 Busy row) — skipping base also keeps the Popover's trigger-click closed
         EnsurePopover();
         base.OnClick();
     }
@@ -102,7 +156,7 @@ public class MultiSelect : Control, IFrameTickable
     protected internal override void OnMouseUp(MouseButton button, int x, int y)
     {
         base.OnMouseUp(button, x, y);
-        if (button != MouseButton.Left)
+        if (button != MouseButton.Left || _isBusy)
             return;
 
         foreach (var (rx, ry, rw, rh, index) in _removeHitAreas)
@@ -121,7 +175,8 @@ public class MultiSelect : Control, IFrameTickable
     protected override BoxStyle ComputeBoxStyle()
     {
         var borderColor =
-            IsOpen ? Tokens.BorderFocus
+            _hasError ? Tokens.Destructive.Base
+            : IsOpen ? Tokens.BorderFocus
             : IsFocused ? Tokens.BorderFocus
             : IsHovered ? Tokens.BorderHover
             : Tokens.Border;
@@ -131,7 +186,10 @@ public class MultiSelect : Control, IFrameTickable
             BorderColor = borderColor,
             BorderWidth = 1f,
             Radius = new CornerRadius(Tokens.RadiusMd),
-            FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null,
+            FocusRing = IsFocusVisible
+                ? _hasError ? FocusRing.ForColorSet(Tokens, Tokens.Destructive)
+                : FocusRing.Default(Tokens)
+                : null,
         };
     }
 
@@ -143,19 +201,28 @@ public class MultiSelect : Control, IFrameTickable
         var h = contentArea.Height;
         var padding = Tokens.SpacingSm;
 
-        // Dropdown chevron — rotates from down (closed) to up (open).
+        // Dropdown chevron — rotates from down (closed) to up (open); while busy the same slot
+        // holds the 16px spinner instead (selection.md Busy row), in the chevron's own muted ink.
         float iconSize = 16f;
         float iconX = contentArea.X + w - padding - 2 - iconSize;
         float iconY = contentArea.Y + (h - iconSize) / 2f;
-        IconPainter.Stroke(
-            ctx,
-            IconKind.ChevronDown,
-            iconX,
-            iconY,
-            iconSize,
-            Tokens.ForegroundMuted,
-            rotationDeg: _chevron.Current
-        );
+        if (_isBusy)
+        {
+            var slot = new Layout.Rectangle((int)iconX, (int)iconY, (int)iconSize, (int)iconSize);
+            _busySpinner.Paint(ctx, slot, Tokens.ForegroundMuted);
+        }
+        else
+        {
+            IconPainter.Stroke(
+                ctx,
+                IconKind.ChevronDown,
+                iconX,
+                iconY,
+                iconSize,
+                Tokens.ForegroundMuted,
+                rotationDeg: _chevron.Current
+            );
+        }
 
         float areaLeft = contentArea.X + padding;
         float areaRight = iconX - padding;
@@ -437,6 +504,9 @@ public class MultiSelect : Control, IFrameTickable
     {
         base.OnKeyDown(keyCode);
 
+        if (_isBusy)
+            return false; // §6 Busy row: input ignored (open keys, chip keys, list nav) — focus stays
+
         if (HandleChipKey(keyCode))
             return true;
 
@@ -544,8 +614,31 @@ public class MultiSelect : Control, IFrameTickable
 
     void IFrameTickable.OnFrameTick(float deltaMs)
     {
-        if (!_chevron.Tick(deltaMs))
+        bool chevronActive = _chevron.Tick(deltaMs);
+        if (_isBusy)
+        {
+            // The spinner owns the registration while busy (it never settles); the chevron tween
+            // still ticks above so an open/close mid-busy doesn't freeze it.
+            _busySpinner.OnFrameTick(deltaMs);
+            return;
+        }
+        if (!chevronActive)
             OwnerWindow?.FrameScheduler?.UnregisterContinuous(this);
+    }
+
+    public override void ArrangeOverride(Layout.Rectangle bounds)
+    {
+        base.ArrangeOverride(bounds);
+        // Visual-node controls have no HWND to trigger registration earlier — lazily register the
+        // first time OwnerWindow/FrameScheduler become available (Button's busy hook).
+        if (_isBusy)
+            _busySpinner.Start(this);
+    }
+
+    protected override void OnDisposing()
+    {
+        _busySpinner.Stop(this);
+        base.OnDisposing();
     }
 
     internal MultiSelectList CreateDropdownListForTest() => new(this);
@@ -555,6 +648,7 @@ public class MultiSelect : Control, IFrameTickable
     internal class MultiSelectList : Control, IScrollable, IFrameTickable
     {
         private const int MaxVisibleRows = 8;
+        private const int SkeletonRowCount = 3;
         private readonly MultiSelect _owner;
         private int _highlightedIndex;
         private readonly SmoothScroller _scroller = new();
@@ -623,6 +717,8 @@ public class MultiSelect : Control, IFrameTickable
 
         public void ToggleHighlighted()
         {
+            if (_owner._isBusy)
+                return; // skeleton rows are not options — nothing to toggle
             if (_highlightedIndex >= 0 && _highlightedIndex < _owner._items.Count)
             {
                 _owner.Toggle(_highlightedIndex);
@@ -639,6 +735,20 @@ public class MultiSelect : Control, IFrameTickable
             var items = _owner._items;
             float checkSize = tokens.SpacingLg + 2;
             float checkRadius = tokens.RadiusSm;
+
+            if (_owner._isBusy)
+            {
+                // selection.md Busy row: STATIC skeleton rows (no pulse, no FrameScheduler
+                // registration) — the CascadeLevelRows lazy-branch recipe, ComboBoxList parity.
+                for (int i = 0; i < SkeletonRowCount; i++)
+                {
+                    float barH = tokens.FontSizeSm; // a bar stands in for one line of option text
+                    float barY = contentArea.Y + i * itemHeight + (itemHeight - barH) / 2f;
+                    float barW = Math.Max(tokens.SpacingLg, w - padding * 2 - tokens.Cell);
+                    ctx.FillRoundedRect(contentArea.X + padding, barY, barW, barH, tokens.RadiusSm, tokens.Surface3);
+                }
+                return;
+            }
 
             // On first paint, scroll so the first checked item is in view.
             if (!_scrolledToSelection)
@@ -825,8 +935,10 @@ public class MultiSelect : Control, IFrameTickable
         {
             // _owner.Width is 0 until arranged; the dropdown is measured during Popover.Open
             // (before arrange), so fall back to the offered width to avoid collapsing to 0.
-            // The window is capped at MaxVisibleRows; longer lists scroll.
-            return new Size(_owner.Width > 0 ? _owner.Width : available.Width, VisibleHeight);
+            // The window is capped at MaxVisibleRows; longer lists scroll. A busy dropdown must
+            // fit its skeleton rows even when the items have not arrived yet.
+            int height = _owner._isBusy ? Math.Max(VisibleHeight, SkeletonRowCount * ItemHeight) : VisibleHeight;
+            return new Size(_owner.Width > 0 ? _owner.Width : available.Width, height);
         }
     }
 }
