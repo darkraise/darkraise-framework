@@ -17,7 +17,7 @@ travelled with a `git push`.
 | Build | 0 errors |
 | DRUI020 analyzer | live at **WARN**, baseline **401** |
 | Working tree | clean |
-| Pushed? | **NO — every commit is local. Pushing is the user's alone.** |
+| Pushed? | **YES — `59cb05f` pushed to `origin/feat/win32ui-framework` on 2026-07-15 by the user.** This handoff and the ledger are therefore live on the remote and reachable from a fresh clone. Work after that point is local again until the user pushes: **the standing rule below still holds.** |
 
 The 1 skipped test (`ContainerDisposalTests.RepeatedAttachAndRemove_DoesNotLeakMemory`) is a long-standing
 deliberate skip, not a regression.
