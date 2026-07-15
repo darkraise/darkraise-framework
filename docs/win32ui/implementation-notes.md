@@ -252,7 +252,7 @@ Seven primitives (`Box`, `Stack`, `Inline`, `Center`, `Container`, `Section`, `G
 
 ### Deviations from the spec
 - **CSS `box-shadow` keyword `none` is approximated by a syntactically-valid `0 0 transparent` shadow value.** The web template documents this trade in `theme.css:417-424`. Win32UI's `BoxShadow.None` already returns a transparent shadow; verified the new outer-shadow path early-returns when `shadow.Color.A == 0`.
-- **`SetClipPath` (path-based clipping) still falls back to bounding-box.** Only the rounded-rect-mask case is wired up through vtable dispatch. Arbitrary path geometry as a clip mask would need `ID2D1PathGeometry` → `IntPtr` extraction, which is more involved. Used only by `SegmentedControl` and `ProgressBar` today; not regressed.
+- ~~**`SetClipPath` (path-based clipping) still falls back to bounding-box.**~~ **Resolved (task 8.5a).** `ID2D1PathGeometry` → `IntPtr` extraction turned out to be the same one-line `ComInterfaceMarshaller<T>.ConvertToUnmanaged` call item 2 above already calls canonical — nothing more involved was required. `SetClipPath` and non-uniform `SetClipRoundedRect` both push a real geometry mask now, keeping the bounding-box/square fallback only for when `PushLayer` itself fails. This also fixed the live callers, which had been clipping to a box while asking for a rounded interior: `MenuPopup` (item highlights bled into the corners) and `ProgressBar` (the fill escaped the track's rounded ends).
 - **Asymmetric per-corner outer shadows fall back to the max corner radius.** The web template's `--elevation-*` shadows assume uniform radii in practice. Per-corner shadow geometry would require building four arc paths per layer per shadow, doubling renderer code with minimal payoff at the typical control set.
 
 ### Tradeoffs considered
@@ -261,7 +261,7 @@ Seven primitives (`Box`, `Stack`, `Inline`, `Center`, `Container`, `Section`, `G
 
 ### Open questions
 - **The `Window.OnThemeChanged → ClearBrushCache` call** was already present at line 173 before this phase. I documented it as "verified already in place" rather than treating it as a bug. If you have a different intent for `TokensChanged` triggering bitmap-cache eviction (e.g. blurred shadow cache in Phase 4), let me know.
-- **Inset shadow rounded-clip behavior under non-uniform corners** is now correct because `SetClipRoundedRect` only routes through `PushLayer` when `radius.IsUniform`. Asymmetric radii fall back to axis-aligned bounds — visually slightly off at non-uniform corners with deep inset shadows. Acceptable for current control set; flag if you need pixel-perfect asymmetric inset.
+- ~~**Inset shadow rounded-clip behavior under non-uniform corners**~~ **Superseded (task 8.5a).** Asymmetric radii no longer fall back to axis-aligned bounds — `SetClipRoundedRect` traces the per-corner figure. Separately, the inset-shadow clip now keys on `BoxStyle.EffectiveRadius` rather than the raw `Radius`, so a per-edge border (which paints square corners) clips its inset shadow square to match.
 
 ---
 
