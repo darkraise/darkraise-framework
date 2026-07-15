@@ -326,7 +326,9 @@ internal sealed class HueSlider : Control
     {
         UsesBoxModel = true;
         Focusable = true;
-        Cursor = CursorType.SizeWE;
+        // DR-50 (range-pickers.md states): the SV and hue thumbs show the HAND cursor —
+        // SizeWE diverged from the rule the SV square already follows.
+        Cursor = CursorType.Hand;
     }
 
     /// <summary>Control height; the strip is drawn 12px tall and centred so the 14px ring isn't clipped.</summary>

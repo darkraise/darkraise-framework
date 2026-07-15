@@ -19,6 +19,9 @@ public class Pagination : Control
     private int _currentPage = 1;
     private int _visiblePageCount = 5;
     private int _hoveredIndex = -1;
+
+    internal void SetHoveredIndexForTest(int index) => _hoveredIndex = index;
+
     private PaginationVariant _variant = PaginationVariant.Default;
     private FontSize _sizeVariant = FontSize.Md;
     private bool _showFirstLast;
@@ -254,10 +257,14 @@ public class Pagination : Control
             }
             else if (isHovered && cell.Kind != CellKind.Ellipsis && !isDisabled)
             {
+                // Host-relative state steps (§3.1/§6): cells rest transparent on the host, so
+                // hover is one visible step above it and a held press one further — the old
+                // Surface2/Surface3 pair was one host's recipe stamped everywhere.
+                var cellFill = IsPressed ? Tokens.PressStepFor(HostSurface) : Tokens.HoverStepFor(HostSurface);
                 if (isOutlined)
-                    ctx.FillRoundedRectWithBorder(x, y, size, size, radius, Tokens.Surface2, Tokens.Border);
+                    ctx.FillRoundedRectWithBorder(x, y, size, size, radius, cellFill, Tokens.Border);
                 else
-                    ctx.FillRoundedRect(x, y, size, size, radius, isFilled ? Tokens.Surface3 : Tokens.Surface2);
+                    ctx.FillRoundedRect(x, y, size, size, radius, cellFill);
             }
             else if (isOutlined && cell.Kind != CellKind.Ellipsis)
             {

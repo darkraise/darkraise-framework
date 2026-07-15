@@ -30,6 +30,8 @@ public class SegmentedControl : Control
     private int _selectedIndex = -1;
     private int _hoveredIndex = -1;
 
+    internal void SetHoveredIndexForTest(int index) => _hoveredIndex = index;
+
     public IList<string> Items => _items;
 
     /// <summary>
@@ -37,6 +39,12 @@ public class SegmentedControl : Control
     /// Elevated: Surface1 track with an accent-filled floating selected chip and muted labels.
     /// </summary>
     public SegmentedVariant Variant { get; set; } = SegmentedVariant.Filled;
+
+    // The segment fills sit INSIDE the control's own track: the Filled/Elevated variants rest
+    // their track at Surface1 (state steps must clear it), while the default variant's track is
+    // the host surface itself.
+    private SurfaceLevel? TrackRestFill =>
+        Variant is SegmentedVariant.Filled or SegmentedVariant.Elevated ? SurfaceLevel.Surface1 : null;
 
     /// <summary>Size: Sm (28px), Md (36px), Lg (44px).</summary>
     public Theming.FontSize SizeVariant { get; set; } = Theming.FontSize.Md;
@@ -124,9 +132,14 @@ public class SegmentedControl : Control
             if (isElevated)
                 continue; // elevated selection/hover is drawn as a floating chip below
 
-            var fillColor = isFilled
-                ? (isSel ? Tokens.Primary.Base : Tokens.Surface3)
-                : (isSel ? Tokens.Surface2 : Tokens.Surface1);
+            // selection.md hover: "one step above the track" — resolved host-relatively with the
+            // track as the rest fill (§3.1/§6), pressed one step further. Selected fills are
+            // rest-state design fills and stay as authored.
+            var hoverFill =
+                IsPressed && isHov
+                    ? Tokens.PressStepFor(HostSurface, TrackRestFill)
+                    : Tokens.HoverStepFor(HostSurface, TrackRestFill);
+            var fillColor = isFilled ? (isSel ? Tokens.Primary.Base : hoverFill) : (isSel ? Tokens.Surface2 : hoverFill);
             float inset = 1f;
             float fr = Math.Max(radius - inset, 0);
 
@@ -277,7 +290,10 @@ public class SegmentedControl : Control
             }
 
             if (_hoveredIndex >= 0 && _hoveredIndex != _selectedIndex)
-                DrawFloatingChip(_hoveredIndex, Tokens.Surface3);
+                DrawFloatingChip(
+                    _hoveredIndex,
+                    IsPressed ? Tokens.PressStepFor(HostSurface, TrackRestFill) : Tokens.HoverStepFor(HostSurface, TrackRestFill)
+                );
             DrawFloatingChip(_selectedIndex, Tokens.Primary.Base);
         }
 

@@ -303,7 +303,12 @@ internal sealed class TagChip : Control, IFrameTickable
         }
         return new BoxStyle
         {
-            Background = IsHovered || IsPressed ? Tokens.Surface3 : Tokens.Surface2,
+            // Host-relative state steps (§3.1/§6) over the chip's own Surface2 rest fill: hover
+            // must clear BOTH the host and the rest fill, press one step further.
+            Background =
+                IsPressed ? Tokens.PressStepFor(HostSurface, SurfaceLevel.Surface2)
+                : IsHovered ? Tokens.HoverStepFor(HostSurface, SurfaceLevel.Surface2)
+                : Tokens.Surface2,
             Radius = new CornerRadius(Tokens.RadiusSm),
         };
     }

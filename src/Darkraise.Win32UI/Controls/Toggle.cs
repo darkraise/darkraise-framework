@@ -91,6 +91,8 @@ public class Toggle : Control
         // actions.md Toggle states: checked follows the §3.4 binary rule (solid Primary + its
         // hover/pressed steps); unchecked stays transparent at rest and only ever picks up a
         // neutral wash on hover/press — never SelectionFill, which is reserved for list items.
+        // The unchecked wash resolves host-relatively (§3.1/§6): the old hardcoded
+        // Surface1/Surface2 pair was the BASE-host recipe stamped onto every host.
         var background = IsOn
             ? (
                 IsPressed ? Tokens.Primary.Pressed
@@ -98,8 +100,8 @@ public class Toggle : Control
                 : Tokens.Primary.Base
             )
             : (
-                IsPressed ? Tokens.Surface2
-                : IsHovered ? Tokens.Surface1
+                IsPressed ? Tokens.PressStepFor(HostSurface)
+                : IsHovered ? Tokens.HoverStepFor(HostSurface)
                 : Color.Transparent
             );
 
