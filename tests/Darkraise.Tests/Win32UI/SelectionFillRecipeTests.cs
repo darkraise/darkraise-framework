@@ -105,8 +105,10 @@ public class SelectionFillRecipeTests
     }
 
     [Fact]
-    public void ListBox_SelectedAndHoveredRow_PaintsSurface3BeforeSelectionFill()
+    public void ListBox_SelectedAndHoveredRow_PaintsHoverStepBeforeSelectionFill()
     {
+        // S-23: the row hover is host-relative (selection.md ListBox States) — Surface1 on the
+        // page, not the blanket Surface3 the 2026-07-02 popover fix hardcoded for every host.
         var lb = MakeThreeItemList();
         lb.SelectedIndex = 0;
         lb.OnMouseMove(10, 10); // stride 22, topPad 2 → item 0 spans y in [2, 24)
@@ -115,12 +117,27 @@ public class SelectionFillRecipeTests
         lb.PaintContentForTest(ctx, new Rectangle(0, 0, 200, 160));
 
         var tokens = ThemeManager.Current;
-        int surface3Index = ctx.Rects.FindIndex(r => r.Op == "FillRoundedRect" && r.Color == tokens.Surface3);
+        int hoverIndex = ctx.Rects.FindIndex(r => r.Op == "FillRoundedRect" && r.Color == tokens.Surface1);
         int selectionIndex = ctx.Rects.FindIndex(r => r.Op == "FillRoundedRect" && r.Color == tokens.SelectionFill);
 
-        Assert.True(surface3Index >= 0, "expected a Surface3 hover fill for the hovered row");
+        Assert.True(hoverIndex >= 0, "expected a Surface1 hover fill for the hovered row on a page host");
         Assert.True(selectionIndex >= 0, "expected a SelectionFill for the selected row");
-        Assert.True(surface3Index < selectionIndex, "hover step must be recorded BENEATH (before) the selection fill");
+        Assert.True(hoverIndex < selectionIndex, "hover step must be recorded BENEATH (before) the selection fill");
+    }
+
+    [Fact]
+    public void ListBox_HoveredRow_InsidePopover_StepsToSurface3()
+    {
+        // The overlay case the old blanket recipe was written for still holds — via the seam.
+        var lb = MakeThreeItemList();
+        var popover = new Popover();
+        popover.Add(lb);
+        lb.OnMouseMove(10, 10);
+
+        var ctx = new RecordingDrawingContext();
+        lb.PaintContentForTest(ctx, new Rectangle(0, 0, 200, 160));
+
+        Assert.Contains(ctx.Rects, r => r.Op == "FillRoundedRect" && r.Color == ThemeManager.Current.Surface3);
     }
 
     [Fact]

@@ -262,10 +262,10 @@ public class ListBox : Control, IScrollable, IFrameTickable
                     w - fillInset * 2 - reserve,
                     itemHeight,
                     fillRadius,
-                    // Surface3, not Surface2: borderless lists sit on SurfaceOverlay popups where a
-                    // Surface2 wash is invisible in dark mode (Surface2 == SurfaceOverlay). Painted
-                    // first so a selected+hovered row shows the hover step BENEATH the selection fill.
-                    Tokens.Surface3
+                    // S-23: one visible step above the actual host (selection.md ListBox States,
+                    // §3.1) — Surface1 on the page, Surface3 in an overlay popup. Painted first so
+                    // a selected+hovered row shows the hover step BENEATH the selection fill.
+                    Tokens.HoverStepFor(HostSurface)
                 );
             if (isSelected)
                 ctx.FillRoundedRect(
