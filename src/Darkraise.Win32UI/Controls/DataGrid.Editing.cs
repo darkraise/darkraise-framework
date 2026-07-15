@@ -191,8 +191,17 @@ public partial class DataGrid
         if (!ShowSelectionHighlight || _focusRow < 0)
             return;
 
+        // Round only the bottom corners: this clip starts below the header, so its top edge sits
+        // mid-frame while its bottom corners are the frame's own.
+        float innerRadius = Math.Max(Tokens.RadiusLg - BorderWidth, 0);
         var state = ctx.SaveState();
-        ctx.SetClip(contentArea.X, contentArea.Y + HeaderHeight, contentArea.Width, contentArea.Height - HeaderHeight);
+        ctx.SetClipRoundedRect(
+            contentArea.X,
+            contentArea.Y + HeaderHeight,
+            contentArea.Width,
+            contentArea.Height - HeaderHeight,
+            new CornerRadius(0, 0, innerRadius, innerRadius)
+        );
         DrawSelectionOutlines(ctx, contentArea);
         ctx.RestoreState(state);
     }

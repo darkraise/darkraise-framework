@@ -19,7 +19,8 @@ internal sealed class RecordingDrawingContext : IDrawingContext
         float Thickness = 0f,
         float Radius = 0f,
         Color BorderColor = default,
-        int Sequence = 0
+        int Sequence = 0,
+        CornerRadius Corners = default
     );
 
     internal readonly record struct RecordedShadow(
@@ -288,7 +289,8 @@ internal sealed class RecordingDrawingContext : IDrawingContext
                 default,
                 Thickness: 0f,
                 Radius: radius.TopLeft,
-                Sequence: NextSequence()
+                Sequence: NextSequence(),
+                Corners: radius
             )
         );
         PushClip(rx, ry, rw, rh);

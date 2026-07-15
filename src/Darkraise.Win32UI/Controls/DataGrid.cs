@@ -228,9 +228,8 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         var colWidths = CalculateColumnWidths(w - reserve);
 
         // Clip painted content (rows, hover/selected fills, scrollbar) to the inner
-        // rounded rect so it can't square off the control's rounded bottom corners.
-        // Uniform radius only — the Direct2D backend falls back to a plain rect for
-        // asymmetric corners, so a bottom-only clip would not round at all.
+        // rounded rect so it can't square off the control's rounded corners. This clip spans the
+        // whole content area, so all four of its corners are the frame's — hence a uniform radius.
         float innerRadius = Math.Max(Tokens.RadiusLg - BorderWidth, 0);
         var clipState = ctx.SaveState();
         ctx.SetClipRoundedRect(contentArea.X, contentArea.Y, w, h, new CornerRadius(innerRadius));
