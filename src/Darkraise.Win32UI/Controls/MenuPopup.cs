@@ -428,7 +428,7 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay
 
         // Rows start at y=1, just inside the 1px border. DropdownMenu uses the same
         // shared renderer so the two menus look identical.
-        MenuRendering.Paint(ctx, _items, w, startY: 1, _highlightedIndex);
+        MenuRendering.Paint(ctx, _items, w, startY: 1, _highlightedIndex, HostSurface);
 
         ctx.RestoreState(clipState);
     }

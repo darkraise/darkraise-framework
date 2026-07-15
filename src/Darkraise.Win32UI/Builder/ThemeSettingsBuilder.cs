@@ -58,7 +58,7 @@ public class ThemeSettingsBuilder : ViewBuilder<ThemeSettings, ThemeSettingsBuil
         return this;
     }
 
-    /// <summary>Opts the "Window" section's <see cref="Divider"/> into the SurfaceOverlay-safe stroke — set this when embedding the form in a popover, menu, or other SurfaceOverlay-family host.</summary>
+    /// <summary>Explicitly opts the "Window" section's <see cref="Divider"/> in or out of the SurfaceOverlay-safe stroke. Unset, the form resolves this from its host surface (a popover-hosted form escalates automatically) — set it only for hosts the parent-chain walk cannot see.</summary>
     public ThemeSettingsBuilder OnOverlay(bool value = true)
     {
         Control.OnOverlay = value;

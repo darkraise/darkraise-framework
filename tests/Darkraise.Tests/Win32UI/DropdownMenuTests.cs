@@ -12,7 +12,10 @@ public class DropdownMenuTests
 
     private static MenuItemsView View(params MenuItem[] items)
     {
+        // Parent the view the way production does — DropdownMenu is a Popover (ProvidedSurface =
+        // Overlay) that Add()s its content on open — so HostSurface resolves the real menu host.
         var v = new MenuItemsView(items) { IsVisualNode = true };
+        new Popover().Add(v);
         var size = v.MeasureOverride(new Size(400, 600));
         v.ArrangeOverride(new Rectangle(0, 0, size.Width, size.Height));
         return v;
@@ -38,11 +41,14 @@ public class DropdownMenuTests
         Assert.Equal(MenuItemsView.VerticalPad * 2 + ThemeManager.Current.ControlHeight, size.Height);
     }
 
-    // ── Hover highlight: the context-menu inset rounded Surface3 fill ──
+    // ── Hover highlight: inset rounded fill, one step above the Overlay host ──
 
     [Fact]
-    public void Hover_DrawsInsetRoundedSurface3Highlight_LikeContextMenu()
+    public void Hover_DrawsInsetRoundedHighlight_HostStepIsSurface3_OnOverlayHost()
     {
+        // Identical to the context menu: both paths resolve their host to Overlay (MenuPopup's
+        // ctor stamp, this view through its Popover parent), and §3.1's overlay-hover rule lands
+        // the one-visible-step-up fill on Surface3 there.
         var v = View(new MenuItem { Text = "Profile" });
         v.OnMouseMove(10, MenuItemsView.VerticalPad + 4); // over row 0
         var ctx = Render(v);

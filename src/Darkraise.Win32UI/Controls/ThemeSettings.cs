@@ -55,7 +55,7 @@ public class ThemeSettings : Panel
     private AxisEditor _discreteEditor = AxisEditor.Slider;
     private readonly Dictionary<ThemeAxis, AxisEditor> _axisEditors = [];
     private SegmentedVariant _segmentedVariant = SegmentedVariant.Outlined;
-    private bool _onOverlay;
+    private bool? _onOverlay;
 
     /// <summary>Stack rows vertically (label above control) when too narrow for the side-by-side form.</summary>
     private bool IsCompact => Width is > 0 and < CompactWidth;
@@ -172,12 +172,12 @@ public class ThemeSettings : Panel
     /// True when this panel is hosted on a <c>SurfaceOverlay</c>-family surface (e.g. the
     /// <see cref="ThemeSwitcher"/> popover) — propagates to the "Window" section's <see cref="Divider"/>
     /// so its stroke escalates the same way a directly-opted-in <see cref="Divider.OnOverlay"/> does.
-    /// ThemeSettings has no ambient signal for its host surface (it is also embedded standalone on a
-    /// page or in a Dialog), so callers that place it on an overlay opt in explicitly.
+    /// Unset, it resolves from <see cref="Control.HostSurface"/> — the inner Divider then resolves
+    /// its own host through the parent chain; an explicit set still wins and is propagated.
     /// </summary>
     public bool OnOverlay
     {
-        get => _onOverlay;
+        get => _onOverlay ?? HostSurface.IsOverlayFamily();
         set
         {
             if (_onOverlay == value)
@@ -254,7 +254,9 @@ public class ThemeSettings : Panel
         bool anyWindow = IsAxisVisible(ThemeAxis.WindowBorderIntensity) || IsAxisVisible(ThemeAxis.AccentTitleBar);
         if (anyWindow)
         {
-            Add(new Divider { OnOverlay = _onOverlay });
+            // An explicit opt-in propagates; unset, the Divider resolves its own host through the
+            // parent chain (it is a real child of this panel).
+            Add(_onOverlay is { } explicitOverlay ? new Divider { OnOverlay = explicitOverlay } : new Divider());
             Add(NewHeading("Window"));
         }
         if (IsAxisVisible(ThemeAxis.WindowBorderIntensity))

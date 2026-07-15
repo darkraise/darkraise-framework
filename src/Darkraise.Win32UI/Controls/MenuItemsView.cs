@@ -91,6 +91,7 @@ internal sealed class MenuItemsView : Control, IScrollable, IFrameTickable, IMen
             Width - reserve,
             VerticalPad - _scroller.Offset,
             _highlighted,
+            HostSurface,
             clipTop: 0,
             clipBottom: Height
         );

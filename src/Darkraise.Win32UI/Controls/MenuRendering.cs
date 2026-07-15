@@ -28,12 +28,16 @@ internal static class MenuRendering
     internal static Color ResolveForeground(MenuItem item, ThemeTokens tokens) =>
         item.IsEnabled ? (item.Variant.Colors(tokens)?.Base ?? tokens.Foreground) : tokens.ForegroundSubtle;
 
-    /// <summary>Highlighted-row fill: the neutral hover step, tinted 14% toward the variant color for non-Default items.</summary>
-    internal static Color MenuRowFill(MenuItem item, ThemeTokens tokens)
+    /// <summary>Highlighted-row fill: the neutral host-relative hover step, tinted 14% toward the
+    /// variant color for non-Default items. Both menu paths resolve <paramref name="host"/> to
+    /// Overlay (MenuPopup by constructor stamp, DropdownMenu's view through its Popover chain), so
+    /// the step lands on Surface3 there — derived now instead of hardcoded.</summary>
+    internal static Color MenuRowFill(MenuItem item, ThemeTokens tokens, SurfaceLevel host)
     {
         var accent = item.Variant.Colors(tokens)?.Base;
-        // Surface3 is opaque, so a 14% lerp equals compositing the accent at 14% alpha over it (design-system.md §3.4).
-        return accent is { } a ? Color.Lerp(tokens.Surface3, a, 0.14f) : tokens.Surface3;
+        var step = tokens.HoverStepFor(host);
+        // The step fills are opaque, so a 14% lerp equals compositing the accent at 14% alpha over it (design-system.md §3.4).
+        return accent is { } a ? Color.Lerp(step, a, 0.14f) : step;
     }
 
     /// <summary>Total pixel height of the item rows (the caller adds its own chrome, e.g. a border).</summary>
@@ -115,6 +119,7 @@ internal static class MenuRendering
         int width,
         int startY,
         int highlightedIndex,
+        SurfaceLevel host,
         int clipTop = int.MinValue,
         int clipBottom = int.MaxValue
     )
@@ -152,8 +157,8 @@ internal static class MenuRendering
             bool isHighlighted = i == highlightedIndex;
             var fgColor = ResolveForeground(item, Tokens);
 
-            // Hover/highlight: an inset, rounded, non-accent fill (Surface3 reads against the
-            // SurfaceOverlay menu background in both light and dark) — not a full-width accent bar.
+            // Hover/highlight: an inset, rounded, non-accent fill one step above the host (Surface3
+            // on the SurfaceOverlay menus, §3.1) — not a full-width accent bar.
             if (isHighlighted && item.IsEnabled)
                 ctx.FillRoundedRect(
                     HighlightMarginX,
@@ -161,7 +166,7 @@ internal static class MenuRendering
                     width - HighlightMarginX * 2,
                     itemHeight - HighlightInsetY * 2,
                     Tokens.RadiusSm,
-                    MenuRowFill(item, Tokens)
+                    MenuRowFill(item, Tokens, host)
                 );
 
             if (item.Icon.HasValue)

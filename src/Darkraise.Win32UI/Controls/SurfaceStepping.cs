@@ -34,6 +34,13 @@ public static class SurfaceStepping
     private static int EffectiveRung(SurfaceLevel host, SurfaceLevel? restFill) =>
         restFill is { } rest ? Math.Max(Rung(host), Rung(rest)) : Rung(host);
 
+    /// <summary>
+    /// True when <paramref name="host"/> sits on the overlay rungs (≥ 2) — where §10's hairline
+    /// floor forces decorative strokes to escalate from <c>Border</c> to <c>ForegroundSubtle</c>
+    /// (Divider's overlay stroke rule).
+    /// </summary>
+    public static bool IsOverlayFamily(this SurfaceLevel host) => Rung(host) >= 2;
+
     // §3.1's ladder collapsed to rungs. The mapping is structural (mode-independent) by design —
     // a level's rung must not depend on light/dark, or every consumer needs a mode check.
     //

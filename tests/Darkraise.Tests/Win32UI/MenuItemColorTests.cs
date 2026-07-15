@@ -40,14 +40,16 @@ public class MenuItemColorTests
     {
         var item = new MenuItem { Variant = SemanticVariant.Destructive };
         var expected = Color.Lerp(ThemeManager.Current.Surface3, ThemeManager.Current.Destructive.Base, 0.14f);
-        Assert.Equal(expected, MenuRendering.MenuRowFill(item, ThemeManager.Current));
+        Assert.Equal(expected, MenuRendering.MenuRowFill(item, ThemeManager.Current, SurfaceLevel.Overlay));
     }
 
     [Fact]
-    public void DefaultHighlight_StaysNeutralSurface3()
+    public void DefaultHighlight_StaysNeutralSurface3_OnOverlayHost()
     {
+        // Both menu paths resolve their host to Overlay (MenuPopup's stamp, DropdownMenu's Popover
+        // chain), so the derived step equals the previously-hardcoded Surface3.
         var item = new MenuItem { Variant = SemanticVariant.Default };
-        Assert.Equal(ThemeManager.Current.Surface3, MenuRendering.MenuRowFill(item, ThemeManager.Current));
+        Assert.Equal(ThemeManager.Current.Surface3, MenuRendering.MenuRowFill(item, ThemeManager.Current, SurfaceLevel.Overlay));
     }
 
     [Fact]
