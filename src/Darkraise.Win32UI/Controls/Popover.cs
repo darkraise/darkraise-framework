@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
@@ -147,7 +147,7 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
 
     /// <summary>Sentinel: resolve the content inset from <c>Tokens.SpacingMd</c> at use time.</summary>
     [ThemeExempt("-1 is an 'unset' sentinel, not a padding value — GetContentPadding resolves it to Tokens.SpacingMd")]
-    public const int DefaultContentPadding = -1;
+    internal const int DefaultContentPadding = -1;
 
     /// <summary>
     /// No content inset — the hosted content runs edge-to-edge and owns its own insets
