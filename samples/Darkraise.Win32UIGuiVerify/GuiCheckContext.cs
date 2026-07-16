@@ -1,0 +1,169 @@
+namespace Darkraise.Win32UIGuiVerify;
+
+using System.Diagnostics;
+using Darkraise.Win32UI.Controls;
+
+/// <summary>
+/// What a check gets: the real host window, content mounting, real message pumping, and pixel
+/// reads off the composited desktop.
+/// </summary>
+internal sealed class GuiCheckContext(Window window)
+{
+    private Control? _mounted;
+
+    public Window Window { get; } = window;
+
+    // ── Content ──────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Swap the host window's content, lay it out, and pump until it has painted. The previous
+    /// mount is removed (and disposed by <c>ContainerControl.Remove</c>) so checks never leak
+    /// content into one another.
+    /// </summary>
+    public void Mount(Control content)
+    {
+        Unmount();
+        Window.Add(content);
+        _mounted = content;
+        Window.PerformLayout();
+        Window.Invalidate();
+        // Two settle passes: the first drains layout/paint, the second lets any frame-driven
+        // control (ProgressBar is IFrameTickable) reach a steady state before we read pixels.
+        PumpFor(150);
+    }
+
+    public void Unmount()
+    {
+        if (_mounted is null)
+            return;
+        Window.Remove(_mounted);
+        _mounted = null;
+        Window.PerformLayout();
+        Window.Invalidate();
+        PumpFor(50);
+    }
+
+    // ── Pumping ──────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Drain every pending message once. A nested pump: the outer <c>MessageLoop.Run</c> is what
+    /// dispatched this check, so WM_QUIT must be re-posted rather than swallowed here — otherwise
+    /// the watchdog's shutdown would be eaten by a check that happened to be pumping.
+    /// </summary>
+    public void PumpOnce()
+    {
+        while (Native.PeekMessage(out var msg, IntPtr.Zero, 0, 0, Native.PM_REMOVE))
+        {
+            if (msg.Message == Native.WM_QUIT)
+            {
+                Native.PostQuitMessage((int)msg.WParam);
+                return;
+            }
+            Native.TranslateMessage(in msg);
+            Native.DispatchMessage(in msg);
+        }
+    }
+
+    /// <summary>Pump the real loop for at least <paramref name="ms"/> of wall clock.</summary>
+    public void PumpFor(int ms)
+    {
+        var sw = Stopwatch.StartNew();
+        while (sw.ElapsedMilliseconds < ms)
+        {
+            PumpOnce();
+            Thread.Sleep(1);
+        }
+    }
+
+    /// <summary>
+    /// Pump until <paramref name="condition"/> holds. Returns false on timeout — callers decide
+    /// whether that is a failure.
+    /// </summary>
+    public bool PumpUntil(Func<bool> condition, int timeoutMs)
+    {
+        var sw = Stopwatch.StartNew();
+        while (sw.ElapsedMilliseconds < timeoutMs)
+        {
+            PumpOnce();
+            if (condition())
+                return true;
+            Thread.Sleep(1);
+        }
+        PumpOnce();
+        return condition();
+    }
+
+    // ── Screen reads ─────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Read one pixel off the composited desktop, in PHYSICAL screen coordinates. The process is
+    /// per-monitor-DPI-aware (<c>MessageLoop.Initialize</c> sets V2), so these coordinates line up
+    /// with <c>GetWindowRect</c> without any further scaling.
+    /// </summary>
+    public ScreenColor SamplePixel(int screenX, int screenY)
+    {
+        IntPtr dc = Native.GetDC(IntPtr.Zero);
+        if (dc == IntPtr.Zero)
+            throw new GuiCheckFailedException("GetDC(NULL) failed — cannot read the screen.");
+        try
+        {
+            uint c = Native.GetPixel(dc, screenX, screenY);
+            if (c == Native.CLR_INVALID)
+                throw new GuiCheckFailedException($"GetPixel({screenX},{screenY}) returned CLR_INVALID — point is off-screen.");
+            return ScreenColor.FromColorRef(c);
+        }
+        finally
+        {
+            Native.ReleaseDC(IntPtr.Zero, dc);
+        }
+    }
+
+    /// <summary>Physical screen rect of an HWND.</summary>
+    public static RECT WindowRect(IntPtr hwnd)
+    {
+        Native.GetWindowRect(hwnd, out var r);
+        return r;
+    }
+
+    /// <summary>
+    /// Physical screen rect of a control in the retained visual tree. Mirrors the framework's own
+    /// anchoring math (<c>Popover.GetControlScreenRect</c>): walk to the nearest HWND-owning
+    /// ancestor accumulating parent-relative offsets, scale by that window's DPI, then map to
+    /// screen. Rebuilt here on public API only.
+    /// </summary>
+    public static RECT ControlScreenRect(Control control)
+    {
+        var (host, ax, ay) = FindHwndHost(control);
+        if (host == IntPtr.Zero)
+            throw new GuiCheckFailedException($"{control.GetType().Name} has no HWND ancestor — it is not on screen.");
+
+        float scale = Native.GetDpiForWindow(host) / 96f;
+        var pt = new POINT { X = ToPhysical(ax, scale), Y = ToPhysical(ay, scale) };
+        Native.ClientToScreen(host, ref pt);
+        return new RECT
+        {
+            Left = pt.X,
+            Top = pt.Y,
+            Right = pt.X + ToPhysical(control.Width, scale),
+            Bottom = pt.Y + ToPhysical(control.Height, scale),
+        };
+    }
+
+    private static int ToPhysical(int logical, float scale) => (int)MathF.Round(logical * scale);
+
+    private static (IntPtr Host, int X, int Y) FindHwndHost(Control control)
+    {
+        int ax = 0,
+            ay = 0;
+        Control? c = control;
+        while (c is not null)
+        {
+            if (c.Handle != IntPtr.Zero)
+                return (c.Handle, ax, ay);
+            ax += c.X;
+            ay += c.Y;
+            c = c.Parent;
+        }
+        return (IntPtr.Zero, ax, ay);
+    }
+}

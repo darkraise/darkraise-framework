@@ -32,5 +32,6 @@
     <Project Path="samples/Darkraise.AutomationHelper/Darkraise.AutomationHelper.csproj" />
     <Project Path="samples/Darkraise.ThemeDemo/Darkraise.ThemeDemo.csproj" />
     <Project Path="samples/Darkraise.Win32UIDemo/Darkraise.Win32UIDemo.csproj" />
+    <Project Path="samples/Darkraise.Win32UIGuiVerify/Darkraise.Win32UIGuiVerify.csproj" />
   </Folder>
 </Solution>
