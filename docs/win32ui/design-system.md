@@ -118,6 +118,12 @@ near-black on bright bases such as amber. The **subtle** treatment (below) is a 
 The on-color cells are this rule's outputs — the two fixed candidates near-white `#FAFAFA` and near-black `#0A0A0A` —
 never authored hues; regenerate them whenever a base changes.
 
+**Reference hexes vs resolved values.** The neutral hexes of §3.1–§3.3 and the four semantic bases above are authored
+byte-exact. The `Primary` bases are not authored at all: every accent preset is stored as an HSL ramp and the base
+resolves through the HSL→RGB conversion when the theme is built, so a resolved channel may differ from the printed
+reference by ±1/255 (the default teal, for example, resolves `#14B8A5` in dark). Treat the `Primary` hexes as the
+ramp's nominal output and verify palette work against the resolved token, not the printed hex.
+
 Subtle variants (for badges, alerts, selected rows): base color at 14% alpha over the host surface for fills, and the
 base color itself (dark) / a 20% darkened base (light) for text on that fill.
 
