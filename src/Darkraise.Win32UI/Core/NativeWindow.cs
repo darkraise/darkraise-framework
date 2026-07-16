@@ -12,6 +12,11 @@ internal class NativeWindow : IDisposable
     public IntPtr Handle { get; private set; }
     public bool IsCreated => Handle != IntPtr.Zero;
 
+    /// <summary>
+    /// Armed once by the test suite's module initializer; the exception below carries the rationale.
+    /// </summary>
+    internal static bool DisallowHandleCreation;
+
     public void CreateHandle(
         string className,
         string? text,
@@ -27,6 +32,14 @@ internal class NativeWindow : IDisposable
     {
         if (IsCreated)
             return;
+
+        if (DisallowHandleCreation)
+            throw new InvalidOperationException(
+                $"A test tried to create a real HWND ('{className}'). Real windows on xUnit worker threads have "
+                    + "no message pump — they linger as unresponsive ghost windows and destabilize the parallel "
+                    + "suite. Use the HWND-free seams (MarkOpenForTest, HwndFreeOpenForTest, *ForTest accessors), "
+                    + "or verify on-screen behavior in the GUI harness instead."
+            );
 
         var registeredClass = WindowClass.Register(className, extraClassStyle);
         _gcHandle = GCHandle.Alloc(this);
