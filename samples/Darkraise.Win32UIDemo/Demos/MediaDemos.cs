@@ -968,7 +968,7 @@ internal static class MediaDemos
         {
             Layout = new StackLayout(Orientation.Vertical, 12);
 
-            var search = new TextBox { Placeholder = "Search icons by name…", Width = 320 };
+            var search = new TextBox { Placeholder = "Search icons", Width = 320 };
             search.TextChanged += OnQueryChanged;
 
             var row = new LPC.Inline { Gap = LPC.StackGap.Md, Align = StackAlign.Center };

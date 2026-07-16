@@ -287,27 +287,27 @@ internal static class SelectionDemos
     {
         var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
 
-        var placeholder = new ComboBox { Width = 220, Placeholder = "Select a fruit…" };
+        var placeholder = new ComboBox { Width = 220, Placeholder = "Select a fruit" };
         placeholder.Items.AddRange(["Apples", "Bananas", "Cherries", "Dates"]);
         stack.Add(
             Section(
                 "Placeholder",
                 """
-                var combo = new ComboBox { Width = 220, Placeholder = "Select a fruit…" };
+                var combo = new ComboBox { Width = 220, Placeholder = "Select a fruit" };
                 combo.Items.AddRange(["Apples", "Bananas", "Cherries", "Dates"]);
                 """,
                 placeholder
             )
         );
 
-        var selected = new ComboBox { Width = 220, Placeholder = "Select a fruit…" };
+        var selected = new ComboBox { Width = 220, Placeholder = "Select a fruit" };
         selected.Items.AddRange(["Apples", "Bananas", "Cherries", "Dates"]);
         selected.SelectedIndex = 1;
         stack.Add(
             Section(
                 "With selection",
                 """
-                var combo = new ComboBox { Width = 220, Placeholder = "Select a fruit…" };
+                var combo = new ComboBox { Width = 220, Placeholder = "Select a fruit" };
                 combo.Items.AddRange(["Apples", "Bananas", "Cherries", "Dates"]);
                 combo.SelectedIndex = 1;
                 """,
@@ -338,7 +338,7 @@ internal static class SelectionDemos
             )
         );
 
-        var many = new ComboBox { Width = 220, Placeholder = "Pick a month…" };
+        var many = new ComboBox { Width = 220, Placeholder = "Select a month" };
         many.Items.AddRange([
             "January",
             "February",
@@ -357,7 +357,7 @@ internal static class SelectionDemos
             Section(
                 "Many items (scrolls)",
                 """
-                var combo = new ComboBox { Width = 220, Placeholder = "Pick a month…" };
+                var combo = new ComboBox { Width = 220, Placeholder = "Select a month" };
                 combo.Items.AddRange(["January", "February", "March", /* … */ "December"]);
                 """,
                 many
@@ -375,7 +375,7 @@ internal static class SelectionDemos
             Section(
                 "In context (field)",
                 """
-                var combo = new ComboBox { Width = 320, Placeholder = "Select a country…" };
+                var combo = new ComboBox { Width = 320, Placeholder = "Select a country" };
                 combo.Items.AddRange(["United States", "Canada", "Mexico", "United Kingdom"]);
 
                 var field = new Field
@@ -393,7 +393,7 @@ internal static class SelectionDemos
         stack.Add(
             BorderOptionsShowcase(() =>
             {
-                var combo = new ComboBox { Width = 220, Placeholder = "Select a fruit…" };
+                var combo = new ComboBox { Width = 220, Placeholder = "Select a fruit" };
                 combo.Items.AddRange(["Apples", "Bananas", "Cherries", "Dates"]);
                 return combo;
             })
@@ -404,7 +404,7 @@ internal static class SelectionDemos
 
     private static ComboBox BuildCountryCombo()
     {
-        var cb = new ComboBox { Width = 320, Placeholder = "Select a country…" };
+        var cb = new ComboBox { Width = 320, Placeholder = "Select a country" };
         cb.Items.AddRange(["United States", "Canada", "Mexico", "United Kingdom"]);
         return cb;
     }
@@ -413,20 +413,20 @@ internal static class SelectionDemos
     {
         var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
 
-        var empty = new MultiSelect { Width = 320, Placeholder = "Select colors…" };
+        var empty = new MultiSelect { Width = 320, Placeholder = "Select colors" };
         empty.Items.AddRange(["Red", "Green", "Blue", "Yellow"]);
         stack.Add(
             Section(
                 "Empty (placeholder)",
                 """
-                var select = new MultiSelect { Width = 320, Placeholder = "Select colors…" };
+                var select = new MultiSelect { Width = 320, Placeholder = "Select colors" };
                 select.Items.AddRange(["Red", "Green", "Blue", "Yellow"]);
                 """,
                 empty
             )
         );
 
-        var some = new MultiSelect { Width = 320, Placeholder = "Select colors…" };
+        var some = new MultiSelect { Width = 320, Placeholder = "Select colors" };
         some.Items.AddRange(["Red", "Green", "Blue", "Yellow"]);
         some.Select(0);
         some.Select(2);
@@ -434,7 +434,7 @@ internal static class SelectionDemos
             Section(
                 "Some selected (tags)",
                 """
-                var select = new MultiSelect { Width = 320, Placeholder = "Select colors…" };
+                var select = new MultiSelect { Width = 320, Placeholder = "Select colors" };
                 select.Items.AddRange(["Red", "Green", "Blue", "Yellow"]);
                 select.Select(0);
                 select.Select(2);
@@ -443,14 +443,14 @@ internal static class SelectionDemos
             )
         );
 
-        var overflow = new MultiSelect { Width = 280, Placeholder = "Select tags…" };
+        var overflow = new MultiSelect { Width = 280, Placeholder = "Select tags" };
         overflow.Items.AddRange(["Design", "Engineering", "Marketing", "Sales", "Support", "Finance"]);
         overflow.SelectAll();
         stack.Add(
             Section(
                 "Many selected (overflow badge)",
                 """
-                var select = new MultiSelect { Width = 280, Placeholder = "Select tags…" };
+                var select = new MultiSelect { Width = 280, Placeholder = "Select tags" };
                 select.Items.AddRange([
                     "Design", "Engineering", "Marketing",
                     "Sales", "Support", "Finance",
@@ -489,7 +489,7 @@ internal static class SelectionDemos
         stack.Add(
             BorderOptionsShowcase(() =>
             {
-                var select = new MultiSelect { Width = 320, Placeholder = "Select colors…" };
+                var select = new MultiSelect { Width = 320, Placeholder = "Select colors" };
                 select.Items.AddRange(["Red", "Green", "Blue", "Yellow"]);
                 select.Select(0);
                 select.Select(2);

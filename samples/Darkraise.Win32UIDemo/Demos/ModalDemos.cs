@@ -535,7 +535,7 @@ internal static class ModalDemos
                 content.Add(new Field
                 {
                     Label = "Search",
-                    Input = new TextBox { Placeholder = "Keyword…", Width = 280 },
+                    Input = new TextBox { Placeholder = "Search products", Width = 280 },
                 });
                 content.Add(new CheckBox { Text = "In stock only" });
                 content.Add(new CheckBox { Text = "On sale" });
@@ -666,7 +666,7 @@ internal static class ModalDemos
             new Field
             {
                 Label = "Search",
-                Input = new TextBox { Placeholder = "Keyword…", Width = 280 },
+                Input = new TextBox { Placeholder = "Search products", Width = 280 },
             }
         );
         content.Add(new CheckBox { Text = "In stock only" });
@@ -905,7 +905,7 @@ internal static class ModalDemos
                 Label = "Bio",
                 Input = new Textarea
                 {
-                    Placeholder = "A short bio…",
+                    Placeholder = "A short bio",
                     Width = 440,
                     Height = 60,
                 },

@@ -467,13 +467,13 @@ internal static class KeyboardDemos
     {
         var col = new LPC.Stack { Gap = LPC.StackGap.Sm };
         col.Add(new Button { Text = "Before (Tab into the fields)", Variant = ButtonVariant.Outline });
-        col.Add(new TextBox { Width = 360, Placeholder = "Single-line — Tab exits to the textarea…" });
+        col.Add(new TextBox { Width = 360, Placeholder = "Single-line — Tab exits to the textarea" });
         col.Add(
             new Textarea
             {
                 Width = 360,
                 Height = 80,
-                Placeholder = "Multi-line — Tab exits (it no longer inserts a tab)…",
+                Placeholder = "Multi-line — Tab exits (it no longer inserts a tab)",
             }
         );
         col.Add(new Button { Text = "After (Tab reaches me)", Variant = ButtonVariant.Outline });
@@ -482,8 +482,8 @@ internal static class KeyboardDemos
             "Text fields — Tab moves focus OUT (the code editor keeps Tab for indentation)",
             """
             col.Add(new Button { Text = "Before", Variant = ButtonVariant.Outline });
-            col.Add(new TextBox { Width = 360, Placeholder = "Single-line — Tab exits…" });
-            col.Add(new Textarea { Width = 360, Height = 80, Placeholder = "Multi-line — Tab exits…" });
+            col.Add(new TextBox { Width = 360, Placeholder = "Single-line — Tab exits" });
+            col.Add(new Textarea { Width = 360, Height = 80, Placeholder = "Multi-line — Tab exits" });
             col.Add(new Button { Text = "After", Variant = ButtonVariant.Outline });
             // Tab walks Before → TextBox → Textarea → After; the fields no longer swallow Tab. Only
             // the CodeDisplay editor keeps Tab for indentation, by design.

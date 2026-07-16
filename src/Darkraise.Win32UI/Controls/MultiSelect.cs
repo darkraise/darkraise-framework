@@ -33,7 +33,9 @@ public class MultiSelect : Control, IFrameTickable
     public IReadOnlyList<string> SelectedItems =>
         _selectedIndices.Order().Where(i => i < _items.Count).Select(i => _items[i]).ToList();
 
-    public string Placeholder { get; set; } = "Select…";
+    // Empty like ComboBox/CascadeSelect: a default cannot name the consumer's decision
+    // (selection.md "Placeholder names the decision"), so no copy ships in the control.
+    public string Placeholder { get; set; } = "";
     public bool IsOpen => _popover?.IsOpen ?? false;
 
     public event Action<IReadOnlySet<int>>? SelectionChanged;

@@ -49,7 +49,7 @@ internal static class TextInputDemos
             Section(
                 "States",
                 """
-                new TextBox { Width = 240, Placeholder = "Enter text…" }
+                new TextBox { Width = 240, Placeholder = "name@example.com" }
                 new TextBox { Width = 240, Text = "Ada Lovelace" }
                 new TextBox
                 {
@@ -71,7 +71,7 @@ internal static class TextInputDemos
                 }
                 """,
                 WrapRow(
-                    LabelOver("Placeholder", new TextBox { Width = 240, Placeholder = "Enter text…" }),
+                    LabelOver("Placeholder", new TextBox { Width = 240, Placeholder = "name@example.com" }),
                     LabelOver("With value", new TextBox { Width = 240, Text = "Ada Lovelace" }),
                     LabelOver(
                         "Disabled",
@@ -197,7 +197,7 @@ internal static class TextInputDemos
                 new TextBox
                 {
                     Width = 240,
-                    Placeholder = "Search…",
+                    Placeholder = "Search projects",
                     ShowClearButton = true,
                     Text = "report 2026",
                 }
@@ -208,7 +208,7 @@ internal static class TextInputDemos
                         new TextBox
                         {
                             Width = 240,
-                            Placeholder = "Search…",
+                            Placeholder = "Search projects",
                             ShowClearButton = true,
                             Text = "report 2026",
                         }
@@ -254,7 +254,7 @@ internal static class TextInputDemos
             )
         );
 
-        stack.Add(BorderOptionsShowcase(() => new TextBox { Width = 240, Placeholder = "Enter text…" }));
+        stack.Add(BorderOptionsShowcase(() => new TextBox { Width = 240, Placeholder = "name@example.com" }));
 
         stack.Add(
             Section(
@@ -262,7 +262,7 @@ internal static class TextInputDemos
                 """
                 // The first Prefix/Suffix/LeadingIcon/TrailingIcon call upgrades the builder chain
                 // from TextBoxBuilder to AdornedInputBuilder, wrapping the field in one bordered surface.
-                View.TextBox().LeadingIcon(IconKind.Search).Placeholder("Search products…").Width(260)
+                View.TextBox().LeadingIcon(IconKind.Search).Placeholder("Search products").Width(260)
                 View.TextBox()
                     .Prefix(View.Icon(IconKind.AtSign))
                     .Suffix(new Button
@@ -279,7 +279,7 @@ internal static class TextInputDemos
                 WrapRow(
                     LabelOver(
                         "LeadingIcon",
-                        View.TextBox().LeadingIcon(IconKind.Search).Placeholder("Search products…").Width(260)
+                        View.TextBox().LeadingIcon(IconKind.Search).Placeholder("Search products").Width(260)
                     ),
                     LabelOver(
                         "Prefix + Suffix",
@@ -317,7 +317,7 @@ internal static class TextInputDemos
                 {
                     Width = 320,
                     Height = 96,
-                    Placeholder = "Type here…",
+                    Placeholder = "Release notes",
                 }
                 new Textarea
                 {
@@ -347,7 +347,7 @@ internal static class TextInputDemos
                         {
                             Width = 320,
                             Height = 96,
-                            Placeholder = "Type here…",
+                            Placeholder = "Release notes",
                         }
                     ),
                     LabelOver(
@@ -439,7 +439,7 @@ internal static class TextInputDemos
                     AutoGrow = true,
                     MinRows = 2,
                     MaxRows = 8,
-                    Placeholder = "Grows as you type…",
+                    Placeholder = "Additional details",
                 }
                 """,
                 WrapRow(
@@ -451,7 +451,7 @@ internal static class TextInputDemos
                             AutoGrow = true,
                             MinRows = 2,
                             MaxRows = 8,
-                            Placeholder = "Grows as you type…",
+                            Placeholder = "Additional details",
                         }
                     ),
                     LabelOver(
@@ -479,7 +479,7 @@ internal static class TextInputDemos
                     Height = 110,
                     ShowCounter = true,
                     MaxLength = 200,
-                    Placeholder = "Up to 200 characters…",
+                    Placeholder = "Short description",
                 }
                 """,
                 WrapRow(
@@ -491,7 +491,7 @@ internal static class TextInputDemos
                             Height = 110,
                             ShowCounter = true,
                             MaxLength = 200,
-                            Placeholder = "Up to 200 characters…",
+                            Placeholder = "Short description",
                         }
                     ),
                     LabelOver(
@@ -549,7 +549,7 @@ internal static class TextInputDemos
                     {
                         Width = 440,
                         Height = 96,
-                        Placeholder = "Tell us about yourself…",
+                        Placeholder = "A short bio",
                     },
                 }
                 """,
@@ -562,7 +562,7 @@ internal static class TextInputDemos
                         {
                             Width = 440,
                             Height = 96,
-                            Placeholder = "Tell us about yourself…",
+                            Placeholder = "A short bio",
                         },
                     }
                 )
@@ -575,7 +575,7 @@ internal static class TextInputDemos
                 {
                     Width = 320,
                     Height = 96,
-                    Placeholder = "Type here…",
+                    Placeholder = "Release notes",
                 }
             )
         );
@@ -584,7 +584,7 @@ internal static class TextInputDemos
     }
 
     private const string SubmitDemoCode = """
-        var box = new Textarea { Width = 320, Height = 80, Placeholder = "Type, then Ctrl+Enter…" };
+        var box = new Textarea { Width = 320, Height = 80, Placeholder = "Commit message" };
         var status = new Label { Text = "Enter inserts a newline; Ctrl+Enter submits." };
         box.Submitted += () => status.Text = $"Submitted {box.Text.Length} character(s).";
         """;
@@ -595,7 +595,7 @@ internal static class TextInputDemos
         {
             Width = 320,
             Height = 80,
-            Placeholder = "Type, then Ctrl+Enter…",
+            Placeholder = "Commit message",
         };
         var status = new Label { Text = "Enter inserts a newline; Ctrl+Enter submits." };
         box.Submitted += () => status.Text = $"Submitted {box.Text.Length} character(s).";
@@ -614,14 +614,14 @@ internal static class TextInputDemos
 
         var bare = new InputGroup { Width = 380 };
         bare.Input.Rows = 3;
-        bare.Input.Placeholder = "A bordered input with no footer — same surface as a Textarea.";
+        bare.Input.Placeholder = "Notes";
         stack.Add(
             Section(
                 "No footer",
                 """
                 var g = new InputGroup { Width = 380 };
                 g.Input.Rows = 3;
-                g.Input.Placeholder = "A bordered input with no footer…";
+                g.Input.Placeholder = "Notes"; // No footer: the group is just the bordered input.
                 """,
                 bare
             )
@@ -641,7 +641,7 @@ internal static class TextInputDemos
 
     private const string ChatComposerCode = """
         var composer = new InputGroup { Width = 420 };
-        composer.Input.Placeholder = "Message…";
+        composer.Input.Placeholder = "Message";
         composer.Input.AutoGrow = true;
         composer.Input.MinRows = 1;
         composer.Input.MaxRows = 6;
@@ -665,7 +665,7 @@ internal static class TextInputDemos
     private static Control BuildChatComposer()
     {
         var composer = new InputGroup { Width = 420 };
-        composer.Input.Placeholder = "Message…";
+        composer.Input.Placeholder = "Message";
         composer.Input.AutoGrow = true;
         composer.Input.MinRows = 1;
         composer.Input.MaxRows = 6;
@@ -737,7 +737,7 @@ internal static class TextInputDemos
 
     private const string CommentBoxCode = """
         var box = new InputGroup { Width = 420 };
-        box.Input.Placeholder = "Add a comment…";
+        box.Input.Placeholder = "Your comment";
         box.Input.AutoGrow = true;
         box.Input.MinRows = 2;
         box.Input.MaxRows = 6;
@@ -758,7 +758,7 @@ internal static class TextInputDemos
     private static Control BuildCommentBox()
     {
         var box = new InputGroup { Width = 420 };
-        box.Input.Placeholder = "Add a comment…";
+        box.Input.Placeholder = "Your comment";
         box.Input.AutoGrow = true;
         box.Input.MinRows = 2;
         box.Input.MaxRows = 6;
@@ -1454,7 +1454,7 @@ internal static class TextInputDemos
                     Input = new ComboBox
                     {
                         Width = 320,
-                        Placeholder = "Select a country…",
+                        Placeholder = "Select a country",
                         Items =
                         {
                             "Vietnam",
@@ -1496,7 +1496,7 @@ internal static class TextInputDemos
                     {
                         Label = "Select",
                         Hint = "Choose a country.",
-                        Input = MakeCombo("Select a country…", "Vietnam", "United States", "Germany", "Japan"),
+                        Input = MakeCombo("Select a country", "Vietnam", "United States", "Germany", "Japan"),
                     }
                 )
             )
