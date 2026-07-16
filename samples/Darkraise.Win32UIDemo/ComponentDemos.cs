@@ -28,6 +28,7 @@ internal static class ComponentDemos
     public static readonly List<Entry> All =
     [
         .. ThemeDemos.Entries(),
+        .. TokenGalleryDemos.Entries(),
         .. ButtonsDemos.Entries(),
         .. TextInputDemos.Entries(),
         .. DateTimeDemos.Entries(),
