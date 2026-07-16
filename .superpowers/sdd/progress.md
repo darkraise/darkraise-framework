@@ -487,3 +487,20 @@ CONSOLIDATED REVIEW (347296c..d967e12, 38 commits, opus, isolated worktree) — 
   ITEM 3 (7b0e632): SubmitOnEnter doc comment states the spec mapping; banned framing gone. ITEM 4 (372d7be): per-preset Animate Duration (nullable backing + live Type derivation; Pulse 2000ms, others 1000ms; explicit set wins order-proof; 6 RED-first pins; demo's labelled override removed).
   BACKLOG DOC (b9ae666): docs/win32ui/post-1.0-backlog.md — 13 entries / 18 granular items incl. the 6 D-7 keyboard sub-items + the 2 mid-task controller additions (rail icons 16v20, Carousel plates).
 FINAL FIX ROUND dispatched (last code work of the roadmap): (a) Sidebar section labels -> §4 sentence-case/Caption/Subtle per the DataGrid ALL-CAPS precedent; (d) window-shell.md cites ScrimOwnerDim; (e) AppBar search placeholder copy; (f) AccentColor.cs:39 doc-comment hex imprecision; (g) SegmentedControl selected-chip §6 hover — VERIFY against the matrix, fix if real.
+
+FINAL FIX ROUND — COMPLETE (03f9e0d..520f88c + controller 6ad6ab1 + f22f41e nits). All 5 flags resolved: (1) c0e1821 Sidebar labels -> §4 sentence-case/Caption/Subtle, TDD RED-first, DELIBERATE VISUAL CHANGE for the feel pass (ALL-CAPS dropped, 12->11px, one step muted); (2) 49679bb window-shell.md cites ScrimOwnerDim; (3) c3efd7e "Search projects…" was in navigation.md:449 ITSELF (18th brief correction — no src/demo site) + overlays.md:397 same-pattern scope extension; (4) 47d80f5 AccentColor doc gets the derivation wording; (5) SegmentedControl selected-chip hover: **spec EXEMPTS it** (selection.md:432 verbatim: no hover shift, re-click is a no-op — the solid-Primary committed-value family, not the SelectionFill family) -> NO CHANGE, adjudication recorded.
+  TAGSINPUT RULING + SELF-CORRECTION (controller, 6ad6ab1): "Add a tag…" flagged as a same-class src violation. First applied the MultiSelect empty-default precedent — WRONG: TagsInput has no public Placeholder property (removing the default removes the capability) and the names-the-decision rationale is selection.md's, while TagsInput is text-input family. Actual violation = the ellipsis only. Restored copy without it; reasoning in the commit body.
+
+ROADMAP-CLOSE REVIEW (opus, isolated worktree, roadmap-close-review.md) — **APPROVED: Phases 1-8 EVIDENCED COMPLETE.** Independent: Build succeeded 0 errors, DRUI020 0 at error severity, suite 6,373/1/0 exact. TEETH on all 3 new pin sets (sidebar labels fired on casing/size/color; Animate Pulse fired 2000-vs-1000; gallery coverage named ScrimOwnerDim specifically; 44 siblings stayed green — no collateral). EVERY doc-stated code fact verified true in the tree (SegmentedControl adjudication matches the renderer exactly; scrims/FormLabelGap/RadiusPill/Badge pill/HSL derivation/rail rhythm/TagsInput all check). Task 8.7 completeness: all six gates evidenced (AOT + captures assessed from the 8.7a report — outside the throttled list). NOTHING the roadmap promised lacks an evidence trail.
+  TRIVIA (all closed): CHANGELOG 6,363 -> 6,373 + TagsInput BOM stripped (f22f41e); navigation.md 20px-icon line = the already-backlogged feel-pass item; gallery test is source-scan by design (the honest no-D2D ceiling, noted in its own doc).
+
+# ═══════════════════════════════════════════════════════════════
+# WIN32UI DESIGN-POLISH ROADMAP (2026-07-10 -> 2026-07-17): CLOSED.
+# Phases 1-8 complete, each task TDD'd, reviewed, and controller-verified.
+# Suite 4,489 -> 6,373 (+1,884). DRUI020: analyzer built, 401 -> 0, enforced at ERROR.
+# Zero-HWND suite policy armed; GUI harness stood up; AOT publish verified launching.
+# Post-1.0 backlog: docs/win32ui/post-1.0-backlog.md (13 entries).
+# USER-OWNED REMAINDER: manual feel pass (sidebar labels + dialog interiors + corners
+# + light BorderHover==Surface3 palette decision); BIOS flash / CPU RMA; pushing
+# (~140 local commits past origin).
+# ═══════════════════════════════════════════════════════════════

@@ -552,7 +552,7 @@ acceptance. Order chosen so shared seams land first. All depend on Phases 1/3/4.
 - [x] **Task 8.6 — DONE 2026-07-16 (8.6a gallery 861a65b; keyboard-walk pre-existed 2e94c53; 8.6b cleanup d8a7164..1438bf0; 8.6c coverage ea7e5cd..c4d3006; consolidated opus review APPROVED zero blockers — which also cleared the HWND guard, GUI harness, and detach-leak fix 5301b1c) — demo completion:** token-gallery page mirroring the mockup's "Theme tokens" section (Tier-1 +
   Tier-2 live specimens, both themes); keyboard-walk page (Phase 4); per-control variant/state rows the agents
   flagged missing (each findings file's "Demo/test gaps" section).
-- [ ] **Task 8.7 — final verification:** full suite green; AOT publish of the demo; both-theme capture set reviewed;
+- [x] **Task 8.7 — DONE 2026-07-17 (8.7a all 5 gates PASS incl. AOT publish launching + 208 clean captures; 8.7b 8-item docs pass; 8.7c triage execution incl. stale-theme confirmed closed by 91f72fa; final fix round; roadmap-close opus review APPROVED, completeness judgment: every gate evidenced) — final verification:** full suite green; AOT publish of the demo; both-theme capture set reviewed;
   re-run the review's grep gates; update known-limitations.md (remove what Phases 4–6 fixed); CHANGELOG entry.
 
 ---
