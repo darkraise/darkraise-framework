@@ -17,8 +17,9 @@ badge for removable selections — that is a chip in `TagsInput`. Do NOT use it 
 `Button` or `SegmentedControl`. Do NOT use it for multi-sentence messaging — that is `Alert` or `Banner`.
 
 ### Anatomy
-- Container: rounded rect, `RadiusSm`, height derived from the type step (Sm 16px, Md 20px), horizontal padding
-  `SpacingXs` (Sm) / 6px (Md), vertical padding 0 (text is centered in the fixed height).
+- Container: a pill — rounded rect at `RadiusPill` (§3.6, clamped to half the height), height derived from the type
+  step (Sm 16px, Md 20px), horizontal padding `SpacingXs` (Sm) / 6px (Md), vertical padding 0 (text is centered in
+  the fixed height).
 - Text: `Small` 12px weight 600 (Md), `Caption` 11px weight 600 (Sm), single line, vertically centered.
 - Optional icon (`Icon`): size-scaled — Sm 12px / Md 14px / Lg 16px, overridable via `IconSize` — with a 6px gap to
   the text and the label's own color. `IconPosition` places it Leading (default) or Trailing.

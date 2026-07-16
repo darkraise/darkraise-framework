@@ -36,7 +36,8 @@ it when the app has 4+ persistent destinations of equal rank. Do NOT use it for 
 - **Item row**: height `Cell` (32), corner radius `RadiusMd`, horizontal padding `SpacingMd`, 2px vertical gap
   between rows (rows are full-height hit targets, so the 4px adjacent-target rule is satisfied by the row bounds).
   Contents: 20px icon, `SpacingSm` (8) gap, label Small 12px `Foreground`, optional badge right-aligned.
-- **Badge**: count or dot, `RadiusSm` pill, Caption 11px; semantic `ColorSet` subtle fill + subtle foreground.
+- **Badge**: count or dot, a `RadiusPill` capsule (§3.6), Caption 11px; semantic `ColorSet` subtle fill + subtle
+  foreground.
 - **Active marker**: the selected row carries a 1px `Primary` border + `Primary` 14% `SelectionFill` (composited
   source-over the row surface), a `Foreground`-600 label, and a `Primary` icon — the §2 current-item marker for
   rectangular nav rows; no accent bar or rail.

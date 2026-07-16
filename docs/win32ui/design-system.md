@@ -252,7 +252,7 @@ Specs use the `Cell*` names; `ControlHeightSm`/`ControlHeight`/`ControlHeightLg`
 
 Minimum interactive hit target: 24×24px logical, with ≥4px between adjacent targets.
 
-Radii (`Radius.Rounded` axis default): `RadiusSm` 4 (checkboxes, badges, kbd, menu items), `RadiusMd` 6 (buttons,
+Radii (`Radius.Rounded` axis default): `RadiusSm` 4 (checkboxes, kbd, menu items), `RadiusMd` 6 (buttons,
 inputs, segmented), `RadiusLg` 8 (cards, popovers, list containers), `RadiusXl` 12 (dialogs, drawers' exposed corners).
 `RadiusButton` follows `RadiusMd` except at the Pill axis, where it takes the `RadiusPill` sentinel (9999, §3.6).
 Uniform radius must be clamped to `min(w,h)/2` before reaching Direct2D (D2D clamps per-axis and produces lopsided
