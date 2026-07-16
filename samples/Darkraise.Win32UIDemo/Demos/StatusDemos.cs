@@ -110,9 +110,11 @@ internal static class StatusDemos
             Section(
                 "Interactive cells (flat buttons opening pickers)",
                 """
-                // Only cells with an action get interactivity; they style identically to inert
-                // cells at rest — hover and a tooltip naming the action ("Change file encoding")
-                // carry clickability. Ghost Sm buttons are CellSm-high, matching the bar.
+                // Only cells with an action get interactivity — hover and a tooltip naming the
+                // action ("Change file encoding") carry clickability. Ghost Sm buttons are
+                // CellSm-high, matching the bar; note the pattern wants interactive cells styled
+                // identically to inert ones at rest, while Ghost's label sits a step brighter —
+                // the closest shipped primitive.
                 var encoding = new Button { Text = "UTF-8", Variant = ButtonVariant.Ghost, Size = ButtonSize.Sm };
                 View.Tooltip(encoding, "Change file encoding");
                 """,
