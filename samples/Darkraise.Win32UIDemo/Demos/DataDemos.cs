@@ -1159,6 +1159,27 @@ internal static class DataDemos
             )
         );
 
+        var busyGrid = NamesRolesGrid(360, 180);
+        busyGrid.IsBusy = true;
+        var busyToggle = new ToggleSwitch { Label = "Busy", IsOn = true };
+        busyToggle.IsOnChanged += on => busyGrid.IsBusy = on;
+        var busyArea = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        busyArea.Add(busyToggle);
+        busyArea.Add(busyGrid);
+        stack.Add(
+            Section(
+                "Busy (skeleton rows)",
+                """
+                // The header stays; the body swaps to per-column Surface2 skeleton bars with the
+                // Skeleton pulse (static under reduced motion). The footprint is preserved and
+                // input (selection keys, row clicks, wheel scroll) is ignored while data loads —
+                // the grid does not dim; busy is distinct from disabled.
+                grid.IsBusy = true;
+                """,
+                busyArea
+            )
+        );
+
         var card = new Card { Width = 580 };
         card.Add(
             new Label
@@ -2606,6 +2627,37 @@ internal static class DataDemos
                     520,
                     240
                 )
+            )
+        );
+
+        var busyChart = MakeChart(
+            c =>
+            {
+                c.Kind = Chart.ChartKind.Bar;
+                c.Labels = months;
+                c.IsBusy = true;
+                c.AddSeries(new ChartSeries("Revenue", revenue));
+                c.AddSeries(new ChartSeries("Costs", costs));
+            },
+            520,
+            220
+        );
+        var chartBusyToggle = new ToggleSwitch { Label = "Busy", IsOn = true };
+        chartBusyToggle.IsOnChanged += on => busyChart.IsBusy = on;
+        var chartBusyArea = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        chartBusyArea.Add(chartBusyToggle);
+        chartBusyArea.Add(busyChart);
+        stack.Add(
+            Section(
+                "Busy (loading skeleton)",
+                """
+                // The plot swaps to gridlines plus Surface2 pulse blocks where the bars/lines
+                // would be, and the legend hides while the data loads. The pulse follows the
+                // Skeleton curve (static under reduced motion); hover/crosshair is suppressed
+                // over the skeleton.
+                chart.IsBusy = true;
+                """,
+                chartBusyArea
             )
         );
 
