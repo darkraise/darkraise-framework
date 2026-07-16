@@ -9,6 +9,11 @@ using Darkraise.Win32UI.Theming;
 /// An open popover tracks the ScrollViewers above its trigger so it can follow (or dismiss with) a scrolling
 /// anchor. That subscription is torn down on close, so every open path has to re-establish it — a reopen that
 /// only restores part of the open state is the roadmap's stale-state-across-close→reopen class.
+///
+/// These cover the settled close→reopen cycle. The OTHER reopen path — reopening while the leave animation is
+/// still tearing the window down — is unreachable here twice over: <c>Open</c> returns at the HWND-free seam
+/// before it, and the branch itself requires a live <c>Handle</c>, which the suite's HWND guard forbids. It is
+/// verified in the GUI harness instead (see its README backlog).
 /// </summary>
 [Collection("ThemeManager")]
 public class PopoverAncestorScrollTests
@@ -53,7 +58,7 @@ public class PopoverAncestorScrollTests
     }
 
     [Fact]
-    public void Reopen_ResubscribesToTheAncestorScrollViewer()
+    public void CloseThenReopen_ResubscribesToTheAncestorScrollViewer()
     {
         var (popover, _) = Anchored();
         popover.IsOpen = true;
@@ -65,7 +70,7 @@ public class PopoverAncestorScrollTests
     }
 
     [Fact]
-    public void Reopen_DoesNotDoubleSubscribe()
+    public void CloseThenReopen_DoesNotDoubleSubscribe()
     {
         var (popover, _) = Anchored();
         popover.IsOpen = true;
