@@ -123,6 +123,11 @@ public class Spinner : Control, IFrameTickable
         base.OnDisposing();
     }
 
+    [ThemeExempt(
+        "spec'd intrinsic glyph-size ramp — status.md:145-146 pins Sm 12 / Md 16 / Lg 24 explicitly (Md matches "
+            + "the §8 in-control icon size so a Spinner substitutes 1:1 for a 16px icon slot); no glyph-size token "
+            + "family exists"
+    )]
     private static int PixelSizeFor(SpinnerSize s) =>
         s switch
         {

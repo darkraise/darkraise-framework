@@ -83,6 +83,11 @@ internal sealed class DockPaneResizeGrip : Control
             (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.ReleaseCapture();
     }
 
+    [ThemeExempt(
+        "the 4px dot pitch is spec-fixed grip-glyph geometry — containers.md:232: 'three 3px dots spaced 4px "
+            + "along the band's long axis' (DockPane's grip mirrors Resizable's per CL-33); glyph geometry like an "
+            + "icon path, not layout spacing"
+    )]
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle area)
     {
         // Resizable's grip rule (CL-33): rest ForegroundMuted, hover Foreground — accent means

@@ -279,7 +279,7 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
         var backdrop = Tokens.ScrimModalBackdrop;
         var scrim = backdrop.WithAlpha((byte)(backdrop.A * Eased));
         if (BackdropBlur > 0)
-            ctx.FillRoundedRectBackdropBlur(0, 0, Width, Height, Graphics.CornerRadius.None, BackdropBlur * Eased, scrim);
+            ctx.FillRoundedRectBackdropBlur(0, 0, Width, Height, Graphics.CornerRadius.Zero, BackdropBlur * Eased, scrim);
         else
             ctx.FillRectangle(0, 0, Width, Height, scrim);
 

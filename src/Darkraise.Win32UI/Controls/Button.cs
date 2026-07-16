@@ -3,6 +3,7 @@ namespace Darkraise.Win32UI.Controls;
 using System.Windows.Input;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
 
 public class Button : Control, IFrameTickable
 {
@@ -256,6 +257,10 @@ public class Button : Control, IFrameTickable
             _ => FocusRing.Default(Tokens),
         };
 
+    [ThemeExempt(
+        "the zeros square a grouped button's shared inner corners (First/Last round their outer caps only) — "
+            + "butt-joint geometry; the rounded value is already Tokens.RadiusButton"
+    )]
     private CornerRadius GroupRadius()
     {
         float r = Tokens.RadiusButton;

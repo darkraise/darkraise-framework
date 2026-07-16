@@ -24,7 +24,7 @@ public class NumberInput : Panel, IScrollable
     public NumberInput()
     {
         UsesBoxModel = true;
-        Padding = new Padding(0);
+        Padding = Padding.Zero;
 
         var dock = new DockLayout();
         Layout = dock;

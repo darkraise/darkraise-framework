@@ -4,6 +4,7 @@ using System;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
 
 /// <summary>
 /// A single-line text field with optional inner leading (<see cref="Prefix"/>) and trailing
@@ -119,6 +120,10 @@ public class AdornedInput : Panel
     // sits exactly where the text sits (respecting the textbox's inner padding). Only the side that
     // actually carries an affix is padded, so a field without one keeps its normal single padding
     // (no double inset). The field-to-text gap is handled by the flat field's own text padding.
+    [ThemeExempt(
+        "zeros = no vertical inset / no inset on a side without an affix — structural absence; the live metric "
+            + "is _input.InnerTextPadding, which is already token-driven"
+    )]
     private void ApplyAffixInset()
     {
         int inset = _input.InnerTextPadding;

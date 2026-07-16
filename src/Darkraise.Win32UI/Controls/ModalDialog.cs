@@ -419,7 +419,7 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect
         // progress) fades the whole dialog — backdrop included — as one unit.
         var scrim = Tokens.ScrimModalBackdrop;
         if (BackdropBlur > 0)
-            ctx.FillRoundedRectBackdropBlur(0, 0, Width, Height, Graphics.CornerRadius.None, BackdropBlur, scrim);
+            ctx.FillRoundedRectBackdropBlur(0, 0, Width, Height, Graphics.CornerRadius.Zero, BackdropBlur, scrim);
         else
             ctx.FillRectangle(0, 0, Width, Height, scrim);
     }

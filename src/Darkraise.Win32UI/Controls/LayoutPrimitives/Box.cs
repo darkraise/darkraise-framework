@@ -191,6 +191,10 @@ public class Box : Panel
         return style;
     }
 
+    [ThemeExempt(
+        "BoxPadding.None (and the unreachable default arm) is the defined absence of padding — zero has no "
+            + "token; every other arm resolves a Spacing*/ContainerPadding token"
+    )]
     private int ResolveSpacing(BoxPadding p) =>
         p switch
         {
@@ -203,6 +207,10 @@ public class Box : Panel
             _ => 0,
         };
 
+    [ThemeExempt(
+        "BoxRounded.None (and the unreachable default arm) is definitionally zero radius — square corners; "
+            + "every other arm resolves a Radius* token"
+    )]
     private int ResolveRadius(BoxRounded r) =>
         r switch
         {

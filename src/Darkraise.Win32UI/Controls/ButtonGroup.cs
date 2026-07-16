@@ -41,7 +41,7 @@ public class ButtonGroup : Panel
     private const int VkLeft = 0x25;
     private const int VkRight = 0x27;
 
-    public ButtonGroup() => Padding = new Padding(0);
+    public ButtonGroup() => Padding = Padding.Zero;
 
     public override Size MeasureOverride(Size available)
     {

@@ -2,6 +2,7 @@ namespace Darkraise.Win32UI.Controls.LayoutPrimitives;
 
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
 
 /// <summary>
 /// Equal-column grid primitive mirroring the web template's <c>&lt;Grid&gt;</c>.
@@ -202,6 +203,7 @@ public class Grid : Panel
         }
     }
 
+    [ThemeExempt("GridGap.None's 0 IS the enum's meaning (no gap); every other arm resolves a Tokens.Spacing* value")]
     private int ResolveGap(GridGap g) =>
         g switch
         {

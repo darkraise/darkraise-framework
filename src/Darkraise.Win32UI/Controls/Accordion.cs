@@ -12,7 +12,7 @@ public class Accordion : Panel
 {
     public Accordion()
     {
-        Padding = new Padding(0);
+        Padding = Padding.Zero;
         Layout = new StackLayout(Orientation.Vertical, Tokens.SpacingXs);
     }
 

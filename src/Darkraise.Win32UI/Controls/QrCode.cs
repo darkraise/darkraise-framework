@@ -221,6 +221,11 @@ public class QrCode : Control
 
     private int SideOrDefault => Size > 0 ? Size : DefaultSize;
 
+    [ThemeExempt(
+        "media-motion.md:213: the Classic palette is fixed near-black modules on the always-light patch — "
+            + "'default and safest' for scanner contrast; theme-following options are the Accent/Inverted arms and "
+            + "the Foreground override"
+    )]
     private Color FgColor =>
         Foreground
         ?? Palette switch
@@ -230,6 +235,10 @@ public class QrCode : Control
             _ => new Color(0, 0, 0),
         };
 
+    [ThemeExempt(
+        "media-motion.md:197,213: the patch/quiet zone is an always-light background (scannability floor); "
+            + "white is the functional reference — theme-following only via QrPalette.Inverted or the Background override"
+    )]
     private Color BgColor =>
         Background
         ?? Palette switch

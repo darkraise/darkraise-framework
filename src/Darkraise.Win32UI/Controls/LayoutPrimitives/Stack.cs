@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Controls.LayoutPrimitives;
 
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
 
 /// <summary>
 /// Gap scale shared by <see cref="Stack"/> and <see cref="Inline"/>. Matches
@@ -92,6 +93,7 @@ public class Stack : Panel
         Invalidate();
     }
 
+    [ThemeExempt("StackGap.None is definitionally zero — a semantic no-gap sentinel; every other arm resolves a token")]
     private int ResolveGap(StackGap g) =>
         g switch
         {

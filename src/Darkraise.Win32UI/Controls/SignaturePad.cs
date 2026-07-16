@@ -26,6 +26,10 @@ public class SignaturePad : Control
 
     // A dark ink, fixed independent of the theme: the pad is always light, so a theme-following
     // foreground (near-white in dark mode) would be invisible. Callers can override per-signature.
+    [ThemeExempt(
+        "media-motion.md:287: ink is 'near-black strokes (fixed dark ink independent of theme)' — a theme "
+            + "foreground would be invisible on the always-light pad; overridable via the public StrokeColor property"
+    )]
     private Color _strokeColor = new(23, 23, 23);
     public Color StrokeColor
     {
@@ -39,6 +43,10 @@ public class SignaturePad : Control
         }
     }
 
+    [ThemeExempt(
+        "media-motion.md:279: the pad is 'an always-light writing surface' for export parity (the exported PNG "
+            + "matches what the user saw) and dark-theme ink visibility; overridable via the public PadColor property"
+    )]
     private Color _padColor = new(255, 255, 255);
 
     /// <summary>The pad's fill, always a light surface regardless of theme. Default white.</summary>

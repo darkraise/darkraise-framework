@@ -31,7 +31,7 @@ public class DockPane : Panel, IFrameTickable
     {
         Surface = SurfaceLevel.Sidebar;
         ShowBorder = false;
-        Padding = new Padding(0);
+        Padding = Padding.Zero;
         Layout = _dock;
     }
 
@@ -217,6 +217,10 @@ public class DockPane : Panel, IFrameTickable
     }
 
     /// <summary>Open/close slide duration. Zero snaps instantly.</summary>
+    [ThemeExempt(
+        "containers.md:529 pins DockPane's slide: 'TransitionDuration (default 200ms, ease-out)' — a spec-fixed "
+            + "off-ladder default; reduced motion is handled by the existing zero-duration snap path"
+    )]
     public TimeSpan TransitionDuration { get; set; } = TimeSpan.FromMilliseconds(200);
 
     /// <summary>Raised on the logical <see cref="IsOpen"/> change (immediate, not when the slide settles).</summary>

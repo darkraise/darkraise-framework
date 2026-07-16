@@ -255,6 +255,10 @@ public class Carousel : ContainerControl, IFrameTickable
             FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null,
         };
 
+    [ThemeExempt(
+        "CarouselRounded.None is definitionally zero radius — 0 encodes the absence of rounding (same pattern "
+            + "as Box's BoxRounded.None); every other arm resolves a Radius* token"
+    )]
     private int ResolveRadius() =>
         _rounded switch
         {

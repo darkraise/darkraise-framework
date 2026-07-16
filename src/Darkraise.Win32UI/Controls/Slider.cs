@@ -3,6 +3,7 @@ namespace Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
 
 public class Slider : Control
 {
@@ -19,6 +20,13 @@ public class Slider : Control
     private const int TrackHeight = 4;
     private const int ThumbDiameter = 16;
     private const int ThumbRadius = ThumbDiameter / 2;
+
+    [ThemeExempt(
+        "thumb-glyph geometry: the 2px corner rounding on the 12px rotated-square Diamond thumb "
+            + "(range-pickers.md:48 defines Diamond as a shape variant with no token'd radius) — RadiusSm would "
+            + "blunt the diamond into a blob"
+    )]
+    private const float DiamondCornerRadius = 2f;
     private const int ThumbStroke = 1;
     private const int ThumbInset = ThumbRadius + ThumbStroke / 2;
     private const int DefaultLength = 200;
@@ -277,7 +285,7 @@ public class Slider : Control
                 ctx.Translate(-wx, -wy);
                 ctx.Rotate(45f);
                 ctx.Translate(wx, wy);
-                ctx.FillRoundedRectWithBorder(cx - s / 2f, cy - s / 2f, s, s, 2f, fill, border, ThumbStroke);
+                ctx.FillRoundedRectWithBorder(cx - s / 2f, cy - s / 2f, s, s, DiamondCornerRadius, fill, border, ThumbStroke);
                 ctx.RestoreState(state);
                 break;
             }

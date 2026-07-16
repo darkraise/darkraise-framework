@@ -16,6 +16,16 @@ internal sealed class ResizableHandle : Control
     private const float NudgeStep = 1f;
     private const float ShiftNudgeStep = 10f;
 
+    // The three-dot grip affordance is drawn geometry like an icon path.
+    [ThemeExempt("grip-dot glyph radius — no radius token family applies at sub-2px scale")]
+    private const float GripDotRadius = 1.4f;
+
+    [ThemeExempt(
+        "dot pitch of the grip glyph, paired to the fixed 1.4px dot radius — binding it to density-scaled "
+            + "SpacingXs would distort the glyph while its dot size stays constant"
+    )]
+    private const float GripDotPitch = 4f;
+
     private const int VkShift = 0x10;
     private const int VkReturn = 0x0D;
     private const int VkEnd = 0x23;
@@ -175,8 +185,8 @@ internal sealed class ResizableHandle : Control
             IsPressed ? Tokens.Primary.Base
             : _hover ? Tokens.Foreground
             : Tokens.ForegroundMuted;
-        const float radius = 1.4f;
-        const float spacing = 4f;
+        const float radius = GripDotRadius;
+        const float spacing = GripDotPitch;
         for (int i = -1; i <= 1; i++)
         {
             float dx = horizontal ? cx : cx + i * spacing;

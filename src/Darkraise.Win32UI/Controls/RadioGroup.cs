@@ -29,7 +29,7 @@ public class RadioGroup : Panel
 
     public RadioGroup()
     {
-        Padding = new Padding(0);
+        Padding = Padding.Zero;
         Layout = new StackLayout(Orientation.Vertical, Tokens.FormLabelGap);
         Focusable = true;
     }

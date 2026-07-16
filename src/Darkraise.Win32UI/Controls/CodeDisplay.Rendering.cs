@@ -22,6 +22,13 @@ using Darkraise.Win32UI.Theming;
 
 public partial class CodeDisplay
 {
+    // The 3px bookmark marker bar and its pill-cap radius: 1.5 = half the bar's own width — the
+    // §5 min(w,h)/2 clamp value itself, derived from the marker's geometry.
+    private const int BookmarkBarWidth = 3;
+
+    [ThemeExempt("pill-cap geometry: 1.5 = half the 3px bookmark bar's width (the §5 min(w,h)/2 clamp value itself)")]
+    private const float BookmarkCapRadius = 1.5f;
+
     // ── Painting ──
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
@@ -155,7 +162,7 @@ public partial class CodeDisplay
                 {
                     int mh = Math.Min(_lineHeight - 4, 12);
                     int my = y + (_lineHeight - mh) / 2;
-                    ctx.FillRoundedRect(contentArea.X + 2, my, 3, mh, 1.5f, Tokens.Primary.Base);
+                    ctx.FillRoundedRect(contentArea.X + 2, my, BookmarkBarWidth, mh, BookmarkCapRadius, Tokens.Primary.Base);
                 }
                 if (_diagnostics.Count > 0 && TryLineSeverity(line, out var lineSev))
                 {

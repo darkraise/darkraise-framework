@@ -35,6 +35,11 @@ public class AngleSlider : Control, IFrameTickable
     private const float ThumbStroke = 1f;
     private const float NotchLength = 4f;
     private const float NotchWidth = 1f;
+
+    [ThemeExempt(
+        "focus geometry — §12's named exemption class: the 1px breathing gap between the ring track and the §6 "
+            + "focus halo (range-pickers.md AngleSlider focus recipe: halo 'drawn just outside the ring track')"
+    )]
     private const float FocusInnerGap = 1f;
 
     /// <summary>

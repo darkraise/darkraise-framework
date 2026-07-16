@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Controls.CodeHighlighting;
 
 using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Theming;
 
 /// <summary>
 /// Tokenizer for Space Rangers config/data text: the decrypted DAT / CFG tree format
@@ -13,6 +14,11 @@ using Darkraise.Win32UI.Graphics;
 /// </summary>
 public sealed class SrConfigTokenizer : ISyntaxTokenizer
 {
+    [ThemeExempt(
+        "content color, not chrome — reproduces Space Rangers' own <clr> markup orange (fixed reference "
+            + "rendering of game data, the same class as the SyntaxTheme bracket-rainbow exemption); theming it "
+            + "would misrender game content"
+    )]
     private static readonly Color ClrOrange = new(255, 165, 0);
 
     public CodeLanguage Language => CodeLanguage.SrConfig;

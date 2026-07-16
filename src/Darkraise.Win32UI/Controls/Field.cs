@@ -14,7 +14,7 @@ public class Field : Panel
 {
     public Field()
     {
-        Padding = new Padding(0);
+        Padding = Padding.Zero;
         Layout = new StackLayout(Orientation.Vertical, Tokens.FormLabelGap);
     }
 
@@ -99,6 +99,10 @@ public class Field : Panel
         }
     }
 
+    [ThemeExempt(
+        "only the top/bottom strips are reserved for the painted label/footer — the zero horizontal insets are "
+            + "an absence, not a spacing choice"
+    )]
     private void UpdateReservedStrips()
     {
         int top = string.IsNullOrEmpty(Label) ? 0 : LabelStrip;

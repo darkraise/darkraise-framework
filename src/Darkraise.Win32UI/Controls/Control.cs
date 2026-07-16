@@ -771,6 +771,10 @@ public abstract class Control : IDisposable
     /// later reduced-motion phase clamps its result to 0 here, at this one funnel, instead of at every
     /// call site.
     /// </summary>
+    [ThemeExempt(
+        "PressIn => 0 is the spec-mandated instant press-in — design-system.md §6 states table: Pressed "
+            + "'applied instantly (0ms in, 90ms out)'; 0 = no animation, not a duration choice"
+    )]
     private float ResolveTransitionDurationMs(StateChangeKind kind) =>
         kind switch
         {

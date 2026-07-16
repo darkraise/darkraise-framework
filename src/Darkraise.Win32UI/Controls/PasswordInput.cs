@@ -21,7 +21,7 @@ public class PasswordInput : Panel
     public PasswordInput()
     {
         UsesBoxModel = true;
-        Padding = new Padding(0);
+        Padding = Padding.Zero;
 
         var dock = new DockLayout();
         Layout = dock;
