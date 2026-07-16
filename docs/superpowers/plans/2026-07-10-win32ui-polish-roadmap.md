@@ -487,7 +487,7 @@ acceptance. Order chosen so shared seams land first. All depend on Phases 1/3/4.
 - [x] **Task 8.1 — baseline grep test now (T-9 stopgap, S):** frozen-count test over `Controls/**`+`Builder/**` for
   literal patterns (colors, `"Consolas"`-class font strings, duration ints, weight ints, 10f sizes) — count can only
   go down. Land this the same week Phase 2 starts; it prevents regression while the analyzer is built.
-- [ ] **Task 8.2 — DRUI020 analyzer (T-9, L):** `DiagnosticAnalyzer` in `Darkraise.Win32UI.Generators` scoped to
+- [x] **Task 8.2 — DONE 2026-07-17 (8.2a analyzer@warn 091e646..f9181a8 baseline 401; 8.2b burn-down 400→0 via triage workflow + 2 waves e413ec4..e8947ed; severity ERROR + flip-bites probe verified twice; LiteralBaselineTests retired) — DRUI020 analyzer (T-9, L):** `DiagnosticAnalyzer` in `Darkraise.Win32UI.Generators` scoped to
   `Controls/**` + `Builder/**`: integer-literal colors, string font families, numeric literals in
   radius/padding/gap/weight/size/**duration** positions; `[ThemeExempt("reason")]` attribute in Darkraise.Win32UI
   (legit exceptions: 1px hairline, 0.5 snap, focus geometry, gradient/premultiply math, transparent endpoints).
