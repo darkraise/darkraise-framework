@@ -82,11 +82,6 @@ internal static partial class Native
     [LibraryImport("user32.dll")]
     internal static partial void PostQuitMessage(int nExitCode);
 
-    [LibraryImport("dwmapi.dll")]
-    internal static partial int DwmGetWindowAttribute(IntPtr hwnd, uint attr, out RECT value, int size);
-
-    internal const uint DWMWA_EXTENDED_FRAME_BOUNDS = 9;
-
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint flags);
@@ -99,7 +94,4 @@ internal static partial class Native
     [LibraryImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     internal static partial bool SetForegroundWindow(IntPtr hWnd);
-
-    [LibraryImport("user32.dll")]
-    internal static partial IntPtr WindowFromPoint(POINT point);
 }
