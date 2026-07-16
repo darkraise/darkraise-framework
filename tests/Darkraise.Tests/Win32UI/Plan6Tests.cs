@@ -266,7 +266,8 @@ public class Plan6Tests
 
         Assert.Equal(1f, animate.GetAnimationOpacity(), 3);
 
-        ((IFrameTickable)animate).OnFrameTick(500f);
+        // Half of Pulse's 2000ms preset cycle — the trough of the 1 → 0.5 → 1 reference wave.
+        ((IFrameTickable)animate).OnFrameTick(1000f);
 
         Assert.Equal(0.5f, animate.GetAnimationOpacity(), 3);
     }

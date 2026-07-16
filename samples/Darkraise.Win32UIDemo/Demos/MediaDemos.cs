@@ -1264,9 +1264,9 @@ internal static class MediaDemos
     {
         var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
 
-        // media-motion Animate: the cycle is fixed per preset — Spin/Ping/Bounce 1000ms
-        // (Animate's shipped Duration default), Pulse 2000ms (set explicitly below because
-        // Animate ships a single 1s default rather than per-preset defaults).
+        // media-motion Animate: the cycle is fixed per preset — Spin/Ping/Bounce 1000ms,
+        // Pulse 2000ms — and Duration defaults to the active preset's cycle, so none of
+        // the cells below set it.
         var row = new LPC.Inline { Gap = LPC.StackGap.Lg, Align = StackAlign.Center };
         row.Add(
             AnimateCell(
@@ -1289,8 +1289,7 @@ internal static class MediaDemos
                     Kind = IconKind.Heart,
                     IconSize = 16,
                     Color = ThemeColor.Primary,
-                },
-                System.TimeSpan.FromSeconds(2)
+                }
             )
         );
         row.Add(
@@ -1334,9 +1333,7 @@ internal static class MediaDemos
                 }
                 new Animate
                 {
-                    Type = AnimationType.Pulse,
-                    // Pulse's sanctioned cycle is 2000ms; Animate ships a single 1s default.
-                    Duration = TimeSpan.FromSeconds(2),
+                    Type = AnimationType.Pulse, // Duration defaults to Pulse's 2000ms cycle
                     Child = new Icon
                     {
                         Kind = IconKind.Heart,
@@ -1395,11 +1392,9 @@ internal static class MediaDemos
         return stack;
     }
 
-    private static Control AnimateCell(string label, AnimationType type, Control child, System.TimeSpan? duration = null)
+    private static Control AnimateCell(string label, AnimationType type, Control child)
     {
         var animate = new Animate { Type = type, Child = child };
-        if (duration is { } d)
-            animate.Duration = d;
 
         var col = new LPC.Stack { Gap = LPC.StackGap.Sm, Align = StackAlign.Center };
         col.Add(animate);

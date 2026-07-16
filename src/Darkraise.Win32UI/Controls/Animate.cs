@@ -24,7 +24,22 @@ public class Animate : ContainerControl, IFrameTickable, IVisualEffect
     private bool _timerRunning;
 
     public AnimationType Type { get; set; } = AnimationType.Spin;
-    public TimeSpan Duration { get; set; } = TimeSpan.FromSeconds(1);
+
+    private TimeSpan? _duration;
+
+    /// <summary>
+    /// Cycle duration. Defaults to the active preset's media-motion.md cycle (Spin/Ping/Bounce
+    /// 1000ms, Pulse 2000ms) — derived live from <see cref="Type"/>, so Type/Duration assignment
+    /// order never matters. Setting an explicit value overrides the preset default.
+    /// </summary>
+    public TimeSpan Duration
+    {
+        get => _duration ?? DefaultCycleFor(Type);
+        set => _duration = value;
+    }
+
+    private static TimeSpan DefaultCycleFor(AnimationType type) =>
+        type == AnimationType.Pulse ? TimeSpan.FromSeconds(2) : TimeSpan.FromSeconds(1);
 
     // Spin keeps running under reduced motion (it reads as a busy indicator, not decoration); every
     // other preset freezes at rest — see media-motion.md's reduced-motion preset rows.
