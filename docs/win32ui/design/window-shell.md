@@ -44,8 +44,8 @@ The window is plumbing plus one content child; its visible surface is the chrome
 - **Application window** (default): counts toward app lifetime under `ShutdownMode` (`OnLastWindowClose` default, or
   `OnMainWindowClose`); the first shown becomes `MainWindow`.
 - **Owned / transient** (`WindowDialog` and file-dialog hosts): `ParticipatesInShutdown` is false, so closing one never
-  exits the app; while a modal one is open it disables and dims its owner with a ~40% black scrim over the blocked
-  window.
+  exits the app; while a modal one is open it disables and dims its owner with the `ScrimOwnerDim` wash (§3.6, black
+  at 100/255 ≈ 39%) over the blocked window.
 - Chrome variants (Standard / Accent title bar / Tool / Borderless) live on `WindowChrome` — see Window chrome.
 
 ### States
@@ -56,7 +56,7 @@ chrome.
 |---|---|
 | Active | Full chrome + content; the tree renders live. |
 | Inactive | Chrome mutes fill and foreground (Window chrome States); content is untouched. |
-| Blocked (owner of an open modal) | Input-disabled via `EnableWindow`, dimmed by the ~40% scrim; no chrome interaction until the modal closes. |
+| Blocked (owner of an open modal) | Input-disabled via `EnableWindow`, dimmed by the `ScrimOwnerDim` wash; no chrome interaction until the modal closes. |
 | Disabled / busy / invalid / selected | n/a at the window level — busy and validation belong to content (`Spinner`/skeleton, field states). |
 
 ### Motion
