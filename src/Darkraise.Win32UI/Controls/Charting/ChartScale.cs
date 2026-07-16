@@ -1,6 +1,7 @@
 namespace Darkraise.Win32UI.Controls.Charting;
 
 using System.Globalization;
+using Darkraise.Win32UI.Theming;
 
 /// <summary>Pure scale math for <see cref="Chart"/> — tick generation, domains, value mapping.</summary>
 internal static class ChartScale
@@ -142,6 +143,10 @@ internal static class ChartScale
     }
 
     /// <summary>Equal category slots; band = slot with inner padding for bar groups, center for points.</summary>
+    [ThemeExempt(
+        "innerPaddingFrac 0.2 is a dimensionless band-geometry ratio (fraction of the category slot reserved "
+            + "around bar groups, a la Chart.js categoryPercentage) — plot math, not a px spacing; no token applies"
+    )]
     public static (float Center, float BandStart, float BandWidth) CategoryBand(
         int index,
         int count,

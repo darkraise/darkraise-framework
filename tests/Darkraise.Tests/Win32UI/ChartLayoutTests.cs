@@ -2,9 +2,18 @@ namespace Darkraise.Tests.Win32UI;
 
 using Darkraise.Win32UI.Controls.Charting;
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
 
+// ChartLayoutEngine's legend metrics read ThemeManager.Current live, so this class must
+// serialize with the theme-mutating collections or the token values shift mid-test.
+[Collection("ThemeManager")]
 public class ChartLayoutTests
 {
+    public ChartLayoutTests()
+    {
+        ThemeManager.Initialize(AppTheme.Dark, AccentPreset.Blue, SurfacePalette.Neutral);
+    }
+
     private static float Measure(string s) => s.Length * 7f; // deterministic fake measure
 
     private static (string Name, int Index)[] Entries(params string[] names) => [.. names.Select((n, i) => (n, i))];
@@ -62,7 +71,7 @@ public class ChartLayoutTests
     {
         var l = ChartLayoutEngine.Compute(new Rectangle(0, 0, 400, 200), Entries("one"), true, false, 0f, 14f, Measure);
         var r = l.LegendItems[0].Rect;
-        Assert.True(r.Width >= 12 + 6 + 21);
+        Assert.True(r.Width >= 12 + ChartLayoutEngine.SwatchGap + 21);
         Assert.Equal(20, r.Height);
     }
 

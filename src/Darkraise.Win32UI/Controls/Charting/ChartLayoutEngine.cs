@@ -1,15 +1,19 @@
 namespace Darkraise.Win32UI.Controls.Charting;
 
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
 
 /// <summary>Pure region math for <see cref="Chart"/>: legend band, axis bands, plot rect.</summary>
 internal static class ChartLayoutEngine
 {
     public const int SwatchSize = 12;
-    public const int SwatchGap = 6;
-    public const int ItemSpacing = 16;
+
+    // data.md §Chart Legend: swatch + SpacingXs + label, SpacingMd between items, SpacingSm
+    // between the legend band and the plot.
+    public static int SwatchGap => ThemeManager.Current.SpacingXs;
+    public static int ItemSpacing => ThemeManager.Current.SpacingMd;
     public const int RowHeight = 20;
-    public const int LegendGap = 8;
+    public static int LegendGap => ThemeManager.Current.SpacingSm;
     public const int YBandPad = 8;
     public const int XBandPad = 6;
 

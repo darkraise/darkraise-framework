@@ -96,13 +96,13 @@ public class ChartPieTests
 
         chart.BeginSliceHoverForTests(1);
         Assert.Equal(0f, chart.SliceHoverForTests(1));
-        chart.TickForTests(70f); // 70 / 140 = 0.5
+        chart.TickForTests(75f); // 75 / 150 = 0.5
         Assert.Equal(0.5f, chart.SliceHoverForTests(1), 0.001f);
-        chart.TickForTests(140f); // settles
+        chart.TickForTests(150f); // settles
         Assert.Equal(1f, chart.SliceHoverForTests(1));
 
         chart.BeginSliceHoverForTests(-1); // hover leaves
-        chart.TickForTests(140f);
+        chart.TickForTests(150f);
         Assert.Equal(0f, chart.SliceHoverForTests(1));
     }
 
@@ -115,7 +115,7 @@ public class ChartPieTests
         chart.ArrangeOverride(new Rectangle(0, 0, 300, 220));
 
         chart.BeginSliceHoverForTests(1);
-        chart.TickForTests(70f); // half of the 140ms HoverDurationMs
+        chart.TickForTests(75f); // half of the 150ms HoverDurationMs
         Assert.True(chart.SliceHoverForTests(1) is > 0f and < 1f);
 
         using var scope = new MotionSettingsScope(false); // OS animations turned off mid-flight

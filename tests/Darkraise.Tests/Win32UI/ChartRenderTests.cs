@@ -401,13 +401,13 @@ public class ChartRenderTests
 
         chart.BeginScatterHoverForTests((0, 1));
         Assert.Equal(0f, chart.ScatterHoverForTests);
-        chart.TickForTests(70f); // 70 / 140 = 0.5
+        chart.TickForTests(75f); // 75 / 150 = 0.5
         Assert.Equal(0.5f, chart.ScatterHoverForTests, 0.001f);
-        chart.TickForTests(140f); // settles
+        chart.TickForTests(150f); // settles
         Assert.Equal(1f, chart.ScatterHoverForTests);
 
         chart.BeginScatterHoverForTests((-1, -1)); // pointer leaves
-        chart.TickForTests(140f);
+        chart.TickForTests(150f);
         Assert.Equal(0f, chart.ScatterHoverForTests);
     }
 
@@ -421,7 +421,7 @@ public class ChartRenderTests
         Assert.DoesNotContain(idle.Rects, r => r.Op == "FillEllipse" && r.W == 12f); // no grown dot
 
         chart.BeginScatterHoverForTests((0, 1));
-        chart.TickForTests(140f); // amount settles to 1
+        chart.TickForTests(150f); // amount settles to 1
 
         var hov = Render(chart);
         Assert.Contains(hov.Rects, r => r.Op == "FillEllipse" && r.W == 12f); // hovered fill grew 6 -> 12
@@ -436,7 +436,7 @@ public class ChartRenderTests
     {
         var chart = GroupedBars();
         chart.BeginEnterForTests();
-        chart.TickForTests(300f); // half of the 600ms EnterDurationMs
+        chart.TickForTests(120f); // half of the 240ms EnterDurationMs
         Assert.True(chart.IsAnimatingForTests);
 
         using var scope = new MotionSettingsScope(false); // OS animations turned off mid-flight

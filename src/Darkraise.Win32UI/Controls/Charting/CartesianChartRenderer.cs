@@ -348,7 +348,7 @@ internal static class CartesianChartRenderer
             }
             else
             {
-                float groupGap = 4f;
+                float groupGap = f.Tokens.SpacingXs;
                 float each = (bandWidth - groupGap * (barSeries.Count - 1)) / barSeries.Count;
                 for (int si = 0; si < barSeries.Count; si++)
                 {

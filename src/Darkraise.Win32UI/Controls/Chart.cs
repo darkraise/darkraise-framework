@@ -17,7 +17,8 @@ public class Chart : Control, IFrameTickable
         // Breathing room between the rounded surface and the painted content
         // (legend, axis labels, plot) — Chart.js / recharts reserve a similar
         // inset. Overridable via Padding (set to zero for a flush layout).
-        Padding = new Padding(12);
+        Padding = new Padding(Tokens.SpacingMd);
+        _durationMs = EnterDurationMs;
     }
 
     public enum ChartKind
@@ -336,16 +337,22 @@ public class Chart : Control, IFrameTickable
     private float _progress = 1f;
     private bool _animating;
     private bool _hasAnimatedEnter;
-    private const float EnterDurationMs = 600f;
-    private const float UpdateDurationMs = 300f;
-    private float _durationMs = 600f;
+
+    // data.md §Chart Motion: entrance build and scale/series re-interpolation both run the §7
+    // expressive tempo; the token also zeroes them under reduced motion, which a const cannot.
+    private float EnterDurationMs => Tokens.MotionExpressiveMs;
+    private float UpdateDurationMs => Tokens.MotionExpressiveMs;
+    private float _durationMs;
     private List<double[]>? _previousValues; // last settled data — shape-match baseline
     private List<double[]>? _lerpFrom; // active update-tween source (old values)
 
     // Per-slice hover amount (0..1) for pie/donut, eased toward 1 for the hovered
     // slice and 0 for the rest; drives the pop-out offset and highlight border.
     private float[] _sliceHover = [];
-    private const float HoverDurationMs = 140f;
+
+    // data.md §Chart Motion: slice hover offset / scatter point growth run the 150ms §7 state
+    // tempo (a hover-driven ease, not a hover-fill fade — HoverOutMs is the wrong semantic home).
+    private float HoverDurationMs => Tokens.MotionStateMs;
 
     // Scatter hover: a single eased amount for the point being emphasised
     // (_scatterHoverPoint = the hovered point, or the one retracting after the
@@ -1328,7 +1335,7 @@ public class Chart : Control, IFrameTickable
                 r.Y + (r.Height - ChartLayoutEngine.SwatchSize) / 2f,
                 ChartLayoutEngine.SwatchSize,
                 ChartLayoutEngine.SwatchSize,
-                3f,
+                MathF.Min(Tokens.RadiusSm, ChartLayoutEngine.SwatchSize / 2f),
                 color
             );
             ctx.DrawText(
@@ -1483,7 +1490,7 @@ public class Chart : Control, IFrameTickable
         }
         foreach (var (name, value, color) in rows)
         {
-            ctx.FillRoundedRect(bx + 10, ty + (rowH - 8) / 2, 8, 8, 2f, color);
+            ctx.FillRoundedRect(bx + 10, ty + (rowH - 8) / 2, 8, 8, MathF.Min(Tokens.RadiusSm, 8 / 2f), color);
             ctx.DrawText(
                 name,
                 Tokens.FontFamily,
