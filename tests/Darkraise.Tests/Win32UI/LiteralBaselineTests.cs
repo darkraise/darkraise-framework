@@ -99,7 +99,9 @@ public class LiteralBaselineTests
         // Task 8.2b wave 1 (rulings 3/4): the Carousel media-scrim pair and ModalDialog backdrop
         // resolve from the §3.6 per-role scrim constants, and the Carousel arrow glyph pair moved
         // to a [ThemeExempt] target-typed field — 5 fewer matches (17 -> 12).
-        AssertRatchet("inline colors: new Color(<digit>…)", InlineColorPattern, 12);
+        // Task 8.2b wave 2: Badge's accent on-color white resolves via the §3.4
+        // ColorHelper.GetContrastForeground rule — 1 fewer match (12 -> 11).
+        AssertRatchet("inline colors: new Color(<digit>…)", InlineColorPattern, 11);
 
     // ── Pattern 2: hardcoded font-family strings ────────────────────────────
     // Any string literal opening with a known family name. Phases 1-2 already routed every
@@ -149,5 +151,8 @@ public class LiteralBaselineTests
 
     [Fact]
     public void TenFClassLiterals_MatchPinnedBaseline() =>
-        AssertRatchet("10f-class literals: switch-arm/fontSize params", FontSizePattern, 3);
+        // Task 8.2b wave 2: Avatar's Sm font size resolves Tokens.FontSizeCaption — 1 fewer
+        // match (3 -> 2). The survivors are the Badge dot diameter (exempt trio) and the
+        // HoverCard slide distance.
+        AssertRatchet("10f-class literals: switch-arm/fontSize params", FontSizePattern, 2);
 }

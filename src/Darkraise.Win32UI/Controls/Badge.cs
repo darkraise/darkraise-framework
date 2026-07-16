@@ -81,6 +81,11 @@ public class Badge : ContainerControl
     private IconKind? _icon;
     private Button.IconPlacement _iconPosition = Button.IconPlacement.Leading;
     private float? _iconSize;
+
+    [ThemeExempt(
+        "spec'd sub-token value — status.md Badge anatomy: icon 'with a 6px gap to the text'; Button's "
+            + "Tokens.SpacingSm gap deliberately does not apply to the compact pill"
+    )]
     private const int IconTextGap = 6;
 
     public Badge()
@@ -260,6 +265,10 @@ public class Badge : ContainerControl
 
     private float EffectiveIconSize => _iconSize ?? IconSizeFor(Size);
 
+    [ThemeExempt(
+        "spec'd size-scaled icon trio — status.md Badge anatomy: 'Optional icon: size-scaled — Sm 12px / Md 14px / "
+            + "Lg 16px, overridable via IconSize'; no icon-size token exists and §8's 16px in-control size only covers Lg"
+    )]
     private static float IconSizeFor(BadgeSize size) =>
         size switch
         {
@@ -371,16 +380,20 @@ public class Badge : ContainerControl
         ctx.DrawText(Text, Tokens.FontFamily, FontSizeFor(Size), fontStyle: 1, fg, x, y, w, h, hAlign: 1, vAlign: 1);
     }
 
+    [ThemeExempt("controller pre-ruled (8.2a canon): the Badge overlay dot 8/10/12 size trio is intrinsic design geometry")]
+    private static float DotDiameterFor(BadgeSize size) =>
+        size switch
+        {
+            BadgeSize.Sm => 8f,
+            BadgeSize.Lg => 12f,
+            _ => 10f,
+        };
+
     private (float W, float H) OverlaySize(IDrawingContext ctx)
     {
         if (Dot)
         {
-            float d = Size switch
-            {
-                BadgeSize.Sm => 8f,
-                BadgeSize.Lg => 12f,
-                _ => 10f,
-            };
+            float d = DotDiameterFor(Size);
             return (d, d);
         }
 
@@ -516,10 +529,9 @@ public class Badge : ContainerControl
     {
         var accent = VariantToAccent(variant);
         var bg = AccentPalette.Shade(accent, 500);
-        // Light-luminance hues need a dark on-color text for legibility; the
-        // web spec uses *-950 text for amber/yellow/lime and white for the rest.
-        bool needsDarkText = variant is BadgeVariant.Amber or BadgeVariant.Yellow or BadgeVariant.Lime;
-        var fg = needsDarkText ? AccentPalette.Shade(accent, 950) : new Color(255, 255, 255);
+        // §3.4 on-color-foreground rule: light text on mid/dark hues, dark text
+        // on the luminous ones (amber/yellow/lime) — never authored hues.
+        var fg = ColorHelper.GetContrastForeground(bg);
         return (bg, fg, null);
     }
 
@@ -550,9 +562,9 @@ public class Badge : ContainerControl
         size switch
         {
             BadgeSize.Sm => Tokens.FontSizeCaption,
-            BadgeSize.Md => 12f,
-            BadgeSize.Lg => 14f,
-            _ => 12f,
+            BadgeSize.Md => Tokens.FontSizeSmall,
+            BadgeSize.Lg => Tokens.FontSizeEmphasis,
+            _ => Tokens.FontSizeSmall,
         };
 
     private static (int X, int Y) PaddingFor(BadgeSize size) =>

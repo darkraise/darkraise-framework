@@ -72,7 +72,7 @@ public class NotificationBell : Control
             ctx.DrawText(
                 txt,
                 Tokens.FontFamily,
-                9f,
+                Tokens.FontSizeCaption,
                 fontStyle: 1,
                 Tokens.Destructive.Foreground,
                 bx,

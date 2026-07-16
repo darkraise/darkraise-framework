@@ -205,21 +205,21 @@ public class Avatar : Control
         base.ArrangeOverride(new Layout.Rectangle(bounds.X, bounds.Y, Math.Min(bounds.Width, w), Math.Min(bounds.Height, h)));
     }
 
-    private static int PixelSize(AvatarSize s) =>
+    private int PixelSize(AvatarSize s) =>
         s switch
         {
-            AvatarSize.Sm => 24,
-            AvatarSize.Md => 32,
-            AvatarSize.Lg => 48,
-            _ => 32,
+            AvatarSize.Sm => Tokens.CellSm,
+            AvatarSize.Md => Tokens.Cell,
+            AvatarSize.Lg => Tokens.CellLg,
+            _ => Tokens.Cell,
         };
 
-    private static float FontSizeFor(AvatarSize s) =>
+    private float FontSizeFor(AvatarSize s) =>
         s switch
         {
-            AvatarSize.Sm => 10f,
-            AvatarSize.Md => 12f,
-            AvatarSize.Lg => 18f,
-            _ => 12f,
+            AvatarSize.Sm => Tokens.FontSizeCaption,
+            AvatarSize.Md => Tokens.FontSizeSmall,
+            AvatarSize.Lg => Tokens.FontSizeEmphasis,
+            _ => Tokens.FontSizeSmall,
         };
 }
