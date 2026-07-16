@@ -8,7 +8,10 @@ internal static class PopoverPositioner
 {
     internal const int ArrowWidth = 16;
     internal const int ArrowHeight = 8;
-    private const int MinArrowPadding = 8;
+
+    // overlays.md:13: the arrow "never rests closer than RadiusLg to a corner" — this clamp
+    // implements exactly that rule.
+    private static int MinArrowPadding => Theming.ThemeManager.Current.RadiusLg;
 
     public static PopoverPosition Calculate(
         RECT triggerScreenRect,

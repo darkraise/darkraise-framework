@@ -17,7 +17,8 @@ public class Menu : Control
     private MenuPopup? _openPopup;
     private int _openIndex = -1;
 
-    private const int ItemPaddingH = 12;
+    // navigation.md:130 MenuBar anatomy: top-level item has "SpacingMd horizontal padding".
+    private int ItemPaddingH => Tokens.SpacingMd;
 
     public List<MenuItem> Items { get; } = [];
 

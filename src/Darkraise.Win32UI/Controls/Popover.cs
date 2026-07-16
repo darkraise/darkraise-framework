@@ -159,6 +159,12 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
     public PopoverPlacement Placement { get; set; } = PopoverPlacement.Bottom;
     public int Offset { get; set; } = 8;
     public int ContentPadding { get; set; } = DefaultContentPadding;
+
+    /// <summary>
+    /// Optional asymmetric content inset — wins over <see cref="ContentPadding"/> when set
+    /// (e.g. Tooltip's SpacingSm-horizontal / SpacingXs-vertical recipe).
+    /// </summary>
+    public Padding? ContentInsets { get; set; }
     public bool DismissOnTriggerClick { get; set; } = true;
 
     /// <summary>
@@ -369,8 +375,8 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
                 NativeConstants.SWP_NOMOVE | NativeConstants.SWP_NOACTIVATE | NativeConstants.SWP_NOZORDER
             );
         }
-        var pad = GetContentPadding();
-        Content.ArrangeOverride(new Layout.Rectangle(pad, pad, pw - pad * 2, ph - pad * 2));
+        var pad = GetContentInsets();
+        Content.ArrangeOverride(new Layout.Rectangle(pad.Left, pad.Top, pw - pad.Left - pad.Right, ph - pad.Top - pad.Bottom));
 
         NativeMethods.InvalidateRect(Handle, IntPtr.Zero, false);
     }
@@ -501,7 +507,7 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
 
         if (Content is not null)
         {
-            var pad = GetContentPadding();
+            var pad = GetContentInsets();
             Content.IsVisualNode = true;
             // The popover is never parented into a window tree, so without
             // borrowing the trigger's owner window the content subtree has no
@@ -512,7 +518,9 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
             if (_target?.OwnerWindow is { } owner)
                 OwnerWindow = owner;
             Add(Content);
-            Content.ArrangeOverride(new Layout.Rectangle(pad, pad, pw - pad * 2, ph - pad * 2));
+            Content.ArrangeOverride(
+                new Layout.Rectangle(pad.Left, pad.Top, pw - pad.Left - pad.Right, ph - pad.Top - pad.Bottom)
+            );
         }
 
         // Show without activating — prevents parent window from losing focus
@@ -803,19 +811,23 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
 
     private int GetContentPadding() => ContentPadding >= 0 ? ContentPadding : Tokens.SpacingMd;
 
+    private Padding GetContentInsets() => ContentInsets ?? new Padding(GetContentPadding());
+
     private (int Width, int Height) MeasurePopupContent()
     {
         if (Content is not null)
         {
-            int pad = GetContentPadding() * 2;
+            var insets = GetContentInsets();
+            int padW = insets.Left + insets.Right;
+            int padH = insets.Top + insets.Bottom;
             // Measure against the max (so responsive content can fit within it),
             // then size the popup to the content and clamp to the max — the popup
             // auto-covers its content but never grows past MaxWidth/MaxHeight.
-            int availW = (MaxWidth > 0 ? MaxWidth : 400) - pad;
-            int availH = (MaxHeight > 0 ? MaxHeight : 600) - pad;
+            int availW = (MaxWidth > 0 ? MaxWidth : 400) - padW;
+            int availH = (MaxHeight > 0 ? MaxHeight : 600) - padH;
             var contentSize = Content.Measure(new Size(Math.Max(availW, 0), Math.Max(availH, 0)));
-            int w = contentSize.Width + pad;
-            int h = contentSize.Height + pad;
+            int w = contentSize.Width + padW;
+            int h = contentSize.Height + padH;
             if (MaxWidth > 0)
                 w = Math.Min(w, MaxWidth);
             if (MaxHeight > 0)

@@ -3,12 +3,21 @@ namespace Darkraise.Tests.Win32UI;
 using System.Runtime.InteropServices;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
+using Darkraise.Win32UI.Theming;
 
 // Guards the tray-menu fix: MenuPopup.Show now anchors through PopoverPositioner with a zero-size rect at the
 // cursor + BottomStart, so a context menu opened near a screen edge (e.g. the bottom-right tray area) flips and
 // clamps onto the monitor work area instead of running off-screen. These assert the exact inputs that wiring uses.
+// PopoverPositioner's arrow clamp reads ThemeManager.Current live, so this class must serialize
+// with the theme-mutating collections.
+[Collection("ThemeManager")]
 public class ContextMenuPositionTests
 {
+    public ContextMenuPositionTests()
+    {
+        ThemeManager.Initialize(AppTheme.Dark, AccentPreset.Blue, SurfacePalette.Neutral);
+    }
+
     private static RECT WorkAreaAt(int x, int y)
     {
         var monitor = NativeMethods.MonitorFromPoint(new POINT { X = x, Y = y }, NativeConstants.MONITOR_DEFAULTTONEAREST);

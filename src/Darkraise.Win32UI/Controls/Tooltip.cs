@@ -2,6 +2,7 @@ namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Theming;
 
 /// <summary>
 /// Hover-triggered floating label — mirrors the web template's
@@ -22,11 +23,16 @@ public class Tooltip : Popover
 {
     public Tooltip()
     {
-        // Tooltips lean compact — smaller padding than the default Popover.
-        ContentPadding = 6;
+        // Tooltips lean compact — overlays.md Tooltip Anatomy: "Padding: SpacingSm
+        // horizontal, SpacingXs vertical".
+        ContentInsets = new Layout.Padding(Tokens.SpacingSm, Tokens.SpacingXs);
     }
 
     /// <summary>How long the cursor must dwell on the target before the tooltip opens.</summary>
+    [ThemeExempt(
+        "spec'd interaction dwell, not motion — overlays.md Tooltip States: 'Dwell 500ms -> open'; no Motion* token "
+            + "applies, and binding one would zero the dwell under reduced motion, opening tooltips instantly on hover"
+    )]
     public System.TimeSpan OpenDelay { get; set; } = System.TimeSpan.FromMilliseconds(500);
 
     /// <summary>
@@ -51,6 +57,7 @@ public class Tooltip : Popover
     /// existing instant-close path — a plain tooltip is inert text, never interactive, so there is
     /// nothing in it worth crossing the gap for. <see cref="HoverCard"/> overrides 300.
     /// </summary>
+    [ThemeExempt("behavioral sentinel — 0 means 'no grace period, take the instant-close path', not a motion duration")]
     protected virtual int CloseGraceMs => 0;
 
     internal int CloseGraceMsForTest => CloseGraceMs;

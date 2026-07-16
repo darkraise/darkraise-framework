@@ -155,8 +155,8 @@ public class LiteralBaselineTests
 
     [Fact]
     public void TenFClassLiterals_MatchPinnedBaseline() =>
-        // Task 8.2b wave 2: Avatar's Sm font size resolves Tokens.FontSizeCaption — 1 fewer
-        // match (3 -> 2). The survivors are the Badge dot diameter (exempt trio) and the
-        // HoverCard slide distance.
-        AssertRatchet("10f-class literals: switch-arm/fontSize params", FontSizePattern, 2);
+        // Task 8.2b wave 2: Avatar's Sm font size resolves Tokens.FontSizeCaption and the
+        // HoverCard slide distance resolves Tokens.SpacingSm (10 -> 8 per overlays.md:115) —
+        // 2 fewer matches (3 -> 1). The survivor is the Badge dot diameter (exempt trio).
+        AssertRatchet("10f-class literals: switch-arm/fontSize params", FontSizePattern, 1);
 }

@@ -14,8 +14,11 @@ using Darkraise.Win32UI.Theming;
 internal static class MenuRendering
 {
     public const int IconAreaWidth = 28;
-    public const int ShortcutPadding = 24;
-    public const int ItemPaddingH = 8;
+
+    // overlays.md:223-226 menu-row anatomy: "SpacingSm inset" at the row edges and a flexible
+    // label-shortcut gap of at least SpacingXl.
+    public static int ShortcutPadding => ThemeManager.Current.SpacingXl;
+    public static int ItemPaddingH => ThemeManager.Current.SpacingSm;
     public const int SeparatorHeight = 9;
     public const int MinItemWidth = 160;
     public const int HighlightMarginX = 4; // the rounded hover floats this far from each menu edge
