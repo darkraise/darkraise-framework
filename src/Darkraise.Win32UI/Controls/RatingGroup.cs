@@ -101,7 +101,15 @@ public class RatingGroup : Control, IFrameTickable
     public IconKind Icon { get; set; } = IconKind.Star;
 
     public int IconSize { get; set; } = 20;
-    public int Gap { get; set; } = 4;
+
+    private int? _gap;
+
+    /// <summary>Gap between glyphs. Defaults to <c>Tokens.SpacingXs</c> (range-pickers.md:297).</summary>
+    public int Gap
+    {
+        get => _gap ?? Tokens.SpacingXs;
+        set => _gap = value;
+    }
 
     public event System.Action<double>? ValueChanged;
 

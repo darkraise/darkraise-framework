@@ -12,7 +12,9 @@ using Darkraise.Win32UI.Theming;
 public class Stat : Control
 {
     private const int IconGlyph = 24;
-    private const int IconTextGap = 10;
+
+    // status.md Stat Anatomy: the icon clears the text block by SpacingMd.
+    private int IconTextGap => Tokens.SpacingMd;
 
     public Stat()
     {

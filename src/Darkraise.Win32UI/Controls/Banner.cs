@@ -15,8 +15,11 @@ public class Banner : Panel
     private const int CloseHit = 26;
     private const int CloseGlyph = 11;
     private const int IconGlyph = 16;
-    private const int IconTextGap = 10;
-    private const int ActionGap = 10;
+
+    // feedback.md Banner anatomy: "16px variant icon, SpacingSm gap, single-line message" and
+    // "message text ..., SpacingMd gap, optional inline action".
+    private int IconTextGap => Tokens.SpacingSm;
+    private int ActionGap => Tokens.SpacingMd;
     private const int ActionVMargin = 4;
     private const int DefaultWidth = 320;
 

@@ -14,7 +14,7 @@ public class Label : Control
     private string _text = "";
     private ThemeColor _textColor = ThemeColor.Default;
     private FontSize _fontSizeKind = FontSize.Md;
-    private int _fontWeight = 400;
+    private int? _fontWeight;
     private bool _wrap;
     private int _hAlign;
 
@@ -56,7 +56,7 @@ public class Label : Control
 
     public int FontWeight
     {
-        get => _fontWeight;
+        get => _fontWeight ?? Tokens.FontWeightNormal;
         set
         {
             if (_fontWeight == value)

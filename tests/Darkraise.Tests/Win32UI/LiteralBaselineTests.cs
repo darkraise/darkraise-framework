@@ -128,10 +128,11 @@ public class LiteralBaselineTests
         // property whose default reads the live §7 motion tokens — 4 fewer matches (12 -> 8).
         // Task 5.6 (M-30): Carousel.TransitionDuration adopts the same idiom (240ms §7 expressive
         // default, off the 350ms literal) — 1 fewer match (8 -> 7).
-        // Task 8.2b wave 2: Sidebar.TransitionDuration adopts the same idiom (240ms §7 expressive
-        // default, off the 250ms literal), as does TabControl.ContentAnimationDuration (90ms §7
-        // micro default, off the 150ms literal) — 2 fewer matches (7 -> 5).
-        AssertRatchet("duration ints: TimeSpan.FromMilliseconds(<digit>…)", DurationPattern, 5);
+        // Task 8.2b wave 2: Sidebar.TransitionDuration, TabControl.ContentAnimationDuration,
+        // Swap.Duration, and Transition.Duration all adopt the same idiom (their §7 tokens:
+        // 240 expressive / 90 micro / 150 state / 180 open) — 4 fewer matches (7 -> 3). The
+        // survivors are the exempt DockPane slide default and the Tooltip/HoverCard dwells.
+        AssertRatchet("duration ints: TimeSpan.FromMilliseconds(<digit>…)", DurationPattern, 3);
 
     // ── Pattern 4: weight ints ───────────────────────────────────────────────
     // A numeric literal fed directly to a `fontWeight:` argument or `FontWeight =` assignment,
@@ -140,7 +141,9 @@ public class LiteralBaselineTests
 
     [Fact]
     public void WeightInts_MatchPinnedBaseline() =>
-        AssertRatchet("weight ints: fontWeight:/FontWeight= <digit>", WeightPattern, 1);
+        // Task 8.2b wave 2: Alert's `fontWeight: 0` argument was dropped (it restated
+        // MeasureText's default) — the last match dies (1 -> 0).
+        AssertRatchet("weight ints: fontWeight:/FontWeight= <digit>", WeightPattern, 0);
 
     // ── Pattern 5: 10f-class switch-arm/param literals ──────────────────────
     // Two narrow shapes: a switch-expression arm resolving to the literal `10f`, and a numeric

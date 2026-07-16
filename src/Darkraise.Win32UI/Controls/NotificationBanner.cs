@@ -17,8 +17,11 @@ using Darkraise.Win32UI.Theming;
 public class NotificationBanner : ContainerControl
 {
     private static readonly List<NotificationBanner> _active = [];
-    private const int ScreenPadding = 16;
-    private const int Gap = 8;
+
+    // feedback.md:205 floating-notification placement: inset SpacingLg from the edges,
+    // stacked notifications SpacingSm apart (the screen-scoped banner mirrors Toast).
+    private static int ScreenPadding => ThemeManager.Current.SpacingLg;
+    private static int Gap => ThemeManager.Current.SpacingSm;
     private static readonly IntPtr DismissTimerId = 1;
     private static readonly IntPtr AnimTimerId = 2;
     private const float SlideDistance = 48f;

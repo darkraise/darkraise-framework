@@ -117,7 +117,14 @@ public partial class CodeDisplay
                 float padL = h.PaddingLeft ? _charWidth * 0.5f : 0f;
                 if (x + w >= _textX && x <= right)
                 {
-                    ctx.FillRoundedRect(x + padL * 0.4f, y + 2.5f, w - padL * 0.6f, _lineHeight - 5, 3f, Tokens.Surface3);
+                    ctx.FillRoundedRect(
+                        x + padL * 0.4f,
+                        y + 2.5f,
+                        w - padL * 0.6f,
+                        _lineHeight - 5,
+                        Tokens.RadiusSm,
+                        Tokens.Surface3
+                    );
                     ctx.DrawText(h.Text, FontFamily, _fontSize, 0, Tokens.ForegroundMuted, x + padL, y, w, _lineHeight, 0, 1);
                 }
             }

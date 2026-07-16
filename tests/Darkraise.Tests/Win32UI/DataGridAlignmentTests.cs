@@ -140,9 +140,9 @@ public class DataGridAlignmentTests
     [Fact]
     public void CheckboxGlyph_ShiftsRight_WithRightAlignment()
     {
-        // Single 80px checkbox column at originX=1: Right glyph x = 1 + 80 - 8 - 16 = 57.
+        // Single 80px checkbox column at originX=1: Right glyph x = 1 + 80 - SpacingMd(12) - 16 = 53.
         var ctx = Paint(CheckboxGrid(DataGridColumnAlignment.Right, out _));
-        Assert.Contains(ctx.Rects, r => r.Op == "FillRoundedRectWithBorder" && r.Y >= 36 && System.Math.Abs(r.X - 57) < 2f);
+        Assert.Contains(ctx.Rects, r => r.Op == "FillRoundedRectWithBorder" && r.Y >= 36 && System.Math.Abs(r.X - 53) < 2f);
     }
 
     [Fact]
@@ -154,7 +154,7 @@ public class DataGridAlignmentTests
         grid.OnMouseDown(MouseButton.Left, 15, rowY); // old left-glyph position
         Assert.False(rows[0].Done); // not toggled — glyph moved right
 
-        grid.OnMouseDown(MouseButton.Left, 65, rowY); // inside the right-aligned glyph (57..73)
+        grid.OnMouseDown(MouseButton.Left, 60, rowY); // inside the right-aligned glyph (53..69)
         Assert.True(rows[0].Done); // toggled
     }
 }

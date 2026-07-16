@@ -81,8 +81,18 @@ public class Swap : Control, IFrameTickable
         }
     }
 
-    /// <summary>Transition duration. Zero (or no live scheduler) snaps instantly.</summary>
-    public System.TimeSpan Duration { get; set; } = System.TimeSpan.FromMilliseconds(200);
+    private float? _durationMsOverride;
+
+    /// <summary>
+    /// Transition duration. Defaults live to the §7 state tempo
+    /// (<see cref="Theming.ThemeTokens.MotionStateMs"/>, 150ms — actions.md Swap Motion) until a
+    /// consumer sets it explicitly, which then wins. Zero (or no live scheduler) snaps instantly.
+    /// </summary>
+    public System.TimeSpan Duration
+    {
+        get => System.TimeSpan.FromMilliseconds(_durationMsOverride ?? Tokens.MotionStateMs);
+        set => _durationMsOverride = (float)value.TotalMilliseconds;
+    }
 
     /// <summary>Raised when <see cref="IsOn"/> changes (including via a click).</summary>
     public event System.Action<bool>? IsOnChanged;

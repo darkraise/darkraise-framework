@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
 
 /// <summary>
 /// Window-scoped, auto-dismissing notification. Shown INSIDE the owner <see cref="Window"/>'s client
@@ -16,7 +17,9 @@ public class Toast : ContainerControl, IFrameTickable, IVisualEffect
     private static readonly List<Toast> _active = [];
 
     private const int Margin = 12; // inset from the client edge
-    private const int Gap = 8; // between stacked toasts
+
+    // feedback.md Toast: stacked toasts sit SpacingSm apart.
+    private static int Gap => ThemeManager.Current.SpacingSm;
     private const float SlideDistance = 28f;
 
     private readonly NotificationCard _card = new();

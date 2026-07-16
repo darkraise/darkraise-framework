@@ -151,7 +151,7 @@ public class ToolBarTests
         tb.AddSpacer(50);
         tb.Add(b);
         Arranged(tb, 300, 40);
-        Assert.Equal(74, b.X); // 20 + 2 + 50 + 2
+        Assert.Equal(78, b.X); // 20 + 4 + 50 + 4
     }
 
     [Fact]
@@ -164,7 +164,7 @@ public class ToolBarTests
         tb.Add(b);
         Arranged(tb, 40, 300);
         Assert.Equal(0, a.Y);
-        Assert.Equal(32, b.Y); // 30 + spacing 2
+        Assert.Equal(34, b.Y); // 30 + spacing 4
     }
 
     // ── Fluent builder ──

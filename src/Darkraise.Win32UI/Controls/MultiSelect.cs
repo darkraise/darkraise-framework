@@ -259,7 +259,7 @@ public class MultiSelect : Control, IFrameTickable
         float tagRadius = Tokens.RadiusSm;
         float tagPadLeft = 6f;
         float tagPadRight = 2f;
-        float tagGap = 4f;
+        float tagGap = Tokens.SpacingXs; // selection.md:280: "SpacingXs gap between chips"
         float tagFontSize = Tokens.FontSizeSm;
         float removeW = 16f;
         float curX = areaLeft;

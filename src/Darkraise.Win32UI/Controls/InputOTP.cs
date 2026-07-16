@@ -16,7 +16,9 @@ public class InputOTP : Control, IFrameTickable
 {
     private const int SlotW = 44;
     private const int SlotH = 52;
-    private const int Gap = 8;
+
+    // text-input.md:494 InputOTP anatomy: "Gap SpacingSm (8px) between slots".
+    private int Gap => Tokens.SpacingSm;
     private const int VkBack = 0x08;
 
     public InputOTP()

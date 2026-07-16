@@ -41,7 +41,9 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
     private float _sortOpacityTarget;
     private bool _sortStateInitialized;
 
-    private const int CellPaddingH = 8;
+    // data.md:25: "Cell padding SpacingMd horizontal". Static because the editing
+    // partial's cell-rect helpers are static.
+    private static int CellPaddingH => ThemeManager.Current.SpacingMd;
     private const float SortIconSize = 14f;
 
     public List<DataGridColumn> Columns { get; } = [];

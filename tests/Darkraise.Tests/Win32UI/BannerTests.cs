@@ -14,8 +14,8 @@ public class BannerTests
     // WideAction_WithDismissible_StaysClearOfCloseButton, which already did this for CloseHit).
     private const int CloseHit = 26; // Banner.CloseHit
     private const int IconGlyph = 16; // Banner.IconGlyph
-    private const int IconTextGap = 10; // Banner.IconTextGap
-    private const int ActionGap = 10; // Banner.ActionGap
+    private static int IconTextGap => ThemeManager.Current.SpacingSm; // Banner.IconTextGap
+    private static int ActionGap => ThemeManager.Current.SpacingMd; // Banner.ActionGap
 
     public BannerTests() => ThemeManager.Initialize();
 

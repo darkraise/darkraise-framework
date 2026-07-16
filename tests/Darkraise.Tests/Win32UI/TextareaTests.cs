@@ -149,6 +149,9 @@ public class TextareaTests
         };
         spy.Add(ta);
         ta.IsVisualNode = true;
+        // Pin the screen cursor via the seam — the resize delta reads GetCursorPos live, so a
+        // physical mouse move mid-test would otherwise fake a drag displacement.
+        ta.CursorScreenYForTests = 500;
 
         // Begin the resize on the bottom-right grip.
         ta.OnMouseDown(MouseButton.Left, ta.Width - 4, ta.Height - 4);

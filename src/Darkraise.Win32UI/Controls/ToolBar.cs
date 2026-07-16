@@ -13,7 +13,9 @@ using Darkraise.Win32UI.Theming;
 /// </summary>
 public class ToolBar : ContainerControl
 {
-    private const int Spacing = 2;
+    // navigation.md ToolBar Anatomy: "item gap is SpacingXs (4) — the mandated minimum
+    // separation between adjacent targets".
+    private int Spacing => Tokens.SpacingXs;
     private const int SeparatorInset = 6;
     private const int DefaultMainExtent = 240;
 
@@ -153,6 +155,8 @@ public class ToolBar : ContainerControl
     protected internal override void OnThemeChanged()
     {
         base.OnThemeChanged();
+        // Spacing is baked into the ToolBarLayout instance, so a density change must rebuild it.
+        Layout = new ToolBarLayout(_orientation, Spacing);
         InvalidateBoxStyle();
     }
 

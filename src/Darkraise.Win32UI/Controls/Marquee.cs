@@ -77,8 +77,9 @@ public class Marquee : Control, IFrameTickable
         // Measure once per paint — cheap with the cache, and lets us know
         // how often to repeat the text to fill the visible width.
         var (textW, _) = Renderer.MeasureText(Text, Tokens.FontSizeMd);
-        // Render two copies offset so the scroll wraps seamlessly.
-        float spacing = 32f;
+        // Render two copies offset so the scroll wraps seamlessly — feedback.md:511-512:
+        // "the seamless wrap gap between the last and first item is 2 x SpacingXl".
+        float spacing = 2 * Tokens.SpacingXl;
         float full = textW + spacing;
         float baseX = contentArea.X - (_offset % full);
         for (int i = 0; baseX + i * full < contentArea.X + contentArea.Width; i++)

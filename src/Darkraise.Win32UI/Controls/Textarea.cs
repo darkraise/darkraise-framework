@@ -199,6 +199,21 @@ public class Textarea : TextBox, IScrollable
 
     internal bool EffectiveResizeEnabledForTest => Resize == TextareaResize.Vertical && !AutoGrow;
 
+    /// <summary>
+    /// Test seam mirroring <see cref="Core.InputRouter.CursorWindowPositionForTests"/>: the resize
+    /// drag reads the LIVE screen cursor via <c>GetCursorPos</c>, which a test cannot pin — a
+    /// physical mouse move between OnMouseDown and OnMouseMove would shift the measured delta.
+    /// </summary>
+    internal int? CursorScreenYForTests { get; set; }
+
+    private int CursorScreenY()
+    {
+        if (CursorScreenYForTests is { } forced)
+            return forced;
+        NativeMethods.GetCursorPos(out var pt);
+        return pt.Y;
+    }
+
     /// <summary>Counter string: <c>n</c>, or <c>n / max</c> when a non-zero MaxLength is given.</summary>
     internal static string FormatCounter(int len, int maxLength) => maxLength > 0 ? $"{len} / {maxLength}" : len.ToString();
 
@@ -563,8 +578,7 @@ public class Textarea : TextBox, IScrollable
             if (EffectiveResizeEnabledForTest && Contains(ResizeGripRect(area), x, y))
             {
                 _resizing = true;
-                NativeMethods.GetCursorPos(out var pt);
-                _resizeStartCursorY = pt.Y;
+                _resizeStartCursorY = CursorScreenY();
                 _resizeStartHeight = Height;
                 OwnerWindow?.InputRouter?.Capture(this);
                 return;
@@ -596,11 +610,10 @@ public class Textarea : TextBox, IScrollable
     {
         if (_resizing)
         {
-            NativeMethods.GetCursorPos(out var pt);
             int min = (int)(2 * LineHeight) + 2 * Border + 2 * PadTop + CounterStripHeight;
             // The cursor delta is physical screen px; Height is logical.
             float scale = OwnerWindow?.DpiScale ?? 1f;
-            int newHeight = Math.Max(min, _resizeStartHeight + DpiUtil.ToLogical(pt.Y - _resizeStartCursorY, scale));
+            int newHeight = Math.Max(min, _resizeStartHeight + DpiUtil.ToLogical(CursorScreenY() - _resizeStartCursorY, scale));
             if (newHeight == Height)
                 return; // same clamped height (sub-pixel/horizontal/at-min move) — skip the relayout
             Height = newHeight;

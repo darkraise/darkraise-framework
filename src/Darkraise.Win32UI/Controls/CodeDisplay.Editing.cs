@@ -472,7 +472,8 @@ public partial class CodeDisplay
     /// <summary>Give this editor keyboard focus so the caret shows and typing is routed here.</summary>
     public void Focus() => (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.SetFocus(this, focusVisible: true);
 
-    private const float DefaultFontSize = 13f;
+    // code.md: the Ctrl+0 zoom-reset target is the Body 13px editor size.
+    private float DefaultFontSize => Tokens.FontSizeBody;
 
     /// <summary>Increase the font size by one DIP (Ctrl++); clamped to the valid range.</summary>
     public void ZoomIn() => FontSize += 1f;

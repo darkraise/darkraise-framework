@@ -225,9 +225,9 @@ public class StatTests
     [Fact]
     public void Unbounded_WithIcon_AddsIconLeadToValueWidth()
     {
-        // IconGlyph (24) + IconTextGap (10) — Stat's own private layout constants (mirrored here
-        // with a citing comment, matching this file's existing convention for Icon_* assertions).
-        const int iconLead = 24 + 10;
+        // IconGlyph (24) + IconTextGap (SpacingMd, 12) — Stat's own private layout constants
+        // (mirrored here with a citing comment, matching this file's existing convention).
+        int iconLead = 24 + ThemeManager.Current.SpacingMd;
         int withoutIcon = new Stat { Value = "$1" }
             .MeasureOverride(new Size(int.MaxValue, 200))
             .Width;

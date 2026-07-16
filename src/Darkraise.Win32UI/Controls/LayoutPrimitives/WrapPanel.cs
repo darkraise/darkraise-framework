@@ -10,8 +10,12 @@ using Darkraise.Win32UI.Layout;
 public class WrapPanel : Panel
 {
     private Orientation _orientation = Orientation.Horizontal;
-    private int _hSpacing = 8;
-    private int _vSpacing = 8;
+
+    // layout.md WrapPanel Anatomy: both gaps default to SpacingSm x SpacingSm on the token
+    // ladder; an explicit consumer set wins. Null = unset, resolved live so a theme/density
+    // change re-resolves via the OnThemeChanged rebuild.
+    private int? _hSpacing;
+    private int? _vSpacing;
 
     public WrapPanel() => Layout = BuildLayout();
 
@@ -27,10 +31,10 @@ public class WrapPanel : Panel
         }
     }
 
-    /// <summary>Horizontal gap between items on the same line.</summary>
+    /// <summary>Horizontal gap between items on the same line. Defaults to <c>Tokens.SpacingSm</c>.</summary>
     public int HSpacing
     {
-        get => _hSpacing;
+        get => _hSpacing ?? Tokens.SpacingSm;
         set
         {
             if (_hSpacing == value)
@@ -40,10 +44,10 @@ public class WrapPanel : Panel
         }
     }
 
-    /// <summary>Vertical gap between wrapped lines.</summary>
+    /// <summary>Vertical gap between wrapped lines. Defaults to <c>Tokens.SpacingSm</c>.</summary>
     public int VSpacing
     {
-        get => _vSpacing;
+        get => _vSpacing ?? Tokens.SpacingSm;
         set
         {
             if (_vSpacing == value)
@@ -53,12 +57,18 @@ public class WrapPanel : Panel
         }
     }
 
-    private FlowLayout BuildLayout() => new(_hSpacing, _vSpacing) { Orientation = _orientation };
+    private FlowLayout BuildLayout() => new(HSpacing, VSpacing) { Orientation = _orientation };
 
     private void Rebuild()
     {
         Layout = BuildLayout();
         RequestHostLayout();
         Invalidate();
+    }
+
+    protected internal override void OnThemeChanged()
+    {
+        base.OnThemeChanged();
+        Rebuild();
     }
 }

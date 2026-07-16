@@ -58,8 +58,8 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
     private CodeLanguage _language = CodeLanguage.PlainText;
     private SyntaxTheme? _customTheme;
     private string? _fontFamily;
-    private float _fontSize = 13f;
-    private int _fontWeight = 400;
+    private float _fontSize;
+    private int _fontWeight;
     private int _tabSize = 4;
     private bool _showLineNumbers = true;
     private bool _showCopyButton = true;
@@ -315,6 +315,10 @@ public partial class CodeDisplay : Control, IScrollable, IFrameTickable
         UsesBoxModel = true;
         Focusable = true;
         Cursor = CursorType.IBeam;
+        // code.md: editor text renders "at Body size 13px", weight 400 for all tokens —
+        // hierarchy comes from hue only.
+        _fontSize = Tokens.FontSizeBody;
+        _fontWeight = Tokens.FontWeightNormal;
         _document.Changed += OnDocumentChanged;
     }
 

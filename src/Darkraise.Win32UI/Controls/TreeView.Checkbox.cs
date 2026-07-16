@@ -1,14 +1,19 @@
 namespace Darkraise.Win32UI.Controls;
 
 using Darkraise.Win32UI.Graphics;
+using Darkraise.Win32UI.Theming;
 
 public partial class TreeView
 {
     // Checkbox column geometry. The box sits in its own column between the expander area and the
     // node content: arrow[ArrowAreaSize] | lead-gap | checkbox[CheckBoxSize] | gap | icon + label.
     private const int CheckBoxSize = 16;
-    private const int CheckBoxGap = 6;
-    private const int CheckBoxLeadGap = 4;
+
+    // data.md TreeView row layout: the leading glyph column runs at the SpacingXs tempo
+    // (chevron -> 4px gap -> next glyph); the checkbox keeps the column's rhythm. Static
+    // because the hit-test helpers below are static.
+    private static int CheckBoxGap => ThemeManager.Current.SpacingXs;
+    private static int CheckBoxLeadGap => ThemeManager.Current.SpacingXs;
 
     /// <summary>
     /// When true, every <see cref="TreeNode.IsCheckable"/> node renders a tri-state checkbox in its own

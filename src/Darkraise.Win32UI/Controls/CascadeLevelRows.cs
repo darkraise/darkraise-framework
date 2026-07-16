@@ -177,7 +177,14 @@ internal sealed class CascadeLevelRows : Control, IScrollable, IFrameTickable
             {
                 var y = contentArea.Y + i * itemHeight;
                 float barW = Math.Max(20f, w - padding * 2 - 40f);
-                ctx.FillRoundedRect(contentArea.X + padding, y + itemHeight / 2f - 6f, barW, 12f, 4f, tokens.Surface3);
+                ctx.FillRoundedRect(
+                    contentArea.X + padding,
+                    y + itemHeight / 2f - 6f,
+                    barW,
+                    12f,
+                    tokens.RadiusSm,
+                    tokens.Surface3
+                );
             }
             return;
         }

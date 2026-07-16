@@ -83,7 +83,15 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
     private const int LineScrollAmount = 20;
     private const int ArrowAreaSize = 16;
     private const int IconSize = 16;
-    private const int IconGap = 6;
+
+    // data.md TreeView row layout: "16px node icon -> SpacingSm gap -> Body (13px) label".
+    private int IconGap => Tokens.SpacingSm;
+
+    [ThemeExempt(
+        "spec is silent on the label-to-trailing-decoration gap (data.md only right-aligns the count); 6 sits in "
+            + "the trailing-accessory fine-geometry family the specs themselves use (TabControl close 6px, ToolBar "
+            + "separator 6px inset) — snapping it to a scale token would be an unspecced visual change"
+    )]
     private const int DecorationGap = 6;
     private const int BadgePadH = 6;
 

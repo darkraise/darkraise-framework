@@ -220,10 +220,14 @@ public class CircularProgressBar : Control, IFrameTickable
     // ── Style helpers ──
     private Color VariantColor => Variant.Colors(Tokens)?.Base ?? Tokens.Primary.Base;
 
+    [ThemeExempt(
+        "spec-fixed intrinsic diameters — status.md CircularProgressBar anatomy: 'Sizes: Sm 32 (Cell) / Md 48 / "
+            + "Lg 64px outer diameter'; only Sm is annotated with a token, the 48/64 literals are pinned by the spec"
+    )]
     private int DiameterDefault =>
         Size switch
         {
-            CircularProgressSize.Sm => 32,
+            CircularProgressSize.Sm => Tokens.Cell,
             CircularProgressSize.Lg => 64,
             _ => 48,
         };

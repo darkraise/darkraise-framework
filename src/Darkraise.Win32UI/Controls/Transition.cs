@@ -31,7 +31,18 @@ public class Transition : ContainerControl, IFrameTickable, IVisualEffect
     /// <summary>Travel direction for <see cref="TransitionType.Fly"/> / <see cref="TransitionType.Slide"/>.</summary>
     public TransitionDirection Direction { get; set; } = TransitionDirection.Up;
 
-    public TimeSpan Duration { get; set; } = TimeSpan.FromMilliseconds(300);
+    private float? _durationMsOverride;
+
+    /// <summary>
+    /// Enter/leave duration. Defaults live to the §7 open tempo
+    /// (<see cref="Theming.ThemeTokens.MotionOpenMs"/>, 180ms ease-out per media-motion.md) until a
+    /// consumer sets it explicitly, which then wins.
+    /// </summary>
+    public TimeSpan Duration
+    {
+        get => TimeSpan.FromMilliseconds(_durationMsOverride ?? Tokens.MotionOpenMs);
+        set => _durationMsOverride = (float)value.TotalMilliseconds;
+    }
 
     /// <summary>Offset distance in pixels for <see cref="TransitionType.Fly"/>.</summary>
     public float Distance { get; set; } = 24f;
