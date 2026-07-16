@@ -32,7 +32,7 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
     // Gap between the close button and the content below it. The content is pushed
     // down by CloseHit + this gap when the close button is shown so the two never
     // overlap (a content child covering the button would also swallow its clicks).
-    private const int CloseGap = 8;
+    private int CloseGap => Tokens.SpacingSm;
 
     public Drawer()
     {
@@ -276,9 +276,10 @@ public class Drawer : ContainerControl, IFrameTickable, IVisualEffect
         // scrim. Both the blur strength and the scrim alpha ramp with the open
         // progress — the drawer never fades its node (only the overlay), so unlike
         // Dialog the ramp lives here rather than in a node-level Opacity.
-        var scrim = new Color(0, 0, 0, (byte)(110 * Eased));
+        var backdrop = Tokens.ScrimModalBackdrop;
+        var scrim = backdrop.WithAlpha((byte)(backdrop.A * Eased));
         if (BackdropBlur > 0)
-            ctx.FillRoundedRectBackdropBlur(0, 0, Width, Height, new CornerRadius(0), BackdropBlur * Eased, scrim);
+            ctx.FillRoundedRectBackdropBlur(0, 0, Width, Height, Graphics.CornerRadius.None, BackdropBlur * Eased, scrim);
         else
             ctx.FillRectangle(0, 0, Width, Height, scrim);
 

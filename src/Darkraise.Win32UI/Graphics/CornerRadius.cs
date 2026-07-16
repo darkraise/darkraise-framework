@@ -6,6 +6,9 @@ public readonly record struct CornerRadius(float TopLeft, float TopRight, float 
     public CornerRadius(float uniform)
         : this(uniform, uniform, uniform, uniform) { }
 
+    /// <summary>Named zero — square corners, the absence of rounding.</summary>
+    public static CornerRadius None => new(0);
+
     public bool HasRounding => TopLeft > 0 || TopRight > 0 || BottomRight > 0 || BottomLeft > 0;
     public bool IsUniform => TopLeft == TopRight && TopRight == BottomRight && BottomRight == BottomLeft;
 

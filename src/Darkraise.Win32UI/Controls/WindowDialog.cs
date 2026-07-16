@@ -55,10 +55,23 @@ public class WindowDialog : Window
 
     private const int ContentPad = 24;
     private const int ButtonWidth = 80;
-    private const int ButtonSpacing = 8;
+    private int ButtonSpacing => Tokens.SpacingSm;
     private const int MinDialogHeight = 140;
     private const int IconSize = 28;
     private const int MeasureMaxH = 4096;
+
+    [ThemeExempt(
+        "structural zeros — the horizontal footer inset comes from _root's ContentPad (per the construction "
+            + "comment); the 14px top gap above the buttons is the dialog's hand-tuned footer geometry, unnamed by "
+            + "modals.md"
+    )]
+    private static readonly Padding FooterTopGap = new(0, 14, 0, 0);
+
+    [ThemeExempt(
+        "sub-token fine geometry beside the 28px body glyph: the 2px top offset optically aligns the first message "
+            + "line and the zero sides are structural absence; the live metric is the SpacingMd left gap (modals.md:297)"
+    )]
+    private Margin MessageMargin => new(Tokens.SpacingMd, 2, 0, 0);
 
     // DockLayout body so the Content FILLS the dialog (and reflows on resize) rather than being
     // pinned to its natural/explicit size by a StackLayout. Padding sits on the container because
@@ -252,7 +265,7 @@ public class WindowDialog : Window
         if (Content is not null)
             return Content; // padding comes from _root; the body fills the padded region
 
-        var row = new Panel { Layout = new StackLayout(Orientation.Horizontal, 0) };
+        var row = new Panel { Layout = new StackLayout(Orientation.Horizontal) };
         if (IconForVariant(Variant) is { } k)
         {
             _bodyIcon = new Icon
@@ -269,7 +282,7 @@ public class WindowDialog : Window
             {
                 Text = Message,
                 Wrap = true,
-                Margin = _bodyIcon is null ? Margin.Zero : new Margin(12, 2, 0, 0),
+                Margin = _bodyIcon is null ? Margin.Zero : MessageMargin,
             }
         );
         return row; // padding comes from _root
@@ -302,7 +315,7 @@ public class WindowDialog : Window
                 row.Add(MakeButton("Yes", DialogResult.Yes, ButtonVariant.Primary));
                 break;
         }
-        row.Padding = new Padding(0, 14, 0, 0); // gap above the buttons; horizontal padding from _root
+        row.Padding = FooterTopGap; // gap above the buttons; horizontal padding from _root
         return row;
     }
 

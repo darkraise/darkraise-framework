@@ -34,7 +34,7 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect
     private const int CloseHit = 28;
     private const int CloseGlyph = 13;
     private const int TitleIconSize = 18;
-    private const int TitleIconGap = 10;
+    private int TitleIconGap => Tokens.SpacingSm;
 
     // Vertical breathing room around the body content — applied equally above and
     // below so the content sits centered between the header and footer dividers.
@@ -419,7 +419,7 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect
         // progress) fades the whole dialog — backdrop included — as one unit.
         var scrim = Tokens.ScrimModalBackdrop;
         if (BackdropBlur > 0)
-            ctx.FillRoundedRectBackdropBlur(0, 0, Width, Height, new CornerRadius(0), BackdropBlur, scrim);
+            ctx.FillRoundedRectBackdropBlur(0, 0, Width, Height, Graphics.CornerRadius.None, BackdropBlur, scrim);
         else
             ctx.FillRectangle(0, 0, Width, Height, scrim);
     }

@@ -100,10 +100,11 @@ public class LiteralBaselineTests
         // resolve from the §3.6 per-role scrim constants, and the Carousel arrow glyph pair moved
         // to a [ThemeExempt] target-typed field — 5 fewer matches (17 -> 12).
         // Task 8.2b wave 2: Badge's accent on-color white resolves via the §3.4
-        // ColorHelper.GetContrastForeground rule, and Kbd's inset-shadow black went away with
-        // the whole shadow (replaced by the spec'd BorderSubtle inside-bottom hairline) —
-        // 2 fewer matches (12 -> 10).
-        AssertRatchet("inline colors: new Color(<digit>…)", InlineColorPattern, 10);
+        // ColorHelper.GetContrastForeground rule, Kbd's inset-shadow black went away with
+        // the whole shadow (replaced by the spec'd BorderSubtle inside-bottom hairline), and
+        // Drawer's eased backdrop composes from Tokens.ScrimModalBackdrop — 3 fewer
+        // matches (12 -> 9).
+        AssertRatchet("inline colors: new Color(<digit>…)", InlineColorPattern, 9);
 
     // ── Pattern 2: hardcoded font-family strings ────────────────────────────
     // Any string literal opening with a known family name. Phases 1-2 already routed every

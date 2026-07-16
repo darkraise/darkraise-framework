@@ -21,12 +21,20 @@ public class Collapsible : Panel, IFrameTickable
 
     internal float AnimDurationMsForTest => AnimDurationMs;
 
+    /// <summary>
+    /// The Padding exists solely to reserve the header strip: the only live metric is
+    /// <see cref="HeaderHeight"/> (Tokens.Cell/CellLg) on top; the zero sides are the
+    /// absence of an inset, not a spacing value.
+    /// </summary>
+    [ThemeExempt("structural zero insets — the padding's only live metric is the token-driven HeaderHeight top strip")]
+    private Padding HeaderStripPadding => new(0, HeaderHeight, 0, 0);
+
     public Collapsible()
     {
         // Reserve the header strip via top padding so the StackLayout arranges
         // the content child below it instead of over the title text.
-        Padding = new Padding(0, HeaderHeight, 0, 0);
-        Layout = new StackLayout(Orientation.Vertical, 0);
+        Padding = HeaderStripPadding;
+        Layout = new StackLayout(Orientation.Vertical);
         Focusable = true;
     }
 
@@ -49,7 +57,7 @@ public class Collapsible : Panel, IFrameTickable
             if (_largeHeader == value)
                 return;
             _largeHeader = value;
-            Padding = new Padding(0, HeaderHeight, 0, 0);
+            Padding = HeaderStripPadding;
             RequestHostLayout();
             Invalidate();
         }
@@ -365,7 +373,7 @@ public class Collapsible : Panel, IFrameTickable
         // constructor — a density switch must re-snapshot it or the header (which reads
         // HeaderHeight live in ReportedHeight/MeasureOverride/OnPaintContent) desyncs from
         // where StackLayout starts the content, causing the two to visually overlap.
-        Padding = new Padding(0, HeaderHeight, 0, 0);
+        Padding = HeaderStripPadding;
         RequestHostLayout();
     }
 
