@@ -1,5 +1,6 @@
 namespace Darkraise.Win32UIDemo.Demos;
 
+using Darkraise.Win32UI.Builder;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Theming;
@@ -150,6 +151,47 @@ internal static class ButtonsDemos
                         Text = "Outline",
                         Variant = ButtonVariant.Outline,
                         Enabled = false,
+                    }
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Busy",
+                """
+                // A 16px on-color spinner paints in place of the label; Text stays set, so the
+                // button holds the width it measured. Clicks and Enter/Space are ignored, and the
+                // button does NOT dim — busy is a distinct state from disabled.
+                new Button { Text = "Saving", Variant = ButtonVariant.Primary, IsBusy = true }
+                new Button { Text = "Publishing", Variant = ButtonVariant.Secondary, IsBusy = true }
+                new Button { Text = "Removing", Variant = ButtonVariant.Destructive, IsBusy = true }
+                new Button { Text = "Loading", Variant = ButtonVariant.Outline, IsBusy = true }
+                """,
+                WrapRow(
+                    new Button
+                    {
+                        Text = "Saving",
+                        Variant = ButtonVariant.Primary,
+                        IsBusy = true,
+                    },
+                    new Button
+                    {
+                        Text = "Publishing",
+                        Variant = ButtonVariant.Secondary,
+                        IsBusy = true,
+                    },
+                    new Button
+                    {
+                        Text = "Removing",
+                        Variant = ButtonVariant.Destructive,
+                        IsBusy = true,
+                    },
+                    new Button
+                    {
+                        Text = "Loading",
+                        Variant = ButtonVariant.Outline,
+                        IsBusy = true,
                     }
                 )
             )
@@ -543,6 +585,30 @@ internal static class ButtonsDemos
                 new Toggle { Text = "On", IsOn = true }
                 """,
                 WrapRow(new Toggle { Text = "Off" }, new Toggle { Text = "On", IsOn = true })
+            )
+        );
+
+        Toggle IconToggle(IconKind icon, string name, bool on = false)
+        {
+            var t = new Toggle { Icon = icon, IsOn = on };
+            View.Tooltip(t, name);
+            return t;
+        }
+        stack.Add(
+            Section(
+                "Icon only (square — the primary toolbar use)",
+                """
+                // With no Text the toggle renders as a square icon button. Icon-only toggles
+                // require a constant tooltip naming the property ("Bold" — never a flipping verb).
+                var bold = new Toggle { Icon = IconKind.Bold, IsOn = true };
+                View.Tooltip(bold, "Bold");
+                """,
+                WrapRow(
+                    IconToggle(IconKind.Bold, "Bold", on: true),
+                    IconToggle(IconKind.Italic, "Italic"),
+                    IconToggle(IconKind.Underline, "Underline"),
+                    IconToggle(IconKind.Grid3x3, "Grid snap")
+                )
             )
         );
 
