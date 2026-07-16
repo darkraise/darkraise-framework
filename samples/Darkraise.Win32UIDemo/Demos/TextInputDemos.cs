@@ -228,6 +228,35 @@ internal static class TextInputDemos
 
         stack.Add(
             Section(
+                "Busy (async validation)",
+                """
+                // A 16px spinner occupies the suffix slot and the clear button hides while it
+                // shows; typing stays enabled — busy never locks the field.
+                new TextBox
+                {
+                    Width = 240,
+                    Text = "ada@example.com",
+                    ShowClearButton = true,
+                    IsBusy = true,
+                }
+                """,
+                WrapRow(
+                    LabelOver(
+                        "Checking availability — typing stays enabled",
+                        new TextBox
+                        {
+                            Width = 240,
+                            Text = "ada@example.com",
+                            ShowClearButton = true,
+                            IsBusy = true,
+                        }
+                    )
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
                 "In context",
                 """
                 new Field
@@ -1075,6 +1104,34 @@ internal static class TextInputDemos
 
         stack.Add(
             Section(
+                "Revealed",
+                """
+                // The eye toggles visibility; Revealed = true starts the field as plain text
+                // (the same flag the eye click flips — click it to re-mask).
+                new PasswordInput
+                {
+                    Width = 280,
+                    Text = "hunter2password",
+                    Revealed = true,
+                }
+                """,
+                WrapRow(
+                    LabelOver("Masked", new PasswordInput { Width = 280, Text = "hunter2password" }),
+                    LabelOver(
+                        "Revealed",
+                        new PasswordInput
+                        {
+                            Width = 280,
+                            Text = "hunter2password",
+                            Revealed = true,
+                        }
+                    )
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
                 "In context",
                 """
                 new Field
@@ -1293,6 +1350,44 @@ internal static class TextInputDemos
                 new InputOTP { Length = 6, Enabled = false }
                 """,
                 FieldRow(new InputOTP { Length = 6, Enabled = false })
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Invalid (rejected code)",
+                """
+                // All slot borders turn Destructive and the value clears — the failure marker
+                // must not outlive the rejected code; typing again clears the flag.
+                new InputOTP { Length = 6, HasError = true }
+                """,
+                FieldRow(new InputOTP { Length = 6, HasError = true })
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Busy (verifying)",
+                """
+                // Slots go quiet (no active border, no caret) and ignore input; a 16px spinner
+                // plus the BusyText status line ("Verifying…" by default) renders below.
+                new InputOTP
+                {
+                    Length = 6,
+                    NumericOnly = true,
+                    Value = "492817",
+                    IsBusy = true,
+                }
+                """,
+                FieldRow(
+                    new InputOTP
+                    {
+                        Length = 6,
+                        NumericOnly = true,
+                        Value = "492817",
+                        IsBusy = true,
+                    }
+                )
             )
         );
 
