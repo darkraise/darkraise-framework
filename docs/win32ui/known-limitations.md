@@ -83,28 +83,16 @@ verified manually — report scaling artifacts on mixed-DPI monitor setups as bu
 ## 7. Layout & render contract gaps (design-system §13)
 
 The §13 layout & render contract marks several rules as **[gap]** — stated as the contract but not yet enforced by
-the framework. Until the polish roadmap's layout phase lands, expect:
+the framework. The current gaps:
 
 - **No shrink.** No layout manager compresses children when space is tight (there is no flexbox `flex-shrink`
   equivalent); content overflows past the container edge instead. `Stack.Wrap` and `Grid.Responsive` are
   `[Obsolete]` no-op stubs, kept only for web-API parity (1.0 keeps the classes); `Grid.Responsive` now
   defaults to `false` so a serialized/builder path never records `true` for behavior that doesn't exist.
-- ~~**All-or-nothing clipping.**~~ **Resolved.** `ContainerControl.Overflow` (`Overflow.Visible` /
-  `Overflow.Hidden`) lets any container opt into clipping its children to the border-inset padding box,
-  overriding whatever a subclass's `ComputeBoxStyle` would otherwise compute; left unset (the default),
-  each class's built-in clipping behavior is unchanged. `Overflow.Hidden` never clips the container's own
-  `OnPaintContent` drawing — an owner-draw host must still clip its own painting itself. Scrollable overflow
-  is `ScrollViewer`'s job (§13.4), not a value of this enum — `Scroll`/`Auto` are deliberately absent.
-- ~~**No universal `Min`/`Max`.**~~ **Resolved.** `Control.MinWidth`/`MaxWidth`/`MinHeight`/`MaxHeight` (0 = unset)
-  clamp every measured result through the public `Control.Measure` (max applied first, then min — min wins).
-  `Popover.MaxWidth`/`MaxHeight` now read the base members (source-compatible); `Center.MinHeight` (a dead
-  enum, wired to nothing) was deleted in favor of the base `MinHeight`. `StackLayout`'s cross-axis Center/End
-  offsets are clamped to the Start offset (CL-8, §13.6 safe alignment) so an oversized child never goes
-  negative, and a Stretch child with a cross-axis `Max` is capped to it. A Stretch child's arranged cross
-  size is derived directly from the container's cross extent (capped by `Max`) and never consults the
-  child's own `Min` — only the Measure path clamps to `Min`, so a Stretch child can still be arranged
-  narrower than its declared `MinWidth`/`MinHeight` in a tight container. Deeper §13.5/§13.6 stretch-vs-Max
-  re-flow (re-aligning siblings around a capped stretch child) is still open.
+- **Stretch-vs-`Max` re-flow.** A Stretch-aligned child's arranged cross-axis size is derived directly from the
+  container's cross extent (capped by `Max`) and never consults the child's own `Min` — only the `Measure` path
+  clamps to `Min`, so a Stretch child can still be arranged narrower than its declared `MinWidth`/`MinHeight` in a
+  tight container; re-aligning siblings around a capped stretch child (§13.5/§13.6) is still open.
 - **`max-content` only.** Hug measurement reports the unwrapped extent; there is no `min-content`, so containers
   cannot shrink children honestly.
 - **No ellipsis (partially resolved).** `Label` (`Controls/Label.cs`) wires `SetTrimming` +
@@ -137,3 +125,27 @@ and grow it incrementally (a "show more" affordance) rather than materializing e
 general virtualized items panel is unbuilt; treat it as a candidate for a future Phase 7-class structural
 rebuild (`docs/superpowers/plans/2026-07-10-win32ui-polish-roadmap.md`) if a consumer needs true collection
 virtualization rather than incremental loading.
+
+## 9. Window sizing is clamped to the monitor work area
+
+`Window`'s `WM_GETMINMAXINFO` handler (`HandleGetMinMaxInfo` in `Controls/Window.cs`) caps `ptMaxSize` and
+`ptMaxTrackSize` at the nearest monitor's work area, so a top-level window can never be sized — interactively or
+programmatically — taller or wider than the work area. Consequence for tooling and capture harnesses: a full-page
+screenshot of a page taller than the screen cannot be taken in one frame by growing the window; capture such pages
+by scrolling in slices, or render the content to an offscreen target.
+
+## 10. `IDrawingContext.DrawImageData` takes `byte[]` only
+
+The raw-pixel blit entry point (`Graphics/IDrawingContext.cs`) is deliberately narrowed to `byte[]` — no
+`ReadOnlySpan<byte>` or stream overloads. The Direct2D backend caches the uploaded bitmap keyed on the array
+reference, and a span has no identity a cache can key on (an array's address is not stable under a compacting GC, so
+pointer-keying would be unsound). Two consequences for callers: pixels must be materialized into a managed array (a
+pooled buffer cannot be passed as a span slice), and mutating an array that was already drawn is not guaranteed to be
+picked up — pass a new array to show new pixels.
+
+## 11. Sanctioned §9 ellipsis: "Go to symbol…"
+
+The empty-filter placeholder of the `CodeDisplay` outline's symbol picker (`CodeDisplay.Outline.cs`) reads
+"Go to symbol…". This is a sanctioned design-system §9 case-1 ellipsis — the picker it labels requires further input
+(typing a filter) before anything happens — not a violation of the placeholders-carry-no-ellipsis rule. Voice sweeps
+must not flag it.
