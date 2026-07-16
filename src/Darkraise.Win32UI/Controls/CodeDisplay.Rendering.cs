@@ -361,15 +361,22 @@ public partial class CodeDisplay
         int vStart = VisualColumn(line, startCol);
         int vEnd = VisualColumn(line, endCol);
 
-        float shiftStart = InlayShift(lineIndex, startCol);
-        float x = _textX - _scrollX + (vStart - segBase) * _charWidth + shiftStart;
-        float w = (vEnd - vStart) * _charWidth + (InlayShift(lineIndex, endCol) - shiftStart);
+        float x = _textX - _scrollX + (vStart - segBase) * _charWidth + InlayShift(lineIndex, startCol);
+        float w = SpanWidth(lineIndex, startCol, endCol, vStart, vEnd);
         if (lineIndex < eL)
             w += _charWidth * 0.4f; // hint that the trailing newline is part of the selection
         // code.md: selection is Primary @ 25% (α = 64) — translucent and accent-reactive, replacing
         // the old opaque VS Code blue.
         ctx.FillRectangle(x, y, w, _lineHeight, Tokens.Primary.Base.WithAlpha(64));
     }
+
+    /// <summary>
+    /// Pixel width of the span <c>[startCol, endCol)</c> on <paramref name="line"/>, whose visual columns are
+    /// <paramref name="vStart"/>..<paramref name="vEnd"/>. Any inlay chip rendered inside the span reserves
+    /// pixels the raw column count cannot see, so the highlight must grow by the shift accrued across it.
+    /// </summary>
+    private float SpanWidth(int line, int startCol, int endCol, int vStart, int vEnd) =>
+        (vEnd - vStart) * _charWidth + (InlayShift(line, endCol) - InlayShift(line, startCol));
 
     private void DrawCaret(IDrawingContext ctx, int caretLine, int caretCol, int firstLine, int lastLine, SyntaxTheme palette)
     {
@@ -516,7 +523,7 @@ public partial class CodeDisplay
             int vEnd = VisualColumn(line, m.Col + m.Length);
             int my = LineYCol(m.Line, m.Col);
             float mx = ColX(m.Line, m.Col);
-            float mw = (vEnd - vStart) * _charWidth;
+            float mw = SpanWidth(m.Line, m.Col, m.Col + m.Length, vStart, vEnd);
             if (i == _currentMatch)
             {
                 // code.md find/replace: current match = Primary @ 25% (α = 64) fill + 1px Primary outline.
@@ -645,7 +652,7 @@ public partial class CodeDisplay
             int vEnd = VisualColumn(line, m.Col + m.Length);
             int my = LineYCol(m.Line, m.Col);
             float mx = ColX(m.Line, m.Col);
-            float mw = (vEnd - vStart) * _charWidth;
+            float mw = SpanWidth(m.Line, m.Col, m.Col + m.Length, vStart, vEnd);
             ctx.FillRectangle(mx, my, mw, _lineHeight, Tokens.Surface3);
         }
     }
