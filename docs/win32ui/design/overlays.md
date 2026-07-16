@@ -394,9 +394,9 @@ Pop 180ms / exit 110ms as DropdownMenu. Filtering re-renders the list instantly 
 typing. Scrolling uses the framework `SmoothScroller`; keyboard jumps (Home/End, PageUp/Down) land instantly.
 
 ### Content & copy
-Placeholder names the domain: "Search fonts…", not "Search…" when the domain is known. Empty state echoes the query
-verbatim in quotes. Match count uses thin metadata voice ("128 of 5,000"). Row labels follow the data's own casing;
-everything the control adds is sentence case.
+Placeholder names the domain: "Search fonts", not a bare "Search", when the domain is known — no ellipsis (§9).
+Empty state echoes the query verbatim in quotes. Match count uses thin metadata voice ("128 of 5,000"). Row labels
+follow the data's own casing; everything the control adds is sentence case.
 
 ### Keyboard & accessibility
 - Focus lands in the search well on open; printable keys type there. Up/Down move the list highlight without leaving

@@ -446,8 +446,9 @@ progress sweep follows §7 Progress. The bar itself never animates height; switc
 
 Title = the current nav destination's exact label ("Team settings" in the Sidebar means "Team settings" here — one
 name per flow). Sentence case; no app name in the title (that lives in the window title bar). Subtitle is metadata,
-not a sentence — fragments joined by " · ". Search placeholder: "Search" or "Search projects…" (ellipsis allowed: it
-opens an overlay requiring input). Action tooltips: verb-first ("Create project", "Filter results"). Avatar tooltip:
+not a sentence — fragments joined by " · ". Search placeholder: "Search" or "Search projects" — it names the scope
+and never carries an ellipsis (a placeholder is neither of §9's two sanctioned cases; window-shell.md's strip search
+follows the same rule). Action tooltips: verb-first ("Create project", "Filter results"). Avatar tooltip:
 the account name.
 
 ### Keyboard & accessibility
