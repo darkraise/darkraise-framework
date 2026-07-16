@@ -172,11 +172,22 @@ public partial class TreeView
         );
     }
 
+    // The checkbox column's x for a node at the given indent, relative to the row origin.
+    private static int CheckBoxX(int indent) => indent + ArrowAreaSize + CheckBoxLeadGap;
+
+    /// <summary>
+    /// Where a node's content (icon + label, a template, or a hosted control) starts, relative to the row
+    /// origin. Every consumer of the content column must resolve it here: the checkbox column is reserved for
+    /// every node when enabled — even one that paints no glyph — so labels stay aligned down the tree.
+    /// </summary>
+    private int NodeContentX(TreeNode node) =>
+        CheckBoxX(node.Level * IndentSize) + (ShowCheckBoxes ? CheckBoxSize + CheckBoxGap : 0);
+
     // True when a content-local x falls in the checkbox column for a node at the given indent.
     // Mirrors the arrow-area convention: x is relative to the content origin, ignoring the 1px border.
     private static bool InCheckBox(int x, int indent)
     {
-        int cbX = indent + ArrowAreaSize + CheckBoxLeadGap;
+        int cbX = CheckBoxX(indent);
         return x >= cbX && x < cbX + CheckBoxSize;
     }
 

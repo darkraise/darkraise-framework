@@ -272,12 +272,9 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
             // Checkbox column (when enabled): drawn between the expander and the content; the content
             // shifts right by a fixed column for every node so labels stay aligned even where the box
             // is suppressed (a non-checkable node reserves the space but paints no glyph).
-            int contentX = contentArea.X + indent + ArrowAreaSize + CheckBoxLeadGap;
             if (ShowCheckBoxes)
-            {
-                DrawNodeCheckBox(ctx, node, contentX, nodeY, itemHeight);
-                contentX += CheckBoxSize + CheckBoxGap;
-            }
+                DrawNodeCheckBox(ctx, node, contentArea.X + CheckBoxX(indent), nodeY, itemHeight);
+            int contentX = contentArea.X + NodeContentX(node);
 
             // Node content — precedence: per-node paint hook → global template → structured.
             int contentW = contentArea.X + w - contentX - 4 - reserve;

@@ -87,7 +87,7 @@ public partial class TreeView
         var node = _flatNodes[index];
         int border = ShowBorder ? 1 : 0;
         var itemHeight = ItemHeight;
-        int contentX = border + node.Level * IndentSize + ArrowAreaSize + 4;
+        int contentX = border + NodeContentX(node);
 
         IconKind? icon = (node.IsExpanded ? node.ExpandedIcon : null) ?? node.Icon;
         if (icon is not null)
@@ -186,6 +186,9 @@ public partial class TreeView
 
     // ── Test seams ──
     internal TextBox? RenameBoxForTest => _renameBox;
+
+    /// <summary>The rect the rename editor is placed in (test hook: it is only arranged under a real window).</summary>
+    internal Layout.Rectangle? RenameRectForTest(int index) => RenameRect(index);
 
     internal void SetRenameTextForTest(string text)
     {

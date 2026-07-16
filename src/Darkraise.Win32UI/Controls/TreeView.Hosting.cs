@@ -88,11 +88,13 @@ public partial class TreeView
         int border = ShowBorder ? 1 : 0;
         var itemHeight = ItemHeight;
         int reserve = _contentHeight > ViewHeight ? ScrollbarPainter.StripWidth : 0;
-        int contentX = border + node.Level * IndentSize + ArrowAreaSize + 4;
+        int contentX = border + NodeContentX(node);
         int y = border + index * itemHeight - _scroller.Offset;
         int contentW = Width - border - contentX - 4 - reserve;
         return new Rectangle(contentX, y, Math.Max(0, contentW), itemHeight);
     }
+
+    internal Rectangle ContentRectForIndexForTest(int index) => ContentRectForIndex(index);
 
     private (Control Target, int LocalX, int LocalY) HostedHitAt(Control host, Rectangle content, int x, int y)
     {
