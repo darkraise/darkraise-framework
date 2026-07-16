@@ -15,7 +15,6 @@ internal sealed class BusySpinner
     public const float Diameter = 16f;
     public const float StrokeWidth = 2.5f;
 
-    private FrameScheduler? _scheduler;
     private float _progress;
 
     /// <summary>Current spin phase in [0, 1) — one revolution per second.</summary>
@@ -27,12 +26,15 @@ internal sealed class BusySpinner
     /// <c>ArrangeOverride</c> for the late-attach case where the scheduler only becomes reachable
     /// after the control joins a window's tree — it no-ops once registered or while no scheduler
     /// is reachable.
+    ///
+    /// The registration is tracked on <paramref name="owner"/> rather than here because it is the
+    /// owner, not this driver, that the scheduler holds and that detach releases.
     /// </summary>
     public void Start(Control owner)
     {
-        if (_scheduler is null && owner.IsVisualNode && owner.OwnerWindow?.FrameScheduler is { } scheduler)
+        if (owner.TickScheduler is null && owner.IsVisualNode && owner.OwnerWindow?.FrameScheduler is { } scheduler)
         {
-            _scheduler = scheduler;
+            owner.TickScheduler = scheduler;
             scheduler.RegisterContinuous(owner);
         }
     }
@@ -40,10 +42,10 @@ internal sealed class BusySpinner
     /// <summary>Unregister from the scheduler. A no-op when never started.</summary>
     public void Stop(Control owner)
     {
-        if (_scheduler is not null)
+        if (owner.TickScheduler is not null)
         {
-            _scheduler.UnregisterContinuous(owner);
-            _scheduler = null;
+            owner.TickScheduler.UnregisterContinuous(owner);
+            owner.TickScheduler = null;
         }
     }
 

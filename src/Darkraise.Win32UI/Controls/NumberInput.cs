@@ -366,7 +366,6 @@ internal sealed class NumberInputStepper : Control, IFrameTickable
     private int _heldHalf;
     private float _heldMs;
     private float _nextRepeatMs;
-    private FrameScheduler? _repeatScheduler;
 
     public bool CanIncrement
     {
@@ -508,8 +507,8 @@ internal sealed class NumberInputStepper : Control, IFrameTickable
         _heldHalf = half;
         _heldMs = 0f;
         _nextRepeatMs = InitialRepeatDelayMs;
-        _repeatScheduler = OwnerWindow?.FrameScheduler;
-        _repeatScheduler?.RegisterContinuous(this);
+        TickScheduler = OwnerWindow?.FrameScheduler;
+        TickScheduler?.RegisterContinuous(this);
     }
 
     private void EndRepeat()
@@ -517,8 +516,8 @@ internal sealed class NumberInputStepper : Control, IFrameTickable
         if (_heldHalf == 0)
             return;
         _heldHalf = 0;
-        _repeatScheduler?.UnregisterContinuous(this);
-        _repeatScheduler = null;
+        TickScheduler?.UnregisterContinuous(this);
+        TickScheduler = null;
     }
 
     void IFrameTickable.OnFrameTick(float deltaMs)

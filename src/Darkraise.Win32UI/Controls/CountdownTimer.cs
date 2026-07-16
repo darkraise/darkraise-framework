@@ -23,8 +23,6 @@ public class CountdownTimer : Control, IFrameTickable
 
     public event System.Action? Elapsed;
 
-    private Graphics.FrameScheduler? _scheduler;
-
     public void Start()
     {
         Remaining = Initial;
@@ -114,19 +112,19 @@ public class CountdownTimer : Control, IFrameTickable
 
     private void EnsureRegistered()
     {
-        if (_scheduler is null && IsRunning && IsVisualNode && OwnerWindow?.FrameScheduler is { } fs)
+        if (TickScheduler is null && IsRunning && IsVisualNode && OwnerWindow?.FrameScheduler is { } fs)
         {
-            _scheduler = fs;
-            _scheduler.RegisterContinuous(this);
+            TickScheduler = fs;
+            TickScheduler.RegisterContinuous(this);
         }
     }
 
     private void Unregister()
     {
-        if (_scheduler is not null)
+        if (TickScheduler is not null)
         {
-            _scheduler.UnregisterContinuous(this);
-            _scheduler = null;
+            TickScheduler.UnregisterContinuous(this);
+            TickScheduler = null;
         }
     }
 

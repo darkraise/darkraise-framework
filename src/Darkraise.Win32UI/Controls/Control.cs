@@ -74,16 +74,44 @@ public abstract class Control : IDisposable
     /// while a theme switch happened never received TokensChanged, so its cached BoxStyle is
     /// stale — <see cref="SyncThemeIfStale"/> catches that here instead of requiring every host
     /// to special-case cached, reattached subtrees.
+    ///
+    /// It is equally the DETACH seam: clearing it releases <see cref="TickScheduler"/>, so a control
+    /// leaving a window stops driving that window's frame clock. Both directions must stay symmetric —
+    /// Detach exists for re-parenting, so whatever is released here has to be restorable by the attach
+    /// path above.
     /// </summary>
     internal Window? OwnerWindow
     {
         get => _ownerWindow;
         set
         {
+            var previous = _ownerWindow;
             _ownerWindow = value;
             if (value is not null)
                 SyncThemeIfStale();
+            else if (previous is not null)
+                ReleaseTickRegistration();
         }
+    }
+
+    /// <summary>
+    /// The <see cref="FrameScheduler"/> this control registered with for continuous ticks, or null when
+    /// it holds no registration. Held on the base — rather than in each registering control — so the
+    /// detach path can release every control uniformly through <see cref="ReleaseTickRegistration"/>.
+    /// Registering controls guard on this being null, which is what makes a re-attach re-register.
+    /// </summary>
+    internal FrameScheduler? TickScheduler;
+
+    /// <summary>
+    /// Drop this control's continuous-tick registration as it leaves a window's visual tree. Clearing
+    /// the field is load-bearing, not tidying: every registering control treats a non-null
+    /// <see cref="TickScheduler"/> as "already registered", so leaving it set would keep a re-attached
+    /// control from ever registering again.
+    /// </summary>
+    private void ReleaseTickRegistration()
+    {
+        TickScheduler?.UnregisterContinuous(this);
+        TickScheduler = null;
     }
 
     /// <summary>The <see cref="ThemeManager.Generation"/> this control's cached state last synced to.</summary>

@@ -20,8 +20,6 @@ public class Transition : ContainerControl, IFrameTickable, IVisualEffect
         UsesBoxModel = true;
     }
 
-    private Graphics.FrameScheduler? _registeredScheduler;
-
     // progress: 1 = fully shown/in, 0 = fully hidden/out. _target is the value
     // progress eases toward; the control animates only while they differ.
     private float _progress = 1f;
@@ -221,16 +219,16 @@ public class Transition : ContainerControl, IFrameTickable, IVisualEffect
         _animating = true;
         if (IsVisualNode)
         {
-            _registeredScheduler = OwnerWindow?.FrameScheduler;
-            _registeredScheduler?.RegisterContinuous(this);
+            TickScheduler = OwnerWindow?.FrameScheduler;
+            TickScheduler?.RegisterContinuous(this);
         }
     }
 
     private void StopAnimation()
     {
         _animating = false;
-        _registeredScheduler?.UnregisterContinuous(this);
-        _registeredScheduler = null;
+        TickScheduler?.UnregisterContinuous(this);
+        TickScheduler = null;
     }
 
     protected override void OnHandleCreated()

@@ -43,7 +43,6 @@ internal sealed class CascadeOverlay : ContainerControl, IFrameTickable
     private int _direction = 1;
     private float _progress = 1f;
     private bool _animating;
-    private FrameScheduler? _scheduler;
     private float _heightFrom;
     private float _heightTo;
     private int _lastReportedHeight = -1;
@@ -407,14 +406,14 @@ internal sealed class CascadeOverlay : ContainerControl, IFrameTickable
 
     private void StartTicking()
     {
-        _scheduler = OwnerWindow?.FrameScheduler;
-        _scheduler?.RegisterContinuous(this);
+        TickScheduler = OwnerWindow?.FrameScheduler;
+        TickScheduler?.RegisterContinuous(this);
     }
 
     private void StopTicking()
     {
-        _scheduler?.UnregisterContinuous(this);
-        _scheduler = null;
+        TickScheduler?.UnregisterContinuous(this);
+        TickScheduler = null;
     }
 
     protected override void OnDisposing()

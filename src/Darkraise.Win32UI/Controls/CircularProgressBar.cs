@@ -37,7 +37,6 @@ public class CircularProgressBar : Control, IFrameTickable
     private float _drawnFraction;
     private bool _animatingValue;
     private bool _initialized;
-    private FrameScheduler? _scheduler;
     private float _spin;
 
     // Geometry / animation constants.
@@ -398,8 +397,8 @@ public class CircularProgressBar : Control, IFrameTickable
 
         if (!_isIndeterminate && !_animatingValue)
         {
-            _scheduler?.UnregisterContinuous(this);
-            _scheduler = null;
+            TickScheduler?.UnregisterContinuous(this);
+            TickScheduler = null;
         }
     }
 
@@ -407,26 +406,26 @@ public class CircularProgressBar : Control, IFrameTickable
     {
         if (_isIndeterminate || _animatingValue)
             EnsureRegistered();
-        else if (_scheduler is not null)
+        else if (TickScheduler is not null)
         {
-            _scheduler.UnregisterContinuous(this);
-            _scheduler = null;
+            TickScheduler.UnregisterContinuous(this);
+            TickScheduler = null;
         }
     }
 
     private void EnsureRegistered()
     {
-        if (_scheduler is null && IsVisualNode && OwnerWindow?.FrameScheduler is { } fs)
+        if (TickScheduler is null && IsVisualNode && OwnerWindow?.FrameScheduler is { } fs)
         {
-            _scheduler = fs;
-            _scheduler.RegisterContinuous(this);
+            TickScheduler = fs;
+            TickScheduler.RegisterContinuous(this);
         }
     }
 
     protected override void OnDisposing()
     {
-        _scheduler?.UnregisterContinuous(this);
-        _scheduler = null;
+        TickScheduler?.UnregisterContinuous(this);
+        TickScheduler = null;
         base.OnDisposing();
     }
 

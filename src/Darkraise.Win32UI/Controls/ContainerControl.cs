@@ -95,8 +95,31 @@ public class ContainerControl : Control
     {
         _children.Remove(child);
         child.IsVisualNode = false;
-        child.OwnerWindow = null;
+        PropagateDetach(child);
         child.Parent = null;
+    }
+
+    /// <summary>
+    /// Inverse of <see cref="PropagateVisualMode"/>: clears <see cref="Control.OwnerWindow"/> across a whole
+    /// subtree that is leaving the visual tree without being disposed. It must reach descendants, not just
+    /// the detached root: <see cref="Graphics.FrameScheduler"/> only drops a continuous control once its
+    /// OwnerWindow reads null, so a nested animating control left holding a stale OwnerWindow keeps ticking
+    /// — and keeps the whole window repainting — for the rest of the process.
+    ///
+    /// Descendant <see cref="Control.Parent"/> links stay intact so the subtree can be re-attached whole, and
+    /// <see cref="Control.IsVisualNode"/> is left alone here (only the detached root clears it, as before) —
+    /// the attach path restores both regardless, and narrowing what detach touches keeps HWND-mode re-adds
+    /// behaving exactly as they did.
+    /// </summary>
+    internal static void PropagateDetach(Control root)
+    {
+        if (root is ContainerControl cc)
+        {
+            foreach (var child in cc._children)
+                PropagateDetach(child);
+        }
+
+        root.OwnerWindow = null;
     }
 
     /// <summary>

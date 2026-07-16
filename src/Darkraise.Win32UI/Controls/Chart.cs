@@ -336,7 +336,6 @@ public class Chart : Control, IFrameTickable
     private float _progress = 1f;
     private bool _animating;
     private bool _hasAnimatedEnter;
-    private Graphics.FrameScheduler? _scheduler;
     private const float EnterDurationMs = 600f;
     private const float UpdateDurationMs = 300f;
     private float _durationMs = 600f;
@@ -407,11 +406,11 @@ public class Chart : Control, IFrameTickable
     // both ride the same per-frame tick. RegisterContinuous dedupes.
     private void EnsureScheduler()
     {
-        if (_scheduler is not null)
+        if (TickScheduler is not null)
             return;
         if (IsVisualNode && OwnerWindow?.FrameScheduler is { } scheduler)
         {
-            _scheduler = scheduler;
+            TickScheduler = scheduler;
             scheduler.RegisterContinuous(this);
         }
     }
@@ -499,8 +498,8 @@ public class Chart : Control, IFrameTickable
         // Stay registered while the tween, any hover transition, or the busy pulse is live.
         if (!_animating && !pulsing && SliceHoverSettled() && ScatterHoverSettled())
         {
-            _scheduler?.UnregisterContinuous(this);
-            _scheduler = null;
+            TickScheduler?.UnregisterContinuous(this);
+            TickScheduler = null;
         }
         Invalidate();
     }
@@ -543,8 +542,8 @@ public class Chart : Control, IFrameTickable
 
     protected override void OnDisposing()
     {
-        _scheduler?.UnregisterContinuous(this);
-        _scheduler = null;
+        TickScheduler?.UnregisterContinuous(this);
+        TickScheduler = null;
         base.OnDisposing();
     }
 

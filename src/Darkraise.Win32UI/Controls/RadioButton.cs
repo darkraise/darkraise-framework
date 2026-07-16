@@ -24,7 +24,6 @@ public class RadioButton : Control, IFrameTickable
     private float _selectElapsedMs;
     private bool _animating;
     private bool _initialized;
-    private FrameScheduler? _registeredScheduler;
     private const int SelectAnimTimerId = 62;
 
     private double SelectTarget => _isSelected ? 1.0 : 0.0;
@@ -285,7 +284,7 @@ public class RadioButton : Control, IFrameTickable
         if (IsVisualNode && OwnerWindow?.FrameScheduler is { } scheduler)
         {
             _animating = true;
-            _registeredScheduler = scheduler;
+            TickScheduler = scheduler;
             scheduler.RegisterContinuous(this);
         }
         else if (!IsVisualNode && Handle != IntPtr.Zero)
@@ -302,8 +301,8 @@ public class RadioButton : Control, IFrameTickable
 
     private void StopAnimation()
     {
-        _registeredScheduler?.UnregisterContinuous(this);
-        _registeredScheduler = null;
+        TickScheduler?.UnregisterContinuous(this);
+        TickScheduler = null;
         if (_animating && Handle != IntPtr.Zero)
             NativeMethods.KillTimer(Handle, SelectAnimTimerId);
         _animating = false;

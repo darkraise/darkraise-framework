@@ -66,7 +66,6 @@ public class Spinner : Control, IFrameTickable
     public System.TimeSpan Duration { get; set; } = System.TimeSpan.FromSeconds(1);
 
     private float _progress;
-    private Graphics.FrameScheduler? _scheduler;
 
     protected override BoxStyle ComputeBoxStyle() => new() { ClipChildren = false };
 
@@ -110,17 +109,17 @@ public class Spinner : Control, IFrameTickable
         int w = HasExplicitWidth ? Width : px;
         int h = HasExplicitHeight ? Height : px;
         base.ArrangeOverride(new Rectangle(bounds.X, bounds.Y, Math.Min(bounds.Width, w), Math.Min(bounds.Height, h)));
-        if (_scheduler is null && IsVisualNode && OwnerWindow?.FrameScheduler is { } fs)
+        if (TickScheduler is null && IsVisualNode && OwnerWindow?.FrameScheduler is { } fs)
         {
-            _scheduler = fs;
-            _scheduler.RegisterContinuous(this);
+            TickScheduler = fs;
+            TickScheduler.RegisterContinuous(this);
         }
     }
 
     protected override void OnDisposing()
     {
-        _scheduler?.UnregisterContinuous(this);
-        _scheduler = null;
+        TickScheduler?.UnregisterContinuous(this);
+        TickScheduler = null;
         base.OnDisposing();
     }
 

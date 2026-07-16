@@ -394,7 +394,6 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
     private float _resetElapsed;
     private float _resetFrom;
     private float _resetTo;
-    private Graphics.FrameScheduler? _resetScheduler;
 
     internal void ResetHandle(int handleIndex)
     {
@@ -424,7 +423,7 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
         _resetElapsed = 0f;
         _resetFrom = a.Size;
         _resetTo = target;
-        _resetScheduler = scheduler;
+        TickScheduler = scheduler;
         scheduler.RegisterContinuous(this);
     }
 
@@ -433,8 +432,8 @@ public class Resizable : ContainerControl, Graphics.IFrameTickable
         if (_resetHandle < 0)
             return;
         _resetHandle = -1;
-        _resetScheduler?.UnregisterContinuous(this);
-        _resetScheduler = null;
+        TickScheduler?.UnregisterContinuous(this);
+        TickScheduler = null;
     }
 
     void Graphics.IFrameTickable.OnFrameTick(float deltaMs)

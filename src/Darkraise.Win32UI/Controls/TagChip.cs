@@ -81,8 +81,7 @@ internal sealed class TagChip : Control, IFrameTickable
     // Cached at RegisterContinuous time, not re-derived from OwnerWindow when unregistering —
     // ContainerControl.DisposeTree clears OwnerWindow to null BEFORE calling Dispose(), so a disposal
     // mid-animation would otherwise leave this chip's registration dangling in the scheduler
-    // (CheckBox._registeredScheduler precedent).
-    private FrameScheduler? _registeredScheduler;
+    // (CheckBox.TickScheduler precedent).
 
     /// <summary>Start the Pop enter (fade 0→1 via <see cref="Control.Opacity"/>) the moment this chip is
     /// first arranged into a live window; a no-op without a scheduler (headless/no OwnerWindow) or under
@@ -99,7 +98,7 @@ internal sealed class TagChip : Control, IFrameTickable
         Opacity = 0f;
         _elapsedMs = 0f;
         _motion = Motion.Entering;
-        _registeredScheduler = scheduler;
+        TickScheduler = scheduler;
         scheduler.RegisterContinuous(this);
     }
 
@@ -120,7 +119,7 @@ internal sealed class TagChip : Control, IFrameTickable
         _onExitSettled = onSettled;
         _elapsedMs = 0f;
         _motion = Motion.Exiting;
-        _registeredScheduler = scheduler;
+        TickScheduler = scheduler;
         scheduler.RegisterContinuous(this);
     }
 
@@ -144,7 +143,7 @@ internal sealed class TagChip : Control, IFrameTickable
         // real tick "for free" (CheckBox's precedent), rather than skipping the flash outright.
         if (OwnerWindow?.FrameScheduler is { } scheduler)
         {
-            _registeredScheduler = scheduler;
+            TickScheduler = scheduler;
             scheduler.RegisterContinuous(this);
         }
     }
@@ -215,8 +214,8 @@ internal sealed class TagChip : Control, IFrameTickable
     private void Settle()
     {
         _motion = Motion.None;
-        _registeredScheduler?.UnregisterContinuous(this);
-        _registeredScheduler = null;
+        TickScheduler?.UnregisterContinuous(this);
+        TickScheduler = null;
     }
 
     public override void ArrangeOverride(Rectangle bounds)

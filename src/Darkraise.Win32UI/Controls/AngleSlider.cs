@@ -23,7 +23,6 @@ public class AngleSlider : Control, IFrameTickable
     private float _valueDegrees;
     private bool _compact;
     private bool _initialized;
-    private FrameScheduler? _scheduler;
     private readonly AngleTween _tween = new();
 
     // Thumb-fill hover tempo (range-pickers.md States: "Hover ... 90ms in / 140ms out"; pressed is
@@ -350,24 +349,24 @@ public class AngleSlider : Control, IFrameTickable
 
         if (!busy)
         {
-            _scheduler?.UnregisterContinuous(this);
-            _scheduler = null;
+            TickScheduler?.UnregisterContinuous(this);
+            TickScheduler = null;
         }
     }
 
     private void EnsureRegistered()
     {
-        if (_scheduler is null && IsVisualNode && OwnerWindow?.FrameScheduler is { } fs)
+        if (TickScheduler is null && IsVisualNode && OwnerWindow?.FrameScheduler is { } fs)
         {
-            _scheduler = fs;
-            _scheduler.RegisterContinuous(this);
+            TickScheduler = fs;
+            TickScheduler.RegisterContinuous(this);
         }
     }
 
     protected override void OnDisposing()
     {
-        _scheduler?.UnregisterContinuous(this);
-        _scheduler = null;
+        TickScheduler?.UnregisterContinuous(this);
+        TickScheduler = null;
         base.OnDisposing();
     }
 

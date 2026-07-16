@@ -35,7 +35,6 @@ public class ToggleSwitch : Control, IFrameTickable
     private float _thumbElapsedMs;
     private bool _animating;
     private const int AnimTimerId = 60;
-    private Graphics.FrameScheduler? _registeredScheduler;
 
     private bool _isOn;
     private bool _initialized;
@@ -318,7 +317,7 @@ public class ToggleSwitch : Control, IFrameTickable
         if (IsVisualNode && OwnerWindow?.FrameScheduler is { } scheduler)
         {
             _animating = true;
-            _registeredScheduler = scheduler;
+            TickScheduler = scheduler;
             scheduler.RegisterContinuous(this);
         }
         else if (!IsVisualNode && Handle != IntPtr.Zero)
@@ -338,8 +337,8 @@ public class ToggleSwitch : Control, IFrameTickable
 
     private void StopAnimation()
     {
-        _registeredScheduler?.UnregisterContinuous(this);
-        _registeredScheduler = null;
+        TickScheduler?.UnregisterContinuous(this);
+        TickScheduler = null;
 
         if (_animating && Handle != IntPtr.Zero)
             NativeMethods.KillTimer(Handle, AnimTimerId);

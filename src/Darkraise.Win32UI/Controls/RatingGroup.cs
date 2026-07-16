@@ -41,7 +41,6 @@ public class RatingGroup : Control, IFrameTickable
     private float[] _fill = new float[5];
     private float[] _scale = new float[5];
     private bool _initialized;
-    private FrameScheduler? _scheduler;
 
     public int Max
     {
@@ -118,8 +117,8 @@ public class RatingGroup : Control, IFrameTickable
     {
         if (_initialized && IsVisualNode && OwnerWindow?.FrameScheduler is { } fs)
         {
-            _scheduler = fs;
-            _scheduler.RegisterContinuous(this);
+            TickScheduler = fs;
+            TickScheduler.RegisterContinuous(this);
         }
         else
         {
@@ -149,8 +148,8 @@ public class RatingGroup : Control, IFrameTickable
         }
         if (!busy)
         {
-            _scheduler?.UnregisterContinuous(this);
-            _scheduler = null;
+            TickScheduler?.UnregisterContinuous(this);
+            TickScheduler = null;
         }
     }
 
@@ -351,8 +350,8 @@ public class RatingGroup : Control, IFrameTickable
 
     protected override void OnDisposing()
     {
-        _scheduler?.UnregisterContinuous(this);
-        _scheduler = null;
+        TickScheduler?.UnregisterContinuous(this);
+        TickScheduler = null;
         base.OnDisposing();
     }
 

@@ -14,7 +14,6 @@ public class ProgressBar : Control, IFrameTickable
     private double _value;
     private bool _isIndeterminate;
     private float _animOffset;
-    private FrameScheduler? _scheduler;
 
     private const int DefaultHeight = 8;
     private const int DefaultWidth = 200;
@@ -145,23 +144,23 @@ public class ProgressBar : Control, IFrameTickable
     {
         if (_isIndeterminate)
         {
-            if (_scheduler is null && IsVisualNode && OwnerWindow?.FrameScheduler is { } fs)
+            if (TickScheduler is null && IsVisualNode && OwnerWindow?.FrameScheduler is { } fs)
             {
-                _scheduler = fs;
-                _scheduler.RegisterContinuous(this);
+                TickScheduler = fs;
+                TickScheduler.RegisterContinuous(this);
             }
         }
-        else if (_scheduler is not null)
+        else if (TickScheduler is not null)
         {
-            _scheduler.UnregisterContinuous(this);
-            _scheduler = null;
+            TickScheduler.UnregisterContinuous(this);
+            TickScheduler = null;
         }
     }
 
     protected override void OnDisposing()
     {
-        _scheduler?.UnregisterContinuous(this);
-        _scheduler = null;
+        TickScheduler?.UnregisterContinuous(this);
+        TickScheduler = null;
         base.OnDisposing();
     }
 

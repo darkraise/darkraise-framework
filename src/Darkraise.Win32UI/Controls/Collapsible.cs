@@ -86,7 +86,6 @@ public class Collapsible : Panel, IFrameTickable
     private int _contentNaturalHeight;
     private int _contentNaturalWidth;
     private int _lastReportedHeight = -1;
-    private FrameScheduler? _registeredScheduler;
 
     public bool IsOpen
     {
@@ -122,8 +121,8 @@ public class Collapsible : Panel, IFrameTickable
                 // the pre-change (unclipped) style until its first tick and let
                 // the first slide frame overflow into the next pane.
                 InvalidateBoxStyle(animate: false); // enable the child clip while sliding
-                _registeredScheduler = OwnerWindow?.FrameScheduler;
-                _registeredScheduler?.RegisterContinuous(this);
+                TickScheduler = OwnerWindow?.FrameScheduler;
+                TickScheduler?.RegisterContinuous(this);
                 RequestHostLayout();
             }
             else
@@ -168,8 +167,8 @@ public class Collapsible : Panel, IFrameTickable
     {
         if (!_animating)
             return;
-        _registeredScheduler?.UnregisterContinuous(this);
-        _registeredScheduler = null;
+        TickScheduler?.UnregisterContinuous(this);
+        TickScheduler = null;
         _animating = false;
         _openFraction = _isOpen ? 1f : 0f;
         InvalidateBoxStyle(animate: false); // release the child clip
@@ -343,8 +342,8 @@ public class Collapsible : Panel, IFrameTickable
             if (!_isOpen && _content is not null)
                 _content.Visible = false;
             InvalidateBoxStyle(animate: false); // release the child clip
-            _registeredScheduler?.UnregisterContinuous(this);
-            _registeredScheduler = null;
+            TickScheduler?.UnregisterContinuous(this);
+            TickScheduler = null;
             RequestHostLayout(); // final settle — guarantees exact terminal geometry
             return;
         }
@@ -372,8 +371,8 @@ public class Collapsible : Panel, IFrameTickable
 
     protected override void OnDisposing()
     {
-        _registeredScheduler?.UnregisterContinuous(this);
-        _registeredScheduler = null;
+        TickScheduler?.UnregisterContinuous(this);
+        TickScheduler = null;
         base.OnDisposing();
     }
 }

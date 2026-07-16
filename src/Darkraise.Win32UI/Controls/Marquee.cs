@@ -33,7 +33,6 @@ public class Marquee : Control, IFrameTickable
     public float PixelsPerSecond { get; set; } = 40f;
 
     private float _offset;
-    private Graphics.FrameScheduler? _scheduler;
     private bool _isScrolling = true;
 
     /// <summary>Stop/start the strip. False rests the offset at 0 and unregisters from the frame
@@ -50,8 +49,8 @@ public class Marquee : Control, IFrameTickable
             if (!value)
             {
                 _offset = 0f;
-                _scheduler?.UnregisterContinuous(this);
-                _scheduler = null;
+                TickScheduler?.UnregisterContinuous(this);
+                TickScheduler = null;
             }
             Invalidate();
         }
@@ -114,8 +113,8 @@ public class Marquee : Control, IFrameTickable
         if (!MotionSettings.AnimationsEnabled || !IsScrolling || !Visible)
         {
             _offset = 0f;
-            _scheduler?.UnregisterContinuous(this);
-            _scheduler = null;
+            TickScheduler?.UnregisterContinuous(this);
+            TickScheduler = null;
             Invalidate();
             return;
         }
@@ -132,7 +131,7 @@ public class Marquee : Control, IFrameTickable
     private void EnsureRegisteredIfAnimating()
     {
         if (
-            _scheduler is null
+            TickScheduler is null
             && MotionSettings.AnimationsEnabled
             && IsScrolling
             && Visible
@@ -140,15 +139,15 @@ public class Marquee : Control, IFrameTickable
             && OwnerWindow?.FrameScheduler is { } fs
         )
         {
-            _scheduler = fs;
-            _scheduler.RegisterContinuous(this);
+            TickScheduler = fs;
+            TickScheduler.RegisterContinuous(this);
         }
     }
 
     protected override void OnDisposing()
     {
-        _scheduler?.UnregisterContinuous(this);
-        _scheduler = null;
+        TickScheduler?.UnregisterContinuous(this);
+        TickScheduler = null;
         base.OnDisposing();
     }
 }

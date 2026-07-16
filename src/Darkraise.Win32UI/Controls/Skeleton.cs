@@ -27,7 +27,6 @@ public class Skeleton : Control, IFrameTickable
     public System.TimeSpan Duration { get; set; } = System.TimeSpan.FromSeconds(2);
 
     private float _progress;
-    private Graphics.FrameScheduler? _scheduler;
 
     protected override BoxStyle ComputeBoxStyle()
     {
@@ -58,8 +57,8 @@ public class Skeleton : Control, IFrameTickable
     {
         if (!MotionSettings.AnimationsEnabled)
         {
-            _scheduler?.UnregisterContinuous(this);
-            _scheduler = null;
+            TickScheduler?.UnregisterContinuous(this);
+            TickScheduler = null;
             InvalidateBoxStyle(animate: false);
             return;
         }
@@ -82,17 +81,17 @@ public class Skeleton : Control, IFrameTickable
 
     private void EnsureRegisteredIfAnimating()
     {
-        if (_scheduler is null && MotionSettings.AnimationsEnabled && IsVisualNode && OwnerWindow?.FrameScheduler is { } fs)
+        if (TickScheduler is null && MotionSettings.AnimationsEnabled && IsVisualNode && OwnerWindow?.FrameScheduler is { } fs)
         {
-            _scheduler = fs;
-            _scheduler.RegisterContinuous(this);
+            TickScheduler = fs;
+            TickScheduler.RegisterContinuous(this);
         }
     }
 
     protected override void OnDisposing()
     {
-        _scheduler?.UnregisterContinuous(this);
-        _scheduler = null;
+        TickScheduler?.UnregisterContinuous(this);
+        TickScheduler = null;
         base.OnDisposing();
     }
 

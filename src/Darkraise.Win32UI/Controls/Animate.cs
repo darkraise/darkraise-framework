@@ -22,7 +22,6 @@ public class Animate : ContainerControl, IFrameTickable, IVisualEffect
     private const int AnimTimerId = 0x4441; // 'DA'
     private float _progress; // 0.0 → 1.0, cycles continuously
     private bool _timerRunning;
-    private Graphics.FrameScheduler? _registeredScheduler;
 
     public AnimationType Type { get; set; } = AnimationType.Spin;
     public TimeSpan Duration { get; set; } = TimeSpan.FromSeconds(1);
@@ -258,9 +257,9 @@ public class Animate : ContainerControl, IFrameTickable, IVisualEffect
             return;
         if (IsVisualNode)
         {
-            if (_registeredScheduler is null && OwnerWindow?.FrameScheduler is { } fs)
+            if (TickScheduler is null && OwnerWindow?.FrameScheduler is { } fs)
             {
-                _registeredScheduler = fs;
+                TickScheduler = fs;
                 fs.RegisterContinuous(this);
             }
         }
@@ -274,8 +273,8 @@ public class Animate : ContainerControl, IFrameTickable, IVisualEffect
     private void StopAnimation()
     {
         // Use captured scheduler ref — OwnerWindow may already be null (dispose/remove)
-        _registeredScheduler?.UnregisterContinuous(this);
-        _registeredScheduler = null;
+        TickScheduler?.UnregisterContinuous(this);
+        TickScheduler = null;
 
         if (_timerRunning && Handle != IntPtr.Zero)
         {

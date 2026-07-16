@@ -80,7 +80,6 @@ public class Carousel : ContainerControl, IFrameTickable
     private int _direction = 1;
     private float _progress = 1f;
     private bool _animating;
-    private FrameScheduler? _scheduler;
 
     // CL-17 dot cross-fade: its own progress clock, independent of the slide's _progress/duration
     // above. _dotFadeFromIndex is the dot fading OUT (>= 0 only while the 90ms micro fade is in
@@ -396,14 +395,14 @@ public class Carousel : ContainerControl, IFrameTickable
 
     private void StartTicking()
     {
-        _scheduler = OwnerWindow?.FrameScheduler;
-        _scheduler?.RegisterContinuous(this);
+        TickScheduler = OwnerWindow?.FrameScheduler;
+        TickScheduler?.RegisterContinuous(this);
     }
 
     private void StopTicking()
     {
-        _scheduler?.UnregisterContinuous(this);
-        _scheduler = null;
+        TickScheduler?.UnregisterContinuous(this);
+        TickScheduler = null;
     }
 
     protected override void OnDisposing()
