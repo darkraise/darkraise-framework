@@ -184,9 +184,89 @@ internal static class WindowDialogDemos
             )
         );
 
+        stack.Add(
+            Section(
+                "Tinted caption (explicit opt-in — reserve it for errors that must be unmissable)",
+                Row(
+                    Trigger(
+                        "Untinted (default)",
+                        () =>
+                            Msg(
+                                "Delete failed",
+                                "The item is locked by another process. Close it and try again.",
+                                SemanticVariant.Destructive
+                            )
+                    ),
+                    Trigger(
+                        "TintedCaption = true",
+                        () =>
+                        {
+                            var dialog = Msg(
+                                "Delete failed",
+                                "The item is locked by another process. Close it and try again.",
+                                SemanticVariant.Destructive
+                            );
+                            // Never implied by Variant — tinting the caption is a separate opt-in
+                            // (modals.md: "Don't tint every informational dialog's caption").
+                            dialog.TintedCaption = true;
+                            return dialog;
+                        }
+                    )
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Title bar Content slot (free-form content between the title and the system buttons)",
+                Row(TitleBarContentTrigger())
+            )
+        );
+
         stack.Add(Section("Nested + custom", Row(NestedTrigger(), Trigger("Custom content", BuildCustomDialog))));
 
         return stack;
+    }
+
+    private static Button TitleBarContentTrigger()
+    {
+        var btn = new Button { Text = "Title-bar search field", Variant = ButtonVariant.Primary };
+        btn.Click += () =>
+        {
+            var host = HostOf(btn);
+            if (host is null)
+                return;
+            var dialog = new WindowDialog
+            {
+                Title = "Settings",
+                Buttons = DialogButtons.OK,
+                Size = DialogSize.Large,
+            };
+            var body = new LPC.Stack { Gap = LPC.StackGap.Sm };
+            body.Add(
+                new Label
+                {
+                    Text =
+                        "WindowTitleBar.Content fills the space between the title and the system buttons — "
+                        + "typical hosts: a menu strip, a tab strip, a breadcrumb, or the search field above.",
+                    Wrap = true,
+                }
+            );
+            dialog.Content = body;
+
+            // The dialog's caption is a WindowTitleBar; dock the field right so it sits
+            // beside the close button, padded to center within the 36px strip.
+            var slot = new Panel { Padding = new Padding(8, 5) };
+            var slotLayout = new DockLayout();
+            slot.Layout = slotLayout;
+            var search = new TextBox { Placeholder = "Search settings", Width = 220 };
+            slotLayout.SetDockPosition(search, DockPosition.Right);
+            slot.Add(search);
+            dialog.TitleBar!.Content = slot;
+
+            dialog.Show(host);
+        };
+        return btn;
     }
 
     private static Button NestedTrigger()
