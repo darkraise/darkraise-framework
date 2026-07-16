@@ -200,15 +200,9 @@ internal static class MediaDemos
         );
         stack.Add(Section("Error correction (L / M / Q / H)", "new QrCode { ErrorCorrection = QrEcc.H }", levels));
 
+        // media-motion QrCode: the quiet zone is a scannability floor — never below 4
+        // modules; up to 8 for print/export contexts.
         var quiet = new LPC.Inline { Gap = LPC.StackGap.Lg, Align = StackAlign.Center };
-        quiet.Add(
-            new QrCode
-            {
-                Text = url,
-                Size = 160,
-                QuietZone = 1,
-            }
-        );
         quiet.Add(
             new QrCode
             {
@@ -222,10 +216,12 @@ internal static class MediaDemos
             {
                 Text = url,
                 Size = 160,
-                QuietZone = 10,
+                QuietZone = 8,
             }
         );
-        stack.Add(Section("Quiet zone (tight / default / generous)", "new QrCode { QuietZone = 10 }", quiet));
+        stack.Add(
+            Section("Quiet zone (default 4 — up to 8 for print/export)", "new QrCode { QuietZone = 8 } // never below 4", quiet)
+        );
 
         var density = new LPC.Inline { Gap = LPC.StackGap.Lg, Align = StackAlign.Center };
         density.Add(new QrCode { Text = "hi", Size = 160 });
@@ -703,20 +699,18 @@ internal static class MediaDemos
 
         stack.Add(
             Section(
-                "Sizes",
+                "Sizes (16 inline / 20 navigation / 32 and 48 illustrative)",
                 """
-                new Icon { Kind = IconKind.Star, IconSize = 16 }
-                new Icon { Kind = IconKind.Star, IconSize = 24 }
-                new Icon { Kind = IconKind.Star, IconSize = 32 }
-                new Icon { Kind = IconKind.Star, IconSize = 48 }
-                new Icon { Kind = IconKind.Star, IconSize = 64 }
+                new Icon { Kind = IconKind.Star, IconSize = 16 } // inline — inside Cell-height controls
+                new Icon { Kind = IconKind.Star, IconSize = 20 } // navigation rails and page headers
+                new Icon { Kind = IconKind.Star, IconSize = 32 } // illustrative — empty states, dialogs
+                new Icon { Kind = IconKind.Star, IconSize = 48 } // illustrative
                 """,
                 Row(
                     new Icon { Kind = IconKind.Star, IconSize = 16 },
-                    new Icon { Kind = IconKind.Star, IconSize = 24 },
+                    new Icon { Kind = IconKind.Star, IconSize = 20 },
                     new Icon { Kind = IconKind.Star, IconSize = 32 },
-                    new Icon { Kind = IconKind.Star, IconSize = 48 },
-                    new Icon { Kind = IconKind.Star, IconSize = 64 }
+                    new Icon { Kind = IconKind.Star, IconSize = 48 }
                 )
             )
         );
@@ -1061,12 +1055,14 @@ internal static class MediaDemos
     {
         var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
 
+        // media-motion Animate: the cycle is fixed per preset — Spin/Ping/Bounce 1000ms
+        // (Animate's shipped Duration default), Pulse 2000ms (set explicitly below because
+        // Animate ships a single 1s default rather than per-preset defaults).
         var row = new LPC.Inline { Gap = LPC.StackGap.Lg, Align = StackAlign.Center };
         row.Add(
             AnimateCell(
                 "Spin",
                 AnimationType.Spin,
-                System.TimeSpan.FromSeconds(1.2),
                 new Icon
                 {
                     Kind = IconKind.LoaderCircle,
@@ -1079,20 +1075,19 @@ internal static class MediaDemos
             AnimateCell(
                 "Pulse",
                 AnimationType.Pulse,
-                System.TimeSpan.FromSeconds(1.5),
                 new Icon
                 {
                     Kind = IconKind.Heart,
                     IconSize = 28,
                     Color = ThemeColor.Primary,
-                }
+                },
+                System.TimeSpan.FromSeconds(2)
             )
         );
         row.Add(
             AnimateCell(
                 "Bounce",
                 AnimationType.Bounce,
-                System.TimeSpan.FromMilliseconds(700),
                 new Icon
                 {
                     Kind = IconKind.ArrowDown,
@@ -1105,7 +1100,6 @@ internal static class MediaDemos
             AnimateCell(
                 "Ping",
                 AnimationType.Ping,
-                System.TimeSpan.FromSeconds(1.2),
                 new Icon
                 {
                     Kind = IconKind.Bell,
@@ -1118,10 +1112,10 @@ internal static class MediaDemos
             Section(
                 "All animation types",
                 """
+                // Cycle is fixed per preset; do not override Duration for drama.
                 new Animate
                 {
                     Type = AnimationType.Spin,
-                    Duration = TimeSpan.FromSeconds(1.2),
                     Child = new Icon
                     {
                         Kind = IconKind.LoaderCircle,
@@ -1132,7 +1126,8 @@ internal static class MediaDemos
                 new Animate
                 {
                     Type = AnimationType.Pulse,
-                    Duration = TimeSpan.FromSeconds(1.5),
+                    // Pulse's sanctioned cycle is 2000ms; Animate ships a single 1s default.
+                    Duration = TimeSpan.FromSeconds(2),
                     Child = new Icon
                     {
                         Kind = IconKind.Heart,
@@ -1143,7 +1138,6 @@ internal static class MediaDemos
                 new Animate
                 {
                     Type = AnimationType.Bounce,
-                    Duration = TimeSpan.FromMilliseconds(700),
                     Child = new Icon
                     {
                         Kind = IconKind.ArrowDown,
@@ -1154,7 +1148,6 @@ internal static class MediaDemos
                 new Animate
                 {
                     Type = AnimationType.Ping,
-                    Duration = TimeSpan.FromSeconds(1.2),
                     Child = new Icon
                     {
                         Kind = IconKind.Bell,
@@ -1170,17 +1163,14 @@ internal static class MediaDemos
         return stack;
     }
 
-    private static Control AnimateCell(string label, AnimationType type, System.TimeSpan duration, Control child)
+    private static Control AnimateCell(string label, AnimationType type, Control child, System.TimeSpan? duration = null)
     {
+        var animate = new Animate { Type = type, Child = child };
+        if (duration is { } d)
+            animate.Duration = d;
+
         var col = new LPC.Stack { Gap = LPC.StackGap.Sm, Align = StackAlign.Center };
-        col.Add(
-            new Animate
-            {
-                Type = type,
-                Duration = duration,
-                Child = child,
-            }
-        );
+        col.Add(animate);
         col.Add(new Label { Text = label, TextColor = ThemeColor.Muted });
         return col;
     }
