@@ -646,7 +646,6 @@ internal static class TextInputDemos
         composer.Input.MinRows = 1;
         composer.Input.MaxRows = 6;
         composer.Input.MaxLength = 500;
-        composer.Input.SubmitOnEnter = true; // Enter sends, Shift+Enter = newline
 
         var counter = new Label { Text = "0 / 500", TextColor = ThemeColor.Muted };
         var send = new Button { Text = "Send", Variant = ButtonVariant.Primary, Enabled = false };
@@ -655,7 +654,7 @@ internal static class TextInputDemos
             counter.Text = $"{t.Length} / 500";
             send.Enabled = t.Trim().Length > 0;
         };
-        composer.Submitted += Send;
+        composer.Submitted += Send; // Ctrl+Enter submits; Enter inserts a newline
         send.Command = new RelayCommand(Send);
 
         // footer: icons fill the left, counter + Send pinned right (DockPanel, LastChildFill)
@@ -670,7 +669,6 @@ internal static class TextInputDemos
         composer.Input.MinRows = 1;
         composer.Input.MaxRows = 6;
         composer.Input.MaxLength = 500;
-        composer.Input.SubmitOnEnter = true;
 
         var counter = new Label { Text = "0 / 500", TextColor = ThemeColor.Muted };
         var send = new Button
@@ -695,7 +693,7 @@ internal static class TextInputDemos
             Width = 32,
             Height = 32,
         };
-        var sent = new Label { Text = "Nothing sent yet.", TextColor = ThemeColor.Subtle };
+        var sent = new Label { Text = "Nothing sent yet — Ctrl+Enter sends.", TextColor = ThemeColor.Subtle };
 
         void Send()
         {
