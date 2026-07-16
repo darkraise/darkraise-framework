@@ -30,9 +30,15 @@ it when the app has 4+ persistent destinations of equal rank. Do NOT use it for 
   while the width animates. The scrollbar lane is permanently reserved so overflow never shifts the icon column.
 - **Top strip**: height 48px, padding `SpacingSm`; hosts the optional header slot (brand icon + app name, Emphasis
   14/600 `Foreground`) docked left and the collapse button docked right.
-- **Section label**: Caption 11px, weight 600, `ForegroundSubtle`, sentence case; padding `SpacingMd` left,
-  `SpacingLg` top before each section after the first, `SpacingXs` bottom. Collapsed mode replaces the label with a
+- **Section label**: Caption 11px, weight 600, `ForegroundSubtle`, sentence case; the label text sits 12px from the
+  rail edge (the section's 4px inset + an 8px label margin). Collapsed mode replaces the label with a
   1px `BorderSubtle` divider spanning the icon column width, centered.
+- **Rail rhythm**: the rail's vertical rhythm is hand-tuned in 2px steps, deliberately tighter than the spacing
+  scale — not one spacing token per section. The recipe: the scrollable section region pads 2px top / 6px bottom
+  with a 2px gap between sections; each section pads 2px top / 8px bottom on its 4px horizontal inset; the label
+  carries a further 2px top / 6px bottom margin and a 2px gap to its rows; rows sit 2px apart, each absorbing its
+  own 6px vertical padding inside the pinned `Cell` height. Section-to-section separation is composed from these
+  small gaps, never a single `Spacing*` value.
 - **Item row**: height `Cell` (32), corner radius `RadiusMd`, horizontal padding `SpacingMd`, 2px vertical gap
   between rows (rows are full-height hit targets, so the 4px adjacent-target rule is satisfied by the row bounds).
   Contents: 20px icon, `SpacingSm` (8) gap, label Small 12px `Foreground`, optional badge right-aligned.
