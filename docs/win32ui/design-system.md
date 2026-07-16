@@ -158,7 +158,8 @@ darkened from the original `#D2A828`, which cleared only 2.24:1 in light mode. N
 ### 3.6 Derived state and system tokens
 
 Every state treatment a control applies is a token, computed once in the theme — no control hand-rolls the factor.
-These sit beside the primitives above and restyle centrally with the accent / mode / palette.
+These sit beside the primitives above and restyle centrally with the accent / mode / palette (rows marked *fixed*
+are identical in every theme but still resolve by name — no control writes the literal).
 
 | Token | Definition | Applies to |
 |-------|------------|------------|
@@ -168,6 +169,14 @@ These sit beside the primitives above and restyle centrally with the accent / mo
 | `OnColorHoverOverlay` | `Foreground` @ 19% (α ≈ 48) | hover wash on on-color surfaces (caption strip, active-tab labels) |
 | `OnColorPressedOverlay` | `Foreground` @ 28% (α ≈ 72) — one step past hover | pressed wash on on-color surfaces |
 | `HighlightFill` | `Primary.Base` @ 14% (α = 36); the current match steps to 25% + a 1px `Primary` outline | `Highlight`, code editor find-matches |
+| `FormLabelGap` | 6px — *fixed* | the gap between a form label and the control it labels |
+| `RadiusPill` | 9999 — *fixed*; the full-capsule / full-circle sentinel, clamped to `min(w,h)/2` before D2D (§5) | pill silhouettes: badges, capsule buttons at the Pill axis, dots |
+| `ScrimOwnerDim` | black @ 100/255 (≈ 39%) — *fixed*, black in both themes | the dim over a window blocked by its owned modal window |
+| `ScrimModalBackdrop` | black @ 110/255 (≈ 43%) — *fixed* | the modal scrim, painted over (or composed with) the blurred backdrop snapshot |
+| `ScrimMediaHover` / `ScrimMediaRest` | black @ 120/255 / 70/255 — *fixed* | over-media control plates (carousel arrows) — hover / rest |
+
+The scrims are deliberately black in both themes — a scrim darkens regardless of mode — and each role keeps its own
+alpha: the near-identical values are separate treatments, not drift, and are never unified.
 
 **System constants** — fixed in every theme (they do not vary by accent / mode), but still named so no control writes
 the literal: `DisabledOpacity` **0.45** (the disabled dim on content, fills, and borders — a dimmed `Border` reads as
@@ -184,8 +193,9 @@ axis a token sits on:
   accent + semantic `ColorSet`s (§3.4), and the derived colour tokens above.
 - **Radius axis** — `RadiusSm…Xl`, `RadiusButton`.
 - **Density axis** — spacing, control heights (`Cell*`), input / button padding, the type-ramp sizes.
-- **Fixed constants** — `DisabledOpacity`, the focus halo, the 14% `SelectionFill` factor, and the hover / press step
-  rule (identical in every theme, still centrally named — never a per-control literal).
+- **Fixed constants** — `DisabledOpacity`, the focus halo, the 14% `SelectionFill` factor, `FormLabelGap`,
+  `RadiusPill`, the per-role scrims (`ScrimOwnerDim`, `ScrimModalBackdrop`, `ScrimMediaHover`/`Rest`), and the
+  hover / press step rule (identical in every theme, still centrally named — never a per-control literal).
 
 "Universal" means: every rendering aspect of every control resolves from exactly one of these — a token or a named
 rule — and nothing is computed control-by-control.
@@ -244,8 +254,9 @@ Minimum interactive hit target: 24×24px logical, with ≥4px between adjacent t
 
 Radii (`Radius.Rounded` axis default): `RadiusSm` 4 (checkboxes, badges, kbd, menu items), `RadiusMd` 6 (buttons,
 inputs, segmented), `RadiusLg` 8 (cards, popovers, list containers), `RadiusXl` 12 (dialogs, drawers' exposed corners).
-`RadiusButton` follows `RadiusMd` except at the Pill axis (9999). Uniform radius must be clamped to `min(w,h)/2` before
-reaching Direct2D (D2D clamps per-axis and produces lopsided corners otherwise).
+`RadiusButton` follows `RadiusMd` except at the Pill axis, where it takes the `RadiusPill` sentinel (9999, §3.6).
+Uniform radius must be clamped to `min(w,h)/2` before reaching Direct2D (D2D clamps per-axis and produces lopsided
+corners otherwise).
 
 Elevation ramp (dark relies on surface steps + border, so dark shadows are soft and low-contrast; light shadows carry
 more of the depth):
