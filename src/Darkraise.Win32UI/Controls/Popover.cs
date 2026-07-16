@@ -424,10 +424,9 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
         if (_leaving && Handle != IntPtr.Zero)
         {
             _leaving = false;
-            _isOpen = true;
             if (!_openPopovers.Contains(this))
                 _openPopovers.Add(this);
-            PushOverlayRegistration();
+            LogicalOpen();
             StartAnim();
             if (CapturesMouseOnOpen)
                 NativeMethods.SetCapture(Handle);
@@ -459,10 +458,9 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
                 _openPopovers[^1].Close();
         }
 
-        _isOpen = true;
         _isOpening = true;
         _openPopovers.Add(this);
-        PushOverlayRegistration();
+        LogicalOpen();
 
         _dpiScale = DpiUtil.ScaleFor(TriggerHostHandle());
         var (pw, ph) = MeasurePopupContent();
@@ -544,9 +542,21 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
             _animProgress = 1f;
         }
 
-        SubscribeToAncestorScroll();
-
         Opened?.Invoke();
+    }
+
+    /// <summary>
+    /// The per-popover state a logical open establishes — the exact counterpart of <see cref="LogicalClose"/>.
+    /// Every open path routes through here so none can drift from the others: the reopen-during-leave branch
+    /// re-registered the overlay but skipped <see cref="SubscribeToAncestorScroll"/>, leaving a popover
+    /// reopened mid-leave no longer tracking its trigger. The static <c>_openPopovers</c> stack stays with the
+    /// callers — the HWND-free test seam shares this method, and must not touch process-wide state.
+    /// </summary>
+    private void LogicalOpen()
+    {
+        _isOpen = true;
+        PushOverlayRegistration();
+        SubscribeToAncestorScroll();
     }
 
     /// <summary>Close the popup. Protected/virtual to mirror <see cref="Open"/>.</summary>
@@ -667,18 +677,16 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
     /// </summary>
     internal bool HwndFreeOpenForTest;
 
+    /// <summary>How many ancestor <see cref="ScrollViewer"/>s this popover currently tracks (test hook).</summary>
+    internal int AncestorScrollSubscriptionsForTest => _scrollViewers?.Count ?? 0;
+
     /// <summary>
-    /// Marks the popover open and registers its Esc-dismissal stack entry WITHOUT the native
-    /// window/D2D creation <see cref="Open"/> otherwise does — real popup HWNDs are thread-affine
-    /// and unsafe to create from a unit test under this suite's parallel test execution. Sets only
-    /// the two things <see cref="IDismissibleOverlay.DismissForEscape"/> and the router integration
-    /// actually depend on: <c>_isOpen</c> and the stack registration.
+    /// Performs the logical open WITHOUT the native window/D2D creation <see cref="Open"/> otherwise does —
+    /// real popup HWNDs are thread-affine and unsafe to create from a unit test under this suite's parallel
+    /// test execution. Shares <see cref="LogicalOpen"/> with production rather than restating a subset of it,
+    /// so a test cannot pass against bookkeeping the real open paths do not actually do.
     /// </summary>
-    internal void MarkOpenForTest()
-    {
-        _isOpen = true;
-        PushOverlayRegistration();
-    }
+    internal void MarkOpenForTest() => LogicalOpen();
 
     // Destroy the window + D2D resources. Called either immediately (no
     // animation) or after the leave animation completes.
