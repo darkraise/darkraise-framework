@@ -30,7 +30,7 @@ public class RadioGroup : Panel
     public RadioGroup()
     {
         Padding = new Padding(0);
-        Layout = new StackLayout(Orientation.Vertical, 6);
+        Layout = new StackLayout(Orientation.Vertical, Tokens.FormLabelGap);
         Focusable = true;
     }
 

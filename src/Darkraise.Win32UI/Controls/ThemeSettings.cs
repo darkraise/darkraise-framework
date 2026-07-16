@@ -325,7 +325,7 @@ public class ThemeSettings : Panel
         {
             var col = new Panel
             {
-                Layout = new StackLayout(Orientation.Vertical, 6) { Align = StackAlign.Stretch },
+                Layout = new StackLayout(Orientation.Vertical, Tokens.FormLabelGap) { Align = StackAlign.Stretch },
                 Padding = new Padding(0),
                 Surface = SurfaceLevel.None,
             };
@@ -449,7 +449,7 @@ public class ThemeSettings : Panel
 
             var col = new Panel
             {
-                Layout = new StackLayout(Orientation.Vertical, 6) { Align = StackAlign.Stretch },
+                Layout = new StackLayout(Orientation.Vertical, Tokens.FormLabelGap) { Align = StackAlign.Stretch },
                 Padding = new Padding(0),
                 Surface = SurfaceLevel.None,
             };

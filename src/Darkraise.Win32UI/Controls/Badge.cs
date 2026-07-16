@@ -278,14 +278,14 @@ public class Badge : ContainerControl
             return new BoxStyle { ClipChildren = false };
 
         var (bg, _, border) = GetColors();
-        // Pill shape — radius = half the badge height, capped at 9999 for full
+        // Pill shape — radius = half the badge height, capped at the pill sentinel for full
         // capsule on any reasonable height.
         return new BoxStyle
         {
             Background = bg.A > 0 ? bg : null,
             BorderColor = border,
             BorderWidth = border.HasValue ? 1f : 0f,
-            Radius = new CornerRadius(9999),
+            Radius = new CornerRadius(Tokens.RadiusPill),
         };
     }
 

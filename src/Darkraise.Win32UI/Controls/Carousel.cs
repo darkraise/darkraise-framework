@@ -262,7 +262,7 @@ public class Carousel : ContainerControl, IFrameTickable
             CarouselRounded.Sm => Tokens.RadiusSm,
             CarouselRounded.Md => Tokens.RadiusMd,
             CarouselRounded.Lg => Tokens.RadiusLg,
-            CarouselRounded.Full => 9999,
+            CarouselRounded.Full => Tokens.RadiusPill,
             _ => Tokens.RadiusLg,
         };
 
@@ -652,8 +652,8 @@ public class Carousel : ContainerControl, IFrameTickable
         if (ArrowsVisible)
         {
             var viewport = GetViewportArea(contentArea);
-            PaintArrow(ctx, GetArrowRect(right: false, viewport), IconKind.ChevronLeft, CanGoPrev, _hoveredArrow == 0);
-            PaintArrow(ctx, GetArrowRect(right: true, viewport), IconKind.ChevronRight, CanGoNext, _hoveredArrow == 1);
+            PaintArrow(ctx, GetArrowRect(right: false, viewport), IconKind.ChevronLeft, CanGoPrev, _hoveredArrow == 0, Tokens);
+            PaintArrow(ctx, GetArrowRect(right: true, viewport), IconKind.ChevronRight, CanGoNext, _hoveredArrow == 1, Tokens);
         }
 
         // Dots now sit below the viewport (containers.md), on the control's own background — no
@@ -675,16 +675,29 @@ public class Carousel : ContainerControl, IFrameTickable
         }
     }
 
-    private static void PaintArrow(IDrawingContext ctx, Rectangle r, IconKind chevron, bool enabled, bool hovered)
+    [ThemeExempt(
+        "fixed white on-scrim glyph over the theme-independent black media scrim — theme foreground tokens "
+            + "invert with mode and would break contrast over dark media"
+    )]
+    private static readonly Color MediaScrimGlyph = new(255, 255, 255, 230);
+
+    private static void PaintArrow(
+        IDrawingContext ctx,
+        Rectangle r,
+        IconKind chevron,
+        bool enabled,
+        bool hovered,
+        ThemeTokens tokens
+    )
     {
         // Arrows still overlay the slide media (unlike the dot row, which moved below the
         // viewport), so they keep their solid scrim plate for legibility over arbitrary media —
         // CL-19 owns any further arrow redesign. A disabled end (Loop = false) mutes the glyph.
-        var bg = enabled && hovered ? new Color(0, 0, 0, 120) : new Color(0, 0, 0, 70);
+        var bg = enabled && hovered ? tokens.ScrimMediaHover : tokens.ScrimMediaRest;
         ctx.FillEllipse(r.X, r.Y, r.Width, r.Height, bg);
 
         const float iconSize = 16f;
-        var fg = enabled ? new Color(255, 255, 255, 230) : new Color(255, 255, 255, 90);
+        var fg = enabled ? MediaScrimGlyph : MediaScrimGlyph.WithAlpha((byte)(MediaScrimGlyph.A * tokens.DisabledOpacity));
         IconPainter.Stroke(ctx, chevron, r.X + (r.Width - iconSize) / 2f, r.Y + (r.Height - iconSize) / 2f, iconSize, fg);
     }
 }

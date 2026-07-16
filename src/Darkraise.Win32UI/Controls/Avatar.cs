@@ -126,7 +126,7 @@ public class Avatar : Control
             BorderColor = border,
             BorderWidth = border.HasValue ? 1f : 0f,
             // Full circle.
-            Radius = new CornerRadius(9999),
+            Radius = new CornerRadius(Tokens.RadiusPill),
         };
     }
 

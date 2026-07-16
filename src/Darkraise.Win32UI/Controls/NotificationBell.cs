@@ -68,7 +68,7 @@ public class NotificationBell : Control
             int badgeSize = txt.Length > 1 ? 18 : 14;
             int bx = cx + 6;
             int by = cy - 12;
-            ctx.FillRoundedRect(bx, by, badgeSize, 14, 9999, Tokens.Destructive.Base);
+            ctx.FillRoundedRect(bx, by, badgeSize, 14, Tokens.RadiusPill, Tokens.Destructive.Base);
             ctx.DrawText(
                 txt,
                 Tokens.FontFamily,

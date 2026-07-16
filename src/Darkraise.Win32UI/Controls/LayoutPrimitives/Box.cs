@@ -210,7 +210,7 @@ public class Box : Panel
             BoxRounded.Sm => Tokens.RadiusSm,
             BoxRounded.Md => Tokens.RadiusMd,
             BoxRounded.Lg => Tokens.RadiusLg,
-            BoxRounded.Full => 9999,
+            BoxRounded.Full => Tokens.RadiusPill,
             _ => 0,
         };
 

@@ -12,13 +12,25 @@ using Darkraise.Win32UI.Theming;
 /// </summary>
 public class SidebarSection : Panel
 {
+    [ThemeExempt(
+        "hand-tuned rail rhythm; diverges from navigation.md's SpacingLg-per-section model — "
+            + "reconciliation owned by the 8.7 docs pass"
+    )]
+    private static readonly Padding SectionPadding = new(4, 2, 4, 8);
+
+    [ThemeExempt(
+        "hand-tuned rail rhythm; diverges from navigation.md's SpacingLg-per-section model — "
+            + "reconciliation owned by the 8.7 docs pass"
+    )]
+    private static readonly Margin LabelMargin = new(8, 2, 0, 6);
+
     private readonly Label? _labelControl;
     private readonly Panel _itemsHost;
     private bool _isCollapsed;
 
     public SidebarSection(string? label = null)
     {
-        Padding = new Padding(4, 2, 4, 8);
+        Padding = SectionPadding;
         Surface = SurfaceLevel.None;
         Layout = new StackLayout(Orientation.Vertical, 2);
 
@@ -30,7 +42,7 @@ public class SidebarSection : Panel
                 FontSizeKind = FontSize.Sm,
                 FontWeight = Tokens.FontWeightBold,
                 TextColor = ThemeColor.Muted,
-                Margin = new Margin(8, 2, 0, 6),
+                Margin = LabelMargin,
             };
             Add(_labelControl);
         }

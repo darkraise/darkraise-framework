@@ -17,6 +17,18 @@ using Darkraise.Win32UI.Theming;
 /// </summary>
 public class Sidebar : Panel, IFrameTickable
 {
+    [ThemeExempt(
+        "hand-tuned rail rhythm; diverges from navigation.md's SpacingLg-per-section model — "
+            + "reconciliation owned by the 8.7 docs pass"
+    )]
+    private static readonly Padding SectionsHostPadding = new(0, 2, 0, 6);
+
+    [ThemeExempt(
+        "hand-tuned rail rhythm; diverges from navigation.md's SpacingLg-per-section model — "
+            + "reconciliation owned by the 8.7 docs pass"
+    )]
+    private const int InterSectionGap = 2;
+
     private readonly Panel _topStrip;
     private readonly DockLayout _stripDock;
     private readonly StackLayout _stripCenterLayout;
@@ -94,9 +106,9 @@ public class Sidebar : Panel, IFrameTickable
         _scroll = new ScrollViewer { AlwaysReserveScrollbarSpace = true };
         _sectionsHost = new Panel
         {
-            Padding = new Padding(0, 2, 0, 6),
+            Padding = SectionsHostPadding,
             Surface = SurfaceLevel.None,
-            Layout = new StackLayout(Orientation.Vertical, 2),
+            Layout = new StackLayout(Orientation.Vertical, InterSectionGap),
         };
         _scroll.Add(_sectionsHost);
 

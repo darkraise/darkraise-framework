@@ -88,10 +88,6 @@ public class Window : ContainerControl
     // Drives a dim scrim painted over the whole window so it reads as inactive.
     private bool _disabledDimmed;
 
-    // ~40% black wash — darkens the blocked window in both light and dark themes
-    // without fully hiding its content, matching the modal-backdrop convention.
-    private static readonly Color DisabledDimScrim = new(0, 0, 0, 100);
-
     private bool _trackingNcMouse;
     private bool _trackingMouse;
     private int _pressedNcButton = NativeConstants.HTNOWHERE;
@@ -669,7 +665,7 @@ public class Window : ContainerControl
         // with a scrim so it visibly reads as inactive and the modal stands out. Painted
         // here — after children, before the border — so it covers the entire content.
         if (_disabledDimmed)
-            ctx.FillRectangle(0, 0, area.Width, area.Height, DisabledDimScrim);
+            ctx.FillRectangle(0, 0, area.Width, area.Height, Tokens.ScrimOwnerDim);
 
         // Optional painted client-area border, opt-in via WindowChrome.BorderThickness
         // (default 0 = off). The window's edge border is the DWM frame line set in

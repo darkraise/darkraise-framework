@@ -95,7 +95,11 @@ public class LiteralBaselineTests
     private static readonly Regex InlineColorPattern = new(@"new Color\(\s*\d", RegexOptions.Compiled);
 
     [Fact]
-    public void InlineColors_MatchPinnedBaseline() => AssertRatchet("inline colors: new Color(<digit>…)", InlineColorPattern, 17);
+    public void InlineColors_MatchPinnedBaseline() =>
+        // Task 8.2b wave 1 (rulings 3/4): the Carousel media-scrim pair and ModalDialog backdrop
+        // resolve from the §3.6 per-role scrim constants, and the Carousel arrow glyph pair moved
+        // to a [ThemeExempt] target-typed field — 5 fewer matches (17 -> 12).
+        AssertRatchet("inline colors: new Color(<digit>…)", InlineColorPattern, 12);
 
     // ── Pattern 2: hardcoded font-family strings ────────────────────────────
     // Any string literal opening with a known family name. Phases 1-2 already routed every

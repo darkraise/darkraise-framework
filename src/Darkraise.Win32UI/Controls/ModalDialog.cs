@@ -417,7 +417,7 @@ public class ModalDialog : ContainerControl, IFrameTickable, IVisualEffect
     {
         // Painted at full strength; the node-level Opacity (driven by the open
         // progress) fades the whole dialog — backdrop included — as one unit.
-        var scrim = new Color(0, 0, 0, 110);
+        var scrim = Tokens.ScrimModalBackdrop;
         if (BackdropBlur > 0)
             ctx.FillRoundedRectBackdropBlur(0, 0, Width, Height, new CornerRadius(0), BackdropBlur, scrim);
         else
