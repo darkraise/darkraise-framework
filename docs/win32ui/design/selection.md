@@ -398,19 +398,23 @@ out of bounds). The container clips rows to its rounded rect — clip before scr
 options — `ComboBox`. NOT for non-exclusive toggles — a toggle-button group.
 
 ### Anatomy
-- **Track:** `SurfaceSunken` fill, 1px `Border`, `RadiusMd`; heights `CellSm`/`Cell`/`CellLg`; inner inset `SpacingXs`
-  on all sides.
-- **Segments:** equal width by default (hug-content allowed when labels differ wildly), each a rounded rect of
-  `RadiusMd` minus the inset (visually `RadiusSm`), label Small 12/600 for `CellSm`, Body 13/600 otherwise, optional
-  16px leading icon with `SpacingXs` gap, horizontal padding `SpacingMd`.
-- **Selection chip:** one solid `Primary` rounded rect, exactly the size of a segment's inner rect, rendered under the
-  labels; the selected label is `Primary.Foreground`, unselected labels `ForegroundMuted`.
+- **Track:** the fill is the variant's — `Surface1` for Filled/Elevated, the host surface showing through for
+  Outlined — with a 1px `Border` outline at `RadiusMd`; heights `CellSm`/`Cell`/`CellLg`; segment fills inset 1px
+  from the border (the Elevated chip floats on a 2px inset).
+- **Segments:** equal width by default (hug-content allowed when labels differ wildly); end segments round their
+  outer corners at `RadiusMd` minus the inset, interior segments are square; label Small 12/600 for `CellSm`, Body
+  13/600 otherwise, optional 16px leading icon with `SpacingXs` gap, horizontal padding `SpacingMd`. A 1px `Border`
+  separator sits between unselected neighbors (skipped beside the selection; Elevated has none).
+- **Selection chip:** one solid `Primary` rounded rect filling the selected segment's inner rect, rendered under the
+  labels; the selected label is on-color (`Primary.Foreground`) in Filled/Elevated and `Primary` in Outlined;
+  unselected labels are `Foreground` (`ForegroundMuted` in Elevated).
 - Vertical orientation mirrors all of this top-to-bottom.
 
 ### Variants & sizes
 Three variants (`SegmentedVariant`): **Filled** (default), **Outlined**, and **Elevated**. **Filled** — a `Surface1`
 track with the selected segment painted as a solid `Primary` chip filling the cell (`Primary.Foreground` label);
-unselected labels `Foreground`, a hovered-unselected segment `Surface3`. **Outlined** — a transparent track (the host
+unselected labels `Foreground`, a hovered-unselected segment one visible step above the track (`Surface2` on
+page-level hosts, resolved host-relatively per §3.1). **Outlined** — a transparent track (the host
 surface shows through) with a 1px `Primary` outline around the selected segment over a `Surface2` inner fill and a
 `Primary` label; for placement on already-sunken surfaces where a second well would over-nest. **Elevated** — a
 `Surface1` track with the selection rendered as a *floating* inset `Primary` chip (the raised look), `ForegroundMuted`
@@ -421,18 +425,19 @@ exist.
 ### States
 | State | Recipe |
 |---|---|
-| Rest | Track + muted labels per Anatomy. |
-| Hover (unselected segment) | Segment fill `Surface1` (one step above the sunken track); label `Foreground`. 90ms/140ms. |
-| Pressed | Segment fill `Surface2`. Instant in, 90ms out. |
+| Rest | Track + labels per Anatomy. |
+| Hover (unselected segment) | Segment fill one visible step above the `Surface1` track (`Surface2` on page-level hosts, resolved host-relatively per §3.1/§6); label `Foreground`. 90ms/140ms. |
+| Pressed | One further step (`Surface3` on page-level hosts). Instant in, 90ms out. |
 | Focus-visible | Halo + 1px `BorderFocus` around the whole control; the active segment is the selected one (selection follows focus). |
-| Selected | `Primary` chip + on-color label; hovering a selected segment shifts the chip to `Primary.Hover`. |
+| Selected | `Primary` chip + on-color label; the chip stays `Primary.Base` under the pointer — re-clicking the selected segment is a no-op, so it offers no hover shift. |
 | Disabled (control) | 45% opacity, `BorderSubtle` track border. Disabled single segments dim and are skipped. |
 | Invalid | Not applicable — segmented always has a value. Never render an unselected segmented control. |
 | Busy | Not applicable — switching is local. Busy the content region it controls instead. |
 
 ### Motion
 Selection change is a 90ms micro-fade (§2): the old segment's chip clears and the new segment's chip paints in —
-nothing slides between segments. Labels cross-fade `ForegroundMuted` ↔ on-color over the same 90ms. Hover fills 90ms.
+nothing slides between segments. Labels cross-fade between their unselected color and the on-color over the same
+90ms. Hover fills 90ms.
 Reduced motion: chip swaps instantly.
 
 ### Content & copy
