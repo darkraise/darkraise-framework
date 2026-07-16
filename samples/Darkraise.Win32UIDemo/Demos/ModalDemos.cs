@@ -120,9 +120,9 @@ internal static class ModalDemos
                 }
                 new ModalDialog
                 {
-                    Title = "Delete this?",
+                    Title = "Import failed",
                     Variant = SemanticVariant.Destructive,
-                    TitleIcon = IconKind.Trash2,
+                    TitleIcon = IconKind.CircleAlert,
                 }
                 """,
                 WrapRow(
@@ -823,6 +823,8 @@ internal static class ModalDemos
 
     private static ModalDialog BuildVariantDialog(SemanticVariant variant)
     {
+        // modals.md: destructive CONFIRMATION belongs to AlertDialog, so the Destructive
+        // example is a danger notice rather than a delete confirm.
         var (title, body, icon) = variant switch
         {
             SemanticVariant.Accent => (
@@ -834,14 +836,43 @@ internal static class ModalDemos
             SemanticVariant.Warning => ("Heads up", "This action may have unintended side effects.", IconKind.TriangleAlert),
             SemanticVariant.Info => ("Did you know?", "You can reopen closed tabs with Ctrl+Shift+T.", IconKind.Info),
             SemanticVariant.Destructive => (
-                "Delete this item?",
-                "This permanently removes the item. This cannot be undone.",
-                IconKind.Trash2
+                "Import failed",
+                "The file is corrupted and cannot be imported. Re-export it and try again.",
+                IconKind.CircleAlert
             ),
             _ => ("Dialog", "A standard dialog.", IconKind.MessageCircle),
         };
-        var confirm = variant == SemanticVariant.Destructive ? ButtonVariant.Destructive : ButtonVariant.Primary;
-        return BuildConfirmDialog(title, body, "Cancel", "OK", confirm, variant, icon);
+
+        var dialog = new ModalDialog
+        {
+            Title = title,
+            Variant = variant,
+            TitleIcon = icon,
+        };
+        var content = new LPC.Stack { Gap = LPC.StackGap.Sm };
+        content.Add(
+            new Label
+            {
+                Text = body,
+                Wrap = true,
+                Width = 460,
+                TextColor = ThemeColor.Muted,
+            }
+        );
+        dialog.Content = content;
+        // §9 voice: buttons name the action's result — never "OK". Notices take a single
+        // acknowledgement; the Warning decision keeps a Cancel + verb pair.
+        dialog.Footer = variant switch
+        {
+            SemanticVariant.Warning => DialogFooter(
+                dialog,
+                ("Cancel", ButtonVariant.Outline),
+                ("Continue", ButtonVariant.Primary)
+            ),
+            SemanticVariant.Destructive => DialogFooter(dialog, ("Close", ButtonVariant.Primary)),
+            _ => DialogFooter(dialog, ("Got it", ButtonVariant.Primary)),
+        };
+        return dialog;
     }
 
     private static Control BuildRichDialog()

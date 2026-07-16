@@ -76,9 +76,16 @@ internal static class WindowDialogDemos
                     Trigger("Success", () => Msg("Saved", "Your changes were saved.", SemanticVariant.Success)),
                     Trigger("Warning", () => Msg("Careful", "This action needs your attention.", SemanticVariant.Warning)),
                     Trigger("Info", () => Msg("Info", "Just so you know.", SemanticVariant.Info)),
+                    // Destructive confirmation itself belongs to AlertDialog (modals.md), so the
+                    // destructive WindowDialog example is an error notice, not a delete confirm.
                     Trigger(
                         "Destructive",
-                        () => Msg("Delete item?", "This cannot be undone.", SemanticVariant.Destructive, DialogButtons.OKCancel)
+                        () =>
+                            Msg(
+                                "Delete failed",
+                                "The item is locked by another process. Close it and try again.",
+                                SemanticVariant.Destructive
+                            )
                     )
                 )
             )
@@ -88,14 +95,29 @@ internal static class WindowDialogDemos
             Section(
                 "Button presets",
                 Row(
-                    Trigger("OK", () => Msg("OK", "Single acknowledge button.", SemanticVariant.Default, DialogButtons.OK)),
+                    Trigger(
+                        "OK",
+                        () => Msg("Backup complete", "Single acknowledge button.", SemanticVariant.Default, DialogButtons.OK)
+                    ),
                     Trigger(
                         "OK / Cancel",
-                        () => Msg("Confirm", "Proceed with the operation?", SemanticVariant.Accent, DialogButtons.OKCancel)
+                        () =>
+                            Msg(
+                                "Rebuild search index?",
+                                "The app stays usable while the index rebuilds.",
+                                SemanticVariant.Accent,
+                                DialogButtons.OKCancel
+                            )
                     ),
                     Trigger(
                         "Yes / No",
-                        () => Msg("Question", "Do you want to continue?", SemanticVariant.Info, DialogButtons.YesNo)
+                        () =>
+                            Msg(
+                                "Apply update now?",
+                                "The app restarts after updating.",
+                                SemanticVariant.Info,
+                                DialogButtons.YesNo
+                            )
                     ),
                     Trigger(
                         "Yes / No / Cancel",
