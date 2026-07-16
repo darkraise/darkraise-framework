@@ -53,7 +53,159 @@ internal static class StatusDemos
             IconKind.Bell,
             () => Page("NotificationBell", "Header bell with an unread-count badge.", BuildNotificationBell())
         );
+        yield return new Entry(
+            "StatusBar",
+            IconKind.PanelBottom,
+            () =>
+                Page(
+                    "StatusBar",
+                    "The persistent strip at the bottom edge of a main window for ambient, glanceable state — "
+                        + "a docked composition of existing controls (window-shell pattern), not a widget.",
+                    BuildStatusBar()
+                )
+        );
     }
+
+    private static Control BuildStatusBar()
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+
+        stack.Add(
+            Section(
+                "Read-only (message + indicator cells)",
+                """
+                // CellSm (24px) strip on SurfaceHeader with a 1px top hairline; the leading
+                // message flexes, fixed indicator cells right-align. Inert and interactive
+                // cells look identical at rest. Resting message is "Ready" — never blank.
+                var bar = new Panel
+                {
+                    Height = 24,
+                    Padding = new Padding(8, 0),
+                    Surface = SurfaceLevel.Header,
+                    BorderThickness = new BorderThickness(0, 1, 0, 0), // top hairline
+                };
+                bar.Layout = new DockLayout(); // trailing cells dock Right, the message fills
+                """,
+                MockWindow(
+                    StatusBarStrip(StatusMessage("Ready"), StatusCell("Ln 42, Col 8"), StatusCell("UTF-8"), StatusCell("120%"))
+                )
+            )
+        );
+
+        var encoding = new Button
+        {
+            Text = "UTF-8",
+            Variant = ButtonVariant.Ghost,
+            Size = ButtonSize.Sm,
+        };
+        View.Tooltip(encoding, "Change file encoding");
+        var zoom = new Button
+        {
+            Text = "120%",
+            Variant = ButtonVariant.Ghost,
+            Size = ButtonSize.Sm,
+        };
+        View.Tooltip(zoom, "Change zoom");
+        stack.Add(
+            Section(
+                "Interactive cells (flat buttons opening pickers)",
+                """
+                // Only cells with an action get interactivity; they style identically to inert
+                // cells at rest — hover and a tooltip naming the action ("Change file encoding")
+                // carry clickability. Ghost Sm buttons are CellSm-high, matching the bar.
+                var encoding = new Button { Text = "UTF-8", Variant = ButtonVariant.Ghost, Size = ButtonSize.Sm };
+                View.Tooltip(encoding, "Change file encoding");
+                """,
+                MockWindow(StatusBarStrip(StatusMessage("Saved 2 minutes ago"), StatusCell("Ln 42, Col 8"), encoding, zoom))
+            )
+        );
+
+        var progressCell = new LPC.Inline { Gap = LPC.StackGap.Xs, Align = StackAlign.Center };
+        progressCell.Add(StatusCell("Indexing"));
+        progressCell.Add(
+            new ProgressBar
+            {
+                Width = 120,
+                Height = 4,
+                Value = 48,
+            }
+        );
+        stack.Add(
+            Section(
+                "Progress-bearing (inline 120px determinate cell)",
+                """
+                // Background work adds one fixed 120px determinate cell; it appears and
+                // disappears with the work — the bar itself never grows (one height, always).
+                // The message zone may narrate: "Indexing 3,204 files…".
+                var cell = new Inline { Gap = StackGap.Xs, Align = StackAlign.Center };
+                cell.Add(label);
+                cell.Add(new ProgressBar { Width = 120, Height = 4, Value = 48 });
+                """,
+                MockWindow(StatusBarStrip(StatusMessage("Indexing 3,204 files…"), progressCell, StatusCell("main")))
+            )
+        );
+
+        return stack;
+    }
+
+    // A bordered mock window frame so the bar reads as bottom-docked chrome, not a floating strip.
+    private static Control MockWindow(Control statusBar)
+    {
+        var frame = new Panel
+        {
+            Width = 560,
+            Height = 130,
+            ShowBorder = true,
+        };
+        var dock = new DockLayout();
+        frame.Layout = dock;
+        dock.SetDockPosition(statusBar, DockPosition.Bottom);
+        frame.Add(statusBar);
+        var content = new Panel { Padding = new Padding(12) };
+        content.Add(new Label { Text = "Document content", TextColor = ThemeColor.Subtle });
+        frame.Add(content);
+        return frame;
+    }
+
+    private static Control StatusBarStrip(Control message, params Control[] trailingCells)
+    {
+        var bar = new Panel
+        {
+            Height = 24,
+            Padding = new Padding(8, 0),
+            Surface = SurfaceLevel.Header,
+            BorderThickness = new BorderThickness(0, 1, 0, 0),
+        };
+        var dock = new DockLayout();
+        bar.Layout = dock;
+
+        var cells = new LPC.Inline { Gap = LPC.StackGap.Sm, Align = StackAlign.Center };
+        foreach (var cell in trailingCells)
+            cells.Add(cell);
+        dock.SetDockPosition(cells, DockPosition.Right);
+        bar.Add(cells);
+
+        var messageZone = new LPC.Inline { Align = StackAlign.Center };
+        messageZone.Add(message);
+        bar.Add(messageZone);
+        return bar;
+    }
+
+    private static Label StatusMessage(string text) =>
+        new()
+        {
+            Text = text,
+            FontSizeKind = FontSize.Sm,
+            TextColor = ThemeColor.Muted,
+        };
+
+    private static Label StatusCell(string text) =>
+        new()
+        {
+            Text = text,
+            FontSizeKind = FontSize.Sm,
+            TextColor = ThemeColor.Muted,
+        };
 
     private static Control BuildBadge()
     {
