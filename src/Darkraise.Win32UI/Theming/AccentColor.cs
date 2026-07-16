@@ -36,7 +36,9 @@ public static class AccentColor
 
     /// <summary>
     /// Resolve an accent's primary brand color — shade <b>500 in dark, 600 in light</b>
-    /// (design-system.md §3.4: the default Teal preset yields <c>#14B8A6</c> dark / <c>#0D9488</c> light).
+    /// (design-system.md §3.4: presets are stored as HSL ramps and resolve through HSL→RGB, so a channel
+    /// may differ from the printed reference by ±1/255 — the default Teal's nominal <c>#14B8A6</c> dark /
+    /// <c>#0D9488</c> light resolves <c>#14B8A5</c> in dark; verify against the resolved token, not the hex).
     /// The theme defaults to Dark so swatch/preview call sites that want the vivid brand shade need not
     /// pass a mode. <see cref="AccentPreset.Default"/> resolves to Teal (the §1 semantic-leakage default).
     /// </summary>
