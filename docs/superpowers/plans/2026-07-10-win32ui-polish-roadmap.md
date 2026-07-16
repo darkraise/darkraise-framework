@@ -542,14 +542,14 @@ acceptance. Order chosen so shared seams land first. All depend on Phases 1/3/4.
 - [x] **Task 8.4 — DONE 2026-07-15 (4e81a52..24c0707, opus APPROVED; D-7 residue = named ticket riding 8.5/8.7) —  — invalidation-hygiene sweep:** bare auto-properties that must `Invalidate`/`RequestHostLayout`
   (§M #10/#22/#23/#30/#31 + agents' P2 lists — Alert.Title, Icon.IconSize, Calendar props, DatePicker.Format,
   AppShell.Show* after Bind).
-- [ ] **Task 8.5 — perf/graphics leftovers (§M):** ImageView per-paint bitmap re-upload (#45 — cache the D2D bitmap
+- [x] **Task 8.5 — DONE 2026-07-16 (all 14 findings: #43=78e2853; 8.5a 78e2853..88cc17a opus APPROVED; 8.5b 120a2cb..347296c opus APPROVED WITH FIXES landed; #17=6efd1bf; #35 already fixed by a4c80f6) — perf/graphics leftovers (§M):** ImageView per-paint bitmap re-upload (#45 — cache the D2D bitmap
   keyed on ImageData), Menu per-call DWriteTextMeasurer (#3), MenuPopup DWM border re-push on theme change (#17),
   Combo/MultiSelect scroll-to-selection every open (#18), TreeView F2 rect with checkboxes (#20), DataGrid selection
   outline rounded clip (#19), Popover reopen re-subscribe (#16), SetClipPath/non-uniform-radius degradations
   (#1/#2 — document as [ThemeExempt]-style known limitation if not fixed), SVG arc-flag parsing (#43), inset-shadow
   clip radius (#6), ThemeSettings swatch hover overdraw (#35), CodeDisplay occurrence-highlight inlay shift (#33) +
   box-selection point mapping through folds/wrap/code-lens (#34).
-- [ ] **Task 8.6 — demo completion:** token-gallery page mirroring the mockup's "Theme tokens" section (Tier-1 +
+- [x] **Task 8.6 — DONE 2026-07-16 (8.6a gallery 861a65b; keyboard-walk pre-existed 2e94c53; 8.6b cleanup d8a7164..1438bf0; 8.6c coverage ea7e5cd..c4d3006; consolidated opus review APPROVED zero blockers — which also cleared the HWND guard, GUI harness, and detach-leak fix 5301b1c) — demo completion:** token-gallery page mirroring the mockup's "Theme tokens" section (Tier-1 +
   Tier-2 live specimens, both themes); keyboard-walk page (Phase 4); per-control variant/state rows the agents
   flagged missing (each findings file's "Demo/test gaps" section).
 - [ ] **Task 8.7 — final verification:** full suite green; AOT publish of the demo; both-theme capture set reviewed;
