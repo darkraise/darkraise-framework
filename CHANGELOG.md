@@ -1,0 +1,96 @@
+# Changelog
+
+All notable changes to the Darkraise Framework are documented in this file.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## [Unreleased]
+
+### Darkraise.Win32UI — 1.0 polish
+
+A framework-wide conformance pass bringing every control up to the published design
+system. Highlights, in consumer terms:
+
+#### Theming and design tokens
+
+- Complete token model: a nine-step surface ladder, a seven-step type ramp, spacing /
+  radius / motion scales, semantic color ramps (accent, destructive, warning, success,
+  info) with hover / pressed / on-color / subtle derivations, a five-color chart
+  palette, and derived recipe tokens (`SelectionFill`, `SubtleHoverFill`,
+  `HighlightFill`, `AccentBorderFor`, focus halo, `DisabledOpacity`). All palettes are
+  contrast-verified in both light and dark themes; the default accent is Teal.
+- Token discipline is **build-enforced**: analyzer diagnostic `DRUI020` fails the build
+  (error severity) on any hardcoded color, spacing, radius, size, font, weight, or
+  duration literal inside the control and builder layers. The only survivors are
+  audited `[ThemeExempt(reason)]` sites (fixed reference palettes such as the bracket
+  rainbow and color-picker presets).
+- Runtime theme switching now reaches everything, including detached pages, popover
+  content, and manually hosted subtrees — no stale-theme corners.
+
+#### Interaction states
+
+- Every interactive control implements the full state matrix: rest, hover, pressed,
+  focus-visible, disabled, invalid (`HasError`), and busy (`IsBusy`).
+- Hover and press fills are **host-surface-relative** — a control resting on a card,
+  an overlay, or the page always steps to a visibly different surface, in every
+  built-in palette and both themes.
+- Disabled rendering is one centralized 45% dim (per-control recolor branches are
+  gone); focus rings render only for keyboard focus; inputs, selection controls,
+  dialogs, and data surfaces expose error and busy states (including DataGrid and
+  Chart loading skeletons).
+
+#### Keyboard operability
+
+- Full keyboard reach across the framework: Tab traversal with focus scopes and modal
+  traps, an Esc dismissal chain that closes the innermost overlay first, Enter/Space
+  activation with proper arm/disarm semantics, roving focus in radio / segmented /
+  button groups, value keys on sliders, ratings, and scroll hosts, a complete menu
+  family key map (menubar, dropdown, context menus, submenus, type-ahead), DataGrid
+  header sort access and paging, Calendar grid navigation, typed segment editing in
+  the date/time fields, and Tab/Esc forwarding out of native edit hosts.
+
+#### Motion
+
+- All animation tempi are token-driven on one scale with accelerating exits; the OS
+  reduced-motion setting is honored everywhere (durations collapse, indicators degrade
+  per spec, smooth scrolling snaps); idle discipline holds — nothing ticks when
+  nothing is animating.
+
+#### Structural control rebuilds
+
+- ButtonGroup (fused segments with shared borders), Button size ramp (Sm/Md/Lg),
+  NumberInput (committed-value model, steppers, focused wheel, key auto-repeat),
+  TagsInput (real chip controls, paste splitting, validation), segmented date/time
+  editing in DateInput / TimePicker / DatePicker (culture-derived patterns,
+  never-coerce validation, keyboard-first open, focus restore on close), Calendar
+  range selection with band painting, CascadeSelect drill-in panels, AlertDialog as a
+  real modal control (semantic badge, busy verbs, type-to-confirm), a built-in
+  CodeDisplay find/replace bar, vertical Slider plus a rebuilt AngleSlider, and
+  HoverCard close-grace / Tooltip warm-chain hover timing.
+
+#### Layout and rendering correctness
+
+- Unbounded-measure guards across all containers (no more integer-overflow layouts),
+  universal Min/Max width and height, a per-container `Overflow` API, single-line text
+  ellipsis, hug-honest measurement, and density-scaled gap ladders.
+- Direct2D fixes: correct rounded and non-uniform corner clipping (including gradients
+  and inset shadows), cached image uploads, a shared text measurer (a COM leak is
+  fixed), and correct SVG arc-flag parsing.
+- A framework-wide leak is fixed: detaching a subtree (page navigation, popover close,
+  tab switch) now releases nested animation registrations and restores them on
+  reattach — previously a hidden animated control could keep the window repainting
+  every frame.
+
+#### Testing and verification
+
+- The suite stands at 6,363 tests with a **zero-HWND policy**: no test may create a
+  real window (enforced by a guard in the test host); real-window behavior is verified
+  by a dedicated GUI harness (`Darkraise.Win32UIGuiVerify`) with on-screen pixel
+  assertions, plus a full-page capture harness that renders every demo page in both
+  themes.
+
+#### Demo
+
+- The demo app now covers 104 pages: a live design-token gallery, a keyboard
+  operability walk, and variant/state rows for every control including busy and
+  invalid states — with all example copy conforming to the design system's writing
+  rules.
