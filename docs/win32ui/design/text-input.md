@@ -32,7 +32,7 @@ values (use `TagsInput`), or picking from a known set (use `ComboBox`/`Select`).
 - **Default** — the everyday bordered well described above.
 - **Flat** — no border, no fill of its own; inherits the host surface. Exists only for composition inside another
   bordered surface (`InputGroup`, `NumberInput`, DataGrid inline editors). Never place a Flat TextBox directly on a page.
-- **Search** — preset: prefix `search` icon + clearable + placeholder "Search…". Same geometry, no new tokens.
+- **Search** — preset: prefix `search` icon + clearable + placeholder "Search". Same geometry, no new tokens.
 - Sizes: `CellSm` (24, dense grids/toolbars, text inset drops to `SpacingSm`), `Cell` (32, default), `CellLg`
   (40, prominent forms; text inset stays `SpacingMd`). Type stays Body 13px at every size — density never shrinks type.
 
@@ -55,7 +55,8 @@ values (use `TagsInput`), or picking from a known set (use `ComboBox`/`Select`).
 - Caret blink is the only steady-state motion; it pauses while text is being typed.
 
 ### Content & copy
-- Placeholders are format examples, sentence case, no terminal period: "name@example.com", "Search projects…".
+- Placeholders are format examples, sentence case, no terminal period and no ellipsis (§9 — a placeholder is neither
+  of the two sanctioned cases): "name@example.com", "Search projects".
   Never use the placeholder to carry the label or an instruction.
 - `MaxLength` silently stops input at the limit; if the limit matters to the user, surface it via `Textarea`'s counter
   or `Field` hint ("Up to 40 characters") instead of letting text vanish.
@@ -209,7 +210,7 @@ Counter thresholds: `ForegroundSubtle` normally, `Warning` base at ≥90% of `Ma
 - Counter color changes fade 90ms.
 
 ### Content & copy
-- Placeholder is a one-line invitation: "Describe the issue…". Sentence case, ellipsis allowed here since typing continues the thought.
+- Placeholder is a one-line invitation: "Describe the issue". Sentence case, no ellipsis (§9).
 - Show the counter only when `MaxLength` exists or length genuinely matters — a counter on unlimited text is noise.
 - Hints about formatting ("Markdown supported") belong in the `Field` hint, not inside the box.
 
@@ -272,7 +273,7 @@ for a lone input with a label (use `Field` + `TextBox`) or for static prefix/suf
 
 ### Content & copy
 - Primary action names the result: "Send", "Post comment" — never "Submit" or "OK".
-- Placeholder invites the composition: "Write a reply…".
+- Placeholder invites the composition: "Write a reply".
 - A counter in the footer follows Textarea counter rules (Caption 11px, threshold colors).
 
 ### Keyboard & accessibility
@@ -460,7 +461,7 @@ phrases (chips beyond ~24 characters should be reconsidered as a list editor).
 ### Content & copy
 - Commit keys: `Enter` and comma; pasting "a, b, c" splits on commas and creates three chips.
 - Duplicates are rejected silently with a 150ms `BorderHover` pulse on the existing chip — no error message for a dupe.
-- Empty-state placeholder is an invitation: "Add a tag…". Chip labels render verbatim (no casing transform).
+- Empty-state placeholder is an invitation: "Add a tag". Chip labels render verbatim (no casing transform).
 
 ### Keyboard & accessibility
 - Typing edits the ghost input; `Enter`/comma commit; `Backspace` on an empty ghost input selects the last chip, a
