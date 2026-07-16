@@ -347,6 +347,31 @@ internal static class DateTimeDemos
 
         stack.Add(
             Section(
+                "Culture",
+                """
+                // Culture flows into the calendar popover (localized month + weekday names);
+                // the field's segment pattern comes from DisplayFormat/Format, not Culture.
+                new DatePicker
+                {
+                    Width = 220,
+                    Culture = new CultureInfo("de-DE"),
+                    SelectedDate = new DateTime(2026, 3, 28),
+                }
+                """,
+                LabeledRow(
+                    "German (open the calendar to see localized names)",
+                    new DatePicker
+                    {
+                        Width = 220,
+                        Culture = new System.Globalization.CultureInfo("de-DE"),
+                        SelectedDate = new DateTime(2026, 3, 28),
+                    }
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
                 "Bounded range",
                 """
                 new DatePicker
@@ -595,6 +620,42 @@ internal static class DateTimeDemos
                         DisplayDate = new DateTime(2026, 3, 1),
                         SelectedDate = new DateTime(2026, 3, 28),
                         FirstDayOfWeek = DayOfWeek.Monday,
+                    }
+                )
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Culture",
+                """
+                // Culture localizes the month title and the weekday headers. It does not move
+                // the week start — pair it with FirstDayOfWeek for the locale's convention.
+                new Calendar
+                {
+                    Culture = new CultureInfo("fr-FR"),
+                    FirstDayOfWeek = DayOfWeek.Monday,
+                    DisplayDate = new DateTime(2026, 3, 1),
+                }
+                """,
+                LabeledRow(
+                    "French (fr-FR)",
+                    new Calendar
+                    {
+                        Culture = new System.Globalization.CultureInfo("fr-FR"),
+                        FirstDayOfWeek = DayOfWeek.Monday,
+                        DisplayDate = new DateTime(2026, 3, 1),
+                        SelectedDate = new DateTime(2026, 3, 28),
+                    }
+                ),
+                LabeledRow(
+                    "German (de-DE)",
+                    new Calendar
+                    {
+                        Culture = new System.Globalization.CultureInfo("de-DE"),
+                        FirstDayOfWeek = DayOfWeek.Monday,
+                        DisplayDate = new DateTime(2026, 3, 1),
+                        SelectedDate = new DateTime(2026, 3, 28),
                     }
                 )
             )
