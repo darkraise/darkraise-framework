@@ -239,7 +239,9 @@ internal sealed class ColorSwatchButton : Control
     }
 
     public int Diameter { get; set; } = 32;
-    public int Radius { get; set; } = 6;
+
+    /// <summary>Corner radius override; null resolves to <c>Tokens.RadiusMd</c> (a property initializer cannot reach instance tokens).</summary>
+    public int? Radius { get; set; }
 
     /// <summary>When true (preset items), the inactive border stays a thin subtle outline instead of the trigger border.</summary>
     public bool BorderlessWhenInactive { get; set; }
@@ -276,7 +278,7 @@ internal sealed class ColorSwatchButton : Control
         return new()
         {
             Background = _color,
-            Radius = new CornerRadius(Radius),
+            Radius = new CornerRadius(Radius ?? Tokens.RadiusMd),
             BorderColor = _active ? Tokens.Primary.Base : outline,
             BorderWidth = _active ? 2f : 1f,
             FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null,
@@ -352,6 +354,20 @@ internal sealed class HueSlider : Control
     protected override BoxStyle ComputeBoxStyle() =>
         new() { Background = Color.Transparent, FocusRing = IsFocusVisible ? FocusRing.Default(Tokens) : null };
 
+    [ThemeExempt(
+        "HSV hue-spectrum gradient stops — the six spectrum corners are constants of the color model, not themeable chrome"
+    )]
+    private static readonly GradientStop[] HueStops =
+    [
+        new(0f / 6f, new Color(255, 0, 0)),
+        new(1f / 6f, new Color(255, 255, 0)),
+        new(2f / 6f, new Color(0, 255, 0)),
+        new(3f / 6f, new Color(0, 255, 255)),
+        new(4f / 6f, new Color(0, 0, 255)),
+        new(5f / 6f, new Color(255, 0, 255)),
+        new(6f / 6f, new Color(255, 0, 0)),
+    ];
+
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
     {
         float x = contentArea.X;
@@ -360,23 +376,13 @@ internal sealed class HueSlider : Control
         float cy = contentArea.Y + contentArea.Height / 2f;
         float stripY = cy - stripH / 2f;
 
-        var stops = new[]
-        {
-            new GradientStop(0f / 6f, new Color(255, 0, 0)),
-            new GradientStop(1f / 6f, new Color(255, 255, 0)),
-            new GradientStop(2f / 6f, new Color(0, 255, 0)),
-            new GradientStop(3f / 6f, new Color(0, 255, 255)),
-            new GradientStop(4f / 6f, new Color(0, 0, 255)),
-            new GradientStop(5f / 6f, new Color(255, 0, 255)),
-            new GradientStop(6f / 6f, new Color(255, 0, 0)),
-        };
         ctx.FillRoundedRectGradient(
             x,
             stripY,
             w,
             stripH,
             new CornerRadius(stripH / 2f),
-            new LinearGradient((0f, 0.5f), (1f, 0.5f), stops)
+            new LinearGradient((0f, 0.5f), (1f, 0.5f), HueStops)
         );
 
         float px = x + (float)(_hue / 360.0) * w;

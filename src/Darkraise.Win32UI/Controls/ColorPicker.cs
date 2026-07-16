@@ -16,6 +16,7 @@ using Darkraise.Win32UI.Theming;
 public class ColorPicker : Panel
 {
     /// <summary>Default preset row — matches the web template's demo presets.</summary>
+    [ThemeExempt("fixed reference swatch table — the presets are content offered for picking, not theme chrome")]
     public static readonly IReadOnlyList<Color> DefaultPresets =
     [
         new(0xEF, 0x44, 0x44), // red
@@ -33,6 +34,10 @@ public class ColorPicker : Panel
     private double _h;
     private double _s;
     private double _v;
+
+    [ThemeExempt(
+        "initial Value seed: the selected color is user data, not themed chrome; black matches the web template's default"
+    )]
     private Color _value = new(0, 0, 0);
 
     private bool _built;
@@ -61,7 +66,7 @@ public class ColorPicker : Panel
 
     public ColorPicker()
     {
-        Layout = new StackLayout(Orientation.Vertical, 6) { Align = StackAlign.Stretch };
+        Layout = new StackLayout(Orientation.Vertical, Tokens.FormLabelGap) { Align = StackAlign.Stretch };
     }
 
     /// <summary>The selected colour (opaque). Setting it re-syncs the picker surfaces.</summary>
@@ -270,7 +275,10 @@ public class ColorPicker : Panel
             _hueSlider = new HueSlider();
             _hueSlider.Changed += OnHueChanged;
 
-            var area = new Panel { Layout = new StackLayout(Orientation.Vertical, 8) { Align = StackAlign.Stretch } };
+            var area = new Panel
+            {
+                Layout = new StackLayout(Orientation.Vertical, Tokens.SpacingSm) { Align = StackAlign.Stretch },
+            };
             area.Add(_spectrum);
             area.Add(_hueSlider);
             body.Add(area);
@@ -278,7 +286,7 @@ public class ColorPicker : Panel
 
         if (_showPresets)
         {
-            _presetGroup = new Panel { Layout = new FlowLayout(8, 8) };
+            _presetGroup = new Panel { Layout = new FlowLayout(Tokens.SpacingSm, Tokens.SpacingSm) };
             foreach (var preset in _presets)
             {
                 var item = new ColorSwatchButton

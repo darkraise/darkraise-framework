@@ -181,7 +181,7 @@ public class ColorPickerTests
 
             // Constructed under the default (Rounded) axis — the swatch/preset radii snapshot
             // whatever RadiusMd/RadiusSm were at build time.
-            int roundedMd = cp.SwatchForTests!.Radius;
+            int? roundedMd = cp.SwatchForTests!.Radius;
             Assert.NotEmpty(cp.PresetItemsForTests);
 
             ThemeManager.SetRadius(Radius.Sharp);
