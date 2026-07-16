@@ -450,8 +450,6 @@ public partial class CodeDisplay
     private (int Line, int VisCol) VisualPositionFromPoint(int x, int y)
     {
         int row = Math.Clamp((y - _textTop + _scrollY) / Math.Max(1, _lineHeight), 0, Math.Max(0, VisibleRowCount() - 1));
-        if (IsLensRow(row))
-            row = Math.Min(row + 1, Math.Max(0, VisibleRowCount() - 1)); // a lens row maps to the line it annotates
         float relX = x - _textX + _scrollX;
         int offset = relX <= 0 ? 0 : (int)Math.Round(relX / _charWidth);
         return (RowToLine(row), RowSegBase(row) + offset);
