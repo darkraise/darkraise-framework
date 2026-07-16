@@ -314,9 +314,7 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
             return;
 
         _d2dContext?.ClearBrushCache();
-
-        uint borderColor = (uint)(Tokens.Border.R | (Tokens.Border.G << 8) | (Tokens.Border.B << 16));
-        DwmSafe.SetWindowAttribute(Handle, NativeConstants.DWMWA_BORDER_COLOR, ref borderColor, sizeof(uint));
+        PopupChrome.SetBorderColor(Handle, Tokens.Border);
 
         if (Content is null)
             return;
@@ -480,11 +478,8 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
         CreateHandleCore(IntPtr.Zero, pos.X, pos.Y, DpiUtil.ToPhysical(pw, _dpiScale), DpiUtil.ToPhysical(ph, _dpiScale));
 
         // DWM anti-aliased rounded corners + themed border (Windows 11+)
-        int cornerPref = NativeConstants.DWMWCP_ROUND;
-        DwmSafe.SetWindowAttribute(Handle, NativeConstants.DWMWA_WINDOW_CORNER_PREFERENCE, ref cornerPref, sizeof(int));
-
-        uint borderColor = (uint)(Tokens.Border.R | (Tokens.Border.G << 8) | (Tokens.Border.B << 16));
-        DwmSafe.SetWindowAttribute(Handle, NativeConstants.DWMWA_BORDER_COLOR, ref borderColor, sizeof(uint));
+        PopupChrome.RoundCorners(Handle);
+        PopupChrome.SetBorderColor(Handle, Tokens.Border);
 
         // Create D2D render target for this popup HWND
         _d2dManager = new D2DRenderTargetManager(Handle);

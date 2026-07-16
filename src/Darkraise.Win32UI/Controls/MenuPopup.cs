@@ -95,12 +95,36 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay
 
     private MenuPopup Root => _parent is null ? this : _parent.Root;
 
+    /// <summary>The DWM frame border colour last resolved from the tokens and pushed at <see cref="Handle"/>.</summary>
+    private uint _pushedBorderColor;
+
+    internal uint PushedDwmBorderColorForTest => _pushedBorderColor;
+
+    private void PushDwmBorderColor()
+    {
+        _pushedBorderColor = PopupChrome.ColorRef(Tokens.Border);
+        PopupChrome.SetBorderColor(Handle, Tokens.Border);
+    }
+
     public MenuPopup(List<MenuItem> items, Action? onDismiss)
     {
         _items = items;
         _onDismiss = onDismiss;
         UsesBoxModel = true;
         HostSurfaceOverride = SurfaceLevel.Overlay; // see ProvidedSurface above
+    }
+
+    /// <summary>
+    /// The frame border is a DWM window attribute, not something this paints, so the base repaint
+    /// alone would leave an open menu wearing the old theme's frame — re-push it. The rows need no
+    /// walk: they are <see cref="MenuItem"/> data repainted from the live tokens, and each sub-popup
+    /// owns its own handle and so receives this callback itself.
+    /// </summary>
+    protected internal override void OnThemeChanged()
+    {
+        base.OnThemeChanged();
+        _d2dContext?.ClearBrushCache();
+        PushDwmBorderColor();
     }
 
     protected override string GetWindowClassName() => "DarkraiseMenuPopup";
@@ -143,10 +167,8 @@ internal class MenuPopup : Control, IKeyboardNavigableOverlay
         CreateHandleCore(IntPtr.Zero, pos.X, pos.Y, pw, ph);
 
         // DWM anti-aliased rounded corners + themed border (Windows 11+), like Popover.
-        int cornerPref = NativeConstants.DWMWCP_ROUND;
-        DwmSafe.SetWindowAttribute(Handle, NativeConstants.DWMWA_WINDOW_CORNER_PREFERENCE, ref cornerPref, sizeof(int));
-        uint borderColor = (uint)(Tokens.Border.R | (Tokens.Border.G << 8) | (Tokens.Border.B << 16));
-        DwmSafe.SetWindowAttribute(Handle, NativeConstants.DWMWA_BORDER_COLOR, ref borderColor, sizeof(uint));
+        PopupChrome.RoundCorners(Handle);
+        PushDwmBorderColor();
 
         // A popup HWND needs its OWN D2D render target. Without it WM_PAINT falls through to
         // DefWindowProc and the menu never draws — the "right-click shows nothing" bug. Created
