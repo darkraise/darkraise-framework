@@ -40,8 +40,15 @@ public enum AxisEditor
 public class ThemeSettings : Panel
 {
     private const int LabelWidth = 110;
-    private const int FormPadding = 16;
-    private const int RowGap = 12;
+    private int FormPadding => Tokens.ContainerPadding;
+    private int RowGap => Tokens.StackGap;
+
+    [ThemeExempt(
+        "6px accent-swatch grid gap is web-parity (mirrors the web ThemeSwitcher swatch grid) and feeds the "
+            + "wrap/column math — a grid-gap role off the §5 scale, distinct from the FormLabelGap label-gap role "
+            + "(controller ruling 1); snapping to SpacingXs/SpacingSm would visibly change the grid"
+    )]
+    private const int SwatchGridGap = 6;
 
     // Below this width the side-by-side label + control row doesn't leave room for the segmented
     // controls (~210px), so rows stack the label above a full-width control instead.
@@ -69,7 +76,7 @@ public class ThemeSettings : Panel
         ShowBorder = true;
         CornerRadius = Tokens.RadiusMd; // tracks the theme radius axis (kept in sync by SyncFromTheme)
         Padding = new Padding(FormPadding);
-        Layout = new StackLayout(Orientation.Vertical, 12);
+        Layout = new StackLayout(Orientation.Vertical, Tokens.StackGap);
         Width = WidthForSize(_size); // semantic default; setting Width or Size directly overrides it
         RebuildRows();
         // Rows snapshot ThemeManager state when built; resync them whenever an
@@ -96,7 +103,11 @@ public class ThemeSettings : Panel
         }
         // The radius axis is one of the synced tokens — re-resolve the panel's own corner so the
         // container tracks the setting (the rows above only resync their values, not the chrome).
+        // Padding and the row-stack gap snapshot token values at construction, so they re-resolve
+        // here too.
         CornerRadius = Tokens.RadiusMd;
+        Padding = new Padding(FormPadding);
+        Layout = new StackLayout(Orientation.Vertical, Tokens.StackGap);
         InvalidateBoxStyle(animate: false);
         Invalidate();
     }
@@ -206,6 +217,10 @@ public class ThemeSettings : Panel
         base.OnResize();
     }
 
+    [ThemeExempt(
+        "ThemeSettingsSize preset form widths (280/340/420) are intrinsic control design mirroring the web "
+            + "ThemeSwitcher popover body width; no width token exists to express overall form widths"
+    )]
     private static int WidthForSize(ThemeSettingsSize size) =>
         size switch
         {
@@ -276,12 +291,11 @@ public class ThemeSettings : Panel
 
     // ── Row layout helpers ──
 
-    private static Panel NewRow()
+    private Panel NewRow()
     {
         return new Panel
         {
-            Layout = new StackLayout(Orientation.Horizontal, 12) { Align = StackAlign.Center },
-            Padding = new Padding(0),
+            Layout = new StackLayout(Orientation.Horizontal, RowGap) { Align = StackAlign.Center },
             Surface = SurfaceLevel.None,
         };
     }
@@ -326,7 +340,6 @@ public class ThemeSettings : Panel
             var col = new Panel
             {
                 Layout = new StackLayout(Orientation.Vertical, Tokens.FormLabelGap) { Align = StackAlign.Stretch },
-                Padding = new Padding(0),
                 Surface = SurfaceLevel.None,
             };
             col.Add(NewInlineLabel(label));
@@ -440,7 +453,6 @@ public class ThemeSettings : Panel
             var bottom = new Panel
             {
                 Layout = bottomDock,
-                Padding = new Padding(0),
                 Surface = SurfaceLevel.None,
                 Height = 24,
             };
@@ -450,7 +462,6 @@ public class ThemeSettings : Panel
             var col = new Panel
             {
                 Layout = new StackLayout(Orientation.Vertical, Tokens.FormLabelGap) { Align = StackAlign.Stretch },
-                Padding = new Padding(0),
                 Surface = SurfaceLevel.None,
             };
             col.Add(NewInlineLabel(label));
@@ -468,7 +479,6 @@ public class ThemeSettings : Panel
         var row = new Panel
         {
             Layout = dock,
-            Padding = new Padding(0),
             Surface = SurfaceLevel.None,
             Height = 24,
         };
@@ -517,8 +527,8 @@ public class ThemeSettings : Panel
 
     private Panel BuildAccentRow()
     {
-        const int swatch = 24,
-            gap = 6;
+        const int swatch = 24;
+        const int gap = SwatchGridGap;
         int count = 0;
         foreach (var preset in Enum.GetValues<AccentPreset>())
             if (preset != AccentPreset.Default)
@@ -535,7 +545,6 @@ public class ThemeSettings : Panel
         var grid = new Panel
         {
             Layout = new FlowLayout(hSpacing: gap, vSpacing: gap),
-            Padding = new Padding(0),
             Surface = SurfaceLevel.None,
             Width = cols * swatch + (cols - 1) * gap,
             Height = Math.Max(swatch, gridRows * swatch + Math.Max(0, gridRows - 1) * gap),
