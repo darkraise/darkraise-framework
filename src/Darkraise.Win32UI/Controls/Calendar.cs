@@ -10,13 +10,13 @@ public class Calendar : Control, IFrameTickable
 {
     // ── Layout constants ──
 
-    private const int DefaultWidth = 276;
+    private static int DefaultWidth => Cols * CellSize + 2 * HorizPadding;
     private const int DefaultHeight = 328;
     private const int CellSize = 36;
     private const int HeaderHeight = 36;
     private const int DayHeaderHeight = 28;
     private const int FooterHeight = 36;
-    private const int HorizPadding = 12;
+    private static int HorizPadding => ThemeManager.Current.SpacingMd;
     private const int Cols = 7;
     private const int Rows = 6;
     private const int YearCols = 4;
@@ -768,6 +768,10 @@ public class Calendar : Control, IFrameTickable
         }
     }
 
+    [ThemeExempt(
+        "the zeros square the range band's shared inner corners — only the endpoint caps round (date-time.md "
+            + "renders the range as one strip); structural geometry, the cap radius is caller-supplied and token-derived"
+    )]
     private static CornerRadius EndpointCorners(DateTime date, DateTime? effFrom, DateTime? effTo, float radius)
     {
         bool leftCap = date == effFrom;

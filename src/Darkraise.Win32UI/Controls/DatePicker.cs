@@ -36,7 +36,7 @@ public class DatePicker : Panel
     public DatePicker()
     {
         UsesBoxModel = true;
-        Padding = new Padding(0);
+        Padding = Padding.Zero;
         Width = 200;
 
         var dock = new DockLayout();
@@ -273,7 +273,7 @@ public class DatePicker : Panel
             Target = this,
             Content = _calendar,
             Placement = PopoverPlacement.BottomStart,
-            ContentPadding = 0,
+            ContentPadding = Popover.NoContentPadding,
             // The trigger strip opens the popover itself (OnTriggerPressed); the field's own segment
             // clicks must not also toggle it (date-time.md: "don't open the popover on field focus").
             AttachTriggerEvents = false,

@@ -26,7 +26,7 @@ public class DateInput : Panel
     public DateInput()
     {
         UsesBoxModel = true;
-        Padding = new Padding(0);
+        Padding = Padding.Zero;
 
         _field = new SegmentedDateTimeField();
         _field.SetPattern(CultureInfo.CurrentCulture.DateTimeFormat.ShortDatePattern);

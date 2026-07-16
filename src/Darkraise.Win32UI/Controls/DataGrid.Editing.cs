@@ -697,7 +697,7 @@ public partial class DataGrid
                 AttachTriggerEvents = false,
                 Target = this,
                 Placement = PopoverPlacement.BottomStart,
-                ContentPadding = 0,
+                ContentPadding = Popover.NoContentPadding,
                 DismissOnTriggerClick = false,
             };
             _comboPopover.Closed += OnComboPopoverClosed;
@@ -755,7 +755,7 @@ public partial class DataGrid
                 AttachTriggerEvents = false,
                 Target = this,
                 Placement = PopoverPlacement.BottomStart,
-                ContentPadding = 0,
+                ContentPadding = Popover.NoContentPadding,
                 DismissOnTriggerClick = false,
             };
             _datePopover.Closed += OnDatePopoverClosed;

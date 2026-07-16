@@ -307,7 +307,7 @@ public class ComboBox : Control, IFrameTickable
             Target = this,
             Content = _list,
             Placement = PopoverPlacement.BottomStart,
-            ContentPadding = 0,
+            ContentPadding = Popover.NoContentPadding,
             DismissOnTriggerClick = false,
         };
         _popover.Opened += () =>

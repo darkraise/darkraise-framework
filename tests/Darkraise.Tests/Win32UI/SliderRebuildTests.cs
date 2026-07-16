@@ -134,9 +134,11 @@ public class SliderRebuildTests
             Step = 2,
             Value = 4,
         };
-        Assert.True(s.OnKeyDown(0x26)); // VK_UP
+        // The explicit-shift seam, not OnKeyDown(int): that overload reads the LIVE keyboard via
+        // GetKeyState, so a physically-held Shift during the run turns Step into 10x and flakes.
+        Assert.True(s.OnKeyDown(0x26, shift: false)); // VK_UP
         Assert.Equal(6, s.Value);
-        Assert.True(s.OnKeyDown(0x27)); // VK_RIGHT — still +Step regardless of orientation
+        Assert.True(s.OnKeyDown(0x27, shift: false)); // VK_RIGHT — still +Step regardless of orientation
         Assert.Equal(8, s.Value);
     }
 

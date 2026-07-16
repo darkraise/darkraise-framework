@@ -21,7 +21,7 @@ public class DropdownMenu : Popover
     {
         // No extra padding: the menu rows span the popup edge-to-edge and carry
         // their own inset hover, exactly like the context menu.
-        ContentPadding = 0;
+        ContentPadding = NoContentPadding;
         _view = new MenuItemsView(_items) { Dismiss = () => IsOpen = false };
         Content = _view;
     }

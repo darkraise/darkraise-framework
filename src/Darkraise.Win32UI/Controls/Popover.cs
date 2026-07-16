@@ -4,6 +4,7 @@ using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Graphics;
 using Darkraise.Win32UI.Graphics.Direct2D;
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UI.Theming;
 
 /// <summary>
 /// Floating content popup anchored to a trigger control.
@@ -84,6 +85,7 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
     /// centred zoom that popovers/menus/tooltips use; <see cref="HoverCard"/> opts into a
     /// directional slide for a web-parity "emerge from the trigger" motion.
     /// </summary>
+    [ThemeExempt("0 is the 'no slide' identity default — zero disables the directional slide rather than sizing anything")]
     protected virtual float EnterSlideDistance => 0f;
 
     internal float EnterSlideDistanceForTest => EnterSlideDistance;
@@ -143,9 +145,20 @@ public class Popover : ContainerControl, IKeyboardNavigableOverlay
         }
     }
 
+    /// <summary>Sentinel: resolve the content inset from <c>Tokens.SpacingMd</c> at use time.</summary>
+    [ThemeExempt("-1 is an 'unset' sentinel, not a padding value — GetContentPadding resolves it to Tokens.SpacingMd")]
+    public const int DefaultContentPadding = -1;
+
+    /// <summary>
+    /// No content inset — the hosted content runs edge-to-edge and owns its own insets
+    /// (the framework-wide dropdown/menu idiom: list rows carry their own SpacingSm insets).
+    /// </summary>
+    [ThemeExempt("zero is the deliberate absence of the popover inset — hosted rows/panels own their own insets")]
+    public const int NoContentPadding = 0;
+
     public PopoverPlacement Placement { get; set; } = PopoverPlacement.Bottom;
     public int Offset { get; set; } = 8;
-    public int ContentPadding { get; set; } = -1;
+    public int ContentPadding { get; set; } = DefaultContentPadding;
     public bool DismissOnTriggerClick { get; set; } = true;
 
     /// <summary>

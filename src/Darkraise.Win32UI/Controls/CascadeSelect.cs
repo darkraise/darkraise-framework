@@ -397,7 +397,7 @@ public class CascadeSelect : Control, IFrameTickable
             Target = this,
             Content = _overlay,
             Placement = PopoverPlacement.BottomStart,
-            ContentPadding = 0,
+            ContentPadding = Popover.NoContentPadding,
             // D3/D1: matches ComboBox — the trigger toggles open/closed itself via OnClick, so the
             // popover must not also treat a click back on the trigger as an outside dismiss.
             DismissOnTriggerClick = false,

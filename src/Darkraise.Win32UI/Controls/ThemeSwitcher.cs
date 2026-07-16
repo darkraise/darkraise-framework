@@ -40,7 +40,7 @@ public class ThemeSwitcher : ContainerControl
             Target = this,
             Content = _settings,
             Placement = PopoverPlacement.BottomEnd,
-            ContentPadding = 0,
+            ContentPadding = Popover.NoContentPadding,
             DismissOnTriggerClick = true,
             // Auto-size to the settings form, bounded so it never runs off-screen.
             MaxWidth = 480,

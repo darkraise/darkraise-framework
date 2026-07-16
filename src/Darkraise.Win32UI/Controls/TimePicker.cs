@@ -32,7 +32,7 @@ public class TimePicker : Panel
     public TimePicker()
     {
         UsesBoxModel = true;
-        Padding = new Padding(0);
+        Padding = Padding.Zero;
         Width = 120; // room for HH:mm plus the clock trigger strip (matches the pre-7.5b default)
 
         var dock = new DockLayout();
@@ -223,8 +223,7 @@ public class TimePicker : Panel
 
         var content = new Panel
         {
-            Layout = new StackLayout(Orientation.Horizontal, 8),
-            Padding = new Padding(0),
+            Layout = new StackLayout(Orientation.Horizontal, Tokens.SpacingSm),
             Surface = SurfaceLevel.None,
         };
         content.Add(LabeledColumn("Hour", _hourList));
@@ -235,7 +234,8 @@ public class TimePicker : Panel
             Target = this,
             Content = content,
             Placement = PopoverPlacement.BottomStart,
-            ContentPadding = 8,
+            // date-time.md TimePicker Dropdown: "Interior padding SpacingXs".
+            ContentPadding = Tokens.SpacingXs,
             // The trigger strip opens the dropdown itself (OnTriggerPressed), so the Popover must
             // NOT also toggle on a plain field click — otherwise clicking the text to type would pop
             // the dropdown open (date-time.md: "don't open the dropdown on field click").
@@ -277,12 +277,7 @@ public class TimePicker : Panel
 
     private Panel LabeledColumn(string header, ListBox list)
     {
-        var col = new Panel
-        {
-            Layout = new StackLayout(Orientation.Vertical, 4),
-            Padding = new Padding(0),
-            Surface = SurfaceLevel.None,
-        };
+        var col = new Panel { Layout = new StackLayout(Orientation.Vertical, Tokens.SpacingXs), Surface = SurfaceLevel.None };
         col.Add(
             new Label
             {
