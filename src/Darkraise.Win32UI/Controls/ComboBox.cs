@@ -312,6 +312,7 @@ public class ComboBox : Control, IFrameTickable
         };
         _popover.Opened += () =>
         {
+            _list.ArmScrollToSelection(); // the list outlives each open, so re-arm it every time
             RotateChevron(180f);
             InvalidateBoxStyle();
             Invalidate();
@@ -374,6 +375,20 @@ public class ComboBox : Control, IFrameTickable
 
     internal ComboBoxList CreateDropdownListForTest() => new(this);
 
+    /// <summary>The live dropdown list once the popover exists — the instance reused across opens.</summary>
+    internal ComboBoxList? DropdownListForTest => _list;
+
+    /// <summary>
+    /// Route the dropdown's opens through <see cref="Popover.HwndFreeOpenForTest"/>, so a test can drive the
+    /// real click→open pipeline (which fires <c>Opened</c>) without a thread-affine popup HWND.
+    /// </summary>
+    internal Popover EnableHwndFreeDropdownForTest()
+    {
+        EnsurePopover();
+        _popover!.HwndFreeOpenForTest = true;
+        return _popover;
+    }
+
     /// <summary>Opens the dropdown without creating a real popup HWND — see <see cref="Popover.MarkOpenForTest"/>.</summary>
     internal void MarkOpenForTest()
     {
@@ -412,6 +427,9 @@ public class ComboBox : Control, IFrameTickable
 
         internal int ScrollOffsetForTest => _scroller.Offset;
         internal bool IsScrollAnimatingForTest => _scroller.IsAnimating;
+
+        /// <summary>Re-arm the scroll-to-selection the next paint performs.</summary>
+        internal void ArmScrollToSelection() => _scrolledToSelection = false;
 
         public int HighlightedIndex
         {
@@ -499,7 +517,7 @@ public class ComboBox : Control, IFrameTickable
                 return;
             }
 
-            // On first paint, scroll so the current selection is in view.
+            // On the first paint of each open, scroll so the current selection is in view.
             if (!_scrolledToSelection)
             {
                 EnsureVisible(_highlightedIndex >= 0 ? _highlightedIndex : 0);

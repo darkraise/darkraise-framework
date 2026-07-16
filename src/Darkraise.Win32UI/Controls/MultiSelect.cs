@@ -595,6 +595,7 @@ public class MultiSelect : Control, IFrameTickable
         };
         _popover.Opened += () =>
         {
+            _list.ArmScrollToSelection(); // the list outlives each open, so re-arm it every time
             RotateChevron(180f);
             InvalidateBoxStyle();
             Invalidate();
@@ -644,6 +645,20 @@ public class MultiSelect : Control, IFrameTickable
 
     internal MultiSelectList CreateDropdownListForTest() => new(this);
 
+    /// <summary>The live dropdown list once the popover exists — the instance reused across opens.</summary>
+    internal MultiSelectList? DropdownListForTest => _list;
+
+    /// <summary>
+    /// Route the dropdown's opens through <see cref="Popover.HwndFreeOpenForTest"/>, so a test can drive the
+    /// real click→open pipeline (which fires <c>Opened</c>) without a thread-affine popup HWND.
+    /// </summary>
+    internal Popover EnableHwndFreeDropdownForTest()
+    {
+        EnsurePopover();
+        _popover!.HwndFreeOpenForTest = true;
+        return _popover;
+    }
+
     // ── Dropdown list content ──
 
     internal class MultiSelectList : Control, IScrollable, IFrameTickable
@@ -660,6 +675,9 @@ public class MultiSelect : Control, IFrameTickable
 
         internal int ScrollOffsetForTest => _scroller.Offset;
         internal bool IsScrollAnimatingForTest => _scroller.IsAnimating;
+
+        /// <summary>Re-arm the scroll-to-selection the next paint performs.</summary>
+        internal void ArmScrollToSelection() => _scrolledToSelection = false;
 
         public MultiSelectList(MultiSelect owner)
         {
@@ -751,7 +769,7 @@ public class MultiSelect : Control, IFrameTickable
                 return;
             }
 
-            // On first paint, scroll so the first checked item is in view.
+            // On the first paint of each open, scroll so the first checked item is in view.
             if (!_scrolledToSelection)
             {
                 if (_owner._selectedIndices.Count > 0)
