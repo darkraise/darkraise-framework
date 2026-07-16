@@ -545,6 +545,7 @@ internal static class RangeDemos
                 """
                 new RatingGroup { Max = 5, Value = 3 }
                 new RatingGroup { Max = 5, Value = 4, IsReadOnly = true }
+                new RatingGroup { Max = 5, Value = 3, Enabled = false }
                 """,
                 LabeledRating("Interactive (click to set)", new RatingGroup { Max = 5, Value = 3 }),
                 LabeledRating(
@@ -554,6 +555,15 @@ internal static class RangeDemos
                         Max = 5,
                         Value = 4,
                         IsReadOnly = true,
+                    }
+                ),
+                LabeledRating(
+                    "Disabled",
+                    new RatingGroup
+                    {
+                        Max = 5,
+                        Value = 3,
+                        Enabled = false,
                     }
                 )
             )
