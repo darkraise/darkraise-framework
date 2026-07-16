@@ -1,4 +1,4 @@
-namespace Darkraise.Win32UI.Controls;
+﻿namespace Darkraise.Win32UI.Controls;
 
 using System;
 using System.Collections.Generic;
@@ -34,7 +34,7 @@ public class TagsInput : Panel
         _ghost = new TextBox
         {
             Flat = true, // kills the §M #11 double border — the well owns the only border
-            Placeholder = "Add a tag…",
+            Placeholder = "Add a tag",
             Height = Tokens.CellSm,
         };
         _ghost.Width = GhostMinWidth(); // reads _ghost.InnerTextPadding — must run after the field is set
