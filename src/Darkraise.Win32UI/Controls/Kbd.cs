@@ -7,7 +7,7 @@ using Darkraise.Win32UI.Theming;
 /// <summary>
 /// Inline keycap label — mirrors the web template's <c>&lt;Kbd&gt;</c>.
 /// Renders text in a monospace font on a muted surface with a 1px border
-/// and a subtle inset bottom highlight so it reads as a physical key.
+/// and a 1px inside-bottom hairline so it reads as a physical key.
 /// </summary>
 public class Kbd : Control
 {
@@ -54,25 +54,25 @@ public class Kbd : Control
 
     protected override BoxStyle ComputeBoxStyle()
     {
-        // Inset bottom highlight gives the keycap its physical look. The
-        // shadow is white in light mode, but at the alpha used here it reads
-        // as a subtle ridge on the muted surface in both modes.
-        var inset = new BoxShadow(
-            OffsetX: 0,
-            OffsetY: -1,
-            BlurRadius: 0,
-            SpreadRadius: 0,
-            Color: new Color(0, 0, 0, 26),
-            Inset: true
-        );
         return new BoxStyle
         {
             Background = Tokens.Surface3,
             BorderColor = Tokens.BorderHover,
             BorderWidth = 1f,
             Radius = new CornerRadius(Tokens.RadiusSm),
-            Shadows = new System.ReadOnlyMemory<BoxShadow>(new[] { inset }),
         };
+    }
+
+    protected internal override void OnPaintForeground(IDrawingContext ctx, Rectangle contentArea)
+    {
+        base.OnPaintForeground(ctx, contentArea);
+        // The keycap's depth cue: a 1px BorderSubtle hairline along the inside
+        // bottom edge (status.md Kbd anatomy — the depth comes from this
+        // hairline, never a shadow). The -1.5 pixel-snaps the stroke onto the
+        // row just inside the 1px border; the RadiusSm inset keeps it clear of
+        // the corner arcs.
+        float y = Height - 1.5f;
+        ctx.DrawLine(Tokens.RadiusSm, y, Width - Tokens.RadiusSm, y, Tokens.BorderSubtle, 1f);
     }
 
     protected internal override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
@@ -136,9 +136,9 @@ public class Kbd : Control
         s switch
         {
             KbdSize.Sm => ThemeManager.Current.FontSizeCaption,
-            KbdSize.Md => 11f,
-            KbdSize.Lg => 13f,
-            _ => 11f,
+            KbdSize.Md => ThemeManager.Current.FontSizeSmall,
+            KbdSize.Lg => ThemeManager.Current.FontSizeBody,
+            _ => ThemeManager.Current.FontSizeSmall,
         };
 
     private static (int X, int Y) PaddingFor(KbdSize s) =>
