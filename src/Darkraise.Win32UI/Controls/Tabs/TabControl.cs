@@ -274,7 +274,19 @@ public class TabControl : ContainerControl, IScrollable
     public bool EnableKeyboardShortcuts { get; set; } = true;
     public TabActivationMode ActivationMode { get; set; } = TabActivationMode.Automatic;
     public TabContentAnimation ContentAnimation { get; set; } = TabContentAnimation.Fade;
-    public TimeSpan ContentAnimationDuration { get; set; } = TimeSpan.FromMilliseconds(150);
+
+    private float? _contentAnimationDurationMsOverride;
+
+    /// <summary>
+    /// Duration of the content swap. Defaults live to the §7 micro tempo
+    /// (<see cref="Theming.ThemeTokens.MotionMicroMs"/>, 90ms crossfade per navigation.md) until a
+    /// consumer sets it explicitly, which then wins.
+    /// </summary>
+    public TimeSpan ContentAnimationDuration
+    {
+        get => TimeSpan.FromMilliseconds(_contentAnimationDurationMsOverride ?? Tokens.MotionMicroMs);
+        set => _contentAnimationDurationMsOverride = (float)value.TotalMilliseconds;
+    }
 
     public event Action<int>? ActiveTabChanged;
     public event Action<TabItem>? TabAdded;
@@ -1265,6 +1277,9 @@ public class TabControl : ContainerControl, IScrollable
         }
     }
 
+    /// <summary>"No active tab" sentinel for the Elevated frame's strip-edge gap coordinates.</summary>
+    private const int NoActiveTab = -1;
+
     protected internal override void OnPaintForeground(IDrawingContext ctx, Rectangle contentArea)
     {
         base.OnPaintForeground(ctx, contentArea);
@@ -1286,8 +1301,9 @@ public class TabControl : ContainerControl, IScrollable
             bottom = cb.Y + cb.Height - 0.5f;
 
         // The active tab's span along the strip axis (the gap in the strip-side edge).
-        int gapStart = -1,
-            gapEnd = -1;
+        // NoActiveTab is a coordinate sentinel, not a spacing value.
+        int gapStart = NoActiveTab,
+            gapEnd = NoActiveTab;
         if (_activeTabIndex >= 0 && _activeTabIndex < _lastLayout.TabBounds.Count)
         {
             var ab = _lastLayout.TabBounds[_activeTabIndex];

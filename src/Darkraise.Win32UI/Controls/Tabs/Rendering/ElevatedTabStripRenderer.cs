@@ -14,6 +14,18 @@ public sealed class ElevatedTabStripRenderer : ITabStripRenderer
 {
     private const float Frame = 1f; // accent border thickness on the active tab (matches the 1px content edges)
 
+    [ThemeExempt(
+        "the zero corners square the bottom edge where a top-positioned tab/strip merges flush into the content "
+            + "area (VS-style open frame); the rounded corners track Tokens.RadiusMd"
+    )]
+    private static CornerRadius TopOpenFrame(float topLeft, float topRight) => new(topLeft, topRight, 0, 0);
+
+    [ThemeExempt(
+        "the zero corners square the right edge where a left-positioned tab/strip merges flush into the content "
+            + "area (VS-style open frame); the rounded corners track Tokens.RadiusMd"
+    )]
+    private static CornerRadius LeftOpenFrame(float topLeft, float bottomLeft) => new(topLeft, 0, 0, bottomLeft);
+
     public bool SupportsPosition(TabPosition position) => true;
 
     public TabHeaderPadding GetHeaderPadding(TabPosition position) => new(horizontal: 16, vertical: 6);
@@ -33,7 +45,7 @@ public sealed class ElevatedTabStripRenderer : ITabStripRenderer
     {
         var accent = rc.Tokens.Primary.Base;
         float radius = rc.Tokens.RadiusMd;
-        var corners = new CornerRadius(radius, radius, 0, 0); // rounded top, square bottom
+        var corners = TopOpenFrame(radius, radius); // rounded top, square bottom
         int horizontalPad = GetHeaderPadding(TabPosition.Top).Left;
 
         // Strip container backdrop, rounded on its top corners to match the theme radius.
@@ -65,7 +77,7 @@ public sealed class ElevatedTabStripRenderer : ITabStripRenderer
                 // Accent base, then the surface inset on top/left/right but flush at the bottom — an
                 // accent frame with an open bottom that merges into the content area.
                 ctx.FillRoundedRect(vb.X, vb.Y, vb.Width, vb.Height, corners, accent);
-                var inner = new CornerRadius(MathF.Max(radius - Frame, 0), MathF.Max(radius - Frame, 0), 0, 0);
+                var inner = TopOpenFrame(MathF.Max(radius - Frame, 0), MathF.Max(radius - Frame, 0));
                 ctx.FillRoundedRect(
                     vb.X + Frame,
                     vb.Y + Frame,
@@ -98,7 +110,7 @@ public sealed class ElevatedTabStripRenderer : ITabStripRenderer
     {
         var accent = rc.Tokens.Primary.Base;
         float radius = rc.Tokens.RadiusMd;
-        var corners = new CornerRadius(radius, 0, 0, radius); // rounded left, square right
+        var corners = LeftOpenFrame(radius, radius); // rounded left, square right
         int horizontalPad = GetHeaderPadding(TabPosition.Left).Left;
 
         // Strip container backdrop, rounded on its left corners to match the theme radius.
@@ -128,7 +140,7 @@ public sealed class ElevatedTabStripRenderer : ITabStripRenderer
             {
                 // Accent frame open on the right edge, which merges into the content area.
                 ctx.FillRoundedRect(vb.X, vb.Y, vb.Width, vb.Height, corners, accent);
-                var inner = new CornerRadius(MathF.Max(radius - Frame, 0), 0, 0, MathF.Max(radius - Frame, 0));
+                var inner = LeftOpenFrame(MathF.Max(radius - Frame, 0), MathF.Max(radius - Frame, 0));
                 ctx.FillRoundedRect(
                     vb.X + Frame,
                     vb.Y + Frame,

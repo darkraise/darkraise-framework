@@ -129,8 +129,9 @@ public class LiteralBaselineTests
         // Task 5.6 (M-30): Carousel.TransitionDuration adopts the same idiom (240ms §7 expressive
         // default, off the 350ms literal) — 1 fewer match (8 -> 7).
         // Task 8.2b wave 2: Sidebar.TransitionDuration adopts the same idiom (240ms §7 expressive
-        // default, off the 250ms literal) — 1 fewer match (7 -> 6).
-        AssertRatchet("duration ints: TimeSpan.FromMilliseconds(<digit>…)", DurationPattern, 6);
+        // default, off the 250ms literal), as does TabControl.ContentAnimationDuration (90ms §7
+        // micro default, off the 150ms literal) — 2 fewer matches (7 -> 5).
+        AssertRatchet("duration ints: TimeSpan.FromMilliseconds(<digit>…)", DurationPattern, 5);
 
     // ── Pattern 4: weight ints ───────────────────────────────────────────────
     // A numeric literal fed directly to a `fontWeight:` argument or `FontWeight =` assignment,

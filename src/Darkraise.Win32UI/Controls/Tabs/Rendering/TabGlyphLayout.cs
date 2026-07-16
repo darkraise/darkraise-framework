@@ -10,12 +10,22 @@ using Darkraise.Win32UI.Theming;
 public static class TabGlyphLayout
 {
     public const int IconSize = 16;
-    public const int IconGap = 6;
+    public static int IconGap => ThemeManager.Current.SpacingSm;
     public const int BadgeHeight = 16;
     public const int BadgeMinWidth = 20;
+
+    [ThemeExempt(
+        "spec is silent on the label-badge gap; 6 matches the spec's own trailing-accessory offset "
+            + "(navigation.md: close button 'placed 6px after the label'), so promoting it to a scale token "
+            + "would be an unspecced visual change"
+    )]
     public const int BadgeGap = 6;
+
     public const int CloseSize = 16;
+
+    [ThemeExempt("spec'd literal — navigation.md TabControl Anatomy pins the close button 'placed 6px after the label'")]
     public const int CloseGap = 6;
+
     public const int CloseRightMargin = 8; // distance from the tab's right edge to the close button
 
     public readonly struct HeaderParts
