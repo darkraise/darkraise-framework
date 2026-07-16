@@ -290,6 +290,34 @@ public class ThemeTokenTests
         Assert.Equal(0.25f, t.FocusHaloAlpha);
         Assert.Equal(3f, t.FocusHaloWidth);
         Assert.Equal("Cascadia Mono", t.FontFamilyMono);
+        Assert.Equal(6, t.FormLabelGap);
+        Assert.Equal(9999, t.RadiusPill);
+    }
+
+    [Theory]
+    [InlineData(AppTheme.Dark)]
+    [InlineData(AppTheme.Light)]
+    public void ScrimConstants_KeepPerRoleValues(AppTheme theme)
+    {
+        // §3.6 per-role scrims: the alphas are deliberately NOT unified — owner-dim (100),
+        // modal-backdrop (110), and the media pair (120/70) are distinct roles, byte-identical
+        // to the literals they replaced.
+        ThemeManager.Initialize(theme);
+        var t = ThemeManager.Current;
+        Assert.Equal(new Color(0, 0, 0, 100), t.ScrimOwnerDim);
+        Assert.Equal(new Color(0, 0, 0, 110), t.ScrimModalBackdrop);
+        Assert.Equal(new Color(0, 0, 0, 120), t.ScrimMediaHover);
+        Assert.Equal(new Color(0, 0, 0, 70), t.ScrimMediaRest);
+    }
+
+    [Fact]
+    public void RadiusPill_MatchesTheRadiusTokensSentinel()
+    {
+        // RadiusTokens.Pill is the single written 9999; ThemeTokens.RadiusPill re-exposes it and
+        // the Pill axis' Button radius resolves from the same constant.
+        ThemeManager.Initialize();
+        Assert.Equal(RadiusTokens.Pill, ThemeManager.Current.RadiusPill);
+        Assert.Equal(RadiusTokens.Pill, RadiusTokens.Get(Radius.Pill).Button);
     }
 
     [Theory]

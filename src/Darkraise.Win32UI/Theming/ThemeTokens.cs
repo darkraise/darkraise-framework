@@ -131,6 +131,25 @@ public record ThemeTokens
     /// <summary>Width in pixels of the §6 focus-visible halo, drawn outside the control bounds.</summary>
     public float FocusHaloWidth => 3f;
 
+    /// <summary>Gap in pixels between a form label and the control it labels.</summary>
+    public int FormLabelGap => 6;
+
+    // Per-role scrim constants: fixed black washes that must stay theme-independent (they darken
+    // regardless of light/dark mode). Each role keeps its own alpha — they are deliberately not
+    // unified (owner-dim 100 vs modal-backdrop 110 are different treatments, not drift).
+
+    /// <summary>~40% black wash over a window blocked by a modal owner dialog (window-shell.md's blocked-owner dim).</summary>
+    public Color ScrimOwnerDim => new(0, 0, 0, 100);
+
+    /// <summary>Dimming scrim of the modal-dialog backdrop, painted over (or composed with) the blurred snapshot.</summary>
+    public Color ScrimModalBackdrop => new(0, 0, 0, 110);
+
+    /// <summary>Over-media scrim plate, hovered — fixed black for glyph legibility over arbitrary slide media.</summary>
+    public Color ScrimMediaHover => new(0, 0, 0, 120);
+
+    /// <summary>Over-media scrim plate at rest.</summary>
+    public Color ScrimMediaRest => new(0, 0, 0, 70);
+
     // ── Motion durations (design-system.md §7) ──
     // The fixed duration scale. Consumed by a later motion phase — no animation call site reads
     // these yet — but named centrally now so that phase has no literals to invent.
@@ -168,6 +187,12 @@ public record ThemeTokens
 
     /// <summary>Border radius for buttons. At Radius.Pill this jumps to 9999 for a fully capsule shape; cards stay at 16.</summary>
     public int RadiusButton { get; init; }
+
+    /// <summary>
+    /// The full-circle / capsule radius sentinel (§3.6 fixed constant, not Radius-axis-driven):
+    /// large enough to always exceed half the box, then clamped to min(w,h)/2 before Direct2D per §5.
+    /// </summary>
+    public int RadiusPill => RadiusTokens.Pill;
 
     // ── Static spacing scale (Tailwind's gap-1..8) ──
     public int SpacingXs { get; init; }
