@@ -6,9 +6,10 @@ active per window at a time (a `WindowDialog` may stack on top as a separate own
 elevation **Raise 3** with a 1px `Border` outline and `RadiusXl` corners on its exposed edges — except `WindowDialog`, a
 real owned OS window that uses its native themed frame and DWM drop shadow instead of the elevation ramp, and its native
 window corners instead of `RadiusXl` (see its spec); the shared **scrim** is
-a full-window fill of `SurfaceBase` at 60% alpha over an 8px Gaussian-blurred snapshot of the window content (blur is
+a full-window fill of `ScrimModalBackdrop` (§3.6 — the fixed black wash at 110/255 ≈ 43%, identical in both themes)
+over an 8px Gaussian-blurred snapshot of the window content (blur is
 the §11 budgeted modal-backdrop exception — captured once at open, opacity-ramped with progress, never re-blurred per
-frame; when the snapshot is unavailable, fall back to the flat tint alone). Dismissal follows a strict hierarchy —
+frame; when the snapshot is unavailable, fall back to the flat wash alone). Dismissal follows a strict hierarchy —
 Esc, then scrim click, then the close X — and each control below states which of the three it honors. Focus is
 trapped inside the open modal and restored to the trigger on close, per §10. All copy is sentence case; confirm
 buttons are verb-named per §9.
@@ -313,7 +314,7 @@ destructive confirmation without the `AlertDialog` content recipe applied to its
 |---|---|---|
 | Footer buttons | full matrix | Per the Buttons spec: rest/hover/pressed/focus-visible/disabled/busy all apply. |
 | Title-bar close | rest / hover / pressed | Glyph `ForegroundMuted`; hover fill `Surface2` + `Foreground`; pressed `Surface3`. |
-| Owner window | while open | Input-disabled via `EnableWindow` and dimmed by the ~40% black scrim — matching window-shell.md's Blocked state; the dim is what carries the "blocked" signal across the window boundary. |
+| Owner window | while open | Input-disabled via `EnableWindow` and dimmed by the `ScrimOwnerDim` wash (§3.6, black at 100/255 ≈ 39%) — matching window-shell.md's Blocked state; the dim is what carries the "blocked" signal across the window boundary. |
 | WindowDialog | busy | Default button swaps to a 16px `Spinner`, close button disabled at 45%. |
 | WindowDialog | disabled / selected / invalid | n/a at window level. |
 
