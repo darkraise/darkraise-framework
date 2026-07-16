@@ -52,6 +52,7 @@ internal static class TokenGalleryDemos
         stack.Add(BuildRamps());
         stack.Add(BuildChartColors());
         stack.Add(BuildDerived());
+        stack.Add(BuildScrims());
         stack.Add(BuildConstants());
         return stack;
     }
@@ -167,6 +168,21 @@ internal static class TokenGalleryDemos
             ),
             Note(
                 "Alpha tokens are painted source-over their real host surface — the composite you see is the composite a control paints."
+            )
+        );
+
+    // ── §3.6 Per-role scrims ──────────────────────────────────────────────────
+
+    private static Control BuildScrims() =>
+        Section(
+            "§3.6 Per-role scrims",
+            new TokenRow("ScrimOwnerDim", t => t.ScrimOwnerDim, Specimen.Overlay, "Owner blocked by its modal"),
+            new TokenRow("ScrimModalBackdrop", t => t.ScrimModalBackdrop, Specimen.Overlay, "Modal-dialog backdrop"),
+            new TokenRow("ScrimMediaHover", t => t.ScrimMediaHover, Specimen.Overlay, "Over-media plate, hovered"),
+            new TokenRow("ScrimMediaRest", t => t.ScrimMediaRest, Specimen.Overlay, "Over-media plate at rest"),
+            Note(
+                "Deliberately black in both themes — a scrim darkens regardless of mode — and each role keeps its own "
+                    + "alpha: the near-identical values are separate treatments, never unified."
             )
         );
 
