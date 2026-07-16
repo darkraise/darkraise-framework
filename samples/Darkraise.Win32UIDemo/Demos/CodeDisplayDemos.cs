@@ -40,6 +40,25 @@ internal static class CodeDisplayDemos
             )
         );
         stack.Add(
+            Section(
+                "Focus-visible ring — Tab into the editor below (click focus shows no ring)",
+                """
+                // A bordered CodeDisplay rings on KEYBOARD focus only (IsFocusVisible mirrors
+                // CSS :focus-visible); a borderless full-bleed editor signals focus via its
+                // caret + current-line band instead.
+                new CodeDisplay { ReadOnly = false, Width = 720, Height = 96 }
+                """,
+                new CodeDisplay
+                {
+                    Language = CodeLanguage.CSharp,
+                    Code = "// Tab here from the control above, then Shift+Tab away.",
+                    Width = BlockWidth,
+                    Height = 96,
+                    ReadOnly = false,
+                }
+            )
+        );
+        stack.Add(
             BorderOptionsShowcase(() =>
                 new CodeDisplay
                 {
@@ -114,6 +133,19 @@ internal static class CodeDisplayDemos
                     Code = "def greet(name: str) -> str:\n    return f\"Hello, {name}!\"",
                     Width = BlockWidth,
                     FontSize = 16f,
+                }
+            )
+        );
+
+        stack.Add(
+            Labelled(
+                "Compact (12px) — dense reference tables and popover \"view code\"",
+                new CodeDisplay
+                {
+                    Language = CodeLanguage.CSharp,
+                    Code = "var sum = items.Where(x => x.Active).Sum(x => x.Price);\nvar avg = items.Average(x => x.Price);",
+                    Width = BlockWidth,
+                    FontSize = 12f,
                 }
             )
         );
