@@ -5,8 +5,8 @@ using Darkraise.Win32UI.Theming;
 
 /// <summary>
 /// A labelled group of <see cref="SidebarItem"/>s inside a
-/// <see cref="Sidebar"/>. The label renders in muted uppercase tracking-wider
-/// text (matching the web template's <c>SidebarNav</c> group-label rule). When the
+/// <see cref="Sidebar"/>. The label renders as authored in Caption-size semibold
+/// <c>ForegroundSubtle</c> text (navigation.md's section-label rule). When the
 /// sidebar collapses the label text fades out but its row keeps its vertical space,
 /// so the items below stay at the same position on toggle.
 /// </summary>
@@ -50,10 +50,13 @@ public class SidebarSection : Panel
         {
             _labelControl = new Label
             {
-                Text = label!.ToUpperInvariant(),
-                FontSizeKind = FontSize.Sm,
+                // Rendered as authored — navigation.md:33 section labels are Caption 11px,
+                // weight 600, ForegroundSubtle, sentence case; an ALL-CAPS transform here
+                // forced a casing §4 bans (the DataGrid header ruling applies identically).
+                Text = label,
+                FontSizeKind = FontSize.Caption,
                 FontWeight = Tokens.FontWeightBold,
-                TextColor = ThemeColor.Muted,
+                TextColor = ThemeColor.Subtle,
                 Margin = LabelMargin,
             };
             Add(_labelControl);
@@ -71,14 +74,14 @@ public class SidebarSection : Panel
         Add(_itemsHost);
     }
 
-    /// <summary>Optional uppercase section header text. Defaults to muted color.</summary>
+    /// <summary>Optional section header text, rendered as authored. Defaults to subtle color.</summary>
     public string? Title
     {
         get => _labelControl?.Text;
         set
         {
             if (_labelControl is not null)
-                _labelControl.Text = value?.ToUpperInvariant() ?? string.Empty;
+                _labelControl.Text = value ?? string.Empty;
         }
     }
 

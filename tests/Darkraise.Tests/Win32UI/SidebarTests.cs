@@ -737,4 +737,30 @@ public class SidebarTests
         fx.OnFrameTick(1f); // TransitionDuration now reads 0 live — one more tick settles fully
         Assert.Equal(62, sidebar.Width);
     }
+
+    // ── Section label typography (navigation.md Anatomy) ──
+
+    [Fact]
+    public void Section_Label_RendersAsAuthored_CaptionSubtle()
+    {
+        // navigation.md:33: "Section label: Caption 11px, weight 600, `ForegroundSubtle`, sentence
+        // case" — the label renders the authored string verbatim; an ALL-CAPS transform forces a
+        // casing §4 bans outside Kbd (the DataGrid header ruling applies here identically).
+        var section = new SidebarSection("Recent projects");
+        var label = FindLabel(section);
+
+        Assert.Equal("Recent projects", label.Text);
+        Assert.DoesNotContain("RECENT PROJECTS", label.Text);
+        Assert.Equal(FontSize.Caption, label.FontSizeKind);
+        Assert.Equal(ThemeColor.Subtle, label.TextColor);
+        Assert.Equal(ThemeManager.Current.FontWeightBold, label.FontWeight); // 600 semibold
+    }
+
+    [Fact]
+    public void Section_TitleSetter_KeepsAuthoredCasing()
+    {
+        var section = new SidebarSection("Main");
+        section.Title = "Pinned files";
+        Assert.Equal("Pinned files", FindLabel(section).Text);
+    }
 }
