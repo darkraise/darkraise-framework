@@ -82,14 +82,13 @@ public sealed class SyntaxTheme
     // caching would go stale across theme/accent/palette switches. The seven fixed hues always
     // resolve exactly for the REQUESTED mode via SyntaxColors — the framework's only production call
     // site (CodeDisplay.Palette) always requests the live ThemeManager.Theme, so this is exact there.
-    // Invalid and the mode-only chrome literals below mirror the live ThemeManager.Current the way
+    // Invalid, Ruler, diagnostics, and the diff gutter mirror the live ThemeManager.Current the way
     // every Tokens-derived color does; there is no live source for "the other theme mode" without a
     // second RebuildTokens, so querying the off-mode palette while themed the other way approximates.
     private static SyntaxTheme Build(AppTheme mode)
     {
         var tokens = ThemeManager.Current;
         var syntax = SyntaxColors.Get(mode, tokens.Foreground);
-        var chrome = mode == AppTheme.Dark ? DarkChrome : LightChrome;
         return new SyntaxTheme
         {
             Default = tokens.Foreground,
@@ -102,54 +101,30 @@ public sealed class SyntaxTheme
             Comment = syntax.Comment,
             Operator = syntax.Operator,
             Invalid = tokens.Destructive.Base,
-            Ruler = chrome.Ruler,
-            BracketColors = chrome.BracketColors,
-            DiagnosticError = chrome.DiagnosticError,
-            DiagnosticWarning = chrome.DiagnosticWarning,
-            DiagnosticInfo = chrome.DiagnosticInfo,
-            DiagnosticHint = chrome.DiagnosticHint,
-            DiffAdded = chrome.DiffAdded,
-            DiffModified = chrome.DiffModified,
-            DiffDeleted = chrome.DiffDeleted,
+            Ruler = tokens.Border,
+            BracketColors = mode == AppTheme.Dark ? DarkBracketColors : LightBracketColors,
+            DiagnosticError = tokens.Destructive.Base,
+            DiagnosticWarning = tokens.Warning.Base,
+            DiagnosticInfo = tokens.Info.Base,
+            DiagnosticHint = tokens.ForegroundMuted,
+            DiffAdded = tokens.Success.Base,
+            DiffModified = tokens.Info.Base,
+            DiffDeleted = tokens.Destructive.Base,
         };
     }
 
-    // The handful of editor colours code.md leaves untouched (Ruler, bracket-pair rainbow,
-    // diagnostics, diff gutter) — out of the syntax-token/chrome migration scope, so they keep their
-    // original per-mode literals, just grouped for Build() to pick between.
-    private readonly record struct ChromeLiterals(
-        Color Ruler,
-        Color[] BracketColors,
-        Color DiagnosticError,
-        Color DiagnosticWarning,
-        Color DiagnosticInfo,
-        Color DiagnosticHint,
-        Color DiffAdded,
-        Color DiffModified,
-        Color DiffDeleted
-    );
+    // The bracket-pair rainbows are the one chrome group that stays literal: depth-cycled hues have
+    // no token equivalent. Only the array REFERENCE is static — Build() resolves everything else
+    // from the live tokens at call time, so nothing theme-dependent is snapshotted at type load.
+    [ThemeExempt(
+        "VS Code Dark bracket-pair rainbow (gold/orchid/blue) — irreducible fixed reference palette; "
+            + "depth-cycled hues have no token equivalent"
+    )]
+    private static readonly Color[] DarkBracketColors = [new(255, 215, 0), new(218, 112, 214), new(23, 159, 255)];
 
-    private static readonly ChromeLiterals DarkChrome = new(
-        Ruler: new(94, 94, 94),
-        BracketColors: [new(255, 215, 0), new(218, 112, 214), new(23, 159, 255)], // gold / orchid / blue (VS Code Dark)
-        DiagnosticError: new(241, 76, 76),
-        DiagnosticWarning: new(204, 167, 0),
-        DiagnosticInfo: new(58, 150, 221),
-        DiagnosticHint: new(140, 140, 140),
-        DiffAdded: new(70, 156, 96),
-        DiffModified: new(58, 130, 200),
-        DiffDeleted: new(201, 70, 70)
-    );
-
-    private static readonly ChromeLiterals LightChrome = new(
-        Ruler: new(211, 211, 211),
-        BracketColors: [new(4, 49, 250), new(49, 147, 49), new(123, 56, 20)], // blue / green / brown (VS Code Light)
-        DiagnosticError: new(229, 36, 43),
-        DiagnosticWarning: new(191, 138, 0),
-        DiagnosticInfo: new(22, 118, 192),
-        DiagnosticHint: new(110, 110, 110),
-        DiffAdded: new(103, 174, 110),
-        DiffModified: new(70, 142, 209),
-        DiffDeleted: new(216, 80, 80)
-    );
+    [ThemeExempt(
+        "VS Code Light bracket-pair rainbow (blue/green/brown) — irreducible fixed reference palette; "
+            + "depth-cycled hues have no token equivalent"
+    )]
+    private static readonly Color[] LightBracketColors = [new(4, 49, 250), new(49, 147, 49), new(123, 56, 20)];
 }
