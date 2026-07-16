@@ -273,9 +273,12 @@ public class TextBox : Control, IFrameTickable
     public bool IsReadOnly { get; set; }
 
     /// <summary>
-    /// Multi-line submit mode. When true, Enter raises <see cref="Submitted"/> and Shift+Enter inserts
-    /// a newline (chat-composer default). When false (default), Enter inserts a newline and Ctrl+Enter
-    /// submits. Single-line fields always submit on Enter regardless of this flag.
+    /// Multi-line submit mode. When false (default), the field follows text-input.md's multi-line
+    /// mapping: Enter inserts a newline and Ctrl+Enter submits — the spec bans plain-Enter submit for
+    /// prose entry (chat composers included), so the default is the compliant mapping. When true, the
+    /// field behaves like a single-line input: Enter raises <see cref="Submitted"/> and Shift+Enter
+    /// inserts a newline — opt in only where the content is a single value rather than prose.
+    /// Single-line fields always submit on Enter regardless of this flag.
     /// </summary>
     public bool SubmitOnEnter { get; set; }
 
