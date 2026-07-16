@@ -82,7 +82,7 @@ system. Highlights, in consumer terms:
 
 #### Testing and verification
 
-- The suite stands at 6,363 tests with a **zero-HWND policy**: no test may create a
+- The suite stands at 6,373 tests with a **zero-HWND policy**: no test may create a
   real window (enforced by a guard in the test host); real-window behavior is verified
   by a dedicated GUI harness (`Darkraise.Win32UIGuiVerify`) with on-screen pixel
   assertions, plus a full-page capture harness that renders every demo page in both
