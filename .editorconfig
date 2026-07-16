@@ -4,12 +4,11 @@ root = true
 # C# files
 [*.cs]
 
-# DRUI020 (hardcoded theme literal, Darkraise.Win32UI.Generators): pinned to warning so the
-# design-polish roadmap's Task 8.2 rollout (warn -> fix/exempt -> error) can land the analyzer
-# without breaking the build. No project in this repo sets TreatWarningsAsErrors/WarningsAsErrors,
-# but this pin is explicit and authoritative regardless of that ever changing. Task 8.2b flips this
-# to `error` once the flagged sites are fixed or exempted.
-dotnet_diagnostic.DRUI020.severity = warning
+# DRUI020 (hardcoded theme literal, Darkraise.Win32UI.Generators): enforced at error since Task
+# 8.2b — every Controls/Builder theme literal either resolves from Tokens.*/a §3.6 named rule or
+# carries a reviewed [ThemeExempt("reason")] (design-system.md §12). A new hardcoded literal now
+# FAILS the build; this pin is explicit and authoritative regardless of TreatWarningsAsErrors.
+dotnet_diagnostic.DRUI020.severity = error
 
 #### Core EditorConfig Options ####
 
