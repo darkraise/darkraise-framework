@@ -73,6 +73,35 @@ internal static class SelectionDemos
 
         stack.Add(
             Section(
+                "Invalid",
+                """
+                // The indicator stroke turns Destructive; the error message belongs to a
+                // wrapping Field, never inside the control.
+                new CheckBox { Text = "Accept the terms to continue", HasError = true }
+                """,
+                new CheckBox { Text = "Accept the terms to continue", HasError = true }
+            )
+        );
+
+        stack.Add(
+            Section(
+                "Busy",
+                """
+                // The indicator swaps to a 16px spinner in the same footprint; clicks and Space
+                // are ignored, and the row does not dim — busy is distinct from disabled.
+                new CheckBox { Text = "Enable sync", IsChecked = true, IsBusy = true }
+                """,
+                new CheckBox
+                {
+                    Text = "Enable sync",
+                    IsChecked = true,
+                    IsBusy = true,
+                }
+            )
+        );
+
+        stack.Add(
+            Section(
                 "Three-state (click to cycle)",
                 """
                 // IsThreeState makes a click cycle unchecked → checked → indeterminate → unchecked.
@@ -254,6 +283,23 @@ internal static class SelectionDemos
             )
         );
 
+        var invalidGroup = new RadioGroup { HasError = true };
+        invalidGroup.AddOption("Standard shipping", "standard");
+        invalidGroup.AddOption("Express shipping", "express");
+        stack.Add(
+            Section(
+                "Invalid (interactive — selecting clears it)",
+                """
+                // Unselected indicators take a Destructive stroke; the flag clears the moment a
+                // selection is made. The message belongs to a wrapping Field, never inside.
+                var shipping = new RadioGroup { HasError = true };
+                shipping.AddOption("Standard shipping", "standard");
+                shipping.AddOption("Express shipping", "express");
+                """,
+                invalidGroup
+            )
+        );
+
         var plan = new RadioGroup();
         plan.AddOption("Free — $0/mo", "free");
         plan.AddOption("Pro — $12/mo", "pro");
@@ -335,6 +381,45 @@ internal static class SelectionDemos
                 combo.Items.AddRange(["One", "Two"]);
                 """,
                 disabled
+            )
+        );
+
+        var invalidCombo = new ComboBox
+        {
+            Width = 220,
+            Placeholder = "Select a fruit",
+            HasError = true,
+        };
+        invalidCombo.Items.AddRange(["Apples", "Bananas", "Cherries", "Dates"]);
+        stack.Add(
+            Section(
+                "Invalid",
+                """
+                // Destructive 1px border (outranking focus/hover) + a destructive keyboard halo;
+                // the error message belongs to a wrapping Field, never inside the trigger.
+                var combo = new ComboBox { Width = 220, Placeholder = "Select a fruit", HasError = true };
+                combo.Items.AddRange(["Apples", "Bananas", "Cherries", "Dates"]);
+                """,
+                invalidCombo
+            )
+        );
+
+        var busyCombo = new ComboBox
+        {
+            Width = 220,
+            Placeholder = "Select a fruit",
+            IsBusy = true,
+        };
+        stack.Add(
+            Section(
+                "Busy",
+                """
+                // The chevron swaps to a 16px spinner and the trigger ignores input while the
+                // options load (an already-open dropdown shows 3 static skeleton rows). The
+                // trigger does not dim — busy is distinct from disabled.
+                var combo = new ComboBox { Width = 220, Placeholder = "Select a fruit", IsBusy = true };
+                """,
+                busyCombo
             )
         );
 
@@ -486,6 +571,46 @@ internal static class SelectionDemos
             )
         );
 
+        var invalidSelect = new MultiSelect
+        {
+            Width = 320,
+            Placeholder = "Select colors",
+            HasError = true,
+        };
+        invalidSelect.Items.AddRange(["Red", "Green", "Blue", "Yellow"]);
+        stack.Add(
+            Section(
+                "Invalid",
+                """
+                // As ComboBox: Destructive 1px border (outranking focus/hover) + destructive
+                // keyboard halo; the message belongs to a wrapping Field, never the trigger.
+                var select = new MultiSelect { Width = 320, Placeholder = "Select colors", HasError = true };
+                select.Items.AddRange(["Red", "Green", "Blue", "Yellow"]);
+                """,
+                invalidSelect
+            )
+        );
+
+        var busySelect = new MultiSelect { Width = 320, IsBusy = true };
+        busySelect.Items.AddRange(["Red", "Green", "Blue", "Yellow"]);
+        busySelect.Select(0);
+        busySelect.Select(2);
+        stack.Add(
+            Section(
+                "Busy",
+                """
+                // The chevron swaps to a 16px spinner; open keys, chip keys, and chip-remove
+                // clicks are all ignored while the trigger keeps focus. No dim — busy is
+                // distinct from disabled.
+                var select = new MultiSelect { Width = 320, IsBusy = true };
+                select.Items.AddRange(["Red", "Green", "Blue", "Yellow"]);
+                select.Select(0);
+                select.Select(2);
+                """,
+                busySelect
+            )
+        );
+
         stack.Add(
             BorderOptionsShowcase(() =>
             {
@@ -608,6 +733,46 @@ internal static class SelectionDemos
                 // 19 items in a 200px box → wheel-scrolls ~600px.
                 """,
                 tall
+            )
+        );
+
+        var invalidList = new ListBox
+        {
+            Width = 240,
+            Height = 120,
+            HasError = true,
+        };
+        invalidList.Items.AddRange(["Apples", "Bananas", "Cherries"]);
+        stack.Add(
+            Section(
+                "Invalid",
+                """
+                // The container border turns Destructive (outranking the focus border); the
+                // message belongs to a wrapping Field, never inside the frame.
+                var list = new ListBox { Width = 240, Height = 120, HasError = true };
+                list.Items.AddRange(["Apples", "Bananas", "Cherries"]);
+                """,
+                invalidList
+            )
+        );
+
+        var busyList = new ListBox
+        {
+            Width = 240,
+            Height = 120,
+            IsBusy = true,
+        };
+        busyList.Items.AddRange(["Apples", "Bananas", "Cherries"]);
+        stack.Add(
+            Section(
+                "Busy",
+                """
+                // Rows are replaced by static skeleton rows in the same frame and footprint;
+                // selection keys, clicks, and scroll are ignored while the data loads.
+                var list = new ListBox { Width = 240, Height = 120, IsBusy = true };
+                list.Items.AddRange(["Apples", "Bananas", "Cherries"]);
+                """,
+                busyList
             )
         );
 
