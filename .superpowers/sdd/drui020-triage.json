@@ -1,0 +1,2809 @@
+[
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 133,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Tokens.Border (dark ruler guide gray -> border family per controller disposition)"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 133,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Tokens.Border (dark ruler guide gray -> border family per controller disposition)"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 133,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Tokens.Border (dark ruler guide gray -> border family per controller disposition)"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 134,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "[ThemeExempt] VS Code Dark bracket-pair rainbow (gold/orchid/blue) \u2014 controller-ruled irreducible fixed reference palette; depth-cycled hues have no token equivalent"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 134,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "[ThemeExempt] VS Code Dark bracket-pair rainbow (gold/orchid/blue) \u2014 controller-ruled irreducible fixed reference palette; depth-cycled hues have no token equivalent"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 134,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "[ThemeExempt] VS Code Dark bracket-pair rainbow (gold/orchid/blue) \u2014 controller-ruled irreducible fixed reference palette; depth-cycled hues have no token equivalent"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 134,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "[ThemeExempt] VS Code Dark bracket-pair rainbow (gold/orchid/blue) \u2014 controller-ruled irreducible fixed reference palette; depth-cycled hues have no token equivalent"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 134,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "[ThemeExempt] VS Code Dark bracket-pair rainbow (gold/orchid/blue) \u2014 controller-ruled irreducible fixed reference palette; depth-cycled hues have no token equivalent"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 134,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "[ThemeExempt] VS Code Dark bracket-pair rainbow (gold/orchid/blue) \u2014 controller-ruled irreducible fixed reference palette; depth-cycled hues have no token equivalent"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 134,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "[ThemeExempt] VS Code Dark bracket-pair rainbow (gold/orchid/blue) \u2014 controller-ruled irreducible fixed reference palette; depth-cycled hues have no token equivalent"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 134,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "[ThemeExempt] VS Code Dark bracket-pair rainbow (gold/orchid/blue) \u2014 controller-ruled irreducible fixed reference palette; depth-cycled hues have no token equivalent"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 134,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "[ThemeExempt] VS Code Dark bracket-pair rainbow (gold/orchid/blue) \u2014 controller-ruled irreducible fixed reference palette; depth-cycled hues have no token equivalent"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 134,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "[ThemeExempt] VS Code Dark bracket-pair rainbow (gold/orchid/blue) \u2014 controller-ruled irreducible fixed reference palette; depth-cycled hues have no token equivalent"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 135,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Tokens.Destructive.Base (DiagnosticError -> Destructive per controller disposition)"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 135,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Tokens.Destructive.Base (DiagnosticError -> Destructive per controller disposition)"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 135,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Tokens.Destructive.Base (DiagnosticError -> Destructive per controller disposition)"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 136,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Tokens.Warning.Base (DiagnosticWarning -> Warning per controller disposition)"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 136,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Tokens.Warning.Base (DiagnosticWarning -> Warning per controller disposition)"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 136,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Tokens.Warning.Base (DiagnosticWarning -> Warning per controller disposition)"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 137,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Tokens.Info.Base (DiagnosticInfo -> Info per controller disposition)"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 137,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Tokens.Info.Base (DiagnosticInfo -> Info per controller disposition)"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 137,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Tokens.Info.Base (DiagnosticInfo -> Info per controller disposition)"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 138,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Tokens.ForegroundMuted (DiagnosticHint gray -> muted-foreground family, same 'semantic homes' rule as the ruler grays)"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 138,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Tokens.ForegroundMuted (DiagnosticHint gray -> muted-foreground family, same 'semantic homes' rule as the ruler grays)"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 138,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Tokens.ForegroundMuted (DiagnosticHint gray -> muted-foreground family, same 'semantic homes' rule as the ruler grays)"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 139,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Tokens.Success.Base (DiffAdded -> Success per controller disposition)"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 139,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Tokens.Success.Base (DiffAdded -> Success per controller disposition)"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 139,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Tokens.Success.Base (DiffAdded -> Success per controller disposition)"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 140,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Tokens.Info.Base (DiffModified blue -> Info, the semantic home under the controller's 'semantic homes' rule)"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 140,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Tokens.Info.Base (DiffModified blue -> Info, the semantic home under the controller's 'semantic homes' rule)"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 140,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Tokens.Info.Base (DiffModified blue -> Info, the semantic home under the controller's 'semantic homes' rule)"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 141,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Tokens.Destructive.Base (DiffDeleted -> Destructive per controller disposition)"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 141,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Tokens.Destructive.Base (DiffDeleted -> Destructive per controller disposition)"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 141,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Tokens.Destructive.Base (DiffDeleted -> Destructive per controller disposition)"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 145,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Tokens.Border (light ruler guide gray -> border family per controller disposition)"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 145,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Tokens.Border (light ruler guide gray -> border family per controller disposition)"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 145,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Tokens.Border (light ruler guide gray -> border family per controller disposition)"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 146,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "[ThemeExempt] VS Code Light bracket-pair rainbow (blue/green/brown) \u2014 controller-ruled irreducible fixed reference palette; depth-cycled hues have no token equivalent"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 146,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "[ThemeExempt] VS Code Light bracket-pair rainbow (blue/green/brown) \u2014 controller-ruled irreducible fixed reference palette; depth-cycled hues have no token equivalent"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 146,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "[ThemeExempt] VS Code Light bracket-pair rainbow (blue/green/brown) \u2014 controller-ruled irreducible fixed reference palette; depth-cycled hues have no token equivalent"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 146,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "[ThemeExempt] VS Code Light bracket-pair rainbow (blue/green/brown) \u2014 controller-ruled irreducible fixed reference palette; depth-cycled hues have no token equivalent"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 146,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "[ThemeExempt] VS Code Light bracket-pair rainbow (blue/green/brown) \u2014 controller-ruled irreducible fixed reference palette; depth-cycled hues have no token equivalent"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 146,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "[ThemeExempt] VS Code Light bracket-pair rainbow (blue/green/brown) \u2014 controller-ruled irreducible fixed reference palette; depth-cycled hues have no token equivalent"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 146,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "[ThemeExempt] VS Code Light bracket-pair rainbow (blue/green/brown) \u2014 controller-ruled irreducible fixed reference palette; depth-cycled hues have no token equivalent"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 146,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "[ThemeExempt] VS Code Light bracket-pair rainbow (blue/green/brown) \u2014 controller-ruled irreducible fixed reference palette; depth-cycled hues have no token equivalent"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 146,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "[ThemeExempt] VS Code Light bracket-pair rainbow (blue/green/brown) \u2014 controller-ruled irreducible fixed reference palette; depth-cycled hues have no token equivalent"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 147,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Tokens.Destructive.Base (DiagnosticError -> Destructive per controller disposition)"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 147,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Tokens.Destructive.Base (DiagnosticError -> Destructive per controller disposition)"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 147,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Tokens.Destructive.Base (DiagnosticError -> Destructive per controller disposition)"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 148,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Tokens.Warning.Base (DiagnosticWarning -> Warning per controller disposition)"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 148,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Tokens.Warning.Base (DiagnosticWarning -> Warning per controller disposition)"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 148,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Tokens.Warning.Base (DiagnosticWarning -> Warning per controller disposition)"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 149,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Tokens.Info.Base (DiagnosticInfo -> Info per controller disposition)"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 149,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Tokens.Info.Base (DiagnosticInfo -> Info per controller disposition)"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 149,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Tokens.Info.Base (DiagnosticInfo -> Info per controller disposition)"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 150,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Tokens.ForegroundMuted (DiagnosticHint gray -> muted-foreground family, same 'semantic homes' rule as the ruler grays)"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 150,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Tokens.ForegroundMuted (DiagnosticHint gray -> muted-foreground family, same 'semantic homes' rule as the ruler grays)"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 150,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Tokens.ForegroundMuted (DiagnosticHint gray -> muted-foreground family, same 'semantic homes' rule as the ruler grays)"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 151,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Tokens.Success.Base (DiffAdded -> Success per controller disposition)"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 151,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Tokens.Success.Base (DiffAdded -> Success per controller disposition)"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 151,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Tokens.Success.Base (DiffAdded -> Success per controller disposition)"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 152,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Tokens.Info.Base (DiffModified blue -> Info, the semantic home under the controller's 'semantic homes' rule)"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 152,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Tokens.Info.Base (DiffModified blue -> Info, the semantic home under the controller's 'semantic homes' rule)"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 152,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Tokens.Info.Base (DiffModified blue -> Info, the semantic home under the controller's 'semantic homes' rule)"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 153,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Tokens.Destructive.Base (DiffDeleted -> Destructive per controller disposition)"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 153,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Tokens.Destructive.Base (DiffDeleted -> Destructive per controller disposition)"
+ },
+ {
+  "file": "SyntaxTheme.cs",
+  "line": 153,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Tokens.Destructive.Base (DiffDeleted -> Destructive per controller disposition)"
+ },
+ {
+  "file": "ColorPicker.cs",
+  "line": 21,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "DefaultPresets fixed reference swatch table (red) \u2014 controller-ruled EXEMPT in the 8.2a review; presets are content, not theme chrome."
+ },
+ {
+  "file": "ColorPicker.cs",
+  "line": 21,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "DefaultPresets fixed reference swatch table (red) \u2014 controller-ruled EXEMPT in the 8.2a review; presets are content, not theme chrome."
+ },
+ {
+  "file": "ColorPicker.cs",
+  "line": 21,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "DefaultPresets fixed reference swatch table (red) \u2014 controller-ruled EXEMPT in the 8.2a review; presets are content, not theme chrome."
+ },
+ {
+  "file": "ColorPicker.cs",
+  "line": 22,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "DefaultPresets fixed reference swatch table (amber) \u2014 controller-ruled EXEMPT in the 8.2a review; presets are content, not theme chrome."
+ },
+ {
+  "file": "ColorPicker.cs",
+  "line": 22,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "DefaultPresets fixed reference swatch table (amber) \u2014 controller-ruled EXEMPT in the 8.2a review; presets are content, not theme chrome."
+ },
+ {
+  "file": "ColorPicker.cs",
+  "line": 22,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "DefaultPresets fixed reference swatch table (amber) \u2014 controller-ruled EXEMPT in the 8.2a review; presets are content, not theme chrome."
+ },
+ {
+  "file": "ColorPicker.cs",
+  "line": 23,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "DefaultPresets fixed reference swatch table (emerald) \u2014 controller-ruled EXEMPT in the 8.2a review; presets are content, not theme chrome."
+ },
+ {
+  "file": "ColorPicker.cs",
+  "line": 23,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "DefaultPresets fixed reference swatch table (emerald) \u2014 controller-ruled EXEMPT in the 8.2a review; presets are content, not theme chrome."
+ },
+ {
+  "file": "ColorPicker.cs",
+  "line": 23,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "DefaultPresets fixed reference swatch table (emerald) \u2014 controller-ruled EXEMPT in the 8.2a review; presets are content, not theme chrome."
+ },
+ {
+  "file": "ColorPicker.cs",
+  "line": 24,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "DefaultPresets fixed reference swatch table (blue) \u2014 controller-ruled EXEMPT in the 8.2a review; presets are content, not theme chrome."
+ },
+ {
+  "file": "ColorPicker.cs",
+  "line": 24,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "DefaultPresets fixed reference swatch table (blue) \u2014 controller-ruled EXEMPT in the 8.2a review; presets are content, not theme chrome."
+ },
+ {
+  "file": "ColorPicker.cs",
+  "line": 24,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "DefaultPresets fixed reference swatch table (blue) \u2014 controller-ruled EXEMPT in the 8.2a review; presets are content, not theme chrome."
+ },
+ {
+  "file": "ColorPicker.cs",
+  "line": 25,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "DefaultPresets fixed reference swatch table (violet) \u2014 controller-ruled EXEMPT in the 8.2a review; presets are content, not theme chrome."
+ },
+ {
+  "file": "ColorPicker.cs",
+  "line": 25,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "DefaultPresets fixed reference swatch table (violet) \u2014 controller-ruled EXEMPT in the 8.2a review; presets are content, not theme chrome."
+ },
+ {
+  "file": "ColorPicker.cs",
+  "line": 25,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "DefaultPresets fixed reference swatch table (violet) \u2014 controller-ruled EXEMPT in the 8.2a review; presets are content, not theme chrome."
+ },
+ {
+  "file": "ColorPicker.cs",
+  "line": 26,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "DefaultPresets fixed reference swatch table (pink) \u2014 controller-ruled EXEMPT in the 8.2a review; presets are content, not theme chrome."
+ },
+ {
+  "file": "ColorPicker.cs",
+  "line": 26,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "DefaultPresets fixed reference swatch table (pink) \u2014 controller-ruled EXEMPT in the 8.2a review; presets are content, not theme chrome."
+ },
+ {
+  "file": "ColorPicker.cs",
+  "line": 26,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "DefaultPresets fixed reference swatch table (pink) \u2014 controller-ruled EXEMPT in the 8.2a review; presets are content, not theme chrome."
+ },
+ {
+  "file": "ColorPicker.cs",
+  "line": 27,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "DefaultPresets fixed reference swatch table (teal) \u2014 controller-ruled EXEMPT in the 8.2a review; presets are content, not theme chrome."
+ },
+ {
+  "file": "ColorPicker.cs",
+  "line": 27,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "DefaultPresets fixed reference swatch table (teal) \u2014 controller-ruled EXEMPT in the 8.2a review; presets are content, not theme chrome."
+ },
+ {
+  "file": "ColorPicker.cs",
+  "line": 27,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "DefaultPresets fixed reference swatch table (teal) \u2014 controller-ruled EXEMPT in the 8.2a review; presets are content, not theme chrome."
+ },
+ {
+  "file": "ColorPicker.cs",
+  "line": 273,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Tokens.SpacingSm \u2014 the 8px gap between ColorSpectrum and HueSlider duplicates SpacingSm (8): new StackLayout(Orientation.Vertical, Tokens.SpacingSm)."
+ },
+ {
+  "file": "ColorPicker.cs",
+  "line": 28,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "DefaultPresets fixed reference swatch table (black) \u2014 controller-ruled EXEMPT in the 8.2a review; presets are content, not theme chrome."
+ },
+ {
+  "file": "ColorPicker.cs",
+  "line": 28,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "DefaultPresets fixed reference swatch table (black) \u2014 controller-ruled EXEMPT in the 8.2a review; presets are content, not theme chrome."
+ },
+ {
+  "file": "ColorPicker.cs",
+  "line": 28,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "DefaultPresets fixed reference swatch table (black) \u2014 controller-ruled EXEMPT in the 8.2a review; presets are content, not theme chrome."
+ },
+ {
+  "file": "ColorPicker.cs",
+  "line": 281,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Tokens.SpacingSm \u2014 preset-grid FlowLayout horizontal gap 8 duplicates SpacingSm (8): new FlowLayout(Tokens.SpacingSm, Tokens.SpacingSm)."
+ },
+ {
+  "file": "ColorPicker.cs",
+  "line": 281,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Tokens.SpacingSm \u2014 preset-grid FlowLayout vertical gap 8 duplicates SpacingSm (8): new FlowLayout(Tokens.SpacingSm, Tokens.SpacingSm)."
+ },
+ {
+  "file": "ColorPicker.cs",
+  "line": 29,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "DefaultPresets fixed reference swatch table (white) \u2014 controller-ruled EXEMPT in the 8.2a review; presets are content, not theme chrome."
+ },
+ {
+  "file": "ColorPicker.cs",
+  "line": 29,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "DefaultPresets fixed reference swatch table (white) \u2014 controller-ruled EXEMPT in the 8.2a review; presets are content, not theme chrome."
+ },
+ {
+  "file": "ColorPicker.cs",
+  "line": 29,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "DefaultPresets fixed reference swatch table (white) \u2014 controller-ruled EXEMPT in the 8.2a review; presets are content, not theme chrome."
+ },
+ {
+  "file": "ColorPicker.cs",
+  "line": 36,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "Initial Value seed new(0,0,0): the selected color is user DATA, not themed chrome; black matches the web template's default picker value."
+ },
+ {
+  "file": "ColorPicker.cs",
+  "line": 36,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "Initial Value seed new(0,0,0): the selected color is user DATA, not themed chrome; black matches the web template's default picker value."
+ },
+ {
+  "file": "ColorPicker.cs",
+  "line": 36,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "Initial Value seed new(0,0,0): the selected color is user DATA, not themed chrome; black matches the web template's default picker value."
+ },
+ {
+  "file": "ColorPicker.cs",
+  "line": 64,
+  "category": "padding/gap",
+  "verdict": "RULING",
+  "action": "Root label/row/body stack gap 6 is off the spacing scale (4/8/12/16/24) and the SAME 6px label gap recurs in Field.cs:18, RadioGroup.cs:33, ThemeSettings.cs:328/452 \u2014 decide once for the family: snap to Tokens.SpacingXs (4), Tokens.SpacingSm (8), or mint a shared label-gap metric token."
+ },
+ {
+  "file": "ColorPickerParts.cs",
+  "line": 242,
+  "category": "radius",
+  "verdict": "FIX",
+  "action": "Tokens.RadiusMd \u2014 the ColorSwatchButton default Radius 6 duplicates RadiusMd (6); since a property initializer cannot reach instance Tokens, make Radius a nullable override resolved as Radius ?? Tokens.RadiusMd in ComputeBoxStyle (preset items keep their explicit Tokens.RadiusSm from ColorPicker.cs:287)."
+ },
+ {
+  "file": "ColorPickerParts.cs",
+  "line": 365,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "HueSlider gradient stop (pure red, hue 0) \u2014 the strip renders the HSV hue spectrum itself; the six spectrum corners are constants of the color model, not themeable chrome."
+ },
+ {
+  "file": "ColorPickerParts.cs",
+  "line": 365,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "HueSlider gradient stop (pure red, hue 0) \u2014 the strip renders the HSV hue spectrum itself; the six spectrum corners are constants of the color model, not themeable chrome."
+ },
+ {
+  "file": "ColorPickerParts.cs",
+  "line": 365,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "HueSlider gradient stop (pure red, hue 0) \u2014 the strip renders the HSV hue spectrum itself; the six spectrum corners are constants of the color model, not themeable chrome."
+ },
+ {
+  "file": "ColorPickerParts.cs",
+  "line": 366,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "HueSlider gradient stop (pure yellow, hue 60) \u2014 HSV spectrum constant, fixed by the color model, not themeable chrome."
+ },
+ {
+  "file": "ColorPickerParts.cs",
+  "line": 366,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "HueSlider gradient stop (pure yellow, hue 60) \u2014 HSV spectrum constant, fixed by the color model, not themeable chrome."
+ },
+ {
+  "file": "ColorPickerParts.cs",
+  "line": 366,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "HueSlider gradient stop (pure yellow, hue 60) \u2014 HSV spectrum constant, fixed by the color model, not themeable chrome."
+ },
+ {
+  "file": "ColorPickerParts.cs",
+  "line": 367,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "HueSlider gradient stop (pure green, hue 120) \u2014 HSV spectrum constant, fixed by the color model, not themeable chrome."
+ },
+ {
+  "file": "ColorPickerParts.cs",
+  "line": 367,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "HueSlider gradient stop (pure green, hue 120) \u2014 HSV spectrum constant, fixed by the color model, not themeable chrome."
+ },
+ {
+  "file": "ColorPickerParts.cs",
+  "line": 367,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "HueSlider gradient stop (pure green, hue 120) \u2014 HSV spectrum constant, fixed by the color model, not themeable chrome."
+ },
+ {
+  "file": "ColorPickerParts.cs",
+  "line": 368,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "HueSlider gradient stop (pure cyan, hue 180) \u2014 HSV spectrum constant, fixed by the color model, not themeable chrome."
+ },
+ {
+  "file": "ColorPickerParts.cs",
+  "line": 368,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "HueSlider gradient stop (pure cyan, hue 180) \u2014 HSV spectrum constant, fixed by the color model, not themeable chrome."
+ },
+ {
+  "file": "ColorPickerParts.cs",
+  "line": 368,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "HueSlider gradient stop (pure cyan, hue 180) \u2014 HSV spectrum constant, fixed by the color model, not themeable chrome."
+ },
+ {
+  "file": "ColorPickerParts.cs",
+  "line": 369,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "HueSlider gradient stop (pure blue, hue 240) \u2014 HSV spectrum constant, fixed by the color model, not themeable chrome."
+ },
+ {
+  "file": "ColorPickerParts.cs",
+  "line": 369,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "HueSlider gradient stop (pure blue, hue 240) \u2014 HSV spectrum constant, fixed by the color model, not themeable chrome."
+ },
+ {
+  "file": "ColorPickerParts.cs",
+  "line": 369,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "HueSlider gradient stop (pure blue, hue 240) \u2014 HSV spectrum constant, fixed by the color model, not themeable chrome."
+ },
+ {
+  "file": "ColorPickerParts.cs",
+  "line": 370,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "HueSlider gradient stop (pure magenta, hue 300) \u2014 HSV spectrum constant, fixed by the color model, not themeable chrome."
+ },
+ {
+  "file": "ColorPickerParts.cs",
+  "line": 370,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "HueSlider gradient stop (pure magenta, hue 300) \u2014 HSV spectrum constant, fixed by the color model, not themeable chrome."
+ },
+ {
+  "file": "ColorPickerParts.cs",
+  "line": 370,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "HueSlider gradient stop (pure magenta, hue 300) \u2014 HSV spectrum constant, fixed by the color model, not themeable chrome."
+ },
+ {
+  "file": "ColorPickerParts.cs",
+  "line": 371,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "HueSlider gradient stop (wrap-around red, hue 360) \u2014 HSV spectrum constant, fixed by the color model, not themeable chrome."
+ },
+ {
+  "file": "ColorPickerParts.cs",
+  "line": 371,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "HueSlider gradient stop (wrap-around red, hue 360) \u2014 HSV spectrum constant, fixed by the color model, not themeable chrome."
+ },
+ {
+  "file": "ColorPickerParts.cs",
+  "line": 371,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "HueSlider gradient stop (wrap-around red, hue 360) \u2014 HSV spectrum constant, fixed by the color model, not themeable chrome."
+ },
+ {
+  "file": "Chart.cs",
+  "line": 1331,
+  "category": "radius",
+  "verdict": "FIX",
+  "action": "Legend swatch radius: use MathF.Min(Tokens.RadiusSm, ChartLayoutEngine.SwatchSize / 2f) \u2014 data.md \u00a7Chart Legend specs the swatch as '(RadiusSm, clamped)'; 3f is a near-miss of RadiusSm=4."
+ },
+ {
+  "file": "Chart.cs",
+  "line": 1486,
+  "category": "radius",
+  "verdict": "FIX",
+  "action": "Tooltip row swatch radius: same named rule as the legend swatch \u2014 MathF.Min(Tokens.RadiusSm, 8 / 2f) (RadiusSm clamped to half the 8px swatch, per the data.md swatch treatment); 2f is a bespoke near-miss."
+ },
+ {
+  "file": "Chart.cs",
+  "line": 20,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Padding = new Padding(Tokens.SpacingMd) \u2014 12 duplicates SpacingMd's value exactly; this is the control's breathing-room inset (the data.md SpacingLg plot inset is computed further in by axis/legend rows, not this property)."
+ },
+ {
+  "file": "Chart.cs",
+  "line": 339,
+  "category": "duration",
+  "verdict": "FIX",
+  "action": "EnterDurationMs 600f -> Tokens.MotionExpressiveMs \u2014 data.md \u00a7Chart Motion: 'Entrance build (240ms, ease-out)'; the token also implements the spec's reduced-motion rule (becomes 0 when animations are off), which the const bypasses. Read at animation start since a const cannot hold a theme-gated value."
+ },
+ {
+  "file": "Chart.cs",
+  "line": 340,
+  "category": "duration",
+  "verdict": "FIX",
+  "action": "UpdateDurationMs 300f -> Tokens.MotionExpressiveMs \u2014 data.md \u00a7Chart Motion: scale/series re-interpolation after data or legend changes runs 240ms; same reduced-motion gating argument as EnterDurationMs."
+ },
+ {
+  "file": "Chart.cs",
+  "line": 341,
+  "category": "duration",
+  "verdict": "FIX",
+  "action": "_durationMs = 600f initializer duplicates EnterDurationMs \u2014 assign from the same source as the enter duration (Tokens.MotionExpressiveMs, set when the enter animation starts) so the two cannot drift."
+ },
+ {
+  "file": "Chart.cs",
+  "line": 348,
+  "category": "duration",
+  "verdict": "FIX",
+  "action": "HoverDurationMs 140f -> Tokens.MotionStateMs \u2014 data.md \u00a7Chart Motion: 'Slice hover offset and scatter point growth: 150ms'; this const drives exactly that ease (not a hover-fill fade, so Tokens.HoverOutMs 140 is the wrong semantic home despite the value match)."
+ },
+ {
+  "file": "ElevatedTabStripRenderer.cs",
+  "line": 101,
+  "category": "radius",
+  "verdict": "EXEMPT",
+  "action": "The two 0s in new CornerRadius(radius, 0, 0, radius) are the intentionally-square corners on the right edge where the left-positioned tab strip merges flush into the content area (VS-style open frame); the rounded corners already use Tokens.RadiusMd \u2014 zero is the absence of radius, not a themable value."
+ },
+ {
+  "file": "ElevatedTabStripRenderer.cs",
+  "line": 101,
+  "category": "radius",
+  "verdict": "EXEMPT",
+  "action": "Second 0 component of the same CornerRadius \u2014 same rationale: square corner on the content-facing edge is intrinsic to the open-frame tab design."
+ },
+ {
+  "file": "ElevatedTabStripRenderer.cs",
+  "line": 131,
+  "category": "radius",
+  "verdict": "EXEMPT",
+  "action": "The two 0s in the active tab's inner CornerRadius(Max(radius-Frame,0), 0, 0, Max(radius-Frame,0)) keep the accent frame open on the right edge so the tab surface merges into the content; intrinsic geometry, the live radius already derives from Tokens.RadiusMd."
+ },
+ {
+  "file": "ElevatedTabStripRenderer.cs",
+  "line": 131,
+  "category": "radius",
+  "verdict": "EXEMPT",
+  "action": "Second 0 component of the same inner CornerRadius \u2014 same rationale: square content-facing corner is the design, not an untokenized radius."
+ },
+ {
+  "file": "ElevatedTabStripRenderer.cs",
+  "line": 36,
+  "category": "radius",
+  "verdict": "EXEMPT",
+  "action": "The two 0s in new CornerRadius(radius, radius, 0, 0) square the bottom corners of top-positioned tabs so they sit flush against the content edge (rounded top comes from Tokens.RadiusMd); zero encodes the flush edge, not a radius token."
+ },
+ {
+  "file": "ElevatedTabStripRenderer.cs",
+  "line": 36,
+  "category": "radius",
+  "verdict": "EXEMPT",
+  "action": "Second 0 component of the same CornerRadius \u2014 same square-bottom rationale."
+ },
+ {
+  "file": "ElevatedTabStripRenderer.cs",
+  "line": 68,
+  "category": "radius",
+  "verdict": "EXEMPT",
+  "action": "The two trailing 0s in the active tab's inner CornerRadius(Max(radius-Frame,0), Max(radius-Frame,0), 0, 0) leave the bottom open so the accent frame merges into the content area; intrinsic to the open-frame treatment, rounded corners already track Tokens.RadiusMd."
+ },
+ {
+  "file": "ElevatedTabStripRenderer.cs",
+  "line": 68,
+  "category": "radius",
+  "verdict": "EXEMPT",
+  "action": "Second trailing 0 of the same inner CornerRadius \u2014 same open-bottom rationale."
+ },
+ {
+  "file": "TimePicker.cs",
+  "line": 226,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "StackLayout(Orientation.Horizontal, Tokens.SpacingSm) \u2014 the 8px gap between the hour and minute columns duplicates SpacingSm's value (date-time.md's inter-column hairline is a separate structural concern, not this literal)."
+ },
+ {
+  "file": "TimePicker.cs",
+  "line": 227,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "Padding(0) on the dropdown content panel \u2014 the interior inset is supplied by Popover.ContentPadding; a second inset would double-pad. Zero is the intentional absence of padding; no token encodes zero."
+ },
+ {
+  "file": "TimePicker.cs",
+  "line": 238,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "ContentPadding = Tokens.SpacingXs \u2014 date-time.md \u00a7TimePicker Dropdown explicitly specs 'Interior padding SpacingXs'; the current 8 is spec drift (SpacingSm by value, but the control's own design doc names SpacingXs for this exact surface)."
+ },
+ {
+  "file": "TimePicker.cs",
+  "line": 282,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "StackLayout(Orientation.Vertical, Tokens.SpacingXs) \u2014 the 4px gap between the column header label and its list duplicates SpacingXs's value."
+ },
+ {
+  "file": "TimePicker.cs",
+  "line": 283,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "Padding(0) on the labeled-column panel \u2014 pure layout wrapper whose spacing comes from the stack gap; zero is the intentional absence of inset, not a token value."
+ },
+ {
+  "file": "TimePicker.cs",
+  "line": 35,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "Padding(0) on the TimePicker wrapper \u2014 the segmented field and clock trigger strip must dock flush against the wrapper's 1px border (NumberInput-style split per date-time.md; the SpacingMd horizontal padding lives inside the field itself). Zero encodes flush composition; no token encodes zero."
+ },
+ {
+  "file": "Avatar.cs",
+  "line": 129,
+  "category": "radius",
+  "verdict": "EXEMPT",
+  "action": "9999 is the documented full-circle/pill sentinel (design-system.md:241 clamps uniform radius to min(w,h)/2; status.md Avatar D2D notes; same idiom as RadiusTokens Pill, Badge, Box.Full) \u2014 no Tokens.* 'full' constant exists"
+ },
+ {
+  "file": "Avatar.cs",
+  "line": 211,
+  "category": "size",
+  "verdict": "FIX",
+  "action": "Tokens.CellSm (status.md:315 'Sm 24 (CellSm)'; value-preserving, gains density scaling)"
+ },
+ {
+  "file": "Avatar.cs",
+  "line": 212,
+  "category": "size",
+  "verdict": "FIX",
+  "action": "Tokens.Cell (status.md:315 'Md 32 (Cell)'; value-preserving)"
+ },
+ {
+  "file": "Avatar.cs",
+  "line": 213,
+  "category": "size",
+  "verdict": "FIX",
+  "action": "Tokens.CellLg (status.md:315 'Lg 40 (CellLg)'; intentional 48\u219240 correction, pre-ratified by polish review SF-34)"
+ },
+ {
+  "file": "Avatar.cs",
+  "line": 214,
+  "category": "size",
+  "verdict": "FIX",
+  "action": "Tokens.Cell (default arm mirrors Md, the default size)"
+ },
+ {
+  "file": "Avatar.cs",
+  "line": 220,
+  "category": "font-size",
+  "verdict": "FIX",
+  "action": "Tokens.FontSizeCaption (status.md:317 'Caption 11px (Sm)'; intentional 10\u219211 correction per SF-34)"
+ },
+ {
+  "file": "Avatar.cs",
+  "line": 221,
+  "category": "font-size",
+  "verdict": "FIX",
+  "action": "Tokens.FontSizeSmall (status.md:317 'Small 12px (Md)'; value-preserving)"
+ },
+ {
+  "file": "Avatar.cs",
+  "line": 222,
+  "category": "font-size",
+  "verdict": "FIX",
+  "action": "Tokens.FontSizeEmphasis (status.md:317 'Emphasis 14px (Lg)'; intentional 18\u219214 correction per SF-34)"
+ },
+ {
+  "file": "Avatar.cs",
+  "line": 223,
+  "category": "font-size",
+  "verdict": "FIX",
+  "action": "Tokens.FontSizeSmall (default arm mirrors Md)"
+ },
+ {
+  "file": "Collapsible.cs",
+  "line": 28,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "structural zero (left inset) \u2014 Padding exists solely to reserve the header strip via HeaderHeight (Tokens.Cell/CellLg); 0 = no inset, no token applies"
+ },
+ {
+  "file": "Collapsible.cs",
+  "line": 28,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "structural zero (right inset) \u2014 same Padding(0, HeaderHeight, 0, 0) header-strip reservation"
+ },
+ {
+  "file": "Collapsible.cs",
+  "line": 28,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "structural zero (bottom inset) \u2014 same Padding(0, HeaderHeight, 0, 0) header-strip reservation"
+ },
+ {
+  "file": "Collapsible.cs",
+  "line": 29,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "structural zero StackLayout gap \u2014 the pane hosts a single content child below the header, so no inter-child rhythm exists to tokenize"
+ },
+ {
+  "file": "Collapsible.cs",
+  "line": 368,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "structural zero (left inset) \u2014 OnThemeChanged re-snapshot of the same Padding(0, HeaderHeight, 0, 0); the only live metric is HeaderHeight (already token-driven)"
+ },
+ {
+  "file": "Collapsible.cs",
+  "line": 368,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "structural zero (right inset) \u2014 same re-snapshot"
+ },
+ {
+  "file": "Collapsible.cs",
+  "line": 368,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "structural zero (bottom inset) \u2014 same re-snapshot"
+ },
+ {
+  "file": "Collapsible.cs",
+  "line": 52,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "structural zero (left inset) \u2014 LargeHeader setter re-snapshot of Padding(0, HeaderHeight, 0, 0)"
+ },
+ {
+  "file": "Collapsible.cs",
+  "line": 52,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "structural zero (right inset) \u2014 same setter re-snapshot"
+ },
+ {
+  "file": "Collapsible.cs",
+  "line": 52,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "structural zero (bottom inset) \u2014 same setter re-snapshot"
+ },
+ {
+  "file": "Kbd.cs",
+  "line": 139,
+  "category": "font-size",
+  "verdict": "FIX",
+  "action": "Tokens.FontSizeSmall (status.md:92 Kbd text 'Small 12px (Md)'; intentional 11\u219212 correction \u2014 11 was flagged in the 2026-07-10 review line 1820)"
+ },
+ {
+  "file": "Kbd.cs",
+  "line": 140,
+  "category": "font-size",
+  "verdict": "FIX",
+  "action": "Tokens.FontSizeBody (Lg is not in the Kbd spec \u2014 only Sm/Md exist; 13 duplicates FontSizeBody's value, so bind to it as the next ramp step, value-preserving)"
+ },
+ {
+  "file": "Kbd.cs",
+  "line": 141,
+  "category": "font-size",
+  "verdict": "FIX",
+  "action": "Tokens.FontSizeSmall (default arm mirrors Md, the default size)"
+ },
+ {
+  "file": "Kbd.cs",
+  "line": 63,
+  "category": "radius",
+  "verdict": "FIX",
+  "action": "literal (BlurRadius: 0) is removed with its construct: status.md:90-91 + Kbd D2D notes ban shadows for keycap depth \u2014 replace the whole inset BoxShadow with a pixel-snapped 1px inside-bottom hairline stroked in Tokens.BorderSubtle"
+ },
+ {
+  "file": "Kbd.cs",
+  "line": 64,
+  "category": "radius",
+  "verdict": "FIX",
+  "action": "literal (SpreadRadius: 0) removed with the same rewrite: inset shadow \u2192 1px Tokens.BorderSubtle inside-bottom hairline per status.md Kbd anatomy"
+ },
+ {
+  "file": "Kbd.cs",
+  "line": 65,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Tokens.BorderSubtle \u2014 Color(0,0,0,26) R component; the spec keycap depth cue is a 1px BorderSubtle hairline, never a shadow (status.md:90-91), so the fixed black@10% goes away entirely"
+ },
+ {
+  "file": "Kbd.cs",
+  "line": 65,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Tokens.BorderSubtle \u2014 G component of the same banned shadow color, removed by the hairline rewrite"
+ },
+ {
+  "file": "Kbd.cs",
+  "line": 65,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Tokens.BorderSubtle \u2014 B component of the same banned shadow color, removed by the hairline rewrite"
+ },
+ {
+  "file": "Kbd.cs",
+  "line": 65,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Tokens.BorderSubtle \u2014 alpha (26) of the same banned shadow color, removed by the hairline rewrite"
+ },
+ {
+  "file": "WindowDialog.cs",
+  "line": 255,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "structural zero stack gap \u2014 the glyph-to-message gap is deliberately carried by the message Label's Margin (SpacingMd per modals.md:296-297) so it only applies when a body glyph exists; 0 = no layout gap"
+ },
+ {
+  "file": "WindowDialog.cs",
+  "line": 272,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Tokens.SpacingMd \u2014 Margin left 12 is the spec'd glyph-to-text gap (modals.md:297 'message text beside it with SpacingMd gap'; value-preserving)"
+ },
+ {
+  "file": "WindowDialog.cs",
+  "line": 272,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "the 2px Margin top is an optical first-line alignment nudge of the wrapped message against the body glyph \u2014 not a spacing step (SpacingXs=4 would double it); sanctioned optical-centering idiom"
+ },
+ {
+  "file": "WindowDialog.cs",
+  "line": 272,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "structural zero (Margin right) \u2014 no trailing margin intended, no token for zero"
+ },
+ {
+  "file": "WindowDialog.cs",
+  "line": 272,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "structural zero (Margin bottom) \u2014 no bottom margin intended"
+ },
+ {
+  "file": "WindowDialog.cs",
+  "line": 305,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "structural zero (Padding left) \u2014 horizontal footer inset comes from _root's ContentPad, as the trailing comment states"
+ },
+ {
+  "file": "WindowDialog.cs",
+  "line": 305,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Tokens.SpacingXl \u2014 footer top gap: modals.md:298 'Footer \u2014 ... SpacingXl from body content'; intentional 14\u219224 spec-conformance change"
+ },
+ {
+  "file": "WindowDialog.cs",
+  "line": 305,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "structural zero (Padding right) \u2014 horizontal inset from _root"
+ },
+ {
+  "file": "WindowDialog.cs",
+  "line": 305,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "structural zero (Padding bottom) \u2014 bottom inset from _root"
+ },
+ {
+  "file": "WindowDialog.cs",
+  "line": 58,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Tokens.SpacingSm \u2014 footer button gap (modals.md:298 'SpacingSm gaps'; value-preserving). Drop the const and read the token live at BuildPresetFooter time so density changes track"
+ },
+ {
+  "file": "Carousel.cs",
+  "line": 261,
+  "category": "radius",
+  "verdict": "EXEMPT",
+  "action": "CarouselRounded.None is definitionally zero radius \u2014 0 encodes the absence of rounding, not a themable metric (same pattern as Box.cs BoxRounded.None)."
+ },
+ {
+  "file": "Carousel.cs",
+  "line": 265,
+  "category": "radius",
+  "verdict": "EXEMPT",
+  "action": "9999 is the established framework-wide full-pill radius sentinel (RadiusTokens Pill, Badge, Avatar, Box all use it), clamped to min(w,h)/2 before D2D per \u00a75; no token names it."
+ },
+ {
+  "file": "Carousel.cs",
+  "line": 683,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "Fixed black over-media scrim plate (alpha 120 hovered) must stay theme-independent for legibility over arbitrary slide media; no \u00a73.6 media-scrim token exists and the surface hover-step rule has no host surface here (CL-19 owns arrow redesign)."
+ },
+ {
+  "file": "Carousel.cs",
+  "line": 683,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "Fixed black over-media scrim plate (alpha 120 hovered) must stay theme-independent for legibility over arbitrary slide media; no \u00a73.6 media-scrim token exists (CL-19 owns arrow redesign)."
+ },
+ {
+  "file": "Carousel.cs",
+  "line": 683,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "Fixed black over-media scrim plate (alpha 120 hovered) must stay theme-independent for legibility over arbitrary slide media; no \u00a73.6 media-scrim token exists (CL-19 owns arrow redesign)."
+ },
+ {
+  "file": "Carousel.cs",
+  "line": 683,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "Fixed black over-media scrim plate (alpha 120 hovered) must stay theme-independent for legibility over arbitrary slide media; no \u00a73.6 media-scrim token exists (CL-19 owns arrow redesign)."
+ },
+ {
+  "file": "Carousel.cs",
+  "line": 683,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "Fixed black over-media scrim plate (alpha 70 rest) must stay theme-independent for legibility over arbitrary slide media; no \u00a73.6 media-scrim token exists (CL-19 owns arrow redesign)."
+ },
+ {
+  "file": "Carousel.cs",
+  "line": 683,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "Fixed black over-media scrim plate (alpha 70 rest) must stay theme-independent for legibility over arbitrary slide media; no \u00a73.6 media-scrim token exists (CL-19 owns arrow redesign)."
+ },
+ {
+  "file": "Carousel.cs",
+  "line": 683,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "Fixed black over-media scrim plate (alpha 70 rest) must stay theme-independent for legibility over arbitrary slide media; no \u00a73.6 media-scrim token exists (CL-19 owns arrow redesign)."
+ },
+ {
+  "file": "Carousel.cs",
+  "line": 683,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "Fixed black over-media scrim plate (alpha 70 rest) must stay theme-independent for legibility over arbitrary slide media; no \u00a73.6 media-scrim token exists (CL-19 owns arrow redesign)."
+ },
+ {
+  "file": "Carousel.cs",
+  "line": 687,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "Fixed white on-scrim glyph (255,255,255,230 enabled) over the theme-independent black media scrim; theme foreground tokens invert with mode and would break contrast over dark media (CL-19 owns arrow redesign)."
+ },
+ {
+  "file": "Carousel.cs",
+  "line": 687,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "Fixed white on-scrim glyph (255,255,255,230 enabled) over the theme-independent black media scrim; theme foreground tokens invert with mode and would break contrast over dark media (CL-19 owns arrow redesign)."
+ },
+ {
+  "file": "Carousel.cs",
+  "line": 687,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "Fixed white on-scrim glyph (255,255,255,230 enabled) over the theme-independent black media scrim; theme foreground tokens invert with mode and would break contrast over dark media (CL-19 owns arrow redesign)."
+ },
+ {
+  "file": "Carousel.cs",
+  "line": 687,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "Fixed white on-scrim glyph (255,255,255,230 enabled) over the theme-independent black media scrim; theme foreground tokens invert with mode and would break contrast over dark media (CL-19 owns arrow redesign)."
+ },
+ {
+  "file": "Carousel.cs",
+  "line": 687,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Replace the bespoke disabled Color(255,255,255,90): derive it from the enabled glyph color dimmed by the \u00a73.6 DisabledOpacity constant (0.45) \u2014 DisabledOpacity is the named disabled dim on content; the literal disappears entirely."
+ },
+ {
+  "file": "Carousel.cs",
+  "line": 687,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Replace the bespoke disabled Color(255,255,255,90): derive it from the enabled glyph color dimmed by the \u00a73.6 DisabledOpacity constant (0.45); the literal disappears entirely."
+ },
+ {
+  "file": "Carousel.cs",
+  "line": 687,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Replace the bespoke disabled Color(255,255,255,90): derive it from the enabled glyph color dimmed by the \u00a73.6 DisabledOpacity constant (0.45); the literal disappears entirely."
+ },
+ {
+  "file": "Carousel.cs",
+  "line": 687,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Replace the bespoke disabled Color(255,255,255,90): derive it from the enabled glyph color dimmed by the \u00a73.6 DisabledOpacity constant (0.45); the literal disappears entirely."
+ },
+ {
+  "file": "ThemeSettings.cs",
+  "line": 212,
+  "category": "size",
+  "verdict": "EXEMPT",
+  "action": "ThemeSettingsSize.Sm preset form width (280) is intrinsic control design \u2014 the class mirrors the web ThemeSwitcher popover body width; no width token exists to express overall form widths."
+ },
+ {
+  "file": "ThemeSettings.cs",
+  "line": 213,
+  "category": "size",
+  "verdict": "EXEMPT",
+  "action": "ThemeSettingsSize.Lg preset form width (420) is intrinsic control design (web ThemeSwitcher parity); no width token exists to express overall form widths."
+ },
+ {
+  "file": "ThemeSettings.cs",
+  "line": 214,
+  "category": "size",
+  "verdict": "EXEMPT",
+  "action": "ThemeSettingsSize.Md default form width (340) is intrinsic control design (web ThemeSwitcher parity); no width token exists to express overall form widths."
+ },
+ {
+  "file": "ThemeSettings.cs",
+  "line": 283,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Tokens.StackGap (12, \u00a75 default stack-children gap) for the row's horizontal StackLayout gap; must stay in lockstep with the RowGap const used in the width-budget math (lines 358/530)."
+ },
+ {
+  "file": "ThemeSettings.cs",
+  "line": 284,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "Padding(0) expresses the absence of padding (Control.Padding already defaults to zero) \u2014 zero is definitional, not a themable metric; the assignment can simply be deleted."
+ },
+ {
+  "file": "ThemeSettings.cs",
+  "line": 328,
+  "category": "padding/gap",
+  "verdict": "RULING",
+  "action": "6px label-to-control gap is off the \u00a75 spacing scale (SpacingXs 4 / SpacingSm 8) but is the same de-facto value used by Field.cs:18, RadioGroup.cs:33, ColorPicker.cs:64 \u2014 controller must decide once for all four controls: snap to Tokens.SpacingXs, snap to Tokens.SpacingSm, or bless 6 as a named form-label-gap rule."
+ },
+ {
+  "file": "ThemeSettings.cs",
+  "line": 329,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "Padding(0) expresses the absence of padding (Control.Padding defaults to zero) \u2014 zero is definitional, not a themable metric; the assignment can simply be deleted."
+ },
+ {
+  "file": "ThemeSettings.cs",
+  "line": 43,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Tokens.ContainerPadding (16, \u00a75 page/container padding) \u2014 FormPadding is exactly the form's container inset; convert the const to a token read (class already rebuilds on TokensChanged)."
+ },
+ {
+  "file": "ThemeSettings.cs",
+  "line": 44,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Tokens.StackGap (12) \u2014 RowGap mirrors the in-row StackLayout gap (line 283) inside the width-budget math at lines 358/530, so it must resolve from the same token; convert the const to a token read."
+ },
+ {
+  "file": "ThemeSettings.cs",
+  "line": 443,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "Padding(0) expresses the absence of padding (Control.Padding defaults to zero) \u2014 zero is definitional, not a themable metric; the assignment can simply be deleted."
+ },
+ {
+  "file": "ThemeSettings.cs",
+  "line": 452,
+  "category": "padding/gap",
+  "verdict": "RULING",
+  "action": "Same 6px stacked label-to-control gap as line 328 \u2014 one controller decision (SpacingXs vs SpacingSm vs bless 6 as a named form-label-gap rule) must cover both sites plus Field.cs/RadioGroup.cs/ColorPicker.cs."
+ },
+ {
+  "file": "ThemeSettings.cs",
+  "line": 453,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "Padding(0) expresses the absence of padding (Control.Padding defaults to zero) \u2014 zero is definitional, not a themable metric; the assignment can simply be deleted."
+ },
+ {
+  "file": "ThemeSettings.cs",
+  "line": 471,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "Padding(0) expresses the absence of padding (Control.Padding defaults to zero) \u2014 zero is definitional, not a themable metric; the assignment can simply be deleted."
+ },
+ {
+  "file": "ThemeSettings.cs",
+  "line": 521,
+  "category": "padding/gap",
+  "verdict": "RULING",
+  "action": "6px accent-swatch grid gap (web-parity value) is off the \u00a75 scale; it feeds the wrap/column math (budget, cols, grid Width/Height) so the snap direction (Tokens.SpacingXs 4 vs Tokens.SpacingSm 8) visibly changes the swatch grid \u2014 controller to pick a token or bless 6, consistently with the other 6px ruling."
+ },
+ {
+  "file": "ThemeSettings.cs",
+  "line": 538,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "Padding(0) expresses the absence of padding (Control.Padding defaults to zero) \u2014 zero is definitional, not a themable metric; the assignment can simply be deleted."
+ },
+ {
+  "file": "ThemeSettings.cs",
+  "line": 72,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Tokens.StackGap (12, \u00a75 default stack gap) for the vertical row-stack gap in the constructor's StackLayout."
+ },
+ {
+  "file": "ModalDialog.cs",
+  "line": 420,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Tokens.SurfaceBase.WithAlpha(153) \u2014 modals.md:8-9 shared scrim recipe: full-window fill of SurfaceBase at 60% alpha over the blurred snapshot; current black@110 (~43%) is drift from the spec"
+ },
+ {
+  "file": "ModalDialog.cs",
+  "line": 422,
+  "category": "radius",
+  "verdict": "EXEMPT",
+  "action": "CornerRadius(0) is the identity value: the backdrop fills the whole window rect, square by definition \u2014 not a themable radius"
+ },
+ {
+  "file": "MultiSelect.cs",
+  "line": 262,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Tokens.SpacingXs \u2014 selection.md:280: 'SpacingXs gap between chips' (tagGap 4f duplicates SpacingXs=4)"
+ },
+ {
+  "file": "MultiSelect.cs",
+  "line": 595,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "ContentPadding=0 is the framework-wide dropdown idiom (ComboBox.cs:310, CascadeSelect, DatePicker, DropdownMenu identical): the hosted list owns its row insets, 0 deliberately overrides the popover's -1\u2192SpacingMd default"
+ },
+ {
+  "file": "NotificationBanner.cs",
+  "line": 20,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Tokens.SpacingLg \u2014 feedback.md:205 floating-notification placement: inset SpacingLg (16px) from the edges; the screen-scoped banner mirrors Toast so the pair 'read identically' (feedback.md:279-280)"
+ },
+ {
+  "file": "NotificationBanner.cs",
+  "line": 21,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Tokens.SpacingSm \u2014 feedback.md:205: stacked floating notifications sit SpacingSm (8px) apart"
+ },
+ {
+  "file": "NotificationBell.cs",
+  "line": 71,
+  "category": "radius",
+  "verdict": "EXEMPT",
+  "action": "9999 is the framework's pill-radius sentinel (same idiom as Badge.cs:288, Avatar.cs:129, Steps.cs:76; renderer clamps per-axis, Direct2DDrawingContext.cs:128); status.md:576 specifies the count badge as a pill/circle \u2014 not a themable radius"
+ },
+ {
+  "file": "NotificationBell.cs",
+  "line": 75,
+  "category": "font-size",
+  "verdict": "FIX",
+  "action": "Tokens.FontSizeCaption \u2014 status.md:576-577: NotificationBell count badge text is 'Caption 11px 600 on-color'; the 9f literal is drift"
+ },
+ {
+  "file": "NumberInput.cs",
+  "line": 27,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "Padding(0) identity on the composite wrapper \u2014 the wrapper owns only the border while the Flat inner TextBox and stepper column supply all insets (text-input.md NumberInput composite recipe)"
+ },
+ {
+  "file": "PasswordInput.cs",
+  "line": 24,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "Padding(0) identity \u2014 same composite-wrapper pattern as NumberInput: wrapper owns the border, the chromeless inner TextBox owns the insets"
+ },
+ {
+  "file": "Popover.cs",
+  "line": 148,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "-1 is an 'unset' sentinel, not a padding value: GetContentPadding (Popover.cs:791) resolves it to Tokens.SpacingMd"
+ },
+ {
+  "file": "Popover.cs",
+  "line": 87,
+  "category": "size",
+  "verdict": "EXEMPT",
+  "action": "0f is the 'no slide' identity default for EnterSlideDistance \u2014 HoverCard opts into a nonzero directional slide; zero disables the motion rather than sizing anything"
+ },
+ {
+  "file": "PopoverPositioner.cs",
+  "line": 11,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Tokens.RadiusLg \u2014 overlays.md:13: the arrow 'never rests closer than RadiusLg to a corner'; MinArrowPadding implements exactly that clamp (lines 145/151) and equals RadiusLg's default 8 (const must become a token read)"
+ },
+ {
+  "file": "QrCode.cs",
+  "line": 230,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "media-motion.md:213: Classic palette = fixed near-black modules on the always-light patch, 'default and safest' for scanner contrast; theme-following options are the Accent/Inverted palettes (already token-based) and the Foreground property overrides"
+ },
+ {
+  "file": "QrCode.cs",
+  "line": 230,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "Same site (G component of the Classic-palette black): spec-mandated theme-independent scanner ink, media-motion.md:213"
+ },
+ {
+  "file": "QrCode.cs",
+  "line": 230,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "Same site (B component of the Classic-palette black): spec-mandated theme-independent scanner ink, media-motion.md:213"
+ },
+ {
+  "file": "QrCode.cs",
+  "line": 238,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "media-motion.md:197,213: the patch/quiet zone is an always-light background (scannability floor); white default is the functional reference, theme-following only via QrPalette.Inverted (Tokens.Foreground) or the Background property"
+ },
+ {
+  "file": "QrCode.cs",
+  "line": 238,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "Same site (G component of the light patch white): spec-mandated theme-independent quiet-zone background, media-motion.md:197,213"
+ },
+ {
+  "file": "QrCode.cs",
+  "line": 238,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "Same site (B component of the light patch white): spec-mandated theme-independent quiet-zone background, media-motion.md:197,213"
+ },
+ {
+  "file": "RadioGroup.cs",
+  "line": 32,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "Padding(0) identity \u2014 selection.md:146-154 defines the group as a bare stack of rows with no padding of its own; label/validation spacing lives in the wrapping Field"
+ },
+ {
+  "file": "RadioGroup.cs",
+  "line": 33,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Tokens.SpacingSm \u2014 selection.md:148: options gap 'SpacingSm (plain rows)'; the 6px literal is drift (described rows would take SpacingMd, but this class builds plain rows)"
+ },
+ {
+  "file": "RatingGroup.cs",
+  "line": 104,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Tokens.SpacingXs \u2014 range-pickers.md:297: glyph row has 'SpacingXs (4px) gaps' (property default must move to a token read since initializers cannot touch instance Tokens)"
+ },
+ {
+  "file": "ResizableHandle.cs",
+  "line": 178,
+  "category": "radius",
+  "verdict": "EXEMPT",
+  "action": "1.4f is the grip-dot glyph radius \u2014 the three-dot grip affordance is drawn geometry like an icon path; no radius token family applies at sub-2px scale"
+ },
+ {
+  "file": "ResizableHandle.cs",
+  "line": 179,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "4f is the dot pitch of the same grip glyph, paired to the fixed 1.4f dot radius; binding it to density-scaled SpacingXs would distort the glyph while its dot size stays const"
+ },
+ {
+  "file": "SidebarItem.cs",
+  "line": 110,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "Padding(0) in collapsed mode is the mechanism for navigation.md:28-29's derived collapsed square (icon column pixel-static, web 'mx-auto w-cell justify-center' rule) \u2014 an intentional removal, not a metric"
+ },
+ {
+  "file": "SidebarItem.cs",
+  "line": 31,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Tokens.SpacingMd \u2014 navigation.md:36: item row horizontal padding SpacingMd (12)"
+ },
+ {
+  "file": "SidebarItem.cs",
+  "line": 31,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "The 6px vertical inset is layout-inert: row height is already clamped to Tokens.ControlHeight (SidebarItem.cs:201) and contents stack-center; navigation.md:36 defines the row by Cell height + horizontal padding only, and no spacing token equals 6"
+ },
+ {
+  "file": "SidebarItem.cs",
+  "line": 32,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Tokens.SpacingSm \u2014 navigation.md:38: item row contents are 'icon, SpacingSm (8) gap, label'; the 10px literal is drift"
+ },
+ {
+  "file": "SignaturePad.cs",
+  "line": 29,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "media-motion.md:287: ink is 'near-black strokes (fixed dark ink independent of theme)' \u2014 theme foreground would be invisible on the always-light pad; overridable via the public StrokeColor property"
+ },
+ {
+  "file": "SignaturePad.cs",
+  "line": 29,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "Same site (G component of the near-black ink 23,23,23): spec-fixed theme-independent ink, media-motion.md:287"
+ },
+ {
+  "file": "SignaturePad.cs",
+  "line": 29,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "Same site (B component of the near-black ink 23,23,23): spec-fixed theme-independent ink, media-motion.md:287"
+ },
+ {
+  "file": "SignaturePad.cs",
+  "line": 42,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "media-motion.md:279: the pad is 'an always-light writing surface' for export parity (exported PNG matches what the user saw) and dark-theme ink visibility; overridable via the public PadColor property"
+ },
+ {
+  "file": "SignaturePad.cs",
+  "line": 42,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "Same site (G component of the white pad fill): spec-fixed always-light surface, media-motion.md:279"
+ },
+ {
+  "file": "SignaturePad.cs",
+  "line": 42,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "Same site (B component of the white pad fill): spec-fixed always-light surface, media-motion.md:279"
+ },
+ {
+  "file": "Slider.cs",
+  "line": 280,
+  "category": "radius",
+  "verdict": "EXEMPT",
+  "action": "2f corner rounding on the 12px rotated-square Diamond thumb is thumb-glyph geometry (range-pickers.md:48 defines Diamond as a shape variant with no token'd radius); RadiusSm (4) would blunt the diamond into a blob"
+ },
+ {
+  "file": "Spinner.cs",
+  "line": 129,
+  "category": "size",
+  "verdict": "EXEMPT",
+  "action": "status.md:145 fixes the ramp explicitly: 'Sm 12px / stroke 2px' \u2014 a spec-defined intrinsic glyph size ramp (like the Badge dot trio); no size-token family exists for icon/glyph diameters"
+ },
+ {
+  "file": "Spinner.cs",
+  "line": 130,
+  "category": "size",
+  "verdict": "EXEMPT",
+  "action": "status.md:145-146: 'Md 16px / stroke 2.5px \u2014 Md matches the in-control icon size (\u00a78)' so a Spinner substitutes 1:1 for a 16px icon slot; spec-defined intrinsic size, no matching token"
+ },
+ {
+  "file": "ComboBox.cs",
+  "line": 310,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "ContentPadding = 0 removes the popover inset so the list rows run edge-to-edge and carry their own SpacingSm insets (overlays.md menu-row recipe); zero is the absence of padding, no token exists for 0."
+ },
+ {
+  "file": "Control.cs",
+  "line": 779,
+  "category": "duration",
+  "verdict": "EXEMPT",
+  "action": "PressIn => 0f is the spec-mandated instant press-in: design-system.md \u00a76 states table, Pressed \"applied instantly (0ms in, 90ms out)\" \u2014 the paired PressOut already resolves Tokens.MotionMicroMs; 0 = no animation, not a duration choice."
+ },
+ {
+  "file": "DataGrid.Editing.cs",
+  "line": 700,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "ContentPadding = 0 on the inline cell-editor popover \u2014 the hosted ComboBox list owns its row insets; zero = edge-to-edge content, an absence with no token."
+ },
+ {
+  "file": "DataGrid.Editing.cs",
+  "line": 758,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "ContentPadding = 0 on the date-editor popover \u2014 the hosted Calendar owns its own padding; zero = edge-to-edge content, an absence with no token."
+ },
+ {
+  "file": "DataGrid.cs",
+  "line": 44,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Tokens.SpacingMd \u2014 data.md:25 specs \"Cell padding SpacingMd horizontal\"; the current const 8 also deviates from the spec'd 12, so this is a value correction, not just a rename."
+ },
+ {
+  "file": "DateInput.cs",
+  "line": 29,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "Padding = new Padding(0) \u2014 removes the box-model inset entirely; the inner SegmentedDateTimeField draws its own insets. Zero is an absence, no token."
+ },
+ {
+  "file": "DatePicker.cs",
+  "line": 276,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "ContentPadding = 0 \u2014 the hosted Calendar owns its inset; zero = edge-to-edge popover content, an absence with no token."
+ },
+ {
+  "file": "DatePicker.cs",
+  "line": 39,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "Padding = new Padding(0) \u2014 the DockLayout children (trigger strip + segmented field) own their spacing; zero inset is an absence, no token."
+ },
+ {
+  "file": "DockPane.cs",
+  "line": 220,
+  "category": "duration",
+  "verdict": "EXEMPT",
+  "action": "containers.md:529 pins DockPane's slide: \"TransitionDuration (default 200ms, ease-out)\" \u2014 a spec-fixed off-ladder default (reduced motion handled by the existing zero-duration snap path); cite containers.md DockPane Motion in the ThemeExempt reason."
+ },
+ {
+  "file": "DockPane.cs",
+  "line": 34,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "Padding = new Padding(0) \u2014 pane chrome (divider/grip/content) is laid out by the DockLayout; zero inset is an absence, no token."
+ },
+ {
+  "file": "DockPaneResizeGrip.cs",
+  "line": 97,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "const spacing = 4f is the grip glyph's dot pitch, spec-fixed geometry: containers.md:232 \"three 3px dots spaced 4px along the band's long axis\" (DockPane grip mirrors Resizable's grip per CL-33) \u2014 glyph geometry like an icon path, not layout spacing."
+ },
+ {
+  "file": "Drawer.cs",
+  "line": 279,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "modals.md:8-9 shared scrim recipe: full-window fill of Tokens.SurfaceBase at 60% alpha over the blurred snapshot \u2014 replace the hand-rolled black@110 (R component of new Color(0,0,0,\u2026)); centralize one derived scrim value shared with ModalDialog.PaintBackdrop, keeping the Eased alpha ramp as a factor on the recipe's 60%."
+ },
+ {
+  "file": "Drawer.cs",
+  "line": 279,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Same site (G component of the scrim literal): resolve via the modals.md:8-9 shared scrim recipe, Tokens.SurfaceBase @ 60% alpha \u2014 one rewrite of the whole Color expression covers all three flagged components."
+ },
+ {
+  "file": "Drawer.cs",
+  "line": 279,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Same site (B component of the scrim literal): resolve via the modals.md:8-9 shared scrim recipe, Tokens.SurfaceBase @ 60% alpha."
+ },
+ {
+  "file": "Drawer.cs",
+  "line": 281,
+  "category": "radius",
+  "verdict": "EXEMPT",
+  "action": "new CornerRadius(0) on the full-window backdrop-blur fill \u2014 an unrounded full-bleed scrim; zero radius is the absence of rounding, not a radius-axis choice."
+ },
+ {
+  "file": "Drawer.cs",
+  "line": 35,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Tokens.SpacingSm \u2014 CloseGap = 8 (close-button-to-content gap) duplicates SpacingSm's value with matching small-gap semantics."
+ },
+ {
+  "file": "DropdownMenu.cs",
+  "line": 24,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "ContentPadding = 0 \u2014 the code comment states the rule: menu rows span the popup edge-to-edge and carry their own inset hover, exactly like ContextMenu (overlays.md row recipe: rows own SpacingSm insets); zero is an absence."
+ },
+ {
+  "file": "Field.cs",
+  "line": 106,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "First 0 in new Padding(0, top, 0, bottom) \u2014 only the top/bottom strips are reserved for the painted label/footer; the zero horizontal inset is an absence, not a spacing choice."
+ },
+ {
+  "file": "Field.cs",
+  "line": 106,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "Second 0 (right inset) in new Padding(0, top, 0, bottom) \u2014 same rationale: horizontal insets deliberately zero, the strips carry the reserved space."
+ },
+ {
+  "file": "Field.cs",
+  "line": 17,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "Padding = new Padding(0) in the constructor \u2014 the baseline no-inset state that UpdateReservedStrips later replaces with computed strips; zero is an absence, no token."
+ },
+ {
+  "file": "Field.cs",
+  "line": 18,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Tokens.SpacingSm \u2014 the StackLayout gap 6 has no token home (RowPaddingY=6 is a value coincidence with grid-row semantics); the web template's Field stacks label/control at an 8px gap, and SpacingSm is the sanctioned small stack gap. Note the painted label/hint live in fixed strips, so this gap only affects stacked children \u2014 low visual risk."
+ },
+ {
+  "file": "Grid.cs",
+  "line": 208,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "GridGap.None => 0 \u2014 the None arm's 0 IS the enum's meaning (no gap); every other arm of ResolveGap already resolves a Tokens.Spacing* value."
+ },
+ {
+  "file": "GridRow.cs",
+  "line": 12,
+  "category": "font-weight",
+  "verdict": "EXEMPT",
+  "action": "Analyzer false positive: `Star(float weight = 1f)` is GridDefinition.Star's proportional track weight (1 = equal share of remaining space), matched only because the parameter is named 'weight' \u2014 it is layout math, not a font weight."
+ },
+ {
+  "file": "HoverCard.cs",
+  "line": 18,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Tokens.SpacingMd \u2014 overlays.md:88 HoverCard anatomy: \"Padding SpacingMd on all sides\"; 12 is exactly SpacingMd's value."
+ },
+ {
+  "file": "HoverCard.cs",
+  "line": 19,
+  "category": "duration",
+  "verdict": "EXEMPT",
+  "action": "700ms is the spec-fixed open dwell (overlays.md:116 \"Open dwell 700ms\", reaffirmed :124 for keyboard) \u2014 an interaction-intent delay, not a \u00a77 motion duration; no delay token exists. Cite overlays.md HoverCard Motion in the ThemeExempt reason."
+ },
+ {
+  "file": "HoverCard.cs",
+  "line": 28,
+  "category": "size",
+  "verdict": "FIX",
+  "action": "Set the directional translate to the spec'd 8px (overlays.md:115: \"8px translate from the anchor side\") \u2014 current 10f deviates from spec; 8 value-matches Tokens.SpacingSm if a token home is wanted, otherwise ThemeExempt citing overlays.md with the corrected 8."
+ },
+ {
+  "file": "HoverCard.cs",
+  "line": 36,
+  "category": "duration",
+  "verdict": "EXEMPT",
+  "action": "CloseGraceMs => 300 is the spec-fixed close grace (overlays.md:108: \"leaving the trigger starts a 300ms close grace\" making the SpacingSm gap crossable) \u2014 interaction timing, not a \u00a77 duration; no token exists. Cite overlays.md in the ThemeExempt reason."
+ },
+ {
+  "file": "InputOTP.cs",
+  "line": 19,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Tokens.SpacingSm \u2014 text-input.md:494 InputOTP anatomy: \"Gap SpacingSm (8px) between slots\" (const must become a live-token read since slot metrics are computed per paint/measure)."
+ },
+ {
+  "file": "Label.cs",
+  "line": 17,
+  "category": "font-weight",
+  "verdict": "FIX",
+  "action": "Tokens.FontWeightNormal \u2014 the 400 default duplicates the token; resolve at first use (getter default or constructor) rather than the field initializer, since instance Tokens isn't available there."
+ },
+ {
+  "file": "Marquee.cs",
+  "line": 81,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "2 * Tokens.SpacingXl \u2014 feedback.md:511-512: \"the seamless wrap gap between the last and first item is 2 \u00d7 SpacingXl\" (= 48); current 32f deviates from spec (already recorded as part of SF-24 in the 2026-07-10 polish review)."
+ },
+ {
+  "file": "Menu.cs",
+  "line": 20,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Tokens.SpacingMd \u2014 navigation.md:130 MenuBar anatomy: top-level item has \"SpacingMd horizontal padding\"; 12 is exactly SpacingMd's value."
+ },
+ {
+  "file": "MenuRendering.cs",
+  "line": 17,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Tokens.SpacingXl \u2014 overlays.md:225 menu-row anatomy: label \u00b7 \"flexible gap \u2265 SpacingXl\" \u00b7 shortcut; ShortcutPadding = 24 is exactly SpacingXl's value (const must become a live-token read)."
+ },
+ {
+  "file": "MenuRendering.cs",
+  "line": 18,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Tokens.SpacingSm \u2014 overlays.md:223-226 menu-row anatomy: \"SpacingSm inset\" at both row edges (and the SpacingSm icon-to-label gap); ItemPaddingH = 8 is exactly SpacingSm's value."
+ },
+ {
+  "file": "ModalDialog.cs",
+  "line": 37,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Tokens.SpacingSm \u2014 modals.md:31 header anatomy: leading semantic icon \"with SpacingSm gap to the title\"; current TitleIconGap = 10 deviates from the spec'd 8."
+ },
+ {
+  "file": "ModalDialog.cs",
+  "line": 420,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "modals.md:8-9 shared scrim recipe: full-window fill of Tokens.SurfaceBase at 60% alpha over the blurred snapshot \u2014 replace hand-rolled new Color(0,0,0,110) (R component); centralize one derived scrim value shared with Drawer.OnPaintContent."
+ },
+ {
+  "file": "ModalDialog.cs",
+  "line": 420,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Same site (G component of the scrim literal): resolve via the modals.md:8-9 shared scrim recipe, Tokens.SurfaceBase @ 60% alpha \u2014 one rewrite of the Color expression covers all three flagged components."
+ },
+ {
+  "file": "ModalDialog.cs",
+  "line": 420,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "Same site (B component of the scrim literal): resolve via the modals.md:8-9 shared scrim recipe, Tokens.SurfaceBase @ 60% alpha."
+ },
+ {
+  "file": "Badge.cs",
+  "line": 266,
+  "category": "size",
+  "verdict": "EXEMPT",
+  "action": "Spec'd size-scaled icon trio \u2014 status.md Badge anatomy: \"Optional icon: size-scaled \u2014 Sm 12px / Md 14px / Lg 16px, overridable via IconSize\"; no icon-size token exists and \u00a78's 16px in-control size only covers Lg."
+ },
+ {
+  "file": "Badge.cs",
+  "line": 267,
+  "category": "size",
+  "verdict": "EXEMPT",
+  "action": "Spec'd size-scaled icon trio (status.md Badge anatomy: Sm 12 / Md 14 / Lg 16); no icon-size token exists."
+ },
+ {
+  "file": "Badge.cs",
+  "line": 268,
+  "category": "size",
+  "verdict": "EXEMPT",
+  "action": "Spec'd size-scaled icon trio (status.md Badge anatomy: Sm 12 / Md 14 / Lg 16); no icon-size token exists."
+ },
+ {
+  "file": "Badge.cs",
+  "line": 288,
+  "category": "radius",
+  "verdict": "FIX",
+  "action": "Tokens.RadiusSm \u2014 \u00a75 explicitly lists badges under RadiusSm 4 and status.md Badge anatomy says \"Container: rounded rect, RadiusSm\"; pill radius is reserved for overlay count badges (already computed as h/2 at line 363). Spec-mandated visual change: inline badges go capsule \u2192 RadiusSm; update the class XML doc (\"Pill-shaped\") alongside."
+ },
+ {
+  "file": "Badge.cs",
+  "line": 380,
+  "category": "size",
+  "verdict": "EXEMPT",
+  "action": "Controller pre-ruled (8.2a canon): the Badge overlay dot 8/10/12 size trio is intrinsic design geometry."
+ },
+ {
+  "file": "Badge.cs",
+  "line": 381,
+  "category": "size",
+  "verdict": "EXEMPT",
+  "action": "Controller pre-ruled (8.2a canon): the Badge overlay dot 8/10/12 size trio is intrinsic design geometry."
+ },
+ {
+  "file": "Badge.cs",
+  "line": 382,
+  "category": "size",
+  "verdict": "EXEMPT",
+  "action": "Controller pre-ruled (8.2a canon): the Badge overlay dot 8/10/12 size trio is intrinsic design geometry."
+ },
+ {
+  "file": "Badge.cs",
+  "line": 522,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "ColorHelper.GetContrastForeground(bg) \u2014 the \u00a73.4 on-color-foreground rule (fixed candidates 250,250,250 / 10,10,10, \"never authored hues\"). Replaces the authored pure white AND the hand-rolled needsDarkText/AccentPalette.Shade(accent,950) branch on this line; reproduces the spec'd behavior (white on mid/dark hues, dark text on Amber/Yellow/Lime)."
+ },
+ {
+  "file": "Badge.cs",
+  "line": 522,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "ColorHelper.GetContrastForeground(bg) \u2014 same \u00a73.4 on-color rule (second literal of the same new Color(255,255,255))."
+ },
+ {
+  "file": "Badge.cs",
+  "line": 522,
+  "category": "color",
+  "verdict": "FIX",
+  "action": "ColorHelper.GetContrastForeground(bg) \u2014 same \u00a73.4 on-color rule (third literal of the same new Color(255,255,255))."
+ },
+ {
+  "file": "Badge.cs",
+  "line": 553,
+  "category": "font-size",
+  "verdict": "FIX",
+  "action": "Tokens.FontSizeSmall \u2014 \u00a74 type ramp: Small 12 is the badge text step; status.md Badge anatomy: \"Text: Small 12px weight 600 (Md)\"."
+ },
+ {
+  "file": "Badge.cs",
+  "line": 554,
+  "category": "font-size",
+  "verdict": "FIX",
+  "action": "Tokens.FontSizeEmphasis \u2014 the only 14px ramp step (\u00a74 Emphasis 14); Lg badge text."
+ },
+ {
+  "file": "Badge.cs",
+  "line": 555,
+  "category": "font-size",
+  "verdict": "FIX",
+  "action": "Tokens.FontSizeSmall \u2014 default arm mirrors the Md case (Small 12)."
+ },
+ {
+  "file": "Badge.cs",
+  "line": 84,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "Spec'd sub-token value \u2014 status.md Badge anatomy: icon \"with a 6px gap to the text\"; Button's Tokens.SpacingSm gap deliberately does not apply to the compact pill."
+ },
+ {
+  "file": "Sidebar.cs",
+  "line": 113,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Tokens.SpacingXs \u2014 navigation.md: section inset is SpacingXs; the footer host mirrors it so a footer SidebarItem's icon aligns with section rows (icon-column-invariant member, value-preserving at default metrics)."
+ },
+ {
+  "file": "Sidebar.cs",
+  "line": 113,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Tokens.SpacingSm \u2014 navigation.md footer row: \"1px BorderSubtle hairline with SpacingSm padding above and below\" (top edge)."
+ },
+ {
+  "file": "Sidebar.cs",
+  "line": 113,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Tokens.SpacingSm \u2014 navigation.md footer row: SpacingSm padding above and below the hairline (bottom edge)."
+ },
+ {
+  "file": "Sidebar.cs",
+  "line": 217,
+  "category": "duration",
+  "verdict": "FIX",
+  "action": "Tokens.MotionExpressiveMs \u2014 navigation.md Motion: \"Collapse/expand: rail width animates 240ms\"; \u00a77 expressive = 240. Normalizes 250\u2192240 (initialize TransitionDuration from the token)."
+ },
+ {
+  "file": "Sidebar.cs",
+  "line": 54,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Padding.Zero \u2014 Layout.Padding's named zero constant; zero means deliberate absence of padding (no token exists or is needed), and the named form removes the literal."
+ },
+ {
+  "file": "Sidebar.cs",
+  "line": 65,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Padding.Zero \u2014 named zero constant for the chrome-free header slot (deliberate absence of padding)."
+ },
+ {
+  "file": "Sidebar.cs",
+  "line": 76,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Tokens.SpacingSm \u2014 navigation.md: \"Top strip: height 48px, padding SpacingSm\" (left edge)."
+ },
+ {
+  "file": "Sidebar.cs",
+  "line": 76,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Tokens.SpacingSm \u2014 navigation.md top-strip padding SpacingSm (top edge)."
+ },
+ {
+  "file": "Sidebar.cs",
+  "line": 76,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Tokens.SpacingSm \u2014 navigation.md top-strip padding SpacingSm (bottom edge; the right edge's 8 in \"8 + ScrollbarPainter.StripWidth\" was not flagged but should ride the same token)."
+ },
+ {
+  "file": "Sidebar.cs",
+  "line": 97,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "Zero = deliberate absence of a horizontal inset (rows carry their own SpacingXs inset via sections); no token for 0 inside a mixed 4-arg Padding ctor."
+ },
+ {
+  "file": "Sidebar.cs",
+  "line": 97,
+  "category": "padding/gap",
+  "verdict": "RULING",
+  "action": "Rail vertical rhythm: navigation.md prescribes SpacingLg top-padding before each section after the first and SpacingXs under labels \u2014 no sub-token nudges \u2014 while the implementation uses tuned 2px/6px micro-paddings plus a 2px inter-section gap (~12-14px total). Restructure to the spec model (first-section special case), or [ThemeExempt] the tuned rhythm? (Shared question with Sidebar.cs:97 bottom, 99 and SidebarSection.cs:21,33.)"
+ },
+ {
+  "file": "Sidebar.cs",
+  "line": 97,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "Zero = deliberate absence of a horizontal inset; no token for 0 inside a mixed 4-arg Padding ctor."
+ },
+ {
+  "file": "Sidebar.cs",
+  "line": 97,
+  "category": "padding/gap",
+  "verdict": "RULING",
+  "action": "Rail vertical rhythm (scroll-region bottom cap 6px, sub-token): same shared question \u2014 restructure to navigation.md's SpacingLg-per-section model or [ThemeExempt] the tuned 2/6px rhythm."
+ },
+ {
+  "file": "Sidebar.cs",
+  "line": 99,
+  "category": "padding/gap",
+  "verdict": "RULING",
+  "action": "Rail vertical rhythm (2px inter-section stack gap): navigation.md realizes section separation as SpacingLg top-padding on sections after the first, not a uniform gap \u2014 same shared restructure-vs-exempt question."
+ },
+ {
+  "file": "SidebarSection.cs",
+  "line": 21,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Tokens.SpacingXs \u2014 navigation.md: section inset SpacingXs (left edge; icon-column-invariant member, value-preserving)."
+ },
+ {
+  "file": "SidebarSection.cs",
+  "line": 21,
+  "category": "padding/gap",
+  "verdict": "RULING",
+  "action": "Rail vertical rhythm (2px section top padding, sub-token): same shared question \u2014 navigation.md puts inter-section spacing at SpacingLg before sections after the first; restructure or [ThemeExempt]."
+ },
+ {
+  "file": "SidebarSection.cs",
+  "line": 21,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Tokens.SpacingXs \u2014 navigation.md section inset SpacingXs (right edge)."
+ },
+ {
+  "file": "SidebarSection.cs",
+  "line": 21,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Tokens.SpacingSm \u2014 duplicates the token's value (8); value-preserving regardless of the rhythm ruling."
+ },
+ {
+  "file": "SidebarSection.cs",
+  "line": 23,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Drop the spacing argument (StackLayout defaults to 0): navigation.md assigns the label\u2192rows separation to the label's SpacingXs bottom margin, so pairing this with the line-33 bottom-margin fix lands the spec'd 4px total."
+ },
+ {
+  "file": "SidebarSection.cs",
+  "line": 33,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Tokens.SpacingSm \u2014 composes with the SpacingXs section inset to the spec'd SpacingMd label left inset (navigation.md: \"padding SpacingMd left\"; 4+8=12, value-preserving)."
+ },
+ {
+  "file": "SidebarSection.cs",
+  "line": 33,
+  "category": "padding/gap",
+  "verdict": "RULING",
+  "action": "Rail vertical rhythm (2px label top margin, sub-token): same shared question \u2014 under navigation.md the space above a label comes from the section's SpacingLg top (sections 2+), not a per-label nudge; restructure or [ThemeExempt]."
+ },
+ {
+  "file": "SidebarSection.cs",
+  "line": 33,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "Zero right margin = deliberate absence; no token for 0 inside a mixed 4-arg Margin ctor."
+ },
+ {
+  "file": "SidebarSection.cs",
+  "line": 33,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Tokens.SpacingXs \u2014 navigation.md section label: \"SpacingXs bottom\"; normalizes 6\u21924, paired with removing the line-23 2px stack gap so the total label-bottom separation equals the spec'd 4px."
+ },
+ {
+  "file": "SidebarSection.cs",
+  "line": 40,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Padding.Zero \u2014 named zero constant for the chrome-free items host (deliberate absence of padding)."
+ },
+ {
+  "file": "SidebarSection.cs",
+  "line": 45,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "Spec'd sub-token value \u2014 navigation.md Item row: \"2px vertical gap between rows (rows are full-height hit targets, so the 4px adjacent-target rule is satisfied by the row bounds)\"."
+ },
+ {
+  "file": "Accordion.cs",
+  "line": 15,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "Zero is a structural reset \u2014 panes sit edge-to-edge (inter-pane gap is owned by StackLayout's Tokens.SpacingXs on line 16); no token maps to 0."
+ },
+ {
+  "file": "AdornedInput.cs",
+  "line": 125,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "Zero = no vertical inset / no inset on a side without an affix; the live metric is _input.InnerTextPadding (already token-driven) \u2014 zeros are structural absence."
+ },
+ {
+  "file": "AdornedInput.cs",
+  "line": 125,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "Same line, second zero: structural absence of inset on the affix-less side; real padding derives from InnerTextPadding."
+ },
+ {
+  "file": "Alert.cs",
+  "line": 154,
+  "category": "font-weight",
+  "verdict": "FIX",
+  "action": "Tokens.FontWeightNormal \u2014 or simply drop the argument: 0 merely restates MeasureText's default-weight parameter (weight <600 measures regular either way)."
+ },
+ {
+  "file": "AngleSlider.cs",
+  "line": 38,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "Focus geometry \u2014 \u00a712's named exemption class; FocusInnerGap 1f is the 1px breathing gap between ring track and the \u00a76 focus halo (range-pickers.md AngleSlider focus recipe: halo 'drawn just outside the ring track')."
+ },
+ {
+  "file": "Banner.cs",
+  "line": 18,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Tokens.SpacingSm \u2014 feedback.md Banner anatomy: '16px variant icon, SpacingSm gap, single-line message' (spec 8; current 10 is off-spec)."
+ },
+ {
+  "file": "Banner.cs",
+  "line": 19,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Tokens.SpacingMd \u2014 feedback.md Banner anatomy: 'message text \u2026, SpacingMd gap, optional inline action' (spec 12; current 10 is off-spec)."
+ },
+ {
+  "file": "Box.cs",
+  "line": 197,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "BoxPadding.None preset \u2014 zero is the defined absence of padding; no token maps to 0 (all non-None arms already resolve Spacing*/ContainerPadding tokens)."
+ },
+ {
+  "file": "Box.cs",
+  "line": 203,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "Unreachable default switch arm returning zero (enum is fully covered above); structural fallback, not a design value."
+ },
+ {
+  "file": "Box.cs",
+  "line": 209,
+  "category": "radius",
+  "verdict": "EXEMPT",
+  "action": "BoxRounded.None preset \u2014 zero radius = square corners by definition; no token maps to 0."
+ },
+ {
+  "file": "Box.cs",
+  "line": 213,
+  "category": "radius",
+  "verdict": "RULING",
+  "action": "BoxRounded.Full => 9999: the full-pill sentinel is written literally in >=4 controls (Box, Badge:288, Avatar:129, Carousel:265, plus RadiusTokens:23). \u00a73.6 says fixed system constants are 'still named so no control writes the literal' \u2014 should a named constant (Tokens.RadiusFull / CornerRadius.Pill, clamped per \u00a75) be added to the design system first, or is per-site [ThemeExempt] the accepted disposition? One decision should cover all sibling sites across chunks."
+ },
+ {
+  "file": "Box.cs",
+  "line": 214,
+  "category": "radius",
+  "verdict": "EXEMPT",
+  "action": "Unreachable default switch arm returning zero; structural fallback, not a design value."
+ },
+ {
+  "file": "Button.cs",
+  "line": 264,
+  "category": "radius",
+  "verdict": "EXEMPT",
+  "action": "Zero squares the shared inner corners of a grouped button (First position rounds left caps only); the rounded value is already Tokens.RadiusButton \u2014 the 0 is butt-joint geometry, not a themable radius."
+ },
+ {
+  "file": "Button.cs",
+  "line": 264,
+  "category": "radius",
+  "verdict": "EXEMPT",
+  "action": "Second zero on the same CornerRadius: squared inner corner of the group joint (structural)."
+ },
+ {
+  "file": "Button.cs",
+  "line": 268,
+  "category": "radius",
+  "verdict": "EXEMPT",
+  "action": "Zero squares the shared inner corners of the Last group position (right caps only round); radius itself is Tokens.RadiusButton \u2014 structural joint geometry."
+ },
+ {
+  "file": "Button.cs",
+  "line": 268,
+  "category": "radius",
+  "verdict": "EXEMPT",
+  "action": "Second zero on the same CornerRadius: squared inner corner of the group joint (structural)."
+ },
+ {
+  "file": "ButtonGroup.cs",
+  "line": 44,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "Zero padding is structural \u2014 segments butt-join edge-to-edge inside the group (that is the control's premise); no token maps to 0."
+ },
+ {
+  "file": "Calendar.cs",
+  "line": 19,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Tokens.SpacingMd \u2014 date-time.md Calendar anatomy: 'Interior padding SpacingMd' (value-duplicate, 12). Implementer note: DefaultWidth/DefaultHeight (276 = 7*CellSize + 2*HorizPadding) must be derived from the token, not left as stale consts."
+ },
+ {
+  "file": "Calendar.cs",
+  "line": 777,
+  "category": "radius",
+  "verdict": "EXEMPT",
+  "action": "Zero squares the range band's shared inner corners \u2014 only the endpoint caps round (date-time.md: render the range as one strip; endpoint corner logic); structural geometry, the cap radius is caller-supplied and token-derived."
+ },
+ {
+  "file": "Calendar.cs",
+  "line": 777,
+  "category": "radius",
+  "verdict": "EXEMPT",
+  "action": "Same line: second structural zero of the left-cap CornerRadius (squared trailing edge of the range band)."
+ },
+ {
+  "file": "Calendar.cs",
+  "line": 777,
+  "category": "radius",
+  "verdict": "EXEMPT",
+  "action": "Same line: structural zero of the right-cap CornerRadius (squared leading edge of the range band)."
+ },
+ {
+  "file": "Calendar.cs",
+  "line": 777,
+  "category": "radius",
+  "verdict": "EXEMPT",
+  "action": "Same line: fourth structural zero \u2014 squared inner corner opposite the rounded endpoint cap."
+ },
+ {
+  "file": "CartesianChartRenderer.cs",
+  "line": 351,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "f.Tokens.SpacingXs \u2014 gap between bars inside a grouped-bar cluster; value-duplicate of SpacingXs (4) and consistent with data.md's 'category gap >= SpacingXs'. The Frame already carries Tokens, so no plumbing needed."
+ },
+ {
+  "file": "CascadeLevelRows.cs",
+  "line": 180,
+  "category": "radius",
+  "verdict": "FIX",
+  "action": "tokens.RadiusSm \u2014 skeleton bar chip radius; value-duplicate of RadiusSm (4), the \u00a75 small-chip radius (tokens local is already in scope on line 162)."
+ },
+ {
+  "file": "CascadeSelect.cs",
+  "line": 400,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "ContentPadding = 0 is structural: the popover content is edge-to-edge and the level rows own their internal padding (same pattern as ComboBox); no token maps to 0."
+ },
+ {
+  "file": "ChartLayoutEngine.cs",
+  "line": 10,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Tokens.SpacingMd \u2014 data.md Legend: 'SpacingMd between items' (spec 12; current ItemSpacing 16 is off-spec). Static const must become token-resolved: pass ThemeTokens into Compute (or convert consts to parameters)."
+ },
+ {
+  "file": "ChartLayoutEngine.cs",
+  "line": 12,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Tokens.SpacingSm \u2014 LegendGap (legend band to plot gap) is a value-duplicate of SpacingSm (8); same const-to-token plumbing as the other legend metrics."
+ },
+ {
+  "file": "ChartLayoutEngine.cs",
+  "line": 9,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Tokens.SpacingXs \u2014 data.md Legend: 'items = 8px swatch (RadiusSm, clamped) + SpacingXs + Small label' (spec 4; current SwatchGap 6 is off-spec); same const-to-token plumbing."
+ },
+ {
+  "file": "ChartScale.cs",
+  "line": 150,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "innerPaddingFrac 0.2f is a dimensionless band-geometry ratio (fraction of the category slot reserved around bar groups, a la Chart.js categoryPercentage) \u2014 plot math, not a px spacing; no token applies."
+ },
+ {
+  "file": "CircularProgressBar.cs",
+  "line": 226,
+  "category": "size",
+  "verdict": "FIX",
+  "action": "Tokens.Cell \u2014 status.md CircularProgressBar anatomy names the token explicitly: 'Sizes: Sm 32 (Cell) / Md 48 / Lg 64px outer diameter'."
+ },
+ {
+  "file": "CircularProgressBar.cs",
+  "line": 227,
+  "category": "size",
+  "verdict": "EXEMPT",
+  "action": "Spec-fixed intrinsic diameter \u2014 status.md: 'Lg 64px outer diameter'; the spec pins the literal (no token carries 64; only Sm is annotated with a token)."
+ },
+ {
+  "file": "CircularProgressBar.cs",
+  "line": 228,
+  "category": "size",
+  "verdict": "EXEMPT",
+  "action": "Spec-fixed intrinsic diameter \u2014 status.md: 'Md 48px outer diameter'; the spec pins the literal (no token carries 48)."
+ },
+ {
+  "file": "CodeDisplay.Editing.cs",
+  "line": 475,
+  "category": "font-size",
+  "verdict": "FIX",
+  "action": "Tokens.FontSizeBody \u2014 code.md: editor text renders 'at Body size 13px'; DefaultFontSize (the Ctrl+0 zoom-reset target) should resolve from the token instead of a const 13f (same home as CodeDisplay.cs:61)."
+ },
+ {
+  "file": "CodeDisplay.InlayHints.cs",
+  "line": 120,
+  "category": "radius",
+  "verdict": "FIX",
+  "action": "Tokens.RadiusSm \u2014 code.md Inlay hints: 'inline pill \u2026 ForegroundSubtle on Surface1, RadiusSm' (spec 4; current 3f)."
+ },
+ {
+  "file": "CodeDisplay.Rendering.cs",
+  "line": 158,
+  "category": "radius",
+  "verdict": "EXEMPT",
+  "action": "Pill-cap geometry: radius 1.5f = half the 3px bookmark marker bar's width (the \u00a75 min(w,h)/2 clamp value itself) \u2014 derived from the marker's own geometry, not a themable radius."
+ },
+ {
+  "file": "CodeDisplay.cs",
+  "line": 61,
+  "category": "font-size",
+  "verdict": "FIX",
+  "action": "Tokens.FontSizeBody \u2014 code.md: 'at Body size 13px'; initialize the _fontSize default from the token (13 duplicates FontSizeBody/FontSizeMd)."
+ },
+ {
+  "file": "CodeDisplay.cs",
+  "line": 62,
+  "category": "font-weight",
+  "verdict": "FIX",
+  "action": "Tokens.FontWeightNormal \u2014 code.md: 'Weight is 400 for all tokens \u2014 hierarchy comes from hue only' (400 duplicates FontWeightNormal)."
+ },
+ {
+  "file": "Spinner.cs",
+  "line": 131,
+  "category": "size",
+  "verdict": "EXEMPT",
+  "action": "Spec'd intrinsic size ramp \u2014 status.md Spinner Anatomy pins Lg at 24px; no glyph-size token exists (the ramp deliberately tracks the \u00a78 icon slot, not Cell*)."
+ },
+ {
+  "file": "Spinner.cs",
+  "line": 132,
+  "category": "size",
+  "verdict": "EXEMPT",
+  "action": "Default switch arm is the spec'd Md 16px \u2014 status.md: Md matches the in-control icon size (\u00a78) so a Spinner substitutes 1:1 for a 16px icon slot."
+ },
+ {
+  "file": "SrConfigTokenizer.cs",
+  "line": 16,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "Content color, not chrome \u2014 reproduces Space Rangers' own <clr> markup orange (fixed reference rendering of game data, same class as the SyntaxTheme bracket-rainbow exemption); theming it would misrender game content."
+ },
+ {
+  "file": "SrConfigTokenizer.cs",
+  "line": 16,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "Same literal (G component of the fixed SR <clr> reference orange 255,165,0) \u2014 content rendering, not themable chrome."
+ },
+ {
+  "file": "SrConfigTokenizer.cs",
+  "line": 16,
+  "category": "color",
+  "verdict": "EXEMPT",
+  "action": "Same literal (B component of the fixed SR <clr> reference orange 255,165,0) \u2014 content rendering, not themable chrome."
+ },
+ {
+  "file": "Stack.cs",
+  "line": 98,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "StackGap.None is definitionally zero \u2014 a semantic no-gap sentinel in the enum-to-token resolver (every other arm already resolves to Tokens.Spacing*), not a tunable spacing value."
+ },
+ {
+  "file": "Stat.cs",
+  "line": 15,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Tokens.SpacingMd \u2014 status.md Stat Anatomy specs the icon's clearance from text as SpacingMd (12); the const 10 is drift (convert the const to a token read)."
+ },
+ {
+  "file": "Steps.cs",
+  "line": 76,
+  "category": "radius",
+  "verdict": "EXEMPT",
+  "action": "9999 is the framework's full-circle/pill sentinel (same idiom as Badge, Avatar, Box.Full, RadiusTokens' Pill Button value); the Done disc must stay circular on every Radius axis, and Direct2DDrawingContext.ClampRadius clamps it to min(w,h)/2 per \u00a75."
+ },
+ {
+  "file": "Steps.cs",
+  "line": 82,
+  "category": "radius",
+  "verdict": "EXEMPT",
+  "action": "Same full-circle 9999 sentinel \u2014 the Current disc fill must stay circular regardless of the Radius axis; clamped centrally per \u00a75/D2D note."
+ },
+ {
+  "file": "Steps.cs",
+  "line": 83,
+  "category": "radius",
+  "verdict": "EXEMPT",
+  "action": "Same full-circle 9999 sentinel \u2014 the Current disc's 1px Primary border ring (the \u00a72 marker) must stay circular regardless of the Radius axis."
+ },
+ {
+  "file": "Steps.cs",
+  "line": 89,
+  "category": "radius",
+  "verdict": "EXEMPT",
+  "action": "Same full-circle 9999 sentinel \u2014 the Todo disc's border-only outline must stay circular regardless of the Radius axis."
+ },
+ {
+  "file": "Swap.cs",
+  "line": 85,
+  "category": "duration",
+  "verdict": "FIX",
+  "action": "TimeSpan.FromMilliseconds(Tokens.MotionStateMs) \u2014 actions.md Swap Motion: \"Face transition runs 150ms (\u00a77 state)\"; the 200 is drift and a hardcoded TimeSpan also bypasses reduced-motion zeroing."
+ },
+ {
+  "file": "TabControl.cs",
+  "line": 1289,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "Analyzer false positive on the identifier: gapStart = -1 is a \"no active tab\" coordinate sentinel for the strip-edge gap span in the Elevated frame painter, not a spacing value."
+ },
+ {
+  "file": "TabControl.cs",
+  "line": 1290,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "Same sentinel: gapEnd = -1 is the paired \"no active tab\" coordinate sentinel, not a spacing value."
+ },
+ {
+  "file": "TabControl.cs",
+  "line": 277,
+  "category": "duration",
+  "verdict": "FIX",
+  "action": "TimeSpan.FromMilliseconds(Tokens.MotionMicroMs) \u2014 navigation.md TabControl Motion: \"Content swaps with a 90ms crossfade \u2014 no sliding pages in 1.0\"; the 150 default is drift and skips reduced-motion zeroing."
+ },
+ {
+  "file": "TabGlyphLayout.cs",
+  "line": 13,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Tokens.SpacingSm \u2014 navigation.md TabControl Anatomy: \"optional 16px leading icon, SpacingSm (8) gap, label\"; IconGap = 6 is drift (const must become a token read, e.g. via the ThemeTokens already passed into this static class's methods)."
+ },
+ {
+  "file": "TabGlyphLayout.cs",
+  "line": 16,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "Spec is silent on the label\u2194badge gap; 6 matches the spec's own trailing-accessory offset (navigation.md: close button \"placed 6px after the label\"), so promoting the trailing badge gap to a scale token would be an unspecced visual change."
+ },
+ {
+  "file": "TabGlyphLayout.cs",
+  "line": 18,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "Spec'd literal \u2014 navigation.md TabControl Anatomy pins the close button \"placed 6px after the label\"; the spec itself uses 6px with no token."
+ },
+ {
+  "file": "ThemeSwitcher.cs",
+  "line": 43,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "Semantic zero \u2014 ContentPadding = 0 disables the Popover's built-in padding because the hosted ThemeSettings form supplies its own surface padding; \"none\", not a spacing choice."
+ },
+ {
+  "file": "Toast.cs",
+  "line": 19,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Tokens.SpacingSm \u2014 feedback.md Toast: \"stacked toasts sit SpacingSm\" apart; the Gap const 8 is value-identical (convert the const to a token read)."
+ },
+ {
+  "file": "ToolBar.cs",
+  "line": 16,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Tokens.SpacingXs \u2014 navigation.md ToolBar Anatomy: \"item gap is SpacingXs (4) \u2014 the mandated minimum separation between adjacent targets\"; Spacing = 2 also violates the \u00a75 \u22654px adjacent-target rule (re-resolve on theme change since it's baked into ToolBarLayout)."
+ },
+ {
+  "file": "Tooltip.cs",
+  "line": 26,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "overlays.md Tooltip Anatomy: \"Padding: SpacingSm horizontal, SpacingXs vertical\" \u2014 replace the uniform 6 with Tokens.SpacingSm (h) / Tokens.SpacingXs (v); Popover.ContentPadding is a single int today, so the fix needs asymmetric padding support."
+ },
+ {
+  "file": "Tooltip.cs",
+  "line": 30,
+  "category": "duration",
+  "verdict": "EXEMPT",
+  "action": "Spec'd interaction dwell, not motion \u2014 overlays.md Tooltip States: \"Dwell 500ms \u2192 open\"; no Motion* token applies, and binding it to one would zero the dwell under reduced motion, opening tooltips instantly on hover."
+ },
+ {
+  "file": "Tooltip.cs",
+  "line": 54,
+  "category": "duration",
+  "verdict": "EXEMPT",
+  "action": "Behavioral sentinel \u2014 CloseGraceMs => 0 means \"no grace period, take the instant-close path\" (per its XML doc; HoverCard overrides 300); not a motion duration."
+ },
+ {
+  "file": "Transition.cs",
+  "line": 34,
+  "category": "duration",
+  "verdict": "FIX",
+  "action": "TimeSpan.FromMilliseconds(Tokens.MotionOpenMs) \u2014 media-motion.md Transition: enter \"plays 180ms ease-out\" (240 expressive only for card-scale content); 300 matches no \u00a77 tier and bypasses reduced-motion zeroing."
+ },
+ {
+  "file": "TreeView.Checkbox.cs",
+  "line": 10,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Tokens.SpacingXs \u2014 data.md TreeView runs the leading glyph column at SpacingXs (chevron \u2192 4px gap \u2192 icon); the checkbox inserted into that column should keep the column's 4px tempo, as its lead gap already does; CheckBoxGap = 6 is drift."
+ },
+ {
+  "file": "TreeView.Checkbox.cs",
+  "line": 11,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Tokens.SpacingXs \u2014 CheckBoxLeadGap = 4 duplicates the token's value and matches the spec'd chevron\u2192next-glyph SpacingXs gap (data.md TreeView row layout)."
+ },
+ {
+  "file": "TreeView.cs",
+  "line": 86,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Tokens.SpacingSm \u2014 data.md TreeView row layout: \"16px node icon \u2192 SpacingSm gap \u2192 Body (13px) label\"; IconGap = 6 is drift (also used by TreeView.Editing for the rename editor's contentX)."
+ },
+ {
+  "file": "TreeView.cs",
+  "line": 87,
+  "category": "padding/gap",
+  "verdict": "EXEMPT",
+  "action": "Spec is silent on the label\u2194trailing-decoration gap (data.md only says the count is right-aligned); 6 sits in the trailing-accessory fine-geometry family the specs themselves use (TabControl close 6px, ToolBar separator 6px inset) \u2014 snapping it to a scale token is an unspecced visual change."
+ },
+ {
+  "file": "Window.cs",
+  "line": 93,
+  "category": "color",
+  "verdict": "RULING",
+  "action": "window-shell.md pins the blocked-owner dim at a literal \"~40% black scrim\" (0,0,0,100 \u2248 39%), but \u00a73.6 says fixed constants are \"still named so no control writes the literal\", and ModalDialog/Drawer hand-roll a diverging 0,0,0,110 wash. Controller: exempt the spec'd literal, or mint one \u00a73.6 system scrim constant (e.g. Tokens.ScrimTint) unifying Window/ModalDialog/Drawer?"
+ },
+ {
+  "file": "Window.cs",
+  "line": 93,
+  "category": "color",
+  "verdict": "RULING",
+  "action": "Same literal (G component of the DisabledDimScrim 0,0,0,100) \u2014 resolves with the ruling above: spec'd \"~40% black\" literal vs a new \u00a73.6 named scrim constant shared with ModalDialog/Drawer."
+ },
+ {
+  "file": "Window.cs",
+  "line": 93,
+  "category": "color",
+  "verdict": "RULING",
+  "action": "Same literal (B component of the DisabledDimScrim 0,0,0,100) \u2014 resolves with the ruling above."
+ },
+ {
+  "file": "Window.cs",
+  "line": 93,
+  "category": "color",
+  "verdict": "RULING",
+  "action": "Same literal (alpha 100 \u2248 40% of the DisabledDimScrim) \u2014 the alpha is the actual spec'd \"~40%\" value and the point of divergence from ModalDialog/Drawer's 110; resolves with the ruling above."
+ },
+ {
+  "file": "WrapPanel.cs",
+  "line": 13,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Tokens.SpacingSm \u2014 layout.md WrapPanel Anatomy: spacing is \"both on the token ladder, default SpacingSm (8) \u00d7 SpacingSm (8)\"; value-identical (re-resolve on theme change like Stack's OnThemeChanged rebuild, since the value is baked into the layout)."
+ },
+ {
+  "file": "WrapPanel.cs",
+  "line": 14,
+  "category": "padding/gap",
+  "verdict": "FIX",
+  "action": "Tokens.SpacingSm \u2014 same layout.md rule for the cross-axis default (8)."
+ }
+]
