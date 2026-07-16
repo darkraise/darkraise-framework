@@ -445,13 +445,16 @@ public partial class CodeDisplay
     }
 
     // A mouse point as (line, visual column) — the visual column is NOT clamped to the line length, so a box
-    // selection can extend a rectangle past the end of short lines.
+    // selection can extend a rectangle past the end of short lines. The row->line resolution mirrors
+    // PositionFromPoint: rows only match lines one-for-one until a fold, wrap segment, or lens row intervenes.
     private (int Line, int VisCol) VisualPositionFromPoint(int x, int y)
     {
-        int line = Math.Clamp((y - _textTop + _scrollY) / Math.Max(1, _lineHeight), 0, _document.LineCount - 1);
+        int row = Math.Clamp((y - _textTop + _scrollY) / Math.Max(1, _lineHeight), 0, Math.Max(0, VisibleRowCount() - 1));
+        if (IsLensRow(row))
+            row = Math.Min(row + 1, Math.Max(0, VisibleRowCount() - 1)); // a lens row maps to the line it annotates
         float relX = x - _textX + _scrollX;
-        int visCol = relX <= 0 ? 0 : (int)Math.Round(relX / _charWidth);
-        return (line, visCol);
+        int offset = relX <= 0 ? 0 : (int)Math.Round(relX / _charWidth);
+        return (RowToLine(row), RowSegBase(row) + offset);
     }
 
     // Build a caret per line across the visual-column rectangle [anchor, current]. Carets on lines shorter
@@ -489,6 +492,19 @@ public partial class CodeDisplay
         EnsureCaretVisible();
         Invalidate();
         RaiseStateChanged();
+    }
+
+    /// <summary>
+    /// The (line, visual column) a box-selection drag maps a point to, addressed as the centre of visual
+    /// <paramref name="row"/>, <paramref name="colsAcross"/> visual columns from the text origin (test hook:
+    /// the Shift+Alt drag that reaches this needs real key state, so it can't be synthesized headless).
+    /// </summary>
+    internal (int Line, int VisCol) DebugBoxPositionAtRow(int row, int colsAcross)
+    {
+        EnsureInputLayout();
+        int y = _textTop - _scrollY + row * _lineHeight + _lineHeight / 2;
+        int x = _textX - _scrollX + (int)MathF.Round(colsAcross * _charWidth);
+        return VisualPositionFromPoint(x, y);
     }
 
     /// <summary>Run a column (box) selection from an anchor to a point, in visual columns (test hook).</summary>
