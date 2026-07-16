@@ -123,7 +123,9 @@ public class LiteralBaselineTests
         // property whose default reads the live §7 motion tokens — 4 fewer matches (12 -> 8).
         // Task 5.6 (M-30): Carousel.TransitionDuration adopts the same idiom (240ms §7 expressive
         // default, off the 350ms literal) — 1 fewer match (8 -> 7).
-        AssertRatchet("duration ints: TimeSpan.FromMilliseconds(<digit>…)", DurationPattern, 7);
+        // Task 8.2b wave 2: Sidebar.TransitionDuration adopts the same idiom (240ms §7 expressive
+        // default, off the 250ms literal) — 1 fewer match (7 -> 6).
+        AssertRatchet("duration ints: TimeSpan.FromMilliseconds(<digit>…)", DurationPattern, 6);
 
     // ── Pattern 4: weight ints ───────────────────────────────────────────────
     // A numeric literal fed directly to a `fontWeight:` argument or `FontWeight =` assignment,

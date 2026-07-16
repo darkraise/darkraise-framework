@@ -24,6 +24,18 @@ public class SidebarSection : Panel
     )]
     private static readonly Margin LabelMargin = new(8, 2, 0, 6);
 
+    [ThemeExempt(
+        "hand-tuned rail rhythm; diverges from navigation.md's SpacingLg-per-section model — "
+            + "reconciliation owned by the 8.7 docs pass"
+    )]
+    private const int LabelToRowsGap = 2;
+
+    [ThemeExempt(
+        "navigation.md Item row: '2px vertical gap between rows (rows are full-height hit targets, so the 4px "
+            + "adjacent-target rule is satisfied by the row bounds)' — the spec pins the literal"
+    )]
+    private const int InterRowGap = 2;
+
     private readonly Label? _labelControl;
     private readonly Panel _itemsHost;
     private bool _isCollapsed;
@@ -32,7 +44,7 @@ public class SidebarSection : Panel
     {
         Padding = SectionPadding;
         Surface = SurfaceLevel.None;
-        Layout = new StackLayout(Orientation.Vertical, 2);
+        Layout = new StackLayout(Orientation.Vertical, LabelToRowsGap);
 
         if (!string.IsNullOrEmpty(label))
         {
@@ -49,12 +61,12 @@ public class SidebarSection : Panel
 
         _itemsHost = new Panel
         {
-            Padding = new Padding(0),
+            Padding = Padding.Zero,
             Surface = SurfaceLevel.None,
             // Center, not Stretch: expanded items measure full-width so both
             // alignments fill the rail, but collapsed items measure as small
             // squares that must center in the rail (web's `mx-auto` rule).
-            Layout = new StackLayout(Orientation.Vertical, 2) { Align = StackAlign.Center },
+            Layout = new StackLayout(Orientation.Vertical, InterRowGap) { Align = StackAlign.Center },
         };
         Add(_itemsHost);
     }

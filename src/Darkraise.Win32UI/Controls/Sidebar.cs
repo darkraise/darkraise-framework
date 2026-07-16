@@ -63,7 +63,7 @@ public class Sidebar : Panel, IFrameTickable
         // and accent-color choices all flow through naturally.
         Surface = SurfaceLevel.Sidebar;
         ShowBorder = false;
-        Padding = new Padding(0);
+        Padding = Padding.Zero;
 
         // Dock structure: top strip pinned top (always present when the
         // collapse toggle is visible), footer pinned bottom, scroll fills
@@ -74,7 +74,7 @@ public class Sidebar : Panel, IFrameTickable
 
         _headerSlot = new Panel
         {
-            Padding = new Padding(0),
+            Padding = Padding.Zero,
             Surface = SurfaceLevel.None,
             Visible = false, // shown once a Header control is supplied
         };
@@ -85,7 +85,12 @@ public class Sidebar : Panel, IFrameTickable
         {
             // Right side adds the scrollbar lane so the strip centers/docks within
             // the same lane-reduced width as the scroll viewport below it.
-            Padding = new Padding(8, 8, 8 + ScrollbarPainter.StripWidth, 8),
+            Padding = new Padding(
+                Tokens.SpacingSm,
+                Tokens.SpacingSm,
+                Tokens.SpacingSm + ScrollbarPainter.StripWidth,
+                Tokens.SpacingSm
+            ),
             Surface = SurfaceLevel.None,
             Height = 48,
         };
@@ -122,7 +127,12 @@ public class Sidebar : Panel, IFrameTickable
             // with the section items above it — both collapsed (icon-only) and expanded. The right
             // side adds the scrollbar lane so the footer centers within the same lane-reduced
             // width as the scroll viewport above it.
-            Padding = new Padding(4, 8, 4 + ScrollbarPainter.StripWidth, 8),
+            Padding = new Padding(
+                Tokens.SpacingXs,
+                Tokens.SpacingSm,
+                Tokens.SpacingXs + ScrollbarPainter.StripWidth,
+                Tokens.SpacingSm
+            ),
             Surface = SurfaceLevel.None,
             Visible = false,
             Layout = _footerLayout,
@@ -225,8 +235,18 @@ public class Sidebar : Panel, IFrameTickable
         }
     }
 
-    /// <summary>Collapse/expand width animation duration. Zero snaps instantly.</summary>
-    public TimeSpan TransitionDuration { get; set; } = TimeSpan.FromMilliseconds(250);
+    private float? _transitionDurationMsOverride;
+
+    /// <summary>
+    /// Collapse/expand width animation duration. Defaults live to the §7 expressive tempo
+    /// (<see cref="ThemeTokens.MotionExpressiveMs"/>, 240ms) until a consumer sets it explicitly,
+    /// which then wins. Zero snaps instantly.
+    /// </summary>
+    public TimeSpan TransitionDuration
+    {
+        get => TimeSpan.FromMilliseconds(_transitionDurationMsOverride ?? Tokens.MotionExpressiveMs);
+        set => _transitionDurationMsOverride = (float)value.TotalMilliseconds;
+    }
 
     /// <summary>
     /// Collapsed mode hides every label, narrows the rail to

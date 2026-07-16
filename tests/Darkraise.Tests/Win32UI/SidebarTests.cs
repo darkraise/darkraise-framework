@@ -145,9 +145,9 @@ public class SidebarTests
         Assert.True(size.Width < int.MaxValue / 2, $"width must be finite, was {size.Width}");
 
         // Independently derive the expected width via the same StackLayout.Measure the control
-        // delegates to (icon + gap + label, insets by the expanded Padding(12,6)) rather than
-        // re-encoding the icon/gap/label math by hand.
-        var stack = new StackLayout(Orientation.Horizontal, 10) { Align = StackAlign.Center };
+        // delegates to (icon + SpacingSm gap + label, insets by the expanded SpacingMd/6 padding)
+        // rather than re-encoding the icon/gap/label math by hand.
+        var stack = new StackLayout(Orientation.Horizontal, ThemeManager.Current.SpacingSm) { Align = StackAlign.Center };
         var children = new Control[]
         {
             new Icon
@@ -163,7 +163,7 @@ public class SidebarTests
                 IsHitTestVisible = false,
             },
         };
-        int expected = stack.Measure(children, new Size(int.MaxValue, 200), new Padding(12, 6)).Width;
+        int expected = stack.Measure(children, new Size(int.MaxValue, 200), item.Padding).Width;
 
         Assert.Equal(expected, size.Width);
     }
@@ -427,13 +427,13 @@ public class SidebarTests
         Assert.Equal(256, sidebar.Width);
 
         var fx = (Darkraise.Win32UI.Graphics.IFrameTickable)sidebar;
-        fx.OnFrameTick(125f); // half of 250ms -> eased Entrance(0.5) (Sidebar is a plain tween, not a §7 overlay exit)
+        fx.OnFrameTick(120f); // half of 240ms -> eased Entrance(0.5) (Sidebar is a plain tween, not a §7 overlay exit)
         float eased = Easing.Entrance(0.5f);
         Assert.Equal(256 + (int)MathF.Round((62 - 256) * eased), sidebar.Width);
         Assert.False(item.IsCollapsed);
         Assert.Equal(1f - eased, item.LabelFadeForTests, 3);
 
-        fx.OnFrameTick(125f); // completion: square swap happens here
+        fx.OnFrameTick(120f); // completion: square swap happens here
         Assert.Equal(62, sidebar.Width);
         Assert.True(item.IsCollapsed);
         Assert.Equal(0f, item.LabelFadeForTests); // collapsed labels settle hidden (the title keeps its space)
@@ -445,7 +445,7 @@ public class SidebarTests
         var (sidebar, item) = AnimatedSidebar();
         var fx = (Darkraise.Win32UI.Graphics.IFrameTickable)sidebar;
         sidebar.IsCollapsed = true;
-        fx.OnFrameTick(250f); // settle collapsed
+        fx.OnFrameTick(240f); // settle collapsed
         Assert.Equal(62, sidebar.Width);
 
         sidebar.IsCollapsed = false;
@@ -454,11 +454,11 @@ public class SidebarTests
         Assert.False(item.IsCollapsed);
         Assert.Equal(0f, item.LabelFadeForTests);
 
-        fx.OnFrameTick(125f);
+        fx.OnFrameTick(120f);
         Assert.InRange(sidebar.Width, 63, 255);
         Assert.Equal(Easing.Entrance(0.5f), item.LabelFadeForTests, 3);
 
-        fx.OnFrameTick(125f);
+        fx.OnFrameTick(120f);
         Assert.Equal(256, sidebar.Width);
         Assert.Equal(1f, item.LabelFadeForTests);
     }
@@ -469,13 +469,13 @@ public class SidebarTests
         var (sidebar, item) = AnimatedSidebar();
         var fx = (Darkraise.Win32UI.Graphics.IFrameTickable)sidebar;
         sidebar.IsCollapsed = true;
-        fx.OnFrameTick(125f); // mid-collapse at width 86
+        fx.OnFrameTick(120f); // mid-collapse at width 86
         int midWidth = sidebar.Width;
 
         sidebar.IsCollapsed = false; // reverse mid-flight
 
         Assert.Equal(midWidth, sidebar.Width); // retarget starts where the rail is now
-        fx.OnFrameTick(250f);
+        fx.OnFrameTick(240f);
         Assert.Equal(256, sidebar.Width);
         Assert.False(item.IsCollapsed);
         Assert.Equal(1f, item.LabelFadeForTests);
@@ -490,7 +490,7 @@ public class SidebarTests
         sidebar.IsCollapsed = true; // arms the tween toward 48; width still 256
         sidebar.IsCollapsed = false; // snap path (width already at target) must cancel it
 
-        fx.OnFrameTick(125f); // a straggler tick must be a no-op
+        fx.OnFrameTick(120f); // a straggler tick must be a no-op
         Assert.Equal(256, sidebar.Width);
         Assert.False(item.IsCollapsed);
         Assert.Equal(1f, item.LabelFadeForTests);
@@ -505,7 +505,7 @@ public class SidebarTests
         float fadeAfterFirstTick = 1f - eased;
 
         sidebar.IsCollapsed = true;
-        fx.OnFrameTick(125f);
+        fx.OnFrameTick(120f);
         Assert.Equal(fadeAfterFirstTick, item.LabelFadeForTests, 3);
 
         sidebar.IsCollapsed = false; // reverse: fade resumes from fadeAfterFirstTick, no snap to 0
@@ -514,9 +514,9 @@ public class SidebarTests
         // Each toggle is its own fresh 0..1 tween (Sidebar is a plain tween, not a §7 overlay exit —
         // both directions share the same Entrance-family curve), so the second tick reuses the same
         // eased value: fadeAfterFirstTick + (1 - fadeAfterFirstTick) * eased = (1 - eased) + eased^2.
-        fx.OnFrameTick(125f);
+        fx.OnFrameTick(120f);
         Assert.Equal(fadeAfterFirstTick + eased * eased, item.LabelFadeForTests, 3);
-        fx.OnFrameTick(125f);
+        fx.OnFrameTick(120f);
         Assert.Equal(1f, item.LabelFadeForTests);
     }
 
@@ -527,7 +527,7 @@ public class SidebarTests
         int expandedY = AbsoluteY(item, sidebar);
 
         sidebar.IsCollapsed = true;
-        ((Darkraise.Win32UI.Graphics.IFrameTickable)sidebar).OnFrameTick(250f); // settle collapsed
+        ((Darkraise.Win32UI.Graphics.IFrameTickable)sidebar).OnFrameTick(240f); // settle collapsed
         Assert.True(item.IsCollapsed);
 
         // The section title keeps its vertical footprint when collapsed (only its text fades),
@@ -595,10 +595,10 @@ public class SidebarTests
 
         sidebar.IsCollapsed = true;
         var fx = (Darkraise.Win32UI.Graphics.IFrameTickable)sidebar;
-        fx.OnFrameTick(125f);
+        fx.OnFrameTick(120f);
         int midIconCenter = AbsoluteX(item, sidebar) + item.Padding.Left + 8; // still row-form
 
-        fx.OnFrameTick(125f);
+        fx.OnFrameTick(120f);
         int collapsedIconCenter = AbsoluteX(item, sidebar) + item.Width / 2; // centered square
 
         Assert.Equal(expandedIconCenter, midIconCenter);
@@ -730,7 +730,7 @@ public class SidebarTests
         var fx = (IFrameTickable)sidebar;
 
         sidebar.IsCollapsed = true;
-        fx.OnFrameTick(125f); // half of 250ms
+        fx.OnFrameTick(120f); // half of 240ms
         Assert.NotEqual(62, sidebar.Width);
 
         using var scope = new MotionSettingsScope(false); // OS animations turned off mid-flight

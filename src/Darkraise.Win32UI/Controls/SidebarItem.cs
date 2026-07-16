@@ -12,6 +12,12 @@ using Darkraise.Win32UI.Theming;
 /// </summary>
 public class SidebarItem : Panel
 {
+    [ThemeExempt(
+        "hand-tuned rail rhythm: the row's height is pinned to Tokens.ControlHeight in MeasureOverride and "
+            + "navigation.md is silent on the inner vertical inset — reconciliation owned by the 8.7 docs pass"
+    )]
+    private const int RowVerticalPadding = 6;
+
     private readonly Icon _icon;
     private readonly Label _label;
     private readonly StackLayout _stack;
@@ -28,8 +34,8 @@ public class SidebarItem : Panel
     {
         Cursor = CursorType.Hand;
         Focusable = true;
-        Padding = new Padding(12, 6);
-        _stack = new StackLayout(Orientation.Horizontal, 10) { Align = StackAlign.Center };
+        Padding = new Padding(Tokens.SpacingMd, RowVerticalPadding);
+        _stack = new StackLayout(Orientation.Horizontal, Tokens.SpacingSm) { Align = StackAlign.Center };
         Layout = _stack;
 
         // Children are hit-test transparent so hover/click target the row, not
@@ -107,7 +113,7 @@ public class SidebarItem : Panel
             if (value)
             {
                 _expandedPadding = Padding;
-                Padding = new Padding(0);
+                Padding = Padding.Zero;
             }
             else
             {
