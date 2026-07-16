@@ -33,6 +33,18 @@ internal static class MediaDemos
         );
         yield return new Entry("Icon", IconKind.Sparkles, () => Page("Icon", "Lucide-style icon glyphs.", BuildIcon()));
         yield return new Entry(
+            "ImageView",
+            IconKind.Image,
+            () =>
+                Page(
+                    "ImageView",
+                    "Raster image display — contain-fit scaling over a transparency checkerboard, zoom with drag-to-pan, "
+                        + "and an alpha-channel inspection mode. Decode files via LoadFile (GDI+) or hand premultiplied "
+                        + "BGRA pixels to SetImage.",
+                    BuildImageView()
+                )
+        );
+        yield return new Entry(
             "Animate",
             IconKind.Zap,
             () => Page("Animate", "Continuous animation wrapper — spin, pulse, bounce, and ping.", BuildAnimate())
@@ -247,7 +259,7 @@ internal static class MediaDemos
                 Center = new Icon
                 {
                     Kind = IconKind.Heart,
-                    IconSize = 26,
+                    IconSize = 32,
                     Color = ThemeColor.Primary,
                 },
             }
@@ -273,7 +285,7 @@ internal static class MediaDemos
                 Center = new Icon
                 {
                     Kind = IconKind.Shield,
-                    IconSize = 26,
+                    IconSize = 32,
                     Color = ThemeColor.Primary,
                 },
             }
@@ -301,7 +313,7 @@ internal static class MediaDemos
                 Center = new Icon
                 {
                     Kind = IconKind.Link,
-                    IconSize = 30,
+                    IconSize = 32,
                     Color = ThemeColor.Primary,
                 },
             }
@@ -722,43 +734,43 @@ internal static class MediaDemos
                 new Icon
                 {
                     Kind = IconKind.Heart,
-                    IconSize = 28,
+                    IconSize = 32,
                     Color = ThemeColor.Default,
                 }
                 new Icon
                 {
                     Kind = IconKind.Heart,
-                    IconSize = 28,
+                    IconSize = 32,
                     Color = ThemeColor.Primary,
                 }
                 new Icon
                 {
                     Kind = IconKind.Heart,
-                    IconSize = 28,
+                    IconSize = 32,
                     Color = ThemeColor.Destructive,
                 }
                 new Icon
                 {
                     Kind = IconKind.Heart,
-                    IconSize = 28,
+                    IconSize = 32,
                     Color = ThemeColor.Success,
                 }
                 new Icon
                 {
                     Kind = IconKind.Heart,
-                    IconSize = 28,
+                    IconSize = 32,
                     Color = ThemeColor.Warning,
                 }
                 new Icon
                 {
                     Kind = IconKind.Heart,
-                    IconSize = 28,
+                    IconSize = 32,
                     Color = ThemeColor.Muted,
                 }
                 new Icon
                 {
                     Kind = IconKind.Heart,
-                    IconSize = 28,
+                    IconSize = 32,
                     Color = ThemeColor.Subtle,
                 }
                 """,
@@ -766,43 +778,43 @@ internal static class MediaDemos
                     new Icon
                     {
                         Kind = IconKind.Heart,
-                        IconSize = 28,
+                        IconSize = 32,
                         Color = ThemeColor.Default,
                     },
                     new Icon
                     {
                         Kind = IconKind.Heart,
-                        IconSize = 28,
+                        IconSize = 32,
                         Color = ThemeColor.Primary,
                     },
                     new Icon
                     {
                         Kind = IconKind.Heart,
-                        IconSize = 28,
+                        IconSize = 32,
                         Color = ThemeColor.Destructive,
                     },
                     new Icon
                     {
                         Kind = IconKind.Heart,
-                        IconSize = 28,
+                        IconSize = 32,
                         Color = ThemeColor.Success,
                     },
                     new Icon
                     {
                         Kind = IconKind.Heart,
-                        IconSize = 28,
+                        IconSize = 32,
                         Color = ThemeColor.Warning,
                     },
                     new Icon
                     {
                         Kind = IconKind.Heart,
-                        IconSize = 28,
+                        IconSize = 32,
                         Color = ThemeColor.Muted,
                     },
                     new Icon
                     {
                         Kind = IconKind.Heart,
-                        IconSize = 28,
+                        IconSize = 32,
                         Color = ThemeColor.Subtle,
                     }
                 )
@@ -931,6 +943,203 @@ internal static class MediaDemos
         return card;
     }
 
+    private static Control BuildImageView()
+    {
+        var stack = new LPC.Stack { Gap = LPC.StackGap.Lg };
+
+        var disks = MakeDisksImage(200, 150);
+
+        var fit = new ImageView { Width = 260, Height = 180 };
+        fit.SetImage(disks, 200, 150);
+        stack.Add(
+            Section(
+                "Transparency (contain-fit over the checkerboard)",
+                """
+                var view = new ImageView { Width = 260, Height = 180 };
+                view.SetImage(bgraPremultiplied, 200, 150); // premultiplied BGRA8, top-down
+                // or decode a file (PNG / JPEG / BMP / GIF / TIFF / ICO) via GDI+:
+                view.LoadFile(path);
+                """,
+                fit
+            )
+        );
+
+        var zoomable = new ImageView { Width = 320, Height = 220 };
+        zoomable.SetImage(disks, 200, 150);
+        var zoomState = new Label { TextColor = ThemeColor.Muted };
+        void SyncZoom() =>
+            zoomState.Text = zoomable.Zoom <= 1f ? "Fit (drag pans only past fit)" : $"Zoom {zoomable.Zoom:0.##}x — drag to pan";
+        SyncZoom();
+        var zoomIn = new Button { Icon = IconKind.ZoomIn, Variant = ButtonVariant.Outline };
+        zoomIn.Click += () =>
+        {
+            zoomable.ZoomBy(1.25f);
+            SyncZoom();
+        };
+        var zoomOut = new Button { Icon = IconKind.ZoomOut, Variant = ButtonVariant.Outline };
+        zoomOut.Click += () =>
+        {
+            zoomable.ZoomBy(0.8f);
+            SyncZoom();
+        };
+        var resetView = new Button { Text = "Fit", Variant = ButtonVariant.Ghost };
+        resetView.Click += () =>
+        {
+            zoomable.ResetView();
+            SyncZoom();
+        };
+        var zoomControls = new LPC.Inline { Gap = LPC.StackGap.Sm, Align = StackAlign.Center };
+        zoomControls.Add(zoomIn);
+        zoomControls.Add(zoomOut);
+        zoomControls.Add(resetView);
+        zoomControls.Add(zoomState);
+        var zoomCol = new LPC.Stack { Gap = LPC.StackGap.Sm, Align = StackAlign.Start };
+        zoomCol.Add(zoomable);
+        zoomCol.Add(zoomControls);
+        stack.Add(
+            Section(
+                "Zoom & pan",
+                """
+                view.ZoomBy(1.25f);  // multiply the contain-fit scale (Zoom clamps to [0.1, 16])
+                view.ZoomBy(0.8f);
+                view.ResetView();    // back to fit, pan cleared
+                // Past fit (Zoom > 1) a left-drag on the image pans it.
+                """,
+                zoomCol
+            )
+        );
+
+        var color = new ImageView { Width = 220, Height = 160 };
+        color.SetImage(disks, 200, 150);
+        var alpha = new ImageView
+        {
+            Width = 220,
+            Height = 160,
+            AlphaOnly = true,
+        };
+        alpha.SetImage(disks, 200, 150);
+        var alphaRow = new LPC.Inline { Gap = LPC.StackGap.Lg, Align = StackAlign.Start };
+        alphaRow.Add(ImageLabelled("Color", color));
+        alphaRow.Add(ImageLabelled("AlphaOnly = true", alpha));
+        stack.Add(
+            Section(
+                "Alpha inspection (AlphaOnly)",
+                """
+                // Renders the alpha channel as opaque grayscale — white = opaque, black = transparent.
+                new ImageView { Width = 220, Height = 160, AlphaOnly = true }
+                """,
+                alphaRow
+            )
+        );
+
+        var widthOnly = new ImageView { Width = 200 };
+        widthOnly.SetImage(disks, 200, 150);
+        var heightOnly = new ImageView { Height = 120 };
+        heightOnly.SetImage(disks, 200, 150);
+        var sizingRow = new LPC.Inline { Gap = LPC.StackGap.Lg, Align = StackAlign.Start };
+        sizingRow.Add(ImageLabelled("Width = 200 (height from aspect)", widthOnly));
+        sizingRow.Add(ImageLabelled("Height = 120 (width from aspect)", heightOnly));
+        stack.Add(
+            Section(
+                "Sizing (one explicit dimension derives the other from the image aspect)",
+                """
+                new ImageView { Width = 200 }  // height = 200 * imageH / imageW
+                new ImageView { Height = 120 } // width  = 120 * imageW / imageH
+                """,
+                sizingRow
+            )
+        );
+
+        var opaque = new ImageView
+        {
+            Width = 240,
+            Height = 120,
+            ShowCheckerboard = false,
+        };
+        opaque.SetImage(MakeGradientImage(240, 120), 240, 120);
+        stack.Add(
+            Section(
+                "Without checkerboard (opaque content, e.g. a brand logo)",
+                """
+                new ImageView { Width = 240, Height = 120, ShowCheckerboard = false }
+                """,
+                opaque
+            )
+        );
+
+        return stack;
+    }
+
+    private static Control ImageLabelled(string label, Control view)
+    {
+        var col = new LPC.Stack { Gap = LPC.StackGap.Sm, Align = StackAlign.Start };
+        col.Add(new Label { Text = label, TextColor = ThemeColor.Muted });
+        col.Add(view);
+        return col;
+    }
+
+    // Premultiplied BGRA8 test bitmap: three soft-edged translucent disks over a fully
+    // transparent background, so contain-fit, the checkerboard, and AlphaOnly all have
+    // something to show without shipping an image asset.
+    private static byte[] MakeDisksImage(int w, int h)
+    {
+        var px = new byte[w * h * 4];
+        (float Cx, float Cy, float Radius, byte R, byte G, byte B)[] disks =
+        [
+            (w * 0.36f, h * 0.42f, h * 0.32f, 37, 99, 235),
+            (w * 0.64f, h * 0.42f, h * 0.32f, 22, 163, 74),
+            (w * 0.50f, h * 0.68f, h * 0.32f, 220, 38, 38),
+        ];
+        for (int y = 0; y < h; y++)
+        {
+            for (int x = 0; x < w; x++)
+            {
+                float pr = 0f,
+                    pg = 0f,
+                    pb = 0f,
+                    pa = 0f;
+                foreach (var d in disks)
+                {
+                    float dx = x - d.Cx;
+                    float dy = y - d.Cy;
+                    float cover = System.Math.Clamp((d.Radius - MathF.Sqrt(dx * dx + dy * dy)) / 2f, 0f, 1f) * 0.9f;
+                    if (cover <= 0f)
+                        continue;
+                    float inv = 1f - cover;
+                    pr = d.R * cover + pr * inv;
+                    pg = d.G * cover + pg * inv;
+                    pb = d.B * cover + pb * inv;
+                    pa = cover + pa * inv;
+                }
+                int i = (y * w + x) * 4;
+                px[i] = (byte)pb;
+                px[i + 1] = (byte)pg;
+                px[i + 2] = (byte)pr;
+                px[i + 3] = (byte)(pa * 255f);
+            }
+        }
+        return px;
+    }
+
+    // Opaque horizontal blue-to-violet gradient for the checkerboard-off tile.
+    private static byte[] MakeGradientImage(int w, int h)
+    {
+        var px = new byte[w * h * 4];
+        for (int y = 0; y < h; y++)
+        {
+            for (int x = 0; x < w; x++)
+            {
+                float t = x / (float)(w - 1);
+                int i = (y * w + x) * 4;
+                px[i] = (byte)(235 - t * (235 - 234));
+                px[i + 1] = (byte)(99 - t * (99 - 51));
+                px[i + 2] = (byte)(37 + t * (147 - 37));
+                px[i + 3] = 255;
+            }
+        }
+        return px;
+    }
+
     /// <summary>
     /// Searchable, wrapping grid over the whole <see cref="IconKind"/> catalogue. Each cell shows
     /// the glyph above its kind name; typing in the search box filters by name and rebuilds the grid.
@@ -1036,7 +1245,7 @@ internal static class MediaDemos
                 Align = StackAlign.Center,
                 Justify = StackJustify.Center,
             };
-            cell.Add(new Icon { Kind = kind, IconSize = 26 });
+            cell.Add(new Icon { Kind = kind, IconSize = 32 });
             cell.Add(
                 new Label
                 {
@@ -1066,7 +1275,7 @@ internal static class MediaDemos
                 new Icon
                 {
                     Kind = IconKind.LoaderCircle,
-                    IconSize = 28,
+                    IconSize = 16,
                     Color = ThemeColor.Primary,
                 }
             )
@@ -1078,7 +1287,7 @@ internal static class MediaDemos
                 new Icon
                 {
                     Kind = IconKind.Heart,
-                    IconSize = 28,
+                    IconSize = 16,
                     Color = ThemeColor.Primary,
                 },
                 System.TimeSpan.FromSeconds(2)
@@ -1091,7 +1300,7 @@ internal static class MediaDemos
                 new Icon
                 {
                     Kind = IconKind.ArrowDown,
-                    IconSize = 28,
+                    IconSize = 16,
                     Color = ThemeColor.Primary,
                 }
             )
@@ -1103,7 +1312,7 @@ internal static class MediaDemos
                 new Icon
                 {
                     Kind = IconKind.Bell,
-                    IconSize = 28,
+                    IconSize = 16,
                     Color = ThemeColor.Primary,
                 }
             )
@@ -1119,7 +1328,7 @@ internal static class MediaDemos
                     Child = new Icon
                     {
                         Kind = IconKind.LoaderCircle,
-                        IconSize = 28,
+                        IconSize = 16,
                         Color = ThemeColor.Primary,
                     },
                 }
@@ -1131,7 +1340,7 @@ internal static class MediaDemos
                     Child = new Icon
                     {
                         Kind = IconKind.Heart,
-                        IconSize = 28,
+                        IconSize = 16,
                         Color = ThemeColor.Primary,
                     },
                 }
@@ -1141,7 +1350,7 @@ internal static class MediaDemos
                     Child = new Icon
                     {
                         Kind = IconKind.ArrowDown,
-                        IconSize = 28,
+                        IconSize = 16,
                         Color = ThemeColor.Primary,
                     },
                 }
@@ -1151,12 +1360,35 @@ internal static class MediaDemos
                     Child = new Icon
                     {
                         Kind = IconKind.Bell,
-                        IconSize = 28,
+                        IconSize = 16,
                         Color = ThemeColor.Primary,
                     },
                 }
                 """,
                 row
+            )
+        );
+
+        // Observe-only: MotionSettings has no public override — the OS toggle is the only input
+        // (the window re-reads it on WM_SETTINGCHANGE, so flipping it updates this page live).
+        var motionState = new Label { TextColor = ThemeColor.Muted, Wrap = true };
+        void SyncMotion() =>
+            motionState.Text = MotionSettings.AnimationsEnabled
+                ? "OS animation effects: on — every preset above is cycling."
+                : "OS animation effects: off — Spin keeps running (busy-indicator exception); Pulse, Bounce, and Ping hold their resting frame.";
+        MotionSettings.Changed += SyncMotion;
+        SyncMotion();
+        stack.Add(
+            Section(
+                "Reduced motion (follows the OS setting)",
+                """
+                // MotionSettings mirrors Windows' "Animation effects" accessibility toggle; the
+                // window re-reads it on WM_SETTINGCHANGE. Under reduced motion Spin keeps running
+                // (it reads as a busy indicator) while Pulse / Bounce / Ping freeze at rest.
+                var state = MotionSettings.AnimationsEnabled;
+                MotionSettings.Changed += UpdateStatusRow; // raised when the OS value flips
+                """,
+                motionState
             )
         );
 
@@ -1182,7 +1414,7 @@ internal static class MediaDemos
             new Icon
             {
                 Kind = icon,
-                IconSize = 24,
+                IconSize = 20,
                 Color = ThemeColor.Primary,
             }
         );
