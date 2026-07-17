@@ -38,6 +38,7 @@ public class Chart : Control, IFrameTickable
 
     private ChartKind _kind = ChartKind.Line;
     private string[] _labels = [];
+    private Color?[]? _sliceColors;
     private bool _stacked;
     private bool _horizontal;
     private bool _smooth;
@@ -86,6 +87,24 @@ public class Chart : Control, IFrameTickable
                 return;
             _labels = value ?? [];
             OnDataChanged();
+        }
+    }
+
+    /// <summary>
+    /// Per-slice color overrides for Pie/Donut, aligned to <see cref="Labels"/> by index.
+    /// A null entry (or an index past the list's end) falls back to that slice's
+    /// <see cref="Theming.ThemeTokens.ChartColors"/> palette slot. Ignored by cartesian
+    /// kinds, which color per series (<see cref="ChartSeries.Color"/>).
+    /// </summary>
+    public Color?[]? SliceColors
+    {
+        get => _sliceColors;
+        set
+        {
+            if (ReferenceEquals(_sliceColors, value))
+                return;
+            _sliceColors = value;
+            Invalidate();
         }
     }
 
@@ -670,7 +689,6 @@ public class Chart : Control, IFrameTickable
         var slices = new List<(int, string, double, Color)>();
         if (_series.Count == 0)
             return slices;
-        var palette = Tokens.ChartColors;
         var values = _series[0].Values;
         // D-13 legend hover, pie form: the other slices dim to 30% while a visible entry is hovered.
         bool dimOthers = _hoveredLegend >= 0 && !_hidden.Contains(_hoveredLegend);
@@ -679,12 +697,22 @@ public class Chart : Control, IFrameTickable
             if (_hidden.Contains(i))
                 continue;
             string name = i < Labels.Length ? Labels[i] : $"#{i + 1}";
-            var color = palette[i % palette.Length];
+            var color = ResolveSliceColor(i);
             if (dimOthers && i != _hoveredLegend)
                 color = color.WithAlpha((byte)(color.A * 0.3f));
             slices.Add((i, name, values[i], color));
         }
         return slices;
+    }
+
+    // Single resolve site for a slice's color (plot, tooltip via VisibleSlices, and the
+    // legend swatch, which resolves palette colors independently of VisibleSlices).
+    private Color ResolveSliceColor(int index)
+    {
+        if (_sliceColors is { } overrides && index < overrides.Length && overrides[index] is { } color)
+            return color;
+        var palette = Tokens.ChartColors;
+        return palette[index % palette.Length];
     }
 
     // Legend entries carry the ORIGINAL index (series index for cartesian,
@@ -1307,12 +1335,11 @@ public class Chart : Control, IFrameTickable
     {
         if (layout.LegendItems.Length == 0)
             return;
-        var palette = Tokens.ChartColors;
         bool pie = IsPieKind(Kind);
         foreach (var item in layout.LegendItems)
         {
             bool hidden = _hidden.Contains(item.Index);
-            var color = palette[item.Index % palette.Length];
+            var color = pie ? ResolveSliceColor(item.Index) : Tokens.ChartColors[item.Index % Tokens.ChartColors.Length];
             if (!pie && item.Index < _series.Count)
                 color = _series[item.Index].Color ?? color; // resolved series color by ORIGINAL index
             if (hidden)
