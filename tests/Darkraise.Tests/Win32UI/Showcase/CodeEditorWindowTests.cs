@@ -112,16 +112,22 @@ public class CodeEditorWindowTests
     }
 
     [Fact]
-    public void TreeDisposal_RunsTheTeardownHook_KillingTheAnalysisTimer()
+    public void TreeDisposal_DisposesTheAnalysisTimer_AndInertsALateAnalysisPublish()
     {
         var window = Build();
-        bool completed = false;
-        window.WorkspaceForTest.AnalysisCompleted += () => completed = true;
+        Assert.True(window.WorkspaceForTest.IsAnalysisTimerActiveForTest); // the ~4s boot timer is armed
 
+        var problemsBefore = window.ProblemsCellForTest.Text; // "⊗ 0  ⚠ 0" — analysis not yet published
         window.DisposeContentTree();
-        // The 4s boot timer was disposed by the teardown hook; give a would-be leak a beat.
-        Thread.Sleep(80);
 
-        Assert.False(completed);
+        // (a) the teardown hook disposed the workspace's analysis timer.
+        Assert.False(window.WorkspaceForTest.IsAnalysisTimerActiveForTest);
+
+        // (b) F4: the race window — had the timer already fired and marshaled CompleteAnalysisNow just
+        // before the close, the late publish must be INERT. The window unsubscribed its handler in
+        // teardown, so this touches no disposed control and arms no un-owned reaper Timer. Without the
+        // fix, OnAnalysisCompleted runs post-teardown and rewrites the (disposed) problems cell.
+        window.WorkspaceForTest.CompleteAnalysisNow();
+        Assert.Equal(problemsBefore, window.ProblemsCellForTest.Text);
     }
 }

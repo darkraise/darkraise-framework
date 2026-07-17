@@ -37,6 +37,7 @@ internal sealed class CodeEditorWindow : Window
     private readonly Button _problemsCell;
     private readonly Transition _analysisCell;
     private ContainerControl? _leadingCells;
+    private bool _tornDown;
     private ThemeSettings? _themeSettings;
     private Popover? _themePopover;
     private ModalDialog? _aboutDialog;
@@ -714,6 +715,11 @@ internal sealed class CodeEditorWindow : Window
 
     private void OnAnalysisCompleted()
     {
+        // A close can land in the narrow window after the analysis timer marshaled CompleteAnalysisNow
+        // but before the loop drained it; TearDown unsubscribes this handler, but guard anyway so a
+        // late publish never touches the disposed tree or arms an un-owned reaper Timer.
+        if (_tornDown)
+            return;
         _problemsCell.Text = ProblemsText();
         foreach (var (tab, doc) in _documents)
         {
@@ -733,7 +739,11 @@ internal sealed class CodeEditorWindow : Window
             {
                 _fadeReaper?.Dispose();
                 _fadeReaper = null;
-                MessageLoop.BeginInvoke(() => _leadingCells?.Remove(_analysisCell));
+                MessageLoop.BeginInvoke(() =>
+                {
+                    if (!_tornDown)
+                        _leadingCells?.Remove(_analysisCell);
+                });
             },
             null,
             TimeSpan.FromMilliseconds(600),
@@ -768,6 +778,8 @@ internal sealed class CodeEditorWindow : Window
 
     private void TearDown()
     {
+        _tornDown = true;
+        _workspace.AnalysisCompleted -= OnAnalysisCompleted; // a late marshaled CompleteAnalysisNow is now inert
         _workspace.Dispose();
         _fadeReaper?.Dispose();
         _fadeReaper = null;

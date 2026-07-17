@@ -113,6 +113,10 @@ public sealed class EditorWorkspace : IDisposable
         _analysisTimer = null;
     }
 
+    /// <summary>Test seam: true while the one-shot analysis timer is armed (before it fires or the
+    /// workspace is disposed) — lets a teardown test prove the hook actually killed the timer.</summary>
+    internal bool IsAnalysisTimerActiveForTest => _analysisTimer is not null;
+
     private static OpenDocument CreateDocument(string fileName, string code, string? baseline, bool placeholder = false)
     {
         var doc = new OpenDocument
