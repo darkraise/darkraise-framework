@@ -38,4 +38,18 @@ public class ShowcaseAppsTests
         Assert.Equal("", dashboard.Mark);
         Assert.Equal(Darkraise.Win32UI.Controls.IconKind.Zap, dashboard.Icon);
     }
+
+    [Fact]
+    public void CodeEditorCard_WaitsOutItsAnalysisSpinnerInCaptures()
+    {
+        var card = Assert.Single(ShowcaseApps.All, a => a.Key == "code-editor");
+        Assert.Equal("D", card.Mark);
+        Assert.True(card.CaptureSettleMs > 4000, "captures must outlast the ~4s analysis spinner");
+    }
+
+    [Fact]
+    public void OtherCards_KeepTheDefaultCaptureSettle()
+    {
+        Assert.All(ShowcaseApps.All.Where(a => a.Key != "code-editor"), a => Assert.Equal(400, a.CaptureSettleMs));
+    }
 }
