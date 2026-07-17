@@ -14,7 +14,7 @@ public static class CardHead
 {
     public static Control Build(IconKind icon, string title, Control? trailing = null)
     {
-        var titleLabel = View.Label(title).FontSize(FontSize.Sm).Build();
+        var titleLabel = View.Label(title).FontSize(FontSize.Emphasis).Build();
         titleLabel.FontWeight = 600;
         var head = View.HStack(View.Icon(icon).Size(15).Color(ThemeColor.Muted).Build(), titleLabel)
             .Gap(StackGap.Sm)

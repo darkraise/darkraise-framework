@@ -3,10 +3,21 @@ namespace Darkraise.Win32UIShowcase.Shared;
 using System.Runtime.ExceptionServices;
 using Darkraise.DependencyInjection;
 using Darkraise.Mvvm;
+using Darkraise.Win32UI.Application;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Core;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Mvvm;
+
+/// <summary>
+/// Optional seam for MVVM views opened through <see cref="ShowcaseWindows.OpenScreen{TVm}"/>:
+/// implemented by a view that needs the hosting <see cref="Window"/> after it is shown —
+/// window-scoped hotkeys (<see cref="FocusHotkey"/>), modal dialog hosting, etc.
+/// </summary>
+public interface IWindowAware
+{
+    void OnWindowReady(Window window);
+}
 
 /// <summary>
 /// Window bootstrap helper (shared doc §1.4/§2.2). Both hosting idioms flow through here:
@@ -43,13 +54,26 @@ public static class ShowcaseWindows
             MinWidth = min.Width,
             MinHeight = min.Height,
         };
-        var (root, _) = DataTemplateBinder.CreateViewWithInstance(vm);
+        var (root, view) = DataTemplateBinder.CreateViewWithInstance(vm);
+
+        // Mirror ApplicationBootstrapper.ShowRootView: a view opts into custom chrome by
+        // implementing ITitleBarProvider — chrome first so the title bar reads active colors.
+        if (view is ITitleBarProvider provider)
+        {
+            provider.ConfigureChrome(window.Chrome);
+            window.TitleBar = provider.CreateTitleBar();
+            if (string.IsNullOrEmpty(window.TitleBar.Title) && window.Title.Length > 0)
+                window.TitleBar.Title = window.Title;
+        }
+
         if (root is not null)
             window.Add(root);
 
         window.Show();
         window.SetAppIcon(icon);
         vm.CloseAction = _ => window.Close();
+        if (view is IWindowAware aware)
+            aware.OnWindowReady(window);
         ObserveActivation(vm.ActivateAsync());
         _open[key] = window;
         return window;

@@ -17,7 +17,12 @@ public static class ToolbarSeparator
     {
         public Hairline() => IsHitTestVisible = false;
 
-        protected override BoxStyle ComputeBoxStyle() => new() { Background = Tokens.BorderSubtle };
+        // Painted as content, not via ComputeBoxStyle: a raw Control's box style never
+        // reaches the renderer (UsesBoxModel is off), which left this hairline invisible.
+        protected override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
+        {
+            ctx.FillRectangle(0, 0, Width, Height, Tokens.BorderSubtle);
+        }
 
         public override Size MeasureOverride(Size available) => new(1, Height);
     }
