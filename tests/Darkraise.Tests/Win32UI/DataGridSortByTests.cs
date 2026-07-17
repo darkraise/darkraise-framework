@@ -125,4 +125,28 @@ public class DataGridSortByTests
         Assert.Throws<ArgumentOutOfRangeException>(() => grid.SortBy(-1, SortDirection.Ascending));
         Assert.Throws<ArgumentOutOfRangeException>(() => grid.SortBy(2, SortDirection.Ascending));
     }
+
+    [Fact]
+    public void SortBy_ColumnObject_SurvivesTheSelectionColumnIndexShift()
+    {
+        // ShowSelectionColumn inserts a grid-managed column at Columns[0], shifting every app
+        // column by one — the column-object overload resolves the live index.
+        var grid = MakeGrid();
+        var started = grid.Columns[1];
+        grid.ShowSelectionColumn = true;
+
+        grid.SortBy(started, SortDirection.Descending);
+
+        Assert.Equal(SortDirection.Descending, started.SortDirection);
+        Assert.Equal(1, grid.SourceIndexForTest(0)); // 02:00 first
+        Assert.Equal(grid.Columns.IndexOf(started), grid.SortColumnIndexForTest);
+    }
+
+    [Fact]
+    public void SortBy_ColumnNotInTheGrid_Throws()
+    {
+        var grid = MakeGrid();
+
+        Assert.Throws<ArgumentException>(() => grid.SortBy(new DataGridColumn { Header = "Elsewhere" }, SortDirection.Ascending));
+    }
 }

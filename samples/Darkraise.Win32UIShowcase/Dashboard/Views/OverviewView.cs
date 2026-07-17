@@ -19,14 +19,13 @@ using Darkraise.Win32UIShowcase.Dashboard.ViewModels;
 /// </summary>
 public sealed class OverviewView : ViewBase<OverviewViewModel>
 {
-    private const int StartedColumnIndex = 4;
-
     private static ThemeTokens Tokens => ThemeManager.Current;
 
     private OverviewViewModel _vm = null!;
     private Chart _chart = null!;
     private Chart _donut = null!;
     private DataGrid _grid = null!;
+    private DataGridColumn _startedColumn = null!;
 
     protected override Control BuildView(OverviewViewModel vm)
     {
@@ -207,14 +206,13 @@ public sealed class OverviewView : ViewBase<OverviewViewModel>
         _grid.Columns.Add(DataGridColumn.Custom<JobRun>("Trigger", PaintTriggerCell, text: r => r.Trigger, flex: 2));
         _grid.Columns.Add(DataGridColumn.Custom<JobRun>("Status", PaintStatusCell, text: r => StatusLabel(r.Status), width: 112));
         _grid.Columns.Add(DataGridColumn.Custom<JobRun>("Duration", PaintDurationCell, text: null, width: 160, sortable: false));
-        _grid.Columns.Add(
-            DataGridColumn.Custom<JobRun>(
-                "Started",
-                PaintStartedCell,
-                text: r => r.Status == RunStatus.Queued ? "" : r.Started,
-                width: 96
-            )
+        _startedColumn = DataGridColumn.Custom<JobRun>(
+            "Started",
+            PaintStartedCell,
+            text: r => r.Status == RunStatus.Queued ? "" : r.Started,
+            width: 96
         );
+        _grid.Columns.Add(_startedColumn);
         _grid.Columns.Add(
             DataGridColumn.Custom<JobRun>("", PaintKebabCell, text: null, width: 44, sortable: false, onClick: OpenRowMenu)
         );
@@ -230,7 +228,7 @@ public sealed class OverviewView : ViewBase<OverviewViewModel>
     {
         _grid.ItemsSource = runs.ToList();
         _grid.Height = _grid.HeaderHeight + Math.Max(runs.Count, 3) * _grid.RowHeight + 2;
-        _grid.SortBy(StartedColumnIndex, SortDirection.Descending);
+        _grid.SortBy(_startedColumn, SortDirection.Descending);
         _vm.SetChecked([]);
         _vm.HostWindow?.PerformLayout();
     }

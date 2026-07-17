@@ -286,6 +286,20 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
     /// assigning <see cref="ItemsSource"/> drops the sorted order, so a consumer keeping a
     /// default sort re-applies it after each reassignment.
     /// </summary>
+    /// <summary>
+    /// Sort programmatically by a column reference. Prefer this over the index overload when
+    /// <see cref="ShowSelectionColumn"/> is on — the grid-managed checkbox column is inserted at
+    /// <c>Columns[0]</c> and shifts every declared column's index by one.
+    /// </summary>
+    public void SortBy(DataGridColumn column, SortDirection? direction)
+    {
+        ArgumentNullException.ThrowIfNull(column);
+        int index = Columns.IndexOf(column);
+        if (index < 0)
+            throw new ArgumentException("The column does not belong to this grid.", nameof(column));
+        SortBy(index, direction);
+    }
+
     public void SortBy(int columnIndex, SortDirection? direction)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(columnIndex);
