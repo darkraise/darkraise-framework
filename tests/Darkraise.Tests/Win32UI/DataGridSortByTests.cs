@@ -1,0 +1,128 @@
+namespace Darkraise.Tests.Win32UI;
+
+using Darkraise.Win32UI.Controls;
+using Darkraise.Win32UI.Theming;
+
+[Collection("ThemeManager")]
+public class DataGridSortByTests
+{
+    public DataGridSortByTests() => ThemeManager.Initialize();
+
+    private sealed record Row(string Name, string Started);
+
+    private static List<object> Rows() =>
+        [new Row("alpha", "01:30"), new Row("bravo", "02:00"), new Row("charlie", "00:45"), new Row("delta", "01:12")];
+
+    private static DataGrid MakeGrid()
+    {
+        var grid = new DataGrid { Width = 400, Height = 300 };
+        grid.Columns.Add(
+            new DataGridColumn
+            {
+                Header = "Name",
+                Flex = 1,
+                ValueGetter = o => ((Row)o).Name,
+            }
+        );
+        grid.Columns.Add(
+            new DataGridColumn
+            {
+                Header = "Started",
+                Flex = 1,
+                ValueGetter = o => ((Row)o).Started,
+            }
+        );
+        grid.ItemsSource = Rows();
+        return grid;
+    }
+
+    [Fact]
+    public void SortBy_Descending_ReordersDisplayRows()
+    {
+        var grid = MakeGrid();
+
+        grid.SortBy(1, SortDirection.Descending);
+
+        // Started desc: 02:00 (src 1), 01:30 (src 0), 01:12 (src 3), 00:45 (src 2)
+        Assert.Equal(1, grid.SourceIndexForTest(0));
+        Assert.Equal(0, grid.SourceIndexForTest(1));
+        Assert.Equal(3, grid.SourceIndexForTest(2));
+        Assert.Equal(2, grid.SourceIndexForTest(3));
+    }
+
+    [Fact]
+    public void SortBy_SetsTheColumnDirectionAndIconOwner()
+    {
+        var grid = MakeGrid();
+
+        grid.SortBy(1, SortDirection.Descending);
+
+        Assert.Equal(SortDirection.Descending, grid.Columns[1].SortDirection);
+        Assert.Equal(1, grid.SortColumnIndexForTest);
+    }
+
+    [Fact]
+    public void SortBy_ClearsAnyOtherColumnsDirection()
+    {
+        var grid = MakeGrid();
+        grid.SortBy(0, SortDirection.Ascending);
+
+        grid.SortBy(1, SortDirection.Descending);
+
+        Assert.Null(grid.Columns[0].SortDirection);
+    }
+
+    [Fact]
+    public void SortBy_Null_ClearsTheSortBackToSourceOrder()
+    {
+        var grid = MakeGrid();
+        grid.SortBy(1, SortDirection.Descending);
+
+        grid.SortBy(1, direction: null);
+
+        Assert.Null(grid.Columns[1].SortDirection);
+        for (int i = 0; i < 4; i++)
+            Assert.Equal(i, grid.SourceIndexForTest(i));
+    }
+
+    [Fact]
+    public void SortBy_RaisesSortChanged()
+    {
+        var grid = MakeGrid();
+        DataGridColumn? changedColumn = null;
+        SortDirection? changedDirection = null;
+        grid.SortChanged += (col, dir) =>
+        {
+            changedColumn = col;
+            changedDirection = dir;
+        };
+
+        grid.SortBy(1, SortDirection.Descending);
+
+        Assert.Same(grid.Columns[1], changedColumn);
+        Assert.Equal(SortDirection.Descending, changedDirection);
+    }
+
+    [Fact]
+    public void SortBy_AfterItemsSourceReassignment_ReappliesTheOrder()
+    {
+        var grid = MakeGrid();
+        grid.SortBy(1, SortDirection.Descending);
+
+        // Reassignment drops the sorted order (documented reset) — the consumer re-applies.
+        grid.ItemsSource = Rows();
+        Assert.Equal(0, grid.SourceIndexForTest(0));
+
+        grid.SortBy(1, SortDirection.Descending);
+        Assert.Equal(1, grid.SourceIndexForTest(0));
+    }
+
+    [Fact]
+    public void SortBy_OutOfRangeColumn_Throws()
+    {
+        var grid = MakeGrid();
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => grid.SortBy(-1, SortDirection.Ascending));
+        Assert.Throws<ArgumentOutOfRangeException>(() => grid.SortBy(2, SortDirection.Ascending));
+    }
+}

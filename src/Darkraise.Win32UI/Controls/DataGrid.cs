@@ -279,13 +279,34 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
 
     internal void RouteMouseMoveForTest(int x, int y) => OnMouseMove(x, y);
 
-    internal void SortColumnForTest(int columnIndex, SortDirection? direction)
+    /// <summary>
+    /// Sort programmatically by the given column (index into <see cref="Columns"/>), or clear the
+    /// sort with a null <paramref name="direction"/>. Runs the same indicator animation and
+    /// <see cref="ApplySort"/>/<see cref="SortChanged"/> path as a header click. Note that
+    /// assigning <see cref="ItemsSource"/> drops the sorted order, so a consumer keeping a
+    /// default sort re-applies it after each reassignment.
+    /// </summary>
+    public void SortBy(int columnIndex, SortDirection? direction)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(columnIndex);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(columnIndex, Columns.Count);
+
+        var column = Columns[columnIndex];
+        foreach (var c in Columns)
+        {
+            if (c != column)
+                c.SortDirection = null;
+        }
+
         CancelEditForLifecycle();
-        Columns[columnIndex].SortDirection = direction;
+        column.SortDirection = direction;
         BeginSortAnimation(columnIndex, direction);
-        ApplySort(Columns[columnIndex], direction);
+        ApplySort(column, direction);
+        Invalidate();
+        SortChanged?.Invoke(column, direction);
     }
+
+    internal void SortColumnForTest(int columnIndex, SortDirection? direction) => SortBy(columnIndex, direction);
 
     internal void TickSortForTest(float deltaMs) => ((IFrameTickable)this).OnFrameTick(deltaMs);
 
