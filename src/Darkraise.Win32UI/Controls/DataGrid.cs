@@ -280,13 +280,6 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
     internal void RouteMouseMoveForTest(int x, int y) => OnMouseMove(x, y);
 
     /// <summary>
-    /// Sort programmatically by the given column (index into <see cref="Columns"/>), or clear the
-    /// sort with a null <paramref name="direction"/>. Runs the same indicator animation and
-    /// <see cref="ApplySort"/>/<see cref="SortChanged"/> path as a header click. Note that
-    /// assigning <see cref="ItemsSource"/> drops the sorted order, so a consumer keeping a
-    /// default sort re-applies it after each reassignment.
-    /// </summary>
-    /// <summary>
     /// Sort programmatically by a column reference. Prefer this over the index overload when
     /// <see cref="ShowSelectionColumn"/> is on — the grid-managed checkbox column is inserted at
     /// <c>Columns[0]</c> and shifts every declared column's index by one.
@@ -300,6 +293,13 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         SortBy(index, direction);
     }
 
+    /// <summary>
+    /// Sort programmatically by the given column (index into <see cref="Columns"/>), or clear the
+    /// sort with a null <paramref name="direction"/>. Runs the same indicator animation and
+    /// <see cref="ApplySort"/>/<see cref="SortChanged"/> path as a header click. Note that
+    /// assigning <see cref="ItemsSource"/> drops the sorted order, so a consumer keeping a
+    /// default sort re-applies it after each reassignment.
+    /// </summary>
     public void SortBy(int columnIndex, SortDirection? direction)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(columnIndex);

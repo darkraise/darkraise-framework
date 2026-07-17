@@ -274,8 +274,6 @@ public sealed class DashboardShellViewModel : AppShellViewModel, IWindowAware
     {
         public HaloDot() => IsHitTestVisible = false;
 
-        protected override BoxStyle ComputeBoxStyle() => BoxStyle.Default;
-
         public override Size MeasureOverride(Size available) => new(14, 14);
 
         protected override void OnPaintContent(IDrawingContext ctx, Rectangle contentArea)
