@@ -26,6 +26,13 @@ public class LabelBuilder : ViewBuilder<Label, LabelBuilder>
         return this;
     }
 
+    /// <summary>Renders the text in the theme's monospace font family.</summary>
+    public LabelBuilder Mono(bool mono = true)
+    {
+        Control.Mono = mono;
+        return this;
+    }
+
     /// <summary>Renders the text in the muted foreground color.</summary>
     public LabelBuilder Muted()
     {

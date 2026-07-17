@@ -15,6 +15,7 @@ public class Label : Control
     private ThemeColor _textColor = ThemeColor.Default;
     private FontSize _fontSizeKind = FontSize.Md;
     private int? _fontWeight;
+    private bool _mono;
     private bool _wrap;
     private int _hAlign;
 
@@ -66,6 +67,22 @@ public class Label : Control
         }
     }
 
+    /// <summary>
+    /// Renders the text in the theme's monospace family (<see cref="Theming.ThemeTokens.FontFamilyMono"/>)
+    /// instead of the UI font — for numeric status cells and other width-stable values.
+    /// </summary>
+    public bool Mono
+    {
+        get => _mono;
+        set
+        {
+            if (_mono == value)
+                return;
+            _mono = value;
+            InvalidateAndRelayout();
+        }
+    }
+
     public bool Wrap
     {
         get => _wrap;
@@ -107,6 +124,8 @@ public class Label : Control
 
     protected override BoxStyle ComputeBoxStyle() => BoxStyle.Default;
 
+    private string ResolvedFontFamily => Mono ? Tokens.FontFamilyMono : Tokens.FontFamily;
+
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
         if (string.IsNullOrEmpty(Text))
@@ -118,7 +137,7 @@ public class Label : Control
 
         ctx.DrawText(
             Text,
-            Tokens.FontFamily,
+            ResolvedFontFamily,
             fontSize,
             fontStyle,
             color,
@@ -147,8 +166,10 @@ public class Label : Control
         float maxWidth = Wrap ? Math.Max(HasExplicitWidth ? Width : available.Width, 1) : 10000f;
         // Pass the real FontWeight — Renderer.MeasureText derives bold from a
         // weight (>=600), so handing it the 0/1 style flag would always measure
-        // as regular and clip the wider bold glyphs on the trailing edge.
-        var (tw, th) = Renderer.MeasureText(Text, fontSize, FontWeight, maxWidth, wordWrap: Wrap);
+        // as regular and clip the wider bold glyphs on the trailing edge. The
+        // family must match the draw for the same reason: measuring a mono label
+        // with the proportional UI font under-measures the wider mono glyphs.
+        var (tw, th) = Renderer.MeasureText(Text, ResolvedFontFamily, fontSize, FontWeight, maxWidth, wordWrap: Wrap);
 
         return new Size(
             HasExplicitWidth ? Width : Math.Min((int)Math.Ceiling(tw) + 2, available.Width),
