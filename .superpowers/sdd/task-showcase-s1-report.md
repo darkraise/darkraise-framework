@@ -189,3 +189,47 @@ Dark theme boot: banner "4 settings changed", all seeded control states correct,
 `dotnet build-server shutdown` run at session end; all driven app instances killed by PID
 (two early leaked driver instances were found and killed mid-session); no test hosts or
 watchers left running.
+
+## Fix round (2026-07-17, review findings A1–A4)
+
+Commits `81d8bac` (behavior, A3+A4) + `c695e3f` (test teeth, A1+A2) on top of `68c8c21`; this
+report update rides a docs commit. Work was done in an isolated worktree pinned at `68c8c21`
+because the concurrent Stage 2 held uncommitted edits in the shared tree; all counts below are
+from that worktree. Baseline verified there: **6,441 passed / 1 skipped / 0 failed** (the
+briefed 6,430 was at `baa4192`; two framework commits since — `ceb64e0`, `68c8c21` — added 11).
+
+- **A1 (vacuous swatch dispose test) — FIXED.** `AccentSwatchRow` gained an internal
+  TokensChanged invocation counter (`TokensChangedRepaintsForTests`); the dispose test now pins
+  the count frozen after `Dispose()`. Teeth proven by revert-and-rerun: with the
+  `TokensChanged -=` line removed the test FAILS (expected 1, actual 3); restored, it passes.
+  The unsubscribe code itself was already correct — only the test changed. The §7 claim
+  "covered by a test" is now true.
+- **A2 (measure-only separator test) — FIXED.** New
+  `ToolbarSeparator_PaintsItsHairlineAsContent` renders through `VisualTreeRenderer` into
+  `RecordingDrawingContext` and asserts the single `FillRectangle` (BorderSubtle, 1×N). Teeth
+  proven: with `OnPaintContent` emptied (the pre-fix invisible separator) the new test FAILS
+  ("collection did not contain any matching items") while the old measure-only test still
+  passes — exactly the reviewer's gap. `ToolbarSeparator.cs` itself is unchanged.
+- **A3 (VM theme-hook leak) — FIXED.** The `TokensChanged` subscription moved from the
+  constructor to the `DarkraiseScreen` lifecycle: `OnActivatedAsync` resyncs the mode then
+  subscribes; `OnDeactivatedAsync` detaches (the `DeactivateAsync(close: true)` idiom
+  `DialogService` already uses). The view wires the close path: a `TeardownPanel` in the
+  content tree deactivates the screen on disposal — content-tree disposal is the one
+  deterministic close signal in this hosting idiom (no public window-closed event;
+  `Window.DisposeContentTree` runs it on WM_DESTROY). Bare `new SettingsViewModel()` no longer
+  subscribes at all, so the ~15 VM tests stopped leaking wholesale; tests needing the live hook
+  activate/deactivate explicitly. RED evidence:
+  `Deactivate_DetachesTheThemeHook_SoExternalChangesNoLongerReachIt` and
+  `TreeDisposal_DeactivatesTheScreen_DetachingItsThemeHook` both FAILED pre-fix.
+  `Reactivation_ResyncsAModeChangeMissedWhileDeactivated` pins that reopening after an
+  external mode change still resyncs (green before and after — behavior preservation).
+- **A4 (scroll-timer teardown) — FIXED.** `CancelScrollAnimation()` (dispose + null) runs from
+  the same view teardown; the next-tick self-clean guard remains only for a callback already in
+  flight. RED evidence: `TreeDisposal_DisposesTheScrollAnimationTimer` FAILED pre-fix.
+
+Suite after: **6,446 passed / 1 skipped / 0 failed** (+5: separator paint, VM deactivate pin,
+VM reactivation-resync pin, view-teardown deactivation, view-teardown timer; the A1 rewrite and
+the lifecycle-aware `ExternalThemeChange` update replace existing tests 1:1). Notable side
+fact: the two view tests construct the entire `SettingsView` tree with the armed HWND guard
+active — the full view builds HWND-free. csharpier run on all touched files; commits
+local-only; build servers shut down.
