@@ -760,6 +760,12 @@ public class Window : ContainerControl
                 case NativeConstants.WM_RBUTTONUP:
                     _inputRouter.HandleMouseUp(MouseButton.Right, ToLogical(LowWord(lParam)), ToLogical(HighWord(lParam)));
                     return IntPtr.Zero;
+                case NativeConstants.WM_MBUTTONDOWN:
+                    _inputRouter.HandleMouseDown(MouseButton.Middle, ToLogical(LowWord(lParam)), ToLogical(HighWord(lParam)));
+                    return IntPtr.Zero;
+                case NativeConstants.WM_MBUTTONUP:
+                    _inputRouter.HandleMouseUp(MouseButton.Middle, ToLogical(LowWord(lParam)), ToLogical(HighWord(lParam)));
+                    return IntPtr.Zero;
                 case NativeConstants.WM_MOUSELEAVE:
                     _trackingMouse = false;
                     _inputRouter.HandleMouseLeave();
