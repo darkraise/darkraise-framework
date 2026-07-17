@@ -5,6 +5,7 @@ using Darkraise.Win32UI.Builder;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.LayoutPrimitives;
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UIShowcase.Dashboard.ViewModels;
 using Darkraise.Win32UIShowcase.Settings.ViewModels;
 using Darkraise.Win32UIShowcase.Shared;
 
@@ -36,17 +37,22 @@ public static class ShowcaseApps
                     icon: AppIcon.FromKind(IconKind.Settings)
                 )
         ),
-        Placeholder(
+        new(
             "dashboard",
             "Darkraise Jobs",
             "A job-automation dashboard: KPI cards, charts, and a recent-runs data grid.",
             IconKind.Zap,
-            mark: "",
-            stage: 2,
-            width: 1200,
-            height: 760,
-            minWidth: 960,
-            minHeight: 600
+            Mark: "",
+            Stage: 2,
+            Open: () =>
+                ShowcaseWindows.OpenScreen<DashboardShellViewModel>(
+                    DarkraiseApplication.Current!.Container,
+                    key: "dashboard",
+                    title: "Darkraise Jobs",
+                    size: new Size(1200, 760),
+                    min: new Size(960, 600),
+                    icon: AppIcon.FromKind(IconKind.Zap)
+                )
         ),
         Placeholder(
             "code-editor",
