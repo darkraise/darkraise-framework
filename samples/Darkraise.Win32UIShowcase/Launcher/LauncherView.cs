@@ -23,7 +23,7 @@ public sealed class LauncherView : ViewBase<LauncherViewModel>
 
         var heading = View.VStack(
                 View.Label("Darkraise Showcase").FontSize(FontSize.Lg).Bold(),
-                View.Label("Five apps built on the Win32UI framework. Each opens in its own window.").Muted()
+                View.Label("Four apps built on the Win32UI framework. Each opens in its own window.").Muted()
             )
             .Gap(StackGap.Xs)
             .Build();

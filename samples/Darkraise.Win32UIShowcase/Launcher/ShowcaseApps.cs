@@ -9,7 +9,8 @@ using Darkraise.Win32UIShowcase.Settings.ViewModels;
 using Darkraise.Win32UIShowcase.Shared;
 
 /// <summary>
-/// The five showcase apps. Landed stages open their real app window; the rest are
+/// The four showcase apps (the photo editor is deferred to the darkfoto repository — see
+/// commit 9e74754). Landed stages open their real app window; the rest are
 /// placeholder-launch: the descriptor opens a real top-level window (through
 /// <see cref="ShowcaseWindows"/>, so re-launch activates) at the app's final size,
 /// hosting a <see cref="PlaceholderPane"/> and the canonical status bar.
@@ -71,18 +72,6 @@ public static class ShowcaseApps
             minWidth: 900,
             minHeight: 620
         ),
-        Placeholder(
-            "photo",
-            "Darkfoto",
-            "A photo-editor workspace: custom canvas, crop overlay, adjustment sliders, layers.",
-            IconKind.Image,
-            mark: "Df",
-            stage: 5,
-            width: 1280,
-            height: 800,
-            minWidth: 1020,
-            minHeight: 600
-        ),
     ];
 
     private static ShowcaseAppDescriptor Placeholder(
@@ -128,7 +117,7 @@ public static class ShowcaseApps
             center: null,
             StatusBarPanel.DotCell("Scaffold", Darkraise.Win32UI.Theming.ThemeColor.Success),
             StatusBarPanel.Divider(),
-            StatusBarPanel.MonoCell($"Stage {d.Stage} of 5")
+            StatusBarPanel.MonoCell($"Stage {d.Stage} of 4")
         );
         var root = View.DockPanel().Dock(statusBar, DockPosition.Bottom).Fill(pane).Build();
         window.Add(root);

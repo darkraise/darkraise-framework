@@ -11,8 +11,8 @@ using Darkraise.Win32UI.Theming;
 /// <summary>
 /// Tab <see cref="TabItem.HeaderTemplate"/> factory (shared doc §2.8): icon + label +
 /// trailing affordance — a 6px <c>ForegroundMuted</c> dot when the document is dirty,
-/// an optional close button when clean. Photo uses the dot-only configuration
-/// (<c>onClose</c> null); the code editor supplies both.
+/// an optional close button when clean (<c>onClose</c> null gives the dot-only
+/// configuration; the code editor supplies both).
 /// </summary>
 public static class DirtyTabHeader
 {

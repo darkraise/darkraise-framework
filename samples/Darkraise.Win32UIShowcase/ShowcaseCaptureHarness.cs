@@ -41,7 +41,7 @@ internal sealed partial class ShowcaseCaptureHarness
         return true;
     }
 
-    // ── Walk: target -1 = the launcher, 0..4 = the five apps; both modes each ──
+    // ── Walk: target -1 = the launcher, then every ShowcaseApps entry; both modes each ──
     private void RunTarget(int targetIdx, int modeIdx)
     {
         if (targetIdx >= ShowcaseApps.All.Count)
