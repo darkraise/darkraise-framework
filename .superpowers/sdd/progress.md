@@ -504,3 +504,8 @@ ROADMAP-CLOSE REVIEW (opus, isolated worktree, roadmap-close-review.md) — **AP
 # + light BorderHover==Surface3 palette decision); BIOS flash / CPU RMA; pushing
 # (~140 local commits past origin).
 # ═══════════════════════════════════════════════════════════════
+
+# ═══ SHOWCASE APPS TRACK (2026-07-17) ═══
+MACHINE FIXED: user flashed BIOS -> 1.J0 / microcode 0x133 (verified; zero WHEA + zero crashes in 14.4h that included the heaviest prior trigger loads). **Load-throttle regime RETIRED** (no more -m:4 / capped.runsettings mandates); crash-recovery protocols stay documented in darkmem but dormant. Residual watch: WHEA Id=19 reappearing = silicon damage -> RMA.
+SPECS: 5 showcase screens sliced from the mockup artifact + spec'd via workflow (5 parallel writers + architecture pass; 6/6 agents, specs 214-280 lines each, committed). Architecture agent CAUGHT a spec contradiction against source (dashboard's "no accelerator seam" claim wrong — Window.PreviewKeyDown exists, Window.cs:209 — controller-verified) and resolved 5 cross-spec contradictions (AdornedInput slots are Prefix/Suffix; status bar 24px doc canon; AppMark gradient; Kbd one-chip-per-key; PlaceholderPane canonical empty state).
+PLAN: docs/superpowers/plans/2026-07-17-win32ui-showcase-apps.md — Stage 0 (FW-1 Label.Mono BLOCKS [controller-verified absent] + FW-2 SidebarItem.Trailing + FW-3 menu-separator verify-then-fix + FW-4 Chart.SliceColors, then scaffold + 9 shared pieces + launcher) -> Settings -> Dashboard -> Code editor (decides FW-3) -> Data manager -> Photo (hardest, PhotoCanvas bespoke) -> track gate. One project samples/Darkraise.Win32UIShowcase, launcher + own-window-per-app via ShowcaseWindows, MVVM for data apps, deterministic seeds, AOT.
