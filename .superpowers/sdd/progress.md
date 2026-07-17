@@ -613,3 +613,8 @@ src) + F3a (dead HaloDot.ComputeBoxStyle removal); F2 SKIPPED (IndexOf->referenc
 value-equal-rows scenario the unique-name seed cannot produce; faithful test needs artificial scaffolding
 for an unreachable case — YAGNI), F3b "Jobs › Jobs" breadcrumb DEFERRED to user (cosmetic, author-accepted,
 subjective UX), F4 no-action (benign). (3) Stage 4 Data manager. (4) Track gate.
+
+S2 FIX ROUND — COMPLETE (commit 8894712). F1 DataGrid.SortBy duplicate <summary> relocated (doc-only, no
+diagnostic); F3a dead HaloDot.ComputeBoxStyle override removed. Build 0 errors, csharpier clean, suite
+holds 6,560/1/0 (no test change — doc + dead-code). F2/F3b/F4 dispositions as above (skipped/deferred/
+no-action, each rationale in the commit body + ledger). REMAINING: Stage 4 (Data manager), then track gate.
