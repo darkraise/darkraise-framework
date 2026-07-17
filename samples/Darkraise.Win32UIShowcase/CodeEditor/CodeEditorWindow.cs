@@ -359,11 +359,10 @@ internal sealed class CodeEditorWindow : Window
 
     private Panel BuildSidePanels()
     {
-        var host = new Panel
+        var host = new SidePanelHost
         {
             Width = 224,
             Surface = SurfaceLevel.Sidebar,
-            BorderColor = ThemeManager.Current.BorderSubtle,
             BorderThickness = new BorderThickness(0, 0, 1, 0),
         };
 
@@ -681,7 +680,6 @@ internal sealed class CodeEditorWindow : Window
 
         return StatusBarPanel.Build(
             leading,
-            null,
             _lineColCell,
             StatusBarPanel.InteractiveCell("Spaces: 4", () => { }),
             StatusBarPanel.InteractiveCell("UTF-8", () => { }),
@@ -787,6 +785,17 @@ internal sealed class CodeEditorWindow : Window
         _themePopover = null;
         _themeSettings?.Dispose();
         _themeSettings = null;
+    }
+
+    // Re-resolve the right-edge separator on a live theme flip: a baked BorderColor property would not
+    // (Control stores the concrete value); the View menu switches theme live.
+    private sealed class SidePanelHost : Panel
+    {
+        protected override BoxStyle ComputeBoxStyle() =>
+            base.ComputeBoxStyle() with
+            {
+                BorderColor = ThemeManager.Current.BorderSubtle,
+            };
     }
 
     private sealed class TeardownHook : Panel

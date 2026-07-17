@@ -30,6 +30,29 @@ public class ShowcaseSharedPiecesTests
     }
 
     [Fact]
+    public void StatusBar_BorderColor_ReresolvesOnALiveThemeFlip()
+    {
+        // Track-gate fix: the top hairline used to bake BorderColor at construction, so it stayed the
+        // old theme's color when a View menu flipped the theme live. It must re-resolve.
+        try
+        {
+            ThemeManager.Initialize(AppTheme.Dark, AccentPreset.Blue, SurfacePalette.Neutral);
+            var bar = StatusBarPanel.Build(StatusBarPanel.TextCell("Ready"));
+            var darkBorder = bar.CurrentBoxStyle.BorderColor;
+
+            ThemeManager.SetTheme(AppTheme.Light);
+            bar.OnThemeChanged();
+
+            Assert.NotEqual(darkBorder, bar.CurrentBoxStyle.BorderColor);
+            Assert.Equal(ThemeManager.Current.BorderSubtle, bar.CurrentBoxStyle.BorderColor);
+        }
+        finally
+        {
+            ThemeManager.Initialize();
+        }
+    }
+
+    [Fact]
     public void StatusBar_MonoCell_RendersInTheMonoFace()
     {
         var cell = StatusBarPanel.MonoCell("Stage 1 of 5");

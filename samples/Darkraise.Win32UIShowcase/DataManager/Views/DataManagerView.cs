@@ -295,7 +295,7 @@ public sealed partial class DataManagerView : ViewBase<DataManagerViewModel>, IT
             .Align(StackAlign.Center)
             .Build();
 
-        return StatusBarPanel.Build(leading, center: null, synced);
+        return StatusBarPanel.Build(leading, synced);
     }
 
     // ── Export toast (dressing) ──

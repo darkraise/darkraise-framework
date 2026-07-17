@@ -232,7 +232,6 @@ public sealed class DashboardShellViewModel : AppShellViewModel, IWindowAware
 
         return StatusBarPanel.Build(
             leading,
-            center: null,
             StatusBarPanel.TextCell(DashboardSeed.StatusStorage),
             StatusBarPanel.Divider(),
             StatusBarPanel.MonoCell(DashboardSeed.StatusRefreshed)

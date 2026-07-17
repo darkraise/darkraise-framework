@@ -320,16 +320,26 @@ public sealed partial class DataManagerView
 
         var right = View.HStack(perPageLabel, perPage, pager).Gap(StackGap.Sm).Align(StackAlign.Center).Build();
 
-        var panel = new Panel
+        var panel = new GridFooter
         {
             Surface = SurfaceLevel.Header,
             Padding = new Padding(ThemeManager.Current.SpacingMd, ThemeManager.Current.SpacingSm),
-            BorderColor = ThemeManager.Current.Border,
             BorderThickness = new BorderThickness(0, 1, 0, 0),
         };
         panel.Add(
             View.DockPanel().Dock(right, DockPosition.Right).Fill(View.HStack(showing).Align(StackAlign.Center).Build()).Build()
         );
         return panel;
+    }
+
+    // Re-resolve the top hairline on a live theme flip: a baked BorderColor property would not
+    // (Control stores the concrete value); the View menu switches theme live.
+    private sealed class GridFooter : Panel
+    {
+        protected override BoxStyle ComputeBoxStyle() =>
+            base.ComputeBoxStyle() with
+            {
+                BorderColor = ThemeManager.Current.Border,
+            };
     }
 }

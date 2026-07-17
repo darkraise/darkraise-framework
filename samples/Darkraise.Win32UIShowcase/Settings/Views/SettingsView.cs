@@ -454,7 +454,7 @@ public sealed class SettingsView : ViewBase<SettingsViewModel>, ITitleBarProvide
             .Align(StackAlign.Center)
             .Build();
 
-        return StatusBarPanel.Build(leading, center: null, savedCell);
+        return StatusBarPanel.Build(leading, savedCell);
     }
 
     // ── Interactions ──

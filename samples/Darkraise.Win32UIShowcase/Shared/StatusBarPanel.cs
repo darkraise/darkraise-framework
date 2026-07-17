@@ -17,7 +17,7 @@ public static class StatusBarPanel
 {
     private static ThemeTokens Tokens => ThemeManager.Current;
 
-    public static Panel Build(Control? leading = null, Control? center = null, params Control[] trailing)
+    public static Panel Build(Control? leading = null, params Control[] trailing)
     {
         var dockBuilder = View.DockPanel();
         if (trailing.Length > 0)
@@ -26,24 +26,25 @@ public static class StatusBarPanel
             cells.Margin = new Margin(Tokens.SpacingLg, 0, 0, 0);
             dockBuilder.Dock(cells, DockPosition.Right);
         }
-        if (center is not null)
-        {
-            var boxed = View.HStack(center).Align(StackAlign.Center).Build();
-            boxed.Margin = new Margin(Tokens.SpacingLg, 0, 0, 0);
-            dockBuilder.Dock(boxed, DockPosition.Right);
-        }
         var dock = dockBuilder.Fill(View.HStack(leading ?? TextCell("Ready")).Align(StackAlign.Center).Build()).Build();
 
-        var bar = new Panel
+        var bar = new StatusBar
         {
             Height = Tokens.CellSm,
             Surface = SurfaceLevel.Header,
             Padding = new Padding(Tokens.SpacingSm, 0),
-            BorderColor = Tokens.BorderSubtle,
             BorderThickness = new BorderThickness(0, 1, 0, 0),
         };
         bar.Add(dock);
         return bar;
+    }
+
+    // A plain Panel bakes an explicit BorderColor at construction (Control stores the concrete value and
+    // re-applies it each ComputeBoxStyle), so the top hairline would not re-resolve on a live theme flip —
+    // and every showcase app flips the theme live from its View menu. Reading the token here keeps it in sync.
+    private sealed class StatusBar : Panel
+    {
+        protected override BoxStyle ComputeBoxStyle() => base.ComputeBoxStyle() with { BorderColor = Tokens.BorderSubtle };
     }
 
     /// <summary>Plain text cell: Small/12 in <c>ForegroundMuted</c>.</summary>

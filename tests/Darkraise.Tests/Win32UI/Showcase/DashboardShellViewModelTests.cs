@@ -75,7 +75,7 @@ public class DashboardShellViewModelTests
     {
         var vm = new DashboardShellViewModel();
 
-        var bar = Assert.IsType<Panel>(vm.BottomPanel);
+        var bar = Assert.IsAssignableFrom<Panel>(vm.BottomPanel); // StatusBarPanel returns a Panel subclass (re-resolving border)
         Assert.Equal(ThemeManager.Current.CellSm, bar.Height);
         Assert.Equal(SurfaceLevel.Header, bar.Surface);
     }
