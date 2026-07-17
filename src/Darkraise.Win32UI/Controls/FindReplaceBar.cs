@@ -214,6 +214,18 @@ internal sealed class FindReplaceBar : Panel
 
     private void RunSearch() => _owner.Find(_findInput.Text, _caseToggle.Checked, _wordToggle.Checked, _regexToggle.Checked);
 
+    /// <summary>
+    /// Seed the find field and run its search exactly once. TextBox.Text's setter raises no
+    /// TextChanged, so writing the field alone would leave the search state empty; conversely the
+    /// search must not run twice — the first run parks the caret at the end of match 1, and a
+    /// second Find from there would advance the counter to match 2.
+    /// </summary>
+    internal void SeedQuery(string query)
+    {
+        _findInput.Text = query;
+        RunSearch();
+    }
+
     /// <summary>Enter (or F3) in either field steps to the next match; Shift+Enter (or Shift+F3) steps back.</summary>
     internal void SubmitFind(bool backward)
     {

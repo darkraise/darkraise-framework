@@ -45,6 +45,19 @@ public partial class CodeDisplay
         _findBar.FocusFindInput();
     }
 
+    /// <summary>
+    /// Show the find bar pre-filled with <paramref name="query"/> and run that search immediately
+    /// (with whatever match toggles the bar currently holds), so the bar opens already counting
+    /// matches instead of waiting for the user to type.
+    /// </summary>
+    public void ShowFindBar(string query)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        EnsureFindBar();
+        _findBar!.SeedQuery(query);
+        ShowFindBar();
+    }
+
     /// <summary>Show the find bar with its replace row expanded, and focus the replace field.</summary>
     public void ShowReplaceBar()
     {

@@ -586,4 +586,48 @@ public class CodeDisplayFindReplaceBarTests
         cd.LayoutForTest();
         Assert.Null(cd.FindBarForTest);
     }
+
+    // ── ShowFindBar(query) seeding overload (showcase stage 3) ──
+
+    [Fact]
+    public void ShowFindBarWithQuery_SeedsTheFieldAndRunsTheSearch()
+    {
+        var cd = Editor("the first session line\nends the completion Session here");
+
+        cd.ShowFindBar("session");
+
+        var bar = cd.FindBarForTest!;
+        Assert.True(cd.IsFindBarVisible);
+        Assert.Equal("session", bar.FindInput.Text);
+        Assert.Equal("session", cd.SearchQuery);
+        Assert.Equal(2, cd.MatchCount); // case-insensitive by default, like typing into the bar
+        Assert.Same(bar.FindInput, bar.LastFocusRequestForTest);
+    }
+
+    [Fact]
+    public void ShowFindBarWithQuery_SelectsTheFirstMatch_CounterReadsOneOfTwo()
+    {
+        // The search must run exactly once: a second Find with the caret sitting at the end of
+        // match 1 would advance to match 2 and the counter would open at "2 of 2".
+        var cd = Editor("session one\nsession two");
+
+        cd.ShowFindBar("session");
+
+        Assert.Equal(0, cd.CurrentMatchIndex);
+        Assert.Equal("1 of 2", cd.FindBarForTest!.CounterForTest.Text);
+    }
+
+    [Fact]
+    public void ShowFindBarWithQuery_ReplacesAnEarlierQuery()
+    {
+        var cd = Editor("alpha beta alpha");
+        cd.ShowFindBar("alpha");
+        cd.HideFindBar();
+
+        cd.ShowFindBar("beta");
+
+        Assert.Equal("beta", cd.FindBarForTest!.FindInput.Text);
+        Assert.Equal(1, cd.MatchCount);
+        Assert.Equal("1 of 1", cd.FindBarForTest.CounterForTest.Text);
+    }
 }
