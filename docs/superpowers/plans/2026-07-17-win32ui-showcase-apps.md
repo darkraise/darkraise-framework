@@ -28,10 +28,15 @@ Deterministic seed data per app (no shared seed module — domains don't overlap
 - [ ] **Stage 2 — Automation dashboard** (charts, stat tiles, jobs table; MVVM).
 - [ ] **Stage 3 — Code editor** (CodeDisplay in a real shell; DECIDES FW-3 cheaply).
 - [ ] **Stage 4 — Data manager** (DataGrid-heavy; date-range composite app-local).
-- [ ] **Stage 5 — Photo editor workspace** (hardest: bespoke PhotoCanvas; sliders driving the
-  canvas; panels).
+- [~] **Stage 5 — Photo editor workspace: DEFERRED (user decision, 2026-07-17).** The real
+  photo-editor proof of the framework is **darkfoto** (separate repository,
+  `D:\Repositories\_local_projects\darkfoto`), whose stated purpose includes stress-testing
+  darkraise — a showcase duplicate adds cost without new evidence. The spec
+  (`2026-07-17-showcase-photo.md`) stays committed as reference input for darkfoto; the app-local
+  PhotoCanvas gap dies with the deferral. The launcher's Photo card is REMOVED in Stage 2 (the
+  next stage touching the launcher); the showcase ships four apps.
 - [ ] **Track gate** — whole-track review; AOT publish including the showcase; both-theme captures
-  of all five app windows + launcher; ledger + darkmem milestone.
+  of the four app windows + launcher; ledger + darkmem milestone.
 
 ## Process (the roadmap's proven regime, minus the retired load throttle)
 
