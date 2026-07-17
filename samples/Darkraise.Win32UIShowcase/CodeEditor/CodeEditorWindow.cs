@@ -88,6 +88,9 @@ internal sealed class CodeEditorWindow : Window
         _tabs.ActiveTabIndex = 0;
         ActiveEditor()?.GoToLine(46);
         RefreshCaretCell();
+        // Re-run after Show(): at construction time the editor has no viewport yet, so the
+        // ctor call above places the caret but cannot center the line on screen.
+        MessageLoop.BeginInvoke(() => ActiveEditor()?.GoToLine(46));
 
         _workspace.DirtyChanged += OnDirtyChanged;
         _workspace.AnalysisCompleted += OnAnalysisCompleted;
@@ -752,6 +755,10 @@ internal sealed class CodeEditorWindow : Window
             if (_tabs.ActiveTab is { } tab && _documents.TryGetValue(tab, out var doc) && doc.FileName == SeedData.MainFile)
             {
                 editor.ShowFindBar(SeedData.FindSeedQuery);
+                // The mockup opens on "1 of 2", but Find selects the match at-or-after the
+                // caret — which boots at line 46, past the first occurrence. Wrap to match 1.
+                for (int i = 0; editor.MatchCount > 0 && editor.CurrentMatchIndex != 0 && i < editor.MatchCount; i++)
+                    editor.FindNext();
                 _findSeeded = true;
                 return true;
             }

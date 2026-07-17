@@ -190,6 +190,20 @@ public partial class CodeDisplay
             return false;
 
         var target = HitTestEngine.HitTest(_findBar, x - r.X, y - r.Y) ?? _findBar;
+
+        // Route focus to the hit field/button: the bar is not in the window's control tree, so
+        // InputRouter's own click focus lands on this editor — without this redirect, typing
+        // after a click in the find field goes into the document (the Popover.FocusChild
+        // precedent for manually-hosted subtrees).
+        for (var c = target; c is not null && !ReferenceEquals(c, _findBar); c = c.Parent)
+        {
+            if (c.Focusable)
+            {
+                (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.SetFocus(c);
+                break;
+            }
+        }
+
         var (tlx, tly) = FindBarLocalPoint(target, x, y);
         _findBarPressed = target;
         target.IsPressed = true;

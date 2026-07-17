@@ -630,4 +630,50 @@ public class CodeDisplayFindReplaceBarTests
         Assert.Equal(1, cd.MatchCount);
         Assert.Equal("1 of 1", cd.FindBarForTest.CounterForTest.Text);
     }
+
+    // ── Click-to-focus routing (stage 3 live finding): the bar is not in the window's control
+    // tree, so InputRouter's click focus lands on the editor; the bar's manual mouse dispatch
+    // must redirect focus to the hit field or typing after a click goes into the document ──
+
+    [Fact]
+    public void ClickingTheFindField_RoutesInputRouterFocusToIt()
+    {
+        var window = new Window();
+        var router = new Darkraise.Win32UI.Core.InputRouter(window);
+        window.SetInputRouterForTest(router);
+
+        var cd = Editor("abc");
+        cd.OwnerWindow = window;
+        cd.ShowFindBar();
+        cd.TickFrameForTest(10_000f);
+        cd.LayoutForTest();
+
+        var bar = cd.FindBarForTest!;
+        var (x, y) = CenterOf(cd, bar.FindInput);
+        cd.RouteMouseDownForTest(x, y);
+        cd.RouteMouseUpForTest(x, y);
+
+        Assert.Same(bar.FindInput, router.FocusedControl);
+    }
+
+    [Fact]
+    public void ClickingTheReplaceField_RoutesInputRouterFocusToIt()
+    {
+        var window = new Window();
+        var router = new Darkraise.Win32UI.Core.InputRouter(window);
+        window.SetInputRouterForTest(router);
+
+        var cd = Editor("abc");
+        cd.OwnerWindow = window;
+        cd.ShowReplaceBar();
+        cd.TickFrameForTest(10_000f);
+        cd.LayoutForTest();
+
+        var bar = cd.FindBarForTest!;
+        var (x, y) = CenterOf(cd, bar.ReplaceInput);
+        cd.RouteMouseDownForTest(x, y);
+        cd.RouteMouseUpForTest(x, y);
+
+        Assert.Same(bar.ReplaceInput, router.FocusedControl);
+    }
 }
