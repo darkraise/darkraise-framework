@@ -542,3 +542,24 @@ S2 REVIEW dispatched (opus, isolated worktree; priority 1 = SortBy root-fix vs i
 S2 REVIEW — **APPROVE (ship)** (opus, isolated worktree at 114f53d, resumed cleanly after a session-limit interruption; task-showcase-s2-review.md). Corroborated: build 0 errors, DRUI020 silent, suite 6,488/1/0 exact. **SortBy fix verified AT THE ROOT**: resolves a column REFERENCE to a live index (Columns.IndexOf) and the pre-existing OnColumnInsertedAt/RemovedAt bookkeeping keeps _sortColumn aligned across marker insert/remove — header-click, D-7 Ctrl+Up, and SortChanged all agree; the selection-column-shift test has real teeth. Hosted-cells deviation justified (IconPainter is internal — verified). All five S2 deviations adjudicated HONEST (UniformGrid is the spec's own second option; transient VMs correctly justified — the shell VM owns live disposable controls, unlike Settings' data-only singleton). S1 fix-round teeth spot-checked and hold.
   FINDINGS (self-contained for the PAUSED fix round — user directive, not yet dispatched): **F1 LOW (src, DataGrid.cs:282-293)** duplicate <summary> on the new SortBy(DataGridColumn,...) overload, int overload's doc orphaned — relocate the block (no compiler diagnostic: duplicate <summary> does NOT emit CS1571, reviewer verified); F2 INFO (app) OverviewViewModel.Requeue uses _runs.IndexOf(run) with record value-equality — safe today (unique names), latent; F3 INFO (app) dead HaloDot.ComputeBoxStyle override (raw Control, UsesBoxModel class) + "Jobs › Jobs" breadcrumb; F4 INFO (app) discarded DropdownMenu local — verified benign.
   HOUSEKEEPING: reviewer's worktree removed + servers reaped; it correctly left the concurrent Stage-3 agent's two MSBuild nodes alive (kill-scoping).
+
+SHOWCASE STAGE 3 (Code editor / "Darkraise Studio") — COMPLETE, UNREVIEWED (9fb9acc..02fb660, 9 commits; controller re-ran suite **6,553/1/0**, +65; AOT 7.9MB boots; survived a mid-task session-limit interruption with zero loss — resumed from transcript). CodeDisplay at hero scale, view-first shell: menu title bar (7 roots), collapsed 48px rail w/ painted count disc, explorer TreeView w/ git marks, Underline tabs hosting editors, live mono Ln/Col, one-shot 4s analysis spinner (verified live then REAPED — hidden Spinners keep ticking, the known class). Every §5 must-work interaction observed live: typed completion via app-local OnChar -> public TriggerCompletion(), signature help, seeded find w/ F3/replace, folding, tab switch/middle-close/reorder, Save clears dirty dot, both themes, multi-window. New CaptureSettleMs harness seam.
+  **FW-3 VERDICT: REAL, FIXED** — the Menu's SurfaceHeader fill (not the separator) painted a 339px darker slab across the caption (pixel-histogram evidence) -> Menu.ShowChrome (default true; title-bar menus set false; 3 tests).
+  **THREE MORE FRAMEWORK DEFECTS only a real app could find, all fixed w/ tests**: (1) WM_MBUTTON* NEVER DISPATCHED by the WndProc — middle-click dead framework-wide (369f7ad; live-verified; suite structurally can't pin it -> named for the GUI harness); (2) find-bar field clicks never received focus — typing went into the document (Popover.FocusChild-style redirect, HWND-free-tested via SetInputRouterForTest); (3) custom tab headers swallowed all tab-strip clicks (936a33b — hit-test-transparent). + sanctioned ShowFindBar(query) seam. Completion auto-trigger correctly NOT built into the framework (app-local OnChar demonstrates the consumer path; G1-G4 spec gaps named).
+  CENTER-DOCK: three stages have now declined it — recommendation at resume: DELETE the center zone (YAGNI) rather than fix it.
+
+# ═══ TRACK PAUSED BY USER (2026-07-17, HEAD 02fb660 pending final ledger commit) ═══
+# State: Stages 0-3 of 4 BUILT (Settings reviewed+fixed; Dashboard reviewed, fix round QUEUED;
+# Code editor built, review NOT dispatched). Suite 6,553/1/0 controller-verified; tree clean;
+# zero strays; servers reaped; everything committed local-only (user pushes).
+# RESUME QUEUE (in order):
+#   1. S3 review (range 9fb9acc..02fb660; priorities: Menu.ShowChrome default-true safety across
+#      all existing menus, WM_MBUTTON dispatch change blast radius, find-bar focus redirect,
+#      tab-header hit-test change vs DirtyTabHeader interactivity).
+#   2. S2 fix round (F1 src doc relocation DataGrid.cs:282-293; F2-F4 app INFOs) — self-contained
+#      in task-showcase-s2-review.md.
+#   3. Stage 4: Data manager (spec 2026-07-17-showcase-datamanager.md; date-range composite
+#      app-local; center-dock deletion recommendation).
+#   4. Track gate: whole-track review, AOT publish, both-theme captures (4 apps + launcher),
+#      ledger + darkmem milestone.
+# USER-OWNED: pushing (~190 local commits); manual feel pass items unchanged.
