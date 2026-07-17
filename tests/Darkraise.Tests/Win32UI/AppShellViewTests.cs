@@ -114,4 +114,27 @@ public class AppShellViewTests
 
         Assert.Same(explicitIcon, bar.Icon);
     }
+
+    // ── SidebarFooter slot ──
+
+    [Fact]
+    public void BuildView_ForwardsSidebarFooter_ToTheShellRail()
+    {
+        var footer = new Panel();
+        var vm = new MyShell { SidebarFooter = footer };
+
+        var view = InitializedView(vm);
+
+        var shell = Assert.IsType<AppShell>(view.Root);
+        Assert.Same(footer, shell.Sidebar.Footer);
+    }
+
+    [Fact]
+    public void BuildView_LeavesTheRailFooterNull_WhenNoSidebarFooter()
+    {
+        var view = InitializedView(new MyShell());
+
+        var shell = Assert.IsType<AppShell>(view.Root);
+        Assert.Null(shell.Sidebar.Footer);
+    }
 }

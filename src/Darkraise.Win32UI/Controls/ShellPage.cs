@@ -22,14 +22,27 @@ public sealed class ShellPage
     public IconKind Icon { get; }
     public string? Category { get; }
 
+    /// <summary>
+    /// Optional count/status text rendered as a small trailing <see cref="Controls.Badge"/> on the
+    /// page's <see cref="SidebarItem"/> (e.g. an unread or running-jobs count). Null means no badge.
+    /// </summary>
+    public string? Badge { get; private init; }
+
     internal Func<Control>? ControlFactory { get; private init; }
     internal Func<DarkraiseScreen>? ScreenFactory { get; private init; }
 
     /// <summary>A page whose content is a plain Control (wrapped in a ShellContentPage screen).</summary>
-    public static ShellPage ForControl(string key, string label, IconKind icon, Func<Control> content, string? category = null)
+    public static ShellPage ForControl(
+        string key,
+        string label,
+        IconKind icon,
+        Func<Control> content,
+        string? category = null,
+        string? badge = null
+    )
     {
         ArgumentNullException.ThrowIfNull(content);
-        return new ShellPage(key, label, icon, category) { ControlFactory = content };
+        return new ShellPage(key, label, icon, category) { ControlFactory = content, Badge = badge };
     }
 
     /// <summary>A page whose content is a screen ViewModel (resolved to its view via DataTemplateBinder).</summary>
@@ -38,10 +51,11 @@ public sealed class ShellPage
         string label,
         IconKind icon,
         Func<DarkraiseScreen> content,
-        string? category = null
+        string? category = null,
+        string? badge = null
     )
     {
         ArgumentNullException.ThrowIfNull(content);
-        return new ShellPage(key, label, icon, category) { ScreenFactory = content };
+        return new ShellPage(key, label, icon, category) { ScreenFactory = content, Badge = badge };
     }
 }

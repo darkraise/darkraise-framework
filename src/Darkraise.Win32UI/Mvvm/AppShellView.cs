@@ -26,6 +26,8 @@ public sealed class AppShellView : ViewBase<AppShellViewModel>, ITitleBarProvide
         shell.RightPanel = vm.RightPanel;
         shell.BottomPanel = vm.BottomPanel;
         shell.TopBar = vm.AppBar;
+        if (vm.SidebarFooter is { } footer)
+            shell.Sidebar.Footer = footer;
         shell.Bind(vm, vm.Pages, () => vm.ShellLogger);
         vm.Navigator = shell.NavigateAsync;
         vm.PropertyChanged += OnVmPropertyChanged;

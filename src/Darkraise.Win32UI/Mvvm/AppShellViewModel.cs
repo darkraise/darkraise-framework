@@ -55,6 +55,10 @@ public abstract class AppShellViewModel : OneActiveConductor<DarkraiseScreen>
     /// <summary>Optional panel docked to the bottom edge, persisting across page navigation.</summary>
     public Control? BottomPanel { get; set; }
 
+    /// <summary>Optional control hosted in the sidebar's footer slot (below the nav sections) —
+    /// typically an identity or status card. Forwarded to <see cref="Sidebar.Footer"/>.</summary>
+    public Control? SidebarFooter { get; set; }
+
     /// <summary>Set by <see cref="AppShellView"/> to the bound AppShell's NavigateAsync.</summary>
     internal Func<string, Task>? Navigator { get; set; }
 
@@ -62,19 +66,27 @@ public abstract class AppShellViewModel : OneActiveConductor<DarkraiseScreen>
 
     protected void AddPage(ShellPage page) => _pages.Add(page ?? throw new ArgumentNullException(nameof(page)));
 
-    protected void AddControlPage(string key, string label, IconKind icon, Func<Control> content, string? category = null) =>
-        AddPage(ShellPage.ForControl(key, label, icon, content, category));
+    protected void AddControlPage(
+        string key,
+        string label,
+        IconKind icon,
+        Func<Control> content,
+        string? category = null,
+        string? badge = null
+    ) => AddPage(ShellPage.ForControl(key, label, icon, content, category, badge));
 
     protected void AddScreenPage(
         string key,
         string label,
         IconKind icon,
         Func<DarkraiseScreen> content,
-        string? category = null
-    ) => AddPage(ShellPage.ForScreen(key, label, icon, content, category));
+        string? category = null,
+        string? badge = null
+    ) => AddPage(ShellPage.ForScreen(key, label, icon, content, category, badge));
 
-    protected void AddScreenPage<TScreen>(string key, string label, IconKind icon, string? category = null)
-        where TScreen : DarkraiseScreen => AddPage(ShellPage.ForScreen(key, label, icon, () => Resolve<TScreen>(), category));
+    protected void AddScreenPage<TScreen>(string key, string label, IconKind icon, string? category = null, string? badge = null)
+        where TScreen : DarkraiseScreen =>
+        AddPage(ShellPage.ForScreen(key, label, icon, () => Resolve<TScreen>(), category, badge));
 
     public Task NavigateAsync(string key) => Navigator?.Invoke(key) ?? Task.CompletedTask;
 }

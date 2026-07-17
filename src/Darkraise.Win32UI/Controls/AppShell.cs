@@ -181,6 +181,8 @@ public class AppShell : ContainerControl
             if (!sections.TryGetValue(catKey, out var section))
                 section = sections[catKey] = Section(page.Category);
             var item = section.AddItem(page.Icon, page.Label);
+            if (page.Badge is { Length: > 0 } badge)
+                item.Trailing = new Badge { Text = badge, Size = Badge.BadgeSize.Sm };
             var k = page.Key;
             item.Click += () => Navigate(k);
             _items[k] = item;

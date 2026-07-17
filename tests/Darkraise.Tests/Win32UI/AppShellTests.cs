@@ -164,4 +164,35 @@ public class AppShellTests
         Assert.Equal(before, shell.Children.Count);
         Assert.Contains(shell.Sidebar, shell.Children);
     }
+
+    // ── ShellPage badge forwarding (FW-2 extension) ──
+
+    [Fact]
+    public void PageBadge_ForwardsToTheSidebarItemAsATrailingBadge()
+    {
+        var pages = new[]
+        {
+            ShellPage.ForControl("home", "Home", IconKind.House, () => new Panel(), "Main"),
+            ShellPage.ForControl("jobs", "Jobs", IconKind.Briefcase, () => new Panel(), "Main", badge: "3"),
+        };
+        var shell = new AppShell();
+        shell.Bind(new Conductor(), pages);
+
+        var items = shell.Sidebar.AllItems.ToList();
+        Assert.Null(items[0].Trailing);
+        var badge = Assert.IsType<Badge>(items[1].Trailing);
+        Assert.Equal("3", badge.Text);
+        Assert.Equal(Badge.BadgeSize.Sm, badge.Size);
+    }
+
+    [Fact]
+    public void PageBadge_IsCarriedByBothFactories()
+    {
+        var control = ShellPage.ForControl("a", "A", IconKind.House, () => new Panel(), badge: "7");
+        var screen = ShellPage.ForScreen("b", "B", IconKind.Info, () => new ShellContentPage(new Panel(), "B"), badge: "12");
+
+        Assert.Equal("7", control.Badge);
+        Assert.Equal("12", screen.Badge);
+        Assert.Null(ShellPage.ForControl("c", "C", IconKind.House, () => new Panel()).Badge);
+    }
 }
