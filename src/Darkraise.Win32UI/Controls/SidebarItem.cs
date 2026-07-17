@@ -21,6 +21,7 @@ public class SidebarItem : Panel
     private readonly Icon _icon;
     private readonly Label _label;
     private readonly StackLayout _stack;
+    private Control? _trailing;
     private Tooltip? _tooltip;
     private Padding _expandedPadding;
     private bool _isActive;
@@ -76,6 +77,35 @@ public class SidebarItem : Panel
         }
     }
 
+    /// <summary>
+    /// Optional control hosted at the row's end (a count badge, a kbd hint). Right-docked
+    /// past the label and hidden while the sidebar is collapsed. Assigning replaces (and
+    /// disposes) the previous trailing control. A non-focusable control is made hit-test
+    /// transparent so hover/click keep targeting the row; a focusable one (e.g. a small
+    /// button) keeps its own hit-testing.
+    /// </summary>
+    public Control? Trailing
+    {
+        get => _trailing;
+        set
+        {
+            if (ReferenceEquals(_trailing, value))
+                return;
+            if (_trailing is not null)
+                Remove(_trailing);
+            _trailing = value;
+            if (_trailing is not null)
+            {
+                if (!_trailing.Focusable)
+                    _trailing.IsHitTestVisible = false;
+                _trailing.Visible = !_isCollapsed;
+                Add(_trailing);
+            }
+            Invalidate();
+            RequestHostLayout();
+        }
+    }
+
     /// <summary>Whether the row represents the currently-selected page.</summary>
     public bool IsActive
     {
@@ -110,6 +140,8 @@ public class SidebarItem : Panel
                 return;
             _isCollapsed = value;
             _label.Visible = !value;
+            if (_trailing is not null)
+                _trailing.Visible = !value;
             if (value)
             {
                 _expandedPadding = Padding;
@@ -129,7 +161,12 @@ public class SidebarItem : Panel
     internal Tooltip? LabelTooltip => _tooltip;
 
     /// <summary>Label opacity during the sidebar's collapse/expand transition.</summary>
-    internal void SetLabelFade(float opacity) => _label.Opacity = opacity;
+    internal void SetLabelFade(float opacity)
+    {
+        _label.Opacity = opacity;
+        if (_trailing is not null)
+            _trailing.Opacity = opacity;
+    }
 
     internal float LabelFadeForTests => _label.Opacity;
 
@@ -211,6 +248,18 @@ public class SidebarItem : Panel
             : available.Width < int.MaxValue / 2 ? available.Width
             : _stack.Measure(Children, available, Padding).Width;
         return new(width, height);
+    }
+
+    public override void PerformLayout()
+    {
+        base.PerformLayout();
+        // The stack flows the trailing control right after the label; re-pin it to the
+        // row's end so counts and hints right-align regardless of label width. The
+        // stack's Align=Center already resolved the vertical position — keep it.
+        if (_trailing is { Visible: true } trailing && Width > 0)
+            trailing.ArrangeOverride(
+                new Layout.Rectangle(Width - Padding.Right - trailing.Width, trailing.Y, trailing.Width, trailing.Height)
+            );
     }
 
     protected internal override void OnMouseEnter()
