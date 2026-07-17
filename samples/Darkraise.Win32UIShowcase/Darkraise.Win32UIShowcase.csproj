@@ -25,4 +25,7 @@
          this assembly's types (and their constructors) intact for NativeAOT runs. -->
     <TrimmerRootAssembly Include="Darkraise.Win32UIShowcase" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Darkraise.Tests" />
+  </ItemGroup>
 </Project>

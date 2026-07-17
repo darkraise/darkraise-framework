@@ -1,32 +1,39 @@
 namespace Darkraise.Win32UIShowcase.Launcher;
 
+using Darkraise.Win32UI.Application;
 using Darkraise.Win32UI.Builder;
 using Darkraise.Win32UI.Controls;
 using Darkraise.Win32UI.Controls.LayoutPrimitives;
 using Darkraise.Win32UI.Layout;
+using Darkraise.Win32UIShowcase.Settings.ViewModels;
 using Darkraise.Win32UIShowcase.Shared;
 
 /// <summary>
-/// The five showcase apps. Every app is placeholder-launch until its stage lands:
-/// the descriptor opens a real top-level window (through <see cref="ShowcaseWindows"/>,
-/// so re-launch activates) at the app's final size, hosting a <see cref="PlaceholderPane"/>
-/// and the canonical status bar.
+/// The five showcase apps. Landed stages open their real app window; the rest are
+/// placeholder-launch: the descriptor opens a real top-level window (through
+/// <see cref="ShowcaseWindows"/>, so re-launch activates) at the app's final size,
+/// hosting a <see cref="PlaceholderPane"/> and the canonical status bar.
 /// </summary>
 public static class ShowcaseApps
 {
     public static IReadOnlyList<ShowcaseAppDescriptor> All { get; } =
     [
-        Placeholder(
+        new(
             "settings",
             "Halcyon",
             "A grouped settings screen: theme tiles, accent swatches, dirty tracking, danger zone.",
             IconKind.Settings,
-            mark: "H",
-            stage: 1,
-            width: 980,
-            height: 764,
-            minWidth: 800,
-            minHeight: 600
+            Mark: "H",
+            Stage: 1,
+            Open: () =>
+                ShowcaseWindows.OpenScreen<SettingsViewModel>(
+                    DarkraiseApplication.Current!.Container,
+                    key: "settings",
+                    title: "Halcyon — Settings",
+                    size: new Size(980, 764),
+                    min: new Size(800, 600),
+                    icon: AppIcon.FromKind(IconKind.Settings)
+                )
         ),
         Placeholder(
             "dashboard",
