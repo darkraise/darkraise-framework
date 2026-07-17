@@ -13,6 +13,14 @@ internal sealed class InputRouter
     private Control? _pressedControl;
     private Control? _capturedControl;
 
+    // Set while OnMouseDown is being dispatched from HandleMouseDown so SetFocus can record that the
+    // handler redirected focus. A same-control redirect (re-focusing the control that already holds
+    // focus) leaves FocusedControl unchanged, so the post-dispatch "did OnMouseDown claim focus?"
+    // check can't decide by comparing FocusedControl to its pre-dispatch value — it must know whether
+    // SetFocus actually ran during the dispatch.
+    private bool _dispatchingMouseDown;
+    private bool _focusRedirectedDuringMouseDown;
+
     // Focus-scope stack — while non-empty, HandleTabKey's Tab/Shift+Tab traversal is confined to
     // the topmost scope's subtree instead of the whole window (ModalDialog/Drawer push their root
     // on open, pop it on close, trapping keyboard focus inside an open overlay). Each entry also
@@ -155,27 +163,48 @@ internal sealed class InputRouter
         if (!target.Enabled)
             return;
 
-        // A stale armed control (capture stolen by a popup, so its mouse-up never reached us)
-        // must un-press before a new press arms.
-        if (_pressedControl is not null && _pressedControl != target)
-            _pressedControl.IsPressed = false;
+        // Middle-click routes OnMouseDown (so a consumer like TabControl.CloseOnMiddleClick can act)
+        // but must not arm the press flash, grab capture, or steal keyboard focus: no click fires for
+        // it (HandleMouseUp gates OnClick to Left), so those would be a visible side-effect on any
+        // focusable control the pointer happens to be over.
+        bool armsPress = button != MouseButton.Middle;
 
-        _pressedControl = target;
-        target.IsPressed = true;
+        if (armsPress)
+        {
+            // A stale armed control (capture stolen by a popup, so its mouse-up never reached us)
+            // must un-press before a new press arms.
+            if (_pressedControl is not null && _pressedControl != target)
+                _pressedControl.IsPressed = false;
 
-        // Capture so the matching mouse-up reaches this window even when released outside it;
-        // otherwise the armed control's pressed state would be stuck.
-        NativeMethods.SetCapture(_window.Handle);
+            _pressedControl = target;
+            target.IsPressed = true;
+
+            // Capture so the matching mouse-up reaches this window even when released outside it;
+            // otherwise the armed control's pressed state would be stuck.
+            NativeMethods.SetCapture(_window.Handle);
+        }
+
         var focusBefore = FocusedControl;
         var (localX, localY) = ToLocal(target, windowX, windowY);
-        target.OnMouseDown(button, localX, localY);
+
+        _dispatchingMouseDown = true;
+        _focusRedirectedDuringMouseDown = false;
+        try
+        {
+            target.OnMouseDown(button, localX, localY);
+        }
+        finally
+        {
+            _dispatchingMouseDown = false;
+        }
 
         // Set focus on click — not focus-visible (no ring). An already-focused target still goes
-        // through SetFocus so a keyboard ring left by an earlier Tab is reconciled away. Skip it
-        // if OnMouseDown already redirected focus itself (e.g. a DataGrid opening an inline cell
-        // editor and focusing that editor); otherwise we'd immediately steal focus back and close
-        // the editor.
-        if (target.Focusable && FocusedControl == focusBefore)
+        // through SetFocus so a keyboard ring left by an earlier Tab is reconciled away. Skip it if
+        // OnMouseDown redirected focus itself (a DataGrid opening an inline cell editor, or the
+        // CodeDisplay find bar re-focusing its hit field) — including a redirect back onto the
+        // already-focused control, which leaves FocusedControl == focusBefore and so is invisible to
+        // that comparison; the _focusRedirectedDuringMouseDown flag records that SetFocus ran.
+        if (armsPress && target.Focusable && FocusedControl == focusBefore && !_focusRedirectedDuringMouseDown)
             SetFocus(target, focusVisible: false);
     }
 
@@ -562,6 +591,12 @@ internal sealed class InputRouter
 
     public void SetFocus(Control? control, bool focusVisible = false)
     {
+        // Record redirects made from inside an OnMouseDown dispatch (see HandleMouseDown): a same-control
+        // refocus can't be seen by comparing FocusedControl before/after, so the click-focus guard reads
+        // this flag instead of only that comparison.
+        if (_dispatchingMouseDown)
+            _focusRedirectedDuringMouseDown = true;
+
         if (FocusedControl == control)
         {
             // A same-control refocus still reconciles the ring (§6: mouse focus shows no ring,

@@ -109,7 +109,7 @@ internal sealed class FindReplaceBar : Panel
         View.Tooltip(_nextButton, "Next match (F3)");
         View.Tooltip(_closeButton, "Close");
 
-        _findInput.TextChanged += _ => RunSearch();
+        _findInput.TextChanged += OnFindTextChanged;
         _caseToggle.Click += RunSearch;
         _wordToggle.Click += RunSearch;
         _regexToggle.Click += RunSearch;
@@ -214,15 +214,21 @@ internal sealed class FindReplaceBar : Panel
 
     private void RunSearch() => _owner.Find(_findInput.Text, _caseToggle.Checked, _wordToggle.Checked, _regexToggle.Checked);
 
+    private void OnFindTextChanged(string _) => RunSearch();
+
     /// <summary>
-    /// Seed the find field and run its search exactly once. TextBox.Text's setter raises no
-    /// TextChanged, so writing the field alone would leave the search state empty; conversely the
-    /// search must not run twice — the first run parks the caret at the end of match 1, and a
-    /// second Find from there would advance the counter to match 2.
+    /// Seed the find field and run its search exactly once. The search must run exactly once — the
+    /// first run parks the caret at the end of match 1, and a second Find from there would advance the
+    /// counter to match 2. On a materialized native EDIT, setting <c>Text</c> raises EN_CHANGE ->
+    /// TextChanged, which would itself run the search; detach the live-search handler across the
+    /// assignment so the explicit <see cref="RunSearch"/> below is the sole one on both the live and the
+    /// handle-less path.
     /// </summary>
     internal void SeedQuery(string query)
     {
+        _findInput.TextChanged -= OnFindTextChanged;
         _findInput.Text = query;
+        _findInput.TextChanged += OnFindTextChanged;
         RunSearch();
     }
 

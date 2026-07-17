@@ -245,6 +245,11 @@ public class TextBox : Control, IFrameTickable
         Invalidate();
     }
 
+    /// <summary>Test seam: when set, the handle-less <see cref="Text"/> setter fires
+    /// <see cref="TextChanged"/> as a materialized native EDIT would (WM_SETTEXT -> EN_CHANGE), letting a
+    /// test exercise the live-EDIT echo path that the setter is otherwise silent about HWND-free.</summary>
+    internal bool EchoTextChangedOnSetForTest { get; set; }
+
     private string _text = "";
 
     public string Text
@@ -261,6 +266,13 @@ public class TextBox : Control, IFrameTickable
                 // public value keeps bare LF. Single-line fields pass the value through unchanged.
                 var native = IsMultiline ? ToCrlf(value) : value;
                 NativeMethods.SendMessageString(_editHandle, NativeConstants.WM_SETTEXT, IntPtr.Zero, native);
+            }
+            else if (EchoTextChangedOnSetForTest)
+            {
+                // Test seam: a live EDIT's WM_SETTEXT raises EN_CHANGE -> SyncTextFromEdit -> TextChanged;
+                // HWND-free the setter is otherwise silent, so a test that needs the live-EDIT echo path
+                // (the find bar's SeedQuery once-only guard) opts in here.
+                TextChanged?.Invoke(_text);
             }
             Invalidate();
         }

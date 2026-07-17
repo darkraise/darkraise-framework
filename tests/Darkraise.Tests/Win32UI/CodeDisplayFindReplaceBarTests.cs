@@ -631,6 +631,24 @@ public class CodeDisplayFindReplaceBarTests
         Assert.Equal("1 of 1", cd.FindBarForTest.CounterForTest.Text);
     }
 
+    [Fact]
+    public void ShowFindBarWithQuery_OnAMaterializedEdit_RunsTheSearchExactlyOnce()
+    {
+        // F2 (stage 3 review): on a live native EDIT, setting the find field's Text raises
+        // EN_CHANGE -> TextChanged -> RunSearch already, so SeedQuery must NOT also run the search or
+        // the counter opens one match past the first. HWND-free the setter is silent, so opt the field
+        // into the live-EDIT echo to exercise the path the three seeding tests above cannot reach.
+        var cd = Editor("session one\nsession two");
+        cd.ShowFindBar();
+        var bar = cd.FindBarForTest!;
+        bar.FindInput.EchoTextChangedOnSetForTest = true;
+
+        cd.ShowFindBar("session");
+
+        Assert.Equal(0, cd.CurrentMatchIndex); // exactly one search -> still parked on the first match
+        Assert.Equal("1 of 2", bar.CounterForTest.Text);
+    }
+
     // ── Click-to-focus routing (stage 3 live finding): the bar is not in the window's control
     // tree, so InputRouter's click focus lands on the editor; the bar's manual mouse dispatch
     // must redirect focus to the hit field or typing after a click goes into the document ──
@@ -675,5 +693,41 @@ public class CodeDisplayFindReplaceBarTests
         cd.RouteMouseUpForTest(x, y);
 
         Assert.Same(bar.ReplaceInput, router.FocusedControl);
+    }
+
+    [Fact]
+    public void ClickingTheAlreadyFocusedFindField_KeepsFocusOnIt_NotStolenToTheEditor()
+    {
+        // F1 (stage 3 review): the redirect must survive a REPEAT click on a field that already holds
+        // focus. The existing click-focus tests drive OnMouseDown directly, bypassing
+        // InputRouter.HandleMouseDown — so its post-OnMouseDown steal guard is never in their path.
+        // Here the editor is a real hittable child and the click routes through the actual router: a
+        // same-field click must not let the guard steal focus back to the editor (typing into the doc).
+        var window = new Window { Width = 600, Height = 400 };
+        var router = new Darkraise.Win32UI.Core.InputRouter(window);
+        window.SetInputRouterForTest(router);
+
+        var cd = Editor("abc");
+        window.Add(cd);
+        cd.IsVisualNode = true;
+        cd.ArrangeOverride(new Darkraise.Win32UI.Layout.Rectangle(0, 0, 600, 400));
+        cd.OwnerWindow = window;
+
+        cd.ShowFindBar();
+        cd.TickFrameForTest(10_000f);
+        cd.LayoutForTest();
+
+        var bar = cd.FindBarForTest!;
+        var (x, y) = CenterOf(cd, bar.FindInput); // cd is arranged at the window origin, so cd-local == window coords
+
+        // First click focuses the field (the different-field path the existing tests already cover).
+        router.HandleMouseDown(MouseButton.Left, x, y);
+        router.HandleMouseUp(MouseButton.Left, x, y);
+        Assert.Same(bar.FindInput, router.FocusedControl);
+
+        // Second click on the SAME already-focused field must keep focus on it.
+        router.HandleMouseDown(MouseButton.Left, x, y);
+        router.HandleMouseUp(MouseButton.Left, x, y);
+        Assert.Same(bar.FindInput, router.FocusedControl);
     }
 }
