@@ -102,6 +102,8 @@ internal sealed class CodeEditorWindow : Window
     private WindowTitleBar BuildTitleBar()
     {
         var menu = BuildMenu();
+        // FW-3 (verified live): the standalone strip chrome reads as a foreign slab over the caption.
+        menu.ShowChrome = false;
         // Menu fills whatever width it is offered; measure unbounded to get its intrinsic width
         // so the DockLayout's Left slot doesn't hand it the whole strip.
         menu.Width = menu.Measure(new Size(int.MaxValue, int.MaxValue)).Width;

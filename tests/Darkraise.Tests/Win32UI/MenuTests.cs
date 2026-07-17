@@ -71,4 +71,39 @@ public class MenuTests
         menu.Items.Add(new MenuItem { Text = "File" });
         Assert.Equal(320, menu.MeasureOverride(new Size(320, 200)).Width);
     }
+
+    // ── FW-3 (showcase stage 3): a menu hosted in the WindowTitleBar content slot must not
+    // paint its own strip chrome over the caption fill ──
+
+    [Fact]
+    public void StandaloneMenu_KeepsItsStripChrome()
+    {
+        var menu = new Menu();
+        var style = menu.CurrentBoxStyle;
+
+        Assert.Equal(ThemeManager.Current.SurfaceHeader, style.Background);
+        Assert.Equal(ThemeManager.Current.BorderSubtle, style.BorderColor);
+        Assert.Equal(1f, style.BorderThickness!.Value.Bottom);
+    }
+
+    [Fact]
+    public void ChromelessMenu_PaintsNoFillAndNoBottomSeparator()
+    {
+        var menu = new Menu { ShowChrome = false };
+        var style = menu.CurrentBoxStyle;
+
+        Assert.Null(style.Background);
+        Assert.True(style.BorderThickness is null || style.BorderThickness.Value.IsZero);
+    }
+
+    [Fact]
+    public void TogglingChrome_InvalidatesTheCachedBoxStyle()
+    {
+        var menu = new Menu();
+        Assert.NotNull(menu.CurrentBoxStyle.Background);
+
+        menu.ShowChrome = false;
+
+        Assert.Null(menu.CurrentBoxStyle.Background);
+    }
 }

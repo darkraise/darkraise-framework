@@ -26,15 +26,39 @@ public class Menu : Control
 
     // ── Box model ──
 
-    protected override BoxStyle ComputeBoxStyle() =>
-        new()
+    private bool _showChrome = true;
+
+    /// <summary>
+    /// Whether the bar paints its own strip chrome — the <c>SurfaceHeader</c> fill and the
+    /// 1px bottom <c>BorderSubtle</c> separator. Turn off when the bar sits inside a host
+    /// that already paints the strip (the <c>WindowTitleBar</c> content slot — window-shell.md
+    /// §WindowTitleBar "Menu title bar" variant), where the fill reads as a foreign slab over
+    /// the caption and the separator strands mid-titlebar. Default true: standalone menu bars
+    /// keep their chrome.
+    /// </summary>
+    public bool ShowChrome
+    {
+        get => _showChrome;
+        set
         {
-            Background = Tokens.SurfaceHeader,
-            // Bottom separator as a real box-model border (per-edge bottom thickness) rather than a
-            // hand-painted DrawLine — the renderer draws it under the menu bar.
-            BorderColor = Tokens.BorderSubtle,
-            BorderThickness = new BorderThickness(0, 0, 0, 1),
-        };
+            if (_showChrome == value)
+                return;
+            _showChrome = value;
+            InvalidateBoxStyle(animate: false);
+        }
+    }
+
+    protected override BoxStyle ComputeBoxStyle() =>
+        _showChrome
+            ? new()
+            {
+                Background = Tokens.SurfaceHeader,
+                // Bottom separator as a real box-model border (per-edge bottom thickness) rather than a
+                // hand-painted DrawLine — the renderer draws it under the menu bar.
+                BorderColor = Tokens.BorderSubtle,
+                BorderThickness = new BorderThickness(0, 0, 0, 1),
+            }
+            : new();
 
     // ── Painting ──
 
