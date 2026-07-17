@@ -91,6 +91,7 @@ public class Window : ContainerControl
     private bool _trackingNcMouse;
     private bool _trackingMouse;
     private int _pressedNcButton = NativeConstants.HTNOWHERE;
+    private CharSwallowLatch _charSwallow;
 
     // Per-monitor-V2 DPI: the visual tree, layout, and input all run in logical units
     // (1 unit == 1 px at 96 DPI). The render target maps logical to physical via its DPI,
@@ -765,6 +766,10 @@ public class Window : ContainerControl
                     return IntPtr.Zero;
                 case NativeConstants.WM_KEYDOWN:
                 {
+                    // A new keystroke supersedes any pending char suppression from a
+                    // previously swallowed key that produced no WM_CHAR (e.g. an arrow key).
+                    _charSwallow.OnKeyDown();
+
                     // App-level shortcut preview (e.g. Ctrl+Shift+P) — fires before the
                     // key is routed to the focused control, so it works even while a
                     // TextBox has focus. A handler returning true swallows the key.
@@ -777,7 +782,14 @@ public class Window : ContainerControl
                             (NativeMethods.GetKeyState(0x12) & 0x8000) != 0
                         );
                         if (PreviewKeyDown(chord))
+                        {
+                            // TranslateMessage already queued this keystroke's WM_CHAR before the
+                            // keydown reached us — swallowing the key must swallow that char too,
+                            // or an unmodified printable hotkey ('/') types into the input it
+                            // just focused (observed live in the Settings showcase).
+                            _charSwallow.OnKeyDownSwallowed();
                             return IntPtr.Zero;
+                        }
                     }
 
                     // An open menu wins keys over a focused field's native EDIT (e.g. Shift+F10 opened
@@ -837,6 +849,9 @@ public class Window : ContainerControl
                 }
                 case NativeConstants.WM_CHAR:
                 {
+                    if (_charSwallow.OnChar())
+                        return IntPtr.Zero;
+
                     // Same open-menu-wins rule as WM_KEYDOWN, so type-ahead reaches a menu opened over
                     // a focused field instead of typing into that field's native EDIT.
                     if (
