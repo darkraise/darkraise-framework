@@ -1,20 +1,18 @@
 namespace Darkraise.Win32UIShowcase.Launcher;
 
 using Darkraise.Win32UI.Application;
-using Darkraise.Win32UI.Builder;
 using Darkraise.Win32UI.Controls;
-using Darkraise.Win32UI.Controls.LayoutPrimitives;
 using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UIShowcase.Dashboard.ViewModels;
+using Darkraise.Win32UIShowcase.DataManager.ViewModels;
 using Darkraise.Win32UIShowcase.Settings.ViewModels;
 using Darkraise.Win32UIShowcase.Shared;
 
 /// <summary>
 /// The four showcase apps (the photo editor is deferred to the darkfoto repository — see
-/// commit 9e74754). Landed stages open their real app window; the rest are
-/// placeholder-launch: the descriptor opens a real top-level window (through
-/// <see cref="ShowcaseWindows"/>, so re-launch activates) at the app's final size,
-/// hosting a <see cref="PlaceholderPane"/> and the canonical status bar.
+/// commit 9e74754). Each descriptor opens its real app window through
+/// <see cref="ShowcaseWindows"/>, so re-launching an open app activates it rather than
+/// duplicating it.
 /// </summary>
 public static class ShowcaseApps
 {
@@ -68,70 +66,22 @@ public static class ShowcaseApps
             // The app's one-shot ~4s analysis spinner (spec §5.10) must finish before a capture.
             CaptureSettleMs = 4800,
         },
-        Placeholder(
+        new(
             "datamanager",
             "Northwind admin",
             "A full CRUD admin screen: filters, grid editing, bulk actions, pagination, dialogs.",
             IconKind.Database,
-            mark: "N",
-            stage: 4,
-            width: 1120,
-            height: 720,
-            minWidth: 900,
-            minHeight: 620
+            Mark: "N",
+            Stage: 4,
+            Open: () =>
+                ShowcaseWindows.OpenScreen<DataManagerViewModel>(
+                    DarkraiseApplication.Current!.Container,
+                    key: "datamanager",
+                    title: "Northwind admin",
+                    size: new Size(1120, 720),
+                    min: new Size(900, 620),
+                    icon: AppIcon.FromKind(IconKind.Database)
+                )
         ),
     ];
-
-    private static ShowcaseAppDescriptor Placeholder(
-        string key,
-        string title,
-        string tagline,
-        IconKind icon,
-        string mark,
-        int stage,
-        int width,
-        int height,
-        int minWidth,
-        int minHeight
-    )
-    {
-        ShowcaseAppDescriptor descriptor = null!;
-        descriptor = new ShowcaseAppDescriptor(
-            key,
-            title,
-            tagline,
-            icon,
-            mark,
-            stage,
-            () => ShowcaseWindows.Open(key, () => CreatePlaceholderWindow(descriptor, width, height, minWidth, minHeight))
-        );
-        return descriptor;
-    }
-
-    private static Window CreatePlaceholderWindow(ShowcaseAppDescriptor d, int width, int height, int minWidth, int minHeight)
-    {
-        var window = new Window
-        {
-            Title = d.Title,
-            Width = width,
-            Height = height,
-            MinWidth = minWidth,
-            MinHeight = minHeight,
-        };
-
-        var pane = PlaceholderPane.Build(d.Icon, $"{d.Title} arrives in Stage {d.Stage}", d.Tagline);
-        var statusBar = StatusBarPanel.Build(
-            leading: StatusBarPanel.TextCell("Placeholder"),
-            center: null,
-            StatusBarPanel.DotCell("Scaffold", Darkraise.Win32UI.Theming.ThemeColor.Success),
-            StatusBarPanel.Divider(),
-            StatusBarPanel.MonoCell($"Stage {d.Stage} of 4")
-        );
-        var root = View.DockPanel().Dock(statusBar, DockPosition.Bottom).Fill(pane).Build();
-        window.Add(root);
-
-        window.Show();
-        window.SetAppIcon(AppIcon.FromKind(d.Icon));
-        return window;
-    }
 }
