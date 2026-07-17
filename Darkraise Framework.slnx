@@ -33,5 +33,6 @@
     <Project Path="samples/Darkraise.ThemeDemo/Darkraise.ThemeDemo.csproj" />
     <Project Path="samples/Darkraise.Win32UIDemo/Darkraise.Win32UIDemo.csproj" />
     <Project Path="samples/Darkraise.Win32UIGuiVerify/Darkraise.Win32UIGuiVerify.csproj" />
+    <Project Path="samples/Darkraise.Win32UIShowcase/Darkraise.Win32UIShowcase.csproj" />
   </Folder>
 </Solution>

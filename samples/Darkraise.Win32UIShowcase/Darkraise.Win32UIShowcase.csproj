@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <PublishAot>true</PublishAot>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Darkraise.Win32UI\Darkraise.Win32UI.csproj" />
+    <ProjectReference
+      Include="..\..\src\Darkraise.Win32UI.Generators\Darkraise.Win32UI.Generators.csproj"
+      OutputItemType="Analyzer"
+      ReferenceOutputAssembly="false"
+    />
+  </ItemGroup>
+  <ItemGroup>
+    <AdditionalFiles Include="**/*.drui" />
+    <AdditionalFiles Include="**/*.draml" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- ViewModels/Views are discovered by reflection scanning, so the trimmer must keep
+         this assembly's types (and their constructors) intact for NativeAOT runs. -->
+    <TrimmerRootAssembly Include="Darkraise.Win32UIShowcase" />
+  </ItemGroup>
+</Project>
