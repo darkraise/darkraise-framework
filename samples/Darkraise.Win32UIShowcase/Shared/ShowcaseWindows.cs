@@ -83,7 +83,7 @@ public static class ShowcaseWindows
         return window;
     }
 
-    public static Window Open(string key, Func<Window> factory)
+    public static Window Open(string key, Func<Window> factory, AppIcon? icon = null)
     {
         if (TryActivate(key) is { } existing)
             return existing;
@@ -91,6 +91,7 @@ public static class ShowcaseWindows
         var window = factory();
         if (window.Handle == IntPtr.Zero)
             window.Show();
+        window.SetAppIcon(icon);
         _open[key] = window;
         return window;
     }

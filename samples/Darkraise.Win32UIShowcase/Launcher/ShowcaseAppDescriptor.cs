@@ -15,4 +15,12 @@ public sealed record ShowcaseAppDescriptor(
     string Mark,
     int Stage,
     Func<Window> Open
-);
+)
+{
+    /// <summary>
+    /// How long the capture harness settles before each shot of this app. The default matches
+    /// the harness's original flat 400ms; apps with a deliberate boot animation (the code
+    /// editor's one-shot analysis spinner) raise it so captures show the settled state.
+    /// </summary>
+    public int CaptureSettleMs { get; init; } = 400;
+}

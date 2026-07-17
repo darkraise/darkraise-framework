@@ -77,7 +77,7 @@ internal sealed partial class ShowcaseCaptureHarness
         ThemeManager.SetTheme(mode);
         ForceRepaint(window);
         ScheduleAfter(
-            400,
+            targetIdx < 0 ? 400 : ShowcaseApps.All[targetIdx].CaptureSettleMs,
             () =>
             {
                 ForceRepaint(window);
