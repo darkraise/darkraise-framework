@@ -563,3 +563,53 @@ SHOWCASE STAGE 3 (Code editor / "Darkraise Studio") — COMPLETE, UNREVIEWED (9f
 #   4. Track gate: whole-track review, AOT publish, both-theme captures (4 apps + launcher),
 #      ledger + darkmem milestone.
 # USER-OWNED: pushing (~190 local commits); manual feel pass items unchanged.
+
+# ═══ TRACK RESUMED BY USER (2026-07-18, "continue", ultracode) ═══
+BASELINE RE-VERIFIED at HEAD 863b9cc: build 0 errors, suite 6,555/1/0 (= the ledgered 6,553 + 2 from
+863b9cc, an UNLEDGERED post-pause fix). 863b9cc "fix(mvvm): scan must not overwrite app registrations"
+= ApplicationBootstrapper.ScanViewModels now guards `if (!_container.IsRegistered(type))` so the scan
+(runs after ConfigureServices, last-wins map) no longer clobbers an app-supplied AOT-safe factory with a
+reflective type registration (which NativeAOT trimming breaks: "No public constructor found"). +2 tests.
+Folded into the S3 review scope; confirmed genuinely safe (root tracking still unconditional).
+
+SHOWCASE STAGE 3 REVIEW — done via a 4-agent workflow (2 finders + worktree verifier + synthesis;
+range 1c1219d..863b9cc). **VERDICT CHANGES_REQUIRED** (report task-showcase-s3-review.md). Build clean,
+suite 6,555/1/0, all 5 verifier vacuity pins went red. Five findings, all CONFIRMED (none refuted):
+  F1 (Major, InputRouter.cs) — the find-bar click-focus redirect stole focus back to the editor on a
+    REPEAT click of an already-focused field: HandleMouseDown's guard used `FocusedControl==focusBefore`
+    as a proxy for "OnMouseDown didn't claim focus", which a same-control SetFocus (early-returns w/o
+    reassigning FocusedControl) defeats. Silent doc-corruption on a bread-and-butter interaction; the two
+    click-focus tests missed it because RouteMouseDownForTest calls OnMouseDown directly, bypassing the
+    router wrapper where the steal lives.
+  F2 (Minor, FindReplaceBar.cs) — SeedQuery double-ran the search on a materialized native EDIT
+    (WM_SETTEXT -> EN_CHANGE -> TextChanged -> RunSearch, then the explicit RunSearch), counter opened one
+    match past the first. HWND-free tests never create the EDIT so couldn't see it.
+  F3 (Minor, Window.cs/InputRouter.cs) — WM_MBUTTON routing (369f7ad) made middle-click arm press/capture/
+    keyboard-focus on any focusable control though no click fires.
+  F4 (Minor, CodeEditorWindow.cs) — a marshaled CompleteAnalysisNow could run OnAnalysisCompleted on the
+    disposed tree after a non-root window close + arm an un-owned reaper Timer (TearDown disposed the
+    workspace but never unsubscribed AnalysisCompleted).
+  F5 (Info, test) — TreeDisposal teardown test slept 80ms vs a 4s timer: doubly vacuous.
+
+S3 FIX ROUND — COMPLETE + INDEPENDENTLY VERIFIED (commits 630fc75 framework F1-F3, 2bb3467 showcase
+F4-F5; all TDD red->green). Suite 6,555 -> **6,560/1/0** (+5: F1 x1, F3 x3, F2 x1, F4/F5 replaced the
+vacuous test 1-for-1). csharpier clean (8 files; csharpier reinstalled globally v1.2.6 this session — was
+absent). Fixes: F1 InputRouter tracks whether SetFocus ran during the OnMouseDown dispatch
+(_dispatchingMouseDown/_focusRedirectedDuringMouseDown) and the guard skips a handled redirect — a
+general root fix, not a find-bar patch; F3 `armsPress = button != Middle` gates press/capture/focus
+(OnMouseDown still dispatches so TabControl.CloseOnMiddleClick works); F2 SeedQuery detaches its
+OnFindTextChanged handler across the assignment (+ gated TextBox.EchoTextChangedOnSetForTest seam to
+exercise the live-EDIT echo HWND-free); F4 _tornDown flag + AnalysisCompleted unsubscribe in TearDown +
+guards on OnAnalysisCompleted and the reaper body; F5 real teeth (IsAnalysisTimerActiveForTest before/
+after teardown + a late CompleteAnalysisNow proven inert). ADVERSARIAL VERIFIER (isolated worktree):
+**APPROVE** — independent build 0 errors, suite 6,560/1/0, all 4 revert-vacuity pins RED, hot-path
+scrutiny CLEAN (enumerated every focus-redirecting OnMouseDown override: TextBox/TreeView/DataGrid use
+non-router or different-control focus so the flag changes nothing; only find-bar/TagsInput repeat-click
+benefit). BONUS the verifier flagged: the F1 fix also hardens a latent TagsInput repeat-click focus-steal.
+Zero new findings.
+
+REMAINING RESUME QUEUE: (2) S2 fix round — scoped to F1 (DataGrid.SortBy duplicate <summary> relocation,
+src) + F3a (dead HaloDot.ComputeBoxStyle removal); F2 SKIPPED (IndexOf->reference-identity hardening for a
+value-equal-rows scenario the unique-name seed cannot produce; faithful test needs artificial scaffolding
+for an unreachable case — YAGNI), F3b "Jobs › Jobs" breadcrumb DEFERRED to user (cosmetic, author-accepted,
+subjective UX), F4 no-action (benign). (3) Stage 4 Data manager. (4) Track gate.
