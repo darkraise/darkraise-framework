@@ -33,6 +33,24 @@ PageUp/PageDown, and Ctrl+A; these six data.md keyboard-contract items remain).
   paint path instead of being cached against the theme generation. Origin: 8.2b review, Minor #2
   (pre-existing, ruled out of that task's scope).
 
+## Showcase apps track (2026-07-18)
+
+- **Editable-column display painter** — `DataGridColumn.Editable` requires `CustomPaint is null`, so a
+  column cannot be both inline-editable and custom-painted. The Data manager's Email (spec: mono) and
+  Role (spec: badge chip) therefore render plain default text in the table (the chip/mono still ship in
+  Cards view and the edit dialog). A display-painter hook distinct from `CustomPaint` would let an
+  editable column keep its custom face. Origin: showcase Stage 4 review, deviation #1 (GAP-2 was scoped
+  no-framework-change).
+- **`DateRangePicker` control** — `Calendar` supports `SelectionMode.Range` (`RangeStart`/`RangeEnd`/
+  `RangeChanged`) but no single control pairs a trigger with a range popover; the Data manager built an
+  app-local `DateRangeField` composite. Promote it to a framework control. Origin: showcase Stage 4 GAP-1.
+- **Initial header sort arrow** — a `DataGrid` whose data is pre-sorted by the consumer shows no header
+  sort glyph until the first header click (calling `SortBy` at init risks a reassign-during-init loop);
+  a safe way to reflect the boot sort direction in the header. Origin: showcase Stage 4 review, deviation #3.
+- **`AppMark.TileSize` consistency (cosmetic)** — the three letter-mark titlebars are not pixel-uniform:
+  Settings uses 16px, CodeEditor and DataManager use 18px (all within the documented 16–20 range).
+  Optional normalization. Origin: whole-track review INFO nit.
+
 ## Test coverage gaps
 
 - **ControlRasterizerTests vacuity** — Direct2D never initializes in the test host, so the

@@ -658,3 +658,40 @@ anchor 2026-07-06T14:00, Random(42), byte-for-byte relative labels. MVVM via Ope
 #   AOT note (env-blocked, code AOT-ready); IL2026 bootstrap seams (sanctioned, document); ledger + darkmem
 #   milestone. USER DECISIONS OPEN: AOT C++ workload; editable-column display-painter; F2 IndexOf hardening;
 #   "Jobs › Jobs" breadcrumb.
+
+TRACK GATE — COMPLETE (2026-07-18).
+  CODE (commit 4208a81): deleted the dead StatusBarPanel `center` parameter (docked Right — the known
+  bug; all 4 apps passed null) + its block + 4 call sites; track-wide theme-stale-border fix — the shared
+  status bar (StatusBarPanel.StatusBar), the Data manager pagination footer (GridFooter), and the code
+  editor side-panel separator (SidePanelHost) each re-resolve their border token in an overridden
+  ComputeBoxStyle (a baked BorderColor property stayed the old theme's color on a live View-menu flip);
+  theme-flip test pins the shared bar, teeth verified. Dashboard status-bar test relaxed IsType->
+  IsAssignableFrom for the Panel subclass. Suite 6,622 -> 6,623/1/0 (+1).
+  CAPTURES: harness re-run at HEAD (exit 0), all 10 app PNGs + launcher both themes; controller VISUALLY
+  VERIFIED datamanager (dark+light) and code-editor (dark) — full shells render correctly, status bars +
+  side-panel separator intact, both modes. (Manifest center pixels correct per app/theme.)
+  AOT: native publish ENV-BLOCKED — ILC trim analysis CLEAN (only the 2 sanctioned IL2026 ViewModel-scan
+  seams), but native LINK fails "Platform linker not found": the MSVC C++ toolset (VC/Tools/MSVC) is ABSENT
+  on this machine (Stage 3 had it). Code IS AOT-compatible; USER-OWNED (install "Desktop development with
+  C++" workload or publish on a C++-equipped machine).
+  WHOLE-TRACK REVIEW (isolated worktree, holistic — each stage already individually reviewed): **TRACK_READY**.
+  Independent build 0 errors, DRUI020 silent, suite 6,623/1/0, csharpier clean (45 showcase files). Cross-app
+  consistency CONFIRMED: all 4 status bars on the new StatusBarPanel signature (no `center` anywhere), window-
+  opening idiom consistent (OpenScreen for the 3 MVVM apps, Open(factory) for CodeEditor, relaunch-activation),
+  launcher roster EXACTLY 4 apps (no photo), both titlebar menus ShowChrome=false, shared pieces uniform.
+  Track-gate changes correct + AOT-safe (3 border subclasses = static Tokens access, no reflection). ZERO
+  blocking findings. One optional cosmetic: AppMark.TileSize 16 (Settings) vs 18 (CodeEditor/DataManager) —
+  both within the 16-20 range, flagged NOT fixed (Settings passed its own review at 16).
+
+# ═══════════════════════════════════════════════════════════════
+# WIN32UI SHOWCASE APPS TRACK (2026-07-17 -> 2026-07-18): COMPLETE.
+# Ships FOUR apps: Settings ("Halcyon"), Automation dashboard ("Darkraise Jobs"), Code editor
+# ("Darkraise Studio"), Data manager ("Northwind admin"). Photo deferred to darkfoto (separate repo).
+# Stages 0-4 each briefed -> fresh implementer -> runtime-verified -> reviewed -> fixed; track gate
+# TRACK_READY. Suite 6,373 (track start) -> 6,623/1/0. Zero framework changes in Stage 4; the framework
+# fixes this resume window (S3 review) hardened InputRouter focus/middle-click + find-bar seeding + editor
+# teardown + the AOT bootstrapper scan guard. All commits LOCAL past origin (user pushes).
+# USER DECISIONS OPEN (none blocking): AOT C++ workload; editable-column display-painter (Email/Role mono/
+# chip in the grid); F2 Dashboard IndexOf hardening; "Jobs › Jobs" breadcrumb; AppMark tile-size normalize.
+# USER-OWNED: pushing; manual feel pass; the darkfoto photo-editor proof.
+# ═══════════════════════════════════════════════════════════════
