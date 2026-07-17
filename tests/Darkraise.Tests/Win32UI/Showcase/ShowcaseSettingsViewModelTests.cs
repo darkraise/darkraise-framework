@@ -148,15 +148,45 @@ public class ShowcaseSettingsViewModelTests
     }
 
     [Fact]
-    public void ExternalThemeChange_ResyncsTheMode_AndCountsDirty()
+    public async Task ExternalThemeChange_ResyncsTheMode_AndCountsDirty()
     {
         var vm = new SettingsViewModel();
+        await vm.ActivateAsync();
 
         // Another window (the launcher's toggle) mutates the manager directly.
         ThemeManager.SetMode(ThemeMode.Light);
 
         Assert.Equal(ThemeMode.Light, vm.ThemeMode);
         Assert.Equal(5, vm.DirtyCount); // seeded four + the external theme change
+        await vm.DeactivateAsync(close: true);
+    }
+
+    [Fact]
+    public async Task Deactivate_DetachesTheThemeHook_SoExternalChangesNoLongerReachIt()
+    {
+        var vm = new SettingsViewModel();
+        await vm.ActivateAsync();
+
+        await vm.DeactivateAsync(close: true);
+        ThemeManager.SetMode(ThemeMode.Light);
+
+        Assert.Equal(ThemeMode.Dark, vm.ThemeMode);
+        Assert.Equal(4, vm.DirtyCount); // still just the seeded four
+    }
+
+    [Fact]
+    public async Task Reactivation_ResyncsAModeChangeMissedWhileDeactivated()
+    {
+        var vm = new SettingsViewModel();
+        await vm.ActivateAsync();
+        await vm.DeactivateAsync(close: true);
+        ThemeManager.SetMode(ThemeMode.Light); // changed while the window was closed
+
+        await vm.ActivateAsync();
+
+        Assert.Equal(ThemeMode.Light, vm.ThemeMode);
+        Assert.Equal(5, vm.DirtyCount);
+        await vm.DeactivateAsync(close: true);
     }
 
     [Fact]

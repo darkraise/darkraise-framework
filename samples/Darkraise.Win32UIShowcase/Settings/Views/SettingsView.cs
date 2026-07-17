@@ -57,10 +57,31 @@ public sealed class SettingsView : ViewBase<SettingsViewModel>, ITitleBarProvide
         var sidebar = BuildSidebar();
         var statusBar = BuildStatusBar(vm);
 
-        var contentHost = new Panel { Surface = SurfaceLevel.Base };
+        var contentHost = new TeardownPanel { Surface = SurfaceLevel.Base, TearingDown = TeardownView };
         contentHost.Add(_scroll);
 
         return View.DockPanel().Dock(statusBar, DockPosition.Bottom).Dock(sidebar, DockPosition.Left).Fill(contentHost).Build();
+    }
+
+    // Window close offers no view-level callback in this hosting idiom (OnCleanup is only
+    // invoked by NavigationHost) — the one deterministic signal is the content tree's
+    // disposal, which Window.DisposeContentTree runs on WM_DESTROY.
+    private void TeardownView()
+    {
+        CancelScrollAnimation();
+        // Completes synchronously — the screen's OnDeactivatedAsync only detaches its theme hook.
+        _ = _vm.DeactivateAsync(close: true);
+    }
+
+    private sealed class TeardownPanel : Panel
+    {
+        public Action? TearingDown { get; init; }
+
+        protected override void OnDisposing()
+        {
+            TearingDown?.Invoke();
+            base.OnDisposing();
+        }
     }
 
     // ── Sidebar ──
@@ -504,7 +525,7 @@ public sealed class SettingsView : ViewBase<SettingsViewModel>, ITitleBarProvide
     /// </summary>
     private void SmoothScrollTo(int target)
     {
-        _scrollAnimation?.Dispose();
+        CancelScrollAnimation();
         int start = _scroll.ScrollY;
         int delta = target - start;
         if (delta == 0)
@@ -534,4 +555,14 @@ public sealed class SettingsView : ViewBase<SettingsViewModel>, ITitleBarProvide
         );
         _scrollAnimation = timer;
     }
+
+    private void CancelScrollAnimation()
+    {
+        _scrollAnimation?.Dispose();
+        _scrollAnimation = null;
+    }
+
+    internal bool HasScrollAnimationForTests => _scrollAnimation is not null;
+
+    internal void StartScrollAnimationForTests(int target) => SmoothScrollTo(target);
 }

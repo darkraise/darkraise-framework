@@ -67,12 +67,24 @@ public sealed class SettingsViewModel : DarkraiseScreen
         ResetAllCommand = new RelayCommand(ResetAll);
         ChooseFolderCommand = new RelayCommand(() => _ = ChooseFolderAsync());
         RestoreShortcutDefaultsCommand = new RelayCommand(RestoreShortcutDefaults);
+    }
 
-        // The theme is process-global: another showcase window (the launcher's toggle) can
-        // change the mode while this screen is open — observed live desyncing the tiles and
-        // dirty count. Resync from the manager; our own SetMode round-trip no-ops on equality.
-        // Singleton VM, process lifetime: never unsubscribed by design.
+    // The theme is process-global: another showcase window (the launcher's toggle) can change
+    // the mode while this screen is open — observed live desyncing the tiles and dirty count.
+    // Resync from the manager; our own SetMode round-trip no-ops on equality. The hook lives
+    // only while the screen is active (the view's teardown deactivates it on window close),
+    // and reactivation first resyncs whatever changed while the window was closed.
+    protected override Task OnActivatedAsync(CancellationToken cancellationToken)
+    {
+        SyncThemeModeFromManager();
         ThemeManager.TokensChanged += SyncThemeModeFromManager;
+        return Task.CompletedTask;
+    }
+
+    protected override Task OnDeactivatedAsync(bool close, CancellationToken cancellationToken)
+    {
+        ThemeManager.TokensChanged -= SyncThemeModeFromManager;
+        return Task.CompletedTask;
     }
 
     private void SyncThemeModeFromManager()
