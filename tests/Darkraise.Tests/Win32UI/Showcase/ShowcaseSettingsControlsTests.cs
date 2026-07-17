@@ -72,11 +72,17 @@ public class ShowcaseSettingsControlsTests
     [Fact]
     public void AccentSwatchRow_Dispose_DetachesTheThemeHook()
     {
+        // Invalidate() no-ops on a disposed control, so a leaked handler is only observable
+        // through the row's invocation counter — assert the count freezes at dispose.
         var row = new AccentSwatchRow();
-        row.Dispose();
-
-        // A leaked TokensChanged handler would touch the disposed row here and throw.
         ThemeManager.SetTheme(AppTheme.Light);
+        Assert.Equal(1, row.TokensChangedRepaintsForTests);
+
+        row.Dispose();
+        ThemeManager.SetTheme(AppTheme.Dark);
+        ThemeManager.SetTheme(AppTheme.Light);
+
+        Assert.Equal(1, row.TokensChangedRepaintsForTests);
         ThemeManager.SetTheme(AppTheme.Dark);
     }
 }

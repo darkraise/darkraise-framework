@@ -113,9 +113,18 @@ public sealed class AccentSwatchRow : Panel
 
     internal IReadOnlyList<Control> SwatchesForTests => _swatches;
 
+    /// <summary>How many times the TokensChanged hook has fired — lets tests prove the
+    /// unsubscribe in <see cref="OnDisposing"/> actually detaches it (a disposed control's
+    /// Invalidate no-ops, so a leak is otherwise unobservable).</summary>
+    internal int TokensChangedRepaintsForTests { get; private set; }
+
     protected override BoxStyle ComputeBoxStyle() => BoxStyle.Default;
 
-    private void OnTokensChanged() => Invalidate();
+    private void OnTokensChanged()
+    {
+        TokensChangedRepaintsForTests++;
+        Invalidate();
+    }
 
     protected override void OnDisposing()
     {

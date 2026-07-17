@@ -190,6 +190,25 @@ public class ShowcaseSharedPiecesTests
         Assert.Equal(new Size(1, 18), size);
     }
 
+    [Fact]
+    public void ToolbarSeparator_PaintsItsHairlineAsContent()
+    {
+        // Guards the Stage 1 invisibility fix: a raw Control's box style never reaches the
+        // renderer, so the fill must be emitted by OnPaintContent — measuring alone passed
+        // even when the separator painted nothing.
+        var separator = ToolbarSeparator.Build(18);
+        separator.IsVisualNode = true;
+        separator.ArrangeOverride(new Rectangle(0, 0, 1, 18));
+        var ctx = new RecordingDrawingContext();
+
+        VisualTreeRenderer.Render(separator, ctx, 1, 18);
+
+        var fill = Assert.Single(ctx.Rects, r => r.Op == "FillRectangle");
+        Assert.Equal(ThemeManager.Current.BorderSubtle, fill.Color);
+        Assert.Equal(1f, fill.W);
+        Assert.Equal(18f, fill.H);
+    }
+
     // ── ShowcaseWindows bookkeeping (HWND-free surface only) ──
 
     [Fact]
