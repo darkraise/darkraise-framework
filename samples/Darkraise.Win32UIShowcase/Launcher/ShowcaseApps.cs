@@ -54,18 +54,20 @@ public static class ShowcaseApps
                     icon: AppIcon.FromKind(IconKind.Zap)
                 )
         ),
-        Placeholder(
+        new(
             "code-editor",
             "Darkraise Studio",
             "An IDE-style shell putting the code editor at hero scale: tabs, explorer, find bar.",
             IconKind.Code,
-            mark: "D",
-            stage: 3,
-            width: 1200,
-            height: 760,
-            minWidth: 900,
-            minHeight: 600
-        ),
+            Mark: "D",
+            Stage: 3,
+            Open: () =>
+                ShowcaseWindows.Open("code-editor", () => new CodeEditor.CodeEditorWindow(), AppIcon.FromKind(IconKind.Code))
+        )
+        {
+            // The app's one-shot ~4s analysis spinner (spec §5.10) must finish before a capture.
+            CaptureSettleMs = 4800,
+        },
         Placeholder(
             "datamanager",
             "Northwind admin",
