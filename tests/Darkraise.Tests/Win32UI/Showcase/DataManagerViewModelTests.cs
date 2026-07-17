@@ -102,8 +102,10 @@ public class DataManagerViewModelTests
         vm.SetStatusFilter(0);
         vm.SetRange(new DateTime(2026, 4, 6), new DateTime(2026, 7, 6));
         Assert.True(vm.RangeActive);
-        Assert.DoesNotContain(vm.PagedUsers, u => u.Status == UserStatus.Invited);
-        Assert.All(vm.PagedUsers, u => Assert.NotNull(u.LastActiveUtc));
+        // Assert on the FULL filtered set, not the page-1 slice: a leaked invited/undated row can sort
+        // past page 1 under the default Name-ascending order and slip a page-only assertion.
+        Assert.DoesNotContain(vm.FilteredForTest, u => u.Status == UserStatus.Invited);
+        Assert.All(vm.FilteredForTest, u => Assert.NotNull(u.LastActiveUtc));
     }
 
     [Fact]

@@ -29,7 +29,7 @@ public enum SortOrder
 /// menus, and the date-range popover, and calls these methods on confirm. Singleton so re-opening
 /// the window keeps the directory's edits.
 /// </summary>
-[ViewModel(ServiceLifetime.Singleton)]
+[ViewModel(ServiceLifetime.Transient)]
 public sealed class DataManagerViewModel : DarkraiseScreen
 {
     private readonly List<User> _users;
