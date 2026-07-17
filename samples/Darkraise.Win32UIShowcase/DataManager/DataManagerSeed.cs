@@ -96,16 +96,60 @@ public static class DataManagerSeed
 
     private static readonly string[] FirstNames =
     [
-        "Elena", "Marco", "Yuki", "Omar", "Freya", "Diego", "Nadia", "Kenji", "Isla", "Raj",
-        "Clara", "Hugo", "Leila", "Anton", "Mira", "Pablo", "Ingrid", "Sami", "Rosa", "Bjorn",
-        "Aiko", "Felix", "Noor", "Ravi", "Sven",
+        "Elena",
+        "Marco",
+        "Yuki",
+        "Omar",
+        "Freya",
+        "Diego",
+        "Nadia",
+        "Kenji",
+        "Isla",
+        "Raj",
+        "Clara",
+        "Hugo",
+        "Leila",
+        "Anton",
+        "Mira",
+        "Pablo",
+        "Ingrid",
+        "Sami",
+        "Rosa",
+        "Bjorn",
+        "Aiko",
+        "Felix",
+        "Noor",
+        "Ravi",
+        "Sven",
     ];
 
     private static readonly string[] LastNames =
     [
-        "Novak", "Costa", "Sato", "Haddad", "Larsen", "Rossi", "Petrov", "Yamada", "Murphy", "Singh",
-        "Fischer", "Dubois", "Khan", "Bauer", "Silva", "Nguyen", "Berg", "Farah", "Vidal", "Holm",
-        "Tanaka", "Weiss", "Aziz", "Mehta", "Lindqvist",
+        "Novak",
+        "Costa",
+        "Sato",
+        "Haddad",
+        "Larsen",
+        "Rossi",
+        "Petrov",
+        "Yamada",
+        "Murphy",
+        "Singh",
+        "Fischer",
+        "Dubois",
+        "Khan",
+        "Bauer",
+        "Silva",
+        "Nguyen",
+        "Berg",
+        "Farah",
+        "Vidal",
+        "Holm",
+        "Tanaka",
+        "Weiss",
+        "Aziz",
+        "Mehta",
+        "Lindqvist",
     ];
 
     // Fixed role/status ladders — exact counts, deterministic pairing with generated names.
@@ -249,7 +293,7 @@ public static class DataManagerSeed
 
     /// <summary>Status filter options, "All statuses" first (spec §3).</summary>
     public static IReadOnlyList<string> StatusFilterOptions { get; } =
-        ["All statuses", "Active", "Invited", "Suspended", "Deactivated"];
+    ["All statuses", "Active", "Invited", "Suspended", "Deactivated"];
 
     /// <summary>Rows-per-page options (spec §2/§8 GAP-3).</summary>
     public static IReadOnlyList<int> PageSizes { get; } = [8, 16, 32];

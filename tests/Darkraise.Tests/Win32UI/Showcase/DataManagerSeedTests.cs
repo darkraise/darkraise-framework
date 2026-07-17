@@ -66,12 +66,7 @@ public class DataManagerSeedTests
     [InlineData("Grace Kim", UserRole.Admin, UserStatus.Active, "4 days ago")]
     [InlineData("Louis Moreau", UserRole.Viewer, UserStatus.Suspended, "May 28")]
     [InlineData("Sofia Ricci", UserRole.Editor, UserStatus.Deactivated, "Jun 30")]
-    public void Seed_MockupUsers_AreVerbatim_WithByteForByteLabels(
-        string name,
-        UserRole role,
-        UserStatus status,
-        string label
-    )
+    public void Seed_MockupUsers_AreVerbatim_WithByteForByteLabels(string name, UserRole role, UserStatus status, string label)
     {
         var user = DataManagerSeed.CreateUsers().Single(u => u.Name == name);
 
