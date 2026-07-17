@@ -101,4 +101,16 @@ public class DirtyTabHeaderTests
         var size = header.Measure(new Size(10_000, 100));
         Assert.InRange(size.Width, 1, 400);
     }
+
+    [Fact]
+    public void Header_PassesTabClicksThrough_ButKeepsTheCloseButtonHittable()
+    {
+        // Observed live: an opaque header swallows tab activation/middle-close/reorder —
+        // the deepest hit-visible control wins and the TabControl never sees the click.
+        var header = Build(new TabItem("A.cs"), dirty: false, _ => { });
+
+        Assert.False(header.IsHitTestVisible);
+        var close = Assert.IsType<Button>(AsContainer(header).Children[2]);
+        Assert.True(close.IsHitTestVisible);
+    }
 }

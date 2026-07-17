@@ -44,6 +44,11 @@ public static class DirtyTabHeader
             _tab = tab;
             _isDirty = isDirty;
             _onClose = onClose;
+            // The header is hosted as a CHILD of the tab strip, and hit-testing returns the
+            // deepest hit-visible control — an opaque header would swallow every tab click
+            // (activation, middle-close, reorder-drag). Opting out lets clicks pass through
+            // to the TabControl while the engine still descends to the close button.
+            IsHitTestVisible = false;
             Layout = new StackLayout(Orientation.Horizontal, ThemeManager.Current.SpacingXs) { Align = StackAlign.Center };
 
             var glyph = View.Icon(icon).Size(14).Color(ThemeColor.Muted).Build();
