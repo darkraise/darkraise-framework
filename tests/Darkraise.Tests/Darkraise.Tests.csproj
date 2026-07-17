@@ -21,6 +21,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Darkraise\Darkraise.csproj" />
     <ProjectReference Include="..\..\src\Darkraise.Win32UI\Darkraise.Win32UI.csproj" />
+    <ProjectReference Include="..\..\samples\Darkraise.Win32UIShowcase\Darkraise.Win32UIShowcase.csproj" />
     <ProjectReference
       Include="..\..\src\Darkraise.Win32UI.Generators\Darkraise.Win32UI.Generators.csproj"
       OutputItemType="Analyzer"
