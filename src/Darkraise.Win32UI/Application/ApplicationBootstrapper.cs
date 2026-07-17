@@ -46,8 +46,14 @@ internal class ApplicationBootstrapper
             if (attr is null)
                 continue;
 
-            // Register in DI
-            _container.Register(type, type, attr.Lifetime);
+            // Register in DI — but never overwrite an app-supplied registration. The scan runs
+            // AFTER the app's ConfigureServices and the container's registration map is last-wins,
+            // so registering unconditionally would silently replace an AOT-safe factory delegate
+            // with a type registration that resolves via reflective constructor injection —
+            // which NativeAOT trimming breaks for view models whose constructor metadata was
+            // never rooted ("No public constructor found" at startup).
+            if (!_container.IsRegistered(type))
+                _container.Register(type, type, attr.Lifetime);
 
             // Track root
             if (attr is RootViewModelAttribute || attr.IsRoot)
