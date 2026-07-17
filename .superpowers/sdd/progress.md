@@ -618,3 +618,43 @@ S2 FIX ROUND — COMPLETE (commit 8894712). F1 DataGrid.SortBy duplicate <summar
 diagnostic); F3a dead HaloDot.ComputeBoxStyle override removed. Build 0 errors, csharpier clean, suite
 holds 6,560/1/0 (no test change — doc + dead-code). F2/F3b/F4 dispositions as above (skipped/deferred/
 no-action, each rationale in the commit body + ledger). REMAINING: Stage 4 (Data manager), then track gate.
+
+SHOWCASE STAGE 4 (Data manager / "Northwind admin") — COMPLETE + REVIEWED + FIXED. Built by a fresh
+implementer in an isolated worktree, FF-merged (971486b..5c73901, 9 commits, +2760 lines, ZERO framework
+changes). Suite 6,560 -> 6,622/1/0 (+62), controller-reran. Full CRUD admin: titlebar menu (Menu.ShowChrome
+=false, FW-3) + "N" AppMark tile, 208px Sidebar (Users active + user footer + 6 PlaceholderPane pages),
+app bar (title + "42" Badge + Table/Cards SegmentedControl), filter row (search AdornedInput w/ Ctrl+K +
+status ComboBox + app-local DateRangeField composite [GAP-1] + Export/Add), app-local SelectionBar, DataGrid
+(checkbox select + tri-state select-all + sort + custom status/when/kebab cells + per-cell Text/Combo edit),
+pagination (8/16/32), Table<->Cards switch, ModalDialog edit/add + AlertDialog delete. Seed 42 users, frozen
+anchor 2026-07-06T14:00, Random(42), byte-for-byte relative labels. MVVM via OpenScreen<DataManagerViewModel>
++ ITitleBarProvider + IWindowAware.
+  CONTROLLER-VERIFIED: build 0 errors, DRUI020 silent, csharpier clean, suite 6,622/1/0. BOTH-THEME BOOT
+  CAPTURES visually verified by controller (datamanager_dark/light.png) — full shell renders correctly,
+  spec-faithful, both modes. **AOT native publish ENV-BLOCKED**: ILC trim analysis CLEAN (only the 2
+  sanctioned IL2026 ViewModel-scan seams, no new trim errors) so the CODE is AOT-compatible, but the native
+  LINK fails "Platform linker not found" — the MSVC C++ toolset (VC/Tools/MSVC) is ABSENT on this machine
+  now (Stage 3 had it, 7.9MB exe). USER-OWNED env fix (install "Desktop development with C++" workload or
+  publish on a C++-equipped machine). Not a code defect.
+  REVIEW (isolated worktree): **APPROVE_WITH_FIXES**. Independent build/suite green; 4/5 vacuity pins had
+  teeth; all 6 deviations honest; seed determinism solid; composites/MVVM clean. 3 findings.
+  S4 FIX ROUND (commit 356324a): #1 Minor SINGLETON->TRANSIGENT — Singleton VM desynced on close+reopen
+  (reused mutated data + stale filter/sort/page while input controls reset to defaults); Transient gives a
+  fresh deterministic seed per open (Dashboard precedent; captures unaffected). #3 Low WEAK TEST —
+  DateRange_Active_ExcludesUndatedInvitedRows asserted only on page 1 (leaked invited rows sort past it);
+  now asserts FilteredForTest (full set), teeth reconfirmed by revert. #2 Low DEFERRED TO TRACK GATE:
+  pagination-footer border theme-staleness is PRE-EXISTING + track-wide (StatusBarPanel.cs:42 baked border,
+  CodeEditorWindow.cs baked border) — fix consistently at the gate.
+  BIGGEST DEVIATION (accepted, review-confirmed correct): Email renders plain (not mono), Role plain text
+  (not badge chip) in the TABLE — DataGridColumn.Editable requires CustomPaint==null (editable + custom-paint
+  mutually exclusive, DataGridColumn.cs:96); the acceptance checklist's per-cell edit interaction won; chip/
+  mono survive in Cards view + the edit dialog. FRAMEWORK FOLLOW-UP flagged (display-painter on editable
+  columns) — USER DECISION, not built (GAP-2 = no-framework-change). Center-dock NOT consumed (center:null),
+  4TH CONSECUTIVE DECLINE -> track gate deletes the parameter.
+
+# ═══ TRACK GATE — remaining (only item left): whole-track review; delete StatusBarPanel `center`;
+#   track-wide theme-stale-border fix (StatusBarPanel + pagination footer + CodeEditorWindow); both-theme
+#   captures of 4 apps + launcher (harness run, all 10 PNGs + launcher captured, datamanager verified);
+#   AOT note (env-blocked, code AOT-ready); IL2026 bootstrap seams (sanctioned, document); ledger + darkmem
+#   milestone. USER DECISIONS OPEN: AOT C++ workload; editable-column display-painter; F2 IndexOf hardening;
+#   "Jobs › Jobs" breadcrumb.
