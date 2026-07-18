@@ -43,7 +43,11 @@ public class StackLayoutTraceListenerTests
     // The consumer-side tripwire StackLayout carries at :52 (a Debug.Assert, so it only fires in Debug
     // builds): a child that reports back a main-axis size >= int.MaxValue/2 must trip it, catching a
     // future fill-type Measure that skips the guard idiom before it reaches production.
+#if DEBUG
     [Fact]
+#else
+    [Fact(Skip = "Debug.Assert is compiled out in Release builds, so the tripwire cannot fire.")]
+#endif
     public void Measure_ChildReportsUnboundedMainAxis_TripsDebugAssert()
     {
         var originalListeners = new System.Diagnostics.TraceListener[System.Diagnostics.Trace.Listeners.Count];
