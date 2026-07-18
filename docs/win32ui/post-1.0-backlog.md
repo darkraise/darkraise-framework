@@ -33,17 +33,15 @@ PageUp/PageDown, and Ctrl+A; these six data.md keyboard-contract items remain).
   paint path instead of being cached against the theme generation. Origin: 8.2b review, Minor #2
   (pre-existing, ruled out of that task's scope).
 
-## Showcase apps track (2026-07-18)
+## Showcase apps track (2026-07-18) — CLEARED
 
-Done (2026-07-18): the editable-column display painter (`DataGridColumn.DisplayPaint`, commit 3dd0212 —
-retired Stage 4 deviation #1) and `AppMark.TileSize` normalization (commit bb19e02). Remaining:
-
-- **`DateRangePicker` control** — `Calendar` supports `SelectionMode.Range` (`RangeStart`/`RangeEnd`/
-  `RangeChanged`) but no single control pairs a trigger with a range popover; the Data manager built an
-  app-local `DateRangeField` composite. Promote it to a framework control. Origin: showcase Stage 4 GAP-1.
-- **Initial header sort arrow** — a `DataGrid` whose data is pre-sorted by the consumer shows no header
-  sort glyph until the first header click (calling `SortBy` at init risks a reassign-during-init loop);
-  a safe way to reflect the boot sort direction in the header. Origin: showcase Stage 4 review, deviation #3.
+All four surfaced follow-ups are done (2026-07-18): the editable-column display painter
+(`DataGridColumn.DisplayPaint`, commit 3dd0212 — retired Stage 4 deviation #1), `AppMark.TileSize`
+normalization (bb19e02), the **`DateRangePicker` control** (a331233 — the DatePicker range sibling,
+retired the app-local `DateRangeField` / GAP-1), and **`DataGrid.SetSortIndicator`** (9cfd94c — the boot
+header sort arrow without a re-sort, retired deviation #3). Two Info-level notes from the DateRangePicker/
+SetSortIndicator review remain, both holding by construction: the now-orphaned `DataManagerViewModel.RangeLabel`
+property, and no test for the "later header click cycles from the initial indicator" contract.
 
 ## Test coverage gaps
 

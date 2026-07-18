@@ -711,5 +711,23 @@ F2 HARDENING (commit 8d6ee08): OverviewViewModel.Requeue IndexOf(value-equality)
 pinned by a value-equal-rows test via a SeedRunsForTest seam (red->green).
 POLISH (commit bb19e02): Dashboard "Jobs › Jobs" -> "Jobs" (hide the duplicate page crumb + separator when
 the page name equals the root); Settings AppMark TileSize 16 -> 18 (uniform with CodeEditor/DataManager).
-Suite 6,623 -> 6,628/1/0. All local past origin (user pushes). REMAINING post-1.0-backlog FRAMEWORK items:
-DateRangePicker control (promote the app-local DateRangeField), initial header sort arrow.
+Suite 6,623 -> 6,628/1/0. All local past origin (user pushes).
+
+POST-TRACK FRAMEWORK ADDITIONS DONE (2026-07-18, user-directed — the 2 remaining post-1.0 backlog items):
+  DateRangePicker (commit a331233 + review fix 6817481): the DatePicker family's RANGE sibling — a bordered
+  trigger opening a Calendar in Range mode inside a Popover; RangeStart/RangeEnd, MinDate/MaxDate, Format/
+  LabelFormatter, Culture, RangeChanged, SimulatePopoverOpenForTest (the DatePicker HWND-free seam). Uses
+  OwnerWindow directly (no AttachWindow). Adopted in the Data manager — DELETED the app-local DateRangeField
+  composite (retires GAP-1); the app supplies the seed range + LabelFormatter=DataManagerSeed.RangeLabel. 9
+  tests (seed-guard + close-on-commit vacuity-verified).
+  DataGrid.SetSortIndicator (commit 9cfd94c): public reference+index overloads that show the header sort arrow
+  for a consumer's ALREADY-applied sort WITHOUT reordering or firing SortChanged (SortBy at init loops a
+  re-sorting consumer; column.SortDirection's setter is internal, so consumers couldn't reach the existing
+  EnsureSortStateInitialized path). Adopted in the Data manager (boot Name-asc arrow; reference overload
+  survives the selection-column shift). 4 tests incl. a ShowSelectionColumn shift-survival case.
+  REVIEW (workflow: 2 reviewers + worktree verifier + synthesis, range e51bdbe..9cfd94c): APPROVE_WITH_FIXES —
+  build clean, suite 6,636/1/0, all 3 vacuity pins RED, ZERO Critical/Major. 4 non-blocking findings; FIXED 2
+  (SyncCalendarState try/finally symmetry matching DatePicker; the shift-survival test), LEFT 2 Info (orphaned
+  vm.RangeLabel after the .Bind was dropped; the cycle-after-boot doc contract untested — both hold by
+  construction). AOT RE-VERIFIED after the framework changes: 8.1MB native exe (vswhere on PATH). Suite
+  6,628 -> 6,637/1/0. The showcase-track post-1.0 framework backlog is now CLEAR.
