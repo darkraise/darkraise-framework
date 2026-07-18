@@ -608,6 +608,9 @@ public abstract class Control : IDisposable
     /// </summary>
     public CursorType Cursor { get; set; } = CursorType.Arrow;
 
+    /// <summary>Custom cursor for this control; wins over <see cref="Cursor"/> when non-null. FX-08.</summary>
+    public CustomCursor? CustomCursor { get; set; }
+
     public event Action? Click;
 
     /// <summary>Fired when the cursor enters the control's hit area. Pairs with <see cref="MouseExited"/>.</summary>

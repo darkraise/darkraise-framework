@@ -917,14 +917,22 @@ public class Window : ContainerControl
             // the (possibly stale) client hover: over the NC caption/buttons no
             // WM_MOUSEMOVE fires, so HoveredControl can still point at the last
             // client control and would otherwise leak its cursor onto the caption.
-            var cursorId = ResolveSetCursorId(
+            var hovered = _inputRouter.HoveredControl;
+            var resolution = ResolveCursorTarget(
                 LowWord(lParam),
                 _titleBar is not null,
-                _inputRouter.HoveredControl?.Cursor ?? CursorType.Arrow
+                hovered?.Cursor ?? CursorType.Arrow,
+                hovered?.CustomCursor?.Handle
             );
-            if (cursorId is { } id)
+            if (resolution.CustomHandle is { } customHandle)
             {
-                NativeMethods.SetCursor(NativeMethods.LoadCursorW(IntPtr.Zero, (IntPtr)id));
+                NativeMethods.SetCursor(customHandle);
+                return (IntPtr)1;
+            }
+            if (resolution.StockId is { } id)
+            {
+                // id == 0 is the CursorType.None suppress sentinel: SetCursor(NULL) hides the system cursor.
+                NativeMethods.SetCursor(id == 0 ? IntPtr.Zero : NativeMethods.LoadCursorW(IntPtr.Zero, (IntPtr)id));
                 return (IntPtr)1;
             }
         }
@@ -1210,6 +1218,34 @@ public class Window : ContainerControl
         _titleBar?.ClearNcHover();
         _titleBar?.ClearNcPress();
         _pressedNcButton = NativeConstants.HTNOWHERE;
+    }
+
+    /// <summary>
+    /// Outcome of <see cref="ResolveCursorTarget"/>: at most one of <see cref="CustomHandle"/>
+    /// (an owned HCURSOR from <see cref="Controls.CustomCursor"/>) or <see cref="StockId"/> (an
+    /// <c>IDC_*</c> resource id, where <c>0</c> is the suppress sentinel) is set. FX-08.
+    /// </summary>
+    internal readonly record struct CursorTarget(IntPtr? CustomHandle, int? StockId)
+    {
+        internal static readonly CursorTarget None = new(null, null);
+    }
+
+    /// <summary>
+    /// Resolves the WM_SETCURSOR outcome for a hit-test code, giving the hovered control's
+    /// <see cref="Controls.CustomCursor"/> priority over its <see cref="CursorType"/> when the hit
+    /// is in the client area. Pure, so it is unit-testable without an HWND. FX-08.
+    /// </summary>
+    internal static CursorTarget ResolveCursorTarget(
+        int hitTestCode,
+        bool hasTitleBar,
+        CursorType hoveredCursor,
+        IntPtr? hoveredCustomHandle
+    )
+    {
+        if (hitTestCode == NativeConstants.HTCLIENT && hoveredCustomHandle is { } handle && handle != IntPtr.Zero)
+            return new CursorTarget(handle, null);
+        var stockId = ResolveSetCursorId(hitTestCode, hasTitleBar, hoveredCursor);
+        return stockId is { } id ? new CursorTarget(null, id) : CursorTarget.None;
     }
 
     /// <summary>

@@ -16,6 +16,69 @@ internal static class HIconFactory
         if (w <= 0 || h <= 0 || bgraPremultiplied.Length < w * h * 4)
             return IntPtr.Zero;
 
+        var (colorDib, mask) = BuildIconBitmaps(bgraPremultiplied, w, h);
+        try
+        {
+            if (colorDib == IntPtr.Zero || mask == IntPtr.Zero)
+                return IntPtr.Zero;
+
+            var ii = new ICONINFO
+            {
+                fIcon = 1,
+                xHotspot = 0,
+                yHotspot = 0,
+                hbmMask = mask,
+                hbmColor = colorDib,
+            };
+            return NativeMethods.CreateIconIndirect(ref ii);
+        }
+        finally
+        {
+            if (mask != IntPtr.Zero)
+                NativeMethods.DeleteObject(mask);
+            if (colorDib != IntPtr.Zero)
+                NativeMethods.DeleteObject(colorDib);
+        }
+    }
+
+    /// <summary>Build an owned HCURSOR from premultiplied BGRA and a hotspot. FX-08. Caller owns the handle.</summary>
+    internal static IntPtr CreateHCursor(byte[] bgraPremultiplied, int w, int h, int hotspotX, int hotspotY)
+    {
+        if (w <= 0 || h <= 0 || bgraPremultiplied.Length < w * h * 4)
+            return IntPtr.Zero;
+
+        var (colorDib, mask) = BuildIconBitmaps(bgraPremultiplied, w, h);
+        try
+        {
+            if (colorDib == IntPtr.Zero || mask == IntPtr.Zero)
+                return IntPtr.Zero;
+
+            var ii = new ICONINFO
+            {
+                fIcon = 0,
+                xHotspot = hotspotX,
+                yHotspot = hotspotY,
+                hbmMask = mask,
+                hbmColor = colorDib,
+            };
+            return NativeMethods.CreateIconIndirect(ref ii);
+        }
+        finally
+        {
+            if (mask != IntPtr.Zero)
+                NativeMethods.DeleteObject(mask);
+            if (colorDib != IntPtr.Zero)
+                NativeMethods.DeleteObject(colorDib);
+        }
+    }
+
+    /// <summary>
+    /// Builds the color DIB (straight alpha, un-premultiplied) and the 1bpp AND mask shared by
+    /// <see cref="CreateHIcon"/> and <see cref="CreateHCursor"/>. Caller owns and must
+    /// <c>DeleteObject</c> both returned bitmaps.
+    /// </summary>
+    private static (IntPtr colorDib, IntPtr mask) BuildIconBitmaps(byte[] bgraPremultiplied, int w, int h)
+    {
         IntPtr screenDc = NativeMethods.GetDC(IntPtr.Zero);
         IntPtr memDc = NativeMethods.CreateCompatibleDC(screenDc);
         IntPtr colorDib = IntPtr.Zero;
@@ -33,7 +96,7 @@ internal static class HIconFactory
             };
             colorDib = NativeMethods.CreateDIBSection(memDc, in bmi, 0, out var bits, IntPtr.Zero, 0);
             if (colorDib == IntPtr.Zero)
-                return IntPtr.Zero;
+                return (IntPtr.Zero, IntPtr.Zero);
 
             // Un-premultiply into the color DIB (straight alpha for the icon).
             var straight = new byte[w * h * 4];
@@ -66,24 +129,15 @@ internal static class HIconFactory
                     mask = NativeMethods.CreateBitmap(w, h, 1, 1, (IntPtr)mp);
             }
             if (mask == IntPtr.Zero)
-                return IntPtr.Zero;
-
-            var ii = new ICONINFO
             {
-                fIcon = 1,
-                xHotspot = 0,
-                yHotspot = 0,
-                hbmMask = mask,
-                hbmColor = colorDib,
-            };
-            return NativeMethods.CreateIconIndirect(ref ii);
+                NativeMethods.DeleteObject(colorDib);
+                return (IntPtr.Zero, IntPtr.Zero);
+            }
+
+            return (colorDib, mask);
         }
         finally
         {
-            if (mask != IntPtr.Zero)
-                NativeMethods.DeleteObject(mask);
-            if (colorDib != IntPtr.Zero)
-                NativeMethods.DeleteObject(colorDib);
             NativeMethods.DeleteDC(memDc);
             NativeMethods.ReleaseDC(IntPtr.Zero, screenDc);
         }
