@@ -148,7 +148,7 @@ internal sealed class FrameScheduler
 }
 
 /// <summary>Implemented by controls that need continuous frame ticks from the FrameScheduler.</summary>
-internal interface IFrameTickable
+public interface IFrameTickable
 {
     void OnFrameTick(float deltaMs);
 }

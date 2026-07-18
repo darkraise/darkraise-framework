@@ -577,6 +577,11 @@ public class Window : ContainerControl
     /// <summary>Per-window frame scheduler driving all active TransitionEngines.</summary>
     internal FrameScheduler? FrameScheduler { get; private set; }
 
+    /// <summary>Get the frame scheduler, lazily creating it if the HWND is not yet realized. Lets a
+    /// control request continuous ticks (FX-06) or a test drive its tick deterministically before
+    /// <see cref="Show"/> has ever run.</summary>
+    internal FrameScheduler EnsureFrameScheduler() => FrameScheduler ??= new FrameScheduler(this);
+
     public void Close()
     {
         ThemeManager.TokensChanged -= ApplyWindowTheme;

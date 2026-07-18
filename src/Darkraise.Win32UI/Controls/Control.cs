@@ -88,7 +88,10 @@ public abstract class Control : IDisposable
             var previous = _ownerWindow;
             _ownerWindow = value;
             if (value is not null)
+            {
                 SyncThemeIfStale();
+                RegisterTickIfRequested(value);
+            }
             else if (previous is not null)
                 ReleaseTickRegistration();
         }
@@ -112,6 +115,45 @@ public abstract class Control : IDisposable
     {
         TickScheduler?.UnregisterContinuous(this);
         TickScheduler = null;
+    }
+
+    /// <summary>Whether <see cref="StartFrameTicks"/> was called and <see cref="StopFrameTicks"/> hasn't
+    /// cancelled it since. Lets a request made before this control has a window survive until attach.</summary>
+    private bool _frameTicksRequested;
+
+    /// <summary>
+    /// Register with <paramref name="window"/>'s scheduler if a <see cref="StartFrameTicks"/> request is
+    /// still pending and not already registered. Shared by <see cref="StartFrameTicks"/> itself (window
+    /// already attached) and the <see cref="OwnerWindow"/> attach path (a request made before this control
+    /// had an owner finally gets one to register against). Only controls that implement
+    /// <see cref="IFrameTickable"/> actually register — the request flag alone does nothing.
+    /// </summary>
+    private void RegisterTickIfRequested(Window window)
+    {
+        if (!_frameTicksRequested || TickScheduler is not null || this is not IFrameTickable)
+            return;
+        TickScheduler = window.EnsureFrameScheduler();
+        TickScheduler.RegisterContinuous(this);
+    }
+
+    /// <summary>
+    /// Begin receiving continuous <see cref="IFrameTickable.OnFrameTick"/> calls (FX-06). Registers
+    /// immediately if this control already has an <see cref="OwnerWindow"/>; otherwise the request is
+    /// deferred until one is attached. <see cref="StopFrameTicks"/> or detaching from the visual tree
+    /// both release the registration — no leak (the Spinner lesson).
+    /// </summary>
+    protected void StartFrameTicks()
+    {
+        _frameTicksRequested = true;
+        if ((OwnerWindow ?? FindOwnerWindow()) is { } window)
+            RegisterTickIfRequested(window);
+    }
+
+    /// <summary>Stop receiving continuous frame ticks requested via <see cref="StartFrameTicks"/>.</summary>
+    protected void StopFrameTicks()
+    {
+        _frameTicksRequested = false;
+        ReleaseTickRegistration();
     }
 
     /// <summary>The <see cref="ThemeManager.Generation"/> this control's cached state last synced to.</summary>
