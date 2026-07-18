@@ -695,3 +695,21 @@ TRACK GATE — COMPLETE (2026-07-18).
 # chip in the grid); F2 Dashboard IndexOf hardening; "Jobs › Jobs" breadcrumb; AppMark tile-size normalize.
 # USER-OWNED: pushing; manual feel pass; the darkfoto photo-editor proof.
 # ═══════════════════════════════════════════════════════════════
+
+# ═══ POST-TRACK FOLLOW-UPS (2026-07-18, user-directed after the track completed) ═══
+AOT VERIFIED: the user installed the VS "Desktop development with C++" workload. `dotnet publish -c Release
+-r win-x64` now produces an 8.1MB NATIVE exe that BOOTS + renders all 5 apps (10 capture PNGs). GOTCHA:
+the ILC native-link MSBuild target shells out to vswhere.exe — Git Bash lacks it on PATH, so prepend
+`C:\Program Files (x86)\Microsoft Visual Studio\Installer` to PATH for the publish. Only the 2 sanctioned
+IL2026 ViewModel-scan seams; no new trim errors. (AOT re-verified after the DisplayPaint framework change.)
+FRAMEWORK — DataGridColumn.DisplayPaint (commit 3dd0212): an at-rest cell painter the Editable guard
+deliberately IGNORES, so an editable column can render a custom face (mono email / role chip) AND keep its
+inline editor (the editor overlays it while editing). Fluent WithDisplay(). Adopted in the Data manager
+grid (Email mono, Role Badge chip), RETIRING Stage 4 deviation #1 / GAP-2. 3 framework tests (red->green)
++ 1 adoption test; all 279 DataGrid tests green; visually verified in both themes.
+F2 HARDENING (commit 8d6ee08): OverviewViewModel.Requeue IndexOf(value-equality) -> FindIndex(ReferenceEquals);
+pinned by a value-equal-rows test via a SeedRunsForTest seam (red->green).
+POLISH (commit bb19e02): Dashboard "Jobs › Jobs" -> "Jobs" (hide the duplicate page crumb + separator when
+the page name equals the root); Settings AppMark TileSize 16 -> 18 (uniform with CodeEditor/DataManager).
+Suite 6,623 -> 6,628/1/0. All local past origin (user pushes). REMAINING post-1.0-backlog FRAMEWORK items:
+DateRangePicker control (promote the app-local DateRangeField), initial header sort arrow.
