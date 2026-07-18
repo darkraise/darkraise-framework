@@ -238,6 +238,21 @@ internal sealed class InputRouter
             armed.OnClick();
     }
 
+    /// <summary>
+    /// Dispatch a Windows double-click (WM_*BUTTONDBLCLK) to the hit-test target, respecting
+    /// capture. Windows still sends only one down for a double-click, so the window's WndProc
+    /// fires a plain <see cref="HandleMouseDown"/> for the same message first, then this. FX-04.
+    /// </summary>
+    public void HandleMouseDoubleClick(MouseButton button, int windowX, int windowY)
+    {
+        var target = _capturedControl ?? HitTestEngine.HitTest(_window, windowX, windowY);
+        if (target is null)
+            return;
+
+        var (localX, localY) = ToLocal(target, windowX, windowY);
+        target.OnMouseDoubleClick(button, localX, localY);
+    }
+
     public void HandleMouseLeave()
     {
         // Keep the armed reference so dragging back over the control re-presses it. A captured
