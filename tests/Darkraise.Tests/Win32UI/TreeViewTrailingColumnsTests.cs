@@ -55,7 +55,9 @@ public class TreeViewTrailingColumnsTests
     }
 
     private static float TextRight(RecordingDrawingContext.RecordedText t) => t.X + t.W;
+
     private static float RectRight(RecordingDrawingContext.RecordedRect r) => r.X + r.W;
+
     private static bool Close(float a, float b) => System.MathF.Abs(a - b) < 0.5f;
 
     [Fact]
@@ -84,9 +86,7 @@ public class TreeViewTrailingColumnsTests
     public void Aligned_Labels_ShareRightBound()
     {
         var ctx = Render(Tree(align: true));
-        var rights = new[] { "Alpha", "Beta", "Gamma" }
-            .Select(name => TextRight(ctx.Texts.First(t => t.Text == name)))
-            .ToArray();
+        var rights = new[] { "Alpha", "Beta", "Gamma" }.Select(name => TextRight(ctx.Texts.First(t => t.Text == name))).ToArray();
         Assert.True(rights.Max() - rights.Min() < 0.5f, "labels must clip to the same trailing block left edge");
     }
 
