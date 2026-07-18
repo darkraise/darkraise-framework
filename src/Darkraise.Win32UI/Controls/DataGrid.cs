@@ -603,6 +603,15 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
                     col.CustomPaint(BuildCellPaintContext(ctx, x, rowY, cw, item, i, srcIdx, c, rowSelected, isHovered));
                     ctx.RestoreState(cellState);
                 }
+                else if (item is not null && col.DisplayPaint is not null)
+                {
+                    // An editable column's at-rest face (mono/chip): same clipped paint as CustomPaint,
+                    // but the column stays editable and the inline editor overlays this while editing.
+                    var cellState = ctx.SaveState();
+                    ctx.SetClip(x, rowY, cw, RowHeight);
+                    col.DisplayPaint(BuildCellPaintContext(ctx, x, rowY, cw, item, i, srcIdx, c, rowSelected, isHovered));
+                    ctx.RestoreState(cellState);
+                }
                 else if (item is not null && col.Editor == EditorKind.Checkbox)
                 {
                     DrawCheckboxGlyph(ctx, x, rowY, cw, col.Alignment, col.GetEditValue?.Invoke(item) is true, isHovered);

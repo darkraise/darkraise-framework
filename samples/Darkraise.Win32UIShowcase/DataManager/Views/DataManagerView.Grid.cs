@@ -56,17 +56,21 @@ public sealed partial class DataManagerView
         };
 
         _nameCol = DataGridColumn.Hosted<User>("Name", BuildNameCell, text: u => u.Name, flex: 3);
-        // GAP-2: the framework's per-cell editors render default text — an editable column cannot
-        // also custom-paint (mono email / role chip), so Email and Role show plain, editable text.
-        _emailCol = DataGridColumn.Text<User>("Email", u => u.Email, (u, value) => u.Email = value, flex: 3);
-        _roleCol = DataGridColumn.Combo<User, UserRole>(
-            "Role",
-            u => u.Role,
-            (u, value) => u.Role = value,
-            DataManagerSeed.Roles,
-            DataManagerSeed.RoleLabel,
-            flex: 1
-        );
+        // DisplayPaint gives these two an at-rest custom face (mono email / role chip) while keeping
+        // them inline-editable — the framework hook that retired the old GAP-2 "editable OR painted" split.
+        _emailCol = DataGridColumn
+            .Text<User>("Email", u => u.Email, (u, value) => u.Email = value, flex: 3)
+            .WithDisplay(PaintEmailCell);
+        _roleCol = DataGridColumn
+            .Combo<User, UserRole>(
+                "Role",
+                u => u.Role,
+                (u, value) => u.Role = value,
+                DataManagerSeed.Roles,
+                DataManagerSeed.RoleLabel,
+                flex: 1
+            )
+            .WithDisplay(PaintRoleCell);
         _statusCol = DataGridColumn.Custom<User>(
             "Status",
             PaintStatusCell,
@@ -248,6 +252,63 @@ public sealed partial class DataManagerView
             vAlign: 1,
             wordWrap: false,
             trim: true
+        );
+    }
+
+    // At-rest face for the editable Email column: the mono face the mockup shows (double-click still edits).
+    private static void PaintEmailCell(DataGridCellPaintContext c)
+    {
+        var user = (User)c.RowItem;
+        c.Context.DrawText(
+            user.Email,
+            c.Tokens.FontFamilyMono,
+            c.Tokens.FontSizeSmall,
+            0,
+            c.Tokens.ForegroundMuted,
+            c.Bounds.X + c.Padding,
+            c.Bounds.Y,
+            c.Bounds.Width - c.Padding * 2,
+            c.Bounds.Height,
+            hAlign: 0,
+            vAlign: 1,
+            wordWrap: false,
+            trim: true
+        );
+    }
+
+    // At-rest face for the editable Role column: the Badge chip (Default for Admin, Secondary otherwise);
+    // double-click still opens the combo editor.
+    private static void PaintRoleCell(DataGridCellPaintContext c)
+    {
+        var user = (User)c.RowItem;
+        var (bg, fg) =
+            user.Role == UserRole.Admin
+                ? (c.Tokens.Primary.Base, c.Tokens.Primary.Foreground)
+                : (c.Tokens.Surface3, c.Tokens.Foreground);
+        var label = DataManagerSeed.RoleLabel(user.Role);
+
+        var (tw, _) = c.Renderer.MeasureText(c.Context, label, c.Tokens.FontSizeSmall);
+        float padH = c.Tokens.SpacingSm;
+        float chipH = c.Tokens.CellSm - c.Tokens.SpacingXs;
+        float chipW = tw + padH * 2;
+        float chipX = c.Bounds.X + c.Padding;
+        float chipY = c.Bounds.Y + (c.Bounds.Height - chipH) / 2f;
+
+        c.Context.FillRoundedRect(chipX, chipY, chipW, chipH, c.Tokens.RadiusPill, bg);
+        c.Context.DrawText(
+            label,
+            c.Tokens.FontFamily,
+            c.Tokens.FontSizeSmall,
+            0,
+            fg,
+            chipX + padH,
+            chipY,
+            tw + 2,
+            chipH,
+            hAlign: 0,
+            vAlign: 1,
+            wordWrap: false,
+            trim: false
         );
     }
 

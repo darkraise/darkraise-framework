@@ -52,6 +52,29 @@ public class DataManagerViewTests
     }
 
     [Fact]
+    public void EmailAndRoleColumns_HaveADisplayFace_ButStayEditable()
+    {
+        // Retires GAP-2 / deviation #1: the framework DisplayPaint hook lets these render a custom face
+        // (mono email / role chip) AND keep their inline editor.
+        var (_, view) = Build();
+        try
+        {
+            var cols = view.GridForTest.Columns;
+            var email = cols.First(c => c.Header == "Email");
+            var role = cols.First(c => c.Header == "Role");
+
+            Assert.NotNull(email.DisplayPaint);
+            Assert.True(email.Editable);
+            Assert.NotNull(role.DisplayPaint);
+            Assert.True(role.Editable);
+        }
+        finally
+        {
+            DisposeTreeLikeWindowClose(view.Root);
+        }
+    }
+
+    [Fact]
     public void Construct_PopulatesTheGrid_WithTheFirstPage()
     {
         var (vm, view) = Build();

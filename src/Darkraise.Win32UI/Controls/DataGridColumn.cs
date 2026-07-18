@@ -104,6 +104,15 @@ public class DataGridColumn
     public Action<DataGridCellPaintContext>? CustomPaint { get; set; }
 
     /// <summary>
+    /// Draws this column's cell content at rest like <see cref="CustomPaint"/>, but WITHOUT disabling
+    /// inline editing — unlike <see cref="CustomPaint"/>, it is not part of the <see cref="Editable"/>
+    /// guard. An editable column (Text/Combo/…) can therefore render a custom face (a mono email, a role
+    /// chip) at rest and still open its editor on double-click; the inline editor overlays this at edit
+    /// time. Set at most one of <see cref="CustomPaint"/> / <see cref="DisplayPaint"/> per column.
+    /// </summary>
+    public Action<DataGridCellPaintContext>? DisplayPaint { get; set; }
+
+    /// <summary>
     /// Handles a left-click inside one of this column's cells. Set
     /// <see cref="DataGridCellMouseContext.Handled"/> to suppress the grid's selection.
     /// </summary>
@@ -169,6 +178,17 @@ public class DataGridColumn
     public DataGridColumn WithCellControl(Func<object, Control> factory)
     {
         CellControl = factory;
+        return this;
+    }
+
+    /// <summary>
+    /// Fluent helper: attach an at-rest display painter to an editable column — a custom cell face (mono
+    /// email, role chip, …) that survives inline editing. Chains onto the editor factories, e.g.
+    /// <c>DataGridColumn.Text&lt;T&gt;(...).WithDisplay(paint)</c>. Returns the column.
+    /// </summary>
+    public DataGridColumn WithDisplay(Action<DataGridCellPaintContext> paint)
+    {
+        DisplayPaint = paint;
         return this;
     }
 

@@ -225,6 +225,54 @@ public class DataGridCustomCellTests
         Assert.Equal(2, grid.SourceIndexForTest(2));
     }
 
+    // ── DisplayPaint: a custom cell face that survives inline editing ──
+
+    private static DataGrid MakeEditableDisplayGrid(Action<DataGridCellPaintContext> display)
+    {
+        var grid = new DataGrid { Width = 300, Height = 200 };
+        grid.Columns.Add(DataGridColumn.Text<Row>("Status", r => r.Status, (r, v) => r.Status = v).WithDisplay(display));
+        grid.ItemsSource = new List<object>
+        {
+            new Row { Name = "a", Status = "SENTINEL" },
+        };
+        return grid;
+    }
+
+    [Fact]
+    public void DisplayPaint_KeepsTheColumnEditable()
+    {
+        // The whole point: unlike CustomPaint, a display painter does NOT disable inline editing.
+        var column = DataGridColumn.Text<Row>("Status", r => r.Status, (r, v) => r.Status = v).WithDisplay(_ => { });
+
+        Assert.NotNull(column.DisplayPaint);
+        Assert.True(column.Editable);
+    }
+
+    [Fact]
+    public void DisplayPaint_IsInvoked_ForAnEditableColumn()
+    {
+        var grid = MakeEditableDisplayGrid(c =>
+            c.Context.FillEllipse(c.Bounds.X + 2, c.Bounds.Y + 2, 10, 10, c.Tokens.Primary.Base)
+        );
+
+        var ctx = new RecordingDrawingContext();
+        grid.PaintContentForTest(ctx, new Rectangle(1, 1, 298, 198));
+
+        Assert.Contains(ctx.Rects, r => r.Op == "FillEllipse");
+    }
+
+    [Fact]
+    public void DisplayPaint_SuppressesTheDefaultText()
+    {
+        // The Text column's value ("SENTINEL") must not paint when a display painter owns the cell.
+        var grid = MakeEditableDisplayGrid(_ => { });
+
+        var ctx = new RecordingDrawingContext();
+        grid.PaintContentForTest(ctx, new Rectangle(1, 1, 298, 198));
+
+        Assert.DoesNotContain(ctx.Texts, t => t.Text == "SENTINEL");
+    }
+
     [Fact]
     public void Builder_Custom_WiresPaintAndText()
     {
