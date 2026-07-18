@@ -214,7 +214,10 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
     /// <see cref="TreeDecoration.Column"/> instead of being packed against the right edge. Each
     /// column is sized to its widest content across the flattened nodes; a node missing a column
     /// still reserves that column's width, so badges, counts, and labels line up across rows.
-    /// Default false (legacy packed layout).
+    /// Column widths are measured once and cached until the flat list rebuilds, so a consumer that
+    /// mutates a node's <see cref="TreeNode.TrailingDecorations"/> in place should trigger a node
+    /// refresh (e.g. <see cref="RefreshNodes"/>) to force re-measurement. Default false (legacy
+    /// packed layout).
     /// </summary>
     public bool AlignTrailingColumns
     {
