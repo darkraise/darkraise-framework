@@ -751,8 +751,15 @@ public class Window : ContainerControl
                     _inputRouter.HandleMouseMove(ToLogical(LowWord(lParam)), ToLogical(HighWord(lParam)));
                     return IntPtr.Zero;
                 case NativeConstants.WM_LBUTTONDOWN:
+                    _inputRouter.HandleMouseDown(MouseButton.Left, ToLogical(LowWord(lParam)), ToLogical(HighWord(lParam)));
+                    return IntPtr.Zero;
                 case NativeConstants.WM_LBUTTONDBLCLK:
                     _inputRouter.HandleMouseDown(MouseButton.Left, ToLogical(LowWord(lParam)), ToLogical(HighWord(lParam)));
+                    _inputRouter.HandleMouseDoubleClick(
+                        MouseButton.Left,
+                        ToLogical(LowWord(lParam)),
+                        ToLogical(HighWord(lParam))
+                    );
                     return IntPtr.Zero;
                 case NativeConstants.WM_LBUTTONUP:
                     _inputRouter.HandleMouseUp(MouseButton.Left, ToLogical(LowWord(lParam)), ToLogical(HighWord(lParam)));
@@ -763,11 +770,27 @@ public class Window : ContainerControl
                 case NativeConstants.WM_RBUTTONUP:
                     _inputRouter.HandleMouseUp(MouseButton.Right, ToLogical(LowWord(lParam)), ToLogical(HighWord(lParam)));
                     return IntPtr.Zero;
+                case NativeConstants.WM_RBUTTONDBLCLK:
+                    _inputRouter.HandleMouseDown(MouseButton.Right, ToLogical(LowWord(lParam)), ToLogical(HighWord(lParam)));
+                    _inputRouter.HandleMouseDoubleClick(
+                        MouseButton.Right,
+                        ToLogical(LowWord(lParam)),
+                        ToLogical(HighWord(lParam))
+                    );
+                    return IntPtr.Zero;
                 case NativeConstants.WM_MBUTTONDOWN:
                     _inputRouter.HandleMouseDown(MouseButton.Middle, ToLogical(LowWord(lParam)), ToLogical(HighWord(lParam)));
                     return IntPtr.Zero;
                 case NativeConstants.WM_MBUTTONUP:
                     _inputRouter.HandleMouseUp(MouseButton.Middle, ToLogical(LowWord(lParam)), ToLogical(HighWord(lParam)));
+                    return IntPtr.Zero;
+                case NativeConstants.WM_MBUTTONDBLCLK:
+                    _inputRouter.HandleMouseDown(MouseButton.Middle, ToLogical(LowWord(lParam)), ToLogical(HighWord(lParam)));
+                    _inputRouter.HandleMouseDoubleClick(
+                        MouseButton.Middle,
+                        ToLogical(LowWord(lParam)),
+                        ToLogical(HighWord(lParam))
+                    );
                     return IntPtr.Zero;
                 case NativeConstants.WM_MOUSELEAVE:
                     _trackingMouse = false;

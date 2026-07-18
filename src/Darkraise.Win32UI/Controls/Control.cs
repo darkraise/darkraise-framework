@@ -1089,6 +1089,9 @@ public abstract class Control : IDisposable
 
     protected internal virtual void OnMouseUp(MouseButton button, int x, int y) { }
 
+    /// <summary>Double-click on this control; fired in addition to a plain <see cref="OnMouseDown"/>. FX-04.</summary>
+    protected internal virtual void OnMouseDoubleClick(MouseButton button, int x, int y) { }
+
     /// <summary>Wheel handler offered before the internal scroll walk; return true to consume. FX-03.</summary>
     protected internal virtual bool OnMouseWheel(in MouseWheelEventArgs e) => false;
 
