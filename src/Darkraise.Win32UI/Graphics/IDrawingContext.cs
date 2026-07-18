@@ -227,6 +227,42 @@ public interface IDrawingContext : IDisposable
     RetainedBitmap CreateRetainedBitmap(int width, int height) =>
         throw new NotSupportedException("This drawing backend does not support retained bitmaps.");
 
+    /// <summary>
+    /// Draw a region of a <see cref="RetainedBitmap"/> into a destination rectangle, honoring the
+    /// ambient transform (D28) — exactly the operation darkfoto's CanvasControl uses to paint its
+    /// cached viewport each frame (nearest-neighbor above 400% zoom for crisp pixels, linear at/below).
+    /// The default implementation is a no-op so non-bitmap backends compile (mirrors
+    /// <see cref="DrawImageData"/>); the Direct2D backend blits via
+    /// <c>ID2D1RenderTarget::DrawBitmap</c>.
+    /// </summary>
+    /// <param name="bitmap">The retained bitmap to sample from.</param>
+    /// <param name="dx">Destination left, in the current transform's coordinate space.</param>
+    /// <param name="dy">Destination top.</param>
+    /// <param name="dw">Destination width.</param>
+    /// <param name="dh">Destination height.</param>
+    /// <param name="sx">Source region left, in bitmap pixels.</param>
+    /// <param name="sy">Source region top, in bitmap pixels.</param>
+    /// <param name="sw">Source region width, in bitmap pixels.</param>
+    /// <param name="sh">Source region height, in bitmap pixels.</param>
+    /// <param name="interpolation">Sampling mode: nearest-neighbor (crisp) or linear (smooth).</param>
+    /// <param name="opacity">Composite opacity, 0-1.</param>
+    void DrawRetainedBitmap(
+        RetainedBitmap bitmap,
+        float dx,
+        float dy,
+        float dw,
+        float dh,
+        float sx,
+        float sy,
+        float sw,
+        float sh,
+        BitmapInterpolation interpolation,
+        float opacity = 1f
+    )
+    {
+        // No-op default.
+    }
+
     // ── Paths ──
 
     /// <summary>Create a new, empty path builder. The caller is responsible for disposal.</summary>

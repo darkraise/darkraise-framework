@@ -1470,6 +1470,42 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
         );
     }
 
+    /// <summary>
+    /// Blit a region of a <see cref="RetainedBitmap"/> into a destination rectangle via
+    /// <c>ID2D1RenderTarget::DrawBitmap</c> (FX-01 part 3). Honors the ambient transform: the render
+    /// target's current transform — already pushed via <c>SetTransform</c>/the Translate/Scale/Rotate
+    /// ops — is exactly what <c>DrawBitmap</c> composes destination coordinates against, so no
+    /// special-casing is needed here. The native bitmap is BORROWED — owned and released by
+    /// <see cref="RetainedBitmap.Dispose"/>, never released here.
+    /// </summary>
+    public unsafe void DrawRetainedBitmap(
+        RetainedBitmap bitmap,
+        float dx,
+        float dy,
+        float dw,
+        float dh,
+        float sx,
+        float sy,
+        float sw,
+        float sh,
+        BitmapInterpolation interpolation,
+        float opacity = 1f
+    )
+    {
+        ArgumentNullException.ThrowIfNull(bitmap);
+        if (Core.MessageLoop.IsRunning && !Core.MessageLoop.CheckAccess())
+            throw new InvalidOperationException("DrawRetainedBitmap must be called from the UI thread.");
+        if (dw <= 0 || dh <= 0 || sw <= 0 || sh <= 0)
+            return;
+        if (sx < 0 || sy < 0 || sx + sw > bitmap.Width || sy + sh > bitmap.Height)
+            throw new ArgumentOutOfRangeException(nameof(sx), "Source rect exceeds bitmap bounds.");
+
+        var dst = new D2D1_RECT_F(dx, dy, dx + dw, dy + dh);
+        var src = new D2D1_RECT_F(sx, sy, sx + sw, sy + sh);
+        int mode = interpolation == BitmapInterpolation.NearestNeighbor ? 0 : 1; // D2D1_BITMAP_INTERPOLATION_MODE
+        _rt.DrawBitmap(bitmap.NativeBitmap, (IntPtr)(&dst), Math.Clamp(opacity, 0f, 1f), mode, (IntPtr)(&src));
+    }
+
     // ── Box shadow ──
     //
     // True Gaussian path via ID2D1DeviceContext + CLSID_D2D1GaussianBlur is the
