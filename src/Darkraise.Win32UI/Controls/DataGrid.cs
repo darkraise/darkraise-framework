@@ -320,6 +320,47 @@ public partial class DataGrid : Control, IScrollable, IFrameTickable
         SortChanged?.Invoke(column, direction);
     }
 
+    /// <summary>
+    /// Sets the header sort INDICATOR (the arrow) to reflect a sort the consumer has ALREADY applied to
+    /// its data, WITHOUT re-sorting or raising <see cref="SortChanged"/>. Use at init when the bound data
+    /// is pre-sorted: calling <see cref="SortBy(DataGridColumn, SortDirection?)"/> there would reorder the
+    /// rows and fire the event, looping a consumer that re-sorts on <see cref="SortChanged"/>. A later
+    /// header click cycles from this state as usual.
+    /// </summary>
+    public void SetSortIndicator(DataGridColumn column, SortDirection direction)
+    {
+        ArgumentNullException.ThrowIfNull(column);
+        int index = Columns.IndexOf(column);
+        if (index < 0)
+            throw new ArgumentException("The column does not belong to this grid.", nameof(column));
+        SetSortIndicator(index, direction);
+    }
+
+    /// <summary>Index overload of <see cref="SetSortIndicator(DataGridColumn, SortDirection)"/>.</summary>
+    public void SetSortIndicator(int columnIndex, SortDirection direction)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(columnIndex);
+        ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(columnIndex, Columns.Count);
+
+        var column = Columns[columnIndex];
+        foreach (var c in Columns)
+        {
+            if (c != column)
+                c.SortDirection = null;
+        }
+        column.SortDirection = direction;
+
+        // Establish the icon's visual state directly (as EnsureSortStateInitialized does for a pre-set
+        // SortDirection) — snap the angle, show it at full opacity, no fade — but never touch the data or
+        // raise SortChanged. Mark init done so the first-paint scan does not re-run over this.
+        _sortColumn = columnIndex;
+        _sortStateInitialized = true;
+        _sortAngle.Snap(direction == SortDirection.Ascending ? 0f : 180f);
+        _sortOpacity = 1f;
+        _sortOpacityTarget = 1f;
+        Invalidate();
+    }
+
     internal void SortColumnForTest(int columnIndex, SortDirection? direction) => SortBy(columnIndex, direction);
 
     internal void TickSortForTest(float deltaMs) => ((IFrameTickable)this).OnFrameTick(deltaMs);

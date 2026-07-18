@@ -98,6 +98,10 @@ public sealed partial class DataManagerView
         // active search); re-derive off the message pump so we never reassign mid-commit.
         _grid.CellEdited += (_, _) => MessageLoop.BeginInvoke(vm.NotifyCellEdited);
         _grid.Bind(vm, x => x.PagedUsers, PublishPage);
+
+        // The bound data boots Name-ascending (the VM's default comparer); show that header arrow
+        // without a re-sort — SortBy here would fire SortChanged and reassign ItemsSource mid-init.
+        _grid.SetSortIndicator(_nameCol, SortDirection.Ascending);
     }
 
     private void OnSortChanged(DataGridColumn column, SortDirection? direction)

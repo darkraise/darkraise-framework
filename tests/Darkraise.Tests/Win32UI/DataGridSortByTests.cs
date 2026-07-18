@@ -51,6 +51,39 @@ public class DataGridSortByTests
     }
 
     [Fact]
+    public void SetSortIndicator_ShowsTheArrow_WithoutReorderingOrFiringSortChanged()
+    {
+        var grid = MakeGrid();
+        bool sortChanged = false;
+        grid.SortChanged += (_, _) => sortChanged = true;
+
+        // Started is UNSORTED (01:30, 02:00, 00:45, 01:12) — a real sort here would reorder, so the
+        // no-reorder assertion below has teeth.
+        grid.SetSortIndicator(1, SortDirection.Ascending);
+
+        Assert.Equal(SortDirection.Ascending, grid.Columns[1].SortDirection);
+        Assert.Equal(1, grid.SortColumnIndexForTest); // the Started column owns the icon
+        Assert.True(grid.SortIconOpacityForTest > 0.9f); // shown at full opacity, no fade-in
+        // No reorder — Started-asc would put 00:45 (src 2) first, but the indicator leaves rows as-is.
+        Assert.Equal(0, grid.SourceIndexForTest(0));
+        Assert.Equal(1, grid.SourceIndexForTest(1));
+        // No SortChanged — firing it would loop a consumer that re-sorts on the event.
+        Assert.False(sortChanged);
+    }
+
+    [Fact]
+    public void SetSortIndicator_ByColumnReference_TargetsThatColumn_AndClearsOthers()
+    {
+        var grid = MakeGrid();
+
+        grid.SetSortIndicator(grid.Columns[1], SortDirection.Descending);
+
+        Assert.Equal(1, grid.SortColumnIndexForTest);
+        Assert.Equal(SortDirection.Descending, grid.Columns[1].SortDirection);
+        Assert.Null(grid.Columns[0].SortDirection);
+    }
+
+    [Fact]
     public void SortBy_SetsTheColumnDirectionAndIconOwner()
     {
         var grid = MakeGrid();
