@@ -65,6 +65,9 @@ internal sealed class InputRouter
         NativeMethods.ReleaseCapture();
     }
 
+    /// <summary>True when <paramref name="control"/> currently owns the mouse capture.</summary>
+    internal bool IsCapturedBy(Control control) => _capturedControl == control;
+
     public void HandleMouseMove(int windowX, int windowY)
     {
         var hit = HitTestEngine.HitTest(_window, windowX, windowY);

@@ -1089,6 +1089,15 @@ public abstract class Control : IDisposable
 
     protected internal virtual void OnMouseUp(MouseButton button, int x, int y) { }
 
+    /// <summary>Capture all mouse input to this control (drag operations). FX-02.</summary>
+    public void CaptureMouse() => (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.Capture(this);
+
+    /// <summary>Release a capture taken by <see cref="CaptureMouse"/>.</summary>
+    public void ReleaseMouseCapture() => (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.ReleaseCapture();
+
+    /// <summary>True while this control holds the mouse capture.</summary>
+    public bool HasMouseCapture => (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.IsCapturedBy(this) ?? false;
+
     protected internal virtual void OnClick()
     {
         Click?.Invoke();

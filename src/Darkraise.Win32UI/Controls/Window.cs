@@ -571,6 +571,9 @@ public class Window : ContainerControl
     /// <summary>The input router for retained-mode input dispatch.</summary>
     internal InputRouter? InputRouter => _inputRouter;
 
+    /// <summary>The control that currently has keyboard focus, or null. FX-02.</summary>
+    public Control? FocusedControl => _inputRouter?.FocusedControl;
+
     /// <summary>Per-window frame scheduler driving all active TransitionEngines.</summary>
     internal FrameScheduler? FrameScheduler { get; private set; }
 
