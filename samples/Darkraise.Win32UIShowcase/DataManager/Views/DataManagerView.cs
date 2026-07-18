@@ -30,7 +30,7 @@ public sealed partial class DataManagerView : ViewBase<DataManagerViewModel>, IT
     private Window? _window;
 
     private TextBox _searchInput = null!;
-    private DateRangeField _dateRange = null!;
+    private DateRangePicker _dateRange = null!;
     private SelectionBar _selectionBar = null!;
 
     private readonly List<SidebarItem> _navItems = [];
@@ -65,7 +65,6 @@ public sealed partial class DataManagerView : ViewBase<DataManagerViewModel>, IT
     public void OnWindowReady(Window window)
     {
         _window = window;
-        _dateRange.AttachWindow(window);
         FocusHotkey.Attach(window, new KeyChord(VkK, true, false, false), _searchInput);
     }
 
@@ -245,10 +244,15 @@ public sealed partial class DataManagerView : ViewBase<DataManagerViewModel>, IT
         status.SelectedIndex = 0;
         status.SelectionChanged += index => vm.SetStatusFilter(Math.Max(0, index));
 
-        _dateRange = new DateRangeField { Width = 190 };
-        _dateRange.Text = vm.RangeLabel;
-        _dateRange.RangeCommitted += (start, end) => vm.SetRange(start, end);
-        _dateRange.Bind(vm, x => x.RangeLabel, label => _dateRange.Text = label);
+        // The framework DateRangePicker owns the trigger + calendar popover; the app supplies the seed
+        // range (for the boot label) and the smart same-year label format, and reacts to a committed range.
+        _dateRange = new DateRangePicker { Width = 190, LabelFormatter = DataManagerSeed.RangeLabel };
+        _dateRange.SetRange(DataManagerSeed.RangeDefaultStart, DataManagerSeed.RangeDefaultEnd);
+        _dateRange.RangeChanged += (start, end) =>
+        {
+            if (start is { } s && end is { } e)
+                vm.SetRange(s, e);
+        };
 
         var export = View.Button("Export").Variant(ButtonVariant.Secondary).Size(ButtonSize.Md).OnClick(ExportUsers).Build();
         export.Icon = IconKind.Download;
