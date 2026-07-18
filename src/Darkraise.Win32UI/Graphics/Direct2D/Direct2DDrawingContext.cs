@@ -1450,6 +1450,26 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
         return _renderTargetManager.CreateRetainedBitmap(_rt, width, height);
     }
 
+    /// <summary>
+    /// Draws a raw native <c>ID2D1Bitmap</c> onto this context's render target at (0,0), stretched to
+    /// <paramref name="width"/>×<paramref name="height"/>, with nearest-neighbor sampling for
+    /// pixel-exact read-back. Test-only hook (FX-01 part 2): lets D2DOffscreenHarness-based tests read
+    /// back a <see cref="RetainedBitmap"/>'s content after <see cref="RetainedBitmap.CopyFromMemory"/>,
+    /// ahead of Task 11's public bitmap-composition API.
+    /// </summary>
+    internal unsafe void DrawRawBitmapForReadback(IntPtr nativeBitmap, int width, int height)
+    {
+        var dst = new D2D1_RECT_F(0, 0, width, height);
+        _rt.DrawBitmap(
+            nativeBitmap,
+            (IntPtr)(&dst),
+            1f,
+            0 /* nearest neighbor — exact pixel read-back for tests */
+            ,
+            IntPtr.Zero
+        );
+    }
+
     // ── Box shadow ──
     //
     // True Gaussian path via ID2D1DeviceContext + CLSID_D2D1GaussianBlur is the

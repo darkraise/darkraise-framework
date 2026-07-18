@@ -605,6 +605,40 @@ internal partial interface ID2D1BitmapRenderTarget : ID2D1RenderTarget
 }
 
 // ────────────────────────────────────────────────────────────────
+// ID2D1Bitmap — raw-pointer interop for CopyFromMemory (FX-01 part 2)
+//
+// RetainedBitmap stores its native ID2D1Bitmap as a raw IntPtr (returned via
+// ID2D1RenderTarget::CreateBitmap's `out IntPtr bitmap`), not a
+// [GeneratedComInterface] wrapper, so CopyFromMemory is invoked via manual
+// vtable dispatch — the same raw-pointer pattern already used for
+// ID2D1DeviceContext/ID2D1Effect in Direct2DDrawingContext's blur path.
+//
+// ID2D1Bitmap vtable slots: IUnknown(0-2), ID2D1Resource::GetFactory(3), then
+// its own 7 methods in SDK declaration order (NOT the alphabetical order the
+// MS Learn docs page lists them in):
+//   4 GetSize              8  CopyFromBitmap
+//   5 GetPixelSize         9  CopyFromRenderTarget
+//   6 GetPixelFormat       10 CopyFromMemory  <- used here
+//   7 GetDpi
+// ────────────────────────────────────────────────────────────────
+
+internal static unsafe class D2D1Interfaces
+{
+    /// <summary>
+    /// <c>HRESULT ID2D1Bitmap::CopyFromMemory(const D2D1_RECT_U* dstRect, const void* srcData, UINT32 pitch)</c>.
+    /// </summary>
+    internal static int Bitmap_CopyFromMemory(IntPtr bitmap, D2D1_RECT_U dstRect, ReadOnlySpan<byte> src, uint pitch)
+    {
+        IntPtr* vtbl = *(IntPtr**)bitmap;
+        var copyFromMemory = (delegate* unmanaged[Stdcall]<IntPtr, D2D1_RECT_U*, void*, uint, int>)vtbl[10];
+        fixed (byte* p = src)
+        {
+            return copyFromMemory(bitmap, &dstRect, p, pitch);
+        }
+    }
+}
+
+// ────────────────────────────────────────────────────────────────
 // ID2D1Factory — root factory for creating all D2D resources
 // Vtable after IUnknown(3): 14 methods in exact SDK order
 // ────────────────────────────────────────────────────────────────

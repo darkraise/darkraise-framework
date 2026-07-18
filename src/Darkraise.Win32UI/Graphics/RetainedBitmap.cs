@@ -54,6 +54,45 @@ public sealed class RetainedBitmap : IDisposable
             throw new ArgumentOutOfRangeException(nameof(width), $"Dimension exceeds device maximum {maxBitmapSize}.");
     }
 
+    /// <summary>
+    /// Upload a pixel rectangle into the existing native bitmap via <c>ID2D1Bitmap::CopyFromMemory</c> —
+    /// no reallocation, just a region update. This is the whole point of a retained bitmap: a caller
+    /// (e.g. darkfoto's CanvasControl) re-uploads only the dirty rect each frame instead of the whole
+    /// image. Accumulates <see cref="UploadedByteCount"/> by the region's byte size; a full-rect copy
+    /// clears <see cref="IsContentLost"/> since it re-supplies the whole surface (D28). FX-01 part 2.
+    /// </summary>
+    /// <param name="bgraPremultiplied">Premultiplied BGRA8 source pixels covering the region.</param>
+    /// <param name="strideBytes">Bytes per row in <paramref name="bgraPremultiplied"/>.</param>
+    /// <param name="dstX">Region left, in bitmap pixels.</param>
+    /// <param name="dstY">Region top, in bitmap pixels.</param>
+    /// <param name="width">Region width, in pixels.</param>
+    /// <param name="height">Region height, in pixels.</param>
+    public void CopyFromMemory(ReadOnlySpan<byte> bgraPremultiplied, int strideBytes, int dstX, int dstY, int width, int height)
+    {
+        // Matches the codebase's established cross-thread guard idiom (Direct2DDrawingContext.CreateRetainedBitmap
+        // et al.): only enforce while a message loop is actually pumping, so headless/offscreen test
+        // harnesses (no MessageLoop.Run() ever called) are unaffected.
+        if (Core.MessageLoop.IsRunning && !Core.MessageLoop.CheckAccess())
+            throw new InvalidOperationException("CopyFromMemory must be called from the UI thread.");
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        if (width <= 0 || height <= 0)
+            throw new ArgumentOutOfRangeException(nameof(width));
+        if (dstX < 0 || dstY < 0 || dstX + width > Width || dstY + height > Height)
+            throw new ArgumentOutOfRangeException(nameof(dstX), "Destination rect exceeds bitmap bounds.");
+        if (strideBytes < width * 4 || bgraPremultiplied.Length < strideBytes * height)
+            throw new ArgumentOutOfRangeException(nameof(strideBytes), "Stride/buffer too small for the region.");
+
+        var dst = new Direct2D.D2D1_RECT_U((uint)dstX, (uint)dstY, (uint)(dstX + width), (uint)(dstY + height));
+        int hr = Direct2D.D2D1Interfaces.Bitmap_CopyFromMemory(_nativeBitmap, dst, bgraPremultiplied, (uint)strideBytes);
+        if (hr < 0)
+            throw new DrawingBackendException(hr, "ID2D1Bitmap::CopyFromMemory failed.");
+
+        UploadedByteCount += (long)width * height * 4;
+        if (dstX == 0 && dstY == 0 && width == Width && height == Height)
+            IsContentLost = false; // a full-rect upload re-supplies the whole surface (D28)
+    }
+
     public void Dispose()
     {
         if (_disposed)
