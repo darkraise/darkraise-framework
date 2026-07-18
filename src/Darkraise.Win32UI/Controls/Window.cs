@@ -1223,6 +1223,8 @@ public class Window : ContainerControl
     {
         if (hasTitleBar && hitTestCode is NativeConstants.HTMINBUTTON or NativeConstants.HTMAXBUTTON or NativeConstants.HTCLOSE)
             return NativeConstants.IDC_HAND;
+        if (hitTestCode == NativeConstants.HTCLIENT && hoveredCursor == CursorType.None)
+            return 0; // suppress: SetCursor(NULL) in the WM_SETCURSOR path
         if (hitTestCode == NativeConstants.HTCLIENT && hoveredCursor != CursorType.Arrow)
             return MapCursorId(hoveredCursor);
         return null;
@@ -1238,6 +1240,9 @@ public class Window : ContainerControl
             CursorType.SizeNS => NativeConstants.IDC_SIZENS,
             CursorType.SizeAll => NativeConstants.IDC_SIZEALL,
             CursorType.Wait => NativeConstants.IDC_WAIT,
+            CursorType.SizeNWSE => NativeConstants.IDC_SIZENWSE,
+            CursorType.SizeNESW => NativeConstants.IDC_SIZENESW,
+            CursorType.No => NativeConstants.IDC_NO,
             _ => NativeConstants.IDC_ARROW,
         };
 

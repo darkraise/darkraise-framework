@@ -10,4 +10,8 @@ public enum CursorType
     SizeNS,
     SizeAll,
     Wait,
+    SizeNWSE, // FX-08
+    SizeNESW,
+    No,
+    None, // suppress the system cursor (canvas paints its own outline)
 }

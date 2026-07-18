@@ -146,6 +146,9 @@ internal static class NativeConstants
     internal const int IDC_SIZEWE = 32644;
     internal const int IDC_SIZENS = 32645;
     internal const int IDC_HAND = 32649;
+    internal const int IDC_SIZENWSE = 32642;
+    internal const int IDC_SIZENESW = 32643;
+    internal const int IDC_NO = 32648;
 
     // DPI awareness
     internal static readonly IntPtr DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = (IntPtr)(-4);
