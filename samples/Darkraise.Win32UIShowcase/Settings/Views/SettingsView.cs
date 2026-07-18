@@ -37,7 +37,7 @@ public sealed class SettingsView : ViewBase<SettingsViewModel>, ITitleBarProvide
     public WindowTitleBar CreateTitleBar() =>
         new()
         {
-            Icon = new AppMark { Letter = "H", TileSize = 16 },
+            Icon = new AppMark { Letter = "H", TileSize = 18 },
             Title = "Halcyon — Settings",
         };
 

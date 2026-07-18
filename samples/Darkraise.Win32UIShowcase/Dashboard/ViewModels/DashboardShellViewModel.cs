@@ -133,20 +133,20 @@ public sealed class DashboardShellViewModel : AppShellViewModel, IWindowAware
     private AppBar BuildAppBar()
     {
         var crumbRoot = View.Label("Jobs").FontSize(FontSize.Body).Muted().Build();
+        var crumbSep = View.Icon(IconKind.ChevronRight).Size(14).Color(ThemeColor.Subtle).Build();
         var crumbPage = View.Label("Overview").FontSize(FontSize.Title).Build();
-        var breadcrumb = View.HStack(
-                crumbRoot,
-                View.Icon(IconKind.ChevronRight).Size(14).Color(ThemeColor.Subtle).Build(),
-                crumbPage
-            )
-            .Gap(StackGap.Sm)
-            .Align(StackAlign.Center)
-            .Build();
+        var breadcrumb = View.HStack(crumbRoot, crumbSep, crumbPage).Gap(StackGap.Sm).Align(StackAlign.Center).Build();
         breadcrumb.Margin = new Margin(Tokens.SpacingMd, 0, 0, 0);
         PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(ActiveItem) && ActiveItem is { } page)
-                crumbPage.Text = page.DisplayName;
+            if (e.PropertyName != nameof(ActiveItem) || ActiveItem is not { } page)
+                return;
+            // The root crumb already reads "Jobs"; on the Jobs page itself, drop the duplicate page
+            // crumb (and its separator) so the bar reads "Jobs", not "Jobs › Jobs".
+            bool duplicatesRoot = page.DisplayName == crumbRoot.Text;
+            crumbSep.Visible = !duplicatesRoot;
+            crumbPage.Visible = !duplicatesRoot;
+            crumbPage.Text = page.DisplayName;
         };
 
         var search = new AdornedInput(_searchInput) { Placeholder = "Search jobs, runs, schedules", Width = 300 };
