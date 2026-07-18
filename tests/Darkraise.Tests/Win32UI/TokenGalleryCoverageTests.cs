@@ -45,14 +45,26 @@ public class TokenGalleryCoverageTests
 
     private static string LocateRepoRoot([CallerFilePath] string testFilePath = "")
     {
-        // Tests execute from bin/<config>/<tfm>, so anchoring on CWD is fragile; walk up from
-        // this file's own compile-time path instead, which survives any output layout.
-        var dir = new DirectoryInfo(Path.GetDirectoryName(testFilePath)!);
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Darkraise Framework.slnx")))
-            dir = dir.Parent;
+        // Anchor on the real assembly location first: deterministic CI builds
+        // (ContinuousIntegrationBuild=true) remap [CallerFilePath] to a non-existent '/_/...' root,
+        // so walking up from it never finds the marker. The test bin dir (bin/<config>/<tfm>) always
+        // sits under the repo, on every output layout and on CI; fall back to the compile-time path.
+        foreach (var start in new[] { AppContext.BaseDirectory, Path.GetDirectoryName(testFilePath) })
+        {
+            if (string.IsNullOrEmpty(start))
+                continue;
 
-        return dir?.FullName
-            ?? throw new InvalidOperationException($"Could not locate repo root by walking up from '{testFilePath}'.");
+            var dir = new DirectoryInfo(start);
+            while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Darkraise Framework.slnx")))
+                dir = dir.Parent;
+
+            if (dir is not null)
+                return dir.FullName;
+        }
+
+        throw new InvalidOperationException(
+            $"Could not locate repo root by walking up from '{AppContext.BaseDirectory}' or '{testFilePath}'."
+        );
     }
 
     private static List<string> ParseColourTokenNames(string themeTokensSource)
