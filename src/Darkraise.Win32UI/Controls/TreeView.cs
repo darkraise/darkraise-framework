@@ -207,6 +207,32 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
     // the corners. RadiusLg minus the 1px border; 0 (square) when borderless. Mirrors ListBox/DataGrid.
     private float InnerClipRadius => ShowBorder ? Math.Max(Tokens.RadiusLg - 1f, 0f) : 0f;
 
+    private bool _alignTrailingColumns;
+
+    /// <summary>
+    /// When true, trailing decorations are laid out in fixed, reserved columns keyed by
+    /// <see cref="TreeDecoration.Column"/> instead of being packed against the right edge. Each
+    /// column is sized to its widest content across the flattened nodes; a node missing a column
+    /// still reserves that column's width, so badges, counts, and labels line up across rows.
+    /// Default false (legacy packed layout).
+    /// </summary>
+    public bool AlignTrailingColumns
+    {
+        get => _alignTrailingColumns;
+        set
+        {
+            if (_alignTrailingColumns == value)
+                return;
+            _alignTrailingColumns = value;
+            _trailingColWidths = null;
+            Invalidate();
+        }
+    }
+
+    // Per-column max content width across the flattened nodes, index = TreeDecoration.Column.
+    // Cached; invalidated whenever the flat list rebuilds or AlignTrailingColumns changes.
+    private List<int>? _trailingColWidths;
+
     protected internal override void OnPaintContent(IDrawingContext ctx, Layout.Rectangle contentArea)
     {
         if (_flatNodes.Count == 0 && Nodes.Count > 0)
@@ -239,6 +265,10 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         int selLevel = selIndex >= 0 ? _flatNodes[selIndex].Level : -1;
 
         bool anyLoading = false;
+
+        IReadOnlyList<int>? trailingCols = null;
+        if (AlignTrailingColumns)
+            trailingCols = _trailingColWidths ??= ComputeTrailingColumns(ctx) ?? [];
 
         for (int i = firstVisible; i <= lastVisible && i < _flatNodes.Count; i++)
         {
@@ -295,7 +325,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
             else if (ItemTemplate is not null)
                 ItemTemplate(ctx, BuildItemContext(node, bounds, isSelected, isHovered));
             else
-                PaintStructuredContent(ctx, node, bounds, i == _hoveredIndex, isSelected);
+                PaintStructuredContent(ctx, node, bounds, i == _hoveredIndex, isSelected, trailingCols);
         }
 
         // Keep the loading spinner animating while any visible node loads.
@@ -389,7 +419,8 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         TreeNode node,
         Layout.Rectangle content,
         bool isHovered,
-        bool isSelected
+        bool isSelected,
+        IReadOnlyList<int>? trailingCols
     )
     {
         int cx = content.X;
@@ -405,7 +436,13 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
 
         int trailingLeft = content.X + content.Width;
         if (isHovered && node.Actions.Count > 0)
+        {
             trailingLeft = PaintActions(ctx, node, content, isSelected);
+            if (trailingCols is { Count: > 0 })
+                trailingLeft = Math.Min(trailingLeft, TrailingBlockLeft(content, trailingCols));
+        }
+        else if (trailingCols is { Count: > 0 })
+            trailingLeft = PaintAlignedDecorations(ctx, node, content, trailingCols);
         else if (node.TrailingDecorations.Count > 0)
             trailingLeft = PaintDecorations(ctx, node, content);
 
@@ -499,6 +536,66 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         }
     }
 
+    // Widest content per trailing column across all flattened nodes (measurement mirrors PaintDecoration
+    // exactly). Null when no node carries any trailing decoration.
+    private List<int>? ComputeTrailingColumns(IDrawingContext ctx)
+    {
+        List<int>? widths = null;
+        foreach (var node in _flatNodes)
+        {
+            foreach (var d in node.TrailingDecorations)
+            {
+                widths ??= [];
+                while (widths.Count <= d.Column)
+                    widths.Add(0);
+                int w = MeasureDecoration(ctx, d);
+                if (w > widths[d.Column])
+                    widths[d.Column] = w;
+            }
+        }
+        return widths;
+    }
+
+    // The drawn width of a decoration — identical to what PaintDecoration returns for each kind.
+    private int MeasureDecoration(IDrawingContext ctx, TreeDecoration d) =>
+        d.Kind switch
+        {
+            TreeDecorationKind.Badge => (int)Renderer.MeasureText(ctx, d.Text ?? "", Tokens.FontSizeSm).Width + BadgePadH * 2,
+            TreeDecorationKind.Glyph => IconSize,
+            _ => (int)Renderer.MeasureText(ctx, d.Text ?? "", Tokens.FontSizeSm).Width,
+        };
+
+    // Left edge of the reserved trailing block — the same x for every row (the block is right-anchored
+    // to the row's constant right edge), so labels clip uniformly.
+    private static int TrailingBlockLeft(Layout.Rectangle content, IReadOnlyList<int> cols)
+    {
+        int total = 0;
+        for (int c = 0; c < cols.Count; c++)
+            total += cols[c];
+        total += DecorationGap * Math.Max(0, cols.Count - 1);
+        return content.X + content.Width - total;
+    }
+
+    // Paints this node's decorations into their reserved columns (right-aligned within each column);
+    // returns the block's left edge for the label to clip to. Absent columns stay empty but reserved.
+    private int PaintAlignedDecorations(IDrawingContext ctx, TreeNode node, Layout.Rectangle content, IReadOnlyList<int> cols)
+    {
+        int blockLeft = TrailingBlockLeft(content, cols);
+        int x = blockLeft;
+        var colRight = new int[cols.Count];
+        for (int c = 0; c < cols.Count; c++)
+        {
+            if (c > 0)
+                x += DecorationGap;
+            x += cols[c];
+            colRight[c] = x;
+        }
+        foreach (var d in node.TrailingDecorations)
+            if (d.Column >= 0 && d.Column < cols.Count)
+                PaintDecoration(ctx, d, colRight[d.Column], content);
+        return blockLeft;
+    }
+
     // Draws hover actions right-to-left as icon chips, recording each hit zone; returns the left edge.
     private int PaintActions(IDrawingContext ctx, TreeNode node, Layout.Rectangle content, bool isSelected)
     {
@@ -577,6 +674,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
 
         _flatNodes.Clear();
         _flatParent.Clear();
+        _trailingColWidths = null;
         foreach (var node in Nodes)
             FlattenNode(node, 0, -1);
 
