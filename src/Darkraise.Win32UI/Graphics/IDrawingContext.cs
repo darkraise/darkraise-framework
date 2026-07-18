@@ -217,6 +217,16 @@ public interface IDrawingContext : IDisposable
         // No-op default.
     }
 
+    // ── Retained bitmaps (FX-01) ──
+
+    /// <summary>
+    /// Create a retained GPU bitmap, valid across frames until disposed. The default implementation
+    /// throws so non-bitmap backends compile; the Direct2D backend allocates a native
+    /// <c>ID2D1Bitmap</c> and tracks it in the owning window's render-target manager.
+    /// </summary>
+    RetainedBitmap CreateRetainedBitmap(int width, int height) =>
+        throw new NotSupportedException("This drawing backend does not support retained bitmaps.");
+
     // ── Paths ──
 
     /// <summary>Create a new, empty path builder. The caller is responsible for disposal.</summary>

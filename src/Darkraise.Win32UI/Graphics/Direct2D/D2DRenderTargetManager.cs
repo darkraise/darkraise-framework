@@ -10,6 +10,13 @@ internal sealed class D2DRenderTargetManager : IDisposable
     private D2DDeviceContextHelper? _deviceContextHelper;
     private readonly IntPtr _hwnd;
 
+    // FX-01: retained-bitmap registry + device generation. Weak references so a caller forgetting to
+    // Dispose a RetainedBitmap doesn't keep it (and its native ID2D1Bitmap) alive from here. The
+    // generation counter is bumped on device-loss recreation (a later FX-01 part); Task 9 only stamps
+    // and exposes it.
+    private readonly List<WeakReference<RetainedBitmap>> _retainedBitmaps = new();
+    private int _deviceGeneration = 0;
+
     // Opt into CPU (WARP) rendering via DRUI_SOFTWARE_RENDER=1. Hardware D2D
     // surfaces are not reliably readable by GDI BitBlt/PrintWindow on some
     // configurations (headless/CI, screenshot harnesses, degraded GPU state);
@@ -108,6 +115,53 @@ internal sealed class D2DRenderTargetManager : IDisposable
     {
         Dispose();
         Create();
+    }
+
+    /// <summary>Current device generation, bumped on device-loss recreation (FX-01, later part). Test hook.</summary>
+    internal int DeviceGeneration => _deviceGeneration;
+
+    /// <summary>Count of registry entries whose weak reference still resolves to a live bitmap. Test hook.</summary>
+    internal int LiveRetainedBitmapCount
+    {
+        get
+        {
+            int count = 0;
+            foreach (var wr in _retainedBitmaps)
+            {
+                if (wr.TryGetTarget(out _))
+                    count++;
+            }
+            return count;
+        }
+    }
+
+    /// <summary>
+    /// Allocate a native <c>ID2D1Bitmap</c> against <paramref name="renderTarget"/>, register it in the
+    /// live-bitmap registry, and stamp it with the current device generation (FX-01 part 1; device-loss
+    /// recreation lands in a later part). Takes the render target explicitly rather than reading the
+    /// HWND-bound <see cref="RenderTarget"/> property, so a <see cref="Direct2DDrawingContext"/> wrapping
+    /// a non-HWND target — e.g. the software DC render target the offscreen test harness binds — can
+    /// still allocate through this manager's registry/generation bookkeeping without a real window.
+    /// </summary>
+    internal unsafe RetainedBitmap CreateRetainedBitmap(ID2D1RenderTarget renderTarget, int width, int height)
+    {
+        int max = (int)renderTarget.GetMaximumBitmapSize();
+        RetainedBitmap.ValidateDimensions(width, height, max);
+
+        var size = new D2D1_SIZE_U((uint)width, (uint)height);
+        var props = new D2D1_BITMAP_PROPERTIES
+        {
+            PixelFormat = new D2D1_PIXEL_FORMAT { Format = DxgiFormat.B8G8R8A8_UNORM, AlphaMode = D2D1_ALPHA_MODE.Premultiplied },
+            DpiX = 96f,
+            DpiY = 96f,
+        };
+
+        int hr = renderTarget.CreateBitmap(size, IntPtr.Zero, 0, (IntPtr)(&props), out IntPtr native);
+        System.Runtime.InteropServices.Marshal.ThrowExceptionForHR(hr);
+
+        var handle = new RetainedBitmap(native, width, height, _deviceGeneration);
+        _retainedBitmaps.Add(new WeakReference<RetainedBitmap>(handle));
+        return handle;
     }
 
     public void Dispose()

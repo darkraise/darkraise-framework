@@ -29,6 +29,7 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
 
     private readonly ID2D1RenderTarget _rt;
     private readonly D2DDeviceContextHelper? _deviceContext;
+    private readonly D2DRenderTargetManager? _renderTargetManager;
     private Dictionary<int, ID2D1SolidColorBrush> _brushCache = [];
     private Dictionary<int, ID2D1SolidColorBrush> _brushCachePrev = [];
     private readonly Dictionary<
@@ -65,10 +66,15 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
     /// <summary>Number of native dashed stroke styles currently cached. Test hook for the LRU bound.</summary>
     internal int NativeStrokeStyleCount => _dashStrokeStyleCache.Count;
 
-    public Direct2DDrawingContext(ID2D1RenderTarget renderTarget, D2DDeviceContextHelper? deviceContext = null)
+    public Direct2DDrawingContext(
+        ID2D1RenderTarget renderTarget,
+        D2DDeviceContextHelper? deviceContext = null,
+        D2DRenderTargetManager? renderTargetManager = null
+    )
     {
         _rt = renderTarget;
         _deviceContext = deviceContext;
+        _renderTargetManager = renderTargetManager;
     }
 
     /// <summary>
@@ -1419,6 +1425,29 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
             Marshal.Release(_imageCacheBitmap);
         _imageCacheBitmap = IntPtr.Zero;
         _imageCacheKey = null;
+    }
+
+    // ── Retained bitmaps (FX-01) ──
+
+    /// <summary>
+    /// Create a retained GPU bitmap valid across frames (FX-01 part 1). Requires an owning
+    /// <see cref="D2DRenderTargetManager"/> — passed at construction — since that is where the
+    /// live-bitmap registry and device-generation counter live (device-loss recreation lands in a
+    /// later FX-01 part). Allocation itself happens against this context's own render target rather
+    /// than the manager's HWND-bound <see cref="D2DRenderTargetManager.RenderTarget"/> property, so the
+    /// call works identically whether this context wraps a live window surface or the HWND-free
+    /// software DC target the offscreen test/screenshot harnesses use.
+    /// </summary>
+    public RetainedBitmap CreateRetainedBitmap(int width, int height)
+    {
+        // Matches the codebase's established cross-thread guard idiom (Binding.cs et al.): only
+        // enforce while a message loop is actually pumping, so headless/offscreen test harnesses
+        // (no MessageLoop.Run() ever called) are unaffected.
+        if (Core.MessageLoop.IsRunning && !Core.MessageLoop.CheckAccess())
+            throw new InvalidOperationException("CreateRetainedBitmap must be called from the UI thread.");
+        if (_renderTargetManager is null)
+            throw new NotSupportedException("This drawing context has no owning D2DRenderTargetManager.");
+        return _renderTargetManager.CreateRetainedBitmap(_rt, width, height);
     }
 
     // ── Box shadow ──

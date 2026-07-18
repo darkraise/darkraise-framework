@@ -26,8 +26,16 @@ internal static class D2DOffscreenHarness
 
     /// <summary>
     /// Runs <paramref name="draw"/> against a live D2D context over a transparent size×size surface.
+    /// <paramref name="renderTargetManager"/> is optional and wires the context to a
+    /// <see cref="D2DRenderTargetManager"/> (FX-01) — e.g. one constructed with a null HWND and never
+    /// <c>Create()</c>d — for tests exercising APIs like <c>CreateRetainedBitmap</c> that require an
+    /// owning manager but must stay HWND-free.
     /// </summary>
-    internal static Surface Render(int size, Action<Direct2DDrawingContext> draw)
+    internal static Surface Render(
+        int size,
+        Action<Direct2DDrawingContext> draw,
+        D2DRenderTargetManager? renderTargetManager = null
+    )
     {
         D2DFactoryManager.Initialize();
 
@@ -74,7 +82,7 @@ internal static class D2DOffscreenHarness
             };
             Assert.Equal(0, dcRt!.BindDC(memDc, in bindRect));
 
-            ctx = new Direct2DDrawingContext(dcRt);
+            ctx = new Direct2DDrawingContext(dcRt, renderTargetManager: renderTargetManager);
             dcRt.BeginDraw();
             dcRt.Clear(IntPtr.Zero); // transparent black
             ctx.BeginFrame();

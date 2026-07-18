@@ -1,5 +1,7 @@
 namespace Darkraise.Win32UI.Graphics.Direct2D;
 
+using System.Runtime.InteropServices;
+
 /// <summary>
 /// Helper for releasing COM objects created via <c>[GeneratedComInterface]</c>.
 /// Generated COM wrappers implement <see cref="IDisposable"/> which calls
@@ -16,5 +18,15 @@ internal static class ComHelper
         if (comObject is IDisposable d)
             d.Dispose();
         comObject = null;
+    }
+
+    /// <summary>
+    /// Release a raw (non-source-generated) COM pointer, e.g. an <c>ID2D1Bitmap*</c> obtained via an
+    /// <c>out IntPtr</c> parameter. No-op for <see cref="IntPtr.Zero"/>.
+    /// </summary>
+    public static void ReleaseRaw(IntPtr comPtr)
+    {
+        if (comPtr != IntPtr.Zero)
+            Marshal.Release(comPtr);
     }
 }
