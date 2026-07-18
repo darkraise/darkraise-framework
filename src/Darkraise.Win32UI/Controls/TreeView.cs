@@ -545,6 +545,8 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         {
             foreach (var d in node.TrailingDecorations)
             {
+                if (d.Column < 0)
+                    continue;
                 widths ??= [];
                 while (widths.Count <= d.Column)
                     widths.Add(0);

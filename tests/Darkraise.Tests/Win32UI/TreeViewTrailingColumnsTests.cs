@@ -101,4 +101,53 @@ public class TreeViewTrailingColumnsTests
         var countRightMost = ctx.Texts.Where(t => t.Text == "5").Max(TextRight);
         Assert.True(Close(badgeRightMost, countRightMost), "packed layout must be unchanged by the opt-out");
     }
+
+    [Fact]
+    public void Aligned_NegativeColumn_DoesNotThrow_AndIsNotPainted()
+    {
+        var tree = new TreeView
+        {
+            Width = W,
+            Height = H,
+            NodeHeight = 24,
+            AlignTrailingColumns = true,
+        };
+
+        var normal = new TreeNode { Text = "Normal" };
+        normal.TrailingDecorations.Add(TreeDecoration.Muted("5", column: 0));
+
+        var stray = new TreeNode { Text = "Stray" };
+        stray.TrailingDecorations.Add(TreeDecoration.Muted("orphan", column: -1));
+
+        tree.Nodes.Add(normal);
+        tree.Nodes.Add(stray);
+        tree.RefreshNodes();
+        tree.IsVisualNode = true;
+        tree.ArrangeOverride(new Rectangle(0, 0, W, H));
+
+        var ctx = Render(tree);
+
+        Assert.DoesNotContain(ctx.Texts, t => t.Text == "orphan");
+    }
+
+    [Fact]
+    public void Aligned_HoveredActionsRow_LabelClampsToTrailingBlockLeft()
+    {
+        var tree = Tree(align: true);
+        var alpha = tree.Nodes[0];
+        alpha.Actions.Add(new TreeNodeAction { Icon = IconKind.Folder, OnClick = static _ => { } });
+
+        int chipX = W - 12; // inside the right-edge action chip
+        int rowY = 12; // first row, NodeHeight / 2
+        tree.OnMouseMove(chipX, rowY); // hover so actions paint instead of decorations
+
+        var ctx = Render(tree);
+
+        var hoveredLabel = ctx.Texts.First(t => t.Text == "Alpha");
+        var nonHoveredLabel = ctx.Texts.First(t => t.Text == "Beta");
+        Assert.True(
+            Close(TextRight(hoveredLabel), TextRight(nonHoveredLabel)),
+            "hovered row's label must clip to the same trailing block left edge as a non-hovered row"
+        );
+    }
 }
