@@ -110,12 +110,66 @@ internal sealed class D2DRenderTargetManager : IDisposable
         return endDrawHr == D2DErrors.D2DERR_RECREATE_TARGET;
     }
 
-    /// <summary>Recreate after device loss.</summary>
+    /// <summary>Recreate after device loss, repopulating every live retained bitmap (D28).</summary>
     public void Recreate()
     {
         Dispose();
         Create();
+        RecreateBitmaps(RenderTarget);
     }
+
+    /// <summary>
+    /// Repopulate every live, non-disposed retained bitmap against <paramref name="renderTarget"/> at a
+    /// freshly-bumped device generation: release each handle's stale native pointer, allocate a fresh
+    /// one, and raise <see cref="RetainedBitmap.ContentLost"/> (D28 — the framework keeps no CPU shadow
+    /// copy, so the bitmap comes back empty and the owner re-uploads the whole frame).
+    ///
+    /// Prunes dead weak references AND disposed handles. A disposed handle's <c>Dispose()</c> already
+    /// ran and will never release a pointer allocated for it after the fact — so
+    /// <c>NativeBitmap == IntPtr.Zero</c> (the disposed marker) is checked and the handle is skipped
+    /// BEFORE calling CreateBitmap, not filtered out afterward, or a fresh native bitmap would leak into
+    /// a handle nothing will ever release.
+    /// </summary>
+    private unsafe void RecreateBitmaps(ID2D1RenderTarget renderTarget)
+    {
+        _deviceGeneration++;
+
+        for (int i = _retainedBitmaps.Count - 1; i >= 0; i--)
+        {
+            if (!_retainedBitmaps[i].TryGetTarget(out var handle) || handle.NativeBitmap == IntPtr.Zero)
+            {
+                _retainedBitmaps.RemoveAt(i); // prune dead weak refs and disposed handles (Fix 1)
+                continue;
+            }
+
+            var size = new D2D1_SIZE_U((uint)handle.Width, (uint)handle.Height);
+            var props = new D2D1_BITMAP_PROPERTIES
+            {
+                PixelFormat = new D2D1_PIXEL_FORMAT
+                {
+                    Format = DxgiFormat.B8G8R8A8_UNORM,
+                    AlphaMode = D2D1_ALPHA_MODE.Premultiplied,
+                },
+                DpiX = 96f,
+                DpiY = 96f,
+            };
+
+            int hr = renderTarget.CreateBitmap(size, IntPtr.Zero, 0, (IntPtr)(&props), out IntPtr native);
+            System.Runtime.InteropServices.Marshal.ThrowExceptionForHR(hr);
+
+            handle.RecreateNative(native, _deviceGeneration); // releases the old pointer; raises ContentLost
+        }
+    }
+
+    /// <summary>
+    /// Test seam (FX-01 part 5): drives the device-loss recreate walk against an explicit render target
+    /// instead of the HWND-bound <see cref="Create"/> path — <see cref="Create"/> calls
+    /// <c>CreateHwndRenderTarget</c>, which needs a real HWND, and the suite's HwndGuard throws on any
+    /// <c>NativeWindow.CreateHandle</c>. Tests pass a second, distinct offscreen render target (see
+    /// <c>D2DOffscreenHarness.CreateStandaloneRenderTarget</c>) so recreation is proven against a
+    /// genuinely new target, matching the shape of real device loss, without ever creating a window.
+    /// </summary>
+    internal void SimulateDeviceLoss(ID2D1RenderTarget renderTarget) => RecreateBitmaps(renderTarget);
 
     /// <summary>Current device generation, bumped on device-loss recreation (FX-01, later part). Test hook.</summary>
     internal int DeviceGeneration => _deviceGeneration;

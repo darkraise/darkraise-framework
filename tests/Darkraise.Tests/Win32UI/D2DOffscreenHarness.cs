@@ -104,4 +104,80 @@ internal static class D2DOffscreenHarness
             NativeMethods.ReleaseDC(IntPtr.Zero, screenDc);
         }
     }
+
+    /// <summary>
+    /// Create a standalone HWND-free software DC render target bound to a size×size DIB section,
+    /// without entering a BeginDraw/EndDraw cycle or running a draw callback — for tests that need to
+    /// hold a render target open across multiple operations (FX-01 device-loss tests: swap in a second,
+    /// distinct render target to simulate recreation against a genuinely new target). CreateBitmap is a
+    /// resource-creation call on <c>ID2D1RenderTarget</c> and does not require an active
+    /// BeginDraw/EndDraw bracket. Dispose the returned scope to release the render target and the
+    /// backing DIB/DC.
+    /// </summary>
+    internal static RenderTargetScope CreateStandaloneRenderTarget(int size)
+    {
+        D2DFactoryManager.Initialize();
+
+        IntPtr screenDc = NativeMethods.GetDC(IntPtr.Zero);
+        IntPtr memDc = NativeMethods.CreateCompatibleDC(screenDc);
+        var bmi = new BITMAPINFOHEADER
+        {
+            biSize = (uint)Marshal.SizeOf<BITMAPINFOHEADER>(),
+            biWidth = size,
+            biHeight = -size, // top-down
+            biPlanes = 1,
+            biBitCount = 32,
+            biCompression = 0, // BI_RGB
+        };
+        IntPtr dib = NativeMethods.CreateDIBSection(memDc, in bmi, 0, out _, IntPtr.Zero, 0);
+        IntPtr oldObj = NativeMethods.SelectObject(memDc, dib);
+
+        var props = new D2D1_RENDER_TARGET_PROPERTIES
+        {
+            Type = D2D1_RENDER_TARGET_TYPE.Software,
+            PixelFormat = new D2D1_PIXEL_FORMAT { Format = DxgiFormat.B8G8R8A8_UNORM, AlphaMode = D2D1_ALPHA_MODE.Premultiplied },
+            DpiX = 96,
+            DpiY = 96,
+            Usage = D2D1_RENDER_TARGET_USAGE.None,
+            MinLevel = D2D1_FEATURE_LEVEL.Default,
+        };
+        int hr = D2DFactoryManager.D2DFactory.CreateDCRenderTarget(in props, out var dcRt);
+        Assert.True(hr == 0 && dcRt is not null, $"CreateDCRenderTarget hr=0x{hr:X8}");
+
+        var bindRect = new D2D_RECT_L
+        {
+            Left = 0,
+            Top = 0,
+            Right = size,
+            Bottom = size,
+        };
+        Assert.Equal(0, dcRt!.BindDC(memDc, in bindRect));
+
+        return new RenderTargetScope(dcRt!, screenDc, memDc, dib, oldObj);
+    }
+
+    /// <summary>
+    /// Owns a standalone offscreen DC render target from <see cref="CreateStandaloneRenderTarget"/>.
+    /// Disposing releases the native render target and the backing DIB/DC.
+    /// </summary>
+    internal sealed class RenderTargetScope(
+        ID2D1DCRenderTarget renderTarget,
+        IntPtr screenDc,
+        IntPtr memDc,
+        IntPtr dib,
+        IntPtr oldObj
+    ) : IDisposable
+    {
+        internal ID2D1DCRenderTarget RenderTarget { get; } = renderTarget;
+
+        public void Dispose()
+        {
+            var rt = RenderTarget;
+            ComHelper.Release(ref rt);
+            NativeMethods.SelectObject(memDc, oldObj);
+            NativeMethods.DeleteObject(dib);
+            NativeMethods.DeleteDC(memDc);
+            NativeMethods.ReleaseDC(IntPtr.Zero, screenDc);
+        }
+    }
 }

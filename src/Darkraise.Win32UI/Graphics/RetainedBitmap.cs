@@ -36,13 +36,32 @@ public sealed class RetainedBitmap : IDisposable
     internal IntPtr NativeBitmap => _nativeBitmap;
     internal int DeviceGeneration => _deviceGeneration;
 
-    /// <summary>Swap in a newly-recreated native bitmap after device loss (FX-01, later part).</summary>
+    /// <summary>
+    /// Swap in a newly-recreated native bitmap after device loss (FX-01 part 5). The manager's recreate
+    /// walk (<c>D2DRenderTargetManager.RecreateBitmaps</c>) already skips disposed handles before ever
+    /// allocating a replacement bitmap for them — this guard is a second line of defense so a disposed
+    /// handle can never be resurrected even if a future caller reaches this method directly.
+    /// </summary>
     internal void RecreateNative(IntPtr newBitmap, int generation)
     {
+        if (_disposed)
+        {
+            Direct2D.ComHelper.ReleaseRaw(newBitmap); // caller already allocated it — don't leak it
+            return;
+        }
+
+        Direct2D.ComHelper.ReleaseRaw(_nativeBitmap); // release the stale native bitmap before replacing it
         _nativeBitmap = newBitmap;
         _deviceGeneration = generation;
         IsContentLost = true;
-        ContentLost?.Invoke(); // UI thread — the manager raises this during recreation.
+
+        // Matches the codebase's established cross-thread marshalling idiom (Binding.OnSourceChanged et
+        // al.): raise inline when already on the UI thread (or no message loop is pumping, e.g. headless
+        // tests/harnesses), otherwise hop via BeginInvoke so subscribers are never touched off-thread.
+        if (!Core.MessageLoop.IsRunning || Core.MessageLoop.CheckAccess())
+            ContentLost?.Invoke();
+        else
+            Core.MessageLoop.BeginInvoke(() => ContentLost?.Invoke());
     }
 
     /// <summary>Dimension guard shared by CreateRetainedBitmap. Pure; unit-testable without D2D.</summary>
