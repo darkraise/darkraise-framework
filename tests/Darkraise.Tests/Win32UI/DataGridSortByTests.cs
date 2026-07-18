@@ -84,6 +84,21 @@ public class DataGridSortByTests
     }
 
     [Fact]
+    public void SetSortIndicator_ByReference_ResolvesTheLiveIndex_UnderTheSelectionColumnShift()
+    {
+        var grid = MakeGrid();
+        var startedCol = grid.Columns[1]; // "Started" — before the selection marker shifts indices
+        grid.ShowSelectionColumn = true; // inserts a checkbox marker at Columns[0], shifting Started to 2
+
+        grid.SetSortIndicator(startedCol, SortDirection.Ascending);
+
+        // The reference overload resolves the SHIFTED live index — the icon owns the right column, the
+        // same shift-survival the SortBy reference overload guards (the config the Data manager uses).
+        Assert.Equal(grid.Columns.IndexOf(startedCol), grid.SortColumnIndexForTest);
+        Assert.Equal(SortDirection.Ascending, startedCol.SortDirection);
+    }
+
+    [Fact]
     public void SortBy_SetsTheColumnDirectionAndIconOwner()
     {
         var grid = MakeGrid();

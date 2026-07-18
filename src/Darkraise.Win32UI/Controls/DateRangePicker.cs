@@ -245,12 +245,18 @@ public class DateRangePicker : Panel
         // The programmatic seeding writes RangeStart/RangeEnd, which fire Calendar.RangeChanged; guard so
         // that seeding is not mistaken for a user commit.
         _syncing = true;
-        _calendar.MinDate = _minDate;
-        _calendar.MaxDate = _maxDate;
-        _calendar.DisplayDate = _rangeEnd ?? _rangeStart ?? DateTime.Today;
-        _calendar.RangeStart = _rangeStart;
-        _calendar.RangeEnd = _rangeEnd;
-        _syncing = false;
+        try
+        {
+            _calendar.MinDate = _minDate;
+            _calendar.MaxDate = _maxDate;
+            _calendar.DisplayDate = _rangeEnd ?? _rangeStart ?? DateTime.Today;
+            _calendar.RangeStart = _rangeStart;
+            _calendar.RangeEnd = _rangeEnd;
+        }
+        finally
+        {
+            _syncing = false;
+        }
     }
 
     private void ShowPopover()
