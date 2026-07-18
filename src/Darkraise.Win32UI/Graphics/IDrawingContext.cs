@@ -234,6 +234,10 @@ public interface IDrawingContext : IDisposable
     /// Stroke the path described by <paramref name="path"/> with a dash pattern (FX-05). Default
     /// no-op for non-bitmap backends.
     /// </summary>
+    /// <param name="path">The path to stroke.</param>
+    /// <param name="color">Stroke color.</param>
+    /// <param name="thickness">Stroke width in DIPs.</param>
+    /// <param name="dash">Dash pattern and animation offset.</param>
     /// <param name="lineCap">0 = flat, 1 = square, 2 = round.</param>
     /// <param name="lineJoin">0 = miter, 1 = bevel, 2 = round.</param>
     void StrokePath(IPathBuilder path, Color color, float thickness, in DashStyle dash, int lineCap = 0, int lineJoin = 0)
