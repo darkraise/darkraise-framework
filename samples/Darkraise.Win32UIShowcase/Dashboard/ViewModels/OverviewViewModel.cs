@@ -85,6 +85,15 @@ public sealed class OverviewViewModel : DarkraiseScreen
         OnPropertyChanged(nameof(CanRetry));
     }
 
+    /// <summary>Test seam: seed an explicit run set. The real VM seeds unique job names, so the
+    /// value-equal collision that <c>Requeue</c>'s identity lookup guards against cannot arise from the
+    /// seed alone.</summary>
+    internal void SeedRunsForTest(IReadOnlyList<JobRun> runs)
+    {
+        _runs = [.. runs];
+        ApplyFilter();
+    }
+
     /// <summary>Toolbar "Retry run": flips every checked Failed row to Queued and toasts.</summary>
     public void RetryChecked()
     {
@@ -127,7 +136,9 @@ public sealed class OverviewViewModel : DarkraiseScreen
 
     private void Requeue(JobRun run)
     {
-        int index = _runs.IndexOf(run);
+        // Reference identity, not value equality: JobRun is a record, so a future seed with two
+        // value-equal rows would let IndexOf flip the wrong (first-matching) instance.
+        int index = _runs.FindIndex(r => ReferenceEquals(r, run));
         if (index >= 0)
             _runs[index] = run with { Status = RunStatus.Queued };
     }

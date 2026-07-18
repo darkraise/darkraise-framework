@@ -34,6 +34,23 @@ public class DashboardOverviewViewModelTests
     }
 
     [Fact]
+    public void Requeue_FlipsTheCheckedInstance_NotTheFirstValueEqualRow()
+    {
+        var vm = new OverviewViewModel();
+        var first = new JobRun("dup", IconKind.Zap, "Manual", RunStatus.Failed, null, null, "now");
+        var second = first with { }; // a distinct instance, value-equal to `first`
+        vm.SeedRunsForTest([first, second]);
+        vm.SetChecked([second]); // check the SECOND instance
+
+        vm.RetryChecked();
+
+        // Only the checked instance (`second`, index 1) flips to Queued; `first` (index 0) stays Failed.
+        // A value-equality IndexOf would flip `first` instead (the first value-equal match).
+        Assert.Equal(RunStatus.Failed, vm.FilteredRuns[0].Status);
+        Assert.Equal(RunStatus.Queued, vm.FilteredRuns[1].Status);
+    }
+
+    [Fact]
     public async Task StatusFilter_NarrowsToTheStatus_AndAllRestores()
     {
         var vm = await ActivatedVm();
