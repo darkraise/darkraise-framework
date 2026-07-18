@@ -134,6 +134,24 @@ public interface IDrawingContext : IDisposable
     /// <summary>Draw an axis-aligned ellipse outline.</summary>
     void DrawEllipse(float x, float y, float w, float h, Color color, float thickness = 1f);
 
+    // ── Dashed stroke operations (FX-05: marching-ants selection outline) ──
+
+    /// <summary>
+    /// Draw an axis-aligned rectangle outline with a dash pattern. Default no-op for non-bitmap
+    /// backends (mirrors <see cref="DrawImageData"/>); the Direct2D backend resolves a cached native
+    /// stroke style for <paramref name="dash"/>.
+    /// </summary>
+    void DrawRectangle(float x, float y, float w, float h, Color color, float thickness, in DashStyle dash)
+    {
+        // No-op default.
+    }
+
+    /// <summary>Draw a straight line segment with a dash pattern. Default no-op for non-bitmap backends.</summary>
+    void DrawLine(float x1, float y1, float x2, float y2, Color color, float thickness, in DashStyle dash)
+    {
+        // No-op default.
+    }
+
     // ── Text ──
 
     /// <summary>Draw a string inside the specified layout rectangle.</summary>
@@ -211,6 +229,17 @@ public interface IDrawingContext : IDisposable
     /// <param name="lineCap">0 = flat, 1 = square, 2 = round.</param>
     /// <param name="lineJoin">0 = miter, 1 = bevel, 2 = round.</param>
     void StrokePath(IPathBuilder path, Color color, float thickness = 1f, int lineCap = 0, int lineJoin = 0);
+
+    /// <summary>
+    /// Stroke the path described by <paramref name="path"/> with a dash pattern (FX-05). Default
+    /// no-op for non-bitmap backends.
+    /// </summary>
+    /// <param name="lineCap">0 = flat, 1 = square, 2 = round.</param>
+    /// <param name="lineJoin">0 = miter, 1 = bevel, 2 = round.</param>
+    void StrokePath(IPathBuilder path, Color color, float thickness, in DashStyle dash, int lineCap = 0, int lineJoin = 0)
+    {
+        // No-op default.
+    }
 
     // ── State management ──
 

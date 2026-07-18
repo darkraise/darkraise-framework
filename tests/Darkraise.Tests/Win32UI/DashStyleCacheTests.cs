@@ -75,4 +75,21 @@ public class DashStyleCacheTests
         Assert.Equal(first, second);
         Assert.Equal(1, factoryCalls);
     }
+
+    [Fact]
+    public void Clear_ReleasesEveryEntry_AndEmptiesTheCache()
+    {
+        int released = 0;
+        var lru = new StrokeStyleLru<nint>(capacity: 32, release: _ => released++);
+        for (int i = 0; i < 5; i++)
+        {
+            var dash = DashStyle.Dash(4, 4, offset: i);
+            lru.GetOrCreate(in dash, 0, 0, static () => (nint)1, out _);
+        }
+
+        lru.Clear();
+
+        Assert.Equal(0, lru.Count);
+        Assert.Equal(5, released);
+    }
 }

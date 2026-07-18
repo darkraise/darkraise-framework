@@ -50,6 +50,21 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
     private D2D1_MATRIX_3X2_F _currentTransform = D2D1_MATRIX_3X2_F.Identity;
     private readonly Dictionary<int, ID2D1StrokeStyle> _strokeStyleCache = [];
 
+    // Dashed stroke styles (FX-05) live in a separate bounded LRU, keyed by dash pattern + offset +
+    // cap/join, so an animated marching-ants offset can never grow this cache unboundedly the way a
+    // plain Dictionary would (a distinct offset every frame = a distinct native style every frame).
+    private readonly StrokeStyleLru<ID2D1StrokeStyle> _dashStrokeStyleCache = new(
+        capacity: 32,
+        release: static style =>
+        {
+            var s = style;
+            ComHelper.Release(ref s);
+        }
+    );
+
+    /// <summary>Number of native dashed stroke styles currently cached. Test hook for the LRU bound.</summary>
+    internal int NativeStrokeStyleCount => _dashStrokeStyleCache.Count;
+
     public Direct2DDrawingContext(ID2D1RenderTarget renderTarget, D2DDeviceContextHelper? deviceContext = null)
     {
         _rt = renderTarget;
@@ -381,6 +396,40 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
         _rt.DrawEllipse(in ellipse, GetBrush(color), thickness, null);
     }
 
+    // ── Dashed stroke operations (FX-05) ──
+
+    public void DrawRectangle(float x, float y, float w, float h, Color color, float thickness, in DashStyle dash)
+    {
+        if (dash.IsSolid)
+        {
+            DrawRectangle(x, y, w, h, color, thickness);
+            return;
+        }
+        if (color.A == 0 || thickness <= 0f)
+            return;
+        float half = thickness / 2f;
+        var rect = new D2D1_RECT_F(x + half, y + half, x + w - half, y + h - half);
+        _rt.DrawRectangle(in rect, GetBrush(color), thickness, ResolveDashStrokeStyle(in dash, 0, 0));
+    }
+
+    public void DrawLine(float x1, float y1, float x2, float y2, Color color, float thickness, in DashStyle dash)
+    {
+        if (dash.IsSolid)
+        {
+            DrawLine(x1, y1, x2, y2, color, thickness);
+            return;
+        }
+        if (color.A == 0 || thickness <= 0f)
+            return;
+        _rt.DrawLine(
+            new D2D1_POINT_2F(x1, y1),
+            new D2D1_POINT_2F(x2, y2),
+            GetBrush(color),
+            thickness,
+            ResolveDashStrokeStyle(in dash, 0, 0)
+        );
+    }
+
     // ── Text ──
 
     // UI text is single-line by default: tab headers, button captions, list rows etc. all want
@@ -557,6 +606,26 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
         _rt.DrawGeometry(geom, GetBrush(color), thickness, strokeStyle);
     }
 
+    /// <summary>Stroke the path described by <paramref name="path"/> with a dash pattern (FX-05).</summary>
+    public void StrokePath(IPathBuilder path, Color color, float thickness, in DashStyle dash, int lineCap = 0, int lineJoin = 0)
+    {
+        if (dash.IsSolid)
+        {
+            StrokePath(path, color, thickness, lineCap, lineJoin);
+            return;
+        }
+
+        if (path is not D2DPathBuilder d2dPath)
+            return;
+
+        if (!d2dPath.IsClosed)
+            d2dPath.Close();
+        if (d2dPath.Geometry is not { } geom)
+            return;
+
+        _rt.DrawGeometry(geom, GetBrush(color), thickness, ResolveDashStrokeStyle(in dash, lineCap, lineJoin));
+    }
+
     private ID2D1StrokeStyle? GetStrokeStyle(int lineCap, int lineJoin)
     {
         if (lineCap == 0 && lineJoin == 0)
@@ -582,6 +651,44 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
 
         _strokeStyleCache[key] = style;
         return style;
+    }
+
+    /// <summary>
+    /// Resolve (creating and caching on a miss) the native dashed stroke style for
+    /// <paramref name="dash"/> + cap/join. <c>D2D1_DASH_STYLE_CUSTOM</c> (5) selects the caller-supplied
+    /// pattern passed via <c>ID2D1Factory.CreateStrokeStyle</c>'s dash-array parameter — mirrors
+    /// <see cref="GetStrokeStyle"/>'s solid-style call, which passes <c>null, 0</c> for that same
+    /// parameter.
+    /// </summary>
+    private ID2D1StrokeStyle ResolveDashStrokeStyle(in DashStyle dash, int lineCap, int lineJoin)
+    {
+        float offset = dash.Offset;
+        // ReadOnlySpan can't cross the factory closure, and CreateStrokeStyle's dashes parameter is a
+        // managed float[] (marshalled as LPArray) rather than a pointer+count pair — copy once here.
+        float[] pattern = dash.Pattern.ToArray();
+
+        return _dashStrokeStyleCache.GetOrCreate(
+            in dash,
+            lineCap,
+            lineJoin,
+            () =>
+            {
+                var props = new D2D1_STROKE_STYLE_PROPERTIES
+                {
+                    StartCap = (D2D1_CAP_STYLE)lineCap,
+                    EndCap = (D2D1_CAP_STYLE)lineCap,
+                    DashCap = (D2D1_CAP_STYLE)lineCap,
+                    LineJoin = (D2D1_LINE_JOIN)lineJoin,
+                    MiterLimit = 10f,
+                    DashStyle = 5, // D2D1_DASH_STYLE_CUSTOM
+                    DashOffset = offset,
+                };
+                int hr = D2DFactoryManager.D2DFactory.CreateStrokeStyle(in props, pattern, (uint)pattern.Length, out var style);
+                Marshal.ThrowExceptionForHR(hr);
+                return style;
+            },
+            out _
+        );
     }
 
     // ── State management ──
@@ -1560,6 +1667,8 @@ internal sealed class Direct2DDrawingContext : IDrawingContext
             ComHelper.Release(ref s);
         }
         _strokeStyleCache.Clear();
+
+        _dashStrokeStyleCache.Clear();
 
         // Release any held geometry pointers
         foreach (var entry in _clipStack)

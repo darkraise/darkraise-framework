@@ -50,4 +50,13 @@ internal sealed class StrokeStyleLru<THandle>
 
         return style;
     }
+
+    /// <summary>Release every cached entry through <c>release</c> and empty the cache. Call on owner disposal.</summary>
+    public void Clear()
+    {
+        foreach (var node in _order)
+            _release?.Invoke(node.Style);
+        _order.Clear();
+        _map.Clear();
+    }
 }
