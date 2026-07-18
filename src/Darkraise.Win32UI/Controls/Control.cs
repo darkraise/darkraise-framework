@@ -1089,6 +1089,9 @@ public abstract class Control : IDisposable
 
     protected internal virtual void OnMouseUp(MouseButton button, int x, int y) { }
 
+    /// <summary>Wheel handler offered before the internal scroll walk; return true to consume. FX-03.</summary>
+    protected internal virtual bool OnMouseWheel(in MouseWheelEventArgs e) => false;
+
     /// <summary>Capture all mouse input to this control (drag operations). FX-02.</summary>
     public void CaptureMouse() => (OwnerWindow ?? FindOwnerWindow())?.InputRouter?.Capture(this);
 

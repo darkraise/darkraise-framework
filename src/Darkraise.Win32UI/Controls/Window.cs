@@ -1503,9 +1503,26 @@ public class Window : ContainerControl
         int screenY = HighWord(lParam);
         var pt = new POINT { X = screenX, Y = screenY };
         NativeMethods.ScreenToClient(Handle, ref pt);
-        var target = HitTestEngine.HitTest(this, ToLogical(pt.X), ToLogical(pt.Y));
+        int lx = ToLogical(pt.X),
+            ly = ToLogical(pt.Y);
+        var target = HitTestEngine.HitTest(this, lx, ly);
         int delta = HighWord(wParam);
         bool horizontal = msg == NativeConstants.WM_MOUSEHWHEEL || (LowWord(wParam) & NativeConstants.MK_SHIFT) != 0;
+
+        var mods = KeyModifiers.None;
+        if ((NativeMethods.GetKeyState(0x11) & 0x8000) != 0)
+            mods |= KeyModifiers.Ctrl; // VK_CONTROL
+        if ((NativeMethods.GetKeyState(0x10) & 0x8000) != 0)
+            mods |= KeyModifiers.Shift; // VK_SHIFT
+        if ((NativeMethods.GetKeyState(0x12) & 0x8000) != 0)
+            mods |= KeyModifiers.Alt; // VK_MENU
+
+        var wheelArgs = new MouseWheelEventArgs(delta, horizontal, mods, lx, ly);
+        if (WheelRouter.Dispatch(target, in wheelArgs))
+        {
+            _inputRouter?.RefreshHoverAtCursor();
+            return;
+        }
 
         var current = target;
         while (current is not null)
