@@ -499,6 +499,7 @@ public static partial class DramlRegistry
         RegisterTierALeaves();
         RegisterHierarchies();
         RegisterItemModel();
+        RegisterContainers();
     }
 
     // ValueGetter runs during paint, so data problems (a row type missing the property) render a
