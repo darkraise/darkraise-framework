@@ -1,0 +1,36 @@
+<View>
+  <ScrollViewer>
+    <Stack Gap="Lg" Padding="24">
+      <Label Text="Range &amp; Rating" FontSize="Xl" Bold="true" />
+
+      <Label Text="Sliders" FontSize="Lg" Bold="true" />
+      <Stack Gap="Md" Width="360">
+        <Slider Value="0.4" />
+        <Inline Gap="Lg" Align="Center">
+          <AngleSlider ValueDegrees="120" Step="15" />
+          <RatingGroup Value="3.5" Max="5" AllowHalf="true" Icon="Star" IconSize="22" />
+        </Inline>
+      </Stack>
+
+      <Divider />
+
+      <Label Text="Progress" FontSize="Lg" Bold="true" />
+      <Inline Gap="Lg" Align="Center">
+        <Stack Gap="Sm" Width="300">
+          <ProgressBar Value="0.7" />
+          <ProgressBar Value="0.35" />
+        </Stack>
+        <CircularProgressBar Value="65" Max="100" Shape="Ring" Variant="Success" Size="Lg" ShowLabel="true" />
+        <CircularProgressBar IsIndeterminate="true" Shape="Gauge" Variant="Info" Size="Md" />
+      </Inline>
+
+      <Divider />
+
+      <Label Text="Steps &amp; Pagination" FontSize="Lg" Bold="true" />
+      <Stack Gap="Md">
+        <Steps Labels="Cart;Shipping;Payment;Review" CurrentStep="1" />
+        <Pagination TotalPages="10" CurrentPage="3" VisiblePageCount="5" Variant="Outlined" ShowFirstLast="true" />
+      </Stack>
+    </Stack>
+  </ScrollViewer>
+</View>

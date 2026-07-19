@@ -1,0 +1,52 @@
+<View>
+  <ScrollViewer>
+    <Stack Gap="Lg" Padding="24">
+      <Label Text="Feedback" FontSize="Xl" Bold="true" />
+
+      <Label Text="Alerts" FontSize="Lg" Bold="true" />
+      <Stack Gap="Sm">
+        <Alert Variant="Info" Title="Heads up" Description="A new version is available." />
+        <Alert Variant="Success" Title="Saved" Description="Your changes were saved successfully." />
+        <Alert Variant="Warning" Title="Careful" Description="This action affects billing." />
+        <Alert Variant="Destructive" Title="Error" Description="Could not reach the server." />
+      </Stack>
+
+      <Divider />
+
+      <Label Text="Banners" FontSize="Lg" Bold="true" />
+      <Stack Gap="Sm">
+        <Banner Variant="Info" Text="Scheduled maintenance this weekend." Icon="Info" Dismissible="true" />
+        <Banner Variant="Warning" Text="Your trial ends in 3 days." Icon="Clock" />
+      </Stack>
+
+      <Divider />
+
+      <Label Text="Badges, stats &amp; loaders" FontSize="Lg" Bold="true" />
+      <Inline Gap="Md" Align="Center">
+        <Badge Text="New" />
+        <Badge Text="Beta" />
+        <NotificationBell UnreadCount="7" />
+        <Spinner />
+      </Inline>
+      <Inline Gap="Lg" Align="Start">
+        <Stat Label="Revenue" Value="$48.2k" Trend="+12.5%" TrendIsPositive="true" Caption="vs last month" Icon="TrendingUp" />
+        <Stat Label="Active users" Value="1,204" Trend="-3.1%" TrendIsPositive="false" Caption="vs last week" Icon="Users" />
+      </Inline>
+
+      <Divider />
+
+      <Label Text="Skeleton &amp; notification card" FontSize="Lg" Bold="true" />
+      <Stack Gap="Sm" Width="360">
+        <Skeleton Height="16" />
+        <Skeleton Height="16" Width="240" />
+        <NotificationCard Variant="Success" Title="Deploy finished" Message="build #482 shipped to production." ShowClose="true" VariantBorder="true" />
+      </Stack>
+
+      <Divider />
+
+      <Label Text="Highlight &amp; marquee" FontSize="Lg" Bold="true" />
+      <Highlight Text="The quick brown fox jumps over the lazy dog" Query="fox" />
+      <Marquee Text="Breaking: draml now covers the full Win32UI control gallery." PixelsPerSecond="40" Width="360" />
+    </Stack>
+  </ScrollViewer>
+</View>

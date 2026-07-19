@@ -1,0 +1,38 @@
+<View>
+  <ScrollViewer>
+    <Stack Gap="Lg" Padding="24">
+      <Label Text="Date &amp; Time" FontSize="Xl" Bold="true" />
+
+      <Label Text="Pickers" FontSize="Lg" Bold="true" />
+      <Inline Gap="Lg" Align="Start">
+        <Stack Gap="Sm" Width="260">
+          <Label Text="DatePicker" FontSize="Sm" />
+          <DatePicker SelectedDate="2026-07-20" Format="yyyy-MM-dd" />
+          <Label Text="DateInput" FontSize="Sm" />
+          <DateInput Value="2026-07-20" MinDate="2020-01-01" MaxDate="2030-12-31" />
+          <Label Text="TimePicker" FontSize="Sm" />
+          <TimePicker Value="14:30" MinuteStep="15" />
+        </Stack>
+        <Stack Gap="Sm" Width="300">
+          <Label Text="DateRangePicker" FontSize="Sm" />
+          <DateRangePicker RangeStart="2026-07-01" RangeEnd="2026-07-15" Placeholder="Pick a range" />
+          <Label Text="CountdownTimer" FontSize="Sm" />
+          <CountdownTimer Initial="00:05:00" CountingDown="false" />
+        </Stack>
+      </Inline>
+
+      <Divider />
+
+      <Label Text="Calendar" FontSize="Lg" Bold="true" />
+      <Calendar
+        SelectedDate="2026-07-20"
+        SelectionMode="Single"
+        DisplayMode="Month"
+        FirstDayOfWeek="Monday"
+        ShowTodayButton="true"
+        ShowOutOfMonthDays="true"
+        Width="320"
+      />
+    </Stack>
+  </ScrollViewer>
+</View>

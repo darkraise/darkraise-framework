@@ -1,0 +1,79 @@
+<View>
+  <ScrollViewer>
+    <Stack Gap="Lg" Padding="24">
+      <Label Text="Layout" FontSize="Xl" Bold="true" />
+
+      <Label Text="Stack &amp; Inline" FontSize="Lg" Bold="true" />
+      <Inline Gap="Md" Align="Center" Justify="Start">
+        <Badge Text="One" />
+        <Badge Text="Two" />
+        <Badge Text="Three" />
+      </Inline>
+
+      <Divider />
+
+      <Label Text="Card, Box &amp; Panel" FontSize="Lg" Bold="true" />
+      <Inline Gap="Lg" Align="Start">
+        <Card Width="200" Padding="16">
+          <Stack Gap="Sm">
+            <Label Text="Card" Bold="true" />
+            <Label Text="A raised surface." FontSize="Sm" />
+          </Stack>
+        </Card>
+        <Box Variant="Muted" Rounded="Lg" Spacing="Md" Bordered="true" Width="200">
+          <Stack Gap="Sm">
+            <Label Text="Box" Bold="true" />
+            <Label Text="Muted, rounded, bordered." FontSize="Sm" />
+          </Stack>
+        </Box>
+        <Border Background="#1F2937" CornerRadius="8" Width="200" Height="80">
+          <Child>
+            <Center>
+              <Label Text="Border + Child" />
+            </Center>
+          </Child>
+        </Border>
+      </Inline>
+
+      <Divider />
+
+      <Label Text="Grid (12-column)" FontSize="Lg" Bold="true" />
+      <Grid Cols="Cols3" Gap="Md">
+        <Card Padding="12"><Label Text="A" /></Card>
+        <Card Padding="12"><Label Text="B" /></Card>
+        <Card Padding="12"><Label Text="C" /></Card>
+        <Card Padding="12"><Label Text="D" /></Card>
+        <Card Padding="12"><Label Text="E" /></Card>
+        <Card Padding="12"><Label Text="F" /></Card>
+      </Grid>
+
+      <Divider />
+
+      <Label Text="GridPanel (row/column definitions)" FontSize="Lg" Bold="true" />
+      <GridPanel Rows="Auto,Auto" Columns="120,*" Height="120">
+        <Label Text="Name" GridPanel.Row="0" GridPanel.Column="0" />
+        <TextBox Placeholder="Value" GridPanel.Row="0" GridPanel.Column="1" />
+        <Label Text="Notes" GridPanel.Row="1" GridPanel.Column="0" />
+        <Textarea Placeholder="Details" GridPanel.Row="1" GridPanel.Column="1" />
+      </GridPanel>
+
+      <Divider />
+
+      <Label Text="WrapPanel &amp; UniformGrid" FontSize="Lg" Bold="true" />
+      <WrapPanel>
+        <Badge Text="alpha" />
+        <Badge Text="bravo" />
+        <Badge Text="charlie" />
+        <Badge Text="delta" />
+        <Badge Text="echo" />
+        <Badge Text="foxtrot" />
+      </WrapPanel>
+      <UniformGrid Height="90">
+        <Card Padding="8"><Center><Label Text="1" /></Center></Card>
+        <Card Padding="8"><Center><Label Text="2" /></Center></Card>
+        <Card Padding="8"><Center><Label Text="3" /></Center></Card>
+        <Card Padding="8"><Center><Label Text="4" /></Center></Card>
+      </UniformGrid>
+    </Stack>
+  </ScrollViewer>
+</View>

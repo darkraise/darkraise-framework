@@ -1,0 +1,79 @@
+<View>
+  <ScrollViewer>
+    <Stack Gap="Lg" Padding="24">
+      <Label Text="Menus &amp; Tabs" FontSize="Xl" Bold="true" />
+
+      <Label Text="Menu bar" FontSize="Lg" Bold="true" />
+      <Menu ShowChrome="true">
+        <Item Text="File">
+          <Item Text="New" Icon="Plus" ShortcutText="Ctrl+N" />
+          <Item Text="Open" Icon="Folder" ShortcutText="Ctrl+O" />
+          <Item IsSeparator="true" />
+          <Item Text="Exit" Icon="X" Variant="Destructive" />
+        </Item>
+        <Item Text="Edit">
+          <Item Text="Undo" ShortcutText="Ctrl+Z" />
+          <Item Text="Redo" ShortcutText="Ctrl+Y" IsEnabled="false" />
+          <Item IsSeparator="true" />
+          <Item Text="Preferences" Icon="Settings" />
+        </Item>
+        <Item Text="Help">
+          <Item Text="Documentation" Icon="FileText" />
+          <Item Text="About" Icon="Info" />
+        </Item>
+      </Menu>
+
+      <Divider />
+
+      <Label Text="ToolBar" FontSize="Lg" Bold="true" />
+      <ToolBar Orientation="Horizontal">
+        <Button Text="New" Icon="Plus" />
+        <Button Icon="Save" />
+        <Button Icon="Download" />
+        <Separator />
+        <Toggle Icon="Bold" IsOn="true" />
+        <Toggle Icon="Italic" />
+        <Toggle Icon="Underline" />
+        <Spacer Size="16" />
+        <Label Text="Ready" />
+      </ToolBar>
+
+      <Divider />
+
+      <Label Text="DropdownMenu (anchored overlay)" FontSize="Lg" Bold="true" />
+      <DropdownMenu MaxVisibleItems="6" Width="220">
+        <Item Text="Profile" Icon="User" />
+        <Item Text="Settings" Icon="Settings" />
+        <Separator />
+        <Item Text="Sign out" Icon="X" Variant="Destructive" />
+      </DropdownMenu>
+
+      <Divider />
+
+      <Label Text="TabControl" FontSize="Lg" Bold="true" />
+      <TabControl ActiveTabIndex="0" Height="220">
+        <Tab Header="General">
+          <Stack Gap="Sm" Padding="12">
+            <Label Text="General settings" Bold="true" />
+            <CheckBox Text="Enable telemetry" IsChecked="true" />
+            <ToggleSwitch IsOn="true" />
+          </Stack>
+        </Tab>
+        <Tab Header="Account">
+          <Stack Gap="Sm" Padding="12">
+            <Label Text="Account details" Bold="true" />
+            <TextBox Placeholder="Username" />
+            <PasswordInput Placeholder="Password" />
+          </Stack>
+        </Tab>
+        <Tab Header="Notifications">
+          <Stack Gap="Sm" Padding="12">
+            <Label Text="Notification channels" Bold="true" />
+            <CheckBox Text="Email" />
+            <CheckBox Text="Push" IsChecked="true" />
+          </Stack>
+        </Tab>
+      </TabControl>
+    </Stack>
+  </ScrollViewer>
+</View>

@@ -1,0 +1,58 @@
+<View>
+  <ScrollViewer>
+    <Stack Gap="Lg" Padding="24">
+      <Label Text="Containers" FontSize="Xl" Bold="true" />
+      <Label
+        Text="These containers render inline. Overlays (Drawer, Sheet, Popover, Tooltip, HoverCard, ModalDialog, AlertDialog) are declarable in markup but shown imperatively at runtime, so they are not on this page."
+        FontSize="Sm"
+      />
+
+      <Label Text="Collapsible" FontSize="Lg" Bold="true" />
+      <Collapsible Title="Show advanced options" IsOpen="true" Width="420">
+        <Content>
+          <Stack Gap="Sm" Padding="12">
+            <CheckBox Text="Enable experimental features" />
+            <CheckBox Text="Send anonymous diagnostics" IsChecked="true" />
+            <TextBox Placeholder="Custom endpoint" />
+          </Stack>
+        </Content>
+      </Collapsible>
+
+      <Divider />
+
+      <Label Text="Accordion" FontSize="Lg" Bold="true" />
+      <Accordion SingleExpansion="true" Width="420">
+        <Pane Title="Shipping" StartOpen="true">
+          <Stack Gap="Sm" Padding="8">
+            <Label Text="Delivered within 3-5 business days." />
+          </Stack>
+        </Pane>
+        <Pane Title="Returns">
+          <Stack Gap="Sm" Padding="8">
+            <Label Text="Free returns within 30 days." />
+          </Stack>
+        </Pane>
+        <Pane Title="Warranty">
+          <Stack Gap="Sm" Padding="8">
+            <Label Text="Two-year limited warranty." />
+          </Stack>
+        </Pane>
+      </Accordion>
+
+      <Divider />
+
+      <Label Text="Carousel" FontSize="Lg" Bold="true" />
+      <Carousel ActiveIndex="0" Transition="Slide" Rounded="Lg" Loop="true" ShowArrows="true" Width="420" Height="200">
+        <Center>
+          <Label Text="Slide one" FontSize="Lg" Bold="true" />
+        </Center>
+        <Center>
+          <Label Text="Slide two" FontSize="Lg" Bold="true" />
+        </Center>
+        <Center>
+          <Label Text="Slide three" FontSize="Lg" Bold="true" />
+        </Center>
+      </Carousel>
+    </Stack>
+  </ScrollViewer>
+</View>

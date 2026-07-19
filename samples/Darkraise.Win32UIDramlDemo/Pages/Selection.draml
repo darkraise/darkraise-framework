@@ -1,0 +1,78 @@
+<View>
+  <ScrollViewer>
+    <Stack Gap="Lg" Padding="24">
+      <Label Text="Selection" FontSize="Xl" Bold="true" />
+
+      <Label Text="ComboBox &amp; SegmentedControl" FontSize="Lg" Bold="true" />
+      <Stack Gap="Sm" Width="360">
+        <ComboBox Placeholder="Pick a fruit" Items="Apple;Banana;Cherry;Mango" SelectedIndex="0" />
+        <SegmentedControl SelectedIndex="1" Variant="Filled">
+          <Segment Text="Day" Icon="Sun" />
+          <Segment Text="Week" Icon="CalendarDays" />
+          <Segment Text="Month" Icon="Calendar" />
+        </SegmentedControl>
+      </Stack>
+
+      <Divider />
+
+      <Label Text="RadioGroup" FontSize="Lg" Bold="true" />
+      <RadioGroup Width="320">
+        <Option Label="Standard shipping" Value="standard" />
+        <Option Label="Express shipping" Value="express" />
+        <Option Label="Overnight" Value="overnight" />
+      </RadioGroup>
+
+      <Divider />
+
+      <Label Text="Lists &amp; multi-select" FontSize="Lg" Bold="true" />
+      <Inline Gap="Lg" Align="Start">
+        <Stack Gap="Sm" Width="240">
+          <Label Text="ListBox" FontSize="Sm" />
+          <ListBox SelectionMode="Single" ShowBorder="true" Height="140">
+            <Item Text="Inbox" />
+            <Item Text="Drafts" />
+            <Item Text="Sent" />
+            <Item Text="Archive" />
+          </ListBox>
+        </Stack>
+        <Stack Gap="Sm" Width="260">
+          <Label Text="MultiSelect" FontSize="Sm" />
+          <MultiSelect Placeholder="Choose tags">
+            <Item Text="Design" Selected="true" />
+            <Item Text="Engineering" />
+            <Item Text="Marketing" Selected="true" />
+            <Item Text="Sales" />
+          </MultiSelect>
+          <Label Text="TagsInput" FontSize="Sm" />
+          <TagsInput>
+            <Tag Text="win32" />
+            <Tag Text="direct2d" />
+            <Tag Text="draml" />
+          </TagsInput>
+        </Stack>
+      </Inline>
+
+      <Divider />
+
+      <Label Text="CascadeSelect" FontSize="Lg" Bold="true" />
+      <CascadeSelect Placeholder="Select a location" Width="320">
+        <Node Text="Europe">
+          <Node Text="France">
+            <Node Text="Paris" />
+            <Node Text="Lyon" />
+          </Node>
+          <Node Text="Germany">
+            <Node Text="Berlin" />
+            <Node Text="Munich" />
+          </Node>
+        </Node>
+        <Node Text="Asia">
+          <Node Text="Japan">
+            <Node Text="Tokyo" />
+            <Node Text="Osaka" />
+          </Node>
+        </Node>
+      </CascadeSelect>
+    </Stack>
+  </ScrollViewer>
+</View>

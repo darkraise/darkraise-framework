@@ -1,0 +1,58 @@
+<View>
+  <ScrollViewer>
+    <Stack Gap="Lg" Padding="24">
+      <Label Text="Buttons &amp; Inputs" FontSize="Xl" Bold="true" />
+
+      <Label Text="Button variants" FontSize="Lg" Bold="true" />
+      <Inline Gap="Sm" Align="Center">
+        <Button Text="Primary" Variant="Primary" />
+        <Button Text="Secondary" Variant="Secondary" />
+        <Button Text="Destructive" Variant="Destructive" />
+        <Button Text="Warning" Variant="Warning" />
+        <Button Text="Ghost" Variant="Ghost" />
+        <Button Text="Outline" Variant="Outline" />
+      </Inline>
+      <Inline Gap="Sm" Align="Center">
+        <Button Text="Save" Variant="Primary" Icon="Save" />
+        <Button Text="Download" Variant="Outline" Icon="Download" />
+        <Button Text="Delete" Variant="Destructive" Icon="Trash2" />
+        <ButtonGroup>
+          <Button Text="Left" Variant="Outline" />
+          <Button Text="Center" Variant="Outline" />
+          <Button Text="Right" Variant="Outline" />
+        </ButtonGroup>
+      </Inline>
+
+      <Divider />
+
+      <Label Text="Text input" FontSize="Lg" Bold="true" />
+      <Stack Gap="Sm" Width="360">
+        <TextBox Placeholder="Single-line text" />
+        <PasswordInput Placeholder="Password" />
+        <NumberInput Value="42" />
+        <Textarea Placeholder="Multi-line notes…" Height="90" />
+        <Field Label="Email" Hint="We never share it." Required="true">
+          <TextBox Placeholder="you@example.com" />
+        </Field>
+        <AdornedInput Placeholder="Search…">
+          <Prefix>
+            <Icon Kind="Search" IconSize="16" />
+          </Prefix>
+        </AdornedInput>
+        <InputOTP Length="6" NumericOnly="true" />
+      </Stack>
+
+      <Divider />
+
+      <Label Text="Toggles" FontSize="Lg" Bold="true" />
+      <Inline Gap="Md" Align="Center">
+        <CheckBox Text="Remember me" IsChecked="true" />
+        <RadioButton Text="Option A" IsSelected="true" />
+        <RadioButton Text="Option B" />
+        <ToggleSwitch IsOn="true" />
+        <Toggle Text="Bold" Icon="Bold" IsOn="true" />
+        <Kbd Text="Ctrl+K" Size="Md" />
+      </Inline>
+    </Stack>
+  </ScrollViewer>
+</View>

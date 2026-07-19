@@ -1,0 +1,36 @@
+<View>
+  <ScrollViewer>
+    <Stack Gap="Lg" Padding="24">
+      <Label Text="Media" FontSize="Xl" Bold="true" />
+
+      <Label Text="QR codes" FontSize="Lg" Bold="true" />
+      <Inline Gap="Lg" Align="Center">
+        <QrCode Text="https://darkraise.dev" Size="140" ErrorCorrection="M" ModuleShape="Square" EyeStyle="Square" Palette="Classic" />
+        <QrCode Text="https://darkraise.dev" Size="140" ErrorCorrection="H" ModuleShape="Dots" EyeStyle="Rounded" Palette="Accent" />
+      </Inline>
+
+      <Divider />
+
+      <Label Text="Color picker" FontSize="Lg" Bold="true" />
+      <ColorPicker Value="#3B82F6" Label="Accent color" Embedded="true" ShowHexInput="true" ShowPresets="true" Width="280" />
+
+      <Divider />
+
+      <Label Text="Avatars &amp; icons" FontSize="Lg" Bold="true" />
+      <Inline Gap="Md" Align="Center">
+        <Avatar Initials="AB" Size="Sm" />
+        <Avatar Initials="CD" Size="Md" />
+        <Avatar Initials="EF" Size="Lg" />
+        <Icon Kind="Heart" IconSize="24" />
+        <Icon Kind="Star" IconSize="24" />
+        <Icon Kind="Bell" IconSize="24" />
+        <Icon Kind="Zap" IconSize="24" />
+      </Inline>
+
+      <Divider />
+
+      <Label Text="Signature pad" FontSize="Lg" Bold="true" />
+      <SignaturePad StrokeColor="#111827" PadColor="#F9FAFB" StrokeWidth="2.5" Width="360" Height="160" />
+    </Stack>
+  </ScrollViewer>
+</View>

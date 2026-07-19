@@ -1,0 +1,38 @@
+<View>
+  <ScrollViewer>
+    <Stack Gap="Lg" Padding="24">
+      <Label Text="Data" FontSize="Xl" Bold="true" />
+
+      <Label Text="DataGrid" FontSize="Lg" Bold="true" />
+      <Label
+        Text="Columns are declared in markup; rows bind at runtime via ItemsSource, so this static gallery shows the column layout only."
+        FontSize="Sm"
+      />
+      <DataGrid Height="220">
+        <Column Header="Name" Bind="Name" Flex="2" />
+        <Column Header="Role" Bind="Role" Flex="1" />
+        <Column Header="Size" Bind="Size" Width="100" Align="Right" HeaderAlign="Right" Format="N0" Sortable="true" />
+        <Column Header="Status" Bind="Status" Width="120" Align="Center" />
+      </DataGrid>
+
+      <Divider />
+
+      <Label Text="TreeView" FontSize="Lg" Bold="true" />
+      <TreeView ShowCheckBoxes="true" ShowIndentGuides="true" ShowBorder="true" IndentSize="18" Width="360" Height="280">
+        <Node Text="src" Icon="Folder" IsExpanded="true">
+          <Node Text="Controls" Icon="Folder">
+            <Node Text="Button.cs" Icon="FileText" />
+            <Node Text="TreeView.cs" Icon="FileText" />
+          </Node>
+          <Node Text="Draml" Icon="Folder" IsExpanded="true">
+            <Node Text="DramlRegistry.cs" Icon="FileText" IsChecked="true" />
+            <Node Text="DramlView.cs" Icon="FileText" />
+          </Node>
+        </Node>
+        <Node Text="tests" Icon="Folder">
+          <Node Text="DramlTests.cs" Icon="FileText" />
+        </Node>
+      </TreeView>
+    </Stack>
+  </ScrollViewer>
+</View>
