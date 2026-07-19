@@ -2092,6 +2092,80 @@ internal static class DataDemos
             )
         );
 
+        // ── Virtualized large list: the tree keeps its own internal scrollbar and paints ONLY the
+        // rows inside the viewport, so a 5,000-node list stays responsive. The realized window is
+        // public via FirstVisibleIndex / LastVisibleIndex; ScrollIntoView jumps to any node in O(1). ──
+        const int virtCount = 5000;
+        var virt = new TreeView { Width = 340, Height = 260 };
+        var eventsFolder = new TreeNode
+        {
+            Text = $"events ({virtCount:N0} rows)",
+            Icon = IconKind.Folder,
+            ExpandedIcon = IconKind.FolderOpen,
+            IsExpanded = true,
+        };
+        for (int i = 0; i < virtCount; i++)
+            eventsFolder.Children.Add(
+                FileNode($"event-{i:D5}.log", IconKind.FileText, decoration: TreeDecoration.Muted($"{i * 3} ms"))
+            );
+        virt.Nodes.Add(eventsFolder);
+        virt.RefreshNodes();
+
+        int virtTotal = virtCount + 1; // the folder row + its children
+        var virtWindow = new Label { TextColor = ThemeColor.Muted };
+        void RefreshVirtWindow() =>
+            virtWindow.Text =
+                $"Painting rows {virt.FirstVisibleIndex}–{virt.LastVisibleIndex} of {virtTotal:N0} — only the visible window is drawn.";
+        RefreshVirtWindow();
+
+        var jumpRow = new LPC.Inline { Gap = LPC.StackGap.Sm };
+        var toTop = new Button { Text = "Scroll to top", Variant = ButtonVariant.Outline };
+        toTop.Click += () =>
+        {
+            virt.ScrollIntoView(eventsFolder);
+            RefreshVirtWindow();
+        };
+        var toMid = new Button { Text = "Jump to row 2,500", Variant = ButtonVariant.Outline };
+        toMid.Click += () =>
+        {
+            var target = eventsFolder.Children[2499];
+            virt.SelectedNode = target; // highlight where we landed
+            virt.ScrollIntoView(target);
+            RefreshVirtWindow();
+        };
+        var toEnd = new Button { Text = "Scroll to bottom", Variant = ButtonVariant.Outline };
+        toEnd.Click += () =>
+        {
+            virt.ScrollIntoView(eventsFolder.Children[^1]);
+            RefreshVirtWindow();
+        };
+        jumpRow.Add(toTop);
+        jumpRow.Add(toMid);
+        jumpRow.Add(toEnd);
+
+        stack.Add(
+            Section(
+                "Virtualized large list (5,000 rows — FirstVisibleIndex / LastVisibleIndex / ScrollIntoView)",
+                """
+                // The tree flattens its nodes and paints ONLY the on-screen window, so thousands of
+                // rows stay responsive. Per-frame and per-keystroke cost is O(visible), not O(total).
+                var tree = new TreeView { Width = 340, Height = 260 };
+                for (int i = 0; i < 5000; i++)
+                    folder.Children.Add(FileNode($"event-{i:D5}.log", IconKind.FileText));
+                tree.RefreshNodes();
+
+                // The realized (painted) row window is public:
+                label.Text = $"Painting rows {tree.FirstVisibleIndex}–{tree.LastVisibleIndex}";
+
+                // Jump to any node in O(1) — scrolls the minimum distance to reveal it:
+                button.Click += () => tree.ScrollIntoView(folder.Children[2499]);
+                """,
+                virtWindow,
+                jumpRow,
+                virt
+            )
+        );
+
         // ── Large list inside a host ScrollViewer: MeasureToContent reports full height so the
         // OUTER ScrollViewer scrolls the whole list; edge auto-scroll also works while dragging. ──
         var bigTree = new TreeView { MeasureToContent = true, ShowBorder = false };
