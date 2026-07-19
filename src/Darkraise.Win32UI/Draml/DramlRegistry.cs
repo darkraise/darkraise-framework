@@ -12,7 +12,7 @@ using Stack = Darkraise.Win32UI.Controls.LayoutPrimitives.Stack;
 /// everything except consumer DataContext bindings. Consumers add their own controls via
 /// <see cref="RegisterElement"/>.
 /// </summary>
-public static class DramlRegistry
+public static partial class DramlRegistry
 {
     internal sealed record Element(
         Func<Control> Factory,
@@ -494,6 +494,9 @@ public static class DramlRegistry
                 ),
             }
         );
+
+        // ── Extended coverage (added 2026-07-20; registrations live in partial files) ──
+        RegisterTierALeaves();
     }
 
     // ValueGetter runs during paint, so data problems (a row type missing the property) render a

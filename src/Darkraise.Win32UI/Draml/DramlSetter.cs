@@ -144,4 +144,15 @@ public sealed class DramlSetter
         var text = Double(set);
         return new DramlSetter(text.ApplyText, (c, v) => set(c, v is double d ? d : Convert.ToDouble(v ?? 0.0)), subscribe);
     }
+
+    /// <summary>A Color property that supports <c>{Bind ...}</c>. Literal text is a #RGB/#RRGGBB/#AARRGGBB hex.</summary>
+    internal static DramlSetter BindableColor(
+        Action<Control, Graphics.Color> set,
+        Action<Control, Action<object?>>? subscribe = null
+    ) =>
+        new(
+            (c, v) => set(c, ParseColor(v)),
+            (c, v) => set(c, v is Graphics.Color color ? color : throw new FormatException("expected a Color value")),
+            subscribe
+        );
 }
