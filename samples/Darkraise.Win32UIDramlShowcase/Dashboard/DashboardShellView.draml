@@ -1,0 +1,67 @@
+<View>
+  <ScrollViewer>
+    <Stack Gap="Lg" Padding="16">
+
+      <!-- KPI stat cards. Values mirror DashboardSeed.Stats (the OverviewViewModel's Stats list). -->
+      <Grid Cols="Cols4" Gap="Md">
+        <Card>
+          <Stat Label="Runs today" Value="1,284" Icon="Activity" Trend="+12.4%" TrendIsPositive="true" Caption="vs yesterday" />
+        </Card>
+        <Card>
+          <Stat Label="Running now" Value="3" Icon="CirclePlay" Trend="In progress" TrendIsPositive="true" Caption="across 4 workers" />
+        </Card>
+        <Card>
+          <Stat Label="Failed (24 h)" Value="7" Icon="CircleX" Trend="+3" TrendIsPositive="false" Caption="vs previous 24 h" />
+        </Card>
+        <Card>
+          <Stat Label="Queue depth" Value="42" Icon="Inbox" Trend="18%" TrendIsPositive="true" Caption="vs an hour ago" />
+        </Card>
+      </Grid>
+
+      <!-- "Jobs per hour" chart. The Chart itself is built in the shim (data-driven from the seed) and
+           added to chartHost; the range picker two-way binds RangeIndex, driving the shim's redraw. -->
+      <Card>
+        <DockPanel>
+          <SegmentedControl DockPanel.Dock="Right" Name="rangePicker" SelectedIndex="{Bind RangeIndex}">
+            <Segment Text="24 hours" />
+            <Segment Text="7 days" />
+            <Segment Text="30 days" />
+          </SegmentedControl>
+          <Stack Gap="None">
+            <Label Text="Jobs per hour" FontSize="Title" />
+            <Label Text="Completed vs failed runs" FontSize="Caption" />
+          </Stack>
+        </DockPanel>
+        <Panel Name="chartHost" Height="240" />
+      </Card>
+
+      <!-- Recent runs: a runtime DataGrid bound to FilteredRuns (ItemsSource + Column repeaters). -->
+      <Stack Gap="Md">
+        <DockPanel>
+          <Inline DockPanel.Dock="Right" Gap="Sm" Align="Center">
+            <ComboBox
+              Name="statusFilter"
+              Items="All statuses;Running;Completed;Failed;Queued;Retrying"
+              SelectedIndex="{Bind StatusFilterIndex}"
+              Width="150"
+            />
+            <Button Name="refreshButton" Variant="Ghost" Icon="RotateCw" Command="RefreshCommand" />
+          </Inline>
+          <Inline Gap="Sm" Align="Center">
+            <Label Text="Recent runs" FontSize="Emphasis" />
+            <Badge Text="128" />
+            <Label Text="{Bind SelectedCountText}" FontSize="Caption" />
+            <Button Text="Retry run" Variant="Secondary" Icon="RefreshCw" Command="RetryCommand" />
+          </Inline>
+        </DockPanel>
+        <DataGrid Name="runsGrid" ItemsSource="{Bind FilteredRuns}" Height="360">
+          <Column Header="Job" Bind="Job" Flex="3" />
+          <Column Header="Trigger" Bind="Trigger" Flex="2" />
+          <Column Header="Status" Bind="Status" Width="120" />
+          <Column Header="Started" Bind="Started" Width="100" Align="Right" HeaderAlign="Right" />
+        </DataGrid>
+      </Stack>
+
+    </Stack>
+  </ScrollViewer>
+</View>

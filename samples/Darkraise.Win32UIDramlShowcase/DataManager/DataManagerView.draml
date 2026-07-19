@@ -1,0 +1,55 @@
+<View>
+  <DockPanel Padding="16">
+
+    <!-- App bar + filter row + selection bar stack at the top -->
+    <Stack DockPanel.Dock="Top" Gap="Md">
+
+      <!-- App bar: title + live count badge + subtitle -->
+      <Stack Gap="Xs">
+        <Inline Gap="Sm" Align="Center">
+          <Label Text="Users" FontSize="Title" />
+          <Badge Text="{Bind CountBadgeText}" />
+        </Inline>
+        <Label Text="Manage who can sign in to Northwind and what they can change." FontSize="Small" />
+      </Stack>
+
+      <!-- Filter row -->
+      <DockPanel>
+        <Inline DockPanel.Dock="Right" Gap="Sm" Align="Center">
+          <Button Name="exportButton" Text="Export" Variant="Secondary" Icon="Download" />
+          <Button Name="addButton" Text="Add user" Variant="Primary" Icon="Plus" />
+        </Inline>
+        <Inline Gap="Sm" Align="Center">
+          <TextBox Name="searchInput" Placeholder="Search name or email" Width="280" />
+          <ComboBox Name="statusFilter" Items="All statuses;Active;Invited;Suspended;Deactivated" Width="150" />
+          <DateRangePicker Name="dateRange" Width="200" />
+        </Inline>
+      </DockPanel>
+
+      <!-- Bulk-action bar: appears while rows are checked -->
+      <SelectionBar Name="selBar" Visible="{Bind HasChecked}" />
+
+    </Stack>
+
+    <!-- Grid + pagination footer fill the rest -->
+    <DockPanel>
+      <DockPanel DockPanel.Dock="Bottom">
+        <Inline DockPanel.Dock="Right" Gap="Sm" Align="Center">
+          <Label Text="Rows per page" FontSize="Small" />
+          <ComboBox Name="pageSizeCombo" Items="8;16;32" Width="72" />
+          <Pagination Name="pager" />
+        </Inline>
+        <Label Text="{Bind ShowingText}" FontSize="Small" />
+      </DockPanel>
+
+      <DataGrid Name="usersGrid" ItemsSource="{Bind PagedUsers}">
+        <Column Header="Name" Bind="Name" Flex="3" Sortable="true" />
+        <Column Header="Email" Bind="Email" Flex="3" />
+        <Column Header="Role" Bind="Role" Width="110" />
+        <Column Header="Status" Bind="Status" Width="120" />
+        <Column Header="Last active" Bind="LastActiveUtc" Format="MMM d, yyyy" Width="150" />
+      </DataGrid>
+    </DockPanel>
+
+  </DockPanel>
+</View>
