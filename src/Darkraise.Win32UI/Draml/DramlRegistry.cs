@@ -498,6 +498,7 @@ public static partial class DramlRegistry
         // ── Extended coverage (added 2026-07-20; registrations live in partial files) ──
         RegisterTierALeaves();
         RegisterHierarchies();
+        RegisterItemModel();
     }
 
     // ValueGetter runs during paint, so data problems (a row type missing the property) render a
