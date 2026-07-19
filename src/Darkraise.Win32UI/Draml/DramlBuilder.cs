@@ -239,14 +239,7 @@ internal static partial class DramlBuilder
     {
         var childName = child.Name.LocalName;
 
-        foreach (var attribute in child.Attributes())
-        {
-            if (!attribute.IsNamespaceDeclaration && !handler.Attributes.Contains(attribute.Name.LocalName))
-                throw Error(child, $"Unknown attribute '{attribute.Name.LocalName}' on <{childName}>.");
-        }
-
-        if (!handler.AllowsContent && child.Elements().Any())
-            throw Error(child, $"<{childName}> does not accept child elements.");
+        ValidateItemElement(handler, child);
 
         var context = new DramlChildContext(
             child,
@@ -254,6 +247,16 @@ internal static partial class DramlBuilder
             {
                 ThrowIfAttachedAttributes(nested); // item content has no attach-capable parent
                 return BuildElement(nested, dataContext, names);
+            },
+            memberName =>
+            {
+                if (dataContext is null)
+                    throw new FormatException($"Command=\"{memberName}\" requires a DataContext");
+                var property =
+                    dataContext.GetType().GetProperty(memberName)
+                    ?? throw new FormatException($"DataContext '{dataContext.GetType().Name}' has no property '{memberName}'");
+                return property.GetValue(dataContext) as ICommand
+                    ?? throw new FormatException($"'{memberName}' is not an ICommand");
             }
         );
         try
@@ -264,6 +267,36 @@ internal static partial class DramlBuilder
         {
             throw Error(child, $"Invalid <{childName}> in <{parentName}>: {ex.Message}.");
         }
+    }
+
+    /// <summary>
+    /// Structural validation of an item element — unknown attributes and, for recursive item
+    /// models, that every nested element repeats the item name — done eagerly, before the
+    /// handler runs, so markup mistakes are loud even on subtrees a handler never materializes,
+    /// each positioned at its own element.
+    /// </summary>
+    private static void ValidateItemElement(DramlChildHandler handler, XElement element)
+    {
+        var name = element.Name.LocalName;
+        foreach (var attribute in element.Attributes())
+        {
+            if (!attribute.IsNamespaceDeclaration && !handler.Attributes.Contains(attribute.Name.LocalName))
+                throw Error(element, $"Unknown attribute '{attribute.Name.LocalName}' on <{name}>.");
+        }
+
+        if (handler.AllowsNestedItems)
+        {
+            foreach (var nested in element.Elements())
+            {
+                if (nested.Name.LocalName != name)
+                    throw Error(nested, $"<{nested.Name.LocalName}> is not a valid child of <{name}> — expected <{name}>.");
+                ValidateItemElement(handler, nested);
+            }
+            return;
+        }
+
+        if (!handler.AllowsContent && element.Elements().Any())
+            throw Error(element, $"<{name}> does not accept child elements.");
     }
 
     [RequiresUnreferencedCode("Resolves {Bind ...}/Command=... DataContext members via reflection.")]
@@ -568,7 +601,7 @@ internal static partial class DramlBuilder
         };
     }
 
-    private static DramlParseException Error(XObject source, string message)
+    internal static DramlParseException Error(XObject source, string message)
     {
         var info = source as IXmlLineInfo;
         var line = info?.HasLineInfo() == true ? info.LineNumber : 1;
