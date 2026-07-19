@@ -10,18 +10,6 @@ using Darkraise.Win32UI.Layout;
 using Darkraise.Win32UI.Mvvm;
 
 /// <summary>
-/// Optional seam for MVVM apps opened through <see cref="ShowcaseWindows.OpenScreen{TVm}"/>:
-/// implemented by a view — or by the ViewModel itself when the view is framework-owned
-/// (an <c>AppShellViewModel</c> hosted in the shared <c>AppShellView</c>) — that needs the
-/// hosting <see cref="Window"/> after it is shown: window-scoped hotkeys
-/// (<see cref="FocusHotkey"/>), context menus, modal dialog hosting, etc.
-/// </summary>
-public interface IWindowAware
-{
-    void OnWindowReady(Window window);
-}
-
-/// <summary>
 /// Window bootstrap helper (shared doc §1.4/§2.2). Both hosting idioms flow through here:
 /// <see cref="OpenScreen{TVm}"/> resolves a ViewModel, locates its view, and hosts it in a
 /// configured <see cref="Window"/>; <see cref="Open"/> takes a view-first window factory.
