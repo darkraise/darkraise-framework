@@ -120,7 +120,15 @@ nested class of `ComboBox`, `ComboBox.cs:273`, a scrollable procedurally-painted
 paint only the visible range procedurally — a pattern specific to their own list/menu rendering, not
 a general mechanism for virtualizing arbitrary composed `Control` subtrees (e.g. a cover-grid cell or a
 data row with several children), and neither is public — apps cannot reuse either as a general-purpose
-virtualizer. Applications with large collections of real controls should render an initial capped batch
+virtualizer. `TreeView` (`Controls/TreeView.cs`) is a third precedent in the same family: it flattens its
+expanded nodes into `_flatNodes` and paints only the windowed range `[FirstVisibleIndex, LastVisibleIndex]`,
+and a reference-keyed `_flatIndex` map makes every per-frame/per-input node lookup (focus outline, selection,
+keyboard navigation, hosted-drag, rename, drop) O(1) instead of a linear `_flatNodes.IndexOf` scan — so a
+paint or a keystroke costs O(visible rows), not O(total nodes). Unlike the menu/combo precedents its window
+is public: `FirstVisibleIndex`, `LastVisibleIndex`, and `ScrollIntoView(TreeNode)`. It is still not a
+general panel — the flattened `TreeNode` data model is its own, and `TreeNode.HostedContent` controls, once
+realized on first scroll-into-view, are retained until their node leaves the tree. Applications with large
+collections of real controls should render an initial capped batch
 and grow it incrementally (a "show more" affordance) rather than materializing everything at once. A
 general virtualized items panel is unbuilt; treat it as a candidate for a future Phase 7-class structural
 rebuild (`docs/superpowers/plans/2026-07-10-win32ui-polish-roadmap.md`) if a consumer needs true collection

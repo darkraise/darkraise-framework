@@ -192,7 +192,7 @@ public partial class TreeView
 
     private void DrawDropIndicator(IDrawingContext ctx, Rectangle contentArea)
     {
-        int index = _flatNodes.IndexOf(_dropTarget!);
+        int index = IndexOfFlat(_dropTarget);
         if (index < 0)
             return;
 

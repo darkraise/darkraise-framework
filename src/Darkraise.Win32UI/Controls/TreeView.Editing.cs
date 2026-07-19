@@ -25,11 +25,11 @@ public partial class TreeView
         if (_renaming)
             CommitRename();
 
-        int index = _flatNodes.IndexOf(node);
+        int index = IndexOfFlat(node);
         if (index < 0)
         {
             RebuildFlatList();
-            index = _flatNodes.IndexOf(node);
+            index = IndexOfFlat(node);
             if (index < 0)
                 return; // node is collapsed out of view
         }

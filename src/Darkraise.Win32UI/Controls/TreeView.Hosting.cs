@@ -157,7 +157,7 @@ public partial class TreeView
     {
         if (_pressedHostTarget is null || _pressedHost is null || _pressedHostNode is null)
             return false;
-        int index = _flatNodes.IndexOf(_pressedHostNode);
+        int index = IndexOfFlat(_pressedHostNode);
         if (index >= 0)
         {
             var content = ContentRectForIndex(index);
@@ -172,7 +172,7 @@ public partial class TreeView
     {
         if (_pressedHostTarget is null || _pressedHost is null || _pressedHostNode is null)
             return false;
-        int index = _flatNodes.IndexOf(_pressedHostNode);
+        int index = IndexOfFlat(_pressedHostNode);
         if (index >= 0)
         {
             var content = ContentRectForIndex(index);

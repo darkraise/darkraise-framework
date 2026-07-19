@@ -72,8 +72,8 @@ public partial class TreeView
     /// <summary>Select the inclusive flat-list range between <paramref name="anchor"/> and <paramref name="target"/>.</summary>
     private void SelectRange(TreeNode anchor, TreeNode target)
     {
-        int a = _flatNodes.IndexOf(anchor);
-        int b = _flatNodes.IndexOf(target);
+        int a = IndexOfFlat(anchor);
+        int b = IndexOfFlat(target);
         if (a < 0 || b < 0)
         {
             SelectOnly(target);

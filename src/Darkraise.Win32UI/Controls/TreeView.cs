@@ -63,6 +63,12 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
 
     // Parent flat-index per flat node (-1 for roots); drives indent-guide ancestry.
     private readonly List<int> _flatParent = [];
+
+    // Flat-list index of each visible node, keyed by reference — the O(1) inverse of _flatNodes,
+    // rebuilt with it. Keeps per-frame/per-input lookups (focus outline, selection, keyboard
+    // navigation, hosted-drag, rename, drop) O(1) instead of a linear _flatNodes.IndexOf scan, so
+    // painting/input cost tracks the visible window rather than the total node count.
+    private readonly Dictionary<TreeNode, int> _flatIndex = new(ReferenceEqualityComparer.Instance);
     private TreeNode? _selectedNode;
     private int _hoveredIndex = -1;
     private readonly SmoothScroller _scroller = new();
@@ -108,6 +114,8 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
     internal bool HasLoadingNodeForTest => _anyLoading;
 
     internal void RebuildForTest() => RebuildFlatList();
+
+    internal int IndexOfFlatForTest(TreeNode node) => IndexOfFlat(node);
 
     internal void ToggleNodeForTest(TreeNode node) => ToggleExpand(node);
 
@@ -179,6 +187,37 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         (OwnerWindow ?? FindOwnerWindow())?.FrameScheduler?.RegisterContinuous(this);
         Invalidate();
         return true;
+    }
+
+    // ── Virtualization ──
+    // The tree realizes only the rows inside the viewport: OnPaintContent paints the flat range
+    // [FirstVisibleIndex, LastVisibleIndex] and skips everything else, and per-frame/per-input index
+    // lookups go through the O(1) _flatIndex map — so a paint or a keystroke costs O(visible rows),
+    // independent of the total node count. The only per-row retained UI object is opt-in
+    // TreeNode.HostedContent, realized lazily the first time its row scrolls into view.
+
+    /// <summary>
+    /// Flat-list index of the first row currently within the viewport, or -1 when the tree is empty.
+    /// With <see cref="LastVisibleIndex"/> this is the realized (painted) row window.
+    /// </summary>
+    public int FirstVisibleIndex =>
+        _flatNodes.Count == 0 ? -1 : Math.Clamp(_scroller.Offset / ItemHeight, 0, _flatNodes.Count - 1);
+
+    /// <summary>
+    /// Flat-list index of the last row currently within the viewport, or -1 when the tree is empty.
+    /// With <see cref="FirstVisibleIndex"/> this is the realized (painted) row window.
+    /// </summary>
+    public int LastVisibleIndex =>
+        _flatNodes.Count == 0 ? -1 : Math.Clamp((_scroller.Offset + ViewHeight) / ItemHeight, 0, _flatNodes.Count - 1);
+
+    /// <summary>
+    /// Scroll the viewport the minimum distance needed to bring <paramref name="node"/> fully into
+    /// view. No-op when the node is not in the flattened (visible) list — expand its ancestors first.
+    /// </summary>
+    public void ScrollIntoView(TreeNode node)
+    {
+        ArgumentNullException.ThrowIfNull(node);
+        EnsureVisible(node);
     }
 
     // ── Box Model ──
@@ -264,7 +303,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         _actionRects.Clear();
 
         // The selected branch (for the active indent-guide highlight).
-        int selIndex = _selectedNode is null ? -1 : _flatNodes.IndexOf(_selectedNode);
+        int selIndex = IndexOfFlat(_selectedNode);
         int selLevel = selIndex >= 0 ? _flatNodes[selIndex].Level : -1;
 
         bool anyLoading = false;
@@ -370,7 +409,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         if (!IsFocused || _selectedNode is null)
             return;
 
-        int index = _flatNodes.IndexOf(_selectedNode);
+        int index = IndexOfFlat(_selectedNode);
         if (index < 0)
             return;
 
@@ -679,6 +718,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
 
         _flatNodes.Clear();
         _flatParent.Clear();
+        _flatIndex.Clear();
         _trailingColWidths = null;
         foreach (var node in Nodes)
             FlattenNode(node, 0, -1);
@@ -709,6 +749,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         int myIndex = _flatNodes.Count;
         _flatNodes.Add(node);
         _flatParent.Add(parentIndex);
+        _flatIndex[node] = myIndex;
 
         if (node.IsExpanded)
         {
@@ -716,6 +757,9 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
                 FlattenNode(child, level + 1, myIndex);
         }
     }
+
+    /// <summary>O(1) flat-list index of <paramref name="node"/> (the inverse of <see cref="_flatNodes"/>), or -1 when it is not currently visible.</summary>
+    private int IndexOfFlat(TreeNode? node) => node is not null && _flatIndex.TryGetValue(node, out var i) ? i : -1;
 
     /// <summary>Flat index of the ancestor of <paramref name="flatIndex"/> at <paramref name="depth"/>, or -1.</summary>
     private int AncestorAtDepth(int flatIndex, int depth)
@@ -987,7 +1031,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
             return true;
         }
 
-        int currentIndex = _selectedNode is not null ? _flatNodes.IndexOf(_selectedNode) : -1;
+        int currentIndex = IndexOfFlat(_selectedNode);
         bool handled;
 
         switch (keyCode)
@@ -1137,7 +1181,7 @@ public partial class TreeView : Control, IFrameTickable, IScrollable
         if (node is null)
             return;
 
-        int index = _flatNodes.IndexOf(node);
+        int index = IndexOfFlat(node);
         if (index < 0)
             return;
 
