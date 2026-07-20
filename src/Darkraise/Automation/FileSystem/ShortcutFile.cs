@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -8,6 +9,13 @@ namespace Darkraise.Automation.FileSystem;
 /// </summary>
 public sealed class ShortcutFile
 {
+    const string ComTrimMessage =
+        "Reading and writing .lnk shortcuts activates the IShellLink COM object, which is not compatible with trimming.";
+    const string ComAotMessage =
+        "Reading and writing .lnk shortcuts activates the IShellLink COM object, which is not supported with full ahead-of-time compilation.";
+
+    static readonly Guid ShellLinkClsid = new("00021401-0000-0000-C000-000000000046");
+
     /// <summary>Gets or sets the path to the shortcut target (executable, file, or folder).</summary>
     public string TargetPath { get; set; } = "";
 
@@ -28,9 +36,11 @@ public sealed class ShortcutFile
 
     /// <summary>Saves this shortcut to the specified .lnk file path.</summary>
     /// <param name="shortcutPath">Fully-qualified path of the .lnk file to create or overwrite.</param>
+    [RequiresUnreferencedCode(ComTrimMessage)]
+    [RequiresDynamicCode(ComAotMessage)]
     public void Save(string shortcutPath)
     {
-        var shellLink = (IShellLinkW)new ShellLinkCoClass();
+        var shellLink = CreateShellLink();
         try
         {
             shellLink.SetPath(TargetPath);
@@ -58,9 +68,11 @@ public sealed class ShortcutFile
 
     /// <summary>Reads and returns a <see cref="ShortcutFile"/> populated from the specified .lnk file.</summary>
     /// <param name="shortcutPath">Fully-qualified path of an existing .lnk file.</param>
+    [RequiresUnreferencedCode(ComTrimMessage)]
+    [RequiresDynamicCode(ComAotMessage)]
     public static ShortcutFile Load(string shortcutPath)
     {
-        var shellLink = (IShellLinkW)new ShellLinkCoClass();
+        var shellLink = CreateShellLink();
         try
         {
             var persistFile = (IPersistFile)shellLink;
@@ -101,10 +113,15 @@ public sealed class ShortcutFile
     // COM co-class and interfaces
     // -------------------------------------------------------------------
 
-    [ComImport]
-    [Guid("00021401-0000-0000-C000-000000000046")]
-    [ClassInterface(ClassInterfaceType.None)]
-    class ShellLinkCoClass { }
+    [RequiresUnreferencedCode(ComTrimMessage)]
+    [RequiresDynamicCode(ComAotMessage)]
+    static IShellLinkW CreateShellLink()
+    {
+        var comType =
+            Type.GetTypeFromCLSID(ShellLinkClsid)
+            ?? throw new PlatformNotSupportedException("The IShellLink COM class is not registered on this system.");
+        return (IShellLinkW)Activator.CreateInstance(comType)!;
+    }
 
     [ComImport]
     [Guid("000214F9-0000-0000-C000-000000000046")]
