@@ -129,7 +129,7 @@ internal static class D2DOffscreenHarness
             biBitCount = 32,
             biCompression = 0, // BI_RGB
         };
-        IntPtr dib = NativeMethods.CreateDIBSection(memDc, in bmi, 0, out _, IntPtr.Zero, 0);
+        IntPtr dib = NativeMethods.CreateDIBSection(memDc, in bmi, 0, out var bits, IntPtr.Zero, 0);
         IntPtr oldObj = NativeMethods.SelectObject(memDc, dib);
 
         var props = new D2D1_RENDER_TARGET_PROPERTIES
@@ -153,7 +153,7 @@ internal static class D2DOffscreenHarness
         };
         Assert.Equal(0, dcRt!.BindDC(memDc, in bindRect));
 
-        return new RenderTargetScope(dcRt!, screenDc, memDc, dib, oldObj);
+        return new RenderTargetScope(dcRt!, screenDc, memDc, dib, oldObj, bits, size);
     }
 
     /// <summary>
@@ -165,10 +165,34 @@ internal static class D2DOffscreenHarness
         IntPtr screenDc,
         IntPtr memDc,
         IntPtr dib,
-        IntPtr oldObj
+        IntPtr oldObj,
+        IntPtr bits,
+        int size
     ) : IDisposable
     {
         internal ID2D1DCRenderTarget RenderTarget { get; } = renderTarget;
+
+        /// <summary>
+        /// Enter a BeginDraw/EndDraw bracket on the held target, run <paramref name="draw"/> through a
+        /// <see cref="Direct2DDrawingContext"/>, then read the DIB back as a <see cref="Surface"/>.
+        /// Lets a standalone target be drawn into and captured for FX-01 paint-contract goldens — e.g.
+        /// drawing a retained bitmap whose content was uploaded outside any frame, or one recreated
+        /// against this target after simulated device loss. Asserts the EndDraw hr is 0, so a bitmap
+        /// drawn from the wrong resource domain (D2DERR_WRONG_RESOURCE_DOMAIN) surfaces as a failure.
+        /// </summary>
+        internal Surface Capture(Action<Direct2DDrawingContext> draw)
+        {
+            using var ctx = new Direct2DDrawingContext(RenderTarget);
+            RenderTarget.BeginDraw();
+            ctx.BeginFrame();
+            draw(ctx);
+            int hr = RenderTarget.EndDraw(out _, out _);
+            Assert.True(hr == 0, $"EndDraw hr=0x{hr:X8}");
+
+            var pixels = new byte[size * size * 4];
+            Marshal.Copy(bits, pixels, 0, pixels.Length);
+            return new Surface(pixels, size);
+        }
 
         public void Dispose()
         {

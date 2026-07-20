@@ -155,7 +155,15 @@ internal sealed class D2DRenderTargetManager : IDisposable
             };
 
             int hr = renderTarget.CreateBitmap(size, IntPtr.Zero, 0, (IntPtr)(&props), out IntPtr native);
-            System.Runtime.InteropServices.Marshal.ThrowExceptionForHR(hr);
+            if (hr < 0)
+            {
+                // Device-loss recovery is best-effort: one bitmap that fails to recreate (device still
+                // resetting, transient OOM) must not abort recovery of the remaining handles or escape
+                // into the paint handler and wedge rendering permanently. Flag it content-lost so nothing
+                // trusts its stale surface; it stays registered and is retried on the next recreation.
+                handle.IsContentLost = true;
+                continue;
+            }
 
             handle.RecreateNative(native, _deviceGeneration); // releases the old pointer; raises ContentLost
         }
