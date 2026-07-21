@@ -67,6 +67,69 @@ public class RetainedBitmapDrawTests
         Assert.True(nearestLeft != linearLeft || nearestRight != linearRight);
     }
 
+    // The source sub-rect must actually select which texels are sampled. Blit ONLY the TR texel (green) of
+    // the 2x2 checker, stretched to fill 16x16: the whole surface must be green. Teeth: a draw that ignored
+    // the source rect (blitting the full 2x2) would show all four checker colors instead of uniform green.
+    [Fact]
+    public void SourceSubRect_SelectsOnlyThatTexel()
+    {
+        using var manager = new D2DRenderTargetManager(IntPtr.Zero);
+        D2DOffscreenHarness.Surface surface = D2DOffscreenHarness.Render(
+            16,
+            ctx =>
+            {
+                using RetainedBitmap bmp = CreateChecker(ctx);
+                ctx.DrawRetainedBitmap(
+                    bmp,
+                    dx: 0,
+                    dy: 0,
+                    dw: 16,
+                    dh: 16,
+                    sx: 1,
+                    sy: 0,
+                    sw: 1,
+                    sh: 1,
+                    BitmapInterpolation.NearestNeighbor
+                );
+            },
+            manager
+        );
+
+        AssertPixel(surface, x: 2, y: 2, b: 0, g: 255, r: 0); // uniformly the TR texel's green,
+        AssertPixel(surface, x: 13, y: 2, b: 0, g: 255, r: 0); // across every quadrant of the
+        AssertPixel(surface, x: 2, y: 13, b: 0, g: 255, r: 0); // destination — nothing from the
+        AssertPixel(surface, x: 13, y: 13, b: 0, g: 255, r: 0); // other three source texels.
+    }
+
+    // A source rect that runs past the bitmap bounds is rejected (Direct2DDrawingContext source-bounds guard).
+    [Fact]
+    public void SourceRect_ExceedingBounds_Throws()
+    {
+        using var manager = new D2DRenderTargetManager(IntPtr.Zero);
+        D2DOffscreenHarness.Render(
+            16,
+            ctx =>
+            {
+                using RetainedBitmap bmp = CreateChecker(ctx); // 2x2
+                Assert.Throws<ArgumentOutOfRangeException>(() =>
+                    ctx.DrawRetainedBitmap(
+                        bmp,
+                        dx: 0,
+                        dy: 0,
+                        dw: 16,
+                        dh: 16,
+                        sx: 1,
+                        sy: 0,
+                        sw: 2, // sx + sw = 3 > bitmap width 2
+                        sh: 2,
+                        BitmapInterpolation.NearestNeighbor
+                    )
+                );
+            },
+            manager
+        );
+    }
+
     private static void AssertPixel(D2DOffscreenHarness.Surface surface, int x, int y, byte b, byte g, byte r)
     {
         var (pb, pg, pr, _) = surface.At(x, y);
