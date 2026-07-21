@@ -355,6 +355,22 @@ public class Window : ContainerControl
 
     protected override uint GetWindowExStyle() => 0;
 
+    /// <summary>
+    /// A Window always hosts a retained tree, but content assigned before <see cref="Show"/> was
+    /// attached while this window had neither a handle nor an OwnerWindow, so
+    /// <c>ContainerControl.Add</c> could not mark it. Mark it before the base walk, which hands
+    /// every unmarked child a real HWND that nothing ever destroys. Such orphans stay 0x0 at
+    /// 96 DPI, but the DPI-growth resize in <see cref="Show"/> arranges them once through the HWND
+    /// branch of <c>ArrangeOverride</c> — logical bounds passed to <c>MoveWindow</c> as physical
+    /// pixels — leaving unpainted rectangles that WS_CLIPCHILDREN punches out of the retained frame.
+    /// </summary>
+    protected override void OnHandleCreated()
+    {
+        OwnerWindow = this;
+        PropagateRetainedMode();
+        base.OnHandleCreated();
+    }
+
     public void Show()
     {
         if (Handle == IntPtr.Zero)
@@ -1401,6 +1417,10 @@ public class Window : ContainerControl
     /// <summary>Test seam — wires a <see cref="FrameScheduler"/> without a real HWND's <c>Show()</c>,
     /// so animation-tempo tests can drive <c>Transition.Tick</c> deterministically.</summary>
     internal void SetFrameSchedulerForTest(FrameScheduler scheduler) => FrameScheduler = scheduler;
+
+    /// <summary>Test seam — runs the handle-created walk without a real HWND, so the retained-mode
+    /// marking that keeps pre-<c>Show()</c> children from acquiring their own HWNDs can be verified.</summary>
+    internal void SimulateHandleCreatedForTest() => OnHandleCreated();
 
     // ── Retained-mode paint ──
 
