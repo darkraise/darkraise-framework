@@ -10,7 +10,7 @@ using Darkraise.Win32UI.Theming;
 /// white→transparent (horizontal) and transparent→black (vertical) gradient pair — the canonical
 /// SV plane — with a draggable ring. X maps to saturation, Y (inverted) to value, both 0–100.
 /// </summary>
-internal sealed class ColorSpectrum : Control
+public sealed class ColorSpectrum : Control
 {
     private double _hue;
     private double _s;
@@ -226,7 +226,7 @@ internal sealed class ColorSpectrum : Control
 /// A clickable colour swatch — the current-colour trigger (rounded square) and the preset items.
 /// Paints its colour as the background with a border; an active preset reads with a primary ring.
 /// </summary>
-internal sealed class ColorSwatchButton : Control
+public sealed class ColorSwatchButton : Control
 {
     private Color _color;
     private bool _active;
@@ -320,7 +320,7 @@ internal sealed class ColorSwatchButton : Control
 /// Horizontal hue strip for <see cref="ColorPicker"/> — a rainbow pill with a draggable ring.
 /// X maps to hue 0–360.
 /// </summary>
-internal sealed class HueSlider : Control
+public sealed class HueSlider : Control
 {
     private double _hue;
 
