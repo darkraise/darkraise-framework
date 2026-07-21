@@ -59,4 +59,13 @@ public class KeyChordParseTests
     {
         Assert.Throws<FormatException>(() => KeyChord.Parse(text));
     }
+
+    // The OEM punctuation set already carries [ ] , . ; — the apostrophe was simply missing, which made
+    // Ctrl+' unspellable for app shortcut tables.
+    [Fact]
+    public void Parse_MapsApostropheToOemSeven()
+    {
+        // VK_OEM_7 == 0xDE.
+        Assert.Equal(new KeyChord(0xDE, Ctrl: true, Shift: false, Alt: false), KeyChord.Parse("Ctrl+'"));
+    }
 }

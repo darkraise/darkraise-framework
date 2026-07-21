@@ -74,6 +74,7 @@ public readonly record struct KeyChord(int KeyCode, bool Ctrl, bool Shift, bool 
                 ',' => 0xBC, // VK_OEM_COMMA
                 '.' => 0xBE, // VK_OEM_PERIOD
                 ';' => 0xBA, // VK_OEM_1
+                '\'' => 0xDE, // VK_OEM_7
                 _ => throw new FormatException($"Unknown key '{token}'."),
             };
         }
