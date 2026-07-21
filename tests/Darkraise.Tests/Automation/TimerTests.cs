@@ -136,8 +136,10 @@ public class TimerTests
 
         timer.Now(); // trigger immediately
 
-        var completed = await Task.WhenAny(tcs.Task, Task.Delay(2000));
-        Assert.Equal(tcs.Task, completed);
+        // Now() dispatches through the thread pool, so this waits on the callback rather than
+        // racing it: with the whole suite running in parallel the pool can be saturated and
+        // grows by only a thread or two per second, which is enough to blow a short budget.
+        await tcs.Task.WaitAsync(TimeSpan.FromSeconds(30));
     }
 
     [Fact]
