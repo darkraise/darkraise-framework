@@ -766,8 +766,9 @@ public class ScrollViewer : ContainerControl, IFrameTickable, IScrollable
 
     private void PositionScrollbarOverlay()
     {
-        NativeMethods.GetClientRect(Handle, out var rect);
-        var overlaySize = ScrollbarPainter.StripWidth;
+        NativeMethods.GetClientRect(Handle, out var rect); // physical pixels
+        // StripWidth is a logical layout constant, but every SetWindowPos below is physical.
+        var overlaySize = DpiUtil.ToPhysical(ScrollbarPainter.StripWidth, DpiUtil.ScaleFor(Handle));
 
         // Vertical scrollbar — right edge
         if (_scrollbarOverlay is not null && _scrollbarOverlay.Handle != IntPtr.Zero)

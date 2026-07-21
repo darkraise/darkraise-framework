@@ -19,4 +19,16 @@ internal static class DpiUtil
     internal static int ToPhysical(int logical, float scale) => (int)MathF.Round(logical * scale);
 
     internal static int ToLogical(int physical, float scale) => (int)MathF.Round(physical / scale);
+
+    /// <summary>
+    /// Convert a logical bounds rect to physical pixels for a Win32 sizing call. Both edges are
+    /// rounded rather than the offset and the extent independently, so siblings stay flush and a
+    /// child cannot round its way past the parent it was laid out to fit.
+    /// </summary>
+    internal static (int X, int Y, int Width, int Height) ToPhysicalBounds(int x, int y, int width, int height, float scale)
+    {
+        int left = ToPhysical(x, scale),
+            top = ToPhysical(y, scale);
+        return (left, top, ToPhysical(x + width, scale) - left, ToPhysical(y + height, scale) - top);
+    }
 }

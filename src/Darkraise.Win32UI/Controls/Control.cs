@@ -845,7 +845,10 @@ public abstract class Control : IDisposable
 
     public void CreateHandle(IntPtr parentHandle)
     {
-        CreateHandleCore(parentHandle, _x, _y, _width, _height);
+        // Layout runs in logical units but CreateWindowExW takes physical pixels. This control has
+        // no handle to read a DPI from yet, so the parent's is the one that applies.
+        var (x, y, w, h) = DpiUtil.ToPhysicalBounds(_x, _y, _width, _height, DpiUtil.ScaleFor(parentHandle));
+        CreateHandleCore(parentHandle, x, y, w, h);
     }
 
     protected void CreateHandleCore(IntPtr parentHandle, int x, int y, int width, int height)
@@ -1332,8 +1335,10 @@ public abstract class Control : IDisposable
         }
         else if (Handle != IntPtr.Zero)
         {
-            // HWND mode: MoveWindow sends WM_SIZE which triggers OnResize → PerformLayout
-            NativeMethods.MoveWindow(Handle, _x, _y, _width, _height, true);
+            // HWND mode: MoveWindow sends WM_SIZE which triggers OnResize → PerformLayout.
+            // The arranged bounds are logical; MoveWindow takes physical pixels.
+            var (px, py, pw, ph) = DpiUtil.ToPhysicalBounds(_x, _y, _width, _height, DpiUtil.ScaleFor(Handle));
+            NativeMethods.MoveWindow(Handle, px, py, pw, ph, true);
         }
     }
 
@@ -1413,7 +1418,10 @@ public abstract class Control : IDisposable
         if (IsVisualNode)
             InvalidateRenderHost();
         else if (Handle != IntPtr.Zero)
-            NativeMethods.MoveWindow(Handle, _x, _y, _width, _height, true);
+        {
+            var (x, y, w, h) = DpiUtil.ToPhysicalBounds(_x, _y, _width, _height, DpiUtil.ScaleFor(Handle));
+            NativeMethods.MoveWindow(Handle, x, y, w, h, true);
+        }
     }
 
     private void InvalidateRenderHost()
