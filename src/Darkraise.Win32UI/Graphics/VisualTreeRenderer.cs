@@ -202,11 +202,18 @@ internal static class VisualTreeRenderer
     /// <summary>
     /// Paint step 4: the node's OWN content, bracketed by a content-box clip when the style sets
     /// <see cref="BoxStyle.ClipContent"/>. <see cref="BoxStyle.ClipChildren"/> below bounds child controls
-    /// only, so this is the single mechanism keeping a host that draws past its content box (a scrolling
-    /// ticker, a zoomed image) inside its own bounds. The clip is established BEFORE the control paints
-    /// and covers the whole call, so every early-return path inside it is bounded too. Nesting is safe:
-    /// the backend clip stack intersects rather than replaces, and <see cref="IDrawingContext.SaveState"/>
-    /// records the clip depth so the paired restore unwinds exactly this clip.
+    /// only, so within the central render pass this is the single mechanism keeping a host that draws past
+    /// its content box (a scrolling ticker, a zoomed image) inside its own bounds. The clip is established
+    /// BEFORE the control paints and covers the whole call, so every early-return path inside it is bounded
+    /// too. Nesting is safe: the backend clip stack intersects rather than replaces, and
+    /// <see cref="IDrawingContext.SaveState"/> records the clip depth so the paired restore unwinds exactly
+    /// this clip.
+    /// <para>
+    /// Scope limit: the HWND-hosted paint paths do NOT route through here — <see cref="Controls.TextBox"/>,
+    /// <see cref="Controls.MenuPopup"/>, and <see cref="Controls.Popover"/> each invoke
+    /// <c>OnPaintContent</c> directly from their own window's paint handler, so a control painting through
+    /// one of those ignores <see cref="BoxStyle.ClipContent"/> entirely and must clip its own drawing.
+    /// </para>
     /// </summary>
     internal static void PaintNodeContent(Control node, IDrawingContext ctx, BoxStyle style, Rectangle contentArea)
     {
