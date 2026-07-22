@@ -25,7 +25,7 @@ using AutomationClipboard = Darkraise.Automation.Input.Clipboard;
 /// whole surface whenever the device is recreated. Consumers just draw; recovery is automatic.</para>
 ///
 /// <para><b>Threading.</b> The static factories are safe on any thread (decode is CPU-only), which is
-/// why <see cref="FromUrlAsync"/> can fetch and decode entirely off the UI thread. GPU residency is
+/// why <see cref="FromUrlAsync(Uri, CancellationToken)"/> can fetch and decode entirely off the UI thread. GPU residency is
 /// UI-thread-affine: <see cref="GetBitmap"/> must be called from paint code on the UI thread, and once
 /// a bitmap exists <see cref="Dispose"/> is UI-thread-affine too (it releases a Direct2D
 /// resource).</para>
