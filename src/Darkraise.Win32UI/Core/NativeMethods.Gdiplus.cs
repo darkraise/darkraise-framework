@@ -13,6 +13,17 @@ internal static partial class NativeMethods
     [LibraryImport("gdiplus.dll", StringMarshalling = StringMarshalling.Utf16)]
     internal static partial int GdipLoadImageFromFile(string filename, out IntPtr image);
 
+    // Wraps a byte buffer in an IStream so GDI+ can decode from memory. The stream COPIES the buffer,
+    // so the caller only has to keep it pinned for the duration of this call. Returns NULL on failure;
+    // otherwise the caller owns one reference and must Marshal.Release it.
+    [LibraryImport("shlwapi.dll")]
+    internal static partial IntPtr SHCreateMemStream(IntPtr pInit, uint cbInit);
+
+    // Takes the raw IStream* from SHCreateMemStream — no COM wrapper. GDI+ may hold its own reference
+    // for lazy decoding, so release the stream only after the GpImage has been disposed.
+    [LibraryImport("gdiplus.dll")]
+    internal static partial int GdipLoadImageFromStream(IntPtr stream, out IntPtr image);
+
     [LibraryImport("gdiplus.dll")]
     internal static partial int GdipGetImageWidth(IntPtr image, out uint width);
 
