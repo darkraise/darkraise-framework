@@ -25,10 +25,10 @@ using AutomationClipboard = Darkraise.Automation.Input.Clipboard;
 /// whole surface whenever the device is recreated. Consumers just draw; recovery is automatic.</para>
 ///
 /// <para><b>Threading.</b> The static factories are safe on any thread (decode is CPU-only), which is
-/// why <see cref="FromUrlAsync(Uri, CancellationToken)"/> can fetch and decode entirely off the UI thread. GPU residency is
-/// UI-thread-affine: <see cref="GetBitmap"/> must be called from paint code on the UI thread, and once
-/// a bitmap exists <see cref="Dispose"/> is UI-thread-affine too (it releases a Direct2D
-/// resource).</para>
+/// why <see cref="FromUrlAsync(Uri, CancellationToken)"/> can fetch and decode entirely off the UI
+/// thread. GPU residency is UI-thread-affine: <see cref="GetBitmap"/> must be called from paint code
+/// on the UI thread, and once a bitmap exists <see cref="Dispose"/> is UI-thread-affine too (it
+/// releases a Direct2D resource).</para>
 ///
 /// <para><b>Drawing.</b> Always draw through
 /// <see cref="IDrawingContext.DrawRetainedBitmap"/> with the bitmap from <see cref="GetBitmap"/> —
@@ -66,11 +66,18 @@ public sealed class ImageSource : IDisposable
     internal byte[]? ShadowForTest => _shadow;
 
     /// <summary>
+    /// Default longest-side cap applied by every factory that does not take an explicit <c>maxDim</c>.
+    /// Bounds VRAM for arbitrarily large sources. Note this exceeds the 2048-texel limit of
+    /// feature-level-9.1 devices — see <see cref="GetBitmap"/>.
+    /// </summary>
+    public const int DefaultMaxDimension = 4096;
+
+    /// <summary>
     /// Decodes an image file (PNG/JPEG/BMP/GIF — whatever GDI+ has a codec for), downscaling to fit
     /// <paramref name="maxDim"/> on the longest side (never upscaling). Returns null if the file is
     /// missing, unreadable or not a decodable image, or if <paramref name="maxDim"/> is not positive.
     /// </summary>
-    public static ImageSource? FromFile(string path, int maxDim = 4096)
+    public static ImageSource? FromFile(string path, int maxDim = DefaultMaxDimension)
     {
         ArgumentNullException.ThrowIfNull(path);
         return Wrap(ImageDecoder.Decode(path, maxDim));
@@ -81,14 +88,15 @@ public sealed class ImageSource : IDisposable
     /// pixels), downscaling to fit <paramref name="maxDim"/> on the longest side (never upscaling).
     /// Returns null if the bytes are not a decodable image or <paramref name="maxDim"/> is not positive.
     /// </summary>
-    public static ImageSource? FromBytes(ReadOnlySpan<byte> data, int maxDim = 4096) => Wrap(ImageDecoder.Decode(data, maxDim));
+    public static ImageSource? FromBytes(ReadOnlySpan<byte> data, int maxDim = DefaultMaxDimension) =>
+        Wrap(ImageDecoder.Decode(data, maxDim));
 
     /// <summary>
     /// Reads <paramref name="stream"/> to its end from the current position and decodes the bytes as an
     /// image. The stream needs neither a length nor seeking, is not disposed, and is left positioned at
     /// its end. Returns null if the stream cannot be read or does not contain a decodable image.
     /// </summary>
-    public static ImageSource? FromStream(Stream stream, int maxDim = 4096)
+    public static ImageSource? FromStream(Stream stream, int maxDim = DefaultMaxDimension)
     {
         ArgumentNullException.ThrowIfNull(stream);
         try
@@ -109,7 +117,7 @@ public sealed class ImageSource : IDisposable
     /// so the lookup is NativeAOT/trimming-safe. <paramref name="name"/> is the fully qualified
     /// manifest resource name. Returns null if the resource does not exist or is not a decodable image.
     /// </summary>
-    public static ImageSource? FromResource(Assembly assembly, string name, int maxDim = 4096)
+    public static ImageSource? FromResource(Assembly assembly, string name, int maxDim = DefaultMaxDimension)
     {
         ArgumentNullException.ThrowIfNull(assembly);
         ArgumentNullException.ThrowIfNull(name);
@@ -122,7 +130,7 @@ public sealed class ImageSource : IDisposable
     /// CF_BITMAP automatically). Straight-alpha clipboard pixels are premultiplied during conversion.
     /// Returns null when the clipboard holds no image or the data cannot be converted.
     /// </summary>
-    public static ImageSource? FromClipboard(int maxDim = 4096)
+    public static ImageSource? FromClipboard(int maxDim = DefaultMaxDimension)
     {
         if (maxDim <= 0 || !AutomationClipboard.ContainsImage())
             return null;
@@ -149,7 +157,7 @@ public sealed class ImageSource : IDisposable
     /// <see cref="FromUrlAsync(Uri, int, CancellationToken)"/> for the full semantics.
     /// </summary>
     public static Task<ImageSource?> FromUrlAsync(Uri url, CancellationToken cancellationToken = default) =>
-        FromUrlAsync(url, 4096, cancellationToken);
+        FromUrlAsync(url, DefaultMaxDimension, cancellationToken);
 
     /// <summary>
     /// Downloads an image over HTTP(S) and decodes it — fetch and decode both run off the calling
@@ -187,6 +195,7 @@ public sealed class ImageSource : IDisposable
     /// through the window it was created for.
     /// </summary>
     /// <exception cref="ObjectDisposedException">The source has been disposed.</exception>
+    /// <exception cref="ArgumentNullException"><paramref name="context"/> is null.</exception>
     /// <exception cref="NotSupportedException">The drawing backend does not support retained bitmaps.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
     /// The decoded size exceeds the device's maximum bitmap size (<c>GetMaximumBitmapSize()</c>). Note
