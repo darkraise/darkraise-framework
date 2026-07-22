@@ -75,6 +75,10 @@ internal static class DibConverter
 
         // Bound the pixel count before any further arithmetic: biWidth/biHeight are untrusted, and at
         // their extremes stride * height would overflow long and wrap past the truncation check below.
+        // This bound is ALSO what keeps `int o = y * width * 4` below safe in the pixel loop further
+        // down: the worst case (width = 1, height at the cap) puts the last row's offset at
+        // 2,146,435,064, still inside int.MaxValue. Relaxing this cap, or adding a wider pixel format,
+        // invalidates that and would need `o` widened to `long`.
         long pixelCount = (long)width * height;
         if (pixelCount > 0x7FEFFFFF / 4) // .NET max single-dimension array length, 4 bytes per pixel
             return null;
@@ -109,6 +113,21 @@ internal static class DibConverter
     /// Turns the DIB's straight-alpha fourth byte into the premultiplied form the framework requires —
     /// the exact inverse of the un-premultiply in <see cref="HIconFactory"/>.
     /// </summary>
+    /// <remarks>
+    /// A 32bpp channel that is zero on EVERY pixel is treated as "no alpha channel" and forced fully
+    /// opaque, rather than "fully transparent", because 32bpp <c>BI_RGB</c> declares the fourth byte
+    /// reserved-must-be-zero and most producers honour that. Two consequences follow that a caller
+    /// building on top of this (e.g. a public <c>ImageSource</c>) needs to know:
+    /// <list type="bullet">
+    /// <item>A source that is legitimately, intentionally fully transparent is indistinguishable from
+    /// "no alpha channel" and comes out fully opaque instead. There is no bit pattern that means
+    /// "really all-zero alpha" once this heuristic is applied.</item>
+    /// <item>The rescue only fires when EVERY pixel's fourth byte is zero. A producer that writes
+    /// uninitialised garbage into the reserved byte instead of zero — rather than a real alpha
+    /// channel — will have that garbage read as alpha and premultiplied against it, corrupting the
+    /// image, since a single non-zero byte anywhere is enough to select the straight-alpha path.</item>
+    /// </list>
+    /// </remarks>
     private static void Premultiply(byte[] bgra)
     {
         bool hasAlpha = false;
