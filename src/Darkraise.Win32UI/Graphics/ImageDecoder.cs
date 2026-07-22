@@ -106,7 +106,9 @@ internal static class ImageDecoder
     /// </summary>
     public static unsafe (byte[] Bgra, int Width, int Height)? Resample(byte[] bgra, int width, int height, int maxDim)
     {
-        if (maxDim <= 0 || width <= 0 || height <= 0 || (long)bgra.Length < (long)width * height * 4 || !EnsureGdip())
+        if (bgra is null || maxDim <= 0 || width <= 0 || height <= 0 || (long)bgra.Length < (long)width * height * 4)
+            return null;
+        if (!EnsureGdip())
             return null;
 
         fixed (byte* p = bgra)

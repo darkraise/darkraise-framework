@@ -281,6 +281,26 @@ public class ImageSourceTests
     }
 
     [Fact]
+    public async Task FromUrlAsync_PositionalUrlAndToken_FetchesAndDecodes()
+    {
+        // The brief's two-argument call shape must compile positionally and behave like the long form.
+        var listener = ServeOnce(TwoTonePng(), "200 OK", out var url);
+        try
+        {
+            using var source = await ImageSource.FromUrlAsync(url, CancellationToken.None);
+
+            Assert.NotNull(source);
+            Assert.Equal(8, source!.Width);
+            Assert.Equal(8, source.Height);
+            Assert.Equal(((byte)50, (byte)100, (byte)200, (byte)255), ShadowPixel(source, 0, 0));
+        }
+        finally
+        {
+            listener.Stop();
+        }
+    }
+
+    [Fact]
     public async Task FromUrlAsync_Cancellation_Propagates()
     {
         var listener = new TcpListener(IPAddress.Loopback, 0); // accepts but never responds
@@ -289,9 +309,7 @@ public class ImageSourceTests
         using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
         try
         {
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-                ImageSource.FromUrlAsync(url, cancellationToken: cts.Token)
-            );
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => ImageSource.FromUrlAsync(url, cts.Token));
         }
         finally
         {
@@ -376,6 +394,31 @@ public class ImageSourceTests
     }
 
     [Fact]
+    public void GetBitmap_FirstUploadFailure_DoesNotWedgeTheSource()
+    {
+        // If the initial upload throws after the bitmap was created, the source must roll the bitmap
+        // back entirely — otherwise IsContentLost stays false on a blank bitmap and every later paint
+        // silently draws nothing, with no retry path.
+        using var manager = new D2DRenderTargetManager(IntPtr.Zero);
+        using var scope = D2DOffscreenHarness.CreateStandaloneRenderTarget(8);
+        var fake = new RecordingDrawingContext
+        {
+            // Wrong-sized bitmap: the full-surface upload of the 8x8 shadow into a 2x2 bitmap throws.
+            RetainedBitmapFactory = (_, _) => manager.CreateRetainedBitmap(scope.RenderTarget, 2, 2),
+        };
+        using var source = ImageSource.FromBytes(TwoTonePng())!;
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => source.GetBitmap(fake));
+
+        fake.RetainedBitmapFactory = (w, h) => manager.CreateRetainedBitmap(scope.RenderTarget, w, h);
+        RetainedBitmap bmp = source.GetBitmap(fake);
+
+        Assert.Equal(2, fake.RetainedBitmapCreations); // a fresh bitmap was created, not the wedged one reused
+        Assert.Equal(8, bmp.Width);
+        Assert.Equal(8L * 8 * 4, bmp.UploadedByteCount); // and the shadow actually reached it
+    }
+
+    [Fact]
     public void GetBitmap_WhenContentLostFlagStillSet_ReuploadsLazily()
     {
         // Covers the marshalled-ContentLost race: with a live message loop the re-upload callback is
@@ -435,7 +478,10 @@ public class ImageSourceTests
 
         source.Dispose();
 
-        manager.SimulateDeviceLoss(rt2.RenderTarget); // recreate walk skips the disposed handle; no handler fires
+        // The recreate walk skips disposed handles, so no ContentLost handler can fire. Note this
+        // does NOT prove the source unsubscribed ContentLost on dispose — the event cannot be raised
+        // on a disposed bitmap at all, so the unsubscribe is unobservable from here.
+        manager.SimulateDeviceLoss(rt2.RenderTarget);
     }
 
     // ── Stream fakes ────────────────────────────────────────────────────────────────────────────

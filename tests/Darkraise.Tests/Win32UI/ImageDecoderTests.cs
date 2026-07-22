@@ -221,6 +221,9 @@ public class ImageDecoderTests
     public void DecodeBytes_NonPositiveMaxDim_ReturnsNull() =>
         Assert.Null(ImageDecoder.Decode(TwoTonePng(4, 4, (1, 2, 3), (4, 5, 6)), 0));
 
+    [Fact]
+    public void ResampleBgra_NullBuffer_ReturnsNull() => Assert.Null(ImageDecoder.Resample(null!, 4, 4, 2));
+
     // ── CF_DIB conversion ───────────────────────────────────────────────────────────────────────
 
     private const uint BiRgb = 0;

@@ -37,7 +37,14 @@ using AutomationClipboard = Darkraise.Automation.Input.Clipboard;
 /// </summary>
 public sealed class ImageSource : IDisposable
 {
-    private static readonly Lazy<HttpClient> _httpClient = new(() => new HttpClient());
+    // Bounds what a hostile or mistaken URL can allocate: GetByteArrayAsync buffers the whole body
+    // BEFORE maxDim can act on the decoded pixels. 64 MB comfortably exceeds any real image that fits
+    // the device-texture limits while capping the damage.
+    private const long MaxUrlResponseBytes = 64 * 1024 * 1024;
+
+    private static readonly Lazy<HttpClient> _httpClient = new(() =>
+        new HttpClient { MaxResponseContentBufferSize = MaxUrlResponseBytes }
+    );
 
     private byte[]? _shadow;
     private RetainedBitmap? _bitmap;
@@ -138,13 +145,20 @@ public sealed class ImageSource : IDisposable
     }
 
     /// <summary>
+    /// Downloads an image over HTTP(S) and decodes it with the default 4096-pixel dimension cap. See
+    /// <see cref="FromUrlAsync(Uri, int, CancellationToken)"/> for the full semantics.
+    /// </summary>
+    public static Task<ImageSource?> FromUrlAsync(Uri url, CancellationToken cancellationToken = default) =>
+        FromUrlAsync(url, 4096, cancellationToken);
+
+    /// <summary>
     /// Downloads an image over HTTP(S) and decodes it — fetch and decode both run off the calling
     /// thread, so this is safe to await from the UI thread; nothing GPU-side is touched until the
     /// returned source is first painted. Returns null on any network or decode failure (a non-success
-    /// status code, a timeout, undecodable bytes). Cancellation via
+    /// status code, a timeout, a response body over 64 MB, undecodable bytes). Cancellation via
     /// <paramref name="cancellationToken"/> propagates as <see cref="OperationCanceledException"/>.
     /// </summary>
-    public static async Task<ImageSource?> FromUrlAsync(Uri url, int maxDim = 4096, CancellationToken cancellationToken = default)
+    public static async Task<ImageSource?> FromUrlAsync(Uri url, int maxDim, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(url);
         try
@@ -172,6 +186,14 @@ public sealed class ImageSource : IDisposable
     /// never dispose it. The source stays bound to the render device it first painted on; draw it
     /// through the window it was created for.
     /// </summary>
+    /// <exception cref="ObjectDisposedException">The source has been disposed.</exception>
+    /// <exception cref="NotSupportedException">The drawing backend does not support retained bitmaps.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// The decoded size exceeds the device's maximum bitmap size (<c>GetMaximumBitmapSize()</c>). Note
+    /// the default <c>maxDim</c> of 4096 exceeds the 2048-texel limit of feature-level-9.1 devices —
+    /// callers targeting such hardware must pass a smaller <c>maxDim</c> to the factory.
+    /// </exception>
+    /// <exception cref="DrawingBackendException">The native pixel upload failed.</exception>
     public RetainedBitmap GetBitmap(IDrawingContext context)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -181,7 +203,20 @@ public sealed class ImageSource : IDisposable
         {
             _bitmap = context.CreateRetainedBitmap(Width, Height);
             _bitmap.ContentLost += OnContentLost;
-            Upload();
+            try
+            {
+                Upload();
+            }
+            catch
+            {
+                // Roll the bitmap back entirely: a created-but-never-uploaded bitmap has
+                // IsContentLost == false, so keeping it would wedge the source into silently
+                // handing out a blank surface forever with no retry path.
+                _bitmap.ContentLost -= OnContentLost;
+                _bitmap.Dispose();
+                _bitmap = null;
+                throw;
+            }
         }
         else if (_bitmap.IsContentLost)
         {
@@ -197,7 +232,16 @@ public sealed class ImageSource : IDisposable
         // the source is disposed), so it must re-check state rather than assume liveness.
         if (_disposed || _bitmap is null || !_bitmap.IsContentLost)
             return;
-        Upload();
+        try
+        {
+            Upload();
+        }
+        catch
+        {
+            // ContentLost is raised inline from the manager's recreate walk — an escaping exception
+            // would abort recreation for every remaining bitmap in the process. Swallow and leave
+            // IsContentLost set so the lazy GetBitmap check retries on the next paint.
+        }
     }
 
     private void Upload() => _bitmap!.CopyFromMemory(_shadow, Width * 4, 0, 0, Width, Height);
